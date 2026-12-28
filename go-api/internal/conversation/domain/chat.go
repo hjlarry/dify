@@ -14,6 +14,7 @@ import (
 
 var (
 	ErrConversation = errors.New("Conversation Not Exists.")
+	ErrRating       = errors.New("A rating is required when there is no existing feedback to remove.")
 	ErrCursor       = errors.New("The conversation cursor is not in the current list. Refresh the list and try again.")
 	ErrNoSource     = errors.New("The conversation has no message from which to generate a name.")
 	ErrCompleted    = errors.New("Conversation has ended.")

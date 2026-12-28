@@ -35,6 +35,8 @@ type API struct {
 
 type fields = map[string]any
 type payload struct {
+	Rating       *string         `json:"rating"`
+	Content      *string         `json:"content"`
 	Name         string          `json:"name"`
 	Automatic    bool            `json:"auto_generate"`
 	User         string          `json:"user"`
@@ -52,6 +54,8 @@ type payload struct {
 
 func (a API) Register(mux *http.ServeMux) {
 	a.conversationRoutes(mux)
+	mux.HandleFunc("POST /v1/messages/{message}/feedbacks", a.withBody(a.feedback))
+	mux.HandleFunc("GET /v1/app/feedbacks", a.Tokens.Handler(false, nil, a.feedbacks))
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))
 	mux.HandleFunc("POST /v1/chat-messages/{task}/stop", a.withBody(a.stop))
 	if a.Required != nil && a.Apps != nil {

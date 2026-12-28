@@ -50,6 +50,7 @@ type Querier interface {
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
+	AppFeedbacks(ctx context.Context, arg AppFeedbacksParams) ([]AppFeedbacksRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
@@ -68,6 +69,7 @@ type Querier interface {
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
+	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
 	ChangeModelEnabled(ctx context.Context, arg ChangeModelEnabledParams) (int64, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
@@ -114,6 +116,7 @@ type Querier interface {
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
+	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
@@ -188,6 +191,7 @@ type Querier interface {
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
+	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
@@ -261,6 +265,7 @@ type Querier interface {
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
+	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
 	LockFormExecution(ctx context.Context, arg LockFormExecutionParams) (LockFormExecutionRow, error)
 	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
@@ -369,6 +374,7 @@ type Querier interface {
 	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
+	RevokeFeedback(ctx context.Context, arg RevokeFeedbackParams) (int64, error)
 	// A key losing its *last* binding would become a tenant-wide credential.
 	// Revoke it under the workspace lock before the binding is cascaded away.
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error

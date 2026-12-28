@@ -159,3 +159,47 @@ func TestAutoNaming(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestConcurrentMessageFeedback(t *testing.T) {
+	h := newHost(t, greeting)
+	first := h.json("POST", chatPath, chatBody(), 200)
+	id := first["id"].(string)
+	path := "/v1/messages/" + id + "/feedbacks"
+	feedbacks := "/v1/app/feedbacks"
+	if row := h.json("POST", path, obj{"user": "visitor", "rating": nil}, 400); row["code"] != "message_feedback_rating_required" {
+		t.Fatal(row)
+	}
+	h.json("POST", path, obj{"user": "other", "rating": "like"}, 404)
+	h.json("POST", path, obj{"user": "visitor", "rating": "other"}, 422)
+	rating := "like"
+	jobs := make(chan error, 16)
+	for range cap(jobs) {
+		go func() { jobs <- h.s.Store.Feedback(t.Context(), h.req.Caller, id, &rating, nil) }()
+	}
+	for range cap(jobs) {
+		if err := <-jobs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if h.count("message_feedbacks") != 1 {
+		t.Fatal("racing feedback created duplicates")
+	}
+	item := h.json("GET", feedbacks, nil, 200)["data"].([]any)[0].(obj)
+	if item["rating"] != "like" || item["content"] != nil || item["from_end_user_id"] != h.req.User || item["conversation_id"] != first["conversation_id"] || item["from_source"] != "user" || item["from_account_id"] != nil {
+		t.Fatal(item)
+	}
+	h.json("POST", path, obj{"user": "visitor", "rating": "dislike", "content": "缺少来源"}, 200)
+	if next := h.json("GET", feedbacks+"?limit=1", nil, 200)["data"].([]any)[0].(obj); next["id"] != item["id"] || next["content"] != "缺少来源" || next["rating"] != "dislike" {
+		t.Fatal(next)
+	}
+	if data := h.json("GET", feedbacks+"?page=2&limit=1", nil, 200)["data"].([]any); len(data) != 0 {
+		t.Fatal(data)
+	}
+	h.json("POST", path, obj{"user": "other", "rating": nil}, 404)
+	h.json("POST", path, obj{"user": "visitor", "rating": nil}, 200)
+	if h.count("message_feedbacks") != 0 {
+		t.Fatal("feedback not revoked")
+	}
+	h.json("DELETE", conversations+"/"+first["conversation_id"].(string), obj{"user": "visitor"}, 204)
+	h.json("POST", path, obj{"user": "visitor", "rating": "like"}, 404)
+}
