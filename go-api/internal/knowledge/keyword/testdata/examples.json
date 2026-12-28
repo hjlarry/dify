@@ -1,0 +1,458 @@
+[
+  {
+    "text": "上海自贸区跨境电商税收政策有哪些？",
+    "limit": 1,
+    "want": [
+      "电商"
+    ]
+  },
+  {
+    "text": "上海自贸区跨境电商税收政策有哪些？",
+    "limit": 4,
+    "want": [
+      "电商",
+      "税收政策",
+      "自贸区",
+      "跨境"
+    ]
+  },
+  {
+    "text": "上海自贸区跨境电商税收政策有哪些？",
+    "limit": 10,
+    "want": [
+      "上海",
+      "电商",
+      "税收政策",
+      "自贸区",
+      "跨境"
+    ]
+  },
+  {
+    "text": "Dify 中文分段 知识库 workflow 1.21.1 API & tools",
+    "limit": 1,
+    "want": [
+      "Dify"
+    ]
+  },
+  {
+    "text": "Dify 中文分段 知识库 workflow 1.21.1 API & tools",
+    "limit": 4,
+    "want": [
+      "1.21",
+      "21",
+      "API",
+      "Dify",
+      "workflow"
+    ]
+  },
+  {
+    "text": "Dify 中文分段 知识库 workflow 1.21.1 API & tools",
+    "limit": 10,
+    "want": [
+      "1.21",
+      "21",
+      "API",
+      "Dify",
+      "tools",
+      "workflow",
+      "中文",
+      "分段",
+      "知识库"
+    ]
+  },
+  {
+    "text": "Graphon workflow status and retry with a timeout",
+    "limit": 1,
+    "want": [
+      "Graphon"
+    ]
+  },
+  {
+    "text": "Graphon workflow status and retry with a timeout",
+    "limit": 4,
+    "want": [
+      "Graphon",
+      "retry",
+      "status",
+      "workflow"
+    ]
+  },
+  {
+    "text": "Graphon workflow status and retry with a timeout",
+    "limit": 10,
+    "want": [
+      "Graphon",
+      "retry",
+      "status",
+      "timeout",
+      "workflow"
+    ]
+  },
+  {
+    "text": "MySQL, Go, gRPC & Rust, distributed systems. GraphQL GraphQL.",
+    "limit": 1,
+    "want": [
+      "GraphQL"
+    ]
+  },
+  {
+    "text": "MySQL, Go, gRPC & Rust, distributed systems. GraphQL GraphQL.",
+    "limit": 4,
+    "want": [
+      "Go",
+      "GraphQL",
+      "MySQL",
+      "gRPC"
+    ]
+  },
+  {
+    "text": "MySQL, Go, gRPC & Rust, distributed systems. GraphQL GraphQL.",
+    "limit": 10,
+    "want": [
+      "Go",
+      "GraphQL",
+      "MySQL",
+      "Rust",
+      "distributed",
+      "gRPC",
+      "systems"
+    ]
+  },
+  {
+    "text": "中文混排，南京市长江大桥，研究生命起源。",
+    "limit": 1,
+    "want": [
+      "混排"
+    ]
+  },
+  {
+    "text": "中文混排，南京市长江大桥，研究生命起源。",
+    "limit": 4,
+    "want": [
+      "中文",
+      "南京市",
+      "混排",
+      "长江大桥"
+    ]
+  },
+  {
+    "text": "中文混排，南京市长江大桥，研究生命起源。",
+    "limit": 10,
+    "want": [
+      "中文",
+      "南京市",
+      "混排",
+      "生命",
+      "研究",
+      "起源",
+      "长江大桥"
+    ]
+  },
+  {
+    "text": "银行转账和网上支付功能，两步验证！",
+    "limit": 1,
+    "want": [
+      "网上支付"
+    ]
+  },
+  {
+    "text": "银行转账和网上支付功能，两步验证！",
+    "limit": 4,
+    "want": [
+      "两步",
+      "网上支付",
+      "转账",
+      "验证"
+    ]
+  },
+  {
+    "text": "银行转账和网上支付功能，两步验证！",
+    "limit": 10,
+    "want": [
+      "两步",
+      "功能",
+      "网上支付",
+      "转账",
+      "银行",
+      "验证"
+    ]
+  },
+  {
+    "text": "小明硕士毕业于中国科学院计算所，后在日本京都大学深造",
+    "limit": 1,
+    "want": [
+      "日本京都大学"
+    ]
+  },
+  {
+    "text": "小明硕士毕业于中国科学院计算所，后在日本京都大学深造",
+    "limit": 4,
+    "want": [
+      "小明",
+      "日本京都大学",
+      "深造",
+      "计算所"
+    ]
+  },
+  {
+    "text": "小明硕士毕业于中国科学院计算所，后在日本京都大学深造",
+    "limit": 10,
+    "want": [
+      "中国科学院",
+      "小明",
+      "日本京都大学",
+      "毕业",
+      "深造",
+      "硕士",
+      "计算所"
+    ]
+  },
+  {
+    "text": "foobar@example.com S3-compatible; open_source code, C++ 15.5%",
+    "limit": 1,
+    "want": [
+      "foobar"
+    ]
+  },
+  {
+    "text": "foobar@example.com S3-compatible; open_source code, C++ 15.5%",
+    "limit": 4,
+    "want": [
+      "S3",
+      "com",
+      "example",
+      "foobar"
+    ]
+  },
+  {
+    "text": "foobar@example.com S3-compatible; open_source code, C++ 15.5%",
+    "limit": 10,
+    "want": [
+      "15",
+      "15.5%",
+      "C++",
+      "S3",
+      "code",
+      "com",
+      "compatible",
+      "example",
+      "foobar",
+      "open",
+      "source"
+    ]
+  },
+  {
+    "text": "nlp 与机器学习；GPU 大语言模型如何运行?",
+    "limit": 1,
+    "want": [
+      "nlp"
+    ]
+  },
+  {
+    "text": "nlp 与机器学习；GPU 大语言模型如何运行?",
+    "limit": 4,
+    "want": [
+      "GPU",
+      "nlp",
+      "机器",
+      "模型"
+    ]
+  },
+  {
+    "text": "nlp 与机器学习；GPU 大语言模型如何运行?",
+    "limit": 10,
+    "want": [
+      "GPU",
+      "nlp",
+      "学习",
+      "机器",
+      "模型",
+      "语言",
+      "运行"
+    ]
+  },
+  {
+    "text": "Amazon AWS cloud storage and shipping fees return policy new policy",
+    "limit": 1,
+    "want": [
+      "policy"
+    ]
+  },
+  {
+    "text": "Amazon AWS cloud storage and shipping fees return policy new policy",
+    "limit": 4,
+    "want": [
+      "AWS",
+      "Amazon",
+      "cloud",
+      "policy"
+    ]
+  },
+  {
+    "text": "Amazon AWS cloud storage and shipping fees return policy new policy",
+    "limit": 10,
+    "want": [
+      "AWS",
+      "Amazon",
+      "cloud",
+      "fees",
+      "new",
+      "policy",
+      "return",
+      "shipping",
+      "storage"
+    ]
+  },
+  {
+    "text": "白日依山尽 黄河入海流 欲穷千里目 更上一层楼",
+    "limit": 1,
+    "want": [
+      "入海流"
+    ]
+  },
+  {
+    "text": "白日依山尽 黄河入海流 欲穷千里目 更上一层楼",
+    "limit": 4,
+    "want": [
+      "依山",
+      "入海流",
+      "更上一层楼",
+      "欲穷千里目"
+    ]
+  },
+  {
+    "text": "白日依山尽 黄河入海流 欲穷千里目 更上一层楼",
+    "limit": 10,
+    "want": [
+      "依山",
+      "入海流",
+      "更上一层楼",
+      "欲穷千里目",
+      "白日",
+      "黄河"
+    ]
+  },
+  {
+    "text": "stopwords the it a an 1 牛 x 中文词典",
+    "limit": 1,
+    "want": [
+      "stopwords"
+    ]
+  },
+  {
+    "text": "stopwords the it a an 1 牛 x 中文词典",
+    "limit": 4,
+    "want": [
+      "stopwords",
+      "中文",
+      "词典"
+    ]
+  },
+  {
+    "text": "stopwords the it a an 1 牛 x 中文词典",
+    "limit": 10,
+    "want": [
+      "stopwords",
+      "中文",
+      "词典"
+    ]
+  },
+  {
+    "text": "测试🚀 跨度123.4% foo-bar@example.com，返回文件：/files/image-preview",
+    "limit": 1,
+    "want": [
+      "123",
+      "123.4%"
+    ]
+  },
+  {
+    "text": "测试🚀 跨度123.4% foo-bar@example.com，返回文件：/files/image-preview",
+    "limit": 4,
+    "want": [
+      "123",
+      "123.4%",
+      "bar",
+      "example",
+      "foo"
+    ]
+  },
+  {
+    "text": "测试🚀 跨度123.4% foo-bar@example.com，返回文件：/files/image-preview",
+    "limit": 10,
+    "want": [
+      "123",
+      "123.4%",
+      "bar",
+      "com",
+      "example",
+      "files",
+      "foo",
+      "image",
+      "preview",
+      "测试",
+      "跨度"
+    ]
+  },
+  {
+    "text": "陌生新词和未登录词，靓仔把我撞倒，杭研大厦。",
+    "limit": 1,
+    "want": [
+      "杭研"
+    ]
+  },
+  {
+    "text": "陌生新词和未登录词，靓仔把我撞倒，杭研大厦。",
+    "limit": 4,
+    "want": [
+      "撞倒",
+      "新词",
+      "杭研",
+      "靓仔"
+    ]
+  },
+  {
+    "text": "陌生新词和未登录词，靓仔把我撞倒，杭研大厦。",
+    "limit": 10,
+    "want": [
+      "大厦",
+      "撞倒",
+      "新词",
+      "杭研",
+      "登录",
+      "陌生",
+      "靓仔"
+    ]
+  },
+  {
+    "text": "other 知识总结/奇妙文档; 一个高效、可靠的本地索引系统。",
+    "limit": 1,
+    "want": [
+      "文档"
+    ]
+  },
+  {
+    "text": "other 知识总结/奇妙文档; 一个高效、可靠的本地索引系统。",
+    "limit": 4,
+    "want": [
+      "奇妙",
+      "文档",
+      "索引",
+      "高效"
+    ]
+  },
+  {
+    "text": "other 知识总结/奇妙文档; 一个高效、可靠的本地索引系统。",
+    "limit": 10,
+    "want": [
+      "可靠",
+      "奇妙",
+      "总结",
+      "文档",
+      "本地",
+      "知识",
+      "系统",
+      "索引",
+      "高效"
+    ]
+  }
+]
