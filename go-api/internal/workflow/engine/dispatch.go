@@ -15,6 +15,9 @@ import (
 type Engine struct {
 	Registry    Registry
 	Parallelism int
+	// Zero disables a limit. A step is a dispatched attempt, including retries.
+	MaxSteps int
+	MaxTime  time.Duration
 }
 
 type frame struct {
@@ -37,6 +40,7 @@ type run struct {
 	active      map[string]Invocation
 	root        *frame
 	retries     []retry
+	started     time.Time
 }
 
 func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcome, error) {
@@ -49,8 +53,18 @@ func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcom
 	if e.Parallelism <= 0 {
 		e.Parallelism = 4
 	}
-	runCtx, cancel := context.WithCancelCause(ctx)
-	r := &run{engine: e, ctx: runCtx, observerCtx: ctx, cancel: cancel, sink: sink, messages: make(chan message), active: map[string]Invocation{},
+	if e.MaxTime < 0 || e.MaxSteps < 0 {
+		return Outcome{}, errors.New("invalid execution limits")
+	}
+	started := time.Now()
+	parent := ctx
+	if e.MaxTime > 0 {
+		var stop context.CancelFunc
+		parent, stop = context.WithTimeoutCause(ctx, e.MaxTime, errTimeLimit)
+		defer stop()
+	}
+	runCtx, cancel := context.WithCancelCause(parent)
+	r := &run{engine: e, started: started, ctx: runCtx, observerCtx: ctx, cancel: cancel, sink: sink, messages: make(chan message), active: map[string]Invocation{},
 		outcome: Outcome{RunID: uuid.NewString()}, root: &frame{id: "root", schedule: newSchedule(p), pool: vars, outputs: Fields{}}}
 	defer func() {
 		cancel(nil)
@@ -65,7 +79,11 @@ func (r *run) publish(e Event) error {
 	if r.sink == nil {
 		return nil
 	}
-	return r.sink(r.observerCtx, e.copy())
+	ctx := r.ctx
+	if e.Kind == FrameFinished || e.Terminal() {
+		ctx = r.observerCtx
+	}
+	return r.sink(ctx, e.copy())
 }
 
 func (r *run) start() (Outcome, error) {
@@ -82,6 +100,9 @@ func (r *run) start() (Outcome, error) {
 	aborted := r.ctx.Err() != nil
 	if aborted {
 		err = context.Cause(r.ctx)
+		if errors.Is(err, errTimeLimit) {
+			err = &AbortError{Reason: fmt.Sprintf("Maximum execution time exceeded: %.2fs > %gs", time.Since(r.started).Seconds(), r.engine.MaxTime.Seconds()), Cause: context.DeadlineExceeded}
+		}
 	}
 	if err != nil {
 		r.cancel(err)
@@ -129,7 +150,7 @@ func (r *run) drive() error {
 			return err
 		}
 		var wake <-chan time.Time
-		for len(r.active) < r.engine.Parallelism {
+		for len(r.active) < r.engine.Parallelism && !r.overSteps() {
 			if len(r.retries) > 0 && time.Until(r.retries[0].due) <= 0 {
 				next := r.retries[0]
 				r.retries[0] = retry{}
@@ -146,7 +167,7 @@ func (r *run) drive() error {
 				return err
 			}
 		}
-		if len(r.retries) > 0 && len(r.active) < r.engine.Parallelism {
+		if len(r.retries) > 0 && len(r.active) < r.engine.Parallelism && !r.overSteps() {
 			d := time.Until(r.retries[0].due)
 			if timer == nil {
 				timer = time.NewTimer(d)
@@ -169,6 +190,12 @@ func (r *run) drive() error {
 		case m := <-r.messages:
 			if err := r.receive(f, m); err != nil {
 				return err
+			}
+			// Graphon checks the strict '>' boundary at node completion.
+			// Never prefetch a successor once the limit has been crossed.
+			if m.ack == nil && r.overSteps() {
+				r.cancel(Stop(fmt.Sprintf("Maximum execution steps exceeded: %d > %d", r.outcome.Steps, r.engine.MaxSteps)))
+				return context.Cause(r.ctx)
 			}
 		}
 	}

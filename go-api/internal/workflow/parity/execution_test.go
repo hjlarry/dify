@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -136,6 +138,14 @@ func prepare(t *testing.T, c scenario) (*engine.Plan, *engine.Pool) {
 
 func checkExecution(t *testing.T, c scenario) {
 	t.Helper()
+	actual := checkTrace(t, c)
+	if err := compareGroups("calls", c.Expected.Calls, actual); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkTrace(t *testing.T, c scenario) []record {
+	t.Helper()
 	plan, pool := prepare(t, c)
 	box := &sandbox{failures: c.Case.Failures}
 	e := engine.Engine{Registry: engine.Registry{
@@ -144,9 +154,33 @@ func checkExecution(t *testing.T, c scenario) {
 		{Type: "end", Version: "1"}:     nodes.End,
 		{Type: "code", Version: "1"}:    box.code,
 	}}
+	ctx, stop := context.WithCancelCause(t.Context())
+	defer stop(nil)
+	switch c.Case.Control {
+	case "step_limit":
+		e.MaxSteps = 1
+	case "time_limit":
+		e.MaxTime = time.Second
+	}
 	var got []record
-	out, err := e.Run(t.Context(), plan, pool, func(_ context.Context, event engine.Event) error {
+	out, err := e.Run(ctx, plan, pool, func(_ context.Context, event engine.Event) error {
 		got = append(got, capture(event))
+		// Deliver queued commands at the same observed event boundary.
+		// Cancellation during a blocked call is tested separately in engine.
+		switch c.Case.Control {
+		case "stop_active":
+			if event.Kind == engine.NodeRunSucceeded && event.NodeType == "code" {
+				stop(engine.Stop("stop during call"))
+			}
+		case "stop_retry":
+			if event.Kind == engine.NodeRunRetry {
+				stop(engine.Stop("stop during retry"))
+			}
+		case "time_limit":
+			if event.Kind == engine.NodeRunSucceeded {
+				time.Sleep(2 * time.Second)
+			}
+		}
 		return nil
 	})
 	if (err != nil) != (out.Status == engine.Failed || out.Status == engine.Aborted) {
@@ -160,17 +194,42 @@ func checkExecution(t *testing.T, c scenario) {
 	if err := compareGroups("raw", want.Raw, got); err != nil {
 		t.Fatal(err)
 	}
-	if err := compareGroups("calls", c.Expected.Calls, normalized(t, box.calls)); err != nil {
-		t.Fatal(err)
-	}
 	if want.Steps != out.Steps || int64(want.Tokens) != out.Usage.Total {
 		t.Fatal("unexpected steps or tokens", out)
 	}
+	return normalized(t, box.calls)
 }
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
 	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
+	}
+}
+
+// The recorded worker can dequeue one more sandbox call before processing
+// the abort command. Its result never becomes an event or a counted step.
+// Detect that discrepancy explicitly. Do not perform the extra side effect
+// or relax the comparison for any other workload.
+func TestGraphonAbortBoundary(t *testing.T) {
+	corpus := corpusFor(t)
+	for name, extra := range map[string]string{"step_limit": "after", "stop_active": "after", "time_limit": "service", "stop_retry": "service"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := corpus[name]
+				got := checkTrace(t, c)
+				calls := c.Expected.Calls
+				last := len(calls) - 1
+				if last < 0 || calls[last].str("code") != extra || len(got) != last {
+					t.Fatal("unexpected effects", got, calls)
+				}
+				if err := compareRecords("acknowledged attempts", calls[:last], got); err != nil {
+					t.Fatal(err)
+				}
+				if compareRecords("all calls", calls, got) == nil {
+					t.Fatal("replayed an unacknowledged call")
+				}
+			})
+		})
 	}
 }
