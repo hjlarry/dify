@@ -9,6 +9,66 @@ import (
 	"context"
 )
 
+const attachConversationAgent = `-- name: AttachConversationAgent :execrows
+UPDATE conversations SET agent_workspace_binding_id=$1::text::uuid
+WHERE app_id=$2::text::uuid AND id=$3::text::uuid AND NOT is_deleted
+ AND agent_workspace_binding_id IS NULL AND mode='agent'
+`
+
+type AttachConversationAgentParams struct {
+	Participant  string `json:"participant"`
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+}
+
+func (q *Queries) AttachConversationAgent(ctx context.Context, arg AttachConversationAgentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachConversationAgent, arg.Participant, arg.App, arg.Conversation)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lockConversationAgent = `-- name: LockConversationAgent :one
+SELECT coalesce(c.agent_workspace_binding_id::text,'')::text AS participant
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=$1::text::uuid AND a.tenant_id=$2::text::uuid
+ AND NOT c.is_deleted AND (($3::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$4::text::uuid AND c.from_account_id IS NULL)
+  OR ($3::text='account' AND c.from_source='console' AND c.from_account_id=$4::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($3::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$4::text::uuid AND m.from_account_id IS NULL)
+  OR ($3::text='account' AND m.from_source='console' AND m.from_account_id=$4::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=$5::text::uuid AND m.id=$6::text::uuid
+ AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
+ AND l.task_id=$7::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l,c
+`
+
+type LockConversationAgentParams struct {
+	App          string `json:"app"`
+	Tenant       string `json:"tenant"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+	MessageID    string `json:"message_id"`
+	Task         string `json:"task"`
+}
+
+func (q *Queries) LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockConversationAgent,
+		arg.App,
+		arg.Tenant,
+		arg.ActorRole,
+		arg.Actor,
+		arg.Conversation,
+		arg.MessageID,
+		arg.Task,
+	)
+	var participant string
+	err := row.Scan(&participant)
+	return participant, err
+}
+
 const publishedConversationAgent = `-- name: PublishedConversationAgent :one
 WITH selected AS (
  SELECT g.id,g.tenant_id,g.scope,g.source,g.app_id,g.active_config_snapshot_id FROM agents g JOIN apps a ON a.tenant_id=g.tenant_id
@@ -65,4 +125,68 @@ func (q *Queries) PublishedConversationAgent(ctx context.Context, arg PublishedC
 		&i.HomeID,
 	)
 	return i, err
+}
+
+const saveConversationAgent = `-- name: SaveConversationAgent :execrows
+WITH live AS (
+ SELECT c.agent_workspace_binding_id AS binding_id
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=$4::text::uuid AND a.tenant_id=$3::text::uuid
+ AND NOT c.is_deleted AND (($10::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$11::text::uuid AND c.from_account_id IS NULL)
+  OR ($10::text='account' AND c.from_source='console' AND c.from_account_id=$11::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($10::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$11::text::uuid AND m.from_account_id IS NULL)
+  OR ($10::text='account' AND m.from_source='console' AND m.from_account_id=$11::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=$9::text::uuid AND m.id=$12::text::uuid
+ AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
+ AND l.task_id=$13::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l,c
+)
+UPDATE agent_workspace_bindings b SET session_snapshot=$1::text,updated_at=now()
+FROM agent_workspaces w,live l
+WHERE b.id=l.binding_id AND b.id=$2::text::uuid AND b.tenant_id=$3::text::uuid
+ AND b.app_id=$4::text::uuid AND b.agent_id=$5::text::uuid
+ AND b.agent_config_version_kind='snapshot' AND b.agent_config_version_id=$6::text::uuid
+ AND b.status='active' AND b.backend_binding_ref=$7::text
+ AND coalesce(b.session_snapshot,'')=$8::text
+ AND w.id=b.workspace_id AND w.tenant_id=b.tenant_id AND w.app_id=b.app_id AND w.status='active' AND w.active_guard=1
+ AND w.owner_type='conversation' AND w.owner_id=$9::text::uuid AND w.owner_scope_key='root'
+`
+
+type SaveConversationAgentParams struct {
+	State        string `json:"state"`
+	Participant  string `json:"participant"`
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Agent        string `json:"agent"`
+	Snapshot     string `json:"snapshot"`
+	BindingRef   string `json:"binding_ref"`
+	Previous     string `json:"previous"`
+	Conversation string `json:"conversation"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+	MessageID    string `json:"message_id"`
+	Task         string `json:"task"`
+}
+
+func (q *Queries) SaveConversationAgent(ctx context.Context, arg SaveConversationAgentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveConversationAgent,
+		arg.State,
+		arg.Participant,
+		arg.Tenant,
+		arg.App,
+		arg.Agent,
+		arg.Snapshot,
+		arg.BindingRef,
+		arg.Previous,
+		arg.Conversation,
+		arg.ActorRole,
+		arg.Actor,
+		arg.MessageID,
+		arg.Task,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

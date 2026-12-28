@@ -437,3 +437,7 @@ func (s *Service) AgentFunction(ctx context.Context, o domain.RunOwner, rt nodes
 	}
 	return nodes.BindAgentFunction(ctx, spec, binding, func(ctx context.Context, token string) (string, error) { return s.decrypt(ctx, o.Tenant, token) })
 }
+
+func (s *Service) AgentSessions(allocator domain.AgentAllocator) usecase.AgentSessions {
+	return usecase.AgentSessions{AgentSessionStore: repo.AgentSessions{Pool: s.Runs.Pool}, Allocator: allocator}
+}

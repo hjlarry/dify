@@ -23,3 +23,47 @@ WHERE g.active_config_snapshot_id IS NOT NULL AND (NOT (g.source='agent_app' OR 
     AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')))
  AND (sqlc.arg(participant)::text='' OR (w.id IS NOT NULL AND b.base_home_snapshot_id IS NOT DISTINCT FROM s.home_snapshot_id))
 FOR SHARE OF s;
+
+-- name: LockConversationAgent :one
+SELECT coalesce(c.agent_workspace_binding_id::text,'')::text AS participant
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND NOT c.is_deleted AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL))
+ AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=sqlc.arg(conversation)::text::uuid AND m.id=sqlc.arg(message_id)::text::uuid
+ AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
+ AND l.task_id=sqlc.arg(task)::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l,c;
+
+-- name: AttachConversationAgent :execrows
+UPDATE conversations SET agent_workspace_binding_id=sqlc.arg(participant)::text::uuid
+WHERE app_id=sqlc.arg(app)::text::uuid AND id=sqlc.arg(conversation)::text::uuid AND NOT is_deleted
+ AND agent_workspace_binding_id IS NULL AND mode='agent';
+
+-- name: SaveConversationAgent :execrows
+WITH live AS (
+ SELECT c.agent_workspace_binding_id AS binding_id
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND NOT c.is_deleted AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL))
+ AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=sqlc.arg(conversation)::text::uuid AND m.id=sqlc.arg(message_id)::text::uuid
+ AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
+ AND l.task_id=sqlc.arg(task)::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l,c
+)
+UPDATE agent_workspace_bindings b SET session_snapshot=sqlc.arg(state)::text,updated_at=now()
+FROM agent_workspaces w,live l
+WHERE b.id=l.binding_id AND b.id=sqlc.arg(participant)::text::uuid AND b.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND b.app_id=sqlc.arg(app)::text::uuid AND b.agent_id=sqlc.arg(agent)::text::uuid
+ AND b.agent_config_version_kind='snapshot' AND b.agent_config_version_id=sqlc.arg(snapshot)::text::uuid
+ AND b.status='active' AND b.backend_binding_ref=sqlc.arg(binding_ref)::text
+ AND coalesce(b.session_snapshot,'')=sqlc.arg(previous)::text
+ AND w.id=b.workspace_id AND w.tenant_id=b.tenant_id AND w.app_id=b.app_id AND w.status='active' AND w.active_guard=1
+ AND w.owner_type='conversation' AND w.owner_id=sqlc.arg(conversation)::text::uuid AND w.owner_scope_key='root';

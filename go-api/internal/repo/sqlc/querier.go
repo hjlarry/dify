@@ -57,6 +57,7 @@ type Querier interface {
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
+	AttachConversationAgent(ctx context.Context, arg AttachConversationAgentParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
@@ -274,6 +275,7 @@ type Querier interface {
 	LockChatUploads(ctx context.Context, arg LockChatUploadsParams) ([]string, error)
 	LockChatVariable(ctx context.Context, arg LockChatVariableParams) (string, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
+	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
@@ -411,6 +413,7 @@ type Querier interface {
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveAgentThought(ctx context.Context, arg SaveAgentThoughtParams) (pgtype.Timestamp, error)
 	SaveChatflowSources(ctx context.Context, arg SaveChatflowSourcesParams) (int64, error)
+	SaveConversationAgent(ctx context.Context, arg SaveConversationAgentParams) (int64, error)
 	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveDebugValues(ctx context.Context, arg SaveDebugValuesParams) (int64, error)
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error

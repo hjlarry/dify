@@ -18,7 +18,11 @@ type AgentSessions struct{ Pool *pgxpool.Pool }
 
 func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, allocated *domain.AgentProvision) (domain.AgentSession, domain.AgentTarget, error) {
 	o := scope.Owner
-	if o.Tenant == "" || o.App == "" || o.Workflow == "" || o.User == "" || scope.Node == "" || uuid.Validate(scope.Execution) != nil || o.Role != "account" && o.Role != "end-user" {
+	if o.Mode == "agent" {
+		if !o.ToolOwner(scope.Message) || o.Valid() || scope.Node != "" || scope.Execution != "" || scope.ToolInvocation != "" || uuid.Validate(scope.Task) != nil || uuid.Validate(scope.AppAgent) != nil || uuid.Validate(scope.AppVersion) != nil {
+			return domain.AgentSession{}, domain.AgentTarget{}, domain.ErrAgentBinding
+		}
+	} else if o.Tenant == "" || o.App == "" || o.Workflow == "" || o.User == "" || scope.Node == "" || uuid.Validate(scope.Execution) != nil || o.Role != "account" && o.Role != "end-user" {
 		return domain.AgentSession{}, domain.AgentTarget{}, domain.ErrAgentBinding
 	}
 	tx, err := a.Pool.Begin(ctx)
@@ -44,7 +48,7 @@ func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, a
 
 func bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, allocated *domain.AgentProvision) (s domain.AgentSession, target domain.AgentTarget, err error) {
 	o := scope.Owner
-	caller, err := q.WorkflowAgentCaller(ctx, sqlc.WorkflowAgentCallerParams{Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, Node: scope.Node, Execution: scope.Execution, RunID: o.Run, UserRole: o.Role, UserID: o.User})
+	caller, err := agentCaller(ctx, q, scope)
 	if err != nil {
 		return s, target, err
 	}
@@ -60,22 +64,29 @@ func bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, al
 	if err := loadParticipant(ctx, q, &s, w, caller.ParticipantID); err != nil {
 		return s, target, err
 	}
+	if o.Mode == "agent" && s.SnapshotID != scope.AppVersion {
+		return s, target, domain.ErrAgentConflict
+	}
 	var metadata map[string]any
-	if json.Unmarshal([]byte(caller.ProcessData), &metadata) != nil || metadata == nil {
-		return s, target, domain.ErrAgentBinding
-	}
-	for k, v := range s.Process() {
-		if prev, ok := metadata[k]; ok && prev != v {
+	if o.Mode != "agent" {
+		if json.Unmarshal([]byte(caller.ProcessData), &metadata) != nil || metadata == nil {
 			return s, target, domain.ErrAgentBinding
 		}
-	}
-	if metadata["workflow_tool_invocation_id"] != nil && scope.ToolInvocation == "" {
-		return s, target, domain.ErrAgentBinding
-	}
-	if caller.ParticipantID != "" {
-		if metadata["workflow_agent_binding_id"] != s.Binding {
+		for k, v := range s.Process() {
+			if prev, ok := metadata[k]; ok && prev != v {
+				return s, target, domain.ErrAgentBinding
+			}
+		}
+		if metadata["workflow_tool_invocation_id"] != nil && scope.ToolInvocation == "" {
 			return s, target, domain.ErrAgentBinding
 		}
+		if caller.ParticipantID != "" {
+			if metadata["workflow_agent_binding_id"] != s.Binding {
+				return s, target, domain.ErrAgentBinding
+			}
+			return s, target, nil
+		}
+	} else if caller.ParticipantID != "" {
 		return s, target, nil
 	}
 	if s.Participant == "" {
@@ -99,6 +110,13 @@ func bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, al
 			return s, target, err
 		}
 	}
+	if o.Mode == "agent" {
+		n, err := q.AttachConversationAgent(ctx, sqlc.AttachConversationAgentParams{Participant: s.Participant, App: o.App, Conversation: o.Conversation})
+		if err == nil && n != 1 {
+			err = domain.ErrAgentConflict
+		}
+		return s, target, err
+	}
 	maps.Copy(metadata, s.Process())
 	data, err := json.Marshal(metadata)
 	if err != nil {
@@ -117,7 +135,7 @@ func loadParticipant(ctx context.Context, q *sqlc.Queries, s *domain.AgentSessio
 	scope := s.Scope
 	o := scope.Owner
 	s.Workspace = w.WorkspaceID
-	if w.WorkspaceID != "" && (participant != "" || scope.ToolInvocation == "" && (o.Conversation != "" || o.Run != "")) {
+	if w.WorkspaceID != "" && (participant != "" || o.Mode != "agent" && scope.ToolInvocation == "" && (o.Conversation != "" || o.Run != "")) {
 		participants, err := q.AgentSessionParticipants(ctx, sqlc.AgentSessionParticipantsParams{Tenant: o.Tenant, App: o.App, Agent: s.Agent, Workspace: w.WorkspaceID, Participant: participant})
 		if err != nil {
 			return err
@@ -191,7 +209,13 @@ func (a AgentSessions) Save(ctx context.Context, s domain.AgentSession, snapshot
 	}
 	o := s.Scope.Owner
 	owner := s.Scope.Workspace(s.Binding)
-	n, err := sqlc.New(a.Pool).SaveAgentSession(ctx, sqlc.SaveAgentSessionParams{State: string(data), Participant: s.Participant, Tenant: o.Tenant, App: o.App, Agent: s.Agent, Snapshot: s.SnapshotID, Previous: s.Previous, OwnerKind: owner.OwnerType, OwnerID: owner.OwnerID, ScopeKey: owner.Key, Execution: s.Scope.Execution, Node: s.Scope.Node, Workflow: o.Workflow})
+	q := sqlc.New(a.Pool)
+	var n int64
+	if o.Mode == "agent" {
+		n, err = q.SaveConversationAgent(ctx, sqlc.SaveConversationAgentParams{State: string(data), Participant: s.Participant, Tenant: o.Tenant, App: o.App, Agent: s.Agent, Snapshot: s.SnapshotID, BindingRef: s.BackendRef, Previous: s.Previous, Conversation: o.Conversation, ActorRole: o.Role, Actor: o.User, MessageID: s.Scope.Message, Task: s.Scope.Task})
+	} else {
+		n, err = q.SaveAgentSession(ctx, sqlc.SaveAgentSessionParams{State: string(data), Participant: s.Participant, Tenant: o.Tenant, App: o.App, Agent: s.Agent, Snapshot: s.SnapshotID, Previous: s.Previous, OwnerKind: owner.OwnerType, OwnerID: owner.OwnerID, ScopeKey: owner.Key, Execution: s.Scope.Execution, Node: s.Scope.Node, Workflow: o.Workflow})
+	}
 	if err != nil {
 		return s, err
 	}
@@ -200,4 +224,25 @@ func (a AgentSessions) Save(ctx context.Context, s domain.AgentSession, snapshot
 	}
 	s.Previous, s.Snapshot = string(data), snapshot
 	return s, nil
+}
+
+func agentCaller(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope) (sqlc.WorkflowAgentCallerRow, error) {
+	o := scope.Owner
+	if o.Mode != "agent" {
+		return q.WorkflowAgentCaller(ctx, sqlc.WorkflowAgentCallerParams{Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, Node: scope.Node, Execution: scope.Execution, RunID: o.Run, UserRole: o.Role, UserID: o.User})
+	}
+	var caller sqlc.WorkflowAgentCallerRow
+	participant, err := q.LockConversationAgent(ctx, sqlc.LockConversationAgentParams{Tenant: o.Tenant, App: o.App, ActorRole: o.Role, Actor: o.User, Conversation: o.Conversation, MessageID: scope.Message, Task: scope.Task})
+	if err != nil {
+		return caller, err
+	}
+	v, err := q.PublishedConversationAgent(ctx, sqlc.PublishedConversationAgentParams{Tenant: o.Tenant, App: o.App, Conversation: o.Conversation, Participant: participant})
+	if err != nil {
+		return caller, err
+	}
+	if v.AgentID != scope.AppAgent || v.SnapshotID != scope.AppVersion {
+		return caller, domain.ErrAgentConflict
+	}
+	caller.AgentID, caller.SnapshotID, caller.ParticipantID = v.AgentID, v.SnapshotID, participant
+	return caller, nil
 }
