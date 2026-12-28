@@ -52,14 +52,7 @@ func (s *Service) messageFile(f sqlc.MessagePageFilesRow) (object, error) {
 	case f.Found:
 		size = f.Size
 		if f.TransferMethod == "tool_file" {
-			ext := path.Ext(f.Filename)
-			if ext == "" {
-				ext = ".bin"
-			}
-			link, err = files.Preview.ToolURI(f.FileID, ext, time.Now())
-			if err == nil {
-				link = strings.TrimRight(files.BaseURL, "/") + link
-			}
+			link, err = s.toolLink(f.FileID, f.Filename)
 		} else {
 			kind := "file"
 			if f.Type == "image" {
@@ -170,4 +163,16 @@ func (s *Service) message(ctx context.Context, c domain.Caller, id string, m rep
 		result["metadata"] = meta
 	}
 	return result, nil
+}
+func (s *Service) toolLink(id, name string) (string, error) {
+	files := s.Workflows.Knowledge.Files
+	ext := path.Ext(name)
+	if ext == "" {
+		ext = ".bin"
+	}
+	link, err := files.Preview.ToolURI(id, ext, time.Now())
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(files.BaseURL, "/") + link, nil
 }

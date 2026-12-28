@@ -17,7 +17,10 @@ import (
 // Keep credentials, raw plugin errors and internal settlement details off the wire.
 func DirectFailure(err error) *identity.Rejection {
 	var plugin *provider.PluginError
+	var limit domain.IterationError
 	switch {
+	case errors.As(err, &limit):
+		return identity.Reject(400, "completion_request_error", limit.Error())
 	case errors.Is(err, moderation.ErrUnavailable):
 		return identity.Reject(503, "moderation_unavailable", moderation.ErrUnavailable.Error())
 	case errors.Is(err, commercial.ErrQuotaExceeded):

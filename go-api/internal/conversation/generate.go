@@ -40,6 +40,9 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 			return usecase.Delta(g.Turn, send, preset)
 		}
 		a := &answer{turn: g.Turn, rule: rule, gate: rule.Stream(""), send: send}
+		if g.Mode == "agent-chat" {
+			return a.finish(ctx, out, s.runClassic(ctx, g, out, a))
+		}
 		retrieved, err := s.retrieve(ctx, &g, out)
 		if err != nil {
 			return err

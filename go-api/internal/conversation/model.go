@@ -31,6 +31,9 @@ func (s *Service) bind(ctx context.Context, d domain.Direct) (generation, error)
 	}
 	model.App, model.Conversation, model.Message, model.User = d.App, d.Conversation, d.Message, d.User
 	model.CreatedBy, model.AppType = "app", d.Mode
+	if d.Mode == "agent-chat" {
+		model.AppType = "agent"
+	}
 	g.model = model
 	g.schema, err = s.Workflows.Client.Schema(ctx, model)
 	if err != nil {
