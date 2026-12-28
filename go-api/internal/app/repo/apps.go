@@ -12,9 +12,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	"github.com/redis/go-redis/v9"
 )
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool                *pgxpool.Pool
+	Cache               *redis.Client
+	Prefix, StoragePath string
+}
 
 func code(size int) (string, error) {
 	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"

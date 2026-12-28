@@ -87,7 +87,7 @@ func save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string,
 		next.EnvironmentVariables = "{}"
 	}
 	if in.Patch != nil {
-		if err := setEnvironment(ctx, q, scope, &next, *in.Patch, false); err != nil {
+		if err := setEnvironment(ctx, q, scope, &next, *in.Patch, in.ReplaceEnvironment); err != nil {
 			return domain.Change{}, err
 		}
 	}

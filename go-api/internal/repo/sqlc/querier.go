@@ -20,6 +20,7 @@ type Querier interface {
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
+	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CopyWorkflowBindings(ctx context.Context, arg CopyWorkflowBindingsParams) error
@@ -47,6 +48,7 @@ type Querier interface {
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
+	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error

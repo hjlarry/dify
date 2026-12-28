@@ -29,7 +29,7 @@ type Metadata struct {
 	IconType       *string `json:"icon_type"`
 	IconBackground *string `json:"icon_background"`
 	AnswerIcon     bool    `json:"use_icon_as_answer_icon"`
-	MaxActive      *int32  `json:"max_active_requests"`
+	MaxActive      *int32  `json:"max_active_requests,omitempty"`
 }
 
 func (m Metadata) Validate(create bool) error {
@@ -94,6 +94,7 @@ type Key struct {
 }
 
 type Store interface {
+	Transfers
 	Tags
 	Workflows
 	Create(context.Context, Scope, Metadata, map[string]any) (string, error)

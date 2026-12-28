@@ -17,7 +17,7 @@ import (
 
 const (
 	prefix     = "/console/api"
-	dslVersion = "0.7.0"
+	dslVersion = domain.DSLVersion
 	bodyLimit  = 16 << 20
 )
 

@@ -19,12 +19,13 @@ var (
 )
 
 type Draft struct {
-	Graph        json.RawMessage `json:"graph"`
-	Features     json.RawMessage `json:"features"`
-	Hash         *string         `json:"hash"`
-	Force        bool            `json:"force"`
-	Patch        *PatchVariables `json:"environment_variable_patch"`
-	Conversation Variables       `json:"conversation_variables"`
+	ReplaceEnvironment bool            `json:"-"`
+	Graph              json.RawMessage `json:"graph"`
+	Features           json.RawMessage `json:"features"`
+	Hash               *string         `json:"hash"`
+	Force              bool            `json:"force"`
+	Patch              *PatchVariables `json:"environment_variable_patch"`
+	Conversation       Variables       `json:"conversation_variables"`
 }
 
 type Mark struct {
