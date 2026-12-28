@@ -16,6 +16,7 @@ var ErrResponseBuffer = errors.New("response stream buffer capacity exceeded")
 // text chunks. Use one per run, on the dispatcher. The sink never receives
 // model inputs, frame writes, skipped replies or unrelated node events.
 type ResponseStream struct {
+	order          replyOrder
 	MaxBufferBytes int
 	plan           *Plan
 	output         Sink
@@ -30,6 +31,9 @@ func NewResponseStream(plan *Plan, output Sink) *ResponseStream {
 }
 
 type responseFrame struct {
+	order      *replyOrder
+	containers map[string]*replyEntry
+	finished   map[string]bool
 	id         string
 	gates      *reachability
 	values     *Pool
@@ -40,6 +44,7 @@ type responseFrame struct {
 }
 
 type reply struct {
+	slot  *replyEntry
 	id    string
 	index int
 }
@@ -102,7 +107,7 @@ func (f *responseFrame) update(writes []Write) error {
 
 func (f *responseFrame) activate(edge Edge, state EdgeState) {
 	for _, id := range f.gates.advance(edge, state) {
-		f.sessions = append(f.sessions, reply{id: id})
+		f.sessions = append(f.sessions, reply{id: id, slot: f.order.add()})
 	}
 }
 
@@ -117,20 +122,20 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 	}
 	if e.Terminal() {
 		clear(s.frames)
+		s.order = replyOrder{}
 		s.buffered = 0
 		return nil
 	}
 	f := s.frames[e.FrameID]
+	if e.Hidden {
+		return nil
+	}
 	if e.Kind == FrameStarted {
-		if e.FrameID != "root" {
-			return nil
+		var err error
+		f, err = s.openReplyFrame(e)
+		if err != nil {
+			return err
 		}
-		if f != nil || s.plan == nil || e.RootID != s.plan.root {
-			return errors.New("unexpected response frame")
-		}
-		f = newResponseFrame(e.FrameID, s.plan)
-		s.frames[e.FrameID] = f
-		f.activate(Edge{}, Unknown)
 	}
 	if f == nil {
 		return nil
@@ -142,7 +147,26 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 		}
 	case NodeRunStarted:
 		f.executions[e.NodeID] = e.InvocationID
+		if child := f.gates.plan.nodes[e.NodeID].child; child != nil && child.hasReplies() {
+			f.order.waiting = false
+			f.containers[e.InvocationID] = f.order.add()
+		}
 		return nil
+	case NodeRunSucceeded, NodeRunException, NodeRunFailed, NodeRunRetry:
+		if entry := f.containers[e.InvocationID]; entry != nil {
+			entry.closed = true
+			entry.failed = e.Kind == NodeRunFailed
+			if entry.failed || e.Kind == NodeRunRetry {
+				for _, child := range entry.children {
+					s.discard(child)
+					child.closed = true
+				}
+			}
+			delete(f.containers, e.InvocationID)
+		}
+		if e.Kind != NodeRunRetry {
+			f.finished[e.NodeID] = true
+		}
 	case GraphEdgeTaken:
 		f.activate(e.Edge, Taken)
 	case GraphEdgeSkipped:
@@ -171,6 +195,18 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 		src.pending = append(src.pending, part)
 		src.started, src.closed = true, part.final
 	case FrameFinished:
+		f.order.closed = true
+		f.order.failed = e.Status != Succeeded
+		if f.order.failed {
+			s.discard(f.order)
+		} else {
+			if err := s.flush(ctx, f); err != nil {
+				return err
+			}
+			for _, q := range f.sessions {
+				q.slot.closed = true
+			}
+		}
 		delete(s.frames, e.FrameID)
 		for _, src := range f.refs {
 			s.buffered -= src.history.Len()
@@ -178,11 +214,14 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 				s.buffered -= part.size()
 			}
 		}
-		return nil
+		return s.drain(ctx, &s.order)
 	default:
 		return nil
 	}
-	return s.flush(ctx, f)
+	if err := s.flush(ctx, f); err != nil {
+		return err
+	}
+	return s.drain(ctx, &s.order)
 }
 
 func (s *ResponseStream) flush(ctx context.Context, f *responseFrame) error {
@@ -193,6 +232,13 @@ func (s *ResponseStream) flush(ctx context.Context, f *responseFrame) error {
 		q := &f.sessions[0]
 		n := f.gates.plan.nodes[q.id]
 		if q.index == len(n.template) {
+			if f.id != "root" && n.Type == "answer" {
+				if err := s.emit(ctx, f, n, Selector{n.ID, "answer"}, textPart{final: true}); err != nil {
+					return err
+				}
+			}
+			q.slot.closed = true
+			f.sessions[0] = reply{}
 			f.sessions = f.sessions[1:]
 			continue
 		}
@@ -247,6 +293,9 @@ func (s *ResponseStream) read(ctx context.Context, f *responseFrame, reply Node,
 	if src == nil || !src.started {
 		v, present := f.values.Get(path)
 		if !present {
+			if f.id != "root" && (f.finished[n.ID] || f.order.closed) {
+				return true, nil
+			}
 			return false, nil
 		}
 		return true, s.emit(ctx, f, n, path, textPart{text: v.Markdown(), final: last})
@@ -278,14 +327,25 @@ func (s *ResponseStream) emit(ctx context.Context, f *responseFrame, n Node, pat
 	if s.output == nil {
 		return nil
 	}
+	q := f.sessions[0]
+	if f.id != "root" {
+		response := f.gates.plan.nodes[q.id]
+		if response.Type == "answer" && q.index < len(response.template) {
+			if part.text == "" {
+				return nil
+			}
+			n = response
+			path = Selector{response.ID, "answer"}
+			part.id, part.final = "", false
+		}
+	}
 	if part.id == "" {
 		if f.executions[n.ID] == "" {
 			f.executions[n.ID] = uuid.NewString()
 		}
 		part.id = f.executions[n.ID]
 	}
-	s.sequence++
-	return s.output(ctx, Event{Kind: NodeRunStreamChunk, Sequence: s.sequence, RunID: s.runID, FrameID: f.id,
+	return s.deliver(ctx, q.slot, Event{Kind: NodeRunStreamChunk, RunID: s.runID, FrameID: f.id,
 		NodeID: n.ID, NodeVersion: "1", ExecutorVersion: n.Version, NodeType: n.Type, Attempt: max(1, part.attempt), InvocationID: part.id,
 		Chunk: Chunk{Selector: slices.Clone(path), Text: part.text, Final: part.final}})
 }

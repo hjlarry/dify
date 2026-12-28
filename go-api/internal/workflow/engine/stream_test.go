@@ -179,3 +179,68 @@ func TestDiscardRejectedReplyBuffer(t *testing.T) {
 		t.Fatal(chunks)
 	}
 }
+
+func TestParallelIterationReplyOrder(t *testing.T) {
+	p := plan(t, `{"nodes":[
+ {"id":"s","data":{"type":"start"}},
+ {"id":"each","data":{"type":"iteration","start_node_id":"begin","is_parallel":true,"parallel_nums":3,"iterator_selector":["s","numbers"],"output_selector":["job","text"],"error_handle_mode":"continue-on-error"}},
+ {"id":"begin","parentId":"each","data":{"type":"iteration-start"}},
+ {"id":"job","parentId":"each","data":{"type":"llm"}},
+ {"id":"a","parentId":"each","data":{"type":"answer","answer":"[{{#job.text#}}]"}},
+ {"id":"last","data":{"type":"answer","answer":"!"}}
+ ],"edges":[{"source":"s","target":"each"},{"source":"begin","target":"job"},{"source":"job","target":"a"},{"source":"each","target":"last"}]}`)
+	pool := engine.NewPool(p.Namespaces()...)
+	put(t, pool, engine.Selector{"s", "numbers"}, []string{"first", "failed", "third"})
+	start := make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	model := func(ctx context.Context, in engine.Invocation, emit engine.Emit) (engine.Result, error) {
+		v, _ := in.Variables.Get(engine.Selector{"each", "item"})
+		if v.Text() == "first" {
+			select {
+			case <-ctx.Done():
+				return engine.Result{}, ctx.Err()
+			case <-start:
+			}
+		}
+		if err := emit(engine.Chunk{Selector: engine.Selector{"job", "text"}, Text: v.Text(), Final: true}); err != nil {
+			return engine.Result{}, err
+		}
+		if v.Text() == "failed" {
+			return engine.Result{}, errors.New("unusable text")
+		}
+		return engine.Result{Outputs: engine.Fields{"text": v.Text()}}, nil
+	}
+	eng := engine.Engine{Registry: engine.Registry{key("start"): nodes.Start, key("llm"): model, key("answer"): nodes.Answer, key("iteration"): nodes.Iteration}}
+	var text strings.Builder
+	var finals int
+	stream := engine.NewResponseStream(p, func(_ context.Context, e engine.Event) error {
+		if e.FrameID != "root" && (e.NodeID != "a" || !slices.Equal(e.Chunk.Selector, engine.Selector{"a", "answer"})) {
+			t.Error("wrong child attribution", e.NodeID, e.Chunk.Selector)
+		}
+		text.WriteString(e.Chunk.Text)
+		if e.Chunk.Final {
+			finals++
+		}
+		return nil
+	})
+	count := 0
+	out, err := eng.Run(ctx, p, pool, func(ctx context.Context, e engine.Event) error {
+		if err := stream.Observe(ctx, e); err != nil {
+			return err
+		}
+		if e.Kind == engine.FrameFinished && e.FrameID != "root" {
+			count++
+			if count == 2 {
+				if text.String() != "[" {
+					t.Error("leaked a later reply", text.String())
+				}
+				close(start)
+			}
+		}
+		return nil
+	})
+	if err != nil || out.Status != engine.PartialSucceeded || text.String() != "[first][third]!" || finals != 3 || out.Outputs["answer"] != "[third]!" {
+		t.Fatal(text.String(), finals, out, err)
+	}
+}
