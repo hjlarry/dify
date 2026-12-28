@@ -218,3 +218,18 @@ func TestEmbeddingBatchTokenCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddingFileDispatch(t *testing.T) {
+	m := domain.Model{Dispatch: dispatch(), Name: "test-image", Type: "text-embedding"}
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		data, _ := call.Body["data"].(domain.Object)
+		if call.Path != "dispatch/multimodal_embedding/invoke" || call.Tenant != m.Tenant || call.Identifier != m.Identifier || data["model"] != m.Name || data["model_type"] != m.Type || data["input_type"] != "document" || fmt.Sprint(data["documents"]) != "[map[content:YQ== content_type:image file_id:f]]" {
+			t.Errorf("bad file embedding dispatch %s", call.Path)
+		}
+		mock.Send(w, domain.Object{"embeddings": [][]float64{{0.5, 0.5}}})
+	})
+	got, err := c.EmbedFiles(t.Context(), m, []domain.Object{{"content": "YQ==", "content_type": "image", "file_id": "f"}}, "document")
+	if err != nil || fmt.Sprint(got["embeddings"]) != "[[0.5 0.5]]" {
+		t.Fatal(got, err)
+	}
+}

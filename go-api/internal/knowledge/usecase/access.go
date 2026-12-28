@@ -25,6 +25,7 @@ type Access interface {
 	SourceStore
 	Documents
 	SearchStore
+	EmbeddingStore
 	Segments
 	Jobs
 	Templates
@@ -50,6 +51,7 @@ type Service struct {
 	Online            OnlineDocuments
 	Web               domain.WebGateway
 	Vault             provider.Vault
+	Embedding         EmbeddingClient
 	TokenCounter      TokenCounter
 	SegmentBatchLimit int
 	SegmentLimit      int

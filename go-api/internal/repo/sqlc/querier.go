@@ -48,6 +48,7 @@ type Querier interface {
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
+	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
 	ChangeModelEnabled(ctx context.Context, arg ChangeModelEnabledParams) (int64, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
@@ -255,6 +256,7 @@ type Querier interface {
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
+	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)

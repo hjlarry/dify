@@ -74,6 +74,12 @@ func (c *Client) Embed(ctx context.Context, m domain.Model, texts []string, inpu
 	return out, err
 }
 
+func (c *Client) EmbedFiles(ctx context.Context, m domain.Model, documents []domain.Object, inputType string) (domain.Object, error) {
+	var out domain.Object
+	err := c.first(ctx, m.Dispatch, "multimodal_embedding/invoke", domain.Object{"model_type": "text-embedding", "model": m.Name, "documents": documents, "input_type": inputType}, &out)
+	return out, err
+}
+
 func (c *Client) Rerank(ctx context.Context, m domain.Model, query string, docs []string, threshold *float64, topN *int) (domain.Object, error) {
 	var out domain.Object
 	err := c.first(ctx, m.Dispatch, "rerank/invoke", domain.Object{"model_type": "rerank", "model": m.Name, "query": query, "docs": docs, "score_threshold": threshold, "top_n": topN}, &out)

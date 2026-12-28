@@ -29,6 +29,7 @@ type Dependencies struct {
 	Online        usecase.OnlineDocuments
 	Web           domain.WebGateway
 	Vault         provider.Vault
+	Embedding     usecase.EmbeddingClient
 	TokenCounter  usecase.TokenCounter
 	External      domain.ExternalGateway
 	Models        usecase.Models
@@ -94,7 +95,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		},
 		SourcePlugins: deps.SourcePlugins, Generator: deps.Generator, ChildPreviewLimit: setting("CHILD_CHUNKS_PREVIEW_NUMBER", 50),
 		Notion: deps.Notion, Online: deps.Online, NotionToken: os.Getenv("NOTION_INTEGRATION_TOKEN"), Web: deps.Web,
-		ValidateSourceKey: crawl.ValidateSourceKey, Vault: deps.Vault, TokenCounter: deps.TokenCounter,
+		ValidateSourceKey: crawl.ValidateSourceKey, Vault: deps.Vault, TokenCounter: deps.TokenCounter, Embedding: deps.Embedding,
 		SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000),
 		External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files,
 	}
