@@ -1,30 +1,77 @@
 package knowledge
 
 import (
-	app "github.com/langgenius/dify/go-api/internal/app/domain"
-	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
-	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"cmp"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
+	"time"
 
+	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
+	"github.com/langgenius/dify/go-api/internal/platform/document"
 )
 
 type Dependencies struct {
-	External domain.ExternalGateway
-	Models   usecase.Models
-	Tags     app.Tags
+	External  domain.ExternalGateway
+	Models    usecase.Models
+	Tags      app.Tags
+	Objects   blob.Store
+	Extractor document.Extractor
+}
+
+func setting(key string, def int) int {
+	n, err := strconv.Atoi(os.Getenv(key))
+	if err != nil || n < 0 {
+		return def
+	}
+	return n
+}
+
+func uploadLimits() domain.UploadLimits {
+	size := setting("UPLOAD_FILE_SIZE_LIMIT", 15)
+	l := domain.UploadLimits{
+		File: size, Knowledge: size, BatchCount: setting("UPLOAD_FILE_BATCH_LIMIT", 5), Batch: setting("BATCH_UPLOAD_LIMIT", 20),
+		Image: setting("UPLOAD_IMAGE_FILE_SIZE_LIMIT", 10), Audio: setting("UPLOAD_AUDIO_FILE_SIZE_LIMIT", 50), Video: setting("UPLOAD_VIDEO_FILE_SIZE_LIMIT", 100),
+		Skill: setting("UPLOAD_SKILL_FILE_SIZE_LIMIT", 50), Workflow: setting("WORKFLOW_FILE_UPLOAD_LIMIT", 10), ImageBatch: setting("IMAGE_FILE_BATCH_LIMIT", 10),
+		Attachments: setting("SINGLE_CHUNK_ATTACHMENT_LIMIT", 10), AttachmentImage: setting("ATTACHMENT_IMAGE_FILE_SIZE_LIMIT", 2),
+		Documents: strings.Fields("txt markdown md mdx pdf html htm xlsx xls docx csv vtt properties odt"),
+	}
+	if os.Getenv("ETL_TYPE") == "Unstructured" {
+		l.Documents = append(l.Documents, "doc", "eml", "msg", "pptx", "xml", "epub")
+		if os.Getenv("UNSTRUCTURED_API_URL") != "" {
+			l.Documents = append(l.Documents, "ppt")
+		}
+	}
+	for _, v := range strings.Split(os.Getenv("UPLOAD_FILE_EXTENSION_BLACKLIST"), ",") {
+		if ext := strings.Trim(strings.ToLower(strings.TrimSpace(v)), "."); ext != "" {
+			l.Blocked = append(l.Blocked, ext)
+		}
+	}
+	return l
 }
 
 func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc, deps Dependencies) *usecase.Service {
 	if deps.External == nil {
 		deps.External = adapter.NewExternalClient()
 	}
-	s := &usecase.Service{External: deps.External, Auth: auth, Store: &repo.Store{Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}, Models: deps.Models, Tags: deps.Tags}
+	if deps.Objects == nil {
+		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
+	}
+	store := &repo.Store{Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
+	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
+		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
+		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
+	s := &usecase.Service{External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
 }

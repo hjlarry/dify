@@ -17,8 +17,10 @@ import (
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
 	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
+	"github.com/langgenius/dify/go-api/internal/platform/document"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/provider"
 )
@@ -49,7 +51,17 @@ func main() {
 	}
 	defer daemon.Close()
 	apps := &app.Service{Auth: console.Auth, Plugins: providers, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
-	knowledge.Register(mux, storage, console.Auth, console.Required, knowledge.Dependencies{Models: providers, Tags: apps.Apps})
+	objects, err := blob.Open(ctx, cfg.StoragePath)
+	if err != nil {
+		logger.Error("cannot initialize object storage", "err", err)
+		os.Exit(1)
+	}
+	extractor, err := document.NewExtractor(os.Getenv("UNSTRUCTURED_API_URL"), os.Getenv("UNSTRUCTURED_API_KEY"), 0)
+	if err != nil {
+		logger.Error("invalid unstructured service configuration", "err", err)
+		os.Exit(1)
+	}
+	knowledge.Register(mux, storage, console.Auth, console.Required, knowledge.Dependencies{Models: providers, Tags: apps.Apps, Objects: objects, Extractor: extractor})
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

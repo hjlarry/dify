@@ -1,0 +1,40 @@
+package repo
+
+import (
+	"context"
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+func (s *Store) InsertUpload(ctx context.Context, f domain.Upload) (domain.Upload, error) {
+	created, err := sqlc.New(s.Pool).CreateUpload(ctx, sqlc.CreateUploadParams{
+		Tenant: f.Tenant, Actor: f.Actor, Role: f.Role, FileID: f.ID, Storage: f.Storage, ObjectKey: f.Key, Name: f.Name, Media: f.Media, Extension: f.Extension,
+		Size: int32(f.Size), Digest: f.Digest, Used: f.Used, SourceUrl: f.Source,
+	})
+	f.Created = created.Time
+	return f, err
+}
+func (s *Store) DiscardUpload(ctx context.Context, f domain.Upload) (bool, error) {
+	n, err := sqlc.New(s.Pool).DiscardNewUpload(ctx, sqlc.DiscardNewUploadParams{Tenant: f.Tenant, FileID: f.ID, Actor: f.Actor, ObjectKey: f.Key})
+	return n == 1, err
+}
+func (s *Store) SignedTenant(ctx context.Context, id string) (string, error) {
+	if s.Pool == nil || uuid.Validate(id) != nil {
+		return "", domain.ErrPreview
+	}
+	tenant, err := sqlc.New(s.Pool).SignedUploadTenant(ctx, id)
+	return tenant, missing(err, domain.ErrPreview)
+}
+func (s *Store) Upload(ctx context.Context, tenant, id string) (domain.Upload, error) {
+	if s.Pool == nil || uuid.Validate(id) != nil || uuid.Validate(tenant) != nil {
+		return domain.Upload{}, domain.ErrFile
+	}
+	r, err := sqlc.New(s.Pool).UploadByTenant(ctx, sqlc.UploadByTenantParams{Tenant: tenant, FileID: id})
+	if err != nil {
+		return domain.Upload{}, missing(err, domain.ErrFile)
+	}
+	return domain.Upload{ID: r.ID, Tenant: r.Tenant, Actor: r.Actor, Role: r.CreatedByRole, Key: r.ObjectKey, Storage: r.StorageType, Name: r.Name, Extension: r.Extension,
+		Digest: r.Digest, Media: r.Media, Size: int64(r.Size), Created: r.CreatedAt.Time, Used: r.Used, Source: r.SourceUrl}, nil
+}

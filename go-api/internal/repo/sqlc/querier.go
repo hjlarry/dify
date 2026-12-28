@@ -6,6 +6,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -63,6 +65,7 @@ type Querier interface {
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
+	CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error)
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
 	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)
@@ -83,6 +86,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
@@ -149,6 +153,7 @@ type Querier interface {
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
+	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
@@ -185,6 +190,7 @@ type Querier interface {
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
@@ -209,6 +215,7 @@ type Querier interface {
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
+	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)

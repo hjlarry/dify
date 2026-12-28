@@ -1,0 +1,117 @@
+package usecase
+
+import (
+	"context"
+	"crypto/sha3"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+	"github.com/langgenius/dify/go-api/internal/platform/document"
+)
+
+type Uploads interface {
+	InsertUpload(context.Context, domain.Upload) (domain.Upload, error)
+	DiscardUpload(context.Context, domain.Upload) (bool, error)
+	SignedTenant(context.Context, string) (string, error)
+	Upload(context.Context, string, string) (domain.Upload, error)
+}
+
+type Files struct {
+	Store     Uploads
+	Objects   blob.Store
+	Limits    domain.UploadLimits
+	Preview   crypto.Preview
+	BaseURL   string
+	Extractor document.Extractor
+}
+
+func (f Files) Save(ctx context.Context, a domain.Scope, input domain.FileInput, knowledge bool) (domain.Upload, error) {
+	u, err := f.Limits.Prepare(input, knowledge)
+	if err != nil {
+		return domain.Upload{}, err
+	}
+	if uuid.Validate(a.Tenant) != nil || uuid.Validate(a.Account) != nil {
+		return domain.Upload{}, domain.ErrForbidden
+	}
+	u.ID, u.Tenant, u.Role, u.Actor = uuid.NewString(), a.Tenant, "account", a.Account
+	u.Storage = f.Objects.Kind()
+	u.Key = "upload_files/" + a.Tenant + "/" + uuid.NewString() + "." + u.Extension
+	if !input.Text {
+		sum := sha3.Sum256(input.Data)
+		u.Digest = hex.EncodeToString(sum[:])
+	}
+	if err = f.Objects.Create(ctx, u.Key, input.Data); err != nil {
+		return domain.Upload{}, err
+	}
+	saved, err := f.Store.InsertUpload(ctx, u)
+	if err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return domain.Upload{}, errors.Join(err, f.Objects.Remove(cleanup, u.Key))
+	}
+	return saved, nil
+}
+
+// Discard releases a fresh upload after a failed import. Caller-supplied
+// upload IDs never enter this path. A committed document keeps its object.
+func (f Files) Discard(ctx context.Context, u domain.Upload) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	discarded, err := f.Store.DiscardUpload(cleanup, u)
+	if err != nil || !discarded {
+		return err
+	}
+	return f.Objects.Remove(cleanup, u.Key)
+}
+
+func (f Files) Bytes(ctx context.Context, u domain.Upload) ([]byte, error) {
+	if !u.Readable() {
+		return nil, domain.ErrFile
+	}
+	b, err := f.Objects.Read(ctx, u.Key, u.Size)
+	if err != nil || int64(len(b)) != u.Size {
+		return nil, domain.ErrFile
+	}
+	return b, nil
+}
+func (f Files) URL(id, kind string, download bool) (string, error) {
+	rel, err := f.Preview.URI(kind, id, download, time.Now())
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(f.BaseURL, "/") + rel, nil
+}
+func (f Files) Signed(ctx context.Context, id, kind, stamp, nonce, signature string) (domain.Upload, []byte, error) {
+	if !f.Preview.Verify(kind, id, stamp, nonce, signature, time.Now()) {
+		return domain.Upload{}, nil, domain.ErrPreview
+	}
+	tenant, err := f.Store.SignedTenant(ctx, id)
+	if err != nil {
+		return domain.Upload{}, nil, domain.ErrPreview
+	}
+	u, err := f.Store.Upload(ctx, tenant, id)
+	if err != nil {
+		return domain.Upload{}, nil, domain.ErrPreview
+	}
+	if kind == "image" && domain.FileKind(u.Extension) != "image" {
+		return u, nil, domain.ErrType
+	}
+	data, err := f.Bytes(ctx, u)
+	return u, data, err
+}
+func (f Files) Extract(ctx context.Context, u domain.Upload) (string, error) {
+	if !f.Limits.Document(u.Extension) {
+		return "", domain.ErrType
+	}
+	b, err := f.Bytes(ctx, u)
+	if err != nil {
+		return "", err
+	}
+	return f.Extractor.Extract(ctx, "."+u.Extension, u.Media, b)
+}

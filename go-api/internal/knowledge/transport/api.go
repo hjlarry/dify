@@ -90,6 +90,7 @@ func (a API) Register(root *http.ServeMux) {
 	// and /{dataset}/metadata cannot collide in net/http's pattern matcher.
 	mux := http.NewServeMux()
 	a.scoped = http.NewServeMux()
+	a.files(root)
 	for _, base := range []string{console, service} {
 		root.Handle(base, mux)
 		root.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {

@@ -32,6 +32,7 @@ type Access interface {
 }
 
 type Service struct {
+	Files    Files
 	External domain.ExternalGateway
 	Tags     app.Tags
 	Auth     *accounts.Console
