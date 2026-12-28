@@ -25,7 +25,7 @@ func (v Value) Diagnostic() string {
 	if v.Sensitive() || v.kind == FileKind || v.kind == ArrayFile {
 		return v.Log()
 	}
-	return scalar(v.data, false, false)
+	return v.order.scalar(v.data, false, false)
 }
 
 func (v Value) MarshalJSON() ([]byte, error) {
@@ -35,6 +35,8 @@ func (v Value) MarshalJSON() ([]byte, error) {
 	data := v.data
 	if v.Sensitive() {
 		data = v.Log()
+	} else if v.order != nil {
+		data = json.RawMessage(v.order.scalar(data, true, false))
 	}
 	return json.Marshal(struct {
 		Kind  Kind `json:"value_type"`
@@ -70,10 +72,10 @@ func (v Value) render(mode renderMode) string {
 		}
 		return ""
 	case Object:
-		return formatJSON(v.data, mode != textMode)
+		return v.order.formatJSON(v.data, mode != textMode)
 	}
 	if !v.kind.Array() {
-		return scalar(v.data, false, false)
+		return v.order.scalar(v.data, false, false)
 	}
 	items := v.data.([]any)
 	if mode == markdownMode {
@@ -82,7 +84,7 @@ func (v Value) render(mode renderMode) string {
 			if f, ok := x.(File); ok {
 				lines[i] = f.Markdown()
 			} else {
-				lines[i] = "- " + scalar(x, false, false)
+				lines[i] = "- " + v.order.child(i).scalar(x, false, false)
 			}
 		}
 		return strings.Join(lines, "\n")
@@ -91,9 +93,9 @@ func (v Value) render(mode renderMode) string {
 		return ""
 	}
 	if mode == textMode && (v.kind == ArrayString || v.kind == ArrayObject) {
-		return formatJSON(items, false)
+		return v.order.formatJSON(items, false)
 	}
-	return scalar(items, false, false)
+	return v.order.scalar(items, false, false)
 }
 
 func floatText(n float64) string {
@@ -153,7 +155,7 @@ func quoteString(s string) string {
 }
 
 // Python's str(list) and json.dumps use different spelling and quoting.
-func scalar(v any, jsonMode, nested bool) string {
+func (o *fieldOrder) scalar(v any, jsonMode, nested bool) string {
 	switch x := v.(type) {
 	case nil:
 		if jsonMode {
@@ -187,22 +189,29 @@ func scalar(v any, jsonMode, nested bool) string {
 		return x
 	case map[string]any:
 		fields := make([]string, 0, len(x))
-		for _, k := range slices.Sorted(maps.Keys(x)) {
-			fields = append(fields, scalar(k, jsonMode, true)+": "+scalar(x[k], jsonMode, true))
+		var keys []string
+		if o != nil {
+			keys = o.keys
+		}
+		if len(keys) == 0 {
+			keys = slices.Sorted(maps.Keys(x))
+		}
+		for _, k := range keys {
+			fields = append(fields, o.scalar(k, jsonMode, true)+": "+o.child(k).scalar(x[k], jsonMode, true))
 		}
 		return "{" + strings.Join(fields, ", ") + "}"
 	case []any:
 		values := make([]string, len(x))
 		for i, item := range x {
-			values[i] = scalar(item, jsonMode, true)
+			values[i] = o.child(i).scalar(item, jsonMode, true)
 		}
 		return "[" + strings.Join(values, ", ") + "]"
 	}
 	return ""
 }
 
-func formatJSON(v any, pretty bool) string {
-	s := scalar(v, true, true)
+func (o *fieldOrder) formatJSON(v any, pretty bool) string {
+	s := o.scalar(v, true, true)
 	if !pretty {
 		return s
 	}
@@ -247,7 +256,7 @@ func ObjectText(values Fields, order []string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		parts = append(parts, quoteJSON(key)+": "+scalar(v.data, true, true))
+		parts = append(parts, quoteJSON(key)+": "+v.order.scalar(v.data, true, true))
 	}
 	return "{" + strings.Join(parts, ", ") + "}", nil
 }

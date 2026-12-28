@@ -84,7 +84,7 @@ func saveOutput(raw any) (savedOutput, error) {
 	if err != nil {
 		return savedOutput{}, err
 	}
-	s := savedOutput{Kind: v.kind, Data: json.RawMessage(scalar(v.data, true, false)), Typed: typed}
+	s := savedOutput{Kind: v.kind, Data: json.RawMessage(v.order.scalar(v.data, true, false)), Typed: typed}
 	if v.kind != FileKind && v.kind != ArrayFile {
 		collectPaths(v.data, nil, &s.Files)
 	}

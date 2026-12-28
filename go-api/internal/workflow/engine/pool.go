@@ -154,25 +154,26 @@ func (p *Pool) get(path Selector) (Value, bool) {
 	if len(path) == 2 {
 		return stored.value, true
 	}
-	var data = stored.value.data
+	data, order := stored.value.data, stored.value.order
 	if f, ok := data.(File); ok {
 		attr, found := f.Attribute(path[2])
 		if !found {
 			return Value{}, false
 		}
-		return Value{infer(attr), attr}, true
+		return Value{kind: infer(attr), data: attr}, true
 	}
 	for _, name := range path[2:] {
 		obj, ok := data.(map[string]any)
 		if !ok {
 			return Value{}, false
 		}
+		order = order.child(name)
 		data, ok = obj[name]
 		if !ok {
 			return Value{}, false
 		}
 	}
-	return Value{infer(data), data}, true
+	return Value{kind: infer(data), data: data, order: order}, true
 }
 
 // Require distinguishes a missing binding, explicit null and a wrong type.
@@ -250,7 +251,7 @@ func (p *Pool) Render(template string) Parts {
 		if v, found := p.get(path); found {
 			parts = append(parts, v)
 		} else {
-			parts = append(parts, Value{String, text})
+			parts = append(parts, Value{kind: String, data: text})
 		}
 	}
 	return parts

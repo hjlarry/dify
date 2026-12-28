@@ -56,8 +56,9 @@ func (k Kind) Exposed() Kind {
 // Value owns its immutable contents. Copies and node reads may share it.
 // Construction and Raw detach all maps and slices at the API boundary.
 type Value struct {
-	kind Kind
-	data any
+	kind  Kind
+	data  any
+	order *fieldOrder
 }
 
 func (v Value) Kind() Kind      { return v.kind }

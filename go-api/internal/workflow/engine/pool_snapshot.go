@@ -41,7 +41,7 @@ func (p *Pool) Snapshot() ([]byte, error) {
 			snapshot.Vars[k[0]] = map[string]savedVariable{}
 		}
 		data := v.value.data
-		entry := savedVariable{Type: v.value.kind, Value: json.RawMessage(scalar(data, true, false)), ID: v.id, Name: v.name, Description: v.description, Selector: Selector{k[0], k[1]}}
+		entry := savedVariable{Type: v.value.kind, Value: json.RawMessage(v.value.order.scalar(data, true, false)), ID: v.id, Name: v.name, Description: v.description, Selector: Selector{k[0], k[1]}}
 		if v.value.kind != FileKind && v.value.kind != ArrayFile {
 			collectPaths(data, nil, &entry.Files)
 		}
@@ -133,10 +133,10 @@ func DecodeValue(kind Kind, b []byte) (Value, error) {
 }
 
 func decodeValue(kind Kind, b []byte, files [][]any) (Value, error) {
-	var data any
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	if !json.Valid(b) || d.Decode(&data) != nil {
+	data, order, err := decodeOrdered(d, 0)
+	if err != nil || !json.Valid(b) {
 		return Value{}, ErrType
 	}
 	switch kind {
@@ -167,10 +167,16 @@ func decodeValue(kind Kind, b []byte, files [][]any) (Value, error) {
 			return Value{}, err
 		}
 	}
+	var v Value
 	if kind == "" {
-		return NewValue(data)
+		v, err = NewValue(data)
+	} else {
+		v, err = Typed(kind, data)
 	}
-	return Typed(kind, data)
+	if kind != FileKind && kind != ArrayFile {
+		v.order = order
+	}
+	return v, err
 }
 
 func RestorePool(b []byte) (*Pool, error) {
