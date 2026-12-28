@@ -15,7 +15,7 @@ type Emit func(Chunk) error
 type Invocation struct {
 	RunID, FrameID, ID string
 	Node               Node
-	Attempt            int
+	Attempt, Depth     int
 	Variables          Reader
 }
 

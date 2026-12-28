@@ -110,7 +110,7 @@ func (it *iterationRun) accept(r *run, child *frame) error {
 		it.values[child.index] = v
 		// Only the last input's successful frame contributes response outputs.
 		if child.index == len(it.values)-1 {
-			it.parent.merge(child.outputs)
+			it.parent.merge(child.outputs, child.outputOrder)
 		}
 	} else {
 		switch it.config.Mode {

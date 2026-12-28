@@ -219,3 +219,26 @@ func (parts Parts) render(mode renderMode) string {
 	}
 	return b.String()
 }
+
+// ObjectText renders a response using its declared output order. Python
+// workflow tools preserve the top-level order when constructing their text.
+func ObjectText(values Fields, order []string) (string, error) {
+	if len(values) != len(order) {
+		return "", ErrType
+	}
+	keys := map[string]bool{}
+	parts := make([]string, 0, len(order))
+	for _, key := range order {
+		item, ok := values[key]
+		if !ok || keys[key] {
+			return "", ErrType
+		}
+		keys[key] = true
+		v, err := NewValue(item)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, quoteJSON(key)+": "+scalar(v.data, true, true))
+	}
+	return "{" + strings.Join(parts, ", ") + "}", nil
+}

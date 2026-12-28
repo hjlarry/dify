@@ -154,6 +154,11 @@ func (r *run) fail(f *frame, in Invocation, out Result, err error) error {
 	if f.parent == nil {
 		return err
 	}
+	if f.hidden {
+		// Hidden failures are propagated by the calling node. Do not count
+		// the same unhandled failure again at each workflow boundary.
+		r.outcome.Exceptions--
+	}
 	f.pending--
 	if f.failure == nil {
 		f.failure = err

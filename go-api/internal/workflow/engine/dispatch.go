@@ -21,23 +21,26 @@ type Engine struct {
 }
 
 type frame struct {
-	parent    *frame
-	caller    Invocation
-	group     childGroup
-	index     int
-	opened    int64
-	failure   error
-	breakLoop bool
-	hidden    bool
-	id        string
-	schedule  *schedule
-	pool      *Pool
-	outputs   Fields
-	registry  Registry
-	enqueued  bool
-	pending   int
-	usage     Usage
-	steps     int
+	parent      *frame
+	caller      Invocation
+	group       childGroup
+	index       int
+	opened      int64
+	failure     error
+	breakLoop   bool
+	depth       int
+	source      string
+	outputOrder []string
+	hidden      bool
+	id          string
+	schedule    *schedule
+	pool        *Pool
+	outputs     Fields
+	registry    Registry
+	enqueued    bool
+	pending     int
+	usage       Usage
+	steps       int
 }
 
 type run struct {
@@ -93,10 +96,15 @@ func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcom
 func (r *run) publish(e Event) error {
 	if f := r.frames[e.FrameID]; f != nil && f.parent != nil {
 		e.Hidden = f.hidden
+		e.SourceID = f.source
 		e.ContainerID, e.ContainerInvocationID = f.caller.Node.ID, f.caller.ID
 		if e.Kind == FrameStarted {
 			e.ParentFrameID = f.parent.id
 			e.Index = f.index
+			if _, independent := f.group.(*subworkflowRun); independent {
+				e.RootID = ""
+				e.Index = -1
+			}
 		}
 	}
 	r.sequence++
@@ -256,7 +264,7 @@ func (r *run) launch(f *frame) error {
 		return r.settle(f)
 	}
 	f.pending++
-	call := Invocation{RunID: r.outcome.RunID, FrameID: f.id, ID: uuid.NewString(), Node: n, Attempt: 1, Variables: view{f.pool}}
+	call := Invocation{RunID: r.outcome.RunID, FrameID: f.id, ID: uuid.NewString(), Node: n, Attempt: 1, Depth: f.depth, Variables: view{f.pool}}
 	return r.dispatch(call, call.event(NodeRunStarted))
 }
 
@@ -379,7 +387,7 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 		return err
 	}
 	if in.Node.Execution == Response {
-		f.merge(out.Outputs)
+		f.merge(out.Outputs, out.Order)
 	}
 	if in.Node.Type == "loop-end" && event.Kind == NodeRunSucceeded {
 		f.breakLoop = true

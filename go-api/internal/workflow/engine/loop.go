@@ -105,7 +105,7 @@ func (l *loopRun) accept(r *run, child *frame) error {
 	if child.failure != nil {
 		return l.finish(r, false, child.failure)
 	}
-	l.parent.merge(child.outputs)
+	l.parent.merge(child.outputs, child.outputOrder)
 	stop := child.breakLoop
 	if !stop && l.config.Break != nil {
 		var err error

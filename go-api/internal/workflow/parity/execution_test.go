@@ -36,9 +36,15 @@ func capture(e engine.Event) record {
 	case engine.GraphRunStarted:
 		r["reason"] = e.Reason
 	case engine.FrameStarted:
-		r["reason"], r["root_node_id"] = e.Reason, e.RootID
+		r["reason"] = e.Reason
+		if e.RootID != "" {
+			r["root_node_id"] = e.RootID
+		}
 		if e.ParentFrameID != "" {
-			r["parent_frame_id"], r["index"] = e.ParentFrameID, e.Index
+			r["parent_frame_id"] = e.ParentFrameID
+			if e.Index >= 0 {
+				r["index"] = e.Index
+			}
 		}
 	case engine.NodeRunIterationStarted, engine.NodeRunLoopStarted:
 		r["inputs"] = e.Result.Inputs
@@ -241,6 +247,22 @@ func checkTrace(t *testing.T, c scenario) []record {
 		{Type: "end", Version: "1"}:       nodes.End,
 		{Type: "code", Version: "1"}:      box.code,
 	}}
+	if len(c.Case.Child) > 0 {
+		child, err := workflow.CompileDSL(c.Case.Child, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		limit := 5
+		if c.Case.Control == "depth_limit" {
+			limit = 0
+		}
+		e.Registry[engine.Key{Type: "tool", Version: "1"}] = nodes.WorkflowTool(limit, func(ctx context.Context, in engine.Invocation) (nodes.WorkflowSource, error) {
+			sys := in.Variables.ByPrefix("sys")
+			sys["app_id"], sys["workflow_id"] = "source-app", "source-workflow"
+			vars, err := workflow.NewRunPool(ctx, child, workflow.Bootstrap{Tenant: "test_tenant", System: sys}, nil)
+			return nodes.WorkflowSource{ID: "source-workflow", Plan: child, Pool: vars, Registry: e.Registry}, err
+		})
+	}
 	ctx, stop := context.WithCancelCause(t.Context())
 	defer stop(nil)
 	switch c.Case.Control {
@@ -249,7 +271,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 	case "time_limit":
 		e.MaxTime = time.Second
 	}
-	var got, visible []record
+	var got, visible, hidden []record
 	stream := engine.NewResponseStream(plan, func(_ context.Context, e engine.Event) error {
 		visible = append(visible, capture(e))
 		return nil
@@ -258,7 +280,11 @@ func checkTrace(t *testing.T, c scenario) []record {
 		if err := stream.Observe(ctx, event); err != nil {
 			return err
 		}
-		got = append(got, capture(event))
+		if event.Hidden && strings.HasPrefix(string(event.Kind), "NodeRun") {
+			hidden = append(hidden, capture(event))
+		} else {
+			got = append(got, capture(event))
+		}
 		// Deliver queued commands at the same observed event boundary.
 		// Cancellation during a blocked call is tested separately in engine.
 		switch c.Case.Control {
@@ -281,6 +307,9 @@ func checkTrace(t *testing.T, c scenario) []record {
 		t.Fatal(out, err)
 	}
 	ids := identities{}
+	if err := compareGroups("child", c.Expected.Hidden, ids.records(t, hidden)); err != nil {
+		t.Fatal(err)
+	}
 	got = ids.records(t, got)
 	want := c.Expected.Phases[0]
 	if err := validateOrder(got); err != nil {
@@ -300,7 +329,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }

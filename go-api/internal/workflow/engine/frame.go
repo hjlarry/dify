@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -28,7 +29,14 @@ func (r *run) open(f *frame) error {
 	}
 	f.outputs = Fields{}
 	f.opened = r.sequence + 1
-	f.hidden = f.hidden || f.parent.hidden
+	f.depth = f.parent.depth
+	if f.source != "" {
+		f.depth++
+		f.hidden = true
+	} else {
+		f.source = f.parent.source
+		f.hidden = f.parent.hidden
+	}
 	r.frames[f.id] = f
 	if err := r.publish(Event{Kind: FrameStarted, FrameID: f.id, RootID: f.schedule.plan.root, Reason: "initial", Writes: f.pool.OrderedEntries()}); err != nil {
 		return err
@@ -112,8 +120,15 @@ func (r *run) assign(f *frame, in Invocation, changes []Change, propagate bool) 
 	return nil
 }
 
-func (f *frame) merge(outputs Fields) {
-	for k, v := range outputs {
+func (f *frame) merge(outputs Fields, order []string) {
+	if len(order) == 0 {
+		order = slices.Sorted(maps.Keys(outputs))
+	}
+	for _, k := range order {
+		v := outputs[k]
+		if _, seen := f.outputs[k]; !seen {
+			f.outputOrder = append(f.outputOrder, k)
+		}
 		if k == "answer" {
 			if previous, ok := f.outputs[k].(string); ok && previous != "" {
 				v = previous + fmt.Sprint(v)
