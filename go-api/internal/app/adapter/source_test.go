@@ -1,0 +1,40 @@
+package adapter
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/app/dsl"
+)
+
+type fetch func(*http.Request) (*http.Response, error)
+
+func (f fetch) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestImportSource(t *testing.T) {
+	f := NewRemote()
+	if _, err := f.Download(t.Context(), "http://127.0.0.1/file?secret=hidden", false); err != errFetch {
+		t.Fatal(err)
+	}
+	for _, size := range []int{0, 17, dsl.MaxSize + 1} {
+		f.client.Transport = fetch(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != "https://raw.githubusercontent.com/org/proj/main/chat.yaml?raw=1" {
+				t.Fatal(r.URL)
+			}
+			return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", size)))}, nil
+		})
+		got, err := f.Download(t.Context(), "https://github.com/org/proj/blob/main/chat.yaml?raw=1", false)
+		if size == 0 && err != errFetch || size == 17 && (err != nil || len(got) != size) || size > dsl.MaxSize && !errors.Is(err, dsl.ErrSize) {
+			t.Fatal(size, len(got), err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := NewRemote().Download(ctx, "https://example.org/app.yaml", false); err != errFetch {
+		t.Fatal(err)
+	}
+}
