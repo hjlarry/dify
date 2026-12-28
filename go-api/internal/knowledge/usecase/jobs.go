@@ -10,6 +10,7 @@ import (
 )
 
 type Jobs interface {
+	AdvanceIngest(context.Context, domain.Job, domain.Scope, domain.IndexSource, domain.IngestStep) (domain.IndexSource, error)
 	IndexActor(context.Context, domain.Job, bool) (domain.Scope, error)
 	Claim(context.Context, []string, time.Duration) (domain.Job, bool, error)
 	Renew(context.Context, domain.Job, time.Duration) error

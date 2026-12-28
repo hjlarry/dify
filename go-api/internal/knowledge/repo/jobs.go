@@ -125,6 +125,10 @@ func (s *Store) IndexActor(ctx context.Context, j domain.Job, rbac bool) (domain
 	if err := lockJob(ctx, q, j); err != nil {
 		return a, err
 	}
+	return jobActor(ctx, q, j, rbac)
+}
+func jobActor(ctx context.Context, q *sqlc.Queries, j domain.Job, rbac bool) (domain.Scope, error) {
+	a := j.Scope()
 	a.Account = domain.Text(j.Details["actor"])
 	if key, ok := j.Details["credential_id"]; ok {
 		a.Credential = domain.Text(key)
@@ -141,9 +145,12 @@ func (s *Store) IndexActor(ctx context.Context, j domain.Job, rbac bool) (domain
 		}
 		a.Account, a.Role, a.Grants = owner, "owner", []string{a.Dataset}
 	} else {
-		role, err := s.JobActor(ctx, a.Tenant, a.Account)
+		if uuid.Validate(a.Account) != nil {
+			return a, domain.ErrForbidden
+		}
+		role, err := q.KnowledgeJobActor(ctx, sqlc.KnowledgeJobActorParams{Tenant: a.Tenant, Actor: a.Account})
 		if err != nil {
-			return a, err
+			return a, missing(err, domain.ErrForbidden)
 		}
 		a.Role, a.RBAC = role, rbac
 	}

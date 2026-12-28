@@ -97,7 +97,10 @@ func (s *Store) ReadIndexSource(ctx context.Context, a domain.Scope, doc, batch 
 	if doc != "" && uuid.Validate(doc) != nil || doc == "" && batch == "" {
 		return domain.IndexSource{}, domain.ErrDocument
 	}
-	r, err := sqlc.New(s.Pool).ReadIndexSource(ctx, sqlc.ReadIndexSourceParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: doc, Batch: batch})
+	return readIndexSource(ctx, sqlc.New(s.Pool), a, doc, batch)
+}
+func readIndexSource(ctx context.Context, q *sqlc.Queries, a domain.Scope, doc, batch string) (domain.IndexSource, error) {
+	r, err := q.ReadIndexSource(ctx, sqlc.ReadIndexSourceParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: doc, Batch: batch})
 	if err != nil {
 		return domain.IndexSource{}, missing(err, domain.ErrDocument)
 	}
