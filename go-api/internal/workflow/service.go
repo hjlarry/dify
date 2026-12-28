@@ -27,16 +27,16 @@ type Plugins interface {
 }
 
 type Service struct {
-	Runs                  repo.Runs
-	Admission             usecase.Admission
-	Providers             *models.Service
-	Client                Plugins
-	Knowledge             *datasets.Service
-	Cache                 *engine.Cache
-	Runtime               nodes.Runtime
-	Forms                 usecase.Suspensions
-	MaxSteps, Parallelism int
-	MaxTime               time.Duration
+	Runs                                   repo.Runs
+	Admission                              usecase.Admission
+	Providers                              *models.Service
+	Client                                 Plugins
+	Knowledge                              *datasets.Service
+	Cache                                  *engine.Cache
+	Runtime                                nodes.Runtime
+	Forms                                  usecase.Suspensions
+	MaxSteps, Parallelism, MaxVariableSize int
+	MaxTime                                time.Duration
 }
 
 type Request struct {
@@ -236,6 +236,7 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	runtime = func(owner domain.RunOwner, current *engine.Plan) nodes.Runtime {
 		rt := s.Runtime
 		rt.Owner, rt.Files, rt.Strategy = owner, files, s.Client
+		rt.Native.InvokeFrom, rt.Native.Trace = j.Origin, j.Trace
 		rt.TriggerFile = func(ctx context.Context, ref engine.Fields) (engine.File, error) {
 			return files.Resolve(ctx, ref, false)
 		}
@@ -274,6 +275,6 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	if err != nil {
 		return prog, err
 	}
-	prog.Variables, err = NewRunPool(ctx, plan, Bootstrap{Tenant: o.Tenant, System: sys, Inputs: args.ByPrefix(plan.RootID()), InputOrder: j.InputOrder, Environment: v.Environment, Conversation: conversation}, s.decrypt)
+	prog.Variables, err = NewRunPool(ctx, plan, Bootstrap{Tenant: o.Tenant, System: sys, Inputs: args.ByPrefix(plan.RootID()), InputOrder: j.InputOrder, Environment: v.Environment, Conversation: conversation, MaxVariableSize: s.MaxVariableSize}, s.decrypt)
 	return prog, err
 }

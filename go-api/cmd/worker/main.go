@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"golang.org/x/sync/errgroup"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -39,5 +40,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	n, _ := strconv.Atoi(cmp.Or(os.Getenv("CELERY_WORKER_CONCURRENCY"), os.Getenv("CELERY_WORKER_AMOUNT")))
 	worker := usecase.Worker{Service: b.Knowledge, Logger: logger, Parallelism: max(1, n)}
 	logger.Info("go-worker starting", "edition", cfg.Edition, "parallelism", worker.Parallelism)
-	return worker.Run(ctx)
+	graphs := b.Workflows.Worker()
+	graphs.Parallelism = worker.Parallelism
+	graphs.Drain = cfg.ShutdownTimeout
+	group, work := errgroup.WithContext(ctx)
+	group.Go(func() error { return worker.Run(work) })
+	group.Go(func() error { return graphs.Run(work) })
+	err = group.Wait()
+	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		return nil
+	}
+	return err
 }

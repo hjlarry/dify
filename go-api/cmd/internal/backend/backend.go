@@ -22,6 +22,8 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider"
 	plugins "github.com/langgenius/dify/go-api/internal/provider/adapter"
 	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	runtime "github.com/langgenius/dify/go-api/internal/workflow/adapter"
 )
 
 type Backend struct {
@@ -34,6 +36,9 @@ type Backend struct {
 	Knowledge *datasets.Service
 	Objects   blob.Store
 	Documents document.Extractor
+	Workflows *workflow.Service
+	sandbox   *runtime.Sandbox
+	agent     *runtime.AgentBackend
 }
 
 // Open registers handlers only for an API process with an HTTP mux.
@@ -68,10 +73,20 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		RankClient: b.Daemon, SourcePlugins: b.Daemon, Generator: b.Daemon, Online: b.Daemon, Vault: b.Providers.Vault, TokenCounter: b.Daemon, Embedding: b.Daemon,
 		Models: b.Providers, Tags: b.Apps.Apps, Objects: b.Objects, Extractor: b.Documents,
 	})
+	if err = b.openWorkflow(cfg); err != nil {
+		b.Close()
+		return nil, err
+	}
 	return b, nil
 }
 
 func (b *Backend) Close() {
+	if b.sandbox != nil {
+		b.sandbox.Close()
+	}
+	if b.agent != nil {
+		b.agent.Close()
+	}
 	if b.Knowledge != nil {
 		b.Knowledge.Close()
 	}

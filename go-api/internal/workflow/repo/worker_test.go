@@ -302,3 +302,50 @@ func TestWorkerMissingAuthority(t *testing.T) {
 		t.Fatal(row.Error)
 	}
 }
+
+func TestWorkerDrainsInFlightTask(t *testing.T) {
+	ctx := t.Context()
+	s, e, w := workerSetup(t)
+	if err := s.Schedule(ctx, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	second := e
+	second.Owner.Run, second.Task = uuid.NewString(), uuid.NewString()
+	if err := s.Schedule(ctx, second, 0); err != nil {
+		t.Fatal(err)
+	}
+	before, after := make(chan struct{}), make(chan struct{})
+	w.Drain = time.Second
+	w.Prepare = program(func(ctx context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
+		close(before)
+		select {
+		case <-ctx.Done():
+			return engine.Result{}, ctx.Err()
+		case <-after:
+		}
+		return engine.Result{Outputs: engine.Fields{"text": "saved"}}, nil
+	}, time.Minute)
+	work, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- w.Run(work) }()
+	select {
+	case <-before:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no claim")
+	}
+	stop()
+	close(after)
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("drain did not return")
+	}
+	requireTerminal(t, s, e, "succeeded")
+	if row, err := s.Get(ctx, second.Owner.Principal(), second.Owner.Run); err != nil || row.Status != "scheduled" {
+		t.Fatal(row.Status, err)
+	}
+}

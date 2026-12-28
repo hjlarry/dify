@@ -33,13 +33,13 @@ type Suspensions interface {
 }
 
 type Worker struct {
-	Store       JobStore
-	Admission   Admission
-	Vault       provider.Vault
-	Prepare     func(context.Context, domain.Job) (Program, error)
-	Forms       Suspensions
-	Lease       time.Duration
-	Parallelism int
+	Store        JobStore
+	Admission    Admission
+	Vault        provider.Vault
+	Prepare      func(context.Context, domain.Job) (Program, error)
+	Forms        Suspensions
+	Lease, Drain time.Duration
+	Parallelism  int
 }
 
 func (w Worker) heartbeat(ctx context.Context, j domain.Job, ttl time.Duration, cancel context.CancelCauseFunc, done chan<- struct{}) {
@@ -206,11 +206,15 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 }
 
 func (w Worker) Run(ctx context.Context) error {
+	// Stop claiming on shutdown, but allow already-started external calls
+	// to complete and persist before releasing the process.
+	active, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
 	var group sync.WaitGroup
 	for range max(1, w.Parallelism) {
 		group.Go(func() {
 			for ctx.Err() == nil {
-				ok, err := w.RunOnce(ctx, "")
+				ok, err := w.RunOnce(active, "")
 				if err == nil && ok {
 					continue
 				}
@@ -227,6 +231,13 @@ func (w Worker) Run(ctx context.Context) error {
 			}
 		})
 	}
+	<-ctx.Done()
+	timeout := w.Drain
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	timer := time.AfterFunc(timeout, cancel)
 	group.Wait()
+	timer.Stop()
 	return ctx.Err()
 }

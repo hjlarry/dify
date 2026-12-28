@@ -21,9 +21,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 func start(t *testing.T, dir string, env []string, program string, args ...string) func() {
@@ -108,6 +112,18 @@ func TestTwoProcesses(t *testing.T) {
 	}
 	stop := open()
 	c.Login()
+	cfg := config.Config{DatabaseURL: pg.Config().ConnString(), RedisURL: "unix://" + socket + "?db=0", SecretKey: strings.TrimPrefix(env[1], "SECRET_KEY="), Edition: "COMMUNITY", PluginDaemonURL: "http://127.0.0.1:5002", PluginDaemonTimeout: time.Second}
+	cfg.StoragePath = dir + "/storage"
+	host, err := backend.Open(t.Context(), cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	app, revision := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, pg, "INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'workflow','workflow',true,true)", app, c.Tenant)
+	graph := `{"nodes":[{"id":"s","data":{"type":"start","variables":[{"type":"text-input","variable":"word"}]}},{"id":"e","data":{"type":"end","outputs":[{"variable":"answer","value_selector":["s","word"]}]}}],"edges":[{"source":"s","target":"e"}]}`
+	pgtest.Exec(t, pg, "INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'workflow','draft',$5,'{}',now())", revision, c.Tenant, app, c.Account, graph)
+	target := domain.Target{Principal: domain.Principal{Tenant: c.Tenant, App: app, Role: "account", User: c.Account}, Draft: true}
 	type object = map[string]any
 	ds := c.JSON("POST", "datasets", object{"name": "local", "indexing_technique": "economy"}, 201)["id"].(string)
 	key := c.JSON("POST", "datasets/api-keys", object{}, 200)["token"].(string)
@@ -151,7 +167,30 @@ func TestTwoProcesses(t *testing.T) {
 		if i > 0 {
 			post("/documents/"+doc+"/update-by-text", `{"name":"sample","text":"Dify workflow"}`)
 		}
+		invocation, err := host.Workflows.Submit(t.Context(), workflow.Request{Target: target, Origin: "debugger", Inputs: object{"word": word}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if _, ok, err := host.Workflows.Runs.Claim(t.Context(), invocation.Owner.Run, time.Minute); !ok || err != nil {
+				t.Fatal(ok, err)
+			}
+			pgtest.Exec(t, pg, "UPDATE go_workflow_jobs SET available_at=now()-interval '1 second' WHERE run_id=$1", invocation.Owner.Run)
+		}
 		end := start(t, dir, env, worker)
+		await(t, func() bool {
+			row, err := host.Workflows.Runs.Get(t.Context(), target.Principal, invocation.Owner.Run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !row.Terminal() {
+				return false
+			}
+			if row.Status != "succeeded" || row.Steps != 2 || string(row.Outputs) != fmt.Sprintf(`{"answer":%q}`, word) {
+				t.Fatal(row.Status, row.Error, string(row.Outputs))
+			}
+			return true
+		})
 		await(t, func() bool {
 			var count int
 			if err := pg.QueryRow(t.Context(), `SELECT count(*) FROM go_knowledge_jobs WHERE document_id=$1 AND completed_at IS NULL`, doc).Scan(&count); err != nil {
