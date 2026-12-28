@@ -34,7 +34,7 @@ func (s Store) Conversation(ctx context.Context, c domain.Caller, id string) (do
 		return domain.Conversation{}, noRow(err, domain.ErrConversation)
 	}
 	return domain.Conversation{ID: row.ID, Mode: row.Mode, Name: row.Name, Inputs: json.RawMessage(row.Inputs), Status: row.Status,
-		Introduction: row.Introduction, ModelConfig: row.ModelConfig, Overrides: row.Overrides, Binding: row.Binding, Created: row.CreatedAt.Time, Updated: row.UpdatedAt.Time}, nil
+		Origin: row.Origin, HasIntro: row.HasIntro, Introduction: row.Introduction, ModelConfig: row.ModelConfig, Overrides: row.Overrides, Binding: row.Binding, Created: row.CreatedAt.Time, Updated: row.UpdatedAt.Time}, nil
 }
 
 // Parent null starts a new branch. The nil UUID follows chronological

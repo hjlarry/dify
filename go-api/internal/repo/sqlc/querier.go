@@ -102,6 +102,8 @@ type Querier interface {
 	ConsoleRunPauses(ctx context.Context, arg ConsoleRunPausesParams) ([]ConsoleRunPausesRow, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
+	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
+	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
@@ -139,6 +141,7 @@ type Querier interface {
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
+	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
 	DeleteSourceCredential(ctx context.Context, arg DeleteSourceCredentialParams) error
 	DeleteSourceKeyBinding(ctx context.Context, arg DeleteSourceKeyBindingParams) error
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
@@ -343,6 +346,7 @@ type Querier interface {
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
+	RenameConversation(ctx context.Context, arg RenameConversationParams) (RenameConversationRow, error)
 	RenameDocument(ctx context.Context, arg RenameDocumentParams) (RenameDocumentRow, error)
 	RenameDocumentFile(ctx context.Context, arg RenameDocumentFileParams) error
 	RenameMetadataField(ctx context.Context, arg RenameMetadataFieldParams) error
@@ -356,6 +360,7 @@ type Querier interface {
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
+	RetireConversationWorkspaces(ctx context.Context, arg RetireConversationWorkspacesParams) ([]string, error)
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error

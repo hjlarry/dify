@@ -14,6 +14,8 @@ import (
 
 var (
 	ErrConversation = errors.New("Conversation Not Exists.")
+	ErrCursor       = errors.New("The conversation cursor is not in the current list. Refresh the list and try again.")
+	ErrNoSource     = errors.New("The conversation has no message from which to generate a name.")
 	ErrCompleted    = errors.New("Conversation has ended.")
 	ErrMessage      = errors.New("Message Not Exists.")
 	ErrParent       = errors.New("Parent message not found.")
@@ -53,10 +55,11 @@ func (c Caller) Sender() (source, user, account string) {
 }
 
 type Conversation struct {
-	ID, Mode, Name, Status, Introduction string
-	ModelConfig, Overrides, Binding      string
-	Inputs                               json.RawMessage
-	Created, Updated                     time.Time
+	ID, Mode, Name, Status, Introduction    string
+	ModelConfig, Overrides, Binding, Origin string
+	HasIntro                                bool
+	Inputs                                  json.RawMessage
+	Created, Updated                        time.Time
 }
 
 type Request struct {

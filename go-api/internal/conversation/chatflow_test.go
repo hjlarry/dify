@@ -44,7 +44,14 @@ type host struct {
 
 func newHost(t *testing.T, graph string) *host {
 	t.Helper()
+	return pluginHost(t, graph, nil)
+}
+func pluginHost(t *testing.T, graph string, handle func(http.ResponseWriter, mock.Call) bool) *host {
+	t.Helper()
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if handle != nil && handle(w, c) {
+			return
+		}
 		if !mock.Model(w, c) {
 			t.Error(c.Path)
 			http.NotFound(w, r)
@@ -61,7 +68,8 @@ func newHost(t *testing.T, graph string) *host {
 	w := &workflow.Service{Providers: models, Client: client, Knowledge: datasets, Cache: engine.NewCache(workflow.Compiler(), 16)}
 	w.Runs.Pool = c.Storage.PG
 	w.Admission.Store = w.Runs
-	s := &conversation.Service{Store: repo.Store{Pool: c.Storage.PG}, Workflows: w}
+	s := conversation.New(repo.Store{Pool: c.Storage.PG}, w)
+	t.Cleanup(s.Close)
 	h := &host{t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
 
 	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)

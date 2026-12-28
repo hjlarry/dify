@@ -318,6 +318,7 @@ func (q *Queries) LockChatUploads(ctx context.Context, arg LockChatUploadsParams
 
 const ownedConversation = `-- name: OwnedConversation :one
 SELECT c.id::text AS id,c.mode,c.name,c.inputs::text AS inputs,c.status,c.created_at,c.updated_at,
+ coalesce(c.invoke_from,'')::text AS origin,(c.introduction IS NOT NULL)::boolean AS has_intro,
  coalesce(c.introduction,'')::text AS introduction,coalesce(c.app_model_config_id::text,'')::text AS model_config,
  coalesce(c.override_model_configs,'')::text AS overrides,coalesce(c.agent_workspace_binding_id::text,'')::text AS binding
 FROM conversations c JOIN apps a ON a.id=c.app_id
@@ -342,6 +343,8 @@ type OwnedConversationRow struct {
 	Status       string           `json:"status"`
 	CreatedAt    pgtype.Timestamp `json:"created_at"`
 	UpdatedAt    pgtype.Timestamp `json:"updated_at"`
+	Origin       string           `json:"origin"`
+	HasIntro     bool             `json:"has_intro"`
 	Introduction string           `json:"introduction"`
 	ModelConfig  string           `json:"model_config"`
 	Overrides    string           `json:"overrides"`
@@ -365,6 +368,8 @@ func (q *Queries) OwnedConversation(ctx context.Context, arg OwnedConversationPa
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Origin,
+		&i.HasIntro,
 		&i.Introduction,
 		&i.ModelConfig,
 		&i.Overrides,

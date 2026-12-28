@@ -35,6 +35,8 @@ type API struct {
 
 type fields = map[string]any
 type payload struct {
+	Name         string          `json:"name"`
+	Automatic    bool            `json:"auto_generate"`
 	User         string          `json:"user"`
 	Inputs       fields          `json:"inputs"`
 	Query        *string         `json:"query"`
@@ -49,6 +51,7 @@ type payload struct {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.conversationRoutes(mux)
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))
 	mux.HandleFunc("POST /v1/chat-messages/{task}/stop", a.withBody(a.stop))
 	if a.Required != nil && a.Apps != nil {
@@ -182,6 +185,9 @@ func (a API) generate(w http.ResponseWriter, r *http.Request, req domain.Request
 		return
 	}
 	a.Launcher.Start(t.Run)
+	if req.AutoName && t.Fresh && t.Origin != "debugger" {
+		a.Service.AutoName(t)
+	}
 	if !stream {
 		response, err := a.Service.FollowChatflow(ctx, t, nil)
 		if err != nil {

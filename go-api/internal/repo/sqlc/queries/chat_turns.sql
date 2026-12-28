@@ -1,5 +1,6 @@
 -- name: OwnedConversation :one
 SELECT c.id::text AS id,c.mode,c.name,c.inputs::text AS inputs,c.status,c.created_at,c.updated_at,
+ coalesce(c.invoke_from,'')::text AS origin,(c.introduction IS NOT NULL)::boolean AS has_intro,
  coalesce(c.introduction,'')::text AS introduction,coalesce(c.app_model_config_id::text,'')::text AS model_config,
  coalesce(c.override_model_configs,'')::text AS overrides,coalesce(c.agent_workspace_binding_id::text,'')::text AS binding
 FROM conversations c JOIN apps a ON a.id=c.app_id

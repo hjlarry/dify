@@ -80,11 +80,14 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
-	b.Chats = &conversation.Service{Store: chatstore.Store{Pool: b.Storage.PG}, Workflows: b.Workflows}
+	b.Chats = conversation.New(chatstore.Store{Pool: b.Storage.PG}, b.Workflows)
 	return b, nil
 }
 
 func (b *Backend) Close() {
+	if b.Chats != nil {
+		b.Chats.Close()
+	}
 	if b.sandbox != nil {
 		b.sandbox.Close()
 	}

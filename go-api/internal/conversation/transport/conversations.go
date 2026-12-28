@@ -1,0 +1,111 @@
+package transport
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+func (a API) conversationRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/conversations", a.query(a.conversations))
+	mux.HandleFunc("DELETE /v1/conversations/{conversation}", a.withBody(a.remove))
+	mux.HandleFunc("POST /v1/conversations/{conversation}/name", a.withBody(a.rename))
+}
+
+func (a API) query(next func(http.ResponseWriter, *http.Request, domain.Caller)) http.HandlerFunc {
+	return a.Tokens.Handler(true, func(r *http.Request) (string, error) { return r.URL.Query().Get("user"), nil }, func(w http.ResponseWriter, r *http.Request) { next(w, r, subject(r)) })
+}
+
+func number(w http.ResponseWriter, r *http.Request, key string, fallback, max int) (int, bool) {
+	q := r.URL.Query()
+	if !q.Has(key) {
+		return fallback, true
+	}
+	n, err := strconv.Atoi(q.Get(key))
+	if err != nil || n < 1 || n > max {
+		httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid "+key+".")
+		return 0, false
+	}
+	return n, true
+}
+
+func conversationError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrConversation):
+		httpserver.WriteError(w, 404, "conversation_not_found", "The conversation was not found for this user and app.")
+	case errors.Is(err, domain.ErrCursor):
+		httpserver.WriteError(w, 404, "conversation_cursor_not_found", domain.ErrCursor.Error())
+	case errors.Is(err, domain.ErrNoSource):
+		httpserver.WriteError(w, 404, "conversation_first_message_not_found", domain.ErrNoSource.Error())
+	default:
+		reject(w, err)
+	}
+}
+
+func conversationView(c domain.Conversation) fields {
+	var intro any
+	if c.HasIntro {
+		intro = c.Introduction
+	}
+	return fields{"id": c.ID, "name": c.Name, "inputs": c.Inputs, "status": c.Status, "introduction": intro, "created_at": c.Created.Unix(), "updated_at": c.Updated.Unix()}
+}
+
+func (a API) conversations(w http.ResponseWriter, r *http.Request, c domain.Caller) {
+	if !chatMode(w, c) {
+		return
+	}
+	q := r.URL.Query()
+	limit, ok := number(w, r, "limit", 20, 100)
+	if !ok {
+		return
+	}
+	sort := q.Get("sort_by")
+	if sort == "" {
+		sort = "-updated_at"
+	}
+	rows, more, err := a.Service.Store.Conversations(r.Context(), c, sort, q.Get("last_id"), limit)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvalid) {
+			httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid sort_by.")
+			return
+		}
+		conversationError(w, err)
+		return
+	}
+	data := make([]fields, len(rows))
+	for i, row := range rows {
+		data[i] = conversationView(row)
+	}
+	httpserver.WriteJSON(w, 200, fields{"limit": limit, "has_more": more, "data": data})
+}
+
+func (a API) remove(w http.ResponseWriter, r *http.Request, c domain.Caller, _ payload) {
+	if !chatMode(w, c) {
+		return
+	}
+	if err := a.Service.Store.Delete(r.Context(), c, r.PathValue("conversation")); err != nil {
+		conversationError(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (a API) rename(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
+	if !chatMode(w, c) {
+		return
+	}
+	if !b.Automatic && strings.TrimSpace(b.Name) == "" {
+		httpserver.WriteError(w, 422, "unprocessable_entity", "name is required when auto_generate is false")
+		return
+	}
+	row, err := a.Service.Rename(r.Context(), c, r.PathValue("conversation"), b.Name, b.Automatic)
+	if err != nil {
+		conversationError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, conversationView(row))
+}

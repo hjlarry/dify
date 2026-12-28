@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
 	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
@@ -18,6 +20,21 @@ import (
 type Service struct {
 	Store     repo.Store
 	Workflows *workflow.Service
+	ctx       context.Context
+	cancel    context.CancelFunc
+	titles    errgroup.Group
+}
+
+func New(store repo.Store, w *workflow.Service) *Service {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Service{Store: store, Workflows: w, ctx: ctx, cancel: cancel}
+	s.titles.SetLimit(8)
+	return s
+}
+
+func (s *Service) Close() {
+	s.cancel()
+	_ = s.titles.Wait()
 }
 
 func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, error) {
