@@ -233,7 +233,7 @@ func KnowledgeSpaces(rt RetrievalRuntime) engine.Executor {
 		if auto != nil {
 			metrics["metadata_filtering"] = auto.Metrics
 		}
-		v, err := engine.Typed(engine.ArrayObject, items)
+		v, err := engine.OrderedObjects(items, spaceLayout)
 		if err != nil {
 			return out, err
 		}

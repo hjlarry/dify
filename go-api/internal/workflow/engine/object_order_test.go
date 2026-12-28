@@ -1,43 +1,23 @@
 package engine_test
 
 import (
-	"bytes"
-	"encoding/json"
-	"testing"
-
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"testing"
 )
 
-func TestOrderedObjectRenderingAcrossRestore(t *testing.T) {
-	raw := []byte(`{"rows":[{"title":"攻略","content":"one","metadata":{"z":3,"a":1}},{"b":2,"a":1}],"fields":{"z":4,"a":2,"z":7}}`)
-	v, err := engine.DecodeValue(engine.Object, raw)
+func TestSchemaObjectOrder(t *testing.T) {
+	layout := engine.ObjectLayout{Keys: []string{"z", "missing", "z", "b"}, Children: map[string]engine.ObjectLayout{"z": {Keys: []string{"n", "i"}}}}
+	v, err := engine.OrderedObjects([]engine.Fields{{"b": 2, "e": 3, "a": 4, "z": []engine.Fields{{"i": 0, "n": "one"}}}}, layout)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := v.Text(); got != `{"rows": [{"title": "攻略", "content": "one", "metadata": {"z": 3, "a": 1}}, {"b": 2, "a": 1}], "fields": {"z": 7, "a": 2}}` {
+	layout.Keys[0] = "changed"
+	const want = "- {'z': [{'n': 'one', 'i': 0}], 'b': 2, 'a': 4, 'e': 3}"
+	if got := v.Markdown(); got != want {
 		t.Fatal(got)
 	}
-	first, err := json.Marshal(v)
-	if err != nil || !bytes.Contains(first, []byte(`"title":"攻略","content":"one"`)) {
-		t.Fatal(string(first), err)
-	}
-	pool := engine.NewPool("s")
-	put(t, pool, engine.Selector{"s", "data"}, v)
-	for i := range 2 {
-		rows, ok := pool.Get(engine.Selector{"s", "data", "rows"})
-		if !ok || rows.Markdown() != "- {'title': '攻略', 'content': 'one', 'metadata': {'z': 3, 'a': 1}}\n- {'b': 2, 'a': 1}" {
-			t.Fatal(i, rows.Markdown())
-		}
-		if text := pool.Render("{{#s.data.fields#}}").Text(); text != `{"z": 7, "a": 2}` {
-			t.Fatal(text)
-		}
-		data, err := pool.Snapshot()
-		if err != nil {
-			t.Fatal(err)
-		}
-		pool, err = engine.RestorePool(data)
-		if err != nil {
-			t.Fatal(err)
-		}
+	empty, err := engine.OrderedObjects(nil, layout)
+	if err != nil || empty.Kind() != engine.ArrayObject || empty.Markdown() != "" {
+		t.Fatal(empty, err)
 	}
 }

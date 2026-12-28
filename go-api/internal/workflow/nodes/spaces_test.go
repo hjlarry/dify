@@ -74,6 +74,9 @@ func TestBalancedSpaceRerank(t *testing.T) {
 	if len(items) != 2 || metrics["mode"] != "mixed" || !slices.Equal(metrics["degradation_flags"].([]string), []string{"degraded"}) {
 		t.Fatal(result)
 	}
+	if rendered := result.Outputs["result"].(engine.Value).Markdown(); !strings.HasPrefix(rendered, "- {'content': ") || !strings.Contains(rendered, "'metadata': {'citation': {'artifact_hash': ") {
+		t.Fatal(rendered)
+	}
 	first := items[0].(engine.Fields)["metadata"].(engine.Fields)
 	if first["dataset_id"] != "alpha" || first["document_id"] != "doc" || first["score"] != .7 || first["space_score"] != .2 || first["segment_word_count"] != int64(3) || first["citation"].(engine.Fields)["page_number"] != int64(0) || items[1].(engine.Fields)["content"] != "beta" {
 		t.Fatal(items)

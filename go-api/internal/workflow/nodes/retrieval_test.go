@@ -54,6 +54,9 @@ func TestLegacyRetrievalInputs(t *testing.T) {
 	if err != nil || len(calls) != 1 {
 		t.Fatal(out, err)
 	}
+	if rendered := out.Outputs["result"].(engine.Value).Markdown(); rendered != "- {'metadata': {'dataset_id': 'kb'}, 'content': 'a'}" {
+		t.Fatal(rendered)
+	}
 	q := calls[0]
 	if q.Caller != owner || q.Query != "  query  " || q.TopK != 2 || q.ScoreThreshold != .3 || !q.Rerank || q.Reranker == nil || *q.Reranker != (knowledge.Selection{Provider: "cohere", Model: "rerank"}) || !slices.Equal(q.Attachments, []string{"upload"}) || !slices.Equal(q.Datasets, []string{"kb", "second"}) || q.Filter.Logic != "or" {
 		t.Fatal(q)

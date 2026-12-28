@@ -194,3 +194,12 @@ func (c spaceConfig) metrics(responses []knowledge.SpaceResult, ranking engine.F
 	}
 	return engine.Fields{"candidate_counts": counts, "degradation_flags": flags, "effective_modes": modes, "mode": mode, "per_space": rows, "requested_mode": cmp.Or(c.Mode, "space-default"), "total_ms": durationMS(start), "workflow_rerank": ranking}
 }
+
+var spaceLayout = engine.ObjectLayout{
+	Keys: []string{"content", "title", "metadata"},
+	Children: map[string]engine.ObjectLayout{
+		"metadata": {Keys: []string{"citation", "node_id", "projection_ids", "score", "space_score", "sources", "space_id", "_source", "dataset_id", "dataset_name", "document_id", "document_asset_id", "document_name", "document_revision", "document_version", "data_source_type", "segment_id", "retriever_from", "segment_word_count", "segment_index_node_hash", "page"}, Children: map[string]engine.ObjectLayout{
+			"citation": {Keys: []string{"artifact_hash", "document_id", "document_asset_id", "document_version", "logical_document_id", "logical_document_revision", "section_path", "page_number", "start_offset", "end_offset"}},
+		}},
+	},
+}

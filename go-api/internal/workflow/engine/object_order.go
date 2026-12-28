@@ -86,3 +86,56 @@ func decodeOrdered(d *json.Decoder, depth int) (any, *fieldOrder, error) {
 	}
 	return value, &order, nil
 }
+
+// ObjectLayout records the field order declared by a host schema. Child
+// layouts apply equally to an object or to each element of an object array.
+type ObjectLayout struct {
+	Keys     []string
+	Children map[string]ObjectLayout
+}
+
+// OrderedObjects retains the schema order in templates, including when
+// optional fields are omitted. Extra fields are kept in stable key order.
+func OrderedObjects(rows []Fields, layout ObjectLayout) (Value, error) {
+	v, err := Typed(ArrayObject, rows)
+	if err != nil {
+		return Value{}, err
+	}
+	v.order = layout.order(v.data)
+	return v, nil
+}
+
+func (layout ObjectLayout) order(raw any) *fieldOrder {
+	var o fieldOrder
+	switch x := raw.(type) {
+	case []any:
+		for i, item := range x {
+			o.set(i, layout.order(item))
+		}
+	case Fields:
+		for _, k := range layout.Keys {
+			if _, ok := x[k]; ok && !slices.Contains(o.keys, k) {
+				o.keys = append(o.keys, k)
+			}
+		}
+		if len(o.keys) < len(x) {
+			start := len(o.keys)
+			for k := range x {
+				if !slices.Contains(o.keys[:start], k) {
+					o.keys = append(o.keys, k)
+				}
+			}
+			slices.Sort(o.keys[start:])
+		}
+		if slices.IsSorted(o.keys) {
+			o.keys = nil
+		}
+		for k, child := range layout.Children {
+			o.set(k, child.order(x[k]))
+		}
+	}
+	if len(o.keys) == 0 && len(o.children) == 0 {
+		return nil
+	}
+	return &o
+}

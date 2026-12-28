@@ -34,15 +34,11 @@ func (s *sandbox) external(ctx context.Context, in engine.Invocation, _ engine.E
 		out.Inputs = engine.Fields{"query": "mock query"}
 		// cases.py creates source fields in this order before the corpus writer
 		// sorts the JSON object keys on disk.
-		var sources []string
+		var sources []engine.Fields
 		for _, row := range outputs["result"].([]any) {
-			text, err := engine.ObjectText(row.(engine.Fields), []string{"title", "content", "metadata"})
-			if err != nil {
-				return out, err
-			}
-			sources = append(sources, text)
+			sources = append(sources, row.(engine.Fields))
 		}
-		result, err := engine.DecodeValue(engine.ArrayObject, []byte("["+strings.Join(sources, ",")+"]"))
+		result, err := engine.OrderedObjects(sources, engine.ObjectLayout{Keys: []string{"title", "content", "metadata"}})
 		if err != nil {
 			return out, err
 		}

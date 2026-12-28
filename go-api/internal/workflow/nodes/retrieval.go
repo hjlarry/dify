@@ -146,7 +146,7 @@ func KnowledgeRetrieval(rt RetrievalRuntime) engine.Executor {
 		if err := retrievalUsage(&out, result.Usage); err != nil {
 			return out, err
 		}
-		v, err := engine.Typed(engine.ArrayObject, result.Sources)
+		v, err := engine.OrderedObjects(result.Sources, sourceLayout)
 		if err != nil {
 			return out, err
 		}
@@ -316,4 +316,15 @@ func filterScalar(r engine.Reader, s string, asString bool) any {
 
 func spaceError(message string) error {
 	return &engine.NodeError{Type: "KnowledgeFSRetrievalConfigurationError", Message: message}
+}
+
+// Mirrors services/knowledge/entities/retrieval.py Source.model_dump(by_alias=True).
+var sourceLayout = engine.ObjectLayout{
+	Keys: []string{"metadata", "title", "files", "content", "summary"},
+	Children: map[string]engine.ObjectLayout{
+		"metadata": {Keys: []string{"_source", "dataset_id", "dataset_name", "document_id", "document_name", "data_source_type", "segment_id", "retriever_from", "score", "child_chunks", "segment_hit_count", "segment_word_count", "segment_position", "segment_index_node_hash", "doc_metadata", "position"}, Children: map[string]engine.ObjectLayout{
+			"child_chunks": {Keys: []string{"id", "content", "position", "score"}},
+		}},
+		"files": {Keys: []string{"id", "name", "extension", "mime_type", "source_url", "size"}},
+	},
 }
