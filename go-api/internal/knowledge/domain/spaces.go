@@ -44,3 +44,11 @@ type AutomaticFilter struct {
 	Conditions     []Condition
 	Usage, Metrics Object
 }
+
+// RetrievalCapability is issued for retrieveEvidence after checking the
+// caller's app binding. It cannot be populated from a graph or an HTTP form.
+type RetrievalCapability struct {
+	Tenant, App, ControlSpace, Space, Trace string
+	Token                                   string `json:"-"`
+}
+type IssueRetrieval func(ctx context.Context, caller Caller, controlSpace string) (RetrievalCapability, error)
