@@ -199,3 +199,11 @@ CREATE TABLE datasource_oauth_tenant_params (
  client_params jsonb NOT NULL,enabled boolean NOT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(tenant_id,plugin_id,provider)
 );
+
+-- api/models/source.py and 7b45942e39bb_add_api_key_auth_binding.py
+CREATE TABLE data_source_oauth_bindings (
+ id uuid PRIMARY KEY, tenant_id uuid NOT NULL, provider varchar(255) NOT NULL,
+ access_token varchar(255) NOT NULL, source_info jsonb NOT NULL,
+ created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ disabled boolean
+);

@@ -20,6 +20,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	NotionBindings
 	SourceStore
 	Documents
 	SearchStore
@@ -38,6 +39,7 @@ type Access interface {
 }
 
 type Service struct {
+	NotionOAuth       NotionConfig
 	SourcePlugins     SourcePlugins
 	Generator         Generator
 	ChildPreviewLimit int

@@ -69,8 +69,9 @@ func uploadLimits() domain.UploadLimits {
 }
 
 func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc, deps Dependencies) *usecase.Service {
+	notion := adapter.NewNotionClient()
 	if deps.Notion == nil {
-		deps.Notion = adapter.NewNotionClient()
+		deps.Notion = notion
 	}
 	if deps.Web == nil {
 		deps.Web = adapter.NewCrawlClient()
@@ -85,7 +86,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
-	s := &usecase.Service{SourcePlugins: deps.SourcePlugins, Generator: deps.Generator, ChildPreviewLimit: setting("CHILD_CHUNKS_PREVIEW_NUMBER", 50), Notion: deps.Notion, Online: deps.Online, NotionToken: os.Getenv("NOTION_INTEGRATION_TOKEN"), Web: deps.Web, Vault: deps.Vault, TokenCounter: deps.TokenCounter, SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
+	s := &usecase.Service{NotionOAuth: usecase.NotionConfig{Gateway: notion, ClientID: os.Getenv("NOTION_CLIENT_ID"), ClientSecret: os.Getenv("NOTION_CLIENT_SECRET"), Internal: os.Getenv("NOTION_INTEGRATION_TYPE") == "internal", InternalSecret: os.Getenv("NOTION_INTERNAL_SECRET")}, SourcePlugins: deps.SourcePlugins, Generator: deps.Generator, ChildPreviewLimit: setting("CHILD_CHUNKS_PREVIEW_NUMBER", 50), Notion: deps.Notion, Online: deps.Online, NotionToken: os.Getenv("NOTION_INTEGRATION_TOKEN"), Web: deps.Web, Vault: deps.Vault, TokenCounter: deps.TokenCounter, SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
 }

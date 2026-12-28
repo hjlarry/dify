@@ -7,6 +7,7 @@ import (
 )
 
 func (a API) notion(root *http.ServeMux) {
+	a.notionBindings(root)
 	a.handle(root, "GET", "/console/api/notion/pre-import/pages", "", false, a.notionPages)
 	a.handle(root, "GET", "/console/api/notion/pages/{page}/{kind}/preview", "", false, a.notionPreview)
 }

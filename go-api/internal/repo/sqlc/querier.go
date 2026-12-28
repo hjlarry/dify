@@ -43,6 +43,7 @@ type Querier interface {
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
+	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
@@ -203,6 +204,8 @@ type Querier interface {
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
+	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
+	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
@@ -219,6 +222,7 @@ type Querier interface {
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)
+	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
@@ -274,6 +278,7 @@ type Querier interface {
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
 	ToggleBuiltinMetadata(ctx context.Context, arg ToggleBuiltinMetadataParams) error
+	ToggleNotionBinding(ctx context.Context, arg ToggleNotionBindingParams) (string, error)
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)
 	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
 	ToolFileByTenant(ctx context.Context, arg ToolFileByTenantParams) (ToolFileByTenantRow, error)
@@ -290,6 +295,7 @@ type Querier interface {
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
 	UpdateExternalTemplate(ctx context.Context, arg UpdateExternalTemplateParams) (int64, error)
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)
+	UpdateNotionBinding(ctx context.Context, arg UpdateNotionBindingParams) (int64, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
 	UpdateSourceCredential(ctx context.Context, arg UpdateSourceCredentialParams) error
