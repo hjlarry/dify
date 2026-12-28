@@ -25,6 +25,7 @@ type Querier interface {
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
 	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
+	AddProcessRule(ctx context.Context, arg AddProcessRuleParams) (string, error)
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
 	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
@@ -89,6 +90,7 @@ type Querier interface {
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
 	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)
 	DocumentFiles(ctx context.Context, arg DocumentFilesParams) ([]DocumentFilesRow, error)
+	DocumentOwnerForFile(ctx context.Context, arg DocumentOwnerForFileParams) (string, error)
 	DocumentPage(ctx context.Context, arg DocumentPageParams) (DocumentPageRow, error)
 	DocumentProgress(ctx context.Context, arg DocumentProgressParams) ([]DocumentProgressRow, error)
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
@@ -115,18 +117,22 @@ type Querier interface {
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
+	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
+	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
 	InsertDataset(ctx context.Context, arg InsertDatasetParams) (string, error)
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
+	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
+	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
@@ -139,6 +145,7 @@ type Querier interface {
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
+	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockKnowledgeCollection(ctx context.Context, scope string) error
 	LockKnowledgeDataset(ctx context.Context, arg LockKnowledgeDatasetParams) (string, error)
@@ -157,6 +164,7 @@ type Querier interface {
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
+	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
@@ -175,8 +183,11 @@ type Querier interface {
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
+	RenameDocument(ctx context.Context, arg RenameDocumentParams) (RenameDocumentRow, error)
+	RenameDocumentFile(ctx context.Context, arg RenameDocumentFileParams) error
 	RenameMetadataField(ctx context.Context, arg RenameMetadataFieldParams) error
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
+	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
@@ -199,6 +210,7 @@ type Querier interface {
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
+	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
 	ToggleBuiltinMetadata(ctx context.Context, arg ToggleBuiltinMetadataParams) error
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)

@@ -16,6 +16,7 @@ const docs = "/{dataset}/documents"
 const doc = docs + "/{document}"
 
 func (a API) documents(mux *http.ServeMux) {
+	a.imports(mux)
 	const read = "dataset_readonly"
 	a.both(mux, "GET", docs, read, a.listDocuments)
 	a.both(mux, "GET", doc, read, a.getDocument)

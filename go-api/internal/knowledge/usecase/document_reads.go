@@ -12,6 +12,8 @@ import (
 )
 
 type Documents interface {
+	Import(context.Context, domain.Scope, domain.DocumentWrite) (domain.DocumentBatch, error)
+	Rename(context.Context, domain.Scope, string, string) (domain.Object, error)
 	DocumentDataset(context.Context, string, string) (string, error)
 	ProcessRule(context.Context, domain.Scope) (domain.Object, error)
 	Documents(context.Context, domain.Scope, domain.DocumentFilter) (domain.Page, error)
