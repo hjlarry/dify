@@ -1,0 +1,65 @@
+-- name: GetAppKey :one
+SELECT k.id::text AS credential_id, k.app_id::text AS app_id,
+       coalesce(k.tenant_id::text,'')::text AS tenant_id
+FROM api_tokens k WHERE k.token=$1 AND k.type='app' AND k.app_id IS NOT NULL;
+
+-- name: GetResourceKey :one
+SELECT id::text AS credential_id, tenant_id::text AS tenant_id FROM resource_access_tokens
+WHERE token=$1;
+
+-- name: GrantedApps :many
+SELECT r.app_id::text AS app_id
+FROM resource_access_tokens_relation r
+JOIN resource_access_tokens k ON k.id=r.token_id
+WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.id=sqlc.arg(credential)::text::uuid
+AND r.resource_type='app' AND r.app_id IS NOT NULL
+AND (sqlc.arg(requested)::text='' OR r.app_id::text=sqlc.arg(requested)::text)
+LIMIT 2;
+
+-- name: GetAPIApp :one
+SELECT a.id::text AS app_id, a.tenant_id::text AS tenant_id, a.mode, a.name,
+       a.status, a.enable_api, coalesce(t.status,'')::text AS tenant_status, a.max_active_requests,
+       coalesce(a.workflow_id::text,'')::text AS workflow_id,
+       coalesce(a.app_model_config_id::text,'')::text AS model_config_id
+FROM apps a LEFT JOIN tenants t ON t.id=a.tenant_id
+WHERE a.id=sqlc.arg(app)::text::uuid AND (sqlc.arg(tenant)::text='' OR a.tenant_id=nullif(sqlc.arg(tenant)::text,'')::uuid);
+
+-- name: FindAPIOwner :one
+SELECT a.id::text FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
+WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.role='owner' AND a.status='active'
+ORDER BY j.created_at LIMIT 1;
+
+-- name: TouchAppKey :exec
+UPDATE api_tokens SET last_used_at=now()
+WHERE id=sqlc.arg(credential)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND type='app'
+AND (tenant_id IS NULL OR tenant_id=sqlc.arg(tenant)::text::uuid)
+AND (last_used_at IS NULL OR last_used_at < now()-interval '1 minute');
+
+-- name: TouchResourceKey :exec
+UPDATE resource_access_tokens SET last_used_at=now()
+WHERE id=sqlc.arg(credential)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+AND (last_used_at IS NULL OR last_used_at < now()-interval '1 minute');
+
+-- name: LockEndUser :exec
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(scope)::text, 0));
+
+-- name: FindServiceUser :one
+SELECT id::text, type FROM end_users
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+AND session_id=sqlc.arg(session)::text AND account_id IS NULL AND type<>'app-deploy'
+ORDER BY (type='service-api') DESC, created_at, id LIMIT 1 FOR UPDATE;
+
+-- name: UpgradeServiceUser :exec
+UPDATE end_users SET type='service-api',updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+AND id=sqlc.arg(end_user)::text::uuid AND account_id IS NULL AND type<>'app-deploy';
+
+-- name: CreateServiceUser :one
+INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous)
+VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,'service-api',
+sqlc.arg(session)::text,sqlc.arg(session)::text,sqlc.arg(anonymous))
+RETURNING id::text;
+
+-- name: ServicePublication :one
+SELECT graph FROM workflows WHERE id=sqlc.arg(workflow)::text::uuid
+AND tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND version<>'draft';
