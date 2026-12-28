@@ -207,6 +207,7 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	ToolStore
 	Permissions(context.Context, string) (PluginPermissions, error)
 	SavePermissions(context.Context, string, PluginPermissions) error
 	Read(context.Context, Scope) (Configuration, error)

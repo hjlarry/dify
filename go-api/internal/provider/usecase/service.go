@@ -17,6 +17,7 @@ type Daemon interface {
 	domain.Validator
 	domain.Invoker
 	domain.Manager
+	domain.ToolCatalog
 }
 
 type Service struct {

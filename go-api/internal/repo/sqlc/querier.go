@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	APIToolProvider(ctx context.Context, arg APIToolProviderParams) (APIToolProviderRow, error)
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
@@ -42,12 +43,15 @@ type Querier interface {
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
+	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
+	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
+	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
 	DropOtherDefaultModels(ctx context.Context, arg DropOtherDefaultModelsParams) error
@@ -92,6 +96,7 @@ type Querier interface {
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
+	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
@@ -110,6 +115,7 @@ type Querier interface {
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
+	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
@@ -120,6 +126,8 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
+	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)
+	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
@@ -131,9 +139,11 @@ type Querier interface {
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
+	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
+	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) (WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)

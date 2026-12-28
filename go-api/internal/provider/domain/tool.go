@@ -1,0 +1,112 @@
+package domain
+
+import (
+	"context"
+	"maps"
+	"strings"
+)
+
+type ToolProvider struct {
+	ID          ID
+	Identifier  string
+	Declaration Object
+}
+
+func (p ToolProvider) Schema(kind string) []any {
+	source := p.Declaration
+	if kind == "oauth2" {
+		source, _ = source["oauth_schema"].(Object)
+	}
+	raw, _ := source["credentials_schema"].([]any)
+	return raw
+}
+
+func (p ToolProvider) Fields(kind string) ([]Field, error) {
+	if kind != "api-key" && kind != "oauth2" {
+		return nil, ErrCredentials
+	}
+	var fields []Field
+	seen := map[string]bool{}
+	for _, v := range p.Schema(kind) {
+		m, _ := v.(Object)
+		name, _ := m["name"].(string)
+		typ, _ := m["type"].(string)
+		if name == "" || typ == "" || seen[name] {
+			return nil, ErrProtocol
+		}
+		seen[name] = true
+		fields = append(fields, Field{Key: name, Secret: typ == "secret-input", Required: m["required"] == true, Default: m["default"]})
+	}
+	if len(fields) == 0 {
+		return nil, ErrCredentials
+	}
+	return fields, nil
+}
+func (p ToolProvider) Tool(name string) (Object, error) {
+	tools, _ := p.Declaration["tools"].([]any)
+	for _, raw := range tools {
+		item, _ := raw.(Object)
+		identity, _ := item["identity"].(Object)
+		if name != "" && identity["name"] == name {
+			return item, nil
+		}
+	}
+	return nil, ErrMissing
+}
+
+func (t ID) ToolNames() []string {
+	if short, err := ToolID(t.Name); err == nil && short == t {
+		return []string{t.String(), t.Name}
+	}
+	return []string{t.String()}
+}
+
+type ToolCatalog interface {
+	ToolProvider(context.Context, string, ID) (ToolProvider, error)
+	ValidateTool(context.Context, Dispatch) error
+}
+
+type ToolCredential struct {
+	ID, Provider, Name, Owner, Visibility, Kind string
+	ExpiresAt                                   int64
+	Default                                     bool
+	Members                                     []string
+	Sealed                                      string `json:"-"`
+}
+
+type APITool struct {
+	Name, Schema, SchemaType, Tools, Description string
+	Credentials                                  string `json:"-"`
+}
+type MCPTool struct {
+	ID, Name, Server, Tools, Mode string
+	Authed                        bool
+	Timeout, ReadTimeout          float64
+	URL, Credentials, Headers     string `json:"-"`
+}
+type WorkflowTool struct{ App, Workflow, Name, Parameters, Version string }
+
+type ToolStore interface {
+	ToolCredentials(ctx context.Context, sc Scope, id ID, credential string) ([]ToolCredential, error)
+	EditTool(ctx context.Context, sc Scope, e Edit, visibility string) (string, error)
+	APITool(context.Context, string, string) (APITool, error)
+	MCPTool(context.Context, string, string) (MCPTool, error)
+	WorkflowTool(context.Context, string, string) (WorkflowTool, error)
+}
+
+func (c Credentials) MaskTool(secrets []string) Credentials {
+	out := maps.Clone(c)
+	for _, key := range secrets {
+		v, ok := out[key].(string)
+		if !ok {
+			continue
+		}
+		r := []rune(v)
+		if len(r) > 6 {
+			out[key] = string(r[:2]) + strings.Repeat("*", len(r)-4) + string(r[len(r)-2:])
+		} else {
+			out[key] = strings.Repeat("*", len(r))
+		}
+	}
+	return out
+}
