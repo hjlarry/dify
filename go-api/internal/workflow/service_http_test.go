@@ -87,8 +87,13 @@ func (h *workflowHTTP) stream(method, path string, body any) []engine.Fields {
 	if resp.Header.Get("Content-Type") != "text/event-stream; charset=utf-8" || resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("X-Accel-Buffering") != "no" {
 		h.t.Fatal(resp.Header)
 	}
+	return h.frames(path, resp.Body)
+}
+
+func (h *workflowHTTP) frames(path string, body io.Reader) []engine.Fields {
+	h.t.Helper()
 	var out []engine.Fields
-	reader := sse.NewReader(resp.Body, 1<<20)
+	reader := sse.NewReader(body, 1<<20)
 	for {
 		frame, err := reader.Next()
 		if err == io.EOF {

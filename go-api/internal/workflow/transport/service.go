@@ -58,16 +58,21 @@ type payload struct {
 	Action       string          `json:"action"`
 }
 
+func decodeBody(w http.ResponseWriter, r *http.Request, value any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20))
+	dec.UseNumber()
+	if dec.Decode(value) != nil || dec.Decode(new(any)) != io.EOF {
+		return identity.Reject(400, "bad_request", "Invalid JSON payload.")
+	}
+	return nil
+}
+
 func (a API) withBody(next func(http.ResponseWriter, *http.Request, payload)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body payload
 		read := func(r *http.Request) (string, error) {
-			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20))
-			dec.UseNumber()
-			if dec.Decode(&body) != nil || dec.Decode(new(any)) != io.EOF {
-				return "", identity.Reject(400, "bad_request", "Invalid JSON payload.")
-			}
-			return body.User, nil
+			err := decodeBody(w, r, &body)
+			return body.User, err
 		}
 		a.Tokens.Handler(true, read, func(w http.ResponseWriter, r *http.Request) { next(w, r, body) })(w, r)
 	}

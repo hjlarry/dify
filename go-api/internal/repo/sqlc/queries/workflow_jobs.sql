@@ -83,7 +83,8 @@ AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text AND r.created_
 SELECT j.run_id::text AS id,j.state,coalesce(j.pause_id::text,'')::text AS pause_id FROM go_workflow_jobs j JOIN workflow_runs r ON r.tenant_id=j.tenant_id
 AND r.id=j.run_id AND r.app_id=j.app_id AND r.task_id=j.task_id
 WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid AND j.task_id=sqlc.arg(task)::text::uuid
-AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text AND r.created_by=sqlc.arg(actor)::text::uuid
+AND ((sqlc.arg(app_editor)::boolean AND sqlc.arg(actor_role)::text='account') OR
+     (replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text AND r.created_by=sqlc.arg(actor)::text::uuid))
 FOR UPDATE OF j,r;
 
 -- name: SignalExecutionStop :execrows

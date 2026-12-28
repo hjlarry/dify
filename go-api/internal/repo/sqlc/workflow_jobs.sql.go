@@ -324,7 +324,8 @@ const lockOwnedTask = `-- name: LockOwnedTask :one
 SELECT j.run_id::text AS id,j.state,coalesce(j.pause_id::text,'')::text AS pause_id FROM go_workflow_jobs j JOIN workflow_runs r ON r.tenant_id=j.tenant_id
 AND r.id=j.run_id AND r.app_id=j.app_id AND r.task_id=j.task_id
 WHERE j.tenant_id=$1::text::uuid AND j.app_id=$2::text::uuid AND j.task_id=$3::text::uuid
-AND replace(r.created_by_role,'_','-')=$4::text AND r.created_by=$5::text::uuid
+AND (($4::boolean AND $5::text='account') OR
+     (replace(r.created_by_role,'_','-')=$5::text AND r.created_by=$6::text::uuid))
 FOR UPDATE OF j,r
 `
 
@@ -332,6 +333,7 @@ type LockOwnedTaskParams struct {
 	Tenant    string `json:"tenant"`
 	App       string `json:"app"`
 	Task      string `json:"task"`
+	AppEditor bool   `json:"app_editor"`
 	ActorRole string `json:"actor_role"`
 	Actor     string `json:"actor"`
 }
@@ -347,6 +349,7 @@ func (q *Queries) LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (L
 		arg.Tenant,
 		arg.App,
 		arg.Task,
+		arg.AppEditor,
 		arg.ActorRole,
 		arg.Actor,
 	)

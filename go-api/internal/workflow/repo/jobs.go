@@ -188,13 +188,26 @@ func (s Runs) Stop(ctx context.Context, p domain.Principal, task string) error {
 // SignalStop returns a run id only if a suspended job needs a final worker
 // pass. An active job's lease holder observes the durable cancellation flag.
 func (s Runs) SignalStop(ctx context.Context, p domain.Principal, task string) (string, error) {
+	return s.signalStop(ctx, p, task, false)
+}
+
+// SignalEditorStop requires the console app_test_and_run permission. The editor
+// can stop a task inside that app without assuming the run creator's identity.
+func (s Runs) SignalEditorStop(ctx context.Context, p domain.Principal, task string) (string, error) {
+	if p.Role != "account" {
+		return "", domain.ErrNoRun
+	}
+	return s.signalStop(ctx, p, task, true)
+}
+
+func (s Runs) signalStop(ctx context.Context, p domain.Principal, task string, editor bool) (string, error) {
 	if s.Pool == nil || !p.Valid() || uuid.Validate(task) != nil {
 		return "", domain.ErrNoRun
 	}
 	var wake string
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		row, err := q.LockOwnedTask(ctx, sqlc.LockOwnedTaskParams{Tenant: p.Tenant, App: p.App, Task: task, Actor: p.User, ActorRole: p.Role})
+		row, err := q.LockOwnedTask(ctx, sqlc.LockOwnedTaskParams{AppEditor: editor, Tenant: p.Tenant, App: p.App, Task: task, Actor: p.User, ActorRole: p.Role})
 		if err != nil {
 			return noRow(err, domain.ErrNoRun)
 		}

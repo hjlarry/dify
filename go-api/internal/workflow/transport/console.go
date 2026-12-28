@@ -2,11 +2,13 @@ package transport
 
 import (
 	"errors"
-	"github.com/google/uuid"
-
-	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
-	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
 type consoleAction func(http.ResponseWriter, *http.Request, domain.Principal, string)
@@ -15,6 +17,8 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	if a.Required == nil || a.Apps == nil {
 		return
 	}
+	a.console(mux, "POST", "/workflows/draft/run", "app_test_and_run", a.draft)
+	a.console(mux, "POST", "/workflow-runs/tasks/{task_id}/stop", "app_test_and_run", a.consoleStop)
 	a.console(mux, "GET", "/workflow-app-logs", "app_log_and_annotation", a.consoleLogs)
 }
 func (a API) console(mux *http.ServeMux, method, path, permission string, action consoleAction) {
@@ -40,4 +44,62 @@ func (a API) console(mux *http.ServeMux, method, path, permission string, action
 		}
 		action(w, r, domain.Principal{Tenant: scope.Tenant, App: scope.App, Role: "account", User: scope.Account}, mode)
 	}))
+}
+
+type draftPayload struct {
+	Inputs engine.Fields   `json:"inputs"`
+	Files  []engine.Fields `json:"files"`
+	Query  string          `json:"query"`
+}
+
+func draftRequest(w http.ResponseWriter, r *http.Request, p domain.Principal) (workflow.Request, bool) {
+	var body draftPayload
+	if err := decodeBody(w, r, &body); err != nil {
+		reject(w, err)
+		return workflow.Request{}, false
+	}
+	if body.Inputs == nil {
+		httpserver.WriteError(w, 400, "invalid_param", "inputs is required")
+		return workflow.Request{}, false
+	}
+	trace, _, _ := traces(r, payload{})
+	return workflow.Request{Target: domain.Target{Principal: p, Draft: true}, Origin: "debugger", Inputs: body.Inputs, Files: body.Files, Trace: trace, Query: body.Query}, true
+}
+
+func (a API) draft(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+	if !workflowMode(w, mode, false) {
+		return
+	}
+	req, ok := draftRequest(w, r, p)
+	if !ok {
+		return
+	}
+	req.Query = ""
+	e, err := a.Service.Submit(r.Context(), req)
+	if err != nil {
+		rejectDraft(w, err)
+		return
+	}
+	a.respond(w, r, e, true)
+}
+
+func rejectDraft(w http.ResponseWriter, err error) {
+	if errors.Is(err, domain.ErrNoWorkflow) {
+		httpserver.WriteError(w, 400, "invalid_param", "Workflow not initialized")
+		return
+	}
+	reject(w, err)
+}
+
+func (a API) consoleStop(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+	if !workflowMode(w, mode, true) {
+		return
+	}
+	wake, err := a.Service.Runs.SignalEditorStop(r.Context(), p, r.PathValue("task_id"))
+	if err != nil && !errors.Is(err, domain.ErrNoRun) {
+		reject(w, err)
+		return
+	}
+	a.Launcher.Start(wake)
+	httpserver.WriteJSON(w, 200, engine.Fields{"result": "success"})
 }
