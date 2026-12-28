@@ -21,6 +21,13 @@ type Engine struct {
 }
 
 type frame struct {
+	parent   *frame
+	caller   Invocation
+	group    childGroup
+	index    int
+	opened   int64
+	failure  error
+	hidden   bool
 	id       string
 	schedule *schedule
 	pool     *Pool
@@ -83,6 +90,14 @@ func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcom
 }
 
 func (r *run) publish(e Event) error {
+	if f := r.frames[e.FrameID]; f != nil && f.parent != nil {
+		e.Hidden = f.hidden
+		e.ContainerID, e.ContainerInvocationID = f.caller.Node.ID, f.caller.ID
+		if e.Kind == FrameStarted {
+			e.ParentFrameID = f.parent.id
+			e.Index = f.index
+		}
+	}
 	r.sequence++
 	e.Sequence, e.RunID = r.sequence, r.outcome.RunID
 	if r.sink == nil {
@@ -126,6 +141,9 @@ func (r *run) start() (Outcome, error) {
 		if aborted {
 			o.Status, terminal = Aborted, GraphRunAborted
 		}
+	}
+	if err != nil {
+		r.finishOpenChildren(o.Status, o.Error)
 	}
 	if opened {
 		if cause := r.publish(Event{Kind: FrameFinished, FrameID: f.id, Status: o.Status, Error: o.Error}); cause != nil && err == nil {
@@ -228,8 +246,15 @@ func (r *run) launch(f *frame) error {
 	}
 	id := f.schedule.pop()
 	r.enqueue(f)
-	f.pending++
 	n := f.schedule.plan.nodes[id]
+	if f.parent != nil && id == f.schedule.plan.root && (n.Type == "iteration-start" || n.Type == "loop-start") {
+		if err := r.advance(f, n, "source"); err != nil {
+			return err
+		}
+		f.schedule.nodes[id].stage = finished
+		return r.settle(f)
+	}
+	f.pending++
 	call := Invocation{RunID: r.outcome.RunID, FrameID: f.id, ID: uuid.NewString(), Node: n, Attempt: 1, Variables: view{f.pool}}
 	return r.dispatch(call, call.event(NodeRunStarted))
 }
@@ -280,9 +305,11 @@ func (r *run) receive(m message) error {
 	if m.err != nil {
 		return r.fail(f, in, m.result, m.err)
 	}
-	event := in.event(NodeRunSucceeded)
-	event.Result, event.Status = m.result, Succeeded
-	return r.complete(f, in, event)
+	if request := m.result.Await; request != nil {
+		m.result.Await = nil
+		return request.begin(r, f, in, m.result)
+	}
+	return r.resume(f, in, m.result)
 }
 
 func outputWrites(id string, result Result) ([]Write, error) {
@@ -327,16 +354,8 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 	if err != nil {
 		return r.fail(f, in, out, err)
 	}
-	for _, change := range changes[:len(out.Writes)] {
-		w := change.Write()
-		if err := r.publish(Event{Kind: FrameVariablesUpdated, FrameID: f.id, Writes: []Write{w}}); err != nil {
-			return err
-		}
-		e := in.event(NodeRunVariableUpdated)
-		e.Writes = []Write{w}
-		if err := r.publish(e); err != nil {
-			return err
-		}
+	if err := r.assign(f, in, changes[:len(out.Writes)], true); err != nil {
+		return err
 	}
 	if len(outputs) > 0 {
 		for i, c := range changes[len(out.Writes):] {
@@ -348,26 +367,16 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 			return err
 		}
 	}
-	if err := f.schedule.advance(in.Node, out.Handle, func(kind EventKind, edge Edge) error {
-		if err := r.ctx.Err(); err != nil {
-			return err
-		}
-		return r.publish(Event{Kind: kind, FrameID: f.id, Edge: edge})
-	}); err != nil {
+	if err := r.advance(f, in.Node, out.Handle); err != nil {
 		return err
 	}
 	if in.Node.Execution == Response {
-		for k, v := range out.Outputs {
-			if k == "answer" {
-				if previous, ok := f.outputs[k].(string); ok && previous != "" {
-					v = previous + fmt.Sprint(v)
-				}
-			}
-			f.outputs[k] = duplicate(v)
-		}
+		f.merge(out.Outputs)
 	}
 	f.schedule.nodes[in.Node.ID].stage = finished
 	f.pending--
-	r.enqueue(f)
-	return r.publish(event)
+	if err := r.publish(event); err != nil {
+		return err
+	}
+	return r.settle(f)
 }

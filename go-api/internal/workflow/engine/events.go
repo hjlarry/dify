@@ -9,23 +9,27 @@ import (
 type EventKind string
 
 const (
-	GraphRunPartialSucceeded EventKind = "GraphRunPartialSucceeded"
-	NodeRunRetry             EventKind = "NodeRunRetry"
-	NodeRunException         EventKind = "NodeRunException"
-	GraphRunStarted          EventKind = "GraphRunStarted"
-	GraphRunSucceeded        EventKind = "GraphRunSucceeded"
-	GraphRunFailed           EventKind = "GraphRunFailed"
-	GraphRunAborted          EventKind = "GraphRunAborted"
-	FrameStarted             EventKind = "FrameStarted"
-	FrameFinished            EventKind = "FrameFinished"
-	FrameVariablesUpdated    EventKind = "FrameVariablesUpdated"
-	NodeRunStarted           EventKind = "NodeRunStarted"
-	NodeRunStreamChunk       EventKind = "NodeRunStreamChunk"
-	NodeRunVariableUpdated   EventKind = "NodeRunVariableUpdated"
-	NodeRunSucceeded         EventKind = "NodeRunSucceeded"
-	NodeRunFailed            EventKind = "NodeRunFailed"
-	GraphEdgeTaken           EventKind = "GraphEdgeTaken"
-	GraphEdgeSkipped         EventKind = "GraphEdgeSkipped"
+	NodeRunIterationStarted   EventKind = "NodeRunIterationStarted"
+	NodeRunIterationNext      EventKind = "NodeRunIterationNext"
+	NodeRunIterationSucceeded EventKind = "NodeRunIterationSucceeded"
+	NodeRunIterationFailed    EventKind = "NodeRunIterationFailed"
+	GraphRunPartialSucceeded  EventKind = "GraphRunPartialSucceeded"
+	NodeRunRetry              EventKind = "NodeRunRetry"
+	NodeRunException          EventKind = "NodeRunException"
+	GraphRunStarted           EventKind = "GraphRunStarted"
+	GraphRunSucceeded         EventKind = "GraphRunSucceeded"
+	GraphRunFailed            EventKind = "GraphRunFailed"
+	GraphRunAborted           EventKind = "GraphRunAborted"
+	FrameStarted              EventKind = "FrameStarted"
+	FrameFinished             EventKind = "FrameFinished"
+	FrameVariablesUpdated     EventKind = "FrameVariablesUpdated"
+	NodeRunStarted            EventKind = "NodeRunStarted"
+	NodeRunStreamChunk        EventKind = "NodeRunStreamChunk"
+	NodeRunVariableUpdated    EventKind = "NodeRunVariableUpdated"
+	NodeRunSucceeded          EventKind = "NodeRunSucceeded"
+	NodeRunFailed             EventKind = "NodeRunFailed"
+	GraphEdgeTaken            EventKind = "GraphEdgeTaken"
+	GraphEdgeSkipped          EventKind = "GraphEdgeSkipped"
 )
 
 type Status string
@@ -62,6 +66,7 @@ type Chunk struct {
 }
 
 type Result struct {
+	Await                              FrameRequest `json:"-"`
 	Inputs, Process, Outputs, Metadata Fields
 	// Order carries the original output order when it affects rendering.
 	Order       []string
@@ -94,6 +99,9 @@ type Outcome struct {
 // Event is the internal run stream. It includes private frame writes that
 // must pass through response filtering before any public client sees them.
 type Event struct {
+	ParentFrameID, ContainerInvocationID        string
+	Index                                       int
+	Hidden                                      bool
 	Kind                                        EventKind
 	Sequence                                    int64
 	RunID, FrameID, RootID, ContainerID         string

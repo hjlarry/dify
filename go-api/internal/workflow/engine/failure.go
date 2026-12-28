@@ -134,7 +134,7 @@ func (r *run) fail(f *frame, in Invocation, out Result, err error) error {
 	}
 	event.ErrorType, event.Error, event.Result, event.Status = failure.Type, failure.Message, out, Failed
 	p := in.Node.failure
-	if !failure.Uncertain && in.Attempt <= p.retries {
+	if f.failure == nil && !failure.Uncertain && in.Attempt <= p.retries {
 		event.Kind = NodeRunRetry
 		event.RetryIndex = in.Attempt
 		in.Attempt++
@@ -151,5 +151,19 @@ func (r *run) fail(f *frame, in Invocation, out Result, err error) error {
 	if e := r.publish(event); e != nil {
 		return e
 	}
-	return err
+	if f.parent == nil {
+		return err
+	}
+	f.pending--
+	if f.failure == nil {
+		f.failure = err
+		r.retries = slices.DeleteFunc(r.retries, func(next retry) bool {
+			if next.call.FrameID != f.id {
+				return false
+			}
+			f.pending--
+			return true
+		})
+	}
+	return r.settle(f)
 }
