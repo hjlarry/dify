@@ -169,8 +169,15 @@ func SavedPrompts(mode string, messages []provider.Object) []engine.Fields {
 		if mode == "chat" || len(files) > 0 {
 			log["files"] = files
 		}
-		if calls, ok := msg["tool_calls"].([]any); ok && len(calls) > 0 {
-			log["tool_calls"] = calls
+		switch calls := msg["tool_calls"].(type) {
+		case []any:
+			if len(calls) > 0 {
+				log["tool_calls"] = calls
+			}
+		case []provider.Object:
+			if len(calls) > 0 {
+				log["tool_calls"] = calls
+			}
 		}
 		logs = append(logs, log)
 	}
