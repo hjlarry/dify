@@ -47,6 +47,14 @@ func lockJob(ctx context.Context, q *sqlc.Queries, j domain.Job) error {
 	return missing(err, domain.ErrLease)
 }
 func promote(ctx context.Context, q *sqlc.Queries, j domain.Job, kind string, details object) error {
+	if details == nil {
+		details = object{}
+	}
+	for _, field := range []string{"actor", "credential_id", "resource"} {
+		if v, ok := j.Details[field]; ok {
+			details[field] = v
+		}
+	}
 	data, err := json.Marshal(details)
 	if err != nil {
 		return err
@@ -107,4 +115,37 @@ func (s *Store) JobActor(ctx context.Context, tenant, id string) (string, error)
 	}
 	role, err := sqlc.New(s.Pool).KnowledgeJobActor(ctx, sqlc.KnowledgeJobActorParams{Tenant: tenant, Actor: id})
 	return role, missing(err, domain.ErrForbidden)
+}
+
+// IndexActor restores authority from live rows. Job details only identify
+// the key or workspace member and never carry a bearer token or cached grants.
+func (s *Store) IndexActor(ctx context.Context, j domain.Job, rbac bool) (domain.Scope, error) {
+	q := sqlc.New(s.Pool)
+	a := j.Scope()
+	if err := lockJob(ctx, q, j); err != nil {
+		return a, err
+	}
+	a.Account = domain.Text(j.Details["actor"])
+	if key, ok := j.Details["credential_id"]; ok {
+		a.Credential = domain.Text(key)
+		a.Resource = j.Details["resource"] == true
+		if uuid.Validate(a.Credential) != nil {
+			return a, domain.ErrScope
+		}
+		if err := checkCredential(ctx, q, a); err != nil {
+			return a, err
+		}
+		owner, err := q.KnowledgeOwner(ctx, a.Tenant)
+		if err != nil {
+			return a, missing(err, domain.ErrForbidden)
+		}
+		a.Account, a.Role, a.Grants = owner, "owner", []string{a.Dataset}
+	} else {
+		role, err := s.JobActor(ctx, a.Tenant, a.Account)
+		if err != nil {
+			return a, err
+		}
+		a.Role, a.RBAC = role, rbac
+	}
+	return a, access(ctx, q, a)
 }

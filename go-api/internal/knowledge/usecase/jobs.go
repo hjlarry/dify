@@ -10,6 +10,7 @@ import (
 )
 
 type Jobs interface {
+	IndexActor(context.Context, domain.Job, bool) (domain.Scope, error)
 	Claim(context.Context, []string, time.Duration) (domain.Job, bool, error)
 	Renew(context.Context, domain.Job, time.Duration) error
 	Retry(context.Context, domain.Job, time.Duration, string) error
@@ -45,13 +46,10 @@ func (s *Service) CSVStatus(ctx context.Context, a domain.Scope, id string) (dom
 }
 
 func (s *Service) importActor(ctx context.Context, j domain.Job) (domain.Scope, error) {
-	a := j.Scope()
-	a.Account = domain.Text(j.Details["actor"])
-	role, err := s.Store.JobActor(ctx, a.Tenant, a.Account)
-	if err != nil {
+	a, err := s.Store.IndexActor(ctx, j, s.Auth.Config.RBACEnabled)
+	if err != nil || a.Service() {
 		return a, err
 	}
-	a.Role, a.RBAC = role, s.Auth.Config.RBACEnabled
 	if a.RBAC {
 		ok, err := s.Auth.Enterprise.CheckAccess(ctx, a.Tenant, a.Account, "dataset_edit", "dataset", a.Dataset)
 		if err != nil {
@@ -60,10 +58,10 @@ func (s *Service) importActor(ctx context.Context, j domain.Job) (domain.Scope, 
 		if !ok {
 			return a, domain.ErrForbidden
 		}
-	} else if !legacyRole(role, "dataset_edit", false) {
+	} else if !legacyRole(a.Role, "dataset_edit", false) {
 		return a, domain.ErrForbidden
 	}
-	return a, s.Store.Access(ctx, a)
+	return a, nil
 }
 
 // ImportCSV changes the leased job to refresh in the same transaction

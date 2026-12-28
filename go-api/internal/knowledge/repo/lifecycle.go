@@ -12,6 +12,13 @@ func queue(ctx context.Context, q *sqlc.Queries, a domain.Scope, doc, kind strin
 	if details == nil {
 		details = object{}
 	}
+	if kind != "files" && kind != "purge" {
+		details["actor"] = a.Account
+		if a.Service() {
+			details["credential_id"] = a.Credential
+			details["resource"] = a.Resource
+		}
+	}
 	data, err := json.Marshal(details)
 	if err != nil {
 		return err

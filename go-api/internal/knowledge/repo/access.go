@@ -116,17 +116,23 @@ func (s *Store) change(ctx context.Context, a domain.Scope, workspace bool, fn f
 			}
 		}
 		if a.Service() {
-			ok, err := q.CheckDatasetCredential(ctx, sqlc.CheckDatasetCredentialParams{Tenant: a.Tenant, Dataset: a.Dataset, Credential: a.Credential, Resource: a.Resource})
-			if err != nil {
+			if err := checkCredential(ctx, q, a); err != nil {
 				return err
-			}
-			if !ok {
-				if a.Resource {
-					return domain.ErrResourceScope
-				}
-				return domain.ErrScope
 			}
 		}
 		return fn(q)
 	})
+}
+func checkCredential(ctx context.Context, q *sqlc.Queries, a domain.Scope) error {
+	ok, err := q.CheckDatasetCredential(ctx, sqlc.CheckDatasetCredentialParams{Tenant: a.Tenant, Dataset: a.Dataset, Credential: a.Credential, Resource: a.Resource})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		if a.Resource {
+			return domain.ErrResourceScope
+		}
+		return domain.ErrScope
+	}
+	return nil
 }
