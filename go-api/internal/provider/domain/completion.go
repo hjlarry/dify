@@ -2,16 +2,17 @@ package domain
 
 import (
 	"context"
-	"encoding/json"
-	"maps"
-	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 type ModelResult struct {
 	Model, Text, FinishReason, Fingerprint string
 	Usage, Structured                      Object
 	ToolCalls                              []Object
+	blocks                                 []any
+	opaque                                 any
 }
 
 type LanguageModel interface {
@@ -47,46 +48,29 @@ func Complete(ctx context.Context, client LanguageModel, r LLMRequest, emit func
 		if chunk.Structured != nil {
 			result.Structured = chunk.Structured
 		}
+		message := chunk.Delta.Message
+		if state := message["opaque_body"]; state != nil {
+			result.opaque = state
+		}
+		switch content := message["content"].(type) {
+		case string:
+			if len(result.blocks) > 0 && content != "" {
+				result.blocks = append(result.blocks, textBlock(content))
+			}
+		case []any:
+			if len(content) > 0 {
+				if len(result.blocks) == 0 && output.Len() > 0 {
+					result.blocks = append(result.blocks, textBlock(output.String()))
+				}
+				result.blocks = append(result.blocks, content...)
+			}
+		}
 		output.WriteString(chunk.Text())
-		tools, _ := chunk.Delta.Message["tool_calls"].([]any)
-		for i, item := range tools {
-			call, ok := item.(Object)
-			if !ok {
-				return ErrProtocol
-			}
-			id, _ := call["id"].(string)
-			index := strconv.Itoa(i)
-			if n, ok := call["index"].(json.Number); ok {
-				index = string(n)
-			}
-			key := "index:" + index
-			found, exists := calls[key]
-			if id != "" {
-				found, exists = calls["id:"+id]
-			}
-			if !exists {
-				found = len(result.ToolCalls)
-				target := maps.Clone(call)
-				target["function"] = Object{}
-				result.ToolCalls = append(result.ToolCalls, target)
-			}
-			calls[key] = found
-			if id != "" {
-				calls["id:"+id] = found
-			}
-			dest := result.ToolCalls[found]["function"].(Object)
-			fn, _ := call["function"].(Object)
-			for k, v := range fn {
-				if k == "arguments" {
-					if s, ok := v.(string); ok {
-						old, _ := dest[k].(string)
-						dest[k] = old + s
-						continue
-					}
-				}
-				if v != nil && v != "" {
-					dest[k] = v
-				}
+		tools, _ := message["tool_calls"].([]any)
+		for _, item := range tools {
+			call, _ := item.(Object)
+			if err := result.mergeCall(calls, call); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -96,4 +80,63 @@ func Complete(ctx context.Context, client LanguageModel, r LLMRequest, emit func
 	}
 	result.Text = output.String()
 	return result, nil
+}
+
+func textBlock(text string) Object { return Object{"type": "text", "data": text} }
+
+// Assistant retains provider continuation state and mixed content blocks
+// only for the next model round. Neither belongs in the displayed answer.
+func (r ModelResult) Assistant() Object {
+	message := Object{"role": "assistant", "content": r.Text}
+	if len(r.blocks) > 0 {
+		message["content"] = r.blocks
+	}
+	if r.opaque != nil {
+		message["opaque_body"] = r.opaque
+	}
+	if len(r.ToolCalls) > 0 {
+		message["tool_calls"] = r.ToolCalls
+	}
+	return message
+}
+
+// Graphon sends named snapshots and unnamed argument fragments. Fragments
+// without an ID belong to the most recently introduced call.
+func (r *ModelResult) mergeCall(index map[string]int, delta Object) error {
+	fn, ok := delta["function"].(Object)
+	if !ok {
+		return ErrProtocol
+	}
+	name, _ := fn["name"].(string)
+	args, valid := fn["arguments"].(string)
+	if !valid && fn["arguments"] != nil {
+		return ErrProtocol
+	}
+	id, _ := delta["id"].(string)
+	if id == "" && name != "" {
+		id = "chatcmpl-tool-" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	}
+	i, found := index[id]
+	switch {
+	case id == "":
+		i = len(r.ToolCalls) - 1
+		if i < 0 {
+			return ErrProtocol
+		}
+	case !found:
+		i = len(r.ToolCalls)
+		index[id] = i
+		r.ToolCalls = append(r.ToolCalls, Object{"id": id, "type": "function", "function": Object{"name": "", "arguments": ""}})
+	}
+	call := r.ToolCalls[i]
+	if typ, _ := delta["type"].(string); typ != "" {
+		call["type"] = typ
+	}
+	target := call["function"].(Object)
+	if name != "" {
+		target["name"], target["arguments"] = name, args
+	} else {
+		target["arguments"] = target["arguments"].(string) + args
+	}
+	return nil
 }
