@@ -21,3 +21,13 @@ type LogPage struct {
 	More  bool             `json:"has_more"`
 	Data  []map[string]any `json:"data"`
 }
+
+var ErrRunCursor = errors.New("last workflow run not found")
+
+type RunFilter struct {
+	Principal
+	Origin, Status, Last string
+	Limit                int
+	Chat                 bool
+	After                time.Time
+}

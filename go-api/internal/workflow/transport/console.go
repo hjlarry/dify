@@ -20,6 +20,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	if a.Required == nil || a.Apps == nil {
 		return
 	}
+	a.runRoutes(mux)
 	mux.HandleFunc("GET /console/api/workflow/{run_id}/events", a.Required(a.accountEvents))
 	mux.HandleFunc("GET /console/api/form/human_input/{token}", a.Required(a.consoleForm))
 	mux.HandleFunc("POST /console/api/form/human_input/{token}", a.Required(a.consoleForm))

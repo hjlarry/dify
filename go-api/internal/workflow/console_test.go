@@ -279,3 +279,52 @@ func TestConsolePauseAndReconnect(t *testing.T) {
 		t.Fatal("allowed replay by another account")
 	}
 }
+
+func TestConsoleHistory(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	c := h.c
+	h.draft(echoGraph)
+	path := "apps/" + h.app + "/workflow-runs"
+	get := func(query string, want int) engine.Fields { t.Helper(); return c.JSON("GET", path+query, nil, want) }
+	for range 3 {
+		h.consoleStream("/workflows/draft/run", engine.Fields{"inputs": engine.Fields{"text": "draft"}})
+	}
+	live := h.json("POST", "/v1/workflows/run", engine.Fields{"user": "visitor", "inputs": engine.Fields{"text": "live"}}, 200)["workflow_run_id"].(string)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflow_runs SET created_at=now()-interval '2 hours' WHERE app_id=$1", h.app)
+	suffix := "?limit=1"
+	seen := map[string]bool{}
+	for i := range 3 {
+		page := get(suffix, 200)
+		if len(page["data"].([]any)) != 1 || page["has_more"] != (i < 2) {
+			t.Fatal(page)
+		}
+		row := page["data"].([]any)[0].(engine.Fields)
+		id := row["id"].(string)
+		if row["created_by_account"].(engine.Fields)["id"] != c.Account || seen[id] || id == live {
+			t.Fatal(row)
+		}
+		seen[id] = true
+		suffix = "?limit=1&last_id=" + id
+	}
+	if len(get(suffix, 200)["data"].([]any)) != 0 {
+		t.Fatal("extra page")
+	}
+	for _, bad := range []string{"?limit=101", "?triggered_from=webhook", "?status=paused", "?last_id=" + live, "/count?time_range=-5m", "/count?time_range=123456789012345d"} {
+		get(bad, 400)
+	}
+	if counts := get("/count?time_range=7D&status=succeeded", 200); counts["total"] != float64(3) || counts["succeeded"] != counts["total"] || counts["partial_succeeded"] != float64(0) {
+		t.Fatal(counts)
+	}
+	if counts := get("/count?time_range=30m", 200); counts["total"] != float64(0) {
+		t.Fatal(counts)
+	}
+	if page := get("?triggered_from=app-run", 200); page["data"].([]any)[0].(engine.Fields)["id"] != live {
+		t.Fatal(page)
+	}
+	row := get("/"+live, 200)
+	if row["created_by_end_user"].(engine.Fields)["session_id"] != "visitor" || row["outputs"].(engine.Fields)["answer"] != "live" || row["graph"] == nil || row["inputs"] == nil {
+		t.Fatal(row)
+	}
+	other := runRequest(t, c, echoGraph)
+	c.JSON("GET", "apps/"+other.Target.App+"/workflow-runs/"+live, nil, 404)
+}
