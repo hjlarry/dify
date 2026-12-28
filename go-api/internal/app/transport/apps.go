@@ -55,6 +55,7 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.workflows(mux)
 	mux.HandleFunc("GET "+prefix+"/app-dsl-version", func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, map[string]string{"app_dsl_version": dslVersion})
 	})

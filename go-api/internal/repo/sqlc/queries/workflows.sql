@@ -1,0 +1,104 @@
+-- name: LockDraft :one
+SELECT w.* FROM workflows w
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.version='draft'
+ORDER BY w.updated_at DESC,w.id DESC LIMIT 1 FOR UPDATE;
+
+-- name: LockWorkflowVersion :one
+SELECT w.* FROM workflows w
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.id=sqlc.arg(workflow)::text::uuid
+FOR UPDATE;
+
+-- name: WorkflowRecords :many
+SELECT sqlc.embed(w),
+      (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.created_by)::jsonb AS creator,
+      (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.updated_by)::jsonb AS editor,
+      EXISTS (SELECT 1 FROM tool_workflow_providers tp WHERE tp.tenant_id=w.tenant_id AND tp.app_id=w.app_id) AS tool_published
+FROM workflows w JOIN apps a ON a.tenant_id=w.tenant_id AND w.app_id=a.id
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
+    AND a.mode IN ('advanced-chat','workflow')
+    AND CASE sqlc.arg(selection)::text
+        WHEN 'draft' THEN w.version='draft'
+        WHEN 'publish' THEN w.id=a.workflow_id AND w.version<>'draft'
+        WHEN 'versions' THEN a.workflow_id IS NOT NULL
+        ELSE w.id::text=sqlc.arg(selection)::text
+    END
+    AND (NOT sqlc.arg(named_only)::boolean OR w.marked_name<>'')
+    AND (sqlc.arg(creator_id)::text='' OR w.created_by::text=sqlc.arg(creator_id)::text)
+ORDER BY (w.version='draft') DESC, w.created_at DESC, w.id DESC
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: InsertDraft :one
+INSERT INTO workflows(tenant_id,app_id,type,graph,features,version,created_by,updated_at,environment_variables,conversation_variables)
+VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(workflow_type)::text,sqlc.arg(graph),sqlc.arg(features),
+       'draft',sqlc.arg(account)::text::uuid,now(),sqlc.arg(environment_variables),sqlc.arg(conversation_variables))
+RETURNING *;
+
+-- name: UpdateDraft :one
+UPDATE workflows SET graph=sqlc.arg(graph),features=sqlc.arg(features),updated_by=sqlc.arg(account)::text::uuid,
+    updated_at=clock_timestamp(),environment_variables=sqlc.arg(environment_variables),conversation_variables=sqlc.arg(conversation_variables)
+WHERE id=sqlc.arg(workflow)::text::uuid AND version='draft'
+    AND tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+RETURNING *;
+
+-- name: AppModified :exec
+UPDATE apps SET updated_at=clock_timestamp(),updated_by=sqlc.arg(account)::text::uuid
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid;
+
+-- name: WorkflowTenantPublicKey :one
+SELECT coalesce(encrypt_public_key,'')::text AS public_key FROM tenants WHERE id=sqlc.arg(tenant)::text::uuid;
+
+-- name: WorkflowToolStatus :one
+SELECT EXISTS (SELECT 1 FROM tool_workflow_providers t
+WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.app_id=sqlc.arg(app)::text::uuid
+AND (sqlc.arg(version)::text='' OR t.version=sqlc.arg(version)::text)) AS published;
+
+-- name: NextWorkflowNumber :one
+INSERT INTO workflow_version_counters(app_id,last_version_number)
+SELECT a.id,coalesce((SELECT max(w.version_number) FROM workflows w WHERE w.tenant_id=a.tenant_id AND w.app_id=a.id),0)+1
+FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ON CONFLICT(app_id) DO UPDATE SET last_version_number=workflow_version_counters.last_version_number+1
+RETURNING last_version_number;
+
+-- name: PublishWorkflow :one
+INSERT INTO workflows(tenant_id,app_id,type,version,graph,features,created_by,created_at,updated_at,environment_variables,
+    conversation_variables,marked_name,marked_comment,kind,version_number)
+SELECT w.tenant_id,w.app_id,w.type,sqlc.arg(version),w.graph,w.features,sqlc.arg(account)::text::uuid,
+    clock_timestamp(),clock_timestamp(),w.environment_variables,w.conversation_variables,
+    sqlc.arg(marked_name),sqlc.arg(marked_comment),coalesce(active.kind,'standard'),sqlc.arg(number)::int
+FROM workflows w JOIN apps a ON a.id=w.app_id AND a.tenant_id=w.tenant_id
+LEFT JOIN workflows active ON active.id=a.workflow_id AND active.tenant_id=a.tenant_id AND active.app_id=a.id AND active.version<>'draft'
+WHERE w.id=sqlc.arg(draft)::text::uuid AND w.version='draft'
+  AND w.app_id=sqlc.arg(app)::text::uuid AND w.tenant_id=sqlc.arg(tenant)::text::uuid
+RETURNING *;
+
+-- name: SetActiveWorkflow :execrows
+UPDATE apps a SET workflow_id=w.id, updated_by=sqlc.arg(account)::text::uuid, updated_at=clock_timestamp()
+FROM workflows w WHERE w.id=sqlc.arg(workflow)::text::uuid AND w.app_id=a.id AND w.tenant_id=a.tenant_id AND w.version<>'draft'
+AND a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid;
+
+-- name: MarkWorkflow :one
+UPDATE workflows SET
+    marked_name=coalesce(sqlc.narg(marked_name)::text,marked_name),
+    marked_comment=coalesce(sqlc.narg(marked_comment)::text,marked_comment),
+    updated_by=sqlc.arg(account)::text::uuid,updated_at=clock_timestamp()
+WHERE id=sqlc.arg(workflow)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+RETURNING *;
+
+-- name: RemoveWorkflow :execrows
+DELETE FROM workflows w WHERE w.id=sqlc.arg(workflow)::text::uuid AND w.tenant_id=sqlc.arg(tenant)::text::uuid
+AND w.app_id=sqlc.arg(app)::text::uuid AND w.version<>'draft'
+AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.tenant_id=w.tenant_id AND a.workflow_id=w.id);
+
+-- name: DropWorkflowBindings :exec
+DELETE FROM workflow_agent_node_bindings WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+AND app_id=sqlc.arg(app)::text::uuid AND workflow_id=sqlc.arg(workflow)::text::uuid AND workflow_version=sqlc.arg(version);
+
+-- name: CopyWorkflowBindings :exec
+INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,
+    agent_id,current_snapshot_id,node_job_config,created_by,updated_by,binding_epoch,original_reference)
+SELECT b.tenant_id,b.app_id,d.id,d.version,b.node_id,b.binding_type,b.agent_id,b.current_snapshot_id,
+       b.node_job_config,sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid,b.binding_epoch,b.original_reference
+FROM workflow_agent_node_bindings b JOIN workflows d ON d.app_id=b.app_id AND d.tenant_id=b.tenant_id
+WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.app_id=sqlc.arg(app)::text::uuid
+AND b.workflow_id=sqlc.arg(source_workflow)::text::uuid AND b.workflow_version=sqlc.arg(source_version)
+AND d.id=sqlc.arg(destination)::text::uuid;

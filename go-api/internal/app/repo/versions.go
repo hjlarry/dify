@@ -1,0 +1,217 @@
+package repo
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+func (s *Store) Revisions(ctx context.Context, scope domain.Scope, f domain.Selection) ([]domain.Revision, error) {
+	rows, err := sqlc.New(s.Pool).WorkflowRecords(ctx, sqlc.WorkflowRecordsParams{Tenant: scope.Tenant, App: scope.App,
+		Selection: f.Version, NamedOnly: f.NamedOnly, CreatorID: f.Creator, PageSize: int32(f.Limit + 1), PageOffset: int32((f.Page - 1) * f.Limit)})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 && f.Version == "draft" {
+		return nil, domain.ErrNoDraft
+	}
+	revisions := make([]domain.Revision, 0, len(rows))
+	for _, r := range rows {
+		w := r.Workflow
+		env, err := domain.ParseVariables(w.EnvironmentVariables)
+		if err != nil {
+			return nil, err
+		}
+		conversation, err := domain.ParseVariables(w.ConversationVariables)
+		if err != nil {
+			return nil, err
+		}
+		change, err := changed(w)
+		if err != nil {
+			return nil, err
+		}
+		features := json.RawMessage(w.Features)
+		if len(features) == 0 {
+			features = json.RawMessage("{}")
+		}
+		if !json.Valid(features) {
+			return nil, domain.Invalid("Invalid workflow features.")
+		}
+		revisions = append(revisions, domain.Revision{ID: change.ID, Version: w.Version, Number: w.VersionNumber, Hash: change.Hash,
+			Graph: json.RawMessage(w.Graph), Features: features, Conversation: conversation.Public(), Environment: env.Public(), Pipeline: []any{},
+			MarkedName: w.MarkedName, MarkedComment: w.MarkedComment, ToolPublished: r.ToolPublished,
+			Created: change.Created, Updated: change.Updated, CreatedBy: r.Creator, UpdatedBy: r.Editor})
+	}
+	return revisions, nil
+}
+
+func copyBindings(ctx context.Context, q *sqlc.Queries, scope domain.Scope, src, dst sqlc.Workflow) error {
+	return q.CopyWorkflowBindings(ctx, sqlc.CopyWorkflowBindingsParams{Tenant: scope.Tenant, App: scope.App, Account: scope.Account,
+		SourceWorkflow: src.ID.String(), SourceVersion: src.Version, Destination: dst.ID.String()})
+}
+func dropBindings(ctx context.Context, q *sqlc.Queries, scope domain.Scope, w sqlc.Workflow) error {
+	return q.DropWorkflowBindings(ctx, sqlc.DropWorkflowBindingsParams{Tenant: scope.Tenant, App: scope.App, Workflow: w.ID.String(), Version: w.Version})
+}
+
+func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mark, policy domain.PublishPolicy) (domain.Change, error) {
+	if err := mark.Validate(); err != nil {
+		return domain.Change{}, err
+	}
+	var change domain.Change
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !workflowApp(app.Mode) {
+			return domain.ErrMissing
+		}
+		draft, err := draftForUpdate(ctx, q, scope)
+		if err != nil {
+			return err
+		}
+		if !draft.ID.Valid {
+			return domain.ErrNoDraft
+		}
+		graph, err := domain.InspectGraph([]byte(draft.Graph), true)
+		if err != nil {
+			return err
+		}
+		env, err := domain.ParseVariables(draft.EnvironmentVariables)
+		if err != nil {
+			return err
+		}
+		tool, err := q.WorkflowToolStatus(ctx, sqlc.WorkflowToolStatusParams{Tenant: scope.Tenant, App: scope.App})
+		if err != nil {
+			return err
+		}
+		if err := graph.ValidatePublish(policy, env, tool); err != nil {
+			return err
+		}
+		if err := lockFiles(ctx, q, scope, sqlc.Workflow{}, draft); err != nil {
+			return err
+		}
+		n, err := q.NextWorkflowNumber(ctx, sqlc.NextWorkflowNumberParams{Tenant: scope.Tenant, App: scope.App})
+		if err != nil {
+			return err
+		}
+		args := sqlc.PublishWorkflowParams{App: scope.App, Tenant: scope.Tenant, Account: scope.Account, Draft: draft.ID.String(),
+			Version: time.Now().UTC().Format("2006-01-02 15:04:05.000000"), Number: n}
+		if mark.Name != nil {
+			args.MarkedName = *mark.Name
+		}
+		if mark.Comment != nil {
+			args.MarkedComment = *mark.Comment
+		}
+		w, err := q.PublishWorkflow(ctx, args)
+		if err != nil {
+			return err
+		}
+		if w.Kind != nil && *w.Kind == "evaluation" && (!policy.Evaluation || policy.Sandbox) {
+			return domain.ErrForbidden
+		}
+		if err := copyBindings(ctx, q, scope, draft, w); err != nil {
+			return err
+		}
+		updated, err := q.SetActiveWorkflow(ctx, sqlc.SetActiveWorkflowParams{Tenant: scope.Tenant, App: scope.App, Workflow: w.ID.String(), Account: scope.Account})
+		if err != nil {
+			return err
+		}
+		if updated != 1 {
+			return domain.ErrMissing
+		}
+		change, err = changed(w)
+		return err
+	})
+	return change, err
+}
+
+func lockedVersion(ctx context.Context, q *sqlc.Queries, scope domain.Scope, id string) (sqlc.Workflow, error) {
+	w, err := q.LockWorkflowVersion(ctx, sqlc.LockWorkflowVersionParams{Tenant: scope.Tenant, App: scope.App, Workflow: id})
+	return w, missing(err, domain.ErrNoVersion)
+}
+
+func (s *Store) Restore(ctx context.Context, scope domain.Scope, id string) (domain.Change, error) {
+	var change domain.Change
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !workflowApp(app.Mode) {
+			return domain.ErrMissing
+		}
+		source, err := lockedVersion(ctx, q, scope, id)
+		if err != nil {
+			return err
+		}
+		if source.Version == "draft" {
+			return domain.ErrRestoreDraft
+		}
+		old, err := draftForUpdate(ctx, q, scope)
+		if err != nil {
+			return err
+		}
+		next, err := writeDraft(ctx, q, scope, old, source)
+		if err != nil {
+			return err
+		}
+		if err := dropBindings(ctx, q, scope, next); err != nil {
+			return err
+		}
+		if err := copyBindings(ctx, q, scope, source, next); err != nil {
+			return err
+		}
+		change, err = changed(next)
+		return err
+	})
+	return change, err
+}
+
+func (s *Store) MarkVersion(ctx context.Context, scope domain.Scope, id string, mark domain.Mark) error {
+	if mark.Name == nil && mark.Comment == nil {
+		return domain.Invalid("No valid fields to update")
+	}
+	if err := mark.Validate(); err != nil {
+		return err
+	}
+	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !workflowApp(app.Mode) {
+			return domain.ErrMissing
+		}
+		_, err := q.MarkWorkflow(ctx, sqlc.MarkWorkflowParams{Tenant: scope.Tenant, App: scope.App, Account: scope.Account, Workflow: id, MarkedName: mark.Name, MarkedComment: mark.Comment})
+		return missing(err, domain.ErrNoVersion)
+	})
+}
+
+func (s *Store) DeleteVersion(ctx context.Context, scope domain.Scope, id string) error {
+	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !workflowApp(app.Mode) {
+			return domain.ErrMissing
+		}
+		w, err := lockedVersion(ctx, q, scope, id)
+		if err != nil {
+			return err
+		}
+		if app.WorkflowID == id {
+			return domain.ErrActive
+		}
+		if w.Version == "draft" {
+			return domain.ErrDeleteDraft
+		}
+		used, err := q.WorkflowToolStatus(ctx, sqlc.WorkflowToolStatusParams{Tenant: scope.Tenant, App: scope.App, Version: w.Version})
+		if err != nil {
+			return err
+		}
+		if used {
+			return domain.ErrVersionTool
+		}
+		if err := dropBindings(ctx, q, scope, w); err != nil {
+			return err
+		}
+		n, err := q.RemoveWorkflow(ctx, sqlc.RemoveWorkflowParams{Tenant: scope.Tenant, App: scope.App, Workflow: id})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return fmt.Errorf("workflow %s: %w", id, domain.ErrActive)
+		}
+		return nil
+	})
+}

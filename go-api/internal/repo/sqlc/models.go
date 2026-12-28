@@ -3,3 +3,28 @@
 //   sqlc v1.30.0
 
 package sqlc
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type Workflow struct {
+	ID                    pgtype.UUID      `json:"id"`
+	TenantID              pgtype.UUID      `json:"tenant_id"`
+	AppID                 pgtype.UUID      `json:"app_id"`
+	Type                  string           `json:"type"`
+	Version               string           `json:"version"`
+	Graph                 string           `json:"graph"`
+	Features              string           `json:"features"`
+	CreatedBy             pgtype.UUID      `json:"created_by"`
+	CreatedAt             pgtype.Timestamp `json:"created_at"`
+	UpdatedBy             pgtype.UUID      `json:"updated_by"`
+	UpdatedAt             pgtype.Timestamp `json:"updated_at"`
+	EnvironmentVariables  string           `json:"environment_variables"`
+	ConversationVariables string           `json:"conversation_variables"`
+	MarkedName            string           `json:"marked_name"`
+	MarkedComment         string           `json:"marked_comment"`
+	RagPipelineVariables  string           `json:"rag_pipeline_variables"`
+	Kind                  *string          `json:"kind"`
+	VersionNumber         *int32           `json:"version_number"`
+}
