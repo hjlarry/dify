@@ -1,6 +1,5 @@
 """From go-api run with ../api/.venv/bin/python -B and the Qdrant 1.8.3 executable path."""
 
-from pathlib import Path
 import os
 import secrets
 import socket
@@ -9,6 +8,7 @@ import sys
 import tempfile
 import time
 import uuid
+from pathlib import Path
 
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
