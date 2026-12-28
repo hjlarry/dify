@@ -139,18 +139,16 @@ type sandbox struct {
 	turn      [3]chan struct{}
 }
 
-func (s *sandbox) code(ctx context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
-	data := in.Node.Data()
-	code := data["code"].(string)
-	inputs := engine.Fields{}
-	for _, raw := range data["variables"].([]any) {
-		v := raw.(engine.Fields)
-		var path engine.Selector
-		for _, name := range v["value_selector"].([]any) {
-			path = append(path, name.(string))
-		}
-		value, _ := in.Variables.Get(path)
-		inputs[v["variable"].(string)] = value.Raw()
+func (s *sandbox) Render(_ context.Context, source string, in engine.Fields) (string, error) {
+	if source != "Hello {{ text }}!" {
+		return "", fmt.Errorf("unexpected template")
+	}
+	return fmt.Sprintf("Hello %v!", in["text"]), nil
+}
+
+func (s *sandbox) Execute(ctx context.Context, language, code string, inputs engine.Fields) (engine.Fields, error) {
+	if language != "python3" {
+		return nil, fmt.Errorf("unexpected sandbox language: %s", language)
 	}
 	outputs := engine.Fields{"result": fmt.Sprintf("%s(%v)", code, inputs["arg"])}
 	if code == "code_inner_node" {
@@ -162,7 +160,7 @@ func (s *sandbox) code(ctx context.Context, in engine.Invocation, _ engine.Emit)
 		select {
 		case <-s.turn[pos]:
 		case <-ctx.Done():
-			return engine.Result{}, ctx.Err()
+			return nil, ctx.Err()
 		}
 		if pos < 2 {
 			defer close(s.turn[pos+1])
@@ -176,14 +174,14 @@ func (s *sandbox) code(ctx context.Context, in engine.Invocation, _ engine.Emit)
 	defer s.mu.Unlock()
 	if code == "code_inner_node" && inputs["arg1"] == int64(2) && !s.reverse {
 		s.calls = append(s.calls, record{"code": code, "inputs": inputs})
-		return engine.Result{Inputs: inputs}, &engine.NodeError{Type: "CodeNodeError", Message: "bad item"}
+		return nil, &engine.NodeError{Type: "CodeNodeError", Message: "bad item"}
 	}
 	if len(s.calls) < s.failures {
 		s.calls = append(s.calls, record{"code": code, "inputs": inputs})
-		return engine.Result{Inputs: inputs}, &engine.NodeError{Type: "CodeNodeError", Message: "service unavailable"}
+		return nil, &engine.NodeError{Type: "CodeNodeError", Message: "service unavailable"}
 	}
 	s.calls = append(s.calls, record{"code": code, "inputs": inputs, "outputs": outputs})
-	return engine.Result{Inputs: inputs, Outputs: outputs}, nil
+	return outputs, nil
 }
 
 func prepare(t *testing.T, c scenario) (*engine.Plan, *engine.Pool) {
@@ -264,7 +262,8 @@ func checkTrace(t *testing.T, c scenario) []record {
 		{Type: "start", Version: "1"}:               nodes.Start,
 		{Type: "if-else", Version: "1"}:             nodes.IfElse,
 		{Type: "end", Version: "1"}:                 nodes.End,
-		{Type: "code", Version: "1"}:                box.code,
+		{Type: "code", Version: "1"}:                nodes.Code(box, nodes.DefaultCodeLimits()),
+		{Type: "template-transform", Version: "1"}:  nodes.TemplateTransform(box, 0),
 	}}
 	if len(c.Case.Child) > 0 {
 		child, err := workflow.CompileDSL(c.Case.Child, "")
@@ -348,7 +347,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order", "template_aggregate", "legacy_aggregate"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
