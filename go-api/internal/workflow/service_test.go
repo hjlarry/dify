@@ -28,7 +28,21 @@ import (
 func executionHost(t *testing.T) (*consoletest.Console, *workflow.Service) {
 	t.Helper()
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
-		if !mock.Model(w, c) {
+		if c.Path == "dispatch/rerank/invoke" {
+			data := c.Body["data"].(engine.Fields)
+			if data["query"] != "workflow" || data["model"] != "rank" || len(data["docs"].([]any)) != 2 {
+				t.Error("incorrect ranking input")
+				http.Error(w, "unexpected ranking request", 400)
+				return
+			}
+			index := 0
+			if strings.Contains(data["docs"].([]any)[1].(string), "file-preview") {
+				index = 1
+			}
+			mock.Send(w, engine.Fields{"docs": []engine.Fields{{"index": index, "score": 0.94}, {"index": 1 - index, "score": 0.85}}})
+			return
+		}
+		if !mock.Models(w, c, engine.Fields{"model": "rank", "model_type": "rerank", "fetch_from": "predefined-model"}) {
 			t.Error(c.Path)
 			http.NotFound(w, r)
 		}
