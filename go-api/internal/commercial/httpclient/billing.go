@@ -311,3 +311,21 @@ func (c *billingClient) VectorSpace(ctx context.Context, tenant string) (commerc
 	}
 	return commercial.Quota{Size: size, Limit: limit, UsageUnknown: out.UsageUnknown}, nil
 }
+
+func (c *billingClient) KnowledgeRateLimit(ctx context.Context, tenant string) (int64, error) {
+	if tenant == "" {
+		return 0, commercial.ErrInvalidQuota
+	}
+	var out struct {
+		Plan  string      `json:"subscription_plan"`
+		Limit json.Number `json:"limit"`
+	}
+	if err := c.main.request(ctx, "GET", "/subscription/knowledge-rate-limit", url.Values{"tenant_id": {tenant}}, nil, nil, &out); err != nil {
+		return 0, err
+	}
+	limit, err := out.Limit.Int64()
+	if err != nil || (out.Plan != "sandbox" && out.Plan != "professional" && out.Plan != "team") {
+		return 0, errResponse
+	}
+	return limit, nil
+}

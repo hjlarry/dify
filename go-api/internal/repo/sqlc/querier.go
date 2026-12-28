@@ -44,6 +44,7 @@ type Querier interface {
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
+	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
@@ -243,6 +244,7 @@ type Querier interface {
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
+	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
@@ -266,6 +268,7 @@ type Querier interface {
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
+	RetrievalPrincipal(ctx context.Context, arg RetrievalPrincipalParams) (string, error)
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)

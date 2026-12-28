@@ -71,6 +71,9 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 		if public {
 			token := identity.Bearer(r.Header.Get("Authorization"))
 			scope, err = a.Service.Store.Authenticate(r.Context(), token, id)
+			if err == nil {
+				err = a.admit(r, scope.Tenant, strings.TrimPrefix(path, service))
+			}
 		} else {
 			scope, err = a.Service.Console(r.Context(), id, scene, admin)
 		}
@@ -254,4 +257,16 @@ func (a API) hitTest(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 	}
 	result, err := a.Service.HitTest(r.Context(), s, req)
 	return respond(w, 200, result, err)
+}
+
+// Apply admission to the same registered route patterns as the dataset API.
+// Tags, ordinary reads and document status changes use separate permissions.
+func (a API) admit(r *http.Request, tenant, path string) error {
+	if r.Method == "GET" && path != doc+"/download" || strings.HasPrefix(path, "/tags") || path == docs+"/status/{action}" {
+		return nil
+	}
+	write := r.Method != "DELETE"
+	paid := path == segments || path == child || path == children
+	vector := write && (paid || path == segment || path == doc || strings.HasPrefix(path, doc+"/update") || strings.HasPrefix(path, "/{dataset}/document/create"))
+	return a.Service.CheckKnowledgeWrite(r.Context(), tenant, vector, paid)
 }

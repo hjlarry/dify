@@ -166,6 +166,11 @@ func TestCloudFeaturesAndBalances(t *testing.T) {
 				t.Error("address changed")
 			}
 			fmt.Fprint(w, `{"data":true,"freezeType":"email_domain_suspended"}`)
+		case "GET /v1/subscription/knowledge-rate-limit":
+			if q.Get("tenant_id") != "t" {
+				t.Error(q)
+			}
+			fmt.Fprint(w, `{"subscription_plan":"team","limit":"45"}`)
 		case "GET /v1/subscription/info":
 			if q.Get("exclude_vector_space") != "false" || q.Get("tenant_id") != "t" {
 				t.Errorf("subscription query %v", q)
@@ -201,6 +206,9 @@ func TestCloudFeaturesAndBalances(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
+	if limit, err := p.KnowledgeRateLimit(ctx, "t"); err != nil || limit != 45 {
+		t.Fatal(limit, err)
+	}
 	ent, err := p.GetTenantEntitlements(ctx, "t")
 	if err != nil || ent.Plan != "team" || !ent.BillingEnabled || ent.Limits["apps"] != -1 || ent.Limits["workflow_max_tree_depth"] != 8 || ent.Quotas["vector_space"].Size != 1.25 || ent.CreditBucket() != "paid" {
 		t.Fatalf("entitlements %+v: %v", ent, err)

@@ -107,3 +107,25 @@ WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.dataset_id=sqlc.arg(dataset
  AND (r.kind!='child' OR d.doc_form='hierarchical_model') AND (r.kind!='segment' OR d.doc_form!='hierarchical_model')
  AND (NOT sqlc.arg(filtered)::boolean OR d.id=ANY(sqlc.arg(documents)::text[]::uuid[]))
 ORDER BY d.id,s.position,s.id,r.position,r.row_id;
+
+-- name: RetrievalPrincipal :one
+SELECT coalesce(CASE WHEN sqlc.arg(actor_role)::text='account'
+       THEN (SELECT j.role FROM tenant_account_joins j JOIN accounts u ON u.id=j.account_id AND u.status='active'
+             WHERE j.tenant_id=a.tenant_id AND j.account_id=sqlc.arg(actor)::text::uuid)
+       WHEN sqlc.arg(actor_role)::text='end-user' AND EXISTS (
+             SELECT 1 FROM end_users e WHERE e.tenant_id=a.tenant_id AND e.app_id=a.id AND e.id=sqlc.arg(actor)::text::uuid)
+       THEN 'end-user' ELSE NULL END,'')::text AS member_role
+FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal';
+
+-- name: AvailableKnowledge :many
+SELECT d.id::text AS id FROM datasets d
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.id=ANY(sqlc.arg(datasets)::text[]::uuid[])
+AND (d.provider='external' OR EXISTS (SELECT 1 FROM documents doc WHERE doc.tenant_id=d.tenant_id
+     AND doc.dataset_id=d.id AND doc.enabled AND NOT doc.archived AND doc.indexing_status='completed'));
+
+-- name: RecordKnowledgeHits :exec
+UPDATE document_segments s SET hit_count=s.hit_count+1
+WHERE s.tenant_id=sqlc.arg(tenant)::text::uuid AND s.dataset_id=ANY(sqlc.arg(datasets)::text[]::uuid[])
+AND s.id=ANY(sqlc.arg(segments)::text[]::uuid[]) AND s.enabled AND s.status='completed'
+AND EXISTS (SELECT 1 FROM documents doc WHERE doc.tenant_id=s.tenant_id AND doc.dataset_id=s.dataset_id
+            AND doc.id=s.document_id AND doc.enabled AND NOT doc.archived AND doc.indexing_status='completed');

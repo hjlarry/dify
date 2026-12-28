@@ -14,6 +14,10 @@ import (
 )
 
 type SearchStore interface {
+	RetrievalRole(context.Context, domain.Caller) (string, error)
+	KnowledgeRequests(context.Context, string) (int64, error)
+	Available(context.Context, string, []string) ([]string, error)
+	RecordRetrieval(context.Context, domain.Caller, []string, []string, string) error
 	Index(context.Context, string, string) (domain.Index, error)
 	KeywordIndex(context.Context, domain.Index) (string, []byte, error)
 	MatchDocuments(context.Context, domain.Index, *domain.Filter) ([]string, error)

@@ -9,6 +9,38 @@ import (
 	"context"
 )
 
+const availableKnowledge = `-- name: AvailableKnowledge :many
+SELECT d.id::text AS id FROM datasets d
+WHERE d.tenant_id=$1::text::uuid AND d.id=ANY($2::text[]::uuid[])
+AND (d.provider='external' OR EXISTS (SELECT 1 FROM documents doc WHERE doc.tenant_id=d.tenant_id
+     AND doc.dataset_id=d.id AND doc.enabled AND NOT doc.archived AND doc.indexing_status='completed'))
+`
+
+type AvailableKnowledgeParams struct {
+	Tenant   string   `json:"tenant"`
+	Datasets []string `json:"datasets"`
+}
+
+func (q *Queries) AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, availableKnowledge, arg.Tenant, arg.Datasets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hitDocuments = `-- name: HitDocuments :many
 SELECT d.id::text AS id,d.doc_form,d.data_source_type,d.name,d.doc_type,d.doc_metadata
 FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
@@ -250,6 +282,54 @@ func (q *Queries) MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordKnowledgeHits = `-- name: RecordKnowledgeHits :exec
+UPDATE document_segments s SET hit_count=s.hit_count+1
+WHERE s.tenant_id=$1::text::uuid AND s.dataset_id=ANY($2::text[]::uuid[])
+AND s.id=ANY($3::text[]::uuid[]) AND s.enabled AND s.status='completed'
+AND EXISTS (SELECT 1 FROM documents doc WHERE doc.tenant_id=s.tenant_id AND doc.dataset_id=s.dataset_id
+            AND doc.id=s.document_id AND doc.enabled AND NOT doc.archived AND doc.indexing_status='completed')
+`
+
+type RecordKnowledgeHitsParams struct {
+	Tenant   string   `json:"tenant"`
+	Datasets []string `json:"datasets"`
+	Segments []string `json:"segments"`
+}
+
+func (q *Queries) RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error {
+	_, err := q.db.Exec(ctx, recordKnowledgeHits, arg.Tenant, arg.Datasets, arg.Segments)
+	return err
+}
+
+const retrievalPrincipal = `-- name: RetrievalPrincipal :one
+SELECT coalesce(CASE WHEN $1::text='account'
+       THEN (SELECT j.role FROM tenant_account_joins j JOIN accounts u ON u.id=j.account_id AND u.status='active'
+             WHERE j.tenant_id=a.tenant_id AND j.account_id=$2::text::uuid)
+       WHEN $1::text='end-user' AND EXISTS (
+             SELECT 1 FROM end_users e WHERE e.tenant_id=a.tenant_id AND e.app_id=a.id AND e.id=$2::text::uuid)
+       THEN 'end-user' ELSE NULL END,'')::text AS member_role
+FROM apps a WHERE a.id=$3::text::uuid AND a.tenant_id=$4::text::uuid AND a.status='normal'
+`
+
+type RetrievalPrincipalParams struct {
+	ActorRole string `json:"actor_role"`
+	Actor     string `json:"actor"`
+	App       string `json:"app"`
+	Tenant    string `json:"tenant"`
+}
+
+func (q *Queries) RetrievalPrincipal(ctx context.Context, arg RetrievalPrincipalParams) (string, error) {
+	row := q.db.QueryRow(ctx, retrievalPrincipal,
+		arg.ActorRole,
+		arg.Actor,
+		arg.App,
+		arg.Tenant,
+	)
+	var member_role string
+	err := row.Scan(&member_role)
+	return member_role, err
 }
 
 const setVectorRoute = `-- name: SetVectorRoute :execrows
