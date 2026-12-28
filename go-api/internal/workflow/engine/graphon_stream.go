@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -61,7 +62,18 @@ type pythonOrder struct {
 	Waiting          bool `json:"waiting_after_failure"`
 }
 
+type pythonContainerOrder struct {
+	Key              []string `json:"container_key"`
+	Invocation       string   `json:"invocation_id"`
+	Frames           map[int]pythonOrder
+	Next             int `json:"next_index"`
+	Finished, Failed bool
+	Waiting          bool `json:"waiting_after_failure"`
+}
+
 type pythonFilter struct {
+	saved         map[string]savedFrame
+	plans         map[string]*Plan
 	Type, Version string
 	Started       bool
 	Frames        map[string]pythonFilterFrame
@@ -97,6 +109,11 @@ func pythonStream(data []byte, c *checkpoint, plans map[string]*Plan) (*savedStr
 		default:
 			return nil, ErrCheckpoint
 		}
+	}
+	filter.saved = map[string]savedFrame{}
+	filter.plans = plans
+	for _, f := range c.Frames {
+		filter.saved[f.ID] = f
 	}
 	root, ok := filter.Frames["root"]
 	if !ok {
@@ -188,6 +205,14 @@ func (filter pythonFilter) frame(p *Plan, sf savedFrame, py pythonFilterFrame, o
 		return o, nil
 	}
 	for _, raw := range order.Entries {
+		if len(raw) > 0 && raw[0] == '{' {
+			slot, err := filter.container(raw, sf.ID)
+			if err != nil {
+				return savedOrder{}, err
+			}
+			o.Entries = append(o.Entries, slot)
+			continue
+		}
 		var index int
 		if json.Unmarshal(raw, &index) != nil || index < 0 || index >= len(filter.Replies) {
 			return savedOrder{}, ErrCheckpoint
@@ -281,4 +306,53 @@ func (py pythonFilterFrame) restoreBuffers(o *savedOrder, sessions []pythonSessi
 		}
 	}
 	return nil
+}
+func (filter pythonFilter) container(raw json.RawMessage, parent string) (savedEntry, error) {
+	var data pythonContainerOrder
+	if json.Unmarshal(raw, &data) != nil || len(data.Key) != 2 || data.Key[0] != parent || data.Invocation == "" || data.Next < 0 {
+		return savedEntry{}, ErrCheckpoint
+	}
+	slot := savedEntry{Closed: data.Finished, Failed: data.Failed, Waiting: data.Waiting}
+	if !slot.Closed {
+		slot.Container = data.Invocation
+	}
+	for _, index := range slices.Sorted(maps.Keys(data.Frames)) {
+		order := data.Frames[index]
+		if index < data.Next {
+			continue
+		}
+		frame, ok := filter.saved[order.Frame]
+		if !ok {
+			if !order.Finished {
+				return savedEntry{}, ErrCheckpoint
+			}
+			closed := savedOrder{Closed: true, Failed: order.Failed}
+			for _, item := range order.Entries {
+				var n int
+				if json.Unmarshal(item, &n) != nil || n < 0 || n >= len(filter.Replies) || !filter.Replies[n].Finished {
+					return savedEntry{}, ErrCheckpoint
+				}
+				entry := savedEntry{Closed: true}
+				for _, chunk := range filter.Replies[n].Events {
+					if chunk.Frame != order.Frame {
+						return savedEntry{}, ErrCheckpoint
+					}
+					entry.Chunks = append(entry.Chunks, savedChunk{Frame: order.Frame, Node: chunk.Node, Type: "answer", Version: "1", Invocation: chunk.ID, Attempt: chunk.Retry + 1, Chunk: Chunk{Selector: chunk.Selector, Text: chunk.Text, Final: chunk.Final}})
+				}
+				closed.Entries = append(closed.Entries, entry)
+			}
+			slot.Children = append(slot.Children, closed)
+			continue
+		}
+		py, present := filter.Frames[frame.ID]
+		if !present || order.Finished || frame.Parent != parent || frame.Caller != data.Invocation || frame.Index != index {
+			return savedEntry{}, ErrCheckpoint
+		}
+		o, err := filter.frame(filter.plans[frame.ID], frame, py, order, false)
+		if err != nil {
+			return savedEntry{}, err
+		}
+		slot.Children = append(slot.Children, o)
+	}
+	return slot, nil
 }

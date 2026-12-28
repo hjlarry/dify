@@ -11,6 +11,7 @@ import (
 // GraphonSnapshot contains just the engine portion of a Python pause.
 // Deployment, user and storage ownership belong to the host.
 type GraphonSnapshot struct {
+	ResolveSource   ResolveGraphonSource
 	RunID           string
 	Elapsed         time.Duration
 	Runtime, Filter []byte
@@ -31,8 +32,8 @@ type pythonRuntime struct {
 	Execution string            `json:"graph_execution"`
 	Ready     string            `json:"ready_queue"`
 	Deferred  string            `json:"deferred_ready_tasks"`
-	Runs      []json.RawMessage `json:"container_runs"`
-	Frames    []json.RawMessage `json:"container_frames"`
+	Runs      []pythonContainer `json:"container_runs"`
+	Frames    []pythonChild     `json:"container_frames"`
 	// Graphon runtime v1 used one full-graph state and two node ID lists.
 	Graph         *struct{ Nodes, Edges map[string]EdgeState } `json:"graph_state"`
 	PausedNodes   []string                                     `json:"paused_nodes"`
@@ -163,7 +164,7 @@ func importOutput(data json.RawMessage) (savedOutput, error) {
 	return saveOutput(v.Raw())
 }
 
-func (p *Plan) pythonFrame(id, version string, py pythonFrame) (savedFrame, error) {
+func (p *Plan) pythonFrame(frameID, version string, py pythonFrame, busy map[taskKey]bool) (savedFrame, error) {
 	if py.Usage == nil || py.Steps == nil || py.Nodes == nil || py.Edges == nil || *py.Steps < 0 || !validUsage(*py.Usage) {
 		return savedFrame{}, ErrCheckpoint
 	}
@@ -174,7 +175,7 @@ func (p *Plan) pythonFrame(id, version string, py pythonFrame) (savedFrame, erro
 	if err != nil {
 		return savedFrame{}, err
 	}
-	f := savedFrame{ID: id, Plan: p.fingerprint(), Variables: py.Pool, Outputs: outputs, Order: order, Edges: map[string]EdgeState{}, Steps: *py.Steps, Usage: *py.Usage}
+	f := savedFrame{ID: frameID, Plan: p.fingerprint(), Variables: py.Pool, Outputs: outputs, Order: order, Edges: map[string]EdgeState{}, Steps: *py.Steps, Usage: *py.Usage}
 	sched := newSchedule(p)
 	for key, state := range py.Edges {
 		if version != "3.0" {
@@ -203,7 +204,7 @@ func (p *Plan) pythonFrame(id, version string, py pythonFrame) (savedFrame, erro
 				selected = true
 			}
 		}
-		if state == Taken || state == Unknown && selected {
+		if !busy[taskKey{frameID, id}] && (state == Taken || state == Unknown && selected) {
 			f.Completed = append(f.Completed, id)
 		}
 	}
@@ -230,7 +231,18 @@ func ImportGraphon(p *Plan, in GraphonSnapshot) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := p.pythonFrame("root", py.Version, py.pythonFrame)
+	busy := map[taskKey]bool{}
+	for _, key := range tasks {
+		busy[key] = true
+	}
+	for _, a := range py.Runs {
+		key := taskKey{a.Frame, a.Node}
+		if busy[key] {
+			return nil, ErrCheckpoint
+		}
+		busy[key] = true
+	}
+	root, err := p.pythonFrame("root", py.Version, py.pythonFrame, busy)
 	if err != nil {
 		return nil, err
 	}
@@ -247,8 +259,8 @@ func ImportGraphon(p *Plan, in GraphonSnapshot) ([]byte, error) {
 		ids[key] = n
 	}
 	plans := map[string]*Plan{"root": p}
-	if len(py.Frames) > 0 || len(py.Runs) > 0 {
-		return nil, ErrCheckpoint
+	if err := py.addFrames(c, plans, busy, ids, in.ResolveSource); err != nil {
+		return nil, err
 	}
 	pauses := map[string]PauseReason{}
 	for _, reason := range exec.Reasons {
@@ -298,6 +310,12 @@ func ImportGraphon(p *Plan, in GraphonSnapshot) ([]byte, error) {
 			}
 			c.Retries = append(c.Retries, savedRetry{Frame: key.Frame, Node: key.Node, ID: execution.Execution, Attempt: execution.Retry + 1})
 			continue
+		}
+		if execution.Execution != "" {
+			if sf.DeferredIDs == nil {
+				sf.DeferredIDs = map[string]string{}
+			}
+			sf.DeferredIDs[key.Node] = execution.Execution
 		}
 		if len(sf.Ready) == 0 {
 			c.Ready = append(c.Ready, sf.ID)

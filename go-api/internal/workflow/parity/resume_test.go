@@ -213,3 +213,50 @@ func TestGoHumanInputPhases(t *testing.T) {
 		})
 	}
 }
+func TestPythonPositionalCheckpoint(t *testing.T) {
+	scene := corpusFor(t)["legacy_resume"]
+	p, _ := prepare(t, scene)
+	paused := scene.Expected.Phases[0].Pause
+	owner, row := pythonPause(t, paused)
+	var wrapper, runtime, execution record
+	if json.Unmarshal([]byte(paused.Object), &wrapper) != nil || json.Unmarshal([]byte(wrapper.str("serialized_graph_runtime_state")), &runtime) != nil || json.Unmarshal([]byte(runtime.str("graph_execution")), &execution) != nil {
+		t.Fatal("invalid test pause")
+	}
+	runtime["graph_edge_states"] = record{"edge_0": "taken", "edge_1": "taken", "edge_2": "taken", "edge_3": "unknown"}
+	for _, version := range []string{"2.0", "1.0"} {
+		runtime["version"] = version
+		if version == "1.0" {
+			runtime["graph_state"] = record{"nodes": runtime["graph_node_states"], "edges": runtime["graph_edge_states"]}
+			runtime["paused_nodes"] = []string{"review"}
+			runtime["deferred_nodes"] = []string{}
+			runtime["ready_queue"] = `{"version":"1.0","items":[]}`
+			for _, key := range []string{"graph_node_states", "graph_edge_states", "container_frames", "container_runs", "deferred_ready_tasks"} {
+				delete(runtime, key)
+			}
+			execution["version"], execution["type"] = version, "GraphExecution"
+			for _, x := range execution["node_executions"].([]any) {
+				delete(x.(map[string]any), "frame_id")
+			}
+			b, _ := json.Marshal(execution)
+			runtime["graph_execution"] = string(b)
+		}
+		b, _ := json.Marshal(runtime)
+		wrapper["serialized_graph_runtime_state"] = string(b)
+		b, _ = json.Marshal(wrapper)
+		data, err := usecase.DecodePause(owner, row, p, b)
+		if err != nil {
+			t.Fatal(version, err)
+		}
+		var text strings.Builder
+		e := engine.Engine{Registry: engine.Registry{
+			{Type: "answer", Version: "1"}: nodes.Answer,
+			{Type: "human-input", Version: "1"}: nodes.HumanInput(func(_ context.Context, in engine.Invocation) (nodes.Form, error) {
+				return nodes.Form{NodeID: in.Node.ID, ID: in.SessionID, Action: "approve", Content: "Proceed?", Status: "submitted"}, nil
+			}),
+		}, Visible: func(_ context.Context, e engine.Event) error { text.WriteString(e.Chunk.Text); return nil }}
+		out, err := e.Resume(t.Context(), p, data.Checkpoint, nil)
+		if err != nil || text.String() != "done approve" || out.Outputs["answer"] != "opened tool result. done approve" {
+			t.Fatal(err, out, text.String())
+		}
+	}
+}

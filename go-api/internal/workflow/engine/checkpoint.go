@@ -47,6 +47,7 @@ type savedRetry struct {
 }
 
 type savedFrame struct {
+	DeferredIDs      map[string]string `json:",omitempty"`
 	Parent, Caller   string
 	Index            int
 	Opened           int64
@@ -242,6 +243,12 @@ func (r *run) checkpoint() ([]byte, error) {
 					return nil, err
 				}
 			}
+		}
+		for id, call := range f.resuming {
+			if sf.DeferredIDs == nil {
+				sf.DeferredIDs = map[string]string{}
+			}
+			sf.DeferredIDs[id] = call.ID
 		}
 		for _, id := range f.schedule.plan.order {
 			if progress := f.schedule.nodes[id]; progress != nil && progress.stage == finished {

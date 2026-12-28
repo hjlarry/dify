@@ -54,6 +54,10 @@ func ownsCheckpoint(o domain.RunOwner, p *engine.Plan, b []byte) bool {
 }
 
 func DecodePause(o domain.RunOwner, row domain.Pause, p *engine.Plan, data []byte) (ResumeData, error) {
+	return DecodePauseWithSources(o, row, p, data, nil)
+}
+
+func DecodePauseWithSources(o domain.RunOwner, row domain.Pause, p *engine.Plan, data []byte, resolve engine.ResolveGraphonSource) (ResumeData, error) {
 	var obj pauseObject
 	if !row.Valid(o) || len(data) > 128<<20 || json.Unmarshal(data, &obj) != nil {
 		return ResumeData{}, domain.ErrPause
@@ -72,7 +76,7 @@ func DecodePause(o domain.RunOwner, row domain.Pause, p *engine.Plan, data []byt
 		if json.Unmarshal(data, &py) != nil || py.Elapsed < 0 || py.Elapsed >= float64(math.MaxInt64)/float64(time.Second) || !ownsPythonRun(o, p, obj.Invocation) {
 			return ResumeData{}, domain.ErrPause
 		}
-		snapshot := engine.GraphonSnapshot{Runtime: []byte(py.Runtime), Elapsed: time.Duration(py.Elapsed * float64(time.Second)), RunID: o.Run}
+		snapshot := engine.GraphonSnapshot{ResolveSource: resolve, Runtime: []byte(py.Runtime), Elapsed: time.Duration(py.Elapsed * float64(time.Second)), RunID: o.Run}
 		if py.Filter != nil {
 			if *py.Filter == "" {
 				return ResumeData{}, domain.ErrPause

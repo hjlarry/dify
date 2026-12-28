@@ -150,6 +150,12 @@ func (r *run) restore(p *Plan, c *checkpoint) error {
 	for _, sf := range c.Frames {
 		f := r.frames[sf.ID]
 		s := f.schedule
+		for id, execution := range sf.DeferredIDs {
+			if !slices.Contains(sf.Ready, id) || execution == "" || f.resuming[id].ID != "" {
+				return ErrCheckpoint
+			}
+			f.resuming[id] = Invocation{ID: execution, RunID: c.RunID, FrameID: f.id, Node: s.plan.nodes[id], Attempt: 1, Depth: f.depth, Variables: view{f.pool}}
+		}
 		s.ready = append(s.ready, sf.Ready...)
 		queuedNodes := map[string]bool{}
 		for _, id := range s.ready {
