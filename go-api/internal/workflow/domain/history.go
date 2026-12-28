@@ -35,8 +35,10 @@ type Change struct {
 	Progress        []byte
 }
 type Completion struct {
-	Run    Run
-	Events []StreamEvent
+	// Publish the last replayable wave in the same transaction as its outcome.
+	Changes []Change
+	Run     Run
+	Events  []StreamEvent
 }
 
 // Position is reloaded by a fresh worker to finish already-open containers

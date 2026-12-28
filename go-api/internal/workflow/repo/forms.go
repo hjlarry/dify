@@ -126,6 +126,10 @@ func (s Runs) Suspend(ctx context.Context, j domain.Job, p domain.Suspension, en
 		if stop {
 			return domain.ErrStopped
 		}
+		seq, err = recordChanges(ctx, q, j, seq, end.Changes)
+		if err != nil {
+			return err
+		}
 		if j.PauseID != "" {
 			if err = expectOne(q.RetireOldPause(ctx, sqlc.RetireOldPauseParams{RunID: o.Run, Workflow: o.Workflow, PauseID: j.PauseID})); err != nil {
 				return err

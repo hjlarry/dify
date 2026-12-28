@@ -107,6 +107,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		if err != nil {
 			return err
 		}
+		if !stopped && d.failure == nil {
+			end.Changes = d.pending
+		}
 		if err = w.Store.Finish(parent, j, end); err == nil {
 			w.Forms.release(parent, j)
 		}
@@ -177,7 +180,7 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
-	if err = d.flush(ctx); err != nil {
+	if err = d.failure; err != nil {
 		if errors.Is(err, engine.ErrCheckpoint) || errors.Is(err, provider.ErrCredentials) {
 			return fail("Could not protect workflow state.")
 		}
@@ -197,6 +200,7 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		if err != nil {
 			return err
 		}
+		end.Changes = d.pending
 		err = w.Forms.Pause(ctx, j, prog, out, end)
 		if errors.Is(err, domain.ErrStopped) || errors.Is(context.Cause(ctx), domain.ErrStopped) {
 			return finish(true)

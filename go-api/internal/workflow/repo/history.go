@@ -75,40 +75,52 @@ func (s Runs) RecordBatch(ctx context.Context, j domain.Job, batch []domain.Chan
 			}
 			effect = effect || c.Effect
 			progress = c.Progress
-			if c.Initial && j.Origin != "debugger" && j.Origin != "trigger" {
-				from := j.Origin
-				if from == "explore" {
-					from = "installed-app"
-				}
-				if err = q.RecordWorkflowAppLog(ctx, sqlc.RecordWorkflowAppLogParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Origin: from}); err != nil {
-					return err
-				}
-			}
-			if c.Finish != nil {
-				if err = endNode(ctx, q, j, *c.Finish); err != nil {
-					return err
-				}
-			}
-			if c.Start != nil {
-				if err = beginNode(ctx, q, j, *c.Start); err != nil {
-					return err
-				}
-			}
-			for _, v := range c.Variables {
-				if o.Conversation == "" || !json.Valid(v.Data) || uuid.Validate(v.ID) != nil {
-					return domain.ErrRunConflict
-				}
-				if err = expectOne(q.SaveConversationValue(ctx, sqlc.SaveConversationValueParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Conversation: o.Conversation, Variable: v.ID, Data: string(v.Data)})); err != nil {
-					return err
-				}
-			}
-			seq, err = eventBatch(ctx, q, o, seq, c.Events)
-			if err != nil {
-				return err
-			}
+		}
+		seq, err = recordChanges(ctx, q, j, seq, batch)
+		if err != nil {
+			return err
 		}
 		return leaseWrite(q.AdvanceWorkflowJob(ctx, sqlc.AdvanceWorkflowJobParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Lease: j.Lease, Seq: seq, Effect: effect, Saved: len(progress) > 0, Checkpoint: progress}))
 	})
+}
+
+func recordChanges(ctx context.Context, q *sqlc.Queries, j domain.Job, seq int64, batch []domain.Change) (int64, error) {
+	o := j.Owner
+	var err error
+	for _, c := range batch {
+		if c.Initial && j.Origin != "debugger" && j.Origin != "trigger" {
+			from := j.Origin
+			if from == "explore" {
+				from = "installed-app"
+			}
+			if err = q.RecordWorkflowAppLog(ctx, sqlc.RecordWorkflowAppLogParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Origin: from}); err != nil {
+				return 0, err
+			}
+		}
+		if c.Finish != nil {
+			if err = endNode(ctx, q, j, *c.Finish); err != nil {
+				return 0, err
+			}
+		}
+		if c.Start != nil {
+			if err = beginNode(ctx, q, j, *c.Start); err != nil {
+				return 0, err
+			}
+		}
+		for _, v := range c.Variables {
+			if o.Conversation == "" || !json.Valid(v.Data) || uuid.Validate(v.ID) != nil {
+				return 0, domain.ErrRunConflict
+			}
+			if err = expectOne(q.SaveConversationValue(ctx, sqlc.SaveConversationValueParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Conversation: o.Conversation, Variable: v.ID, Data: string(v.Data)})); err != nil {
+				return 0, err
+			}
+		}
+		seq, err = eventBatch(ctx, q, o, seq, c.Events)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return seq, nil
 }
 
 func leaseWrite(n int64, err error) error {
@@ -170,6 +182,10 @@ func (s Runs) Finish(ctx context.Context, j domain.Job, end domain.Completion) e
 		}
 		if stop && r.Status != "stopped" {
 			return domain.ErrStopped
+		}
+		seq, err = recordChanges(ctx, q, j, seq, end.Changes)
+		if err != nil {
+			return err
 		}
 		o := j.Owner
 		status := "stopped"

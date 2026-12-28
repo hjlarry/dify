@@ -2,8 +2,10 @@ package workflow_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"slices"
 	"strings"
 	"testing"
@@ -214,5 +216,47 @@ func TestFreshWorkerParallelForms(t *testing.T) {
 				t.Fatal(row.Status, row.Error, kinds, string(row.Outputs))
 			}
 		}
+	}
+}
+
+type unavailablePauses struct{ blob.Store }
+
+func (unavailablePauses) Create(context.Context, string, []byte) error {
+	return errors.New("storage offline")
+}
+
+func TestHumanInputStorageRetry(t *testing.T) {
+	ctx := t.Context()
+	c, s := executionHost(t)
+	req := runRequest(t, c, approvalGraph)
+	req.Inputs = engine.Fields{"text": "pause"}
+	e, err := s.Submit(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry := *s
+	retry.Forms = s.FormService()
+	retry.Forms.Objects = unavailablePauses{retry.Forms.Objects}
+	if ok, err := retry.Worker().RunOnce(ctx, e.Owner.Run); !ok || err == nil || err.Error() != "storage offline" {
+		t.Fatal(ok, err)
+	}
+	kinds, events := readFrames(t, s, e.Owner)
+	for _, start := range events["node_started"] {
+		if start["node_id"] == "r" {
+			t.Fatal("uncommitted form exposed", kinds)
+		}
+	}
+	if len(events["human_input_required"]) != 0 {
+		t.Fatal(kinds)
+	}
+	pgtest.Exec(t, c.Storage.PG, "UPDATE go_workflow_jobs SET available_at=now()-interval '1 second' WHERE run_id=$1", e.Owner.Run)
+	row := executeJob(t, s, e)
+	kinds, events = readFrames(t, s, e.Owner)
+	if row.Status != "paused" || len(events["human_input_required"]) != 1 || len(events["node_started"]) != 2 || len(events["workflow_started"]) != 1 {
+		t.Fatal(row.Status, row.Error, kinds)
+	}
+	var count int
+	if err = c.Storage.PG.QueryRow(ctx, "SELECT count(*) FROM human_input_forms WHERE workflow_run_id=$1", e.Owner.Run).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
 	}
 }
