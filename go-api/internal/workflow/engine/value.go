@@ -94,6 +94,9 @@ func duplicate(v any) any {
 // NewValue infers Graphon scalar and array types. A regular JSON object
 // resembling a file stays an object unless the host explicitly typed it.
 func NewValue(raw any) (Value, error) {
+	if selected, ok := raw.(selectedOutput); ok {
+		raw = selected.write.Value
+	}
 	if v, ok := raw.(Value); ok {
 		if !v.Present() {
 			return Value{}, ErrMissing
@@ -151,6 +154,13 @@ func normalizeValue(raw any, depth int) (any, error) {
 		return nil, fmt.Errorf("%w: value nesting limit", ErrType)
 	}
 	switch x := raw.(type) {
+	case selectedOutput:
+		return x.write.Value.Raw(), nil
+	case Value:
+		if !x.Present() {
+			return nil, ErrMissing
+		}
+		return x.Raw(), nil
 	case nil, string, bool, int64:
 		return x, nil
 	case int:

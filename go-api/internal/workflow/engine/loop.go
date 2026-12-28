@@ -25,6 +25,19 @@ type loopRun struct {
 	completed int
 }
 
+// A selected output carries the source variable's metadata in the trace.
+// Unlike a loop binding it must be written under the consuming node's key.
+type selectedOutput struct{ variableOutput }
+
+func SelectedOutput(r Reader, path Selector, value Value) any {
+	w, ok := r.Variable(path)
+	if !ok {
+		return value
+	}
+	w.Value = value
+	return selectedOutput{variableOutput{write: w}}
+}
+
 // Loop node results retain the original variable identity. The value in
 // the pool, unlike the internal trace envelope, is an ordinary typed value.
 type variableOutput struct{ write Write }

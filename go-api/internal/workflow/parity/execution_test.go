@@ -216,8 +216,14 @@ func prepare(t *testing.T, c scenario) (*engine.Plan, *engine.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The recorder serializes maps in sorted order. Preserve the call order
+	// used by cases.py when constructing the original variable pool.
+	inputOrder := []string{"query"}
+	if c.Case.Name == "list_order" {
+		inputOrder = []string{"values", "query"}
+	}
 	vars, err := workflow.NewRunPool(t.Context(), p, workflow.Bootstrap{
-		Tenant: "test_tenant", Conversation: string(stored), Inputs: inputs, InputOrder: []string{"query"},
+		Tenant: "test_tenant", Conversation: string(stored), Inputs: inputs, InputOrder: inputOrder,
 		System: engine.Fields{"user_id": "test_user", "app_id": "test_app", "workflow_id": "test_workflow", "query": inputs["query"]},
 	}, nil)
 	if err != nil {
@@ -243,20 +249,22 @@ func checkTrace(t *testing.T, c scenario) []record {
 	}
 	close(box.turn[0])
 	e := engine.Engine{Registry: engine.Registry{
-		{Type: "trigger-schedule", Version: "1"}: nodes.Trigger(nil),
-		{Type: "trigger-plugin", Version: "1"}:   nodes.Trigger(nil),
-		{Type: "trigger-webhook", Version: "1"}:  nodes.Trigger(nil),
-		{Type: "loop", Version: "1"}:             nodes.Loop,
-		{Type: "loop-end", Version: "1"}:         nodes.LoopEnd,
-		{Type: "assigner", Version: "1"}:         nodes.AssignV1,
-		{Type: "assigner", Version: "2"}:         nodes.AssignV2,
-		{Type: "iteration", Version: "1"}:        nodes.Iteration,
-		{Type: "answer", Version: "1"}:           nodes.Answer,
-		{Type: "llm", Version: "1"}:              box.llm,
-		{Type: "start", Version: "1"}:            nodes.Start,
-		{Type: "if-else", Version: "1"}:          nodes.IfElse,
-		{Type: "end", Version: "1"}:              nodes.End,
-		{Type: "code", Version: "1"}:             box.code,
+		{Type: "variable-aggregator", Version: "1"}: nodes.Aggregate,
+		{Type: "list-operator", Version: "1"}:       nodes.ListOperator,
+		{Type: "trigger-schedule", Version: "1"}:    nodes.Trigger(nil),
+		{Type: "trigger-plugin", Version: "1"}:      nodes.Trigger(nil),
+		{Type: "trigger-webhook", Version: "1"}:     nodes.Trigger(nil),
+		{Type: "loop", Version: "1"}:                nodes.Loop,
+		{Type: "loop-end", Version: "1"}:            nodes.LoopEnd,
+		{Type: "assigner", Version: "1"}:            nodes.AssignV1,
+		{Type: "assigner", Version: "2"}:            nodes.AssignV2,
+		{Type: "iteration", Version: "1"}:           nodes.Iteration,
+		{Type: "answer", Version: "1"}:              nodes.Answer,
+		{Type: "llm", Version: "1"}:                 box.llm,
+		{Type: "start", Version: "1"}:               nodes.Start,
+		{Type: "if-else", Version: "1"}:             nodes.IfElse,
+		{Type: "end", Version: "1"}:                 nodes.End,
+		{Type: "code", Version: "1"}:                box.code,
 	}}
 	if len(c.Case.Child) > 0 {
 		child, err := workflow.CompileDSL(c.Case.Child, "")
@@ -340,7 +348,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
