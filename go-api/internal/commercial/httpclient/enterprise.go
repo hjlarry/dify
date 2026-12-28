@@ -199,6 +199,14 @@ func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, account, kin
 }
 
 func (e *enterpriseClient) AppWhitelist(ctx context.Context, tenant, account string) (commercial.Whitelist, error) {
+	return e.whitelist(ctx, tenant, account, "apps")
+}
+
+func (e *enterpriseClient) DatasetWhitelist(ctx context.Context, tenant, account string) (commercial.Whitelist, error) {
+	return e.whitelist(ctx, tenant, account, "datasets")
+}
+
+func (e *enterpriseClient) whitelist(ctx context.Context, tenant, account, resources string) (commercial.Whitelist, error) {
 	if !e.rbacEnabled {
 		return commercial.Whitelist{Unrestricted: true}, nil
 	}
@@ -206,7 +214,7 @@ func (e *enterpriseClient) AppWhitelist(ctx context.Context, tenant, account str
 		return commercial.Whitelist{}, errScope
 	}
 	var out commercial.Whitelist
-	err := e.rbac.request(ctx, "GET", "/rbac/apps/whitelist/resources", nil, inner(tenant, account), nil, &out)
+	err := e.rbac.request(ctx, "GET", "/rbac/"+resources+"/whitelist/resources", nil, inner(tenant, account), nil, &out)
 	return out, err
 }
 

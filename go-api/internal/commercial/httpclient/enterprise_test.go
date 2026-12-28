@@ -131,6 +131,11 @@ func TestEnterprisePermissions(t *testing.T) {
 func TestAppVisibilityAndDeployment(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/rbac/datasets/whitelist/resources":
+			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
+				t.Error("missing dataset principal")
+			}
+			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["space"]}`)
 		case "GET /inner/api/rbac/apps/whitelist/resources":
 			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
 				t.Error("missing principal")
@@ -158,6 +163,10 @@ func TestAppVisibilityAndDeployment(t *testing.T) {
 	_, ee, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseEnabled: true, RBACEnabled: true, EnterpriseAPIURL: srv.URL, EnterpriseRBACAPIURL: srv.URL, EnterpriseAPISecret: "ee"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	datasets, err := ee.DatasetWhitelist(t.Context(), "tenant", "actor")
+	if err != nil || datasets.Unrestricted || !reflect.DeepEqual(datasets.IDs, []string{"space"}) {
+		t.Fatal(datasets, err)
 	}
 	list, err := ee.AppWhitelist(t.Context(), "tenant", "actor")
 	if err != nil || list.Unrestricted || !reflect.DeepEqual(list.IDs, []string{"visible"}) {

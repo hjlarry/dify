@@ -69,6 +69,7 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppDeletable(ctx context.Context, appID string) (bool, error)
 	SystemInfo(ctx context.Context) (map[string]any, error)
@@ -116,6 +117,10 @@ type Quota struct {
 type Whitelist struct {
 	Unrestricted bool     `json:"unrestricted"`
 	IDs          []string `json:"resource_ids"`
+}
+
+func (CommunityPorts) DatasetWhitelist(context.Context, string, string) (Whitelist, error) {
+	return Whitelist{Unrestricted: true}, nil
 }
 
 func (CommunityPorts) AppWhitelist(context.Context, string, string) (Whitelist, error) {
