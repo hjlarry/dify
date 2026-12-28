@@ -112,3 +112,20 @@ CREATE TABLE public.tool_oauth_system_clients (
     encrypted_oauth_params text NOT NULL,
     UNIQUE (plugin_id,provider)
 );
+
+-- api/models/knowledge_fs.py KnowledgeFSControlSpace. Local registration
+-- fields needed for workspace key grants and access to the external service.
+CREATE TABLE public.knowledge_fs_control_spaces (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL REFERENCES public.tenants(id),
+    owner_account_id uuid NOT NULL,
+    provisioning_key varchar(255) NOT NULL UNIQUE,
+    knowledge_space_id uuid,
+    knowledge_space_revision bigint NOT NULL DEFAULT 0,
+    visibility varchar(32) NOT NULL DEFAULT 'only_me',
+    state varchar(32) NOT NULL DEFAULT 'provisioning',
+    resource_version bigint NOT NULL DEFAULT 0,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    UNIQUE (tenant_id, id)
+);

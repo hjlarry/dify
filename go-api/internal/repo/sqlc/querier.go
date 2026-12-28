@@ -15,6 +15,7 @@ type Querier interface {
 	AccountStatus(ctx context.Context, account string) (string, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
 	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
@@ -28,6 +29,7 @@ type Querier interface {
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
+	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
@@ -35,6 +37,7 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
+	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
@@ -52,6 +55,8 @@ type Querier interface {
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
+	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
+	DatasetKeys(ctx context.Context, tenant string) ([]DatasetKeysRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
@@ -72,6 +77,7 @@ type Querier interface {
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
+	GetDatasetKey(ctx context.Context, secret string) (GetDatasetKeyRow, error)
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
@@ -82,6 +88,7 @@ type Querier interface {
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
@@ -94,6 +101,9 @@ type Querier interface {
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
+	LockKnowledgeDataset(ctx context.Context, arg LockKnowledgeDatasetParams) (string, error)
+	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
+	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
@@ -121,14 +131,20 @@ type Querier interface {
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
+	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
+	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
+	// A key losing its *last* binding would become a tenant-wide credential.
+	// Revoke it under the workspace lock before the binding is cascaded away.
+	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
+	SetDatasetAPI(ctx context.Context, arg SetDatasetAPIParams) error
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
@@ -142,6 +158,7 @@ type Querier interface {
 	ToolSystemOAuthClient(ctx context.Context, arg ToolSystemOAuthClientParams) (string, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
+	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
