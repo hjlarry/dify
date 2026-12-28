@@ -174,6 +174,7 @@ type Querier interface {
 	GetDatasetKey(ctx context.Context, secret string) (GetDatasetKeyRow, error)
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
+	GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) (int64, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
@@ -248,6 +249,7 @@ type Querier interface {
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
+	NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error)
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
@@ -367,6 +369,7 @@ type Querier interface {
 	TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error)
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
+	TimeoutPauseForms(ctx context.Context, arg TimeoutPauseFormsParams) error
 	ToggleBuiltinMetadata(ctx context.Context, arg ToggleBuiltinMetadataParams) error
 	ToggleNotionBinding(ctx context.Context, arg ToggleNotionBindingParams) (string, error)
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)

@@ -80,6 +80,7 @@ func (e Execution) Valid() bool {
 
 type Job struct {
 	Execution
+	Prior                         Run
 	Lease, PauseID                string
 	Attempt                       int
 	Stopping, Uncertain, Admitted bool

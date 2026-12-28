@@ -243,6 +243,32 @@ func (q *Queries) FindRuntimeRecipient(ctx context.Context, token string) (FindR
 	return i, err
 }
 
+const globalFormStop = `-- name: GlobalFormStop :execrows
+UPDATE workflow_runs r SET stop_requested_at=clock_timestamp(),status='scheduled',error=$1::text
+WHERE r.id=$2::text::uuid AND r.tenant_id=$3::text::uuid AND r.app_id=$4::text::uuid
+ AND r.status='paused' AND r.stop_requested_at IS NULL
+`
+
+type GlobalFormStopParams struct {
+	Failure string `json:"failure"`
+	RunID   string `json:"run_id"`
+	Tenant  string `json:"tenant"`
+	App     string `json:"app"`
+}
+
+func (q *Queries) GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) (int64, error) {
+	result, err := q.db.Exec(ctx, globalFormStop,
+		arg.Failure,
+		arg.RunID,
+		arg.Tenant,
+		arg.App,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockFormExecution = `-- name: LockFormExecution :one
 SELECT j.state,coalesce(j.pause_id::text,'')::text AS pause_id,(r.stop_requested_at IS NOT NULL)::boolean AS stopping
 FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
@@ -285,6 +311,43 @@ func (q *Queries) MarkPauseResumed(ctx context.Context, arg MarkPauseResumedPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const nextFormDeadline = `-- name: NextFormDeadline :one
+SELECT j.run_id::text AS run_id,j.pause_id::text AS pause_id,j.tenant_id::text AS tenant,j.app_id::text AS app,
+ f.node_id,(f.status='expired' OR (f.status='waiting' AND $1::bigint>0
+   AND f.created_at+$1::bigint*interval '1 second'<=now() AT TIME ZONE 'UTC'))::boolean AS is_global
+FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
+JOIN workflow_pauses p ON p.id=j.pause_id AND p.workflow_run_id=j.run_id AND p.workflow_id=r.workflow_id AND p.resumed_at IS NULL
+JOIN workflow_pause_reasons pr ON pr.pause_id=p.id
+JOIN human_input_forms f ON f.id::text=pr.form_id AND f.workflow_run_id=j.run_id AND f.node_id=pr.node_id AND f.tenant_id=j.tenant_id AND f.app_id=j.app_id
+WHERE j.state='paused' AND r.status='paused' AND r.stop_requested_at IS NULL AND f.form_kind='runtime'
+ AND (f.status IN ('timeout','submitted','expired') OR (f.status='waiting' AND
+ (f.expiration_time<=now() AT TIME ZONE 'UTC' OR ($1::bigint>0 AND f.created_at+$1::bigint*interval '1 second'<=now() AT TIME ZONE 'UTC'))))
+ORDER BY is_global DESC,f.expiration_time,j.run_id LIMIT 1 FOR UPDATE OF j,r SKIP LOCKED
+`
+
+type NextFormDeadlineRow struct {
+	RunID    string `json:"run_id"`
+	PauseID  string `json:"pause_id"`
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	NodeID   string `json:"node_id"`
+	IsGlobal bool   `json:"is_global"`
+}
+
+func (q *Queries) NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error) {
+	row := q.db.QueryRow(ctx, nextFormDeadline, globalSecs)
+	var i NextFormDeadlineRow
+	err := row.Scan(
+		&i.RunID,
+		&i.PauseID,
+		&i.Tenant,
+		&i.App,
+		&i.NodeID,
+		&i.IsGlobal,
+	)
+	return i, err
 }
 
 const readRunPause = `-- name: ReadRunPause :one
@@ -454,6 +517,23 @@ func (q *Queries) SchedulePausedRun(ctx context.Context, runID string) (int64, e
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const timeoutPauseForms = `-- name: TimeoutPauseForms :exec
+UPDATE human_input_forms f SET status='timeout',updated_at=clock_timestamp()
+FROM workflow_pause_reasons pr
+WHERE f.workflow_run_id=$1::text::uuid AND f.form_kind='runtime' AND f.status='waiting'
+ AND f.expiration_time<=now() AT TIME ZONE 'UTC' AND pr.pause_id=$2::text::uuid AND pr.form_id=f.id::text AND pr.node_id=f.node_id
+`
+
+type TimeoutPauseFormsParams struct {
+	RunID   string `json:"run_id"`
+	PauseID string `json:"pause_id"`
+}
+
+func (q *Queries) TimeoutPauseForms(ctx context.Context, arg TimeoutPauseFormsParams) error {
+	_, err := q.db.Exec(ctx, timeoutPauseForms, arg.RunID, arg.PauseID)
+	return err
 }
 
 const wakePausedExecution = `-- name: WakePausedExecution :execrows

@@ -159,3 +159,81 @@ func TestFormStopRace(t *testing.T) {
 		}
 	}
 }
+
+func TestFormDeadlines(t *testing.T) {
+	ctx := t.Context()
+	s, e, w := workerSetup(t)
+	for _, global := range []bool{false, true} {
+		e.Owner.Run, e.Task = uuid.NewString(), uuid.NewString()
+		j := dispatch(t, s, e)
+		a, sa := newForm(j.Owner, "a")
+		b, sb := newForm(j.Owner, "b")
+		a.Record.Expires = time.Now().Add(-time.Second)
+		if global {
+			a.Record.Created = time.Now().Add(-2 * time.Hour)
+		}
+		p, end := suspended(j, a, b)
+		end.Run.Tokens = 41
+		end.Run.Exceptions = 2
+		end.Run.Elapsed = 1.5
+		if err := s.Suspend(ctx, j, p, end); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SubmitForm(ctx, sa, time.Hour); !errors.Is(err, domain.ErrFormExpired) {
+			t.Fatal(err)
+		}
+		ch := make(chan bool, 12)
+		for range cap(ch) {
+			go func() {
+				ok, err := s.ExpireForms(ctx, time.Hour)
+				if err != nil {
+					t.Error(err)
+				}
+				ch <- ok
+			}()
+		}
+		count := 0
+		for range cap(ch) {
+			if <-ch {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatal(count)
+		}
+		f, _, err := s.FormByToken(ctx, sa.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, _, err := s.FormByToken(ctx, sb.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if global {
+			if f.Status != "expired" || other.Status != "expired" {
+				t.Fatal(f.Status, other.Status)
+			}
+			if ok, err := w.RunOnce(ctx, j.Owner.Run); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			r, err := s.Get(ctx, j.Owner.Principal(), j.Owner.Run)
+			if err != nil || r.Status != "stopped" || r.Error != "Human input global timeout at node a" || r.Steps != 2 || r.Tokens != 41 || r.Elapsed != 1.5 || r.Exceptions != 2 {
+				t.Fatal(r, err)
+			}
+		} else {
+			if f.Status != "timeout" || other.Status != "waiting" {
+				t.Fatal(f.Status, other.Status)
+			}
+			next, ok, err := s.Claim(ctx, j.Owner.Run, time.Minute)
+			if err != nil || !ok || next.Stopping || next.PauseID != p.Pause.ID {
+				t.Fatal(ok, err)
+			}
+			if err = s.Finish(ctx, next, endOf(next, "failed")); err != nil {
+				t.Fatal(err)
+			}
+			if f, _, err = s.FormByToken(ctx, sb.Token); err != nil || f.Status != "expired" {
+				t.Fatal(f.Status, err)
+			}
+		}
+	}
+}

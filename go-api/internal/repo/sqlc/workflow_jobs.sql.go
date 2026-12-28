@@ -515,7 +515,8 @@ UPDATE workflow_runs r SET status='running' WHERE r.id=$1::text::uuid AND r.tena
 AND r.app_id=$3::text::uuid AND r.task_id=$4::text::uuid AND r.workflow_id=$5::text::uuid
 AND r.created_by=$6::text::uuid AND replace(r.created_by_role,'_','-')=$7::text
 AND r.version=$8 AND r.status IN ('scheduled','running')
-RETURNING coalesce(r.graph,'')::text AS graph,(r.stop_requested_at IS NOT NULL)::boolean AS stopping
+RETURNING coalesce(r.graph,'')::text AS graph,(r.stop_requested_at IS NOT NULL)::boolean AS stopping,
+ coalesce(r.error,'')::text AS failure,coalesce(r.total_steps,0)::int AS total_steps,r.total_tokens,r.elapsed_time,coalesce(r.exceptions_count,0)::int AS exceptions_count
 `
 
 type StartExecutionParams struct {
@@ -530,8 +531,13 @@ type StartExecutionParams struct {
 }
 
 type StartExecutionRow struct {
-	Graph    string `json:"graph"`
-	Stopping bool   `json:"stopping"`
+	Graph           string  `json:"graph"`
+	Stopping        bool    `json:"stopping"`
+	Failure         string  `json:"failure"`
+	TotalSteps      int32   `json:"total_steps"`
+	TotalTokens     int32   `json:"total_tokens"`
+	ElapsedTime     float64 `json:"elapsed_time"`
+	ExceptionsCount int32   `json:"exceptions_count"`
 }
 
 func (q *Queries) StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error) {
@@ -546,7 +552,15 @@ func (q *Queries) StartExecution(ctx context.Context, arg StartExecutionParams) 
 		arg.PinnedVersion,
 	)
 	var i StartExecutionRow
-	err := row.Scan(&i.Graph, &i.Stopping)
+	err := row.Scan(
+		&i.Graph,
+		&i.Stopping,
+		&i.Failure,
+		&i.TotalSteps,
+		&i.TotalTokens,
+		&i.ElapsedTime,
+		&i.ExceptionsCount,
+	)
 	return i, err
 }
 

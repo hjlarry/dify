@@ -59,7 +59,8 @@ UPDATE workflow_runs r SET status='running' WHERE r.id=sqlc.arg(run_id)::text::u
 AND r.app_id=sqlc.arg(app)::text::uuid AND r.task_id=sqlc.arg(task)::text::uuid AND r.workflow_id=sqlc.arg(workflow)::text::uuid
 AND r.created_by=sqlc.arg(actor)::text::uuid AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text
 AND r.version=sqlc.arg(pinned_version) AND r.status IN ('scheduled','running')
-RETURNING coalesce(r.graph,'')::text AS graph,(r.stop_requested_at IS NOT NULL)::boolean AS stopping;
+RETURNING coalesce(r.graph,'')::text AS graph,(r.stop_requested_at IS NOT NULL)::boolean AS stopping,
+ coalesce(r.error,'')::text AS failure,coalesce(r.total_steps,0)::int AS total_steps,r.total_tokens,r.elapsed_time,coalesce(r.exceptions_count,0)::int AS exceptions_count;
 
 -- name: RenewExecution :one
 UPDATE go_workflow_jobs j SET available_at=clock_timestamp()+sqlc.arg(ttl_ms)::bigint*interval '1 millisecond'

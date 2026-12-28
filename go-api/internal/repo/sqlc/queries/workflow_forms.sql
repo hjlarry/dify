@@ -88,3 +88,27 @@ WHERE j.run_id=sqlc.arg(run_id)::text::uuid AND j.state='paused' AND j.pause_id=
 
 -- name: SchedulePausedRun :execrows
 UPDATE workflow_runs r SET status='scheduled' WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.status='paused' AND r.stop_requested_at IS NULL;
+
+-- name: NextFormDeadline :one
+SELECT j.run_id::text AS run_id,j.pause_id::text AS pause_id,j.tenant_id::text AS tenant,j.app_id::text AS app,
+ f.node_id,(f.status='expired' OR (f.status='waiting' AND sqlc.arg(global_secs)::bigint>0
+   AND f.created_at+sqlc.arg(global_secs)::bigint*interval '1 second'<=now() AT TIME ZONE 'UTC'))::boolean AS is_global
+FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
+JOIN workflow_pauses p ON p.id=j.pause_id AND p.workflow_run_id=j.run_id AND p.workflow_id=r.workflow_id AND p.resumed_at IS NULL
+JOIN workflow_pause_reasons pr ON pr.pause_id=p.id
+JOIN human_input_forms f ON f.id::text=pr.form_id AND f.workflow_run_id=j.run_id AND f.node_id=pr.node_id AND f.tenant_id=j.tenant_id AND f.app_id=j.app_id
+WHERE j.state='paused' AND r.status='paused' AND r.stop_requested_at IS NULL AND f.form_kind='runtime'
+ AND (f.status IN ('timeout','submitted','expired') OR (f.status='waiting' AND
+ (f.expiration_time<=now() AT TIME ZONE 'UTC' OR (sqlc.arg(global_secs)::bigint>0 AND f.created_at+sqlc.arg(global_secs)::bigint*interval '1 second'<=now() AT TIME ZONE 'UTC'))))
+ORDER BY is_global DESC,f.expiration_time,j.run_id LIMIT 1 FOR UPDATE OF j,r SKIP LOCKED;
+
+-- name: TimeoutPauseForms :exec
+UPDATE human_input_forms f SET status='timeout',updated_at=clock_timestamp()
+FROM workflow_pause_reasons pr
+WHERE f.workflow_run_id=sqlc.arg(run_id)::text::uuid AND f.form_kind='runtime' AND f.status='waiting'
+ AND f.expiration_time<=now() AT TIME ZONE 'UTC' AND pr.pause_id=sqlc.arg(pause_id)::text::uuid AND pr.form_id=f.id::text AND pr.node_id=f.node_id;
+
+-- name: GlobalFormStop :execrows
+UPDATE workflow_runs r SET stop_requested_at=clock_timestamp(),status='scheduled',error=sqlc.arg(failure)::text
+WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid
+ AND r.status='paused' AND r.stop_requested_at IS NULL;

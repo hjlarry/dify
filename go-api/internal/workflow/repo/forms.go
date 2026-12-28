@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -238,4 +239,36 @@ func (s Runs) SubmitForm(ctx context.Context, sub domain.Submission, global time
 		}
 		return nil
 	})
+}
+
+// ExpireForms claims one due pause across the worker fleet. A node deadline
+// selects the timeout edge. The global deadline stops the whole workflow.
+func (s Runs) ExpireForms(ctx context.Context, global time.Duration) (bool, error) {
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		r, err := q.NextFormDeadline(ctx, int64(global/time.Second))
+		if err != nil {
+			return err
+		}
+		if !r.IsGlobal {
+			if err = q.TimeoutPauseForms(ctx, sqlc.TimeoutPauseFormsParams{RunID: r.RunID, PauseID: r.PauseID}); err != nil {
+				return err
+			}
+			return wakePause(ctx, q, r.RunID, r.PauseID)
+		}
+		if err = q.ExpireRunForms(ctx, sqlc.ExpireRunFormsParams{RunID: r.RunID, Tenant: r.Tenant, App: r.App}); err != nil {
+			return err
+		}
+		if err = expectOne(q.GlobalFormStop(ctx, sqlc.GlobalFormStopParams{Tenant: r.Tenant, App: r.App, RunID: r.RunID, Failure: "Human input global timeout at node " + r.NodeID})); err != nil {
+			return err
+		}
+		if err = expectOne(q.MarkPauseResumed(ctx, sqlc.MarkPauseResumedParams{RunID: r.RunID, PauseID: r.PauseID})); err != nil {
+			return err
+		}
+		return expectOne(q.WakePausedExecution(ctx, sqlc.WakePausedExecutionParams{RunID: r.RunID, PauseID: r.PauseID}))
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }

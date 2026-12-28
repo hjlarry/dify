@@ -92,7 +92,8 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 	}
 	d := &delivery{job: j, store: w.Store, vault: w.Vault}
 	h := NewHistory(d, j, pos)
-	var out engine.Outcome
+	out := engine.Outcome{Steps: j.Prior.Steps, Elapsed: time.Duration(j.Prior.Elapsed * float64(time.Second)), Exceptions: j.Prior.Exceptions}
+	out.Usage.Total = int64(j.Prior.Tokens)
 	// Terminal writes use the process context, not the engine context that
 	// can already be cancelled by a stop request or an execution timeout.
 	finish := func(stopped bool) error {
@@ -101,6 +102,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		}
 		if stopped {
 			out.Error = domain.ErrStopped.Error()
+			if j.Prior.Error != "" {
+				out.Error = j.Prior.Error
+			}
 			out.Outputs = nil
 		}
 		end, err := h.Completion(out, stopped)

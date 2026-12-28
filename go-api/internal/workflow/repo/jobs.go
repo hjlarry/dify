@@ -130,6 +130,9 @@ func (s Runs) Claim(ctx context.Context, id string, ttl time.Duration) (domain.J
 		}
 		j.Lease, j.Attempt, j.Stopping, j.Uncertain = lease, int(row.Attempt), bound.Stopping, row.EffectPending
 		j.Checkpoint, j.PauseID, j.Admitted = row.Checkpoint, row.PauseID, row.Admitted
+		if j.PauseID != "" {
+			j.Prior = domain.Run{Steps: int(bound.TotalSteps), Tokens: int(bound.TotalTokens), Elapsed: bound.ElapsedTime, Exceptions: int(bound.ExceptionsCount), Error: bound.Failure}
+		}
 		return nil
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
