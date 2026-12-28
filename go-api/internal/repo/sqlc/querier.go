@@ -87,6 +87,7 @@ type Querier interface {
 	ChatflowModelUsage(ctx context.Context, arg ChatflowModelUsageParams) ([]ChatflowModelUsageRow, error)
 	ChatflowReply(ctx context.Context, arg ChatflowReplyParams) (ChatflowReplyRow, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
+	CheckDirectPin(ctx context.Context, arg CheckDirectPinParams) (string, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
@@ -108,6 +109,7 @@ type Querier interface {
 	ConsoleRunPage(ctx context.Context, arg ConsoleRunPageParams) ([][]byte, error)
 	ConsoleRunPauses(ctx context.Context, arg ConsoleRunPausesParams) ([]ConsoleRunPausesRow, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
+	ConsumeMessageTask(ctx context.Context, arg ConsumeMessageTaskParams) (bool, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
 	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
@@ -122,6 +124,7 @@ type Querier interface {
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
+	CreateMessageTask(ctx context.Context, arg CreateMessageTaskParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
@@ -156,6 +159,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
 	DocumentCleanupScope(ctx context.Context, arg DocumentCleanupScopeParams) ([]DocumentCleanupScopeRow, error)
@@ -191,6 +195,7 @@ type Querier interface {
 	ExecutionSnapshotNodes(ctx context.Context, arg ExecutionSnapshotNodesParams) ([]ExecutionSnapshotNodesRow, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
+	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
@@ -205,6 +210,7 @@ type Querier interface {
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
+	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
@@ -306,6 +312,7 @@ type Querier interface {
 	MessagePage(ctx context.Context, arg MessagePageParams) ([]MessagePageRow, error)
 	MessagePageFiles(ctx context.Context, arg MessagePageFilesParams) ([]MessagePageFilesRow, error)
 	MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error)
+	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
@@ -368,6 +375,7 @@ type Querier interface {
 	RenameMetadataField(ctx context.Context, arg RenameMetadataFieldParams) error
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	RenewExecution(ctx context.Context, arg RenewExecutionParams) (bool, error)
+	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
@@ -433,6 +441,7 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
+	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) error
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)
 	StoreKeywordTable(ctx context.Context, arg StoreKeywordTableParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error

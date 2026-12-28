@@ -3,10 +3,12 @@ package domain
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
 	"strings"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -108,4 +110,32 @@ func Prompt(template string, inputs engine.Fields) string {
 		return placeholder.ReplaceAllString(v.Diagnostic(), "{${1}}")
 	})
 	return strings.ReplaceAll(modelMarker.ReplaceAllString(s, ""), "\x00", "")
+}
+
+// DirectResult contains the persistable subset of a provider response.
+// Prompt entries hold text and attachment references, never encoded content.
+type DirectResult struct {
+	Answer, Failure string
+	Prompts         []engine.Fields
+	Usage           provider.Usage
+	Sources         []engine.Fields
+	Metadata        engine.Fields
+}
+
+func (r DirectResult) Reply(t Turn) (run.Reply, error) {
+	m := run.Reply{ID: t.Message, Conversation: t.Conversation, Answer: strings.ReplaceAll(r.Answer, "\x00", ""), Created: t.Created, Status: "normal", Error: r.Failure}
+	if r.Failure != "" {
+		m.Status = "error"
+	}
+	meta := maps.Clone(r.Metadata)
+	if meta == nil {
+		meta = engine.Fields{}
+	}
+	meta["usage"] = r.Usage
+	if len(r.Sources) > 0 {
+		meta["retriever_resources"] = r.Sources
+	}
+	raw, err := json.Marshal(meta)
+	m.Metadata = raw
+	return m, err
 }

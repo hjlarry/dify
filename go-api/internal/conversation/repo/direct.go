@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	apps "github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 // A continued conversation pins its original model configuration even after
@@ -31,4 +34,111 @@ func (s Store) ModelConfig(ctx context.Context, t domain.Turn, pin string) (stri
 	}
 	raw, err := json.Marshal(decoded)
 	return row.ID, raw, err
+}
+
+// AdmitDirect holds the application lock only across the concurrency and
+// ownership checks and the initial inserts. No provider I/O takes place here.
+func (s Store) AdmitDirect(ctx context.Context, t *domain.Turn, limit int) error {
+	if !t.Caller.Valid() || t.Run != "" || t.Mode == "advanced-chat" || t.Mode != "agent" && uuid.Validate(t.ModelConfig) != nil {
+		return domain.ErrInvalid
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		a, err := q.LockChatApp(ctx, sqlc.LockChatAppParams{Tenant: t.Tenant, App: t.App, ActorRole: t.Role, Actor: t.User, Mode: t.Mode})
+		if err != nil {
+			return noRow(err, domain.ErrConfig)
+		}
+		if t.Mode != "agent" {
+			if t.Fresh && a.ModelConfig != t.ModelConfig {
+				return domain.ErrChanged
+			}
+			if _, err = q.CheckDirectPin(ctx, sqlc.CheckDirectPinParams{Tenant: t.Tenant, App: t.App, Config: t.ModelConfig, Fresh: t.Fresh, Conversation: t.Conversation}); err != nil {
+				return noRow(err, domain.ErrConfig)
+			}
+		}
+		if err = q.ExpireMessageTasks(ctx, sqlc.ExpireMessageTasksParams{Tenant: t.Tenant, App: t.App}); err != nil {
+			return err
+		}
+		if a.Concurrency > 0 && (limit <= 0 || int(a.Concurrency) < limit) {
+			limit = int(a.Concurrency)
+		}
+		if limit > 0 {
+			n, err := q.DirectCount(ctx, sqlc.DirectCountParams{Tenant: t.Tenant, App: t.App})
+			if err != nil {
+				return err
+			}
+			if n >= int64(limit) {
+				return run.ErrActiveLimit
+			}
+		}
+		if err = Begin(ctx, q, t); err != nil {
+			return err
+		}
+		return q.CreateMessageTask(ctx, sqlc.CreateMessageTaskParams{Tenant: t.Tenant, App: t.App, Task: t.Task, MessageID: t.Message})
+	})
+}
+
+func (s Store) StopTask(ctx context.Context, c domain.Caller, task string) error {
+	if !c.Valid() || uuid.Validate(task) != nil {
+		return domain.ErrInvalid
+	}
+	return sqlc.New(s.Pool).StopMessageTask(ctx, sqlc.StopMessageTaskParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, Task: task})
+}
+
+func (s Store) TaskStopped(ctx context.Context, t domain.Turn, renew bool) (bool, error) {
+	q := sqlc.New(s.Pool)
+	var stopped bool
+	var err error
+	if renew {
+		stopped, err = q.RenewMessageTask(ctx, sqlc.RenewMessageTaskParams{Tenant: t.Tenant, App: t.App, Task: t.Task, MessageID: t.Message, ActorRole: t.Role, Actor: t.User, Conversation: t.Conversation})
+	} else {
+		stopped, err = q.MessageStopping(ctx, sqlc.MessageStoppingParams{Tenant: t.Tenant, App: t.App, Task: t.Task, MessageID: t.Message})
+	}
+	return stopped, noRow(err, domain.ErrChanged)
+}
+
+// FinishDirect consumes the live task and writes the message in one commit.
+// A previous owner cannot overwrite a stopped, expired or finalized message.
+func (s Store) FinishDirect(ctx context.Context, t domain.Turn, result domain.DirectResult) (run.Reply, error) {
+	var reply run.Reply
+	if !t.Caller.Valid() {
+		return reply, domain.ErrInvalid
+	}
+	raw, err := json.Marshal(result.Usage)
+	if err != nil {
+		return reply, err
+	}
+	u, err := provider.ReadUsage(raw)
+	if err != nil {
+		return reply, err
+	}
+	result.Usage = u
+	prompts, err := json.Marshal(result.Prompts)
+	if err != nil {
+		return reply, err
+	}
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		stopping, err := q.ConsumeMessageTask(ctx, sqlc.ConsumeMessageTaskParams{Tenant: t.Tenant, App: t.App, Task: t.Task, MessageID: t.Message})
+		if err != nil {
+			return noRow(err, domain.ErrChanged)
+		}
+		if stopping {
+			result.Failure = ""
+		}
+		reply, err = result.Reply(t)
+		if err != nil {
+			return err
+		}
+		n, err := q.FinishDirectMessage(ctx, sqlc.FinishDirectMessageParams{Tenant: t.Tenant, App: t.App, MessageID: t.Message, Conversation: t.Conversation, ActorRole: t.Role, Actor: t.User,
+			Answer: reply.Answer, Prompt: string(prompts), Status: reply.Status, Failure: reply.Error, Metadata: string(reply.Metadata),
+			PromptTokens: int32(u.Prompt), CompletionTokens: int32(u.Completion), Elapsed: u.Latency,
+			PromptUnitPrice: string(u.PromptUnitPrice), PromptPriceUnit: string(u.PromptPriceUnit), CompletionUnitPrice: string(u.CompletionUnitPrice), CompletionPriceUnit: string(u.CompletionPriceUnit),
+			Currency: u.Currency, TotalPrice: string(u.TotalPrice)})
+		if err == nil && n != 1 {
+			return domain.ErrConversation
+		}
+		return err
+	})
+	return reply, err
 }

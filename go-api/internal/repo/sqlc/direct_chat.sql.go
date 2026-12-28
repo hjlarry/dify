@@ -9,6 +9,99 @@ import (
 	"context"
 )
 
+const checkDirectPin = `-- name: CheckDirectPin :one
+SELECT f.id::text AS id FROM app_model_configs f JOIN apps a ON f.app_id=a.id
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid AND f.id=$3::text::uuid
+ AND ($4::boolean OR EXISTS (SELECT 1 FROM conversations c WHERE c.id=$5::text::uuid
+   AND c.app_id=a.id AND c.app_model_config_id=f.id AND NOT c.is_deleted))
+FOR SHARE OF f
+`
+
+type CheckDirectPinParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Config       string `json:"config"`
+	Fresh        bool   `json:"fresh"`
+	Conversation string `json:"conversation"`
+}
+
+func (q *Queries) CheckDirectPin(ctx context.Context, arg CheckDirectPinParams) (string, error) {
+	row := q.db.QueryRow(ctx, checkDirectPin,
+		arg.Tenant,
+		arg.App,
+		arg.Config,
+		arg.Fresh,
+		arg.Conversation,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const consumeMessageTask = `-- name: ConsumeMessageTask :one
+DELETE FROM go_message_tasks t WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid AND t.task_id=$3::text::uuid
+ AND t.expires_at>clock_timestamp() AND t.message_id=$4::text::uuid
+RETURNING t.stopping
+`
+
+type ConsumeMessageTaskParams struct {
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Task      string `json:"task"`
+	MessageID string `json:"message_id"`
+}
+
+func (q *Queries) ConsumeMessageTask(ctx context.Context, arg ConsumeMessageTaskParams) (bool, error) {
+	row := q.db.QueryRow(ctx, consumeMessageTask,
+		arg.Tenant,
+		arg.App,
+		arg.Task,
+		arg.MessageID,
+	)
+	var stopping bool
+	err := row.Scan(&stopping)
+	return stopping, err
+}
+
+const createMessageTask = `-- name: CreateMessageTask :exec
+INSERT INTO go_message_tasks(task_id,tenant_id,app_id,message_id,expires_at)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4::text::uuid,clock_timestamp()+interval '1 minute')
+`
+
+type CreateMessageTaskParams struct {
+	Task      string `json:"task"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	MessageID string `json:"message_id"`
+}
+
+func (q *Queries) CreateMessageTask(ctx context.Context, arg CreateMessageTaskParams) error {
+	_, err := q.db.Exec(ctx, createMessageTask,
+		arg.Task,
+		arg.Tenant,
+		arg.App,
+		arg.MessageID,
+	)
+	return err
+}
+
+const directCount = `-- name: DirectCount :one
+SELECT count(*) FROM go_message_tasks t WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid
+`
+
+type DirectCountParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) DirectCount(ctx context.Context, arg DirectCountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, directCount, arg.Tenant, arg.App)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const directModelConfig = `-- name: DirectModelConfig :one
 SELECT m.id::text AS id,to_jsonb(m)::jsonb AS config
 FROM apps a JOIN app_model_configs m ON m.app_id=a.id
@@ -38,4 +131,185 @@ func (q *Queries) DirectModelConfig(ctx context.Context, arg DirectModelConfigPa
 	var i DirectModelConfigRow
 	err := row.Scan(&i.ID, &i.Config)
 	return i, err
+}
+
+const expireMessageTasks = `-- name: ExpireMessageTasks :exec
+WITH expired AS (
+ DELETE FROM go_message_tasks t WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid
+ AND t.expires_at<=clock_timestamp() RETURNING t.message_id,t.app_id,t.tenant_id
+)
+UPDATE messages m SET status='error',error='Generation interrupted.',updated_at=clock_timestamp()
+FROM expired e JOIN apps a ON a.id=e.app_id AND a.tenant_id=e.tenant_id
+WHERE m.id=e.message_id AND m.app_id=e.app_id
+`
+
+type ExpireMessageTasksParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error {
+	_, err := q.db.Exec(ctx, expireMessageTasks, arg.Tenant, arg.App)
+	return err
+}
+
+const finishDirectMessage = `-- name: FinishDirectMessage :execrows
+UPDATE messages m SET answer=$1::text,message=$2::text::json,updated_at=clock_timestamp(),
+ status=$3::text,error=nullif($4::text,''),
+ message_tokens=$5::int,answer_tokens=$6::int,
+ message_unit_price=$7::text::numeric,message_price_unit=$8::text::numeric,
+ answer_unit_price=$9::text::numeric,answer_price_unit=$10::text::numeric,
+ total_price=CASE WHEN round($11::text::numeric,7)<1000 THEN $11::text::numeric END,
+ currency=$12::text,provider_response_latency=$13::double precision,
+ message_metadata=(coalesce(nullif(m.message_metadata,''),'{}')::jsonb||$14::text::jsonb)::text
+FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE m.id=$15::text::uuid AND m.workflow_run_id IS NULL AND c.app_id=m.app_id AND c.id=m.conversation_id
+ AND c.id=$16::text::uuid AND m.app_id=$17::text::uuid AND a.tenant_id=$18::text::uuid
+ AND NOT c.is_deleted AND (($19::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$20::text::uuid AND c.from_account_id IS NULL)
+  OR ($19::text='account' AND c.from_source='console' AND c.from_account_id=$20::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($19::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$20::text::uuid AND m.from_account_id IS NULL)
+  OR ($19::text='account' AND m.from_source='console' AND m.from_account_id=$20::text::uuid AND m.from_end_user_id IS NULL))
+`
+
+type FinishDirectMessageParams struct {
+	Answer              string  `json:"answer_"`
+	Prompt              string  `json:"prompt_"`
+	Status              string  `json:"status_"`
+	Failure             string  `json:"failure"`
+	PromptTokens        int32   `json:"prompt_tokens"`
+	CompletionTokens    int32   `json:"completion_tokens"`
+	PromptUnitPrice     string  `json:"prompt_unit_price"`
+	PromptPriceUnit     string  `json:"prompt_price_unit"`
+	CompletionUnitPrice string  `json:"completion_unit_price"`
+	CompletionPriceUnit string  `json:"completion_price_unit"`
+	TotalPrice          string  `json:"total_price"`
+	Currency            string  `json:"currency"`
+	Elapsed             float64 `json:"elapsed"`
+	Metadata            string  `json:"metadata"`
+	MessageID           string  `json:"message_id"`
+	Conversation        string  `json:"conversation"`
+	App                 string  `json:"app"`
+	Tenant              string  `json:"tenant"`
+	ActorRole           string  `json:"actor_role"`
+	Actor               string  `json:"actor"`
+}
+
+func (q *Queries) FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishDirectMessage,
+		arg.Answer,
+		arg.Prompt,
+		arg.Status,
+		arg.Failure,
+		arg.PromptTokens,
+		arg.CompletionTokens,
+		arg.PromptUnitPrice,
+		arg.PromptPriceUnit,
+		arg.CompletionUnitPrice,
+		arg.CompletionPriceUnit,
+		arg.TotalPrice,
+		arg.Currency,
+		arg.Elapsed,
+		arg.Metadata,
+		arg.MessageID,
+		arg.Conversation,
+		arg.App,
+		arg.Tenant,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const messageStopping = `-- name: MessageStopping :one
+SELECT t.stopping FROM go_message_tasks t WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid AND t.task_id=$3::text::uuid
+ AND t.message_id=$4::text::uuid AND t.expires_at>clock_timestamp()
+`
+
+type MessageStoppingParams struct {
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Task      string `json:"task"`
+	MessageID string `json:"message_id"`
+}
+
+func (q *Queries) MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, messageStopping,
+		arg.Tenant,
+		arg.App,
+		arg.Task,
+		arg.MessageID,
+	)
+	var stopping bool
+	err := row.Scan(&stopping)
+	return stopping, err
+}
+
+const renewMessageTask = `-- name: RenewMessageTask :one
+UPDATE go_message_tasks t SET expires_at=clock_timestamp()+interval '1 minute'
+FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid AND t.task_id=$3::text::uuid
+ AND t.expires_at>clock_timestamp() AND t.message_id=m.id AND m.id=$4::text::uuid
+ AND c.id=$5::text::uuid AND m.app_id=$2::text::uuid AND a.tenant_id=$1::text::uuid
+ AND NOT c.is_deleted AND (($6::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$7::text::uuid AND c.from_account_id IS NULL)
+  OR ($6::text='account' AND c.from_source='console' AND c.from_account_id=$7::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($6::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$7::text::uuid AND m.from_account_id IS NULL)
+  OR ($6::text='account' AND m.from_source='console' AND m.from_account_id=$7::text::uuid AND m.from_end_user_id IS NULL))
+RETURNING t.stopping
+`
+
+type RenewMessageTaskParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Task         string `json:"task"`
+	MessageID    string `json:"message_id"`
+	Conversation string `json:"conversation"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+}
+
+func (q *Queries) RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error) {
+	row := q.db.QueryRow(ctx, renewMessageTask,
+		arg.Tenant,
+		arg.App,
+		arg.Task,
+		arg.MessageID,
+		arg.Conversation,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	var stopping bool
+	err := row.Scan(&stopping)
+	return stopping, err
+}
+
+const stopMessageTask = `-- name: StopMessageTask :exec
+UPDATE go_message_tasks t SET stopping=true FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid AND t.task_id=$3::text::uuid
+ AND t.message_id=m.id AND m.app_id=$2::text::uuid AND a.tenant_id=$1::text::uuid
+ AND NOT c.is_deleted AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
+  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
+  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))
+`
+
+type StopMessageTaskParams struct {
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Task      string `json:"task"`
+	ActorRole string `json:"actor_role"`
+	Actor     string `json:"actor"`
+}
+
+func (q *Queries) StopMessageTask(ctx context.Context, arg StopMessageTaskParams) error {
+	_, err := q.db.Exec(ctx, stopMessageTask,
+		arg.Tenant,
+		arg.App,
+		arg.Task,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	return err
 }
