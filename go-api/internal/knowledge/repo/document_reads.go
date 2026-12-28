@@ -220,7 +220,7 @@ func (s *Store) Progress(ctx context.Context, a domain.Scope, id, batch string) 
 	out := make([]object, 0, len(rows))
 	for _, r := range rows {
 		status := r.IndexingStatus
-		if value(r.IsPaused) {
+		if (id != "" || batch != "") && value(r.IsPaused) {
 			status = "paused"
 		}
 		out = append(out, object{"id": r.ID, "indexing_status": status, "error": r.Error, "error_code": nil, "estimated_vector_space_mb": nil, "vector_space_limit_mb": nil,

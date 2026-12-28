@@ -12,6 +12,8 @@ import (
 )
 
 type Documents interface {
+	TypedMetadata(context.Context, domain.Scope, string, domain.TypedMetadata) error
+	ChangeDocuments(context.Context, domain.Scope, domain.DocumentAction) error
 	Import(context.Context, domain.Scope, domain.DocumentWrite) (domain.DocumentBatch, error)
 	Rename(context.Context, domain.Scope, string, string) (domain.Object, error)
 	DocumentDataset(context.Context, string, string) (string, error)

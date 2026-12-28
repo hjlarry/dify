@@ -274,6 +274,11 @@ func (s *Store) Import(ctx context.Context, a domain.Scope, d domain.DocumentWri
 		if err = refreshMetadata(ctx, q, a, ids); err != nil {
 			return err
 		}
+		for _, id := range ids {
+			if err = queue(ctx, q, a, id, "ingest", nil); err != nil {
+				return err
+			}
+		}
 		result.Documents, err = documentViews(ctx, q, a, ids, false, "")
 		for _, doc := range result.Documents {
 			delete(doc, "process_rule_dict")

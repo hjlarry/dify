@@ -88,12 +88,14 @@ type Querier interface {
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
+	DocumentCleanupScope(ctx context.Context, arg DocumentCleanupScopeParams) ([]DocumentCleanupScopeRow, error)
 	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)
 	DocumentFiles(ctx context.Context, arg DocumentFilesParams) ([]DocumentFilesRow, error)
 	DocumentOwnerForFile(ctx context.Context, arg DocumentOwnerForFileParams) (string, error)
 	DocumentPage(ctx context.Context, arg DocumentPageParams) (DocumentPageRow, error)
 	DocumentProgress(ctx context.Context, arg DocumentProgressParams) ([]DocumentProgressRow, error)
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
+	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
@@ -143,6 +145,7 @@ type Querier interface {
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
@@ -178,6 +181,7 @@ type Querier interface {
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
+	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
@@ -192,6 +196,7 @@ type Querier interface {
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
+	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
 	// A key losing its *last* binding would become a tenant-wide credential.
 	// Revoke it under the workspace lock before the binding is cascaded away.
@@ -203,8 +208,11 @@ type Querier interface {
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
 	SetDatasetAPI(ctx context.Context, arg SetDatasetAPIParams) error
+	SetDocumentAvailability(ctx context.Context, arg SetDocumentAvailabilityParams) error
+	SetDocumentPaused(ctx context.Context, arg SetDocumentPausedParams) error
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
+	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)

@@ -115,6 +115,17 @@ func Open(t testing.TB) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	Exec(t, pool, string(legacy))
+	migrations, err := filepath.Glob(filepath.Join(root, "migrations", "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range migrations {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		Exec(t, pool, string(b))
+	}
 	return pool
 }
 

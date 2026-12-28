@@ -17,6 +17,7 @@ const doc = docs + "/{document}"
 
 func (a API) documents(mux *http.ServeMux) {
 	a.imports(mux)
+	a.lifecycle(mux)
 	const read = "dataset_readonly"
 	a.both(mux, "GET", docs, read, a.listDocuments)
 	a.both(mux, "GET", doc, read, a.getDocument)
@@ -76,6 +77,9 @@ func (a API) progress(w http.ResponseWriter, r *http.Request, s domain.Scope) er
 	}
 	if strings.HasSuffix(r.URL.Path, "/error-docs") {
 		rows := slices.DeleteFunc(out, func(row object) bool { return row["indexing_status"] != "error" && row["indexing_status"] != "paused" })
+		for _, row := range rows {
+			row["total_segments"], row["completed_segments"] = nil, nil
+		}
 		return respond(w, 200, object{"data": rows, "total": len(rows)}, nil)
 	}
 	return respond(w, 200, object{"data": out}, nil)
