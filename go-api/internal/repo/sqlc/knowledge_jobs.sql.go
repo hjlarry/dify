@@ -39,7 +39,8 @@ WITH ready AS (
  SELECT j.id FROM go_knowledge_jobs j
  WHERE j.completed_at IS NULL AND j.available_at<=now() AND j.kind=ANY($3::text[])
  AND NOT EXISTS(SELECT 1 FROM go_knowledge_jobs older WHERE older.tenant_id=j.tenant_id AND older.dataset_id=j.dataset_id
-     AND older.document_id IS NOT DISTINCT FROM j.document_id AND older.id<j.id AND older.completed_at IS NULL)
+     AND older.document_id IS NOT DISTINCT FROM j.document_id AND older.id<j.id AND older.completed_at IS NULL
+     AND NOT (older.kind='files' AND coalesce(older.details->>'detached','')='true'))
  ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1
 )
 UPDATE go_knowledge_jobs j SET lease=$1::text::uuid,attempt=j.attempt+1,
