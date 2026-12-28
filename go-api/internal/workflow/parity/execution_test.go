@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,18 @@ func capture(e engine.Event) record {
 		r["reason"] = e.Reason
 	case engine.FrameStarted:
 		r["reason"], r["root_node_id"] = e.Reason, e.RootID
+		if e.ParentFrameID != "" {
+			r["parent_frame_id"], r["index"] = e.ParentFrameID, e.Index
+		}
+	case engine.NodeRunIterationStarted:
+		r["inputs"] = e.Result.Inputs
+	case engine.NodeRunIterationNext:
+		r["index"] = e.Index
+	case engine.NodeRunIterationSucceeded, engine.NodeRunIterationFailed:
+		r["inputs"], r["outputs"] = e.Result.Inputs, e.Result.Outputs
+		if e.Error != "" {
+			r["error"] = e.Error
+		}
 	case engine.FrameFinished:
 		r["outcome"] = e.Status
 		if e.Error != "" {
@@ -75,12 +88,25 @@ func capture(e engine.Event) record {
 	return r
 }
 
-func normalized(t *testing.T, src []record) []record {
+var uuidPattern = regexp.MustCompile(`\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b`)
+
+type identities map[string]string
+
+func normalized(t *testing.T, src []record) []record { return identities{}.records(t, src) }
+func (ids identities) records(t *testing.T, src []record) []record {
 	t.Helper()
 	data, err := json.Marshal(src)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The recorder assigns one stable ordinal to each distinct UUID.
+	data = uuidPattern.ReplaceAllFunc(data, func(raw []byte) []byte {
+		id := string(raw)
+		if ids[id] == "" {
+			ids[id] = fmt.Sprintf("00000000-0000-4000-8000-%012d", len(ids)+1)
+		}
+		return []byte(ids[id])
+	})
 	var dst []record
 	if err = json.Unmarshal(data, &dst); err != nil {
 		t.Fatal(err)
@@ -95,9 +121,11 @@ type sandbox struct {
 	calls     []record
 	failures  int
 	responses map[string]json.RawMessage
+	reverse   bool
+	turn      [3]chan struct{}
 }
 
-func (s *sandbox) code(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
+func (s *sandbox) code(ctx context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
 	data := in.Node.Data()
 	code := data["code"].(string)
 	inputs := engine.Fields{}
@@ -111,8 +139,31 @@ func (s *sandbox) code(_ context.Context, in engine.Invocation, _ engine.Emit) (
 		inputs[v["variable"].(string)] = value.Raw()
 	}
 	outputs := engine.Fields{"result": fmt.Sprintf("%s(%v)", code, inputs["arg"])}
+	if code == "code_inner_node" {
+		n := inputs["arg1"].(int64)
+		pos := n - 1
+		if s.reverse {
+			pos = 3 - n
+		}
+		select {
+		case <-s.turn[pos]:
+		case <-ctx.Done():
+			return engine.Result{}, ctx.Err()
+		}
+		if pos < 2 {
+			defer close(s.turn[pos+1])
+		}
+		outputs["result"] = []int64{n, n * 10}
+	}
+	if code == "code_node" {
+		outputs["result"] = []int64{1, 2, 3}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if code == "code_inner_node" && inputs["arg1"] == int64(2) && !s.reverse {
+		s.calls = append(s.calls, record{"code": code, "inputs": inputs})
+		return engine.Result{Inputs: inputs}, &engine.NodeError{Type: "CodeNodeError", Message: "bad item"}
+	}
 	if len(s.calls) < s.failures {
 		s.calls = append(s.calls, record{"code": code, "inputs": inputs})
 		return engine.Result{Inputs: inputs}, &engine.NodeError{Type: "CodeNodeError", Message: "service unavailable"}
@@ -154,14 +205,19 @@ func checkExecution(t *testing.T, c scenario) {
 func checkTrace(t *testing.T, c scenario) []record {
 	t.Helper()
 	plan, pool := prepare(t, c)
-	box := &sandbox{failures: c.Case.Failures, responses: c.Case.Responses}
+	box := &sandbox{failures: c.Case.Failures, responses: c.Case.Responses, reverse: c.Case.Control == "flat" || c.Case.Control == "nested"}
+	for i := range box.turn {
+		box.turn[i] = make(chan struct{})
+	}
+	close(box.turn[0])
 	e := engine.Engine{Registry: engine.Registry{
-		{Type: "answer", Version: "1"}:  nodes.Answer,
-		{Type: "llm", Version: "1"}:     box.llm,
-		{Type: "start", Version: "1"}:   nodes.Start,
-		{Type: "if-else", Version: "1"}: nodes.IfElse,
-		{Type: "end", Version: "1"}:     nodes.End,
-		{Type: "code", Version: "1"}:    box.code,
+		{Type: "iteration", Version: "1"}: nodes.Iteration,
+		{Type: "answer", Version: "1"}:    nodes.Answer,
+		{Type: "llm", Version: "1"}:       box.llm,
+		{Type: "start", Version: "1"}:     nodes.Start,
+		{Type: "if-else", Version: "1"}:   nodes.IfElse,
+		{Type: "end", Version: "1"}:       nodes.End,
+		{Type: "code", Version: "1"}:      box.code,
 	}}
 	ctx, stop := context.WithCancelCause(t.Context())
 	defer stop(nil)
@@ -202,7 +258,8 @@ func checkTrace(t *testing.T, c scenario) []record {
 	if (err != nil) != (out.Status == engine.Failed || out.Status == engine.Aborted) {
 		t.Fatal(out, err)
 	}
-	got = normalized(t, got)
+	ids := identities{}
+	got = ids.records(t, got)
 	want := c.Expected.Phases[0]
 	if err := validateOrder(got); err != nil {
 		t.Fatal(err)
@@ -210,7 +267,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 	if err := compareGroups("raw", want.Raw, got); err != nil {
 		t.Fatal(err)
 	}
-	if err := compareRecords("visible", want.Visible, normalized(t, visible)); err != nil {
+	if err := compareRecords("visible", want.Visible, ids.records(t, visible)); err != nil {
 		t.Fatal(err)
 	}
 	if want.Steps != out.Steps || int64(want.Tokens) != out.Usage.Total {
@@ -221,7 +278,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
