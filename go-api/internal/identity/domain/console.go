@@ -34,6 +34,7 @@ type LoginAccount struct {
 	Invited, SetPassword            bool
 }
 type AccountProfile struct {
+	AvatarURL      *string `json:"avatar_url"`
 	ID             string  `json:"id"`
 	Name           string  `json:"name"`
 	Email          string  `json:"email"`
@@ -58,7 +59,8 @@ type Workspace struct {
 	CustomConfig           *string
 }
 type ConsoleSubject struct {
-	AccountID string
+	Uninitialized bool
+	AccountID     string
 	Workspace
 }
 type consoleKey struct{}
@@ -72,6 +74,10 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	Initialize(context.Context, ConsoleSubject, string, string, string) error
+	Credentials(context.Context, string) (LoginAccount, error)
+	ChangePassword(context.Context, string, string, string, string) error
+	OwnAvatar(context.Context, ConsoleSubject, string) (bool, error)
 	InvitationDetails(context.Context, Invitation) (Invitation, error)
 	Activate(context.Context, Invitation, Activation, int64) error
 	Setup(context.Context) (SetupState, error)

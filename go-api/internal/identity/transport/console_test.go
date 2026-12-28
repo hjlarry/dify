@@ -331,3 +331,111 @@ func TestInvitationAcceptance(t *testing.T) {
 		t.Fatal("source survived activation")
 	}
 }
+
+func TestConsoleBootstrap(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	const api = "/console/api/"
+	const profile = api + "account/profile"
+	const summary = api + "workspaces/current/summary"
+	const permissions = api + "workspaces/current/rbac/my-permissions"
+	const switchURL = api + "workspaces/switch"
+	const workspaces = api + "workspaces"
+	const features = api + "features"
+	const initURL = api + "account/init"
+	responses := make([]map[string]any, 5)
+	var wg sync.WaitGroup
+	for idx, path := range []string{profile, summary, permissions, features, workspaces} {
+		wg.Go(func() {
+			res := f.send("GET", path, "", jar, true)
+			if res.Code != 200 {
+				t.Errorf("bootstrap %s: %d", path, res.Code)
+				return
+			}
+			responses[idx] = payload(res)
+		})
+	}
+	wg.Wait()
+	p, info, perms, flags, list := responses[0], responses[1], responses[2], responses[3], responses[4]
+	id := p["id"].(string)
+	first := info["id"].(string)
+	if p["email"] != "alice@example.org" || p["timezone"] != "Asia/Shanghai" || p["has_owned_tenant"] != true || p["has_tenant"] != true || p["is_password_set"] != true || p["last_login_at"] == nil || p["avatar_url"] != nil {
+		t.Fatal(p)
+	}
+	for _, key := range []string{"password", "password_salt", "normalized_email", "encrypt_public_key"} {
+		if _, ok := p[key]; ok {
+			t.Fatalf("internal field %s exposed", key)
+		}
+	}
+	if info["plan"] != nil || info["credits"] != nil || info["role"] != "owner" || info["name"] != "Alice's Workspace" {
+		t.Fatalf("workspace %v", info)
+	}
+	if flags["billing"].(map[string]any)["subscription"].(map[string]any)["plan"] != "sandbox" || flags["plugin_debug_enabled"] != true || flags["api_rate_limit"].(map[string]any)["limit"] != float64(-1) {
+		t.Fatal(flags)
+	}
+	if len(perms["workspace"].(map[string]any)["permission_keys"].([]any)) != 37 || len(list["workspaces"].([]any)) != 1 {
+		t.Fatal("owner workspace or grants")
+	}
+	if got := payload(f.expect("GET", features+"/vector-space", "", jar, 200)); got["limit"] != float64(-1) {
+		t.Fatal(got)
+	}
+	if p := payload(f.expect("PATCH", profile, `{"name":"Updated","timezone":"Europe/Berlin","interface_theme":"dark","interface_language":"de-DE"}`, jar, 200)); p["name"] != "Updated" || p["timezone"] != "Europe/Berlin" || p["interface_theme"] != "dark" || p["email"] != "alice@example.org" {
+		t.Fatal(p)
+	}
+	f.expect("PATCH", profile, `{"email":"changed@example.org"}`, jar, 422)
+	f.expect("PATCH", profile, `{"name":null}`, jar, 422)
+	f.expect("PATCH", profile, fmt.Sprintf(`{"avatar":%q}`, appA), jar, 403)
+	pgtest.Exec(t, f.db, "INSERT INTO tenants(id,name) VALUES($1,'second'),($2,'not joined')", tenant, other)
+	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", tenant, id)
+	choose := func(value string) string { return fmt.Sprintf(`{"tenant_id":%q}`, value) }
+	f.expect("POST", switchURL, choose(other), jar, 403)
+	if payload(f.expect("GET", summary, "", jar, 200))["id"] != first {
+		t.Fatal("unauthorized switch changed current workspace")
+	}
+	w := f.expect("POST", switchURL, choose(tenant), jar, 200)
+	if got := payload(w)["new_tenant"].(map[string]any); got["id"] != tenant || got["role"] != "normal" {
+		t.Fatal(got)
+	}
+	if len(payload(f.expect("GET", permissions, "", jar, 200))["workspace"].(map[string]any)["permission_keys"].([]any)) != 7 {
+		t.Fatal("retained owner grants after switch")
+	}
+	for idx := range 8 {
+		wg.Go(func() {
+			target := first
+			if idx%2 == 0 {
+				target = tenant
+			}
+			if got := f.send("POST", switchURL, choose(target), jar, true); got.Code != 200 {
+				t.Errorf("concurrent switch %d", got.Code)
+			}
+		})
+	}
+	wg.Wait()
+	var n int
+	if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM tenant_account_joins WHERE account_id=$1 AND current", id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("current workspaces %d: %v", n, err)
+	}
+	f.expect("POST", switchURL, choose(tenant), jar, 200)
+	pgtest.Exec(t, f.db, "UPDATE tenants SET status='archive' WHERE id=$1", tenant)
+	if payload(f.expect("GET", summary, "", jar, 200))["id"] != first {
+		t.Fatal("archived workspace did not fall back")
+	}
+	f.expect("POST", switchURL, choose(tenant), jar, 403)
+	pgtest.Exec(t, f.db, "UPDATE accounts SET status='uninitialized' WHERE id=$1", id)
+	f.expect("GET", profile, "", jar, 400)
+	f.auth.Config.BillingEnabled = true
+	pgtest.Exec(t, f.db, "INSERT INTO invitation_codes (batch,code) VALUES('test','one')")
+	f.expect("POST", initURL, `{"interface_language":"zh-Hans","timezone":"Asia/Shanghai","invitation_code":"wrong"}`, jar, 400)
+	f.expect("GET", profile, "", jar, 400)
+	f.expect("POST", initURL, `{"interface_language":"zh-Hans","timezone":"Asia/Shanghai","invitation_code":"one"}`, jar, 200)
+	var usedBy string
+	if err := f.db.QueryRow(t.Context(), "SELECT used_by_account_id FROM invitation_codes WHERE status='used' AND used_by_tenant_id=$1", first).Scan(&usedBy); err != nil || usedBy != id {
+		t.Fatalf("invitation %s %v", usedBy, err)
+	}
+	f.auth.Config.BillingEnabled = false
+	const pass = api + "account/password"
+	f.expect("POST", pass, `{"password":"bad","new_password":"Change345","repeat_new_password":"Change345"}`, jar, 400)
+	f.expect("POST", pass, `{"password":"Test123456!","new_password":"Change345","repeat_new_password":"Change345"}`, jar, 200)
+	f.expect("POST", api+"login", loginJSON(testPassword), nil, 401)
+	f.expect("POST", api+"login", loginJSON("Change345"), nil, 200)
+}

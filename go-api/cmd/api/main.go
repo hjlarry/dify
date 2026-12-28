@@ -10,7 +10,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
+	identityrepo "github.com/langgenius/dify/go-api/internal/identity/repo"
+	identityhttp "github.com/langgenius/dify/go-api/internal/identity/transport"
+	identity "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
@@ -18,15 +23,31 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg := config.LoadFromEnv()
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	saas, enterprise, err := httpclient.New(cfg)
+	if err != nil {
+		logger.Error("invalid commercial configuration", "err", err)
+		os.Exit(1)
+	}
+	storage, err := db.Open(ctx, cfg)
+	if err != nil {
+		logger.Error("cannot initialize storage", "err", err)
+		os.Exit(1)
+	}
+	defer storage.Close()
 	mux := httpserver.NewMux()
+	accounts := identityrepo.New(storage.PG, cfg.StoragePath)
+	console := identityhttp.Console{Auth: &identity.Console{
+		Config: cfg, Accounts: accounts, Sessions: identityrepo.NewSessions(storage.Redis, cfg.RedisPrefix),
+		SaaS: saas, Enterprise: enterprise,
+	}}
+	console.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	go func() {
 		logger.Info("go-api starting", "addr", cfg.HTTPAddr, "edition", cfg.Edition)

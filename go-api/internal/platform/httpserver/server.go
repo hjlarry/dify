@@ -16,7 +16,7 @@ type ErrorResponse struct {
 
 // WriteJSON encodes payload as UTF-8 JSON with the given HTTP status code.
 func WriteJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
 }

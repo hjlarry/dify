@@ -14,11 +14,14 @@ type Querier interface {
 	AccountStatus(ctx context.Context, account string) (string, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
+	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
+	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
@@ -26,6 +29,7 @@ type Querier interface {
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
+	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
@@ -34,6 +38,7 @@ type Querier interface {
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockSetup(ctx context.Context) error
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
+	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)

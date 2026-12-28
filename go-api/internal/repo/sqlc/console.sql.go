@@ -156,6 +156,32 @@ func (q *Queries) ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams
 	return i, err
 }
 
+const changePassword = `-- name: ChangePassword :execrows
+UPDATE accounts SET password=$1::text,password_salt=$2::text, updated_at=now()
+WHERE id=$3::text::uuid AND status='active'
+AND coalesce(password,'')=$4::text
+`
+
+type ChangePasswordParams struct {
+	Digest   string `json:"digest"`
+	Salt     string `json:"salt"`
+	Account  string `json:"account"`
+	Previous string `json:"previous"`
+}
+
+func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changePassword,
+		arg.Digest,
+		arg.Salt,
+		arg.Account,
+		arg.Previous,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const completeLogin = `-- name: CompleteLogin :execrows
 UPDATE accounts SET last_login_at=now(),last_login_ip=$1::text,
  last_active_at=now(), updated_at=now(),status='active',initialized_at=coalesce(initialized_at,now())
@@ -177,6 +203,27 @@ func (q *Queries) CompleteLogin(ctx context.Context, arg CompleteLoginParams) (i
 		arg.Digest,
 		arg.Salt,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const consumeInvitationCode = `-- name: ConsumeInvitationCode :execrows
+UPDATE invitation_codes SET status='used',used_at=now(),
+ used_by_account_id=$1::text::uuid,used_by_tenant_id=$2::text::uuid
+WHERE id=(SELECT c.id FROM invitation_codes c WHERE c.code=$3 AND c.status='unused' ORDER BY c.id LIMIT 1)
+AND status='unused'
+`
+
+type ConsumeInvitationCodeParams struct {
+	Account string `json:"account"`
+	Tenant  string `json:"tenant"`
+	Code    string `json:"code"`
+}
+
+func (q *Queries) ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, consumeInvitationCode, arg.Account, arg.Tenant, arg.Code)
 	if err != nil {
 		return 0, err
 	}
@@ -244,6 +291,23 @@ func (q *Queries) CreateSetupTenant(ctx context.Context, arg CreateSetupTenantPa
 	return err
 }
 
+const credentials = `-- name: Credentials :one
+SELECT coalesce(password,'')::text AS digest,coalesce(password_salt,'')::text AS salt
+FROM accounts WHERE id=$1::text::uuid AND status='active'
+`
+
+type CredentialsRow struct {
+	Digest string `json:"digest"`
+	Salt   string `json:"salt"`
+}
+
+func (q *Queries) Credentials(ctx context.Context, account string) (CredentialsRow, error) {
+	row := q.db.QueryRow(ctx, credentials, account)
+	var i CredentialsRow
+	err := row.Scan(&i.Digest, &i.Salt)
+	return i, err
+}
+
 const finishSetup = `-- name: FinishSetup :exec
 INSERT INTO dify_setups(version,instance_id,deployment_credential_key_ref)
 VALUES('1.21.1',$1::text,$2::text)
@@ -257,6 +321,26 @@ type FinishSetupParams struct {
 func (q *Queries) FinishSetup(ctx context.Context, arg FinishSetupParams) error {
 	_, err := q.db.Exec(ctx, finishSetup, arg.Instance, arg.PublicKey)
 	return err
+}
+
+const initializeAccount = `-- name: InitializeAccount :execrows
+UPDATE accounts SET status='active',interface_theme='light',initialized_at=now(),updated_at=now(),
+    interface_language=$1::text, timezone=$2::text
+WHERE id=$3::text::uuid AND status='uninitialized'
+`
+
+type InitializeAccountParams struct {
+	Language string `json:"language"`
+	Zone     string `json:"zone"`
+	Account  string `json:"account"`
+}
+
+func (q *Queries) InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, initializeAccount, arg.Language, arg.Zone, arg.Account)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const invitationDetails = `-- name: InvitationDetails :one
@@ -306,7 +390,7 @@ const listWorkspaces = `-- name: ListWorkspaces :many
 SELECT j.tenant_id::text AS tenant_id, t.name,j.role,j.current,t.status,t.created_at,j.last_opened_at,t.custom_config
 FROM tenant_account_joins j JOIN tenants t ON t.id=j.tenant_id
 WHERE j.account_id=$1::text::uuid AND t.status='normal'
-ORDER BY j.last_opened_at DESC NULLS LAST,t.created_at DESC,j.id
+ORDER BY t.created_at ASC,j.id
 `
 
 type ListWorkspacesRow struct {
@@ -418,6 +502,24 @@ func (q *Queries) LoginCandidates(ctx context.Context, email string) ([]LoginCan
 		return nil, err
 	}
 	return items, nil
+}
+
+const ownAvatar = `-- name: OwnAvatar :one
+SELECT EXISTS(SELECT FROM upload_files f WHERE f.id=$1::text::uuid
+    AND f.tenant_id=$2::text::uuid AND f.created_by_role='account' AND f.created_by=$3::text::uuid)
+`
+
+type OwnAvatarParams struct {
+	File    string `json:"file"`
+	Tenant  string `json:"tenant"`
+	Account string `json:"account"`
+}
+
+func (q *Queries) OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ownAvatar, arg.File, arg.Tenant, arg.Account)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setCurrentWorkspace = `-- name: SetCurrentWorkspace :execrows

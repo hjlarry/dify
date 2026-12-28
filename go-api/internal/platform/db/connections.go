@@ -1,0 +1,62 @@
+// Package db opens shared PostgreSQL and Redis clients for API and worker.
+package db
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/redis/go-redis/v9"
+)
+
+type Connections struct {
+	PG    *pgxpool.Pool
+	Redis *redis.Client
+}
+
+// Stateless routes (version, health, and public configuration) are also
+// available before storage is configured. Stateful routes fail closed.
+func Open(ctx context.Context, cfg config.Config) (*Connections, error) {
+	conn := &Connections{}
+	if cfg.DatabaseURL == "" && cfg.RedisURL == "" {
+		return conn, nil
+	}
+	if cfg.DatabaseURL == "" || cfg.RedisURL == "" || cfg.SecretKey == "" {
+		return nil, errors.New("DATABASE_URL, REDIS_URL and SECRET_KEY are required together")
+	}
+	pg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, errors.New("invalid DATABASE_URL")
+	}
+	pg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cache, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		return nil, errors.New("invalid REDIS_URL")
+	}
+	conn.PG, err = pgxpool.NewWithConfig(ctx, pg)
+	if err != nil {
+		return nil, errors.New("cannot open PostgreSQL connection pool")
+	}
+	conn.Redis = redis.NewClient(cache)
+	check, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if conn.PG.Ping(check) != nil {
+		conn.Close()
+		return nil, errors.New("PostgreSQL unavailable")
+	}
+	if conn.Redis.Ping(check).Err() != nil {
+		conn.Close()
+		return nil, errors.New("Redis unavailable")
+	}
+	return conn, nil
+}
+func (c *Connections) Close() {
+	if c.Redis != nil {
+		_ = c.Redis.Close()
+	}
+	if c.PG != nil {
+		c.PG.Close()
+	}
+}

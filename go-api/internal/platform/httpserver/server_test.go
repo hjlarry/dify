@@ -32,6 +32,9 @@ func TestWriteErrorEnvelope(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status=%d want=403", rec.Code)
 	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("content type %q", got)
+	}
 	var body ErrorResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("invalid json: %v", err)

@@ -44,6 +44,10 @@ func numbers(values ...json.Number) bool {
 }
 
 func (c *billingClient) GetTenantEntitlements(ctx context.Context, tenantID string) (commercial.TenantEntitlements, error) {
+	return c.Subscription(ctx, tenantID, false)
+}
+
+func (c *billingClient) Subscription(ctx context.Context, tenantID string, excludeVectorSpace bool) (commercial.TenantEntitlements, error) {
 	var e commercial.TenantEntitlements
 	if tenantID == "" {
 		return e, commercial.ErrInvalidQuota
@@ -61,7 +65,7 @@ func (c *billingClient) GetTenantEntitlements(ctx context.Context, tenantID stri
 		Next          json.Number `json:"next_credit_reset_date"`
 		Depth         json.Number `json:"workflow_max_tree_depth"`
 	}
-	query := url.Values{"tenant_id": {tenantID}, "exclude_vector_space": {"false"}}
+	query := url.Values{"tenant_id": {tenantID}, "exclude_vector_space": {strconv.FormatBool(excludeVectorSpace)}}
 	if err := c.main.request(ctx, "GET", "/subscription/info", query, nil, nil, &info); err != nil {
 		return e, err
 	}
@@ -257,4 +261,50 @@ func (c *billingClient) ConsumeCapped(ctx context.Context, q commercial.QuotaReq
 		return 0, errResponse
 	}
 	return n, nil
+}
+
+func (c *billingClient) Plans(ctx context.Context, ids []string) (map[string]string, error) {
+	result := make(map[string]string, len(ids))
+	for len(ids) > 0 {
+		n := min(200, len(ids))
+		batch := ids[:n]
+		var out struct {
+			Data map[string]struct {
+				Plan string `json:"plan"`
+			} `json:"data"`
+		}
+		err := c.main.request(ctx, "POST", "/subscription/plan/batch", nil, nil, map[string]any{"tenant_ids": batch}, &out)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range batch {
+			plan := out.Data[id].Plan
+			switch plan {
+			case "team", "professional", "sandbox":
+				result[id] = plan
+			default:
+				e, err := c.Subscription(ctx, id, true)
+				if err != nil {
+					return nil, err
+				}
+				result[id] = e.Plan
+			}
+		}
+		ids = ids[n:]
+	}
+	return result, nil
+}
+
+func (c *billingClient) VectorSpace(ctx context.Context, tenant string) (commercial.Quota, error) {
+	var out quota
+	query := url.Values{"tenant_id": {tenant}, "bypass_cache": {"false"}}
+	if err := c.main.request(ctx, "GET", "/subscription/vector-space", query, nil, nil, &out); err != nil {
+		return commercial.Quota{}, err
+	}
+	size, err := out.Size.Float64()
+	limit, lerr := out.Limit.Int64()
+	if err != nil || lerr != nil {
+		return commercial.Quota{}, errResponse
+	}
+	return commercial.Quota{Size: float64(int64(size)), Limit: limit}, nil
 }

@@ -71,7 +71,7 @@ ORDER BY j.current DESC,j.id LIMIT 1;
 SELECT j.tenant_id::text AS tenant_id, t.name,j.role,j.current,t.status,t.created_at,j.last_opened_at,t.custom_config
 FROM tenant_account_joins j JOIN tenants t ON t.id=j.tenant_id
 WHERE j.account_id=sqlc.arg(account)::text::uuid AND t.status='normal'
-ORDER BY j.last_opened_at DESC NULLS LAST,t.created_at DESC,j.id;
+ORDER BY t.created_at ASC,j.id;
 
 -- name: SetCurrentWorkspace :execrows
 UPDATE tenant_account_joins j SET current=(j.tenant_id=sqlc.arg(tenant)::text::uuid),
@@ -108,3 +108,27 @@ UPDATE accounts SET status='active', initialized_at=coalesce(initialized_at,now(
   name=coalesce(sqlc.narg(name)::text,name),interface_language=coalesce(sqlc.narg(language)::text,interface_language),
   timezone=coalesce(sqlc.narg(zone)::text,timezone),updated_at=now()
 WHERE id=sqlc.arg(account)::text::uuid AND email=sqlc.arg(email) AND status IN ('active','pending','uninitialized');
+
+-- name: InitializeAccount :execrows
+UPDATE accounts SET status='active',interface_theme='light',initialized_at=now(),updated_at=now(),
+    interface_language=sqlc.arg(language)::text, timezone=sqlc.arg(zone)::text
+WHERE id=sqlc.arg(account)::text::uuid AND status='uninitialized';
+
+-- name: Credentials :one
+SELECT coalesce(password,'')::text AS digest,coalesce(password_salt,'')::text AS salt
+FROM accounts WHERE id=sqlc.arg(account)::text::uuid AND status='active';
+
+-- name: ChangePassword :execrows
+UPDATE accounts SET password=sqlc.arg(digest)::text,password_salt=sqlc.arg(salt)::text, updated_at=now()
+WHERE id=sqlc.arg(account)::text::uuid AND status='active'
+AND coalesce(password,'')=sqlc.arg(previous)::text;
+
+-- name: OwnAvatar :one
+SELECT EXISTS(SELECT FROM upload_files f WHERE f.id=sqlc.arg(file)::text::uuid
+    AND f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.created_by_role='account' AND f.created_by=sqlc.arg(account)::text::uuid);
+
+-- name: ConsumeInvitationCode :execrows
+UPDATE invitation_codes SET status='used',used_at=now(),
+ used_by_account_id=sqlc.arg(account)::text::uuid,used_by_tenant_id=sqlc.arg(tenant)::text::uuid
+WHERE id=(SELECT c.id FROM invitation_codes c WHERE c.code=sqlc.arg(code) AND c.status='unused' ORDER BY c.id LIMIT 1)
+AND status='unused';

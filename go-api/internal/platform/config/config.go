@@ -92,11 +92,13 @@ func envIntOr(key string, fallback int) int {
 }
 
 type Console struct {
-	ConsoleWebURL, ConsoleAPIURL, AppWebURL, CookieDomain                   string
-	RedisPrefix, StoragePath, InitPassword                                  string
-	AccessTTL, RefreshTTL, LoginLockout                                     time.Duration
-	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured    bool
-	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace bool
+	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
+	EndUserAuth, WebappAccountLogin, ReplaceLogo, Education                              bool
+	ConsoleWebURL, ConsoleAPIURL, AppWebURL, CookieDomain                                string
+	RedisPrefix, StoragePath, InitPassword                                               string
+	AccessTTL, RefreshTTL, LoginLockout                                                  time.Duration
+	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured                 bool
+	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace              bool
 }
 
 func loadConsole() Console {
@@ -105,6 +107,12 @@ func loadConsole() Console {
 		days = 30
 	}
 	return Console{
+		ExploreBanner: envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
+		KnowledgeFS: envBool("KNOWLEDGE_FS_ENABLED", false), FileScan: envBool("FILE_SCAN_ENABLED", false),
+		Collaboration: envBool("ENABLE_COLLABORATION_MODE", true), PointAndTalk: envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
+		Evaluation: envBool("ENABLE_EVALUATION", false), EndUserAuth: envBool("CONSOLE_END_USER_AUTH_ENABLED", false),
+		WebappAccountLogin: envBool("WEBAPP_ACCOUNT_PASSPORT_ENABLED", false), ReplaceLogo: envBool("CAN_REPLACE_LOGO", false),
+		Education:     envBool("EDUCATION_ENABLED", false),
 		ConsoleWebURL: os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
 		AppWebURL: os.Getenv("APP_WEB_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
 		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),

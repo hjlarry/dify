@@ -156,7 +156,7 @@ func (s *Store) Identity(ctx context.Context, account string) (domain.ConsoleSub
 	if status == "banned" {
 		return sub, domain.ErrBanned
 	}
-	if status != "active" {
+	if status != "active" && status != "uninitialized" {
 		return sub, domain.ErrSession
 	}
 	row, err := q.ActiveWorkspace(ctx, sqlc.ActiveWorkspaceParams{Account: account})
@@ -164,6 +164,7 @@ func (s *Store) Identity(ctx context.Context, account string) (domain.ConsoleSub
 		return sub, notFound(err, domain.ErrNoWorkspace)
 	}
 	sub.AccountID = account
+	sub.Uninitialized = status == "uninitialized"
 	sub.Workspace = workspace(row)
 	if !row.Current {
 		sub.Workspace, err = s.Switch(ctx, account, "")
@@ -182,7 +183,7 @@ func (s *Store) Switch(ctx context.Context, account, tenant string) (domain.Work
 		if err != nil {
 			return notFound(err, domain.ErrSession)
 		}
-		if status != "active" {
+		if status != "active" && status != "uninitialized" {
 			return domain.ErrSession
 		}
 		w, err = selectWorkspace(ctx, q, account, tenant)
@@ -222,4 +223,45 @@ func (s *Store) Workspaces(ctx context.Context, account string) ([]domain.Worksp
 		all = append(all, workspace(sqlc.ActiveWorkspaceRow(r)))
 	}
 	return all, nil
+}
+
+func (s *Store) Credentials(ctx context.Context, id string) (domain.LoginAccount, error) {
+	row, err := sqlc.New(s.pool).Credentials(ctx, id)
+	return domain.LoginAccount{ID: id, Digest: row.Digest, Salt: row.Salt}, notFound(err, domain.ErrSession)
+}
+func (s *Store) ChangePassword(ctx context.Context, id, previous, digest, salt string) error {
+	n, err := sqlc.New(s.pool).ChangePassword(ctx, sqlc.ChangePasswordParams{Account: id, Previous: previous, Digest: digest, Salt: salt})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrLogin
+	}
+	return nil
+}
+
+func (s *Store) OwnAvatar(ctx context.Context, actor domain.ConsoleSubject, file string) (bool, error) {
+	return sqlc.New(s.pool).OwnAvatar(ctx, sqlc.OwnAvatarParams{Tenant: actor.ID, Account: actor.AccountID, File: file})
+}
+func (s *Store) Initialize(ctx context.Context, actor domain.ConsoleSubject, lang, zone, code string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		n, err := q.InitializeAccount(ctx, sqlc.InitializeAccountParams{Account: actor.AccountID, Language: lang, Zone: zone})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.Reject(400, "account_already_inited", "The account has been initialized. Please refresh the page.")
+		}
+		if code != "" {
+			n, err = q.ConsumeInvitationCode(ctx, sqlc.ConsumeInvitationCodeParams{Tenant: actor.ID, Account: actor.AccountID, Code: code})
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return domain.Reject(400, "invalid_invitation_code", "Invalid invitation code.")
+			}
+		}
+		return nil
+	})
 }

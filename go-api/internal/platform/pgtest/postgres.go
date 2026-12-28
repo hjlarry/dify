@@ -110,6 +110,11 @@ func Open(t testing.TB) *pgxpool.Pool {
 			[]byte("CREATE FUNCTION uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS 'SELECT gen_random_uuid()';"), 1)
 	}
 	Exec(t, pool, string(schema))
+	legacy, err := os.ReadFile(filepath.Join(root, "internal/repo/sqlc/legacy.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	Exec(t, pool, string(legacy))
 	return pool
 }
 

@@ -93,19 +93,25 @@ func (c *Console) Install(ctx context.Context, name, email, password, language, 
 	})
 }
 
-func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken string) (Tokens, error) {
+func (c *Console) RequirePasswordLogin(ctx context.Context) error {
 	allowed := c.Config.PasswordLogin
 	if c.Config.EnterpriseEnabled {
 		info, err := c.Enterprise.SystemInfo(ctx)
 		if err != nil {
-			return Tokens{}, err
+			return err
 		}
 		if value, ok := info["EnableEmailPasswordLogin"]; ok {
 			allowed, _ = value.(bool)
 		}
 	}
 	if !allowed {
-		return Tokens{}, domain.Reject(403, "forbidden", "Forbidden")
+		return domain.Reject(403, "forbidden", "Forbidden")
+	}
+	return nil
+}
+func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken string) (Tokens, error) {
+	if err := c.RequirePasswordLogin(ctx); err != nil {
+		return Tokens{}, err
 	}
 	if c.Config.SecretKey == "" {
 		return Tokens{}, domain.ErrUnavailable

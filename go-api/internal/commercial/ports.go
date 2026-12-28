@@ -47,6 +47,9 @@ type UsageReport struct {
 //     or directly consuming dify-saas's existing Kratos gRPC proto if exposed.
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type SaaSPort interface {
+	Plans(ctx context.Context, tenantIDs []string) (map[string]string, error)
+	VectorSpace(ctx context.Context, tenantID string) (Quota, error)
+	Subscription(ctx context.Context, tenantID string, excludeVectorSpace bool) (TenantEntitlements, error)
 	Meters(ctx context.Context, tenantID string) (map[string]Meter, error)
 	FreezeType(ctx context.Context, email string) (string, error)
 	Reserve(ctx context.Context, request QuotaRequest) (QuotaCheckResult, error)
@@ -160,4 +163,18 @@ func (CommunityPorts) Permissions(context.Context, string, string, Resources) (P
 func (CommunityPorts) SyncCreator(context.Context, string, string, string, string) error { return nil }
 func (CommunityPorts) CheckAccess(context.Context, string, string, string, string, string) (bool, error) {
 	return true, nil
+}
+
+func (p CommunityPorts) Subscription(ctx context.Context, tenant string, _ bool) (TenantEntitlements, error) {
+	return p.GetTenantEntitlements(ctx, tenant)
+}
+func (CommunityPorts) Plans(_ context.Context, ids []string) (map[string]string, error) {
+	plans := make(map[string]string, len(ids))
+	for _, id := range ids {
+		plans[id] = "sandbox"
+	}
+	return plans, nil
+}
+func (CommunityPorts) VectorSpace(context.Context, string) (Quota, error) {
+	return Quota{Limit: -1}, nil
 }

@@ -34,6 +34,21 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+prefix+"activate", c.activate)
 	mux.HandleFunc("POST "+prefix+"logout", c.logout)
 	mux.HandleFunc("POST "+prefix+"refresh-token", c.refresh)
+	mux.HandleFunc("GET "+prefix+"system-features", c.systemFeatures)
+	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET /console/api/account/profile":                        c.profile,
+		"PATCH /console/api/account/profile":                      c.patchProfile,
+		"POST /console/api/account/password":                      c.changePassword,
+		"POST /console/api/account/init":                          c.initializeAccount,
+		"GET /console/api/workspaces":                             c.workspaces,
+		"GET /console/api/workspaces/current/summary":             c.summary,
+		"POST /console/api/workspaces/switch":                     c.switchWorkspace,
+		"GET /console/api/workspaces/current/rbac/my-permissions": c.permissions,
+		"GET /console/api/features":                               c.features,
+		"GET /console/api/features/vector-space":                  c.vectorSpace,
+	} {
+		mux.HandleFunc(pattern, c.Required(handler))
+	}
 }
 
 func (c Console) cookie(r *http.Request, name string) string {
@@ -77,6 +92,10 @@ func (c Console) Required(next http.HandlerFunc) http.HandlerFunc {
 		sub, err := c.Auth.Authenticate(r.Context(), token, r.Header.Get("X-CSRF-Token"), c.cookie(r, "csrf_token"), !exempt)
 		if err != nil {
 			WriteError(w, err)
+			return
+		}
+		if sub.Uninitialized && r.URL.Path != prefix+"account/init" {
+			httpserver.WriteError(w, 400, "account_not_initialized", "The account has not been initialized yet. Please proceed with the initialization process first.")
 			return
 		}
 		next(w, r.WithContext(domain.WithConsole(r.Context(), sub)))
@@ -131,6 +150,10 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 	password, err := base64.StdEncoding.DecodeString(*in.Password)
 	if err != nil || !utf8.Valid(password) {
 		httpserver.WriteError(w, 401, "authentication_failed", "Invalid encrypted data")
+		return
+	}
+	if invite != "" && !validPassword(string(password)) {
+		httpserver.WriteError(w, 400, "invalid_account_password", "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}
 	tokens, err := c.Auth.Login(r.Context(), *in.Email, string(password), remoteIP(r), invite)

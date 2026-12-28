@@ -69,6 +69,10 @@ func (c Console) setupStatus(w http.ResponseWriter, r *http.Request) {
 var letter = regexp.MustCompile("[a-zA-Z]")
 var digit = regexp.MustCompile(`\p{Nd}`)
 
+func validPassword(password string) bool {
+	return utf8.RuneCountInString(password) >= 8 && !strings.Contains(password, "\n") && letter.MatchString(password) && digit.MatchString(password)
+}
+
 func (c Console) install(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Email, Name, Password *string
@@ -96,7 +100,7 @@ func (c Console) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	password := *in.Password
-	if utf8.RuneCountInString(password) < 8 || strings.Contains(password, "\n") || !letter.MatchString(password) || !digit.MatchString(password) {
+	if !validPassword(password) {
 		invalid(w, "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}
