@@ -17,6 +17,7 @@ type Querier interface {
 	AccountStatus(ctx context.Context, account string) (string, error)
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
+	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
@@ -58,6 +59,7 @@ type Querier interface {
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
+	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
@@ -235,6 +237,7 @@ type Querier interface {
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
+	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
@@ -250,6 +253,7 @@ type Querier interface {
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
+	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
@@ -336,6 +340,7 @@ type Querier interface {
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
+	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
 }
 

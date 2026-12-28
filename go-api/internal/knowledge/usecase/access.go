@@ -41,6 +41,7 @@ type Access interface {
 }
 
 type Service struct {
+	Vectors           map[string]domain.VectorStore
 	VectorThresholds  string
 	ValidateSourceKey func(context.Context, domain.WebAccess) error
 	NotionOAuth       NotionConfig

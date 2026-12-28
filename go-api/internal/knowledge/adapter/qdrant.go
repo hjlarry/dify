@@ -15,7 +15,7 @@ import (
 
 type Qdrant struct {
 	Endpoint      domain.VectorEndpoint
-	TenantBinding func(context.Context, string) (domain.VectorEndpoint, error)
+	TenantBinding func(context.Context, string, bool) (domain.VectorEndpoint, error)
 	Timeout       time.Duration
 	Replication   int
 }
@@ -27,7 +27,7 @@ type qdrantCollection struct {
 }
 type fields = domain.Object
 
-func (v Qdrant) open(ctx context.Context, k domain.Index) (qdrantCollection, error) {
+func (v Qdrant) open(ctx context.Context, k domain.Index, allocate bool) (qdrantCollection, error) {
 	var c qdrantCollection
 	if !collectionName.MatchString(k.Collection) || k.Tenant == "" || k.Dataset == "" {
 		return c, domain.ErrVectorRoute
@@ -39,7 +39,10 @@ func (v Qdrant) open(ctx context.Context, k domain.Index) (qdrantCollection, err
 		if v.TenantBinding == nil {
 			return c, domain.ErrVectorRoute
 		}
-		binding, err := v.TenantBinding(ctx, k.Tenant)
+		binding, err := v.TenantBinding(ctx, k.Tenant, allocate)
+		if errors.Is(err, domain.ErrVectorPending) {
+			return c, domain.ErrVectorPending
+		}
 		if err != nil || binding.Key == "" {
 			return c, domain.ErrVectorRoute
 		}
@@ -147,7 +150,7 @@ func (v Qdrant) Delete(ctx context.Context, k domain.Index, ids []string) error 
 	if len(ids) == 0 {
 		return nil
 	}
-	c, err := v.open(ctx, k)
+	c, err := v.open(ctx, k, false)
 	if err != nil {
 		return err
 	}
@@ -169,7 +172,7 @@ func (v Qdrant) Upsert(ctx context.Context, k domain.Index, points []domain.Poin
 	if len(points) == 0 {
 		return nil
 	}
-	c, err := v.open(ctx, k)
+	c, err := v.open(ctx, k, true)
 	if err != nil {
 		return err
 	}
@@ -216,7 +219,7 @@ func (v Qdrant) Search(ctx context.Context, k domain.Index, q domain.VectorQuery
 	if q.Limit <= 0 || q.Documents != nil && len(q.Documents) == 0 {
 		return nil, nil
 	}
-	c, err := v.open(ctx, k)
+	c, err := v.open(ctx, k, false)
 	if err != nil {
 		return nil, err
 	}

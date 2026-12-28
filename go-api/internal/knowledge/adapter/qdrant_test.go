@@ -115,7 +115,7 @@ func TestTiDBBoundQdrant(t *testing.T) {
 		json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
 	}))
 	defer server.Close()
-	v := Qdrant{TenantBinding: func(ctx context.Context, tenant string) (domain.VectorEndpoint, error) {
+	v := Qdrant{TenantBinding: func(ctx context.Context, tenant string, allocate bool) (domain.VectorEndpoint, error) {
 		if tenant != "workspace" {
 			return domain.VectorEndpoint{}, domain.ErrMissing
 		}

@@ -234,3 +234,11 @@ CREATE TABLE public.knowledge_fs_upgrade_file_leases (
 CREATE TABLE public.agent_config_drafts (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, agent_id uuid NOT NULL, config_snapshot text NOT NULL
 );
+
+-- api/models/dataset.py (TidbAuthBinding)
+CREATE TABLE public.tidb_auth_bindings (
+    id uuid PRIMARY KEY,tenant_id uuid,cluster_id varchar(255) NOT NULL,cluster_name varchar(255) NOT NULL,
+    active boolean NOT NULL DEFAULT false,status varchar(255) NOT NULL DEFAULT 'CREATING',
+    account varchar(255) NOT NULL,password varchar(255) NOT NULL,qdrant_endpoint varchar(512),
+    created_at timestamp NOT NULL DEFAULT current_timestamp
+);

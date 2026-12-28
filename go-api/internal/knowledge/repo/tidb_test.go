@@ -1,0 +1,90 @@
+package repo_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/redis/go-redis/v9"
+)
+
+type clusters struct {
+	calls atomic.Int32
+	fail  bool
+	ready atomic.Bool
+}
+
+func (p *clusters) Create(ctx context.Context, name, password string) (string, error) {
+	p.calls.Add(1)
+	if p.fail || len(name) != 16 || len(password) != 16 {
+		return "", errors.New("ambiguous request")
+	}
+	return "cluster", nil
+}
+func (p *clusters) Ready(ctx context.Context, id string) (string, string, error) {
+	if !p.ready.Load() || id != "cluster" {
+		return "", "", domain.ErrVectorPending
+	}
+	return "test.root", "https://qdrant-local.example", nil
+}
+func TestReserveVectorClusterOnce(t *testing.T) {
+	ctx := t.Context()
+	pool := pgtest.Open(t)
+	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	defer cache.Close()
+	p := &clusters{}
+	s := repo.Store{Pool: pool, Cache: cache, Clusters: p}
+	workspace := func() string {
+		id := uuid.NewString()
+		pgtest.Exec(t, pool, `INSERT INTO tenants (id,name) VALUES ($1,'cluster')`, id)
+		return id
+	}
+	a, b, c := workspace(), workspace(), workspace()
+	pgtest.Exec(t, pool, `INSERT INTO tidb_auth_bindings (id,cluster_id,cluster_name,status,account,password,qdrant_endpoint)
+      VALUES ($1,'idle','idle','ACTIVE','test','fixture','https://idle.example')`, uuid.NewString())
+	if _, err := s.TiDBEndpoint(ctx, a, false); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal(err)
+	}
+	got, err := s.TiDBEndpoint(ctx, a, true)
+	if err != nil || got.URL != "https://idle.example" || got.Key != "test:fixture" || p.calls.Load() != 0 {
+		t.Fatal("idle binding not used", err)
+	}
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			if _, err := s.TiDBEndpoint(ctx, b, true); !errors.Is(err, domain.ErrVectorPending) {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	var n int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM tidb_auth_bindings WHERE tenant_id=$1 AND status='CREATING' AND cluster_id='cluster'`, b).Scan(&n); err != nil || n != 1 || p.calls.Load() != 1 {
+		t.Fatal(n, err, p.calls.Load())
+	}
+	p.ready.Store(true)
+	if got, err = s.TiDBEndpoint(ctx, b, false); err != nil || got.URL != "https://qdrant-local.example" || !strings.HasPrefix(got.Key, "test.root:") {
+		t.Fatal("not ready", err)
+	}
+	pgtest.Exec(t, pool, "UPDATE tidb_auth_bindings SET active=false WHERE tenant_id=$1", b)
+	if _, err = s.TiDBEndpoint(ctx, b, true); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal(err)
+	}
+	p.fail = true
+	for range 3 {
+		if _, err = s.TiDBEndpoint(ctx, c, true); !errors.Is(err, domain.ErrVectorRoute) {
+			t.Fatal(err)
+		}
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM tidb_auth_bindings WHERE tenant_id=$1 AND status='FAILED'`, c).Scan(&n); err != nil || n != 1 || p.calls.Load() != 2 {
+		t.Fatal(n, err, p.calls.Load())
+	}
+}

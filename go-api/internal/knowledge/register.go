@@ -23,6 +23,7 @@ import (
 )
 
 type Dependencies struct {
+	Vectors       map[string]domain.VectorStore
 	SourcePlugins usecase.SourcePlugins
 	Generator     usecase.Generator
 	Notion        usecase.NotionReader
@@ -85,10 +86,14 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
 	}
 	store := &repo.Store{Objects: deps.Objects, KeywordStorage: cmp.Or(os.Getenv("KEYWORD_DATA_SOURCE_TYPE"), "database"), Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX"), VectorStore: cmp.Or(os.Getenv("VECTOR_STORE"), "weaviate"), VectorWhitelist: strings.EqualFold(os.Getenv("VECTOR_STORE_WHITELIST_ENABLE"), "true")}
+	if deps.Vectors == nil {
+		deps.Vectors = vectorStores(store)
+	}
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
 	s := &usecase.Service{
+		Vectors:          deps.Vectors,
 		VectorThresholds: os.Getenv("TIDB_ON_QDRANT_ESTIMATED_STORAGE_LIMITS_MB"),
 		NotionOAuth: usecase.NotionConfig{
 			Gateway: notion, ClientID: os.Getenv("NOTION_CLIENT_ID"), ClientSecret: os.Getenv("NOTION_CLIENT_SECRET"),
@@ -102,4 +107,17 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
+}
+
+func vectorStores(store *repo.Store) map[string]domain.VectorStore {
+	tidb := os.Getenv("TIDB_ON_QDRANT_URL")
+	store.TiDBFallback = tidb != ""
+	if monthly, e := strconv.Atoi(cmp.Or(os.Getenv("TIDB_SPEND_LIMIT"), "100")); e == nil {
+		store.Clusters = adapter.NewTiDBCloud(os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY"), os.Getenv("TIDB_PROJECT_ID"), cmp.Or(os.Getenv("TIDB_REGION"), "regions/aws-us-east-1"), monthly)
+	}
+	replicas := setting("QDRANT_REPLICATION_FACTOR", 1)
+	return map[string]domain.VectorStore{
+		"qdrant":         adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: os.Getenv("QDRANT_URL"), Key: os.Getenv("QDRANT_API_KEY")}, Replication: replicas, Timeout: time.Duration(setting("QDRANT_CLIENT_TIMEOUT", 20)) * time.Second},
+		"tidb_on_qdrant": adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: tidb}, TenantBinding: store.TiDBEndpoint, Replication: replicas, Timeout: time.Duration(setting("TIDB_ON_QDRANT_CLIENT_TIMEOUT", 20)) * time.Second},
+	}
 }

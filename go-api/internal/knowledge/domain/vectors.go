@@ -42,3 +42,10 @@ type VectorEndpoint struct {
 	URL string
 	Key string `json:"-"`
 }
+
+var ErrVectorPending = errors.New("workspace vector backend is being provisioned")
+
+type TiDBClusters interface {
+	Create(ctx context.Context, name, password string) (string, error)
+	Ready(ctx context.Context, id string) (account, endpoint string, err error)
+}
