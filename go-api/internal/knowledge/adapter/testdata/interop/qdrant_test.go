@@ -43,7 +43,11 @@ func exerciseStore(t *testing.T, store domain.VectorStore, k domain.Index) {
 	if got, e := store.Search(ctx, k, query); e != nil || len(got) != 0 {
 		t.Fatal("threshold", got, e)
 	}
-	found, err = store.Search(ctx, k, domain.VectorQuery{Text: "workflow knowledge", Limit: 2})
+	text := "workflow knowledge"
+	if k.Backend == "pgvector" {
+		text = "Dify"
+	} // plainto_tsquery requires all words.
+	found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})
 	if err != nil || len(found) != 2 {
 		t.Fatal("full text", found, err)
 	}

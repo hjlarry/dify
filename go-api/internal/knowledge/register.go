@@ -117,6 +117,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	}
 	replicas := setting("QDRANT_REPLICATION_FACTOR", 1)
 	return map[string]domain.VectorStore{
+		"pgvector":       &adapter.PGVector{Host: os.Getenv("PGVECTOR_HOST"), Port: setting("PGVECTOR_PORT", 5433), User: os.Getenv("PGVECTOR_USER"), Password: os.Getenv("PGVECTOR_PASSWORD"), Database: os.Getenv("PGVECTOR_DATABASE"), Min: setting("PGVECTOR_MIN_CONNECTION", 1), Max: setting("PGVECTOR_MAX_CONNECTION", 5), Bigm: strings.EqualFold(os.Getenv("PGVECTOR_PG_BIGM"), "true")},
 		"weaviate":       adapter.Weaviate{Endpoint: domain.VectorEndpoint{URL: os.Getenv("WEAVIATE_ENDPOINT"), Key: os.Getenv("WEAVIATE_API_KEY")}, BatchSize: setting("WEAVIATE_BATCH_SIZE", 100), Tokenization: os.Getenv("WEAVIATE_TOKENIZATION")},
 		"qdrant":         adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: os.Getenv("QDRANT_URL"), Key: os.Getenv("QDRANT_API_KEY")}, Replication: replicas, Timeout: time.Duration(setting("QDRANT_CLIENT_TIMEOUT", 20)) * time.Second},
 		"tidb_on_qdrant": adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: tidb}, TenantBinding: store.TiDBEndpoint, Replication: replicas, Timeout: time.Duration(setting("TIDB_ON_QDRANT_CLIENT_TIMEOUT", 20)) * time.Second},

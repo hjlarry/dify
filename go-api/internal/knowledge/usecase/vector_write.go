@@ -159,3 +159,11 @@ func (s *Service) writeVectors(ctx context.Context, j domain.Job, a domain.Scope
 		return nil
 	})
 }
+
+func (s *Service) Close() {
+	for _, store := range s.Vectors {
+		if c, ok := store.(interface{ Close() }); ok {
+			c.Close()
+		}
+	}
+}
