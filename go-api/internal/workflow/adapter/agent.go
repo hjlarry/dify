@@ -41,7 +41,7 @@ func NewAgentBackend(base, token string, idle time.Duration, reconnects int) (*A
 			MaxIdleConns: 100, MaxIdleConnsPerHost: 32, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 1 << 20, ResponseHeaderTimeout: idle,
 		},
 	}
-	return &AgentBackend{base: strings.TrimRight(u.String(), "/") + "/runs", token: strings.TrimSpace(token), client: client, idle: idle, delay: time.Second, reconnects: reconnects}, nil
+	return &AgentBackend{base: strings.TrimRight(u.String(), "/"), token: strings.TrimSpace(token), client: client, idle: idle, delay: time.Second, reconnects: reconnects}, nil
 }
 
 func (a *AgentBackend) Close() { a.client.CloseIdleConnections() }
@@ -99,7 +99,7 @@ func (a *AgentBackend) request(ctx context.Context, path string, payload any) (*
 func (a *AgentBackend) post(ctx context.Context, path string, payload any) (domain.AgentRun, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.idle)
 	defer cancel()
-	res, err := a.request(ctx, path, payload)
+	res, err := a.request(ctx, "/runs"+path, payload)
 	if err != nil {
 		return domain.AgentRun{}, err
 	}
@@ -242,7 +242,7 @@ func (a *AgentBackend) Events(ctx context.Context, run, after string, receive fu
 func (a *AgentBackend) stream(ctx context.Context, run, after string, receive func(domain.AgentEvent) error) (*domain.AgentEvent, error) {
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
-	res, err := a.request(child, "/"+url.PathEscape(run)+"/events/sse?after="+url.QueryEscape(after), nil)
+	res, err := a.request(child, "/runs/"+url.PathEscape(run)+"/events/sse?after="+url.QueryEscape(after), nil)
 	if errors.Is(err, domain.ErrAgentInterrupted) {
 		return nil, nil
 	}
@@ -280,4 +280,41 @@ func (a *AgentBackend) stream(ctx context.Context, run, after string, receive fu
 		}
 		after = event.ID
 	}
+}
+
+func (a *AgentBackend) Allocate(ctx context.Context, in domain.AllocateAgentBinding) (domain.AgentAllocation, error) {
+	if in.Tenant == "" || in.Agent == "" || in.Binding == "" || in.Workspace == "" {
+		return domain.AgentAllocation{}, domain.ErrAgentRequest
+	}
+	ctx, cancel := context.WithTimeout(ctx, a.idle)
+	defer cancel()
+	res, err := a.request(ctx, "/execution-bindings", in)
+	if err != nil {
+		return domain.AgentAllocation{}, err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 65537))
+	var out domain.AgentAllocation
+	if err != nil || len(raw) > 65536 || json.Unmarshal(raw, &out) != nil || strings.TrimSpace(out.BindingRef) == "" || strings.TrimSpace(out.WorkspaceRef) == "" || in.Existing != "" && out.WorkspaceRef != in.Existing {
+		return domain.AgentAllocation{}, domain.ErrAgentUnavailable
+	}
+	return out, nil
+}
+
+func (a *AgentBackend) Destroy(ctx context.Context, in domain.AgentAllocation, workspace bool) error {
+	if in.BindingRef == "" || workspace && in.WorkspaceRef == "" {
+		return domain.ErrAgentRequest
+	}
+	ctx, cancel := context.WithTimeout(ctx, a.idle)
+	defer cancel()
+	payload := map[string]any{"binding_ref": in.BindingRef, "destroy_workspace": workspace}
+	if workspace {
+		payload["workspace_ref"] = in.WorkspaceRef
+	}
+	res, err := a.request(ctx, "/execution-bindings/destroy", payload)
+	if err != nil {
+		return err
+	}
+	res.Body.Close()
+	return nil
 }

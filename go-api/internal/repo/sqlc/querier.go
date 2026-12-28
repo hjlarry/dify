@@ -21,8 +21,13 @@ type Querier interface {
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
 	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
+	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
+	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
+	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
+	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
+	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
@@ -36,6 +41,8 @@ type Querier interface {
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
+	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
+	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
@@ -117,6 +124,7 @@ type Querier interface {
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
+	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
@@ -146,6 +154,7 @@ type Querier interface {
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
+	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)

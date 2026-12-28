@@ -1,0 +1,203 @@
+package repo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+)
+
+type AgentSessions struct{ Pool *pgxpool.Pool }
+
+func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, allocated *domain.AgentProvision) (domain.AgentSession, domain.AgentTarget, error) {
+	o := scope.Owner
+	if o.Tenant == "" || o.App == "" || o.Workflow == "" || o.User == "" || scope.Node == "" || uuid.Validate(scope.Execution) != nil || o.Role != "account" && o.Role != "end-user" {
+		return domain.AgentSession{}, domain.AgentTarget{}, domain.ErrAgentBinding
+	}
+	tx, err := a.Pool.Begin(ctx)
+	if err != nil {
+		return domain.AgentSession{}, domain.AgentTarget{}, err
+	}
+	defer tx.Rollback(ctx)
+	s, target, err := bindAgent(ctx, sqlc.New(tx), scope, allocated)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = domain.ErrAgentBinding
+	}
+	if err != nil {
+		return domain.AgentSession{}, domain.AgentTarget{}, err
+	}
+	if s.Participant == "" {
+		return domain.AgentSession{}, target, nil
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return domain.AgentSession{}, domain.AgentTarget{}, errors.Join(domain.ErrAgentCommit, err)
+	}
+	return s, target, nil
+}
+
+func bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, allocated *domain.AgentProvision) (s domain.AgentSession, target domain.AgentTarget, err error) {
+	o := scope.Owner
+	caller, err := q.WorkflowAgentCaller(ctx, sqlc.WorkflowAgentCallerParams{Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, Node: scope.Node, Execution: scope.Execution, RunID: o.Run, UserRole: o.Role, UserID: o.User})
+	if err != nil {
+		return s, target, err
+	}
+	s = domain.AgentSession{Scope: scope, Binding: caller.BindingID, Agent: caller.AgentID, SnapshotID: caller.SnapshotID, Job: caller.NodeJobConfig}
+	owner := scope.Workspace(s.Binding)
+	w, err := q.AgentSessionWorkspace(ctx, sqlc.AgentSessionWorkspaceParams{Tenant: o.Tenant, App: o.App, OwnerKind: owner.OwnerType, OwnerID: owner.OwnerID, ScopeKey: owner.Key})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return s, target, err
+	}
+	if w.WorkspaceID != "" && w.BackendWorkspaceRef == "" {
+		return s, target, domain.ErrAgentBinding
+	}
+	if err := loadParticipant(ctx, q, &s, w, caller.ParticipantID); err != nil {
+		return s, target, err
+	}
+	var metadata map[string]any
+	if json.Unmarshal([]byte(caller.ProcessData), &metadata) != nil || metadata == nil {
+		return s, target, domain.ErrAgentBinding
+	}
+	for k, v := range s.Process() {
+		if prev, ok := metadata[k]; ok && prev != v {
+			return s, target, domain.ErrAgentBinding
+		}
+	}
+	if metadata["workflow_tool_invocation_id"] != nil && scope.ToolInvocation == "" {
+		return s, target, domain.ErrAgentBinding
+	}
+	if caller.ParticipantID != "" {
+		if metadata["workflow_agent_binding_id"] != s.Binding {
+			return s, target, domain.ErrAgentBinding
+		}
+		return s, target, nil
+	}
+	if s.Participant == "" {
+		target = domain.AgentTarget{Binding: s.Binding, Agent: s.Agent, Snapshot: s.SnapshotID, Home: s.Home, Workspace: w.WorkspaceID, Existing: w.BackendWorkspaceRef, Job: s.Job, Config: s.Config}
+		if s.Home != "" {
+			target.HomeRef, err = q.AgentSessionHome(ctx, sqlc.AgentSessionHomeParams{Tenant: o.Tenant, Agent: s.Agent, Home: s.Home})
+			if err != nil {
+				return s, target, err
+			}
+			if target.HomeRef == "" {
+				return s, target, domain.ErrAgentBinding
+			}
+		}
+		if allocated == nil {
+			return s, target, nil
+		}
+		if allocated.Target != target {
+			return s, target, domain.ErrAgentConflict
+		}
+		if err := createAgentParticipant(ctx, q, &s, *allocated); err != nil {
+			return s, target, err
+		}
+	}
+	maps.Copy(metadata, s.Process())
+	data, err := json.Marshal(metadata)
+	if err != nil {
+		return s, target, err
+	}
+	n, err := q.AttachAgentSession(ctx, sqlc.AttachAgentSessionParams{Participant: s.Participant, Metadata: string(data), Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, Execution: scope.Execution})
+	if err == nil && n != 1 {
+		err = domain.ErrAgentConflict
+	}
+	return s, target, err
+}
+
+// loadParticipant pins the original config generation even when the active
+// roster version has since changed. A tool allocates per node execution.
+func loadParticipant(ctx context.Context, q *sqlc.Queries, s *domain.AgentSession, w sqlc.AgentSessionWorkspaceRow, participant string) error {
+	scope := s.Scope
+	o := scope.Owner
+	s.Workspace = w.WorkspaceID
+	if w.WorkspaceID != "" && (participant != "" || scope.ToolInvocation == "" && (o.Conversation != "" || o.Run != "")) {
+		participants, err := q.AgentSessionParticipants(ctx, sqlc.AgentSessionParticipantsParams{Tenant: o.Tenant, App: o.App, Agent: s.Agent, Workspace: w.WorkspaceID, Participant: participant})
+		if err != nil {
+			return err
+		}
+		if len(participants) > 1 {
+			return domain.ErrAgentBinding
+		}
+		if len(participants) == 1 {
+			p := participants[0]
+			if p.AgentConfigVersionKind != "snapshot" || p.BackendBindingRef == "" {
+				return domain.ErrAgentBinding
+			}
+			s.Participant, s.BackendRef, s.SnapshotID, s.Home, s.Previous = p.ParticipantID, p.BackendBindingRef, p.SnapshotID, p.HomeID, p.State
+			if p.State != "" {
+				dec := json.NewDecoder(strings.NewReader(p.State))
+				dec.UseNumber()
+				if !json.Valid([]byte(p.State)) || dec.Decode(&s.Snapshot) != nil || s.Snapshot == nil {
+					return domain.ErrAgentBinding
+				}
+			}
+		}
+	}
+	if participant != "" && s.Participant != participant || s.SnapshotID == "" {
+		return domain.ErrAgentBinding
+	}
+	config, err := q.AgentSessionConfig(ctx, sqlc.AgentSessionConfigParams{Tenant: o.Tenant, Agent: s.Agent, Snapshot: s.SnapshotID})
+	if err != nil {
+		return err
+	}
+	if s.Participant != "" && s.Home != config.HomeID {
+		return domain.ErrAgentBinding
+	}
+	s.Home, s.Config = config.HomeID, config.ConfigSnapshot
+	return nil
+}
+
+func createAgentParticipant(ctx context.Context, q *sqlc.Queries, s *domain.AgentSession, p domain.AgentProvision) error {
+	req, res := p.Request, p.Allocation
+	o := s.Scope.Owner
+	if req.Agent != s.Agent || req.Tenant != o.Tenant || req.HomeRef != p.Target.HomeRef || req.Existing != p.Target.Existing || res.BindingRef == "" || res.WorkspaceRef == "" {
+		return domain.ErrAgentBinding
+	}
+	if s.Workspace == "" {
+		owner := s.Scope.Workspace(s.Binding)
+		n, err := q.CreateAgentSessionWorkspace(ctx, sqlc.CreateAgentSessionWorkspaceParams{Workspace: req.Workspace, Tenant: o.Tenant, App: o.App, OwnerKind: owner.OwnerType, OwnerID: owner.OwnerID, ScopeKey: owner.Key, BackendRef: res.WorkspaceRef})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.ErrAgentConflict
+		}
+		s.Workspace = req.Workspace
+	} else if req.Workspace != s.Workspace || res.WorkspaceRef != req.Existing {
+		return domain.ErrAgentConflict
+	}
+	_, err := q.CreateAgentSessionBinding(ctx, sqlc.CreateAgentSessionBindingParams{Participant: req.Binding, Tenant: o.Tenant, App: o.App, Workspace: s.Workspace, Agent: s.Agent, Home: s.Home, Snapshot: s.SnapshotID, BackendRef: res.BindingRef})
+	if err != nil {
+		return err
+	}
+	s.Participant, s.BackendRef = req.Binding, res.BindingRef
+	return nil
+}
+
+func (a AgentSessions) Save(ctx context.Context, s domain.AgentSession, snapshot map[string]any) (domain.AgentSession, error) {
+	if snapshot == nil {
+		return s, nil
+	}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return s, err
+	}
+	o := s.Scope.Owner
+	owner := s.Scope.Workspace(s.Binding)
+	n, err := sqlc.New(a.Pool).SaveAgentSession(ctx, sqlc.SaveAgentSessionParams{State: string(data), Participant: s.Participant, Tenant: o.Tenant, App: o.App, Agent: s.Agent, Snapshot: s.SnapshotID, Previous: s.Previous, OwnerKind: owner.OwnerType, OwnerID: owner.OwnerID, ScopeKey: owner.Key, Execution: s.Scope.Execution, Node: s.Scope.Node, Workflow: o.Workflow})
+	if err != nil {
+		return s, err
+	}
+	if n != 1 {
+		return s, domain.ErrAgentConflict
+	}
+	s.Previous, s.Snapshot = string(data), snapshot
+	return s, nil
+}
