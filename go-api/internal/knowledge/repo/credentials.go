@@ -88,6 +88,15 @@ func (s *Store) EditSource(ctx context.Context, a domain.Scope, p domain.SourceP
 		return domain.Invalid("Invalid datasource credential.")
 	}
 	err := s.change(ctx, a, true, func(q *sqlc.Queries) error {
+		if v.AuthType == "oauth2" && e.Action != "refresh" && a.Role != "" {
+			role, err := q.KnowledgeJobActor(ctx, sqlc.KnowledgeJobActorParams{Tenant: a.Tenant, Actor: a.Account})
+			if err != nil {
+				return missing(err, domain.ErrForbidden)
+			}
+			if role != a.Role {
+				return domain.ErrForbidden
+			}
+		}
 		if e.Action == "create" {
 			names, err := q.ExistingSourceNames(ctx, sqlc.ExistingSourceNamesParams{Tenant: a.Tenant, Provider: p.Name, Plugin: p.Plugin})
 			if err != nil {

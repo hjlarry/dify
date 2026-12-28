@@ -7,6 +7,8 @@ import (
 )
 
 type SourceStore interface {
+	SaveSourceAuthorization(context.Context, domain.SourceAuthorization) (string, error)
+	TakeSourceAuthorization(context.Context, string) (domain.SourceAuthorization, error)
 	SourceClient(context.Context, string, domain.SourceProvider) (domain.SourceClient, error)
 	SetSourceClient(context.Context, domain.Scope, domain.SourceProvider, domain.SourceClient, domain.SourceClient) error
 	VisibleSources(context.Context, domain.Scope, domain.SourceProvider) ([]domain.SourceCredential, error)

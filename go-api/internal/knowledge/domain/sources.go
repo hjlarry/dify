@@ -139,3 +139,20 @@ type SourceClient struct {
 	System  string `json:"-"`
 	Enabled bool
 }
+
+const SourceAuthorizationTTL = 5 * time.Minute
+
+// SourceAuthorization preserves the 1.21.1 Redis representation, including
+// in-flight consent requests across API restarts.
+type SourceAuthorization struct {
+	Tenant     string `json:"tenant_id"`
+	Actor      string `json:"user_id"`
+	Plugin     string `json:"plugin_id"`
+	Provider   string `json:"provider"`
+	Credential string `json:"credential_id,omitempty"`
+	Visibility string `json:"visibility"`
+	Identifier string `json:"plugin_unique_identifier"`
+}
+
+var ErrSourceOAuth = identity.Reject(502, "data_source_oauth_failed", "The data source could not complete authorization.")
+var ErrSourceClient = identity.Reject(404, "not_found", "OAuth client is not configured for this data source.")

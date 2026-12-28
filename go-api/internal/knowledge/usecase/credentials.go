@@ -11,6 +11,9 @@ import (
 )
 
 type SourcePlugins interface {
+	Manifest(context.Context, string, string) (provider.Object, error)
+	AuthorizationURL(context.Context, provider.Dispatch, string, provider.Credentials) (string, error)
+	ExchangeOAuth(context.Context, provider.Dispatch, string, provider.Credentials, string) (provider.OAuthGrant, error)
 	Datasources(context.Context, string) ([]provider.Datasource, error)
 	Datasource(context.Context, string, provider.ID) (provider.Datasource, error)
 	ValidateDatasource(context.Context, provider.Dispatch) error

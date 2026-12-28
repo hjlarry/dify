@@ -10,22 +10,22 @@ import (
 	"time"
 )
 
-func (s *Store) crawlKey(r domain.CrawlRef) string {
+func (s *Store) cacheKey(key string) string {
 	if s.Prefix == "" {
-		return r.TimerKey()
+		return key
 	}
-	return s.Prefix + ":" + r.TimerKey()
+	return s.Prefix + ":" + key
 }
 func (s *Store) CrawlStarted(ctx context.Context, r domain.CrawlRef) float64 {
 	if s.Cache == nil {
 		return 0
 	}
-	n, _ := s.Cache.Get(ctx, s.crawlKey(r)).Float64()
+	n, _ := s.Cache.Get(ctx, s.cacheKey(r.TimerKey())).Float64()
 	return n
 }
 func (s *Store) MarkCrawl(ctx context.Context, r domain.CrawlRef, t time.Time) {
 	if s.Cache != nil {
-		_ = s.Cache.Set(ctx, s.crawlKey(r), float64(t.UnixMicro())/1e6, 24*time.Hour).Err()
+		_ = s.Cache.Set(ctx, s.cacheKey(r.TimerKey()), float64(t.UnixMicro())/1e6, 24*time.Hour).Err()
 	}
 }
 

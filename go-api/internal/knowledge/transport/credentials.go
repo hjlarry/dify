@@ -19,6 +19,9 @@ func (a API) credentials(root *http.ServeMux) {
 		})
 	}
 	for _, base := range []string{"{name}", "{org}/{plugin}/{name}"} {
+		oauth := "/console/api/oauth/plugin/" + base + "/datasource/"
+		a.handle(root, "GET", oauth+"get-authorization-url", "credential_manage", false, a.authorizeSource)
+		root.HandleFunc("GET "+oauth+"callback", a.exchangeSource)
 		a.handle(root, "GET", prefix+base, "credential_manage", false, a.sourceCredentials("list"))
 		for _, op := range []string{"create", "default", "update", "update-name", "delete", "custom-client"} {
 			path, scene := prefix+base, "credential_manage"
