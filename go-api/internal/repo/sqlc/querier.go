@@ -47,6 +47,7 @@ type Querier interface {
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
+	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
@@ -204,6 +205,10 @@ type Querier interface {
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
+	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
+	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)
+	SegmentParent(ctx context.Context, arg SegmentParentParams) (SegmentParentRow, error)
+	SegmentViews(ctx context.Context, arg SegmentViewsParams) ([]SegmentViewsRow, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
