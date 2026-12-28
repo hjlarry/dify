@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 )
 
 type EventKind string
@@ -20,6 +21,8 @@ const (
 	GraphRunPartialSucceeded  EventKind = "GraphRunPartialSucceeded"
 	NodeRunRetry              EventKind = "NodeRunRetry"
 	NodeRunException          EventKind = "NodeRunException"
+	GraphRunPaused            EventKind = "GraphRunPaused"
+	NodeRunPauseRequested     EventKind = "NodeRunPauseRequested"
 	GraphRunStarted           EventKind = "GraphRunStarted"
 	GraphRunSucceeded         EventKind = "GraphRunSucceeded"
 	GraphRunFailed            EventKind = "GraphRunFailed"
@@ -39,6 +42,7 @@ const (
 type Status string
 
 const (
+	Paused           Status = "paused"
 	Succeeded        Status = "succeeded"
 	PartialSucceeded Status = "partial-succeeded"
 	Exception        Status = "exception"
@@ -90,10 +94,14 @@ type NodeError struct {
 func (e *NodeError) Error() string { return e.Message }
 
 type Outcome struct {
-	RunID   string
-	Status  Status
-	Outputs Fields
-	Usage   Usage
+	// Checkpoint is private. Only the owner that stores the result receives it.
+	Checkpoint []byte `json:"-"`
+	Reasons    []PauseReason
+	Elapsed    time.Duration
+	RunID      string
+	Status     Status
+	Outputs    Fields
+	Usage      Usage
 	// Steps is the root frame count reported to Dify. TotalSteps charges
 	// every dispatched attempt, including private nested work.
 	Steps, TotalSteps, Exceptions int
@@ -103,7 +111,8 @@ type Outcome struct {
 // Event is the internal run stream. It includes private frame writes that
 // must pass through response filtering before any public client sees them.
 type Event struct {
-	SourceID string
+	PauseReason PauseReason
+	SourceID    string
 	// Graphon 0.10's node event schema defaults node_version to "1" even
 	// when the executor selected by Dify uses a later configuration version.
 	ExecutorVersion                             string
@@ -126,7 +135,7 @@ type Event struct {
 
 func (e Event) Terminal() bool {
 	switch e.Kind {
-	case GraphRunSucceeded, GraphRunFailed, GraphRunAborted, GraphRunPartialSucceeded:
+	case GraphRunPaused, GraphRunSucceeded, GraphRunFailed, GraphRunAborted, GraphRunPartialSucceeded:
 		return true
 	}
 	return false
@@ -165,6 +174,8 @@ func (e Event) copy() Event {
 	e.Writes = copyWrites(e.Writes)
 	e.Result = e.Result.copy()
 	e.Outcome.Outputs = copyFields(e.Outcome.Outputs)
+	e.Outcome.Checkpoint = nil
+	e.Outcome.Reasons = slices.Clone(e.Outcome.Reasons)
 	return e
 }
 

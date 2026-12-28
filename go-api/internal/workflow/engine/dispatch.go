@@ -13,6 +13,8 @@ import (
 )
 
 type Engine struct {
+	// RunID pins an external run id. A new run defaults to a generated id.
+	RunID       string
 	Registry    Registry
 	Parallelism int
 	// Zero disables a limit. A step is a dispatched attempt, including retries.
@@ -21,6 +23,7 @@ type Engine struct {
 }
 
 type frame struct {
+	resuming    map[string]Invocation
 	parent      *frame
 	caller      Invocation
 	group       childGroup
@@ -44,6 +47,8 @@ type frame struct {
 }
 
 type run struct {
+	resumed     bool
+	forms       map[*frame]map[string]bool
 	engine      Engine
 	ctx         context.Context
 	observerCtx context.Context
@@ -62,6 +67,20 @@ type run struct {
 }
 
 func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcome, error) {
+	return e.execute(ctx, p, vars, nil, sink)
+}
+
+// Resume creates a new dispatcher. It validates the complete checkpoint before
+// publishing a start event or invoking any node.
+func (e Engine) Resume(ctx context.Context, p *Plan, data []byte, sink Sink) (Outcome, error) {
+	cp, err := decodeCheckpoint(data)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return e.execute(ctx, p, nil, cp, sink)
+}
+
+func (e Engine) execute(ctx context.Context, p *Plan, vars *Pool, cp *checkpoint, sink Sink) (Outcome, error) {
 	if p == nil {
 		return Outcome{}, errors.New("missing execution plan")
 	}
@@ -75,21 +94,43 @@ func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcom
 		return Outcome{}, errors.New("invalid execution limits")
 	}
 	started := time.Now()
+	if cp != nil {
+		if e.RunID != "" && e.RunID != cp.RunID {
+			return Outcome{}, ErrCheckpoint
+		}
+		e.RunID = cp.RunID
+		started = started.Add(-cp.Elapsed)
+		if cp.MaxTime > 0 && (e.MaxTime == 0 || e.MaxTime > cp.MaxTime) {
+			e.MaxTime = cp.MaxTime
+		}
+		if cp.MaxSteps > 0 && (e.MaxSteps == 0 || e.MaxSteps > cp.MaxSteps) {
+			e.MaxSteps = cp.MaxSteps
+		}
+	}
+	if e.RunID == "" {
+		e.RunID = uuid.NewString()
+	}
 	parent := ctx
 	if e.MaxTime > 0 {
 		var stop context.CancelFunc
-		parent, stop = context.WithTimeoutCause(ctx, e.MaxTime, errTimeLimit)
+		parent, stop = context.WithDeadlineCause(ctx, started.Add(e.MaxTime), errTimeLimit)
 		defer stop()
 	}
 	runCtx, cancel := context.WithCancelCause(parent)
 	r := &run{engine: e, started: started, ctx: runCtx, observerCtx: ctx, cancel: cancel, sink: sink, messages: make(chan message), active: map[string]Invocation{},
-		outcome: Outcome{RunID: uuid.NewString()}, root: &frame{id: "root", schedule: newSchedule(p), pool: vars, outputs: Fields{}, registry: e.Registry}}
+		outcome: Outcome{RunID: e.RunID}, root: &frame{id: "root", schedule: newSchedule(p), pool: vars, outputs: Fields{}, registry: e.Registry}}
 	r.frames = map[string]*frame{r.root.id: r.root}
-	r.enqueue(r.root)
 	defer func() {
 		cancel(nil)
 		r.workers.Wait()
 	}()
+	if cp != nil {
+		if err := r.restore(p, cp); err != nil {
+			return Outcome{}, err
+		}
+	} else {
+		r.enqueue(r.root)
+	}
 	return r.start()
 }
 
@@ -121,14 +162,22 @@ func (r *run) publish(e Event) error {
 
 func (r *run) start() (Outcome, error) {
 	f := r.root
-	err := r.publish(Event{Kind: GraphRunStarted, Reason: "initial"})
+	reason := "initial"
+	if r.resumed {
+		reason = "resumption"
+	}
+	err := r.publish(Event{Kind: GraphRunStarted, Reason: reason})
 	opened := false
 	if err == nil {
-		err = r.publish(Event{Kind: FrameStarted, FrameID: f.id, RootID: f.schedule.plan.root, Reason: "initial", Writes: f.pool.OrderedEntries()})
+		err = r.publish(Event{Kind: FrameStarted, FrameID: f.id, RootID: f.schedule.plan.root, Reason: reason, Writes: f.pool.OrderedEntries()})
 		opened = err == nil
 	}
 	if err == nil {
 		err = r.drive()
+	}
+	var data []byte
+	if err == nil && len(r.outcome.Reasons) > 0 {
+		data, err = r.checkpoint()
 	}
 	aborted := r.ctx.Err() != nil
 	if aborted {
@@ -143,6 +192,7 @@ func (r *run) start() (Outcome, error) {
 	r.workers.Wait()
 	o := r.outcome
 	o.Outputs = copyFields(f.outputs)
+	o.Elapsed = time.Since(r.started)
 	terminal := GraphRunSucceeded
 	o.Status = Succeeded
 	if err != nil {
@@ -154,13 +204,18 @@ func (r *run) start() (Outcome, error) {
 	if err != nil {
 		r.finishOpenChildren(o.Status, o.Error)
 	}
-	if opened {
+	if err == nil && data != nil {
+		o.Status, terminal, o.Checkpoint = Paused, GraphRunPaused, data
+	} else {
+		o.Reasons = nil
+	}
+	if opened && o.Status != Paused {
 		if cause := r.publish(Event{Kind: FrameFinished, FrameID: f.id, Status: o.Status, Error: o.Error}); cause != nil && err == nil {
 			err = cause
 			o.Status, terminal, o.Error = Failed, GraphRunFailed, err.Error()
 		}
 	}
-	if err == nil && o.Exceptions > 0 {
+	if err == nil && o.Status != Paused && o.Exceptions > 0 {
 		terminal, o.Status = GraphRunPartialSucceeded, PartialSucceeded
 	}
 	end := Event{Kind: terminal, Outcome: o, Status: o.Status, Error: o.Error}
@@ -183,6 +238,10 @@ func (r *run) enqueue(f *frame) {
 }
 
 func (r *run) drive() error {
+	if r.overSteps() {
+		r.cancel(Stop(fmt.Sprintf("Maximum execution steps exceeded: %d > %d", r.outcome.TotalSteps, r.engine.MaxSteps)))
+		return context.Cause(r.ctx)
+	}
 	var timer *time.Timer
 	defer func() {
 		if timer != nil {
@@ -195,7 +254,7 @@ func (r *run) drive() error {
 		}
 		var wake <-chan time.Time
 		for len(r.active) < r.engine.Parallelism && !r.overSteps() {
-			if len(r.retries) > 0 && time.Until(r.retries[0].due) <= 0 {
+			if r.forms == nil && len(r.retries) > 0 && time.Until(r.retries[0].due) <= 0 {
 				next := r.retries[0]
 				r.retries[0] = retry{}
 				r.retries = r.retries[1:]
@@ -204,18 +263,16 @@ func (r *run) drive() error {
 				}
 				continue
 			}
-			if len(r.ready) == 0 {
+			f := r.nextFrame()
+			if f == nil {
 				break
 			}
-			f := r.ready[0]
-			r.ready[0] = nil
-			r.ready = r.ready[1:]
 			f.enqueued = false
 			if err := r.launch(f); err != nil {
 				return err
 			}
 		}
-		if len(r.retries) > 0 && len(r.active) < r.engine.Parallelism && !r.overSteps() {
+		if r.forms == nil && len(r.retries) > 0 && len(r.active) < r.engine.Parallelism && !r.overSteps() {
 			d := time.Until(r.retries[0].due)
 			if timer == nil {
 				timer = time.NewTimer(d)
@@ -223,6 +280,9 @@ func (r *run) drive() error {
 				timer.Reset(d)
 			}
 			wake = timer.C
+		}
+		if len(r.active) == 0 && r.forms != nil {
+			return nil
 		}
 		if len(r.active) == 0 && len(r.retries) == 0 {
 			if len(r.frames) != 1 || !r.root.schedule.complete() {
@@ -264,6 +324,10 @@ func (r *run) launch(f *frame) error {
 		return r.settle(f)
 	}
 	f.pending++
+	if call, ok := f.resuming[id]; ok {
+		delete(f.resuming, id)
+		return r.dispatch(call, call.event(NodeRunStarted))
+	}
 	call := Invocation{RunID: r.outcome.RunID, FrameID: f.id, ID: uuid.NewString(), Node: n, Attempt: 1, Depth: f.depth, Variables: view{f.pool}}
 	return r.dispatch(call, call.event(NodeRunStarted))
 }
