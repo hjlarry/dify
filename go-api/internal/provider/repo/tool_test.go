@@ -85,6 +85,21 @@ func TestToolProviderScope(t *testing.T) {
 	if p, err := s.WorkflowTool(ctx, tenant, workflow); err != nil || p.Workflow != rev {
 		t.Fatal(err)
 	}
+	newer := uuid.NewString()
+	pgtest.Exec(t, db, "UPDATE tool_workflow_providers SET version='published' WHERE id=$1", workflow)
+	pgtest.Exec(t, db, "INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'workflow','new','changed','{}',now())", newer, tenant, app, owner)
+	pgtest.Exec(t, db, "UPDATE apps SET workflow_id=$1 WHERE id=$2", newer, app)
+	if p, err := s.WorkflowTool(ctx, tenant, workflow); err != nil || p.Workflow != rev || p.Version != "published" || p.Graph != "{}" {
+		t.Fatal("tool followed latest publish", err)
+	}
+	pgtest.Exec(t, db, "UPDATE workflows SET version='published' WHERE id=$1", newer)
+	if _, err := s.WorkflowTool(ctx, tenant, workflow); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal("ambiguous tool version", err)
+	}
+	pgtest.Exec(t, db, "UPDATE tool_workflow_providers SET version='missing' WHERE id=$1", workflow)
+	if _, err := s.WorkflowTool(ctx, tenant, workflow); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal("missing pin fell back to current version", err)
+	}
 	if p, err := s.APITool(ctx, tenant, api); err != nil || p.Name != "api" {
 		t.Fatal(err)
 	}

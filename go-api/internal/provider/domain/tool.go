@@ -90,7 +90,10 @@ type MCPTool struct {
 	Timeout, ReadTimeout          float64
 	URL, Credentials, Headers     string `json:"-"`
 }
-type WorkflowTool struct{ App, Workflow, Name, Parameters, Version string }
+type WorkflowTool struct {
+	App, Workflow, Name, Parameters, Version, Kind string
+	Graph, Features, Environment                   string `json:"-"`
+}
 
 func (r ToolCredential) NeedsRefresh() bool {
 	return r.ExpiresAt != -1 && r.ExpiresAt < time.Now().Unix()+60

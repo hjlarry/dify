@@ -143,8 +143,17 @@ func (s *Store) WorkflowTool(ctx context.Context, tenant, id string) (domain.Wor
 	if uuid.Validate(id) != nil || uuid.Validate(tenant) != nil {
 		return domain.WorkflowTool{}, domain.ErrInvalid
 	}
-	p, err := sqlc.New(s.Pool).WorkflowToolProvider(ctx, sqlc.WorkflowToolProviderParams{Tenant: tenant, ID: id})
-	return domain.WorkflowTool{App: p.AppID, Workflow: p.WorkflowID, Name: p.Name, Parameters: p.ParameterConfiguration, Version: p.Version}, toolError(err)
+	rows, err := sqlc.New(s.Pool).WorkflowToolProvider(ctx, sqlc.WorkflowToolProviderParams{Tenant: tenant, ID: id})
+	if err != nil {
+		return domain.WorkflowTool{}, err
+	}
+	// Historical tool rows without a version use the app's published pointer.
+	// An explicit version must resolve unambiguously, even after republishing.
+	if len(rows) != 1 {
+		return domain.WorkflowTool{}, domain.ErrMissing
+	}
+	p := rows[0]
+	return domain.WorkflowTool{App: p.AppID, Workflow: p.WorkflowID, Name: p.Name, Parameters: p.ParameterConfiguration, Version: p.Version, Kind: p.Kind, Graph: p.Graph, Features: p.Features, Environment: p.EnvironmentVariables}, nil
 }
 
 func (s *Store) ToolOAuthClient(ctx context.Context, tenant string, id domain.ID) (string, bool, error) {

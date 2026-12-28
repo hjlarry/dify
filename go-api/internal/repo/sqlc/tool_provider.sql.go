@@ -391,13 +391,15 @@ func (q *Queries) UpdateToolCredential(ctx context.Context, arg UpdateToolCreden
 	return result.RowsAffected(), nil
 }
 
-const workflowToolProvider = `-- name: WorkflowToolProvider :one
-SELECT p.app_id::text AS app_id,p.name,p.parameter_configuration,p.version,w.id::text AS workflow_id
+const workflowToolProvider = `-- name: WorkflowToolProvider :many
+SELECT p.app_id::text AS app_id,p.name,p.parameter_configuration,w.version,w.id::text AS workflow_id,
+       w.graph,w.features,w.environment_variables,coalesce(w.kind,'')::text AS kind
 FROM tool_workflow_providers p
 JOIN apps a ON a.id=p.app_id AND p.tenant_id=a.tenant_id
-JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id AND w.id=a.workflow_id
+JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id AND ((p.version<>'' AND w.version=p.version) OR (p.version='' AND w.id=a.workflow_id))
 WHERE p.tenant_id=$1::text::uuid AND p.id=$2::text::uuid
   AND a.status='normal' AND a.mode='workflow' AND w.version<>'draft'
+LIMIT 2
 `
 
 type WorkflowToolProviderParams struct {
@@ -411,17 +413,38 @@ type WorkflowToolProviderRow struct {
 	ParameterConfiguration string `json:"parameter_configuration"`
 	Version                string `json:"version"`
 	WorkflowID             string `json:"workflow_id"`
+	Graph                  string `json:"graph"`
+	Features               string `json:"features"`
+	EnvironmentVariables   string `json:"environment_variables"`
+	Kind                   string `json:"kind"`
 }
 
-func (q *Queries) WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) (WorkflowToolProviderRow, error) {
-	row := q.db.QueryRow(ctx, workflowToolProvider, arg.Tenant, arg.ID)
-	var i WorkflowToolProviderRow
-	err := row.Scan(
-		&i.AppID,
-		&i.Name,
-		&i.ParameterConfiguration,
-		&i.Version,
-		&i.WorkflowID,
-	)
-	return i, err
+func (q *Queries) WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error) {
+	rows, err := q.db.Query(ctx, workflowToolProvider, arg.Tenant, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkflowToolProviderRow{}
+	for rows.Next() {
+		var i WorkflowToolProviderRow
+		if err := rows.Scan(
+			&i.AppID,
+			&i.Name,
+			&i.ParameterConfiguration,
+			&i.Version,
+			&i.WorkflowID,
+			&i.Graph,
+			&i.Features,
+			&i.EnvironmentVariables,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
