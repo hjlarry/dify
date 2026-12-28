@@ -17,14 +17,14 @@ type OnlineDocuments interface {
 	OnlineDocuments(context.Context, provider.Dispatch, func(domain.Object) error) error
 }
 
-func (s *Service) notionCredentials(ctx context.Context, a domain.Scope, id string, stored bool) (domain.Object, error) {
+func (s *Service) notionCredentials(ctx context.Context, a domain.Scope, id string, stored bool) (provider.Dispatch, error) {
 	if uuid.Validate(id) != nil {
-		return nil, domain.ErrNotionCredential
+		return provider.Dispatch{}, domain.ErrNotionCredential
 	}
 	p, _ := domain.LookupSource("notion_datasource")
 	c, err := s.sourceCredentials(ctx, a, p, id, stored)
-	if errors.Is(err, domain.ErrSourceCredential) || err == nil && domain.Text(c[p.Secret]) == "" {
-		return nil, domain.ErrNotionCredential
+	if errors.Is(err, domain.ErrSourceCredential) || err == nil && domain.Text(c.Credentials[p.Secret]) == "" {
+		return provider.Dispatch{}, domain.ErrNotionCredential
 	}
 	return c, err
 }
@@ -43,15 +43,13 @@ func (s *Service) NotionPages(ctx context.Context, a domain.Scope, credential st
 			return nil, err
 		}
 	}
-	c, err := s.notionCredentials(ctx, a, credential, false)
+	d, err := s.notionCredentials(ctx, a, credential, false)
 	if err != nil {
 		return nil, err
 	}
 	if s.Online == nil {
 		return nil, domain.ErrNotionCredential
 	}
-	p, _ := domain.LookupSource("notion_datasource")
-	d := provider.Dispatch{Tenant: a.Tenant, User: a.Account, ID: provider.ID{Plugin: p.Plugin, Name: p.Name}, Credentials: c}
 	workspaces := []domain.Object{}
 	byID := map[string]domain.Object{}
 	err = s.Online.OnlineDocuments(ctx, d, func(w domain.Object) error {
@@ -86,7 +84,7 @@ func (s *Service) PreviewNotion(ctx context.Context, a domain.Scope, id, page, k
 	if err != nil {
 		return "", err
 	}
-	return s.Notion.Extract(ctx, domain.Text(key["integration_secret"]), page, kind)
+	return s.Notion.Extract(ctx, domain.Text(key.Credentials["integration_secret"]), page, kind)
 }
 
 // A legacy token applies only to stored documents that predate credential
@@ -99,7 +97,7 @@ func (s *Service) storedNotionToken(ctx context.Context, tenant string, info dom
 	if err != nil {
 		return "", err
 	}
-	return domain.Text(key["integration_secret"]), nil
+	return domain.Text(key.Credentials["integration_secret"]), nil
 }
 func (s *Service) NotionText(ctx context.Context, tenant string, info domain.Object) (string, error) {
 	token, err := s.storedNotionToken(ctx, tenant, info)

@@ -1,12 +1,16 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
-	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"time"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 type SourceStore interface {
+	RefreshSource(context.Context, domain.Scope, domain.SourceProvider, string, bool, domain.RefreshSourceFunc) (domain.SourceCredential, error)
 	SaveSourceAuthorization(context.Context, domain.SourceAuthorization) (string, error)
 	TakeSourceAuthorization(context.Context, string) (domain.SourceAuthorization, error)
 	SourceClient(context.Context, string, domain.SourceProvider) (domain.SourceClient, error)
@@ -21,23 +25,61 @@ type SourceStore interface {
 	SourceCredential(context.Context, domain.Scope, domain.SourceProvider, string, bool) (domain.SourceCredential, error)
 }
 
-func (s *Service) sourceCredentials(ctx context.Context, a domain.Scope, p domain.SourceProvider, selected string, stored bool) (domain.Object, error) {
+func (s *Service) sourceCredentials(ctx context.Context, a domain.Scope, p domain.SourceProvider, selected string, stored bool) (provider.Dispatch, error) {
+	d := provider.Dispatch{Tenant: a.Tenant, User: a.Account, ID: provider.ID{Plugin: p.Plugin, Name: p.Name}}
 	r, err := s.Store.SourceCredential(ctx, a, p, selected, stored)
 	if err != nil || r.ID == "" {
-		return nil, err
+		return d, err
 	}
-	if s.Vault == nil || r.Expires > 0 && r.Expires <= time.Now().Unix() {
-		return nil, domain.ErrSourceCredential
+	if s.Vault == nil {
+		return d, domain.ErrSourceCredential
 	}
 	secrets := []string{p.Secret}
 	if r.AuthType == "oauth2" {
-		secrets = append(secrets, "access_token", "refresh_token")
+		plugin, err := s.oauthSource(ctx, a.Tenant, d.ID)
+		if err != nil {
+			return d, err
+		}
+		d.Identifier = plugin.Identifier
+		fields, err := plugin.Fields("oauth2")
+		if err != nil {
+			return d, domain.ErrSourceCredential
+		}
+		secrets = provider.Secrets(fields)
+		if r.NeedsRefresh() {
+			r, err = s.Store.RefreshSource(ctx, a, p, r.ID, stored, func(ctx context.Context, current domain.SourceCredential) (string, int64, error) {
+				request := d
+				request.User = cmp.Or(a.Account, current.Owner)
+				if request.User == "" {
+					return "", 0, domain.ErrSourceCredential
+				}
+				client, e := s.sourceClient(ctx, a.Tenant, plugin)
+				if e != nil {
+					return "", 0, e
+				}
+				request.Credentials, e = s.Vault.Decrypt(ctx, a.Tenant, current.Sealed, secrets)
+				if e != nil {
+					return "", 0, domain.ErrSourceCredential
+				}
+				values, expires, e := s.SourcePlugins.RefreshOAuth(ctx, request, s.sourceRedirect(d.ID.String()), client)
+				if e != nil || domain.Text(values[p.Secret]) == "" {
+					return "", 0, domain.ErrSourceOAuth
+				}
+				raw, e := s.Vault.Encrypt(ctx, a.Tenant, values, secrets)
+				return raw, expires, e
+			})
+			if err != nil {
+				return d, err
+			}
+		}
+	} else if r.AuthType != "api-key" || r.NeedsRefresh() {
+		return d, domain.ErrSourceCredential
 	}
-	c, err := s.Vault.Decrypt(ctx, a.Tenant, r.Sealed, secrets)
+	d.Credentials, err = s.Vault.Decrypt(ctx, a.Tenant, r.Sealed, secrets)
 	if err != nil {
-		return nil, domain.ErrSourceCredential
+		return d, domain.ErrSourceCredential
 	}
-	return domain.Object(c), nil
+	return d, nil
 }
 
 func (s *Service) WebAccess(ctx context.Context, a domain.Scope, provider string) (domain.WebAccess, error) {
@@ -51,7 +93,7 @@ func (s *Service) WebAccess(ctx context.Context, a domain.Scope, provider string
 	if err != nil {
 		return domain.WebAccess{}, err
 	}
-	return p.Website(c)
+	return p.Website(c.Credentials)
 }
 
 func (s *Service) SyncSources(ctx context.Context, a domain.Scope, id, kind string) error {

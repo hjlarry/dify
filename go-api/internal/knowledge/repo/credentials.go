@@ -115,7 +115,7 @@ func (s *Store) EditSource(ctx context.Context, a domain.Scope, p domain.SourceP
 		if _, err := q.LockSourceCredential(ctx, sqlc.LockSourceCredentialParams{ID: v.ID, Tenant: a.Tenant, Plugin: p.Plugin, Provider: p.Name}); err != nil {
 			return missing(err, domain.ErrSourceCredential)
 		}
-		rows, err := sourceRows(ctx, q, a, p, v.ID, e.Action == "refresh", true)
+		rows, err := sourceRows(ctx, q, a, p, v.ID, e.Action == "refresh" && e.Stored, true)
 		if err != nil {
 			return err
 		}

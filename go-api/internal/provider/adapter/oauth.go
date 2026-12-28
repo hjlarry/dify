@@ -54,3 +54,14 @@ func (c *Client) ExchangeOAuth(ctx context.Context, d domain.Dispatch, redirect 
 	}
 	return out, nil
 }
+
+func (c *Client) RefreshOAuth(ctx context.Context, d domain.Dispatch, redirect string, client domain.Credentials) (domain.Credentials, int64, error) {
+	out := domain.OAuthGrant{ExpiresAt: -1}
+	if err := c.first(ctx, d, "oauth/refresh_credentials", domain.Object{"redirect_uri": redirect, "system_credentials": client}, &out); err != nil {
+		return nil, 0, err
+	}
+	if len(out.Credentials) == 0 {
+		return nil, 0, domain.ErrProtocol
+	}
+	return out.Credentials, out.ExpiresAt, nil
+}

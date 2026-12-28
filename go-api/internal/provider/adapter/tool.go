@@ -57,20 +57,6 @@ func (c *Client) ValidateTool(ctx context.Context, d domain.Dispatch) error {
 	return nil
 }
 
-func (c *Client) RefreshTool(ctx context.Context, d domain.Dispatch, redirect string, client domain.Credentials) (domain.Credentials, int64, error) {
-	var out struct {
-		Credentials domain.Credentials `json:"credentials"`
-		ExpiresAt   *int64             `json:"expires_at"`
-	}
-	if err := c.first(ctx, d, "oauth/refresh_credentials", domain.Object{"redirect_uri": redirect, "system_credentials": client}, &out); err != nil {
-		return nil, 0, err
-	}
-	if out.ExpiresAt == nil || out.Credentials == nil {
-		return nil, 0, domain.ErrProtocol
-	}
-	return out.Credentials, *out.ExpiresAt, nil
-}
-
 // ToolParameters asks the same provider version and credential resolved for
 // invocation. Dynamic parameters override the static declarations by name.
 func (c *Client) ToolParameters(ctx context.Context, r domain.ToolRequest) ([]domain.Object, error) {

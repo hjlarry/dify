@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net/url"
@@ -122,7 +123,14 @@ func (r CrawlRef) TimerKey() string {
 	return fmt.Sprintf("website_crawl:%s:%s:%s:%x", r.Tenant, r.Provider, r.Instance, sha256.Sum256([]byte(r.Job)))
 }
 
+type RefreshSourceFunc func(context.Context, SourceCredential) (string, int64, error)
+
+func (r SourceCredential) NeedsRefresh() bool {
+	return r.Expires != -1 && r.Expires < time.Now().Unix()+60
+}
+
 type SourceEdit struct {
+	Stored     bool
 	Action     string
 	Credential SourceCredential
 	Expected   *SourceCredential
