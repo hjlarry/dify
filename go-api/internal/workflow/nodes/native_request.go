@@ -12,6 +12,8 @@ import (
 // NativeResources is produced by the host after resolving the snapshot's
 // tools and datasets. A graph cannot supply protocol layers directly.
 type NativeResources struct {
+	Labels                                             map[string]string
+	Icons                                              engine.Fields
 	Shell, Config, Tools, Core, Knowledge, KnowledgeFS engine.Fields
 	Delegation                                         *domain.AgentLayer
 	Mention                                            func(kind, id string) string

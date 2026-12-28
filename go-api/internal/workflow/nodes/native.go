@@ -1,0 +1,157 @@
+package nodes
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+)
+
+type NativeRuntime struct {
+	Owner             domain.RunOwner
+	InvokeFrom, Trace string
+	Sessions          domain.AgentSessions
+	Backend           domain.AgentBackend
+	Models            ModelRuntime
+	Resources         func(context.Context, engine.Invocation, domain.AgentSession, domain.AgentSoul) (NativeResources, error)
+	File              NativeFile
+}
+
+func nativeError(err error) error {
+	var failure *engine.NodeError
+	if errors.As(err, &failure) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	switch {
+	case errors.Is(err, domain.ErrAgentBinding):
+		return &engine.NodeError{Type: "agent_not_available", Message: "Workflow Agent binding is not available."}
+	case errors.Is(err, domain.ErrAgentRequest):
+		return &engine.NodeError{Type: "agent_backend_validation_error", Message: "Invalid workflow Agent configuration."}
+	case errors.Is(err, domain.ErrAgentInterrupted), errors.Is(err, domain.ErrAgentStream):
+		return &engine.NodeError{Type: "agent_backend_stream_error", Message: "Agent backend stream ended without a valid terminal event.", Uncertain: true}
+	case errors.Is(err, domain.ErrAgentConflict):
+		return &engine.NodeError{Type: "agent_backend_http_error", Message: "Agent execution conflict.", Uncertain: true}
+	case errors.Is(err, domain.ErrAgentUnavailable), errors.Is(err, context.DeadlineExceeded):
+		return &engine.NodeError{Type: "agent_backend_transport_error", Message: "Workflow Agent backend is unavailable.", Uncertain: true}
+	default:
+		return &engine.NodeError{Type: "agent_workflow_node_runtime_error", Message: "Workflow Agent node execution failed."}
+	}
+}
+
+// The published graph selects delivery and session policy. Only the scoped
+// binding supplies a model, prompts, tools, and the backend workspace.
+func NativeAgent(rt NativeRuntime) engine.Executor {
+	return func(ctx context.Context, in engine.Invocation, emit engine.Emit) (engine.Result, error) {
+		out := engine.Result{Inputs: engine.Fields{}, Metadata: engine.Fields{}, Process: engine.Fields{}}
+		if rt.Sessions == nil || rt.Backend == nil {
+			return out, nativeError(domain.ErrAgentUnavailable)
+		}
+		scope, err := NativeScope(rt.Owner, in)
+		if err != nil {
+			return out, nativeError(err)
+		}
+		if scope.Owner.Run != "" && scope.Owner.Run != in.RunID {
+			return out, nativeError(domain.ErrAgentBinding)
+		}
+		session, err := rt.Sessions.Open(ctx, scope)
+		if err != nil {
+			return out, nativeError(err)
+		}
+		if session.Scope != scope {
+			return out, nativeError(domain.ErrAgentBinding)
+		}
+		out.Process = session.Process()
+		soul, err := domain.ParseAgentSoul(session.Config)
+		if err != nil {
+			return out, &engine.NodeError{Type: "agent_model_not_configured", Message: "Workflow Agent node requires Agent Soul model config."}
+		}
+		var job NativeJob
+		d := json.NewDecoder(strings.NewReader(session.Job))
+		d.UseNumber()
+		if !json.Valid([]byte(session.Job)) || d.Decode(&job) != nil || job.Routes.Enabled != (in.Node.Execution == engine.Branch) {
+			return out, nativeError(domain.ErrAgentRequest)
+		}
+		input, err := job.Context(in.Variables)
+		if err != nil {
+			return out, nativeError(err)
+		}
+		output, err := job.OutputLayer(in.Variables)
+		if err != nil {
+			return out, nativeError(err)
+		}
+		request := NativeRequest{Session: session, Soul: soul, Mode: job.Mode, InvokeFrom: rt.InvokeFrom, Trace: rt.Trace, Context: input, Output: output}
+		activity := nativeActivity{in: in}
+		if output == nil && in.Node.Data()["error_strategy"] != "default-value" {
+			activity.emit = emit
+		}
+		history := engine.Fields{}
+		for {
+			if err := ctx.Err(); err != nil {
+				return out, err
+			}
+			if rt.Resources != nil {
+				request.Resources, err = rt.Resources(ctx, in, request.Session, soul)
+				if err != nil {
+					return out, nativeError(err)
+				}
+			}
+			req, err := request.Build(ctx, rt.Models)
+			if err != nil {
+				return out, nativeError(err)
+			}
+			if request.Attempt == 0 {
+				out.Inputs["agent_backend_request"] = agentRequestLog(req)
+			}
+			log := maps.Clone(req.Metadata)
+			maps.Copy(log, history)
+			log["attempt"] = request.Attempt
+			if rt.InvokeFrom == "debugger" && len(input.Truncations) > 0 {
+				log["input_text_truncations"] = input.Truncations
+			}
+			out.Metadata["agent_log"] = log
+			run, err := rt.Backend.Create(ctx, req)
+			if err != nil {
+				return out, nativeError(err)
+			}
+			activity.labels, activity.icons = request.Resources.Labels, request.Resources.Icons
+			terminal, err := rt.consume(ctx, &request, run, &activity, log, &out)
+			if err != nil {
+				return out, nativeError(err)
+			}
+			check := nativeCheck{session: request.Session, run: run.ID, resolve: rt.File}
+			message, err := check.apply(ctx, job, terminal.Data["output"], request.Attempt, log, &out)
+			if err != nil {
+				return out, nativeError(err)
+			}
+			if message == "" {
+				return out, nil
+			}
+			for _, key := range []string{"action_logs", "action_logs_truncated"} {
+				if value, ok := log[key]; ok {
+					history[key] = value
+				}
+			}
+			request.Attempt++
+			request.Context.User = input.User + message
+		}
+	}
+}
+
+func agentRequestLog(req domain.AgentRunRequest) engine.Fields {
+	layers := []any{}
+	for _, l := range req.Composition.Layers {
+		switch l.Name {
+		case "agent_call", "agent_call_child":
+			continue
+		case "shell", "runtime", "config", "knowledge_fs", "tools", "core_tools", "knowledge", "user_prompt", "workflow_user_prompt", "workflow_node_job_prompt", "agent_soul_prompt":
+			layers = append(layers, engine.Fields{"name": l.Name, "config": "[REDACTED]"})
+		default:
+			layers = append(layers, engine.Fields{"name": l.Name, "config": domain.AgentLogValue(l.Config)})
+		}
+	}
+	return engine.Fields{"idempotency_key": req.Key, "metadata": req.Metadata, "composition": engine.Fields{"schema_version": 2, "layers": layers}}
+}
