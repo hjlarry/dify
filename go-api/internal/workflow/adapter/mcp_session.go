@@ -1,7 +1,6 @@
 package adapter
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/sse"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -28,7 +28,7 @@ type mcpSession struct {
 	client   *http.Client
 	endpoint *url.URL
 	headers  http.Header
-	stream   *bufio.Scanner
+	stream   *sse.Reader
 }
 
 func (s *mcpSession) request(ctx context.Context, method string, data []byte) (*http.Response, error) {
@@ -213,36 +213,17 @@ func (s *mcpSession) rpc(ctx context.Context, id int, method string, params engi
 	}
 }
 
-func mcpScanner(r io.Reader) *bufio.Scanner {
-	s := bufio.NewScanner(io.LimitReader(r, mcpBodyLimit+1))
-	s.Buffer(make([]byte, 4096), mcpBodyLimit)
-	return s
+func mcpScanner(r io.Reader) *sse.Reader {
+	return sse.NewReader(io.LimitReader(r, mcpBodyLimit+1), mcpBodyLimit)
 }
-
-func mcpEvent(s *bufio.Scanner, want string) ([]byte, error) {
-	kind := "message"
-	var data bytes.Buffer
-	for s.Scan() {
-		line := s.Text()
-		if line == "" {
-			if data.Len() > 0 && kind == want {
-				return data.Bytes(), nil
-			}
-			data.Reset()
-			kind = "message"
-			continue
+func mcpEvent(reader *sse.Reader, want string) ([]byte, error) {
+	for {
+		f, err := reader.Next()
+		if err != nil {
+			return nil, provider.ErrProtocol
 		}
-		field, value, _ := strings.Cut(line, ":")
-		value = strings.TrimPrefix(value, " ")
-		switch field {
-		case "event":
-			kind = value
-		case "data":
-			if data.Len() > 0 {
-				data.WriteByte('\n')
-			}
-			data.WriteString(value)
+		if f.Event == want || f.Event == "" && want == "message" {
+			return f.Data, nil
 		}
 	}
-	return nil, provider.ErrProtocol
 }
