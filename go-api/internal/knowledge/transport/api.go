@@ -102,6 +102,7 @@ func (a API) Register(root *http.ServeMux) {
 			mux.ServeHTTP(w, r)
 		})
 	}
+	a.documents(mux)
 	a.datasetInfo(mux)
 	a.metadata(mux)
 	a.external(mux)

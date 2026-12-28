@@ -71,7 +71,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
-	s := &usecase.Service{External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
+	s := &usecase.Service{SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
 }

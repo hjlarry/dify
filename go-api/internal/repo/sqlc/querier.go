@@ -87,6 +87,11 @@ type Querier interface {
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
+	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)
+	DocumentFiles(ctx context.Context, arg DocumentFilesParams) ([]DocumentFilesRow, error)
+	DocumentPage(ctx context.Context, arg DocumentPageParams) (DocumentPageRow, error)
+	DocumentProgress(ctx context.Context, arg DocumentProgressParams) ([]DocumentProgressRow, error)
+	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
@@ -121,6 +126,7 @@ type Querier interface {
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
+	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error

@@ -19,6 +19,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	Documents
 	Templates
 	GrantedTags(context.Context, domain.Scope) ([]app.Tag, error)
 	Metadata
@@ -32,12 +33,13 @@ type Access interface {
 }
 
 type Service struct {
-	Files    Files
-	External domain.ExternalGateway
-	Tags     app.Tags
-	Auth     *accounts.Console
-	Store    Access
-	Models   Models
+	SegmentLimit int
+	Files        Files
+	External     domain.ExternalGateway
+	Tags         app.Tags
+	Auth         *accounts.Console
+	Store        Access
+	Models       Models
 }
 
 func legacyRole(role, scene string, admin bool) bool {
