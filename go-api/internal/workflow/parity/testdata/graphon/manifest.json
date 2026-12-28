@@ -1,0 +1,505 @@
+{
+  "cases": [
+    {
+      "family": "graphs",
+      "graph": "330ca203891aa6cdfb4ef84d34a3e31a9e291ad7dc890f1e44645c3cbdd5baad",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "published",
+      "sha256": "d9e9f5477c5c138a97cfdc2298d13d738a6f8553aca19c0707bb4d3b494768dd"
+    },
+    {
+      "family": "graphs",
+      "graph": "330ca203891aa6cdfb4ef84d34a3e31a9e291ad7dc890f1e44645c3cbdd5baad",
+      "inputs": "717b1fd83cb5c38d9a96ede936e37806c124b6369608073550327b2a20301e37",
+      "name": "draft",
+      "sha256": "3078ee27e3d0e0872949cca177fb8292e7596ceabb4dd7f48de885d9315080e6"
+    },
+    {
+      "family": "graphs",
+      "graph": "9f3576dfe87ea9d6b8a21375bbb0c68d1c3a8d7736774b45931af3632e19399b",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "end_legacy",
+      "sha256": "6d4a3c8288a30b681a941ecc91fbf3043486b6b6d326321b161484ace61d7fc4"
+    },
+    {
+      "family": "graphs",
+      "graph": "7014e4da76594adbd81be03c95bcbb073161e6182d9381bc837214c35af5e511",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "missing_type",
+      "sha256": "133058a92512440ceecbb4d79efdb98c03ae90407a854c1ad63fc413175e6ae5"
+    },
+    {
+      "family": "graphs",
+      "graph": "905a166b5eb3a802328de54f5ccfb6e8c4e2fb63f815e92849052b3e1a176a94",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "unknown_type",
+      "sha256": "f775cf966030ebf406377ab2d16634d17b4bb5637c509238a22aa3875b8850e4"
+    },
+    {
+      "family": "graphs",
+      "graph": "22b1292272fe9e690e75d9c55c8d76f8602fd3dcf960a4d3992475c02afafb8e",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "duplicate_edge",
+      "sha256": "2a42370e45b625a97aa59f86d0c1f1ec397cb6bc6587971787b564689ec07088"
+    },
+    {
+      "family": "graphs",
+      "graph": "f16aa768bfaf2343c59abcf302a6bfada8b13cf0daccbc23f8429e48e32001ef",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "cross_scope",
+      "sha256": "0560a0c0eefb3da74f1a29117faa94253f2f758d9f8e1b1b835a3532d44cfb90"
+    },
+    {
+      "family": "graphs",
+      "graph": "4f2765ccbd3849fc49274b5343df2289f9ef6307ffb8e2389a1977d771a96b06",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "no_root",
+      "sha256": "0ae65142c9ec68ee0fc6578b57864d5c44a2766ef906eab58d84e630e08a01b7"
+    },
+    {
+      "family": "graphs",
+      "graph": "c47a967b17f8e21f8e567ef13602ad00a44c712a5a6e837224506cb0ebf9f413",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "dangling_edge",
+      "sha256": "1474142206dd0f6a931dc928e28117d1e116f08760e29a65fd89679c32ab31dd"
+    },
+    {
+      "family": "variables",
+      "graph": "755b150dcbb1ca61e4c7d56ad83799881164ce0006845d26c9cb4a91b6adcb1b",
+      "inputs": "96780c036a8123d5389f2883041c9c4fa71b034b2ae4e9990a60cf5e2535c5cc",
+      "name": "live_join",
+      "sha256": "fd205187753a27689930a9001aa7354eee2272985fb8500264937c1d2413330e"
+    },
+    {
+      "family": "variables",
+      "graph": "755b150dcbb1ca61e4c7d56ad83799881164ce0006845d26c9cb4a91b6adcb1b",
+      "inputs": "f24c9afd8aba4e11fc7dc521a2741f6d02f591643cce027cedb97915e8d7c5d5",
+      "name": "other_join",
+      "sha256": "5206351cf63155073a801ca61240d71603da34be705fa88ac4f9f2258aa6c223"
+    },
+    {
+      "family": "variables",
+      "graph": "2609da3b99dc1279c6abf385fb203b0fde2432f7cae706a7578a1473ccd3f678",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "all_skipped",
+      "sha256": "27cb5010509128b5121fa482cb7f9a9a1ae70872b0696655162b74dee24f9c55"
+    },
+    {
+      "family": "variables",
+      "graph": "2e933a0f52318f7bbdf6eea33c25a946c693e28f4cb1e329bfb45c3e9a4554c2",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "diamond",
+      "sha256": "ec6f658f3bac0fdd184ef6eaa0159a49f4ab86a59674261ebb6fc5ea4c3edda5"
+    },
+    {
+      "family": "variables",
+      "graph": "67ab460fe1931aea39b45546d2f31ae04e84d18f699f6fe2ecdbee9f9f49c2ae",
+      "inputs": "3a40445265e54a700f62847f07eadab0f2e509d5be84d41ed98dc99fbf6645e4",
+      "name": "nested_null",
+      "sha256": "918bf82803763e9d6b67c025301cb2e577ae7d40f93deae4ec26481cc5d88f71"
+    },
+    {
+      "family": "variables",
+      "graph": "334e2b5ddea6a5fb833d8ae953609f5516fd4e334281e1e51979fe54e632e2aa",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "files",
+      "sha256": "78e67cb494eec467eb0994b1f837d4aefc561402ac9d7595ac95f1e6de25974d"
+    },
+    {
+      "family": "variables",
+      "graph": "03a1a11db919a04fde9ffddee91e429992c32746d49bdbf53da903998edd7137",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "conversation_v1",
+      "sha256": "22ab62ebcfc71e38941492df5c050874e3d2d79b35b61edec25064caa3ee1efb"
+    },
+    {
+      "family": "variables",
+      "graph": "6b7364cacba86817175ae2da1b86748bbc5ee53de8697e9f414d08b489e71910",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "conversation_v2",
+      "sha256": "ff9e1038a9ae65d88f2baf81c1ece15b5813b517773cd47d2dca4f24a55958df"
+    },
+    {
+      "family": "control",
+      "graph": "e7c63534fbf96c4b0467dbc5c97c5a722c0f7896c7d699def80aab68ca7682c6",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "retry_then_ok",
+      "sha256": "3b60e05b538f5892a306e8eb2e65649b7fb059206c078282e9abe7f12803f28f"
+    },
+    {
+      "family": "control",
+      "graph": "e7c63534fbf96c4b0467dbc5c97c5a722c0f7896c7d699def80aab68ca7682c6",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "retry_exhausted",
+      "sha256": "5de70883ede69a31aeee04ba36c13ef09a6e2ef18892665500b6f84e662bb6c1"
+    },
+    {
+      "family": "control",
+      "graph": "8f3de160d0023e4cb1e4baaec66a03c6cc894f533772e767929e1ed195507755",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "default_value",
+      "sha256": "aee5198acf1f432079746447491220a9adb79c8d8fa78c67e3c1954e466142ab"
+    },
+    {
+      "family": "control",
+      "graph": "aa7e4f534736516c8b7a85af115fbeee5d04ef095cf2426ed2bad21eb71259c7",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "fail_branch",
+      "sha256": "4e53c18442fd5498e0d48c29c30a403d9d32e77eca31651d5741fc67ac543b8c"
+    },
+    {
+      "family": "control",
+      "graph": "e7c63534fbf96c4b0467dbc5c97c5a722c0f7896c7d699def80aab68ca7682c6",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "stop_retry",
+      "sha256": "d1a0d8dc5e2f6aa22b086dc08f52bf61d7f091fa8d31ba9a7a513c9b308b0e94"
+    },
+    {
+      "family": "control",
+      "graph": "0e43850e824216461c068d10fd593cc8ce90ee35490d528649d2c038486ed6ff",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "step_limit",
+      "sha256": "e556057ab9814c539f262aa14dbab90028f2822a551e843d0c93737946d6d12a"
+    },
+    {
+      "family": "control",
+      "graph": "0e43850e824216461c068d10fd593cc8ce90ee35490d528649d2c038486ed6ff",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "time_limit",
+      "sha256": "3ce7ad88a5dcfb93cd83ffb60969e32b947bc0e64792fcec615dd2d719a67cbf"
+    },
+    {
+      "family": "control",
+      "graph": "0e43850e824216461c068d10fd593cc8ce90ee35490d528649d2c038486ed6ff",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "stop_active",
+      "sha256": "91e614dabe0418a1f87981ea02806d2fbfc31c1d51ae6950d372ed9f214868c5"
+    },
+    {
+      "family": "stream",
+      "graph": "040d5c3ae3e82df03be6868ccba738ebea67bcedbbc1421812f78410098ef71f",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "issue_170",
+      "sha256": "5da9f60db35afd7379d3b9b4338806b2d0330fc18721dc631194b6a805114076"
+    },
+    {
+      "family": "stream",
+      "graph": "9dfa0a10b92fe7dfda537413a8046540634cbf45d82768095974d850e21d829c",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "parallel_reverse",
+      "sha256": "d17d6773b70613f13579b943b9e92fcc4052b21eb9974cb8cb4edc1295e2d9d6"
+    },
+    {
+      "family": "stream",
+      "graph": "e5d0c4a7422c024bacad67d5e1a171b5ce3ec7c6c4814ef0f9df311f522ad9b7",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "repeated_selector",
+      "sha256": "27576a7b30c3433413d624ba645f03185ec693b06741ddf318c52920faed32b4"
+    },
+    {
+      "family": "stream",
+      "graph": "fcdd1b0a5ab18ae82e93702c6cf47a4377dd4decbf0c83a431f1d50df162b0ff",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "skipped_answer",
+      "sha256": "998b3082d6baa7bc78ac62a255d36569f985f893bc23e70a09c38cc1093fa16a"
+    },
+    {
+      "family": "stream",
+      "graph": "5e9d7c970dc3177025c3509b24f3c132b59f6590057b91f6681e49069703d2d8",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "loop_answer",
+      "sha256": "e93d3ce74f7eed5bf04f8cf05b68665db79b501ba6994b9f0ddbf4b4de4df625"
+    },
+    {
+      "family": "containers",
+      "graph": "47f9c476e4704e13434e771e343331747291bb000cc4891c2993ecd6b695df8c",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "loop_break",
+      "sha256": "c031d75fe53b35891f0be872ae4f7f09d7294d06dc87120ee477443924cb00da"
+    },
+    {
+      "family": "containers",
+      "graph": "b04a1141b04c341b9c2fa7f21eccc38dc1bdb3094dc98b2d8ece8d9d2892303a",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "iteration_flat",
+      "sha256": "947bb50a9d9ef856b4fdee63b7d25b11d3d9a7e213787af1223d3575f950d7f5"
+    },
+    {
+      "family": "containers",
+      "graph": "16f4961c14924f2ff72aac14ca652a52f45ffde6577de4f00457ea5ade119689",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "iteration_nested",
+      "sha256": "101eb0a4a01ff329e6cb292629e5a27f5fc0ae00a35e25c865c08bf5d3e990cf"
+    },
+    {
+      "family": "containers",
+      "graph": "c47d16d7f84199e3da23ebbf213c7eca5c3cd59a0cdf405519d530971fd4a2b3",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "iteration_continue_on_error",
+      "sha256": "c4a2ae37d532babe50a0883dc305edf3a842922860f81474a4ebee8e917d84ae"
+    },
+    {
+      "family": "containers",
+      "graph": "ae40535dec27db5c14cfa0ca243e9bcef9b40640442a2877491907bba369fc45",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "iteration_remove_abnormal_output",
+      "sha256": "688878d0d1d062711265ef51b105e32cdd6725781a31bec0fd861a7592922741"
+    },
+    {
+      "family": "containers",
+      "graph": "16f4961c14924f2ff72aac14ca652a52f45ffde6577de4f00457ea5ade119689",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "iteration_terminated",
+      "sha256": "b27ab1164082c5b824db97e268ea7b438523c61769579d324c0954b9cb568994"
+    },
+    {
+      "family": "pause",
+      "graph": "a5d9c44dfa816e39ef7dd51bbebc7ff55674a5e4d3e61ece777da1868ed3a925",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "resume",
+      "sha256": "a7b5f478db95702266f8f54fc09dfdd8088ad471671e0abc9c98e10276c0e08e"
+    },
+    {
+      "family": "pause",
+      "graph": "a5d9c44dfa816e39ef7dd51bbebc7ff55674a5e4d3e61ece777da1868ed3a925",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "legacy_resume",
+      "sha256": "5e2981f2d0dda3e108a0ef5686d03a4f53d19b79b653d0b82c1b94b1446b1bd2"
+    },
+    {
+      "family": "pause",
+      "graph": "3ef8d31886526e30d8f639ad00b3735fc0e15bad584260daab6b6b5e9ff47a36",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "timeout",
+      "sha256": "1de3365c070beb54e88a48e9d423ab654119ca0eb7d08777bee869ea4ebee25a"
+    },
+    {
+      "family": "pause",
+      "graph": "e3d3ece25d019f3c81e15d0775d57a2a01610785a95dbdb82421f4f0daf7f29f",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "parallel_forms",
+      "sha256": "1e0febe871efef3986974eb21a30e655f5257d3a6123bd7492e351fdc98ae986"
+    },
+    {
+      "family": "nodes",
+      "graph": "cd189dabb13ab68cb88f2031b959869feaa1988b950cae48f97a843a0d81e582",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "http_tool",
+      "sha256": "4f930e80925c00cb4049566fd4fb42edf36f40ca5083ef6915e55193d6e514bc"
+    },
+    {
+      "family": "nodes",
+      "graph": "c22d8ab43032061bee2e9e4ff33ebf3f39d36e127907ba4fb0dc358276b6ed04",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "structured_llm",
+      "sha256": "10d7314423bb377068956aefd3e42cf336ae128e52c056d9dd0df6e1bfd2df7b"
+    },
+    {
+      "family": "nodes",
+      "graph": "5a3dc42e658dc6f43cd4c5dbd23de5a8ff00756e12bb03057d6f21f09d2d1c6f",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "template_aggregate",
+      "sha256": "8dfd70992991fc97375040bd694a52f4ec7b1052eed11d7c6c5b2b91df74cba3"
+    },
+    {
+      "family": "nodes",
+      "graph": "ba257364c6a6dcdb3c32b576d7c6498d35938cd754dc4711baccd1a20a373cde",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "legacy_aggregate",
+      "sha256": "577cca5dd76e06c98ef5d06c3edc389e3061ad75495a020569fb8af62af2a916"
+    },
+    {
+      "family": "nodes",
+      "graph": "1d2b66a6f068bb320760772c2184925f4446c3e348fd51734fb1e3146aa1adad",
+      "inputs": "84bd5a76624a89dbef4cab186f761fc74bb8f437a69470bd246c8c31efd1882d",
+      "name": "list_order",
+      "sha256": "c8b5123d190e2fd812f49f69ea557f9c824eb72ecb78f3701affa1aa598781b5"
+    },
+    {
+      "family": "nodes",
+      "graph": "07bffbeb8a0a30896ae5ca421aa501d71a15ec7816ae5a98c536f43213d901f3",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "classify_extract",
+      "sha256": "d6de472f2388ba044ab171c6d8122812f1b1af2e36020f872beaee9060c55841"
+    },
+    {
+      "family": "nodes",
+      "graph": "c35fc517adfa41d2a83cf48ba46fea301cc55420054f49bdbffb1de0d278d2ea",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "retrieval",
+      "sha256": "9747c33ceb6fc678a50236678080a60363880ea234d6e49e7f3bf0f0de8bec5b"
+    },
+    {
+      "family": "nodes",
+      "graph": "345ad72e13a1d4d40669a50c9322c9201a7ca5cf5f47a440a1d4d305f979c92a",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "agent_legacy_v1",
+      "sha256": "cae2fdd94bb5c2ac3295d497e0cf26de7c8834ebdb7401ea26322dc2c7762f64"
+    },
+    {
+      "family": "nodes",
+      "graph": "88f87c8c638ac4203dbe0e5e368ab6c6cf08329d1a5d5458f1258d8051bb41b0",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "agent_legacy_v2",
+      "sha256": "fef825e8b5bf7c9d1f4da311f2f452d61a3b2b2184e4215a152798e0d8265ee3"
+    },
+    {
+      "family": "nodes",
+      "graph": "2f627a4eb4376272cf1a968094a248d3152d2e31fe1ecc1e3c66f889b62e30a8",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "document",
+      "sha256": "3d411e84da29eadedab6f5fa6d28fb68e3e636e6104a688faf00a72babab4670"
+    },
+    {
+      "family": "nodes",
+      "graph": "1e3daa6443e6a1d29d44daa3da75e296c5c3644cfec68fb299829749ff0e945e",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "trigger_webhook",
+      "sha256": "b4a2179788b707e1e617e842944e60b1f0d7b2129f097caf5bd0c652941850b1"
+    },
+    {
+      "family": "nodes",
+      "graph": "a05936a14181e48e4cdeae4086aca98a09cf6c0bed69907505d82525d7d0b1a5",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "trigger_plugin",
+      "sha256": "c9dde2f2dc33f0ff7d856c990c9d0b0091da027e913005c7fa0f506f51578691"
+    },
+    {
+      "family": "nodes",
+      "graph": "54fc094788a40c14df2d8148d9028bbff1c1911b2b8dd70f3fca3e484c9d72bf",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "trigger_schedule",
+      "sha256": "40cd701ac695006c79f7ae56683c93adfec3ef8b7b11099c38ec2e29209da792"
+    },
+    {
+      "family": "containers",
+      "graph": "6d62074cd2d5acdb94d1821e72f2355300e7274a46147a693a49cae76576af4d",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "nested_workflow",
+      "sha256": "2446d46acaba1de144bee3b405d524bf757d6669ddf4ec1bed406c82c58602ee"
+    },
+    {
+      "family": "containers",
+      "graph": "da96ca293c39f21cb0c7b1cb875d608915b6150b597ee7fca3418853032c2a6e",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "depth_limit",
+      "sha256": "9dcbd7f76d5fda58402291f35b56cea47f0fba752d56eb0475193cdbc5777179"
+    },
+    {
+      "family": "nodes",
+      "graph": "2a08df587a819877e4bd0e79a5b3aa6d8bdf4ad1a3fccb4b69ae5c0825da2941",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "native_agent",
+      "sha256": "076139a6d29f3f58ff9144a42d8b593fc99415b59cafbc0ef1e3dee29dc17c4e"
+    },
+    {
+      "family": "nodes",
+      "graph": "9f6b100fd3b6008a716d96d3ce951f9fd6b3455ef0df8b5605bc6ba7ba410b81",
+      "inputs": "394350b8659c61ced6f6449d94f432a1bee0dc4f697f219ec9ded55401f2d3aa",
+      "name": "external_knowledge",
+      "sha256": "17a9195e3f7753ac0b5d589fa223bb38268e9918f2a51092416b0910c01b4dee"
+    },
+    {
+      "family": "variables",
+      "graph": "d4d76cc2d674c6fa16bbe67a3d7245770707e28a16ff469a95cde54fa4435850",
+      "inputs": "ba02a211c3c2737dacb7bfc327199c4c5e3f9809991f19734d932e270c79c330",
+      "name": "isolated_alpha",
+      "sha256": "da344ad79dfd0eb7a5916007d78acf5b90d389f7bd88d95e0ad7be839b5f83c7"
+    },
+    {
+      "family": "variables",
+      "graph": "d4d76cc2d674c6fa16bbe67a3d7245770707e28a16ff469a95cde54fa4435850",
+      "inputs": "e3b9ed7bd4a73ffcb57a93521f592077ed61772986bb058795f64737243c5c6d",
+      "name": "isolated_beta",
+      "sha256": "d5cf5d29941dd37ede6aa2ad2a8aec99ca696a58e39a7a6dc0d7e76f42126a71"
+    }
+  ],
+  "commit": "59bbccaa06b23ffe56217a00dce158bc640de818",
+  "dify": "1.21.1",
+  "graphon": "0.10.0",
+  "registry": {
+    "agent": [
+      "1",
+      "2"
+    ],
+    "answer": [
+      "1"
+    ],
+    "assigner": [
+      "1",
+      "2"
+    ],
+    "code": [
+      "1"
+    ],
+    "document-extractor": [
+      "1"
+    ],
+    "end": [
+      "1"
+    ],
+    "http-request": [
+      "1"
+    ],
+    "human-input": [
+      "1"
+    ],
+    "if-else": [
+      "1"
+    ],
+    "iteration": [
+      "1"
+    ],
+    "iteration-start": [
+      "1"
+    ],
+    "knowledge-retrieval": [
+      "1"
+    ],
+    "knowledge-retrieval-v2": [
+      "1"
+    ],
+    "list-operator": [
+      "1"
+    ],
+    "llm": [
+      "1"
+    ],
+    "loop": [
+      "1"
+    ],
+    "loop-end": [
+      "1"
+    ],
+    "loop-start": [
+      "1"
+    ],
+    "parameter-extractor": [
+      "1"
+    ],
+    "question-classifier": [
+      "1"
+    ],
+    "start": [
+      "1"
+    ],
+    "template-transform": [
+      "1"
+    ],
+    "tool": [
+      "1"
+    ],
+    "trigger-plugin": [
+      "1"
+    ],
+    "trigger-schedule": [
+      "1"
+    ],
+    "trigger-webhook": [
+      "1"
+    ],
+    "variable-aggregator": [
+      "1"
+    ]
+  }
+}
