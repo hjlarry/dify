@@ -19,6 +19,7 @@ import (
 type Runs struct {
 	Pool         *pgxpool.Pool
 	DefaultLimit int
+	beginMessage func(context.Context, *sqlc.Queries) error
 }
 
 func noRow(err, kind error) error {
@@ -49,6 +50,13 @@ func definition(ctx context.Context, q *sqlc.Queries, t domain.Target) (domain.V
 		Graph: row.Graph, Environment: row.EnvironmentVariables, Features: row.Features, Conversation: row.ConversationVariables}, nil
 }
 
+// WithMessage binds the creation of an admitted chat turn to this copy
+// only. A quota denial, stale publication, or duplicate task rolls it back.
+func (s Runs) WithMessage(begin func(context.Context, *sqlc.Queries) error) Runs {
+	s.beginMessage = begin
+	return s
+}
+
 func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error {
 	if s.Pool == nil || !e.Valid() {
 		return domain.ErrRunConflict
@@ -60,7 +68,15 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 	o, v := e.Owner, e.Definition
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		cap, err := q.LockExecutionApp(ctx, sqlc.LockExecutionAppParams{Tenant: o.Tenant, App: o.App, Conversation: o.Conversation, ActorRole: o.Role, Actor: o.User})
+		conversation := o.Conversation
+		if s.beginMessage != nil {
+			if o.Mode != "advanced-chat" || e.Message == "" || conversation == "" {
+				return domain.ErrRunConflict
+			}
+			// The callback inserts or revalidates the row under the app lock.
+			conversation = ""
+		}
+		cap, err := q.LockExecutionApp(ctx, sqlc.LockExecutionAppParams{Tenant: o.Tenant, App: o.App, Conversation: conversation, ActorRole: o.Role, Actor: o.User})
 		if err != nil {
 			return noRow(err, domain.ErrNoWorkflow)
 		}
@@ -89,6 +105,11 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 			}
 			if n >= int64(limit) {
 				return domain.ErrActiveLimit
+			}
+		}
+		if s.beginMessage != nil {
+			if err = s.beginMessage(ctx, q); err != nil {
+				return err
 			}
 		}
 		if err = expectOne(q.CreateScheduledRun(ctx, sqlc.CreateScheduledRunParams{RunID: o.Run, Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Principal().StoredRole(),

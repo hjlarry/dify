@@ -1,0 +1,233 @@
+package conversation_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/langgenius/dify/go-api/internal/conversation"
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/conversation/repo"
+	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	"github.com/langgenius/dify/go-api/internal/knowledge"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/provider"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+)
+
+type obj = map[string]any
+
+const greeting = `{"nodes":[{"id":"s","data":{"type":"start","variables":[{"variable":"name","type":"text-input","required":true}]}},{"id":"a","data":{"type":"answer","answer":"{{#s.name#}}，{{#sys.query#}}（{{#sys.dialogue_count#}}）"}}],"edges":[{"source":"s","target":"a"}]}`
+
+type host struct {
+	t            *testing.T
+	c            *consoletest.Console
+	s            *conversation.Service
+	req          domain.Request
+	key, version string
+}
+
+func newHost(t *testing.T, graph string) *host {
+	t.Helper()
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if !mock.Model(w, c) {
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := consoletest.New(t, config.Config{PluginDaemonURL: d.URL, PluginDaemonKey: mock.Key, PluginDaemonTimeout: 5 * time.Second})
+	models, client, err := provider.Register(c.Mux, c.Storage, c.Auth, c.Required)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	datasets := knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, knowledge.Dependencies{Models: models, Vault: models.Vault, Embedding: client, TokenCounter: client, Generator: client, RankClient: client})
+	t.Cleanup(datasets.Close)
+	w := &workflow.Service{Providers: models, Client: client, Knowledge: datasets, Cache: engine.NewCache(workflow.Compiler(), 16)}
+	w.Runs.Pool = c.Storage.PG
+	w.Admission.Store = w.Runs
+	s := &conversation.Service{Store: repo.Store{Pool: c.Storage.PG}, Workflows: w}
+	h := &host{t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
+	c.Start()
+	c.Login()
+	app, user := uuid.NewString(), uuid.NewString()
+	h.req = domain.Request{Caller: domain.Caller{Principal: run.Principal{Tenant: c.Tenant, App: app, User: user, Role: "end-user"},
+		Session: "visitor", Mode: "advanced-chat", Origin: "service-api"}, Inputs: obj{"name": "小王"}, Query: "你好"}
+	h.exec(`INSERT INTO apps(id,tenant_id,workflow_id,name,mode,enable_site,enable_api) VALUES($1,$2,$3,'Chat','advanced-chat',true,true)`, app, c.Tenant, h.version)
+	h.exec(`INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES($1,$2,$3,$4,'chat','original',$5,'{"opening_statement":"Hello"}',now())`, h.version, c.Tenant, app, c.Account, graph)
+	h.exec(`INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'service_api','visitor')`, user, c.Tenant, app)
+	h.exec(`INSERT INTO api_tokens(app_id,tenant_id,token,type) VALUES($1,$2,$3,'app')`, app, c.Tenant, h.key)
+	return h
+}
+
+func (h *host) exec(query string, args ...any) {
+	h.t.Helper()
+	pgtest.Exec(h.t, h.c.Storage.PG, query, args...)
+}
+func (h *host) count(table string) int {
+	h.t.Helper()
+	var n int
+	if err := h.c.Storage.PG.QueryRow(h.t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
+		h.t.Fatal(err)
+	}
+	return n
+}
+func (h *host) run(turn domain.Turn) run.Run {
+	h.t.Helper()
+	ctx := h.t.Context()
+	worker := h.s.Workflows.Worker()
+	if ok, err := worker.RunOnce(ctx, turn.Run); err != nil || !ok {
+		h.t.Fatal(ok, err)
+	}
+	result, err := h.s.Workflows.Runs.Get(ctx, turn.Principal, turn.Run)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return result
+}
+
+func TestChatflowAdmission(t *testing.T) {
+	h := newHost(t, greeting)
+	ctx := t.Context()
+	r, s := h.req, h.s
+	h.exec("ALTER TABLE go_workflow_jobs ADD CONSTRAINT reject_job CHECK(false)")
+	if _, err := s.Chatflow(ctx, r); err == nil {
+		t.Fatal("expected queue rejection")
+	}
+	h.exec("ALTER TABLE go_workflow_jobs DROP CONSTRAINT reject_job")
+	for _, name := range []string{"messages", "conversations", "workflow_runs", "go_workflow_jobs"} {
+		if h.count(name) != 0 {
+			t.Fatal("partial admission", name)
+		}
+	}
+	first, err := s.Chatflow(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Fresh || first.Round != 1 || first.Created.IsZero() {
+		t.Fatal(first)
+	}
+	prior, err := s.Store.Conversation(ctx, r.Caller, first.Conversation)
+	var in obj
+	if err != nil || prior.Name != "你好" || prior.Introduction != "Hello" || json.Unmarshal(prior.Inputs, &in) != nil || len(in) != 1 || in["name"] != "小王" {
+		t.Fatal(prior, err)
+	}
+	s.Workflows.Admission.MaxActive = 1
+	if _, err = s.Chatflow(ctx, r); !errors.Is(err, run.ErrActiveLimit) || h.count("messages") != 1 || h.count("conversations") != 1 {
+		t.Fatal(err)
+	}
+	if row := h.run(first); row.Status != "succeeded" || row.Owner.Conversation != first.Conversation || !strings.Contains(string(row.Outputs), "小王，你好（1）") {
+		t.Fatal(row.Status, row.Error, row.Owner, string(row.Outputs))
+	}
+	r.Conversation = first.Conversation
+	r.Query = "再见\x00"
+	second, err := s.Chatflow(ctx, r)
+	if err != nil || second.Fresh || second.Round != 2 || second.Query != "再见" || second.Message == first.Message {
+		t.Fatal(second, err)
+	}
+	if row := h.run(second); row.Status != "succeeded" || !strings.Contains(string(row.Outputs), "再见（2）") {
+		t.Fatal(row.Status, row.Error, string(row.Outputs))
+	}
+	h.exec("UPDATE conversations SET status='completed' WHERE id=$1", first.Conversation)
+	if _, err = s.Chatflow(ctx, r); !errors.Is(err, domain.ErrCompleted) {
+		t.Fatal(err)
+	}
+	h.exec("UPDATE conversations SET status='normal' WHERE id=$1", first.Conversation)
+	other := uuid.NewString()
+	h.exec(`INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'service_api','different')`, other, r.Tenant, r.App)
+	r.User, r.Session = other, "different"
+	if _, err = s.Store.Conversation(ctx, r.Caller, r.Conversation); !errors.Is(err, domain.ErrConversation) {
+		t.Fatal(err)
+	}
+	r.Origin = "web-app"
+	if _, err = s.Chatflow(ctx, r); !errors.Is(err, domain.ErrConversation) {
+		t.Fatal(err)
+	}
+	r.Origin = "service-api"
+	fresh, err := s.Chatflow(ctx, r)
+	if err != nil || !fresh.Fresh || fresh.Round != 1 || fresh.Conversation == r.Conversation {
+		t.Fatal(fresh, err)
+	}
+	if n := h.count("messages"); n != 3 {
+		t.Fatal(n)
+	}
+}
+
+func TestChatTurnRevalidation(t *testing.T) {
+	h := newHost(t, greeting)
+	ctx := t.Context()
+	r := h.req
+	initial, err := h.s.Chatflow(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.run(initial)
+	r.Conversation = initial.Conversation
+	start := func() domain.Turn {
+		t.Helper()
+		turn, _, err := h.s.Store.Prepare(ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		turn.Inputs = json.RawMessage("{}")
+		return turn
+	}
+	begin := func(turn domain.Turn) error {
+		return pgx.BeginFunc(ctx, h.c.Storage.PG, func(tx pgx.Tx) error {
+			q := sqlc.New(tx)
+			if _, err := q.LockChatApp(ctx, sqlc.LockChatAppParams{Tenant: r.Tenant, App: r.App, ActorRole: r.Role, Actor: r.User, Mode: r.Mode}); err != nil {
+				return err
+			}
+			return repo.Begin(ctx, q, &turn)
+		})
+	}
+	a, b := start(), start()
+	done := make(chan error, 2)
+	go func() { done <- begin(a) }()
+	go func() { done <- begin(b) }()
+	first, second := <-done, <-done
+	if first != nil || second != nil {
+		if first != nil && second != nil || !errors.Is(errors.Join(first, second), domain.ErrChanged) {
+			t.Fatal(first, second)
+		}
+	} else {
+		t.Fatal("two turns claimed the same dialogue number")
+	}
+	f := uuid.NewString()
+	h.exec(`INSERT INTO upload_files(id,tenant_id,storage_type,key,name,size,extension,created_by_role,created_by) VALUES($1,$2,'local','tmp','photo.jpg',10,'jpg','end_user',$3)`, f, r.Tenant, r.User)
+	turn := start()
+	turn.Files = []engine.File{{Type: "image", TransferMethod: "local_file", Reference: f}}
+	h.exec("UPDATE upload_files SET created_by=$2 WHERE id=$1", f, uuid.NewString())
+	if err := begin(turn); !errors.Is(err, domain.ErrFile) || h.count("messages") != 2 {
+		t.Fatal(err)
+	}
+	h.exec("UPDATE upload_files SET created_by=$2 WHERE id=$1", f, r.User)
+	if err := begin(turn); err != nil || h.count("message_files") != 1 {
+		t.Fatal(err)
+	}
+	r.Origin = "web-app"
+	r.Parent = initial.Message
+	branch := start()
+	if branch.Round != 2 {
+		t.Fatal(branch.Round)
+	}
+	r.Parent = uuid.NewString()
+	if _, _, err := h.s.Store.Prepare(ctx, r); !errors.Is(err, domain.ErrParent) {
+		t.Fatal(err)
+	}
+	h.exec("UPDATE conversations SET is_deleted=true WHERE id=$1", initial.Conversation)
+	if err := begin(branch); !errors.Is(err, domain.ErrConversation) {
+		t.Fatal(err)
+	}
+}

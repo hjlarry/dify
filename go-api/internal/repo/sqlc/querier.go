@@ -73,6 +73,7 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
+	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
@@ -203,6 +204,9 @@ type Querier interface {
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
+	InsertChatConversation(ctx context.Context, arg InsertChatConversationParams) (int64, error)
+	InsertChatFile(ctx context.Context, arg InsertChatFileParams) error
+	InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (pgtype.Timestamp, error)
 	InsertDataset(ctx context.Context, arg InsertDatasetParams) (string, error)
 	InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFileParams) (int64, error)
 	InsertDocumentSegment(ctx context.Context, arg InsertDocumentSegmentParams) error
@@ -238,6 +242,9 @@ type Querier interface {
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	LockChatApp(ctx context.Context, arg LockChatAppParams) (LockChatAppRow, error)
+	LockChatToolFiles(ctx context.Context, arg LockChatToolFilesParams) ([]string, error)
+	LockChatUploads(ctx context.Context, arg LockChatUploadsParams) ([]string, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
@@ -289,6 +296,7 @@ type Querier interface {
 	OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
+	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
 	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
@@ -415,6 +423,7 @@ type Querier interface {
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
+	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
