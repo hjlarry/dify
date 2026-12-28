@@ -163,7 +163,11 @@ func (s Runs) Get(ctx context.Context, p domain.Principal, id string) (domain.Ru
 	if s.Pool == nil || !p.Valid() || uuid.Validate(id) != nil {
 		return domain.Run{}, domain.ErrNoRun
 	}
-	r, err := sqlc.New(s.Pool).OwnedExecution(ctx, sqlc.OwnedExecutionParams{RunID: id, Tenant: p.Tenant, App: p.App, Actor: p.User, ActorRole: p.Role})
+	return getRun(ctx, sqlc.New(s.Pool), p, id)
+}
+
+func getRun(ctx context.Context, q *sqlc.Queries, p domain.Principal, id string) (domain.Run, error) {
+	r, err := q.OwnedExecution(ctx, sqlc.OwnedExecutionParams{RunID: id, Tenant: p.Tenant, App: p.App, Actor: p.User, ActorRole: p.Role})
 	if err != nil {
 		return domain.Run{}, noRow(err, domain.ErrNoRun)
 	}

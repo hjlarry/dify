@@ -49,7 +49,9 @@ func (s Runs) ExecutionForm(ctx context.Context, o domain.RunOwner, id, node str
 	if !o.Valid() || uuid.Validate(id) != nil {
 		return domain.FormRecord{}, domain.ErrNoForm
 	}
-	q := sqlc.New(s.Pool)
+	return executionForm(ctx, sqlc.New(s.Pool), o, id, node)
+}
+func executionForm(ctx context.Context, q *sqlc.Queries, o domain.RunOwner, id, node string) (domain.FormRecord, error) {
 	f, err := runtimeForm(ctx, q, sqlc.RuntimeFormParams{FormID: id, Tenant: o.Tenant, App: o.App, RunID: o.Run})
 	if err != nil {
 		return domain.FormRecord{}, err

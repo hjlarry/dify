@@ -1,0 +1,16 @@
+-- name: AppRunOwner :one
+SELECT created_by::text AS actor,replace(created_by_role,'_','-')::text AS actor_role
+FROM workflow_runs WHERE id=sqlc.arg(run_id)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid;
+
+-- name: ExecutionCursor :one
+SELECT j.event_seq,coalesce(j.pause_id::text,'')::text AS pause_id
+FROM go_workflow_jobs j WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid AND j.run_id=sqlc.arg(run_id)::text::uuid;
+
+-- name: ExecutionSnapshotNodes :many
+SELECT n.id::text AS id,coalesce(n.node_execution_id,n.id::text)::text AS execution,n.node_id,n.title,n.node_type,n.status,
+ n.index,n.created_at,n.finished_at,n.elapsed_time,coalesce(n.predecessor_node_id,'')::text AS previous,
+ coalesce(n.execution_metadata,'{}')::text AS metadata
+FROM workflow_node_executions n
+WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid AND n.workflow_id=sqlc.arg(workflow)::text::uuid
+ AND n.workflow_run_id=sqlc.arg(run_id)::text::uuid AND n.triggered_from='workflow-run'
+ORDER BY n.index,n.created_at,n.id;

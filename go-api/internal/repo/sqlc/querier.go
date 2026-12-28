@@ -51,6 +51,7 @@ type Querier interface {
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
+	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
@@ -154,8 +155,10 @@ type Querier interface {
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
+	ExecutionCursor(ctx context.Context, arg ExecutionCursorParams) (ExecutionCursorRow, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
 	ExecutionPosition(ctx context.Context, arg ExecutionPositionParams) (ExecutionPositionRow, error)
+	ExecutionSnapshotNodes(ctx context.Context, arg ExecutionSnapshotNodesParams) ([]ExecutionSnapshotNodesRow, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error

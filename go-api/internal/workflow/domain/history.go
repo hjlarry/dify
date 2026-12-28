@@ -57,3 +57,18 @@ func VariableID(id, name string) string {
 	}
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify:conversation-variable:"+name)).String()
 }
+
+// StreamState shares one consistent database snapshot with its event cursor.
+// Subscribers only need events strictly after Cursor once replay is complete.
+type StreamState struct {
+	Run     Run
+	Cursor  int64
+	Creator json.RawMessage
+	Nodes   []SnapshotNode
+	Forms   []PendingForm
+}
+type SnapshotNode struct {
+	NodeRecord
+	Iteration, Loop string
+	Elapsed         float64
+}
