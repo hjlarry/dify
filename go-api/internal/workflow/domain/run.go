@@ -31,6 +31,12 @@ func (p Principal) Valid() bool {
 }
 func (p Principal) StoredRole() string { return strings.ReplaceAll(p.Role, "-", "_") }
 
+// ToolOwner accepts a graph run or a separately admitted agent message.
+// Standalone agents have no workflow, run record or workflow job lease.
+func (o RunOwner) ToolOwner(message string) bool {
+	return o.Valid() || (o.Mode == "agent" || o.Mode == "agent-chat") && o.Principal().Valid() && o.Workflow == "" && o.Run == "" && uuid.Validate(o.Conversation) == nil && uuid.Validate(message) == nil
+}
+
 type Version struct {
 	ID, App, Tenant, Mode, Type, Version, Kind string
 	Graph                                      string `json:"-"`

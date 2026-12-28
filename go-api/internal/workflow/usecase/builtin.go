@@ -28,7 +28,7 @@ type BuiltinTools struct {
 
 func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
 	var binding nodes.ToolBinding
-	if !t.Owner.Valid() || t.Resolver == nil || t.Client == nil || spec.Provider != "builtin" && spec.Provider != "plugin" {
+	if !t.Owner.ToolOwner(t.Message) || t.Resolver == nil || t.Client == nil || spec.Provider != "builtin" && spec.Provider != "plugin" {
 		return binding, provider.ErrInvalid
 	}
 	id, err := provider.ToolID(spec.ID)

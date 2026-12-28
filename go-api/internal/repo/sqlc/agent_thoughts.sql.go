@@ -11,6 +11,123 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attachAgentToolFile = `-- name: AttachAgentToolFile :execrows
+WITH live AS (
+ SELECT m.id
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=$8::text::uuid AND a.tenant_id=$5::text::uuid
+ AND NOT c.is_deleted AND (($9::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$6::text::uuid AND c.from_account_id IS NULL)
+  OR ($9::text='account' AND c.from_source='console' AND c.from_account_id=$6::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($9::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$6::text::uuid AND m.from_account_id IS NULL)
+  OR ($9::text='account' AND m.from_source='console' AND m.from_account_id=$6::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=$7::text::uuid AND m.id=$10::text::uuid
+ AND a.mode=$11::text AND a.mode IN ('agent-chat','agent')
+ AND l.task_id=$12::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l
+)
+INSERT INTO message_files(id,message_id,type,transfer_method,upload_file_id,created_by_role,created_by,belongs_to)
+SELECT $1::text::uuid,live.id,$2::text,'tool_file',f.id,$3::text,f.user_id,'assistant'
+FROM live JOIN tool_files f ON f.id=$4::text::uuid
+ AND f.tenant_id=$5::text::uuid AND f.user_id=$6::text::uuid
+ AND f.conversation_id=$7::text::uuid AND f.agent_run_id IS NULL
+`
+
+type AttachAgentToolFileParams struct {
+	ID           string `json:"id"`
+	Kind         string `json:"kind"`
+	Creator      string `json:"creator"`
+	FileID       string `json:"file_id"`
+	Tenant       string `json:"tenant"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+	ActorRole    string `json:"actor_role"`
+	MessageID    string `json:"message_id"`
+	Mode         string `json:"mode_"`
+	Task         string `json:"task"`
+}
+
+func (q *Queries) AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachAgentToolFile,
+		arg.ID,
+		arg.Kind,
+		arg.Creator,
+		arg.FileID,
+		arg.Tenant,
+		arg.Actor,
+		arg.Conversation,
+		arg.App,
+		arg.ActorRole,
+		arg.MessageID,
+		arg.Mode,
+		arg.Task,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertAgentToolFile = `-- name: InsertAgentToolFile :execrows
+WITH live AS (
+ SELECT m.id
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=$9::text::uuid AND a.tenant_id=$3::text::uuid
+ AND NOT c.is_deleted AND (($10::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$2::text::uuid AND c.from_account_id IS NULL)
+  OR ($10::text='account' AND c.from_source='console' AND c.from_account_id=$2::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($10::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$2::text::uuid AND m.from_account_id IS NULL)
+  OR ($10::text='account' AND m.from_source='console' AND m.from_account_id=$2::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=$4::text::uuid AND m.id=$11::text::uuid
+ AND a.mode=$12::text AND a.mode IN ('agent-chat','agent')
+ AND l.task_id=$13::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l
+)
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size)
+SELECT $1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4::text::uuid,$5,$6,$7,$8::integer
+FROM live
+`
+
+type InsertAgentToolFileParams struct {
+	FileID       string `json:"file_id"`
+	Actor        string `json:"actor"`
+	Tenant       string `json:"tenant"`
+	Conversation string `json:"conversation"`
+	ObjectKey    string `json:"object_key"`
+	Media        string `json:"media"`
+	Name         string `json:"name"`
+	Size         int32  `json:"size"`
+	App          string `json:"app"`
+	ActorRole    string `json:"actor_role"`
+	MessageID    string `json:"message_id"`
+	Mode         string `json:"mode_"`
+	Task         string `json:"task"`
+}
+
+func (q *Queries) InsertAgentToolFile(ctx context.Context, arg InsertAgentToolFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertAgentToolFile,
+		arg.FileID,
+		arg.Actor,
+		arg.Tenant,
+		arg.Conversation,
+		arg.ObjectKey,
+		arg.Media,
+		arg.Name,
+		arg.Size,
+		arg.App,
+		arg.ActorRole,
+		arg.MessageID,
+		arg.Mode,
+		arg.Task,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const saveAgentThought = `-- name: SaveAgentThought :one
 WITH live AS (
  SELECT m.id

@@ -10,24 +10,28 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
+
+func (h *host) activeAgent() domain.Turn {
+	h.t.Helper()
+	ctx := h.t.Context()
+	d, err := h.s.PrepareDirect(ctx, h.req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if err = h.s.Store.AdmitDirect(ctx, &d.Turn, 2); err != nil {
+		h.t.Fatal(err)
+	}
+	return d.Turn
+}
 
 func TestThoughtOwnershipAndHistory(t *testing.T) {
 	h := newHost(t, greeting)
 	h.legacy("agent-chat", "instruction")
 	ctx := t.Context()
-	prepare := func() domain.Turn {
-		d, err := h.s.PrepareDirect(ctx, h.req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = h.s.Store.AdmitDirect(ctx, &d.Turn, 2); err != nil {
-			t.Fatal(err)
-		}
-		return d.Turn
-	}
 	store := h.s.Store
-	one, two := prepare(), prepare()
+	one, two := h.activeAgent(), h.activeAgent()
 	row := domain.Thought{ID: uuid.NewString(), Message: one.Message, Position: 1}
 	if err := store.SaveThought(ctx, one, &row); err != nil {
 		t.Fatal(err)
@@ -88,5 +92,57 @@ func TestThoughtOwnershipAndHistory(t *testing.T) {
 	raw, _ := json.Marshal(result)
 	if h.count("message_agent_thoughts") != 1 || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "alpha") || !strings.Contains(string(raw), "beta") {
 		t.Fatal(string(raw))
+	}
+}
+
+func TestStandaloneAgentToolFiles(t *testing.T) {
+	h := newHost(t, greeting)
+	h.legacy("agent-chat", "tools")
+	ctx := t.Context()
+	one, two := h.activeAgent(), h.activeAgent()
+	tools, err := h.s.Workflows.MessageTools(one.Owner(), one.Task, one.Message, h.s.Store)
+	if err != nil || one.Owner().Valid() {
+		t.Fatal(err)
+	}
+	other, err := h.s.Workflows.MessageTools(two.Owner(), two.Task, two.Message, h.s.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := tools.Files.Store(ctx, "结果.txt", "text/plain", []byte("hello"))
+	if err != nil || file.TransferMethod != "tool_file" || file.URL == "" {
+		t.Fatal(file, err)
+	}
+	if data, err := tools.Files.Load(ctx, file, 10); err != nil || string(data) != "hello" {
+		t.Fatal(string(data), err)
+	}
+	if _, err = other.Files.Load(ctx, file, 10); err == nil {
+		t.Fatal("read a file from another conversation")
+	}
+	otherFile, err := other.Files.Store(ctx, "private.txt", "text/plain", []byte("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.s.Store.AttachToolFiles(ctx, one, []engine.File{file, otherFile}); !errors.Is(err, domain.ErrFile) || h.count("message_files") != 0 {
+		t.Fatal(err)
+	}
+	ids, err := h.s.Store.AttachToolFiles(ctx, one, []engine.File{file})
+	if err != nil || len(ids) != 1 || h.count("message_files") != 1 {
+		t.Fatal(ids, err)
+	}
+	if err = h.s.Store.StopTask(ctx, one.Caller, one.Task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tools.Files.Store(ctx, "late.txt", "text/plain", []byte("late")); err == nil || h.count("tool_files") != 2 {
+		t.Fatal(err)
+	}
+	for _, turn := range []domain.Turn{one, two} {
+		if _, err = h.s.Store.FinishDirect(ctx, turn, domain.DirectResult{Usage: provider.EmptyUsage()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := h.json("GET", "/v1/messages?user=visitor&conversation_id="+one.Conversation, nil, 200)
+	attachments := page["data"].([]any)[0].(obj)["message_files"].([]any)
+	if len(attachments) != 1 || attachments[0].(obj)["belongs_to"] != "assistant" || attachments[0].(obj)["id"] != ids[0] || attachments[0].(obj)["url"] == nil {
+		t.Fatal(attachments)
 	}
 }

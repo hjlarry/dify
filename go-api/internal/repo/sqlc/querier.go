@@ -56,6 +56,7 @@ type Querier interface {
 	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
+	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
@@ -229,6 +230,7 @@ type Querier interface {
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
+	InsertAgentToolFile(ctx context.Context, arg InsertAgentToolFileParams) (int64, error)
 	InsertChatConversation(ctx context.Context, arg InsertChatConversationParams) (int64, error)
 	InsertChatFile(ctx context.Context, arg InsertChatFileParams) error
 	InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (pgtype.Timestamp, error)

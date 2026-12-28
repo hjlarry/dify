@@ -91,6 +91,9 @@ func (f *Files) lookup(ctx context.Context, method, id string, author bool) (kno
 	if err != nil || u.ID != id || u.Tenant != o.Tenant || u.AgentRun != "" {
 		return knowledge.Upload{}, knowledge.ErrFile
 	}
+	if tool && f.Job.Message != "" && (o.Mode == "agent-chat" || o.Mode == "agent") && (u.Actor != o.User || u.Conversation != o.Conversation) {
+		return knowledge.Upload{}, knowledge.ErrFile
+	}
 	if o.Role == "end-user" && (u.Actor != o.User || !tool && strings.ReplaceAll(u.Role, "_", "-") != "end-user") {
 		_, granted := f.grants.Load(id)
 		if tool || u.Role != "account" || !granted && !author && !slices.Contains(f.Job.DefaultUploads, id) {
@@ -252,7 +255,7 @@ func (f *Files) Load(ctx context.Context, item engine.File, limit int64) ([]byte
 
 func (f *Files) Store(ctx context.Context, name, media string, data []byte) (engine.File, error) {
 	o := f.Job.Owner
-	if !o.Valid() || f.Writer == nil || f.Storage.Objects == nil {
+	if !o.ToolOwner(f.Job.Message) || f.Writer == nil || f.Storage.Objects == nil {
 		return engine.File{}, knowledge.ErrFile
 	}
 	if name == "" {
