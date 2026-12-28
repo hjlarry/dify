@@ -38,6 +38,7 @@ type Access interface {
 }
 
 type Service struct {
+	SourcePlugins     SourcePlugins
 	Generator         Generator
 	ChildPreviewLimit int
 	Notion            NotionReader
@@ -63,7 +64,7 @@ func legacyRole(role, scene string, admin bool) bool {
 	case "editor":
 		return !admin
 	case "dataset_operator":
-		return !admin && scene != "dataset_api_key_manage" && scene != "dataset_tag_manage"
+		return scene != "credential_manage" && scene != "credential_create" && !admin && scene != "dataset_api_key_manage" && scene != "dataset_tag_manage"
 	case "normal":
 		return scene == "" || scene == "dataset_readonly" || scene == "dataset_document_download" || scene == "dataset_retrieval_recall" || scene == "dataset_use" || scene == "dataset_pipeline_test"
 	}
