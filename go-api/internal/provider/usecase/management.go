@@ -10,6 +10,7 @@ import (
 )
 
 type PackageSource interface {
+	Latest(context.Context, []string) ([]string, error)
 	Download(context.Context, string, *domain.Release, int) ([]byte, error)
 }
 

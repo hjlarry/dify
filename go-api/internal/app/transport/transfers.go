@@ -154,6 +154,12 @@ func (a API) dependencies(w http.ResponseWriter, r *http.Request, s domain.Scope
 	if err != nil {
 		return err
 	}
+	if len(list) > 0 {
+		list, err = a.Service.Plugins.MissingPlugins(r.Context(), s.Tenant, list)
+		if err != nil {
+			return err
+		}
+	}
 	httpserver.WriteJSON(w, 200, domain.View{"leaked_dependencies": list})
 	return nil
 }

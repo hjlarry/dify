@@ -53,15 +53,16 @@ type PendingImport struct {
 }
 
 type ImportResult struct {
-	ID       string   `json:"id"`
-	Status   string   `json:"status"`
-	AppID    *string  `json:"app_id"`
-	Mode     *string  `json:"app_mode"`
-	Keys     []string `json:"permission_keys"`
-	Current  string   `json:"current_dsl_version"`
-	Version  string   `json:"imported_dsl_version"`
-	Error    string   `json:"error"`
-	Warnings []View   `json:"warnings"`
+	LegacyDependencies bool     `json:"-"`
+	ID                 string   `json:"id"`
+	Status             string   `json:"status"`
+	AppID              *string  `json:"app_id"`
+	Mode               *string  `json:"app_mode"`
+	Keys               []string `json:"permission_keys"`
+	Current            string   `json:"current_dsl_version"`
+	Version            string   `json:"imported_dsl_version"`
+	Error              string   `json:"error"`
+	Warnings           []View   `json:"warnings"`
 }
 
 func NewImport(id string) ImportResult {
@@ -94,6 +95,7 @@ func (r *ImportResult) CheckVersion(version string, confirmed bool) error {
 		}
 		release[i] = int(n)
 	}
+	r.LegacyDependencies = release[0] == 0 && (release[1] == 0 || release[1] == 1 && release[2] <= 5)
 	if release[0] > 0 || release[1] > 7 || release[1] == 7 && release[2] > 0 {
 		if !confirmed {
 			r.Status = "pending"

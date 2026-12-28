@@ -27,6 +27,12 @@ func (s *Service) Export(ctx context.Context, scope domain.Scope, version string
 	if err != nil {
 		return "", nil, err
 	}
+	if ids := doc.PluginIDs(); len(ids) != 0 {
+		doc.Dependencies, err = s.Plugins.InstalledPlugins(ctx, scope.Tenant, ids)
+		if err != nil {
+			return "", nil, err
+		}
+	}
 	doc.Portable(scope.Tenant, secret, s.Auth.Config.EncryptDatasetIDs)
 	data, err := dsl.Encode(doc)
 	if err != nil {
@@ -140,6 +146,15 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, opts domain.Imp
 		}
 		err := s.Apps.Remember(ctx, result.ID, domain.PendingImport{ImportOptions: opts, Account: scope.Account, Tenant: scope.Tenant, Mode: "yaml-content", Content: string(raw)})
 		return result, err
+	}
+	if result.LegacyDependencies && len(doc.Dependencies) == 0 && s.Auth.Config.Marketplace {
+		if ids := doc.PluginIDs(); len(ids) != 0 {
+			deps, err := s.Plugins.LatestPlugins(ctx, ids)
+			if err != nil {
+				return result, err
+			}
+			doc.Dependencies = deps
+		}
 	}
 	if len(doc.Site) > 0 && s.Auth.Config.BillingEnabled {
 		sub, err := s.Auth.SaaS.Subscription(ctx, scope.Tenant, false)

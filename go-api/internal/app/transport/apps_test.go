@@ -1,6 +1,7 @@
 package transport_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -42,6 +43,18 @@ type fixture struct {
 	account, tenant string
 }
 
+type emptyInstallation struct{}
+
+func (emptyInstallation) InstalledPlugins(context.Context, string, []string) ([]map[string]any, error) {
+	return []map[string]any{}, nil
+}
+func (emptyInstallation) LatestPlugins(context.Context, []string) ([]map[string]any, error) {
+	return []map[string]any{}, nil
+}
+func (emptyInstallation) MissingPlugins(_ context.Context, _ string, deps []map[string]any) ([]map[string]any, error) {
+	return deps, nil
+}
+
 func setup(t *testing.T) *fixture {
 	t.Helper()
 	db := pgtest.Open(t)
@@ -55,7 +68,7 @@ func setup(t *testing.T) *fixture {
 	console, check := authhttp.Register(mux, cfg, &storage.Connections{PG: db, Redis: redisDB}, ports, ports)
 	auth := console.Auth
 	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath}
-	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Remote: adapter.NewRemote()}, Required: console.Required}.Register(mux)
+	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote()}, Required: console.Required}.Register(mux)
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())
 		httpserver.WriteJSON(w, 200, map[string]string{"id": sub.AppID, "workflow": sub.WorkflowID})
