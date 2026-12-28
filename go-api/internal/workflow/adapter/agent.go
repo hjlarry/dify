@@ -163,7 +163,9 @@ func (r agentReader) Read(p []byte) (int, error) {
 
 func decodeAgentEvent(f sse.Frame, run string) (domain.AgentEvent, error) {
 	var e domain.AgentEvent
-	if json.Unmarshal(f.Data, &e) != nil || e.Run != run || f.Event != "" && f.Event != e.Type || f.ID != "" && e.ID != "" && f.ID != e.ID {
+	d := json.NewDecoder(bytes.NewReader(f.Data))
+	d.UseNumber()
+	if !json.Valid(f.Data) || d.Decode(&e) != nil || e.Run != run || f.Event != "" && f.Event != e.Type || f.ID != "" && e.ID != "" && f.ID != e.ID {
 		return e, domain.ErrAgentStream
 	}
 	if e.ID == "" {
