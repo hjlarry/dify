@@ -28,7 +28,15 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 		return nil, usecase.DirectFailure(err)
 	}
 	return s.execute(ctx, &g.Turn, r.AutoName, emit, func(ctx context.Context, out *domain.DirectResult, send usecase.Emit) error {
-		req, err := s.prompt(ctx, g, nil, nil, send != nil)
+		retrieved, err := s.retrieve(ctx, &g, out)
+		if err != nil {
+			return err
+		}
+		var knowledge *string
+		if retrieved != nil {
+			knowledge = &retrieved.Context
+		}
+		req, err := s.prompt(ctx, g, knowledge, nil, send != nil)
 		if err != nil {
 			return err
 		}
