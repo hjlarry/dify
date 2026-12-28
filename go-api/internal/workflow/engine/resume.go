@@ -49,7 +49,7 @@ func restoreSchedule(p *Plan, saved savedFrame) (*schedule, error) {
 }
 
 func (r *run) restore(p *Plan, c *checkpoint) error {
-	if len(c.Frames) != 1 || c.Frames[0].ID != "root" {
+	if len(c.Frames) == 0 || c.Frames[0].ID != "root" {
 		return ErrCheckpoint
 	}
 	r.resumed, r.sequence = true, c.Sequence
@@ -57,9 +57,31 @@ func (r *run) restore(p *Plan, c *checkpoint) error {
 	if r.outcome.TotalSteps < r.outcome.Steps {
 		return ErrCheckpoint
 	}
-	for _, sf := range c.Frames {
-		f := r.root
-		s, err := restoreSchedule(p, sf)
+	groups := map[string]*frame{}
+	slots := map[childGroup]map[int]bool{}
+	unaccounted := c.TotalSteps
+	for i, sf := range c.Frames {
+		f, plan := r.root, p
+		if i > 0 {
+			var err error
+			f, plan, err = r.restoreFrame(sf, groups)
+			if err != nil {
+				return err
+			}
+			r.frames[f.id] = f
+			if slots[f.group] == nil {
+				slots[f.group] = map[int]bool{}
+			}
+			if slots[f.group][f.index] {
+				return ErrCheckpoint
+			}
+			slots[f.group][f.index] = true
+		}
+		if sf.Steps > unaccounted {
+			return ErrCheckpoint
+		}
+		unaccounted -= sf.Steps
+		s, err := restoreSchedule(plan, sf)
 		if err != nil {
 			return err
 		}
@@ -73,6 +95,17 @@ func (r *run) restore(p *Plan, c *checkpoint) error {
 		}
 		f.pool, f.schedule, f.outputs, f.outputOrder = pool, s, outputs, sf.Order
 		f.steps, f.usage, f.resuming = sf.Steps, sf.Usage, map[string]Invocation{}
+	}
+	for group, active := range slots {
+		it, ok := group.(*iterationRun)
+		if !ok || it.failure != nil || it.config.Mode == RemoveAbnormalOutput {
+			continue
+		}
+		for i := 0; i < it.next; i++ {
+			if !active[i] && !it.values[i].Present() {
+				return ErrCheckpoint
+			}
+		}
 	}
 	sessions := map[string]bool{}
 	for _, q := range c.Pauses {

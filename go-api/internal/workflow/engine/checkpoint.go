@@ -46,6 +46,11 @@ type savedRetry struct {
 }
 
 type savedFrame struct {
+	Parent, Caller   string
+	Index            int
+	Opened           int64
+	Break            bool
+	Group            *savedGroup `json:",omitempty"`
 	ID, Plan         string
 	Variables        json.RawMessage
 	Outputs          savedFields
@@ -213,8 +218,9 @@ func (r *run) orderedFrames() []*frame {
 
 func (r *run) checkpoint() ([]byte, error) {
 	c := &checkpoint{RunID: r.outcome.RunID, Sequence: r.sequence + 1, MaxTime: r.engine.MaxTime, MaxSteps: r.engine.MaxSteps, Usage: r.outcome.Usage, Exceptions: r.outcome.Exceptions, TotalSteps: r.outcome.TotalSteps}
+	seen := map[childGroup]bool{}
 	for _, f := range r.orderedFrames() {
-		if f.parent != nil {
+		if f.failure != nil {
 			return nil, ErrCheckpoint
 		}
 		pool, err := f.pool.Snapshot()
@@ -226,6 +232,16 @@ func (r *run) checkpoint() ([]byte, error) {
 			return nil, err
 		}
 		sf := savedFrame{ID: f.id, Plan: f.schedule.plan.fingerprint(), Variables: pool, Edges: f.schedule.edges, Ready: f.schedule.ready, Usage: f.usage, Steps: f.steps, Outputs: outputs, Order: f.outputOrder}
+		if f.parent != nil {
+			sf.Parent, sf.Caller, sf.Index, sf.Opened, sf.Break = f.parent.id, f.caller.ID, f.index, f.opened, f.breakLoop
+			if !seen[f.group] {
+				seen[f.group] = true
+				sf.Group, err = saveGroup(f)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
 		for _, id := range f.schedule.plan.order {
 			if progress := f.schedule.nodes[id]; progress != nil && progress.stage == finished {
 				sf.Completed = append(sf.Completed, id)

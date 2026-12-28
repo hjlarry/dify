@@ -6,12 +6,14 @@ import (
 	"fmt"
 )
 
+type LoopPredicate func(Reader) (bool, error)
+
 // Break is a read-only predicate over the current frame. The host decodes
 // the condition syntax. Loop state and child scheduling remain in the run.
 type Loop struct {
 	Count   int
 	Initial []Write
-	Break   func(Reader) (bool, error)
+	Break   LoopPredicate
 }
 
 type loopRun struct {

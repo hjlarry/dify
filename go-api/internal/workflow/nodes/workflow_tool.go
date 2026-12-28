@@ -33,13 +33,16 @@ func WorkflowTool(limit int, resolve ResolveWorkflow) engine.Executor {
 		if src.LogInputs == nil {
 			src.LogInputs = engine.Fields{}
 		}
-		request := engine.Subworkflow{
-			SourceID: src.ID, Plan: src.Plan, Variables: src.Pool, Registry: src.Registry, MaxDepth: limit,
-			Project: func(values engine.Fields, order []string) (engine.Result, []engine.Chunk, error) {
-				return workflowOutputs(in.Node.ID, values, order)
-			},
-		}
-		return engine.Result{Inputs: src.LogInputs, Await: request}, nil
+		return engine.Result{Inputs: src.LogInputs, Await: WorkflowRequest(limit, in, src)}, nil
+	}
+}
+
+func WorkflowRequest(limit int, in engine.Invocation, src WorkflowSource) engine.Subworkflow {
+	return engine.Subworkflow{
+		SourceID: src.ID, Plan: src.Plan, Variables: src.Pool, Registry: src.Registry, MaxDepth: limit,
+		Project: func(values engine.Fields, order []string) (engine.Result, []engine.Chunk, error) {
+			return workflowOutputs(in.Node.ID, values, order)
+		},
 	}
 }
 

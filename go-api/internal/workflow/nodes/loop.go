@@ -42,13 +42,15 @@ func (v loopVariable) resolve(pool engine.Reader) (engine.Value, error) {
 	return engine.Value{}, fmt.Errorf("Invalid value for loop variable %s", v.Label)
 }
 
+type loopConfig struct {
+	Count      int            `json:"loop_count"`
+	Variables  []loopVariable `json:"loop_variables"`
+	Conditions []condition    `json:"break_conditions"`
+	Logic      string         `json:"logical_operator"`
+}
+
 func Loop(ctx context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
-	var cfg struct {
-		Count      int            `json:"loop_count"`
-		Variables  []loopVariable `json:"loop_variables"`
-		Conditions []condition    `json:"break_conditions"`
-		Logic      string         `json:"logical_operator"`
-	}
+	var cfg loopConfig
 	if err := in.Node.Decode(&cfg); err != nil {
 		return engine.Result{}, err
 	}
@@ -71,14 +73,27 @@ func Loop(ctx context.Context, in engine.Invocation, _ engine.Emit) (engine.Resu
 		request.Initial = append(request.Initial, w)
 		inputs[entry.Label] = v.Raw()
 	}
+	request.Break = cfg.condition()
+	return engine.Result{Inputs: inputs, Await: request}, nil
+}
+
+func ResumeLoop(node engine.Node) (engine.LoopPredicate, error) {
+	var cfg loopConfig
+	if err := node.Decode(&cfg); err != nil {
+		return nil, err
+	}
+	return cfg.condition(), nil
+}
+
+func (cfg loopConfig) condition() engine.LoopPredicate {
 	if len(cfg.Conditions) > 0 {
 		group := conditionGroup{Logic: cfg.Logic, Conditions: cfg.Conditions}
-		request.Break = func(pool engine.Reader) (bool, error) {
+		return func(pool engine.Reader) (bool, error) {
 			_, _, match, err := group.evaluate(pool)
 			return match, err
 		}
 	}
-	return engine.Result{Inputs: inputs, Await: request}, nil
+	return nil
 }
 
 func LoopEnd(_ context.Context, _ engine.Invocation, _ engine.Emit) (engine.Result, error) {

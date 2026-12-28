@@ -13,6 +13,10 @@ import (
 )
 
 type Engine struct {
+	// Resume hooks rebuild pure predicates and reauthorize workflow-tool
+	// versions without calling the suspended node's executor.
+	ResumeLoop     func(Node) (LoopPredicate, error)
+	ResumeWorkflow func(context.Context, Invocation, string) (Subworkflow, error)
 	// RunID pins an external run id. A new run defaults to a generated id.
 	RunID       string
 	Registry    Registry
@@ -171,6 +175,14 @@ func (r *run) start() (Outcome, error) {
 	if err == nil {
 		err = r.publish(Event{Kind: FrameStarted, FrameID: f.id, RootID: f.schedule.plan.root, Reason: reason, Writes: f.pool.OrderedEntries()})
 		opened = err == nil
+	}
+	if err == nil && r.resumed {
+		for _, child := range r.orderedFrames()[1:] {
+			err = r.publish(Event{Kind: FrameStarted, FrameID: child.id, RootID: child.schedule.plan.root, Reason: reason, Writes: child.pool.OrderedEntries()})
+			if err != nil {
+				break
+			}
+		}
 	}
 	if err == nil {
 		err = r.drive()
