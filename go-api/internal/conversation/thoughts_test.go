@@ -11,6 +11,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
 func (h *host) activeAgent() domain.Turn {
@@ -100,11 +101,11 @@ func TestStandaloneAgentToolFiles(t *testing.T) {
 	h.legacy("agent-chat", "tools")
 	ctx := t.Context()
 	one, two := h.activeAgent(), h.activeAgent()
-	tools, err := h.s.Workflows.MessageTools(one.Owner(), one.Task, one.Message, h.s.Store)
+	tools, err := h.s.Workflows.MessageTools(one.ToolExecution(), h.s.Store)
 	if err != nil || one.Owner().Valid() {
 		t.Fatal(err)
 	}
-	other, err := h.s.Workflows.MessageTools(two.Owner(), two.Task, two.Message, h.s.Store)
+	other, err := h.s.Workflows.MessageTools(two.ToolExecution(), h.s.Store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,5 +145,59 @@ func TestStandaloneAgentToolFiles(t *testing.T) {
 	attachments := page["data"].([]any)[0].(obj)["message_files"].([]any)
 	if len(attachments) != 1 || attachments[0].(obj)["belongs_to"] != "assistant" || attachments[0].(obj)["id"] != ids[0] || attachments[0].(obj)["url"] == nil {
 		t.Fatal(attachments)
+	}
+}
+
+func TestAgentWorkflowTool(t *testing.T) {
+	h := newHost(t, greeting)
+	h.legacy("agent-chat", "tools")
+	ctx := t.Context()
+	turn := h.activeAgent()
+	app, id, rev := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	h.exec(`INSERT INTO apps(id,tenant_id,workflow_id,name,mode,enable_site,enable_api) VALUES($1,$2,$3,'Flow','workflow',true,true)`, app, h.c.Tenant, rev)
+	h.exec(`INSERT INTO tool_workflow_providers(id,tenant_id,user_id,app_id,name,icon,description,parameter_configuration) VALUES ($1,$2,$3,$4,'flow','','choose','[{"name":"query","form":"llm","description":"Query"}]')`, id, h.c.Tenant, h.c.Account, app)
+	insert := func(rev, version, graph string) {
+		h.exec(`INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES($1,$2,$3,$4,'workflow',$5,$6,'{}',now())`, rev, h.c.Tenant, app, h.c.Account, version, graph)
+	}
+	const graph = `{"nodes":[{"id":"s","data":{"type":"start","variables":[{"variable":"query","type":"text-input","required":true}]}},{"id":"e","data":{"type":"end","outputs":[{"variable":"z","value_selector":["s","query"]},{"variable":"a","value_selector":["sys","workflow_id"]},{"variable":"u","value_selector":["sys","user_id"]}]}}],"edges":[{"source":"s","target":"e"}]}`
+	insert(rev, "one", graph)
+	rt, err := h.s.Workflows.MessageTools(turn.ToolExecution(), h.s.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := nodes.ToolSpec{Provider: "workflow", Name: "flow", ID: id}
+	bind := func() nodes.AgentFunction {
+		t.Helper()
+		tool, err := h.s.Workflows.AgentFunction(ctx, turn.Owner(), rt, spec)
+		if err != nil || tool.Prompt["description"] != "choose" {
+			t.Fatal(err, tool.Prompt)
+		}
+		return tool
+	}
+	first := bind()
+	next := uuid.NewString()
+	insert(next, "two", graph)
+	h.exec("UPDATE apps SET workflow_id=$2 WHERE id=$1", app, next)
+	check := func(fn nodes.AgentFunction, q, want string) {
+		t.Helper()
+		obs, err := rt.InvokeFunction(ctx, fn, q)
+		if err != nil || obs.Text != `{"z": "`+q+`", "a": "`+want+`", "u": "visitor"}` {
+			t.Fatal(obs, err)
+		}
+	}
+	check(first, "甲", rev)
+	check(bind(), "乙", next)
+	check(first, "丙", rev)
+	h.exec("UPDATE tool_workflow_providers SET version='one' WHERE id=$1", id)
+	check(bind(), "丁", rev)
+	paused := uuid.NewString()
+	insert(paused, "three", approval)
+	h.exec("UPDATE tool_workflow_providers SET version='three' WHERE id=$1", id)
+	if _, err = rt.Resolve(ctx, spec); err == nil {
+		t.Fatal("interactive tool was bound")
+	}
+	h.exec("UPDATE tool_workflow_providers SET tenant_id=$2,version='one' WHERE id=$1", id, uuid.NewString())
+	if _, err = rt.Resolve(ctx, spec); !errors.Is(err, provider.ErrMissing) {
+		t.Fatal(err)
 	}
 }

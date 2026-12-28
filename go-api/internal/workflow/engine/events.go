@@ -104,13 +104,14 @@ func (e *NodeError) Error() string { return e.Message }
 
 type Outcome struct {
 	// Checkpoint is private. Only the owner that stores the result receives it.
-	Checkpoint []byte `json:"-"`
-	Reasons    []PauseReason
-	Elapsed    time.Duration
-	RunID      string
-	Status     Status
-	Outputs    Fields
-	Usage      Usage
+	Checkpoint  []byte `json:"-"`
+	Reasons     []PauseReason
+	Elapsed     time.Duration
+	RunID       string
+	Status      Status
+	Outputs     Fields
+	OutputOrder []string `json:"-"`
+	Usage       Usage
 	// Steps is the root frame count reported to Dify. TotalSteps charges
 	// every dispatched attempt, including private nested work.
 	Steps, TotalSteps, Exceptions int
@@ -189,6 +190,7 @@ func (e Event) copy() Event {
 	e.Writes = copyWrites(e.Writes)
 	e.Result = e.Result.copy()
 	e.Outcome.Outputs = copyFields(e.Outcome.Outputs)
+	e.Outcome.OutputOrder = slices.Clone(e.Outcome.OutputOrder)
 	e.Outcome.Checkpoint = nil
 	e.Outcome.Reasons = slices.Clone(e.Outcome.Reasons)
 	return e

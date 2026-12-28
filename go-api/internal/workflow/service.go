@@ -410,14 +410,21 @@ func (s *Service) History(ctx context.Context, o domain.RunOwner, message string
 
 // MessageTools shares the verified plugin, API and MCP bindings with
 // standalone agents. Storage writes are fenced by the message task.
-func (s *Service) MessageTools(o domain.RunOwner, task, message string, writer adapter.FileWriter) (nodes.ToolRuntime, error) {
-	if !o.ToolOwner(message) || o.Valid() || uuid.Validate(task) != nil || s.Knowledge == nil || s.Providers == nil || writer == nil {
+func (s *Service) MessageTools(e domain.Execution, writer adapter.FileWriter) (nodes.ToolRuntime, error) {
+	o := e.Owner
+	if !o.ToolOwner(e.Message) || o.Valid() || uuid.Validate(e.Task) != nil || s.Knowledge == nil || s.Providers == nil || writer == nil {
 		return nodes.ToolRuntime{}, domain.ErrNoRun
 	}
-	f := s.files(domain.Job{Execution: domain.Execution{Owner: o, Task: task, Message: message}})
+	f := s.files(domain.Job{Execution: e})
 	f.Writer = writer
-	tools := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: o, Message: message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
-	return nodes.ToolRuntime{Files: f, Resolve: tools.Resolve, ResolveFile: func(ctx context.Context, ref engine.Fields) (engine.File, error) { return f.Resolve(ctx, ref, false) }}, nil
+	tools := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
+	resolve := func(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
+		if spec.Provider == "workflow" {
+			return s.messageWorkflow(ctx, e, f, spec)
+		}
+		return tools.Resolve(ctx, spec)
+	}
+	return nodes.ToolRuntime{Files: f, Resolve: resolve, ResolveFile: func(ctx context.Context, ref engine.Fields) (engine.File, error) { return f.Resolve(ctx, ref, false) }}, nil
 }
 
 func (s *Service) AgentFunction(ctx context.Context, o domain.RunOwner, rt nodes.ToolRuntime, spec nodes.ToolSpec) (nodes.AgentFunction, error) {

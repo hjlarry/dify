@@ -243,6 +243,7 @@ func (r *run) start() (Outcome, error) {
 	r.workers.Wait()
 	o := r.outcome
 	o.Outputs = copyFields(f.outputs)
+	o.OutputOrder = slices.Clone(f.outputOrder)
 	o.Elapsed = time.Since(r.started)
 	terminal := GraphRunSucceeded
 	o.Status = Succeeded

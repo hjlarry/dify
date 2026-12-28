@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -48,24 +49,16 @@ func WorkflowRequest(limit int, in engine.Invocation, src WorkflowSource) engine
 
 func workflowOutputs(node string, values engine.Fields, order []string) (engine.Result, []engine.Chunk, error) {
 	result := engine.Result{Outputs: engine.Fields{}}
-	raw := engine.Fields{}
-	var files []engine.File
-	for _, key := range order {
-		v, err := engine.NewValue(values[key])
-		if err != nil {
-			return engine.Result{}, nil, err
-		}
-		raw[key] = v.Raw()
-		collectFiles(raw[key], &files)
-		if key == "files" || key == "text" || key == "json" {
-			continue
-		}
-		result.Outputs[key] = v
-		result.Order = append(result.Order, key)
-	}
-	text, err := engine.ObjectText(raw, order)
+	raw, files, text, err := workflowValues(values, order)
 	if err != nil {
 		return engine.Result{}, nil, err
+	}
+	for _, k := range order {
+		if k == "text" || k == "files" || k == "json" {
+			continue
+		}
+		result.Outputs[k], _ = engine.NewValue(values[k])
+		result.Order = append(result.Order, k)
 	}
 	attachments, err := engine.Typed(engine.ArrayFile, files)
 	if err != nil {
@@ -83,6 +76,21 @@ func workflowOutputs(node string, values engine.Fields, order []string) (engine.
 	return result, []engine.Chunk{{Selector: path, Text: text}, {Selector: path, Final: true}}, nil
 }
 
+func workflowValues(values engine.Fields, order []string) (engine.Fields, []engine.File, string, error) {
+	raw := engine.Fields{}
+	var files []engine.File
+	for _, key := range order {
+		v, err := engine.NewValue(values[key])
+		if err != nil {
+			return nil, nil, "", err
+		}
+		raw[key] = v.Raw()
+		collectFiles(raw[key], &files)
+	}
+	text, err := engine.ObjectText(raw, order)
+	return raw, files, text, err
+}
+
 func collectFiles(value any, files *[]engine.File) {
 	switch x := value.(type) {
 	case engine.File:
@@ -96,4 +104,38 @@ func collectFiles(value any, files *[]engine.File) {
 			collectFiles(v, files)
 		}
 	}
+}
+
+// EmitWorkflowTool projects an independent, blocking tool invocation. Its
+// structured output is suppressed for agents that already consume the text.
+func EmitWorkflowTool(ctx context.Context, out engine.Outcome, files FileAccess, emit func(provider.ToolMessage) error) error {
+	raw, attachments, text, err := workflowValues(out.Outputs, out.OutputOrder)
+	if err != nil {
+		return err
+	}
+	for _, f := range attachments {
+		m := provider.ToolMessage{Type: "file", Meta: engine.Fields{"tool_file_id": f.RelatedID()}}
+		if f.TransferMethod != "tool_file" {
+			data, err := loadFile(ctx, files, f, maxToolBytes)
+			if err != nil {
+				return err
+			}
+			m = provider.ToolMessage{Type: "blob", Message: engine.Fields{"blob": data}, Meta: engine.Fields{"filename": f.Filename, "mime_type": f.MIMEType}}
+		}
+		if err = emit(m); err != nil {
+			return err
+		}
+	}
+	for _, k := range out.OutputOrder {
+		if k == "files" || k == "text" || k == "json" {
+			continue
+		}
+		if err = emit(provider.ToolMessage{Type: "variable", Message: engine.Fields{"variable_name": k, "variable_value": raw[k]}}); err != nil {
+			return err
+		}
+	}
+	if err = emit(provider.ToolMessage{Type: "text", Message: engine.Fields{"text": text}}); err != nil {
+		return err
+	}
+	return emit(provider.ToolMessage{Type: "json", Message: engine.Fields{"json_object": raw, "suppress_output": true}})
 }

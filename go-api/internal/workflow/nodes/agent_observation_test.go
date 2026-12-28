@@ -49,3 +49,17 @@ func TestAgentObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAgentWorkflowArtifacts(t *testing.T) {
+	store := &memoryFiles{}
+	out := engine.Outcome{OutputOrder: []string{"z", "a", "files"}, Outputs: engine.Fields{
+		"z": "test", "a": false, "files": []engine.File{
+			{TransferMethod: "local_file", Reference: "uploaded", Type: "document", Filename: "doc.txt", MIMEType: "text/plain"},
+			{TransferMethod: "tool_file", Reference: "generated", Type: "document", Filename: "out.txt"},
+		}}}
+	var messages []provider.ToolMessage
+	err := EmitWorkflowTool(t.Context(), out, store, func(m provider.ToolMessage) error { messages = append(messages, m); return nil })
+	if err != nil || len(messages) != 6 || messages[0].Type != "blob" || string(messages[0].Message["blob"].([]byte)) != "binary-uploaded" || messages[1].Meta["tool_file_id"] != "generated" || messages[2].Message["variable_name"] != "z" || messages[3].Message["variable_name"] != "a" || messages[4].Type != "text" || messages[5].Message["suppress_output"] != true {
+		t.Fatal(messages, err)
+	}
+}

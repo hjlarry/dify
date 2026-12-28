@@ -37,7 +37,7 @@ func (s *Service) runClassic(ctx context.Context, g generation, out *domain.Dire
 	if err != nil {
 		return err
 	}
-	rt, err := s.Workflows.MessageTools(g.Owner(), g.Task, g.Message, s.Store)
+	rt, err := s.Workflows.MessageTools(g.ToolExecution(), s.Store)
 	if err != nil {
 		return err
 	}

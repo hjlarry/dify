@@ -149,3 +149,8 @@ func (t *Turn) BindExecution(e run.Execution) error {
 func (t Turn) Owner() run.RunOwner {
 	return run.RunOwner{Tenant: t.Tenant, App: t.App, Role: t.Role, User: t.User, Run: t.Run, Mode: t.Mode, Conversation: t.Conversation}
 }
+
+// ToolExecution carries the message identity into standalone tool calls.
+func (t Turn) ToolExecution() run.Execution {
+	return run.Execution{Owner: t.Owner(), Message: t.Message, Task: t.Task, Origin: t.Origin, Session: t.Session}
+}
