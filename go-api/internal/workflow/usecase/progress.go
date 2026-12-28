@@ -86,3 +86,21 @@ func (d *delivery) save(ctx context.Context, data []byte) error {
 	d.live = false
 	return d.flush(ctx)
 }
+
+// A container preview can consume environment secrets and values produced by
+// earlier debug runs. Freeze them under the same owner binding as checkpoints.
+func SealDebugPool(ctx context.Context, v provider.Vault, o domain.RunOwner, p *engine.Pool) (json.RawMessage, error) {
+	data, err := p.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	return protect(ctx, v, o, data)
+}
+
+func OpenDebugPool(ctx context.Context, v provider.Vault, j domain.Job, link func(context.Context, engine.File) (string, error)) (*engine.Pool, error) {
+	data, err := restore(ctx, v, j.Owner, j.Arguments)
+	if err != nil {
+		return nil, err
+	}
+	return engine.RestoreInputs(ctx, data, link)
+}

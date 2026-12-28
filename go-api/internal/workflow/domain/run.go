@@ -58,6 +58,7 @@ type Execution struct {
 	Query                                          string                           `json:",omitempty"`
 	Round                                          int                              `json:",omitempty"`
 	Reservation                                    string                           `json:",omitempty"`
+	DebugContainer                                 bool                             `json:",omitempty"`
 	TraceSession                                   string                           `json:",omitempty"`
 	Trace                                          string                           `json:",omitempty"`
 }
@@ -68,6 +69,9 @@ func (e Execution) Valid() bool {
 		return false
 	}
 	if v.ID != o.Workflow || v.App != o.App || v.Tenant != o.Tenant || v.Mode != o.Mode || v.Version == "" || v.Graph == "" || v.Type != "workflow" && o.Mode == "workflow" || v.Type != "chat" && o.Mode == "advanced-chat" {
+		return false
+	}
+	if e.DebugContainer && (e.Origin != "debugger" || e.Entry == "" || !json.Valid(e.Arguments)) {
 		return false
 	}
 	switch e.Origin {

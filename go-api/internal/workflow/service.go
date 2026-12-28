@@ -233,7 +233,19 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 			return prog, err
 		}
 	}
-	plan, err := s.compile(v, j.Entry)
+	var plan *engine.Plan
+	var err error
+	if j.DebugContainer {
+		plan, err = Compiler().CompileNode([]byte(v.Graph), j.Entry)
+		if err == nil {
+			node, _ := plan.Node(j.Entry)
+			if node.Type != "iteration" && node.Type != "loop" {
+				return prog, domain.ErrRunConflict
+			}
+		}
+	} else {
+		plan, err = s.compile(v, j.Entry)
+	}
 	if err != nil {
 		return prog, err
 	}
@@ -246,6 +258,10 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	prog = s.program(j, plan, tools, files)
 	if j.PauseID != "" || len(j.Checkpoint) > 0 {
 		return prog, nil
+	}
+	if j.DebugContainer {
+		prog.Variables, err = usecase.OpenDebugPool(ctx, s.Providers.Vault, j, files.URL)
+		return prog, err
 	}
 	args, err := engine.RestoreInputs(ctx, j.Arguments, files.URL)
 	if err != nil {

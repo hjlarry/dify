@@ -196,3 +196,30 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 	}
 	return s.Runs.DebugResult(ctx, o.Principal(), o.Workflow, id, step.Started.ID)
 }
+
+func (s *Service) RunContainer(ctx context.Context, r Request, id, kind string) (domain.Execution, error) {
+	var invalid domain.Execution
+	d, err := s.debug(ctx, r, id)
+	if err != nil {
+		return invalid, err
+	}
+	n, _ := d.plan.Node(id)
+	if (kind != "iteration" && kind != "loop") || n.Type != kind {
+		return invalid, identity.Reject(400, "invalid_param", "Expected a "+kind+" node")
+	}
+	e := d.job.Execution
+	e.DebugContainer = true
+	e.Arguments, err = usecase.SealDebugPool(ctx, s.Providers.Vault, e.Owner, d.variables)
+	if err != nil {
+		return invalid, err
+	}
+	tools, err := LoadWorkflowTools(ctx, e.Owner.Tenant, d.plan, s.Cache, s.Providers.Store.WorkflowTool)
+	if err != nil {
+		return invalid, err
+	}
+	e.Tools = tools.Bindings()
+	if err = s.Admission.Schedule(ctx, e); err != nil {
+		return invalid, err
+	}
+	return e, nil
+}

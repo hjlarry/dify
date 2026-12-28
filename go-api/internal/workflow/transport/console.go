@@ -21,6 +21,15 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 		return
 	}
 	a.runRoutes(mux)
+	for _, kind := range []string{"iteration", "loop"} {
+		for _, mode := range []string{"workflow", "advanced-chat"} {
+			prefix := ""
+			if mode == "advanced-chat" {
+				prefix = "/advanced-chat"
+			}
+			a.console(mux, "POST", prefix+"/workflows/draft/"+kind+"/nodes/{node}/run", "app_test_and_run", a.container(kind, mode))
+		}
+	}
 	mux.HandleFunc("GET /console/api/workflow/{run_id}/pause-details", a.Required(a.pauseDetails))
 	mux.HandleFunc("GET /console/api/workflow/{run_id}/events", a.Required(a.accountEvents))
 	mux.HandleFunc("GET /console/api/form/human_input/{token}", a.Required(a.consoleForm))
@@ -172,4 +181,23 @@ func (a API) accountEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeStream(w, r, stream, state.Cursor, initial)
+}
+
+func (a API) container(kind, expected string) consoleAction {
+	return func(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+		if mode != expected {
+			httpserver.WriteError(w, 404, "not_found", "App not found")
+			return
+		}
+		req, ok := draftRequest(w, r, p)
+		if !ok {
+			return
+		}
+		e, err := a.Service.RunContainer(r.Context(), req, r.PathValue("node"), kind)
+		if err != nil {
+			rejectDraft(w, err)
+			return
+		}
+		a.respond(w, r, e, true)
+	}
 }

@@ -92,7 +92,7 @@ SELECT r.created_at,CASE WHEN r.created_by_role='account'
  THEN jsonb_build_object('id',u.id,'name',u.name,'email',u.email)
  ELSE jsonb_build_object('id',e.id,'user',e.session_id) END::jsonb AS creator,
  coalesce((SELECT max(n.index) FROM workflow_node_executions n WHERE n.tenant_id=r.tenant_id AND n.workflow_run_id=r.id
-   AND n.triggered_from='workflow-run'),0)::integer AS ordinal
+   AND n.triggered_from IN ('workflow-run','single-step')),0)::integer AS ordinal
 FROM workflow_runs r JOIN apps a ON a.tenant_id=r.tenant_id AND a.id=r.app_id AND a.status='normal'
 LEFT JOIN accounts u ON u.id=r.created_by AND r.created_by_role='account' AND u.status='active'
 LEFT JOIN end_users e ON e.id=r.created_by AND e.tenant_id=r.tenant_id AND e.app_id=r.app_id AND r.created_by_role IN ('end-user','end_user')

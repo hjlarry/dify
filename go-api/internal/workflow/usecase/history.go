@@ -139,6 +139,9 @@ func (h *History) startNode(c *domain.Change, e engine.Event) error {
 	if !ok {
 		n = domain.NodeRecord{ID: e.InvocationID, Execution: e.InvocationID, Node: e.NodeID, Type: e.NodeType, Title: e.NodeTitle, Created: time.Now().UTC(),
 			App: j.Owner.App, Workflow: j.Owner.Workflow, Trigger: "workflow-run", Previous: h.previous[[2]string{e.FrameID, e.NodeID}]}
+		if j.DebugContainer {
+			n.Trigger = "single-step"
+		}
 		if uuid.Validate(n.ID) != nil {
 			n.ID = uuid.NewString()
 		}

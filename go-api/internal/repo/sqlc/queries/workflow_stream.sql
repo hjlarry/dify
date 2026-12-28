@@ -12,7 +12,7 @@ SELECT n.id::text AS id,coalesce(n.node_execution_id,n.id::text)::text AS execut
  coalesce(n.execution_metadata,'{}')::text AS metadata
 FROM workflow_node_executions n
 WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid AND n.workflow_id=sqlc.arg(workflow)::text::uuid
- AND n.workflow_run_id=sqlc.arg(run_id)::text::uuid AND n.triggered_from='workflow-run'
+ AND n.workflow_run_id=sqlc.arg(run_id)::text::uuid AND n.triggered_from IN ('workflow-run','single-step')
 ORDER BY n.index,n.created_at,n.id;
 
 -- name: IsDraftExecution :one

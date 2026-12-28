@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
 	"strings"
 	"testing"
@@ -384,4 +385,65 @@ func TestConsoleNodeTraces(t *testing.T) {
 	c.Auth.Config.RBACEnabled = true
 	c.JSON("GET", path, nil, 200)
 	c.JSON("GET", children, nil, 403)
+}
+
+func TestDraftContainerExecution(t *testing.T) {
+	const graph = `{"nodes":[
+    {"id":"s","data":{"type":"start"}},
+    {"id":"each","data":{"type":"iteration","iterator_selector":["s","items"],"output_selector":["copy","output"],"is_parallel":true,"parallel_nums":2,"start_node_id":"begin"}},
+    {"id":"begin","data":{"type":"iteration-start","iteration_id":"each"}},
+    {"id":"copy","data":{"type":"variable-aggregator","iteration_id":"each","variables":[["each","item"]]}},
+    {"id":"repeat","data":{"type":"loop","loop_count":2,"start_node_id":"open"}},
+    {"id":"open","data":{"type":"loop-start","loop_id":"repeat"}},
+    {"id":"stop","data":{"type":"loop-end","loop_id":"repeat"}},
+    {"id":"after","data":{"type":"code"}}],
+    "edges":[{"source":"s","target":"each"},{"source":"begin","target":"copy"},{"source":"each","target":"repeat"},{"source":"open","target":"stop"},{"source":"repeat","target":"after"}]}`
+	h := serviceHost(t, echoGraph)
+	c := h.c
+	id := h.draft(graph)
+	const secret = "private-upstream-value"
+	inputs := engine.Fields{"input_selector": []any{secret, "B"}}
+	req := workflow.Request{Target: domain.Target{Principal: domain.Principal{Tenant: c.Tenant, App: h.app, User: c.Account, Role: "account"}, Draft: true}, Origin: "debugger", Inputs: inputs}
+	e, err := h.s.RunContainer(t.Context(), req, "each", "iteration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload []byte
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT payload FROM go_workflow_jobs WHERE run_id=$1", e.Owner.Run).Scan(&payload); err != nil || bytes.Contains(payload, []byte(secret)) {
+		t.Fatal(err, "debug state was not sealed")
+	}
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflows SET graph=$2 WHERE id=$1", id, echoGraph)
+	if row := executeJob(t, h.s, e); row.Status != "succeeded" {
+		t.Fatal(row.Status, row.Error)
+	}
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflows SET graph=$2 WHERE id=$1", id, graph)
+	body := engine.Fields{"inputs": inputs}
+	frames := h.consoleStream("/workflows/draft/iteration/nodes/each/run", body)
+	var result []any
+	for _, ev := range frames {
+		data := ev["data"].(engine.Fields)
+		switch ev["event"] {
+		case "iteration_completed":
+			result = data["outputs"].(engine.Fields)["output"].([]any)
+		case "node_started":
+			if data["node_id"] != "copy" {
+				t.Fatal("unrelated node ran", ev)
+			}
+		}
+	}
+	if len(result) != 2 || result[0] != secret || result[1] != "B" {
+		t.Fatal(frames)
+	}
+	c.JSON("POST", "apps/"+h.app+"/workflows/draft/loop/nodes/each/run", body, 400)
+	c.JSON("POST", "apps/"+h.app+"/advanced-chat/workflows/draft/iteration/nodes/each/run", body, 404)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE apps SET mode='advanced-chat' WHERE id=$1", h.app)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflows SET type='chat' WHERE id=$1", id)
+	frames = h.consoleStream("/advanced-chat/workflows/draft/loop/nodes/repeat/run", engine.Fields{"inputs": engine.Fields{}})
+	if frames[len(frames)-1]["data"].(engine.Fields)["status"] != "succeeded" {
+		t.Fatal(frames)
+	}
+	var count int
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM workflow_node_executions WHERE app_id=$1 AND (triggered_from<>'single-step' OR node_id IN ('s','after'))", h.app).Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
 }
