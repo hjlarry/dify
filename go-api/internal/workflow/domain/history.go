@@ -32,6 +32,7 @@ type Change struct {
 	Initial, Effect bool
 	Start, Finish   *NodeRecord
 	Variables       []Variable
+	Sources         []map[string]any
 	Draft           []DraftValue
 	Events          []StreamEvent
 	Progress        []byte

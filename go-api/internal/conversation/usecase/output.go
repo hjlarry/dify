@@ -24,6 +24,13 @@ func Metadata(t domain.Turn, m run.Reply) (Object, error) {
 	}
 	if t.Origin != "service-api" && t.Origin != "debugger" {
 		delete(meta, "usage")
+		if sources, ok := meta["retriever_resources"].([]any); ok {
+			for _, item := range sources {
+				v, _ := item.(Object)
+				delete(v, "doc_metadata")
+				delete(v, "retriever_from")
+			}
+		}
 	}
 	return meta, nil
 }

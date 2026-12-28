@@ -328,3 +328,17 @@ var sourceLayout = engine.ObjectLayout{
 		"files": {Keys: []string{"id", "name", "extension", "mime_type", "source_url", "size"}},
 	},
 }
+
+// RetrievalSource exposes only the fields in the legacy citation contract.
+// In particular the full context, internal paths and child chunks are not
+// copied to the message metadata.
+func RetrievalSource(item engine.Fields) engine.Fields {
+	m, _ := item["metadata"].(engine.Fields)
+	source := engine.Fields{"content": item["content"], "summary": item["summary"], "files": item["files"],
+		"hit_count": m["segment_hit_count"], "word_count": m["segment_word_count"], "index_node_hash": m["segment_index_node_hash"],
+		"title": nil, "knowledge_fs_citation": nil, "document_asset_id": nil, "document_revision": nil, "document_version": nil}
+	for _, key := range []string{"position", "dataset_id", "dataset_name", "document_id", "document_name", "data_source_type", "segment_id", "retriever_from", "score", "segment_position", "page", "doc_metadata"} {
+		source[key] = m[key]
+	}
+	return source
+}

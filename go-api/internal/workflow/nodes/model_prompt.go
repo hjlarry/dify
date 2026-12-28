@@ -141,7 +141,11 @@ func (c *modelCall) contextValue(ctx context.Context, r engine.Reader, p promptC
 		lines = append(lines, fmt.Sprint(content))
 		meta, _ := obj["metadata"].(engine.Fields)
 		id, _ := meta["segment_id"].(string)
-		if meta["_source"] == "knowledge" && id != "" && c.runtime.Attachments != nil {
+		if meta["_source"] != "knowledge" {
+			continue
+		}
+		c.sources = append(c.sources, RetrievalSource(obj))
+		if id != "" && c.runtime.Attachments != nil {
 			part, err := c.runtime.Attachments(ctx, id)
 			if err != nil {
 				return "", "", nil, err

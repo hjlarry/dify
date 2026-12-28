@@ -35,6 +35,7 @@ func LLM(rt ModelRuntime) engine.Executor {
 		if err := call.prompt(ctx, in.Variables, cfg.promptConfig); err != nil {
 			return out, err
 		}
+		out.Sources = call.sources
 		var schema *jsonschema.Schema
 		enabled := cfg.Legacy
 		if cfg.Switch != nil {

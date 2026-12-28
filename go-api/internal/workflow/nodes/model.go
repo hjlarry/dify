@@ -79,6 +79,7 @@ type modelCall struct {
 	runtime     ModelRuntime
 	inputs      engine.Fields
 	// Prompt log entries never contain file bytes or unmasked variables.
+	sources []engine.Fields
 	prompts []engine.Fields
 	bytes   int64
 }

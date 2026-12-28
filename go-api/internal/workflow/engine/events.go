@@ -82,6 +82,9 @@ type Chunk struct {
 type Result struct {
 	Await                              FrameRequest `json:"-"`
 	Inputs, Process, Outputs, Metadata Fields
+	// Sources are side-channel references for the host. They are not
+	// prompt variables, node outputs or public stream fields.
+	Sources []Fields `json:"-"`
 	// Order carries the original output order when it affects rendering.
 	Order       []string
 	SegmentEnds []int
@@ -170,6 +173,10 @@ func (r Result) copy() Result {
 	r.Outputs = copyFields(r.Outputs)
 	r.Process = copyFields(r.Process)
 	r.Metadata = copyFields(r.Metadata)
+	r.Sources = slices.Clone(r.Sources)
+	for i := range r.Sources {
+		r.Sources[i] = copyFields(r.Sources[i])
+	}
 	r.Order = slices.Clone(r.Order)
 	r.SegmentEnds = slices.Clone(r.SegmentEnds)
 	r.Writes = copyWrites(r.Writes)

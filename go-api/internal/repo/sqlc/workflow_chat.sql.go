@@ -198,3 +198,44 @@ func (q *Queries) FinishChatflowMessage(ctx context.Context, arg FinishChatflowM
 	}
 	return result.RowsAffected(), nil
 }
+
+const saveChatflowSources = `-- name: SaveChatflowSources :execrows
+UPDATE messages m SET message_metadata=(coalesce(nullif(m.message_metadata,''),'{}')::jsonb||
+ jsonb_build_object('retriever_resources',$1::text::jsonb))::text
+FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE m.app_id=$2::text::uuid AND a.tenant_id=$3::text::uuid
+ AND NOT c.is_deleted AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
+  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
+  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=$6::text::uuid AND m.conversation_id=c.id AND c.app_id=m.app_id
+ AND m.id=$7::text::uuid AND m.workflow_run_id=$8::text::uuid
+`
+
+type SaveChatflowSourcesParams struct {
+	Sources      string `json:"sources"`
+	App          string `json:"app"`
+	Tenant       string `json:"tenant"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+	MessageID    string `json:"message_id"`
+	RunID        string `json:"run_id"`
+}
+
+func (q *Queries) SaveChatflowSources(ctx context.Context, arg SaveChatflowSourcesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveChatflowSources,
+		arg.Sources,
+		arg.App,
+		arg.Tenant,
+		arg.ActorRole,
+		arg.Actor,
+		arg.Conversation,
+		arg.MessageID,
+		arg.RunID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

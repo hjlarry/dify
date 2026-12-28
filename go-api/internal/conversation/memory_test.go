@@ -91,3 +91,28 @@ func TestHistoryTokenBudget(t *testing.T) {
 		}
 	}
 }
+func TestMessageCitations(t *testing.T) {
+	graph := strings.Replace(memoryChat, `"memory":`, `"context":{"enabled":true,"variable_selector":["conversation","sources"]},"memory":`, 1)
+	graph = strings.Replace(graph, `"text":"sys"`, `"text":"{{#context#}}"`, 1)
+	h := newHost(t, graph)
+	h.credentials()
+	h.exec("UPDATE workflows SET conversation_variables=$1 WHERE id=$2", `{"sources":{"id":"context","name":"sources","value_type":"array[object]","value":[{"metadata":{"_source":"knowledge","position":20,"dataset_id":"ds","document_id":"doc","segment_id":"s1","segment_word_count":100,"child_chunks":["internal"]},"content":"正文"},{"metadata":{"_source":"other"},"content":"忽略"},{"metadata":{"_source":"knowledge","dataset_id":"ds","document_id":"doc","segment_id":"s2"},"content":"第二段"}]}}`, h.version)
+	b := chatBody()
+	b["inputs"] = obj{}
+	if m := h.json("POST", chatPath, b, 200)["metadata"].(obj); len(m["retriever_resources"].([]any)) != 0 {
+		t.Fatal(m)
+	}
+	h.exec(`UPDATE workflows SET features='{"retriever_resource":{"enabled":true}}' WHERE id=$1`, h.version)
+	b["response_mode"] = "streaming"
+	frames := h.stream(chatPath, b)
+	end := frames[len(frames)-1]
+	check := func(data obj) {
+		v := data["retriever_resources"].([]any)
+		if len(v) != 2 || v[0].(obj)["content"] != "正文" || v[0].(obj)["position"] != float64(1) || v[0].(obj)["word_count"] != float64(100) || v[1].(obj)["position"] != float64(2) || v[1].(obj)["segment_id"] != "s2" || v[0].(obj)["child_chunks"] != nil {
+			t.Fatal(v)
+		}
+	}
+	check(end["metadata"].(obj))
+	page := h.json("GET", "/v1/messages?user=visitor&conversation_id="+end["conversation_id"].(string), nil, 200)
+	check(page["data"].([]any)[0].(obj))
+}

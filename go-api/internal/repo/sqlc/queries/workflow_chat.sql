@@ -46,3 +46,15 @@ WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND m.app_id=sqlc.arg(app)::text:
   OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL)) AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
   OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
 ORDER BY m.created_at DESC,m.id DESC LIMIT 1;
+
+-- name: SaveChatflowSources :execrows
+UPDATE messages m SET message_metadata=(coalesce(nullif(m.message_metadata,''),'{}')::jsonb||
+ jsonb_build_object('retriever_resources',sqlc.arg(sources)::text::jsonb))::text
+FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE m.app_id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND NOT c.is_deleted AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL))
+ AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=sqlc.arg(conversation)::text::uuid AND m.conversation_id=c.id AND c.app_id=m.app_id
+ AND m.id=sqlc.arg(message_id)::text::uuid AND m.workflow_run_id=sqlc.arg(run_id)::text::uuid;

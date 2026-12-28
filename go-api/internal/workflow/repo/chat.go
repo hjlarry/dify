@@ -69,3 +69,24 @@ func (s Runs) ChatReply(ctx context.Context, p domain.Principal, id string) (dom
 	}
 	return chatReply(ctx, sqlc.New(s.Pool), p, id)
 }
+
+// The worker holds the run lease lock while recording all changes. Update
+// only this metadata field so a resumed run can merge earlier citations.
+func saveSources(ctx context.Context, q *sqlc.Queries, j domain.Job, sources []map[string]any) error {
+	o := j.Owner
+	reply, err := chatReply(ctx, q, o.Principal(), o.Run)
+	if err != nil {
+		return err
+	}
+	var meta struct {
+		Sources []map[string]any `json:"retriever_resources"`
+	}
+	if reply.ID != j.Message || reply.Conversation != o.Conversation || json.Unmarshal(reply.Metadata, &meta) != nil {
+		return domain.ErrRunConflict
+	}
+	raw, err := json.Marshal(domain.MergeSources(meta.Sources, sources))
+	if err != nil {
+		return err
+	}
+	return expectOne(q.SaveChatflowSources(ctx, sqlc.SaveChatflowSourcesParams{Tenant: o.Tenant, App: o.App, ActorRole: o.Role, Actor: o.User, Conversation: o.Conversation, MessageID: j.Message, RunID: o.Run, Sources: string(raw)}))
+}

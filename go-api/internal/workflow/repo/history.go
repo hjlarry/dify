@@ -102,6 +102,11 @@ func recordChanges(ctx context.Context, q *sqlc.Queries, j domain.Job, seq int64
 				return 0, err
 			}
 		}
+		if len(c.Sources) > 0 {
+			if err = saveSources(ctx, q, j, c.Sources); err != nil {
+				return 0, err
+			}
+		}
 		if c.Start != nil {
 			if err = beginNode(ctx, q, j, *c.Start); err != nil {
 				return 0, err

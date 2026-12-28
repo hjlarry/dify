@@ -236,6 +236,14 @@ func (h *History) finishNode(c *domain.Change, e engine.Event) error {
 			*field.dst = raw
 		}
 	}
+	if !e.Hidden && h.Job.Message != "" && len(result.Sources) > 0 {
+		var features struct {
+			Resource struct{ Enabled bool } `json:"retriever_resource"`
+		}
+		if json.Unmarshal([]byte(h.Job.Definition.Features), &features) == nil && features.Resource.Enabled {
+			c.Sources = result.Sources
+		}
+	}
 	c.Finish = &n
 	delete(h.active, e.InvocationID)
 	kind := "node_finished"
