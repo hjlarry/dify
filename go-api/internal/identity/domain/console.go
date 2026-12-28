@@ -74,6 +74,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	TokenStore
 	Initialize(context.Context, ConsoleSubject, string, string, string) error
 	Credentials(context.Context, string) (LoginAccount, error)
 	ChangePassword(context.Context, string, string, string, string) error

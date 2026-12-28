@@ -36,16 +36,20 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+prefix+"refresh-token", c.refresh)
 	mux.HandleFunc("GET "+prefix+"system-features", c.systemFeatures)
 	for pattern, handler := range map[string]http.HandlerFunc{
-		"GET /console/api/account/profile":                        c.profile,
-		"PATCH /console/api/account/profile":                      c.patchProfile,
-		"POST /console/api/account/password":                      c.changePassword,
-		"POST /console/api/account/init":                          c.initializeAccount,
-		"GET /console/api/workspaces":                             c.workspaces,
-		"GET /console/api/workspaces/current/summary":             c.summary,
-		"POST /console/api/workspaces/switch":                     c.switchWorkspace,
-		"GET /console/api/workspaces/current/rbac/my-permissions": c.permissions,
-		"GET /console/api/features":                               c.features,
-		"GET /console/api/features/vector-space":                  c.vectorSpace,
+		"GET /console/api/resource-access-tokens":                                     c.resourceTokens,
+		"POST /console/api/resource-access-tokens":                                    c.resourceTokens,
+		"PATCH /console/api/resource-access-tokens/{tokenID}":                         c.resourceTokens,
+		"DELETE /console/api/resource-access-tokens/{tokenID}/relations/{relationID}": c.resourceTokens,
+		"GET /console/api/account/profile":                                            c.profile,
+		"PATCH /console/api/account/profile":                                          c.patchProfile,
+		"POST /console/api/account/password":                                          c.changePassword,
+		"POST /console/api/account/init":                                              c.initializeAccount,
+		"GET /console/api/workspaces":                                                 c.workspaces,
+		"GET /console/api/workspaces/current/summary":                                 c.summary,
+		"POST /console/api/workspaces/switch":                                         c.switchWorkspace,
+		"GET /console/api/workspaces/current/rbac/my-permissions":                     c.permissions,
+		"GET /console/api/features":                                                   c.features,
+		"GET /console/api/features/vector-space":                                      c.vectorSpace,
 	} {
 		mux.HandleFunc(pattern, c.Required(handler))
 	}
