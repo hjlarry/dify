@@ -54,3 +54,18 @@ func NotionSources(workspaces []NotionWorkspace) ([]DocumentSource, error) {
 	}
 	return pages, nil
 }
+
+type NotionBinding struct {
+	ID        string
+	Token     string `json:"-"`
+	Workspace Object
+	Created   int64
+}
+
+type NotionGrant struct {
+	Client, Redirect, Code, Tenant string
+	Secret                         string `json:"-"`
+	Internal                       string `json:"-"`
+}
+
+var ErrBindingMissing = identity.Reject(404, "not_found", "Data source binding not found.")

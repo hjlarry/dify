@@ -34,17 +34,19 @@ type notionReader struct {
 }
 
 func (r *notionReader) request(ctx context.Context, path, cursor string, post bool) (domain.Object, error) {
-	if r.calls >= 10000 || r.budget <= 0 {
-		return nil, badNotion
+	var query domain.Object
+	if post {
+		query = domain.Object{}
 	}
-	r.calls++
-	query := map[string]string{}
-	if cursor != "" {
+	return r.query(ctx, path, cursor, query)
+}
+func (r *notionReader) query(ctx context.Context, path, cursor string, query domain.Object) (domain.Object, error) {
+	if query != nil && cursor != "" {
 		query["start_cursor"] = cursor
 	}
 	method := "GET"
 	var body []byte
-	if post {
+	if query != nil {
 		method = "POST"
 		body, _ = json.Marshal(query)
 	} else if cursor != "" {
@@ -57,6 +59,13 @@ func (r *notionReader) request(ctx context.Context, path, cursor string, post bo
 	req.Header.Set("Notion-Version", "2022-06-28")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+r.token)
+	return r.fetch(req)
+}
+func (r *notionReader) fetch(req *http.Request) (domain.Object, error) {
+	if r.calls >= 10000 || r.budget <= 0 {
+		return nil, badNotion
+	}
+	r.calls++
 	resp, err := r.client.Do(req)
 	if err != nil {
 		return nil, badNotion
