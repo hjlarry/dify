@@ -1,0 +1,99 @@
+package domain
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+)
+
+var (
+	ErrNoRun       = errors.New("workflow run not found")
+	ErrNoWorkflow  = errors.New("workflow not found")
+	ErrRunConflict = errors.New("workflow execution already exists or changed")
+	ErrActiveLimit = errors.New("too many active workflow requests")
+	ErrLease       = errors.New("workflow task lease lost")
+	ErrStopped     = errors.New("workflow execution stopped")
+	ErrUncertain   = errors.New("worker interrupted during an external operation with an unknown outcome")
+)
+
+// Principal is provided by the authenticated host. An API session identifier
+// must first be resolved to the permanent end_users row for this app.
+type Principal struct{ Tenant, App, User, Role string }
+
+func (o RunOwner) Principal() Principal { return Principal{o.Tenant, o.App, o.User, o.Role} }
+func (p Principal) Valid() bool {
+	return uuid.Validate(p.Tenant) == nil && uuid.Validate(p.App) == nil && uuid.Validate(p.User) == nil && (p.Role == "account" || p.Role == "end-user")
+}
+func (p Principal) StoredRole() string { return strings.ReplaceAll(p.Role, "-", "_") }
+
+type Version struct {
+	ID, App, Tenant, Mode, Type, Version, Kind string
+	Graph                                      string `json:"-"`
+	Features, Environment, Conversation        string
+}
+type Target struct {
+	Principal
+	Workflow string
+	Draft    bool
+}
+
+// Execution is the immutable invocation carried over dispatch and process
+// changes. Graph bytes live in workflow_runs, model credentials stay at
+// their providers, and nested tools are pinned before the first attempt.
+type Execution struct {
+	Owner                                          RunOwner
+	Task, Origin, Trigger, Session, Entry, Message string
+	Definition                                     Version
+	Inputs                                         json.RawMessage
+	Files                                          json.RawMessage                  `json:",omitempty"`
+	InputOrder                                     []string                         `json:",omitempty"`
+	Tools                                          map[string]provider.WorkflowTool `json:",omitempty"`
+	Query                                          string                           `json:",omitempty"`
+	Round                                          int                              `json:",omitempty"`
+	Trace                                          string                           `json:",omitempty"`
+}
+
+func (e Execution) Valid() bool {
+	o, v := e.Owner, e.Definition
+	if !o.Valid() || !o.Principal().Valid() || uuid.Validate(o.Run) != nil || uuid.Validate(o.Workflow) != nil || uuid.Validate(e.Task) != nil || o.Conversation != "" && uuid.Validate(o.Conversation) != nil || e.Message != "" && uuid.Validate(e.Message) != nil || !json.Valid(e.Inputs) {
+		return false
+	}
+	if v.ID != o.Workflow || v.App != o.App || v.Tenant != o.Tenant || v.Mode != o.Mode || v.Version == "" || v.Graph == "" || v.Type != "workflow" && o.Mode == "workflow" || v.Type != "chat" && o.Mode == "advanced-chat" {
+		return false
+	}
+	switch e.Origin {
+	case "debugger":
+		return e.Trigger == "debugging" && o.Role == "account" && v.Version == "draft"
+	case "trigger":
+		return o.Role == "account" && v.Version != "draft" && (e.Trigger == "webhook" || e.Trigger == "schedule" || e.Trigger == "plugin")
+	case "service-api", "web-app", "openapi", "explore":
+		return e.Trigger == "app-run" && v.Version != "draft"
+	}
+	return false
+}
+
+type Job struct {
+	Execution
+	Lease, PauseID      string
+	Attempt             int
+	Stopping, Uncertain bool
+	Checkpoint          []byte
+}
+type Run struct {
+	Owner                                       RunOwner
+	Version, Type, Task, Status, Error, Trigger string
+	Inputs, Outputs                             json.RawMessage
+	Elapsed                                     float64
+	Tokens, Steps, Exceptions                   int
+	Created                                     time.Time
+	Finished                                    *time.Time
+	Stopping                                    bool
+}
+
+func (r Run) Terminal() bool {
+	return r.Status == "succeeded" || r.Status == "failed" || r.Status == "partial-succeeded" || r.Status == "stopped"
+}
