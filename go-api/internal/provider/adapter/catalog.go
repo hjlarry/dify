@@ -1,0 +1,55 @@
+package adapter
+
+import (
+	"context"
+	"net/url"
+
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
+)
+
+var _ domain.Catalog = (*Client)(nil)
+
+func (c *Client) Providers(ctx context.Context, tenant string) ([]domain.Provider, error) {
+	var rows []struct {
+		Tenant      string        `json:"tenant_id"`
+		Provider    string        `json:"provider"`
+		Plugin      string        `json:"plugin_id"`
+		Identifier  string        `json:"plugin_unique_identifier"`
+		Source      string        `json:"installation_source"`
+		Declaration domain.Object `json:"declaration"`
+	}
+	err := c.unary(ctx, request{method: "GET", tenant: tenant, path: "management/models", query: url.Values{"page": {"1"}, "page_size": {"256"}}}, &rows)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]domain.Provider, 0, len(rows))
+	seen := map[domain.ID]bool{}
+	for _, row := range rows {
+		id, err := domain.ProviderID(row.Plugin, row.Provider)
+		if err != nil || row.Tenant != tenant || row.Declaration == nil || id.Check(row.Identifier) != nil || seen[id] {
+			return nil, domain.ErrProtocol
+		}
+		name, _ := row.Declaration["provider"].(string)
+		if name != "" && name != id.Name && name != id.String() {
+			return nil, domain.ErrProtocol
+		}
+		seen[id] = true
+		list = append(list, domain.Provider{ID: id, Identifier: row.Identifier, Source: row.Source, Declaration: row.Declaration})
+	}
+	return list, nil
+}
+
+func (c *Client) ModelInstallations(ctx context.Context, tenant string) ([]domain.Installation, error) {
+	var result []domain.Installation
+	err := c.unary(ctx, request{method: "GET", tenant: tenant, path: "management/models/bindings"}, &result)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range result {
+		id, err := domain.ProviderID(row.Plugin, row.Provider)
+		if err != nil || id.Check(row.Identifier) != nil {
+			return nil, domain.ErrProtocol
+		}
+	}
+	return result, nil
+}
