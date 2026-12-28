@@ -70,3 +70,16 @@ func (c *Client) RefreshTool(ctx context.Context, d domain.Dispatch, redirect st
 	}
 	return out.Credentials, *out.ExpiresAt, nil
 }
+
+// ToolParameters asks the same provider version and credential resolved for
+// invocation. Dynamic parameters override the static declarations by name.
+func (c *Client) ToolParameters(ctx context.Context, r domain.ToolRequest) ([]domain.Object, error) {
+	var out struct{ Parameters []domain.Object }
+	if err := c.first(ctx, r.Dispatch, "tool/get_runtime_parameters", domain.Object{"tool": r.Tool}, &out); err != nil {
+		return nil, err
+	}
+	if out.Parameters == nil {
+		return nil, domain.ErrProtocol
+	}
+	return out.Parameters, nil
+}

@@ -137,8 +137,9 @@ func (c Chunk) Text() string {
 
 type ToolRequest struct {
 	Dispatch
-	Tool       string
-	Parameters Object
+	Tool        string
+	Parameters  Object
+	Declaration Object `json:"-"`
 }
 
 type ToolMessage struct {

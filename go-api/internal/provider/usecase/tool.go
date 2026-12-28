@@ -18,7 +18,8 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 	if err != nil {
 		return req, err
 	}
-	if _, err := p.Tool(name); err != nil {
+	declaration, err := p.Tool(name)
+	if err != nil {
 		return req, err
 	}
 	d := domain.Dispatch{ID: id, Identifier: p.Identifier, Tenant: sc.Tenant, User: sc.Account, CredentialType: "unauthorized", Credentials: domain.Credentials{}}
@@ -55,7 +56,7 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 		}
 		d.CredentialType = record.Kind
 	}
-	return domain.ToolRequest{Dispatch: d, Tool: name, Parameters: domain.Object{}}, nil
+	return domain.ToolRequest{Dispatch: d, Tool: name, Parameters: domain.Object{}, Declaration: declaration}, nil
 }
 
 func (s *Service) ToolCredentials(ctx context.Context, sc domain.Scope, p domain.ToolProvider) ([]domain.Object, error) {
