@@ -2,7 +2,10 @@ package transport
 
 import (
 	"errors"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -17,6 +20,9 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	if a.Required == nil || a.Apps == nil {
 		return
 	}
+	mux.HandleFunc("GET /console/api/workflow/{run_id}/events", a.Required(a.accountEvents))
+	mux.HandleFunc("GET /console/api/form/human_input/{token}", a.Required(a.consoleForm))
+	mux.HandleFunc("POST /console/api/form/human_input/{token}", a.Required(a.consoleForm))
 	a.console(mux, "POST", "/workflows/draft/nodes/{node}/run", "app_test_and_run", a.single)
 	a.console(mux, "GET", "/workflows/draft/nodes/{node}/last-run", "app_view_layout", a.lastRun)
 	a.console(mux, "POST", "/workflows/draft/run", "app_test_and_run", a.draft)
@@ -141,4 +147,27 @@ func (a API) single(w http.ResponseWriter, r *http.Request, p domain.Principal, 
 		return
 	}
 	httpserver.WriteJSON(w, 200, result)
+}
+
+func (a API) accountEvents(w http.ResponseWriter, r *http.Request) {
+	account, _ := identity.Console(r.Context())
+	id := r.PathValue("run_id")
+	p, err := a.Service.Runs.AccountRun(r.Context(), account.ID, account.AccountID, id)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	q := r.URL.Query()
+	include := strings.EqualFold(q.Get("include_state_snapshot"), "true")
+	stream := usecase.Subscription{Reader: a.Service.Runs, Principal: p, ID: id, Origin: "debugger", ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
+	if include {
+		_, err = a.Apps.Authorize(r.Context(), p.App, "app_create_and_management", false)
+		stream.NodeDetails = err == nil
+	}
+	state, initial, err := stream.Snapshot(r.Context(), include)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	writeStream(w, r, stream, state.Cursor, initial)
 }

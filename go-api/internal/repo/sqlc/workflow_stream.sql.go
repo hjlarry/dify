@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accountRunApp = `-- name: AccountRunApp :one
+SELECT r.app_id::text AS app FROM workflow_runs r INNER JOIN apps a ON r.app_id=a.id AND r.tenant_id=a.tenant_id
+WHERE r.tenant_id=$1::text::uuid AND r.id=$2::text::uuid AND r.created_by_role='account'
+AND r.created_by=$3::text::uuid AND a.mode IN ('workflow','advanced-chat')
+`
+
+type AccountRunAppParams struct {
+	Tenant string `json:"tenant"`
+	RunID  string `json:"run_id"`
+	Actor  string `json:"actor"`
+}
+
+func (q *Queries) AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error) {
+	row := q.db.QueryRow(ctx, accountRunApp, arg.Tenant, arg.RunID, arg.Actor)
+	var app string
+	err := row.Scan(&app)
+	return app, err
+}
+
 const appRunOwner = `-- name: AppRunOwner :one
 SELECT created_by::text AS actor,replace(created_by_role,'_','-')::text AS actor_role
 FROM workflow_runs WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid AND app_id=$3::text::uuid

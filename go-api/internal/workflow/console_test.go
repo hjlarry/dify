@@ -224,3 +224,58 @@ func TestSingleChatflowStart(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestConsolePauseAndReconnect(t *testing.T) {
+	h := serviceHost(t, approvalGraph)
+	c := h.c
+	h.draft(approvalGraph)
+	frames := h.consoleStream("/workflows/draft/run", engine.Fields{"inputs": engine.Fields{"text": "审核草稿"}})
+	last := frames[len(frames)-1]
+	if last["event"] != "workflow_paused" {
+		t.Fatal(last)
+	}
+	token := frames[len(frames)-2]["data"].(engine.Fields)["form_token"].(string)
+	id := last["workflow_run_id"].(string)
+	events := "workflow/" + id + "/events?include_state_snapshot=true"
+	read := func() []engine.Fields {
+		t.Helper()
+		return h.frames(events, bytes.NewReader(c.Do("GET", "/console/api/"+events, "", nil, 200)))
+	}
+	snapshot := read()
+	var details bool
+	for _, ev := range snapshot {
+		data, _ := ev["data"].(engine.Fields)
+		if ev["event"] == "node_finished" && data["node_id"] == "s" {
+			details = data["inputs"].(engine.Fields)["text"] == "审核草稿" && data["outputs"].(engine.Fields)["text"] == "审核草稿"
+		}
+	}
+	if !details || snapshot[len(snapshot)-2]["data"].(engine.Fields)["form_token"] != token {
+		t.Fatal(snapshot)
+	}
+	path := "form/human_input/" + token
+	h.json("GET", "/v1/"+path, nil, 404)
+	form := c.JSON("GET", path, nil, 200)
+	if form["rendered_content"] != "审核草稿 {{#$output.note#}}" || form["node_title"] != "审核" || form["default_values"].(engine.Fields)["note"] != "审核草稿" {
+		t.Fatal(form)
+	}
+	c.JSON("POST", path, engine.Fields{"action": "bad", "inputs": engine.Fields{"note": "yes"}}, 400)
+	body := engine.Fields{"action": "ok", "inputs": engine.Fields{"note": "批准"}}
+	c.JSON("POST", path, body, 200)
+	c.JSON("POST", path, body, 412)
+	c.JSON("GET", path, nil, 412)
+	replay := read()
+	done := replay[len(replay)-1]
+	if done["event"] != "workflow_finished" || done["data"].(engine.Fields)["status"] != "succeeded" {
+		t.Fatal(done)
+	}
+	if snapshot = read(); len(snapshot) != 1 || snapshot[0]["task_id"] != id {
+		t.Fatal(snapshot)
+	}
+	other := h.json("POST", "/v1/workflows/run", engine.Fields{"user": "visitor", "inputs": engine.Fields{"text": "published"}}, 200)
+	c.JSON("GET", "workflow/"+other["workflow_run_id"].(string)+"/events?include_state_snapshot=true", nil, 404)
+	web := other["data"].(engine.Fields)["reasons"].([]any)[0].(engine.Fields)["form_token"].(string)
+	c.JSON("GET", "form/human_input/"+web, nil, 404)
+	if _, err := h.s.Runs.AccountRun(t.Context(), c.Tenant, uuid.NewString(), id); err == nil {
+		t.Fatal("allowed replay by another account")
+	}
+}

@@ -14,15 +14,15 @@ import (
 
 type EventReader interface {
 	Events(context.Context, domain.Principal, string, int64, int) ([]domain.StreamEvent, error)
-	StreamState(context.Context, domain.Principal, string, bool) (domain.StreamState, error)
+	StreamState(context.Context, domain.Principal, string, bool, bool) (domain.StreamState, error)
 }
 
 type Subscription struct {
-	Reader          EventReader
-	Principal       domain.Principal
-	ID, Origin      string
-	ContinueOnPause bool
-	Heartbeat, Idle time.Duration
+	Reader                       EventReader
+	Principal                    domain.Principal
+	ID, Origin                   string
+	ContinueOnPause, NodeDetails bool
+	Heartbeat, Idle              time.Duration
 }
 
 type Send func(domain.StreamEvent) error
@@ -31,7 +31,7 @@ type Send func(domain.StreamEvent) error
 // boundary. Only the initiating user may reconnect. Frames sent afterwards
 // cannot fall into a gap between reading the snapshot and subscribing.
 func (s Subscription) Snapshot(ctx context.Context, include bool) (domain.StreamState, []domain.StreamEvent, error) {
-	state, err := s.Reader.StreamState(ctx, s.Principal, s.ID, include)
+	state, err := s.Reader.StreamState(ctx, s.Principal, s.ID, include, s.NodeDetails && s.Origin == "debugger")
 	if err != nil {
 		return domain.StreamState{}, nil, err
 	}
@@ -61,6 +61,12 @@ func (s Subscription) Snapshot(ctx context.Context, include bool) (domain.Stream
 		delete(data, "inputs_truncated")
 		data["predecessor_node_id"] = nil
 		data["extras"] = engine.Fields{}
+		if n.Details != nil && s.NodeDetails && s.Origin == "debugger" {
+			for _, key := range []string{"predecessor_node_id", "inputs", "inputs_truncated", "extras"} {
+				data[key] = n.Details[key]
+			}
+			data["agent_strategy"] = nil
+		}
 		if err = emitFrame(&c, j, "node_started", data); err != nil {
 			return state, nil, err
 		}
@@ -68,11 +74,17 @@ func (s Subscription) Snapshot(ctx context.Context, include bool) (domain.Stream
 			continue
 		}
 		delete(data, "extras")
-		var finished any
+		var finished any = n.Created.Unix()
 		if !n.Finished.IsZero() {
 			finished = n.Finished.Unix()
 		}
 		maps.Copy(data, engine.Fields{"process_data": nil, "outputs": nil, "error": nil, "execution_metadata": nil, "files": []any{}, "status": n.Status, "elapsed_time": n.Elapsed, "finished_at": finished})
+		if n.Details != nil && s.NodeDetails && s.Origin == "debugger" {
+			delete(data, "agent_strategy")
+			for _, key := range []string{"process_data", "process_data_truncated", "outputs", "outputs_truncated", "error", "execution_metadata"} {
+				data[key] = n.Details[key]
+			}
+		}
 		if err = emitFrame(&c, j, "node_finished", data); err != nil {
 			return state, nil, err
 		}

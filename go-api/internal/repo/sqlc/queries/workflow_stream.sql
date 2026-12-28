@@ -18,3 +18,8 @@ ORDER BY n.index,n.created_at,n.id;
 -- name: IsDraftExecution :one
 SELECT EXISTS(SELECT 1 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
  AND w.id=sqlc.arg(workflow)::text::uuid AND w.version='draft')::boolean;
+
+-- name: AccountRunApp :one
+SELECT r.app_id::text AS app FROM workflow_runs r INNER JOIN apps a ON r.app_id=a.id AND r.tenant_id=a.tenant_id
+WHERE r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.id=sqlc.arg(run_id)::text::uuid AND r.created_by_role='account'
+AND r.created_by=sqlc.arg(actor)::text::uuid AND a.mode IN ('workflow','advanced-chat');

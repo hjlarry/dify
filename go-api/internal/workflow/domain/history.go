@@ -70,6 +70,7 @@ type StreamState struct {
 }
 type SnapshotNode struct {
 	NodeRecord
+	Details         map[string]any
 	Iteration, Loop string
 	Elapsed         float64
 }

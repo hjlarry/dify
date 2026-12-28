@@ -256,6 +256,9 @@ func (s Forms) Active(ctx context.Context, p domain.Principal, origin, token str
 	if err != nil {
 		return domain.FormRecord{}, domain.Recipient{}, err
 	}
+	if p.App == "" && origin == "debugger" && p.Role == "account" {
+		p.App = f.App
+	}
 	allowed := false
 	if p.Tenant == f.Tenant && p.App == f.App {
 		switch origin {
@@ -280,17 +283,18 @@ func (s Forms) Active(ctx context.Context, p domain.Principal, origin, token str
 	return f, r, nil
 }
 
-func (s Forms) Submit(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields, resolve nodes.InputFileResolver) error {
-	if !p.Valid() {
-		return domain.ErrNoForm
-	}
+func (s Forms) Submit(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields, files func(domain.Principal) nodes.InputFileResolver) (domain.FormRecord, error) {
 	f, r, err := s.Active(ctx, p, origin, token)
 	if err != nil {
-		return err
+		return f, err
 	}
-	body, err := nodes.NormalizeSubmission(ctx, f.Definition, action, data, origin == "service-api", resolve)
+	p.App = f.App
+	if !p.Valid() {
+		return domain.FormRecord{}, domain.ErrNoForm
+	}
+	body, err := nodes.NormalizeSubmission(ctx, f.Definition, action, data, origin == "service-api", files(p))
 	if err != nil {
-		return err
+		return f, err
 	}
 	sub := domain.Submission{Tenant: p.Tenant, App: p.App, Run: f.Run, Form: f.ID, Recipient: r.ID, Action: action, Token: token, Data: body}
 	if p.Role == "account" {
@@ -298,5 +302,5 @@ func (s Forms) Submit(ctx context.Context, p domain.Principal, origin, token, ac
 	} else {
 		sub.EndUser = p.User
 	}
-	return s.Store.SubmitForm(ctx, sub, s.Timeout())
+	return f, s.Store.SubmitForm(ctx, sub, s.Timeout())
 }

@@ -264,13 +264,19 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 }
 
 func (s *Service) SubmitForm(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields) error {
+	_, err := s.AcceptForm(ctx, p, origin, token, action, data)
+	return err
+}
+
+func (s *Service) AcceptForm(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields) (domain.FormRecord, error) {
 	forms := s.FormService()
 	if forms == nil {
-		return domain.ErrNoForm
+		return domain.FormRecord{}, domain.ErrNoForm
 	}
-	owner := domain.RunOwner{Tenant: p.Tenant, App: p.App, User: p.User, Role: p.Role}
-	files := s.files(domain.Job{Execution: domain.Execution{Owner: owner, Origin: origin}})
-	return forms.Submit(ctx, p, origin, token, action, data, files.Resolve)
+	return forms.Submit(ctx, p, origin, token, action, data, func(actor domain.Principal) nodes.InputFileResolver {
+		owner := domain.RunOwner{Tenant: actor.Tenant, App: actor.App, User: actor.User, Role: actor.Role}
+		return s.files(domain.Job{Execution: domain.Execution{Owner: owner, Origin: origin}}).Resolve
+	})
 }
 
 // program binds host capabilities after selecting the immutable plan. Workers

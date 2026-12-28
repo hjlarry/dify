@@ -2,11 +2,13 @@ package transport
 
 import (
 	"errors"
+	"net/http"
+	"strings"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
-	"net/http"
-	"strings"
 )
 
 func formError(w http.ResponseWriter, id string, err error) {
@@ -60,6 +62,10 @@ func (a API) getForm(w http.ResponseWriter, r *http.Request) {
 
 func (a API) postForm(w http.ResponseWriter, r *http.Request, b payload) {
 	_, p := serviceSubject(r)
+	a.accept(w, r, b, p, "service-api")
+}
+
+func (a API) accept(w http.ResponseWriter, r *http.Request, b payload, p domain.Principal, origin string) {
 	if b.Inputs == nil {
 		httpserver.MissingFields(w, "inputs")
 		return
@@ -68,20 +74,39 @@ func (a API) postForm(w http.ResponseWriter, r *http.Request, b payload) {
 		httpserver.MissingFields(w, "action")
 		return
 	}
-	token := r.PathValue("token")
-	forms := a.Service.FormService()
-	if forms == nil {
-		formError(w, "", domain.ErrNoForm)
-		return
-	}
-	f, _, err := forms.Active(r.Context(), p, "service-api", token)
-	if err == nil {
-		err = a.Service.SubmitForm(r.Context(), p, "service-api", token, b.Action, b.Inputs)
-	}
+	f, err := a.Service.AcceptForm(r.Context(), p, origin, r.PathValue("token"), b.Action, b.Inputs)
 	if err != nil {
 		formError(w, f.ID, err)
 		return
 	}
 	a.Launcher.Start(f.Run)
 	httpserver.WriteJSON(w, 200, engine.Fields{})
+}
+
+func (a API) consoleForm(w http.ResponseWriter, r *http.Request) {
+	sub, _ := identity.Console(r.Context())
+	p := domain.Principal{Tenant: sub.ID, User: sub.AccountID, Role: "account"}
+	if r.Method == "POST" {
+		var body payload
+		if err := decodeBody(w, r, &body); err != nil {
+			reject(w, err)
+			return
+		}
+		a.accept(w, r, body, p, "debugger")
+		return
+	}
+	forms := a.Service.FormService()
+	if forms == nil {
+		formError(w, "", domain.ErrNoForm)
+		return
+	}
+	f, _, err := forms.Active(r.Context(), p, "debugger", r.PathValue("token"))
+	// The console may render a closed form, but a second submission always fails.
+	if err != nil && !errors.Is(err, domain.ErrFormExpired) {
+		formError(w, f.ID, err)
+		return
+	}
+	d := f.Definition
+	httpserver.WriteJSON(w, 200, engine.Fields{"form_content": d.Content, "rendered_content": d.Rendered, "expiration_time": f.Expires.Unix(), "node_title": d.Title, "display_in_ui": d.Display,
+		"inputs": d.Inputs, "user_actions": d.Actions, "default_values": d.Defaults})
 }

@@ -15,6 +15,7 @@ type Querier interface {
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormParams) (int64, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
+	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
