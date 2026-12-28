@@ -7,7 +7,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
-func indexPoints(w domain.IndexWork) (points []domain.Point, drop, files, unbound []string) {
+func indexPoints(w domain.IndexWork, pending string) (points []domain.Point, drop, files, unbound []string) {
 	add := func(v domain.IndexNode, live bool, parent string) {
 		if !live {
 			if v.Node != "" {
@@ -20,6 +20,14 @@ func indexPoints(w domain.IndexWork) (points []domain.Point, drop, files, unboun
 	}
 	for _, seg := range w.Segments {
 		live := w.Publish(seg)
+		if pending != "" {
+			for _, summary := range seg.Summaries {
+				if summary.Node == pending {
+					add(summary, live && w.Source.NeedSummary && w.Source.Summary["enable"] == true && summary.Enabled && summary.Status == "generating", seg.ID)
+				}
+			}
+			continue
+		}
 		if w.Source.Form == "hierarchical_model" {
 			for _, child := range seg.Children {
 				add(child, live, "")
@@ -98,7 +106,7 @@ func (s *Service) writeVectors(ctx context.Context, j domain.Job, a domain.Scope
 		if s.Vectors[k.Backend] == nil {
 			return domain.ErrVectorRoute
 		}
-		points, drop, files, detached = indexPoints(w)
+		points, drop, files, detached = indexPoints(w, domain.Text(j.Details["summary_node"]))
 		points, err = s.embedPoints(ctx, a, w, points, files)
 		if err != nil {
 			return err

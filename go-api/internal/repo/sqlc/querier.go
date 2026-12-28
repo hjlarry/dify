@@ -44,6 +44,7 @@ type Querier interface {
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
+	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
@@ -130,6 +131,7 @@ type Querier interface {
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
+	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
@@ -232,6 +234,7 @@ type Querier interface {
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
+	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
 	ReadIndexSegments(ctx context.Context, arg ReadIndexSegmentsParams) ([]ReadIndexSegmentsRow, error)
@@ -297,6 +300,7 @@ type Querier interface {
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
+	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)

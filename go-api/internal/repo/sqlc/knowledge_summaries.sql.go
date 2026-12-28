@@ -44,6 +44,38 @@ func (q *Queries) AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDoc
 	return items, nil
 }
 
+const beginSegmentSummary = `-- name: BeginSegmentSummary :execrows
+INSERT INTO document_segment_summaries AS h(id,dataset_id,document_id,chunk_id,status)
+SELECT $1::text::uuid,s.dataset_id,s.document_id,s.id,'generating'
+FROM document_segments s
+WHERE s.tenant_id=$2::text::uuid AND s.dataset_id=$3::text::uuid
+ AND s.document_id=$4::text::uuid AND s.id=$5::text::uuid AND s.enabled AND s.status='completed'
+ON CONFLICT (id) DO UPDATE SET status='generating',enabled=true,disabled_at=NULL,disabled_by=NULL,error=NULL,updated_at=now()
+WHERE h.dataset_id=excluded.dataset_id AND h.document_id=excluded.document_id AND h.chunk_id=excluded.chunk_id
+`
+
+type BeginSegmentSummaryParams struct {
+	ID       string `json:"id"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Segment  string `json:"segment"`
+}
+
+func (q *Queries) BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beginSegmentSummary,
+		arg.ID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Segment,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const documentSummaryStatus = `-- name: DocumentSummaryStatus :many
 SELECT coalesce(s.id::text,'')::text AS segment,coalesce(s.position,0)::int AS position,
  coalesce(m.status,'not_started')::text AS status,
@@ -122,4 +154,120 @@ type EnableDocumentSummaryParams struct {
 func (q *Queries) EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error {
 	_, err := q.db.Exec(ctx, enableDocumentSummary, arg.Tenant, arg.Dataset, arg.Document)
 	return err
+}
+
+const endSegmentSummary = `-- name: EndSegmentSummary :execrows
+UPDATE document_segment_summaries h
+SET status=$1::text,error=nullif($2::text,''),updated_at=now()
+FROM document_segments s
+WHERE h.id=$3::text::uuid AND h.dataset_id=s.dataset_id AND h.document_id=s.document_id AND h.chunk_id=s.id AND h.status='generating'
+ AND ($4::text='' OR h.summary_index_node_id=$4::text)
+ AND s.tenant_id=$5::text::uuid AND s.dataset_id=$6::text::uuid
+ AND s.document_id=$7::text::uuid AND s.id=$8::text::uuid
+`
+
+type EndSegmentSummaryParams struct {
+	Status   string `json:"status"`
+	Reason   string `json:"reason"`
+	ID       string `json:"id"`
+	Node     string `json:"node"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Segment  string `json:"segment"`
+}
+
+func (q *Queries) EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endSegmentSummary,
+		arg.Status,
+		arg.Reason,
+		arg.ID,
+		arg.Node,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Segment,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const queueSegmentSummaries = `-- name: QueueSegmentSummaries :exec
+INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,document_id,kind,details)
+SELECT s.tenant_id,s.dataset_id,s.document_id,'summary',j.details || jsonb_build_object(
+ 'segments',jsonb_build_array(s.id),'hash',coalesce(s.index_node_hash,''),'parent_node',coalesce(s.index_node_id,''),
+ 'summary_id',coalesce(h.id,gen_random_uuid()),'previous',h.id IS NOT NULL)
+FROM go_knowledge_jobs j
+JOIN document_segments s ON s.document_id=j.document_id AND s.dataset_id=j.dataset_id AND s.tenant_id=j.tenant_id
+LEFT JOIN LATERAL (
+ SELECT x.id FROM document_segment_summaries x
+ WHERE x.dataset_id=s.dataset_id AND x.document_id=s.document_id AND x.chunk_id=s.id
+ ORDER BY x.updated_at DESC,x.id DESC LIMIT 1
+) h ON true
+WHERE j.tenant_id=$1::text::uuid AND j.dataset_id=$2::text::uuid AND j.document_id=$3::text::uuid
+ AND j.id=$4::bigint AND j.kind='summary' AND j.lease=$5::text::uuid
+ AND s.enabled AND s.status='completed' AND (cardinality($6::text[])=0 OR s.id=ANY($6::text[]::uuid[]))
+ORDER BY s.position,s.id
+`
+
+type QueueSegmentSummariesParams struct {
+	Tenant   string   `json:"tenant"`
+	Dataset  string   `json:"dataset"`
+	Document string   `json:"document"`
+	JobID    int64    `json:"job_id"`
+	Lease    string   `json:"lease"`
+	Ids      []string `json:"ids"`
+}
+
+func (q *Queries) QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error {
+	_, err := q.db.Exec(ctx, queueSegmentSummaries,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.JobID,
+		arg.Lease,
+		arg.Ids,
+	)
+	return err
+}
+
+const stageSegmentSummary = `-- name: StageSegmentSummary :execrows
+UPDATE document_segment_summaries h
+SET summary_content=$1::text,summary_index_node_id=$2::text,summary_index_node_hash=$3::text,tokens=$4::int,updated_at=now()
+FROM document_segments s
+WHERE h.id=$5::text::uuid AND h.dataset_id=s.dataset_id AND h.document_id=s.document_id AND h.chunk_id=s.id AND h.status='generating'
+ AND s.tenant_id=$6::text::uuid AND s.dataset_id=$7::text::uuid
+ AND s.document_id=$8::text::uuid AND s.id=$9::text::uuid AND s.enabled AND s.status='completed'
+`
+
+type StageSegmentSummaryParams struct {
+	Content  string `json:"content"`
+	Node     string `json:"node"`
+	Hash     string `json:"hash"`
+	Tokens   int32  `json:"tokens"`
+	ID       string `json:"id"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Segment  string `json:"segment"`
+}
+
+func (q *Queries) StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stageSegmentSummary,
+		arg.Content,
+		arg.Node,
+		arg.Hash,
+		arg.Tokens,
+		arg.ID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Segment,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

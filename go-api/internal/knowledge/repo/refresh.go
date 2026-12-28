@@ -207,6 +207,15 @@ func (s *Store) CommitIndex(ctx context.Context, j domain.Job, a domain.Scope, w
 				return err
 			}
 		}
+		if j.Details["summary_node"] != nil {
+			if len(w.Segments) == 1 && w.Publish(w.Segments[0]) && d.NeedSummary && d.Summary["enable"] == true && w.Index.Technique == "high_quality" {
+				if err := endSummary(ctx, q, j, "completed", ""); err != nil {
+					return err
+				}
+			} else if err := endSummary(ctx, q, j, "error", "Summary indexing was superseded."); err != nil {
+				return err
+			}
+		}
 		report, err := j.Report()
 		if err != nil {
 			return err
