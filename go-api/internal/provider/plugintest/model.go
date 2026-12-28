@@ -14,6 +14,11 @@ const (
 // Model handles the discovery, validation, schema and LLM subset used by
 // credential and application journey tests. Unknown routes belong to the caller.
 func Model(w http.ResponseWriter, c Call) bool {
+	return Models(w, c)
+}
+
+// Models adds test declarations alongside the standard language model.
+func Models(w http.ResponseWriter, c Call, extra ...domain.Object) bool {
 	obj := func(k string) domain.Object { return domain.Object{"en_US": k, "zh_Hans": k} }
 	schema := domain.Object{"credential_form_schemas": []any{
 		domain.Object{"variable": "api_key", "label": obj("API key"), "type": "secret-input", "required": true},
@@ -24,7 +29,13 @@ func Model(w http.ResponseWriter, c Call) bool {
 	data, _ := c.Body["data"].(domain.Object)
 	switch c.Path {
 	case "management/models":
-		decl := domain.Object{"provider": "demo", "label": obj("Demo"), "supported_model_types": []string{"llm"}, "configurate_methods": []string{"predefined-model", "customizable-model"}, "models": []domain.Object{model}, "provider_credential_schema": schema, "model_credential_schema": schema}
+		types := []string{"llm"}
+		for _, item := range extra {
+			if kind, ok := item["model_type"].(string); ok {
+				types = append(types, kind)
+			}
+		}
+		decl := domain.Object{"provider": "demo", "label": obj("Demo"), "supported_model_types": types, "configurate_methods": []string{"predefined-model", "customizable-model"}, "models": append([]domain.Object{model}, extra...), "provider_credential_schema": schema, "model_credential_schema": schema}
 		Reply(w, []domain.Object{{"tenant_id": c.Tenant, "provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": Identifier, "declaration": decl, "installation_source": "marketplace"}})
 	case "management/models/bindings":
 		Reply(w, []domain.Object{{"provider": "demo", "plugin_id": "langgenius/demo", "installation_id": "installation", "plugin_unique_identifier": Identifier, "source": "marketplace", "runtime_type": "local", "version": "1.0.0"}})

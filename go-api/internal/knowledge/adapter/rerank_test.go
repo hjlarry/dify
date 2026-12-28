@@ -1,0 +1,90 @@
+package adapter_test
+
+import (
+	"errors"
+	"net/http"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/provider"
+	pd "github.com/langgenius/dify/go-api/internal/provider/domain"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+)
+
+func TestRerankProvider(t *testing.T) {
+	app, user := uuid.NewString(), uuid.NewString()
+	const secret = "local-rerank-credential"
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if mock.Models(w, call, pd.Object{"model": "rank", "model_type": "rerank", "fetch_from": "predefined-model", "label": pd.Object{"en_US": "Rank"}}) {
+			return
+		}
+		if call.Path != "dispatch/rerank/invoke" {
+			http.NotFound(w, r)
+			t.Error(call.Path)
+			return
+		}
+		data, _ := call.Body["data"].(pd.Object)
+		key, _ := data["credentials"].(pd.Object)
+		if call.Body["app_id"] != app || call.Body["user_id"] != user || call.Identifier != mock.Identifier || data["model"] != "rank" || data["model_type"] != "rerank" || key["api_key"] != secret || !reflect.DeepEqual(data["docs"], []any{"a", "b"}) || data["top_n"] != float64(2) || data["score_threshold"] != .3 {
+			t.Error("invalid scoped rerank request")
+		}
+		docs := []pd.Object{{"index": 1, "score": .82, "text": "b"}, {"index": 0, "score": .4, "text": "a"}}
+		switch data["query"] {
+		case "duplicate":
+			docs[1]["index"] = 1
+		case "missing":
+			delete(docs[0], "score")
+		case "bad-index":
+			docs[0]["index"] = 2
+		}
+		mock.Send(w, pd.Object{"model": "rank", "docs": docs})
+	})
+	c := consoletest.New(t, config.Config{PluginDaemonURL: d.URL, PluginDaemonKey: mock.Key, PluginDaemonTimeout: 5 * time.Second})
+	svc, client, err := provider.Register(c.Mux, c.Storage, c.Auth, c.Required)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	c.Start()
+	c.Login()
+	c.JSON("POST", "workspaces/current/model-providers/"+mock.Provider+"/credentials", pd.Object{"credentials": pd.Object{"api_key": secret}}, 201)
+	ranker := adapter.Reranker{Resolver: svc, Client: client}
+	threshold := .3
+	req := domain.RerankRequest{Caller: domain.Caller{App: app, Tenant: c.Tenant, User: user, Role: "end-user"}, TopN: 20, Query: "rank", Threshold: &threshold, Documents: []string{"a", "b"}}
+	for _, model := range []*domain.Selection{nil, {Provider: "demo", Model: "rank"}} {
+		req.Model = model
+		result, err := ranker.Rank(t.Context(), req)
+		if err != nil || result.Model.Provider != mock.Provider || len(result.Docs) != 2 || result.Docs[0].Index != 1 || result.Docs[0].Score != .82 {
+			t.Fatal(result, err)
+		}
+	}
+	for _, q := range []string{"duplicate", "missing", "bad-index"} {
+		req.Query = q
+		if _, err := ranker.Rank(t.Context(), req); !errors.Is(err, pd.ErrProtocol) {
+			t.Fatal("accepted invalid ranking", q, err)
+		}
+	}
+	req.Caller.Tenant = uuid.NewString()
+	if _, err := ranker.Rank(t.Context(), req); err == nil {
+		t.Fatal("foreign tenant")
+	}
+	n := 0
+	for _, call := range d.Calls() {
+		if call.Path == "dispatch/rerank/invoke" {
+			n++
+			if call.Tenant != c.Tenant {
+				t.Fatal("foreign tenant invocation")
+			}
+		}
+	}
+	if n != 5 {
+		t.Fatal(n)
+	}
+}
