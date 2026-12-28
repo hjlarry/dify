@@ -140,10 +140,11 @@ func (q *Queries) DatasetIconExists(ctx context.Context, arg DatasetIconExistsPa
 	return present, err
 }
 
-const datasetIndexSettingsChanged = `-- name: DatasetIndexSettingsChanged :exec
-UPDATE documents SET indexing_status='waiting',completed_at=NULL,error=NULL,updated_at=now()
-WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid AND NOT archived
-AND NOT is_paused AND indexing_status IN ('completed','error')
+const datasetIndexSettingsChanged = `-- name: DatasetIndexSettingsChanged :many
+UPDATE documents SET indexing_status='indexing',error=NULL,updated_at=now()
+WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid AND enabled AND NOT archived
+ AND NOT coalesce(is_paused,false) AND indexing_status='completed'
+RETURNING id::text AS id,batch
 `
 
 type DatasetIndexSettingsChangedParams struct {
@@ -151,9 +152,29 @@ type DatasetIndexSettingsChangedParams struct {
 	Dataset string `json:"dataset"`
 }
 
-func (q *Queries) DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) error {
-	_, err := q.db.Exec(ctx, datasetIndexSettingsChanged, arg.Tenant, arg.Dataset)
-	return err
+type DatasetIndexSettingsChangedRow struct {
+	ID    string `json:"id"`
+	Batch string `json:"batch"`
+}
+
+func (q *Queries) DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) ([]DatasetIndexSettingsChangedRow, error) {
+	rows, err := q.db.Query(ctx, datasetIndexSettingsChanged, arg.Tenant, arg.Dataset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DatasetIndexSettingsChangedRow{}
+	for rows.Next() {
+		var i DatasetIndexSettingsChangedRow
+		if err := rows.Scan(&i.ID, &i.Batch); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const datasetNameTaken = `-- name: DatasetNameTaken :one
@@ -450,6 +471,32 @@ func (q *Queries) DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]D
 	return items, nil
 }
 
+const finishDatasetRebuild = `-- name: FinishDatasetRebuild :execrows
+UPDATE documents SET indexing_status='completed',completed_at=clock_timestamp(),error=NULL,updated_at=clock_timestamp()
+WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid
+ AND id=$3::text::uuid AND batch=$4::text AND indexing_status='indexing'
+`
+
+type FinishDatasetRebuildParams struct {
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Batch    string `json:"batch"`
+}
+
+func (q *Queries) FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishDatasetRebuild,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Batch,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const grantedKnowledgeTags = `-- name: GrantedKnowledgeTags :many
 SELECT t.id::text AS id,t.name,(count(b.id)+(SELECT count(*) FROM knowledge_fs_space_tag_bindings k
       WHERE k.tenant_id=t.tenant_id AND k.tag_id=t.id))::text AS binding_count
@@ -629,6 +676,7 @@ UPDATE datasets SET name=coalesce($1::jsonb->>'name',name),
     embedding_model=CASE WHEN $1::jsonb->>'indexing_technique'='economy' THEN NULL ELSE coalesce($1::jsonb->>'embedding_model',embedding_model) END,
     embedding_model_provider=CASE WHEN $1::jsonb->>'indexing_technique'='economy' THEN NULL ELSE coalesce($1::jsonb->>'embedding_model_provider',embedding_model_provider) END,
     collection_binding_id=CASE WHEN $2::boolean THEN NULL ELSE collection_binding_id END,
+    index_struct=CASE WHEN $2::boolean THEN NULL ELSE index_struct END,
     retrieval_model=coalesce($1::jsonb->'retrieval_model',retrieval_model),
     summary_index_setting=coalesce($1::jsonb->'summary_index_setting',summary_index_setting),
     is_multimodal=coalesce(($1::jsonb->>'is_multimodal')::boolean,is_multimodal),

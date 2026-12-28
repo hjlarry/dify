@@ -90,7 +90,7 @@ type Querier interface {
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
 	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)
 	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)
-	DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) error
+	DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) ([]DatasetIndexSettingsChangedRow, error)
 	DatasetKeys(ctx context.Context, tenant string) ([]DatasetKeysRow, error)
 	DatasetMetadataFields(ctx context.Context, arg DatasetMetadataFieldsParams) ([]DatasetMetadataFieldsRow, error)
 	DatasetNameTaken(ctx context.Context, arg DatasetNameTakenParams) (bool, error)
@@ -142,6 +142,7 @@ type Querier interface {
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
+	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)

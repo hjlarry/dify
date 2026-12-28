@@ -192,14 +192,18 @@ func (s *Store) PinIndex(ctx context.Context, j domain.Job, want domain.Index) e
 		if k.Pinned || k.Technique != "high_quality" {
 			return nil
 		}
-		data, err := json.Marshal(object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}})
-		if err != nil {
-			return err
-		}
-		n, err := q.SetVectorRoute(ctx, sqlc.SetVectorRouteParams{Tenant: k.Tenant, Dataset: k.Dataset, Route: string(data)})
-		if err == nil && n != 1 {
-			return domain.ErrIndexChanged
-		}
-		return err
+		return setVectorRoute(ctx, q, k)
 	})
+}
+
+func setVectorRoute(ctx context.Context, q *sqlc.Queries, k domain.Index) error {
+	data, err := json.Marshal(object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}})
+	if err != nil {
+		return err
+	}
+	n, err := q.SetVectorRoute(ctx, sqlc.SetVectorRouteParams{Tenant: k.Tenant, Dataset: k.Dataset, Route: string(data)})
+	if err == nil && n != 1 {
+		return domain.ErrIndexChanged
+	}
+	return err
 }

@@ -46,7 +46,9 @@ func (s *Store) indexWork(ctx context.Context, q *sqlc.Queries, j domain.Job, d 
 	if j.Kind == "purge" {
 		return w, domain.ErrIndexChanged
 	}
-	if j.Details["initial"] == true {
+	if j.Details["rebuild"] == true {
+		w.Current = d.Status == "indexing" && d.Pending() && j.Details["batch"] == d.Batch
+	} else if j.Details["initial"] == true {
 		w.Initial = d.Status == "indexing" && d.Pending() && j.Details["batch"] == d.Batch
 		w.Current = w.Initial
 	} else {
@@ -171,6 +173,18 @@ func (s *Store) CommitIndex(ctx context.Context, j domain.Job, a domain.Scope, w
 			}
 		}
 		files := j.IDs("files")
+		if j.Details["settings"] == true {
+			files = nil // Existing bindings only change vector stores.
+			if w.Current && j.Details["rebuild"] == true {
+				n, err := q.FinishDatasetRebuild(ctx, sqlc.FinishDatasetRebuildParams{Tenant: j.Tenant, Dataset: j.Dataset, Document: j.Document, Batch: d.Batch})
+				if err != nil {
+					return err
+				}
+				if n != 1 {
+					return domain.ErrIndexChanged
+				}
+			}
+		}
 		if w.Initial {
 			if len(w.Segments) == 0 {
 				return domain.ErrNoChunks

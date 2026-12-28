@@ -107,6 +107,15 @@ func (s *Service) writeVectors(ctx context.Context, j domain.Job, a domain.Scope
 			return domain.ErrVectorRoute
 		}
 		points, drop, files, detached = indexPoints(w, domain.Text(j.Details["summary_node"]))
+		if j.Details["rebuild"] == true && len(points) > 0 && s.Auth.Config.Edition == "CLOUD" && k.Backend == "tidb_on_qdrant" {
+			m, e := s.model(ctx, a, "text-embedding", k.ModelProvider, k.Model)
+			if e != nil {
+				return e
+			}
+			if e = s.reservePoints(ctx, a, w.Source.Document, len(points)+len(files), points[0].Content, m); e != nil {
+				return e
+			}
+		}
 		points, err = s.embedPoints(ctx, a, w, points, files)
 		if err != nil {
 			return err

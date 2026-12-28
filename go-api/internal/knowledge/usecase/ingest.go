@@ -162,6 +162,10 @@ func (s *Service) admitVectors(ctx context.Context, a domain.Scope, d domain.Ind
 	if err != nil || k.Backend != "tidb_on_qdrant" {
 		return err
 	}
+	return s.reservePoints(ctx, a, d.Document, n, sample, m)
+}
+
+func (s *Service) reservePoints(ctx context.Context, a domain.Scope, document string, n int, sample string, m provider.Model) error {
 	sub, err := s.Auth.SaaS.Subscription(ctx, a.Tenant, true)
 	if err != nil {
 		return domain.ErrVectorUsage
@@ -182,5 +186,5 @@ func (s *Service) admitVectors(ctx context.Context, a domain.Scope, d domain.Ind
 	if err != nil {
 		return err
 	}
-	return s.Store.ReserveVectorSpace(ctx, a.Tenant, d.Document, b)
+	return s.Store.ReserveVectorSpace(ctx, a.Tenant, document, b)
 }

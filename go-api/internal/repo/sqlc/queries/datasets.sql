@@ -74,6 +74,7 @@ UPDATE datasets SET name=coalesce(sqlc.arg(config)::jsonb->>'name',name),
     embedding_model=CASE WHEN sqlc.arg(config)::jsonb->>'indexing_technique'='economy' THEN NULL ELSE coalesce(sqlc.arg(config)::jsonb->>'embedding_model',embedding_model) END,
     embedding_model_provider=CASE WHEN sqlc.arg(config)::jsonb->>'indexing_technique'='economy' THEN NULL ELSE coalesce(sqlc.arg(config)::jsonb->>'embedding_model_provider',embedding_model_provider) END,
     collection_binding_id=CASE WHEN sqlc.arg(rebind)::boolean THEN NULL ELSE collection_binding_id END,
+    index_struct=CASE WHEN sqlc.arg(rebind)::boolean THEN NULL ELSE index_struct END,
     retrieval_model=coalesce(sqlc.arg(config)::jsonb->'retrieval_model',retrieval_model),
     summary_index_setting=coalesce(sqlc.arg(config)::jsonb->'summary_index_setting',summary_index_setting),
     is_multimodal=coalesce((sqlc.arg(config)::jsonb->>'is_multimodal')::boolean,is_multimodal),
@@ -113,10 +114,16 @@ VALUES(sqlc.arg(provider),sqlc.arg(model),sqlc.arg(collection),'dataset') RETURN
 UPDATE datasets SET collection_binding_id=sqlc.arg(binding)::text::uuid
 WHERE id=sqlc.arg(dataset)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid AND collection_binding_id IS NULL;
 
--- name: DatasetIndexSettingsChanged :exec
-UPDATE documents SET indexing_status='waiting',completed_at=NULL,error=NULL,updated_at=now()
-WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid AND NOT archived
-AND NOT is_paused AND indexing_status IN ('completed','error');
+-- name: DatasetIndexSettingsChanged :many
+UPDATE documents SET indexing_status='indexing',error=NULL,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid AND enabled AND NOT archived
+ AND NOT coalesce(is_paused,false) AND indexing_status='completed'
+RETURNING id::text AS id,batch;
+
+-- name: FinishDatasetRebuild :execrows
+UPDATE documents SET indexing_status='completed',completed_at=clock_timestamp(),error=NULL,updated_at=clock_timestamp()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ AND id=sqlc.arg(document)::text::uuid AND batch=sqlc.arg(batch)::text AND indexing_status='indexing';
 
 -- name: DatasetIconExists :one
 SELECT EXISTS(SELECT 1 FROM upload_files f WHERE f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.id::text=sqlc.arg(file_id)::text FOR SHARE) AS present;

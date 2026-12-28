@@ -13,13 +13,17 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
+func (s *Store) collectionName() string {
+	return cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(uuid.NewString(), "-", "_") + "_Node"
+}
+
 func (s *Store) linkCollection(ctx context.Context, q *sqlc.Queries, a domain.Scope, provider, model string) error {
 	if err := q.LockKnowledgeCollection(ctx, "knowledge:collection:"+provider+":"+model); err != nil {
 		return err
 	}
 	id, err := q.KnowledgeCollection(ctx, sqlc.KnowledgeCollectionParams{Provider: provider, Model: model})
 	if errors.Is(err, pgx.ErrNoRows) {
-		name := cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(uuid.NewString(), "-", "_") + "_Node"
+		name := s.collectionName()
 		id, err = q.InsertKnowledgeCollection(ctx, sqlc.InsertKnowledgeCollectionParams{Provider: provider, Model: model, Collection: name})
 	}
 	if err != nil {
@@ -116,14 +120,19 @@ func (s *Store) SaveDataset(ctx context.Context, a domain.Scope, d domain.Datase
 		if err != nil {
 			return err
 		}
+		var previous domain.Index
+		rebind := !creating && d.Provider != "external" && (technique != value(current.IndexingTechnique) || technique == "high_quality" && (model != value(current.EmbeddingModel) || provider != value(current.EmbeddingModelProvider)))
+		rebuild := rebind || !creating && technique == "high_quality" && d.Provider != "external" && d.Multimodal != nil && *d.Multimodal != current.IsMultimodal
+		if rebuild {
+			previous, err = s.index(ctx, q, a.Tenant, a.Dataset)
+			if err != nil {
+				return err
+			}
+		}
 		if creating {
 			a.Dataset, err = q.InsertDataset(ctx, sqlc.InsertDatasetParams{Tenant: a.Tenant, Account: a.Account, Config: config})
 		} else {
-			changed := technique != value(current.IndexingTechnique) || technique == "high_quality" && (model != value(current.EmbeddingModel) || provider != value(current.EmbeddingModelProvider))
-			err = q.PatchDataset(ctx, sqlc.PatchDatasetParams{Tenant: a.Tenant, Account: a.Account, Dataset: a.Dataset, Config: config, Rebind: changed})
-			if err == nil && changed {
-				err = q.DatasetIndexSettingsChanged(ctx, sqlc.DatasetIndexSettingsChangedParams{Tenant: a.Tenant, Dataset: a.Dataset})
-			}
+			err = q.PatchDataset(ctx, sqlc.PatchDatasetParams{Tenant: a.Tenant, Account: a.Account, Dataset: a.Dataset, Config: config, Rebind: rebind})
 		}
 		if err != nil {
 			return err
@@ -133,8 +142,13 @@ func (s *Store) SaveDataset(ctx context.Context, a domain.Scope, d domain.Datase
 				return err
 			}
 		}
-		if technique == "high_quality" && d.Provider != "external" {
+		if technique == "high_quality" && d.Provider != "external" && (creating || rebind) {
 			if err = s.linkCollection(ctx, q, a, provider, model); err != nil {
+				return err
+			}
+		}
+		if rebuild {
+			if err = s.rebuild(ctx, q, a, previous, rebind && technique == "high_quality"); err != nil {
 				return err
 			}
 		}
