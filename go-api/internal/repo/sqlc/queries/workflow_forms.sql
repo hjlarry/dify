@@ -112,3 +112,9 @@ WHERE f.workflow_run_id=sqlc.arg(run_id)::text::uuid AND f.form_kind='runtime' A
 UPDATE workflow_runs r SET stop_requested_at=clock_timestamp(),status='scheduled',error=sqlc.arg(failure)::text
 WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid
  AND r.status='paused' AND r.stop_requested_at IS NULL;
+
+-- name: FormMembers :many
+SELECT a.id::text AS id,a.email FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
+WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='active'
+ AND (sqlc.arg(everyone)::boolean OR a.id::text=ANY(sqlc.arg(members)::text[]))
+ORDER BY a.id;

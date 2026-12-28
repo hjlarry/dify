@@ -272,3 +272,15 @@ func (s Runs) ExpireForms(ctx context.Context, global time.Duration) (bool, erro
 	}
 	return err == nil, err
 }
+
+func (s Runs) FormMembers(ctx context.Context, tenant string, everyone bool, ids []string) (map[string]string, error) {
+	rows, err := sqlc.New(s.Pool).FormMembers(ctx, sqlc.FormMembersParams{Tenant: tenant, Everyone: everyone, Members: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Email
+	}
+	return out, nil
+}

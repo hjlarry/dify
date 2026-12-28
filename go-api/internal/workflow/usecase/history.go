@@ -20,6 +20,7 @@ type lineage struct{ iteration, loop, workflow, execution string }
 // History belongs to one dispatcher. Both sinks are called synchronously on
 // its event loop. Only Visible receives chunks eligible for the response.
 type History struct {
+	Forms    *RunForms
 	Job      domain.Job
 	Position domain.Position
 	Store    EventStore
@@ -83,7 +84,9 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 	case engine.NodeRunStarted:
 		err = h.startNode(&c, e)
 	case engine.NodeRunSucceeded, engine.NodeRunException, engine.NodeRunFailed, engine.NodeRunRetry, engine.NodeRunPauseRequested:
-		err = h.finishNode(&c, e)
+		if err = h.Forms.completed(&c, e); err == nil {
+			err = h.finishNode(&c, e)
+		}
 	case engine.NodeRunVariableUpdated:
 		if !e.Hidden && h.Job.Owner.Conversation != "" {
 			for _, w := range e.Writes {

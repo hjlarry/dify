@@ -243,6 +243,44 @@ func (q *Queries) FindRuntimeRecipient(ctx context.Context, token string) (FindR
 	return i, err
 }
 
+const formMembers = `-- name: FormMembers :many
+SELECT a.id::text AS id,a.email FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
+WHERE j.tenant_id=$1::text::uuid AND a.status='active'
+ AND ($2::boolean OR a.id::text=ANY($3::text[]))
+ORDER BY a.id
+`
+
+type FormMembersParams struct {
+	Tenant   string   `json:"tenant"`
+	Everyone bool     `json:"everyone"`
+	Members  []string `json:"members"`
+}
+
+type FormMembersRow struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+func (q *Queries) FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error) {
+	rows, err := q.db.Query(ctx, formMembers, arg.Tenant, arg.Everyone, arg.Members)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FormMembersRow{}
+	for rows.Next() {
+		var i FormMembersRow
+		if err := rows.Scan(&i.ID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const globalFormStop = `-- name: GlobalFormStop :execrows
 UPDATE workflow_runs r SET stop_requested_at=clock_timestamp(),status='scheduled',error=$1::text
 WHERE r.id=$2::text::uuid AND r.tenant_id=$3::text::uuid AND r.app_id=$4::text::uuid

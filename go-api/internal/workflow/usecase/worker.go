@@ -21,15 +21,11 @@ type JobStore interface {
 }
 
 type Program struct {
+	Forms     *RunForms
 	Plan      *engine.Plan
 	Engine    engine.Engine
 	Variables *engine.Pool
 	Sources   engine.ResolveGraphonSource
-}
-
-type Suspensions interface {
-	Load(context.Context, domain.Job, Program) ([]byte, error)
-	Pause(context.Context, domain.Job, Program, engine.Outcome, domain.Completion) error
 }
 
 type Worker struct {
@@ -37,7 +33,7 @@ type Worker struct {
 	Admission    Admission
 	Vault        provider.Vault
 	Prepare      func(context.Context, domain.Job) (Program, error)
-	Forms        Suspensions
+	Forms        *Forms
 	Lease, Drain time.Duration
 	Parallelism  int
 }
@@ -111,7 +107,10 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		if err != nil {
 			return err
 		}
-		return w.Store.Finish(parent, j, end)
+		if err = w.Store.Finish(parent, j, end); err == nil {
+			w.Forms.release(parent, j)
+		}
+		return err
 	}
 	fail := func(message string) error {
 		out.Status, out.Error = engine.Failed, message
@@ -154,6 +153,7 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		}
 		return fail("Could not prepare the stored workflow.")
 	}
+	h.Forms = prog.Forms
 	run := prog.Engine
 	run.Visible, run.Progress, run.RunID = h.Visible, d.save, j.Owner.Run
 	switch {
@@ -215,6 +215,24 @@ func (w Worker) Run(ctx context.Context) error {
 	active, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	var group sync.WaitGroup
+	if w.Forms != nil {
+		group.Go(func() {
+			for ctx.Err() == nil {
+				ok, err := w.Forms.Expire(ctx)
+				if err != nil && ctx.Err() == nil {
+					slog.Warn("workflow deadline check failed")
+				}
+				if ok && err == nil {
+					continue
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Second):
+				}
+			}
+		})
+	}
 	for range max(1, w.Parallelism) {
 		group.Go(func() {
 			for ctx.Err() == nil {

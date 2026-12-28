@@ -34,7 +34,7 @@ type Service struct {
 	Knowledge                              *datasets.Service
 	Cache                                  *engine.Cache
 	Runtime                                nodes.Runtime
-	Forms                                  usecase.Suspensions
+	Forms                                  *usecase.Forms
 	MaxSteps, Parallelism, MaxVariableSize int
 	MaxTime                                time.Duration
 }
@@ -204,8 +204,18 @@ func inputError(err error) error {
 	return identity.Reject(400, "invalid_param", err.Error())
 }
 
+func (s *Service) FormService() *usecase.Forms {
+	if s.Forms != nil {
+		return s.Forms
+	}
+	if s.Providers == nil || s.Knowledge == nil || s.Knowledge.Files.Objects == nil {
+		return nil
+	}
+	return &usecase.Forms{Store: s.Runs, Objects: s.Knowledge.Files.Objects, Vault: s.Providers.Vault}
+}
+
 func (s *Service) Worker() usecase.Worker {
-	return usecase.Worker{Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.Forms}
+	return usecase.Worker{Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.FormService()}
 }
 
 // Prepare also runs on an independent worker. The job pins its own root
@@ -232,9 +242,15 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	}
 	files := s.files(j)
 	prog.Plan, prog.Sources = plan, tools.GraphonSource
+	if forms := s.FormService(); forms != nil {
+		prog.Forms = forms.Bind(j)
+	}
 	var runtime func(domain.RunOwner, *engine.Plan) nodes.Runtime
 	runtime = func(owner domain.RunOwner, current *engine.Plan) nodes.Runtime {
 		rt := s.Runtime
+		if prog.Forms != nil {
+			rt.Forms = prog.Forms.Resolve
+		}
 		rt.Owner, rt.Files, rt.Strategy = owner, files, s.Client
 		rt.Native.InvokeFrom, rt.Native.Trace = j.Origin, j.Trace
 		rt.TriggerFile = func(ctx context.Context, ref engine.Fields) (engine.File, error) {
@@ -277,4 +293,14 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	}
 	prog.Variables, err = NewRunPool(ctx, plan, Bootstrap{Tenant: o.Tenant, System: sys, Inputs: args.ByPrefix(plan.RootID()), InputOrder: j.InputOrder, Environment: v.Environment, Conversation: conversation, MaxVariableSize: s.MaxVariableSize}, s.decrypt)
 	return prog, err
+}
+
+func (s *Service) SubmitForm(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields) error {
+	forms := s.FormService()
+	if forms == nil {
+		return domain.ErrNoForm
+	}
+	owner := domain.RunOwner{Tenant: p.Tenant, App: p.App, User: p.User, Role: p.Role}
+	files := s.files(domain.Job{Execution: domain.Execution{Owner: owner, Origin: origin}})
+	return forms.Submit(ctx, p, origin, token, action, data, files.Resolve)
 }
