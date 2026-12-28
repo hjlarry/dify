@@ -43,3 +43,12 @@ func TestWriteErrorEnvelope(t *testing.T) {
 		t.Fatalf("unexpected error envelope: %+v", body)
 	}
 }
+
+func TestAccessErrorWireBytes(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteAccessError(rec, 401, "unauthorized", "缺少 <key> &\u2028\u2029")
+	if rec.Code != 401 || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Content-Type") != "application/json" ||
+		rec.Body.String() != `{"code":"unauthorized","message":"缺少 <key> &\u2028\u2029","status":401}` {
+		t.Fatal(rec.Code, rec.Header(), rec.Body.String())
+	}
+}

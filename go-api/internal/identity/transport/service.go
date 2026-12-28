@@ -17,6 +17,8 @@ func WriteError(w http.ResponseWriter, err error) {
 	}
 	if rejection.Status == 401 {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
+		httpserver.WriteAccessError(w, rejection.Status, rejection.Code, rejection.Message)
+		return
 	}
 	httpserver.WriteError(w, rejection.Status, rejection.Code, rejection.Message)
 }

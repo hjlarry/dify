@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 )
@@ -19,6 +20,19 @@ func WriteJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// WriteAccessError mirrors controllers/common/access_response.py. Public
+// admission failures have a byte-level contract separate from ordinary JSON.
+func WriteAccessError(w http.ResponseWriter, status int, code, message string) {
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(ErrorResponse{Code: code, Message: message, Status: status})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write(bytes.TrimSuffix(body.Bytes(), []byte{'\n'}))
 }
 
 // WriteError writes a Dify 1.21.1-compatible JSON error response.
