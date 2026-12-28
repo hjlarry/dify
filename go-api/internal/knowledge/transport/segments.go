@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"net/http"
@@ -18,6 +19,8 @@ func (a API) segments(mux *http.ServeMux) {
 	a.both(mux, "GET", children, "dataset_readonly", a.listSegments)
 	a.handle(mux, "GET", service+segment, "", false, a.listSegments)
 	const edit = "dataset_edit"
+	a.handle(mux, "POST", console+segments+"/batch_import", edit, false, a.importCSV)
+	a.handle(mux, "GET", console+"/batch_import_status/{job}", "", false, a.importStatus)
 	a.handle(mux, "POST", console+doc+"/segment", edit, false, a.addSegments)
 	a.handle(mux, "POST", service+segments, "", false, a.addSegments)
 	a.handle(mux, "POST", service+segment, "", false, a.editSegment)
@@ -140,4 +143,22 @@ func (a API) changeChildren(w http.ResponseWriter, r *http.Request, s domain.Sco
 	}
 	result, err := a.Service.ChangeSegments(r.Context(), ref, c)
 	return respond(w, status, result, err)
+}
+
+func (a API) importCSV(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	var body struct {
+		ID string `json:"upload_file_id"`
+	}
+	if !httpserver.DecodeJSON(w, r, &body, maxBody) {
+		return nil
+	}
+	if uuid.Validate(body.ID) != nil {
+		return domain.ErrFile
+	}
+	id, err := a.Service.Store.EnqueueCSV(r.Context(), segmentRef(r, s), body.ID)
+	return respond(w, 200, object{"job_id": id, "job_status": "waiting"}, err)
+}
+func (a API) importStatus(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	result, err := a.Service.CSVStatus(r.Context(), s, r.PathValue("job"))
+	return respond(w, 200, result, err)
 }

@@ -15,6 +15,7 @@ type Querier interface {
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
+	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
@@ -51,6 +52,7 @@ type Querier interface {
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
+	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
@@ -113,6 +115,8 @@ type Querier interface {
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
+	ExpireImportReports(ctx context.Context) error
+	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
@@ -141,6 +145,7 @@ type Querier interface {
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
+	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
@@ -162,6 +167,7 @@ type Querier interface {
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockKnowledgeCollection(ctx context.Context, scope string) error
 	LockKnowledgeDataset(ctx context.Context, arg LockKnowledgeDatasetParams) (string, error)
+	LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error)
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
@@ -187,6 +193,7 @@ type Querier interface {
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
+	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
@@ -212,12 +219,15 @@ type Querier interface {
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
+	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
 	// A key losing its *last* binding would become a tenant-wide credential.
 	// Revoke it under the workspace lock before the binding is cascaded away.
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
+	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
+	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)
 	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
 	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)
 	SegmentParent(ctx context.Context, arg SegmentParentParams) (SegmentParentRow, error)

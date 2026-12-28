@@ -163,6 +163,11 @@ func segmentChanges(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c
 		}
 	}
 	details := object{"segments": ids, "nodes": removed, "files": files, "regenerate": regenerate}
+	if c.CSV != nil {
+		details["job_id"] = c.CSV.Job.Details["job_id"]
+		details["report"] = c.CSV.Report
+		return nil, promote(ctx, q, c.CSV.Job, "refresh", details)
+	}
 	if err = queue(ctx, q, r.Scope, r.Document, "refresh", details); err != nil {
 		return nil, err
 	}
@@ -181,6 +186,22 @@ func (s *Store) MutateSegments(ctx context.Context, r domain.SegmentRef, c domai
 		}
 		if len(docs) != 1 {
 			return domain.ErrDocument
+		}
+		if c.CSV != nil {
+			job := c.CSV.Job
+			if job.Kind != "csv" || job.Tenant != r.Tenant || job.Dataset != r.Dataset || job.Document != r.Document || job.Details["actor"] != r.Account {
+				return domain.ErrLease
+			}
+			if err = lockJob(ctx, q, job); err != nil {
+				return err
+			}
+			role, err := q.KnowledgeJobActor(ctx, sqlc.KnowledgeJobActorParams{Tenant: r.Tenant, Actor: r.Account})
+			if err != nil {
+				return missing(err, domain.ErrForbidden)
+			}
+			if role != r.Role {
+				return domain.ErrForbidden
+			}
 		}
 		parent, err := segmentParent(ctx, q, r)
 		if err != nil {

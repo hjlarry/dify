@@ -21,6 +21,7 @@ type Metadata interface {
 type Access interface {
 	Documents
 	Segments
+	Jobs
 	Templates
 	GrantedTags(context.Context, domain.Scope) ([]app.Tag, error)
 	Metadata

@@ -9,6 +9,76 @@ import (
 	"context"
 )
 
+const ackKnowledgeJob = `-- name: AckKnowledgeJob :execrows
+DELETE FROM go_knowledge_jobs WHERE id=$1::bigint AND tenant_id=$2::text::uuid AND dataset_id=$3::text::uuid
+ AND lease=$4::text::uuid AND completed_at IS NULL AND available_at>clock_timestamp()
+`
+
+type AckKnowledgeJobParams struct {
+	JobID   int64  `json:"job_id"`
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+	Lease   string `json:"lease"`
+}
+
+func (q *Queries) AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ackKnowledgeJob,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const claimKnowledgeJob = `-- name: ClaimKnowledgeJob :one
+WITH ready AS (
+ SELECT j.id FROM go_knowledge_jobs j
+ WHERE j.completed_at IS NULL AND j.available_at<=now() AND j.kind=ANY($3::text[])
+ AND NOT EXISTS(SELECT 1 FROM go_knowledge_jobs older WHERE older.tenant_id=j.tenant_id AND older.dataset_id=j.dataset_id
+     AND older.document_id IS NOT DISTINCT FROM j.document_id AND older.id<j.id AND older.completed_at IS NULL)
+ ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1
+)
+UPDATE go_knowledge_jobs j SET lease=$1::text::uuid,attempt=j.attempt+1,
+ available_at=now()+$2::bigint*interval '1 millisecond'
+FROM ready WHERE j.id=ready.id RETURNING j.id,j.tenant_id::text AS tenant,j.dataset_id::text AS dataset,
+ coalesce(j.document_id::text,'')::text AS document,j.kind,j.details,j.attempt
+`
+
+type ClaimKnowledgeJobParams struct {
+	Lease string   `json:"lease"`
+	TtlMs int64    `json:"ttl_ms"`
+	Kinds []string `json:"kinds"`
+}
+
+type ClaimKnowledgeJobRow struct {
+	ID       int64  `json:"id"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Kind     string `json:"kind"`
+	Details  []byte `json:"details"`
+	Attempt  int32  `json:"attempt"`
+}
+
+func (q *Queries) ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error) {
+	row := q.db.QueryRow(ctx, claimKnowledgeJob, arg.Lease, arg.TtlMs, arg.Kinds)
+	var i ClaimKnowledgeJobRow
+	err := row.Scan(
+		&i.ID,
+		&i.Tenant,
+		&i.Dataset,
+		&i.Document,
+		&i.Kind,
+		&i.Details,
+		&i.Attempt,
+	)
+	return i, err
+}
+
 const documentCleanupScope = `-- name: DocumentCleanupScope :many
 SELECT d.id::text AS document,coalesce(d.data_source_info,'')::text AS source,
  coalesce(b.collection_name,'')::text AS collection,
@@ -62,6 +132,122 @@ func (q *Queries) DocumentCleanupScope(ctx context.Context, arg DocumentCleanupS
 	return items, nil
 }
 
+const expireImportReports = `-- name: ExpireImportReports :exec
+DELETE FROM go_knowledge_jobs WHERE completed_at IS NOT NULL AND completed_at<=now()-interval '10 minutes'
+`
+
+func (q *Queries) ExpireImportReports(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, expireImportReports)
+	return err
+}
+
+const extendKnowledgeLease = `-- name: ExtendKnowledgeLease :execrows
+UPDATE go_knowledge_jobs SET available_at=clock_timestamp()+$1::bigint*interval '1 millisecond'
+WHERE id=$2::bigint AND tenant_id=$3::text::uuid AND dataset_id=$4::text::uuid
+ AND lease=$5::text::uuid AND completed_at IS NULL AND available_at>clock_timestamp()
+`
+
+type ExtendKnowledgeLeaseParams struct {
+	TtlMs   int64  `json:"ttl_ms"`
+	JobID   int64  `json:"job_id"`
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+	Lease   string `json:"lease"`
+}
+
+func (q *Queries) ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, extendKnowledgeLease,
+		arg.TtlMs,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const knowledgeJobActor = `-- name: KnowledgeJobActor :one
+SELECT j.role FROM tenant_account_joins j JOIN tenants t ON t.id=j.tenant_id AND t.status='normal'
+ JOIN accounts a ON a.id=j.account_id AND a.status='active'
+WHERE j.tenant_id=$1::text::uuid AND j.account_id=$2::text::uuid FOR SHARE OF j
+`
+
+type KnowledgeJobActorParams struct {
+	Tenant string `json:"tenant"`
+	Actor  string `json:"actor"`
+}
+
+func (q *Queries) KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error) {
+	row := q.db.QueryRow(ctx, knowledgeJobActor, arg.Tenant, arg.Actor)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
+const lockKnowledgeLease = `-- name: LockKnowledgeLease :one
+SELECT id FROM go_knowledge_jobs WHERE id=$1::bigint
+ AND tenant_id=$2::text::uuid AND dataset_id=$3::text::uuid
+ AND document_id IS NOT DISTINCT FROM nullif($4::text,'')::uuid AND kind=$5
+ AND lease=$6::text::uuid AND completed_at IS NULL AND available_at>clock_timestamp() FOR UPDATE
+`
+
+type LockKnowledgeLeaseParams struct {
+	JobID    int64  `json:"job_id"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Kind     string `json:"kind"`
+	Lease    string `json:"lease"`
+}
+
+func (q *Queries) LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockKnowledgeLease,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Kind,
+		arg.Lease,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const promoteKnowledgeJob = `-- name: PromoteKnowledgeJob :execrows
+UPDATE go_knowledge_jobs SET lease=NULL,attempt=0,available_at=now(),last_error=NULL,
+ kind=$1,details=$2::jsonb
+WHERE id=$3::bigint AND tenant_id=$4::text::uuid AND dataset_id=$5::text::uuid
+ AND lease=$6::text::uuid AND completed_at IS NULL AND available_at>clock_timestamp()
+`
+
+type PromoteKnowledgeJobParams struct {
+	NextKind string `json:"next_kind"`
+	Details  []byte `json:"details"`
+	JobID    int64  `json:"job_id"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Lease    string `json:"lease"`
+}
+
+func (q *Queries) PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, promoteKnowledgeJob,
+		arg.NextKind,
+		arg.Details,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const queueKnowledgeWork = `-- name: QueueKnowledgeWork :one
 INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,document_id,kind,details)
 VALUES($1::text::uuid,$2::text::uuid,nullif($3::text,'')::uuid,$4,$5::jsonb)
@@ -87,4 +273,84 @@ func (q *Queries) QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWork
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const retryKnowledgeLease = `-- name: RetryKnowledgeLease :execrows
+UPDATE go_knowledge_jobs SET lease=NULL,available_at=now()+$1::bigint*interval '1 millisecond',last_error=$2::text
+WHERE id=$3::bigint AND tenant_id=$4::text::uuid AND dataset_id=$5::text::uuid
+ AND lease=$6::text::uuid AND completed_at IS NULL AND available_at>clock_timestamp()
+`
+
+type RetryKnowledgeLeaseParams struct {
+	DelayMs int64  `json:"delay_ms"`
+	Reason  string `json:"reason"`
+	JobID   int64  `json:"job_id"`
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+	Lease   string `json:"lease"`
+}
+
+func (q *Queries) RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retryKnowledgeLease,
+		arg.DelayMs,
+		arg.Reason,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const saveImportReport = `-- name: SaveImportReport :execrows
+UPDATE go_knowledge_jobs SET lease=NULL,completed_at=now(),result=$1::jsonb
+WHERE id=$2::bigint AND tenant_id=$3::text::uuid AND dataset_id=$4::text::uuid
+ AND lease=$5::text::uuid AND completed_at IS NULL AND available_at>clock_timestamp()
+`
+
+type SaveImportReportParams struct {
+	Result  []byte `json:"result"`
+	JobID   int64  `json:"job_id"`
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+	Lease   string `json:"lease"`
+}
+
+func (q *Queries) SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveImportReport,
+		arg.Result,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const segmentImportReport = `-- name: SegmentImportReport :one
+SELECT dataset_id::text AS dataset,result FROM go_knowledge_jobs WHERE tenant_id=$1::text::uuid AND details->>'job_id'=$2::text
+ AND (completed_at>now()-interval '10 minutes' OR (completed_at IS NULL AND created_at>now()-interval '24 hours'))
+`
+
+type SegmentImportReportParams struct {
+	Tenant   string `json:"tenant"`
+	PublicID string `json:"public_id"`
+}
+
+type SegmentImportReportRow struct {
+	Dataset string `json:"dataset"`
+	Result  []byte `json:"result"`
+}
+
+func (q *Queries) SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error) {
+	row := q.db.QueryRow(ctx, segmentImportReport, arg.Tenant, arg.PublicID)
+	var i SegmentImportReportRow
+	err := row.Scan(&i.Dataset, &i.Result)
+	return i, err
 }

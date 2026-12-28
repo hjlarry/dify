@@ -38,7 +38,7 @@ func (s *Service) ListSegments(ctx context.Context, r domain.SegmentRef, f domai
 func (s *Service) prepareSegments(ctx context.Context, r domain.SegmentRef, change *domain.SegmentChange) error {
 	p := change.Parent
 	add := change.Kind == "create"
-	if add && s.SegmentBatchLimit > 0 && len(change.Inputs) > s.SegmentBatchLimit {
+	if add && change.CSV == nil && s.SegmentBatchLimit > 0 && len(change.Inputs) > s.SegmentBatchLimit {
 		return domain.Invalid("Too many segments in one request.")
 	}
 	var texts []string

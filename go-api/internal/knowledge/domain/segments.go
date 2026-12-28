@@ -123,6 +123,7 @@ type ChildInput struct {
 	Content string `json:"content"`
 }
 type SegmentChange struct {
+	CSV          *CSVBatch
 	PreviousHash string
 	Kind         string
 	Parent       SegmentParent
