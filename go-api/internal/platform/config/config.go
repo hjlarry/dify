@@ -19,6 +19,7 @@ type Config struct {
 	PluginDaemonKey      string
 	SandboxURL           string
 	SandboxAPIKey        string
+	EncryptDatasetIDs    bool
 	BillingEnabled       bool
 	BillingAPIURL        string
 	BillingQuotaAPIURL   string
@@ -50,6 +51,7 @@ func LoadFromEnv() Config {
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		SandboxURL:           envOr("CODE_EXECUTION_ENDPOINT", "http://127.0.0.1:8194"),
 		SandboxAPIKey:        envOr("CODE_EXECUTION_API_KEY", ""),
+		EncryptDatasetIDs:    envBool("DSL_EXPORT_ENCRYPT_DATASET_ID", true),
 		BillingEnabled:       edition == "CLOUD",
 		BillingAPIURL:        billingURL,
 		BillingQuotaAPIURL:   envOr("BILLING_QUOTA_API_URL", billingURL),

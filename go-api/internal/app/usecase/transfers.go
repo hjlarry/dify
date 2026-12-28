@@ -1,0 +1,201 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/app/dsl"
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+type Source struct {
+	domain.ImportOptions
+	Mode       string `json:"mode"`
+	YAML       string `json:"yaml_content"`
+	URL        string `json:"yaml_url"`
+	PackageURL string `json:"package_url"`
+	Package    []byte `json:"-"`
+}
+
+func (s *Service) Export(ctx context.Context, scope domain.Scope, version string, secret bool) (string, []byte, error) {
+	doc, err := s.Apps.Export(ctx, scope, version, secret)
+	if err != nil {
+		return "", nil, err
+	}
+	doc.Portable(scope.Tenant, secret, s.Auth.Config.EncryptDatasetIDs)
+	data, err := dsl.Encode(doc)
+	if err != nil {
+		return "", nil, domain.Invalid("Failed to serialize app DSL.")
+	}
+	return doc.App.Name, data, nil
+}
+
+func (s *Service) Import(ctx context.Context, scope domain.Scope, in Source) (domain.ImportResult, error) {
+	result := domain.NewImport("")
+	data := in.Package
+	archive := data != nil
+	if !archive {
+		switch in.Mode {
+		case "yaml-content":
+			if in.YAML == "" {
+				return result.Failed("yaml_content is required when import_mode is yaml-content"), nil
+			}
+			data = []byte(in.YAML)
+		case "yaml-url", "ifpkg-url":
+			target := in.URL
+			if in.Mode == "ifpkg-url" {
+				if in.PackageURL == "" || in.Target != "" || in.YAML != "" || in.URL != "" {
+					return result.Failed("ifpkg-url requires package_url and does not accept YAML or app_id"), nil
+				}
+				target = in.PackageURL
+				archive = true
+			}
+			if target == "" {
+				return result.Failed("yaml_url is required when import_mode is yaml-url"), nil
+			}
+			var err error
+			data, err = s.Remote.Download(ctx, target, archive)
+			if err != nil {
+				return result.Failed(err.Error()), nil
+			}
+			archive = archive || len(data) >= 4 && string(data[:4]) == "PK\x03\x04"
+		default:
+			return result.Failed("Invalid import_mode"), nil
+		}
+	}
+	if archive {
+		payload, err := dsl.Unpack(data)
+		if err != nil {
+			return result.Failed(err.Error()), nil
+		}
+		data = payload
+	}
+	return s.apply(ctx, scope, in.ImportOptions, data, result, false)
+}
+
+func (s *Service) Confirm(ctx context.Context, scope domain.Scope, id string) (domain.ImportResult, error) {
+	result := domain.NewImport(id)
+	if uuid.Validate(id) != nil {
+		return result.Failed("Import information expired or does not exist"), nil
+	}
+	pending, err := s.Apps.Take(ctx, id, scope)
+	if err != nil {
+		return importFailure(result, err)
+	}
+	return s.apply(ctx, scope, pending.ImportOptions, []byte(pending.Content), result, true)
+}
+
+func importFailure(r domain.ImportResult, err error) (domain.ImportResult, error) {
+	var rejection *identity.Rejection
+	if errors.As(err, &rejection) && rejection.Status != 403 {
+		return r.Failed(rejection.Message), nil
+	}
+	return r, err
+}
+
+func (s *Service) apply(ctx context.Context, scope domain.Scope, opts domain.ImportOptions, raw []byte, result domain.ImportResult, confirmed bool) (domain.ImportResult, error) {
+	var doc domain.Document
+	if err := dsl.Decode(raw, &doc); err != nil {
+		return result.Failed(err.Error()), nil
+	}
+	if err := result.CheckVersion(doc.Version, confirmed); err != nil {
+		return importFailure(result, err)
+	}
+	if doc.App.Mode == "" {
+		return result.Failed("Missing app mode"), nil
+	}
+	if err := doc.Prepare(opts, scope.Tenant); err != nil {
+		return importFailure(result, err)
+	}
+	if err := validateDependencies(doc.Dependencies); err != nil {
+		return importFailure(result, err)
+	}
+	scope.App = opts.Target
+	created := scope.App == ""
+	if created {
+		if err := s.CheckCreation(ctx, scope.Tenant); err != nil {
+			return result, err
+		}
+	} else {
+		if _, err := s.Authorize(ctx, scope.App, "app_import_export_dsl", false); err != nil {
+			return result, err
+		}
+		app, err := s.Detail(ctx, scope)
+		if err != nil {
+			return importFailure(result, err)
+		}
+		target, _ := app["mode"].(string)
+		if err = doc.Workflow.Overwrite(target); err != nil {
+			return importFailure(result, err)
+		}
+	}
+	if result.Status == "pending" {
+		if !created {
+			result.AppID = &scope.App
+		}
+		err := s.Apps.Remember(ctx, result.ID, domain.PendingImport{ImportOptions: opts, Account: scope.Account, Tenant: scope.Tenant, Mode: "yaml-content", Content: string(raw)})
+		return result, err
+	}
+	if len(doc.Site) > 0 && s.Auth.Config.BillingEnabled {
+		sub, err := s.Auth.SaaS.Subscription(ctx, scope.Tenant, false)
+		if err != nil {
+			return result, err
+		}
+		if sub.Plan != "team" && sub.Plan != "professional" {
+			delete(doc.Site, "copyright")
+			delete(doc.Site, "input_placeholder")
+		}
+	}
+	id, mode, err := s.Apps.Import(ctx, scope, doc)
+	if err != nil {
+		return importFailure(result, err)
+	}
+	scope.App = id
+	result.AppID, result.Mode = &id, &mode
+	if created {
+		if err = s.Auth.Enterprise.SyncCreator(ctx, scope.Tenant, scope.Account, "app", id); err != nil {
+			return result, err
+		}
+	}
+	if err = s.Apps.SaveDependencies(ctx, scope, doc.Dependencies); err != nil {
+		// The database commit is durable. Report a warning rather than telling
+		// clients to retry a creation that already succeeded.
+		result.Status = "completed-with-warnings"
+		result.Warnings = append(result.Warnings, domain.View{"code": "dependencies_unavailable", "path": "dependencies", "message": "The app was saved but its plugin dependencies could not be cached.", "details": domain.View{}})
+	}
+	user, _ := identity.Console(ctx)
+	perms, err := s.Auth.Permissions(ctx, user, commercial.Resources{App: id})
+	if err != nil {
+		return result, err
+	}
+	result.Keys = append(result.Keys, perms.App.For(id)...)
+	return result, nil
+}
+
+func validateDependencies(deps []map[string]any) error {
+	for _, d := range deps {
+		var fields []string
+		switch d["type"] {
+		case "marketplace":
+			fields = []string{"marketplace_plugin_unique_identifier"}
+		case "github":
+			fields = []string{"github_plugin_unique_identifier", "repo", "version", "package"}
+		case "package":
+			fields = []string{"plugin_unique_identifier"}
+		default:
+			return domain.Invalid("Invalid plugin dependency.")
+		}
+		values, _ := d["value"].(map[string]any)
+		for _, k := range fields {
+			if v, ok := values[k].(string); !ok || strings.TrimSpace(v) == "" {
+				return domain.Invalid("Invalid plugin dependency.")
+			}
+		}
+	}
+	return nil
+}

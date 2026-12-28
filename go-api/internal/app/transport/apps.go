@@ -55,6 +55,7 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.transfers(mux)
 	a.workflows(mux)
 	a.tags(mux)
 	mux.HandleFunc("GET "+prefix+"/app-dsl-version", func(w http.ResponseWriter, r *http.Request) {

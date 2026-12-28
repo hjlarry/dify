@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/langgenius/dify/go-api/internal/app/adapter"
 	"github.com/langgenius/dify/go-api/internal/app/repo"
 	"github.com/langgenius/dify/go-api/internal/app/transport"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
@@ -46,7 +47,7 @@ func setup(t *testing.T) *fixture {
 	db := pgtest.Open(t)
 	redisDB := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { redisDB.Close() })
-	cfg := config.Config{Edition: "COMMUNITY", SecretKey: "test-secret", Console: config.Console{
+	cfg := config.Config{Edition: "COMMUNITY", EncryptDatasetIDs: true, SecretKey: "test-secret", Console: config.Console{
 		StoragePath: t.TempDir(), AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, PasswordLogin: true, LoginLockout: 24 * time.Hour,
 		ServiceAPIURL: "https://api.example.test/v1/", AppWebURL: "https://web.example.test"}}
 	ports := commercial.NewCommunityPorts()
@@ -54,8 +55,8 @@ func setup(t *testing.T) *fixture {
 	mux := httpserver.NewMux()
 	console := identityhttp.Console{Auth: auth}
 	console.Register(mux)
-	store := &repo.Store{Pool: db}
-	transport.API{Service: &usecase.Service{Apps: store, Auth: auth}, Required: console.Required}.Register(mux)
+	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath}
+	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Remote: adapter.NewRemote()}, Required: console.Required}.Register(mux)
 	check := identityhttp.ServiceAuth{Store: identityrepo.New(db, cfg.StoragePath)}
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/app/adapter"
 	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
@@ -46,7 +47,7 @@ func main() {
 		SaaS: saas, Enterprise: enterprise,
 	}}
 	console.Register(mux)
-	apps := &app.Service{Auth: console.Auth, Apps: &apprepo.Store{Pool: storage.PG}}
+	apps := &app.Service{Auth: console.Auth, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
