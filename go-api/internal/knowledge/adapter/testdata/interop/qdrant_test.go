@@ -1,0 +1,86 @@
+package interop
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+const original = "be1e2578-8f6c-432e-a173-cb23ad673c49"
+const other = "710ad61c-6c3b-4e2c-9bea-bb723c3e8d70"
+const node = "064a1d74-d288-403c-8318-002f58980fe8"
+const secondary = "ce9c040d-ccc6-4566-8081-61f025d49516"
+
+func exerciseStore(t *testing.T, store domain.VectorStore, k domain.Index) {
+	t.Helper()
+	ctx := t.Context()
+	query := domain.VectorQuery{Vector: []float64{1, 0}, Limit: 4}
+	found, err := store.Search(ctx, k, query)
+	if err != nil || len(found) != 1 || found[0].Node != node || found[0].Content != "old format" {
+		t.Fatal("legacy read", found, err)
+	}
+	p := domain.Point{VectorMetadata: domain.VectorMetadata{Node: node, Hash: "hash", Dataset: k.Dataset, Document: original, Type: "text"}, Content: "Dify workflow", Vector: []float64{1, 0}}
+	r := domain.Point{VectorMetadata: domain.VectorMetadata{Node: secondary, Hash: "two", Dataset: k.Dataset, Document: other, Type: "text"}, Content: "Dify knowledge", Vector: []float64{.6, .8}}
+	for range 2 {
+		if err = store.Upsert(ctx, k, []domain.Point{p, r}); err != nil {
+			t.Fatal("upsert", err)
+		}
+	}
+	found, err = store.Search(ctx, k, query)
+	if err != nil || len(found) != 2 || found[0].Content != p.Content || found[1].Node != secondary || found[1].Score < .599 {
+		t.Fatal("search", found, err)
+	}
+	query.Documents = []string{other}
+	query.Limit = 1
+	found, err = store.Search(ctx, k, query)
+	if err != nil || len(found) != 1 || found[0].Node != secondary {
+		t.Fatal("filtered", found, err)
+	}
+	query.Threshold = .8
+	if got, e := store.Search(ctx, k, query); e != nil || len(got) != 0 {
+		t.Fatal("threshold", got, e)
+	}
+	found, err = store.Search(ctx, k, domain.VectorQuery{Text: "workflow knowledge", Limit: 2})
+	if err != nil || len(found) != 2 {
+		t.Fatal("full text", found, err)
+	}
+	found, err = store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Documents: []string{original}, Limit: 2})
+	if err != nil || len(found) != 1 || found[0].Node != node {
+		t.Fatal("filtered text", found, err)
+	}
+	for range 2 {
+		if err = store.Delete(ctx, k, []string{secondary}); err != nil {
+			t.Fatal("delete", err)
+		}
+	}
+	k.Collection = "NewCollection"
+	if err = store.Upsert(ctx, k, []domain.Point{p}); err != nil {
+		t.Fatal("create", err)
+	}
+	found, err = store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Limit: 1})
+	if err != nil || len(found) != 1 || found[0].Node != node {
+		t.Fatal("new collection search", found, err)
+	}
+}
+
+// The local runner provisions private loopback storage populated with the Python SDK.
+func TestStoredQdrant(t *testing.T) {
+	endpoint := os.Getenv("VDB_TEST_HTTP")
+	if !strings.HasPrefix(endpoint, "http://127.0.0.1:") {
+		t.Fatal("run qdrant.py with an isolated server")
+	}
+	store := adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: endpoint, Key: os.Getenv("VDB_TEST_KEY")}}
+	k := domain.Index{Tenant: "local", Backend: "qdrant", Collection: "LegacyCollection", Dataset: original}
+	exerciseStore(t, store, k)
+	k.Dataset = other
+	got, err := store.Search(t.Context(), k, domain.VectorQuery{Vector: []float64{1, 0}, Limit: 4})
+	if err != nil || len(got) != 1 || got[0].Node != secondary || got[0].Content != "old format" {
+		t.Fatal("foreign group changed", got, err)
+	}
+	if err := store.Delete(t.Context(), k, []string{secondary}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,84 @@
+package adapter
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+var errNoCollection = errors.New("collection does not exist")
+var errCollectionExists = errors.New("collection exists")
+var collectionName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$`)
+
+type vectorHTTP struct {
+	client                http.Client
+	endpoint, header, key string
+}
+
+// Deployment endpoints can be private. Keep credentials on the configured
+// origin and never propagate upstream response bodies as application errors.
+func newVectorHTTP(endpoint domain.VectorEndpoint, header string, timeout time.Duration) (vectorHTTP, error) {
+	u, err := url.Parse(endpoint.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return vectorHTTP{}, domain.ErrVectorRoute
+	}
+	if timeout <= 0 {
+		timeout = 20 * time.Second
+	}
+	client := http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return vectorHTTP{client: client, endpoint: strings.TrimRight(u.String(), "/"), header: header, key: endpoint.Key}, nil
+}
+
+func (c vectorHTTP) request(ctx context.Context, method, path string, body, out any) error {
+	var data []byte
+	var err error
+	if body != nil {
+		data, err = json.Marshal(body)
+		if err != nil {
+			return domain.ErrVectorStore
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, bytes.NewReader(data))
+	if err != nil {
+		return domain.ErrVectorRoute
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.key != "" {
+		req.Header.Set(c.header, c.key)
+	}
+	res, err := c.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return domain.ErrVectorStore
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusNotFound:
+		return errNoCollection
+	case http.StatusConflict:
+		return errCollectionExists
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return domain.ErrVectorStore
+	}
+	const limit = 32 << 20
+	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(raw) > limit {
+		return domain.ErrVectorStore
+	}
+	if out != nil && json.Unmarshal(raw, out) != nil {
+		return domain.ErrVectorStore
+	}
+	return nil
+}
