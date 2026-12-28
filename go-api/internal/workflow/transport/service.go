@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -27,6 +28,7 @@ type ServiceAuth interface {
 	Handler(bool, func(*http.Request) (string, error), http.HandlerFunc) http.HandlerFunc
 }
 type API struct {
+	Apps     *apps.Service
 	Service  *workflow.Service
 	Tokens   ServiceAuth
 	Launcher *usecase.Launcher
@@ -34,6 +36,8 @@ type API struct {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.consoleRoutes(mux)
+	mux.HandleFunc("GET /v1/workflows/logs", a.Tokens.Handler(false, nil, a.serviceLogs))
 	user := func(r *http.Request) (string, error) { return r.URL.Query().Get("user"), nil }
 	mux.HandleFunc("POST /v1/workflows/run", a.withBody(a.run))
 	mux.HandleFunc("POST /v1/workflows/{workflow_id}/run", a.withBody(a.run))

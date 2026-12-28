@@ -34,7 +34,7 @@ func main() {
 	apphttp.API{Service: b.Apps, Required: b.Console.Required}.Register(mux)
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
-	workflowhttp.API{Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	workflowhttp.API{Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

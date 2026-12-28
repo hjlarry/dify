@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
@@ -37,7 +38,7 @@ func serviceHost(t *testing.T, graph string) *workflowHTTP {
 	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
 	l := usecase.NewLauncher(s.Worker(), 16)
 	t.Cleanup(func() { l.Close(5 * time.Second) })
-	transport.API{Service: s, Tokens: tokens, Launcher: l, Required: c.Required}.Register(c.Mux)
+	transport.API{Apps: &apps.Service{Auth: c.Auth}, Service: s, Tokens: tokens, Launcher: l, Required: c.Required}.Register(c.Mux)
 	c.Client.Timeout = 10 * time.Second
 	return &workflowHTTP{t: t, c: c, s: s, key: key, app: req.Target.App}
 }
@@ -339,4 +340,62 @@ func TestStopPausedWorkflowHTTP(t *testing.T) {
 	if len(events) == 0 || events[len(events)-1]["data"].(engine.Fields)["status"] != "stopped" {
 		t.Fatal(events)
 	}
+}
+
+func TestWorkflowLogs(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	c := h.c
+	const logs = "/v1/workflows/logs"
+	info := h.json("GET", logs, nil, 200)
+	if info["total"] != float64(0) || len(info["data"].([]any)) != 0 {
+		t.Fatal(info)
+	}
+	run := func(user, text string) string {
+		return h.json("POST", "/v1/workflows/run", engine.Fields{"user": user, "inputs": engine.Fields{"text": text}}, 200)["workflow_run_id"].(string)
+	}
+	first := run("a", "need%_le")
+	run("visitor", "other")
+	log := func(suffix string, n int) []any {
+		t.Helper()
+		p := h.json("GET", logs+suffix, nil, 200)
+		if p["total"] != float64(n) {
+			t.Fatal(suffix, p)
+		}
+		return p["data"].([]any)
+	}
+	firstPage := h.json("GET", logs+"?limit=1", nil, 200)
+	if firstPage["total"] != float64(2) || firstPage["has_more"] != true || len(firstPage["data"].([]any)) != 1 {
+		t.Fatal(firstPage)
+	}
+	if data := log("?page=3&limit=1", 2); len(data) != 0 {
+		t.Fatal(data)
+	}
+	for _, q := range []string{"?keyword=%25_", "?keyword=NEED", "?keyword=" + first, "?created_by_end_user_session_id=a", "?keyword=need&status=succeeded"} {
+		row := log(q, 1)[0].(engine.Fields)
+		if row["created_by_account"] != nil || row["created_by_role"] != "end_user" || row["workflow_run"].(engine.Fields)["id"] != first || row["created_by_end_user"].(engine.Fields)["session_id"] != "a" || row["details"] != nil {
+			t.Fatal(row)
+		}
+	}
+	log("?created_at__before=2025-01-01", 0)
+	log("?created_at__after=2025-01-01T00:00:00Z", 2)
+	log("?created_by_account=demo@example.test", 0)
+	h.json("GET", logs+"?created_by_account=other@example.test", nil, 400)
+	for _, q := range []string{"?page=0", "?limit=101", "?created_at__after=invalid", "?status=paused"} {
+		h.json("GET", logs+q, nil, 422)
+	}
+	orphan := uuid.NewString()
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO workflow_app_logs(id,tenant_id,app_id,workflow_id,workflow_run_id,created_from,created_by_role,created_by) VALUES($1,$2,$3,$4,$5,'installed-app','account',$6)`, orphan, c.Tenant, h.app, uuid.NewString(), uuid.NewString(), c.Account)
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO workflow_app_logs(tenant_id,app_id,workflow_id,workflow_run_id,created_from,created_by_role,created_by) VALUES($1,$2,$3,$4,'service-api','account',$5)`, uuid.NewString(), h.app, uuid.NewString(), first, c.Account)
+	log("", 3)
+	item := log("?created_by_account=demo@example.test", 1)[0].(engine.Fields)
+	if item["workflow_run"] != nil || item["id"] != orphan || item["created_by_account"].(engine.Fields)["id"] != c.Account {
+		t.Fatal(item)
+	}
+	path := "apps/" + h.app + "/workflow-app-logs"
+	p := c.JSON("GET", path+"?detail=1&account_ids="+c.Account, nil, 200)
+	if p["total"] != float64(1) || p["data"].([]any)[0].(engine.Fields)["details"] == nil {
+		t.Fatal(p)
+	}
+	c.JSON("GET", path+"?account_ids=bad", nil, 422)
+	c.JSON("GET", "apps/"+uuid.NewString()+"/workflow-app-logs", nil, 404)
 }

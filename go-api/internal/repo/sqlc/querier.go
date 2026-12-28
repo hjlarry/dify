@@ -155,6 +155,7 @@ type Querier interface {
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
+	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
 	ExecutionCursor(ctx context.Context, arg ExecutionCursorParams) (ExecutionCursorRow, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
 	ExecutionPosition(ctx context.Context, arg ExecutionPositionParams) (ExecutionPositionRow, error)
@@ -254,6 +255,7 @@ type Querier interface {
 	LockTagPool(ctx context.Context, scope string) error
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
+	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
@@ -419,6 +421,7 @@ type Querier interface {
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
+	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
