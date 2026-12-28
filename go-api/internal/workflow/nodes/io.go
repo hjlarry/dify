@@ -3,7 +3,9 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -74,7 +76,18 @@ func validateObject(key string, raw any, v engine.Fields) error {
 		if len(val) == 0 || v["json_schema"] == nil {
 			return nil
 		}
-		schema, err := compileSchema(v["json_schema"])
+		raw := v["json_schema"]
+		if str, ok := raw.(string); ok {
+			if strings.TrimSpace(str) == "" {
+				return nil
+			}
+			var object engine.Fields
+			if json.Unmarshal([]byte(str), &object) != nil || object == nil {
+				return fmt.Errorf("invalid JSON schema for %q", key)
+			}
+			raw = object
+		}
+		schema, err := compileSchema(raw)
 		if err != nil {
 			return fmt.Errorf("invalid JSON schema for %q: %w", key, err)
 		}
