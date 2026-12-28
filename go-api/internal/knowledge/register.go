@@ -23,6 +23,8 @@ import (
 )
 
 type Dependencies struct {
+	Notion       usecase.NotionReader
+	Online       usecase.OnlineDocuments
 	Web          domain.WebGateway
 	Vault        provider.Vault
 	TokenCounter usecase.TokenCounter
@@ -65,6 +67,9 @@ func uploadLimits() domain.UploadLimits {
 }
 
 func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc, deps Dependencies) *usecase.Service {
+	if deps.Notion == nil {
+		deps.Notion = adapter.NewNotionClient()
+	}
 	if deps.Web == nil {
 		deps.Web = adapter.NewCrawlClient()
 	}
@@ -78,7 +83,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
-	s := &usecase.Service{Web: deps.Web, Vault: deps.Vault, TokenCounter: deps.TokenCounter, SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
+	s := &usecase.Service{Notion: deps.Notion, Online: deps.Online, NotionToken: os.Getenv("NOTION_INTEGRATION_TOKEN"), Web: deps.Web, Vault: deps.Vault, TokenCounter: deps.TokenCounter, SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
 }

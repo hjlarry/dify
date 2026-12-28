@@ -16,8 +16,9 @@ type WebsiteInfo struct {
 	Main     *bool    `json:"only_main_content"`
 }
 type SourceList struct {
-	Website WebsiteInfo `json:"website_info_list"`
-	Type    string      `json:"data_source_type"`
+	Notion  []NotionWorkspace `json:"notion_info_list"`
+	Website WebsiteInfo       `json:"website_info_list"`
+	Type    string            `json:"data_source_type"`
 	Files   struct {
 		IDs []string `json:"file_ids"`
 	} `json:"file_info_list"`
@@ -132,6 +133,10 @@ func (d *DocumentWrite) prepareSources() error {
 	}
 	d.Sources = nil
 	switch info.Type {
+	case "notion_import":
+		var err error
+		d.Sources, err = NotionSources(info.Notion)
+		return err
 	case "website_crawl":
 		w := info.Website
 		for _, link := range w.URLs {

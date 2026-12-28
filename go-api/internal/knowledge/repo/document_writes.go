@@ -259,7 +259,13 @@ func (s *Store) Import(ctx context.Context, a domain.Scope, d domain.DocumentWri
 		if len(d.Sources) == 0 {
 			d.Sources = []domain.DocumentSource{{}}
 		}
-		var ids []string
+		var kept, ids []string
+		if d.Original == "" && d.Sources[0].Type == "notion_import" {
+			kept, d.Sources, err = selectNotion(ctx, q, a, d.Sources)
+			if err != nil {
+				return err
+			}
+		}
 		for _, source := range d.Sources {
 			document, batch, err := importOne(ctx, q, a, d, source, item)
 			if err != nil {
@@ -279,7 +285,7 @@ func (s *Store) Import(ctx context.Context, a domain.Scope, d domain.DocumentWri
 				return err
 			}
 		}
-		result.Documents, err = documentViews(ctx, q, a, ids, false, "")
+		result.Documents, err = documentViews(ctx, q, a, append(kept, ids...), false, "")
 		for _, doc := range result.Documents {
 			delete(doc, "process_rule_dict")
 		}

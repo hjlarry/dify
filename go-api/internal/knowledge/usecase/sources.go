@@ -7,6 +7,7 @@ import (
 )
 
 type SourceStore interface {
+	BoundNotionPages(context.Context, domain.Scope) (map[string]bool, error)
 	CrawlStarted(context.Context, domain.CrawlRef) float64
 	MarkCrawl(context.Context, domain.CrawlRef, time.Time)
 	SourceCredential(context.Context, domain.Scope, domain.SourceProvider, string, bool) (domain.SourceCredential, error)

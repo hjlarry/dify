@@ -9,6 +9,78 @@ import (
 	"context"
 )
 
+const boundNotionDocuments = `-- name: BoundNotionDocuments :many
+SELECT id::text AS id, coalesce(data_source_info,'')::text AS source
+FROM documents WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid
+ AND enabled AND data_source_type='notion_import' ORDER BY id
+`
+
+type BoundNotionDocumentsParams struct {
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+}
+
+type BoundNotionDocumentsRow struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
+}
+
+func (q *Queries) BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, boundNotionDocuments, arg.Tenant, arg.Dataset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BoundNotionDocumentsRow{}
+	for rows.Next() {
+		var i BoundNotionDocumentsRow
+		if err := rows.Scan(&i.ID, &i.Source); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockNotionDocuments = `-- name: LockNotionDocuments :many
+SELECT id::text AS id, coalesce(data_source_info,'')::text AS source
+FROM documents WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid
+ AND enabled AND data_source_type='notion_import' ORDER BY id FOR UPDATE
+`
+
+type LockNotionDocumentsParams struct {
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+}
+
+type LockNotionDocumentsRow struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
+}
+
+func (q *Queries) LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, lockNotionDocuments, arg.Tenant, arg.Dataset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockNotionDocumentsRow{}
+	for rows.Next() {
+		var i LockNotionDocumentsRow
+		if err := rows.Scan(&i.ID, &i.Source); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sourceCredential = `-- name: SourceCredential :one
 SELECT c.id::text AS id, c.encrypted_credentials::text AS sealed, c.auth_type, c.expires_at,
        coalesce(c.user_id::text,'')::text AS owner

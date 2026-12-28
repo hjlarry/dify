@@ -107,7 +107,7 @@ func view(a domain.Scope, r sqlc.DatasetViewsRow, listing bool) object {
 	}
 	out := object{
 		"id": r.ID, "name": r.Name, "description": r.Description, "provider": r.Provider, "permission": r.Permission,
-		"data_source_type": r.DataSourceType, "indexing_technique": nullable(technique),
+		"data_source_type": nullable(value(r.DataSourceType)), "indexing_technique": nullable(technique),
 		"app_count": r.AppCount, "document_count": r.DocumentCount, "word_count": r.WordCount,
 		"created_by": r.CreatedBy, "author_name": r.AuthorName, "created_at": r.CreatedAt.Time.Unix(), "updated_by": nullable(r.UpdatedBy), "updated_at": r.UpdatedAt.Time.Unix(),
 		"embedding_model": nullable(value(r.EmbeddingModel)), "embedding_model_provider": embedding, "retrieval_model_dict": model,

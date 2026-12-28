@@ -38,6 +38,9 @@ type Access interface {
 }
 
 type Service struct {
+	Notion            NotionReader
+	NotionToken       string
+	Online            OnlineDocuments
 	Web               domain.WebGateway
 	Vault             provider.Vault
 	TokenCounter      TokenCounter

@@ -175,6 +175,17 @@ func (s *Service) authorizeSources(ctx context.Context, a domain.Scope, sources 
 		return nil
 	}
 	switch sources[0].Type {
+	case "notion_import":
+		seen := map[string]bool{}
+		for _, src := range sources {
+			id := domain.Text(src.Info["credential_id"])
+			if !seen[id] {
+				if _, err := s.notionCredentials(ctx, a, id, false); err != nil {
+					return err
+				}
+				seen[id] = true
+			}
+		}
 	case "website_crawl":
 		info := sources[0].Info
 		web, err := s.WebAccess(ctx, a, domain.Text(info["provider"]))

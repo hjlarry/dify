@@ -10,3 +10,13 @@ WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.plugin_id=sqlc.arg(plugin) 
           SELECT 1 FROM credential_permissions p WHERE p.tenant_id=c.tenant_id AND p.credential_id=c.id
           AND p.credential_type='datasource_provider' AND p.account_id::text=sqlc.arg(actor)::text AND p.has_permission)))
 ORDER BY c.is_default DESC,c.created_at,c.id LIMIT 1;
+
+-- name: BoundNotionDocuments :many
+SELECT id::text AS id, coalesce(data_source_info,'')::text AS source
+FROM documents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ AND enabled AND data_source_type='notion_import' ORDER BY id;
+
+-- name: LockNotionDocuments :many
+SELECT id::text AS id, coalesce(data_source_info,'')::text AS source
+FROM documents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ AND enabled AND data_source_type='notion_import' ORDER BY id FOR UPDATE;
