@@ -1,0 +1,146 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"slices"
+)
+
+type EventKind string
+
+const (
+	GraphRunStarted        EventKind = "GraphRunStarted"
+	GraphRunSucceeded      EventKind = "GraphRunSucceeded"
+	GraphRunFailed         EventKind = "GraphRunFailed"
+	GraphRunAborted        EventKind = "GraphRunAborted"
+	FrameStarted           EventKind = "FrameStarted"
+	FrameFinished          EventKind = "FrameFinished"
+	FrameVariablesUpdated  EventKind = "FrameVariablesUpdated"
+	NodeRunStarted         EventKind = "NodeRunStarted"
+	NodeRunStreamChunk     EventKind = "NodeRunStreamChunk"
+	NodeRunVariableUpdated EventKind = "NodeRunVariableUpdated"
+	NodeRunSucceeded       EventKind = "NodeRunSucceeded"
+	NodeRunFailed          EventKind = "NodeRunFailed"
+	GraphEdgeTaken         EventKind = "GraphEdgeTaken"
+)
+
+type Status string
+
+const (
+	Succeeded Status = "succeeded"
+	Failed    Status = "failed"
+	Aborted   Status = "aborted"
+)
+
+type Fields = map[string]any
+
+type Usage struct {
+	Prompt     int64 `json:"prompt_tokens"`
+	Completion int64 `json:"completion_tokens"`
+	Total      int64 `json:"total_tokens"`
+}
+
+func (u *Usage) add(v Usage) {
+	u.Prompt += v.Prompt
+	u.Completion += v.Completion
+	if v.Total == 0 {
+		v.Total = v.Prompt + v.Completion
+	}
+	u.Total += v.Total
+}
+
+type Chunk struct {
+	Selector Selector
+	Text     string
+	Final    bool
+}
+
+type Result struct {
+	Inputs, Process, Outputs, Metadata Fields
+	// Order carries the original output order when it affects rendering.
+	Order  []string
+	Writes []Write
+	Handle string
+	Usage  Usage
+}
+
+type NodeError struct{ Type, Message string }
+
+func (e *NodeError) Error() string { return e.Message }
+
+type Outcome struct {
+	RunID             string
+	Status            Status
+	Outputs           Fields
+	Usage             Usage
+	Steps, Exceptions int
+	Error             string
+}
+
+// Event is the internal run stream. It includes private frame writes that
+// must pass through response filtering before any public client sees them.
+type Event struct {
+	Kind                                        EventKind
+	Sequence                                    int64
+	RunID, FrameID, RootID, ContainerID         string
+	InvocationID, NodeID, NodeType, NodeVersion string
+	Attempt                                     int
+	Reason, Error, ErrorType                    string
+	Status                                      Status
+	Edge                                        Edge
+	Chunk                                       Chunk
+	Writes                                      []Write
+	Result                                      Result
+	Outcome                                     Outcome
+}
+
+func (e Event) Terminal() bool {
+	switch e.Kind {
+	case GraphRunSucceeded, GraphRunFailed, GraphRunAborted:
+		return true
+	}
+	return false
+}
+
+// Sink is synchronous. A durable consumer acknowledges each event before the
+// dispatcher accepts the next one. Client disconnects are handled by the host.
+type Sink func(context.Context, Event) error
+
+func copyFields(m Fields) Fields {
+	if m == nil {
+		return nil
+	}
+	return duplicate(m).(Fields)
+}
+func copyWrites(list []Write) []Write {
+	out := slices.Clone(list)
+	for i := range out {
+		out[i].Selector = slices.Clone(out[i].Selector)
+	}
+	return out
+}
+func (r Result) copy() Result {
+	r.Inputs = copyFields(r.Inputs)
+	r.Outputs = copyFields(r.Outputs)
+	r.Process = copyFields(r.Process)
+	r.Metadata = copyFields(r.Metadata)
+	r.Order = slices.Clone(r.Order)
+	r.Writes = copyWrites(r.Writes)
+	return r
+}
+
+func (e Event) copy() Event {
+	e.Chunk.Selector = slices.Clone(e.Chunk.Selector)
+	e.Writes = copyWrites(e.Writes)
+	e.Result = e.Result.copy()
+	e.Outcome.Outputs = copyFields(e.Outcome.Outputs)
+	return e
+}
+
+func nodeError(err error) *NodeError {
+	var typed *NodeError
+	if errors.As(err, &typed) {
+		return typed
+	}
+	return &NodeError{Type: "NodeExecutionError", Message: err.Error()}
+}

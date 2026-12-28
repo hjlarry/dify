@@ -1,0 +1,94 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+)
+
+type Key struct{ Type, Version string }
+type Registry map[Key]Executor
+type Executor func(ctx context.Context, call Invocation, emit Emit) (Result, error)
+type Emit func(Chunk) error
+
+type Invocation struct {
+	RunID, FrameID, ID string
+	Node               Node
+	Attempt            int
+	Variables          Reader
+}
+
+// Reader deliberately has no mutation methods. Executors return writes to
+// the single owner of traversal state instead of changing shared variables.
+type Reader interface {
+	Get(Selector) (Value, bool)
+	Require(Selector, Kind) (Value, error)
+	Variable(Selector) (Write, bool)
+	ByPrefix(string) Fields
+	Render(string) Parts
+}
+type view struct{ Reader }
+
+func (in Invocation) event(kind EventKind) Event {
+	return Event{Kind: kind, FrameID: in.FrameID, InvocationID: in.ID, NodeID: in.Node.ID, NodeType: in.Node.Type, NodeVersion: in.Node.Version, Attempt: in.Attempt}
+}
+
+type message struct {
+	call   Invocation
+	result Result
+	err    error
+	chunk  Chunk
+	ack    chan error
+}
+
+// Workers send at most one outstanding chunk per synchronous emitter. The
+// unbuffered handoff and acknowledgement bound memory even for a slow sink.
+func execute(ctx context.Context, in Invocation, fn Executor, events chan<- message) {
+	emit := func(chunk Chunk) error {
+		if len(chunk.Selector) < 2 || chunk.Selector[0] != in.Node.ID {
+			return ErrSelector
+		}
+		chunk.Selector = slices.Clone(chunk.Selector)
+		ack := make(chan error, 1)
+		select {
+		case events <- message{call: in, chunk: chunk, ack: ack}:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+		select {
+		case err := <-ack:
+			return err
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
+	out, err := invoke(ctx, in, fn, emit)
+	select {
+	case events <- message{call: in, result: out, err: err}:
+	case <-ctx.Done():
+	}
+}
+
+func invoke(ctx context.Context, in Invocation, fn Executor, emit Emit) (out Result, err error) {
+	defer func() {
+		if recover() != nil {
+			out = Result{}
+			err = &NodeError{Type: "ExecutorPanic", Message: "node executor panicked"}
+		}
+	}()
+	if fn == nil {
+		return Result{}, fmt.Errorf("no executor for %s version %s", in.Node.Type, in.Node.Version)
+	}
+	if err = ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	out, err = fn(ctx, in, emit)
+	if out.Handle == "" && in.Node.Execution != Branch {
+		out.Handle = "source"
+	}
+	if out.Usage.Prompt < 0 || out.Usage.Completion < 0 || out.Usage.Total < 0 {
+		return Result{}, errors.New("negative token usage")
+	}
+	return out, err
+}

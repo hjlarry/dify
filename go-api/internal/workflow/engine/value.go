@@ -79,6 +79,14 @@ func duplicate(v any) any {
 		}
 		return out
 	default:
+		// Adapters may return typed slices and maps. Normalize those at
+		// the event boundary to detach every nested mutable value.
+		switch reflect.ValueOf(v).Kind() {
+		case reflect.Array, reflect.Map, reflect.Slice:
+			if data, err := normalizeValue(v, 0); err == nil {
+				return data
+			}
+		}
 		return v
 	}
 }
