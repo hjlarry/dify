@@ -64,6 +64,11 @@ func (c *modelCall) chatHistory(ctx context.Context, turns []Turn, vision vision
 			}
 		}
 		c.text("assistant", turn.Assistant, turn.Assistant)
+		if vision.Enabled {
+			if err := c.addFiles(ctx, "assistant", turn.AssistantFiles, vision.Configs.Detail, turn.Assistant != ""); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

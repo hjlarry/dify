@@ -316,6 +316,11 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 			return files.Resolve(ctx, ref, false)
 		}
 		rt.Models.Resolve, rt.Models.Client = usecase.BindModel(owner, s.Providers), s.Client
+		if owner.Conversation != "" && j.Message != "" && owner == o {
+			rt.Models.History = func(ctx context.Context, _ provider.Model, limit int) ([]nodes.Turn, error) {
+				return s.History(ctx, owner, j.Message, limit, files.Resolve)
+			}
+		}
 		bindings := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
 		rt.Tools.Resolve, rt.Tools.ResolveFile = bindings.Resolve, rt.TriggerFile
 		rt.Tools.Workflow = WorkflowCalls{Owner: owner, Tools: tools, Decrypt: s.decrypt, ResolveFile: files.Resolve,
@@ -340,6 +345,31 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 
 // InputFiles resolves uploads for the supplied authenticated owner, sharing
 // the same file policy across conversations, workflow inputs and callbacks.
-func(s *Service) InputFiles(o domain.RunOwner) nodes.InputFileResolver{
- return s.files(domain.Job{Execution:domain.Execution{Owner:o}}).Resolve
+func (s *Service) InputFiles(o domain.RunOwner) nodes.InputFileResolver {
+	return s.files(domain.Job{Execution: domain.Execution{Owner: o}}).Resolve
+}
+
+// History detaches the message records before any file or network access.
+func (s *Service) History(ctx context.Context, o domain.RunOwner, message string, limit int, resolve nodes.InputFileResolver) ([]nodes.Turn, error) {
+	rows, err := s.Runs.History(ctx, o, message, limit)
+	if err != nil {
+		return nil, err
+	}
+	turns := make([]nodes.Turn, len(rows))
+	for i, row := range rows {
+		turn := &turns[i]
+		turn.User, turn.Assistant = row.User, row.Assistant
+		for _, f := range row.Files {
+			item, err := resolve(ctx, engine.Fields{"id": f.ID, "type": f.Type, "transfer_method": f.TransferMethod, "url": f.SourceUrl, "reference": f.FileID}, false)
+			if err != nil {
+				return nil, err
+			}
+			if f.BelongsTo != nil && *f.BelongsTo == "assistant" {
+				turn.AssistantFiles = append(turn.AssistantFiles, item)
+			} else {
+				turn.Files = append(turn.Files, item)
+			}
+		}
+	}
+	return turns, nil
 }

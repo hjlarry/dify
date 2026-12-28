@@ -76,6 +76,8 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
+	// Anchor the window at this invocation so delayed jobs cannot see later turns.
+	ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatMemoryRow, error)
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
 	ChatVariableCursor(ctx context.Context, arg ChatVariableCursorParams) (pgtype.Timestamp, error)
 	ChatVariables(ctx context.Context, arg ChatVariablesParams) ([]ChatVariablesRow, error)

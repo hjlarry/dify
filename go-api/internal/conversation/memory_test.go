@@ -1,0 +1,54 @@
+package conversation_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+)
+
+const memoryChat = `{"nodes":[{"id":"s","data":{"title":"Start","type":"start","variables":[]}},{"id":"m","data":{"title":"Model","type":"llm","model":{"provider":"langgenius/demo/demo","name":"test-chat","mode":"chat","completion_params":{}},"prompt_template":[{"role":"system","text":"sys"}],"memory":{"window":{"enabled":true,"size":3},"query_prompt_template":"{{#sys.query#}}"}}},{"id":"a","data":{"title":"Answer","type":"answer","answer":"{{#m.text#}}"}}],"edges":[{"source":"s","target":"m"},{"source":"m","target":"a"}]}`
+
+func TestChatflowModelMemory(t *testing.T) {
+	prompts := make(chan string, 8)
+	h := pluginHost(t, memoryChat, func(w http.ResponseWriter, c mock.Call) bool {
+		if c.Path != "dispatch/llm/invoke" {
+			return false
+		}
+		var parts []string
+		for _, msg := range c.Body["data"].(obj)["prompt_messages"].([]any) {
+			v := msg.(obj)
+			parts = append(parts, v["role"].(string)+"="+v["content"].(string))
+		}
+		prompts <- strings.Join(parts, "|")
+		return false
+	})
+	h.credentials()
+	b := chatBody()
+	b["inputs"] = obj{}
+	var ids []string
+	for i, want := range []string{"user=甲", "user=甲|assistant=hello world|user=乙", "user=甲|assistant=hello world|user=乙|assistant=hello world|user=丙", "user=乙|assistant=hello world|user=丙|assistant=hello world|user=丁"} {
+		b["query"] = string([]rune("甲乙丙丁")[i])
+		reply := h.json("POST", chatPath, b, 200)
+		if reply["answer"] != "hello world" || reply["metadata"].(obj)["usage"].(obj)["total_tokens"] != float64(7) {
+			t.Fatal(reply)
+		}
+		if got := <-prompts; got != "system=sys|"+want {
+			t.Fatal(i, got, want)
+		}
+		ids = append(ids, reply["message_id"].(string))
+		b["conversation_id"] = reply["conversation_id"]
+	}
+	h.exec("UPDATE messages SET parent_message_id=$2 WHERE id=$1", ids[2], ids[0])
+	h.exec("UPDATE messages SET parent_message_id=$2 WHERE id=$1", ids[3], ids[2])
+	o := run.RunOwner{Tenant: h.req.Tenant, App: h.req.App, User: h.req.User, Role: h.req.Role, Conversation: b["conversation_id"].(string)}
+	if history, err := h.s.Workflows.Runs.History(t.Context(), o, ids[3], 500); err != nil || len(history) != 2 || history[0].User != "甲" || history[1].User != "丙" {
+		t.Fatal(history, err)
+	}
+	o.User = ids[0]
+	if _, err := h.s.Workflows.Runs.History(t.Context(), o, ids[3], 500); err == nil {
+		t.Fatal("cross-user memory")
+	}
+}
