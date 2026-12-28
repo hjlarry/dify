@@ -12,6 +12,11 @@ import (
 )
 
 type NativeJob struct {
+	Outputs []NativeOutput `json:"declared_outputs"`
+	Routes  struct {
+		Enabled bool
+		Routes  []struct{ ID, Name, Label string }
+	} `json:"output_routes"`
 	Mode   string
 	Prompt string `json:"workflow_prompt"`
 	Refs   []struct {

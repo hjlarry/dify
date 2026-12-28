@@ -1,0 +1,54 @@
+{
+  "schema": {
+    "title": "AgentStubFileMapping",
+    "description": "Agent output file mapping. Use `tool_file` with `reference` for files uploaded by `dify-agent file upload <path>`; use `remote_url` only for files already reachable by URL.",
+    "anyOf": [
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transfer_method",
+          "reference"
+        ],
+        "properties": {
+          "transfer_method": {
+            "type": "string",
+            "enum": [
+              "tool_file"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^dify-file-ref:eyJyZWNvcmRfaWQiOi[A-Za-z0-9_-]+={0,2}$",
+            "description": "Canonical Dify file reference returned by `dify-agent file upload <path>`. Never use a local path, filename, URL, or synthesized dify-file-ref here."
+          }
+        }
+      },
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transfer_method",
+          "url"
+        ],
+        "properties": {
+          "transfer_method": {
+            "type": "string",
+            "enum": [
+              "remote_url"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Remote URL for a file that is already publicly reachable."
+          }
+        }
+      }
+    ]
+  },
+  "instructions": "When filling file outputs, do not return a local filesystem path directly.\nUpload each sandbox-local file through the Agent Stub CLI first. For structured `final_output`, use only the accepted file-mapping shape and the returned `reference`; never invent the `reference` value.\nIf you are replying to the user in natural language and want them to open or download the produced file, include the returned `public_download_url` in that reply instead of copying it into structured `final_output` unless the schema explicitly asks for it.",
+  "file": "- `%[1]s`: create the file in the sandbox, run `dify-agent file upload <path>`, then set `final_output.%[1]s` to a `tool_file` mapping using the returned `reference`. Do not call `final_output` before the upload command succeeds. Do not use the local path, filename, URL, or a synthesized/base64-encoded value as the `reference`.",
+  "array": "- `%[1]s`: for every produced file, run `dify-agent file upload <path>` and set `final_output.%[1]s` to an array of `tool_file` mappings using the returned `reference` values. Do not call `final_output` before all upload commands succeed. Do not use local paths, filenames, URLs, or synthesized/base64-encoded values as `reference` values."
+}
