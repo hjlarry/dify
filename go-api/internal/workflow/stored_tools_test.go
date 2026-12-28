@@ -2,6 +2,7 @@ package workflow_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -58,6 +59,50 @@ func TestScopedStoredTools(t *testing.T) {
 	foreign.Builtin.Owner.Tenant = uuid.NewString()
 	if _, err = foreign.Resolve(ctx, spec); !errors.Is(err, pd.ErrMissing) {
 		t.Fatal("cross-tenant tool", err)
+	}
+	mcp := uuid.NewString()
+	endpoint := "http://127.0.0.1:1/mcp?secret=" + secret
+	sealed, err := s.Vault.Encrypt(ctx, c.Tenant, pd.Credentials{"url": endpoint, "X-Token": secret, "access_token": secret, "token_type": "bearer"}, []string{"url", "X-Token", "access_token", "token_type"})
+	var stored map[string]string
+	if err != nil || json.Unmarshal([]byte(sealed), &stored) != nil || strings.Contains(sealed, secret) {
+		t.Fatal("failed to encrypt MCP fixture", err)
+	}
+	headers, _ := json.Marshal(map[string]string{"X-Token": stored["X-Token"]})
+	oauth, _ := json.Marshal(map[string]any{"access_token": stored["access_token"], "token_type": stored["token_type"], "client_information": map[string]string{"name": "client"}, "expires_in": 300})
+	pgtest.Exec(t, c.Storage.PG, "INSERT INTO tool_mcp_providers(id,tenant_id,user_id,name,server_identifier,server_url,server_url_hash,encrypted_headers,encrypted_credentials,authed,tools,identity_mode) VALUES($1,$2,$3,'MCP','my_server',$4,'hash',$5,$6,true,$7,'idp_token')", mcp, c.Tenant, c.Account, stored["url"], string(headers), string(oauth), `[{"name":"fetch","inputSchema":{"type":"object","properties":{"count":{"type":"number"}}}}]`)
+	spec = nodes.ToolSpec{Provider: "mcp", ID: "my_server", Name: "fetch"}
+	if _, err = tools.Resolve(ctx, spec); !errors.Is(err, pd.ErrCredentials) {
+		t.Fatal("silently dropped required user identity", err)
+	}
+	if _, err = foreign.Resolve(ctx, spec); !errors.Is(err, pd.ErrMissing) {
+		t.Fatal("foreign MCP provider", err)
+	}
+	calls := 0
+	tools.MCPIdentity = func(_ context.Context, o domain.RunOwner, audience string) (string, error) {
+		calls++
+		if o != owner || audience != endpoint {
+			t.Fatal("identity scope changed")
+		}
+		return "forwarded", nil
+	}
+	for _, id := range []string{mcp, "my_server"} {
+		spec.ID = id
+		binding, err = tools.Resolve(ctx, spec)
+		if err != nil || binding.Parameters["count"].Type != "number" {
+			t.Fatal(err)
+		}
+		_, err = binding.Invoke(ctx, pd.Object{"count": 2}, func(pd.ToolMessage) error { return errors.New("unexpected MCP response") })
+		if err == nil || err.Error() != "Tool destination is not permitted" {
+			t.Fatal("unprotected MCP request", err)
+		}
+		pgtest.Exec(t, c.Storage.PG, "UPDATE tool_mcp_providers SET encrypted_headers=NULL WHERE id=$1", mcp)
+	}
+	if calls != 2 {
+		t.Fatal("missing identity")
+	}
+	pgtest.Exec(t, c.Storage.PG, "UPDATE tool_mcp_providers SET encrypted_credentials='{\"access_token\":\"invalid\"}' WHERE id=$1", mcp)
+	if _, err = tools.Resolve(ctx, spec); !errors.Is(err, pd.ErrCredentials) {
+		t.Fatal("accepted damaged credential", err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()

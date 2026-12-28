@@ -1,0 +1,243 @@
+package adapter
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/platform/outbound"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+)
+
+type mcpDeclaration struct {
+	Name        string
+	InputSchema struct {
+		Type       string
+		Required   []string
+		Properties map[string]engine.Fields
+	}
+	OutputSchema engine.Fields
+}
+
+func mcpParameters(stored, name string) (map[string]nodes.ToolParameter, bool, error) {
+	var declarations []mcpDeclaration
+	if name == "" || json.Unmarshal([]byte(stored), &declarations) != nil {
+		return nil, false, provider.ErrInvalid
+	}
+	var found *mcpDeclaration
+	for i, d := range declarations {
+		if name == d.Name {
+			if found != nil || d.InputSchema.Type != "object" {
+				return nil, false, provider.ErrInvalid
+			}
+			found = &declarations[i]
+		}
+	}
+	if found == nil {
+		return nil, false, provider.ErrMissing
+	}
+	params := map[string]nodes.ToolParameter{}
+	for k, prop := range found.InputSchema.Properties {
+		types := map[string]bool{}
+		mcpTypes(prop, types, 0)
+		kind := "string"
+		if len(types) == 1 {
+			for t := range types {
+				kind = t
+			}
+		}
+		// A union must retain the runtime type (e.g. string OR string[]).
+		if len(types) > 1 {
+			kind = ""
+		}
+		params[k] = nodes.ToolParameter{Type: kind, Required: slices.Contains(found.InputSchema.Required, k)}
+	}
+	return params, len(found.OutputSchema) > 0, nil
+}
+
+func mcpTypes(p engine.Fields, kinds map[string]bool, depth int) {
+	if depth >= 16 {
+		return
+	}
+	add := func(v any) {
+		s, _ := v.(string)
+		switch s {
+		case "", "null":
+			return
+		case "integer", "float":
+			s = "number"
+		}
+		kinds[s] = true
+	}
+	if ts, ok := p["type"].([]any); ok {
+		for _, t := range ts {
+			add(t)
+		}
+	} else {
+		add(p["type"])
+	}
+	for _, key := range []string{"oneOf", "anyOf", "allOf"} {
+		branches, _ := p[key].([]any)
+		for _, x := range branches {
+			if obj, ok := x.(engine.Fields); ok {
+				mcpTypes(obj, kinds, depth+1)
+			}
+		}
+	}
+}
+
+func (t ToolProviders) mcpSecrets(ctx context.Context, raw string) (provider.Credentials, error) {
+	data, err := provider.ParseCredentials(raw)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for k, v := range data {
+		if s, ok := v.(string); ok && s != "" {
+			keys = append(keys, k)
+		}
+	}
+	return t.Vault.Decrypt(ctx, t.Builtin.Owner.Tenant, raw, keys)
+}
+
+func (t ToolProviders) mcpTarget(ctx context.Context, row provider.MCPTool) (*url.URL, http.Header, error) {
+	// The URL is stored as one encrypted string. Credentials and headers
+	// encrypt individual top-level strings, leaving nested OAuth metadata intact.
+	b, _ := json.Marshal(map[string]string{"url": row.URL})
+	clear, err := t.mcpSecrets(ctx, string(b))
+	if err != nil {
+		return nil, nil, err
+	}
+	address, _ := clear["url"].(string)
+	dest, err := url.Parse(address)
+	if err != nil || dest.Hostname() == "" || dest.User != nil || dest.Scheme != "https" && dest.Scheme != "http" {
+		return nil, nil, provider.ErrInvalid
+	}
+	values, err := t.mcpSecrets(ctx, row.Headers)
+	if err != nil {
+		return nil, nil, err
+	}
+	h := http.Header{}
+	for k, v := range values {
+		str, ok := v.(string)
+		if !ok || !validHeader(k, str) || h.Get(k) != "" {
+			return nil, nil, provider.ErrCredentials
+		}
+		switch strings.ToLower(k) {
+		case "mcp-session-id", "mcp-protocol-version", "x-dify-sso-token":
+			return nil, nil, provider.ErrCredentials
+		}
+		h.Set(k, str)
+	}
+	if len(h) == 0 {
+		credentials, err := t.mcpSecrets(ctx, row.Credentials)
+		if err != nil {
+			return nil, nil, err
+		}
+		if token, ok := credentials["access_token"].(string); ok && token != "" {
+			kind, _ := credentials["token_type"].(string)
+			if kind == "" {
+				kind = "Bearer"
+			}
+			v := strings.ToUpper(kind[:1]) + strings.ToLower(kind[1:]) + " " + token
+			if !validHeader("Authorization", v) {
+				return nil, nil, provider.ErrCredentials
+			}
+			h.Set("Authorization", v)
+		}
+	}
+	if row.Mode != "" && row.Mode != "off" {
+		if row.Mode != "idp_token" || t.MCPIdentity == nil {
+			return nil, nil, provider.ErrCredentials
+		}
+		value, err := t.MCPIdentity(ctx, t.Builtin.Owner, address)
+		if err != nil || value == "" || !validHeader("X-Dify-SSO-Token", value) {
+			return nil, nil, provider.ErrCredentials
+		}
+		h.Set("X-Dify-SSO-Token", value)
+	}
+	return dest, h, nil
+}
+
+func (t ToolProviders) mcpBinding(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
+	var binding nodes.ToolBinding
+	row, err := t.Store.MCPTool(ctx, t.Builtin.Owner.Tenant, spec.ID)
+	if err != nil {
+		return binding, err
+	}
+	if !row.Authed {
+		return binding, provider.ErrCredentials
+	}
+	parameters, structured, err := mcpParameters(row.Tools, spec.Name)
+	if err != nil {
+		return binding, err
+	}
+	endpoint, headers, err := t.mcpTarget(ctx, row)
+	if err != nil {
+		return binding, err
+	}
+	timeout := func(sec, def float64) time.Duration {
+		if !(sec > 0 && sec <= 3600) {
+			sec = def
+		}
+		return time.Duration(sec * float64(time.Second))
+	}
+	connect, read := timeout(row.Timeout, 30), timeout(row.ReadTimeout, 300)
+	binding.Parameters = parameters
+	binding.Invoke = func(ctx context.Context, args engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
+		client := outbound.NewRequestClient(outbound.Timeouts{Total: connect + read, Connect: connect, Read: read, Write: connect})
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		defer client.CloseIdleConnections()
+		session := mcpSession{client: client, endpoint: endpoint, headers: headers.Clone()}
+		reply, err := session.call(ctx, spec.Name, args)
+		if err != nil {
+			return engine.Usage{}, err
+		}
+		usage := mcpUsage(reply["_meta"], 0)
+		err = emitMCP(reply, structured, emit)
+		if err != nil && ctx.Err() == nil {
+			return usage, &engine.NodeError{Type: "ToolInvokeError", Message: "Invalid MCP tool result", Uncertain: true}
+		}
+		return usage, err
+	}
+	return binding, nil
+}
+
+func mcpUsage(raw any, depth int) engine.Usage {
+	if depth > 16 {
+		return engine.Usage{}
+	}
+	switch obj := raw.(type) {
+	case engine.Fields:
+		if obj["usage"] != nil {
+			return mcpUsage(obj["usage"], depth+1)
+		}
+		if obj["prompt_tokens"] != nil || obj["total_tokens"] != nil || obj["completion_tokens"] != nil {
+			var usage engine.Usage
+			b, _ := json.Marshal(obj)
+			if json.Unmarshal(b, &usage) == nil && usage.Prompt >= 0 && usage.Completion >= 0 && usage.Total >= 0 {
+				return usage
+			}
+			return engine.Usage{}
+		}
+		for _, k := range slices.Sorted(maps.Keys(obj)) {
+			if u := mcpUsage(obj[k], depth+1); u != (engine.Usage{}) {
+				return u
+			}
+		}
+	case []any:
+		for _, item := range obj {
+			if u := mcpUsage(item, depth+1); u != (engine.Usage{}) {
+				return u
+			}
+		}
+	}
+	return engine.Usage{}
+}

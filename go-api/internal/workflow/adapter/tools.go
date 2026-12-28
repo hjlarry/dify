@@ -9,6 +9,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
@@ -17,19 +18,23 @@ import (
 // ToolProviders resolves stored provider data exclusively within the run
 // tenant. No destination, credential or credential schema comes from the DSL.
 type ToolProviders struct {
-	Builtin usecase.BuiltinTools
-	Store   provider.ToolStore
-	Vault   provider.Vault
-	Files   nodes.FileLoader
+	Builtin     usecase.BuiltinTools
+	Store       provider.ToolStore
+	Vault       provider.Vault
+	Files       nodes.FileLoader
+	MCPIdentity func(context.Context, domain.RunOwner, string) (string, error)
 }
 
 func (t ToolProviders) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
 	switch spec.Provider {
 	case "builtin", "plugin":
 		return t.Builtin.Resolve(ctx, spec)
-	case "api":
+	case "api", "mcp":
 		if t.Store == nil || t.Vault == nil || !t.Builtin.Owner.Valid() {
 			return nodes.ToolBinding{}, provider.ErrInvalid
+		}
+		if spec.Provider == "mcp" {
+			return t.mcpBinding(ctx, spec)
 		}
 		owner := t.Builtin.Owner
 		row, err := t.Store.APITool(ctx, owner.Tenant, spec.ID)
