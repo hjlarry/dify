@@ -40,13 +40,13 @@ type Service struct {
 }
 
 type Request struct {
-	Target                              domain.Target
-	Origin, Session, Entry, Trigger     string
-	Inputs                              engine.Fields
-	Files                               []engine.Fields
-	Conversation, Message, Query, Trace string
-	Round                               int
-	Run, Task                           string
+	Target                                            domain.Target
+	Origin, Session, Entry, Trigger                   string
+	Inputs                                            engine.Fields
+	Files                                             []engine.Fields
+	Conversation, Message, Query, Trace, TraceSession string
+	Round                                             int
+	Run, Task                                         string
 }
 
 func (s *Service) compile(v domain.Version, entry string) (*engine.Plan, error) {
@@ -130,7 +130,7 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 			r.Trigger = "debugging"
 		}
 	}
-	e := domain.Execution{Owner: o, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace}
+	e := domain.Execution{Owner: o, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
 	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
 		return invalid, domain.ErrNoWorkflow
 	}
@@ -160,6 +160,8 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 		args, err = nodes.PrepareInputs(ctx, root, r.Inputs, resolve)
 	case strings.HasPrefix(root.Type, "trigger-") && (e.Origin == "trigger" || e.Origin == "debugger"):
 		args.Inputs = r.Inputs
+	case strings.HasPrefix(root.Type, "trigger-"):
+		return invalid, domain.ErrTriggerEntry
 	default:
 		return invalid, domain.ErrNoWorkflow
 	}

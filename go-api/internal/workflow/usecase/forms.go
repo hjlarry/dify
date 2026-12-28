@@ -275,7 +275,7 @@ func (s Forms) Active(ctx context.Context, p domain.Principal, origin, token str
 		return domain.FormRecord{}, domain.Recipient{}, domain.ErrNoForm
 	}
 	if err = f.Active(time.Now(), s.Timeout()); err != nil {
-		return domain.FormRecord{}, domain.Recipient{}, err
+		return f, r, err
 	}
 	return f, r, nil
 }

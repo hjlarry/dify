@@ -11,13 +11,14 @@ import (
 )
 
 var (
-	ErrNoRun       = errors.New("workflow run not found")
-	ErrNoWorkflow  = errors.New("workflow not found")
-	ErrRunConflict = errors.New("workflow execution already exists or changed")
-	ErrActiveLimit = errors.New("too many active workflow requests")
-	ErrLease       = errors.New("workflow task lease lost")
-	ErrStopped     = errors.New("workflow execution stopped")
-	ErrUncertain   = errors.New("worker interrupted during an external operation with an unknown outcome")
+	ErrTriggerEntry = errors.New("This workflow uses a trigger entry and cannot be invoked through Web App, Service API, OpenAPI, or MCP.")
+	ErrNoRun        = errors.New("workflow run not found")
+	ErrNoWorkflow   = errors.New("workflow not found")
+	ErrRunConflict  = errors.New("workflow execution already exists or changed")
+	ErrActiveLimit  = errors.New("too many active workflow requests")
+	ErrLease        = errors.New("workflow task lease lost")
+	ErrStopped      = errors.New("workflow execution stopped")
+	ErrUncertain    = errors.New("worker interrupted during an external operation with an unknown outcome")
 )
 
 // Principal is provided by the authenticated host. An API session identifier
@@ -57,6 +58,7 @@ type Execution struct {
 	Query                                          string                           `json:",omitempty"`
 	Round                                          int                              `json:",omitempty"`
 	Reservation                                    string                           `json:",omitempty"`
+	TraceSession                                   string                           `json:",omitempty"`
 	Trace                                          string                           `json:",omitempty"`
 }
 

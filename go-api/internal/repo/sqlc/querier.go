@@ -200,6 +200,7 @@ type Querier interface {
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error)
 	KeywordSegments(ctx context.Context, arg KeywordSegmentsParams) ([]KeywordSegmentsRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)

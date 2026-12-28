@@ -24,7 +24,7 @@ func WriteError(w http.ResponseWriter, err error) {
 }
 
 type ServiceAuth struct{ Store domain.ServiceStore }
-type UserInput func(r *http.Request) (string, error)
+type UserInput = func(r *http.Request) (string, error)
 
 // Handler authenticates the key before consuming the body. A non-nil input
 // validates the request before a second authorization and end-user creation.

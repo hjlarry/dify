@@ -91,3 +91,10 @@ func (s Runs) StreamState(ctx context.Context, p domain.Principal, id string, in
 	}
 	return state, nil
 }
+
+func (s Runs) IsDraft(ctx context.Context, p domain.Principal, id string) (bool, error) {
+	if !p.Valid() || uuid.Validate(id) != nil {
+		return false, domain.ErrNoWorkflow
+	}
+	return sqlc.New(s.Pool).IsDraftExecution(ctx, sqlc.IsDraftExecutionParams{Tenant: p.Tenant, App: p.App, Workflow: id})
+}

@@ -126,3 +126,21 @@ func (q *Queries) ExecutionSnapshotNodes(ctx context.Context, arg ExecutionSnaps
 	}
 	return items, nil
 }
+
+const isDraftExecution = `-- name: IsDraftExecution :one
+SELECT EXISTS(SELECT 1 FROM workflows w WHERE w.tenant_id=$1::text::uuid AND w.app_id=$2::text::uuid
+ AND w.id=$3::text::uuid AND w.version='draft')::boolean
+`
+
+type IsDraftExecutionParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	Workflow string `json:"workflow"`
+}
+
+func (q *Queries) IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isDraftExecution, arg.Tenant, arg.App, arg.Workflow)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}

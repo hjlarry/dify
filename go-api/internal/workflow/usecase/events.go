@@ -97,12 +97,7 @@ func outputFiles(fields engine.Fields) []engine.Fields {
 // Frame is serialized before the write, so a malformed node payload cannot
 // leave a half-persisted stream event. The HTTP layer adds chat envelopes.
 func Frame(j domain.Job, kind string, data engine.Fields) (domain.StreamEvent, error) {
-	payload := engine.Fields{"event": kind, "task_id": j.Task, "data": data}
-	switch kind {
-	case "text_chunk", "reasoning_chunk":
-	default:
-		payload["workflow_run_id"] = j.Owner.Run
-	}
+	payload := engine.Fields{"event": kind, "task_id": j.Task, "workflow_run_id": j.Owner.Run, "data": data}
 	b, err := json.Marshal(payload)
 	return domain.StreamEvent{Kind: kind, Body: b}, err
 }

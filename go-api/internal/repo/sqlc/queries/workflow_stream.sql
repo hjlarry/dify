@@ -14,3 +14,7 @@ FROM workflow_node_executions n
 WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid AND n.workflow_id=sqlc.arg(workflow)::text::uuid
  AND n.workflow_run_id=sqlc.arg(run_id)::text::uuid AND n.triggered_from='workflow-run'
 ORDER BY n.index,n.created_at,n.id;
+
+-- name: IsDraftExecution :one
+SELECT EXISTS(SELECT 1 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
+ AND w.id=sqlc.arg(workflow)::text::uuid AND w.version='draft')::boolean;
