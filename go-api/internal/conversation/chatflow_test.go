@@ -283,13 +283,7 @@ func TestChatflowMessageResume(t *testing.T) {
 		t.Fatal(row.Status, row.Error)
 	}
 	h.verifyMessage(turn, "paused", "前：你好。")
-	var token string
-	if err = h.c.Storage.PG.QueryRow(ctx, `SELECT r.access_token FROM human_input_form_recipients r JOIN human_input_forms f ON f.id=r.form_id WHERE f.workflow_run_id=$1 AND r.recipient_type='standalone_web_app'`, turn.Run).Scan(&token); err != nil {
-		t.Fatal(err)
-	}
-	if err = h.s.Workflows.SubmitForm(ctx, turn.Principal, turn.Origin, token, "ok", obj{}); err != nil {
-		t.Fatal(err)
-	}
+	h.approve(turn)
 	if row = h.run(turn); row.Status != "succeeded" {
 		t.Fatal(row.Status, row.Error)
 	}
@@ -299,6 +293,19 @@ func TestChatflowMessageResume(t *testing.T) {
 	}
 	if h.count("messages") != 1 {
 		t.Fatal("resume created a separate message")
+	}
+}
+
+func (h *host) approve(turn domain.Turn) {
+	t := h.t
+	t.Helper()
+	ctx := t.Context()
+	var token string
+	if err := h.c.Storage.PG.QueryRow(ctx, `SELECT r.access_token FROM human_input_form_recipients r JOIN human_input_forms f ON f.id=r.form_id WHERE f.workflow_run_id=$1 AND r.recipient_type='standalone_web_app'`, turn.Run).Scan(&token); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Workflows.SubmitForm(ctx, turn.Principal, turn.Origin, token, "ok", obj{}); err != nil {
+		t.Fatal(err)
 	}
 }
 

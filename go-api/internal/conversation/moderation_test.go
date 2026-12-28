@@ -1,6 +1,10 @@
 package conversation_test
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -151,5 +155,126 @@ func TestChatflowReplacementJournal(t *testing.T) {
 	reply, err := runs.ChatReply(ctx, turn.Principal, turn.Run)
 	if err != nil || reply.Answer != "替换！" {
 		t.Fatal(reply, err)
+	}
+}
+
+func TestChatflowOutputModeration(t *testing.T) {
+	h := newHost(t, strings.Replace(greeting, "，", "，WoRLd", 1))
+	h.chatRule(sensitive)
+	if got := h.json("POST", chatPath, chatBody(), 200); got["answer"] != "已隐藏" {
+		t.Fatal(got)
+	}
+	for _, size := range []int{300, 2} {
+		h.s.Workflows.ModerationLimits.Buffer = size
+		b := chatBody()
+		b["response_mode"] = "streaming"
+		events := h.stream(chatPath, b)
+		raw, _ := json.Marshal(events)
+		if strings.Contains(strings.ToLower(string(raw)), "world") || events[len(events)-1]["event"] != "message_end" {
+			t.Fatal(string(raw))
+		}
+		var text string
+		replaced := false
+		for _, event := range events {
+			switch event["event"] {
+			case "message":
+				text += event["answer"].(string)
+			case "message_replace":
+				text = event["answer"].(string)
+				replaced = true
+			}
+		}
+		if text != "已隐藏" || replaced != (size == 2) {
+			t.Fatal(size, string(raw))
+		}
+		row := h.json("GET", "/v1/messages?user=visitor&conversation_id="+events[0]["conversation_id"].(string), nil, 200)
+		if row["data"].([]any)[0].(obj)["answer"] != text {
+			t.Fatal(row)
+		}
+	}
+	h.chatRule(strings.Replace(strings.Replace(sensitive, "keywords", "openai_moderation", 1), `"inputs_config":{"enabled":true`, `"inputs_config":{"enabled":false`, 1))
+	if got := h.json("POST", chatPath, chatBody(), 503); got["code"] != "moderation_unavailable" {
+		t.Fatal(got)
+	}
+}
+func TestChatflowModerationAcrossPause(t *testing.T) {
+	h := newHost(t, approval)
+	h.chatRule(strings.Replace(sensitive, "wOrLD", "。后", 1))
+	h.req.Inputs = obj{}
+	turn, err := h.s.Chatflow(t.Context(), h.req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := h.run(turn); row.Status != "paused" {
+		t.Fatal(row)
+	}
+	h.verifyMessage(turn, "paused", "前：你好。")
+	h.approve(turn)
+	row := h.run(turn)
+	if row.Status != "succeeded" || strings.Contains(string(row.Outputs), "同意") {
+		t.Fatal(row)
+	}
+	h.verifyMessage(turn, "normal", "已隐藏")
+}
+
+type crashAfterProgress struct {
+	execution.JobStore
+	cancel context.CancelFunc
+}
+
+func (s crashAfterProgress) RecordBatch(ctx context.Context, j run.Job, changes []run.Change) error {
+	if err := s.JobStore.RecordBatch(ctx, j, changes); err != nil {
+		return err
+	}
+	for _, change := range changes {
+		if len(change.Progress) > 0 {
+			s.cancel()
+			return context.Canceled
+		}
+	}
+	return nil
+}
+
+func TestChatflowModerationWorkerRecovery(t *testing.T) {
+	h := newHost(t, strings.Replace(greeting, "，", "，wOrLD", 1))
+	for _, word := range []string{"wOrLD", "unrelated"} {
+		ctx := t.Context()
+		h.chatRule(strings.Replace(sensitive, "wOrLD", word, 1))
+		turn, err := h.s.Chatflow(ctx, h.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := h.s.Workflows.Worker()
+		process, cancel := context.WithCancel(ctx)
+		first.Store = crashAfterProgress{first.Store, cancel}
+		ok, err := first.RunOnce(process, turn.Run)
+		cancel()
+		if !ok || !errors.Is(err, context.Canceled) {
+			t.Fatal(ok, err)
+		}
+		var checkpoint []byte
+		if err = h.c.Storage.PG.QueryRow(ctx, `SELECT checkpoint FROM go_workflow_jobs WHERE run_id=$1`, turn.Run).Scan(&checkpoint); err != nil || len(checkpoint) == 0 || bytes.Contains(checkpoint, []byte("wOrLD")) {
+			t.Fatal(len(checkpoint), err)
+		}
+		sub := execution.Subscription{Reader: h.s.Workflows.Runs, Principal: turn.Principal, Origin: turn.Origin, ID: turn.Run}
+		state, initial, err := sub.Snapshot(ctx, true)
+		raw, _ := json.Marshal(initial)
+		if err != nil || state.Chat == nil || state.Chat.Answer != "" || bytes.Contains(raw, []byte("wOrLD")) {
+			t.Fatal(err, state.Chat, string(raw))
+		}
+		h.exec("UPDATE go_workflow_jobs SET available_at=now()-interval '1 second' WHERE run_id=$1", turn.Run)
+		if row := h.run(turn); row.Status != "succeeded" {
+			t.Fatal(row)
+		}
+		want := "已隐藏"
+		if word == "unrelated" {
+			want = "小王，wOrLD你好（1）"
+		}
+		h.verifyMessage(turn, "normal", want)
+		events, err := h.s.Workflows.Runs.Events(ctx, turn.Principal, turn.Run, 0, 100)
+		raw, _ = json.Marshal(events)
+		if err != nil || strings.Count(string(raw), `"event":"message_replace"`) > 0 || word == "wOrLD" && bytes.Contains(raw, []byte("wOrLD")) {
+			t.Fatal(err, string(raw))
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
 	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
@@ -125,10 +126,14 @@ func (s *Service) FollowChatflow(ctx context.Context, t domain.Turn, emit usecas
 		return nil, domain.ErrMessage
 	}
 	if m.Status == "error" {
-		if emit == nil {
-			return nil, identity.Reject(400, "invalid_param", m.Error)
+		failure := identity.Reject(400, "invalid_param", m.Error)
+		if m.Error == "Run failed: "+moderation.ErrUnavailable.Error() {
+			failure = usecase.DirectFailure(moderation.ErrUnavailable)
 		}
-		b, err := json.Marshal(usecase.Object{"event": "error", "conversation_id": m.Conversation, "message_id": m.ID, "created_at": m.Created.Unix(), "code": "invalid_param", "status": 400, "message": m.Error})
+		if emit == nil {
+			return nil, failure
+		}
+		b, err := json.Marshal(usecase.Object{"event": "error", "conversation_id": m.Conversation, "message_id": m.ID, "created_at": m.Created.Unix(), "code": failure.Code, "status": failure.Status, "message": failure.Message})
 		if err != nil {
 			return nil, err
 		}

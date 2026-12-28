@@ -18,10 +18,19 @@ type Output struct {
 }
 
 func (r Rule) Stream(prefix string) *Output {
-	o := &Output{rule: r}
+	return r.Resume(prefix, "")
+}
+
+func (r Rule) Resume(prefix, unchecked string) *Output {
+	o := &Output{rule: r, size: utf8.RuneCountInString(unchecked)}
+	o.pending.WriteString(unchecked)
 	o.remember(prefix)
 	return o
 }
+
+// Pending must travel only inside an encrypted worker checkpoint. A resumed
+// consumer checks it together with the next delta, using the original rule.
+func (o *Output) Pending() string { return o.pending.String() }
 
 func (o *Output) Stopped() bool { return o.stopped }
 

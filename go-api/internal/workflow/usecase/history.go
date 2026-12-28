@@ -20,6 +20,7 @@ type lineage struct{ iteration, loop, workflow, execution string }
 // History belongs to one dispatcher. Both sinks are called synchronously on
 // its event loop. Only Visible receives chunks eligible for the response.
 type History struct {
+	output   *chatOutput
 	Forms    *RunForms
 	Job      domain.Job
 	Position domain.Position
@@ -42,11 +43,20 @@ func (h *History) Visible(ctx context.Context, e engine.Event) error {
 	if e.Hidden || e.Kind != engine.NodeRunStreamChunk || e.Chunk.Text == "" {
 		return nil
 	}
-	event, err := Frame(h.Job, "text_chunk", engine.Fields{"text": e.Chunk.Text, "from_variable_selector": e.Chunk.Selector})
+	if h.output == nil {
+		return h.writeAnswer(ctx, e.Chunk.Text, e.Chunk.Selector, false)
+	}
+	text, replace, err := h.output.gate.Append(ctx, e.Chunk.Text)
 	if err != nil {
 		return err
 	}
-	return h.Store.Record(ctx, h.Job, domain.Change{Events: []domain.StreamEvent{event}})
+	if err = h.writeAnswer(ctx, text, e.Chunk.Selector, replace); err != nil {
+		return err
+	}
+	if replace {
+		return errOutputBlocked
+	}
+	return nil
 }
 
 func (h *History) Observe(ctx context.Context, e engine.Event) error {
@@ -101,11 +111,11 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 			}
 		}
 	case engine.NodeRunAgentLog:
-		if !e.Hidden {
+		if !e.Hidden && h.output == nil {
 			err = emitFrame(&c, h.Job, "agent_log", publicFields(e.AgentLog))
 		}
 	case engine.NodeRunReasoningChunk:
-		if !e.Hidden {
+		if !e.Hidden && h.output == nil {
 			err = emitFrame(&c, h.Job, "reasoning_chunk", engine.Fields{"text": e.Chunk.Text, "from_variable_selector": e.Chunk.Selector})
 		}
 	case engine.NodeRunIterationStarted, engine.NodeRunIterationNext, engine.NodeRunIterationSucceeded, engine.NodeRunIterationFailed, engine.NodeRunLoopStarted, engine.NodeRunLoopNext, engine.NodeRunLoopSucceeded, engine.NodeRunLoopFailed:
@@ -265,7 +275,7 @@ func (h *History) finishNode(c *domain.Change, e engine.Event) error {
 	if kind == "node_retry" {
 		data["retry_index"] = e.RetryIndex
 	}
-	return emitFrame(c, h.Job, kind, data)
+	return h.nodeFrame(c, kind, data)
 }
 
 func (h *History) container(c *domain.Change, e engine.Event) error {
@@ -301,5 +311,5 @@ func (h *History) container(c *domain.Change, e engine.Event) error {
 		maps.Copy(data, engine.Fields{"inputs": dict(e.Result.Inputs), "inputs_truncated": false, "outputs": dict(e.Result.Outputs), "outputs_truncated": false, "status": status,
 			"error": optional(e.Error), "elapsed_time": now.Sub(n.Created).Seconds(), "total_tokens": e.Result.Usage.Total, "execution_metadata": dict(e.Result.Metadata), "finished_at": now.Unix(), "steps": cmp.Or(e.Index, h.Position.Index)})
 	}
-	return emitFrame(c, h.Job, kind, data)
+	return h.nodeFrame(c, kind, data)
 }

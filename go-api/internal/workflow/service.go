@@ -277,6 +277,12 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	}
 	files := s.files(j)
 	prog = s.program(j, plan, tools, files)
+	if o.Mode == "advanced-chat" && j.Message != "" {
+		prog.Moderation, err = s.ChatModeration(v.Features, o)
+		if err != nil {
+			return prog, err
+		}
+	}
 	if j.PauseID != "" || len(j.Checkpoint) > 0 {
 		return prog, nil
 	}

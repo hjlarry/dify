@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -21,11 +22,12 @@ type JobStore interface {
 }
 
 type Program struct {
-	Forms     *RunForms
-	Plan      *engine.Plan
-	Engine    engine.Engine
-	Variables *engine.Pool
-	Sources   engine.ResolveGraphonSource
+	Moderation moderation.Rule
+	Forms      *RunForms
+	Plan       *engine.Plan
+	Engine     engine.Engine
+	Variables  *engine.Pool
+	Sources    engine.ResolveGraphonSource
 }
 
 type Worker struct {
@@ -117,6 +119,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 	}
 	fail := func(message string) error {
 		out.Status, out.Error = engine.Failed, message
+		if h.output != nil {
+			out.Outputs = nil
+		}
 		err := finish(false)
 		if errors.Is(err, domain.ErrStopped) {
 			return finish(true)
@@ -133,11 +138,13 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		return fail("The workflow is no longer available to its original caller.")
 	}
 	var progress []byte
+	var unchecked string
 	if len(j.Checkpoint) > 0 {
-		progress, err = restore(ctx, w.Vault, j.Owner, j.Checkpoint)
-		if err != nil {
+		state, decodeErr := unseal(ctx, w.Vault, j.Owner, j.Checkpoint)
+		if decodeErr != nil {
 			return fail(engine.ErrCheckpoint.Error())
 		}
+		progress, unchecked = state.Data, state.Unchecked
 		out, err = engine.SavedUsage(j.Owner.Run, progress, true)
 		if err != nil {
 			return fail(engine.ErrCheckpoint.Error())
@@ -150,6 +157,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		return fail(domain.ErrUncertain.Error())
 	}
 	prog, err := w.Prepare(ctx, j)
+	if errors.Is(err, moderation.ErrUnavailable) {
+		return fail(moderation.ErrUnavailable.Error())
+	}
 	if err != nil || prog.Plan == nil {
 		if ctx.Err() != nil && !errors.Is(context.Cause(ctx), domain.ErrStopped) {
 			return context.Cause(ctx)
@@ -157,6 +167,10 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		return fail("Could not prepare the stored workflow.")
 	}
 	h.Forms = prog.Forms
+	if err = h.moderate(prog.Moderation, unchecked); err != nil {
+		return fail(engine.ErrCheckpoint.Error())
+	}
+	d.output = h.output
 	run := prog.Engine
 	run.Visible, run.Progress, run.RunID = h.Visible, d.save, j.Owner.Run
 	switch {
@@ -179,6 +193,17 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 	}
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
+	}
+	if d.failure == nil && h.output != nil {
+		if err = h.flushOutput(ctx, &out); err != nil {
+			if errors.Is(err, moderation.ErrUnavailable) {
+				return fail(moderation.ErrUnavailable.Error())
+			}
+			if errors.Is(err, domain.ErrStopped) {
+				return finish(true)
+			}
+			return err
+		}
 	}
 	if err = d.failure; err != nil {
 		if errors.Is(err, engine.ErrCheckpoint) || errors.Is(err, provider.ErrCredentials) {
