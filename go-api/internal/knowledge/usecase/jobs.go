@@ -10,6 +10,7 @@ import (
 )
 
 type Jobs interface {
+	PublishVectors(context.Context, domain.Job, domain.Scope, domain.IndexWork, []string, func(context.Context, []string) error) error
 	DetachUploads(context.Context, domain.Job) ([]string, error)
 	IndexWork(context.Context, domain.Job) (domain.IndexWork, error)
 	CommitIndex(context.Context, domain.Job, domain.Scope, domain.IndexWork, domain.IndexUpdate) error

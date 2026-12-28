@@ -9,6 +9,41 @@ import (
 	"context"
 )
 
+const activeAttachmentNodes = `-- name: ActiveAttachmentNodes :many
+SELECT DISTINCT b.attachment_id::text AS id FROM segment_attachment_bindings b
+JOIN document_segments s ON s.tenant_id=b.tenant_id AND s.dataset_id=b.dataset_id AND s.document_id=b.document_id AND s.id=b.segment_id
+JOIN documents d ON d.tenant_id=b.tenant_id AND d.dataset_id=b.dataset_id AND d.id=b.document_id
+WHERE b.tenant_id=$1::text::uuid AND b.dataset_id=$2::text::uuid
+ AND b.attachment_id=ANY($3::text[]::uuid[]) AND s.enabled AND d.enabled AND NOT d.archived
+ AND s.status IN ('completed','indexing','waiting') AND d.indexing_status IN ('completed','indexing')
+`
+
+type ActiveAttachmentNodesParams struct {
+	Tenant  string   `json:"tenant"`
+	Dataset string   `json:"dataset"`
+	Files   []string `json:"files"`
+}
+
+func (q *Queries) ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeAttachmentNodes, arg.Tenant, arg.Dataset, arg.Files)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const readIndexSegments = `-- name: ReadIndexSegments :many
 SELECT s.id::text AS id, s.content, coalesce(s.index_node_id,'')::text AS node,
  coalesce(s.index_node_hash,'')::text AS hash, s.enabled,s.status,s.keywords,

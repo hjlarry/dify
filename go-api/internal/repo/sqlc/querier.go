@@ -18,6 +18,7 @@ type Querier interface {
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
+	ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)

@@ -9,6 +9,9 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 
 	"github.com/jackc/pgx/v5"
 
@@ -213,4 +216,36 @@ func (s *Store) CommitIndex(ctx context.Context, j domain.Job, a domain.Scope, w
 		}
 		return finish(ctx, q, j, report)
 	})
+}
+
+// Multiple documents may bind the same physical attachment point. Serialize
+// these writes but keep model requests and network storage outside SQL locks.
+func (s *Store) PublishVectors(ctx context.Context, j domain.Job, a domain.Scope, w domain.IndexWork, files []string, write func(context.Context, []string) error) error {
+	if w.Index.Multimodal || j.Details["multimodal"] == true {
+		lease, err := db.TryLease(ctx, s.Cache, s.cacheKey("knowledge:attachment_points:"+j.Tenant+":"+j.Dataset), 30*time.Second)
+		if err != nil {
+			return err
+		}
+		if lease == nil {
+			return domain.ErrIndexChanged
+		}
+		defer lease.Release()
+		ctx = lease.Context
+	}
+	var shared []string
+	err := s.documentJob(ctx, j, func(q *sqlc.Queries, d domain.IndexSource) error {
+		if err := s.verifyWork(ctx, q, j, a, d, w); err != nil {
+			return err
+		}
+		if len(files) > 0 && w.Index.Multimodal {
+			var err error
+			shared, err = q.ActiveAttachmentNodes(ctx, sqlc.ActiveAttachmentNodesParams{Tenant: j.Tenant, Dataset: j.Dataset, Files: files})
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return write(ctx, shared)
 }

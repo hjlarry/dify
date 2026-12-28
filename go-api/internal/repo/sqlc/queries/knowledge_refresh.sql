@@ -33,3 +33,11 @@ ON CONFLICT (dataset_id) DO UPDATE SET keyword_table=excluded.keyword_table;
 UPDATE document_segments s SET keywords=(sqlc.arg(entries)::jsonb -> s.index_node_id)::json
 WHERE s.tenant_id=sqlc.arg(tenant)::text::uuid AND s.dataset_id=sqlc.arg(dataset)::text::uuid AND s.document_id=sqlc.arg(document)::text::uuid
  AND s.index_node_id=ANY(sqlc.arg(nodes)::text[]);
+
+-- name: ActiveAttachmentNodes :many
+SELECT DISTINCT b.attachment_id::text AS id FROM segment_attachment_bindings b
+JOIN document_segments s ON s.tenant_id=b.tenant_id AND s.dataset_id=b.dataset_id AND s.document_id=b.document_id AND s.id=b.segment_id
+JOIN documents d ON d.tenant_id=b.tenant_id AND d.dataset_id=b.dataset_id AND d.id=b.document_id
+WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.dataset_id=sqlc.arg(dataset)::text::uuid
+ AND b.attachment_id=ANY(sqlc.arg(files)::text[]::uuid[]) AND s.enabled AND d.enabled AND NOT d.archived
+ AND s.status IN ('completed','indexing','waiting') AND d.indexing_status IN ('completed','indexing');

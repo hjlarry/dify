@@ -49,7 +49,7 @@ func (s *Store) queueRemoval(ctx context.Context, q *sqlc.Queries, a domain.Scop
 				row.Files = append(row.Files, id)
 			}
 		}
-		details := object{"nodes": row.Nodes, "files": row.Files, "collection": k.Collection, "backend": k.Backend}
+		details := object{"nodes": row.Nodes, "files": row.Files, "collection": k.Collection, "backend": k.Backend, "multimodal": k.Multimodal}
 		if err = queue(ctx, q, a, row.Document, "purge", details); err != nil {
 			return err
 		}

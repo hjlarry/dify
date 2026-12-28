@@ -193,7 +193,7 @@ func (s *Store) segmentChanges(ctx context.Context, q *sqlc.Queries, r domain.Se
 	if err != nil {
 		return nil, err
 	}
-	details := object{"segments": ids, "nodes": removed, "files": files, "collection": k.Collection, "backend": k.Backend}
+	details := object{"segments": ids, "nodes": removed, "files": files, "collection": k.Collection, "backend": k.Backend, "multimodal": k.Multimodal}
 	if c.CSV != nil {
 		details["job_id"] = c.CSV.Job.Details["job_id"]
 		details["report"] = c.CSV.Report

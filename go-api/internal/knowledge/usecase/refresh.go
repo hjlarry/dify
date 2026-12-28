@@ -49,7 +49,9 @@ func (s *Service) Refresh(ctx context.Context, j domain.Job) error {
 		}
 	}
 	if w.Current && w.Index.Technique == "high_quality" || domain.Text(j.Details["backend"]) != "" {
-		return domain.ErrVectorRoute
+		if err = s.writeVectors(ctx, j, a, w); err != nil {
+			return err
+		}
 	}
 	change.Elapsed = time.Since(start).Seconds()
 	return s.Store.CommitIndex(ctx, j, a, w, change)
