@@ -25,6 +25,7 @@ type envelope struct {
 }
 
 type checkpoint struct {
+	Progress                         bool         `json:",omitempty"`
 	Stream                           *savedStream `json:",omitempty"`
 	RunID                            string
 	Sequence                         int64
@@ -195,7 +196,8 @@ func encodeCheckpoint(c *checkpoint) ([]byte, error) {
 	return b, nil
 }
 
-func decodeCheckpoint(b []byte) (*checkpoint, error) {
+func decodeCheckpoint(b []byte) (*checkpoint, error) { return decodeState(b, false) }
+func decodeState(b []byte, progress bool) (*checkpoint, error) {
 	var e envelope
 	if len(b) > maxCheckpointBytes || json.Unmarshal(b, &e) != nil || e.Version != checkpointVersion || e.Digest != digest(e.Data) {
 		return nil, ErrCheckpoint
@@ -204,7 +206,7 @@ func decodeCheckpoint(b []byte) (*checkpoint, error) {
 	d := json.NewDecoder(bytes.NewReader(e.Data))
 	d.UseNumber()
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil || c.RunID == "" || c.Sequence < 0 || c.Elapsed < 0 || c.MaxTime < 0 || c.MaxSteps < 0 || len(c.Pauses) == 0 || c.TotalSteps <= 0 || c.Exceptions < 0 || !validUsage(c.Usage) {
+	if d.Decode(&c) != nil || c.RunID == "" || c.Sequence < 0 || c.Elapsed < 0 || c.MaxTime < 0 || c.MaxSteps < 0 || c.Progress != progress || (len(c.Pauses) == 0) != progress || c.TotalSteps <= 0 || c.Exceptions < 0 || !validUsage(c.Usage) {
 		return nil, ErrCheckpoint
 	}
 	return &c, nil
@@ -218,8 +220,12 @@ func (r *run) orderedFrames() []*frame {
 	return frames
 }
 
-func (r *run) checkpoint() ([]byte, error) {
+func (r *run) checkpoint(progress bool) ([]byte, error) {
 	c := &checkpoint{RunID: r.outcome.RunID, Sequence: r.sequence + 1, MaxTime: r.engine.MaxTime, MaxSteps: r.engine.MaxSteps, Usage: r.outcome.Usage, Exceptions: r.outcome.Exceptions, TotalSteps: r.outcome.TotalSteps}
+	if progress {
+		c.Progress = true
+		c.Sequence = r.sequence
+	}
 	seen := map[childGroup]bool{}
 	for _, f := range r.orderedFrames() {
 		if f.failure != nil {

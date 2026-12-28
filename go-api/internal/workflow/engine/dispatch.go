@@ -13,6 +13,9 @@ import (
 )
 
 type Engine struct {
+	// Progress acknowledges a recoverable boundary after all active attempts
+	// settle. A slow or failed write blocks dispatch of the next effect.
+	Progress func(context.Context, []byte) error
 	// Visible receives only ordered reply chunks. Its cursor is included in
 	// checkpoints, independently of the raw event sink passed to Run/Resume.
 	Visible        Sink
@@ -83,6 +86,16 @@ func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcom
 // publishing a start event or invoking any node.
 func (e Engine) Resume(ctx context.Context, p *Plan, data []byte, sink Sink) (Outcome, error) {
 	cp, err := decodeCheckpoint(data)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return e.execute(ctx, p, nil, cp, sink)
+}
+
+// Recover restarts after an interrupted delivery. It cannot consume a
+// human-input pause, which requires the host's separate submission flow.
+func (e Engine) Recover(ctx context.Context, p *Plan, data []byte, sink Sink) (Outcome, error) {
+	cp, err := decodeState(data, true)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -213,7 +226,7 @@ func (r *run) start() (Outcome, error) {
 	}
 	var data []byte
 	if err == nil && len(r.outcome.Reasons) > 0 {
-		data, err = r.checkpoint()
+		data, err = r.checkpoint(false)
 	}
 	aborted := r.ctx.Err() != nil
 	if aborted {
@@ -340,6 +353,15 @@ func (r *run) drive() error {
 			if m.ack == nil && r.overSteps() {
 				r.cancel(Stop(fmt.Sprintf("Maximum execution steps exceeded: %d > %d", r.outcome.TotalSteps, r.engine.MaxSteps)))
 				return context.Cause(r.ctx)
+			}
+			if m.ack == nil && r.engine.Progress != nil && len(r.active) == 0 && r.forms == nil {
+				data, err := r.checkpoint(true)
+				if err != nil {
+					return err
+				}
+				if err = r.engine.Progress(r.ctx, data); err != nil {
+					return err
+				}
 			}
 		}
 	}
