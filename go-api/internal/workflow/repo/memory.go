@@ -11,8 +11,8 @@ import (
 )
 
 type MemoryTurn struct {
-	User, Assistant string
-	Files           []sqlc.MessagePageFilesRow
+	ID, User, Assistant string
+	Files               []sqlc.MessagePageFilesRow
 }
 
 // History includes the in-progress row in the window, but leaves its query
@@ -44,7 +44,7 @@ func (s Runs) History(ctx context.Context, o domain.RunOwner, message string, li
 			continue
 		}
 		ids = append(ids, row.ID)
-		turns = append(turns, MemoryTurn{User: row.Query, Assistant: row.Answer})
+		turns = append(turns, MemoryTurn{ID: row.ID, User: row.Query, Assistant: row.Answer})
 		next = row.ParentID
 	}
 	if len(ids) == 0 {

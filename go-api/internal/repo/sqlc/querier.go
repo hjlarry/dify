@@ -406,6 +406,7 @@ type Querier interface {
 	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)
 	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
+	SaveAgentThought(ctx context.Context, arg SaveAgentThoughtParams) (pgtype.Timestamp, error)
 	SaveChatflowSources(ctx context.Context, arg SaveChatflowSourcesParams) (int64, error)
 	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveDebugValues(ctx context.Context, arg SaveDebugValuesParams) (int64, error)

@@ -392,7 +392,7 @@ func (s *Service) History(ctx context.Context, o domain.RunOwner, message string
 	turns := make([]nodes.Turn, len(rows))
 	for i, row := range rows {
 		turn := &turns[i]
-		turn.User, turn.Assistant = row.User, row.Assistant
+		turn.ID, turn.User, turn.Assistant = row.ID, row.User, row.Assistant
 		for _, f := range row.Files {
 			item, err := resolve(ctx, engine.Fields{"id": f.ID, "type": f.Type, "transfer_method": f.TransferMethod, "url": f.SourceUrl, "reference": f.FileID}, false)
 			if err != nil {

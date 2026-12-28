@@ -188,7 +188,7 @@ func (q *Queries) MessagePageFiles(ctx context.Context, arg MessagePageFilesPara
 const messagePageThoughts = `-- name: MessagePageThoughts :many
 SELECT t.id::text AS id,t.message_id::text AS message_id,coalesce(t.message_chain_id::text,'')::text AS chain,
  t.position,t.thought,t.answer,t.tool,t.tool_input,t.created_at,t.observation,
- coalesce(t.message_files,'')::text AS files,t.tool_labels_str,t.tool_meta_str
+ coalesce(t.message_files,'')::text AS files,t.tool_labels_str,t.tool_meta_str,coalesce(t.tool_process_data,'')::text AS process
 FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
  JOIN message_agent_thoughts t ON t.message_id=m.id
 WHERE m.app_id=$1::text::uuid AND a.tenant_id=$2::text::uuid
@@ -223,6 +223,7 @@ type MessagePageThoughtsRow struct {
 	Files         string           `json:"files"`
 	ToolLabelsStr string           `json:"tool_labels_str"`
 	ToolMetaStr   string           `json:"tool_meta_str"`
+	Process       string           `json:"process"`
 }
 
 func (q *Queries) MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error) {
@@ -255,6 +256,7 @@ func (q *Queries) MessagePageThoughts(ctx context.Context, arg MessagePageThough
 			&i.Files,
 			&i.ToolLabelsStr,
 			&i.ToolMetaStr,
+			&i.Process,
 		); err != nil {
 			return nil, err
 		}

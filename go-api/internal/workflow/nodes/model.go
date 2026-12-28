@@ -31,7 +31,7 @@ type ModelClient interface {
 	Schema(context.Context, provider.Model) (provider.Object, error)
 }
 type Turn struct {
-	User, Assistant       string
+	ID, User, Assistant   string
 	Files, AssistantFiles []engine.File
 }
 type modelConfig struct {
