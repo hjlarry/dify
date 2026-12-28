@@ -100,6 +100,7 @@ type Querier interface {
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
+	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)

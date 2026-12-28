@@ -104,6 +104,7 @@ func TestScopedStoredTools(t *testing.T) {
 	if _, err = tools.Resolve(ctx, spec); !errors.Is(err, pd.ErrCredentials) {
 		t.Fatal("accepted damaged credential", err)
 	}
+	t.Run("pinned workflow", func(t *testing.T) { testPinnedTool(t, s.Store, c.Storage.PG, c.Tenant, c.Account) })
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := tools.Resolve(cancelled, spec); err == nil {
