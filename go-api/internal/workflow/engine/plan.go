@@ -24,6 +24,7 @@ const (
 type Definition struct {
 	Type, Version string
 	Execution     Execution
+	Retryable     bool
 }
 
 type Compiler struct {
@@ -39,6 +40,7 @@ type Node struct {
 	selectors                       []Selector
 	writes                          [][2]string
 	child                           *Plan
+	failure                         failurePolicy
 }
 
 // Decode reads the immutable configuration into a node's typed settings.

@@ -9,28 +9,33 @@ import (
 type EventKind string
 
 const (
-	GraphRunStarted        EventKind = "GraphRunStarted"
-	GraphRunSucceeded      EventKind = "GraphRunSucceeded"
-	GraphRunFailed         EventKind = "GraphRunFailed"
-	GraphRunAborted        EventKind = "GraphRunAborted"
-	FrameStarted           EventKind = "FrameStarted"
-	FrameFinished          EventKind = "FrameFinished"
-	FrameVariablesUpdated  EventKind = "FrameVariablesUpdated"
-	NodeRunStarted         EventKind = "NodeRunStarted"
-	NodeRunStreamChunk     EventKind = "NodeRunStreamChunk"
-	NodeRunVariableUpdated EventKind = "NodeRunVariableUpdated"
-	NodeRunSucceeded       EventKind = "NodeRunSucceeded"
-	NodeRunFailed          EventKind = "NodeRunFailed"
-	GraphEdgeTaken         EventKind = "GraphEdgeTaken"
-	GraphEdgeSkipped       EventKind = "GraphEdgeSkipped"
+	GraphRunPartialSucceeded EventKind = "GraphRunPartialSucceeded"
+	NodeRunRetry             EventKind = "NodeRunRetry"
+	NodeRunException         EventKind = "NodeRunException"
+	GraphRunStarted          EventKind = "GraphRunStarted"
+	GraphRunSucceeded        EventKind = "GraphRunSucceeded"
+	GraphRunFailed           EventKind = "GraphRunFailed"
+	GraphRunAborted          EventKind = "GraphRunAborted"
+	FrameStarted             EventKind = "FrameStarted"
+	FrameFinished            EventKind = "FrameFinished"
+	FrameVariablesUpdated    EventKind = "FrameVariablesUpdated"
+	NodeRunStarted           EventKind = "NodeRunStarted"
+	NodeRunStreamChunk       EventKind = "NodeRunStreamChunk"
+	NodeRunVariableUpdated   EventKind = "NodeRunVariableUpdated"
+	NodeRunSucceeded         EventKind = "NodeRunSucceeded"
+	NodeRunFailed            EventKind = "NodeRunFailed"
+	GraphEdgeTaken           EventKind = "GraphEdgeTaken"
+	GraphEdgeSkipped         EventKind = "GraphEdgeSkipped"
 )
 
 type Status string
 
 const (
-	Succeeded Status = "succeeded"
-	Failed    Status = "failed"
-	Aborted   Status = "aborted"
+	Succeeded        Status = "succeeded"
+	PartialSucceeded Status = "partial-succeeded"
+	Exception        Status = "exception"
+	Failed           Status = "failed"
+	Aborted          Status = "aborted"
 )
 
 type Fields = map[string]any
@@ -65,7 +70,12 @@ type Result struct {
 	Usage  Usage
 }
 
-type NodeError struct{ Type, Message string }
+type NodeError struct {
+	Type, Message string
+	// An interrupted external effect with no known result must not be
+	// repeated just because a workflow enables node retries.
+	Uncertain bool
+}
 
 func (e *NodeError) Error() string { return e.Message }
 
@@ -85,7 +95,7 @@ type Event struct {
 	Sequence                                    int64
 	RunID, FrameID, RootID, ContainerID         string
 	InvocationID, NodeID, NodeType, NodeVersion string
-	Attempt                                     int
+	Attempt, RetryIndex                         int
 	Reason, Error, ErrorType                    string
 	Status                                      Status
 	Edge                                        Edge
@@ -97,7 +107,7 @@ type Event struct {
 
 func (e Event) Terminal() bool {
 	switch e.Kind {
-	case GraphRunSucceeded, GraphRunFailed, GraphRunAborted:
+	case GraphRunSucceeded, GraphRunFailed, GraphRunAborted, GraphRunPartialSucceeded:
 		return true
 	}
 	return false

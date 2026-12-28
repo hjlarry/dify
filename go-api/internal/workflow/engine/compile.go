@@ -91,6 +91,11 @@ func (c Compiler) Compile(raw []byte, entry string) (*Plan, error) {
 		}
 		title, _ := data["title"].(string)
 		n := Node{Definition: def, ID: id, Owner: raw.owner, Title: title, StoredVersion: stored, config: string(encoded)}
+		if data["retry_config"] != nil || data["error_strategy"] != nil || data["default_value"] != nil {
+			if err := n.readFailurePolicy(); err != nil {
+				return nil, fmt.Errorf("node %s: %w", id, err)
+			}
+		}
 		if def.Execution == Container || len(h.children[id]) > 0 {
 			root, _ := data["start_node_id"].(string)
 			frames[id] = newPlan(root)

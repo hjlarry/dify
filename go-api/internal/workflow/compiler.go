@@ -60,6 +60,10 @@ func ResolveNode(data map[string]any) (engine.Definition, error) {
 	}
 	data["type"] = typ
 	def := engine.Definition{Type: typ, Version: "1", Execution: engine.Executable}
+	switch typ {
+	case "code", "llm", "tool", "http-request":
+		def.Retryable = true
+	}
 	switch {
 	case isEntry(typ):
 		def.Execution = engine.Root

@@ -32,7 +32,7 @@ type Reader interface {
 type view struct{ Reader }
 
 func (in Invocation) event(kind EventKind) Event {
-	return Event{Kind: kind, FrameID: in.FrameID, InvocationID: in.ID, NodeID: in.Node.ID, NodeType: in.Node.Type, NodeVersion: in.Node.Version, Attempt: in.Attempt}
+	return Event{Kind: kind, FrameID: in.FrameID, InvocationID: in.ID, NodeID: in.Node.ID, NodeType: in.Node.Type, NodeVersion: in.Node.Version, Attempt: in.Attempt, RetryIndex: in.Attempt - 1}
 }
 
 type message struct {
@@ -85,7 +85,7 @@ func invoke(ctx context.Context, in Invocation, fn Executor, emit Emit) (out Res
 		return Result{}, err
 	}
 	out, err = fn(ctx, in, emit)
-	if out.Handle == "" && in.Node.Execution != Branch {
+	if out.Handle == "" && (in.Node.Execution != Branch || in.Node.failure.strategy == failBranch) {
 		out.Handle = "source"
 	}
 	if out.Usage.Prompt < 0 || out.Usage.Completion < 0 || out.Usage.Total < 0 {

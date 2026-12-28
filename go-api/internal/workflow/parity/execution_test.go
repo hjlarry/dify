@@ -46,7 +46,10 @@ func capture(e engine.Event) record {
 		r["edge_id"], r["source_node_id"], r["target_node_id"], r["source_handle"] = e.Edge.ID, e.Edge.Source, e.Edge.Target, e.Edge.SourceHandle
 	case engine.NodeRunStreamChunk:
 		r["selector"], r["chunk"], r["is_final"] = e.Chunk.Selector, e.Chunk.Text, e.Chunk.Final
-	case engine.NodeRunSucceeded, engine.NodeRunFailed:
+	case engine.NodeRunSucceeded, engine.NodeRunFailed, engine.NodeRunException, engine.NodeRunRetry:
+		if e.RetryIndex > 0 {
+			r["retry_index"] = e.RetryIndex
+		}
 		r["status"], r["error_type"], r["edge_source_handle"] = e.Status, e.ErrorType, e.Result.Handle
 		r["inputs"], r["outputs"] = e.Result.Inputs, e.Result.Outputs
 		if e.Error != "" {
@@ -54,8 +57,10 @@ func capture(e engine.Event) record {
 		}
 	case engine.GraphRunSucceeded:
 		r["outputs"] = e.Outcome.Outputs
+	case engine.GraphRunPartialSucceeded:
+		r["outputs"], r["exceptions_count"] = e.Outcome.Outputs, e.Outcome.Exceptions
 	case engine.GraphRunFailed:
-		r["error"] = e.Error
+		r["error"], r["exceptions_count"] = e.Error, e.Outcome.Exceptions
 	case engine.GraphRunAborted:
 		r["outputs"], r["reason"] = e.Outcome.Outputs, e.Reason
 	}
@@ -78,8 +83,9 @@ func normalized(t *testing.T, src []record) []record {
 // The same deterministic sandbox boundary is used by the reference runner.
 // It does not inspect recorded outputs, node order, or expected events.
 type sandbox struct {
-	mu    sync.Mutex
-	calls []record
+	mu       sync.Mutex
+	calls    []record
+	failures int
 }
 
 func (s *sandbox) code(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
@@ -98,6 +104,10 @@ func (s *sandbox) code(_ context.Context, in engine.Invocation, _ engine.Emit) (
 	outputs := engine.Fields{"result": fmt.Sprintf("%s(%v)", code, inputs["arg"])}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.calls) < s.failures {
+		s.calls = append(s.calls, record{"code": code, "inputs": inputs})
+		return engine.Result{Inputs: inputs}, &engine.NodeError{Type: "CodeNodeError", Message: "service unavailable"}
+	}
 	s.calls = append(s.calls, record{"code": code, "inputs": inputs, "outputs": outputs})
 	return engine.Result{Inputs: inputs, Outputs: outputs}, nil
 }
@@ -127,7 +137,7 @@ func prepare(t *testing.T, c scenario) (*engine.Plan, *engine.Pool) {
 func checkExecution(t *testing.T, c scenario) {
 	t.Helper()
 	plan, pool := prepare(t, c)
-	box := new(sandbox)
+	box := &sandbox{failures: c.Case.Failures}
 	e := engine.Engine{Registry: engine.Registry{
 		{Type: "start", Version: "1"}:   nodes.Start,
 		{Type: "if-else", Version: "1"}: nodes.IfElse,
@@ -139,8 +149,8 @@ func checkExecution(t *testing.T, c scenario) {
 		got = append(got, capture(event))
 		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
+	if (err != nil) != (out.Status == engine.Failed || out.Status == engine.Aborted) {
+		t.Fatal(out, err)
 	}
 	got = normalized(t, got)
 	want := c.Expected.Phases[0]
@@ -160,7 +170,7 @@ func checkExecution(t *testing.T, c scenario) {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
