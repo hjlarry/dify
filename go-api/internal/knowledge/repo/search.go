@@ -1,9 +1,11 @@
 package repo
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -11,12 +13,42 @@ import (
 )
 
 func (s *Store) Index(ctx context.Context, tenant, dataset string) (domain.Index, error) {
-	r, err := sqlc.New(s.Pool).LegacySearchSettings(ctx, sqlc.LegacySearchSettingsParams{Tenant: tenant, Dataset: dataset})
+	return s.index(ctx, sqlc.New(s.Pool), tenant, dataset)
+}
+func (s *Store) index(ctx context.Context, q *sqlc.Queries, tenant, dataset string) (domain.Index, error) {
+	r, err := q.LegacySearchSettings(ctx, sqlc.LegacySearchSettingsParams{Tenant: tenant, Dataset: dataset, Whitelist: s.VectorWhitelist})
 	if err != nil {
 		return domain.Index{}, missing(err, domain.ErrMissing)
 	}
-	return domain.Index{Tenant: tenant, Dataset: dataset, Name: r.Name, Description: value(r.Description), Technique: r.Technique, Provider: r.Provider,
-		ModelProvider: r.EmbeddingProvider, Model: r.EmbeddingModel, Collection: r.Collection, KeywordNumber: int(value(r.KeywordNumber)), Multimodal: r.IsMultimodal, Retrieval: jsonObject(r.RetrievalModel)}, nil
+	k := domain.Index{Tenant: tenant, Dataset: dataset, Name: r.Name, Description: value(r.Description), Technique: r.Technique, Provider: r.Provider,
+		ModelProvider: r.EmbeddingProvider, Model: r.EmbeddingModel, Collection: r.Collection, KeywordNumber: int(value(r.KeywordNumber)), Multimodal: r.IsMultimodal, Retrieval: jsonObject(r.RetrievalModel)}
+	if k.Technique != "high_quality" {
+		k.Collection = ""
+		return k, nil
+	}
+	k.Backend = s.VectorStore
+	if r.UseTidb {
+		k.Backend = "tidb_on_qdrant"
+	}
+	k.Collection = cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(dataset, "-", "_") + "_Node"
+	var route object
+	if r.IndexStruct != "" && json.Unmarshal([]byte(r.IndexStruct), &route) != nil {
+		return k, domain.ErrVectorRoute
+	}
+	if len(route) > 0 {
+		k.Backend = domain.Text(route["type"])
+		k.Collection = domain.Text(domain.Child(route["vector_store"])["class_prefix"])
+		k.Pinned = true
+	}
+	// Only Qdrant shares a collection binding between datasets. The
+	// collection prefix persisted on older unbound datasets still applies.
+	if k.Backend == "qdrant" && r.HasBinding {
+		k.Collection = r.Collection
+	}
+	if k.Backend == "" || k.Collection == "" {
+		return k, domain.ErrVectorRoute
+	}
+	return k, nil
 }
 func (s *Store) KeywordIndex(ctx context.Context, k domain.Index) (string, []byte, error) {
 	r, err := sqlc.New(s.Pool).LegacyKeywordIndex(ctx, sqlc.LegacyKeywordIndexParams{Tenant: k.Tenant, Dataset: k.Dataset})
@@ -123,4 +155,36 @@ func (s *Store) Hits(ctx context.Context, k domain.Index, matches []domain.Match
 		return nil
 	})
 	return out, err
+}
+
+// PinIndex records the route used for the first vector write. A later
+// deployment changing VECTOR_STORE must not strand existing embeddings.
+func (s *Store) PinIndex(ctx context.Context, j domain.Job, want domain.Index) error {
+	if j.Kind != "refresh" || j.Tenant != want.Tenant || j.Dataset != want.Dataset {
+		return domain.ErrLease
+	}
+	return s.documentJob(ctx, j, func(q *sqlc.Queries, d domain.IndexSource) error {
+		if d.Document == "" {
+			return domain.ErrDocument
+		}
+		k, err := s.index(ctx, q, j.Tenant, j.Dataset)
+		if err != nil {
+			return err
+		}
+		if !k.SameStore(want) {
+			return domain.ErrIndexChanged
+		}
+		if k.Pinned || k.Technique != "high_quality" {
+			return nil
+		}
+		data, err := json.Marshal(object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}})
+		if err != nil {
+			return err
+		}
+		n, err := q.SetVectorRoute(ctx, sqlc.SetVectorRouteParams{Tenant: k.Tenant, Dataset: k.Dataset, Route: string(data)})
+		if err == nil && n != 1 {
+			return domain.ErrIndexChanged
+		}
+		return err
+	})
 }

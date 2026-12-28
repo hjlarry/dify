@@ -1,7 +1,9 @@
 -- name: LegacySearchSettings :one
 SELECT d.id::text AS id,d.name,d.description,d.provider,coalesce(d.indexing_technique,'')::text AS technique,
  d.retrieval_model,d.keyword_number,coalesce(d.embedding_model_provider,'')::text AS embedding_provider,
- coalesce(d.embedding_model,'')::text AS embedding_model,coalesce(b.collection_name,'')::text AS collection,d.is_multimodal
+ coalesce(d.embedding_model,'')::text AS embedding_model,coalesce(b.collection_name,'')::text AS collection,d.is_multimodal,
+ (d.collection_binding_id IS NOT NULL)::boolean AS has_binding,coalesce(d.index_struct,'')::text AS index_struct,
+ (sqlc.arg(whitelist)::boolean AND EXISTS (SELECT 1 FROM whitelists w WHERE w.tenant_id=d.tenant_id AND w.category='vector_db'))::boolean AS use_tidb
 FROM datasets d LEFT JOIN dataset_collection_bindings b ON b.id=d.collection_binding_id
 WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.id=sqlc.arg(dataset)::text::uuid;
 
@@ -55,3 +57,8 @@ SELECT d.id::text AS id,d.doc_form,d.data_source_type,d.name,d.doc_type,d.doc_me
 FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
 WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.dataset_id=sqlc.arg(dataset)::text::uuid AND d.id=ANY(sqlc.arg(ids)::text[]::uuid[])
 AND d.enabled AND NOT d.archived AND d.indexing_status='completed';
+
+-- name: SetVectorRoute :execrows
+UPDATE datasets SET index_struct=sqlc.arg(route)::text
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(dataset)::text::uuid AND indexing_technique='high_quality'
+ AND (index_struct IS NULL OR index_struct IN ('','{}','null'));

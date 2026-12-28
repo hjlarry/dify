@@ -147,7 +147,7 @@ func (s *Store) AdvanceIngest(ctx context.Context, j domain.Job, a domain.Scope,
 			if d.Status != "splitting" {
 				return domain.ErrIndexChanged
 			}
-			return stageSegments(ctx, q, j, d, step.Chunks)
+			return s.stageSegments(ctx, q, j, d, step.Chunks)
 		default:
 			return domain.ErrIndexChanged
 		}
@@ -160,7 +160,7 @@ func (s *Store) AdvanceIngest(ctx context.Context, j domain.Job, a domain.Scope,
 	return next, err
 }
 
-func stageSegments(ctx context.Context, q *sqlc.Queries, j domain.Job, d domain.IndexSource, chunks []domain.IndexChunk) error {
+func (s *Store) stageSegments(ctx context.Context, q *sqlc.Queries, j domain.Job, d domain.IndexSource, chunks []domain.IndexChunk) error {
 	if len(chunks) == 0 {
 		return domain.ErrNoChunks
 	}
@@ -176,6 +176,10 @@ func stageSegments(ctx context.Context, q *sqlc.Queries, j domain.Job, d domain.
 			return domain.Invalid("Document is too large.")
 		}
 		inputs[i] = v.SegmentInput
+	}
+	k, err := s.index(ctx, q, j.Tenant, j.Dataset)
+	if err != nil {
+		return err
 	}
 	old, err := q.DocumentCleanupScope(ctx, sqlc.DocumentCleanupScopeParams{Tenant: j.Tenant, Dataset: j.Dataset, Ids: []string{j.Document}})
 	if err != nil {
@@ -229,5 +233,5 @@ func stageSegments(ctx context.Context, q *sqlc.Queries, j domain.Job, d domain.
 	if err = refreshMetadata(ctx, q, ref.Scope, []string{j.Document}); err != nil {
 		return err
 	}
-	return promote(ctx, q, j, "refresh", object{"initial": true, "batch": d.Batch, "nodes": old[0].Nodes, "files": files, "collection": old[0].Collection})
+	return promote(ctx, q, j, "refresh", object{"initial": true, "batch": d.Batch, "nodes": old[0].Nodes, "files": files, "collection": k.Collection, "backend": k.Backend})
 }

@@ -83,7 +83,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	if deps.Objects == nil {
 		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
 	}
-	store := &repo.Store{Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
+	store := &repo.Store{Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX"), VectorStore: cmp.Or(os.Getenv("VECTOR_STORE"), "weaviate"), VectorWhitelist: strings.EqualFold(os.Getenv("VECTOR_STORE_WHITELIST_ENABLE"), "true")}
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}

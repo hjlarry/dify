@@ -261,7 +261,7 @@ func (s *Store) Import(ctx context.Context, a domain.Scope, d domain.DocumentWri
 		}
 		var kept, ids []string
 		if d.Original == "" && d.Sources[0].Type == "notion_import" {
-			kept, d.Sources, err = selectNotion(ctx, q, a, d.Sources)
+			kept, d.Sources, err = s.selectNotion(ctx, q, a, d.Sources)
 			if err != nil {
 				return err
 			}

@@ -136,14 +136,17 @@ func (q *Queries) LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndex
 const legacySearchSettings = `-- name: LegacySearchSettings :one
 SELECT d.id::text AS id,d.name,d.description,d.provider,coalesce(d.indexing_technique,'')::text AS technique,
  d.retrieval_model,d.keyword_number,coalesce(d.embedding_model_provider,'')::text AS embedding_provider,
- coalesce(d.embedding_model,'')::text AS embedding_model,coalesce(b.collection_name,'')::text AS collection,d.is_multimodal
+ coalesce(d.embedding_model,'')::text AS embedding_model,coalesce(b.collection_name,'')::text AS collection,d.is_multimodal,
+ (d.collection_binding_id IS NOT NULL)::boolean AS has_binding,coalesce(d.index_struct,'')::text AS index_struct,
+ ($1::boolean AND EXISTS (SELECT 1 FROM whitelists w WHERE w.tenant_id=d.tenant_id AND w.category='vector_db'))::boolean AS use_tidb
 FROM datasets d LEFT JOIN dataset_collection_bindings b ON b.id=d.collection_binding_id
-WHERE d.tenant_id=$1::text::uuid AND d.id=$2::text::uuid
+WHERE d.tenant_id=$2::text::uuid AND d.id=$3::text::uuid
 `
 
 type LegacySearchSettingsParams struct {
-	Tenant  string `json:"tenant"`
-	Dataset string `json:"dataset"`
+	Whitelist bool   `json:"whitelist"`
+	Tenant    string `json:"tenant"`
+	Dataset   string `json:"dataset"`
 }
 
 type LegacySearchSettingsRow struct {
@@ -158,10 +161,13 @@ type LegacySearchSettingsRow struct {
 	EmbeddingModel    string  `json:"embedding_model"`
 	Collection        string  `json:"collection"`
 	IsMultimodal      bool    `json:"is_multimodal"`
+	HasBinding        bool    `json:"has_binding"`
+	IndexStruct       string  `json:"index_struct"`
+	UseTidb           bool    `json:"use_tidb"`
 }
 
 func (q *Queries) LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error) {
-	row := q.db.QueryRow(ctx, legacySearchSettings, arg.Tenant, arg.Dataset)
+	row := q.db.QueryRow(ctx, legacySearchSettings, arg.Whitelist, arg.Tenant, arg.Dataset)
 	var i LegacySearchSettingsRow
 	err := row.Scan(
 		&i.ID,
@@ -175,6 +181,9 @@ func (q *Queries) LegacySearchSettings(ctx context.Context, arg LegacySearchSett
 		&i.EmbeddingModel,
 		&i.Collection,
 		&i.IsMultimodal,
+		&i.HasBinding,
+		&i.IndexStruct,
+		&i.UseTidb,
 	)
 	return i, err
 }
@@ -241,4 +250,24 @@ func (q *Queries) MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setVectorRoute = `-- name: SetVectorRoute :execrows
+UPDATE datasets SET index_struct=$1::text
+WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid AND indexing_technique='high_quality'
+ AND (index_struct IS NULL OR index_struct IN ('','{}','null'))
+`
+
+type SetVectorRouteParams struct {
+	Route   string `json:"route"`
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+}
+
+func (q *Queries) SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setVectorRoute, arg.Route, arg.Tenant, arg.Dataset)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

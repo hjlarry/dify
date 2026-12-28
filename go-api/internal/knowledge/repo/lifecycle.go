@@ -29,8 +29,15 @@ func queue(ctx context.Context, q *sqlc.Queries, a domain.Scope, doc, kind strin
 
 // Persist only the identifiers needed for cleanup. Never put document text,
 // storage credentials or model credentials in a background task.
-func queueRemoval(ctx context.Context, q *sqlc.Queries, a domain.Scope, ids []string) error {
+func (s *Store) queueRemoval(ctx context.Context, q *sqlc.Queries, a domain.Scope, ids []string) error {
 	rows, err := q.DocumentCleanupScope(ctx, sqlc.DocumentCleanupScopeParams{Tenant: a.Tenant, Dataset: a.Dataset, Ids: list(ids)})
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	k, err := s.index(ctx, q, a.Tenant, a.Dataset)
 	if err != nil {
 		return err
 	}
@@ -42,7 +49,7 @@ func queueRemoval(ctx context.Context, q *sqlc.Queries, a domain.Scope, ids []st
 				row.Files = append(row.Files, id)
 			}
 		}
-		details := object{"nodes": row.Nodes, "files": row.Files, "collection": row.Collection}
+		details := object{"nodes": row.Nodes, "files": row.Files, "collection": k.Collection, "backend": k.Backend}
 		if err = queue(ctx, q, a, row.Document, "purge", details); err != nil {
 			return err
 		}
@@ -97,7 +104,7 @@ func (s *Store) ChangeDocuments(ctx context.Context, a domain.Scope, change doma
 			if a.Service() && rows[0].Archived {
 				return domain.ErrArchived
 			}
-			if err = queueRemoval(ctx, q, a, ids); err != nil {
+			if err = s.queueRemoval(ctx, q, a, ids); err != nil {
 				return err
 			}
 			_, err = q.DropDocuments(ctx, sqlc.DropDocumentsParams{Tenant: a.Tenant, Dataset: a.Dataset, Ids: ids})

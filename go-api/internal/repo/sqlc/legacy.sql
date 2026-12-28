@@ -213,3 +213,9 @@ CREATE TABLE data_source_api_key_auth_bindings (
  provider varchar(255) NOT NULL, credentials text, disabled boolean,
  created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- api/models/dataset.py Whitelist, used only for legacy vector routing.
+CREATE TABLE whitelists (
+ id uuid PRIMARY KEY, tenant_id uuid, category varchar(255) NOT NULL,
+ created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

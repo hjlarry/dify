@@ -15,10 +15,12 @@ import (
 )
 
 type Store struct {
-	Cache        *redis.Client
-	Prefix       string
-	Pool         *pgxpool.Pool
-	VectorPrefix string
+	Cache           *redis.Client
+	Prefix          string
+	Pool            *pgxpool.Pool
+	VectorPrefix    string
+	VectorStore     string
+	VectorWhitelist bool
 }
 
 func missing(err, kind error) error {

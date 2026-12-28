@@ -273,6 +273,7 @@ type Querier interface {
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
+	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)

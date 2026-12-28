@@ -5,6 +5,7 @@ import (
 	"slices"
 )
 
+var ErrVectorRoute = errors.New("vector index route is missing or invalid")
 var ErrIndexChanged = errors.New("document or index changed while processing")
 var ErrNoChunks = errors.New("no readable segments were extracted")
 
@@ -40,4 +41,8 @@ func (j Job) IDs(field string) []string {
 		}
 	}
 	return ids
+}
+
+func (k Index) SameStore(other Index) bool {
+	return k.Tenant == other.Tenant && k.Dataset == other.Dataset && k.Technique == other.Technique && k.Model == other.Model && k.ModelProvider == other.ModelProvider && k.Backend == other.Backend && k.Collection == other.Collection && k.Multimodal == other.Multimodal && k.KeywordNumber == other.KeywordNumber
 }

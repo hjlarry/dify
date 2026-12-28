@@ -22,7 +22,7 @@ func (s *Store) BoundNotionPages(ctx context.Context, a domain.Scope) (map[strin
 
 // The console sends the complete selection. Keep existing document IDs
 // and indexes for retained pages. Only newly selected pages need ingestion.
-func selectNotion(ctx context.Context, q *sqlc.Queries, a domain.Scope, sources []domain.DocumentSource) ([]string, []domain.DocumentSource, error) {
+func (s *Store) selectNotion(ctx context.Context, q *sqlc.Queries, a domain.Scope, sources []domain.DocumentSource) ([]string, []domain.DocumentSource, error) {
 	rows, err := q.LockNotionDocuments(ctx, sqlc.LockNotionDocumentsParams{Tenant: a.Tenant, Dataset: a.Dataset})
 	if err != nil {
 		return nil, nil, err
@@ -46,7 +46,7 @@ func selectNotion(ctx context.Context, q *sqlc.Queries, a domain.Scope, sources 
 		}
 	}
 	if len(removed) > 0 {
-		if err = queueRemoval(ctx, q, a, removed); err != nil {
+		if err = s.queueRemoval(ctx, q, a, removed); err != nil {
 			return nil, nil, err
 		}
 		if _, err = q.DropDocuments(ctx, sqlc.DropDocumentsParams{Tenant: a.Tenant, Dataset: a.Dataset, Ids: removed}); err != nil {

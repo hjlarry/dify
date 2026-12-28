@@ -158,7 +158,7 @@ func (s *Store) RemoveDataset(ctx context.Context, a domain.Scope) error {
 		if err = q.RevokeLastDatasetKeys(ctx, sqlc.RevokeLastDatasetKeysParams{Tenant: a.Tenant, Dataset: a.Dataset}); err != nil {
 			return err
 		}
-		if err = queueRemoval(ctx, q, a, nil); err != nil {
+		if err = s.queueRemoval(ctx, q, a, nil); err != nil {
 			return err
 		}
 		n, err := q.RemoveDataset(ctx, sqlc.RemoveDatasetParams{Tenant: a.Tenant, Dataset: a.Dataset})
