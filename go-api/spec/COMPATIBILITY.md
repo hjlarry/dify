@@ -99,9 +99,20 @@ Source of truth: `../api/core/plugin/impl/base.py`.
 
 ---
 
-## 7. Unified Commercial gRPC Contract (`dify-saas` & `dify-enterprise`)
+## 7. Commercial Services Integration (`dify-saas` & `dify-enterprise`)
 
-Contract file: `proto/dify/v1/commercial.proto`.
+Outbound DDD ports: `internal/commercial/ports.go` (`SaaSPort`, `EnterprisePort`).
 
-- Community edition runs with zero external gRPC dependencies by injecting `commercial.NewCommunityPorts()`.
-- Cloud / Enterprise editions inject gRPC clients targeting `SAAS_GRPC_ADDR` and `ENTERPRISE_GRPC_ADDR` sharing the single proto schema.
+- **Community / Self-Hosted edition**: Zero external commercial dependencies; injects `commercial.NewCommunityPorts()`.
+- **Phase 1 — Zero-Change Compatibility with Live `dify-saas` & `dify-enterprise` (Default for In-Place Cutover)**:
+  - **`dify-saas`** (Go-Kratos + Proto; source of truth: `../api/services/billing_client/transport.py`, `billing.openapi.json`, `saas.openapi.json`):
+    - Env vars: `BILLING_ENABLED`, `BILLING_API_URL`, `BILLING_QUOTA_API_URL` (fallback `BILLING_API_URL`), `BILLING_API_SECRET_KEY`.
+    - Header: `Billing-Api-Secret-Key: <BILLING_API_SECRET_KEY>`.
+    - Adapter speaks the live Kratos HTTP contract (`/v1/subscription/info`, `/v1/quota/reserve`, `/v1/quota/commit`, `/v1/account/*`) or directly imports `dify-saas`'s existing Kratos gRPC proto where exposed — requiring **zero code changes** in `dify-saas`.
+  - **`dify-enterprise`** (Go; source of truth: `../api/services/enterprise/base.py`, `enterprise_service.py`, `rbac_service.py`):
+    - Env vars: `ENTERPRISE_ENABLED`, `ENTERPRISE_API_URL`, `ENTERPRISE_RBAC_API_URL` (fallback `ENTERPRISE_API_URL`), `ENTERPRISE_API_SECRET_KEY`.
+    - Headers: `Enterprise-Api-Secret-Key: <ENTERPRISE_API_SECRET_KEY>`, `X-Inner-Tenant-Id`, `X-Inner-Account-Id`.
+    - Adapter speaks the live `/inner/api/*` and `/inner/api/rbac/*` HTTP contract — requiring **zero code changes** in `dify-enterprise`.
+- **Phase 2 — Optional Unified Proto / gRPC Transport Cutover**:
+  - Target contract: `proto/dify/v1/commercial.proto` (`SAAS_GRPC_ADDR`, `ENTERPRISE_GRPC_ADDR`).
+  - Swaps only the concrete adapter inside `internal/commercial/` with zero changes to `go-api` domain or usecase packages.

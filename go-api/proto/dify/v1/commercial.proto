@@ -4,8 +4,10 @@ package dify.commercial.v1;
 
 option go_package = "github.com/langgenius/dify/go-api/proto/dify/v1;commercialv1";
 
-// Unified gRPC contract shared by go-api, dify-saas, and dify-enterprise.
-// Eliminates the legacy Go Proto -> OpenAPI -> Python Pydantic -> Flask translation chain.
+// Phase 2 target unified gRPC contract shared by go-api, dify-saas, and dify-enterprise.
+// Phase 1 ships zero-change adapters in internal/commercial/httpclient against live
+// dify-saas (Kratos HTTP / existing Kratos proto) and dify-enterprise (/inner/api/*)
+// behind the same SaaSPort / EnterprisePort interfaces, allowing independent go-api rollout.
 
 service SaaSService {
   // Check whether a tenant can invoke an app/model or consume quota.

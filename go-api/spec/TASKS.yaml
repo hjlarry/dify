@@ -22,12 +22,12 @@ slices:
       - "go.mod, Makefile, .golangci.yml (depguard), sqlc.yaml, spec/schema.sql"
       - "internal/platform/crypto: RSA-2048 OAEP-SHA1 + AES-128-EAX, PBKDF2-SHA256+pepper, HS256 JWT"
       - "internal/platform/httpserver (Dify error envelope) & internal/platform/sse"
-      - "proto/dify/v1/commercial.proto & internal/commercial/grpcclient (Community no-op + gRPC ports)"
+      - "internal/commercial/ports.go (SaaSPort, EnterprisePort, Community no-op) & proto/dify/v1/commercial.proto (Phase 2 target)"
       - "cmd/api & cmd/worker entrypoints + harness/verify_slice.sh + harness/golden_runner.py"
     exit_gate: "./harness/verify_slice.sh S00"
 
   - id: S01
-    name: "Identity, Tenant Admission, JWT/API-Token Auth & Commercial gRPC Ports"
+    name: "Identity, Tenant Admission, JWT/API-Token Auth & Zero-Change Commercial Adapters"
     wave: 1
     status: pending
     depends_on: [S00]
@@ -37,12 +37,14 @@ slices:
       - "api/controllers/console/auth/login.py"
       - "api/services/account_service.py"
       - "api/services/billing_service.py"
+      - "api/services/billing_client/transport.py"
+      - "api/services/enterprise/base.py"
       - "api/services/enterprise/enterprise_service.py"
     deliverables:
       - "sqlc queries for tenants, accounts, tenant_account_joins, api_tokens"
       - "Console JWT middleware + Service API Bearer token middleware (sets tenant_id, app_id, end_user)"
       - "POST /console/api/login, GET /console/api/account/profile, GET /console/api/workspaces"
-      - "Commercial gRPC client implementation against proto/dify/v1/commercial.proto"
+      - "Phase 1 zero-change commercial adapters (internal/commercial/httpclient) for live dify-saas (BILLING_API_URL) and dify-enterprise (/inner/api/*) behind SaaSPort & EnterprisePort"
     exit_gate: "./harness/verify_slice.sh S01"
 
   - id: S02

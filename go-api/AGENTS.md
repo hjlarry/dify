@@ -12,7 +12,7 @@ Read `spec/COMPATIBILITY.md`, `spec/FORBIDDEN_SCOPE.yaml`, and `spec/TASKS.yaml`
 ### 1.1 Bounded Context Vertical Slicing
 Organize code by **business bounded context** under `internal/`, NOT by global technical layers:
 - `internal/platform/` — Cross-cutting infrastructure primitives (`config`, `db`, `crypto`, `httpserver`, `sse`, `telemetry`). Never imports business contexts.
-- `internal/commercial/` — Unified Proto/gRPC clients for `dify-saas` and `dify-enterprise` plus Community no-op adapters.
+- `internal/commercial/` — Commercial outbound ports (`SaaSPort`, `EnterprisePort`), Community no-op adapters, Phase 1 zero-change adapters for live `dify-saas` / `dify-enterprise` protocols, and Phase 2 unified gRPC adapters.
 - `internal/identity/` — Tenants, accounts, workspace memberships, JWT passport, API token auth, admission middleware.
 - `internal/app/` — Apps CRUD, DSL import/export, tags, App-as-MCP (`/mcp/server/:code/mcp`), thin anonymous Share/Embed (`/api/*`).
 - `internal/workflow/` — Workflow graph definitions, DAG execution kernel (`engine/`), VariablePool, 10 core node executors (`nodes/`), draft/single-node debugging.
@@ -32,7 +32,7 @@ Inside each bounded context (`internal/<ctx>/`):
 - **Pragmatism rule (NO 5-layer boilerplate)**: Simple read/list queries (CQRS Query path) may return `sqlc`/ReadModel structs directly from `repo/` to `transport/` without mechanical 4x DTO copying. Reserve rich Domain Models for complex invariants (`workflow/engine`, `provider`, `identity`, `app` publishing).
 
 ### 1.3 Cross-Service Boundaries
-- `dify-saas` and `dify-enterprise` remain independent Go services called over **unified Proto + gRPC** (`proto/dify/v1/commercial.proto`). Community mode injects local no-op implementations behind the exact same Go `interface`.
+- `dify-saas` and `dify-enterprise` remain independent Go services with **zero required changes in Phase 1**: `go-api` isolates them behind `internal/commercial` Ports (`SaaSPort` / `EnterprisePort`). Phase 1 ships thin adapters compatible with their live protocols (`dify-saas` existing Kratos HTTP / optional existing Kratos gRPC proto via `BILLING_API_URL`; `dify-enterprise` existing `/inner/api/*` HTTP via `ENTERPRISE_API_URL`), and Phase 2 can swap only the adapter to unified Proto + gRPC (`proto/dify/v1/commercial.proto`) with zero domain/usecase changes. Community mode injects `commercial.NewCommunityPorts()` behind the exact same Go interfaces.
 - `dify-plugin-daemon` is **reused as-is** (never rewrite community model/tool plugins).
 - All outbound HTTP calls from user-configured nodes (`http-request`, webhooks, remote files) MUST pass through an SSRF-safe `http.Dialer` (block loopback, RFC1918, link-local, metadata IPs after DNS resolution).
 
