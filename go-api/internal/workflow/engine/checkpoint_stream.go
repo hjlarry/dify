@@ -176,6 +176,12 @@ func (s *ResponseStream) restoreOrder(o *replyOrder, a savedOrder, frames map[st
 				return ErrCheckpoint
 			}
 			e := Event{Kind: NodeRunStreamChunk, RunID: s.runID, FrameID: c.Frame, NodeID: c.Node, NodeType: c.Type, NodeVersion: "1", ExecutorVersion: c.Version, InvocationID: c.Invocation, Attempt: c.Attempt, Chunk: c.Chunk}
+			if c.Chunk.Reasoning {
+				if len(c.Chunk.Selector) != 2 || c.Chunk.Selector[1] != "reasoning_content" {
+					return ErrCheckpoint
+				}
+				e.Kind = NodeRunReasoningChunk
+			}
 			s.buffered += chunkSize(e)
 			if s.buffered > s.MaxBufferBytes {
 				return ErrResponseBuffer

@@ -398,6 +398,9 @@ func (r *run) receive(m message) error {
 	if m.ack != nil {
 		e := in.event(NodeRunStreamChunk)
 		e.Chunk = m.chunk
+		if m.chunk.Reasoning {
+			e.Kind = NodeRunReasoningChunk
+		}
 		err := r.publish(e)
 		m.ack <- err
 		return err

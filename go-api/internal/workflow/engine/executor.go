@@ -52,6 +52,9 @@ func execute(ctx context.Context, in Invocation, fn Executor, events chan<- mess
 		if len(chunk.Selector) < 2 || chunk.Selector[0] != in.Node.ID {
 			return ErrSelector
 		}
+		if chunk.Reasoning && (len(chunk.Selector) != 2 || chunk.Selector[1] != "reasoning_content") {
+			return ErrSelector
+		}
 		chunk.Selector = slices.Clone(chunk.Selector)
 		ack := make(chan error, 1)
 		select {

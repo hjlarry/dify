@@ -244,3 +244,33 @@ func TestParallelIterationReplyOrder(t *testing.T) {
 		t.Fatal(text.String(), finals, out, err)
 	}
 }
+
+func TestReasoningOnlyReachesLiveReferencedSessions(t *testing.T) {
+	p := plan(t, `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"m","data":{"type":"llm"}},{"id":"if","data":{"type":"if-else"}},{"id":"x","data":{"type":"answer","answer":"{{#m.text#}}"}},{"id":"y","data":{"type":"answer","answer":"{{#m.other#}}"}}],"edges":[{"source":"s","target":"m"},{"source":"m","target":"if"},{"id":"x","source":"if","target":"x","sourceHandle":"yes"},{"id":"y","source":"if","target":"y","sourceHandle":"no"}]}`)
+	var events []engine.Event
+	stream := engine.NewResponseStream(p, func(_ context.Context, e engine.Event) error {
+		events = append(events, e)
+		return nil
+	})
+	feed := func(e engine.Event) {
+		t.Helper()
+		e.FrameID = "root"
+		if err := stream.Observe(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reason := func(val string) {
+		feed(engine.Event{Kind: engine.NodeRunReasoningChunk, NodeID: "m", Chunk: engine.Chunk{Selector: engine.Selector{"m", "reasoning_content"}, Reasoning: true, Text: val}})
+	}
+	feed(engine.Event{Kind: engine.FrameStarted, RootID: "s"})
+	reason("before branch decision")
+	feed(engine.Event{Kind: engine.GraphEdgeTaken, Edge: p.Outgoing("if")[0]})
+	feed(engine.Event{Kind: engine.GraphEdgeSkipped, Edge: p.Outgoing("if")[1]})
+	feed(engine.Event{Kind: engine.NodeRunReasoningChunk, NodeID: "s", Chunk: engine.Chunk{Selector: engine.Selector{"s", "reasoning_content"}, Reasoning: true, Text: "unreferenced"}})
+	reason("panel")
+	feed(engine.Event{Kind: engine.NodeRunStreamChunk, NodeID: "m", Chunk: engine.Chunk{Selector: engine.Selector{"m", "text"}, Text: "body", Final: true}})
+	reason("after text")
+	if len(events) != 2 || events[0].Kind != engine.NodeRunReasoningChunk || events[0].Chunk.Text != "panel" || events[1].Kind != engine.NodeRunStreamChunk || events[1].Chunk.Text != "body" {
+		t.Fatal(events)
+	}
+}

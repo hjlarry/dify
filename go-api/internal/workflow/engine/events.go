@@ -31,6 +31,7 @@ const (
 	FrameFinished             EventKind = "FrameFinished"
 	FrameVariablesUpdated     EventKind = "FrameVariablesUpdated"
 	NodeRunStarted            EventKind = "NodeRunStarted"
+	NodeRunReasoningChunk     EventKind = "NodeRunReasoningChunk"
 	NodeRunStreamChunk        EventKind = "NodeRunStreamChunk"
 	NodeRunVariableUpdated    EventKind = "NodeRunVariableUpdated"
 	NodeRunSucceeded          EventKind = "NodeRunSucceeded"
@@ -68,9 +69,10 @@ func (u *Usage) add(v Usage) {
 }
 
 type Chunk struct {
-	Selector Selector
-	Text     string
-	Final    bool
+	Reasoning bool `json:",omitempty"`
+	Selector  Selector
+	Text      string
+	Final     bool
 }
 
 type Result struct {

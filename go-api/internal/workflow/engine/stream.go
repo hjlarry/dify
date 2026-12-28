@@ -176,6 +176,25 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 				s.release(f, path)
 			}
 		}
+	case NodeRunReasoningChunk:
+		// Reasoning belongs to the live panel of an already reached response.
+		// Never buffer it as text or replay it into later branches.
+		path := e.Chunk.Selector
+		if len(path) != 2 || path[0] != e.NodeID || path[1] != "reasoning_content" || f.gates.skipped(e.NodeID) {
+			return nil
+		}
+		if _, ok := f.gates.plan.nodes[e.NodeID]; !ok {
+			return nil
+		}
+		for _, q := range f.sessions {
+			for _, segment := range f.gates.plan.nodes[q.id].template {
+				ref := segment.Selector
+				if len(ref) >= 2 && ref[0] == e.NodeID && (ref[1] == "text" || ref[1] == "reasoning_content") {
+					return s.deliver(ctx, q.slot, e)
+				}
+			}
+		}
+		return nil
 	case NodeRunStreamChunk:
 		if len(e.Chunk.Selector) < 2 || e.Chunk.Selector[0] != e.NodeID || f.gates.skipped(e.NodeID) {
 			return nil
