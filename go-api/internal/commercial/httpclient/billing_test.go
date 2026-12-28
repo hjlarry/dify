@@ -233,3 +233,20 @@ func TestCloudFeaturesAndBalances(t *testing.T) {
 		t.Fatalf("charged %d %v", n, err)
 	}
 }
+func TestVectorQuotaPreservesPartialUsage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/subscription/vector-space" || r.URL.Query().Get("tenant_id") != "workspace" || r.URL.Query().Get("bypass_cache") != "false" {
+			t.Error("vector usage request")
+		}
+		fmt.Fprint(w, `{"size":1.875,"limit":"60","usage_unknown":true}`)
+	}))
+	defer srv.Close()
+	p, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := p.VectorSpace(t.Context(), "workspace")
+	if err != nil || q.Size != 1.875 || q.Limit != 60 || !q.UsageUnknown {
+		t.Fatal(q, err)
+	}
+}

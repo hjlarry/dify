@@ -32,6 +32,9 @@ func (c Console) features(w http.ResponseWriter, r *http.Request) {
 func (c Console) vectorSpace(w http.ResponseWriter, r *http.Request) {
 	s, _ := domain.Console(r.Context())
 	data, err := c.Auth.SaaS.VectorSpace(r.Context(), s.ID)
+	// The feature endpoint uses whole MB. The indexing worker needs the full
+	// precision returned by billing to reserve storage.
+	data.Size = float64(int64(data.Size))
 	respond(w, data, err)
 }
 func (c Console) permissions(w http.ResponseWriter, r *http.Request) {

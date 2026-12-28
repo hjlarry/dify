@@ -88,7 +88,7 @@ func (c *billingClient) Subscription(ctx context.Context, tenantID string, exclu
 		if err != nil || serr != nil {
 			return e, errResponse
 		}
-		quotas[k] = commercial.Quota{Size: size, Limit: limit}
+		quotas[k] = commercial.Quota{Size: size, Limit: limit, UsageUnknown: q.UsageUnknown}
 		limits[k] = limit
 	}
 	next, _ := info.Next.Int64()
@@ -104,7 +104,10 @@ func (c *billingClient) Subscription(ctx context.Context, tenantID string, exclu
 		FeatureFlags: map[string]bool{"can_replace_logo": info.Logo, "model_load_balancing_enabled": info.Balancing}}, nil
 }
 
-type quota struct{ Size, Limit json.Number }
+type quota struct {
+	Size, Limit  json.Number
+	UsageUnknown bool `json:"usage_unknown"`
+}
 
 func (c *billingClient) Meters(ctx context.Context, tenantID string) (map[string]commercial.Meter, error) {
 	var result map[string]*struct {
@@ -306,5 +309,5 @@ func (c *billingClient) VectorSpace(ctx context.Context, tenant string) (commerc
 	if err != nil || lerr != nil {
 		return commercial.Quota{}, errResponse
 	}
-	return commercial.Quota{Size: float64(int64(size)), Limit: limit}, nil
+	return commercial.Quota{Size: size, Limit: limit, UsageUnknown: out.UsageUnknown}, nil
 }

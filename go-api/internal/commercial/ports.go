@@ -110,8 +110,9 @@ func (CommunityPorts) CheckAppAccess(_ context.Context, _, _, _, _ string) (bool
 }
 
 type Quota struct {
-	Size  float64 `json:"size"`
-	Limit int64   `json:"limit"`
+	UsageUnknown bool    `json:"usage_unknown,omitempty"`
+	Size         float64 `json:"size"`
+	Limit        int64   `json:"limit"`
 }
 
 type Whitelist struct {

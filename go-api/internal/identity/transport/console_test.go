@@ -439,3 +439,20 @@ func TestConsoleBootstrap(t *testing.T) {
 	f.expect("POST", api+"login", loginJSON(testPassword), nil, 401)
 	f.expect("POST", api+"login", loginJSON("Change345"), nil, 200)
 }
+func TestVectorSpaceFeatureUsesWholeMB(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"size":1.875,"limit":"60","usage_unknown":true}`)
+	}))
+	defer srv.Close()
+	port, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.auth.SaaS = port
+	value := payload(f.expect("GET", "/console/api/features/vector-space", "", jar, 200))
+	if value["size"] != float64(1) || value["limit"] != float64(60) || value["usage_unknown"] != true {
+		t.Fatal(value)
+	}
+}
