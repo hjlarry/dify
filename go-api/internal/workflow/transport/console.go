@@ -17,6 +17,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	if a.Required == nil || a.Apps == nil {
 		return
 	}
+	a.console(mux, "POST", "/workflows/draft/nodes/{node}/run", "app_test_and_run", a.single)
 	a.console(mux, "GET", "/workflows/draft/nodes/{node}/last-run", "app_view_layout", a.lastRun)
 	a.console(mux, "POST", "/workflows/draft/run", "app_test_and_run", a.draft)
 	a.console(mux, "POST", "/workflow-runs/tasks/{task_id}/stop", "app_test_and_run", a.consoleStop)
@@ -124,4 +125,20 @@ func (a API) lastRun(w http.ResponseWriter, r *http.Request, p domain.Principal,
 		return
 	}
 	httpserver.WriteJSON(w, 200, row)
+}
+
+func (a API) single(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+	if !workflowMode(w, mode, true) {
+		return
+	}
+	req, ok := draftRequest(w, r, p)
+	if !ok {
+		return
+	}
+	result, err := a.Service.SingleNode(r.Context(), req, r.PathValue("node"))
+	if err != nil {
+		rejectDraft(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, result)
 }

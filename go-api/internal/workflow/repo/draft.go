@@ -3,7 +3,9 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -62,4 +64,24 @@ func (s Runs) DebugResult(ctx context.Context, p domain.Principal, workflow, nod
 		return nil, domain.ErrNoRun
 	}
 	return rows[0], nil
+}
+
+func (s Runs) StepConversation(ctx context.Context, p domain.Principal, preferred string) (string, error) {
+	if s.Pool == nil || !p.Valid() || p.Role != "account" {
+		return "", domain.ErrNoWorkflow
+	}
+	var id string
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockExecutionApp(ctx, sqlc.LockExecutionAppParams{Tenant: p.Tenant, App: p.App, Actor: p.User, ActorRole: p.Role}); err != nil {
+			return err
+		}
+		var err error
+		id, err = q.FindDebugConversation(ctx, sqlc.FindDebugConversationParams{Tenant: p.Tenant, App: p.App, Actor: p.User, Preferred: preferred})
+		if errors.Is(err, pgx.ErrNoRows) {
+			id, err = q.CreateDebugConversation(ctx, sqlc.CreateDebugConversationParams{Tenant: p.Tenant, App: p.App, Actor: p.User})
+		}
+		return err
+	})
+	return id, err
 }

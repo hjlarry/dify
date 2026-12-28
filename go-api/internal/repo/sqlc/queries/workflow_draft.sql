@@ -72,3 +72,16 @@ AND CASE WHEN sqlc.arg(run_id)::text<>'' THEN n.workflow_run_id=nullif(sqlc.arg(
      AND (sqlc.arg(id)::text='' OR n.id=nullif(sqlc.arg(id)::text,'')::uuid) END
 ORDER BY CASE WHEN sqlc.arg(run_id)::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
 LIMIT CASE WHEN sqlc.arg(run_id)::text='' THEN 1 END;
+
+-- name: FindDebugConversation :one
+SELECT c.id::text AS id FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND c.from_account_id=sqlc.arg(actor)::text::uuid
+ AND c.from_source='console' AND c.invoke_from='debugger' AND c.status='normal' AND NOT c.is_deleted
+ AND (c.id::text=sqlc.arg(preferred)::text OR c.name='Draft Debugging Conversation')
+ORDER BY (c.id::text=sqlc.arg(preferred)::text) DESC,c.created_at DESC LIMIT 1;
+
+-- name: CreateDebugConversation :one
+INSERT INTO conversations(app_id,app_model_config_id,model_id,mode,name,inputs,introduction,system_instruction,status,invoke_from,from_source,from_account_id)
+SELECT a.id,a.app_model_config_id,'',a.mode,'Draft Debugging Conversation','{}','','','normal','debugger','console',sqlc.arg(actor)::text::uuid
+FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND a.mode='advanced-chat'
+RETURNING id::text AS id;

@@ -140,3 +140,87 @@ func TestDebugStepPersistence(t *testing.T) {
 		t.Fatal("repeated finish")
 	}
 }
+
+func TestDraftAndSingleNode(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	h.draft(echoGraph)
+	path := "apps/" + h.app + "/workflows/draft/nodes/"
+	run := func(id string, inputs engine.Fields) engine.Fields {
+		t.Helper()
+		return h.c.JSON("POST", path+id+"/run", engine.Fields{"inputs": inputs}, 200)
+	}
+	h.c.JSON("POST", path+"s/run", engine.Fields{}, 400)
+	h.c.JSON("POST", path+"missing/run", engine.Fields{"inputs": engine.Fields{}}, 404)
+	start := run("s", engine.Fields{"text": "第一次"})
+	if start["node_id"] != "s" || start["status"] != "succeeded" || start["outputs"].(engine.Fields)["text"] != "第一次" {
+		t.Fatal(start)
+	}
+	h.c.JSON("GET", path+"e/last-run", nil, 404)
+	for _, tc := range []struct {
+		inputs engine.Fields
+		want   string
+	}{
+		{engine.Fields{}, "第一次"},
+		{engine.Fields{"e.#s.text#": "临时覆盖"}, "临时覆盖"},
+		{engine.Fields{"#s.text#": "覆盖二"}, "覆盖二"},
+		{engine.Fields{"unknown": "ignored"}, "第一次"},
+	} {
+		row := run("e", tc.inputs)
+		if row["status"] != "succeeded" || row["index"] != float64(1) || row["predecessor_node_id"] != nil || row["outputs"].(engine.Fields)["answer"] != tc.want || row["created_by_account"].(engine.Fields)["id"] != h.c.Account {
+			t.Fatal(row)
+		}
+		if last := h.c.JSON("GET", path+"e/last-run", nil, 200); last["id"] != row["id"] {
+			t.Fatal(row, last)
+		}
+	}
+	var n int
+	if err := h.c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM workflow_runs WHERE app_id=$1", h.app).Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if err := h.c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM workflow_node_executions WHERE app_id=$1 AND workflow_run_id IS NULL AND triggered_from='single-step'", h.app).Scan(&n); err != nil || n != 5 {
+		t.Fatal(n, err)
+	}
+	h.consoleStream("/workflows/draft/run", engine.Fields{"inputs": engine.Fields{"text": "来自整图"}})
+	if got := run("e", engine.Fields{}); got["outputs"].(engine.Fields)["answer"] != "来自整图" {
+		t.Fatal(got)
+	}
+}
+
+func TestSingleNodeLoadsLegacyDraftFile(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	h.draft(echoGraph)
+	c := h.c
+	path := "apps/" + h.app + "/workflows/draft/nodes/"
+	c.JSON("POST", path+"s/run", engine.Fields{"inputs": engine.Fields{"text": "truncated"}}, 200)
+	upload, err := h.s.Knowledge.Files.Save(t.Context(), knowledge.Scope{Tenant: c.Tenant, Account: c.Account}, knowledge.FileInput{Name: "draft.txt", Media: "text/plain", Data: []byte("full text")}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := uuid.NewString()
+	pgtest.Exec(t, c.Storage.PG, "INSERT INTO workflow_draft_variable_files(id,tenant_id,app_id,user_id,upload_file_id,size,value_type) VALUES($1,$2,$3,$4,$5,9,'string')", file, c.Tenant, h.app, c.Account, upload.ID)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflow_draft_variables SET file_id=$1 WHERE app_id=$2 AND node_id='s' AND name='text'", file, h.app)
+	row := c.JSON("POST", path+"e/run", engine.Fields{"inputs": engine.Fields{}}, 200)
+	if row["outputs"].(engine.Fields)["answer"] != "full text" {
+		t.Fatal(row)
+	}
+}
+
+func TestSingleChatflowStart(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	id := h.draft(echoGraph)
+	c := h.c
+	pgtest.Exec(t, c.Storage.PG, "UPDATE apps SET mode='advanced-chat' WHERE id=$1", h.app)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflows SET type='chat' WHERE id=$1", id)
+	path := "apps/" + h.app + "/workflows/draft/nodes/s/run"
+	for _, q := range []string{"first", "second"} {
+		c.JSON("POST", path, engine.Fields{"inputs": engine.Fields{"text": "ask"}, "query": q}, 200)
+		var query string
+		if err := c.Storage.PG.QueryRow(t.Context(), "SELECT value FROM workflow_draft_variables WHERE app_id=$1 AND user_id=$2 AND node_id='sys' AND name='query'", h.app, c.Account).Scan(&query); err != nil || query != "\""+q+"\"" {
+			t.Fatal(query, err)
+		}
+	}
+	var count int
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM conversations WHERE app_id=$1 AND from_account_id=$2 AND invoke_from='debugger'", h.app, c.Account).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}

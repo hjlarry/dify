@@ -243,6 +243,41 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 		return prog, err
 	}
 	files := s.files(j)
+	prog = s.program(j, plan, tools, files)
+	if j.PauseID != "" || len(j.Checkpoint) > 0 {
+		return prog, nil
+	}
+	args, err := engine.RestoreInputs(ctx, j.Arguments, files.URL)
+	if err != nil {
+		return prog, err
+	}
+	sys := args.ByPrefix("sys")
+	if sys["app_id"] != o.App || sys["workflow_id"] != o.Workflow || sys["workflow_run_id"] != o.Run || sys["user_id"] != j.Session || o.Conversation != "" && sys["conversation_id"] != o.Conversation {
+		return prog, domain.ErrRunConflict
+	}
+	conversation, err := s.Runs.Conversation(ctx, j)
+	if err != nil {
+		return prog, err
+	}
+	prog.Variables, err = NewRunPool(ctx, plan, Bootstrap{Tenant: o.Tenant, System: sys, Inputs: args.ByPrefix(plan.RootID()), InputOrder: j.InputOrder, Environment: v.Environment, Conversation: conversation, MaxVariableSize: s.MaxVariableSize}, s.decrypt)
+	return prog, err
+}
+
+func (s *Service) SubmitForm(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields) error {
+	forms := s.FormService()
+	if forms == nil {
+		return domain.ErrNoForm
+	}
+	owner := domain.RunOwner{Tenant: p.Tenant, App: p.App, User: p.User, Role: p.Role}
+	files := s.files(domain.Job{Execution: domain.Execution{Owner: owner, Origin: origin}})
+	return forms.Submit(ctx, p, origin, token, action, data, files.Resolve)
+}
+
+// program binds host capabilities after selecting the immutable plan. Workers
+// and synchronous debug runs use the same executors, limits and file policy.
+func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools, files *adapter.Files) usecase.Program {
+	var prog usecase.Program
+	o := j.Owner
 	prog.Plan, prog.Sources = plan, tools.GraphonSource
 	if forms := s.FormService(); forms != nil {
 		prog.Forms = forms.Bind(j)
@@ -278,31 +313,5 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 		prog.Engine.MaxTime = s.MaxTime
 	}
 	prog.Engine.Parallelism = s.Parallelism
-	if j.PauseID != "" || len(j.Checkpoint) > 0 {
-		return prog, nil
-	}
-	args, err := engine.RestoreInputs(ctx, j.Arguments, files.URL)
-	if err != nil {
-		return prog, err
-	}
-	sys := args.ByPrefix("sys")
-	if sys["app_id"] != o.App || sys["workflow_id"] != o.Workflow || sys["workflow_run_id"] != o.Run || sys["user_id"] != j.Session || o.Conversation != "" && sys["conversation_id"] != o.Conversation {
-		return prog, domain.ErrRunConflict
-	}
-	conversation, err := s.Runs.Conversation(ctx, j)
-	if err != nil {
-		return prog, err
-	}
-	prog.Variables, err = NewRunPool(ctx, plan, Bootstrap{Tenant: o.Tenant, System: sys, Inputs: args.ByPrefix(plan.RootID()), InputOrder: j.InputOrder, Environment: v.Environment, Conversation: conversation, MaxVariableSize: s.MaxVariableSize}, s.decrypt)
-	return prog, err
-}
-
-func (s *Service) SubmitForm(ctx context.Context, p domain.Principal, origin, token, action string, data engine.Fields) error {
-	forms := s.FormService()
-	if forms == nil {
-		return domain.ErrNoForm
-	}
-	owner := domain.RunOwner{Tenant: p.Tenant, App: p.App, User: p.User, Role: p.Role}
-	files := s.files(domain.Job{Execution: domain.Execution{Owner: owner, Origin: origin}})
-	return forms.Submit(ctx, p, origin, token, action, data, files.Resolve)
+	return prog
 }

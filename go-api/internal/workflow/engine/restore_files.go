@@ -67,3 +67,16 @@ func RestoreInputs(ctx context.Context, data []byte, link func(context.Context, 
 	}
 	return pool, nil
 }
+
+// RestoreValue refreshes temporary file links on a decoded draft variable.
+func RestoreValue(ctx context.Context, kind Kind, data []byte, link func(context.Context, File) (string, error)) (Value, error) {
+	v, err := DecodeValue(kind, data)
+	if err != nil {
+		return Value{}, err
+	}
+	v.data, err = refreshFiles(ctx, v.data, link)
+	if err != nil {
+		return Value{}, err
+	}
+	return v, nil
+}

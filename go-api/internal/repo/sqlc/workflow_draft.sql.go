@@ -60,6 +60,26 @@ func (q *Queries) BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) 
 	return result.RowsAffected(), nil
 }
 
+const createDebugConversation = `-- name: CreateDebugConversation :one
+INSERT INTO conversations(app_id,app_model_config_id,model_id,mode,name,inputs,introduction,system_instruction,status,invoke_from,from_source,from_account_id)
+SELECT a.id,a.app_model_config_id,'',a.mode,'Draft Debugging Conversation','{}','','','normal','debugger','console',$1::text::uuid
+FROM apps a WHERE a.tenant_id=$2::text::uuid AND a.id=$3::text::uuid AND a.mode='advanced-chat'
+RETURNING id::text AS id
+`
+
+type CreateDebugConversationParams struct {
+	Actor  string `json:"actor"`
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error) {
+	row := q.db.QueryRow(ctx, createDebugConversation, arg.Actor, arg.Tenant, arg.App)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const endDebugStep = `-- name: EndDebugStep :execrows
 UPDATE workflow_node_executions n SET inputs=nullif($1::text,''),outputs=nullif($2::text,''),
  process_data=nullif($3::text,''),execution_metadata=nullif($4::text,''),
@@ -104,6 +124,33 @@ func (q *Queries) EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const findDebugConversation = `-- name: FindDebugConversation :one
+SELECT c.id::text AS id FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid AND c.from_account_id=$3::text::uuid
+ AND c.from_source='console' AND c.invoke_from='debugger' AND c.status='normal' AND NOT c.is_deleted
+ AND (c.id::text=$4::text OR c.name='Draft Debugging Conversation')
+ORDER BY (c.id::text=$4::text) DESC,c.created_at DESC LIMIT 1
+`
+
+type FindDebugConversationParams struct {
+	App       string `json:"app"`
+	Tenant    string `json:"tenant"`
+	Actor     string `json:"actor"`
+	Preferred string `json:"preferred"`
+}
+
+func (q *Queries) FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error) {
+	row := q.db.QueryRow(ctx, findDebugConversation,
+		arg.App,
+		arg.Tenant,
+		arg.Actor,
+		arg.Preferred,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertDebugToolFile = `-- name: InsertDebugToolFile :execrows

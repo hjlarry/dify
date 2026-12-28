@@ -98,6 +98,7 @@ type Querier interface {
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
+	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateRuntimeForm(ctx context.Context, arg CreateRuntimeFormParams) error
@@ -172,6 +173,7 @@ type Querier interface {
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
+	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
