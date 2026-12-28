@@ -14,6 +14,7 @@ import (
 )
 
 type modelFixture struct {
+	tenant string
 	schema engine.Fields
 	chunks []provider.Chunk
 	err    error
@@ -21,7 +22,7 @@ type modelFixture struct {
 }
 
 func (m *modelFixture) Schema(_ context.Context, model provider.Model) (provider.Object, error) {
-	if model.Tenant != "tenant" || model.User != "caller" || model.ID.Name != "openai" || model.Name != "chat" {
+	if model.Tenant != m.tenant || model.User != "caller" || model.ID.Name != "openai" || model.Name != "chat" {
 		return nil, provider.ErrInvalid
 	}
 	if m.schema == nil {
@@ -43,8 +44,11 @@ func (m *modelFixture) InvokeLLM(ctx context.Context, request provider.LLMReques
 }
 
 func (m *modelFixture) runtime() nodes.ModelRuntime {
+	if m.tenant == "" {
+		m.tenant = "tenant"
+	}
 	return nodes.ModelRuntime{Client: m, Resolve: func(_ context.Context, target provider.Target) (provider.Model, error) {
-		return provider.Model{Dispatch: provider.Dispatch{Tenant: "tenant", User: "caller", ID: target.Provider, Credentials: provider.Credentials{"key": "fixture-private"}}, Type: target.Type, Name: target.Model}, nil
+		return provider.Model{Dispatch: provider.Dispatch{Tenant: m.tenant, User: "caller", ID: target.Provider, Credentials: provider.Credentials{"key": "fixture-private"}}, Type: target.Type, Name: target.Model}, nil
 	}}
 }
 func modelDelta(content any, usage int) provider.Chunk {

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
@@ -108,5 +110,61 @@ func TestNativeTaskReferences(t *testing.T) {
 	stale.Prompt = ""
 	if _, err = stale.Context(p); err == nil {
 		t.Fatal("missing previous ref")
+	}
+}
+
+func appInput(t *testing.T) (nodes.NativeRequest, nodes.ModelRuntime, nodes.AppPrompt) {
+	t.Helper()
+	r, models, _ := nativeInput(t, false)
+	o := domain.RunOwner{Tenant: uuid.NewString(), App: uuid.NewString(), Conversation: uuid.NewString(), User: uuid.NewString(), Role: "end-user", Mode: "agent"}
+	models.Client.(*modelFixture).tenant = o.Tenant
+	r.Session.Scope = domain.AgentScope{Owner: o, AppAgent: uuid.NewString(), AppVersion: uuid.NewString(), Message: uuid.NewString(), Task: uuid.NewString()}
+	r.Session.SnapshotID, r.Session.Agent, r.Session.Participant = r.Session.Scope.AppVersion, r.Session.Scope.AppAgent, uuid.NewString()
+	r.Session.Binding = ""
+	r.Trace = "trace"
+	r.Soul.AppVariables = []domain.AgentVariable{{Name: "name"}, {Name: "enabled"}, {Name: "num"}, {Name: "empty"}}
+	p := nodes.AppPrompt{Query: "Hello", Inputs: engine.Fields{"name": "a&中", "enabled": false, "num": 0, "empty": "", "private": true}, Files: []engine.File{
+		{Reference: uuid.NewString(), Filename: "a.txt", TransferMethod: "local_file", Type: "document"},
+		{Reference: uuid.NewString(), Filename: "photo.png", Extension: ".png", MIMEType: "image/png", TransferMethod: "local_file", Type: "image"},
+		{RemoteURL: "https://example.com/audio", TransferMethod: "remote_url", Type: "audio"},
+	}}
+	return r, models, p
+}
+
+func TestNativeAppRequest(t *testing.T) {
+	r, models, p := appInput(t)
+	o := r.Session.Scope.Owner
+	req, err := r.BuildApp(t.Context(), models, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers := req.Composition.Layers
+	if len(layers) != 6 || layers[1].Name != "agent_app_user_prompt" || layers[2].Name != "execution_context" || layers[3].Name != "history" || req.Key != r.Session.Scope.Message || req.Metadata["conversation_id"] != o.Conversation || req.ToolLimits != nil {
+		t.Fatal(req)
+	}
+	if layers[1].Config["text"] != "App inputs for this run:\n- name: \"a&中\"\n- enabled: false\n- num: 0\nThe above app inputs are run-specific. Do not treat them as Agent Soul or persistent memory.\n\nHello" {
+		t.Fatal(layers[1])
+	}
+	id := layers[2].Config
+	if id["user_from"] != "end-user" || id["agent_mode"] != "agent_app" || id["agent_config_version_id"] != r.Session.SnapshotID || id["trace_id"] != "trace" || id["workflow_id"] != nil {
+		t.Fatal(id)
+	}
+	parts := layers[1].Config["files"].([]any)
+	if len(parts) != 3 || parts[0].(engine.Fields)["reference"] != engine.FileReference(p.Files[0].Reference) || parts[1].(engine.Fields)["delivery"] != "multimodal" || parts[2].(engine.Fields)["url"] != "https://example.com/audio" {
+		t.Fatal(parts)
+	}
+	r.Soul.Temporary = true
+	r.Resources.Delegation = &domain.AgentLayer{Name: "delegate"}
+	req, err = r.BuildApp(t.Context(), models, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts = req.Composition.Layers[1].Config["files"].([]any)
+	if len(parts) != 4 || parts[2].(engine.Fields)["reference"] != engine.FileReference(p.Files[1].Reference) {
+		t.Fatal(parts)
+	}
+	r.Session.Scope.AppVersion = uuid.NewString()
+	if _, err := r.BuildApp(t.Context(), models, p); err == nil {
+		t.Fatal("wrong config")
 	}
 }

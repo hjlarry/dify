@@ -2,7 +2,7 @@ package adapter
 
 import (
 	"context"
-	"encoding/base64"
+
 	"errors"
 	"io"
 	"mime"
@@ -33,10 +33,6 @@ type Files struct {
 	Storage datasets.Files
 	Writer  FileWriter
 	grants  sync.Map
-}
-
-func FileReference(id string) string {
-	return "dify-file-ref:" + base64.URLEncoding.EncodeToString([]byte(`{"record_id":"`+id+`"}`))
 }
 
 func fileKind(extension, media string) string {
@@ -169,7 +165,7 @@ func (f *Files) Resolve(ctx context.Context, ref engine.Fields, author bool) (en
 }
 
 func (f *Files) stored(method, id string, u knowledge.Upload) (engine.File, error) {
-	item := engine.File{TransferMethod: method, ID: id, Reference: FileReference(u.ID), Filename: u.Name, MIMEType: u.Media, RemoteURL: u.Source, Size: u.Size}
+	item := engine.File{TransferMethod: method, ID: id, Reference: engine.FileReference(u.ID), Filename: u.Name, MIMEType: u.Media, RemoteURL: u.Source, Size: u.Size}
 	item.Extension = fileExtension(u.Name, u.Media)
 	if u.Extension != "" {
 		item.Extension = "." + strings.TrimPrefix(u.Extension, ".")

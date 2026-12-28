@@ -187,10 +187,18 @@ func (c NativeContext) userLayer(ctx context.Context, rt ModelRuntime, vision bo
 	if !vision || len(c.Images) == 0 {
 		return nativePrompt("workflow_user_prompt", "user", c.User), nil
 	}
-	call := modelCall{runtime: rt, schema: modelSchema{Features: []string{"vision"}}}
-	parts, err := call.fileParts(ctx, c.Images, "high")
+	parts, err := nativeImages(ctx, rt, c.Images, "high")
 	if err != nil {
 		return domain.AgentLayer{}, err
+	}
+	return domain.AgentLayer{Name: "user_prompt", Config: engine.Fields{"text": c.User, "files": parts}}, nil
+}
+
+func nativeImages(ctx context.Context, rt ModelRuntime, images []engine.File, detail string) ([]any, error) {
+	call := modelCall{runtime: rt, schema: modelSchema{Features: []string{"vision"}}}
+	parts, err := call.fileParts(ctx, images, detail)
+	if err != nil {
+		return nil, err
 	}
 	for _, part := range parts {
 		f := part.(engine.Fields)
@@ -203,7 +211,7 @@ func (c NativeContext) userLayer(ctx context.Context, rt ModelRuntime, vision bo
 			f["mime_type"] = "image/" + f["format"].(string)
 		}
 	}
-	return domain.AgentLayer{Name: "user_prompt", Config: engine.Fields{"text": c.User, "files": parts}}, nil
+	return parts, nil
 }
 
 func nativePrompt(name, field, value string) domain.AgentLayer {

@@ -78,6 +78,10 @@ func (r NativeRequest) Build(ctx context.Context, models ModelRuntime) (domain.A
 		key += ":retry-" + strconv.Itoa(r.Attempt)
 	}
 	req := domain.AgentRunRequest{Composition: domain.AgentComposition{Version: 2}, Key: key, Snapshot: s.Snapshot, ToolLimits: r.ToolLimits, Metadata: meta}
+	return r.compose(req, identity, model, nativePrompt("workflow_node_job_prompt", "user", r.Context.Job), user)
+}
+
+func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Fields, model domain.AgentLayer, prompts ...domain.AgentLayer) (domain.AgentRunRequest, error) {
 	layers := &req.Composition.Layers
 	add := func(name string, cfg engine.Fields) {
 		*layers = append(*layers, domain.AgentLayer{Name: name, Config: cfg})
@@ -86,12 +90,12 @@ func (r NativeRequest) Build(ctx context.Context, models ModelRuntime) (domain.A
 	if soul := expandNativePrompt(r.Soul.Prompt.System, res.Mention); soul != "" {
 		*layers = append(*layers, nativePrompt("agent_soul_prompt", "prefix", soul))
 	}
-	*layers = append(*layers, nativePrompt("workflow_node_job_prompt", "user", r.Context.Job), user)
+	*layers = append(*layers, prompts...)
 	add("execution_context", identity)
 	var shell any
 	if res.Shell != nil {
 		shell = "shell"
-		add("runtime", engine.Fields{"backend_binding_ref": s.BackendRef})
+		add("runtime", engine.Fields{"backend_binding_ref": r.Session.BackendRef})
 		add("shell", res.Shell)
 		if res.Config != nil {
 			add("config", res.Config)

@@ -144,3 +144,11 @@ func (f File) Attribute(name string) (any, bool) {
 	}
 	return nil, false
 }
+
+// FileReference is the canonical transport representation of a resolved file ID.
+func FileReference(id string) string {
+	raw, _ := json.Marshal(struct {
+		ID string `json:"record_id"`
+	}{id})
+	return "dify-file-ref:" + base64.URLEncoding.EncodeToString(raw)
+}

@@ -39,7 +39,7 @@ func TestWorkflowFileAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, err := files.Resolve(ctx, local, true)
-	if err != nil || f.Reference != adapter.FileReference(author.ID) || f.Extension != ".md" || f.Type != "document" || !strings.Contains(f.Link(), "/file-preview?") {
+	if err != nil || f.Reference != engine.FileReference(author.ID) || f.Extension != ".md" || f.Type != "document" || !strings.Contains(f.Link(), "/file-preview?") {
 		t.Fatal(f, err)
 	}
 	b, err := files.Load(ctx, f, 5)
