@@ -139,3 +139,69 @@ func TestProviderConfiguration(t *testing.T) {
 		t.Fatal("disabled model executed", err)
 	}
 }
+func TestModerationCustomCredentials(t *testing.T) {
+	ctx := t.Context()
+	pg := pgtest.Open(t)
+	keys := crypto.LocalKeys{Root: t.TempDir()}
+	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
+	public, err := keys.Create(ctx, sc.Tenant, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, pg, "INSERT INTO tenants(id,name,encrypt_public_key) VALUES($1,'Test',$2)", sc.Tenant, public)
+	const binding = "langgenius/openai:1.0.0@unit"
+	type obj = domain.Object
+	d := mock.New(t, func(w http.ResponseWriter, _ *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/models":
+			decl := obj{"provider": "openai", "supported_model_types": []string{"moderation"}, "configurate_methods": []string{"predefined-model"}, "provider_credential_schema": obj{"credential_form_schemas": []obj{{"variable": "api_key", "type": "secret-input", "required": true}}}}
+			mock.Reply(w, []obj{{"tenant_id": c.Tenant, "provider": "openai", "plugin_id": "langgenius/openai", "plugin_unique_identifier": binding, "declaration": decl}})
+		case "dispatch/model/validate_provider_credentials":
+			mock.Send(w, obj{"result": true})
+		case "dispatch/moderation/invoke":
+			data := c.Body["data"].(obj)
+			creds, _ := data["credentials"].(obj)
+			if c.Tenant != sc.Tenant || c.Identifier != binding || data["model"] != "omni-moderation-latest" || data["model_type"] != "moderation" || creds["api_key"] != "tenant-fixture" {
+				t.Error("wrong moderation binding")
+			}
+			if data["text"] == "invalid" {
+				mock.Send(w, obj{})
+				return
+			}
+			mock.Send(w, obj{"result": data["text"] == "flag"})
+		default:
+			t.Error(c.Path)
+		}
+	})
+	client, err := adapter.New(d.URL, mock.Key, time.Second*5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	svc := usecase.Service{Auth: &accounts.Console{}, Daemon: client, Store: &repo.Store{Pool: pg}, Vault: repo.Vault{Pool: pg, Keys: keys}}
+	app := uuid.NewString()
+	check := func(value string) (bool, error) { return svc.Moderate(ctx, sc.Tenant, sc.Account, app, value) }
+	if _, err := check("none"); !errors.Is(err, domain.ErrCredentials) {
+		t.Fatal(err)
+	}
+	ws, err := svc.Workspace(ctx, sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := domain.ParseID("openai")
+	_, err = svc.Credential(ctx, ws, domain.Edit{Action: domain.Create, Target: domain.Target{Provider: id}}, domain.Credentials{"api_key": "tenant-fixture"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"clean", "flag"} {
+		if flagged, err := check(value); err != nil || flagged != (value == "flag") {
+			t.Fatal(flagged, err)
+		}
+	}
+	if _, err := check("invalid"); !errors.Is(err, domain.ErrProtocol) {
+		t.Fatal(err)
+	}
+	if _, err := svc.Moderate(ctx, uuid.NewString(), sc.Account, app, "flag"); !errors.Is(err, domain.ErrCredentials) {
+		t.Fatal(err)
+	}
+}

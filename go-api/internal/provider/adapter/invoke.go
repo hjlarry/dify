@@ -250,3 +250,19 @@ func (c *Client) LLMTokens(ctx context.Context, m domain.Model, messages, tools 
 	}
 	return *out.Count, nil
 }
+func (c *Client) Moderate(ctx context.Context, m domain.Model, text string) (bool, error) {
+	if m.Type != "moderation" || m.Name == "" || m.Cost != nil {
+		return false, domain.ErrInvalid
+	}
+	var reply struct {
+		Result *bool `json:"result"`
+	}
+	err := c.first(ctx, m.Dispatch, "moderation/invoke", domain.Object{"model_type": m.Type, "model": m.Name, "text": text}, &reply)
+	if err != nil {
+		return false, err
+	}
+	if reply.Result == nil {
+		return false, domain.ErrProtocol
+	}
+	return *reply.Result, nil
+}

@@ -13,6 +13,7 @@ import (
 )
 
 type Daemon interface {
+	Moderate(context.Context, domain.Model, string) (bool, error)
 	domain.Catalog
 	domain.Validator
 	domain.Invoker
@@ -255,4 +256,27 @@ func (s *Service) SetDefaults(ctx context.Context, w Workspace, targets []domain
 		}
 	}
 	return s.Store.ReplaceDefaults(ctx, w.Scope, targets)
+}
+
+// Moderate uses the tenant's OpenAI installation and custom credentials.
+// Platform-hosted keys and the generation model's credentials are ineligible.
+func (s *Service) Moderate(ctx context.Context, tenant, user, app, text string) (bool, error) {
+	scope := domain.Scope{Tenant: tenant}
+	providers, err := s.Daemon.Providers(ctx, tenant)
+	if err != nil {
+		return false, err
+	}
+	config, err := s.Store.Read(ctx, scope)
+	if err != nil {
+		return false, err
+	}
+	config.System = nil
+	id, _ := domain.ParseID("openai")
+	target := domain.Target{Provider: id, Type: "moderation", Model: "omni-moderation-latest"}
+	model, err := s.resolve(ctx, Workspace{Providers: providers, Config: config, Scope: scope}, target)
+	if err != nil {
+		return false, err
+	}
+	model.User, model.App, model.CreatedBy = user, app, "moderation"
+	return s.Daemon.Moderate(ctx, model, text)
 }
