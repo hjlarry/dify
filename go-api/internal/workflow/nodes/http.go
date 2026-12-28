@@ -16,13 +16,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-// FileAccess is bound by the host to the run's tenant and identity. Store
-// writes a tool file and returns an authorized reference for downstream nodes.
-type FileAccess interface {
-	Load(context.Context, engine.File, int64) ([]byte, error)
-	Store(context.Context, string, string, []byte) (engine.File, error)
-}
-
 type HTTPOptions struct {
 	Files                      FileAccess
 	MaxBinarySize, MaxTextSize int64

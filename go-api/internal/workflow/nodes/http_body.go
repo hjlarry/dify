@@ -68,7 +68,7 @@ func (c requestConfig) payload(ctx context.Context, r engine.Reader, opt HTTPOpt
 		if !ok || v.Kind() != engine.FileKind {
 			return nil, "", "", httpError("FileFetchError", "cannot fetch file")
 		}
-		b, err := opt.download(ctx, v.Raw().(engine.File), opt.MaxBinarySize)
+		b, err := loadFile(ctx, opt.Files, v.Raw().(engine.File), opt.MaxBinarySize)
 		return b, "", fmt.Sprintf("[%d bytes]", len(b)), err
 	}
 	group := r.Render(data[0].Value)
@@ -120,20 +120,6 @@ func escapedJSON(r engine.Reader, template string) []byte {
 	return buf.Bytes()
 }
 
-func (opt HTTPOptions) download(ctx context.Context, file engine.File, limit int64) ([]byte, error) {
-	if opt.Files == nil || file.Size > limit || limit < 0 {
-		return nil, httpError("FileFetchError", "cannot fetch file")
-	}
-	b, err := opt.Files.Load(ctx, file, limit)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if err != nil || int64(len(b)) > limit {
-		return nil, httpError("FileFetchError", "cannot fetch file")
-	}
-	return b, nil
-}
-
 func (opt HTTPOptions) form(ctx context.Context, r engine.Reader, data []bodyField) ([]byte, string, string, error) {
 	var b bytes.Buffer
 	writer := multipart.NewWriter(&b)
@@ -166,7 +152,7 @@ func (opt HTTPOptions) form(ctx context.Context, r engine.Reader, data []bodyFie
 		}
 		for _, item := range files {
 			f := item.(engine.File)
-			content, err := opt.download(ctx, f, opt.MaxBinarySize-fileBytes)
+			content, err := loadFile(ctx, opt.Files, f, opt.MaxBinarySize-fileBytes)
 			if err != nil {
 				return nil, "", "", err
 			}

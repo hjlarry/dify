@@ -55,7 +55,7 @@ func (c *modelCall) fileParts(ctx context.Context, files []engine.File, detail s
 		if f.Type == "custom" || !c.schema.supports(feature) {
 			continue
 		}
-		data, err := (HTTPOptions{Files: c.runtime.Files}).download(ctx, f, maxModelFileBytes-c.bytes)
+		data, err := loadFile(ctx, c.runtime.Files, f, maxModelFileBytes-c.bytes)
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +137,7 @@ func (c *modelCall) saveFile(ctx context.Context, part engine.Fields) (engine.Fi
 		if _, err := engine.NewValue(file); err != nil {
 			return engine.File{}, invalid
 		}
-		data, err = (HTTPOptions{Files: c.runtime.Files}).download(ctx, file, limit)
+		data, err = loadFile(ctx, c.runtime.Files, file, limit)
 	default:
 		return engine.File{}, invalid
 	}

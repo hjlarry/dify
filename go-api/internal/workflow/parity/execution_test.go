@@ -218,9 +218,17 @@ func prepare(t *testing.T, c scenario) (*engine.Plan, *engine.Pool) {
 	if c.Case.Name == "list_order" {
 		inputOrder = []string{"values", "query"}
 	}
+	sys := engine.Fields{"user_id": "test_user", "app_id": "test_app", "workflow_id": "test_workflow", "query": inputs["query"]}
+	if len(c.Case.File) > 0 {
+		var file engine.File
+		if err := json.Unmarshal(c.Case.File, &file); err != nil {
+			t.Fatal(err)
+		}
+		sys["files"] = []engine.File{file}
+	}
 	vars, err := workflow.NewRunPool(t.Context(), p, workflow.Bootstrap{
 		Tenant: "test_tenant", Conversation: string(stored), Inputs: inputs, InputOrder: inputOrder,
-		System: engine.Fields{"user_id": "test_user", "app_id": "test_app", "workflow_id": "test_workflow", "query": inputs["query"]},
+		System: sys,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -245,6 +253,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 	}
 	close(box.turn[0])
 	e := engine.Engine{Registry: engine.Registry{
+		{Type: "document-extractor", Version: "1"}:  box.document,
 		{Type: "variable-aggregator", Version: "1"}: nodes.Aggregate,
 		{Type: "list-operator", Version: "1"}:       nodes.ListOperator,
 		{Type: "trigger-schedule", Version: "1"}:    nodes.Trigger(nil),
@@ -347,7 +356,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order", "template_aggregate", "legacy_aggregate", "classify_extract"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order", "template_aggregate", "legacy_aggregate", "classify_extract", "document"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
