@@ -17,13 +17,22 @@ func (c *Client) InvokeLLM(ctx context.Context, r domain.LLMRequest, emit func(d
 		return domain.ErrInvalid
 	}
 	data := domain.Object{"model": r.Name, "model_type": "llm", "prompt_messages": r.Messages, "model_parameters": r.Parameters, "tools": r.Tools, "stop": r.Stop, "stream": r.Stream}
-	return c.stream(ctx, r.Dispatch, "llm/invoke", data, func(b json.RawMessage) error {
-		var chunk domain.Chunk
-		if decode(b, &chunk) != nil || chunk.Model == "" || chunk.Delta.Index == nil || chunk.Delta.Message == nil {
-			return domain.ErrProtocol
-		}
-		return emit(chunk)
-	})
+	call := func(send func(domain.Chunk) error) error {
+		return c.stream(ctx, r.Dispatch, "llm/invoke", data, func(b json.RawMessage) error {
+			var chunk domain.Chunk
+			if decode(b, &chunk) != nil || chunk.Model == "" || chunk.Delta.Index == nil || chunk.Delta.Message == nil {
+				return domain.ErrProtocol
+			}
+			return send(chunk)
+		})
+	}
+	if r.Cost == nil {
+		return call(emit)
+	}
+	if c.Meter == nil {
+		return domain.ErrSettlement
+	}
+	return c.Meter.Language(ctx, r.Model, call, emit)
 }
 
 func (c *Client) Validate(ctx context.Context, m domain.Model) (domain.Credentials, error) {
@@ -70,25 +79,25 @@ func (c *Client) Schema(ctx context.Context, m domain.Model) (domain.Object, err
 
 func (c *Client) Embed(ctx context.Context, m domain.Model, texts []string, inputType string) (domain.Object, error) {
 	var out domain.Object
-	err := c.first(ctx, m.Dispatch, "text_embedding/invoke", domain.Object{"model_type": "text-embedding", "model": m.Name, "texts": texts, "input_type": inputType}, &out)
+	err := c.modelResult(ctx, m, "text_embedding/invoke", domain.Object{"model_type": "text-embedding", "model": m.Name, "texts": texts, "input_type": inputType}, &out)
 	return out, err
 }
 
 func (c *Client) EmbedFiles(ctx context.Context, m domain.Model, documents []domain.Object, inputType string) (domain.Object, error) {
 	var out domain.Object
-	err := c.first(ctx, m.Dispatch, "multimodal_embedding/invoke", domain.Object{"model_type": "text-embedding", "model": m.Name, "documents": documents, "input_type": inputType}, &out)
+	err := c.modelResult(ctx, m, "multimodal_embedding/invoke", domain.Object{"model_type": "text-embedding", "model": m.Name, "documents": documents, "input_type": inputType}, &out)
 	return out, err
 }
 
 func (c *Client) Rerank(ctx context.Context, m domain.Model, query string, docs []string, threshold *float64, topN *int) (domain.Object, error) {
 	var out domain.Object
-	err := c.first(ctx, m.Dispatch, "rerank/invoke", domain.Object{"model_type": "rerank", "model": m.Name, "query": query, "docs": docs, "score_threshold": threshold, "top_n": topN}, &out)
+	err := c.modelResult(ctx, m, "rerank/invoke", domain.Object{"model_type": "rerank", "model": m.Name, "query": query, "docs": docs, "score_threshold": threshold, "top_n": topN}, &out)
 	return out, err
 }
 
 func (c *Client) RerankFiles(ctx context.Context, m domain.Model, query domain.Object, docs []domain.Object, threshold *float64, topN *int) (domain.Object, error) {
 	var out domain.Object
-	err := c.first(ctx, m.Dispatch, "multimodal_rerank/invoke", domain.Object{"model_type": "rerank", "model": m.Name, "query": query, "docs": docs, "score_threshold": threshold, "top_n": topN}, &out)
+	err := c.modelResult(ctx, m, "multimodal_rerank/invoke", domain.Object{"model_type": "rerank", "model": m.Name, "query": query, "docs": docs, "score_threshold": threshold, "top_n": topN}, &out)
 	return out, err
 }
 
@@ -207,4 +216,15 @@ func (c *Client) EmbeddingTokens(ctx context.Context, m domain.Model, texts []st
 		counts[i] = *n
 	}
 	return counts, nil
+}
+
+func (c *Client) modelResult(ctx context.Context, m domain.Model, route string, data domain.Object, out *domain.Object) error {
+	call := func() error { return c.first(ctx, m.Dispatch, route, data, out) }
+	if m.Cost == nil {
+		return call()
+	}
+	if c.Meter == nil {
+		return domain.ErrSettlement
+	}
+	return c.Meter.Unary(ctx, m, call)
 }

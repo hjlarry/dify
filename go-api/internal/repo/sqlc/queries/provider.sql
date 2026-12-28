@@ -118,3 +118,23 @@ ON CONFLICT (tenant_id,model_type) DO UPDATE SET provider_name=excluded.provider
 -- name: HasProviderCredentials :one
 SELECT EXISTS(SELECT 1 FROM provider_credentials WHERE tenant_id=sqlc.arg(tenant)::text::uuid
  AND provider_name=ANY(sqlc.arg(names)::text[]))::boolean AS present;
+
+-- name: LockFreeProvider :one
+SELECT p.quota_limit::bigint AS capacity,p.quota_used::bigint AS used
+FROM providers p WHERE p.id=sqlc.arg(provider_id)::text::uuid AND p.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND p.provider_type='system' AND p.quota_type='free' AND p.is_valid AND p.quota_limit>=-1 AND p.quota_used>=0
+FOR UPDATE;
+
+-- name: RecordFreeDebit :execrows
+INSERT INTO go_model_debits(tenant_id,request_id,provider_id,tokens,charged)
+VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(request_id)::text::uuid,sqlc.arg(provider_id)::text::uuid,sqlc.arg(tokens),sqlc.arg(charged))
+ON CONFLICT DO NOTHING;
+
+-- name: FreeDebit :one
+SELECT provider_id::text AS provider_id,tokens,charged FROM go_model_debits
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND request_id=sqlc.arg(request_id)::text::uuid;
+
+-- name: ApplyFreeDebit :execrows
+UPDATE providers SET quota_used=quota_used+sqlc.arg(amount)::bigint,last_used=now()
+WHERE id=sqlc.arg(provider_id)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND provider_type='system' AND quota_type='free' AND is_valid AND quota_used+sqlc.arg(amount)::bigint<=quota_limit;

@@ -44,6 +44,7 @@ type Querier interface {
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
+	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
@@ -158,6 +159,7 @@ type Querier interface {
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
+	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
 	GetDatasetKey(ctx context.Context, secret string) (GetDatasetKeyRow, error)
@@ -204,6 +206,7 @@ type Querier interface {
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
+	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockKnowledgeCollection(ctx context.Context, scope string) error
@@ -263,6 +266,7 @@ type Querier interface {
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
+	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
 	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error

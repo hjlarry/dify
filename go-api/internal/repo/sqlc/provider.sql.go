@@ -151,6 +151,26 @@ func (q *Queries) AddProviderPreference(ctx context.Context, arg AddProviderPref
 	return err
 }
 
+const applyFreeDebit = `-- name: ApplyFreeDebit :execrows
+UPDATE providers SET quota_used=quota_used+$1::bigint,last_used=now()
+WHERE id=$2::text::uuid AND tenant_id=$3::text::uuid
+ AND provider_type='system' AND quota_type='free' AND is_valid AND quota_used+$1::bigint<=quota_limit
+`
+
+type ApplyFreeDebitParams struct {
+	Amount     int64  `json:"amount"`
+	ProviderID string `json:"provider_id"`
+	Tenant     string `json:"tenant"`
+}
+
+func (q *Queries) ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyFreeDebit, arg.Amount, arg.ProviderID, arg.Tenant)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const changeModelBinding = `-- name: ChangeModelBinding :execrows
 UPDATE provider_models SET is_valid=true,credential_id=nullif($1::text,'')::uuid,encrypted_config=NULL,updated_at=now()
 WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
@@ -327,6 +347,29 @@ func (q *Queries) DropProviderGrants(ctx context.Context, arg DropProviderGrants
 	return err
 }
 
+const freeDebit = `-- name: FreeDebit :one
+SELECT provider_id::text AS provider_id,tokens,charged FROM go_model_debits
+WHERE tenant_id=$1::text::uuid AND request_id=$2::text::uuid
+`
+
+type FreeDebitParams struct {
+	Tenant    string `json:"tenant"`
+	RequestID string `json:"request_id"`
+}
+
+type FreeDebitRow struct {
+	ProviderID string `json:"provider_id"`
+	Tokens     int64  `json:"tokens"`
+	Charged    int64  `json:"charged"`
+}
+
+func (q *Queries) FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error) {
+	row := q.db.QueryRow(ctx, freeDebit, arg.Tenant, arg.RequestID)
+	var i FreeDebitRow
+	err := row.Scan(&i.ProviderID, &i.Tokens, &i.Charged)
+	return i, err
+}
+
 const hasProviderCredentials = `-- name: HasProviderCredentials :one
 SELECT EXISTS(SELECT 1 FROM provider_credentials WHERE tenant_id=$1::text::uuid
  AND provider_name=ANY($2::text[]))::boolean AS present
@@ -462,6 +505,30 @@ func (q *Queries) ListProviderCredentials(ctx context.Context, arg ListProviderC
 	return items, nil
 }
 
+const lockFreeProvider = `-- name: LockFreeProvider :one
+SELECT p.quota_limit::bigint AS capacity,p.quota_used::bigint AS used
+FROM providers p WHERE p.id=$1::text::uuid AND p.tenant_id=$2::text::uuid
+ AND p.provider_type='system' AND p.quota_type='free' AND p.is_valid AND p.quota_limit>=-1 AND p.quota_used>=0
+FOR UPDATE
+`
+
+type LockFreeProviderParams struct {
+	ProviderID string `json:"provider_id"`
+	Tenant     string `json:"tenant"`
+}
+
+type LockFreeProviderRow struct {
+	Capacity int64 `json:"capacity"`
+	Used     int64 `json:"used"`
+}
+
+func (q *Queries) LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error) {
+	row := q.db.QueryRow(ctx, lockFreeProvider, arg.ProviderID, arg.Tenant)
+	var i LockFreeProviderRow
+	err := row.Scan(&i.Capacity, &i.Used)
+	return i, err
+}
+
 const lockProviderConfiguration = `-- name: LockProviderConfiguration :exec
 SELECT pg_advisory_xact_lock(hashtextextended('model-config:' || $1::text,0))
 `
@@ -536,6 +603,34 @@ func (q *Queries) ProviderPreferences(ctx context.Context, tenant string) ([]Pro
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordFreeDebit = `-- name: RecordFreeDebit :execrows
+INSERT INTO go_model_debits(tenant_id,request_id,provider_id,tokens,charged)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4,$5)
+ON CONFLICT DO NOTHING
+`
+
+type RecordFreeDebitParams struct {
+	Tenant     string `json:"tenant"`
+	RequestID  string `json:"request_id"`
+	ProviderID string `json:"provider_id"`
+	Tokens     int64  `json:"tokens"`
+	Charged    int64  `json:"charged"`
+}
+
+func (q *Queries) RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordFreeDebit,
+		arg.Tenant,
+		arg.RequestID,
+		arg.ProviderID,
+		arg.Tokens,
+		arg.Charged,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setWorkspaceDefaultModel = `-- name: SetWorkspaceDefaultModel :exec

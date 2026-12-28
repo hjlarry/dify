@@ -21,9 +21,10 @@ import (
 const maxBody = 64 << 20
 
 type Client struct {
-	base *url.URL
-	key  string
-	http *http.Client
+	Meter domain.Meter
+	base  *url.URL
+	key   string
+	http  *http.Client
 }
 
 func New(base, key string, timeout time.Duration) (*Client, error) {
