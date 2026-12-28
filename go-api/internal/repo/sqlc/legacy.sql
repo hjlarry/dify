@@ -207,3 +207,9 @@ CREATE TABLE data_source_oauth_bindings (
  created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
  disabled boolean
 );
+
+CREATE TABLE data_source_api_key_auth_bindings (
+ id uuid PRIMARY KEY, tenant_id uuid NOT NULL, category varchar(255) NOT NULL,
+ provider varchar(255) NOT NULL, credentials text, disabled boolean,
+ created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

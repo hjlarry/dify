@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
@@ -40,7 +39,7 @@ func (a API) files(mux *http.ServeMux) {
 			return
 		}
 		if err != nil {
-			auth.WriteError(w, err)
+			writeError(w, err)
 			return
 		}
 		download, _ := strconv.ParseBool(values.Get("as_attachment"))

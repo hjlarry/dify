@@ -11,6 +11,21 @@ import (
 )
 
 func (a API) credentials(root *http.ServeMux) {
+	const keyRoute = "/console/api/api-key-auth/data-source"
+	a.handle(root, "GET", keyRoute, "", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		rows, err := a.Service.Store.SourceKeys(r.Context(), s.Tenant)
+		return respond(w, 200, object{"sources": rows}, err)
+	})
+	a.handle(root, "POST", keyRoute+"/binding", "credential_create", true, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		var in domain.SourceKeyInput
+		if !httpserver.DecodeJSON(w, r, &in, maxBody) {
+			return nil
+		}
+		return success(w, a.Service.BindSourceKey(r.Context(), s, in))
+	})
+	a.handle(root, "DELETE", keyRoute+"/{binding}", "credential_manage", true, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		return respond(w, 204, nil, a.Service.Store.DeleteSourceKey(r.Context(), s.Tenant, r.PathValue("binding")))
+	})
 	const prefix = "/console/api/auth/plugin/datasource/"
 	for _, list := range []string{"list", "default-list"} {
 		a.handle(root, "GET", prefix+list, "", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {

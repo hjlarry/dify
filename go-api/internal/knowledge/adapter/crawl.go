@@ -25,7 +25,7 @@ const waterBase = "/api/v1/core/crawl-requests/"
 const jinaStatus = "https://adaptivecrawlstatus-kir3wx7b3a-uc.a.run.app"
 const pageLimit = 64 << 20
 
-func (c *CrawlClient) request(ctx context.Context, a domain.WebAccess, path string, body domain.Object) (*http.Response, error) {
+func (c *CrawlClient) send(ctx context.Context, a domain.WebAccess, path string, body domain.Object) (*http.Response, error) {
 	method := "GET"
 	var payload []byte
 	if body != nil {
@@ -56,6 +56,13 @@ func (c *CrawlClient) request(ctx context.Context, a domain.WebAccess, path stri
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, domain.Invalid("Failed to reach the website provider.")
+	}
+	return resp, nil
+}
+func (c *CrawlClient) request(ctx context.Context, a domain.WebAccess, path string, body domain.Object) (*http.Response, error) {
+	resp, err := c.send(ctx, a, path, body)
+	if err != nil {
+		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
@@ -191,4 +198,36 @@ func (c *CrawlClient) Scrape(ctx context.Context, a domain.WebAccess, target str
 		return firePage(domain.Child(raw["data"]))
 	}
 	return page, badCrawl
+}
+
+func (c *CrawlClient) ValidateSourceKey(ctx context.Context, a domain.WebAccess) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var path string
+	var body domain.Object
+	switch a.Provider {
+	case "watercrawl":
+		path = a.Base + waterBase
+	case "firecrawl":
+		path = a.Base + "/v1/crawl"
+		body = domain.Object{"url": "https://example.com", "limit": 1, "includePaths": []string{}, "excludePaths": []string{}, "scrapeOptions": domain.Object{"onlyMainContent": true}}
+	case "jinareader":
+		path = "https://r.jina.ai"
+		body = domain.Object{"url": "https://example.com"}
+	default:
+		return domain.ErrBindingProvider
+	}
+	resp, err := c.send(ctx, a, path, body)
+	if err != nil {
+		return domain.ErrBindingDown
+	}
+	defer resp.Body.Close()
+	// Providers may echo the submitted key in a validation error.
+	if resp.StatusCode == 429 || resp.StatusCode >= 500 {
+		return domain.ErrBindingDown
+	}
+	if resp.StatusCode != 200 {
+		return domain.ErrBindingRejected
+	}
+	return nil
 }

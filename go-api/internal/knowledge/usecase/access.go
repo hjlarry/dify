@@ -20,6 +20,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	SourceKeys
 	NotionBindings
 	SourceStore
 	Documents
@@ -39,6 +40,7 @@ type Access interface {
 }
 
 type Service struct {
+	ValidateSourceKey func(context.Context, domain.WebAccess) error
 	NotionOAuth       NotionConfig
 	SourcePlugins     SourcePlugins
 	Generator         Generator

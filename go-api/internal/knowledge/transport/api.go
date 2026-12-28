@@ -1,13 +1,13 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
-	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -28,6 +28,17 @@ const (
 	maxBody = 16 << 20
 )
 
+func writeError(w http.ResponseWriter, err error) {
+	var reason *identity.Rejection
+	if !errors.As(err, &reason) {
+		httpserver.WriteError(w, 503, "service_unavailable", "Service temporarily unavailable.")
+	} else if reason.Status == 401 {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
+		httpserver.WriteAccessError(w, reason.Status, reason.Code, reason.Message)
+	} else {
+		httpserver.WriteError(w, reason.Status, reason.Code, reason.Message)
+	}
+}
 func respond(w http.ResponseWriter, status int, data any, err error) error {
 	if err == nil {
 		if status == 204 {
@@ -52,7 +63,7 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 		if id != "" {
 			parsed, e := uuid.Parse(id)
 			if e != nil {
-				auth.WriteError(w, domain.ErrMissing)
+				writeError(w, domain.ErrMissing)
 				return
 			}
 			id = parsed.String()
@@ -67,7 +78,7 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 			err = fn(w, r, scope)
 		}
 		if err != nil {
-			auth.WriteError(w, err)
+			writeError(w, err)
 		}
 	}
 	if !public {

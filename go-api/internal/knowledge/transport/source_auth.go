@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strings"
 
-	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
@@ -42,7 +41,7 @@ func (a API) exchangeSource(w http.ResponseWriter, r *http.Request) {
 		raw = strings.Join(keep, "&")
 	}
 	if err := a.Service.ExchangeSource(r.Context(), providerPath(r), nonce, raw); err != nil {
-		auth.WriteError(w, err)
+		writeError(w, err)
 		return
 	}
 	http.Redirect(w, r, strings.TrimRight(a.Service.Auth.Config.ConsoleWebURL, "/")+"/oauth-callback", http.StatusFound)

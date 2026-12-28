@@ -32,6 +32,7 @@ type Querier interface {
 	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
 	AddSegmentAttachment(ctx context.Context, arg AddSegmentAttachmentParams) (int64, error)
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
+	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
@@ -97,6 +98,7 @@ type Querier interface {
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteSourceCredential(ctx context.Context, arg DeleteSourceCredentialParams) error
+	DeleteSourceKeyBinding(ctx context.Context, arg DeleteSourceKeyBindingParams) error
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
@@ -272,6 +274,7 @@ type Querier interface {
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
+	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
