@@ -188,3 +188,14 @@ CREATE TABLE dataset_auto_disable_logs(
  id uuid PRIMARY KEY,tenant_id uuid NOT NULL,dataset_id uuid NOT NULL,document_id uuid NOT NULL,
  notified boolean NOT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- models/oauth.py DatasourceOauthParamConfig and DatasourceOauthTenantParamConfig
+CREATE TABLE datasource_oauth_params (
+ id uuid PRIMARY KEY, plugin_id varchar(255) NOT NULL,provider varchar(128) NOT NULL,
+ system_credentials jsonb NOT NULL,UNIQUE(plugin_id,provider)
+);
+CREATE TABLE datasource_oauth_tenant_params (
+ id uuid PRIMARY KEY,tenant_id uuid NOT NULL,plugin_id varchar(255) NOT NULL,provider varchar(128) NOT NULL,
+ client_params jsonb NOT NULL,enabled boolean NOT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(tenant_id,plugin_id,provider)
+);

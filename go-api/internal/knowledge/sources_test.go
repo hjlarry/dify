@@ -168,3 +168,45 @@ func TestAtomicSourceEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSourceClientCAS(t *testing.T) {
+	c := setup(t)
+	a := domain.Scope{Tenant: c.Tenant, Account: c.Account}
+	ctx := t.Context()
+	p, _ := domain.LookupSource("notion_datasource")
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO datasource_oauth_params(id,plugin_id,provider,system_credentials) VALUES(gen_random_uuid(),$1,$2,'{"k":"v"}')`, p.Plugin, p.Name)
+	store := c.svc.Store
+	before, err := store.SourceClient(ctx, a.Tenant, p)
+	if err != nil || before.System == "" || before.Sealed != "" {
+		t.Fatal(err)
+	}
+	next := domain.SourceClient{Sealed: `{"client":"custom"}`, Enabled: true}
+	if err := store.SetSourceClient(ctx, a, p, before, next); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SetSourceClient(ctx, a, p, before, next); !errors.Is(err, domain.ErrSourceChanged) {
+		t.Fatal("stale replacement", err)
+	}
+	fresh, err := store.SourceClient(ctx, a.Tenant, p)
+	if err != nil || !fresh.Enabled || fresh.Sealed == "" {
+		t.Fatal(err)
+	}
+	other, err := store.SourceClient(ctx, uuid.NewString(), p)
+	if err != nil || other.Sealed != "" || other.System == "" {
+		t.Fatal(err)
+	}
+	next.Enabled = false
+	if err = store.SetSourceClient(ctx, a, p, fresh, next); err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.SourceClient(ctx, a.Tenant, p)
+	if err != nil || after.Enabled || after.Sealed != fresh.Sealed {
+		t.Fatal(err)
+	}
+	if err = store.SetSourceClient(ctx, a, p, after, domain.SourceClient{}); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SetSourceClient(ctx, a, p, after, next); !errors.Is(err, domain.ErrSourceChanged) {
+		t.Fatal("resurrected", err)
+	}
+}

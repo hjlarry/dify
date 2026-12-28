@@ -224,6 +224,7 @@ type Querier interface {
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
+	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameDocument(ctx context.Context, arg RenameDocumentParams) (RenameDocumentRow, error)
 	RenameDocumentFile(ctx context.Context, arg RenameDocumentFileParams) error
@@ -244,6 +245,7 @@ type Querier interface {
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
+	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)
 	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
 	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)
@@ -264,6 +266,7 @@ type Querier interface {
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
+	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error

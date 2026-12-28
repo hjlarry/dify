@@ -152,6 +152,86 @@ func (q *Queries) LockSourceCredential(ctx context.Context, arg LockSourceCreden
 	return c_id, err
 }
 
+const removeSourceClient = `-- name: RemoveSourceClient :exec
+DELETE FROM datasource_oauth_tenant_params WHERE tenant_id=$1::text::uuid
+AND plugin_id=$2 AND provider=$3
+`
+
+type RemoveSourceClientParams struct {
+	Tenant   string `json:"tenant"`
+	Plugin   string `json:"plugin"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error {
+	_, err := q.db.Exec(ctx, removeSourceClient, arg.Tenant, arg.Plugin, arg.Provider)
+	return err
+}
+
+const saveSourceClient = `-- name: SaveSourceClient :execrows
+INSERT INTO datasource_oauth_tenant_params(id,tenant_id,plugin_id,provider,client_params,enabled)
+VALUES($1::text::uuid,$2::text::uuid,$3,$4,$5::jsonb,$6)
+ON CONFLICT(tenant_id,plugin_id,provider) DO UPDATE
+ SET client_params=EXCLUDED.client_params,enabled=EXCLUDED.enabled,updated_at=now()
+WHERE datasource_oauth_tenant_params.client_params=nullif($7::text,'')::jsonb
+  AND datasource_oauth_tenant_params.enabled=$8::boolean
+`
+
+type SaveSourceClientParams struct {
+	ID         string `json:"id"`
+	Tenant     string `json:"tenant"`
+	Plugin     string `json:"plugin"`
+	Provider   string `json:"provider"`
+	Sealed     []byte `json:"sealed"`
+	Enabled    bool   `json:"enabled"`
+	Previous   string `json:"previous"`
+	WasEnabled bool   `json:"was_enabled"`
+}
+
+func (q *Queries) SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveSourceClient,
+		arg.ID,
+		arg.Tenant,
+		arg.Plugin,
+		arg.Provider,
+		arg.Sealed,
+		arg.Enabled,
+		arg.Previous,
+		arg.WasEnabled,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const sourceClient = `-- name: SourceClient :one
+SELECT coalesce(t.client_params::text,'')::text AS sealed,coalesce(t.enabled,false)::boolean AS enabled,
+       coalesce(p.system_credentials::text,'')::text AS system_params
+FROM (SELECT $1::text::uuid AS tenant, $2::text AS plugin,$3::text AS provider) x
+LEFT JOIN datasource_oauth_tenant_params t ON t.tenant_id=x.tenant AND t.plugin_id=x.plugin AND t.provider=x.provider
+LEFT JOIN datasource_oauth_params p ON p.plugin_id=x.plugin AND p.provider=x.provider
+`
+
+type SourceClientParams struct {
+	Tenant   string `json:"tenant"`
+	Plugin   string `json:"plugin"`
+	Provider string `json:"provider"`
+}
+
+type SourceClientRow struct {
+	Sealed       string `json:"sealed"`
+	Enabled      bool   `json:"enabled"`
+	SystemParams string `json:"system_params"`
+}
+
+func (q *Queries) SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error) {
+	row := q.db.QueryRow(ctx, sourceClient, arg.Tenant, arg.Plugin, arg.Provider)
+	var i SourceClientRow
+	err := row.Scan(&i.Sealed, &i.Enabled, &i.SystemParams)
+	return i, err
+}
+
 const updateSourceCredential = `-- name: UpdateSourceCredential :exec
 UPDATE datasource_providers SET name=$1,encrypted_credentials=$2::jsonb,
  expires_at=$3,avatar_url=$4,updated_at=now()

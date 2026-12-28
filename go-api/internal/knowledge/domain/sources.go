@@ -133,3 +133,9 @@ var ErrSourceName = Invalid("Authorization name is already exists")
 var ErrSourceValidation = identity.Reject(400, "data_source_credential_validation_failed", "Failed to validate credentials. Check the credentials and try again.")
 var ErrSourceThrottled = identity.Reject(429, "data_source_credential_validation_rate_limited", "The provider rate limited credential validation. Try again later.")
 var ErrSourceUnavailable = identity.Reject(502, "data_source_credential_validation_unavailable", "Credential validation is temporarily unavailable. Try again later.")
+
+type SourceClient struct {
+	Sealed  string `json:"-"`
+	System  string `json:"-"`
+	Enabled bool
+}

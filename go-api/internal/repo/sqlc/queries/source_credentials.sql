@@ -31,3 +31,22 @@ WITH removed AS (
 )
 DELETE FROM credential_permissions p USING removed r WHERE p.tenant_id=r.tenant_id AND p.credential_id=r.id
  AND p.credential_type='datasource_provider';
+
+-- name: SourceClient :one
+SELECT coalesce(t.client_params::text,'')::text AS sealed,coalesce(t.enabled,false)::boolean AS enabled,
+       coalesce(p.system_credentials::text,'')::text AS system_params
+FROM (SELECT sqlc.arg(tenant)::text::uuid AS tenant, sqlc.arg(plugin)::text AS plugin,sqlc.arg(provider)::text AS provider) x
+LEFT JOIN datasource_oauth_tenant_params t ON t.tenant_id=x.tenant AND t.plugin_id=x.plugin AND t.provider=x.provider
+LEFT JOIN datasource_oauth_params p ON p.plugin_id=x.plugin AND p.provider=x.provider;
+
+-- name: SaveSourceClient :execrows
+INSERT INTO datasource_oauth_tenant_params(id,tenant_id,plugin_id,provider,client_params,enabled)
+VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(plugin),sqlc.arg(provider),sqlc.arg(sealed)::jsonb,sqlc.arg(enabled))
+ON CONFLICT(tenant_id,plugin_id,provider) DO UPDATE
+ SET client_params=EXCLUDED.client_params,enabled=EXCLUDED.enabled,updated_at=now()
+WHERE datasource_oauth_tenant_params.client_params=nullif(sqlc.arg(previous)::text,'')::jsonb
+  AND datasource_oauth_tenant_params.enabled=sqlc.arg(was_enabled)::boolean;
+
+-- name: RemoveSourceClient :exec
+DELETE FROM datasource_oauth_tenant_params WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider);

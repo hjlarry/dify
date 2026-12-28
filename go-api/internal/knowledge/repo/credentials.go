@@ -150,3 +150,34 @@ func (s *Store) EditSource(ctx context.Context, a domain.Scope, p domain.SourceP
 	}
 	return err
 }
+
+func readSourceClient(ctx context.Context, q *sqlc.Queries, tenant string, p domain.SourceProvider) (domain.SourceClient, error) {
+	r, err := q.SourceClient(ctx, sqlc.SourceClientParams{Tenant: tenant, Plugin: p.Plugin, Provider: p.Name})
+	return domain.SourceClient{Sealed: r.Sealed, System: r.SystemParams, Enabled: r.Enabled}, err
+}
+func (s *Store) SourceClient(ctx context.Context, tenant string, p domain.SourceProvider) (domain.SourceClient, error) {
+	return readSourceClient(ctx, sqlc.New(s.Pool), tenant, p)
+}
+func (s *Store) SetSourceClient(ctx context.Context, a domain.Scope, p domain.SourceProvider, before, next domain.SourceClient) error {
+	if a.Service() || a.Dataset != "" {
+		return domain.ErrForbidden
+	}
+	return s.change(ctx, a, true, func(q *sqlc.Queries) error {
+		current, err := readSourceClient(ctx, q, a.Tenant, p)
+		if err != nil {
+			return err
+		}
+		if current.Sealed != before.Sealed || current.Enabled != before.Enabled {
+			return domain.ErrSourceChanged
+		}
+		if next.Sealed == "" {
+			return q.RemoveSourceClient(ctx, sqlc.RemoveSourceClientParams{Tenant: a.Tenant, Plugin: p.Plugin, Provider: p.Name})
+		}
+		n, err := q.SaveSourceClient(ctx, sqlc.SaveSourceClientParams{ID: uuid.NewString(), Tenant: a.Tenant, Plugin: p.Plugin, Provider: p.Name, Sealed: []byte(next.Sealed),
+			Enabled: next.Enabled, Previous: before.Sealed, WasEnabled: before.Enabled})
+		if err == nil && n != 1 {
+			return domain.ErrSourceChanged
+		}
+		return err
+	})
+}

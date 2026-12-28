@@ -7,6 +7,8 @@ import (
 )
 
 type SourceStore interface {
+	SourceClient(context.Context, string, domain.SourceProvider) (domain.SourceClient, error)
+	SetSourceClient(context.Context, domain.Scope, domain.SourceProvider, domain.SourceClient, domain.SourceClient) error
 	VisibleSources(context.Context, domain.Scope, domain.SourceProvider) ([]domain.SourceCredential, error)
 	EditSource(context.Context, domain.Scope, domain.SourceProvider, domain.SourceEdit) error
 	ReadIndexSource(context.Context, domain.Scope, string, string) (domain.IndexSource, error)
