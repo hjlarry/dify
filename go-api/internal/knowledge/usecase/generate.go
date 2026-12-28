@@ -3,6 +3,7 @@ package usecase
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"regexp"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 )
 
 type Generator interface {
+	Schema(context.Context, provider.Model) (domain.Object, error)
 	InvokeLLM(context.Context, provider.LLMRequest, func(provider.Chunk) error) error
 }
 type Question struct {
@@ -78,7 +80,7 @@ func (s *Service) questions(ctx context.Context, a domain.Scope, text, language 
 	return parseQuestions(response), nil
 }
 
-func (s *Service) summarize(ctx context.Context, a domain.Scope, text, language string, config domain.Object) (string, error) {
+func (s *Service) summarize(ctx context.Context, a domain.Scope, text, language string, config domain.Object, attachments ...string) (string, error) {
 	name, id := domain.Text(config["model_name"]), domain.Text(config["model_provider_name"])
 	if name == "" || id == "" || config["enable"] != true {
 		return "", domain.Invalid("Invalid summary index setting.")
@@ -91,7 +93,11 @@ func (s *Service) summarize(ctx context.Context, a domain.Scope, text, language 
 	if prompt == "" {
 		prompt = strings.ReplaceAll(defaultSummaryPrompt, "{language}", cmp.Or(language, "the same language as the input content"))
 	}
-	response, err := s.generate(ctx, provider.LLMRequest{Model: m, Messages: []domain.Object{{"role": "user", "content": prompt + "\n" + text}}, Parameters: domain.Object{}})
+	content, err := s.summaryContent(ctx, a, m, prompt, text, attachments)
+	if err != nil {
+		return "", err
+	}
+	response, err := s.generate(ctx, provider.LLMRequest{Model: m, Messages: []domain.Object{{"role": "user", "content": content}}, Parameters: domain.Object{}})
 	if err != nil {
 		return "", err
 	}
@@ -100,4 +106,56 @@ func (s *Service) summarize(ctx context.Context, a domain.Scope, text, language 
 		clean = clean[:i[0]]
 	}
 	return strings.TrimSpace(emptyLines.ReplaceAllString(clean, "\n\n")), nil
+}
+
+var markdownImage = regexp.MustCompile(`!\[[^\]\n]*\]\(([^)\n]+)\)`)
+
+func (s *Service) summaryContent(ctx context.Context, a domain.Scope, m provider.Model, prompt, text string, attachments []string) (any, error) {
+	plain := prompt + "\n" + text
+	bound := len(attachments) > 0
+	if !bound {
+		for _, link := range markdownImage.FindAllStringSubmatch(text, -1) {
+			if match := fileLink.FindStringSubmatch(link[1]); len(match) > 1 && match[1] != "" {
+				attachments = append(attachments, strings.ToLower(match[1]))
+			}
+		}
+	}
+	if len(attachments) == 0 || s.Generator == nil || s.Files.Limits.Attachments <= 0 {
+		return plain, nil
+	}
+	schema, err := s.Generator.Schema(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	if !domain.HasVision(schema) {
+		return plain, nil
+	}
+	var parts []any
+	seen := map[string]bool{}
+	for _, id := range attachments {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		// A user-supplied inline URL alone is not an attachment grant.
+		u, e := s.Files.Store.Upload(ctx, a.Tenant, id)
+		if e != nil || u.Tenant != a.Tenant || !strings.HasPrefix(u.Media, "image/") || !bound && (a.Account == "" || u.Actor != a.Account) {
+			continue
+		}
+		b, e := s.Files.Bytes(ctx, u)
+		if e != nil {
+			continue
+		}
+		parts = append(parts, domain.Object{"type": "image", "format": strings.TrimPrefix(u.Extension, "."), "filename": u.Name, "mime_type": u.Media, "base64_data": base64.StdEncoding.EncodeToString(b), "url": "", "detail": "low"})
+		if len(parts) >= s.Files.Limits.Attachments {
+			break
+		}
+	}
+	if len(parts) == 0 {
+		return plain, ctx.Err()
+	}
+	return append(parts, domain.Object{"type": "text", "data": plain}), nil
 }

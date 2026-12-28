@@ -57,3 +57,6 @@ func TestIndexGenerationRequests(t *testing.T) {
 		t.Fatal(text, err)
 	}
 }
+func (*testGenerator) Schema(context.Context, provider.Model) (domain.Object, error) {
+	return domain.Object{}, nil
+}

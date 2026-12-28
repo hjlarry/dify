@@ -20,7 +20,7 @@ func (s *Service) Summarize(ctx context.Context, j domain.Job) error {
 		return err
 	}
 	d := w.Source
-	content, err := s.summarize(ctx, a, w.Segments[0].Content, d.Language, d.Summary)
+	content, err := s.summarize(ctx, a, w.Segments[0].Content, d.Language, d.Summary, w.Segments[0].Files...)
 	if err != nil {
 		return err
 	}

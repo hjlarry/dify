@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"math"
-	"slices"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -79,14 +78,7 @@ func (r Reranker) RankDataset(ctx context.Context, q domain.RerankRequest) (doma
 		if e != nil {
 			return result, e
 		}
-		var features struct {
-			Features []string `json:"features"`
-		}
-		data, e := json.Marshal(schema)
-		if e != nil || json.Unmarshal(data, &features) != nil {
-			return result, provider.ErrProtocol
-		}
-		vision := slices.Contains(features.Features, "vision")
+		vision := domain.HasVision(schema)
 		if !vision && (q.Images.KeepWithoutVision || q.Images.Query != "") {
 			result.Unchanged = true
 			return result, nil

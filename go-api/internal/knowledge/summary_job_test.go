@@ -13,10 +13,13 @@ import (
 type summaries struct {
 	calls  int
 	during func()
+	vision bool
+	last   provider.LLMRequest
 }
 
 func (m *summaries) InvokeLLM(ctx context.Context, r provider.LLMRequest, emit func(provider.Chunk) error) error {
 	m.calls++
+	m.last = r
 	if m.during != nil {
 		m.during()
 	}
@@ -136,5 +139,68 @@ func TestSummaryPublication(t *testing.T) {
 	}
 	if !manual || len(v.rows) != 4 {
 		t.Fatal("manual edit lost", rows, v.rows)
+	}
+}
+func (m *summaries) Schema(context.Context, provider.Model) (domain.Object, error) {
+	if m.vision {
+		return domain.Object{"features": []any{"vision"}}, nil
+	}
+	return domain.Object{}, nil
+}
+
+func TestSummaryImageScope(t *testing.T) {
+	t.Setenv("VECTOR_STORE", "qdrant")
+	c := setup(t)
+	ctx, key := t.Context(), c.key()
+	ds := c.highQuality(key, "illustrated")
+	c.vectors()
+	model := &summaries{vision: true}
+	c.svc.Models, c.svc.Generator = estimateModel{}, model
+	save := func(name string) string {
+		u, e := c.svc.Files.Save(ctx, domain.Scope{Tenant: c.Tenant, Account: c.Account}, domain.FileInput{Name: name, Media: "image/png", Data: []byte("image")}, false)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return u.ID
+	}
+	inline, other, bound := save("one.png"), save("other.png"), save("bound.png")
+	pgtest.Exec(t, c.Storage.PG, `UPDATE upload_files SET created_by=gen_random_uuid() WHERE id=$1`, other)
+	doc := c.createText(key, ds, "pictures", "![one](/files/"+inline+"/image-preview) ![other](/files/"+other+"/image-preview)", nil)
+	c.ingest()
+	c.refresh()
+	pgtest.Exec(t, c.Storage.PG, `UPDATE datasets SET summary_index_setting='{"enable":true,"model_name":"summary","model_provider_name":"test"}' WHERE id=$1`, ds)
+	generate := func() {
+		t.Helper()
+		c.JSON("POST", "datasets/"+ds+"/documents/generate-summary", object{"document_list": []string{doc}}, 200)
+		for range 2 {
+			if e := c.svc.Summarize(ctx, c.claim("summary")); e != nil {
+				t.Fatal(e)
+			}
+		}
+		c.refresh()
+	}
+	check := func(name string) {
+		t.Helper()
+		content, _ := model.last.Messages[0]["content"].([]any)
+		if len(content) != 2 {
+			t.Fatalf("image count for %s: %d", name, len(content))
+		}
+		image := content[0].(object)
+		if image["filename"] != name || image["base64_data"] != "aW1hZ2U=" || image["detail"] != "low" || content[1].(object)["type"] != "text" {
+			t.Fatal(content)
+		}
+	}
+	generate()
+	check("one.png")
+	rows := c.recalled(key, ds, "illustration")
+	seg := rows[0].(object)["segment"].(object)["id"].(string)
+	c.call(key, "POST", "/"+ds+"/documents/"+doc+"/segments/"+seg, object{"segment": object{"attachment_ids": []string{bound}}}, 200)
+	c.refresh()
+	generate()
+	check("bound.png")
+	model.vision = false
+	generate()
+	if _, ok := model.last.Messages[0]["content"].(string); !ok {
+		t.Fatal("sent image to text-only model")
 	}
 }

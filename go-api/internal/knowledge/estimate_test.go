@@ -110,3 +110,6 @@ func TestHierarchicalAndRemoteSourceEstimates(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+func (estimateModel) Schema(context.Context, provider.Model) (domain.Object, error) {
+	return domain.Object{}, nil
+}

@@ -102,3 +102,21 @@ type Ranking struct {
 	Docs      []Score
 }
 type Rerank func(context.Context, RerankRequest) (Ranking, error)
+
+func HasVision(schema Object) bool {
+	switch features := schema["features"].(type) {
+	case []string:
+		for _, f := range features {
+			if f == "vision" {
+				return true
+			}
+		}
+	case []any:
+		for _, f := range features {
+			if f == "vision" {
+				return true
+			}
+		}
+	}
+	return false
+}
