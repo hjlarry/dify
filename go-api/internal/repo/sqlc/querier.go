@@ -31,6 +31,7 @@ type Querier interface {
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
+	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
@@ -64,6 +65,7 @@ type Querier interface {
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
+	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)

@@ -75,7 +75,16 @@ type Change struct {
 	Number           *int32
 }
 
+type DraftEdit struct {
+	Features     json.RawMessage
+	Conversation *Variables
+	Environment  *PatchVariables
+	Replace      bool
+}
+
 type Workflows interface {
+	EditDraft(context.Context, Scope, DraftEdit) error
+	DebugConversation(context.Context, Scope) ([]View, error)
 	SaveDraft(context.Context, Scope, Draft) (Change, error)
 	Publish(context.Context, Scope, Mark, PublishPolicy) (Change, error)
 	Restore(context.Context, Scope, string) (Change, error)

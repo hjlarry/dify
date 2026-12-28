@@ -198,3 +198,62 @@ func TestDraftBeaconValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftDefinitionIsolation(t *testing.T) {
+	f := setup(t)
+	draft := f.workflow("advanced-chat") + "/draft"
+	original := f.call("POST", draft, firstDraft, 200)
+	conv, env := draft+"/conversation-variables", draft+"/environment-variables"
+	f.call("POST", env, `{"environment_variables":[],"deleted_environment_variable_ids":["token"]}`, 400)
+	f.call("POST", env, `{"environment_variables":[{"name":"new","value_type":"string","value":"x"}],"patch":true}`, 400)
+	var wg sync.WaitGroup
+	for i := range 6 {
+		wg.Go(func() {
+			payload := fmt.Sprintf(`{"environment_variables":[{"id":"id%d","name":"n%d","value_type":"number","value":%d}],"patch":true}`, i, i, i)
+			if status, b, err := f.send("POST", env, payload); status != 200 || err != nil {
+				t.Error(status, string(b), err)
+			}
+		})
+	}
+	for path, body := range map[string]string{draft + "/features": `{"features":{"opening_statement":"你好"}}`,
+		conv: `{"conversation_variables":[{"name":"a","id":"a","value_type":"number","value":2}]}`} {
+		wg.Go(func() {
+			if status, b, err := f.send("POST", path, body); status != 200 || err != nil {
+				t.Error(status, string(b), err)
+			}
+		})
+	}
+	wg.Wait()
+	doc := f.call("GET", draft, "", 200)
+	if doc["hash"] != original["hash"] || doc["features"].(map[string]any)["opening_statement"] != "你好" || len(doc["environment_variables"].([]any)) != 7 || len(doc["conversation_variables"].([]any)) != 1 {
+		t.Fatal(doc)
+	}
+	items := f.call("GET", env, "", 200)["items"].([]any)
+	if len(items) != 7 || items[0].(map[string]any)["value"] != domain.Mask {
+		t.Fatal(items)
+	}
+	f.call("POST", env, `{"environment_variables":[{"id":"token","name":"new_name","value_type":"secret","value":"********************"}]}`, 200)
+	if envs := f.call("GET", env, "", 200)["items"].([]any); len(envs) != 1 || envs[0].(map[string]any)["value"] != domain.Mask {
+		t.Fatal(envs)
+	}
+	f.call("POST", env, `{"environment_variables":[],"deleted_environment_variable_ids":["token"],"patch":true}`, 200)
+	if len(f.call("GET", env, "", 200)["items"].([]any)) != 0 {
+		t.Error("delete ignored")
+	}
+	v := f.call("GET", conv, "", 200)["items"].([]any)[0].(map[string]any)
+	if v["value"] != float64(2) || v["value_type"] != "number" || v["edited"] != false {
+		t.Fatal(v)
+	}
+	pgtest.Exec(t, f.db, "UPDATE workflow_draft_variables SET value='8',last_edited_at=now() WHERE id=$1", v["id"])
+	other := uuid.NewString()
+	pgtest.Exec(t, f.db, "INSERT INTO accounts(id,name,email) VALUES ($1,'Other','other@example.test')", other)
+	pgtest.Exec(t, f.db, `INSERT INTO tenant_account_joins(account_id,tenant_id,role,current) VALUES($1,$2,'editor',true)`, other, f.tenant)
+	mine := f.call("GET", conv, "", 200)["items"].([]any)[0].(map[string]any)
+	if mine["value"] != float64(8) || mine["edited"] != true {
+		t.Fatal(mine)
+	}
+	forUser, err := f.store.DebugConversation(t.Context(), domain.Scope{Tenant: f.tenant, App: strings.Split(draft, "/")[2], Account: other})
+	if err != nil || len(forUser) != 1 || forUser[0]["id"] == mine["id"] || string(forUser[0]["value"].(json.RawMessage)) != "2" {
+		t.Fatal(forUser, err)
+	}
+}

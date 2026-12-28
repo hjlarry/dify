@@ -18,6 +18,11 @@ import (
 
 func (a API) workflows(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows"
+	a.handle(mux, "POST", path+"/draft/features", "app_view_layout", false, a.settings)
+	for _, pool := range []string{"environment-variables", "conversation-variables"} {
+		a.handle(mux, "POST", path+"/draft/"+pool, "app_edit", false, a.settings)
+		a.handle(mux, "GET", path+"/draft/"+pool, "app_view_layout", false, a.variables)
+	}
 	for _, suffix := range []string{"", "/draft", "/publish"} {
 		a.handle(mux, "GET", path+suffix, "app_view_layout", false, a.versions)
 	}
@@ -155,5 +160,64 @@ func (a API) version(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 		}
 		w.WriteHeader(204)
 	}
+	return nil
+}
+
+func (a API) settings(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	var in struct {
+		Features     json.RawMessage   `json:"features"`
+		Conversation *domain.Variables `json:"conversation_variables"`
+		domain.PatchVariables
+		Patch bool `json:"patch"`
+	}
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return nil
+	}
+	var edit domain.DraftEdit
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/features"):
+		if len(in.Features) == 0 {
+			return domain.ErrInvalid
+		}
+		edit.Features = in.Features
+	case strings.HasSuffix(r.URL.Path, "/conversation-variables"):
+		if in.Conversation == nil {
+			return domain.ErrInvalid
+		}
+		edit.Conversation = in.Conversation
+	default:
+		if in.Upserts == nil {
+			return domain.ErrInvalid
+		}
+		edit.Environment = &in.PatchVariables
+		edit.Replace = !in.Patch
+	}
+	if err := a.Service.Apps.EditDraft(r.Context(), s, edit); err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+	return nil
+}
+
+func (a API) variables(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	w.Header().Set("Cache-Control", "no-store")
+	if strings.HasSuffix(r.URL.Path, "/conversation-variables") {
+		items, err := a.Service.Apps.DebugConversation(r.Context(), s)
+		if err != nil {
+			return err
+		}
+		httpserver.WriteJSON(w, 200, domain.View{"items": items})
+		return nil
+	}
+	rows, err := a.Service.Apps.Revisions(r.Context(), s, domain.Selection{Page: 1, Limit: 1, Version: "draft"})
+	if err != nil {
+		return err
+	}
+	items := []domain.View{}
+	for _, v := range rows[0].Environment {
+		items = append(items, domain.View{"id": v.ID, "name": v.Name, "description": v.Description, "selector": []string{"env", v.Name},
+			"type": "env", "value_type": v.Type, "value": v.Value, "edited": false, "visible": true, "editable": true})
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"items": items})
 	return nil
 }

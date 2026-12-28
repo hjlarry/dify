@@ -87,16 +87,7 @@ func save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string,
 		next.EnvironmentVariables = "{}"
 	}
 	if in.Patch != nil {
-		current, err := domain.ParseVariables(next.EnvironmentVariables)
-		if err != nil {
-			return domain.Change{}, err
-		}
-		env, err := current.Merge(*in.Patch, tenantEncrypt(ctx, q, scope.Tenant))
-		if err != nil {
-			return domain.Change{}, err
-		}
-		next.EnvironmentVariables, err = env.Serialize()
-		if err != nil {
+		if err := setEnvironment(ctx, q, scope, &next, *in.Patch, false); err != nil {
 			return domain.Change{}, err
 		}
 	}
@@ -205,4 +196,123 @@ func lockFiles(ctx context.Context, q *sqlc.Queries, scope domain.Scope, old, ne
 		}
 	}
 	return nil
+}
+
+func setEnvironment(ctx context.Context, q *sqlc.Queries, scope domain.Scope, next *sqlc.Workflow, patch domain.PatchVariables, replace bool) error {
+	current, err := domain.ParseVariables(next.EnvironmentVariables)
+	if err != nil {
+		return err
+	}
+	if replace {
+		if len(patch.Deleted) > 0 {
+			return domain.Invalid("deleted_environment_variable_ids requires patch=true")
+		}
+		keep := map[string]bool{}
+		for i := range patch.Upserts {
+			if patch.Upserts[i].ID == "" {
+				patch.Upserts[i].ID = uuid.NewString()
+			}
+			keep[patch.Upserts[i].ID] = true
+		}
+		for _, v := range current {
+			if !keep[v.ID] {
+				patch.Deleted = append(patch.Deleted, v.ID)
+			}
+		}
+	}
+	env, err := current.Merge(patch, tenantEncrypt(ctx, q, scope.Tenant))
+	if err != nil {
+		return err
+	}
+	next.EnvironmentVariables, err = env.Serialize()
+	return err
+}
+
+// Edits from the settings panels lock and read the latest draft. Replaying a
+// stale whole-canvas save here would lose concurrent graph or variable edits.
+func (s *Store) EditDraft(ctx context.Context, scope domain.Scope, edit domain.DraftEdit) error {
+	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !workflowApp(app.Mode) {
+			return domain.ErrMissing
+		}
+		old, err := draftForUpdate(ctx, q, scope)
+		if err != nil {
+			return err
+		}
+		if !old.ID.Valid {
+			return domain.ErrNoDraft
+		}
+		next := old
+		if edit.Features != nil {
+			if err := domain.ValidateFeatures(edit.Features); err != nil {
+				return err
+			}
+			next.Features = string(edit.Features)
+		}
+		if edit.Environment != nil {
+			if err := setEnvironment(ctx, q, scope, &next, *edit.Environment, edit.Replace); err != nil {
+				return err
+			}
+		}
+		if edit.Conversation != nil {
+			next.ConversationVariables, err = edit.Conversation.Conversation()
+			if err != nil {
+				return err
+			}
+		}
+		_, err = writeDraft(ctx, q, scope, old, next)
+		return err
+	})
+}
+
+func (s *Store) DebugConversation(ctx context.Context, scope domain.Scope) ([]domain.View, error) {
+	items := []domain.View{}
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !workflowApp(app.Mode) {
+			return domain.ErrMissing
+		}
+		draft, err := draftForUpdate(ctx, q, scope)
+		if err != nil {
+			return err
+		}
+		if !draft.ID.Valid {
+			return domain.ErrNoDraft
+		}
+		vars, err := domain.ParseVariables(draft.ConversationVariables)
+		if err != nil {
+			return err
+		}
+		for _, v := range vars {
+			value, err := json.Marshal(v.Value)
+			if err != nil {
+				return err
+			}
+			selector, err := json.Marshal([]string{"conversation", v.Name})
+			if err != nil {
+				return err
+			}
+			if err := q.PrefillConversation(ctx, sqlc.PrefillConversationParams{Tenant: scope.Tenant, Account: scope.Account, App: scope.App, Name: v.Name,
+				Description: v.Description, Selector: string(selector), ValueType: v.Type, Value: string(value)}); err != nil {
+				return err
+			}
+		}
+		rows, err := q.DebugConversation(ctx, sqlc.DebugConversationParams{Tenant: scope.Tenant, App: scope.App, Account: scope.Account})
+		if err != nil {
+			return err
+		}
+		for _, v := range rows {
+			typ := v.ValueType
+			if typ == "integer" || typ == "float" {
+				typ = "number"
+			}
+			if !json.Valid([]byte(v.Value)) || !json.Valid([]byte(v.Selector)) {
+				return domain.Invalid("Invalid draft variable.")
+			}
+			items = append(items, domain.View{"id": v.ID, "name": v.Name, "type": "conversation", "description": v.Description,
+				"selector": json.RawMessage(v.Selector), "value_type": typ, "value": json.RawMessage(v.Value), "edited": v.Edited,
+				"visible": v.Visible, "is_truncated": v.FileID.Valid, "full_content": nil})
+		}
+		return nil
+	})
+	return items, err
 }

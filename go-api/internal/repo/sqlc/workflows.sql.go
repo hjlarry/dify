@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const appModified = `-- name: AppModified :exec
@@ -55,6 +57,63 @@ func (q *Queries) CopyWorkflowBindings(ctx context.Context, arg CopyWorkflowBind
 		arg.Destination,
 	)
 	return err
+}
+
+const debugConversation = `-- name: DebugConversation :many
+SELECT v.id::text AS id,v.name,v.description,v.selector,v.value_type,v.value,v.visible,v.file_id,
+       (v.last_edited_at IS NOT NULL)::boolean AS edited
+FROM workflow_draft_variables v JOIN apps a ON a.id=v.app_id
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+AND v.user_id=$3::text::uuid AND v.node_id='conversation'
+ORDER BY v.created_at,v.id
+`
+
+type DebugConversationParams struct {
+	Tenant  string `json:"tenant"`
+	App     string `json:"app"`
+	Account string `json:"account"`
+}
+
+type DebugConversationRow struct {
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Selector    string      `json:"selector"`
+	ValueType   string      `json:"value_type"`
+	Value       string      `json:"value"`
+	Visible     bool        `json:"visible"`
+	FileID      pgtype.UUID `json:"file_id"`
+	Edited      bool        `json:"edited"`
+}
+
+func (q *Queries) DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error) {
+	rows, err := q.db.Query(ctx, debugConversation, arg.Tenant, arg.App, arg.Account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DebugConversationRow{}
+	for rows.Next() {
+		var i DebugConversationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Selector,
+			&i.ValueType,
+			&i.Value,
+			&i.Visible,
+			&i.FileID,
+			&i.Edited,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const dropWorkflowBindings = `-- name: DropWorkflowBindings :exec
@@ -276,6 +335,39 @@ func (q *Queries) NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumber
 	var last_version_number int32
 	err := row.Scan(&last_version_number)
 	return last_version_number, err
+}
+
+const prefillConversation = `-- name: PrefillConversation :exec
+INSERT INTO workflow_draft_variables(app_id,user_id,node_id,name,description,selector,value_type,value,visible,editable)
+SELECT a.id,$1::text::uuid,'conversation',$2,$3,$4,
+       $5,$6,true,true
+FROM apps a WHERE a.id=$7::text::uuid AND a.tenant_id=$8::text::uuid
+ON CONFLICT (app_id,user_id,node_id,name) DO NOTHING
+`
+
+type PrefillConversationParams struct {
+	Account     string `json:"account"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Selector    string `json:"selector"`
+	ValueType   string `json:"value_type"`
+	Value       string `json:"value"`
+	App         string `json:"app"`
+	Tenant      string `json:"tenant"`
+}
+
+func (q *Queries) PrefillConversation(ctx context.Context, arg PrefillConversationParams) error {
+	_, err := q.db.Exec(ctx, prefillConversation,
+		arg.Account,
+		arg.Name,
+		arg.Description,
+		arg.Selector,
+		arg.ValueType,
+		arg.Value,
+		arg.App,
+		arg.Tenant,
+	)
+	return err
 }
 
 const publishWorkflow = `-- name: PublishWorkflow :one

@@ -102,3 +102,18 @@ FROM workflow_agent_node_bindings b JOIN workflows d ON d.app_id=b.app_id AND d.
 WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.app_id=sqlc.arg(app)::text::uuid
 AND b.workflow_id=sqlc.arg(source_workflow)::text::uuid AND b.workflow_version=sqlc.arg(source_version)
 AND d.id=sqlc.arg(destination)::text::uuid;
+
+-- name: PrefillConversation :exec
+INSERT INTO workflow_draft_variables(app_id,user_id,node_id,name,description,selector,value_type,value,visible,editable)
+SELECT a.id,sqlc.arg(account)::text::uuid,'conversation',sqlc.arg(name),sqlc.arg(description),sqlc.arg(selector),
+       sqlc.arg(value_type),sqlc.arg(value),true,true
+FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ON CONFLICT (app_id,user_id,node_id,name) DO NOTHING;
+
+-- name: DebugConversation :many
+SELECT v.id::text AS id,v.name,v.description,v.selector,v.value_type,v.value,v.visible,v.file_id,
+       (v.last_edited_at IS NOT NULL)::boolean AS edited
+FROM workflow_draft_variables v JOIN apps a ON a.id=v.app_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+AND v.user_id=sqlc.arg(account)::text::uuid AND v.node_id='conversation'
+ORDER BY v.created_at,v.id;
