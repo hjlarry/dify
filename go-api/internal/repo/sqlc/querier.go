@@ -59,6 +59,7 @@ type Querier interface {
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
+	BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error)
 	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
@@ -193,6 +194,7 @@ type Querier interface {
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
+	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	KeywordSegments(ctx context.Context, arg KeywordSegmentsParams) ([]KeywordSegmentsRow, error)
@@ -204,6 +206,9 @@ type Querier interface {
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
+	LegacyPauseIDs(ctx context.Context, cursorID string) ([]string, error)
+	LegacyPauseReasons(ctx context.Context, pauseID string) ([]LegacyPauseReasonsRow, error)
+	LegacyPauseRun(ctx context.Context, runID string) (LegacyPauseRunRow, error)
 	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)

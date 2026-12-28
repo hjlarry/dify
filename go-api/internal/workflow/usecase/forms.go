@@ -1,7 +1,9 @@
 package usecase
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -131,6 +133,10 @@ func (s Forms) Load(ctx context.Context, j domain.Job, p Program) ([]byte, error
 			return nil, err
 		}
 	} else {
+		hash := sha256.Sum256(data)
+		if !bytes.Equal(j.LegacyDigest, hash[:]) {
+			return nil, domain.ErrPause
+		}
 		var legacy struct {
 			Version string `json:"version"`
 		}

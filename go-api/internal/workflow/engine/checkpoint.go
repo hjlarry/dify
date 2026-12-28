@@ -307,3 +307,17 @@ func SavedUsage(runID string, data []byte, progress bool) (Outcome, error) {
 	}
 	return Outcome{RunID: runID, Elapsed: c.Elapsed, Steps: c.Frames[0].Steps, TotalSteps: c.TotalSteps, Usage: c.Usage, Exceptions: c.Exceptions}, nil
 }
+
+// PausedSessions exposes the stable frame and execution bindings for host
+// validation without exposing variables or other checkpoint contents.
+func PausedSessions(runID string, data []byte) ([]PauseReason, error) {
+	c, err := decodeCheckpoint(data)
+	if err != nil || c.RunID != runID || len(c.Pauses) == 0 {
+		return nil, ErrCheckpoint
+	}
+	reasons := make([]PauseReason, 0, len(c.Pauses))
+	for _, p := range c.Pauses {
+		reasons = append(reasons, PauseReason{Type: "hitl_required", FrameID: p.Frame, InvocationID: p.ID, SessionID: p.Session, NodeID: p.Node})
+	}
+	return reasons, nil
+}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"golang.org/x/sync/errgroup"
 	"log/slog"
 	"os"
@@ -16,7 +17,14 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 )
 
+var pauses = flag.String("pauses", "", "check or import existing Python v1 pauses, then exit")
+
 func main() {
+	flag.Parse()
+	if flag.NArg() != 0 || (*pauses != "" && *pauses != "check" && *pauses != "import") {
+		flag.Usage()
+		os.Exit(2)
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	err := run(ctx, config.LoadFromEnv(), logger)
@@ -37,6 +45,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer b.Close()
+	if *pauses != "" {
+		n, err := b.Workflows.ImportPauses(ctx, *pauses == "import")
+		logger.Info("workflow pause migration", "mode", *pauses, "count", n)
+		return err
+	}
 	n, _ := strconv.Atoi(cmp.Or(os.Getenv("CELERY_WORKER_CONCURRENCY"), os.Getenv("CELERY_WORKER_AMOUNT")))
 	worker := usecase.Worker{Service: b.Knowledge, Logger: logger, Parallelism: max(1, n)}
 	logger.Info("go-worker starting", "edition", cfg.Edition, "parallelism", worker.Parallelism)

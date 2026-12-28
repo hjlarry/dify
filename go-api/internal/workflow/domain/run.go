@@ -45,6 +45,7 @@ type Target struct {
 // changes. Graph bytes live in workflow_runs, model credentials stay at
 // their providers, and nested tools are pinned before the first attempt.
 type Execution struct {
+	LegacyDigest                                   []byte `json:",omitempty"`
 	Owner                                          RunOwner
 	Task, Origin, Trigger, Session, Entry, Message string
 	Definition                                     Version
@@ -87,14 +88,14 @@ type Job struct {
 	Checkpoint                    []byte
 }
 type Run struct {
-	Owner                                       RunOwner
-	Version, Type, Task, Status, Error, Trigger string
-	Inputs, Outputs                             json.RawMessage
-	Elapsed                                     float64
-	Tokens, Steps, Exceptions                   int
-	Created                                     time.Time
-	Finished                                    *time.Time
-	Stopping                                    bool
+	Owner                                                RunOwner
+	Version, Type, Task, Status, Error, Trigger, Message string
+	Inputs, Outputs                                      json.RawMessage
+	Elapsed                                              float64
+	Tokens, Steps, Exceptions                            int
+	Created                                              time.Time
+	Finished                                             *time.Time
+	Stopping                                             bool
 }
 
 func (r Run) Terminal() bool {

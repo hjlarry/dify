@@ -1,0 +1,113 @@
+package workflow_test
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+)
+
+// Preserve the real 0.10.0 graph, nested state, step accounting and stream
+// cursor. Only the fixture's placeholder owner ids become database UUIDs.
+func TestPythonPauseAdoption(t *testing.T) {
+	ctx := t.Context()
+	c, s := executionHost(t)
+	var fixture struct {
+		Case struct {
+			Workflow struct{ Graph json.RawMessage }
+		}
+		Expected struct {
+			Phases []struct{ Pause *struct{ Object string } }
+		}
+	}
+	data, err := os.ReadFile("parity/testdata/graphon/resume.json")
+	if err != nil || json.Unmarshal(data, &fixture) != nil {
+		t.Fatal(err)
+	}
+	graph := string(fixture.Case.Workflow.Graph)
+	req := runRequest(t, c, graph)
+	db := c.Storage.PG
+	o := domain.RunOwner{Tenant: c.Tenant, App: req.Target.App, Run: uuid.NewString(), User: c.Account, Role: "account", Mode: "workflow"}
+	if err = db.QueryRow(ctx, "SELECT workflow_id::text FROM apps WHERE id=$1", o.App).Scan(&o.Workflow); err != nil {
+		t.Fatal(err)
+	}
+	task, pause, key, recipient, token := uuid.NewString(), uuid.NewString(), "workflow-state-"+uuid.NewString()+".json", uuid.NewString(), uuid.NewString()[:22]
+	const formID = "00000000-0000-4000-8000-000000000001"
+	state := strings.NewReplacer("test_app", o.App, "test_user", o.User, "test_tenant", o.Tenant, "test_workflow", o.Workflow, `"task"`, `"`+task+`"`, `"run"`, `"`+o.Run+`"`, `\"run\"`, `\"`+o.Run+`\"`).Replace(fixture.Expected.Phases[0].Pause.Object)
+	pgtest.Exec(t, db, `UPDATE workflows SET version='draft',graph='{"nodes":[]}' WHERE id=$1`, o.Workflow)
+	pgtest.Exec(t, db, `INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,total_steps,total_tokens,outputs)
+ VALUES($1,$2,$3,$4,'workflow','debugging','draft',$5,'{}','paused','account',$6,4,0,'{"answer":"opened tool result. "}')`, o.Run, o.Tenant, o.App, o.Workflow, graph, o.User)
+	pgtest.Exec(t, db, `INSERT INTO workflow_pauses(id,workflow_id,workflow_run_id,state_object_key) VALUES($1,$2,$3,$4)`, pause, o.Workflow, o.Run, key)
+	pgtest.Exec(t, db, `INSERT INTO workflow_pause_reasons(id,pause_id,type_,form_id,node_id,message) VALUES($1,$2,'human_input_required',$3,'review','')`, uuid.NewString(), pause, formID)
+	pgtest.Exec(t, db, `INSERT INTO human_input_forms(id,tenant_id,app_id,workflow_run_id,node_id,form_kind,form_definition,rendered_content,status,expiration_time)
+ VALUES($1,$2,$3,$4,'review','runtime','{"node_title":"review","inputs":[],"user_actions":[{"id":"approve","title":"Approve","button_style":"default"}],"display_in_ui":true,"default_values":{}}','Proceed?','waiting',now()+interval '1 hour')`, formID, o.Tenant, o.App, o.Run)
+	pgtest.Exec(t, db, `INSERT INTO human_input_form_recipients(id,form_id,delivery_id,recipient_type,recipient_payload,access_token) VALUES($1,$2,$3,'backstage','{"TYPE":"backstage"}',$4)`, recipient, formID, uuid.NewString(), token)
+	pgtest.Exec(t, db, `INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,workflow_run_id,triggered_from,"index",node_id,node_type,title,status,created_by_role,created_by,node_execution_id)
+ VALUES($1,$2,$3,$4,$5,'workflow-run',4,'review','human-input','review','paused','account',$6,$7)`, uuid.NewString(), o.Tenant, o.App, o.Workflow, o.Run, o.User, formID)
+	objects := s.FormService().Objects
+	if err = objects.Create(ctx, key, []byte(strings.ReplaceAll(state, o.User, uuid.NewString()))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ImportPauses(ctx, true); !errors.Is(err, domain.ErrPause) {
+		t.Fatal("different owner", err)
+	}
+	if err = objects.Replace(ctx, key, []byte(state)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.ImportPauses(ctx, false); err != nil || n != 1 {
+		t.Fatal("check", n, err)
+	}
+	if n, err := s.ImportPauses(ctx, false); err != nil || n != 1 {
+		t.Fatal("changed on check", n, err)
+	}
+	imports := make(chan error, 6)
+	for range cap(imports) {
+		go func() { imports <- s.ImportPause(ctx, o.Run, true) }()
+	}
+	count := 0
+	for range cap(imports) {
+		if err = <-imports; err == nil {
+			count++
+		} else if !errors.Is(err, domain.ErrPause) && !errors.Is(err, domain.ErrRunConflict) {
+			t.Fatal(err)
+		}
+	}
+	if count != 1 {
+		t.Fatal(count)
+	}
+	if n, err := s.ImportPauses(ctx, true); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if _, ok, err := s.Runs.Claim(ctx, o.Run, time.Minute); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if err = s.SubmitForm(ctx, o.Principal(), "debugger", token, "approve", engine.Fields{}); err != nil {
+		t.Fatal(err)
+	}
+	// Imported jobs were already admitted by Python. No quota provider or tool
+	// is registered for this operation on the replacement worker.
+	fresh := *s
+	fresh.Admission.Cloud = true
+	if ok, err := fresh.Worker().RunOnce(ctx, o.Run); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	row, err := s.Runs.Get(ctx, o.Principal(), o.Run)
+	if err != nil || row.Status != "succeeded" || row.Task != task || row.Steps != 6 || row.Elapsed < 1.25 || !strings.Contains(string(row.Outputs), "opened tool result. done approve") {
+		t.Fatal(row.Status, row.Error, row.Task, row.Steps, row.Elapsed, string(row.Outputs), err)
+	}
+	_, events := readFrames(t, s, o)
+	var text strings.Builder
+	for _, chunk := range events["text_chunk"] {
+		text.WriteString(chunk["text"].(string))
+	}
+	if text.String() != "done approve" || len(events["node_started"]) != 2 || len(events["workflow_finished"]) != 1 || len(events["human_input_form_filled"]) != 1 {
+		t.Fatal("duplicate output or step", text.String(), len(events["node_started"]))
+	}
+}
