@@ -98,7 +98,9 @@ func (cfg formDefinition) complete(form Form) (engine.Result, error) {
 						return engine.Result{}, err
 					}
 					replacement = fmt.Sprintf("[%d files]", len(v.Raw().([]any)))
-				case "paragraph", "select":
+				case "paragraph":
+					replacement = v.Diagnostic()
+				case "select":
 					if v.Kind() != engine.String {
 						return engine.Result{}, engine.ErrType
 					}
