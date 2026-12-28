@@ -177,3 +177,28 @@ func (a API) previewForm(expected string, submit bool) consoleAction {
 		httpserver.WriteJSON(w, 200, result)
 	}
 }
+
+func (a API) testDelivery(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+	if !workflowMode(w, mode, true) {
+		return
+	}
+	var b struct {
+		Inputs engine.Fields `json:"inputs"`
+		Method string        `json:"delivery_method_id"`
+	}
+	if err := decodeBody(w, r, &b); err != nil {
+		reject(w, err)
+		return
+	}
+	req := workflow.Request{Target: domain.Target{Principal: p, Draft: true}, Origin: "debugger", Inputs: b.Inputs}
+	err := a.Service.TestDelivery(r.Context(), req, r.PathValue("node"), b.Method)
+	if errors.Is(err, domain.ErrFormData) {
+		formError(w, "", err)
+		return
+	}
+	if err != nil {
+		variableError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, engine.Fields{})
+}

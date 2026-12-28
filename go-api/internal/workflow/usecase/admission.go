@@ -26,6 +26,16 @@ type Admission struct {
 var ErrPinnedVersion = errors.New("this workspace does not support running a pinned workflow version")
 
 func (a Admission) CheckPinned(ctx context.Context, tenant string) error {
+	return a.requirePaid(ctx, tenant, ErrPinnedVersion)
+}
+
+func (a Admission) CheckMail(ctx context.Context, tenant string) error {
+	return a.requirePaid(ctx, tenant, ErrEmailPlan)
+}
+
+var ErrEmailPlan = errors.New("Email delivery is not available for current plan.")
+
+func (a Admission) requirePaid(ctx context.Context, tenant string, denied error) error {
 	if !a.Cloud {
 		return nil
 	}
@@ -37,7 +47,7 @@ func (a Admission) CheckPinned(ctx context.Context, tenant string) error {
 		return err
 	}
 	if plans[tenant] == "" || plans[tenant] == "sandbox" {
-		return ErrPinnedVersion
+		return denied
 	}
 	return nil
 }

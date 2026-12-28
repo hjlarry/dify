@@ -2,16 +2,17 @@ package transport
 
 import (
 	"errors"
-	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
-	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 type consoleAction func(http.ResponseWriter, *http.Request, domain.Principal, string)
@@ -44,6 +45,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /console/api/workflow/{run_id}/events", a.Required(a.accountEvents))
 	mux.HandleFunc("GET /console/api/form/human_input/{token}", a.Required(a.consoleForm))
 	mux.HandleFunc("POST /console/api/form/human_input/{token}", a.Required(a.consoleForm))
+	a.console(mux, "POST", "/workflows/draft/human-input/nodes/{node}/delivery-test", "app_test_and_run", a.testDelivery)
 	a.console(mux, "POST", "/workflows/draft/nodes/{node}/run", "app_test_and_run", a.single)
 	a.console(mux, "GET", "/workflows/draft/nodes/{node}/last-run", "app_view_layout", a.lastRun)
 	a.console(mux, "POST", "/workflows/draft/run", "app_test_and_run", a.draft)

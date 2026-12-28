@@ -205,15 +205,16 @@ func (q *Queries) CompleteFormMail(ctx context.Context, arg CompleteFormMailPara
 	return result.RowsAffected(), nil
 }
 
-const createRuntimeForm = `-- name: CreateRuntimeForm :exec
+const createWorkflowForm = `-- name: CreateWorkflowForm :exec
 INSERT INTO human_input_forms(id,created_at,tenant_id,app_id,workflow_run_id,conversation_id,node_id,form_kind,
  form_definition,rendered_content,status,expiration_time)
 VALUES($1::text::uuid,$2::timestamp,$3::text::uuid,$4::text::uuid,
- $5::text::uuid,nullif($6::text,'')::uuid,$7::text,'runtime',
+ nullif($5::text,'')::uuid,nullif($6::text,'')::uuid,$7::text,
+ CASE WHEN $5::text='' THEN 'delivery_test' ELSE 'runtime' END,
  $8::text,$9::text,'waiting',$10::timestamp)
 `
 
-type CreateRuntimeFormParams struct {
+type CreateWorkflowFormParams struct {
 	FormID       string           `json:"form_id"`
 	Created      pgtype.Timestamp `json:"created"`
 	Tenant       string           `json:"tenant"`
@@ -226,8 +227,8 @@ type CreateRuntimeFormParams struct {
 	Expires      pgtype.Timestamp `json:"expires"`
 }
 
-func (q *Queries) CreateRuntimeForm(ctx context.Context, arg CreateRuntimeFormParams) error {
-	_, err := q.db.Exec(ctx, createRuntimeForm,
+func (q *Queries) CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error {
+	_, err := q.db.Exec(ctx, createWorkflowForm,
 		arg.FormID,
 		arg.Created,
 		arg.Tenant,

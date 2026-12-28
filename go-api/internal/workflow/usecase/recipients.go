@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -99,7 +101,7 @@ func emailRecipients(ctx context.Context, store Membership, j domain.Job, c *cha
 	return out, nil
 }
 
-func buildDeliveries(ctx context.Context, store Membership, j domain.Job, in engine.Invocation) ([]domain.Delivery, bool, error) {
+func buildDeliveries(ctx context.Context, store Membership, j domain.Job, in engine.Invocation, testID string) ([]domain.Delivery, bool, error) {
 	var config struct {
 		Methods []deliveryMethod `json:"delivery_methods"`
 	}
@@ -111,7 +113,14 @@ func buildDeliveries(ctx context.Context, store Membership, j domain.Job, in eng
 	var out []domain.Delivery
 	enabled := true
 	for _, m := range config.Methods {
-		if m.Enabled != nil && !*m.Enabled {
+		if testID != "" {
+			if m.ID != testID {
+				continue
+			}
+			if m.Type != "email" {
+				return nil, false, identity.Reject(400, "invalid_param", "Delivery method does not support test send.")
+			}
+		} else if m.Enabled != nil && !*m.Enabled {
 			continue
 		}
 		m.Enabled = &enabled
@@ -157,6 +166,12 @@ func buildDeliveries(ctx context.Context, store Membership, j domain.Job, in eng
 		}
 		d.Payload, _ = json.Marshal(m)
 		out = append(out, d)
+		if testID != "" {
+			return out, false, nil
+		}
+	}
+	if testID != "" {
+		return nil, false, identity.Reject(400, "invalid_param", "Delivery method not found.")
 	}
 	internal := func(kind string) {
 		var account any

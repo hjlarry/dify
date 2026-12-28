@@ -77,7 +77,7 @@ func addForm(ctx context.Context, q *sqlc.Queries, f domain.FormRecord, deliveri
 	if f.Created.IsZero() || f.Expires.IsZero() || f.Status != "waiting" {
 		return domain.ErrFormData
 	}
-	err = q.CreateRuntimeForm(ctx, sqlc.CreateRuntimeFormParams{FormID: f.ID, Created: timestamp(f.Created), Tenant: f.Tenant, App: f.App, RunID: f.Run, Conversation: f.Conversation,
+	err = q.CreateWorkflowForm(ctx, sqlc.CreateWorkflowFormParams{FormID: f.ID, Created: timestamp(f.Created), Tenant: f.Tenant, App: f.App, RunID: f.Run, Conversation: f.Conversation,
 		Node: f.Node, Definition: string(b), Content: f.Definition.Rendered, Expires: timestamp(f.Expires)})
 	if err != nil {
 		return err
@@ -96,7 +96,7 @@ func addForm(ctx context.Context, q *sqlc.Queries, f domain.FormRecord, deliveri
 			if err = q.AddFormRecipient(ctx, sqlc.AddFormRecipientParams{Recipient: r.ID, FormID: f.ID, Delivery: d.ID, Kind: r.Kind, Payload: string(r.Payload), Token: r.Token}); err != nil {
 				return err
 			}
-			if d.Kind == "email" {
+			if d.Kind == "email" && f.Run != "" {
 				if err = q.QueueFormMail(ctx, sqlc.QueueFormMailParams{Recipient: r.ID, RunID: f.Run}); err != nil {
 					return err
 				}

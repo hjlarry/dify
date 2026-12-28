@@ -17,11 +17,12 @@ SELECT f.id::text AS id,f.tenant_id::text AS tenant,f.app_id::text AS app,f.work
 FROM human_input_form_recipients r JOIN human_input_forms f ON f.id=r.form_id
 WHERE r.access_token=sqlc.arg(token_)::text AND f.form_kind='runtime' AND f.workflow_run_id IS NOT NULL;
 
--- name: CreateRuntimeForm :exec
+-- name: CreateWorkflowForm :exec
 INSERT INTO human_input_forms(id,created_at,tenant_id,app_id,workflow_run_id,conversation_id,node_id,form_kind,
  form_definition,rendered_content,status,expiration_time)
 VALUES(sqlc.arg(form_id)::text::uuid,sqlc.arg(created)::timestamp,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,
- sqlc.arg(run_id)::text::uuid,nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(node)::text,'runtime',
+ nullif(sqlc.arg(run_id)::text,'')::uuid,nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(node)::text,
+ CASE WHEN sqlc.arg(run_id)::text='' THEN 'delivery_test' ELSE 'runtime' END,
  sqlc.arg(definition)::text,sqlc.arg(content)::text,'waiting',sqlc.arg(expires)::timestamp);
 
 -- name: AddFormDelivery :exec

@@ -263,3 +263,22 @@ func (s *Service) PreviewForm(ctx context.Context, r Request, id, action string,
 	}
 	return usecase.FormOutputs(result), nil
 }
+
+func (s *Service) TestDelivery(ctx context.Context, r Request, id, method string) error {
+	d, err := s.debug(ctx, r, id, true)
+	if err != nil {
+		return err
+	}
+	if err = s.Admission.CheckMail(ctx, r.Target.Tenant); err != nil {
+		if errors.Is(err, usecase.ErrEmailPlan) {
+			return inputError(err)
+		}
+		return err
+	}
+	forms := s.FormService()
+	if forms == nil {
+		return identity.Reject(400, "invalid_param", "Mail client is not initialized.")
+	}
+	n, _ := d.plan.Node(id)
+	return forms.TestDelivery(ctx, d.job, engine.Invocation{ID: uuid.NewString(), Node: n, Variables: d.variables}, method)
+}

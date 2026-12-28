@@ -11,10 +11,14 @@ import (
 	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
+	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/provider"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/repo"
+	workflowhttp "github.com/langgenius/dify/go-api/internal/workflow/transport"
 )
 
 func TestAppPluginDependencies(t *testing.T) {
@@ -57,6 +61,8 @@ func TestAppPluginDependencies(t *testing.T) {
 	t.Cleanup(daemon.Close)
 	svc := &app.Service{Auth: c.Auth, Plugins: plugins, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: c.Storage.PG, Cache: c.Storage.Redis, StoragePath: c.Auth.Config.StoragePath}}
 	apphttp.API{Service: svc, Required: c.Required}.Register(c.Mux)
+	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
+	workflowhttp.API{Apps: svc, Required: c.Required, Tokens: tokens, Service: &workflow.Service{Runs: repo.Runs{Pool: c.Storage.PG}}}.Register(c.Mux)
 	c.Start()
 	c.Login()
 	const doc = `version: 0.7.0
@@ -72,6 +78,9 @@ dependencies:
 `
 	result := c.JSON("POST", "apps/imports", obj{"mode": "yaml-content", "yaml_content": doc}, 200)
 	id := result["app_id"].(string)
+	if got := c.JSON("GET", "apps/"+id+"/workflow-runs/"+id, nil, 400); got["code"] != "not_workflow_app" {
+		t.Fatal(got)
+	}
 	check := "apps/imports/" + id + "/check-dependencies"
 	export := "apps/" + id + "/export?format=yaml"
 	missing := c.JSON("GET", check, nil, 200)["leaked_dependencies"].([]any)

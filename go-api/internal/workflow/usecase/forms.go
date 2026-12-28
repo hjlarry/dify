@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -20,6 +21,7 @@ import (
 )
 
 type FormStore interface {
+	SaveTestForm(context.Context, domain.Principal, domain.Version, domain.FormRecord, domain.Delivery) error
 	ClaimMail(context.Context, time.Duration) (domain.FormMail, bool, error)
 	SettleMail(context.Context, domain.FormMail, bool) error
 	Membership
@@ -82,7 +84,7 @@ func (r *RunForms) Resolve(ctx context.Context, in engine.Invocation) (nodes.For
 		if err != nil {
 			return nodes.Form{}, err
 		}
-		deliveries, display, err := buildDeliveries(ctx, r.service.Store, j, in)
+		deliveries, display, err := buildDeliveries(ctx, r.service.Store, j, in, "")
 		if err != nil {
 			return nodes.Form{}, err
 		}

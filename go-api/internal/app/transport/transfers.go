@@ -19,8 +19,13 @@ func (a API) transfers(mux *http.ServeMux) {
 	a.handle(mux, "GET", "/apps/{app}/export", scene, false, a.export)
 	a.handle(mux, "POST", "/apps/{app}/copy", "app_create_and_management", false, a.copyApp)
 	a.handle(mux, "POST", "/apps/imports", scene, false, a.importApp)
-	a.handle(mux, "POST", "/apps/imports/{id}/confirm", scene, false, a.confirm)
-	a.handle(mux, "GET", "/apps/imports/{app}/check-dependencies", "", false, a.dependencies)
+	// ServeMux can't distinguish a UUID from the literal "imports". Keep
+	// /apps/imports/{app}/... in a separate mux so it cannot conflict with
+	// /apps/{app}/workflow-runs/{run_id} and other per-app routes.
+	imports := http.NewServeMux()
+	a.handle(imports, "POST", "/apps/imports/{id}/confirm", scene, false, a.confirm)
+	a.handle(imports, "GET", "/apps/imports/{app}/check-dependencies", "", false, a.dependencies)
+	mux.Handle(prefix+"/apps/", imports)
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

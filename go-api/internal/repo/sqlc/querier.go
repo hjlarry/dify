@@ -107,7 +107,6 @@ type Querier interface {
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
-	CreateRuntimeForm(ctx context.Context, arg CreateRuntimeFormParams) error
 	CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
@@ -115,6 +114,7 @@ type Querier interface {
 	CreateSourceCredential(ctx context.Context, arg CreateSourceCredentialParams) error
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error)
+	CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
 	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)

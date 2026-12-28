@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"time"
 
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -196,6 +197,18 @@ func (s Runs) OriginalValue(ctx context.Context, p domain.Principal, v domain.Dr
 }
 
 func (s Runs) SaveFormPreview(ctx context.Context, p domain.Principal, v domain.Version, values []domain.DraftValue) error {
+	return s.withFormDraft(ctx, p, v, func(q *sqlc.Queries) error { return saveDraftValues(ctx, q, p, values) })
+}
+
+// Delivery tests have no workflow run, pause, or worker mail to enqueue.
+func (s Runs) SaveTestForm(ctx context.Context, p domain.Principal, v domain.Version, f domain.FormRecord, d domain.Delivery) error {
+	if f.Tenant != p.Tenant || f.App != p.App || f.Run != "" || f.Conversation != "" || d.Kind != "email" || len(d.Recipients) == 0 {
+		return domain.ErrFormData
+	}
+	return s.withFormDraft(ctx, p, v, func(q *sqlc.Queries) error { return addForm(ctx, q, f, []domain.Delivery{d}) })
+}
+
+func (s Runs) withFormDraft(ctx context.Context, p domain.Principal, v domain.Version, write func(*sqlc.Queries) error) error {
 	if !p.Valid() || p.Role != "account" || v.Version != "draft" {
 		return domain.ErrNoWorkflow
 	}
@@ -208,6 +221,6 @@ func (s Runs) SaveFormPreview(ctx context.Context, p domain.Principal, v domain.
 		if current != v {
 			return domain.ErrDraftConflict
 		}
-		return saveDraftValues(ctx, q, p, values)
+		return write(q)
 	})
 }

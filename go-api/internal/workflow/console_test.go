@@ -5,18 +5,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
-	"github.com/langgenius/dify/go-api/internal/workflow"
-	"github.com/langgenius/dify/go-api/internal/workflow/repo"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/repo"
 )
 
 func (h *workflowHTTP) draft(graph string) string {
@@ -610,4 +611,47 @@ func TestConsoleHumanInputPreview(t *testing.T) {
 	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM conversations").Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
 	}
+}
+
+func TestConsoleHumanInputDeliveryTest(t *testing.T) {
+	method := uuid.NewString()
+	graph := strings.Replace(approvalGraph, `"type":"email"`, `"type":"email","id":"`+method+`","enabled":false`, 1)
+	graph = strings.Replace(graph, `"subject":"审核"`, `"subject":"{{ node_title }} {{recipient_email}}"`, 1)
+	h := serviceHost(t, graph)
+	h.draft(graph)
+	c, s := h.c, h.s
+	path := "apps/" + h.app + "/workflows/draft/human-input/nodes/r/delivery-test"
+	body := engine.Fields{"delivery_method_id": method, "inputs": engine.Fields{"#s.text#": "确认"}}
+	c.JSON("POST", path, body, 400)
+	s.Forms = s.FormService()
+	s.Forms.WebURL = "https://test.example.org"
+	sent := make(chan []string, 10)
+	s.Forms.Mail = sendFormMessage(func(_ context.Context, id, to, subject, html string) error {
+		sent <- []string{id, to, subject, html}
+		return nil
+	})
+	s.Admission.SaaS = c.Auth.SaaS
+	s.Admission.Cloud = true
+	c.JSON("POST", path, body, 400)
+	s.Admission.Cloud = false
+	body["delivery_method_id"] = uuid.NewString()
+	c.JSON("POST", path, body, 400)
+	body["delivery_method_id"] = method
+	if obj := c.JSON("POST", path, body, 200); len(obj) != 0 {
+		t.Fatal(obj)
+	}
+	if len(sent) != 1 {
+		t.Fatal("deliveries", len(sent))
+	}
+	m := <-sent
+	var recipient, token string
+	var n, queued int
+	if err := c.Storage.PG.QueryRow(t.Context(), `SELECT r.id::text,r.access_token,count(*) over(),(SELECT count(*) FROM go_workflow_form_mail)
+ FROM human_input_forms f JOIN human_input_form_recipients r ON f.id=r.form_id WHERE f.form_kind='delivery_test' AND f.workflow_run_id IS NULL AND r.recipient_type='email_member'`).Scan(&recipient, &token, &n, &queued); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || queued != 0 || m[0] != recipient || m[1] != "demo@example.test" || m[2] != "审核 demo@example.test" || !strings.Contains(m[3], "确认") || token == "" || !strings.Contains(m[3], s.Forms.WebURL+"/form/"+token) {
+		t.Fatal(n, queued, m)
+	}
+	h.json("GET", "/v1/form/human_input/"+token+"?user=visitor", nil, 404)
 }
