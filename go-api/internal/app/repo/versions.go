@@ -49,10 +49,6 @@ func (s *Store) Revisions(ctx context.Context, scope domain.Scope, f domain.Sele
 	return revisions, nil
 }
 
-func copyBindings(ctx context.Context, q *sqlc.Queries, scope domain.Scope, src, dst sqlc.Workflow) error {
-	return q.CopyWorkflowBindings(ctx, sqlc.CopyWorkflowBindingsParams{Tenant: scope.Tenant, App: scope.App, Account: scope.Account,
-		SourceWorkflow: src.ID.String(), SourceVersion: src.Version, Destination: dst.ID.String()})
-}
 func dropBindings(ctx context.Context, q *sqlc.Queries, scope domain.Scope, w sqlc.Workflow) error {
 	return q.DropWorkflowBindings(ctx, sqlc.DropWorkflowBindingsParams{Tenant: scope.Tenant, App: scope.App, Workflow: w.ID.String(), Version: w.Version})
 }
@@ -107,7 +103,7 @@ func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mar
 		if err != nil {
 			return err
 		}
-		if w.Kind != nil && *w.Kind == "evaluation" && (!policy.Evaluation || policy.Sandbox) {
+		if w.Kind != nil && *w.Kind == "evaluation" {
 			return domain.ErrForbidden
 		}
 		if err := copyBindings(ctx, q, scope, draft, w); err != nil {

@@ -124,17 +124,17 @@ func (q *Queries) CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (i
 
 const createModelConfig = `-- name: CreateModelConfig :one
 INSERT INTO app_model_configs(app_id,created_by,updated_by,opening_statement,suggested_questions,model,
-    user_input_form,pre_prompt,agent_mode,suggested_questions_after_answer,more_like_this,speech_to_text,
+    user_input_form,pre_prompt,agent_mode,suggested_questions_after_answer,speech_to_text,
     sensitive_word_avoidance,retriever_resource,dataset_query_variable,prompt_type,chat_prompt_config,
-    completion_prompt_config,dataset_configs,external_data_tools,file_upload,text_to_speech)
+    completion_prompt_config,dataset_configs,file_upload,text_to_speech)
 SELECT a.id,$1::text::uuid,$1::text::uuid,
     $2::jsonb->>'opening_statement',$2::jsonb->>'suggested_questions',$2::jsonb->>'model',
     $2::jsonb->>'user_input_form',$2::jsonb->>'pre_prompt',$2::jsonb->>'agent_mode',
-    $2::jsonb->>'suggested_questions_after_answer',$2::jsonb->>'more_like_this',
+    $2::jsonb->>'suggested_questions_after_answer',
     $2::jsonb->>'speech_to_text',$2::jsonb->>'sensitive_word_avoidance',$2::jsonb->>'retriever_resource',
     $2::jsonb->>'dataset_query_variable',coalesce($2::jsonb->>'prompt_type','simple'),
     $2::jsonb->>'chat_prompt_config',$2::jsonb->>'completion_prompt_config',$2::jsonb->>'dataset_configs',
-    $2::jsonb->>'external_data_tools',$2::jsonb->>'file_upload',$2::jsonb->>'text_to_speech'
+    $2::jsonb->>'file_upload',$2::jsonb->>'text_to_speech'
 FROM apps a WHERE a.id=$3::text::uuid AND a.tenant_id=$4::text::uuid
 RETURNING id::text
 `

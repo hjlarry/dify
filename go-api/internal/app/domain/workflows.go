@@ -41,9 +41,8 @@ func (m Mark) Validate() error {
 }
 
 type PublishPolicy struct {
-	MaxDepth   int
-	Sandbox    bool
-	Evaluation bool
+	MaxDepth int
+	Sandbox  bool
 }
 type Selection struct {
 	Version, Creator string

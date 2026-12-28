@@ -1,0 +1,24 @@
+// Package identity wires the console and service middleware against the same
+// workspace, cookie, token and commercial configuration.
+package identity
+
+import (
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/identity/repo"
+	"github.com/langgenius/dify/go-api/internal/identity/transport"
+	"github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
+)
+
+func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas commercial.SaaSPort, enterprise commercial.EnterprisePort) (transport.Console, transport.ServiceAuth) {
+	accounts := repo.New(store.PG, cfg.StoragePath)
+	console := transport.Console{Auth: &usecase.Console{
+		Config: cfg, Accounts: accounts, Sessions: repo.NewSessions(store.Redis, cfg.RedisPrefix),
+		SaaS: saas, Enterprise: enterprise,
+	}}
+	console.Register(mux)
+	return console, transport.ServiceAuth{Store: accounts}
+}

@@ -57,3 +57,21 @@ CREATE TABLE public.knowledge_fs_space_tag_bindings (
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT kfs_space_tag_binding_identity_uq UNIQUE (tenant_id,control_space_id,tag_id)
 );
+
+-- api/migrations/versions/2026_05_19_1000-f8b6b7e9c421_add_agent_config_version_revisions.py
+CREATE TABLE public.agent_config_revisions (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    previous_snapshot_id uuid,
+    current_snapshot_id uuid NOT NULL,
+    revision integer NOT NULL,
+    operation varchar(64) NOT NULL,
+    summary text,
+    version_note text,
+    created_by uuid,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT agent_config_revision_agent_revision_unique UNIQUE (agent_id,revision)
+);
+CREATE INDEX agent_config_revision_tenant_agent_created_at_idx ON public.agent_config_revisions (tenant_id,agent_id,created_at);
+CREATE INDEX agent_config_revision_tenant_current_snapshot_created_at_idx ON public.agent_config_revisions (tenant_id,current_snapshot_id,created_at);

@@ -15,9 +15,7 @@ import (
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
-	identityrepo "github.com/langgenius/dify/go-api/internal/identity/repo"
-	identityhttp "github.com/langgenius/dify/go-api/internal/identity/transport"
-	identity "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -41,12 +39,7 @@ func main() {
 	}
 	defer storage.Close()
 	mux := httpserver.NewMux()
-	accounts := identityrepo.New(storage.PG, cfg.StoragePath)
-	console := identityhttp.Console{Auth: &identity.Console{
-		Config: cfg, Accounts: accounts, Sessions: identityrepo.NewSessions(storage.Redis, cfg.RedisPrefix),
-		SaaS: saas, Enterprise: enterprise,
-	}}
-	console.Register(mux)
+	console, _ := identity.Register(mux, cfg, storage, saas, enterprise)
 	apps := &app.Service{Auth: console.Auth, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{

@@ -1,0 +1,153 @@
+package repo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+func readBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w sqlc.Workflow) (map[string]sqlc.WorkflowAgentBindingsRow, error) {
+	rows, err := q.WorkflowAgentBindings(ctx, sqlc.WorkflowAgentBindingsParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Version: w.Version})
+	if err != nil {
+		return nil, err
+	}
+	byNode := make(map[string]sqlc.WorkflowAgentBindingsRow, len(rows))
+	for _, r := range rows {
+		byNode[r.NodeID] = r
+	}
+	return byNode, nil
+}
+
+func resolveAgent(ctx context.Context, q *sqlc.Queries, s domain.Scope, draft, id string, ref domain.AgentReference) (sqlc.ResolveGraphAgentRow, error) {
+	if uuid.Validate(ref.Agent) != nil || ref.Snapshot != "" && uuid.Validate(ref.Snapshot) != nil {
+		return sqlc.ResolveGraphAgentRow{}, domain.Invalid("Invalid Agent binding.")
+	}
+	return q.ResolveGraphAgent(ctx, sqlc.ResolveGraphAgentParams{Tenant: s.Tenant, App: s.App, Draft: draft, Node: &id, Kind: ref.Kind, Agent: ref.Agent, Snapshot: ref.Snapshot})
+}
+
+func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.Workflow, g domain.Graph, update bool) error {
+	if update {
+		keep := append([]string{}, g.Native...)
+		if err := q.PruneDraftBindings(ctx, sqlc.PruneDraftBindingsParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Nodes: keep}); err != nil {
+			return err
+		}
+	}
+	if len(g.Native) == 0 {
+		return nil
+	}
+	existing, err := readBindings(ctx, q, s, *w)
+	if err != nil {
+		return err
+	}
+	for _, id := range g.Native {
+		ref, err := g.AgentReference(id)
+		if err != nil {
+			return err
+		}
+		prior, found := existing[id]
+		if ref.Kind == "" {
+			if !found {
+				continue
+			}
+			ref = domain.AgentReference{Kind: prior.BindingType, Agent: prior.AgentID, Snapshot: prior.SnapshotID}
+		}
+		same := found && prior.BindingType == ref.Kind && prior.AgentID == ref.Agent
+		if same && ref.Kind == "inline_agent" {
+			// Canvas autosaves may echo a stale snapshot after the Agent editor has
+			// advanced its own binding. Only the Agent editor can move that pointer.
+			ref.Snapshot = prior.SnapshotID
+		}
+		snapshot, err := resolveAgent(ctx, q, s, w.ID.String(), id, ref)
+		switch {
+		case err == nil:
+			ref.Snapshot = snapshot.SnapshotID
+		case same && ref.Kind == "roster_agent" && errors.Is(err, pgx.ErrNoRows):
+			// An archived roster Agent may remain in an existing draft; this is a
+			// saved identity only. Publishing always requires a callable release.
+			ref.Snapshot = prior.SnapshotID
+		default:
+			return missing(err, domain.Invalid("Workflow Agent node "+id+" references an unavailable or unpublished Agent."))
+		}
+		job, err := g.AgentJob(id, prior.NodeJobConfig, ref)
+		if err != nil {
+			return err
+		}
+		n, err := q.PutDraftBinding(ctx, sqlc.PutDraftBindingParams{Tenant: s.Tenant, App: s.App, Account: s.Account, Workflow: w.ID.String(), Node: id, Kind: ref.Kind, Agent: ref.Agent, Snapshot: ref.Snapshot, Job: job})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.ErrDraftStale
+		}
+	}
+	w.Graph, err = g.GraphJSON()
+	if err != nil {
+		return err
+	}
+	n, err := q.SetDraftAgentGraph(ctx, sqlc.SetDraftAgentGraphParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Graph: w.Graph})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrDraftStale
+	}
+	return nil
+}
+
+func copyBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, src, dst sqlc.Workflow) error {
+	graph, err := domain.InspectGraph([]byte(src.Graph), true)
+	if err != nil || len(graph.Native) == 0 {
+		return err
+	}
+	bindings, err := readBindings(ctx, q, s, src)
+	if err != nil {
+		return err
+	}
+	draft := src
+	publishing := dst.Version != "draft"
+	if !publishing {
+		draft = dst
+	}
+	for _, id := range graph.Native {
+		b, ok := bindings[id]
+		if !ok {
+			return domain.Invalid("Workflow Agent node " + id + " requires a binding before publishing.")
+		}
+		ref := domain.AgentReference{Kind: b.BindingType, Agent: b.AgentID, Snapshot: b.SnapshotID}
+		if publishing || ref.Kind == "roster_agent" {
+			active, err := resolveAgent(ctx, q, s, draft.ID.String(), id, ref)
+			if err != nil {
+				return missing(err, domain.Invalid("Workflow Agent node "+id+" references an unavailable or unpublished Agent."))
+			}
+			if publishing {
+				if err := graph.ValidateAgentRoutes(id); err != nil {
+					return err
+				}
+				var soul struct {
+					Model map[string]any `json:"model"`
+				}
+				if json.Unmarshal([]byte(active.ConfigSnapshot), &soul) != nil || len(soul.Model) == 0 {
+					return domain.Invalid("Workflow Agent node " + id + " requires Agent Soul model config.")
+				}
+				ref.Snapshot = active.SnapshotID
+			}
+		}
+		if uuid.Validate(ref.Snapshot) != nil {
+			return domain.Invalid("Invalid Agent snapshot.")
+		}
+		n, err := q.CopyWorkflowBinding(ctx, sqlc.CopyWorkflowBindingParams{Tenant: s.Tenant, App: s.App, Binding: b.BindingID, SourceWorkflow: src.ID.String(), SourceVersion: src.Version, Destination: dst.ID.String(), Snapshot: ref.Snapshot})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.ErrDraftStale
+		}
+	}
+	return nil
+}

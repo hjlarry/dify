@@ -73,17 +73,17 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND model_type='llm';
 
 -- name: CreateModelConfig :one
 INSERT INTO app_model_configs(app_id,created_by,updated_by,opening_statement,suggested_questions,model,
-    user_input_form,pre_prompt,agent_mode,suggested_questions_after_answer,more_like_this,speech_to_text,
+    user_input_form,pre_prompt,agent_mode,suggested_questions_after_answer,speech_to_text,
     sensitive_word_avoidance,retriever_resource,dataset_query_variable,prompt_type,chat_prompt_config,
-    completion_prompt_config,dataset_configs,external_data_tools,file_upload,text_to_speech)
+    completion_prompt_config,dataset_configs,file_upload,text_to_speech)
 SELECT a.id,sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid,
     sqlc.arg(config)::jsonb->>'opening_statement',sqlc.arg(config)::jsonb->>'suggested_questions',sqlc.arg(config)::jsonb->>'model',
     sqlc.arg(config)::jsonb->>'user_input_form',sqlc.arg(config)::jsonb->>'pre_prompt',sqlc.arg(config)::jsonb->>'agent_mode',
-    sqlc.arg(config)::jsonb->>'suggested_questions_after_answer',sqlc.arg(config)::jsonb->>'more_like_this',
+    sqlc.arg(config)::jsonb->>'suggested_questions_after_answer',
     sqlc.arg(config)::jsonb->>'speech_to_text',sqlc.arg(config)::jsonb->>'sensitive_word_avoidance',sqlc.arg(config)::jsonb->>'retriever_resource',
     sqlc.arg(config)::jsonb->>'dataset_query_variable',coalesce(sqlc.arg(config)::jsonb->>'prompt_type','simple'),
     sqlc.arg(config)::jsonb->>'chat_prompt_config',sqlc.arg(config)::jsonb->>'completion_prompt_config',sqlc.arg(config)::jsonb->>'dataset_configs',
-    sqlc.arg(config)::jsonb->>'external_data_tools',sqlc.arg(config)::jsonb->>'file_upload',sqlc.arg(config)::jsonb->>'text_to_speech'
+    sqlc.arg(config)::jsonb->>'file_upload',sqlc.arg(config)::jsonb->>'text_to_speech'
 FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
 RETURNING id::text;
 

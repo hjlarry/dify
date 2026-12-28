@@ -93,16 +93,6 @@ AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.tenant_id=w.tenant_id AND a.workflo
 DELETE FROM workflow_agent_node_bindings WHERE tenant_id=sqlc.arg(tenant)::text::uuid
 AND app_id=sqlc.arg(app)::text::uuid AND workflow_id=sqlc.arg(workflow)::text::uuid AND workflow_version=sqlc.arg(version);
 
--- name: CopyWorkflowBindings :exec
-INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,
-    agent_id,current_snapshot_id,node_job_config,created_by,updated_by,binding_epoch,original_reference)
-SELECT b.tenant_id,b.app_id,d.id,d.version,b.node_id,b.binding_type,b.agent_id,b.current_snapshot_id,
-       b.node_job_config,sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid,b.binding_epoch,b.original_reference
-FROM workflow_agent_node_bindings b JOIN workflows d ON d.app_id=b.app_id AND d.tenant_id=b.tenant_id
-WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.app_id=sqlc.arg(app)::text::uuid
-AND b.workflow_id=sqlc.arg(source_workflow)::text::uuid AND b.workflow_version=sqlc.arg(source_version)
-AND d.id=sqlc.arg(destination)::text::uuid;
-
 -- name: PrefillConversation :exec
 INSERT INTO workflow_draft_variables(app_id,user_id,node_id,name,description,selector,value_type,value,visible,editable)
 SELECT a.id,sqlc.arg(account)::text::uuid,'conversation',sqlc.arg(name),sqlc.arg(description),sqlc.arg(selector),

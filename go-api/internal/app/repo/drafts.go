@@ -72,7 +72,8 @@ func tenantEncrypt(ctx context.Context, q *sqlc.Queries, tenant string) func(str
 }
 
 func save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string, old sqlc.Workflow, in domain.Draft) (domain.Change, error) {
-	if _, err := domain.InspectGraph(in.Graph, in.Force); err != nil {
+	graph, err := domain.InspectGraph(in.Graph, in.Force)
+	if err != nil {
 		return domain.Change{}, err
 	}
 	if err := domain.ValidateFeatures(in.Features); err != nil {
@@ -98,6 +99,9 @@ func save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string,
 	next.ConversationVariables = conv
 	row, err := writeDraft(ctx, q, scope, old, next)
 	if err != nil {
+		return domain.Change{}, err
+	}
+	if err := syncBindings(ctx, q, scope, &row, graph, old.ID.Valid); err != nil {
 		return domain.Change{}, err
 	}
 	return changed(row)

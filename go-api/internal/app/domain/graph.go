@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 )
 
 type Graph struct {
+	body         map[string]any
 	nodes        map[string]map[string]any
 	order, roots []string
 	edges        []any
@@ -27,9 +29,12 @@ func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func InspectGraph(raw []byte, force bool) (Graph, error) {
 	g := Graph{nodes: map[string]map[string]any{}}
 	var graph map[string]any
-	if err := json.Unmarshal(raw, &graph); err != nil || graph == nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&graph); err != nil || graph == nil || !json.Valid(raw) {
 		return g, Invalid("Invalid workflow graph: graph must be an object.")
 	}
+	g.body = graph
 	if _, ok := graph["nodes"]; !ok {
 		return g, nil
 	}
@@ -73,6 +78,9 @@ func InspectGraph(raw []byte, force bool) (Graph, error) {
 				return g, Invalid("Unsupported Agent node kind.")
 			}
 			if data["version"] == "2" && data["agent_node_kind"] == "dify_agent" {
+				if _, dup := g.nodes[id]; id == "" || dup {
+					return g, Invalid("Invalid Agent node identity.")
+				}
 				g.Native = append(g.Native, id)
 			}
 		case "human-input":

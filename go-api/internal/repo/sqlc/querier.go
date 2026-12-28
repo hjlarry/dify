@@ -23,7 +23,7 @@ type Querier interface {
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
-	CopyWorkflowBindings(ctx context.Context, arg CopyWorkflowBindingsParams) error
+	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
@@ -76,17 +76,21 @@ type Querier interface {
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
+	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
+	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
+	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
+	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
@@ -100,6 +104,7 @@ type Querier interface {
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
+	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowTenantPublicKey(ctx context.Context, tenant string) (string, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)

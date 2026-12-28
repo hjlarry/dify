@@ -27,38 +27,6 @@ func (q *Queries) AppModified(ctx context.Context, arg AppModifiedParams) error 
 	return err
 }
 
-const copyWorkflowBindings = `-- name: CopyWorkflowBindings :exec
-INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,
-    agent_id,current_snapshot_id,node_job_config,created_by,updated_by,binding_epoch,original_reference)
-SELECT b.tenant_id,b.app_id,d.id,d.version,b.node_id,b.binding_type,b.agent_id,b.current_snapshot_id,
-       b.node_job_config,$1::text::uuid,$1::text::uuid,b.binding_epoch,b.original_reference
-FROM workflow_agent_node_bindings b JOIN workflows d ON d.app_id=b.app_id AND d.tenant_id=b.tenant_id
-WHERE b.tenant_id=$2::text::uuid AND b.app_id=$3::text::uuid
-AND b.workflow_id=$4::text::uuid AND b.workflow_version=$5
-AND d.id=$6::text::uuid
-`
-
-type CopyWorkflowBindingsParams struct {
-	Account        string `json:"account"`
-	Tenant         string `json:"tenant"`
-	App            string `json:"app"`
-	SourceWorkflow string `json:"source_workflow"`
-	SourceVersion  string `json:"source_version"`
-	Destination    string `json:"destination"`
-}
-
-func (q *Queries) CopyWorkflowBindings(ctx context.Context, arg CopyWorkflowBindingsParams) error {
-	_, err := q.db.Exec(ctx, copyWorkflowBindings,
-		arg.Account,
-		arg.Tenant,
-		arg.App,
-		arg.SourceWorkflow,
-		arg.SourceVersion,
-		arg.Destination,
-	)
-	return err
-}
-
 const debugConversation = `-- name: DebugConversation :many
 SELECT v.id::text AS id,v.name,v.description,v.selector,v.value_type,v.value,v.visible,v.file_id,
        (v.last_edited_at IS NOT NULL)::boolean AS edited

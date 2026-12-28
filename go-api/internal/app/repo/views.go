@@ -82,13 +82,13 @@ func modelConfig(raw []byte, detail bool) (domain.View, error) {
 		for _, key := range []string{"prompt_type", "opening_statement", "dataset_query_variable"} {
 			out[key] = row[key]
 		}
-		for _, key := range []string{"suggested_questions_after_answer", "more_like_this", "speech_to_text", "retriever_resource", "text_to_speech", "sensitive_word_avoidance", "file_upload", "agent_mode"} {
+		for _, key := range []string{"suggested_questions_after_answer", "speech_to_text", "retriever_resource", "text_to_speech", "sensitive_word_avoidance", "file_upload", "agent_mode"} {
 			fields[key] = `{"enabled":false}`
 		}
 		for _, key := range []string{"chat_prompt_config", "completion_prompt_config", "dataset_configs"} {
 			fields[key] = "{}"
 		}
-		for _, key := range []string{"suggested_questions", "user_input_form", "external_data_tools"} {
+		for _, key := range []string{"suggested_questions", "user_input_form"} {
 			fields[key] = "[]"
 		}
 	}

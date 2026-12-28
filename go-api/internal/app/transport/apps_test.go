@@ -23,11 +23,11 @@ import (
 	"github.com/langgenius/dify/go-api/internal/app/transport"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	authhttp "github.com/langgenius/dify/go-api/internal/identity"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
-	identityrepo "github.com/langgenius/dify/go-api/internal/identity/repo"
-	identityhttp "github.com/langgenius/dify/go-api/internal/identity/transport"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	storage "github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -51,13 +51,11 @@ func setup(t *testing.T) *fixture {
 		StoragePath: t.TempDir(), AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, PasswordLogin: true, LoginLockout: 24 * time.Hour,
 		ServiceAPIURL: "https://api.example.test/v1/", AppWebURL: "https://web.example.test"}}
 	ports := commercial.NewCommunityPorts()
-	auth := &accounts.Console{Config: cfg, Accounts: identityrepo.New(db, cfg.StoragePath), Sessions: identityrepo.NewSessions(redisDB, ""), SaaS: ports, Enterprise: ports}
 	mux := httpserver.NewMux()
-	console := identityhttp.Console{Auth: auth}
-	console.Register(mux)
+	console, check := authhttp.Register(mux, cfg, &storage.Connections{PG: db, Redis: redisDB}, ports, ports)
+	auth := console.Auth
 	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath}
 	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Remote: adapter.NewRemote()}, Required: console.Required}.Register(mux)
-	check := identityhttp.ServiceAuth{Store: identityrepo.New(db, cfg.StoragePath)}
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())
 		httpserver.WriteJSON(w, 200, map[string]string{"id": sub.AppID, "workflow": sub.WorkflowID})
@@ -139,7 +137,7 @@ func (f *fixture) service(token string, want int) map[string]any {
 func TestConsoleApplications(t *testing.T) {
 	f := setup(t)
 	f.call("POST", "/apps", `{"name":"removed","mode":"completion"}`, 422)
-	f.call("POST", "/apps", `{"name":"removed","mode":"rag-pipeline"}`, 422)
+	f.call("POST", "/apps", `{"name":"removed","mode":"not-an-app"}`, 422)
 	item := f.call("POST", "/apps", `{"name":"Demo 50%","mode":"workflow","description":"new"}`, 201)
 	id := item["id"].(string)
 	path := "/apps/" + id
