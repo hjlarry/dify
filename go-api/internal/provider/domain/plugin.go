@@ -1,0 +1,166 @@
+package domain
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrDaemon         = errors.New("plugin daemon unavailable")
+	ErrProtocol       = errors.New("invalid plugin daemon response")
+	ErrPluginIdentity = errors.New("invalid plugin identity")
+	ErrValidation     = errors.New("provider credential validation failed")
+)
+
+type PluginError struct {
+	Status int
+	Code   int
+	Kind   string
+}
+
+func (e *PluginError) Error() string {
+	if e.Status != 0 {
+		return fmt.Sprintf("plugin daemon HTTP %d", e.Status)
+	}
+	return fmt.Sprintf("plugin daemon %s (code %d)", e.Kind, e.Code)
+}
+
+var component = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+type ID struct{ Plugin, Name string }
+
+func ParseID(raw string) (ID, error) {
+	parts := strings.Split(raw, "/")
+	for _, s := range parts {
+		if len(s) > 255 || !component.MatchString(s) {
+			return ID{}, ErrPluginIdentity
+		}
+	}
+	switch len(parts) {
+	case 1:
+		return ID{"langgenius/" + raw, raw}, nil
+	case 3:
+		return ID{parts[0] + "/" + parts[1], parts[2]}, nil
+	default:
+		return ID{}, ErrPluginIdentity
+	}
+}
+
+func ToolID(raw string) (ID, error) {
+	id, err := ParseID(raw)
+	if err == nil && strings.HasPrefix(id.Plugin, "langgenius/") {
+		switch id.Name {
+		case "jina", "siliconflow", "stepfun", "gitee_ai":
+			id.Plugin = "langgenius/" + id.Name + "_tool"
+		}
+	}
+	return id, err
+}
+
+func (id ID) String() string { return id.Plugin + "/" + id.Name }
+
+func (id ID) Names() []string {
+	names := []string{id.String()}
+	if id.Plugin == "langgenius/"+id.Name {
+		names = append(names, id.Name)
+	}
+	return names
+}
+
+func (id ID) Check(identifier string) error {
+	if parsed, err := ParseID(id.String()); err != nil || parsed != id {
+		return ErrPluginIdentity
+	}
+	if identifier != "" {
+		base, version, ok := strings.Cut(identifier, ":")
+		if !ok || base != id.Plugin || version == "" || strings.ContainsAny(version, "\r\n\t ") {
+			return ErrPluginIdentity
+		}
+	}
+	return nil
+}
+
+// Dispatch contains only a trusted, already resolved plugin identity. Its
+// credentials must never be included in an event or console response.
+type Dispatch struct {
+	Tenant, User, App, Conversation, Message string
+	ID                                       ID
+	Identifier                               string
+	Credentials                              Credentials `json:"-"`
+	CredentialType                           string
+}
+
+type Object = map[string]any
+type Model struct {
+	Dispatch
+	Name, Type string
+}
+type LLMRequest struct {
+	Model
+	Messages   []Object
+	Parameters Object
+	Tools      []Object
+	Stop       []string
+	Stream     bool
+}
+type Chunk struct {
+	Model       string `json:"model"`
+	Fingerprint string `json:"system_fingerprint,omitempty"`
+	Delta       struct {
+		Index        *int   `json:"index"`
+		Message      Object `json:"message"`
+		Usage        Object `json:"usage,omitempty"`
+		FinishReason string `json:"finish_reason,omitempty"`
+	} `json:"delta"`
+	Structured Object `json:"structured_output,omitempty"`
+}
+
+func (c Chunk) Text() string {
+	content := c.Delta.Message["content"]
+	if s, ok := content.(string); ok {
+		return s
+	}
+	var out strings.Builder
+	parts, _ := content.([]any)
+	for _, v := range parts {
+		p, _ := v.(Object)
+		if p["type"] == "text" {
+			s, _ := p["data"].(string)
+			out.WriteString(s)
+		}
+	}
+	return out.String()
+}
+
+type ToolRequest struct {
+	Dispatch
+	Tool       string
+	Parameters Object
+}
+
+type ToolMessage struct {
+	Type    string `json:"type"`
+	Message Object `json:"message"`
+	Meta    Object `json:"meta,omitempty"`
+}
+
+type TriggerRequest struct {
+	Dispatch
+	RawHTTP                           []byte
+	Event                             string
+	Subscription, Payload, Parameters Object
+}
+
+type Invoker interface {
+	InvokeLLM(context.Context, LLMRequest, func(Chunk) error) error
+	InvokeTool(context.Context, ToolRequest, func(ToolMessage) error) error
+	Trigger(context.Context, TriggerRequest) (Object, error)
+}
+
+type Validator interface {
+	Validate(context.Context, Model) (Credentials, error)
+	Schema(context.Context, Model) (Object, error)
+}
