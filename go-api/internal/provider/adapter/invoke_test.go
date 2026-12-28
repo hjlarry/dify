@@ -194,3 +194,27 @@ func TestPluginErrorsAndCancellation(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddingBatchTokenCounts(t *testing.T) {
+	who := dispatch()
+	m := domain.Model{Dispatch: who, Name: "test-embedding", Type: "text-embedding"}
+	counts := make(chan []any, 1)
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		data, _ := call.Body["data"].(map[string]any)
+		if call.Path != "dispatch/text_embedding/num_tokens" || call.Tenant != who.Tenant || call.Identifier != who.Identifier || data["model_type"] != m.Type || data["model"] != m.Name || fmt.Sprint(data["texts"]) != "[中文 example]" {
+			t.Errorf("bad dispatch: %s", call.Path)
+		}
+		mock.Send(w, domain.Object{"num_tokens": <-counts})
+	})
+	for i, reply := range [][]any{{2, 3}, {0}, {3, -1}, {1, nil}, {2, 1.5}, {1, 1 << 31}} {
+		counts <- reply
+		got, err := c.EmbeddingTokens(t.Context(), m, []string{"中文", "example"})
+		if i == 0 {
+			if err != nil || fmt.Sprint(got) != "[2 3]" {
+				t.Fatal(got, err)
+			}
+		} else if !errors.Is(err, domain.ErrProtocol) {
+			t.Fatal(reply, got, err)
+		}
+	}
+}

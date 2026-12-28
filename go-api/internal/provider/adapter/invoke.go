@@ -169,3 +169,30 @@ func (c *Client) messages(ctx context.Context, d domain.Dispatch, route string, 
 	}
 	return err
 }
+
+func (c *Client) EmbeddingTokens(ctx context.Context, m domain.Model, texts []string) ([]int, error) {
+	if m.Name == "" || m.Type != "text-embedding" {
+		return nil, domain.ErrInvalid
+	}
+	if len(texts) == 0 {
+		return []int{}, nil
+	}
+	var out struct {
+		Tokens []*int `json:"num_tokens"`
+	}
+	err := c.first(ctx, m.Dispatch, "text_embedding/num_tokens", domain.Object{"model_type": m.Type, "model": m.Name, "texts": texts}, &out)
+	if err != nil {
+		return nil, err
+	}
+	if len(out.Tokens) != len(texts) {
+		return nil, domain.ErrProtocol
+	}
+	counts := make([]int, len(texts))
+	for i, n := range out.Tokens {
+		if n == nil || *n < 0 || *n > 1<<31-1 {
+			return nil, domain.ErrProtocol
+		}
+		counts[i] = *n
+	}
+	return counts, nil
+}
