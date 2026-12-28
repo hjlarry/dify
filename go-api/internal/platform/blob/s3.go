@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -85,10 +86,21 @@ func Open(ctx context.Context, root string) (Store, error) {
 
 func (s *cloud) Kind() string { return s.kind }
 func (s *cloud) Create(ctx context.Context, key string, data []byte) error {
+	return s.put(ctx, key, data, aws.String("*"))
+}
+func (s *cloud) Replace(ctx context.Context, key string, data []byte) error {
+	return s.put(ctx, key, data, nil)
+}
+
+func (s *cloud) put(ctx context.Context, key string, data []byte, condition *string) error {
 	if err := validate(ctx, key); err != nil {
 		return err
 	}
-	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key), Body: bytes.NewReader(data), IfNoneMatch: aws.String("*")})
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key), Body: bytes.NewReader(data), IfNoneMatch: condition})
+	var response interface{ HTTPStatusCode() int }
+	if condition != nil && errors.As(err, &response) && response.HTTPStatusCode() == 412 {
+		return errors.Join(fs.ErrExist, err)
+	}
 	return err
 }
 func (s *cloud) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
@@ -97,6 +109,10 @@ func (s *cloud) Read(ctx context.Context, key string, limit int64) ([]byte, erro
 	}
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
 	if err != nil {
+		var response interface{ HTTPStatusCode() int }
+		if errors.As(err, &response) && response.HTTPStatusCode() == 404 {
+			return nil, errors.Join(fs.ErrNotExist, err)
+		}
 		return nil, err
 	}
 	defer out.Body.Close()

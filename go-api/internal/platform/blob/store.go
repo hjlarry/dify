@@ -4,6 +4,7 @@ package blob
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"io/fs"
@@ -20,6 +21,8 @@ var (
 type Store interface {
 	Kind() string
 	Create(ctx context.Context, key string, content []byte) error
+	// Replace atomically publishes an updated object at a previously authorized key.
+	Replace(ctx context.Context, key string, content []byte) error
 	Read(ctx context.Context, key string, limit int64) ([]byte, error)
 	Remove(ctx context.Context, key string) error
 }
@@ -68,6 +71,13 @@ func (l Local) Kind() string {
 }
 
 func (l Local) Create(ctx context.Context, key string, content []byte) error {
+	return l.put(ctx, key, content, false)
+}
+func (l Local) Replace(ctx context.Context, key string, content []byte) error {
+	return l.put(ctx, key, content, true)
+}
+
+func (l Local) put(ctx context.Context, key string, content []byte, replace bool) error {
 	if err := validate(ctx, key); err != nil {
 		return err
 	}
@@ -82,10 +92,13 @@ func (l Local) Create(ctx context.Context, key string, content []byte) error {
 	if err = root.MkdirAll(path.Dir(key), 0700); err != nil {
 		return err
 	}
-	file, err := root.OpenFile(key, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	// A competing status poll can open the object as soon as it appears.
+	staging := path.Join(path.Dir(key), ".upload-"+rand.Text())
+	file, err := root.OpenFile(staging, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
+	defer root.Remove(staging)
 	for len(content) > 0 {
 		if err = ctx.Err(); err != nil {
 			break
@@ -100,9 +113,15 @@ func (l Local) Create(ctx context.Context, key string, content []byte) error {
 		err = closed
 	}
 	if err != nil {
-		_ = root.Remove(key)
+		return err
 	}
-	return err
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if replace {
+		return root.Rename(staging, key)
+	}
+	return root.Link(staging, key)
 }
 func (l Local) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
 	if err := validate(ctx, key); err != nil {

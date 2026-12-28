@@ -23,8 +23,8 @@ func roundTrip(t *testing.T, s blob.Store) {
 	if err := s.Create(ctx, key, data); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Create(ctx, key, []byte("bad")); err == nil {
-		t.Fatal("overwritten")
+	if err := s.Create(ctx, key, []byte("bad")); !errors.Is(err, os.ErrExist) {
+		t.Fatal("missing create conflict", err)
 	}
 	if got, err := s.Read(ctx, key, int64(len(data))); err != nil || string(got) != string(data) {
 		t.Fatal(string(got), err)
@@ -32,10 +32,16 @@ func roundTrip(t *testing.T, s blob.Store) {
 	if _, err := s.Read(ctx, key, 1); !errors.Is(err, blob.ErrSize) {
 		t.Fatal(err)
 	}
+	if err := s.Replace(ctx, key, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Read(ctx, key, 8); err != nil || string(got) != "new" {
+		t.Fatal(string(got), err)
+	}
 	if err := s.Remove(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Read(ctx, key, 128); err == nil {
+	if _, err := s.Read(ctx, key, 128); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("still present")
 	}
 	if err := s.Remove(ctx, key); err != nil {
@@ -91,10 +97,10 @@ func TestObjectStoreProtocol(t *testing.T) {
 				defer mu.Unlock()
 				switch r.Method {
 				case "PUT":
-					if r.Header.Get("If-None-Match") != "*" {
+					if data == nil && r.Header.Get("If-None-Match") != "*" {
 						t.Error("no create precondition")
 					}
-					if data != nil {
+					if data != nil && r.Header.Get("If-None-Match") == "*" {
 						w.WriteHeader(412)
 						return
 					}
@@ -138,5 +144,40 @@ func TestObjectStoreProtocol(t *testing.T) {
 			}
 			roundTrip(t, s)
 		})
+	}
+}
+
+func TestConcurrentCachePublication(t *testing.T) {
+	s := blob.Local{Root: t.TempDir()}
+	ctx := t.Context()
+	key := "website_files/tenant/job.json"
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range 12 {
+		wg.Go(func() {
+			data := strings.Repeat(string(rune('A'+i)), 1<<20)
+			<-start
+			if err := s.Create(ctx, key, []byte(data)); err != nil && !errors.Is(err, os.ErrExist) {
+				t.Error(err)
+				return
+			}
+			for range 3 {
+				raw, err := s.Read(ctx, key, 1<<20)
+				if err != nil || len(raw) != len(data) || string(raw) != strings.Repeat(string(raw[0]), len(data)) {
+					t.Error("partial object", len(raw), err)
+					return
+				}
+				if err = s.Replace(ctx, key, []byte(data)); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	entries, err := os.ReadDir(filepath.Join(s.Root, "website_files/tenant"))
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
 	}
 }
