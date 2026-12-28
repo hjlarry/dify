@@ -186,19 +186,28 @@ type payload struct {
 	Conversation string        `json:"conversation_id,omitempty"`
 	Message      string        `json:"message_id,omitempty"`
 	Data         domain.Object `json:"data"`
+	Context      domain.Object `json:"context,omitempty"`
 }
 
-// stream runs callbacks synchronously. Backpressure, early termination and
-// cancellation thus close the actual upstream response without a relay goroutine.
-func (c *Client) stream(ctx context.Context, d domain.Dispatch, route string, data domain.Object, emit func(json.RawMessage) error) error {
-	if err := d.ID.Check(d.Identifier); err != nil {
-		return err
-	}
+func pluginPayload(d domain.Dispatch, route string, data domain.Object) payload {
 	data["provider"] = d.ID.Name
 	data["credentials"] = d.Credentials
 	body := payload{User: d.User, App: d.App, Data: data}
 	if strings.HasPrefix(route, "tool/") {
 		body.Conversation, body.Message = d.Conversation, d.Message
+	}
+	return body
+}
+
+func (c *Client) stream(ctx context.Context, d domain.Dispatch, route string, data domain.Object, emit func(json.RawMessage) error) error {
+	return c.dispatch(ctx, d, route, pluginPayload(d, route, data), emit)
+}
+
+// Synchronous callbacks apply backpressure. Cancellation and early termination
+// close the upstream response without leaving a relay goroutine behind.
+func (c *Client) dispatch(ctx context.Context, d domain.Dispatch, route string, body payload, emit func(json.RawMessage) error) error {
+	if err := d.ID.Check(d.Identifier); err != nil {
+		return err
 	}
 	res, err := c.send(ctx, request{tenant: d.Tenant, method: "POST", path: "dispatch/" + route, plugin: d.ID.Plugin, identifier: d.Identifier, data: body})
 	if err != nil {

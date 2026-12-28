@@ -111,10 +111,14 @@ func (c *Client) InvokeTool(ctx context.Context, r domain.ToolRequest, emit func
 		return domain.ErrInvalid
 	}
 	data := domain.Object{"tool": r.Tool, "credential_type": r.CredentialType, "tool_parameters": r.Parameters}
+	return c.messages(ctx, r.Dispatch, "tool/invoke", pluginPayload(r.Dispatch, "tool/invoke", data), emit)
+}
+
+func (c *Client) messages(ctx context.Context, d domain.Dispatch, route string, body payload, emit func(domain.ToolMessage) error) error {
 	files := map[string]*partialFile{}
 	buffered := 0
 	const maxFile = 30 << 20
-	err := c.stream(ctx, r.Dispatch, "tool/invoke", data, func(raw json.RawMessage) error {
+	err := c.dispatch(ctx, d, route, body, func(raw json.RawMessage) error {
 		var m domain.ToolMessage
 		if decode(raw, &m) != nil || m.Type == "" {
 			return domain.ErrProtocol
