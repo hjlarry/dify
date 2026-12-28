@@ -19,6 +19,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	Templates
 	GrantedTags(context.Context, domain.Scope) ([]app.Tag, error)
 	Metadata
 	Datasets
@@ -31,10 +32,11 @@ type Access interface {
 }
 
 type Service struct {
-	Tags   app.Tags
-	Auth   *accounts.Console
-	Store  Access
-	Models Models
+	External domain.ExternalGateway
+	Tags     app.Tags
+	Auth     *accounts.Console
+	Store    Access
+	Models   Models
 }
 
 func legacyRole(role, scene string, admin bool) bool {
@@ -44,9 +46,9 @@ func legacyRole(role, scene string, admin bool) bool {
 	case "editor":
 		return !admin
 	case "dataset_operator":
-		return !admin && scene != "dataset_api_key_manage" && scene != "dataset_external_connect" && scene != "dataset_tag_manage"
+		return !admin && scene != "dataset_api_key_manage" && scene != "dataset_tag_manage"
 	case "normal":
-		return scene == "" || scene == "dataset_readonly" || scene == "dataset_document_download" || scene == "dataset_retrieval_recall" || scene == "dataset_use"
+		return scene == "" || scene == "dataset_readonly" || scene == "dataset_document_download" || scene == "dataset_retrieval_recall" || scene == "dataset_use" || scene == "dataset_pipeline_test"
 	}
 	return false
 }

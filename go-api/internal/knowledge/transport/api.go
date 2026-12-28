@@ -14,6 +14,7 @@ import (
 )
 
 type API struct {
+	scoped   *http.ServeMux
 	Service  *usecase.Service
 	Required func(http.HandlerFunc) http.HandlerFunc
 }
@@ -71,6 +72,9 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 	if !public {
 		handler = a.Required(handler)
 	}
+	if strings.Contains(path, "/{dataset}") {
+		mux = a.scoped
+	}
 	mux.HandleFunc(method+" "+path, handler)
 }
 
@@ -80,8 +84,25 @@ func (a API) both(mux *http.ServeMux, method, path, scene string, fn action) {
 	}
 }
 
-func (a API) Register(mux *http.ServeMux) {
+func (a API) Register(root *http.ServeMux) {
+	// Flask constrains <uuid:dataset_id> before choosing a handler. Split
+	// collections from dataset paths so e.g. /external-knowledge-api/{id}
+	// and /{dataset}/metadata cannot collide in net/http's pattern matcher.
+	mux := http.NewServeMux()
+	a.scoped = http.NewServeMux()
+	for _, base := range []string{console, service} {
+		root.Handle(base, mux)
+		root.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {
+			key, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, base+"/"), "/")
+			if uuid.Validate(key) == nil {
+				a.scoped.ServeHTTP(w, r)
+				return
+			}
+			mux.ServeHTTP(w, r)
+		})
+	}
 	a.metadata(mux)
+	a.external(mux)
 	a.tags(mux)
 	a.both(mux, "GET", "", "", a.list)
 	a.both(mux, "POST", "", "dataset_create_and_management", a.save)

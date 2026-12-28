@@ -17,6 +17,7 @@ type Querier interface {
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
+	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
 	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
@@ -49,12 +50,14 @@ type Querier interface {
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
+	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
+	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
@@ -72,6 +75,7 @@ type Querier interface {
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
+	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
@@ -85,6 +89,9 @@ type Querier interface {
 	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
+	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
+	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
+	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
@@ -191,6 +198,7 @@ type Querier interface {
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
+	UpdateExternalTemplate(ctx context.Context, arg UpdateExternalTemplateParams) (int64, error)
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
