@@ -105,3 +105,12 @@ UPDATE go_workflow_jobs j SET admitted_at=coalesce(j.admitted_at,clock_timestamp
  available_at=CASE WHEN j.state='ready' AND j.admitted_at IS NULL THEN clock_timestamp() ELSE j.available_at END
 WHERE j.run_id=sqlc.arg(run_id)::text::uuid AND j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid
  AND j.task_id=sqlc.arg(task)::text::uuid AND j.payload=sqlc.arg(payload);
+
+-- name: InsertWorkflowToolFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size)
+SELECT sqlc.arg(file_id)::text::uuid,sqlc.arg(actor)::text::uuid,sqlc.arg(tenant)::text::uuid,
+ nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(object_key),sqlc.arg(media),sqlc.arg(name),sqlc.arg(size)::integer
+FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.app_id=j.app_id AND r.tenant_id=j.tenant_id
+WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid
+AND j.run_id=sqlc.arg(run_id)::text::uuid AND j.lease=sqlc.arg(lease)::text::uuid AND j.state='running'
+AND j.available_at>clock_timestamp() AND r.created_by=sqlc.arg(actor)::text::uuid AND r.status='running' AND r.stop_requested_at IS NULL;

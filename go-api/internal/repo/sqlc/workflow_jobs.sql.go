@@ -244,6 +244,50 @@ func (q *Queries) ExecutionDefinition(ctx context.Context, arg ExecutionDefiniti
 	return i, err
 }
 
+const insertWorkflowToolFile = `-- name: InsertWorkflowToolFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size)
+SELECT $1::text::uuid,$2::text::uuid,$3::text::uuid,
+ nullif($4::text,'')::uuid,$5,$6,$7,$8::integer
+FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.app_id=j.app_id AND r.tenant_id=j.tenant_id
+WHERE j.tenant_id=$3::text::uuid AND j.app_id=$9::text::uuid
+AND j.run_id=$10::text::uuid AND j.lease=$11::text::uuid AND j.state='running'
+AND j.available_at>clock_timestamp() AND r.created_by=$2::text::uuid AND r.status='running' AND r.stop_requested_at IS NULL
+`
+
+type InsertWorkflowToolFileParams struct {
+	FileID       string `json:"file_id"`
+	Actor        string `json:"actor"`
+	Tenant       string `json:"tenant"`
+	Conversation string `json:"conversation"`
+	ObjectKey    string `json:"object_key"`
+	Media        string `json:"media"`
+	Name         string `json:"name"`
+	Size         int32  `json:"size"`
+	App          string `json:"app"`
+	RunID        string `json:"run_id"`
+	Lease        string `json:"lease"`
+}
+
+func (q *Queries) InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertWorkflowToolFile,
+		arg.FileID,
+		arg.Actor,
+		arg.Tenant,
+		arg.Conversation,
+		arg.ObjectKey,
+		arg.Media,
+		arg.Name,
+		arg.Size,
+		arg.App,
+		arg.RunID,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockExecutionApp = `-- name: LockExecutionApp :one
 SELECT coalesce(a.max_active_requests,0)::int AS concurrency FROM apps a
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid AND a.status='normal'

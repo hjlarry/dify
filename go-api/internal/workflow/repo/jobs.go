@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
@@ -223,4 +224,12 @@ func (s Runs) ConfirmCharge(ctx context.Context, e domain.Execution) error {
 	return expectOne(sqlc.New(s.Pool).ConfirmWorkflowCharge(ctx, sqlc.ConfirmWorkflowChargeParams{
 		Tenant: e.Owner.Tenant, App: e.Owner.App, Task: e.Task, RunID: e.Owner.Run, Payload: payload,
 	}))
+}
+
+func (s Runs) CreateToolFile(ctx context.Context, j domain.Job, f knowledge.Upload) error {
+	o := j.Owner
+	if !o.Principal().Valid() || f.Tenant != o.Tenant || f.Actor != o.User || f.Conversation != o.Conversation || f.Size < 0 || f.Size > 1<<31-1 {
+		return domain.ErrRunConflict
+	}
+	return leaseWrite(sqlc.New(s.Pool).InsertWorkflowToolFile(ctx, sqlc.InsertWorkflowToolFileParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Actor: o.User, Lease: j.Lease, Conversation: o.Conversation, FileID: f.ID, ObjectKey: f.Key, Media: f.Media, Name: f.Name, Size: int32(f.Size)}))
 }

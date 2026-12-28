@@ -1,0 +1,290 @@
+package adapter
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/outbound"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+)
+
+type FileWriter interface {
+	CreateToolFile(context.Context, domain.Job, knowledge.Upload) error
+}
+
+// Files is shared by an invocation and its subworkflows. Its grants come
+// exclusively from stored defaults and other host-authorized inputs.
+type Files struct {
+	Job     domain.Job
+	Storage datasets.Files
+	Writer  FileWriter
+	grants  sync.Map
+}
+
+func FileReference(id string) string {
+	return "dify-file-ref:" + base64.URLEncoding.EncodeToString([]byte(`{"record_id":"`+id+`"}`))
+}
+
+func fileKind(extension, media string) string {
+	ext := strings.TrimPrefix(strings.ToLower(extension), ".")
+	if k := knowledge.FileKind(ext); k != "document" {
+		return k
+	}
+	switch ext {
+	case "txt", "markdown", "md", "mdx", "pdf", "html", "htm", "xlsx", "xls", "vtt", "properties", "doc", "docx", "csv", "eml", "msg", "ppt", "pptx", "xml", "epub", "odt":
+		return "document"
+	}
+	media, _, _ = mime.ParseMediaType(media)
+	head, _, _ := strings.Cut(media, "/")
+	switch head {
+	case "image", "video", "audio":
+		return head
+	case "text":
+		return "document"
+	}
+	switch media {
+	case "application/epub+zip", "application/msword", "application/pdf", "application/dps", "application/et", "application/kswps", "application/vnd.ms-excel", "application/vnd.ms-outlook", "application/vnd.ms-powerpoint", "application/vnd.oasis.opendocument.text", "message/rfc822":
+		return "document"
+	}
+	if strings.HasPrefix(media, "application/vnd.openxmlformats-officedocument") || strings.HasPrefix(media, "application/wps-office") {
+		return "document"
+	}
+	return "custom"
+}
+
+func field(ref engine.Fields, keys ...string) string {
+	for _, key := range keys {
+		if s, ok := ref[key].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func (f *Files) lookup(ctx context.Context, method, id string, author bool) (knowledge.Upload, error) {
+	o := f.Job.Owner
+	if !o.Principal().Valid() || uuid.Validate(id) != nil || f.Storage.Store == nil {
+		return knowledge.Upload{}, knowledge.ErrFile
+	}
+	var u knowledge.Upload
+	var err error
+	tool := method == "tool_file"
+	if tool {
+		u, err = f.Storage.Store.ToolFile(ctx, o.Tenant, id)
+	} else {
+		u, err = f.Storage.Store.Upload(ctx, o.Tenant, id)
+	}
+	if err != nil || u.ID != id || u.Tenant != o.Tenant || u.AgentRun != "" {
+		return knowledge.Upload{}, knowledge.ErrFile
+	}
+	if o.Role == "end-user" && (u.Actor != o.User || !tool && strings.ReplaceAll(u.Role, "_", "-") != "end-user") {
+		_, granted := f.grants.Load(id)
+		if tool || !granted && (!author || u.Role != "account") {
+			return knowledge.Upload{}, knowledge.ErrFile
+		}
+		if author {
+			f.grants.Store(id, true)
+		}
+	}
+	return u, nil
+}
+
+func fileExtension(name, media string) string {
+	ext := strings.ToLower(path.Ext(name))
+	if len(ext) > 1 {
+		return ext
+	}
+	if options, _ := mime.ExtensionsByType(media); len(options) > 0 {
+		return options[0]
+	}
+	return ".bin"
+}
+
+func (f *Files) Resolve(ctx context.Context, ref engine.Fields, author bool) (engine.File, error) {
+	method := field(ref, "transfer_method")
+	key := "upload_file_id"
+	switch method {
+	case "tool_file":
+		key = "tool_file_id"
+	case "datasource_file":
+		key = "datasource_file_id"
+	case "local_file", "remote_url":
+	default:
+		return engine.File{}, knowledge.ErrFile
+	}
+	item := engine.File{TransferMethod: method, Reference: field(ref, key, "reference", "related_id"), ID: field(ref, "id")}
+	if method == "remote_url" && item.Reference == "" {
+		uri := field(ref, "url", "remote_url")
+		head, err := remoteFile(ctx, uri, http.MethodHead)
+		if err != nil {
+			return engine.File{}, err
+		}
+		head.Body.Close()
+		item.RemoteURL, item.URL, item.Size = uri, uri, head.ContentLength
+		item.MIMEType, _, _ = mime.ParseMediaType(head.Header.Get("Content-Type"))
+		_, params, _ := mime.ParseMediaType(head.Header.Get("Content-Disposition"))
+		item.Filename = path.Base(strings.ReplaceAll(params["filename"], "\\", "/"))
+		if item.Filename == "." {
+			item.Filename = path.Base(head.Request.URL.Path)
+		}
+		item.Extension = fileExtension(item.Filename, item.MIMEType)
+		item.Type = fileKind(item.Extension, item.MIMEType)
+	} else {
+		u, err := f.lookup(ctx, method, item.RelatedID(), author)
+		if err != nil {
+			return engine.File{}, err
+		}
+		item, err = f.stored(method, item.ID, u)
+		if err != nil {
+			return engine.File{}, err
+		}
+	}
+	if specified := field(ref, "type"); specified != "" && specified != "custom" {
+		if f.Job.Origin == "service-api" && specified != item.Type {
+			return engine.File{}, knowledge.ErrType
+		}
+		item.Type = specified
+	}
+	if _, err := engine.NewValue(item); err != nil {
+		return engine.File{}, knowledge.ErrFile
+	}
+	return item, nil
+}
+
+func (f *Files) stored(method, id string, u knowledge.Upload) (engine.File, error) {
+	item := engine.File{TransferMethod: method, ID: id, Reference: FileReference(u.ID), Filename: u.Name, MIMEType: u.Media, RemoteURL: u.Source, Size: u.Size}
+	item.Extension = fileExtension(u.Name, u.Media)
+	if u.Extension != "" {
+		item.Extension = "." + strings.TrimPrefix(u.Extension, ".")
+	}
+	item.Type = fileKind(item.Extension, item.MIMEType)
+	if method == "tool_file" {
+		uri, err := f.Storage.Preview.ToolURI(u.ID, item.Extension, time.Now())
+		if err != nil {
+			return engine.File{}, err
+		}
+		item.URL = strings.TrimRight(f.Storage.BaseURL, "/") + uri
+	} else {
+		kind := "file"
+		if item.Type == "image" {
+			kind = "image"
+		}
+		uri, err := f.Storage.URL(u.ID, kind, false)
+		if err != nil {
+			return engine.File{}, err
+		}
+		item.URL = uri
+		if method == "remote_url" {
+			item.RemoteURL = uri
+		}
+	}
+	return item, nil
+}
+func remoteFile(ctx context.Context, uri, method string) (*http.Response, error) {
+	u, err := url.Parse(uri)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
+		return nil, knowledge.ErrFile
+	}
+	req, err := http.NewRequestWithContext(ctx, method, uri, nil)
+	if err != nil {
+		return nil, knowledge.ErrFile
+	}
+	res, err := outbound.NewClient(30 * time.Second).Do(req)
+	if err != nil {
+		return nil, knowledge.ErrFile
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		res.Body.Close()
+		if method == http.MethodHead && (res.StatusCode == 405 || res.StatusCode == 501) {
+			return remoteFile(ctx, uri, http.MethodGet)
+		}
+		return nil, knowledge.ErrFile
+	}
+	return res, nil
+}
+func (f *Files) Load(ctx context.Context, item engine.File, limit int64) ([]byte, error) {
+	if limit < 0 || item.Size > limit {
+		return nil, knowledge.ErrFile
+	}
+	if item.TransferMethod == "remote_url" && item.Reference == "" {
+		res, err := remoteFile(ctx, item.RemoteURL, http.MethodGet)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		if res.ContentLength > limit {
+			return nil, knowledge.ErrFile
+		}
+		b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+		if err != nil || int64(len(b)) > limit {
+			return nil, knowledge.ErrFile
+		}
+		return b, nil
+	}
+	switch item.TransferMethod {
+	case "local_file", "datasource_file", "tool_file", "remote_url":
+	default:
+		return nil, knowledge.ErrFile
+	}
+	u, err := f.lookup(ctx, item.TransferMethod, item.RelatedID(), false)
+	if err != nil || u.Size > limit {
+		return nil, knowledge.ErrFile
+	}
+	if item.TransferMethod == "tool_file" {
+		return f.Storage.ToolBytes(ctx, u)
+	}
+	return f.Storage.Bytes(ctx, u)
+}
+
+func (f *Files) Store(ctx context.Context, name, media string, data []byte) (engine.File, error) {
+	o := f.Job.Owner
+	if !o.Valid() || f.Writer == nil || f.Storage.Objects == nil {
+		return engine.File{}, knowledge.ErrFile
+	}
+	if name == "" {
+		name = "output" + fileExtension("", media)
+	}
+	if path.Ext(name) == "" {
+		name += fileExtension("", media)
+	}
+	u, err := f.Storage.Limits.Prepare(knowledge.FileInput{Name: name, Media: media, Data: data}, false)
+	if err != nil {
+		return engine.File{}, err
+	}
+	u.ID, u.Actor, u.Tenant, u.Conversation = uuid.NewString(), o.User, o.Tenant, o.Conversation
+	u.Key = "tools/" + o.Tenant + "/" + u.ID + "." + u.Extension
+	item, err := f.stored("tool_file", "", u)
+	if err != nil {
+		return engine.File{}, err
+	}
+	if err = f.Storage.Objects.Create(ctx, u.Key, data); err != nil {
+		return engine.File{}, err
+	}
+	if err = f.Writer.CreateToolFile(ctx, f.Job, u); err != nil {
+		clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		// A lost acknowledgement must not leave a committed row with a missing object.
+		existing, readErr := f.Storage.Store.ToolFile(clean, o.Tenant, u.ID)
+		if readErr == nil && existing.Key == u.Key {
+			return item, nil
+		}
+		if errors.Is(readErr, knowledge.ErrFile) {
+			err = errors.Join(err, f.Storage.Objects.Remove(clean, u.Key))
+		}
+		return engine.File{}, err
+	}
+	return item, nil
+}
