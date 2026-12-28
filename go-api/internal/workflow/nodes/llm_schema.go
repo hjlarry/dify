@@ -50,7 +50,7 @@ func (c *modelCall) outputSchema(output engine.Fields) (*jsonschema.Schema, erro
 	if err != nil {
 		return nil, err
 	}
-	base := "Return only a JSON object that conforms to this schema, without Markdown or commentary.\n" + string(data)
+	base := strings.ReplaceAll(structuredPrompt, "{{schema}}", string(data))
 	content, logged := base, base
 	filtered := []engine.Fields{nil}
 	logs := []engine.Fields{nil}

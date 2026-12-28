@@ -256,6 +256,8 @@ func checkTrace(t *testing.T, c scenario) []record {
 		{Type: "assigner", Version: "2"}:            nodes.AssignV2,
 		{Type: "iteration", Version: "1"}:           nodes.Iteration,
 		{Type: "answer", Version: "1"}:              nodes.Answer,
+		{Type: "question-classifier", Version: "1"}: box.special,
+		{Type: "parameter-extractor", Version: "1"}: box.special,
 		{Type: "llm", Version: "1"}:                 box.llm,
 		{Type: "start", Version: "1"}:               nodes.Start,
 		{Type: "if-else", Version: "1"}:             nodes.IfElse,
@@ -345,7 +347,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order", "template_aggregate", "legacy_aggregate"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order", "template_aggregate", "legacy_aggregate", "classify_extract"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }

@@ -35,6 +35,20 @@ func (f *fixtureModel) InvokeLLM(ctx context.Context, request provider.LLMReques
 	f.box.calls = append(f.box.calls, record{"node": f.node, "outputs": f.response})
 	f.box.mu.Unlock()
 	text, _ := f.response["text"].(string)
+	if name, ok := f.response["class_name"].(string); ok {
+		data, err := json.Marshal(engine.Fields{"category_id": name, "category_name": name})
+		if err != nil {
+			return err
+		}
+		text = string(data)
+	}
+	if topic, ok := f.response["topic"]; ok {
+		data, err := json.Marshal(engine.Fields{"topic": topic})
+		if err != nil {
+			return err
+		}
+		text = string(data)
+	}
 	for i, word := range strings.Split(text, " ") {
 		if i > 0 {
 			word = " " + word
@@ -50,7 +64,9 @@ func (f *fixtureModel) InvokeLLM(ctx context.Context, request provider.LLMReques
 	end.Model = request.Name
 	end.Structured, _ = f.response["structured_output"].(engine.Fields)
 	end.Delta.Message = engine.Fields{}
-	end.Delta.Usage = engine.Fields{"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+	if f.response["text"] != nil {
+		end.Delta.Usage = engine.Fields{"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+	}
 	return emit(end)
 }
 
@@ -73,5 +89,35 @@ func (s *sandbox) llm(ctx context.Context, in engine.Invocation, emit engine.Emi
 	delete(out.Outputs, "finish_reason")
 	delete(out.Outputs, "reasoning_content")
 	delete(out.Outputs, "usage")
+	return out, nil
+}
+
+// The reference table runner projects simplified classifier and extractor
+// records. Preserve its input labels and output order at this boundary.
+func (s *sandbox) special(ctx context.Context, in engine.Invocation, emit engine.Emit) (engine.Result, error) {
+	model := fixtureModel{box: s, node: in.Node.ID}
+	if err := json.Unmarshal(s.responses[in.Node.ID], &model.response); err != nil {
+		return engine.Result{}, err
+	}
+	if in.Node.Type == "question-classifier" {
+		out, err := nodes.QuestionClassifier(model.runtime())(ctx, in, emit)
+		if err != nil {
+			return out, err
+		}
+		out.Inputs = engine.Fields{"query": "mock query"}
+		out.Outputs = engine.Fields{"class_name": out.Outputs["class_name"]}
+		out.Order = []string{"class_name"}
+		return out, nil
+	}
+	out, err := nodes.ParameterExtractor(model.runtime())(ctx, in, emit)
+	if err != nil {
+		return out, err
+	}
+	out.Inputs = engine.Fields{"text": "mock text"}
+	delete(out.Outputs, "__usage")
+	if out.Outputs["__reason"] == nil {
+		out.Outputs["__reason"] = ""
+	}
+	out.Order = []string{"topic", "__is_success", "__reason"}
 	return out, nil
 }

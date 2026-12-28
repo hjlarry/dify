@@ -19,6 +19,15 @@ func (v Value) Log() string      { return v.render(logMode) }
 func (v Value) String() string   { return v.Log() }
 func (v Value) GoString() string { return v.Log() }
 
+// Diagnostic uses Graphon's str(value) representation in validation messages,
+// including quotes around strings nested in lists and dictionaries.
+func (v Value) Diagnostic() string {
+	if v.Sensitive() || v.kind == FileKind || v.kind == ArrayFile {
+		return v.Log()
+	}
+	return scalar(v.data, false, false)
+}
+
 func (v Value) MarshalJSON() ([]byte, error) {
 	if !v.Present() {
 		return nil, ErrMissing
