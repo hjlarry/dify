@@ -53,6 +53,9 @@ func (s *Service) runClassic(ctx context.Context, g generation, out *domain.Dire
 		} // Uninstalled or unavailable tools are omitted from the prompt.
 		agent.add(fn)
 	}
+	if err = agent.datasets(ctx); err != nil {
+		return err
+	}
 	for ; agent.round.Index <= plan.Rounds(); agent.round.Index++ {
 		more, err := agent.step(ctx)
 		if err != nil || !more {

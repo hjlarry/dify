@@ -56,13 +56,15 @@ func (s *Service) CheckKnowledgeWrite(ctx context.Context, tenant string, vector
 
 // A stored app supplies the binding for an end user. For console runs also
 // check current workspace membership and dataset access at execution time.
-func (s *Service) retrievalIndexes(ctx context.Context, c domain.Caller, ids []string) ([]domain.Index, error) {
+func (s *Service) retrievalIndexes(ctx context.Context, c domain.Caller, ids []string, query bool) ([]domain.Index, error) {
 	role, err := s.Store.RetrievalRole(ctx, c)
 	if err != nil {
 		return nil, err
 	}
-	if err = s.CheckKnowledgeRate(ctx, c.Tenant); err != nil {
-		return nil, err
+	if query {
+		if err = s.CheckKnowledgeRate(ctx, c.Tenant); err != nil {
+			return nil, err
+		}
 	}
 	ids, err = domain.UniqueIDs(ids)
 	if err != nil {
@@ -105,4 +107,10 @@ func (s *Service) checkRetrievalAccess(ctx context.Context, c domain.Caller, rol
 		}
 	}
 	return nil
+}
+
+// RetrievalTools only describes accessible, configured datasets. A later
+// Retrieve checks current permissions again and counts the actual query.
+func (s *Service) RetrievalTools(ctx context.Context, c domain.Caller, ids []string) ([]domain.Index, error) {
+	return s.retrievalIndexes(ctx, c, ids, false)
 }

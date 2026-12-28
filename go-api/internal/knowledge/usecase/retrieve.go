@@ -17,7 +17,7 @@ func (s *Service) Retrieve(ctx context.Context, r domain.Search) (domain.Result,
 	if r.Mode != "direct" && r.Mode != "multiple" && r.Mode != "single" || r.Mode == "direct" && len(r.Datasets) != 1 || r.Mode == "multiple" && r.TopK <= 0 || r.TopK > math.MaxInt32 {
 		return empty, domain.Invalid("Invalid retrieval configuration.")
 	}
-	indices, err := s.retrievalIndexes(ctx, r.Caller, r.Datasets)
+	indices, err := s.retrievalIndexes(ctx, r.Caller, r.Datasets, true)
 	if err != nil || len(indices) == 0 || r.Query == "" && len(r.Attachments) == 0 {
 		return empty, err
 	}

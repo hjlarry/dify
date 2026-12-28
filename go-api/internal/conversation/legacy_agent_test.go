@@ -210,3 +210,47 @@ func TestClassicAgentLimits(t *testing.T) {
 		t.Fatal(page)
 	}
 }
+
+func TestClassicAgentDatasets(t *testing.T) {
+	var n atomic.Int32
+	h := pluginHost(t, greeting, func(w http.ResponseWriter, c mock.Call) bool {
+		if c.Path != "dispatch/llm/invoke" {
+			return false
+		}
+		data := c.Body["data"].(obj)
+		defs := data["tools"].([]any)
+		if n.Add(1) == 1 {
+			if len(defs) != 1 {
+				t.Error(defs)
+				return false
+			}
+			fn := defs[0].(obj)
+			if !strings.HasPrefix(fn["name"].(string), "dataset_") || fn["description"] != "DocsManual" {
+				t.Error(fn)
+			}
+			d := fcDelta("", `{"query":"workflow"}`)
+			call := d["delta"].(obj)["message"].(obj)["tool_calls"].([]any)[0].(obj)
+			call["function"].(obj)["name"] = fn["name"]
+			mock.Send(w, d)
+			return true
+		}
+		msgs := data["prompt_messages"].([]any)
+		last := msgs[len(msgs)-1].(obj)
+		if last["role"] != "tool" || last["content"] != "workflow" {
+			t.Error(last)
+		}
+		return false
+	})
+	h.credentials()
+	id := h.legacy("agent-chat", "根据资料回答")
+	ds := h.indexText("Manual", "workflow")
+	other := h.indexText("Other", "workflow private")
+	h.exec("UPDATE datasets SET description=$2 WHERE id=$1", ds, "Docs\r\nManual")
+	settings, _ := json.Marshal(obj{"retrieval_model": "multiple", "datasets": obj{"datasets": []obj{{"dataset": obj{"id": ds, "enabled": true}}, {"dataset": obj{"id": other, "enabled": false}}}}})
+	h.exec(`UPDATE app_model_configs SET dataset_configs=$2,retriever_resource='{"enabled":true}',agent_mode='{"enabled":true,"strategy":"function_call","max_iteration":1}' WHERE id=$1`, id, string(settings))
+	reply := h.json("POST", chatPath, chatBody(), 200)
+	sources := reply["metadata"].(obj)["retriever_resources"].([]any)
+	if n.Load() != 2 || len(sources) != 1 || sources[0].(obj)["dataset_id"] != ds || h.count("dataset_queries") != 1 {
+		t.Fatal(reply)
+	}
+}
