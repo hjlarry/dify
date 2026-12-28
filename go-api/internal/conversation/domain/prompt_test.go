@@ -77,3 +77,18 @@ func TestLegacyHistoryAndContext(t *testing.T) {
 		t.Fatal(req.Messages, err)
 	}
 }
+func TestSavedMultimodalPrompt(t *testing.T) {
+	data := "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="
+	messages := []provider.Object{{"role": "system", "content": "rules"}, {"role": "user", "content": []any{provider.Object{"type": "image", "base64_data": data, "detail": "high"}, provider.Object{"type": "audio", "base64_data": "YQ==", "format": "wav"}, provider.Object{"type": "text", "data": "识别"}}}}
+	saved := SavedPrompts("chat", messages)
+	encoded, err := json.Marshal(saved)
+	if err != nil || strings.Contains(string(encoded), data) || strings.Contains(string(encoded), "YQ==") || strings.Contains(string(encoded), "base64_data") {
+		t.Fatal(string(encoded), err)
+	}
+	if saved[0]["text"] != "rules" || saved[1]["text"] != "识别" || len(saved[1]["files"].([]provider.Object)) != 2 {
+		t.Fatal(saved)
+	}
+	if _, ok := SavedPrompts("completion", messages[:1])[0]["files"]; ok {
+		t.Fatal(saved)
+	}
+}

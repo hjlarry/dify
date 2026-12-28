@@ -40,6 +40,31 @@ func (v visionConfig) files(r engine.Reader) ([]engine.File, error) {
 }
 
 func (c *modelCall) fileParts(ctx context.Context, files []engine.File, detail string) ([]any, error) {
+	media := PromptMedia{Loader: c.runtime.Files, used: c.bytes}
+	parts, err := media.parts(ctx, files, detail, c.schema.supports)
+	c.bytes = media.used
+	return parts, err
+}
+
+// PromptMedia shares the attachment byte budget across historical and
+// current messages. File metadata and contents are resolved by the host.
+type PromptMedia struct {
+	Loader FileLoader
+	used   int64
+}
+
+func (m *PromptMedia) Content(ctx context.Context, text string, files []engine.File, detail string) (any, error) {
+	parts, err := m.parts(ctx, files, detail, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) == 0 {
+		return text, nil
+	}
+	return append(parts, engine.Fields{"type": "text", "data": text}), nil
+}
+
+func (m *PromptMedia) parts(ctx context.Context, files []engine.File, detail string, supports func(string) bool) ([]any, error) {
 	var parts []any
 	if detail == "" {
 		detail = "high"
@@ -52,14 +77,14 @@ func (c *modelCall) fileParts(ctx context.Context, files []engine.File, detail s
 		if f.Type == "image" {
 			feature = "vision"
 		}
-		if f.Type == "custom" || !c.schema.supports(feature) {
+		if supports != nil && (f.Type == "custom" || !supports(feature)) {
 			continue
 		}
-		data, err := loadFile(ctx, c.runtime.Files, f, maxModelFileBytes-c.bytes)
+		data, err := loadFile(ctx, m.Loader, f, maxModelFileBytes-m.used)
 		if err != nil {
 			return nil, err
 		}
-		c.bytes += int64(len(data))
+		m.used += int64(len(data))
 		format := strings.TrimPrefix(f.Extension, ".")
 		if format == "" {
 			format = strings.TrimPrefix(path.Ext(f.Filename), ".")

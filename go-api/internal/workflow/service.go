@@ -373,3 +373,6 @@ func (s *Service) History(ctx context.Context, o domain.RunOwner, message string
 	}
 	return turns, nil
 }
+func (s *Service) PromptMedia(o domain.RunOwner) nodes.PromptMedia {
+	return nodes.PromptMedia{Loader: s.files(domain.Job{Execution: domain.Execution{Owner: o}})}
+}

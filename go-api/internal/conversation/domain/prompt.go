@@ -134,3 +134,45 @@ func (d Direct) Compose(mode string, context *string, history []provider.Object)
 	}
 	return req, nil
 }
+
+// SavedPrompts records the prompt convention used by 1.21.1 without
+// retaining the multimodal request body.
+func SavedPrompts(mode string, messages []provider.Object) []engine.Fields {
+	logs := make([]engine.Fields, 0, len(messages))
+	for _, msg := range messages {
+		text, _ := msg["content"].(string)
+		files := []engine.Fields{}
+		if parts, ok := msg["content"].([]any); ok {
+			for _, part := range parts {
+				v, _ := part.(engine.Fields)
+				switch v["type"] {
+				case "text":
+					s, _ := v["data"].(string)
+					text += s
+				case "audio", "image":
+					data, _ := v["base64_data"].(string)
+					short := "...[TRUNCATED]..."
+					if len(data) > 20 {
+						short = data[:10] + short + data[len(data)-10:]
+					}
+					f := engine.Fields{"type": v["type"], "data": short}
+					if v["type"] == "image" {
+						f["detail"] = v["detail"]
+					} else {
+						f["format"] = v["format"]
+					}
+					files = append(files, f)
+				}
+			}
+		}
+		log := engine.Fields{"role": msg["role"], "text": text}
+		if mode == "chat" || len(files) > 0 {
+			log["files"] = files
+		}
+		if calls, ok := msg["tool_calls"].([]any); ok && len(calls) > 0 {
+			log["tool_calls"] = calls
+		}
+		logs = append(logs, log)
+	}
+	return logs
+}
