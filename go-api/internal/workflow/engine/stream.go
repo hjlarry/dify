@@ -286,6 +286,6 @@ func (s *ResponseStream) emit(ctx context.Context, f *responseFrame, n Node, pat
 	}
 	s.sequence++
 	return s.output(ctx, Event{Kind: NodeRunStreamChunk, Sequence: s.sequence, RunID: s.runID, FrameID: f.id,
-		NodeID: n.ID, NodeVersion: n.Version, NodeType: n.Type, Attempt: max(1, part.attempt), InvocationID: part.id,
+		NodeID: n.ID, NodeVersion: "1", ExecutorVersion: n.Version, NodeType: n.Type, Attempt: max(1, part.attempt), InvocationID: part.id,
 		Chunk: Chunk{Selector: slices.Clone(path), Text: part.text, Final: part.final}})
 }

@@ -99,6 +99,9 @@ type Outcome struct {
 // Event is the internal run stream. It includes private frame writes that
 // must pass through response filtering before any public client sees them.
 type Event struct {
+	// Graphon 0.10's node event schema defaults node_version to "1" even
+	// when the executor selected by Dify uses a later configuration version.
+	ExecutorVersion                             string
 	ParentFrameID, ContainerInvocationID        string
 	Index                                       int
 	Hidden                                      bool

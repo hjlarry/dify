@@ -27,12 +27,13 @@ type Reader interface {
 	Variable(Selector) (Write, bool)
 	ByPrefix(string) Fields
 	OrderedEntries() []Write
+	Fork(...string) *Pool
 	Render(string) Parts
 }
 type view struct{ Reader }
 
 func (in Invocation) event(kind EventKind) Event {
-	return Event{Kind: kind, FrameID: in.FrameID, InvocationID: in.ID, NodeID: in.Node.ID, NodeType: in.Node.Type, NodeVersion: in.Node.Version, Attempt: in.Attempt, RetryIndex: in.Attempt - 1}
+	return Event{Kind: kind, FrameID: in.FrameID, InvocationID: in.ID, NodeID: in.Node.ID, NodeType: in.Node.Type, NodeVersion: "1", ExecutorVersion: in.Node.Version, Attempt: in.Attempt, RetryIndex: in.Attempt - 1}
 }
 
 type message struct {
