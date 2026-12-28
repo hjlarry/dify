@@ -118,3 +118,39 @@ func TestNotionImportSelectionAndPreview(t *testing.T) {
 		t.Fatal(text, err)
 	}
 }
+
+func TestManualSourceSync(t *testing.T) {
+	c := setup(t)
+	c.svc.Vault = sourceVault{}
+	cred := c.addSourceCredential("notion_datasource", c.Account, "only_me", `{"integration_secret":"private"}`, true)
+	out := c.JSON("POST", "datasets/init", object{"indexing_technique": "economy", "data_source": notionSource(cred, uuid.NewString(), uuid.NewString(), uuid.NewString())}, 200)
+	ds := domain.Text(domain.Child(out["dataset"])["id"])
+	docs := out["documents"].([]any)
+	first, disabled, archived := docs[0].(object)["id"].(string), docs[1].(object)["id"].(string), docs[2].(object)["id"].(string)
+	pgtest.Exec(t, c.Storage.PG, `UPDATE documents SET indexing_status='completed',completed_at=now(),enabled=id<>$1,archived=id=$2 WHERE dataset_id=$3`, disabled, archived, ds)
+	path := "datasets/" + ds
+	c.JSON("GET", path+"/notion/sync", nil, 200)
+	c.JSON("GET", path+"/documents/"+first+"/notion/sync", nil, 200)
+	c.JSON("GET", path+"/documents/"+first+"/website-sync", nil, 400)
+	c.JSON("GET", path+"/documents/"+archived+"/notion/sync", nil, 403)
+	var count int
+	if err := c.Storage.PG.QueryRow(t.Context(), `SELECT count(*) FROM go_knowledge_jobs j JOIN documents d ON d.id=j.document_id
+ WHERE j.dataset_id=$1 AND j.details->>'sync'='notion_import' AND d.indexing_status='waiting' AND d.data_source_info::jsonb->>'_notion_sync_recoverable_index'='true'`, ds).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	result := c.JSON("GET", path+"/documents/"+first, nil, 200)
+	if domain.Child(result["data_source_info"])["_notion_sync_recoverable_index"] != nil {
+		t.Fatal("recovery flag leaked")
+	}
+	site := c.JSON("POST", "datasets/init", object{"indexing_technique": "economy", "data_source": websiteSource("jinareader", "", sourceURL)}, 200)
+	webDoc := site["documents"].([]any)[0].(object)["id"].(string)
+	webPath := "datasets/" + site["dataset"].(object)["id"].(string) + "/documents/" + webDoc
+	c.JSON("GET", webPath+"/notion/sync", nil, 400)
+	c.JSON("GET", webPath+"/website-sync", nil, 200)
+	if got := c.JSON("GET", webPath+"/website-sync", nil, 400); got["code"] != "invalid_action" {
+		t.Fatal(got)
+	}
+	if got := c.JSON("GET", webPath, nil, 200); domain.Child(got["data_source_info"])["mode"] != "scrape" {
+		t.Fatal(got)
+	}
+}

@@ -7,6 +7,7 @@ import (
 )
 
 type SourceStore interface {
+	SyncSources(context.Context, domain.Scope, string, string, domain.Object) error
 	BoundNotionPages(context.Context, domain.Scope) (map[string]bool, error)
 	CrawlStarted(context.Context, domain.CrawlRef) float64
 	MarkCrawl(context.Context, domain.CrawlRef, time.Time)
@@ -44,4 +45,25 @@ func (s *Service) WebAccess(ctx context.Context, a domain.Scope, provider string
 		return domain.WebAccess{}, err
 	}
 	return p.Website(c)
+}
+
+func (s *Service) SyncSources(ctx context.Context, a domain.Scope, id, kind string) error {
+	var expected domain.Object
+	if kind == "website_crawl" {
+		doc, err := s.Store.Document(ctx, a, id, "without")
+		if err != nil {
+			return err
+		}
+		if doc["data_source_type"] != kind {
+			return domain.Invalid("Document is not a website document.")
+		}
+		if doc["archived"] == true {
+			return domain.ErrArchived
+		}
+		expected = domain.Child(doc["data_source_info"])
+		if _, _, err = s.storedWebsite(ctx, a.Tenant, expected); err != nil {
+			return err
+		}
+	}
+	return s.Store.SyncSources(ctx, a, id, kind, expected)
 }

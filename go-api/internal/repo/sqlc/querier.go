@@ -182,6 +182,7 @@ type Querier interface {
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
+	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
 	LockTagPool(ctx context.Context, scope string) error
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
@@ -256,6 +257,7 @@ type Querier interface {
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
 	SourceCredential(ctx context.Context, arg SourceCredentialParams) (SourceCredentialRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
+	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)

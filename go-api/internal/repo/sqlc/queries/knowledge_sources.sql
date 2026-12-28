@@ -20,3 +20,19 @@ FROM documents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.
 SELECT id::text AS id, coalesce(data_source_info,'')::text AS source
 FROM documents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
  AND enabled AND data_source_type='notion_import' ORDER BY id FOR UPDATE;
+
+-- name: LockSyncSources :many
+SELECT d.id::text AS id, d.data_source_type, coalesce(d.data_source_info,'')::text AS source,
+       d.archived, d.indexing_status, d.completed_at,
+       EXISTS (SELECT 1 FROM go_knowledge_jobs q WHERE q.tenant_id=d.tenant_id AND q.dataset_id=d.dataset_id
+            AND q.document_id=d.id AND q.kind='ingest' AND q.completed_at IS NULL AND q.details->>'sync'=d.data_source_type) AS syncing
+FROM documents d WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.dataset_id=sqlc.arg(dataset)::text::uuid
+ AND (d.id=nullif(sqlc.arg(document)::text,'')::uuid
+   OR (sqlc.arg(document)::text='' AND d.enabled AND NOT d.archived AND d.data_source_type='notion_import'))
+ORDER BY d.id FOR UPDATE OF d;
+
+-- name: StartDocumentSync :exec
+UPDATE documents SET data_source_info=sqlc.arg(info)::text,indexing_status='waiting',error=NULL,updated_at=now(),
+ completed_at=CASE WHEN sqlc.arg(clear_completed)::boolean THEN NULL ELSE completed_at END
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ AND id=sqlc.arg(document)::text::uuid;

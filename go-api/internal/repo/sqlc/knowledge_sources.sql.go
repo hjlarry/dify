@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const boundNotionDocuments = `-- name: BoundNotionDocuments :many
@@ -81,6 +83,61 @@ func (q *Queries) LockNotionDocuments(ctx context.Context, arg LockNotionDocumen
 	return items, nil
 }
 
+const lockSyncSources = `-- name: LockSyncSources :many
+SELECT d.id::text AS id, d.data_source_type, coalesce(d.data_source_info,'')::text AS source,
+       d.archived, d.indexing_status, d.completed_at,
+       EXISTS (SELECT 1 FROM go_knowledge_jobs q WHERE q.tenant_id=d.tenant_id AND q.dataset_id=d.dataset_id
+            AND q.document_id=d.id AND q.kind='ingest' AND q.completed_at IS NULL AND q.details->>'sync'=d.data_source_type) AS syncing
+FROM documents d WHERE d.tenant_id=$1::text::uuid AND d.dataset_id=$2::text::uuid
+ AND (d.id=nullif($3::text,'')::uuid
+   OR ($3::text='' AND d.enabled AND NOT d.archived AND d.data_source_type='notion_import'))
+ORDER BY d.id FOR UPDATE OF d
+`
+
+type LockSyncSourcesParams struct {
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+}
+
+type LockSyncSourcesRow struct {
+	ID             string           `json:"id"`
+	DataSourceType string           `json:"data_source_type"`
+	Source         string           `json:"source"`
+	Archived       bool             `json:"archived"`
+	IndexingStatus string           `json:"indexing_status"`
+	CompletedAt    pgtype.Timestamp `json:"completed_at"`
+	Syncing        bool             `json:"syncing"`
+}
+
+func (q *Queries) LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error) {
+	rows, err := q.db.Query(ctx, lockSyncSources, arg.Tenant, arg.Dataset, arg.Document)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockSyncSourcesRow{}
+	for rows.Next() {
+		var i LockSyncSourcesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DataSourceType,
+			&i.Source,
+			&i.Archived,
+			&i.IndexingStatus,
+			&i.CompletedAt,
+			&i.Syncing,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sourceCredential = `-- name: SourceCredential :one
 SELECT c.id::text AS id, c.encrypted_credentials::text AS sealed, c.auth_type, c.expires_at,
        coalesce(c.user_id::text,'')::text AS owner
@@ -130,4 +187,30 @@ func (q *Queries) SourceCredential(ctx context.Context, arg SourceCredentialPara
 		&i.Owner,
 	)
 	return i, err
+}
+
+const startDocumentSync = `-- name: StartDocumentSync :exec
+UPDATE documents SET data_source_info=$1::text,indexing_status='waiting',error=NULL,updated_at=now(),
+ completed_at=CASE WHEN $2::boolean THEN NULL ELSE completed_at END
+WHERE tenant_id=$3::text::uuid AND dataset_id=$4::text::uuid
+ AND id=$5::text::uuid
+`
+
+type StartDocumentSyncParams struct {
+	Info           string `json:"info"`
+	ClearCompleted bool   `json:"clear_completed"`
+	Tenant         string `json:"tenant"`
+	Dataset        string `json:"dataset"`
+	Document       string `json:"document"`
+}
+
+func (q *Queries) StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error {
+	_, err := q.db.Exec(ctx, startDocumentSync,
+		arg.Info,
+		arg.ClearCompleted,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+	)
+	return err
 }

@@ -2,11 +2,13 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	"reflect"
 	"time"
 )
 
@@ -44,4 +46,68 @@ func (s *Store) MarkCrawl(ctx context.Context, r domain.CrawlRef, t time.Time) {
 	if s.Cache != nil {
 		_ = s.Cache.Set(ctx, s.crawlKey(r), float64(t.UnixMicro())/1e6, 24*time.Hour).Err()
 	}
+}
+
+func (s *Store) SyncSources(ctx context.Context, a domain.Scope, id, kind string, expected domain.Object) error {
+	if id != "" && uuid.Validate(id) != nil || id == "" && kind != "notion_import" {
+		return domain.ErrDocument
+	}
+	return s.change(ctx, a, false, func(q *sqlc.Queries) error {
+		rows, err := q.LockSyncSources(ctx, sqlc.LockSyncSourcesParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: id})
+		if err != nil {
+			return err
+		}
+		if id != "" && len(rows) == 0 {
+			return domain.ErrDocument
+		}
+		for _, row := range rows {
+			if row.DataSourceType != kind {
+				return domain.Invalid("Document is not notion type")
+			}
+			if row.Archived {
+				return domain.ErrArchived
+			}
+			if row.Syncing {
+				if kind == "website_crawl" {
+					return domain.InvalidAction("Document is being synced, please try again later.")
+				}
+				continue
+			}
+			info := jsonObject([]byte(row.Source))
+			if info == nil {
+				return domain.Invalid("Invalid stored data source.")
+			}
+			clear := false
+			switch kind {
+			case "website_crawl":
+				for _, key := range []string{"provider", "provider_instance_id", "job_id", "url", "mode", "only_main_content"} {
+					if !reflect.DeepEqual(info[key], expected[key]) {
+						return domain.InvalidAction("Website source changed. Retry the sync.")
+					}
+				}
+				info["mode"] = "scrape"
+			case "notion_import":
+				const marker = "_notion_sync_recoverable_index"
+				if row.CompletedAt.Valid && (row.IndexingStatus == "completed" || row.IndexingStatus == "waiting" && info[marker] == true) {
+					info[marker] = true
+				} else {
+					delete(info, marker)
+					clear = true
+				}
+			default:
+				return domain.ErrDocument
+			}
+			data, err := json.Marshal(info)
+			if err != nil {
+				return err
+			}
+			if err = q.StartDocumentSync(ctx, sqlc.StartDocumentSyncParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: row.ID, Info: string(data), ClearCompleted: clear}); err != nil {
+				return err
+			}
+			if err = queue(ctx, q, a, row.ID, "ingest", object{"sync": kind}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

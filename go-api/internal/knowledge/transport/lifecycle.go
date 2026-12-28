@@ -7,6 +7,11 @@ import (
 )
 
 func (a API) lifecycle(mux *http.ServeMux) {
+	for path, kind := range map[string]string{"/{dataset}/notion/sync": "notion_import", doc + "/notion/sync": "notion_import", doc + "/website-sync": "website_crawl"} {
+		a.handle(mux, "GET", console+path, "dataset_edit", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+			return success(w, a.Service.SyncSources(r.Context(), s, r.PathValue("document"), kind))
+		})
+	}
 	a.both(mux, "DELETE", doc, "dataset_delete_file", a.deleteDocuments)
 	a.handle(mux, "DELETE", console+docs, "dataset_delete_file", false, a.deleteDocuments)
 	a.handle(mux, "PATCH", service+docs+"/status/{action}", "", false, a.documentStatus)
