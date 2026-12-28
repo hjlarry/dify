@@ -6,6 +6,8 @@ import (
 	"errors"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -64,8 +66,11 @@ func (s Runs) debugValues(ctx context.Context, p domain.Principal, param sqlc.Re
 	if s.Pool == nil || p.Role != "account" || !p.Valid() {
 		return nil, 0, domain.ErrNoWorkflow
 	}
+	return readDebugValues(ctx, sqlc.New(s.Pool), p, param)
+}
+func readDebugValues(ctx context.Context, q *sqlc.Queries, p domain.Principal, param sqlc.ReadDebugValuesParams) ([]domain.DraftValue, int64, error) {
 	param.Tenant, param.App, param.Actor = p.Tenant, p.App, p.User
-	rows, err := sqlc.New(s.Pool).ReadDebugValues(ctx, param)
+	rows, err := q.ReadDebugValues(ctx, param)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -111,4 +116,81 @@ func (s Runs) StepConversation(ctx context.Context, p domain.Principal, preferre
 		return err
 	})
 	return id, err
+}
+
+func (s Runs) EditValue(ctx context.Context, p domain.Principal, before, after domain.DraftValue, reset *domain.Version, replace bool, uploads []string) (domain.DraftValue, error) {
+	var result domain.DraftValue
+	if s.Pool == nil || !p.Valid() || p.Role != "account" || uuid.Validate(before.ID) != nil || before.ID != after.ID || before.Node != after.Node || !json.Valid([]byte(after.Body)) {
+		return result, domain.ErrNoDraftValue
+	}
+	param := sqlc.EditDebugValueParams{Tenant: p.Tenant, App: p.App, Actor: p.User, ID: before.ID, Updated: timestamp(before.Updated), Previous: before.Kind,
+		Name: after.Name, Kind: after.Kind, Body: after.Body, ReplaceValue: replace}
+	if reset != nil {
+		param.Workflow, param.Graph, param.Variables, param.Reset = reset.ID, reset.Graph, reset.Conversation, true
+	}
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if len(uploads) > 0 {
+			ids, err := q.LockDebugUploads(ctx, sqlc.LockDebugUploadsParams{Tenant: p.Tenant, Files: uploads})
+			if err != nil {
+				return err
+			}
+			if len(ids) != len(uploads) {
+				return domain.ErrDraftConflict
+			}
+		}
+		n, err := q.EditDebugValue(ctx, param)
+		var dbErr *pgconn.PgError
+		if errors.As(err, &dbErr) && dbErr.Code == "23505" {
+			return domain.ErrDraftConflict
+		}
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.ErrDraftConflict
+		}
+		rows, _, err := readDebugValues(ctx, q, p, sqlc.ReadDebugValuesParams{ID: before.ID})
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 {
+			return domain.ErrNoDraftValue
+		}
+		result = rows[0]
+		return nil
+	})
+	return result, err
+}
+
+func (s Runs) DeleteValues(ctx context.Context, p domain.Principal, id, node string, updated time.Time) error {
+	if s.Pool == nil || !p.Valid() || p.Role != "account" || id != "" && uuid.Validate(id) != nil {
+		return domain.ErrNoDraftValue
+	}
+	n, err := sqlc.New(s.Pool).DeleteDebugValues(ctx, sqlc.DeleteDebugValuesParams{Tenant: p.Tenant, App: p.App, Actor: p.User, ID: id, Node: node, Updated: timestamp(updated)})
+	if err == nil && id != "" && n == 0 {
+		if !updated.IsZero() {
+			return domain.ErrDraftConflict
+		}
+		return domain.ErrNoDraftValue
+	}
+	return err
+}
+
+func (s Runs) OriginalValue(ctx context.Context, p domain.Principal, v domain.DraftValue) (string, string, error) {
+	if !p.Valid() || p.Role != "account" || s.Pool == nil {
+		return "", "", domain.ErrNoDraftValue
+	}
+	if v.Execution == "" {
+		return "", "", nil
+	}
+	name := v.Name
+	if v.Node == "sys" {
+		name = "sys." + name
+	}
+	row, err := sqlc.New(s.Pool).OriginalDebugValue(ctx, sqlc.OriginalDebugValueParams{Tenant: p.Tenant, App: p.App, Actor: p.User, Execution: v.Execution, OutputName: name, System: v.Node == "sys"})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return row.Original, row.UploadID, err
 }

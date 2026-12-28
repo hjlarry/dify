@@ -198,7 +198,18 @@ func (h *History) finishNode(c *domain.Change, e engine.Event) error {
 	}
 	result := e.Result
 	if n.Type == "start" {
+		// The debugger can reset these two editable system variables from
+		// the recorded start. Never persist the flattened environment here.
 		result.Outputs = result.Inputs
+		if h.Job.Origin == "debugger" {
+			result.Outputs = engine.Fields{}
+			maps.Copy(result.Outputs, result.Inputs)
+			for _, key := range []string{"sys.files", "sys.query"} {
+				if value, ok := e.Result.Outputs[key]; ok {
+					result.Outputs[key] = value
+				}
+			}
+		}
 	}
 	inputs, outputs, process, meta := publicFields(result.Inputs), publicFields(result.Outputs), publicFields(result.Process), publicFields(result.Metadata)
 	if e.ContainerID != "" {

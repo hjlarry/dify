@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
@@ -465,5 +466,108 @@ func TestDraftContainerExecution(t *testing.T) {
 	var count int
 	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM workflow_node_executions WHERE app_id=$1 AND (triggered_from<>'single-step' OR node_id IN ('s','after'))", h.app).Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestDraftVariableWrites(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	c := h.c
+	h.draft(echoGraph)
+	p := domain.Principal{Tenant: c.Tenant, User: c.Account, Role: "account", App: h.app}
+	path := "apps/" + h.app + "/workflows/draft/"
+	c.JSON("POST", path+"nodes/s/run", engine.Fields{"inputs": engine.Fields{"text": "original"}}, 200)
+	values, err := h.s.Runs.DraftValues(t.Context(), p, []string{"s"})
+	if err != nil || len(values) != 1 {
+		t.Fatal(err, values)
+	}
+	stale := values[0]
+	variable := path + "variables/" + stale.ID
+	patch := func(value any, want int) engine.Fields {
+		t.Helper()
+		return c.JSON("PATCH", variable, engine.Fields{"value": value}, want)
+	}
+	patch(false, 400)
+	updated := patch("replacement", 200)
+	if updated["edited"] != true || updated["value"] != "replacement" {
+		t.Fatal(updated)
+	}
+	if _, err := h.s.EditVariable(t.Context(), p, stale, nil, "stale"); !errors.Is(err, domain.ErrDraftConflict) {
+		t.Fatal("overwrote a committed edit", err)
+	}
+	row := c.JSON("POST", path+"nodes/e/run", engine.Fields{"inputs": engine.Fields{}}, 200)
+	if row["outputs"].(engine.Fields)["answer"] != "replacement" {
+		t.Fatal(row)
+	}
+	restored := c.JSON("PUT", variable+"/reset", nil, 200)
+	if restored["value"] != "original" || restored["edited"] != false {
+		t.Fatal(restored)
+	}
+	c.JSON("PATCH", variable, engine.Fields{"name": "removed"}, 200)
+	c.JSON("PUT", variable+"/reset", nil, 204)
+	c.JSON("GET", variable, nil, 404)
+	c.JSON("DELETE", path+"nodes/sys/variables", nil, 400)
+	c.JSON("DELETE", path+"nodes/e/variables", nil, 204)
+	if rows := c.JSON("GET", path+"nodes/e/variables", nil, 200); len(rows["items"].([]any)) != 0 {
+		t.Fatal(rows)
+	}
+	for _, item := range c.JSON("GET", path+"system-variables", nil, 200)["items"].([]any) {
+		obj := item.(engine.Fields)
+		switch obj["name"] {
+		case "user_id":
+			c.JSON("PATCH", path+"variables/"+obj["id"].(string), engine.Fields{"value": "fake"}, 400)
+			c.JSON("PUT", path+"variables/"+obj["id"].(string)+"/reset", nil, 400)
+		case "files":
+			c.JSON("DELETE", path+"variables/"+obj["id"].(string), nil, 204)
+		}
+	}
+	c.JSON("DELETE", path+"variables", nil, 204)
+	if list := c.JSON("GET", path+"variables", nil, 200); list["total"] != float64(0) {
+		t.Fatal(list)
+	}
+}
+
+func TestDraftResetSources(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	id := h.draft(echoGraph)
+	c := h.c
+	path := "apps/" + h.app + "/workflows/draft/"
+	start := c.JSON("POST", path+"nodes/s/run", engine.Fields{"inputs": engine.Fields{"text": "base"}}, 200)
+	url := func(node, name string) string {
+		t.Helper()
+		var id string
+		if err := c.Storage.PG.QueryRow(t.Context(), "SELECT id::text FROM workflow_draft_variables WHERE app_id=$1 AND user_id=$2 AND node_id=$3 AND name=$4", h.app, c.Account, node, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return path + "variables/" + id
+	}
+	pgtest.Exec(t, c.Storage.PG, `UPDATE workflows SET conversation_variables='{"a":{"id":"a","value_type":"number","name":"counter","value":5}}' WHERE id=$1`, id)
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO workflow_draft_variables(app_id,user_id,node_id,name,description,selector,value_type,value,visible,editable,node_execution_id)
+        VALUES($1,$2,'conversation','counter','','["conversation","counter"]','number','1',true,true,NULL),
+        ($1,$2,'s','credential','','["s","credential"]','secret','"private"',true,true,$3)`, h.app, c.Account, start["id"])
+	variable := url("conversation", "counter")
+	c.JSON("PATCH", variable, engine.Fields{"value": 15}, 200)
+	if value := c.JSON("PUT", variable+"/reset", nil, 200); value["value"] != float64(5) || value["edited"] != false {
+		t.Fatal(value)
+	}
+	token := url("s", "credential")
+	if secret := c.JSON("GET", token, nil, 200); secret["value"] == "private" {
+		t.Fatal("exposed secret")
+	}
+	c.JSON("PUT", token+"/reset", nil, 409)
+	u, err := h.s.Knowledge.Files.Save(t.Context(), knowledge.Scope{Tenant: c.Tenant, Account: c.Account}, knowledge.FileInput{Name: "note.txt", Media: "text/plain", Data: []byte("content")}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := url("sys", "files")
+	patch := func(id string, want int) engine.Fields {
+		t.Helper()
+		return c.JSON("PATCH", file, engine.Fields{"value": []any{engine.Fields{"type": "document", "transfer_method": "local_file", "upload_file_id": id}}}, want)
+	}
+	patch(uuid.NewString(), 400)
+	if obj := patch(u.ID, 200); obj["value_type"] != "array[file]" || obj["value"].([]any)[0].(engine.Fields)["related_id"] != u.ID {
+		t.Fatal(obj)
+	}
+	if obj := c.JSON("PUT", file+"/reset", nil, 200); len(obj["value"].([]any)) != 0 {
+		t.Fatal(obj)
 	}
 }

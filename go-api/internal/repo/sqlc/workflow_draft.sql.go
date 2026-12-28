@@ -80,6 +80,91 @@ func (q *Queries) CreateDebugConversation(ctx context.Context, arg CreateDebugCo
 	return id, err
 }
 
+const deleteDebugValues = `-- name: DeleteDebugValues :execrows
+DELETE FROM workflow_draft_variables v USING apps a WHERE v.app_id=a.id AND a.tenant_id=$1::text::uuid
+AND a.id=$2::text::uuid AND v.user_id=$3::text::uuid
+AND ($4::text='' OR v.id=nullif($4::text,'')::uuid)
+AND ($5::text='' OR v.node_id=$5::text)
+AND ($6::timestamp IS NULL OR v.updated_at=$6::timestamp)
+`
+
+type DeleteDebugValuesParams struct {
+	Tenant  string           `json:"tenant"`
+	App     string           `json:"app"`
+	Actor   string           `json:"actor"`
+	ID      string           `json:"id"`
+	Node    string           `json:"node"`
+	Updated pgtype.Timestamp `json:"updated"`
+}
+
+func (q *Queries) DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDebugValues,
+		arg.Tenant,
+		arg.App,
+		arg.Actor,
+		arg.ID,
+		arg.Node,
+		arg.Updated,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editDebugValue = `-- name: EditDebugValue :execrows
+UPDATE workflow_draft_variables v SET updated_at=clock_timestamp(),
+ last_edited_at=CASE WHEN $1::boolean THEN NULL ELSE clock_timestamp() END,
+ name=$2::text,selector=json_build_array(v.node_id,$2::text)::text,
+ value_type=$3::text,value=$4::text,
+ file_id=CASE WHEN $5::boolean THEN NULL ELSE v.file_id END
+FROM apps a WHERE v.app_id=a.id AND a.tenant_id=$6::text::uuid AND a.id=$7::text::uuid
+AND v.user_id=$8::text::uuid AND v.id=$9::text::uuid AND v.editable
+AND v.updated_at=$10::timestamp AND v.value_type=$11::text
+AND ($12::text='' OR EXISTS (SELECT 1 FROM workflows w WHERE w.id=nullif($12::text,'')::uuid
+ AND w.app_id=a.id AND w.tenant_id=a.tenant_id AND w.version='draft' AND w.graph=$13::text AND w.conversation_variables=$14::text))
+`
+
+type EditDebugValueParams struct {
+	Reset        bool             `json:"reset_"`
+	Name         string           `json:"name"`
+	Kind         string           `json:"kind"`
+	Body         string           `json:"body"`
+	ReplaceValue bool             `json:"replace_value"`
+	Tenant       string           `json:"tenant"`
+	App          string           `json:"app"`
+	Actor        string           `json:"actor"`
+	ID           string           `json:"id"`
+	Updated      pgtype.Timestamp `json:"updated"`
+	Previous     string           `json:"previous"`
+	Workflow     string           `json:"workflow"`
+	Graph        string           `json:"graph"`
+	Variables    string           `json:"variables"`
+}
+
+func (q *Queries) EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editDebugValue,
+		arg.Reset,
+		arg.Name,
+		arg.Kind,
+		arg.Body,
+		arg.ReplaceValue,
+		arg.Tenant,
+		arg.App,
+		arg.Actor,
+		arg.ID,
+		arg.Updated,
+		arg.Previous,
+		arg.Workflow,
+		arg.Graph,
+		arg.Variables,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endDebugStep = `-- name: EndDebugStep :execrows
 UPDATE workflow_node_executions n SET inputs=nullif($1::text,''),outputs=nullif($2::text,''),
  process_data=nullif($3::text,''),execution_metadata=nullif($4::text,''),
@@ -194,6 +279,36 @@ func (q *Queries) InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFi
 	return result.RowsAffected(), nil
 }
 
+const lockDebugUploads = `-- name: LockDebugUploads :many
+SELECT u.id::text AS id FROM upload_files u WHERE u.tenant_id=$1::text::uuid
+AND u.id=ANY($2::text[]::uuid[]) ORDER BY u.id FOR SHARE
+`
+
+type LockDebugUploadsParams struct {
+	Tenant string   `json:"tenant"`
+	Files  []string `json:"files"`
+}
+
+func (q *Queries) LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockDebugUploads, arg.Tenant, arg.Files)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nodeExecutionDetails = `-- name: NodeExecutionDetails :many
 SELECT n.app_id::text AS source_app, coalesce(nullif(n.node_execution_id,''),n.id::text)::text AS execution,
  jsonb_build_object(
@@ -269,6 +384,45 @@ func (q *Queries) NodeExecutionDetails(ctx context.Context, arg NodeExecutionDet
 		return nil, err
 	}
 	return items, nil
+}
+
+const originalDebugValue = `-- name: OriginalDebugValue :one
+SELECT coalesce((nullif(n.outputs,'')::jsonb->($1::text))::text,
+ CASE WHEN $2::boolean THEN (nullif(r.inputs,'')::jsonb->($1::text))::text END,'')::text AS original,
+ coalesce(f.file_id::text,'')::text AS upload_id
+FROM workflow_node_executions n
+LEFT JOIN workflow_runs r ON n.workflow_run_id=r.id AND n.tenant_id=r.tenant_id AND n.app_id=r.app_id
+LEFT JOIN workflow_node_execution_offload f ON f.node_execution_id=n.id AND f.app_id=n.app_id AND f.tenant_id=n.tenant_id AND f.type='outputs'
+WHERE n.id=$3::text::uuid AND n.tenant_id=$4::text::uuid AND n.app_id=$5::text::uuid
+AND n.created_by=$6::text::uuid AND n.created_by_role='account'
+`
+
+type OriginalDebugValueParams struct {
+	OutputName string `json:"output_name"`
+	System     bool   `json:"system_"`
+	Execution  string `json:"execution"`
+	Tenant     string `json:"tenant"`
+	App        string `json:"app"`
+	Actor      string `json:"actor"`
+}
+
+type OriginalDebugValueRow struct {
+	Original string `json:"original"`
+	UploadID string `json:"upload_id"`
+}
+
+func (q *Queries) OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error) {
+	row := q.db.QueryRow(ctx, originalDebugValue,
+		arg.OutputName,
+		arg.System,
+		arg.Execution,
+		arg.Tenant,
+		arg.App,
+		arg.Actor,
+	)
+	var i OriginalDebugValueRow
+	err := row.Scan(&i.Original, &i.UploadID)
+	return i, err
 }
 
 const readDebugValues = `-- name: ReadDebugValues :many

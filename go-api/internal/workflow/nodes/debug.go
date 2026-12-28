@@ -188,3 +188,14 @@ func debugInputValue(ctx context.Context, raw any, resolve InputFileResolver) (a
 	}
 	return files, nil
 }
+
+func ParseDraftEdit(ctx context.Context, kind engine.Kind, raw any, resolve InputFileResolver) (engine.Value, error) {
+	if kind == engine.FileKind || kind == engine.ArrayFile {
+		value, err := debugInputValue(ctx, raw, resolve)
+		if err != nil {
+			return engine.Value{}, err
+		}
+		raw = value
+	}
+	return engine.Typed(kind, raw)
+}

@@ -131,6 +131,7 @@ type Querier interface {
 	DefaultSourceCredential(ctx context.Context, arg DefaultSourceCredentialParams) error
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
+	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteSourceCredential(ctx context.Context, arg DeleteSourceCredentialParams) error
 	DeleteSourceKeyBinding(ctx context.Context, arg DeleteSourceKeyBindingParams) error
@@ -157,6 +158,7 @@ type Querier interface {
 	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
+	EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
@@ -237,6 +239,7 @@ type Querier interface {
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
+	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
@@ -283,6 +286,7 @@ type Querier interface {
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
 	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
+	OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)

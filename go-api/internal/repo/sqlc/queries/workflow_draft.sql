@@ -96,3 +96,36 @@ INSERT INTO conversations(app_id,app_model_config_id,model_id,mode,name,inputs,i
 SELECT a.id,a.app_model_config_id,'',a.mode,'Draft Debugging Conversation','{}','','','normal','debugger','console',sqlc.arg(actor)::text::uuid
 FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND a.mode='advanced-chat'
 RETURNING id::text AS id;
+
+-- name: LockDebugUploads :many
+SELECT u.id::text AS id FROM upload_files u WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid
+AND u.id=ANY(sqlc.arg(files)::text[]::uuid[]) ORDER BY u.id FOR SHARE;
+
+-- name: EditDebugValue :execrows
+UPDATE workflow_draft_variables v SET updated_at=clock_timestamp(),
+ last_edited_at=CASE WHEN sqlc.arg(reset_)::boolean THEN NULL ELSE clock_timestamp() END,
+ name=sqlc.arg(name)::text,selector=json_build_array(v.node_id,sqlc.arg(name)::text)::text,
+ value_type=sqlc.arg(kind)::text,value=sqlc.arg(body)::text,
+ file_id=CASE WHEN sqlc.arg(replace_value)::boolean THEN NULL ELSE v.file_id END
+FROM apps a WHERE v.app_id=a.id AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+AND v.user_id=sqlc.arg(actor)::text::uuid AND v.id=sqlc.arg(id)::text::uuid AND v.editable
+AND v.updated_at=sqlc.arg(updated)::timestamp AND v.value_type=sqlc.arg(previous)::text
+AND (sqlc.arg(workflow)::text='' OR EXISTS (SELECT 1 FROM workflows w WHERE w.id=nullif(sqlc.arg(workflow)::text,'')::uuid
+ AND w.app_id=a.id AND w.tenant_id=a.tenant_id AND w.version='draft' AND w.graph=sqlc.arg(graph)::text AND w.conversation_variables=sqlc.arg(variables)::text));
+
+-- name: DeleteDebugValues :execrows
+DELETE FROM workflow_draft_variables v USING apps a WHERE v.app_id=a.id AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+AND a.id=sqlc.arg(app)::text::uuid AND v.user_id=sqlc.arg(actor)::text::uuid
+AND (sqlc.arg(id)::text='' OR v.id=nullif(sqlc.arg(id)::text,'')::uuid)
+AND (sqlc.arg(node)::text='' OR v.node_id=sqlc.arg(node)::text)
+AND (sqlc.narg(updated)::timestamp IS NULL OR v.updated_at=sqlc.narg(updated)::timestamp);
+
+-- name: OriginalDebugValue :one
+SELECT coalesce((nullif(n.outputs,'')::jsonb->(sqlc.arg(output_name)::text))::text,
+ CASE WHEN sqlc.arg(system_)::boolean THEN (nullif(r.inputs,'')::jsonb->(sqlc.arg(output_name)::text))::text END,'')::text AS original,
+ coalesce(f.file_id::text,'')::text AS upload_id
+FROM workflow_node_executions n
+LEFT JOIN workflow_runs r ON n.workflow_run_id=r.id AND n.tenant_id=r.tenant_id AND n.app_id=r.app_id
+LEFT JOIN workflow_node_execution_offload f ON f.node_execution_id=n.id AND f.app_id=n.app_id AND f.tenant_id=n.tenant_id AND f.type='outputs'
+WHERE n.id=sqlc.arg(execution)::text::uuid AND n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid
+AND n.created_by=sqlc.arg(actor)::text::uuid AND n.created_by_role='account';

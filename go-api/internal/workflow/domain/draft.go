@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+var ErrDraftConflict = errors.New("draft variable changed during editing")
 var ErrNoDraftValue = errors.New("draft variable not found")
 
 // DraftValue is the private debugger value. Body carries the Graphon segment's

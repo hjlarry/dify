@@ -12,6 +12,9 @@ import (
 
 func draftValue(node, name, id string, v engine.Value) (domain.DraftValue, error) {
 	kind := v.Kind()
+	if node == "sys" && name == "files" && kind.Array() {
+		kind = engine.ArrayFile
+	}
 	if kind.Numeric() {
 		kind = engine.Number
 	}
