@@ -131,6 +131,7 @@ type Querier interface {
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
+	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
@@ -143,12 +144,15 @@ type Querier interface {
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	KeywordSegments(ctx context.Context, arg KeywordSegmentsParams) ([]KeywordSegmentsRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
+	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
+	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
@@ -182,6 +186,7 @@ type Querier interface {
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
+	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)

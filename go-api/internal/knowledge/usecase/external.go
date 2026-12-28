@@ -67,6 +67,9 @@ func (s *Service) SaveTemplate(ctx context.Context, a domain.Scope, id, name str
 }
 
 func (s *Service) ExternalHit(ctx context.Context, a domain.Scope, query string, model, filters domain.Object) (domain.Object, error) {
+	return s.externalHit(ctx, a, query, model, filters, true)
+}
+func (s *Service) externalHit(ctx context.Context, a domain.Scope, query string, model, filters domain.Object, record bool) (domain.Object, error) {
 	if query == "" || utf8.RuneCountInString(query) > 250 {
 		return nil, domain.Invalid("Invalid query.")
 	}
@@ -82,8 +85,10 @@ func (s *Service) ExternalHit(ctx context.Context, a domain.Scope, query string,
 	if err != nil {
 		return nil, domain.ErrHitTesting
 	}
-	if err = s.Store.RecordQuery(ctx, a, query); err != nil {
-		return nil, err
+	if record {
+		if err = s.Store.RecordQuery(ctx, a, query); err != nil {
+			return nil, err
+		}
 	}
 	return domain.Object{"query": domain.Object{"content": query}, "records": records}, nil
 }

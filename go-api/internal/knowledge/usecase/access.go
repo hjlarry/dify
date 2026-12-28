@@ -20,6 +20,7 @@ type Metadata interface {
 
 type Access interface {
 	Documents
+	SearchStore
 	Segments
 	Jobs
 	Templates

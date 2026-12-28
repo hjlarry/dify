@@ -117,6 +117,8 @@ func (a API) Register(root *http.ServeMux) {
 	}
 	a.documents(mux)
 	a.segments(mux)
+	a.both(mux, "POST", "/{dataset}/hit-testing", "dataset_retrieval_recall", a.hitTest)
+	a.handle(mux, "POST", service+"/{dataset}/retrieve", "", false, a.hitTest)
 	a.datasetInfo(mux)
 	a.metadata(mux)
 	a.external(mux)
@@ -228,4 +230,13 @@ func (a API) enableAPI(w http.ResponseWriter, r *http.Request, scope domain.Scop
 		return domain.Invalid("Invalid status.")
 	}
 	return success(w, a.Service.Store.EnableAPI(r.Context(), scope, status == "enable"))
+}
+
+func (a API) hitTest(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	var req domain.HitRequest
+	if !httpserver.DecodeJSON(w, r, &req, maxBody) {
+		return nil
+	}
+	result, err := a.Service.HitTest(r.Context(), s, req)
+	return respond(w, 200, result, err)
 }
