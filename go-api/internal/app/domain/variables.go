@@ -55,7 +55,8 @@ func (p PatchVariables) Validate() error {
 	return nil
 }
 
-func (v *Variable) normalize(group string) error {
+// Normalize gives saved variables and editor writes the same type checks and namespace.
+func (v *Variable) Normalize(group string) error {
 	if v.ID == "" {
 		v.ID = uuid.NewString()
 	}
@@ -113,7 +114,7 @@ func (v *Variable) normalize(group string) error {
 		valid = ok
 		for _, item := range list {
 			part := Variable{Name: v.Name, ID: v.ID, Type: v.Type[6 : len(v.Type)-1], Value: item}
-			if err := part.normalize(group); err != nil {
+			if err := part.Normalize(group); err != nil {
 				return err
 			}
 		}
@@ -132,6 +133,9 @@ func ParseVariables(raw string) (Variables, error) {
 	vars := Variables{}
 	if raw == "" {
 		return vars, nil
+	}
+	if !json.Valid([]byte(raw)) {
+		return nil, Invalid("Invalid stored workflow variables.")
 	}
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.UseNumber()
@@ -197,7 +201,7 @@ func (vars Variables) Public() Variables {
 
 func (vars Variables) Conversation() (string, error) {
 	for i := range vars {
-		if err := vars[i].normalize("conversation"); err != nil {
+		if err := vars[i].Normalize("conversation"); err != nil {
 			return "", err
 		}
 	}
@@ -218,7 +222,7 @@ func (vars Variables) Merge(patch PatchVariables, encrypt func(string) (string, 
 		removed[id] = true
 	}
 	for _, v := range patch.Upserts {
-		if err := v.normalize("env"); err != nil {
+		if err := v.Normalize("env"); err != nil {
 			return nil, err
 		}
 		if v.Type == "secret" {

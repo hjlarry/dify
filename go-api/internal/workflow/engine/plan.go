@@ -150,3 +150,15 @@ func (e *ValidationError) Error() string {
 func issue(code, nodeID, format string, args ...any) error {
 	return &ValidationError{[]Issue{{code, nodeID, fmt.Sprintf(format, args...)}}}
 }
+
+// Namespaces includes descendant nodes. An iteration can inherit their old
+// values, but may never propagate them as host assignments.
+func (p *Plan) Namespaces() []string {
+	out := p.NodeIDs()
+	for _, id := range p.order {
+		if child := p.nodes[id].child; child != nil {
+			out = append(out, child.Namespaces()...)
+		}
+	}
+	return out
+}
