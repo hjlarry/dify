@@ -12,13 +12,15 @@ import (
 )
 
 const chatflowAnswerSuffix = `-- name: ChatflowAnswerSuffix :one
-SELECT coalesce(string_agg(convert_from(e.body,'UTF8')::json->'data'->>'text','' ORDER BY e.seq),'')::text AS suffix
+SELECT coalesce(string_agg(convert_from(e.body,'UTF8')::json->'data'->>
+ (CASE WHEN e.kind='message_replace' THEN 'answer' ELSE 'text' END),'' ORDER BY e.seq),'')::text AS suffix,
+ coalesce(bool_or(e.kind='message_replace'),false)::boolean AS replaced
 FROM go_workflow_events e
 WHERE e.tenant_id=$1::text::uuid AND e.app_id=$2::text::uuid
- AND e.run_id=$3::text::uuid AND e.kind='text_chunk'
- AND e.seq>coalesce((SELECT max(p.seq) FROM go_workflow_events p
+ AND e.run_id=$3::text::uuid AND e.kind IN ('text_chunk','message_replace')
+ AND e.seq>=coalesce((SELECT max(p.seq) FROM go_workflow_events p
   WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
-   AND p.run_id=$3::text::uuid AND p.kind='workflow_paused'),0)
+   AND p.run_id=$3::text::uuid AND p.kind IN ('workflow_paused','message_replace')),0)
 `
 
 type ChatflowAnswerSuffixParams struct {
@@ -27,13 +29,18 @@ type ChatflowAnswerSuffixParams struct {
 	RunID  string `json:"run_id"`
 }
 
-// Append only visible text since the previous pause. A Python pause already
-// has its answer prefix in messages and no earlier Go stream rows.
-func (q *Queries) ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (string, error) {
+type ChatflowAnswerSuffixRow struct {
+	Suffix   string `json:"suffix"`
+	Replaced bool   `json:"replaced"`
+}
+
+// A pause persists its prefix in messages. A later moderation replacement
+// discards that prefix as well as any earlier deltas from the current phase.
+func (q *Queries) ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (ChatflowAnswerSuffixRow, error) {
 	row := q.db.QueryRow(ctx, chatflowAnswerSuffix, arg.Tenant, arg.App, arg.RunID)
-	var suffix string
-	err := row.Scan(&suffix)
-	return suffix, err
+	var i ChatflowAnswerSuffixRow
+	err := row.Scan(&i.Suffix, &i.Replaced)
+	return i, err
 }
 
 const chatflowModelUsage = `-- name: ChatflowModelUsage :many
@@ -129,25 +136,26 @@ func (q *Queries) ChatflowReply(ctx context.Context, arg ChatflowReplyParams) (C
 }
 
 const finishChatflowMessage = `-- name: FinishChatflowMessage :execrows
-UPDATE messages m SET answer=m.answer||$1::text,updated_at=clock_timestamp(),
- status=$2::text,error=nullif($3::text,''),
- message_tokens=$4::int,answer_tokens=$5::int,
- message_unit_price=$6::text::numeric,message_price_unit=$7::text::numeric,
- answer_unit_price=$8::text::numeric,answer_price_unit=$9::text::numeric,
+UPDATE messages m SET answer=(CASE WHEN $1::boolean THEN '' ELSE m.answer END)||$2::text,updated_at=clock_timestamp(),
+ status=$3::text,error=nullif($4::text,''),
+ message_tokens=$5::int,answer_tokens=$6::int,
+ message_unit_price=$7::text::numeric,message_price_unit=$8::text::numeric,
+ answer_unit_price=$9::text::numeric,answer_price_unit=$10::text::numeric,
  -- Metadata keeps the exact amount when the legacy numeric(10,7) cannot hold it.
- total_price=CASE WHEN round($10::text::numeric,7)<1000 THEN $10::text::numeric END,
- currency=$11::text,
- provider_response_latency=$12::double precision,
- message_metadata=(coalesce(nullif(m.message_metadata,''),'{}')::jsonb||$13::text::jsonb)::text
+ total_price=CASE WHEN round($11::text::numeric,7)<1000 THEN $11::text::numeric END,
+ currency=$12::text,
+ provider_response_latency=$13::double precision,
+ message_metadata=(coalesce(nullif(m.message_metadata,''),'{}')::jsonb||$14::text::jsonb)::text
 FROM conversations c JOIN apps a ON a.id=c.app_id
-WHERE a.tenant_id=$14::text::uuid AND a.id=$15::text::uuid
- AND c.id=$16::text::uuid AND m.app_id=a.id AND m.conversation_id=c.id
- AND m.id=$17::text::uuid AND m.workflow_run_id=$18::text::uuid
- AND (($19::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$20::text::uuid AND m.from_account_id IS NULL)
-  OR ($19::text='account' AND m.from_source='console' AND m.from_account_id=$20::text::uuid AND m.from_end_user_id IS NULL))
+WHERE a.tenant_id=$15::text::uuid AND a.id=$16::text::uuid
+ AND c.id=$17::text::uuid AND m.app_id=a.id AND m.conversation_id=c.id
+ AND m.id=$18::text::uuid AND m.workflow_run_id=$19::text::uuid
+ AND (($20::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$21::text::uuid AND m.from_account_id IS NULL)
+  OR ($20::text='account' AND m.from_source='console' AND m.from_account_id=$21::text::uuid AND m.from_end_user_id IS NULL))
 `
 
 type FinishChatflowMessageParams struct {
+	Replaced            bool    `json:"replaced"`
 	Suffix              string  `json:"suffix"`
 	Status              string  `json:"status_"`
 	Failure             string  `json:"failure"`
@@ -172,6 +180,7 @@ type FinishChatflowMessageParams struct {
 
 func (q *Queries) FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishChatflowMessage,
+		arg.Replaced,
 		arg.Suffix,
 		arg.Status,
 		arg.Failure,

@@ -258,6 +258,13 @@ func (s Runs) Position(ctx context.Context, j domain.Job) (domain.Position, erro
 			return noRow(err, domain.ErrNoRun)
 		}
 		pos.Created, pos.Creator, pos.Index = r.CreatedAt.Time, r.Creator, int(r.Ordinal)
+		if o.Mode == "advanced-chat" && j.Message != "" && (j.PauseID != "" || len(j.Checkpoint) > 0) {
+			m, err := currentChat(ctx, q, o.Principal(), o.Run, true)
+			if err != nil {
+				return err
+			}
+			pos.Answer = m.Answer
+		}
 		rows, err := q.OpenNodeExecutions(ctx, sqlc.OpenNodeExecutionsParams{Tenant: o.Tenant, App: o.App, RunID: o.Run})
 		if err != nil {
 			return err

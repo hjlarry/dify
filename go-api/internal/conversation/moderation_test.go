@@ -5,8 +5,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 const sensitive = `{"enabled":true,"type":"keywords","config":{"keywords":" 拦截 \r\nwOrLD","inputs_config":{"enabled":true,"preset_response":"换个问题"},"outputs_config":{"enabled":true,"preset_response":"已隐藏"}}}`
@@ -99,5 +103,53 @@ func TestChatflowInputModeration(t *testing.T) {
 	b["conversation_id"] = first["conversation_id"]
 	if v := h.json("POST", chatPath, b, 200); v["answer"] != "小王，你好（3）" || h.count("workflow_runs") != 1 {
 		t.Fatal(v)
+	}
+}
+
+func TestChatflowReplacementJournal(t *testing.T) {
+	h := newHost(t, greeting)
+	ctx := t.Context()
+	turn, err := h.s.Chatflow(ctx, h.req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := h.s.Workflows.Runs
+	j, ok, err := runs.Claim(ctx, turn.Run, time.Minute)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	h.exec("UPDATE messages SET answer='旧回答' WHERE id=$1", turn.Message)
+	for i, item := range []struct{ kind, text, want string }{{"text_chunk", "123", "旧回答123"}, {"message_replace", "拦截", "拦截"}, {"message_replace", "替换", "替换"}, {"text_chunk", "！", "替换！"}} {
+		key := "text"
+		if item.kind == "message_replace" {
+			key = "answer"
+		}
+		event, err := execution.Frame(j, item.kind, obj{key: item.text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = runs.Record(ctx, j, run.Change{Initial: i == 0, Events: []run.StreamEvent{event}}); err != nil {
+			t.Fatal(err)
+		}
+		state, err := runs.StreamState(ctx, turn.Principal, turn.Run, true, false)
+		if err != nil || state.Chat == nil || state.Chat.Answer != item.want {
+			t.Fatal(i, state.Chat, err)
+		}
+	}
+	j.Checkpoint = []byte("recorded")
+	pos, err := runs.Position(ctx, j)
+	if err != nil || pos.Answer != "替换！" {
+		t.Fatal(pos, err)
+	}
+	end, err := execution.NewHistory(runs, j, pos).Completion(engine.Outcome{Status: engine.Succeeded}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = runs.Finish(ctx, j, end); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := runs.ChatReply(ctx, turn.Principal, turn.Run)
+	if err != nil || reply.Answer != "替换！" {
+		t.Fatal(reply, err)
 	}
 }

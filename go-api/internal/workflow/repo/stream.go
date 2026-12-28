@@ -47,16 +47,9 @@ func (s Runs) StreamState(ctx context.Context, p domain.Principal, id string, in
 			return nil
 		}
 		if r.Owner.Mode == "advanced-chat" && r.Owner.Conversation != "" {
-			message, err := chatReply(ctx, q, p, id)
+			message, err := currentChat(ctx, q, p, id, include && r.Status != "paused")
 			if err != nil {
 				return err
-			}
-			if include && r.Status != "paused" {
-				suffix, err := q.ChatflowAnswerSuffix(ctx, sqlc.ChatflowAnswerSuffixParams{Tenant: p.Tenant, App: p.App, RunID: id})
-				if err != nil {
-					return err
-				}
-				message.Answer += suffix
 			}
 			state.Chat = &message
 		}

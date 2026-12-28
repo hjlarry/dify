@@ -81,9 +81,9 @@ type Querier interface {
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
 	ChatVariableCursor(ctx context.Context, arg ChatVariableCursorParams) (pgtype.Timestamp, error)
 	ChatVariables(ctx context.Context, arg ChatVariablesParams) ([]ChatVariablesRow, error)
-	// Append only visible text since the previous pause. A Python pause already
-	// has its answer prefix in messages and no earlier Go stream rows.
-	ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (string, error)
+	// A pause persists its prefix in messages. A later moderation replacement
+	// discards that prefix as well as any earlier deltas from the current phase.
+	ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (ChatflowAnswerSuffixRow, error)
 	ChatflowModelUsage(ctx context.Context, arg ChatflowModelUsageParams) ([]ChatflowModelUsageRow, error)
 	ChatflowReply(ctx context.Context, arg ChatflowReplyParams) (ChatflowReplyRow, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)

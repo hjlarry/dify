@@ -48,6 +48,7 @@ type Completion struct {
 // Position is reloaded by a fresh worker to finish already-open containers
 // and preserve node numbers across a pause or interrupted delivery.
 type Position struct {
+	Answer  string
 	Created time.Time
 	Creator json.RawMessage
 	Index   int

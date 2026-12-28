@@ -50,7 +50,7 @@ func finishChatflow(ctx context.Context, q *sqlc.Queries, j domain.Job, end doma
 		status, failure = "error", "Run failed: "+r.Error
 	}
 	return expectOne(q.FinishChatflowMessage(ctx, sqlc.FinishChatflowMessageParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Conversation: o.Conversation, MessageID: j.Message, RunID: o.Run,
-		Suffix: suffix, Status: status, Failure: failure, PromptTokens: int32(usage.Prompt), CompletionTokens: int32(usage.Completion), Elapsed: r.Elapsed, Metadata: string(metadata),
+		Suffix: suffix.Suffix, Replaced: suffix.Replaced, Status: status, Failure: failure, PromptTokens: int32(usage.Prompt), CompletionTokens: int32(usage.Completion), Elapsed: r.Elapsed, Metadata: string(metadata),
 		PromptUnitPrice: string(usage.PromptUnitPrice), PromptPriceUnit: string(usage.PromptPriceUnit), CompletionUnitPrice: string(usage.CompletionUnitPrice), CompletionPriceUnit: string(usage.CompletionPriceUnit),
 		Currency: usage.Currency, TotalPrice: string(usage.TotalPrice)}))
 }
@@ -89,4 +89,22 @@ func saveSources(ctx context.Context, q *sqlc.Queries, j domain.Job, sources []m
 		return err
 	}
 	return expectOne(q.SaveChatflowSources(ctx, sqlc.SaveChatflowSourcesParams{Tenant: o.Tenant, App: o.App, ActorRole: o.Role, Actor: o.User, Conversation: o.Conversation, MessageID: j.Message, RunID: o.Run, Sources: string(raw)}))
+}
+
+// currentChat combines the durable message at the last pause with the
+// public event journal from this execution phase, in one database snapshot.
+func currentChat(ctx context.Context, q *sqlc.Queries, p domain.Principal, id string, live bool) (domain.Reply, error) {
+	message, err := chatReply(ctx, q, p, id)
+	if err != nil || !live {
+		return message, err
+	}
+	suffix, err := q.ChatflowAnswerSuffix(ctx, sqlc.ChatflowAnswerSuffixParams{Tenant: p.Tenant, App: p.App, RunID: id})
+	if err != nil {
+		return domain.Reply{}, err
+	}
+	if suffix.Replaced {
+		message.Answer = ""
+	}
+	message.Answer += suffix.Suffix
+	return message, nil
 }
