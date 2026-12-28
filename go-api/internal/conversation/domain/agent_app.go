@@ -67,3 +67,12 @@ func AgentFeatures(s run.AgentSoul, legacy []byte) ([]byte, error) {
 	features["model"] = engine.Fields{"name": s.Model.Model, "provider": s.Model.Provider, "mode": "chat", "completion_params": s.Model.Settings}
 	return json.Marshal(features)
 }
+
+// AgentSettlement is private terminal state. The message lease is the only
+// authority to apply it after the caller has requested a stop.
+type AgentSettlement struct {
+	Session              run.AgentSession
+	State                engine.Fields
+	Pending              []Thought
+	Requested, Cancelled bool
+}

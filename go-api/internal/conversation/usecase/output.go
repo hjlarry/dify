@@ -16,6 +16,8 @@ func Metadata(t domain.Turn, m run.Reply) (Object, error) {
 	if len(m.Metadata) > 0 && (json.Unmarshal(m.Metadata, &meta) != nil || meta == nil) {
 		return nil, domain.ErrInvalid
 	}
+	delete(meta, "agent_stop_requested")
+	delete(meta, "agent_stop_confirmed")
 	if meta["retriever_resources"] == nil {
 		meta["retriever_resources"] = []any{}
 	}

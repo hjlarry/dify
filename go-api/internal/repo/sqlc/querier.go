@@ -440,6 +440,7 @@ type Querier interface {
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
+	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)

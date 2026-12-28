@@ -121,13 +121,35 @@ func (s Store) FinishDirect(ctx context.Context, t domain.Turn, result domain.Di
 	if err != nil {
 		return reply, err
 	}
+	var conflict error
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if x := result.Agent; x != nil {
+			if e := settleAgent(ctx, q, t, x); e != nil {
+				if !errors.Is(e, run.ErrAgentConflict) {
+					return e
+				}
+				if result.Failure == "" {
+					conflict = e
+					result.Failure = "Conversation participant Binding is unavailable"
+				}
+			}
+		}
 		stopping, err := q.ConsumeMessageTask(ctx, sqlc.ConsumeMessageTaskParams{Tenant: t.Tenant, App: t.App, Task: t.Task, MessageID: t.Message})
 		if err != nil {
 			return noRow(err, domain.ErrChanged)
 		}
+		if t.Mode == "agent" && (stopping || result.Agent != nil && result.Agent.Requested) {
+			if result.Metadata == nil {
+				result.Metadata = map[string]any{}
+			}
+			result.Metadata["agent_stop_requested"] = true
+			if result.Agent != nil && result.Agent.Cancelled {
+				result.Metadata["agent_stop_confirmed"] = true
+			}
+		}
 		if stopping {
+			conflict = nil
 			result.Failure = ""
 		}
 		reply, err = result.Reply(t)
@@ -144,5 +166,8 @@ func (s Store) FinishDirect(ctx context.Context, t domain.Turn, result domain.Di
 		}
 		return err
 	})
+	if err == nil {
+		err = conflict
+	}
 	return reply, err
 }

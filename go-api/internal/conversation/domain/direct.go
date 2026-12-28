@@ -119,6 +119,7 @@ func Prompt(template string, inputs engine.Fields) string {
 // DirectResult contains the persistable subset of a provider response.
 // Prompt entries hold text and attachment references, never encoded content.
 type DirectResult struct {
+	Agent           *AgentSettlement `json:"-"`
 	Answer, Failure string
 	Prompts         []engine.Fields
 	Usage           provider.Usage

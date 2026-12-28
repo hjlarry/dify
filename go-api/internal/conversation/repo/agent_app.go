@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -50,6 +51,40 @@ func (s Store) DeleteAgentAnswer(ctx context.Context, t domain.Turn, id string) 
 	n, err := sqlc.New(s.Pool).DeleteAgentAnswerSegment(ctx, sqlc.DeleteAgentAnswerSegmentParams{Tenant: t.Tenant, App: t.App, Conversation: t.Conversation, ActorRole: t.Role, Actor: t.User, MessageID: t.Message, Task: t.Task, Thought: id})
 	if err == nil && n != 1 {
 		err = domain.ErrChanged
+	}
+	return err
+}
+
+// Pending tool updates are restricted to the same message. The surrounding
+// transaction also consumes its live task or rolls back every write here.
+func settleAgent(ctx context.Context, q *sqlc.Queries, t domain.Turn, x *domain.AgentSettlement) error {
+	s := x.Session
+	o := s.Scope.Owner
+	if t.Mode != "agent" || o != t.Owner() || t.Task != s.Scope.Task || t.Message != s.Scope.Message || s.Agent != s.Scope.AppAgent || s.SnapshotID != s.Scope.AppVersion {
+		return domain.ErrInvalid
+	}
+	for _, row := range x.Pending {
+		meta, err := json.Marshal(row.Meta)
+		if err != nil || row.Message != t.Message || domain.Activity(string(meta)) == nil {
+			return domain.ErrInvalid
+		}
+		if _, err = q.SettleAgentTool(ctx, sqlc.SettleAgentToolParams{Meta: string(meta), Thought: row.ID, MessageID: t.Message}); err != nil {
+			return err
+		}
+	}
+	if x.State == nil {
+		return nil
+	}
+	data, err := json.Marshal(x.State)
+	if err != nil {
+		return err
+	}
+	n, err := q.SaveConversationAgent(ctx, sqlc.SaveConversationAgentParams{
+		State: string(data), Participant: s.Participant, Tenant: o.Tenant, App: o.App, Agent: s.Agent, Snapshot: s.SnapshotID, BindingRef: s.BackendRef,
+		Previous: s.Previous, Conversation: o.Conversation, ActorRole: o.Role, Actor: o.User, MessageID: t.Message, Task: t.Task, Settling: true,
+	})
+	if err == nil && n != 1 {
+		return run.ErrAgentConflict
 	}
 	return err
 }

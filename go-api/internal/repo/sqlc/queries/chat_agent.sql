@@ -55,7 +55,7 @@ WITH live AS (
   OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
  AND c.id=sqlc.arg(conversation)::text::uuid AND m.id=sqlc.arg(message_id)::text::uuid
  AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
- AND l.task_id=sqlc.arg(task)::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ AND l.task_id=sqlc.arg(task)::text::uuid AND (NOT l.stopping OR sqlc.arg(settling)::boolean) AND l.expires_at>clock_timestamp()
  FOR UPDATE OF l,c
 )
 UPDATE agent_workspace_bindings b SET session_snapshot=sqlc.arg(state)::text,updated_at=now()
@@ -85,3 +85,8 @@ WITH live AS (
 )
 DELETE FROM message_agent_thoughts t USING live l WHERE t.message_id=l.id AND t.id=sqlc.arg(thought)::text::uuid
  AND coalesce(t.thought,'')='' AND coalesce(t.tool,'')='' AND coalesce(t.observation,'')='' AND coalesce(t.tool_input,'')='';
+
+-- name: SettleAgentTool :execrows
+UPDATE message_agent_thoughts SET tool_meta_str=sqlc.arg(meta)::text
+WHERE id=sqlc.arg(thought)::text::uuid AND message_id=sqlc.arg(message_id)::text::uuid
+ AND tool_meta_str::jsonb #>> '{agent_v2_tool_activity,status}' IN ('started','running');

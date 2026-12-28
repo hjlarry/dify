@@ -1,8 +1,10 @@
 package conversation_test
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -126,5 +128,110 @@ func TestNativeAgentHTTP(t *testing.T) {
 	second := <-requests
 	if second.Key == first.Key || second.Snapshot["layers"].(obj)["history"] != "private snapshot" || h.count("agent_workspace_bindings") != 1 || h.count("go_message_tasks") != 0 {
 		t.Fatal(second)
+	}
+}
+
+func TestNativeAgentStop(t *testing.T) {
+	for _, tc := range []struct{ kind, status string }{{"run_cancelled", "cancelled"}, {"run_failed", "failed"}, {"unavailable", "running"}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			h := newHost(t, greeting)
+			h.credentials()
+			id, v := h.nativeApp(agentSoul)
+			h.publishAgent(id, v, 1)
+			var cancelled atomic.Int32
+			h.connectAgent(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/runs":
+					_ = json.NewEncoder(w).Encode(run.AgentRun{ID: "native", Status: "running"})
+				case "/runs/native/events/sse":
+					if r.URL.Query().Get("after") == "0-0" {
+						agentEvent(w, "native", "1", "pydantic_ai_event", "", obj{"event_kind": "function_tool_call", "part": obj{"part_kind": "tool-call", "tool_call_id": "x", "tool_name": "echo", "args": obj{}}})
+						select {
+						case <-r.Context().Done():
+						case <-time.After(6 * time.Second):
+							t.Error("backend not interrupted")
+						}
+						return
+					}
+					if r.URL.Query().Get("after") != "1" || cancelled.Load() != 1 {
+						t.Error(r.URL)
+					}
+					agentEvent(w, "native", "2", tc.kind, "", obj{"error": "private", "usage": obj{"prompt_tokens": 6, "completion_tokens": 2, "total_tokens": 8, "latency": 0.25, "total_price": "0.12"}, "session_snapshot": obj{"schema_version": 2, "layers": obj{"state": "private"}}})
+				case "/runs/native/cancel":
+					cancelled.Add(1)
+					if tc.kind == "unavailable" {
+						w.WriteHeader(503)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(run.AgentRun{ID: "native", Status: "cancelled"})
+				default:
+					t.Error(r.URL)
+					w.WriteHeader(404)
+				}
+			})
+			resp := h.request("POST", chatPath, chatBody(), 200)
+			defer resp.Body.Close()
+			reader := bufio.NewReader(resp.Body)
+			line, err := reader.ReadBytes('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			item := frames(t, line)[0]
+			h.json("POST", chatPath+"/"+item["task_id"].(string)+"/stop", obj{"user": "visitor"}, 200)
+			rest, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev := frames(t, rest); len(ev) != 1 || ev[0]["event"] != "message_end" || strings.Contains(string(rest), "private") || strings.Contains(string(rest), "agent_stop") || cancelled.Load() != 1 || h.count("go_message_tasks") != 0 {
+				t.Fatal(string(rest), cancelled.Load())
+			}
+			var requested, confirmed bool
+			var tokens int
+			var state, status string
+			var cost, delay float64
+			err = h.c.Storage.PG.QueryRow(t.Context(), `SELECT m.message_metadata::jsonb @> '{"agent_stop_requested":true}',m.message_metadata::jsonb @> '{"agent_stop_confirmed":true}',
+ m.message_tokens+m.answer_tokens,m.total_price,m.provider_response_latency,coalesce(b.session_snapshot::jsonb #>> '{layers,state}',''),th.tool_meta_str::jsonb #>> '{agent_v2_tool_activity,status}'
+ FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN agent_workspace_bindings b ON b.id=c.agent_workspace_binding_id JOIN message_agent_thoughts th ON th.message_id=m.id WHERE m.id=$1`, item["message_id"]).Scan(&requested, &confirmed, &tokens, &cost, &delay, &state, &status)
+			if err != nil || !requested || confirmed != (tc.kind == "run_cancelled") || tc.status != status || tc.kind != "unavailable" && (tokens != 8 || cost != 0.12 || delay != 0.25 || state != "private") {
+				t.Fatal(err, requested, confirmed, tokens, cost, delay, state, status)
+			}
+		})
+	}
+}
+
+func TestNativeAgentFailure(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	id, v := h.nativeApp(agentSoul)
+	h.publishAgent(id, v, 1)
+	var index atomic.Int32
+	h.connectAgent(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/runs" {
+			_ = json.NewEncoder(w).Encode(run.AgentRun{ID: "native", Status: "running"})
+			return
+		}
+		if r.URL.Path != "/runs/native/events/sse" {
+			t.Error(r.URL)
+			w.WriteHeader(404)
+			return
+		}
+		kind, data := "run_failed", obj{"reason": "InvokeRateLimitError", "error": "private"}
+		switch index.Add(1) {
+		case 2:
+			data["error_type"] = "tool"
+		case 3:
+			kind = "run_cancelled"
+		}
+		agentEvent(w, "native", "1", kind, "", data)
+	})
+	for _, status := range []float64{429, 400, 400} {
+		ev := h.stream(chatPath, chatBody())
+		if len(ev) != 1 || ev[0]["event"] != "error" || ev[0]["status"] != status || strings.Contains(fmt.Sprint(ev), "private") {
+			t.Fatal(ev)
+		}
+	}
+	var n int
+	if err := h.c.Storage.PG.QueryRow(t.Context(), `SELECT count(*) FROM messages WHERE status='error' AND error NOT LIKE '%private%' AND NOT message_metadata::jsonb ? 'agent_stop_confirmed'`).Scan(&n); err != nil || n != 3 || h.count("go_message_tasks") != 0 {
+		t.Fatal(n, err)
 	}
 }

@@ -186,7 +186,7 @@ WITH live AS (
   OR ($10::text='account' AND m.from_source='console' AND m.from_account_id=$11::text::uuid AND m.from_end_user_id IS NULL))
  AND c.id=$9::text::uuid AND m.id=$12::text::uuid
  AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
- AND l.task_id=$13::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ AND l.task_id=$13::text::uuid AND (NOT l.stopping OR $14::boolean) AND l.expires_at>clock_timestamp()
  FOR UPDATE OF l,c
 )
 UPDATE agent_workspace_bindings b SET session_snapshot=$1::text,updated_at=now()
@@ -214,6 +214,7 @@ type SaveConversationAgentParams struct {
 	Actor        string `json:"actor"`
 	MessageID    string `json:"message_id"`
 	Task         string `json:"task"`
+	Settling     bool   `json:"settling"`
 }
 
 func (q *Queries) SaveConversationAgent(ctx context.Context, arg SaveConversationAgentParams) (int64, error) {
@@ -231,7 +232,28 @@ func (q *Queries) SaveConversationAgent(ctx context.Context, arg SaveConversatio
 		arg.Actor,
 		arg.MessageID,
 		arg.Task,
+		arg.Settling,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const settleAgentTool = `-- name: SettleAgentTool :execrows
+UPDATE message_agent_thoughts SET tool_meta_str=$1::text
+WHERE id=$2::text::uuid AND message_id=$3::text::uuid
+ AND tool_meta_str::jsonb #>> '{agent_v2_tool_activity,status}' IN ('started','running')
+`
+
+type SettleAgentToolParams struct {
+	Meta      string `json:"meta"`
+	Thought   string `json:"thought"`
+	MessageID string `json:"message_id"`
+}
+
+func (q *Queries) SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleAgentTool, arg.Meta, arg.Thought, arg.MessageID)
 	if err != nil {
 		return 0, err
 	}

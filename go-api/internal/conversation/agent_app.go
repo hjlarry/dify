@@ -173,6 +173,8 @@ func (a *agentStream) consume(ctx context.Context, rt nodes.NativeRuntime, sessi
 		}
 		terminal = stopAgent(ctx, rt.Backend, id, last, err)
 	}
+	settlement := &domain.AgentSettlement{Session: session, Requested: ctx.Err() != nil, Cancelled: terminal.Type == "run_cancelled"}
+	a.out.Agent = settlement
 	if terminal.Terminal() {
 		if raw := terminal.Data["usage"]; raw != nil {
 			data, e := json.Marshal(raw)
@@ -183,22 +185,30 @@ func (a *agentStream) consume(ctx context.Context, rt nodes.NativeRuntime, sessi
 				err = run.ErrAgentStream
 			}
 		}
-		if state, ok := terminal.Data["session_snapshot"].(object); ok {
-			save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_, saveErr := rt.Sessions.Save(save, session, state)
-			cancel()
-			if saveErr != nil && err == nil {
-				err = saveErr
+		settlement.State, _ = terminal.Data["session_snapshot"].(object)
+		if !a.rule.HasOutput() {
+			pending, e := a.progress.Apply(terminal)
+			if err == nil {
+				err = e
 			}
+			for len(pending) > 0 && ctx.Err() == nil {
+				a.visible.Reset()
+				if e = a.service.publishThought(ctx, a.turn, &pending[0], a.send); e != nil {
+					if err == nil {
+						err = e
+					}
+					break
+				}
+				pending = pending[1:]
+			}
+			settlement.Pending = pending
 		}
 	}
 	if ctx.Err() != nil {
+		settlement.Requested = true
 		return context.Cause(ctx)
 	}
 	if !a.rule.HasOutput() && terminal.Terminal() {
-		if e := a.record(ctx, terminal); err == nil {
-			err = e
-		}
 		if a.files != nil && err == nil {
 			err = a.delta(ctx, a.files.Finish())
 		}
@@ -286,7 +296,7 @@ func stopAgent(ctx context.Context, backend run.AgentBackend, id, last string, c
 
 func agentFailure(e run.AgentEvent) error {
 	if e.Type == "run_cancelled" {
-		return run.ErrStopped
+		return run.ErrAgentStream
 	}
 	if e.Data["error_type"] == nil {
 		switch e.Data["reason"] {

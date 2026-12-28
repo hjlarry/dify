@@ -89,7 +89,9 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	start := time.Now()
 	result := domain.DirectResult{Usage: provider.EmptyUsage()}
 	err := s.supervise(ctx, *t, &result, emit, generate)
-	result.Usage.Latency = time.Since(start).Seconds()
+	if result.Agent == nil || result.Usage.Latency <= 0 {
+		result.Usage.Latency = time.Since(start).Seconds()
+	}
 	if err != nil && !errors.Is(err, run.ErrStopped) {
 		result.Failure = usecase.DirectFailure(err).Message
 	}
