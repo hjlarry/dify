@@ -78,6 +78,7 @@ type Querier interface {
 	// has its answer prefix in messages and no earlier Go stream rows.
 	ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (string, error)
 	ChatflowModelUsage(ctx context.Context, arg ChatflowModelUsageParams) ([]ChatflowModelUsageRow, error)
+	ChatflowReply(ctx context.Context, arg ChatflowReplyParams) (ChatflowReplyRow, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)

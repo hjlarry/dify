@@ -35,3 +35,14 @@ WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uui
  AND m.id=sqlc.arg(message_id)::text::uuid AND m.workflow_run_id=sqlc.arg(run_id)::text::uuid
  AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
   OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL));
+
+-- name: ChatflowReply :one
+SELECT m.id::text AS id,m.conversation_id::text AS conversation,m.created_at,m.answer,
+ coalesce(nullif(m.message_metadata,''),'{}')::text AS metadata,m.status,coalesce(m.error,'')::text AS failure
+FROM messages m JOIN conversations c ON c.id=m.conversation_id AND c.app_id=m.app_id JOIN apps a ON a.id=c.app_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND m.app_id=sqlc.arg(app)::text::uuid
+ AND m.workflow_run_id=sqlc.arg(run_id)::text::uuid AND NOT c.is_deleted
+ AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL)) AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
+ORDER BY m.created_at DESC,m.id DESC LIMIT 1;

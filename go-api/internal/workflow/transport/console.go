@@ -192,6 +192,7 @@ func (a API) accountEvents(w http.ResponseWriter, r *http.Request) {
 		reject(w, err)
 		return
 	}
+	stream.Chat = state.Chat
 	writeStream(w, r, stream, state.Cursor, initial)
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -44,6 +45,20 @@ func (s Runs) StreamState(ctx context.Context, p domain.Principal, id string, in
 			}
 			state.Creator = meta.Creator
 			return nil
+		}
+		if r.Owner.Mode == "advanced-chat" && r.Owner.Conversation != "" {
+			message, err := chatReply(ctx, q, p, id)
+			if err != nil {
+				return err
+			}
+			if include && r.Status != "paused" {
+				suffix, err := q.ChatflowAnswerSuffix(ctx, sqlc.ChatflowAnswerSuffixParams{Tenant: p.Tenant, App: p.App, RunID: id})
+				if err != nil {
+					return err
+				}
+				message.Answer += suffix
+			}
+			state.Chat = &message
 		}
 		cursor, err := q.ExecutionCursor(ctx, sqlc.ExecutionCursorParams{Tenant: p.Tenant, App: p.App, RunID: id})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {

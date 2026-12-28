@@ -12,6 +12,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
+	chathttp "github.com/langgenius/dify/go-api/internal/conversation/transport"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	workflowhttp "github.com/langgenius/dify/go-api/internal/workflow/transport"
@@ -35,6 +36,7 @@ func main() {
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
 	workflowhttp.API{Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	chathttp.API{Service: b.Chats, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

@@ -11,9 +11,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/conversation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
+	"github.com/langgenius/dify/go-api/internal/conversation/transport"
+	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -24,11 +27,12 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 type obj = map[string]any
 
-const greeting = `{"nodes":[{"id":"s","data":{"type":"start","variables":[{"variable":"name","type":"text-input","required":true}]}},{"id":"a","data":{"type":"answer","answer":"{{#s.name#}}，{{#sys.query#}}（{{#sys.dialogue_count#}}）"}}],"edges":[{"source":"s","target":"a"}]}`
+const greeting = `{"nodes":[{"id":"s","data":{"title":"Start","type":"start","variables":[{"variable":"name","label":"Name","type":"text-input","required":true}]}},{"id":"a","data":{"title":"Answer","type":"answer","answer":"{{#s.name#}}，{{#sys.query#}}（{{#sys.dialogue_count#}}）"}}],"edges":[{"source":"s","target":"a"}]}`
 
 type host struct {
 	t            *testing.T
@@ -59,6 +63,12 @@ func newHost(t *testing.T, graph string) *host {
 	w.Admission.Store = w.Runs
 	s := &conversation.Service{Store: repo.Store{Pool: c.Storage.PG}, Workflows: w}
 	h := &host{t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
+
+	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
+	launcher := execution.NewLauncher(w.Worker(), 16)
+	t.Cleanup(func() { launcher.Close(5 * time.Second) })
+	transport.API{Service: s, Tokens: tokens, Launcher: launcher, Apps: &apps.Service{Auth: c.Auth}, Required: c.Required}.Register(c.Mux)
+	c.Client.Timeout = 10 * time.Second
 	c.Start()
 	c.Login()
 	app, user := uuid.NewString(), uuid.NewString()
@@ -242,8 +252,8 @@ func TestChatTurnRevalidation(t *testing.T) {
 }
 
 const approval = `{"nodes":[
- {"id":"s","data":{"type":"start"}},
- {"id":"a","data":{"type":"answer","answer":"前：{{#sys.query#}}。"}},
+ {"id":"s","data":{"title":"Start","type":"start"}},
+ {"id":"a","data":{"title":"Answer","type":"answer","answer":"前：{{#sys.query#}}。"}},
  {"id":"r","data":{"type":"human-input","title":"审核","form_content":"确认吗？","delivery_methods":[{"type":"webapp"}],"user_actions":[{"id":"ok","title":"同意"}]}},
  {"id":"z","data":{"type":"answer","answer":"后：{{#r.__action_value#}}。"}}
  ],"edges":[{"source":"s","target":"a"},{"source":"a","target":"r"},{"source":"r","sourceHandle":"ok","target":"z"}]}`
@@ -293,7 +303,7 @@ func TestChatflowMessageResume(t *testing.T) {
 }
 
 func TestChatflowStopAndFailure(t *testing.T) {
-	h := newHost(t, `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"c","data":{"type":"code","code_language":"python3","code":"pass","outputs":{"value":{"type":"string"}}}},{"id":"z","data":{"type":"answer","answer":"{{#c.value#}}"}}],"edges":[{"source":"s","target":"c"},{"source":"c","target":"z"}]}`)
+	h := newHost(t, `{"nodes":[{"id":"s","data":{"title":"Start","type":"start"}},{"id":"c","data":{"type":"code","code_language":"python3","code":"pass","outputs":{"value":{"type":"string"}}}},{"id":"z","data":{"type":"answer","answer":"{{#c.value#}}"}}],"edges":[{"source":"s","target":"c"},{"source":"c","target":"z"}]}`)
 	h.req.Inputs = obj{}
 	ctx := t.Context()
 	for _, stop := range []bool{true, false} {

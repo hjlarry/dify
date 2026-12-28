@@ -11,6 +11,8 @@ import (
 	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
+	"github.com/langgenius/dify/go-api/internal/conversation"
+	chatstore "github.com/langgenius/dify/go-api/internal/conversation/repo"
 	"github.com/langgenius/dify/go-api/internal/identity"
 	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
@@ -37,6 +39,7 @@ type Backend struct {
 	Objects   blob.Store
 	Documents document.Extractor
 	Workflows *workflow.Service
+	Chats     *conversation.Service
 	sandbox   *runtime.Sandbox
 	agent     *runtime.AgentBackend
 }
@@ -77,6 +80,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
+	b.Chats = &conversation.Service{Store: chatstore.Store{Pool: b.Storage.PG}, Workflows: b.Workflows}
 	return b, nil
 }
 

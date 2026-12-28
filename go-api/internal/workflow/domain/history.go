@@ -2,8 +2,9 @@ package domain
 
 import (
 	"encoding/json"
-	"github.com/google/uuid"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // StreamEvent is the public frame after the engine's response filter.
@@ -62,7 +63,15 @@ func VariableID(id, name string) string {
 
 // StreamState shares one consistent database snapshot with its event cursor.
 // Subscribers only need events strictly after Cursor once replay is complete.
+// Reply links the persisted message to its public Chatflow stream.
+type Reply struct {
+	ID, Conversation, Answer, Status, Error string
+	Created                                 time.Time
+	Metadata                                json.RawMessage
+}
+
 type StreamState struct {
+	Chat    *Reply
 	Run     Run
 	Cursor  int64
 	Creator json.RawMessage

@@ -2,12 +2,17 @@ package conversation
 
 import (
 	"context"
+	"encoding/json"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
+	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 type Service struct {
@@ -40,4 +45,58 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 		return domain.Turn{}, err
 	}
 	return t, nil
+}
+
+// FollowChatflow only holds a reader. Cancellation of an HTTP connection
+// must not stop or dispatch the workflow. Only the stop endpoint can do so.
+func (s *Service) FollowChatflow(ctx context.Context, t domain.Turn, emit usecase.Emit) (usecase.Object, error) {
+	sub := execution.Subscription{Reader: s.Workflows.Runs, Principal: t.Principal, ID: t.Run, Origin: t.Origin}
+	if emit != nil {
+		sub.Chat = &run.Reply{ID: t.Message, Conversation: t.Conversation, Created: t.Created}
+	} else {
+		sub.Idle = 24 * time.Hour
+	}
+	var last run.StreamEvent
+	err := sub.Follow(ctx, 0, nil, func(ev run.StreamEvent) error {
+		last = ev
+		if emit != nil {
+			return emit(ev.Kind, ev.Body)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if last.Kind == "workflow_paused" && emit != nil {
+		return nil, nil
+	}
+	if last.Kind != "workflow_finished" && last.Kind != "workflow_paused" {
+		return nil, run.ErrRunConflict
+	}
+	m, err := s.Workflows.Runs.ChatReply(ctx, t.Principal, t.Run)
+	if err != nil {
+		return nil, err
+	}
+	if m.ID != t.Message || m.Conversation != t.Conversation {
+		return nil, domain.ErrMessage
+	}
+	if m.Status == "error" {
+		if emit == nil {
+			return nil, identity.Reject(400, "invalid_param", m.Error)
+		}
+		b, err := json.Marshal(usecase.Object{"event": "error", "conversation_id": m.Conversation, "message_id": m.ID, "created_at": m.Created.Unix(), "code": "invalid_param", "status": 400, "message": m.Error})
+		if err != nil {
+			return nil, err
+		}
+		return nil, emit("error", b)
+	}
+	body, err := usecase.ReplyFrame(t, m, last, emit != nil)
+	if err != nil || emit == nil {
+		return body, err
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	return nil, emit("message_end", b)
 }

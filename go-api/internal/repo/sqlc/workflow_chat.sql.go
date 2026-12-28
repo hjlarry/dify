@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const chatflowAnswerSuffix = `-- name: ChatflowAnswerSuffix :one
@@ -73,6 +75,57 @@ func (q *Queries) ChatflowModelUsage(ctx context.Context, arg ChatflowModelUsage
 		return nil, err
 	}
 	return items, nil
+}
+
+const chatflowReply = `-- name: ChatflowReply :one
+SELECT m.id::text AS id,m.conversation_id::text AS conversation,m.created_at,m.answer,
+ coalesce(nullif(m.message_metadata,''),'{}')::text AS metadata,m.status,coalesce(m.error,'')::text AS failure
+FROM messages m JOIN conversations c ON c.id=m.conversation_id AND c.app_id=m.app_id JOIN apps a ON a.id=c.app_id
+WHERE a.tenant_id=$1::text::uuid AND m.app_id=$2::text::uuid
+ AND m.workflow_run_id=$3::text::uuid AND NOT c.is_deleted
+ AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
+  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL)) AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
+  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))
+ORDER BY m.created_at DESC,m.id DESC LIMIT 1
+`
+
+type ChatflowReplyParams struct {
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	RunID     string `json:"run_id"`
+	ActorRole string `json:"actor_role"`
+	Actor     string `json:"actor"`
+}
+
+type ChatflowReplyRow struct {
+	ID           string           `json:"id"`
+	Conversation string           `json:"conversation"`
+	CreatedAt    pgtype.Timestamp `json:"created_at"`
+	Answer       string           `json:"answer"`
+	Metadata     string           `json:"metadata"`
+	Status       string           `json:"status"`
+	Failure      string           `json:"failure"`
+}
+
+func (q *Queries) ChatflowReply(ctx context.Context, arg ChatflowReplyParams) (ChatflowReplyRow, error) {
+	row := q.db.QueryRow(ctx, chatflowReply,
+		arg.Tenant,
+		arg.App,
+		arg.RunID,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	var i ChatflowReplyRow
+	err := row.Scan(
+		&i.ID,
+		&i.Conversation,
+		&i.CreatedAt,
+		&i.Answer,
+		&i.Metadata,
+		&i.Status,
+		&i.Failure,
+	)
+	return i, err
 }
 
 const finishChatflowMessage = `-- name: FinishChatflowMessage :execrows

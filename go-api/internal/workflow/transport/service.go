@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
+
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
-	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/platform/sse"
@@ -90,42 +88,10 @@ func workflowMode(w http.ResponseWriter, mode string, allowChat bool) bool {
 	return false
 }
 
-var validTrace = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
-var traceparent = regexp.MustCompile(`^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$`)
-
 func traces(r *http.Request, b payload) (string, string, error) {
-	q := r.URL.Query()
-	trace := r.Header.Get("X-Trace-Id")
-	if trace == "" {
-		trace = q.Get("trace_id")
-	}
-	if trace == "" {
-		trace, _ = b.Trace.(string)
-	}
-	if trace == "" {
-		if m := traceparent.FindStringSubmatch(r.Header.Get("traceparent")); m != nil && m[1] != strings.Repeat("0", 32) {
-			trace = m[1]
-		}
-	}
-	if !validTrace.MatchString(trace) {
-		trace = ""
-	}
-	var session string
-	switch {
-	case r.Header.Values("X-Trace-Session-Id") != nil:
-		session = r.Header.Get("X-Trace-Session-Id")
-	case q.Has("trace_session_id"):
-		session = q.Get("trace_session_id")
-	case b.TraceSession != nil:
-		if string(b.TraceSession) == "null" || json.Unmarshal(b.TraceSession, &session) != nil {
-			return "", "", identity.Reject(400, "bad_request", "trace_session_id must be a string.")
-		}
-	default:
-		return trace, "", nil
-	}
-	session = strings.TrimSpace(session)
-	if session == "" || utf8.RuneCountInString(session) > 200 {
-		return "", "", identity.Reject(400, "bad_request", "trace_session_id must be 1 to 200 characters after trimming.")
+	trace, session, err := httpserver.TraceIDs(r, b.Trace, b.TraceSession)
+	if err != nil {
+		return "", "", identity.Reject(400, "bad_request", err.Error())
 	}
 	return trace, session, nil
 }
@@ -224,6 +190,7 @@ func (a API) events(w http.ResponseWriter, r *http.Request) {
 		reject(w, err)
 		return
 	}
+	stream.Chat = state.Chat
 	writeStream(w, r, stream, state.Cursor, initial)
 }
 
@@ -275,25 +242,9 @@ func (a API) stop(w http.ResponseWriter, r *http.Request, _ payload) {
 }
 
 func reject(w http.ResponseWriter, err error) {
-	var failure *identity.Rejection
-	switch {
-	case errors.Is(err, context.Canceled):
+	if errors.Is(err, context.Canceled) {
 		return
-	case errors.As(err, &failure):
-		httpserver.WriteError(w, failure.Status, failure.Code, failure.Message)
-	case errors.Is(err, domain.ErrNoRun):
-		httpserver.WriteError(w, 404, "not_found", "Workflow run not found")
-	case errors.Is(err, domain.ErrNoWorkflow):
-		httpserver.WriteError(w, 400, "invalid_param", "Workflow not published")
-	case errors.Is(err, domain.ErrTriggerEntry):
-		httpserver.WriteError(w, 403, "trigger_workflow_service_mode_unavailable", domain.ErrTriggerEntry.Error())
-	case errors.Is(err, domain.ErrActiveLimit):
-		httpserver.WriteError(w, 429, "too_many_requests", "Too many concurrent requests. Please try again later.")
-	case errors.Is(err, usecase.ErrPinnedVersion):
-		httpserver.WriteError(w, 403, "workflow_version_execution_not_allowed", "Workflow version execution is not available on your current plan. Please upgrade to a paid plan.")
-	case errors.Is(err, commercial.ErrQuotaExceeded):
-		httpserver.WriteError(w, 429, "rate_limit_error", "Workflow execution quota exceeded.")
-	default:
-		httpserver.WriteError(w, 500, "internal_server_error", "Internal Server Error")
 	}
+	failure := usecase.Failure(err)
+	httpserver.WriteError(w, failure.Status, failure.Code, failure.Message)
 }

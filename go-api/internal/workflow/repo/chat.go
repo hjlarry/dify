@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"math"
 
+	"github.com/google/uuid"
+
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -51,4 +53,19 @@ func finishChatflow(ctx context.Context, q *sqlc.Queries, j domain.Job, end doma
 		Suffix: suffix, Status: status, Failure: failure, PromptTokens: int32(usage.Prompt), CompletionTokens: int32(usage.Completion), Elapsed: r.Elapsed, Metadata: string(metadata),
 		PromptUnitPrice: string(usage.PromptUnitPrice), PromptPriceUnit: string(usage.PromptPriceUnit), CompletionUnitPrice: string(usage.CompletionUnitPrice), CompletionPriceUnit: string(usage.CompletionPriceUnit),
 		Currency: usage.Currency, TotalPrice: string(usage.TotalPrice)}))
+}
+
+func chatReply(ctx context.Context, q *sqlc.Queries, p domain.Principal, id string) (domain.Reply, error) {
+	row, err := q.ChatflowReply(ctx, sqlc.ChatflowReplyParams{Tenant: p.Tenant, App: p.App, RunID: id, Actor: p.User, ActorRole: p.Role})
+	if err != nil {
+		return domain.Reply{}, noRow(err, domain.ErrNoRun)
+	}
+	return domain.Reply{ID: row.ID, Conversation: row.Conversation, Answer: row.Answer, Created: row.CreatedAt.Time, Status: row.Status, Error: row.Failure, Metadata: json.RawMessage(row.Metadata)}, nil
+}
+
+func (s Runs) ChatReply(ctx context.Context, p domain.Principal, id string) (domain.Reply, error) {
+	if !p.Valid() || uuid.Validate(id) != nil {
+		return domain.Reply{}, domain.ErrNoRun
+	}
+	return chatReply(ctx, sqlc.New(s.Pool), p, id)
 }

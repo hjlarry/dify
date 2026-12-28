@@ -19,6 +19,7 @@ type EventReader interface {
 
 type Subscription struct {
 	Reader                       EventReader
+	Chat                         *domain.Reply
 	Principal                    domain.Principal
 	ID, Origin                   string
 	ContinueOnPause, NodeDetails bool
@@ -55,6 +56,11 @@ func (s Subscription) Snapshot(ctx context.Context, include bool) (domain.Stream
 	err = emitFrame(&c, j, "workflow_started", engine.Fields{"id": r.Owner.Run, "workflow_id": r.Owner.Workflow, "inputs": r.Inputs, "created_at": r.Created.Unix(), "reason": "initial"})
 	if err != nil {
 		return state, nil, err
+	}
+	if state.Chat != nil {
+		if err = emitFrame(&c, j, "message_replace", engine.Fields{"answer": state.Chat.Answer}); err != nil {
+			return state, nil, err
+		}
 	}
 	for _, n := range state.Nodes {
 		data := nodeData(n.NodeRecord, lineage{iteration: n.Iteration, loop: n.Loop})
@@ -116,7 +122,11 @@ func (s Subscription) Follow(ctx context.Context, after int64, initial []domain.
 			if ctx.Err() != nil {
 				return true, ctx.Err()
 			}
-			if err := send(ev); err != nil {
+			converted, err := ChatFrame(s.Chat, ev)
+			if err != nil {
+				return true, err
+			}
+			if err := send(converted); err != nil {
 				return true, err
 			}
 			if ev.Kind == "workflow_finished" || ev.Kind == "error" || ev.Kind == "workflow_paused" && !s.ContinueOnPause {
