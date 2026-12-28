@@ -280,3 +280,68 @@ func blankFileList(raw any) bool {
 	list, ok := raw.([]any)
 	return ok && !slices.ContainsFunc(list, func(item any) bool { return item != nil && item != "" })
 }
+
+// SystemFiles validates top-level uploads separately from Start form fields.
+func SystemFiles(ctx context.Context, features string, mappings []engine.Fields, resolve InputFileResolver) ([]any, error) {
+	var cfg struct {
+		Upload struct {
+			Enabled    bool
+			Max        *int     `json:"number_limits"`
+			Types      []string `json:"allowed_file_types"`
+			Extensions []string `json:"allowed_file_extensions"`
+			Methods    []string `json:"allowed_file_upload_methods"`
+		} `json:"file_upload"`
+	}
+	if features != "" && json.Unmarshal([]byte(features), &cfg) != nil {
+		return nil, engine.ErrType
+	}
+	rules := cfg.Upload
+	files := []any{}
+	for _, ref := range mappings {
+		method, _ := ref["transfer_method"].(string)
+		if method == "" {
+			continue
+		}
+		if method == "remote_url" {
+			valid := false
+			for _, k := range []string{"url", "remote_url", "upload_file_id", "reference", "related_id"} {
+				if v, _ := ref[k].(string); v != "" {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				continue
+			}
+		}
+		if resolve == nil {
+			return nil, engine.ErrType
+		}
+		file, err := resolve(ctx, ref, false)
+		if err != nil {
+			return nil, err
+		}
+		if rules.Enabled {
+			n := 3
+			if rules.Max != nil {
+				n = *rules.Max
+			}
+			if n > 0 && len(files) >= n {
+				return nil, fmt.Errorf("Number of files exceeds the maximum limit %d", n)
+			}
+			kind, _ := ref["type"].(string)
+			if kind == "" {
+				kind = "custom"
+			}
+			allowed := len(rules.Types) == 0 || slices.Contains(rules.Types, kind)
+			normalize := func(ext string) string { return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(ext)), ".") }
+			if file.TransferMethod != "tool_file" && (!allowed && !slices.Contains(rules.Types, "custom") ||
+				(!allowed || kind == "custom") && rules.Extensions != nil && !slices.ContainsFunc(rules.Extensions, func(ext string) bool { return normalize(ext) == normalize(file.Extension) }) ||
+				len(rules.Methods) > 0 && !slices.Contains(rules.Methods, method)) {
+				return nil, fmt.Errorf("File validation failed for file: %s", file.Filename)
+			}
+		}
+		files = append(files, file)
+	}
+	return files, nil
+}

@@ -85,7 +85,7 @@ func (r *run) restore(p *Plan, c *checkpoint) error {
 		if err != nil {
 			return err
 		}
-		pool, err := RestorePool(sf.Variables)
+		pool, err := RestoreInputs(r.ctx, sf.Variables, r.engine.FileURL)
 		if err != nil {
 			return ErrCheckpoint
 		}
@@ -94,12 +94,6 @@ func (r *run) restore(p *Plan, c *checkpoint) error {
 			return ErrCheckpoint
 		}
 		if r.engine.FileURL != nil {
-			for _, b := range pool.values {
-				b.value.data, err = r.refresh(b.value.data)
-				if err != nil {
-					return err
-				}
-			}
 			if _, err = r.refresh(outputs); err != nil {
 				return err
 			}

@@ -49,7 +49,8 @@ type Execution struct {
 	Task, Origin, Trigger, Session, Entry, Message string
 	Definition                                     Version
 	Inputs                                         json.RawMessage
-	Files                                          json.RawMessage                  `json:",omitempty"`
+	Arguments                                      json.RawMessage                  `json:",omitempty"`
+	DefaultUploads                                 []string                         `json:",omitempty"`
 	InputOrder                                     []string                         `json:",omitempty"`
 	Tools                                          map[string]provider.WorkflowTool `json:",omitempty"`
 	Query                                          string                           `json:",omitempty"`

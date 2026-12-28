@@ -153,3 +153,15 @@ func (h *History) Completion(out engine.Outcome, stopped bool) (domain.Completio
 	event, err := FinishFrame(r, h.Position.Creator, outputFiles(values))
 	return domain.Completion{Run: r, Events: []domain.StreamEvent{event}}, err
 }
+
+// RunInputs mirrors the workflow_started projection. The conversation ID
+// belongs to the owning session and is deliberately excluded from replay.
+func RunInputs(pool *engine.Pool, entry string) (json.RawMessage, error) {
+	vars := pool.ByPrefix(entry)
+	for name, v := range pool.ByPrefix("sys") {
+		if name != "conversation_id" {
+			vars["sys."+name] = v
+		}
+	}
+	return json.Marshal(publicFields(vars))
+}

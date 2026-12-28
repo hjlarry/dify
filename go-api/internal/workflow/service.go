@@ -1,0 +1,279 @@
+package workflow
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
+	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+	"github.com/langgenius/dify/go-api/internal/workflow/repo"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
+)
+
+type Plugins interface {
+	nodes.ModelClient
+	nodes.StrategyClient
+	usecase.ToolClient
+}
+
+type Service struct {
+	Runs                  repo.Runs
+	Admission             usecase.Admission
+	Providers             *models.Service
+	Client                Plugins
+	Knowledge             *datasets.Service
+	Cache                 *engine.Cache
+	Runtime               nodes.Runtime
+	Forms                 usecase.Suspensions
+	MaxSteps, Parallelism int
+	MaxTime               time.Duration
+}
+
+type Request struct {
+	Target                              domain.Target
+	Origin, Session, Entry, Trigger     string
+	Inputs                              engine.Fields
+	Files                               []engine.Fields
+	Conversation, Message, Query, Trace string
+	Round                               int
+	Run, Task                           string
+}
+
+func (s *Service) compile(v domain.Version, entry string) (*engine.Plan, error) {
+	if s.Cache == nil {
+		return Compiler().Compile([]byte(v.Graph), entry)
+	}
+	return s.Cache.Compile(engine.PlanKey{Tenant: v.Tenant, App: v.App, Workflow: v.ID, Revision: v.Version, Entry: entry}, []byte(v.Graph))
+}
+
+func (s *Service) files(j domain.Job) *adapter.Files {
+	f := &adapter.Files{Job: j, Writer: s.Runs}
+	if s.Knowledge != nil {
+		f.Storage = s.Knowledge.Files
+	}
+	return f
+}
+
+func (s *Service) decrypt(ctx context.Context, tenant, ciphertext string) (string, error) {
+	raw, err := json.Marshal(provider.Credentials{"value": ciphertext})
+	if err != nil {
+		return "", err
+	}
+	plain, err := s.Providers.Vault.Decrypt(ctx, tenant, string(raw), []string{"value"})
+	if err != nil {
+		return "", err
+	}
+	value, ok := plain["value"].(string)
+	if !ok {
+		return "", ErrVariables
+	}
+	return value, nil
+}
+
+func (s *Service) Submit(ctx context.Context, r Request) (domain.Execution, error) {
+	e, err := s.Build(ctx, r)
+	if err != nil {
+		return domain.Execution{}, err
+	}
+	if err = s.Admission.Schedule(ctx, e); err != nil {
+		return domain.Execution{}, err
+	}
+	return e, nil
+}
+
+// Build freezes the source and typed caller inputs before quota admission.
+// Graph and actor selection are made by an authenticated host, never by
+// unmarshalling an Execution or an Owner from the request body.
+func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error) {
+	var invalid domain.Execution
+	t := r.Target
+	if r.Origin == "web-app" || r.Origin == "explore" {
+		t.Workflow = ""
+	}
+	if t.Workflow != "" && r.Origin != "trigger" {
+		if err := s.Admission.CheckPinned(ctx, t.Tenant); err != nil {
+			return invalid, err
+		}
+	}
+	v, err := s.Runs.Definition(ctx, t)
+	if err != nil {
+		return invalid, err
+	}
+	if r.Origin == "service-api" {
+		if err = identity.CheckServiceGraph(v.Graph); err != nil {
+			return invalid, err
+		}
+	}
+	if r.Run == "" {
+		r.Run = uuid.NewString()
+	}
+	if r.Task == "" {
+		r.Task = uuid.NewString()
+	}
+	o := domain.RunOwner{Tenant: t.Tenant, App: t.App, Workflow: v.ID, Run: r.Run, Role: t.Role, User: t.User, Mode: v.Mode, Conversation: r.Conversation}
+	if o.Role == "account" {
+		r.Session = o.User
+	}
+	if r.Trigger == "" {
+		r.Trigger = "app-run"
+		if t.Draft {
+			r.Trigger = "debugging"
+		}
+	}
+	e := domain.Execution{Owner: o, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace}
+	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
+		return invalid, domain.ErrNoWorkflow
+	}
+	plan, err := s.compile(v, r.Entry)
+	if err != nil {
+		return invalid, err
+	}
+	root, ok := plan.Node(plan.RootID())
+	if !ok {
+		return invalid, domain.ErrNoWorkflow
+	}
+	f := s.files(domain.Job{Execution: e})
+	resolve := func(ctx context.Context, ref engine.Fields, author bool) (engine.File, error) {
+		file, err := f.Resolve(ctx, ref, author)
+		if err == nil && author && file.Reference != "" && file.TransferMethod != "tool_file" {
+			e.DefaultUploads = append(e.DefaultUploads, file.RelatedID())
+		}
+		return file, err
+	}
+	files, err := nodes.SystemFiles(ctx, v.Features, r.Files, resolve)
+	if err != nil {
+		return invalid, inputError(err)
+	}
+	var args nodes.InputValues
+	switch {
+	case root.Type == "start":
+		args, err = nodes.PrepareInputs(ctx, root, r.Inputs, resolve)
+	case strings.HasPrefix(root.Type, "trigger-") && (e.Origin == "trigger" || e.Origin == "debugger"):
+		args.Inputs = r.Inputs
+	default:
+		return invalid, domain.ErrNoWorkflow
+	}
+	if err != nil {
+		return invalid, inputError(err)
+	}
+	sys := engine.Fields{"user_id": e.Session, "app_id": o.App, "workflow_id": o.Workflow, "workflow_run_id": o.Run, "files": files}
+	if o.Mode == "advanced-chat" {
+		sys["query"], sys["conversation_id"], sys["dialogue_count"] = e.Query, o.Conversation, e.Round
+	} else {
+		sys["timestamp"] = time.Now().Unix()
+	}
+	bootstrap, err := NewRunPool(ctx, plan, Bootstrap{System: sys, Inputs: args.Inputs, InputOrder: args.Order}, nil)
+	if err != nil {
+		return invalid, err
+	}
+	e.InputOrder = args.Order
+	e.Arguments, err = bootstrap.Snapshot()
+	if err != nil {
+		return invalid, err
+	}
+	e.Inputs, err = usecase.RunInputs(bootstrap, root.ID)
+	if err != nil {
+		return invalid, err
+	}
+	if !e.Valid() {
+		return invalid, domain.ErrRunConflict
+	}
+	tools, err := LoadWorkflowTools(ctx, o.Tenant, plan, s.Cache, s.Providers.Store.WorkflowTool)
+	if err != nil {
+		return invalid, err
+	}
+	e.Tools = tools.Bindings()
+	return e, nil
+}
+
+func inputError(err error) error {
+	var reject *identity.Rejection
+	if errors.As(err, &reject) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return identity.Reject(400, "invalid_param", err.Error())
+}
+
+func (s *Service) Worker() usecase.Worker {
+	return usecase.Worker{Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.Forms}
+}
+
+// Prepare also runs on an independent worker. The job pins its own root
+// graph and each nested publication. Fresh credentials are bound at use.
+func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, error) {
+	var prog usecase.Program
+	if !j.Valid() {
+		return prog, domain.ErrRunConflict
+	}
+	o, v := j.Owner, j.Definition
+	if j.Origin == "service-api" {
+		if err := identity.CheckServiceGraph(v.Graph); err != nil {
+			return prog, err
+		}
+	}
+	plan, err := s.compile(v, j.Entry)
+	if err != nil {
+		return prog, err
+	}
+	pinned := repo.PinnedSources{Pool: s.Runs.Pool, Bindings: j.Tools}
+	tools, err := LoadWorkflowTools(ctx, o.Tenant, plan, s.Cache, pinned.Lookup)
+	if err != nil {
+		return prog, err
+	}
+	files := s.files(j)
+	prog.Plan, prog.Sources = plan, tools.GraphonSource
+	var runtime func(domain.RunOwner, *engine.Plan) nodes.Runtime
+	runtime = func(owner domain.RunOwner, current *engine.Plan) nodes.Runtime {
+		rt := s.Runtime
+		rt.Owner, rt.Files, rt.Strategy = owner, files, s.Client
+		rt.TriggerFile = func(ctx context.Context, ref engine.Fields) (engine.File, error) {
+			return files.Resolve(ctx, ref, false)
+		}
+		rt.Models.Resolve, rt.Models.Client = usecase.BindModel(owner, s.Providers), s.Client
+		bindings := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
+		rt.Tools.Resolve, rt.Tools.ResolveFile = bindings.Resolve, rt.TriggerFile
+		rt.Tools.Workflow = WorkflowCalls{Owner: owner, Tools: tools, Decrypt: s.decrypt, ResolveFile: files.Resolve,
+			Registry: func(child domain.RunOwner, p *engine.Plan) engine.Registry { return runtime(child, p).Registry() },
+		}.Resolve
+		if s.Knowledge != nil {
+			rt.Retrieval.Legacy = s.Knowledge.Retrieve
+		}
+		return rt
+	}
+	prog.Engine = runtime(o, plan).Engine()
+	prog.Engine.FileURL = files.URL
+	if s.MaxSteps > 0 {
+		prog.Engine.MaxSteps = s.MaxSteps
+	}
+	if s.MaxTime > 0 {
+		prog.Engine.MaxTime = s.MaxTime
+	}
+	prog.Engine.Parallelism = s.Parallelism
+	if j.PauseID != "" || len(j.Checkpoint) > 0 {
+		return prog, nil
+	}
+	args, err := engine.RestoreInputs(ctx, j.Arguments, files.URL)
+	if err != nil {
+		return prog, err
+	}
+	sys := args.ByPrefix("sys")
+	if sys["app_id"] != o.App || sys["workflow_id"] != o.Workflow || sys["workflow_run_id"] != o.Run || sys["user_id"] != j.Session || o.Conversation != "" && sys["conversation_id"] != o.Conversation {
+		return prog, domain.ErrRunConflict
+	}
+	conversation, err := s.Runs.Conversation(ctx, j)
+	if err != nil {
+		return prog, err
+	}
+	prog.Variables, err = NewRunPool(ctx, plan, Bootstrap{Tenant: o.Tenant, System: sys, Inputs: args.ByPrefix(plan.RootID()), InputOrder: j.InputOrder, Environment: v.Environment, Conversation: conversation}, s.decrypt)
+	return prog, err
+}

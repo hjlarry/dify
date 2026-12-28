@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -92,7 +93,7 @@ func (f *Files) lookup(ctx context.Context, method, id string, author bool) (kno
 	}
 	if o.Role == "end-user" && (u.Actor != o.User || !tool && strings.ReplaceAll(u.Role, "_", "-") != "end-user") {
 		_, granted := f.grants.Load(id)
-		if tool || !granted && (!author || u.Role != "account") {
+		if tool || u.Role != "account" || !granted && !author && !slices.Contains(f.Job.DefaultUploads, id) {
 			return knowledge.Upload{}, knowledge.ErrFile
 		}
 		if author {
