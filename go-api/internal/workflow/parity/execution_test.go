@@ -5,9 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -377,38 +375,4 @@ func TestGraphonAbortBoundary(t *testing.T) {
 			})
 		})
 	}
-}
-
-// The pinned Dify mock sends words with their leading spaces followed by
-// one empty final chunk. It returns usage independently of chunk count.
-func (s *sandbox) llm(_ context.Context, in engine.Invocation, emit engine.Emit) (engine.Result, error) {
-	var outputs engine.Fields
-	if err := json.Unmarshal(s.responses[in.Node.ID], &outputs); err != nil {
-		return engine.Result{}, err
-	}
-	s.mu.Lock()
-	s.calls = append(s.calls, record{"node": in.Node.ID, "outputs": outputs})
-	s.mu.Unlock()
-	var order []string
-	if text, ok := outputs["text"].(string); ok {
-		order = append(order, "text")
-		path := engine.Selector{in.Node.ID, "text"}
-		for i, word := range strings.Split(text, " ") {
-			if i > 0 {
-				word = " " + word
-			}
-			if err := emit(engine.Chunk{Selector: path, Text: word}); err != nil {
-				return engine.Result{}, err
-			}
-		}
-		if err := emit(engine.Chunk{Selector: path, Final: true}); err != nil {
-			return engine.Result{}, err
-		}
-	}
-	for _, key := range slices.Sorted(maps.Keys(outputs)) {
-		if key != "text" {
-			order = append(order, key)
-		}
-	}
-	return engine.Result{Inputs: engine.Fields{"mock": "inputs"}, Outputs: outputs, Order: order, Usage: engine.Usage{Prompt: 10, Completion: 5, Total: 15}}, nil
 }

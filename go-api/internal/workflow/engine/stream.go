@@ -180,7 +180,7 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 		// Reasoning belongs to the live panel of an already reached response.
 		// Never buffer it as text or replay it into later branches.
 		path := e.Chunk.Selector
-		if len(path) != 2 || path[0] != e.NodeID || path[1] != "reasoning_content" || f.gates.skipped(e.NodeID) {
+		if s.output == nil || len(path) != 2 || path[0] != e.NodeID || path[1] != "reasoning_content" || f.gates.skipped(e.NodeID) {
 			return nil
 		}
 		if _, ok := f.gates.plan.nodes[e.NodeID]; !ok {

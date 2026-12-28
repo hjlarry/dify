@@ -74,15 +74,7 @@ func validateObject(key string, raw any, v engine.Fields) error {
 		if len(val) == 0 || v["json_schema"] == nil {
 			return nil
 		}
-		// Resolve local references but never fetch an app-supplied URL or file.
-		const resource = "urn:dify:input"
-		c := jsonschema.NewCompiler()
-		c.DefaultDraft(jsonschema.Draft7)
-		c.UseLoader(jsonschema.SchemeURLLoader{})
-		if err := c.AddResource(resource, v["json_schema"]); err != nil {
-			return fmt.Errorf("invalid JSON schema for %q: %w", key, err)
-		}
-		schema, err := c.Compile(resource)
+		schema, err := compileSchema(v["json_schema"])
 		if err != nil {
 			return fmt.Errorf("invalid JSON schema for %q: %w", key, err)
 		}
@@ -110,4 +102,16 @@ func End(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result,
 		outputs[part.Variable] = v.Raw()
 	}
 	return engine.Result{Inputs: outputs, Outputs: outputs, Order: order}, nil
+}
+
+// Resolve local references but never fetch an app-supplied URL or file.
+func compileSchema(raw any) (*jsonschema.Schema, error) {
+	const resource = "urn:dify:input"
+	c := jsonschema.NewCompiler()
+	c.DefaultDraft(jsonschema.Draft7)
+	c.UseLoader(jsonschema.SchemeURLLoader{})
+	if err := c.AddResource(resource, raw); err != nil {
+		return nil, err
+	}
+	return c.Compile(resource)
 }
