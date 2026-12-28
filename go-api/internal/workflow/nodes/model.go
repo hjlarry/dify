@@ -16,12 +16,13 @@ import (
 // The host binds credentials and conversation history to the run identity.
 // Neither is accepted from node JSON or looked up by a user-supplied tenant.
 type ModelRuntime struct {
-	Resolve     func(context.Context, provider.Target) (provider.Model, error)
-	Client      ModelClient
-	History     func(context.Context, provider.Model, int) ([]Turn, error)
-	Attachments func(context.Context, string) ([]engine.File, error)
-	Files       FileAccess
-	Renderer    Renderer
+	Resolve         func(context.Context, provider.Target) (provider.Model, error)
+	Client          ModelClient
+	History         func(context.Context, provider.Model, int) ([]Turn, error)
+	Attachments     func(context.Context, string) ([]engine.File, error)
+	AttachmentFiles FileAccess
+	Files           FileAccess
+	Renderer        Renderer
 }
 
 type ModelClient interface {

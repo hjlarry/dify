@@ -74,3 +74,67 @@ func (q *Queries) ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatM
 	}
 	return items, nil
 }
+
+const retrievedImages = `-- name: RetrievedImages :many
+SELECT u.id::text AS id
+FROM segment_attachment_bindings b
+JOIN document_segments s ON s.id=b.segment_id AND s.tenant_id=b.tenant_id AND s.dataset_id=b.dataset_id AND s.document_id=b.document_id
+JOIN documents d ON d.id=s.document_id AND d.tenant_id=s.tenant_id AND d.dataset_id=s.dataset_id
+JOIN upload_files u ON u.id=b.attachment_id AND u.tenant_id=b.tenant_id
+WHERE b.tenant_id=$1::text::uuid AND b.segment_id=$2::text::uuid
+ AND d.enabled AND NOT d.archived AND d.indexing_status='completed' AND s.enabled AND s.status='completed'
+ AND (u.mime_type LIKE 'image/%' OR lower(u.extension) IN ('png','jpeg','jpg','gif','webp','bmp','svg','avif'))
+ AND (($3::text='' AND u.id=ANY($4::text[]::uuid[])) OR EXISTS(
+   SELECT 1 FROM workflow_node_executions n
+   WHERE n.tenant_id=b.tenant_id AND n.app_id=$5::text::uuid
+    AND n.workflow_run_id=nullif($3::text,'')::uuid AND n.workflow_id=nullif($6::text,'')::uuid
+    AND n.node_type='knowledge-retrieval' AND n.status='succeeded'
+    AND n.created_by=$7::text::uuid AND replace(n.created_by_role,'_','-')=$8::text
+    AND nullif(n.outputs,'')::jsonb @> jsonb_build_object('result',jsonb_build_array(jsonb_build_object(
+      'metadata',jsonb_build_object('_source','knowledge','dataset_id',b.dataset_id::text,'document_id',b.document_id::text,'segment_id',b.segment_id::text),
+      'files',jsonb_build_array(jsonb_build_object('id',u.id::text)))))))
+ORDER BY u.id
+`
+
+type RetrievedImagesParams struct {
+	Tenant    string   `json:"tenant"`
+	Segment   string   `json:"segment"`
+	RunID     string   `json:"run_id"`
+	DirectIds []string `json:"direct_ids"`
+	App       string   `json:"app"`
+	Workflow  string   `json:"workflow"`
+	Actor     string   `json:"actor"`
+	ActorRole string   `json:"actor_role"`
+}
+
+// Only allow bindings that still belong to the selected, enabled segment.
+// Direct generation supplies ids from the in-process retriever. Workflows
+// require recorded retrieval output from this run, including after a pause.
+func (q *Queries) RetrievedImages(ctx context.Context, arg RetrievedImagesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, retrievedImages,
+		arg.Tenant,
+		arg.Segment,
+		arg.RunID,
+		arg.DirectIds,
+		arg.App,
+		arg.Workflow,
+		arg.Actor,
+		arg.ActorRole,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

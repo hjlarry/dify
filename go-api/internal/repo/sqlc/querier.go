@@ -389,6 +389,10 @@ type Querier interface {
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error
 	RetrievalPrincipal(ctx context.Context, arg RetrievalPrincipalParams) (string, error)
+	// Only allow bindings that still belong to the selected, enabled segment.
+	// Direct generation supplies ids from the in-process retriever. Workflows
+	// require recorded retrieval output from this run, including after a pause.
+	RetrievedImages(ctx context.Context, arg RetrievedImagesParams) ([]string, error)
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)

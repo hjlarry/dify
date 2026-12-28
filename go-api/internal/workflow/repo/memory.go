@@ -63,3 +63,9 @@ func (s Runs) History(ctx context.Context, o domain.RunOwner, message string, li
 	slices.Reverse(turns)
 	return turns, nil
 }
+func (s Runs) RetrievedImages(ctx context.Context, o domain.RunOwner, segment string, direct []string) ([]string, error) {
+	if !o.Principal().Valid() || uuid.Validate(segment) != nil || o.Run == "" && len(direct) == 0 {
+		return nil, nil
+	}
+	return sqlc.New(s.Pool).RetrievedImages(ctx, sqlc.RetrievedImagesParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Segment: segment, RunID: o.Run, Workflow: o.Workflow, DirectIds: direct})
+}

@@ -32,11 +32,7 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 		if err != nil {
 			return err
 		}
-		var knowledge *string
-		if retrieved != nil {
-			knowledge = &retrieved.Context
-		}
-		req, err := s.prompt(ctx, g, knowledge, nil, send != nil)
+		req, err := s.prompt(ctx, g, retrieved, send != nil)
 		if err != nil {
 			return err
 		}

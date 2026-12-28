@@ -35,7 +35,10 @@ type DirectConfig struct {
 	} `json:"completion_prompt_config"`
 	Upload struct {
 		Enabled bool
-		Image   struct{ Detail string }
+		Image   struct {
+			Enabled bool
+			Detail  string
+		}
 	} `json:"file_upload"`
 	Sources      struct{ Enabled bool } `json:"retriever_resource"`
 	DatasetQuery string                 `json:"dataset_query_variable"`

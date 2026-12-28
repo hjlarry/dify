@@ -328,6 +328,13 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 		}.Resolve
 		if s.Knowledge != nil {
 			rt.Retrieval.Legacy = s.Knowledge.Retrieve
+			if owner.Run != "" {
+				attachments := s.files(j)
+				rt.Models.AttachmentFiles = attachments
+				rt.Models.Attachments = func(ctx context.Context, segment string) ([]engine.File, error) {
+					return s.segmentImages(ctx, attachments, owner, segment, nil)
+				}
+			}
 		}
 		return rt
 	}
@@ -372,7 +379,4 @@ func (s *Service) History(ctx context.Context, o domain.RunOwner, message string
 		}
 	}
 	return turns, nil
-}
-func (s *Service) PromptMedia(o domain.RunOwner) nodes.PromptMedia {
-	return nodes.PromptMedia{Loader: s.files(domain.Job{Execution: domain.Execution{Owner: o}})}
 }

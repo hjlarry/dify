@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
-	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
@@ -84,13 +84,23 @@ func (s *Service) memory(ctx context.Context, g generation, media *nodes.PromptM
 	return history[skip:], nil
 }
 
-func (s *Service) prompt(ctx context.Context, g generation, contextText *string, attachments []engine.File, stream bool) (provider.LLMRequest, error) {
+func (s *Service) prompt(ctx context.Context, g generation, retrieved *knowledge.Result, stream bool) (provider.LLMRequest, error) {
+	var contextText *string
+	if retrieved != nil {
+		contextText = &retrieved.Context
+	}
+	if !g.Config.Upload.Image.Enabled || g.Config.PromptType == "advanced" {
+		retrieved = nil
+	}
 	req, err := g.Compose(g.mode, contextText, nil)
 	if err != nil {
 		return req, err
 	}
 	req.Model = g.model
-	media := s.Workflows.PromptMedia(g.Owner())
+	media, attachments, err := s.Workflows.PromptMedia(ctx, g.Owner(), retrieved)
+	if err != nil {
+		return req, err
+	}
 	history, err := s.memory(ctx, g, &media, req)
 	if err != nil {
 		return req, err

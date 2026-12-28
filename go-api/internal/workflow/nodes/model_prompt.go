@@ -338,6 +338,11 @@ func (c *modelCall) prompt(ctx context.Context, r engine.Reader, p promptConfig)
 		}
 	}
 	if p.Vision.Enabled {
+		if c.runtime.AttachmentFiles != nil {
+			previous := c.runtime.Files
+			c.runtime.Files = c.runtime.AttachmentFiles
+			defer func() { c.runtime.Files = previous }()
+		}
 		return c.addFiles(ctx, "user", attachments, p.Vision.Configs.Detail, true)
 	}
 	return nil
