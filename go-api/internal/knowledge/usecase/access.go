@@ -38,6 +38,8 @@ type Access interface {
 }
 
 type Service struct {
+	Generator         Generator
+	ChildPreviewLimit int
 	Notion            NotionReader
 	NotionToken       string
 	Online            OnlineDocuments
