@@ -26,6 +26,7 @@ type Reader interface {
 	Require(Selector, Kind) (Value, error)
 	Variable(Selector) (Write, bool)
 	ByPrefix(string) Fields
+	OrderedEntries() []Write
 	Render(string) Parts
 }
 type view struct{ Reader }

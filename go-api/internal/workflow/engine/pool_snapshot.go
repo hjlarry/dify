@@ -181,11 +181,13 @@ func RestorePool(b []byte) (*Pool, error) {
 		return nil, ErrSnapshot
 	}
 	p := NewPool(s.Nodes...)
-	for node, vars := range s.Vars {
+	for _, node := range slices.Sorted(maps.Keys(s.Vars)) {
+		vars := s.Vars[node]
 		if vars == nil {
 			return nil, ErrSnapshot
 		}
-		for key, saved := range vars {
+		for _, key := range slices.Sorted(maps.Keys(vars)) {
+			saved := vars[key]
 			if saved.Type == "" || len(saved.Selector) != 2 || saved.Selector[0] != node || saved.Selector[1] != key {
 				return nil, ErrSnapshot
 			}

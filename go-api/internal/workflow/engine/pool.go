@@ -39,6 +39,7 @@ type Pool struct {
 	mu     sync.RWMutex
 	values map[[2]string]*binding
 	nodes  map[string]bool
+	order  [][2]string
 }
 
 func NewPool(nodes ...string) *Pool {
@@ -54,7 +55,7 @@ func NewPool(nodes ...string) *Pool {
 func (p *Pool) Fork(nodes ...string) *Pool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	child := &Pool{values: make(map[[2]string]*binding, len(p.values)), nodes: maps.Clone(p.nodes)}
+	child := &Pool{values: make(map[[2]string]*binding, len(p.values)), nodes: maps.Clone(p.nodes), order: slices.Clone(p.order)}
 	for _, id := range nodes {
 		child.nodes[id] = true
 	}
@@ -96,6 +97,9 @@ func (p *Pool) Apply(writes ...Write) ([]Change, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, c := range changes {
+		if _, found := p.values[c.key]; !found {
+			p.order = append(p.order, c.key)
+		}
 		p.values[c.key] = c.stored
 	}
 	return changes, nil
@@ -201,6 +205,7 @@ func (p *Pool) Remove(path Selector) {
 	default:
 		delete(p.values, [2]string(path))
 	}
+	p.order = slices.DeleteFunc(p.order, func(k [2]string) bool { return p.values[k] == nil })
 }
 
 func (p *Pool) ByPrefix(prefix string) map[string]any {
@@ -251,17 +256,20 @@ func (p *Pool) Render(template string) Parts {
 	return parts
 }
 
+// Entries returns canonical selector order for snapshot comparisons.
 func (p *Pool) Entries() []Write {
+	out := p.OrderedEntries()
+	slices.SortFunc(out, func(a, b Write) int { return slices.Compare(a.Selector, b.Selector) })
+	return out
+}
+
+// OrderedEntries follows assignment order. Updating a value in place
+// preserves its position in the inputs of a Start node.
+func (p *Pool) OrderedEntries() []Write {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	keys := slices.SortedFunc(maps.Keys(p.values), func(a, b [2]string) int {
-		if a[0] == b[0] {
-			return strings.Compare(a[1], b[1])
-		}
-		return strings.Compare(a[0], b[0])
-	})
-	out := make([]Write, 0, len(keys))
-	for _, k := range keys {
+	out := make([]Write, 0, len(p.order))
+	for _, k := range p.order {
 		out = append(out, Change{k, p.values[k]}.Write())
 	}
 	return out

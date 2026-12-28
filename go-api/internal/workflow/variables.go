@@ -16,6 +16,7 @@ type Bootstrap struct {
 	Tenant                    string
 	System, Inputs            map[string]any
 	Aliases                   []string
+	InputOrder                []string
 	Environment, Conversation string
 	MaxVariableSize           int
 }
@@ -86,8 +87,13 @@ func NewRunPool(ctx context.Context, plan *engine.Plan, b Bootstrap, decrypt Dec
 		}
 		sys[k] = v
 	}
-	add := func(prefix string, values map[string]any) error {
-		for _, key := range slices.Sorted(maps.Keys(values)) {
+	add := func(prefix string, values map[string]any, order []string) error {
+		added := map[string]bool{}
+		for _, key := range append(slices.Clone(order), slices.Sorted(maps.Keys(values))...) {
+			if _, present := values[key]; !present || added[key] {
+				continue
+			}
+			added[key] = true
 			v, err := engine.NewValue(values[key])
 			if err != nil {
 				return err
@@ -96,16 +102,19 @@ func NewRunPool(ctx context.Context, plan *engine.Plan, b Bootstrap, decrypt Dec
 		}
 		return nil
 	}
-	if err := add("sys", sys); err != nil {
+	definitions := pending
+	pending = nil
+	if err := add("sys", sys, []string{"user_id", "app_id", "workflow_id", "files", "query", "conversation_id", "dialogue_count", "workflow_run_id"}); err != nil {
 		return nil, err
 	}
+	pending = append(pending, definitions...)
 	seen := map[string]bool{}
 	for _, id := range append([]string{plan.RootID()}, b.Aliases...) {
 		if id == "" || id == "sys" || id == "env" || id == "conversation" {
 			return nil, ErrVariables
 		}
 		if !seen[id] {
-			if err := add(id, b.Inputs); err != nil {
+			if err := add(id, b.Inputs, b.InputOrder); err != nil {
 				return nil, err
 			}
 			seen[id] = true
