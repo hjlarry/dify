@@ -297,3 +297,13 @@ func CheckpointPool(plan *Plan, runID string, data []byte) (*Pool, error) {
 	}
 	return pool, nil
 }
+
+// SavedUsage lets the host close a stopped or interrupted job without
+// dispatching a node or exposing the variable pool.
+func SavedUsage(runID string, data []byte, progress bool) (Outcome, error) {
+	c, err := decodeState(data, progress)
+	if err != nil || c.RunID != runID || len(c.Frames) == 0 || c.Frames[0].ID != "root" {
+		return Outcome{}, ErrCheckpoint
+	}
+	return Outcome{RunID: runID, Elapsed: c.Elapsed, Steps: c.Frames[0].Steps, TotalSteps: c.TotalSteps, Usage: c.Usage, Exceptions: c.Exceptions}, nil
+}

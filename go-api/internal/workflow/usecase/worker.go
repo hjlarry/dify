@@ -1,0 +1,232 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+)
+
+type JobStore interface {
+	Claim(context.Context, string, time.Duration) (domain.Job, bool, error)
+	Renew(context.Context, domain.Job, time.Duration) error
+	Position(context.Context, domain.Job) (domain.Position, error)
+	RecordBatch(context.Context, domain.Job, []domain.Change) error
+	Finish(context.Context, domain.Job, domain.Completion) error
+}
+
+type Program struct {
+	Plan      *engine.Plan
+	Engine    engine.Engine
+	Variables *engine.Pool
+	Sources   engine.ResolveGraphonSource
+}
+
+type Suspensions interface {
+	Load(context.Context, domain.Job, Program) ([]byte, error)
+	Pause(context.Context, domain.Job, Program, engine.Outcome, domain.Completion) error
+}
+
+type Worker struct {
+	Store       JobStore
+	Admission   Admission
+	Vault       provider.Vault
+	Prepare     func(context.Context, domain.Job) (Program, error)
+	Forms       Suspensions
+	Lease       time.Duration
+	Parallelism int
+}
+
+func (w Worker) heartbeat(ctx context.Context, j domain.Job, ttl time.Duration, cancel context.CancelCauseFunc, done chan<- struct{}) {
+	defer close(done)
+	tick := time.NewTicker(min(ttl/3, 250*time.Millisecond))
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			renew, stop := context.WithTimeout(ctx, ttl/3)
+			err := w.Store.Renew(renew, j, ttl)
+			stop()
+			if err != nil {
+				cancel(err)
+				return
+			}
+		}
+	}
+}
+
+// RunOnce claims a particular task in the API or the next available task
+// in the worker. An HTTP subscriber does not own this context or the lease.
+func (w Worker) RunOnce(ctx context.Context, id string) (bool, error) {
+	ttl := w.Lease
+	if ttl <= 0 {
+		ttl = 30 * time.Second
+	}
+	ttl = max(ttl, 30*time.Millisecond)
+	j, found, err := w.Store.Claim(ctx, id, ttl)
+	if err != nil || !found {
+		return found, err
+	}
+	work, cancel := context.WithCancelCause(ctx)
+	done := make(chan struct{})
+	go w.heartbeat(work, j, ttl, cancel, done)
+	defer func() { cancel(nil); <-done }()
+	return true, w.execute(ctx, work, j)
+}
+
+func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
+	pos, err := w.Store.Position(parent, j)
+	lostOwner := errors.Is(err, domain.ErrNoRun)
+	if err != nil && !lostOwner {
+		return err
+	}
+	if lostOwner {
+		pos.Created = time.Now().UTC()
+	}
+	d := &delivery{job: j, store: w.Store, vault: w.Vault}
+	h := NewHistory(d, j, pos)
+	var out engine.Outcome
+	// Terminal writes use the process context, not the engine context that
+	// can already be cancelled by a stop request or an execution timeout.
+	finish := func(stopped bool) error {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		if stopped {
+			out.Error = domain.ErrStopped.Error()
+			out.Outputs = nil
+		}
+		end, err := h.Completion(out, stopped)
+		if err != nil {
+			return err
+		}
+		return w.Store.Finish(parent, j, end)
+	}
+	fail := func(message string) error {
+		out.Status, out.Error = engine.Failed, message
+		err := finish(false)
+		if errors.Is(err, domain.ErrStopped) {
+			return finish(true)
+		}
+		return err
+	}
+	if err = w.Admission.Confirm(parent, j); err != nil {
+		if j.Attempt < 3 && !j.Stopping {
+			return err
+		}
+		return fail("Could not confirm workflow quota.")
+	}
+	if lostOwner {
+		return fail("The workflow is no longer available to its original caller.")
+	}
+	var progress []byte
+	if len(j.Checkpoint) > 0 {
+		progress, err = restore(ctx, w.Vault, j.Owner, j.Checkpoint)
+		if err != nil {
+			return fail(engine.ErrCheckpoint.Error())
+		}
+		out, err = engine.SavedUsage(j.Owner.Run, progress, true)
+		if err != nil {
+			return fail(engine.ErrCheckpoint.Error())
+		}
+	}
+	if j.Stopping {
+		return finish(true)
+	}
+	if j.Uncertain {
+		return fail(domain.ErrUncertain.Error())
+	}
+	prog, err := w.Prepare(ctx, j)
+	if err != nil || prog.Plan == nil {
+		if ctx.Err() != nil && !errors.Is(context.Cause(ctx), domain.ErrStopped) {
+			return context.Cause(ctx)
+		}
+		return fail("Could not prepare the stored workflow.")
+	}
+	run := prog.Engine
+	run.Visible, run.Progress, run.RunID = h.Visible, d.save, j.Owner.Run
+	switch {
+	case len(progress) > 0:
+		out, err = run.Recover(ctx, prog.Plan, progress, h.Observe)
+	case j.PauseID != "":
+		if w.Forms == nil {
+			return fail(domain.ErrPause.Error())
+		}
+		data, loadErr := w.Forms.Load(ctx, j, prog)
+		if loadErr != nil {
+			return fail(domain.ErrPause.Error())
+		}
+		out, err = run.Resume(ctx, prog.Plan, data, h.Observe)
+	default:
+		out, err = run.Run(ctx, prog.Plan, prog.Variables, h.Observe)
+	}
+	if errors.Is(context.Cause(ctx), domain.ErrStopped) || errors.Is(err, domain.ErrStopped) || errors.Is(d.failure, domain.ErrStopped) {
+		return finish(true)
+	}
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if err = d.flush(ctx); err != nil {
+		if errors.Is(err, engine.ErrCheckpoint) || errors.Is(err, provider.ErrCredentials) {
+			return fail("Could not protect workflow state.")
+		}
+		if errors.Is(err, domain.ErrStopped) {
+			return finish(true)
+		}
+		return err
+	}
+	if out.Status == "" {
+		return fail(engine.ErrCheckpoint.Error())
+	}
+	if out.Status == engine.Paused {
+		if w.Forms == nil {
+			return fail(domain.ErrPause.Error())
+		}
+		end, err := h.Completion(out, false)
+		if err != nil {
+			return err
+		}
+		err = w.Forms.Pause(ctx, j, prog, out, end)
+		if errors.Is(err, domain.ErrStopped) || errors.Is(context.Cause(ctx), domain.ErrStopped) {
+			return finish(true)
+		}
+		return err
+	}
+	if err = finish(false); errors.Is(err, domain.ErrStopped) {
+		return finish(true)
+	}
+	return err
+}
+
+func (w Worker) Run(ctx context.Context) error {
+	var group sync.WaitGroup
+	for range max(1, w.Parallelism) {
+		group.Go(func() {
+			for ctx.Err() == nil {
+				ok, err := w.RunOnce(ctx, "")
+				if err == nil && ok {
+					continue
+				}
+				delay := 250 * time.Millisecond
+				if err != nil && ctx.Err() == nil {
+					slog.Warn("workflow claim or delivery failed")
+					delay = time.Second
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(delay):
+				}
+			}
+		})
+	}
+	group.Wait()
+	return ctx.Err()
+}

@@ -123,7 +123,7 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 
 func needsFence(typ string) bool {
 	switch typ {
-	case "start", "if-else", "assigner", "variable-aggregator", "list-operator", "iteration", "loop", "loop-end":
+	case "start", "end", "answer", "if-else", "assigner", "variable-aggregator", "list-operator", "iteration", "loop", "loop-end":
 		return false
 	}
 	return true

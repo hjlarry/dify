@@ -51,6 +51,12 @@ func (s Runs) Events(ctx context.Context, p domain.Principal, id string, after i
 }
 
 func (s Runs) Record(ctx context.Context, j domain.Job, c domain.Change) error {
+	return s.RecordBatch(ctx, j, []domain.Change{c})
+}
+
+// A pure wave and its checkpoint become visible together. A worker which
+// crashes mid-wave can replay it without creating duplicate events or rows.
+func (s Runs) RecordBatch(ctx context.Context, j domain.Job, batch []domain.Change) error {
 	o := j.Owner
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
@@ -61,38 +67,47 @@ func (s Runs) Record(ctx context.Context, j domain.Job, c domain.Change) error {
 		if stop {
 			return domain.ErrStopped
 		}
-		if c.Initial && j.Origin != "debugger" && j.Origin != "trigger" {
-			from := j.Origin
-			if from == "explore" {
-				from = "installed-app"
-			}
-			if err = q.RecordWorkflowAppLog(ctx, sqlc.RecordWorkflowAppLogParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Origin: from}); err != nil {
-				return err
-			}
-		}
-		if c.Finish != nil {
-			if err = endNode(ctx, q, j, *c.Finish); err != nil {
-				return err
-			}
-		}
-		if c.Start != nil {
-			if err = beginNode(ctx, q, j, *c.Start); err != nil {
-				return err
-			}
-		}
-		for _, v := range c.Variables {
-			if o.Conversation == "" || !json.Valid(v.Data) || uuid.Validate(v.ID) != nil {
+		var progress []byte
+		var effect bool
+		for _, c := range batch {
+			if len(progress) > 0 {
 				return domain.ErrRunConflict
 			}
-			if err = expectOne(q.SaveConversationValue(ctx, sqlc.SaveConversationValueParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Conversation: o.Conversation, Variable: v.ID, Data: string(v.Data)})); err != nil {
+			effect = effect || c.Effect
+			progress = c.Progress
+			if c.Initial && j.Origin != "debugger" && j.Origin != "trigger" {
+				from := j.Origin
+				if from == "explore" {
+					from = "installed-app"
+				}
+				if err = q.RecordWorkflowAppLog(ctx, sqlc.RecordWorkflowAppLogParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Origin: from}); err != nil {
+					return err
+				}
+			}
+			if c.Finish != nil {
+				if err = endNode(ctx, q, j, *c.Finish); err != nil {
+					return err
+				}
+			}
+			if c.Start != nil {
+				if err = beginNode(ctx, q, j, *c.Start); err != nil {
+					return err
+				}
+			}
+			for _, v := range c.Variables {
+				if o.Conversation == "" || !json.Valid(v.Data) || uuid.Validate(v.ID) != nil {
+					return domain.ErrRunConflict
+				}
+				if err = expectOne(q.SaveConversationValue(ctx, sqlc.SaveConversationValueParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Conversation: o.Conversation, Variable: v.ID, Data: string(v.Data)})); err != nil {
+					return err
+				}
+			}
+			seq, err = eventBatch(ctx, q, o, seq, c.Events)
+			if err != nil {
 				return err
 			}
 		}
-		seq, err = eventBatch(ctx, q, o, seq, c.Events)
-		if err != nil {
-			return err
-		}
-		return leaseWrite(q.AdvanceWorkflowJob(ctx, sqlc.AdvanceWorkflowJobParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Lease: j.Lease, Seq: seq, Effect: c.Effect, Saved: len(c.Progress) > 0, Checkpoint: c.Progress}))
+		return leaseWrite(q.AdvanceWorkflowJob(ctx, sqlc.AdvanceWorkflowJobParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Lease: j.Lease, Seq: seq, Effect: effect, Saved: len(progress) > 0, Checkpoint: progress}))
 	})
 }
 
