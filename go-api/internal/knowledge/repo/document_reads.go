@@ -223,7 +223,8 @@ func (s *Store) Progress(ctx context.Context, a domain.Scope, id, batch string) 
 		if (id != "" || batch != "") && value(r.IsPaused) {
 			status = "paused"
 		}
-		out = append(out, object{"id": r.ID, "indexing_status": status, "error": r.Error, "error_code": nil, "estimated_vector_space_mb": nil, "vector_space_limit_mb": nil,
+		code, estimated, limit := domain.VectorErrorFields(value(r.Error))
+		out = append(out, object{"id": r.ID, "indexing_status": status, "error": r.Error, "error_code": code, "estimated_vector_space_mb": estimated, "vector_space_limit_mb": limit,
 			"processing_started_at": timestamp(r.ProcessingStartedAt), "parsing_completed_at": timestamp(r.ParsingCompletedAt),
 			"cleaning_completed_at": timestamp(r.CleaningCompletedAt), "splitting_completed_at": timestamp(r.SplittingCompletedAt),
 			"completed_at": timestamp(r.CompletedAt), "paused_at": timestamp(r.PausedAt), "stopped_at": timestamp(r.StoppedAt),
