@@ -18,6 +18,9 @@ type respond func(context.Context, *domain.DirectResult, usecase.Emit) error
 // Generate resolves the model before creating a message. Provider reads and
 // generation happen outside admission and finalization transactions.
 func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.Emit) (usecase.Object, error) {
+	if r.Mode == "agent" {
+		return s.generateAgent(ctx, r, emit)
+	}
 	d, err := s.PrepareDirect(ctx, r)
 	if err != nil {
 		return nil, err

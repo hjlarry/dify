@@ -150,6 +150,7 @@ type Querier interface {
 	DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]DatasetViewsRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DefaultSourceCredential(ctx context.Context, arg DefaultSourceCredentialParams) error
+	DeleteAgentAnswerSegment(ctx context.Context, arg DeleteAgentAnswerSegmentParams) (int64, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)

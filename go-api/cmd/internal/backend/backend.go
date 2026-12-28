@@ -29,19 +29,19 @@ import (
 )
 
 type Backend struct {
-	Storage   *db.Connections
-	Console   auth.Console
-	Tokens    auth.ServiceAuth
-	Providers *models.Service
-	Daemon    *plugins.Client
-	Apps      *app.Service
-	Knowledge *datasets.Service
-	Objects   blob.Store
-	Documents document.Extractor
-	Workflows *workflow.Service
-	Chats     *conversation.Service
-	sandbox   *runtime.Sandbox
-	agent     *runtime.AgentBackend
+	Storage    *db.Connections
+	Console    auth.Console
+	Tokens     auth.ServiceAuth
+	Providers  *models.Service
+	Daemon     *plugins.Client
+	Apps       *app.Service
+	Knowledge  *datasets.Service
+	Objects    blob.Store
+	Documents  document.Extractor
+	Workflows  *workflow.Service
+	Chats      *conversation.Service
+	sandbox    *runtime.Sandbox
+	closeAgent func()
 }
 
 // Open registers handlers only for an API process with an HTTP mux.
@@ -91,8 +91,8 @@ func (b *Backend) Close() {
 	if b.sandbox != nil {
 		b.sandbox.Close()
 	}
-	if b.agent != nil {
-		b.agent.Close()
+	if b.closeAgent != nil {
+		b.closeAgent()
 	}
 	if b.Knowledge != nil {
 		b.Knowledge.Close()

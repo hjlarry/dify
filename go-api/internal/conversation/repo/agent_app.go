@@ -42,3 +42,14 @@ func (s Store) AgentVersion(ctx context.Context, t domain.Turn) (domain.AgentVer
 	}
 	return domain.AgentVersion{Agent: row.AgentID, Snapshot: row.SnapshotID, Home: row.HomeID, Config: row.ConfigSnapshot}, nil
 }
+
+func (s Store) DeleteAgentAnswer(ctx context.Context, t domain.Turn, id string) error {
+	if !t.Caller.Valid() || t.Mode != "agent" || uuid.Validate(id) != nil {
+		return domain.ErrInvalid
+	}
+	n, err := sqlc.New(s.Pool).DeleteAgentAnswerSegment(ctx, sqlc.DeleteAgentAnswerSegmentParams{Tenant: t.Tenant, App: t.App, Conversation: t.Conversation, ActorRole: t.Role, Actor: t.User, MessageID: t.Message, Task: t.Task, Thought: id})
+	if err == nil && n != 1 {
+		err = domain.ErrChanged
+	}
+	return err
+}

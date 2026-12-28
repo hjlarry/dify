@@ -29,6 +29,53 @@ func (q *Queries) AttachConversationAgent(ctx context.Context, arg AttachConvers
 	return result.RowsAffected(), nil
 }
 
+const deleteAgentAnswerSegment = `-- name: DeleteAgentAnswerSegment :execrows
+WITH live AS (
+ SELECT m.id
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=$2::text::uuid AND a.tenant_id=$3::text::uuid
+ AND NOT c.is_deleted AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
+  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
+  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=$6::text::uuid AND m.id=$7::text::uuid
+ AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
+ AND l.task_id=$8::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l,c
+)
+DELETE FROM message_agent_thoughts t USING live l WHERE t.message_id=l.id AND t.id=$1::text::uuid
+ AND coalesce(t.thought,'')='' AND coalesce(t.tool,'')='' AND coalesce(t.observation,'')='' AND coalesce(t.tool_input,'')=''
+`
+
+type DeleteAgentAnswerSegmentParams struct {
+	Thought      string `json:"thought"`
+	App          string `json:"app"`
+	Tenant       string `json:"tenant"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+	MessageID    string `json:"message_id"`
+	Task         string `json:"task"`
+}
+
+func (q *Queries) DeleteAgentAnswerSegment(ctx context.Context, arg DeleteAgentAnswerSegmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAgentAnswerSegment,
+		arg.Thought,
+		arg.App,
+		arg.Tenant,
+		arg.ActorRole,
+		arg.Actor,
+		arg.Conversation,
+		arg.MessageID,
+		arg.Task,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockConversationAgent = `-- name: LockConversationAgent :one
 SELECT coalesce(c.agent_workspace_binding_id::text,'')::text AS participant
  FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id

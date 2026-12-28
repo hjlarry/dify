@@ -19,6 +19,10 @@ func DirectFailure(err error) *identity.Rejection {
 	var plugin *provider.PluginError
 	var limit domain.IterationError
 	switch {
+	case errors.Is(err, run.ErrAgentUnavailable):
+		return identity.Reject(503, "agent_backend_unavailable", "Agent backend unavailable.")
+	case errors.Is(err, run.ErrAgentInterrupted), errors.Is(err, run.ErrAgentRequest), errors.Is(err, run.ErrAgentStream):
+		return identity.Reject(400, "completion_request_error", "Agent request failed.")
 	case errors.Is(err, domain.ErrAgentNotPublished):
 		return identity.Reject(400, "agent_not_published", domain.ErrAgentNotPublished.Error())
 	case errors.Is(err, run.ErrAgentBinding), errors.Is(err, run.ErrAgentConflict):

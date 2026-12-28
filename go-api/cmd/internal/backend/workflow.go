@@ -56,18 +56,21 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		}
 		rt.Sandbox = b.sandbox
 	}
-	if url := os.Getenv("AGENT_BACKEND_BASE_URL"); url != "" {
-		b.agent, err = adapter.NewAgentBackend(url, os.Getenv("AGENT_BACKEND_API_TOKEN"), seconds("AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS", 30*time.Second), 3)
-		if err != nil {
-			return err
-		}
-		rt.Native = nodes.NativeRuntime{Backend: b.agent, Sessions: usecase.AgentSessions{AgentSessionStore: repo.AgentSessions{Pool: b.Storage.PG}, Allocator: b.agent}}
-	}
 	b.Workflows = &workflow.Service{Runs: runs, Providers: b.Providers, Client: b.Daemon, Knowledge: b.Knowledge, Runtime: rt,
 		ModerationLimits: moderation.Limits{Buffer: positive("MODERATION_BUFFER_SIZE", 300), Segment: positive("MODERATION_NON_STREAM_SEGMENT_SIZE", 2000)},
 		Admission:        usecase.Admission{Store: runs, Cloud: cfg.BillingEnabled, SaaS: b.Console.Auth.SaaS, MaxActive: positive("APP_MAX_ACTIVE_REQUESTS", 0)},
 		Cache:            engine.NewCache(workflow.Compiler(), 128), MaxSteps: positive("WORKFLOW_MAX_EXECUTION_STEPS", 500), MaxVariableSize: positive("MAX_VARIABLE_SIZE", 200*1024),
 		MaxTime: seconds("WORKFLOW_MAX_EXECUTION_TIME", time.Hour), Parallelism: positive("GRAPH_ENGINE_MAX_WORKERS", 10)}
+	if url := os.Getenv("AGENT_BACKEND_BASE_URL"); url != "" {
+		reconnects, parseErr := strconv.Atoi(os.Getenv("AGENT_BACKEND_STREAM_MAX_RECONNECTS"))
+		if parseErr != nil || reconnects < 0 {
+			reconnects = 3
+		}
+		b.closeAgent, err = b.Workflows.ConnectAgent(url, os.Getenv("AGENT_BACKEND_API_TOKEN"), seconds("AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS", 30*time.Second), reconnects)
+		if err != nil {
+			return err
+		}
+	}
 	forms := &usecase.Forms{Store: runs, Objects: b.Objects, Vault: b.Providers.Vault, WebURL: cfg.AppWebURL, Global: seconds("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 7*24*time.Hour)}
 	sender, err := mailer.Configured()
 	if err != nil {

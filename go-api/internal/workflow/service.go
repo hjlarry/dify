@@ -441,3 +441,31 @@ func (s *Service) AgentFunction(ctx context.Context, o domain.RunOwner, rt nodes
 func (s *Service) AgentSessions(allocator domain.AgentAllocator) usecase.AgentSessions {
 	return usecase.AgentSessions{AgentSessionStore: repo.AgentSessions{Pool: s.Runs.Pool}, Allocator: allocator}
 }
+
+// MessageAgent uses the same deployment service and file access policy as
+// Agent nodes. It never invents a workflow identity for a chat message.
+func (s *Service) MessageAgent(e domain.Execution, writer adapter.FileWriter) (nodes.NativeRuntime, error) {
+	rt := s.Runtime.Native
+	if rt.Backend == nil || rt.Sessions == nil {
+		return rt, domain.ErrAgentUnavailable
+	}
+	tools, err := s.MessageTools(e, writer)
+	if err != nil {
+		return rt, err
+	}
+	rt.Owner, rt.InvokeFrom, rt.Trace = e.Owner, e.Origin, e.TraceSession
+	rt.Models = nodes.ModelRuntime{Client: s.Client, Files: tools.Files, Resolve: usecase.BindMessageModel(e.Owner, e.Message, s.Providers)}
+	return rt, nil
+}
+
+// ConnectAgent wires the same control-plane client into standalone and
+// workflow Agent runtimes. It must be called before serving requests.
+func (s *Service) ConnectAgent(base, token string, idle time.Duration, reconnects int) (func(), error) {
+	client, err := adapter.NewAgentBackend(base, token, idle, reconnects)
+	if err != nil {
+		return nil, err
+	}
+	s.Runtime.Native.Backend = client
+	s.Runtime.Native.Sessions = s.AgentSessions(client)
+	return client.Close, nil
+}

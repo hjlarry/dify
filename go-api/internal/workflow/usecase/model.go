@@ -21,8 +21,14 @@ func ProviderScope(owner domain.RunOwner) provider.Scope {
 }
 
 func BindModel(owner domain.RunOwner, resolver ModelResolver) func(context.Context, provider.Target) (provider.Model, error) {
+	return BindMessageModel(owner, "", resolver)
+}
+
+// BindMessageModel also permits a standalone agent owner with an admitted
+// message. No end-user ID is used as a workspace credential selector.
+func BindMessageModel(owner domain.RunOwner, message string, resolver ModelResolver) func(context.Context, provider.Target) (provider.Model, error) {
 	return func(ctx context.Context, target provider.Target) (provider.Model, error) {
-		if resolver == nil || !owner.Valid() || !target.Valid() {
+		if resolver == nil || !owner.ToolOwner(message) || !target.Valid() {
 			return provider.Model{}, provider.ErrInvalid
 		}
 		model, err := resolver.Resolve(ctx, ProviderScope(owner), target)
@@ -33,6 +39,7 @@ func BindModel(owner domain.RunOwner, resolver ModelResolver) func(context.Conte
 			return provider.Model{}, provider.ErrPluginIdentity
 		}
 		model.User, model.App, model.Conversation = owner.User, owner.App, owner.Conversation
+		model.Message = message
 		model.CreatedBy, model.AppType = "app", owner.Mode
 		if owner.Mode == "advanced-chat" {
 			model.AppType = "chatflow"

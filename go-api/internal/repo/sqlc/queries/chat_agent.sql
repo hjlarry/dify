@@ -67,3 +67,21 @@ WHERE b.id=l.binding_id AND b.id=sqlc.arg(participant)::text::uuid AND b.tenant_
  AND coalesce(b.session_snapshot,'')=sqlc.arg(previous)::text
  AND w.id=b.workspace_id AND w.tenant_id=b.tenant_id AND w.app_id=b.app_id AND w.status='active' AND w.active_guard=1
  AND w.owner_type='conversation' AND w.owner_id=sqlc.arg(conversation)::text::uuid AND w.owner_scope_key='root';
+
+-- name: DeleteAgentAnswerSegment :execrows
+WITH live AS (
+ SELECT m.id
+ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
+ JOIN go_message_tasks l ON l.message_id=m.id AND l.app_id=a.id AND l.tenant_id=a.tenant_id
+ WHERE m.app_id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND NOT c.is_deleted AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL))
+ AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL))
+ AND c.id=sqlc.arg(conversation)::text::uuid AND m.id=sqlc.arg(message_id)::text::uuid
+ AND a.mode='agent' AND c.mode='agent' AND a.status='normal'
+ AND l.task_id=sqlc.arg(task)::text::uuid AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ FOR UPDATE OF l,c
+)
+DELETE FROM message_agent_thoughts t USING live l WHERE t.message_id=l.id AND t.id=sqlc.arg(thought)::text::uuid
+ AND coalesce(t.thought,'')='' AND coalesce(t.tool,'')='' AND coalesce(t.observation,'')='' AND coalesce(t.tool_input,'')='';
