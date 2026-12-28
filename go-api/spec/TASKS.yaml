@@ -1,7 +1,10 @@
 # Vertical Slice Execution DAG for Overnight Autonomous Go Rewrite (Phase 1)
 # Consumed by harness/run_overnight.py and verified by harness/verify_slice.sh.
 
-version: 1
+version: 2
+baseline: "1.21.1"
+graphon_version: "0.10.0"
+source_commit: "59bbccaa06b23ffe56217a00dce158bc640de818"
 target_module: "github.com/langgenius/dify/go-api"
 max_retries_per_slice: 3
 
@@ -12,7 +15,15 @@ slices:
     status: done
     depends_on: []
     bounded_context: platform
-    python_references:
+    http: true
+    required_tests:
+      - platform/config/TestDeploymentEdition
+      - platform/crypto/TestPythonCryptoParityVectors
+      - platform/httpserver/TestHealthEndpoints
+      - platform/httpserver/TestWriteErrorEnvelope
+      - platform/sse/TestSSEWriterFrames
+      - commercial/TestCommunityPortsAllowAll
+    references:
       - "api/libs/rsa.py"
       - "api/libs/gmpy2_pkcs10aep_cipher.py"
       - "api/libs/password.py"
@@ -26,180 +37,478 @@ slices:
       - "cmd/api & cmd/worker entrypoints + harness/verify_slice.sh + harness/golden_runner.py"
     exit_gate: "./harness/verify_slice.sh S00"
 
+  - id: G00
+    name: "Graphon reference runs and compatibility corpus"
+    wave: 1
+    status: pending
+    depends_on: [S00]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/parity/TestGraphonReferenceCorpus
+      - workflow/parity/TestGraphonTraceComparison
+    references:
+      - "go-api/spec/GRAPHON.md"
+      - "api/uv.lock"
+      - "api/tests/helpers/workflow/table_runner.py"
+      - "api/tests/fixtures/workflow/"
+      - "api/core/workflow/workflow_entry.py"
+      - "graphon/engine/engine.py"
+    deliverables:
+      - "Record real Python Graphon 0.10.0 runs through Dify 1.21.1 with deterministic dependencies. Store the offline recorder, inputs, traces and pause snapshots in internal/workflow/parity/testdata per spec/GRAPHON.md"
+      - "Verify provenance, coverage and reproducibility. Reject missing cases, changed outputs, invalid ordering, duplicate effects and incomplete traces. Exercise the comparator with deliberately altered traces"
+    exit_gate: "./harness/verify_slice.sh G00"
+
   - id: S01
     name: "Identity, Tenant Admission, JWT/API-Token Auth & Zero-Change Commercial Adapters"
     wave: 1
     status: pending
     depends_on: [S00]
     bounded_context: identity
-    python_references:
+    http: true
+    required_tests:
+      - identity/TestConsoleSessionLifecycle
+      - identity/TestServiceTokenOwnership
+      - identity/TestConsoleBootstrap
+      - commercial/TestQuotaReservationLifecycle
+      - commercial/TestEnterprisePermissions
+    references:
       - "api/controllers/service_api/wraps.py"
       - "api/controllers/console/auth/login.py"
-      - "api/services/account_service.py"
+      - "api/services/account/login_service.py"
       - "api/services/billing_service.py"
+      - "api/services/quota_service.py"
+      - "api/services/app_generate_service.py"
       - "api/services/billing_client/transport.py"
       - "api/services/enterprise/base.py"
       - "api/services/enterprise/enterprise_service.py"
+      - "api/controllers/console/setup.py"
+      - "api/controllers/console/feature.py"
+      - "api/controllers/console/workspace/workspace.py"
+      - "api/controllers/console/workspace/rbac/members.py"
+      - "api/controllers/console/resource_access_token.py"
+      - "api/libs/token.py"
+      - "web/app/routes/startup-loaders.ts"
     deliverables:
       - "sqlc queries for tenants, accounts, tenant_account_joins, api_tokens"
       - "Console JWT middleware + Service API Bearer token middleware (sets tenant_id, app_id, end_user)"
       - "POST /console/api/login, GET /console/api/account/profile, GET /console/api/workspaces"
       - "Phase 1 zero-change commercial adapters (internal/commercial/httpclient) for live dify-saas (BILLING_API_URL) and dify-enterprise (/inner/api/*) behind SaaSPort & EnterprisePort"
+      - "GET /v1/, existing Console setup and account flows, cookie and CSRF lifecycle, refresh, logout, workspace selection, system-features, features, current summary and RBAC permissions"
+      - "Legacy keys with nullable tenant_id and scoped resource access tokens. Enforce tenant, app, workspace and end-user ownership"
+      - "Honor DEPLOYMENT_EDITION and RBAC_ENABLED. Preserve reserve, commit and refund semantics, paid/trial balances, creator permission sync and access denials"
     exit_gate: "./harness/verify_slice.sh S01"
+
+  - id: G01
+    name: "Graph parsing, validation and immutable execution plans"
+    wave: 1
+    status: pending
+    depends_on: [G00]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/engine/TestGraphCompilationAndScopes
+      - workflow/engine/TestPlanReuseIsolation
+      - workflow/TestNodeVersionResolution
+    references:
+      - "graphon/graph/graph.py"
+      - "graphon/graph/validation.py"
+      - "api/core/workflow/graph_config.py"
+      - "api/core/workflow/node_factory.py"
+      - "api/tests/unit_tests/core/workflow/test_node_factory.py"
+    deliverables:
+      - "Parse stored graphs and normalized DSL into immutable plans. Resolve roots, node types and versions, source handles, selectors, container scopes and response dependencies"
+      - "Match 1.21.1 validation and diagnostics for duplicate edges, invalid roots, missing nodes and cross-scope edges. Keep Dify version and historical Agent resolution in the host"
+      - "Reuse published plans safely across concurrent runs. Isolate drafts, revisions, tenants and mutable execution state"
+    exit_gate: "./harness/verify_slice.sh G01"
 
   - id: S02
     name: "App CRUD, Workflow Draft/Publish Persistence, DSL Import/Export & Tags"
     wave: 1
     status: pending
-    depends_on: [S00]
+    depends_on: [S01, G01]
     bounded_context: app
-    python_references:
+    http: true
+    required_tests:
+      - app/TestAppDSLAndTokenRoundTrip
+      - app/TestPublishWorkflowVersion
+    references:
       - "api/controllers/console/app/app.py"
+      - "api/controllers/console/feature.py"
       - "api/controllers/console/app/workflow.py"
       - "api/services/app_service.py"
       - "api/services/workflow_service.py"
       - "api/services/app_dsl_service.py"
       - "api/controllers/console/tag/tags.py"
+      - "api/controllers/console/apikey.py"
     deliverables:
       - "sqlc queries for apps, app_model_configs, workflows, sites, tags, tag_bindings"
-      - "Console CRUD for apps, draft workflow save/read, publish workflow (updating apps.workflow_id), API token CRUD"
-      - "DSL export/import with compiler normalization (dropping legacy completion/rag-pipeline creation)"
+      - "GET /console/api/app-dsl-version, Console CRUD for apps, draft workflow save/read, publish workflow (updating apps.workflow_id), API token CRUD"
+      - "DSL export/import with G01 normalization and 1.21.1 validation at each lifecycle stage. Exclude legacy completion and RAG Pipeline creation"
       - "Tags CRUD"
+      - "Round-trip existing DSL and saved versions, protect concurrent edits and preserve the atomic publication pointer"
     exit_gate: "./harness/verify_slice.sh S02"
 
   - id: S03
     name: "Provider Credentials Decryption & dify-plugin-daemon Streaming Gateway"
     wave: 1
     status: pending
-    depends_on: [S00]
+    depends_on: [S01]
     bounded_context: provider
-    python_references:
+    http: true
+    required_tests:
+      - provider/TestTenantCredentialRoundTrip
+      - provider/TestPluginDaemonStreaming
+      - provider/TestProviderConfiguration
+    references:
       - "api/core/plugin/impl/base.py"
       - "api/core/plugin/impl/model.py"
       - "api/core/plugin/impl/tool.py"
       - "api/core/provider_manager.py"
       - "api/core/model_manager.py"
+      - "api/controllers/console/workspace/model_providers.py"
+      - "api/controllers/console/workspace/plugin.py"
     deliverables:
       - "sqlc queries for providers, provider_credentials, provider_models, tenant_default_models, tool_*_providers"
       - "Tenant credential decryption via internal/platform/crypto + Redis private key caching"
       - "HTTP/SSE client for dify-plugin-daemon (Model invoke streaming/blocking + Tool invoke + Trigger dispatch)"
       - "Local deterministic Mock Plugin Daemon for golden & integration tests"
+      - "Existing Console plugin installation, model/provider discovery, credential configuration and validation, tenant default model selection"
     exit_gate: "./harness/verify_slice.sh S03"
 
-  - id: S04
-    name: "Workflow DAG Execution Kernel, VariablePool, Streaming Bus & PG Persistence"
+  - id: G02
+    name: "Typed variable pool and selector resolution"
     wave: 2
     status: pending
-    depends_on: [S01, S02, S03]
+    depends_on: [G01]
     bounded_context: workflow
-    python_references:
-      - "api/core/workflow/workflow_entry.py"
-      - "api/core/workflow/node_factory.py"
-      - "api/core/app/apps/workflow_app_runner.py"
-      - "api/repositories/workflow/"
+    http: false
+    required_tests:
+      - workflow/engine/TestVariablePoolSelectors
+      - workflow/engine/TestVariableScopeIsolation
+    references:
+      - "graphon/runtime/variable_pool.py"
+      - "graphon/variables/"
+      - "api/core/workflow/variable_pool_initializer.py"
+      - "api/core/workflow/system_variables.py"
+      - "api/tests/unit_tests/core/workflow/test_environment_variables.py"
     deliverables:
-      - "Graph parser & topological/branch scheduler with context.Context cancellation & timeout propagation"
-      - "Typed VariablePool with selector resolution (sys.*, env.*, conversation.*, <node_id>.*)"
-      - "Typed event bus emitting exact Dify 1.0 workflow/node SSE events"
-      - "Async/sync persistence to workflow_runs, workflow_node_executions, workflow_app_logs, workflow_conversation_variables"
-    exit_gate: "./harness/verify_slice.sh S04"
+      - "Resolve sys.*, env.*, conversation.* and node selectors, including nested objects, arrays, files, nulls, missing values and type errors"
+      - "Separate per-run and per-frame values. Preserve explicit writes, secret handling, template interpolation and file references across serialization"
+    exit_gate: "./harness/verify_slice.sh G02"
 
-  - id: S05
-    name: "Core Workflow Nodes Batch A (start, end, answer, llm, if-else)"
+  - id: G03
+    name: "In-process scheduler, bounded executors and event dispatch"
     wave: 2
     status: pending
-    depends_on: [S04]
+    depends_on: [G02]
     bounded_context: workflow
-    python_references:
+    http: false
+    required_tests:
+      - workflow/engine/TestSchedulerReadinessAndJoin
+      - workflow/engine/TestBoundedParallelDispatch
+      - workflow/engine/TestRunEventLifecycle
+    references:
+      - "graphon/engine/engine.py"
+      - "graphon/engine/scheduler.py"
+      - "graphon/engine/dispatcher.py"
+      - "graphon/engine/event/processor.py"
+      - "graphon/engine/worker/"
+    deliverables:
+      - "Execute start-to-end and parallel graphs with an injected node registry, ready queue and bounded goroutines. Run without Dify infrastructure"
+      - "Serialize state transitions per run. Track frame, invocation and attempt identities, typed events, outputs, usage and one terminal result. Test simultaneous completions and backpressure"
+    exit_gate: "./harness/verify_slice.sh G03"
+
+  - id: G04
+    name: "Branch propagation, failure strategies, retry and control"
+    wave: 2
+    status: pending
+    depends_on: [G03]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/TestDAGBranchAndVariables
+      - workflow/engine/TestFailureStrategiesAndRetries
+      - workflow/engine/TestStopAndExecutionLimits
+    references:
+      - "graphon/engine/scheduler.py"
+      - "graphon/engine/event/node_failure.py"
+      - "graphon/engine/layer/builtin/execution_limits.py"
+      - "graphon/engine/command/"
+      - "api/tests/fixtures/workflow/test_complex_branch.yml"
+    deliverables:
+      - "Implement if-else and propagate UNKNOWN, TAKEN and SKIPPED edge decisions across nested branches. Run each reachable join once per invocation"
+      - "Keep retries local to the invocation. Match exhaustion, fail-branch, default value, partial success, error fields and retry events"
+      - "Propagate context cancellation, stop, step and time budgets through queues, in-flight calls and retry waits. Drain workers on every exit"
+    exit_gate: "./harness/verify_slice.sh G04"
+
+  - id: G05
+    name: "Response filtering and ordered Answer and End streams"
+    wave: 2
+    status: pending
+    depends_on: [G04]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/engine/TestResponseStreamReachability
+      - workflow/engine/TestParallelAnswerOrdering
+    references:
+      - "graphon/engine/filter/builtin/response_stream/"
+      - "graphon/nodes/answer/"
+      - "api/tests/unit_tests/core/workflow/test_workflow_entry.py"
+      - "api/tests/fixtures/workflow/response_stream_filter_issue_170_workflow.yml"
+      - "api/tests/fixtures/workflow/multilingual_parallel_llm_streaming_workflow.yml"
+    deliverables:
+      - "Route chunks by reachable response, variable selector and template position. Emit the first eligible text promptly and buffer later text when branches finish out of order"
+      - "Check conditional replies, repeated selectors, final markers and concatenated output. Keep hidden node values and frame variables out of the response"
+    exit_gate: "./harness/verify_slice.sh G05"
+
+  - id: G06
+    name: "Iteration, Loop and nested workflow frames"
+    wave: 2
+    status: pending
+    depends_on: [G05]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/TestNestedIterationAndLoop
+      - workflow/engine/TestIterationOrderingAndFailureModes
+      - workflow/engine/TestNestedFrameBoundaries
+    references:
+      - "graphon/engine/container_handler/builtin/"
+      - "graphon/runtime/container_state.py"
+      - "api/core/workflow/workflow_tool_container_handler.py"
+      - "api/tests/unit_tests/core/workflow/test_workflow_tool_container_handler.py"
+    deliverables:
+      - "Support sequential and bounded parallel iterations, nested loops, break, local selectors and explicit write-back. Match input order, flatten options and all three iteration failure modes"
+      - "Isolate nested Workflow-as-Tool frames, including repeated node IDs, stream visibility and local break. Account for hidden child work in budgets and persistence events"
+    exit_gate: "./harness/verify_slice.sh G06"
+
+  - id: G07
+    name: "Versioned checkpoints and cross-runtime resume"
+    wave: 2
+    status: pending
+    depends_on: [G06]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/engine/TestCheckpointRoundTrip
+      - workflow/parity/TestPythonCheckpointResume
+      - workflow/engine/TestParallelPauseJoin
+    references:
+      - "graphon/runtime/runtime_state/"
+      - "graphon/engine/filter/builtin/response_stream/snapshot.py"
+      - "api/core/app/layers/pause_state_persist_layer.py"
+      - "api/services/workflow_run_agg.py"
+      - "api/tests/e2e_tests/contracts/core/workflow/graph_engine/test_parallel_human_input_join_resume.py"
+    deliverables:
+      - "Checkpoint pending work, variables, frame and edge state, retry progress, usage, elapsed budget and stream cursor. Resume in a fresh engine without holding a worker while paused"
+      - "Decode retained Python snapshots including legacy responses without filter state. Verify two approvals before join, continued text and no repeat of completed work. Reject corrupt or unsupported snapshots safely"
+    exit_gate: "./harness/verify_slice.sh G07"
+
+  - id: G08
+    name: "Retained node registry and Dify execution adapters"
+    wave: 2
+    status: pending
+    depends_on: [G07, S03]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/TestCoreNodesAndStreaming
+      - workflow/TestSandboxAndHTTPNodes
+      - workflow/TestToolDispatchAndRecursion
+      - workflow/TestLegacyGlueNodes
+      - workflow/TestKnowledgeAndAgentNodes
+      - workflow/nodes/TestClassifierAndParameterExtraction
+      - workflow/nodes/TestRetainedNodeRegistry
+    references:
+      - "graphon/nodes/"
+      - "api/core/workflow/node_factory.py"
       - "api/core/workflow/llm_node.py"
-      - "api/core/workflow/node_factory.py"
-    deliverables:
-      - "start, end, answer (streaming chunk emission), if-else (branch skipping)"
-      - "llm node with template interpolation, memory window, vision/files, streaming chunks, and JSON Schema Structured Output"
-      - "Token usage accounting & commercial quota deduction hook"
-    exit_gate: "./harness/verify_slice.sh S05"
-
-  - id: S06
-    name: "Core Workflow Nodes Batch B (code, http-request, tool, glue nodes)"
-    wave: 2
-    status: pending
-    depends_on: [S04]
-    bounded_context: workflow
-    python_references:
       - "api/core/helper/code_executor/code_executor.py"
       - "api/core/helper/ssrf_proxy.py"
       - "api/core/workflow/workflow_tool_node.py"
+      - "api/core/workflow/nodes/"
+      - "api/controllers/inner_api/agent/"
     deliverables:
-      - "code node (Python3/JS via dify-sandbox HTTP client)"
-      - "http-request node with SSRF-safe DNS/IP dialer, auth headers, multipart/JSON"
-      - "tool node (dify-plugin-daemon + OpenAPI custom tools + MCP tools + Workflow-as-Tool recursion guard)"
-      - "Back-compat executors for variable-aggregator, assigner, template-transform, list-operator, document-extractor"
-    exit_gate: "./harness/verify_slice.sh S06"
+      - "Complete the retained type/version matrix, including start, trigger roots, end, answer, if-else, iteration, loop and Human Input v1. Reuse the G03-G07 mechanisms"
+      - "LLM templates, memory window, vision, files, streaming, structured output and usage. Preserve parameter-extractor and question-classifier identities, schemas, branches and failures"
+      - "Python3/JS via dify-sandbox, HTTP via the protected dialer with auth and multipart/JSON, Plugin Daemon, OpenAPI, MCP and Workflow-as-Tool with recursion limits"
+      - "Retain variable-aggregator, legacy variable-assigner, assigner, template-transform, list-operator and document-extractor"
+      - "Exercise legacy retrieval, rerank and external KnowledgeFS through injected ports. Keep the Agent v1 plugin strategy and native dify_agent v2 adapter"
+    exit_gate: "./harness/verify_slice.sh G08"
 
-  - id: S07
-    name: "Core Workflow Nodes Batch C (knowledge-retrieval, iteration/loop, agent, LLM-compiled nodes)"
+  - id: S12
+    name: "Legacy Knowledge Console and Service API, document and segment lifecycle"
     wave: 2
     status: pending
-    depends_on: [S05, S06]
+    depends_on: [S01, S03]
+    bounded_context: knowledge
+    http: true
+    required_tests:
+      - knowledge/TestDatasetScopeAndPermissions
+      - knowledge/TestDocumentAndSegmentLifecycle
+      - knowledge/TestLegacyDatasetRetrieval
+    references:
+      - "api/controllers/console/datasets/"
+      - "api/controllers/service_api/dataset/"
+      - "api/services/knowledge/datasets/"
+      - "api/services/knowledge/documents/"
+      - "api/services/knowledge/segments/"
+      - "api/services/knowledge/metadata/"
+    deliverables:
+      - "Legacy dataset permissions, API keys and scopes, tags, metadata, data sources, external knowledge and hit testing"
+      - "File/text/web imports, document updates, segment and child chunk CRUD, indexing status, reindex, disable and delete"
+      - "Preserve old dataset IDs and retrieval settings. Keep KnowledgeFS outside the port and exclude RAG Pipeline"
+    exit_gate: "./harness/verify_slice.sh S12"
+
+  - id: S13
+    name: "Legacy knowledge ingestion, indexing workers and retrieval"
+    wave: 3
+    status: pending
+    depends_on: [S12]
+    bounded_context: knowledge
+    http: false
+    required_tests:
+      - knowledge/TestIngestAndReindex
+      - knowledge/TestIndexRedeliveryAndCleanup
+      - knowledge/TestHybridRetrievalAndCitations
+    references:
+      - "api/tasks/document_indexing_task.py"
+      - "api/tasks/document_indexing_update_task.py"
+      - "api/tasks/clean_document_task.py"
+      - "api/services/knowledge/indexing/"
+      - "api/services/knowledge/retrieval/"
+      - "api/core/rag/"
+    deliverables:
+      - "Go workers for extraction, cleaning, chunking, summaries, embedding, keyword and vector indexing, pause/resume, retry and cleanup"
+      - "Verify existing index readability, filtered keyword, vector and hybrid retrieval, rerank and citations after import, update, disable, re-enable and deletion"
+      - "Enforce workspace ACLs and quotas, converge on redelivery and reuse deployed storage, embedding providers and vector stores"
+    exit_gate: "./harness/verify_slice.sh S13"
+
+  - id: G09
+    name: "Dify runtime, Go worker, persistence and Human Input v1"
+    wave: 3
+    status: pending
+    depends_on: [G08, S02, S13]
     bounded_context: workflow
-    python_references:
-      - "api/core/workflow/nodes/knowledge_retrieval/"
-      - "api/core/workflow/nodes/agent_v2/"
+    http: false
+    required_tests:
+      - workflow/TestRunPersistenceAndCancellation
+      - workflow/TestWorkerRedelivery
+      - workflow/TestLLMUsageAndQuota
+      - workflow/TestHumanInputResume
+      - workflow/TestWorkflowRetrievalAndCitations
+    references:
+      - "api/core/workflow/workflow_entry.py"
+      - "api/core/app/apps/workflow_app_runner.py"
+      - "api/services/app_generate_service.py"
+      - "api/services/workflow_run_agg.py"
+      - "api/repositories/workflow/"
+      - "api/repositories/sqlalchemy_api_workflow_run_repository.py"
+      - "api/tasks/workflow_execution_tasks.py"
+      - "api/tasks/app_generate/workflow_execute_task.py"
+      - "api/services/human_input_service.py"
       - "api/services/knowledge/retrieval/"
     deliverables:
-      - "knowledge-retrieval node (multiple retrieval mode via PG/VDB adapter + rerank)"
-      - "iteration & loop container sub-graph execution with parallel concurrency limit"
-      - "parameter-extractor & question-classifier compiled transparently onto llm Structured Output + branch"
-      - "agent node (dify_agent v2 adapter + legacy agent v1 plugin-strategy bridge)"
-    exit_gate: "./harness/verify_slice.sh S07"
+      - "Share the in-process engine across Go API and worker. Bind stored versions and tenant-scoped providers, S13 retrieval with rerank and citations, tools and external services"
+      - "Persist workflow_runs, workflow_node_executions, workflow_app_logs and workflow_conversation_variables. Map engine events to Dify events for the S08 and S09 transports"
+      - "Restore the original owner and version on redelivery. Verify cross-instance stop, timeout, disconnect, duplicate jobs, terminal writes and quota settlement"
+      - "Deliver, submit once and expire Human Input v1 forms. Persist and reload the pause object and database record. Serialize concurrent resume, timeout and stop against the correct pause ID"
+    exit_gate: "./harness/verify_slice.sh G09"
 
   - id: S08
     name: "Service API & Console Workflow Execution (/v1/workflows/run, draft/run, single-node run)"
     wave: 3
     status: pending
-    depends_on: [S05, S06, S07]
+    depends_on: [G09]
     bounded_context: workflow
-    python_references:
+    http: true
+    required_tests:
+      - workflow/TestWorkflowBlockingAndStreamParity
+      - workflow/TestPinnedVersionAndReconnect
+      - workflow/TestDraftAndSingleNode
+    references:
       - "api/controllers/service_api/app/workflow.py"
       - "api/controllers/console/app/workflow.py"
       - "api/core/app/apps/workflow/generate_response_converter.py"
+      - "api/controllers/service_api/app/workflow_events.py"
+      - "api/controllers/service_api/app/human_input_form.py"
     deliverables:
       - "POST /v1/workflows/run (blocking + streaming SSE), GET /v1/workflows/run/:id, POST /v1/workflows/tasks/:task_id/stop"
       - "POST /console/api/apps/:app_id/workflows/draft/run & .../draft/nodes/:node_id/run"
       - "GET /v1/workflows/logs & /console/api/apps/:app_id/workflow-app-logs"
+      - "Pinned version /v1/workflows/:workflow_id/run, /v1/workflow/:workflow_run_id/events reconnect and /v1/form/human_input/:form_token read/submit. Preserve terminal snapshots, run ownership and version permissions"
     exit_gate: "./harness/verify_slice.sh S08"
 
   - id: S09
     name: "Unified Chat Execution (/v1/chat-messages for advanced-chat, legacy chat compat, agent v2)"
     wave: 3
     status: pending
-    depends_on: [S05, S06, S07]
+    depends_on: [G09]
     bounded_context: conversation
-    python_references:
+    http: true
+    required_tests:
+      - conversation/TestLegacyChatStreamParity
+      - conversation/TestChatflowConversationLifecycle
+      - conversation/TestAgentModeAndCallbacks
+    references:
       - "api/controllers/service_api/app/completion.py"
       - "api/controllers/service_api/app/conversation.py"
       - "api/controllers/service_api/app/message.py"
       - "api/core/app/apps/advanced_chat/generate_response_converter.py"
       - "api/core/app/apps/chat/app_runner.py"
+      - "api/core/app/apps/agent_app/"
+      - "api/controllers/inner_api/agent/"
     deliverables:
-      - "POST /v1/chat-messages (blocking + SSE) handling advanced-chat, legacy chat (in-place app_model_configs compat!), agent-chat, and agent v2"
+      - "POST /v1/chat-messages for advanced-chat, legacy chat via app_model_configs, and agent-chat (blocking + SSE). Mode agent is SSE only, omitted response_mode streams and blocking returns 400"
       - "Conversations & Messages CRUD (/v1/conversations, /v1/messages, feedbacks, stop task)"
       - "Console advanced-chat draft run + optional lightweight keyword/OpenAI moderation middleware"
+      - "Recover persisted tool history and workspace bindings, support dify-agent model/tool/file/knowledge/child-call callbacks, preserve error and quota semantics"
     exit_gate: "./harness/verify_slice.sh S09"
+
+  - id: G10
+    name: "Graphon parity, recovery and measured performance"
+    wave: 3
+    status: pending
+    depends_on: [S08, S09]
+    bounded_context: workflow
+    http: false
+    required_tests:
+      - workflow/parity/TestGraphonDifferentialReplay
+      - workflow/parity/TestPythonPauseGoWorkerResume
+      - workflow/parity/TestGraphonFailureRecovery
+      - workflow/parity/TestConcurrentRunIsolation
+    references:
+      - "go-api/spec/GRAPHON.md"
+      - "api/tests/helpers/workflow/table_runner.py"
+      - "api/tests/e2e_tests/containers/test_workflow_pause_integration.py"
+      - "api/core/app/apps/workflow/generate_response_converter.py"
+      - "api/core/app/apps/advanced_chat/generate_response_converter.py"
+    deliverables:
+      - "Replay every G00 case through Go and check engine behavior and visible Workflow and Chatflow output. Report case, frame, node, attempt and first divergence"
+      - "Resume a Python-paused run on a fresh Go worker from stored records. Inject restarts, duplicate deliveries, cancellation and slow clients. Verify tool calls, terminal state and settlement"
+      - "Exercise concurrent tenants and repeated runs under the race detector. Record reproducible Python and Go benchmarks for equivalent workloads as specified in spec/GRAPHON.md"
+    exit_gate: "./harness/verify_slice.sh G10"
 
   - id: S10
     name: "Triggers (Webhook / Plugin / Schedule) & App-as-MCP Server"
     wave: 3
     status: pending
-    depends_on: [S08]
+    depends_on: [S08, S09]
     bounded_context: trigger
-    python_references:
+    http: true
+    required_tests:
+      - trigger/TestWebhookAndPluginDispatch
+      - trigger/TestScheduleSingleDispatch
+      - trigger/TestMCPPublication
+    references:
       - "api/controllers/trigger/webhook.py"
-      - "api/controllers/trigger/plugin.py"
+      - "api/controllers/trigger/trigger.py"
       - "api/controllers/mcp/mcp.py"
       - "api/controllers/console/app/mcp_server.py"
     deliverables:
-      - "POST /triggers/webhook/:webhook_id & POST /triggers/plugin/:endpoint_id"
+      - "Preserve existing methods and native errors for /triggers/webhook/:webhook_id and /triggers/plugin/:endpoint_id, resolve subscription before dispatch"
       - "cmd/worker schedule poller (SKIP LOCKED) dispatching workflow_schedule_plans"
       - "POST /mcp/server/:server_code/mcp (JSON-RPC 2.0 MCP server exposing published workflows/chatflows)"
     exit_gate: "./harness/verify_slice.sh S10"
@@ -210,15 +519,44 @@ slices:
     status: pending
     depends_on: [S08, S09]
     bounded_context: app
-    python_references:
+    http: true
+    required_tests:
+      - app/TestAnonymousShareAndEmbed
+      - app/TestFileUploadAndPreview
+      - platform/TestTraceExport
+    references:
       - "api/controllers/web/passport.py"
+      - "api/controllers/web/feature.py"
       - "api/controllers/web/site.py"
       - "api/controllers/web/app.py"
       - "api/controllers/web/completion.py"
       - "api/controllers/web/workflow.py"
       - "api/core/ops/"
     deliverables:
-      - "Anonymous WebApp Share/Embed endpoints reusing unified runtime: GET /api/passport, GET /api/site, GET /api/parameters, GET /api/meta, POST /api/chat-messages, POST /api/workflows/run (cacheable read responses)"
+      - "Anonymous WebApp Share/Embed endpoints reusing unified runtime: GET /api/system-features, GET /api/passport, GET /api/site, GET /api/parameters, GET /api/meta, POST /api/chat-messages, POST /api/workflows/run (respect per-endpoint cache policy)"
       - "File upload/preview (/v1/files/upload, /api/files/upload, /console/api/files/upload)"
       - "Standard OTel OTLP exporter replacing 9 bespoke vendor SDKs (+ Langfuse/LangSmith OTLP config bridge reading trace_app_config)"
     exit_gate: "./harness/verify_slice.sh S11"
+
+  - id: S14
+    name: "Retained API coverage, existing Web client and Python retirement"
+    wave: 4
+    status: pending
+    depends_on: [G10, S10, S11, S13]
+    bounded_context: acceptance
+    http: false
+    required_tests:
+      - acceptance/TestPublishedAppJourney
+      - acceptance/TestLegacyKnowledgeJourney
+      - acceptance/TestRetainedSurfaceCoverage
+      - acceptance/TestGoOnlyDeployment
+    references:
+      - "api/controllers/"
+      - "api/controllers/openapi/"
+      - "api/tasks/"
+      - "web/app/routes/startup-loaders.ts"
+    deliverables:
+      - "Inventory retained 1.21.1 routes and background work including Console administration, /openapi/v1, callbacks, schedules and maintenance. Resolve coverage gaps before retirement"
+      - "Drive the existing web client and validate the published app journey and legacy dataset journey in spec/COMPATIBILITY.md against isolated services"
+      - "Reconcile active jobs and remaining pauses per spec/GRAPHON.md. Validate Go deployment without the Python main API, Celery, a Python Graphon service or a fallback proxy. Preserve the external KnowledgeFS boundary. Retire the old runtime only after acceptance"
+    exit_gate: "./harness/verify_slice.sh S14"

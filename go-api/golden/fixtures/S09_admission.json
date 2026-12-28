@@ -1,0 +1,40 @@
+{
+  "slice": "S09",
+  "cases": [
+    {
+      "name": "chat_no_key",
+      "method": "POST",
+      "path": "/v1/chat-messages",
+      "body": {},
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Authorization header must be provided and start with 'Bearer'",
+        "status": 401
+      },
+      "canonical_json": true
+    },
+    {
+      "name": "conversations_no_key",
+      "method": "GET",
+      "path": "/v1/conversations",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Authorization header must be provided and start with 'Bearer'",
+        "status": 401
+      },
+      "canonical_json": true
+    }
+  ]
+}

@@ -99,7 +99,9 @@ func TestPythonCryptoParityVectors(t *testing.T) {
 		}
 	}
 
-	claims, err := VerifyHS256JWT(v.JWTValid, v.JWTSecretKey, time.Now())
+	// The locked Python tokens expire in November 2023 and December 2027.
+	fixtureTime := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	claims, err := VerifyHS256JWT(v.JWTValid, v.JWTSecretKey, fixtureTime)
 	if err != nil {
 		t.Fatalf("VerifyHS256JWT valid token failed: %v", err)
 	}
@@ -107,7 +109,7 @@ func TestPythonCryptoParityVectors(t *testing.T) {
 		t.Fatalf("unexpected sub claim: %v", claims["sub"])
 	}
 
-	if _, err := VerifyHS256JWT(v.JWTExpired, v.JWTSecretKey, time.Now()); !errors.Is(err, ErrExpiredJWT) {
+	if _, err := VerifyHS256JWT(v.JWTExpired, v.JWTSecretKey, fixtureTime); !errors.Is(err, ErrExpiredJWT) {
 		t.Fatalf("expected ErrExpiredJWT, got: %v", err)
 	}
 }

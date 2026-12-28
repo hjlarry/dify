@@ -10,13 +10,13 @@ import (
 // ErrStreamingUnsupported is returned when the underlying ResponseWriter does not implement http.Flusher.
 var ErrStreamingUnsupported = errors.New("sse: streaming unsupported")
 
-// Writer emits Dify 1.0-compatible Server-Sent Event frames and flushes immediately.
+// Writer emits Dify 1.21.1-compatible Server-Sent Event frames and flushes immediately.
 type Writer struct {
 	w       http.ResponseWriter
 	flusher http.Flusher
 }
 
-// NewWriter sets Dify 1.0 SSE headers and returns a flusher-backed Writer.
+// NewWriter sets Dify 1.21.1 SSE headers and returns a flusher-backed Writer.
 func NewWriter(w http.ResponseWriter) (*Writer, error) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -44,7 +44,7 @@ func (s *Writer) WriteData(payload any) error {
 	return nil
 }
 
-// WritePing emits a Dify 1.0 SSE heartbeat frame (`event: ping\n\n`).
+// WritePing emits a Dify 1.21.1 SSE heartbeat frame (`event: ping\n\n`).
 func (s *Writer) WritePing() error {
 	if _, err := fmt.Fprint(s.w, "event: ping\n\n"); err != nil {
 		return err

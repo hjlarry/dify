@@ -7,7 +7,6 @@ import (
 )
 
 // Config holds runtime configuration for go-api and go-worker.
-// Environment variable names stay 100% compatible with Dify 1.0 deployments.
 type Config struct {
 	HTTPAddr             string
 	DatabaseURL          string
@@ -23,17 +22,19 @@ type Config struct {
 	BillingQuotaAPIURL   string
 	BillingAPISecretKey  string
 	EnterpriseEnabled    bool
+	RBACEnabled          bool
 	EnterpriseAPIURL     string
 	EnterpriseRBACAPIURL string
 	EnterpriseAPISecret  string
 	SaaSGRPCAddr         string // Phase 2 optional unified gRPC transport
 	EnterpriseGRPCAddr   string // Phase 2 optional unified gRPC transport
-	Edition              string // "SELF_HOSTED" | "CLOUD" | "ENTERPRISE"
+	Edition              string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
 	ShutdownTimeout      time.Duration
 }
 
 // LoadFromEnv loads configuration from process environment variables with safe local defaults.
 func LoadFromEnv() Config {
+	edition := envOr("DEPLOYMENT_EDITION", "COMMUNITY")
 	billingURL := envOr("BILLING_API_URL", "")
 	enterpriseURL := envOr("ENTERPRISE_API_URL", "")
 	return Config{
@@ -46,17 +47,18 @@ func LoadFromEnv() Config {
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		SandboxURL:           envOr("CODE_EXECUTION_ENDPOINT", "http://127.0.0.1:8194"),
 		SandboxAPIKey:        envOr("CODE_EXECUTION_API_KEY", ""),
-		BillingEnabled:       envBool("BILLING_ENABLED", false),
+		BillingEnabled:       edition == "CLOUD",
 		BillingAPIURL:        billingURL,
 		BillingQuotaAPIURL:   envOr("BILLING_QUOTA_API_URL", billingURL),
 		BillingAPISecretKey:  envOr("BILLING_API_SECRET_KEY", ""),
-		EnterpriseEnabled:    envBool("ENTERPRISE_ENABLED", false),
+		EnterpriseEnabled:    edition == "ENTERPRISE",
+		RBACEnabled:          envBool("RBAC_ENABLED", false),
 		EnterpriseAPIURL:     enterpriseURL,
 		EnterpriseRBACAPIURL: envOr("ENTERPRISE_RBAC_API_URL", enterpriseURL),
 		EnterpriseAPISecret:  envOr("ENTERPRISE_API_SECRET_KEY", ""),
 		SaaSGRPCAddr:         envOr("SAAS_GRPC_ADDR", ""),
 		EnterpriseGRPCAddr:   envOr("ENTERPRISE_GRPC_ADDR", ""),
-		Edition:              envOr("EDITION", "SELF_HOSTED"),
+		Edition:              edition,
 		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
 	}
 }

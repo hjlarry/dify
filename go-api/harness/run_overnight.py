@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Autonomous Overnight Orchestrator for Dify 1.0 -> go-api Vertical Slices.
+"""Autonomous Overnight Orchestrator for Dify 1.21.1 -> go-api Vertical Slices.
 
 Reads spec/TASKS.yaml, executes ready slices one-by-one in fresh coding-agent invocations,
 validates every slice externally via harness/verify_slice.sh (never trusting agent self-report),
@@ -8,9 +8,10 @@ retries up to max_retries_per_slice with compressed failure diffs, parks blocked
 
 Configure the coding agent CLI via AGENT_CMD environment variable (defaults to dry-run check).
 Example:
-  AGENT_CMD='codex exec --full-auto "{prompt}"' python3 harness/run_overnight.py
-  AGENT_CMD='claude -p "{prompt}" --permission-mode acceptEdits' python3 harness/run_overnight.py
+  AGENT_CMD='codex exec --full-auto "{prompt}"' make overnight
+  AGENT_CMD='claude -p "{prompt}" --permission-mode acceptEdits' make overnight
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -18,69 +19,27 @@ import os
 import shlex
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-TASKS_FILE = ROOT / "spec" / "TASKS.yaml"
+from lock_spec_hashes import LOCK_FILE, ROOT, compute_hashes, tree_hashes
+from verify_slice import load_plan
+
 REPORT_FILE = ROOT / "MORNING_REPORT.md"
-
-
-def parse_tasks_simple(path: Path) -> list[dict]:
-    """Minimal zero-dependency parser for spec/TASKS.yaml."""
-    slices: list[dict] = []
-    cur: dict | None = None
-    cur_list_key: str | None = None
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.rstrip()
-        if not line.strip() or line.strip().startswith("#"):
-            continue
-        if line.startswith("  - id: "):
-            if cur:
-                slices.append(cur)
-            cur = {"id": line.split(":", 1)[1].strip(), "depends_on": [], "python_references": [], "deliverables": []}
-            cur_list_key = None
-        elif cur is not None:
-            if line.startswith("    name: "):
-                cur["name"] = line.split(":", 1)[1].strip().strip('"')
-                cur_list_key = None
-            elif line.startswith("    wave: "):
-                cur["wave"] = int(line.split(":", 1)[1].strip())
-                cur_list_key = None
-            elif line.startswith("    status: "):
-                cur["status"] = line.split(":", 1)[1].strip()
-                cur_list_key = None
-            elif line.startswith("    bounded_context: "):
-                cur["bounded_context"] = line.split(":", 1)[1].strip()
-                cur_list_key = None
-            elif line.startswith("    depends_on: "):
-                val = line.split(":", 1)[1].strip().strip("[]")
-                cur["depends_on"] = [x.strip() for x in val.split(",") if x.strip()]
-                cur_list_key = None
-            elif line.startswith("    exit_gate: "):
-                cur["exit_gate"] = line.split(":", 1)[1].strip().strip('"')
-                cur_list_key = None
-            elif line.startswith("    python_references:"):
-                cur_list_key = "python_references"
-            elif line.startswith("    deliverables:"):
-                cur_list_key = "deliverables"
-            elif line.startswith("      - ") and cur_list_key:
-                cur[cur_list_key].append(line.strip()[2:].strip().strip('"'))
-    if cur:
-        slices.append(cur)
-    return slices
+GRAPHON_CORPUS = ROOT / "internal/workflow/parity/testdata"
 
 
 def build_prompt(s: dict, last_error: str = "") -> str:
-    refs = "\n".join(f"- ../{p}" for p in s["python_references"])
+    refs = "\n".join(f"- {p}" for p in s["references"])
     delivs = "\n".join(f"- {d}" for d in s["deliverables"])
+    tests = "\n".join(f"- internal/{t}" for t in s["required_tests"])
     prompt = (
-        f"You are executing slice {s['id']} ({s['name']}) of the Dify 1.0 -> Go rewrite in `go-api/`.\n"
+        f"You are executing slice {s['id']} ({s['name']}) of the Dify 1.21.1 -> Go rewrite in `go-api/`.\n"
         f"Bounded context: `internal/{s['bounded_context']}/`.\n\n"
         f"MANDATORY RULES:\n"
-        f"1. Read `go-api/AGENTS.md`, `go-api/spec/COMPATIBILITY.md`, `go-api/spec/schema.sql`, and `go-api/spec/FORBIDDEN_SCOPE.yaml` first.\n"
-        f"2. NEVER edit `spec/`, `golden/`, or `harness/` (hash-locked).\n"
-        f"3. Study these Python reference files for exact behavior:\n{refs}\n\n"
+        f"1. Read `go-api/AGENTS.md` and the compatibility, Graphon, schema, scope and task files in `go-api/spec/`.\n"
+        f"2. NEVER edit go-api/AGENTS.md, spec/, golden/ or harness/ (hash-locked). Only G00 may write the Graphon reference corpus.\n"
+        f"3. Resolve graphon/ paths inside the API's pinned Python distribution. Study these references for exact behavior:\n{refs}\n\n"
         f"DELIVERABLES:\n{delivs}\n\n"
+        f"REQUIRED GO TESTS (package subtree/TestName, assert real behavior):\n{tests}\n\n"
         f"DONE DEFINITION: Run `{s['exit_gate']}` inside `go-api/` until it exits 0 with zero warnings.\n"
     )
     if last_error:
@@ -91,6 +50,7 @@ def build_prompt(s: dict, last_error: str = "") -> str:
 def run_gate(slice_id: str) -> tuple[bool, str]:
     proc = subprocess.run(
         [str(ROOT / "harness" / "verify_slice.sh"), slice_id],
+        check=False,
         cwd=str(ROOT),
         text=True,
         capture_output=True,
@@ -112,9 +72,10 @@ def write_report(results: list[dict]) -> None:
 
 
 def main() -> int:
-    slices = parse_tasks_simple(TASKS_FILE)
+    plan = load_plan()
+    slices = plan["slices"]
     agent_cmd_tpl = os.environ.get("AGENT_CMD", "").strip()
-    max_retries = int(os.environ.get("MAX_RETRIES", "3"))
+    max_retries = int(os.getenv("MAX_RETRIES", plan["max_retries_per_slice"]))
 
     if not agent_cmd_tpl:
         print("DRY-RUN MODE (set AGENT_CMD to launch live overnight execution).")
@@ -123,19 +84,44 @@ def main() -> int:
             print(f"  Wave {s['wave']} | {s['id']} [{s['status']:7s}] deps={s['depends_on']} -> {s['name']}")
         return 0
 
-    # Ensure spec hashes are locked before launching autonomous agents
-    subprocess.run(["python3", str(ROOT / "harness" / "lock_spec_hashes.py"), "--verify"], check=True)
+    if max_retries < 1 or "{prompt}" not in agent_cmd_tpl:
+        raise ValueError("expected MAX_RETRIES >= 1 and AGENT_CMD containing {prompt}")
+    subprocess.run(
+        [sys.executable, str(ROOT / "harness/lock_spec_hashes.py"), "--verify"],
+        check=True,
+    )
+    # Snapshot outside the child process. Rewriting the hash file cannot legitimize a changed gate.
+    locked = LOCK_FILE.read_bytes(), compute_hashes()
+
+    def verify_integrity(corpus: dict[str, str] | None) -> None:
+        if locked != (LOCK_FILE.read_bytes(), compute_hashes()):
+            raise RuntimeError("Protected files changed during execution. Stopped before staging changes.")
+        if corpus is not None and corpus != tree_hashes(GRAPHON_CORPUS):
+            raise RuntimeError("Graphon reference corpus changed outside G00. Stopped before staging changes.")
 
     done_ids = {s["id"] for s in slices if s["status"] == "done"}
+    for sid in sorted(done_ids):
+        ok, output = run_gate(sid)
+        if not ok:
+            print(output, file=sys.stderr)
+            return 1
     blocked_ids: set[str] = set()
     report_rows: list[dict] = [
-        {"id": s["id"], "name": s["name"], "result": "PRE-DONE", "attempts": 0, "note": "Completed in Wave 0"}
-        for s in slices if s["status"] == "done"
+        {
+            "id": s["id"],
+            "name": s["name"],
+            "result": "PRE-DONE",
+            "attempts": 0,
+            "note": "Verified before launch",
+        }
+        for s in slices
+        if s["status"] == "done"
     ]
 
     while True:
         ready = [
-            s for s in slices
+            s
+            for s in slices
             if s["id"] not in done_ids
             and s["id"] not in blocked_ids
             and all(dep in done_ids for dep in s["depends_on"])
@@ -143,39 +129,103 @@ def main() -> int:
         if not ready:
             break
         s = ready[0]
+        corpus = tree_hashes(GRAPHON_CORPUS)
+        if s["id"] == "G00" and not corpus:
+            corpus = None
         last_err = ""
         passed = False
         for attempt in range(1, max_retries + 1):
             print(f"\n>>> Running {s['id']} ({s['name']}) attempt {attempt}/{max_retries}...")
             prompt = build_prompt(s, last_err)
-            cmd = agent_cmd_tpl.replace("{prompt}", shlex.quote(prompt))
-            subprocess.run(cmd, shell=True, cwd=str(ROOT.parent))
+            cmd = [part.replace("{prompt}", prompt) for part in shlex.split(agent_cmd_tpl)]
+            result = subprocess.run(cmd, cwd=ROOT.parent, check=False)
+            verify_integrity(corpus)
+            if result.returncode:
+                last_err = f"agent exited with status {result.returncode}"
+                continue
             ok, output = run_gate(s["id"])
+            verify_integrity(corpus)
             if ok:
                 passed = True
                 subprocess.run(["git", "add", "go-api/"], cwd=str(ROOT.parent), check=True)
                 subprocess.run(
-                    ["git", "commit", "-m", f"feat(go-api): complete slice {s['id']} - {s['name']}"],
+                    [
+                        "git",
+                        "commit",
+                        "-m",
+                        f"feat(go-api): complete slice {s['id']} - {s['name']}",
+                        "--",
+                        "go-api/",
+                    ],
                     cwd=str(ROOT.parent),
                     check=True,
                 )
                 done_ids.add(s["id"])
-                report_rows.append({"id": s["id"], "name": s["name"], "result": "PASSED", "attempts": attempt, "note": "Committed cleanly"})
+                report_rows.append(
+                    {
+                        "id": s["id"],
+                        "name": s["name"],
+                        "result": "PASSED",
+                        "attempts": attempt,
+                        "note": "Committed cleanly",
+                    }
+                )
                 break
             last_err = output
             print(f"<<< {s['id']} attempt {attempt} FAILED gate.")
 
         if not passed:
             blocked_ids.add(s["id"])
-            branch = f"blocked/{s['id'].lower()}"
-            subprocess.run(["git", "checkout", "-B", branch], cwd=str(ROOT.parent))
-            subprocess.run(["git", "add", "go-api/"], cwd=str(ROOT.parent))
-            subprocess.run(["git", "commit", "-m", f"wip(go-api): blocked slice {s['id']}"], cwd=str(ROOT.parent))
-            subprocess.run(["git", "checkout", "-"], cwd=str(ROOT.parent))
-            report_rows.append({"id": s["id"], "name": s["name"], "result": "BLOCKED", "attempts": max_retries, "note": f"Saved to {branch}"})
+            branch = f"blocked/{s['id'].lower()}-{dt.datetime.now():%Y%m%d%H%M%S}"
+            status = subprocess.run(
+                ["git", "status", "--porcelain", "--", "go-api/"],
+                cwd=ROOT.parent,
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            note = "No changes to save"
+            if status.stdout:
+                subprocess.run(["git", "checkout", "-b", branch], cwd=ROOT.parent, check=True)
+                subprocess.run(["git", "add", "go-api/"], cwd=ROOT.parent, check=True)
+                subprocess.run(
+                    [
+                        "git",
+                        "commit",
+                        "-m",
+                        f"wip(go-api): blocked slice {s['id']}",
+                        "--",
+                        "go-api/",
+                    ],
+                    cwd=ROOT.parent,
+                    check=True,
+                )
+                subprocess.run(["git", "checkout", "-"], cwd=ROOT.parent, check=True)
+                note = f"Saved to {branch}"
+            report_rows.append(
+                {
+                    "id": s["id"],
+                    "name": s["name"],
+                    "result": "BLOCKED",
+                    "attempts": max_retries,
+                    "note": note,
+                }
+            )
 
         write_report(report_rows)
 
+    for s in slices:
+        if s["id"] not in done_ids | blocked_ids:
+            blocked_ids.add(s["id"])
+            report_rows.append(
+                {
+                    "id": s["id"],
+                    "name": s["name"],
+                    "result": "BLOCKED",
+                    "attempts": 0,
+                    "note": "Prerequisites failed: " + ", ".join(sorted(set(s["depends_on"]) - done_ids)),
+                }
+            )
     write_report(report_rows)
     return 0 if not blocked_ids else 1
 

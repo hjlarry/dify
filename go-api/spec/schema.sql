@@ -1,6 +1,7 @@
--- Auto-extracted read-only PostgreSQL DDL snapshot of Dify 1.0 kept core tables.
--- Generated: 2026-12-28 (Zero data, zero PII; strictly excludes FORBIDDEN_SCOPE.yaml tables).
--- Consumed by sqlc (sqlc.yaml) and integration tests.
+-- PostgreSQL schema subset for sqlc and disposable tests. Never apply to an existing database.
+-- Base: 2026-12-28 core schema extract. Generated columns follow the Python migrations.
+-- Supplement below: Dify 1.21.1 (59bbccaa06b2), api/migrations/versions and api/models.
+-- Requires uuid-ossp and uuidv7() (PostgreSQL 18+ or Dify migration 1c9ba48be8e4).
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
@@ -962,11 +963,9 @@ CREATE TABLE public.agents (
     workflow_node_id character varying(255),
     active_config_snapshot_id uuid,
     "status" character varying(32) DEFAULT 'active'::character varying NOT NULL,
-    roster_unique_name character varying(255) DEFAULT 
-CASE
-    WHEN (((scope)::text = 'roster'::text) AND ((status)::text = 'active'::text)) THEN name
-    ELSE NULL::character varying
-END,
+    roster_unique_name character varying(255) GENERATED ALWAYS AS (
+        CASE WHEN scope = 'roster' AND status = 'active' THEN name ELSE NULL END
+    ) STORED,
     created_by uuid,
     updated_by uuid,
     archived_by uuid,
@@ -1046,3 +1045,515 @@ CREATE TABLE public.trace_app_config (
 );
 CREATE INDEX trace_app_config_app_id_idx ON public.trace_app_config USING btree (app_id);
 CREATE UNIQUE INDEX trace_app_config_app_provider_uq ON public.trace_app_config USING btree (app_id, tracing_provider);
+
+-- Dify 1.21.1 supplement. PostgreSQL migrations take precedence over ORM defaults
+-- and lengths, including the unbounded varchar columns from 64b051264f32.
+
+-- Console installation state (64b051264f32, 6f5a9c2d8e1b, a84d72e9c61f).
+CREATE TABLE public.dify_setups (
+    version character varying(255) NOT NULL,
+    setup_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    instance_id character varying(255),
+    install_reported_at timestamp without time zone,
+    last_heartbeat_at timestamp without time zone,
+    deployment_credential_key_ref text,
+    CONSTRAINT dify_setup_pkey PRIMARY KEY (version)
+);
+
+-- Service API keys and credential permissions.
+CREATE TABLE public.resource_access_tokens (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    name character varying(255) NOT NULL,
+    track_id character varying(32) NOT NULL,
+    token character varying(255) NOT NULL,
+    created_by uuid NOT NULL,
+    last_used_at timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    CONSTRAINT resource_access_token_pkey PRIMARY KEY (id)
+);
+CREATE INDEX resource_access_token_tenant_idx ON public.resource_access_tokens USING btree (tenant_id);
+CREATE UNIQUE INDEX resource_access_token_token_idx ON public.resource_access_tokens USING btree (token);
+CREATE UNIQUE INDEX resource_access_token_track_id_idx ON public.resource_access_tokens USING btree (track_id);
+
+CREATE TABLE public.resource_access_tokens_relation (
+    id uuid NOT NULL,
+    token_id uuid NOT NULL,
+    resource_type character varying(16) NOT NULL,
+    app_id uuid,
+    dataset_id uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    CONSTRAINT resource_access_token_relation_pkey PRIMARY KEY (id),
+    CONSTRAINT resource_access_token_relation_app_unique UNIQUE (token_id, resource_type, app_id),
+    CONSTRAINT resource_access_token_relation_dataset_unique UNIQUE (token_id, resource_type, dataset_id),
+    CONSTRAINT resource_access_tokens_relation_resource_access_token_r_b8dd CHECK (
+        (resource_type = 'app' AND app_id IS NOT NULL AND dataset_id IS NULL)
+        OR (resource_type = 'knowledge' AND dataset_id IS NOT NULL AND app_id IS NULL)
+    )
+);
+CREATE INDEX resource_access_token_relation_app_idx ON public.resource_access_tokens_relation USING btree (app_id);
+CREATE INDEX resource_access_token_relation_dataset_idx ON public.resource_access_tokens_relation USING btree (dataset_id);
+CREATE INDEX resource_access_token_relation_token_idx ON public.resource_access_tokens_relation USING btree (token_id);
+
+CREATE TABLE public.credential_permissions (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    credential_id uuid NOT NULL,
+    credential_type character varying(40) NOT NULL,
+    account_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    has_permission boolean DEFAULT true NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT credential_permission_pkey PRIMARY KEY (id)
+);
+CREATE INDEX idx_credential_permissions_account_id ON public.credential_permissions USING btree (account_id);
+CREATE INDEX idx_credential_permissions_credential ON public.credential_permissions USING btree (credential_id, credential_type);
+CREATE INDEX idx_credential_permissions_tenant_id ON public.credential_permissions USING btree (tenant_id);
+
+-- Plugin triggers.
+CREATE TABLE public.trigger_subscriptions (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    name character varying(255) NOT NULL,
+    tenant_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    provider_id character varying(255) NOT NULL,
+    endpoint_id character varying(255) NOT NULL,
+    parameters json NOT NULL,
+    properties json NOT NULL,
+    credentials json NOT NULL,
+    credential_type character varying(50) NOT NULL,
+    credential_expires_at integer NOT NULL,
+    expires_at integer NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    visibility character varying(40) DEFAULT 'all_team_members'::character varying NOT NULL,
+    CONSTRAINT trigger_provider_pkey PRIMARY KEY (id),
+    CONSTRAINT unique_trigger_provider UNIQUE (tenant_id, provider_id, name)
+);
+CREATE UNIQUE INDEX idx_trigger_providers_endpoint ON public.trigger_subscriptions USING btree (endpoint_id);
+CREATE INDEX idx_trigger_providers_tenant_endpoint ON public.trigger_subscriptions USING btree (tenant_id, endpoint_id);
+CREATE INDEX idx_trigger_providers_tenant_provider ON public.trigger_subscriptions USING btree (tenant_id, provider_id);
+
+-- Workflow publication, node debugging and offloaded output.
+CREATE TABLE public.workflow_version_counters (
+    app_id uuid NOT NULL,
+    last_version_number integer NOT NULL,
+    CONSTRAINT workflow_version_counter_pkey PRIMARY KEY (app_id)
+);
+
+CREATE TABLE public.workflow_draft_variables (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    app_id uuid NOT NULL,
+    last_edited_at timestamp without time zone,
+    node_id character varying(255) NOT NULL,
+    name character varying(255) NOT NULL,
+    description character varying(255) NOT NULL,
+    selector character varying(255) NOT NULL,
+    value_type character varying(20) NOT NULL,
+    value text NOT NULL,
+    visible boolean NOT NULL,
+    editable boolean NOT NULL,
+    node_execution_id uuid,
+    file_id uuid,
+    is_default_value boolean DEFAULT false NOT NULL,
+    user_id uuid,
+    CONSTRAINT workflow_draft_variables_pkey PRIMARY KEY (id)
+);
+CREATE INDEX workflow_draft_variable_file_id_idx ON public.workflow_draft_variables USING btree (file_id);
+CREATE UNIQUE INDEX workflow_draft_variables_app_id_user_id_key ON public.workflow_draft_variables USING btree (app_id, user_id, node_id, name);
+
+CREATE TABLE public.workflow_draft_variable_files (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    upload_file_id uuid NOT NULL,
+    size bigint NOT NULL,
+    length integer,
+    value_type character varying(20) NOT NULL,
+    CONSTRAINT workflow_draft_variable_files_pkey PRIMARY KEY (id)
+);
+CREATE INDEX workflow_draft_variable_files_upload_file_id_idx ON public.workflow_draft_variable_files USING btree (upload_file_id);
+
+CREATE TABLE public.workflow_node_execution_offload (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    node_execution_id uuid,
+    type character varying(20) NOT NULL,
+    file_id uuid NOT NULL,
+    CONSTRAINT workflow_node_execution_offload_pkey PRIMARY KEY (id),
+    CONSTRAINT workflow_node_execution_offload_node_execution_id_key UNIQUE (node_execution_id, type)
+);
+CREATE INDEX workflow_node_execution_offload_file_id_idx ON public.workflow_node_execution_offload USING btree (file_id);
+
+-- Human input (v1) delivery, submission and file uploads.
+CREATE TABLE public.execution_extra_contents (
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    type character varying(30) NOT NULL,
+    workflow_run_id uuid NOT NULL,
+    message_id uuid,
+    form_id uuid,
+    CONSTRAINT execution_extra_contents_pkey PRIMARY KEY (id)
+);
+CREATE INDEX execution_extra_contents_message_id_idx ON public.execution_extra_contents USING btree (message_id);
+CREATE INDEX execution_extra_contents_workflow_run_id_idx ON public.execution_extra_contents USING btree (workflow_run_id);
+
+CREATE TABLE public.human_input_form_deliveries (
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    form_id uuid NOT NULL,
+    delivery_method_type character varying(20) NOT NULL,
+    delivery_config_id uuid,
+    channel_payload text NOT NULL,
+    CONSTRAINT human_input_form_deliveries_pkey PRIMARY KEY (id)
+);
+CREATE INDEX human_input_form_deliveries_form_id_idx ON public.human_input_form_deliveries USING btree (form_id);
+
+CREATE TABLE public.human_input_form_recipients (
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    form_id uuid NOT NULL,
+    delivery_id uuid NOT NULL,
+    recipient_type character varying(20) NOT NULL,
+    recipient_payload text NOT NULL,
+    access_token character varying(32) NOT NULL,
+    CONSTRAINT human_input_form_recipients_pkey PRIMARY KEY (id),
+    CONSTRAINT human_input_form_recipients_access_token_key UNIQUE (access_token)
+);
+CREATE INDEX human_input_form_recipients_delivery_id_idx ON public.human_input_form_recipients USING btree (delivery_id);
+CREATE INDEX human_input_form_recipients_form_id_idx ON public.human_input_form_recipients USING btree (form_id);
+
+CREATE TABLE public.human_input_form_upload_tokens (
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    form_id uuid NOT NULL,
+    recipient_id uuid NOT NULL,
+    token character varying(255) NOT NULL,
+    CONSTRAINT human_input_form_upload_tokens_pkey PRIMARY KEY (id),
+    CONSTRAINT human_input_form_upload_tokens_token_key UNIQUE (token)
+);
+CREATE INDEX human_input_form_upload_tokens_form_id_idx ON public.human_input_form_upload_tokens USING btree (form_id);
+
+CREATE TABLE public.human_input_form_upload_files (
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    form_id uuid NOT NULL,
+    upload_file_id uuid NOT NULL,
+    upload_token_id uuid NOT NULL,
+    CONSTRAINT human_input_form_upload_files_pkey PRIMARY KEY (id),
+    CONSTRAINT human_input_form_upload_files_upload_file_id_key UNIQUE (upload_file_id)
+);
+CREATE INDEX human_input_form_upload_files_form_id_idx ON public.human_input_form_upload_files USING btree (form_id);
+CREATE INDEX human_input_form_upload_files_upload_token_id_idx ON public.human_input_form_upload_files USING btree (upload_token_id);
+
+-- Agent runtime and message history.
+CREATE TABLE public.agent_home_snapshots (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    snapshot_ref character varying(255) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    status character varying(32) DEFAULT 'active'::character varying NOT NULL,
+    retired_at timestamp without time zone,
+    CONSTRAINT agent_home_snapshot_pkey PRIMARY KEY (id)
+);
+CREATE INDEX agent_home_snapshot_status_retired_idx ON public.agent_home_snapshots USING btree (status, retired_at);
+CREATE INDEX agent_home_snapshot_tenant_agent_idx ON public.agent_home_snapshots USING btree (tenant_id, agent_id);
+
+CREATE TABLE public.agent_workspaces (
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    owner_type character varying(32) NOT NULL,
+    owner_id uuid NOT NULL,
+    owner_scope_key character varying(255) NOT NULL,
+    backend_workspace_ref character varying(255) NOT NULL,
+    status character varying(32) DEFAULT 'active'::character varying NOT NULL,
+    active_guard smallint DEFAULT '1'::smallint,
+    retired_at timestamp without time zone,
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT agent_workspace_pkey PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX agent_workspace_owner_active_unique ON public.agent_workspaces USING btree (tenant_id, owner_type, owner_id, owner_scope_key, active_guard);
+CREATE INDEX agent_workspace_status_retired_idx ON public.agent_workspaces USING btree (status, retired_at);
+CREATE INDEX agent_workspace_tenant_app_status_idx ON public.agent_workspaces USING btree (tenant_id, app_id, status);
+CREATE INDEX agent_workspace_tenant_status_idx ON public.agent_workspaces USING btree (tenant_id, status);
+
+CREATE TABLE public.agent_workspace_bindings (
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    base_home_snapshot_id uuid,
+    agent_config_version_id uuid NOT NULL,
+    agent_config_version_kind character varying(32) NOT NULL,
+    backend_binding_ref character varying(255) NOT NULL,
+    session_snapshot text,
+    status character varying(32) DEFAULT 'active'::character varying NOT NULL,
+    retired_at timestamp without time zone,
+    pending_form_id uuid,
+    pending_tool_call_id character varying(255),
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT agent_workspace_binding_pkey PRIMARY KEY (id)
+);
+CREATE INDEX agent_workspace_binding_agent_status_idx ON public.agent_workspace_bindings USING btree (tenant_id, agent_id, status);
+CREATE INDEX agent_workspace_binding_status_retired_idx ON public.agent_workspace_bindings USING btree (status, retired_at);
+CREATE INDEX agent_workspace_binding_workspace_status_idx ON public.agent_workspace_bindings USING btree (tenant_id, workspace_id, status);
+
+CREATE TABLE public.message_agent_thoughts (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    message_id uuid NOT NULL,
+    message_chain_id uuid,
+    "position" integer NOT NULL,
+    thought text,
+    tool text,
+    tool_input text,
+    observation text,
+    tool_process_data text,
+    message text,
+    message_token integer,
+    message_unit_price numeric,
+    answer text,
+    answer_token integer,
+    answer_unit_price numeric,
+    tokens integer,
+    total_price numeric,
+    currency character varying,
+    latency double precision,
+    created_by_role character varying NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    message_price_unit numeric(10,7) DEFAULT 0.001 NOT NULL,
+    answer_price_unit numeric(10,7) DEFAULT 0.001 NOT NULL,
+    message_files text,
+    tool_labels_str text DEFAULT '{}'::text NOT NULL,
+    tool_meta_str text DEFAULT '{}'::text NOT NULL,
+    CONSTRAINT message_agent_thought_pkey PRIMARY KEY (id)
+);
+CREATE INDEX message_agent_thought_message_chain_id_idx ON public.message_agent_thoughts USING btree (message_chain_id);
+CREATE INDEX message_agent_thought_message_id_idx ON public.message_agent_thoughts USING btree (message_id);
+
+-- Legacy knowledge permissions, ingestion, indexing and retrieval.
+-- A key with only space bindings must not become tenant-wide for legacy datasets.
+-- Retain both binding kinds. Omit only the FK to the out-of-scope KnowledgeFS table.
+CREATE TABLE public.dataset_api_token_bindings (
+    id uuid NOT NULL,
+    api_token_id uuid NOT NULL,
+    dataset_id uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    resource_type character varying(32) DEFAULT 'dataset'::character varying NOT NULL,
+    control_space_id uuid,
+    CONSTRAINT dataset_api_token_binding_pkey PRIMARY KEY (id),
+    CONSTRAINT dataset_api_token_binding_space_unique UNIQUE (api_token_id, control_space_id),
+    CONSTRAINT dataset_api_token_binding_unique UNIQUE (api_token_id, dataset_id),
+    CONSTRAINT dataset_api_token_bindings_dataset_api_token_binding_re_89f4 CHECK (
+        (resource_type = 'dataset' AND dataset_id IS NOT NULL AND control_space_id IS NULL)
+        OR (resource_type = 'knowledge_fs_space' AND control_space_id IS NOT NULL AND dataset_id IS NULL)
+    ),
+    CONSTRAINT dataset_api_token_binding_dataset_fkey FOREIGN KEY (dataset_id) REFERENCES public.datasets(id) ON DELETE CASCADE,
+    CONSTRAINT dataset_api_token_binding_token_fkey FOREIGN KEY (api_token_id) REFERENCES public.api_tokens(id) ON DELETE CASCADE
+);
+CREATE INDEX dataset_api_token_binding_dataset_idx ON public.dataset_api_token_bindings USING btree (dataset_id);
+CREATE INDEX dataset_api_token_binding_space_idx ON public.dataset_api_token_bindings USING btree (control_space_id);
+CREATE INDEX dataset_api_token_binding_token_idx ON public.dataset_api_token_bindings USING btree (api_token_id);
+
+CREATE TABLE public.dataset_permissions (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    dataset_id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    has_permission boolean DEFAULT true NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    tenant_id uuid NOT NULL,
+    CONSTRAINT dataset_permission_pkey PRIMARY KEY (id)
+);
+CREATE INDEX idx_dataset_permissions_account_id ON public.dataset_permissions USING btree (account_id);
+CREATE INDEX idx_dataset_permissions_dataset_id ON public.dataset_permissions USING btree (dataset_id);
+CREATE INDEX idx_dataset_permissions_tenant_id ON public.dataset_permissions USING btree (tenant_id);
+
+CREATE TABLE public.dataset_process_rules (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    dataset_id uuid NOT NULL,
+    mode character varying(255) DEFAULT 'automatic'::character varying NOT NULL,
+    rules text,
+    created_by uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    CONSTRAINT dataset_process_rule_pkey PRIMARY KEY (id)
+);
+CREATE INDEX dataset_process_rule_dataset_id_idx ON public.dataset_process_rules USING btree (dataset_id);
+
+CREATE TABLE public.dataset_collection_bindings (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    provider_name character varying(255) NOT NULL,
+    model_name character varying(255) NOT NULL,
+    collection_name character varying(64) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    type character varying(40) DEFAULT 'dataset'::character varying NOT NULL,
+    CONSTRAINT dataset_collection_bindings_pkey PRIMARY KEY (id)
+);
+CREATE INDEX provider_model_name_idx ON public.dataset_collection_bindings USING btree (provider_name, model_name);
+
+CREATE TABLE public.dataset_keyword_tables (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    dataset_id uuid NOT NULL,
+    keyword_table text NOT NULL,
+    data_source_type character varying(255) DEFAULT 'database'::character varying NOT NULL,
+    CONSTRAINT dataset_keyword_table_pkey PRIMARY KEY (id),
+    CONSTRAINT dataset_keyword_tables_dataset_id_key UNIQUE (dataset_id)
+);
+CREATE INDEX dataset_keyword_table_dataset_id_idx ON public.dataset_keyword_tables USING btree (dataset_id);
+
+CREATE TABLE public.embeddings (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    hash character varying(64) NOT NULL,
+    embedding bytea NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    model_name character varying(255) DEFAULT 'text-embedding-ada-002'::character varying NOT NULL,
+    provider_name character varying(255) DEFAULT ''::character varying NOT NULL,
+    CONSTRAINT embedding_pkey PRIMARY KEY (id),
+    CONSTRAINT embedding_hash_idx UNIQUE (model_name, hash, provider_name)
+);
+CREATE INDEX created_at_idx ON public.embeddings USING btree (created_at);
+
+CREATE TABLE public.child_chunks (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    tenant_id uuid NOT NULL,
+    dataset_id uuid NOT NULL,
+    document_id uuid NOT NULL,
+    segment_id uuid NOT NULL,
+    "position" integer NOT NULL,
+    content text NOT NULL,
+    word_count integer NOT NULL,
+    index_node_id character varying(255),
+    index_node_hash character varying(255),
+    type character varying(255) DEFAULT 'automatic'::character varying NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    updated_by uuid,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    indexing_at timestamp without time zone,
+    completed_at timestamp without time zone,
+    error text,
+    CONSTRAINT child_chunk_pkey PRIMARY KEY (id)
+);
+CREATE INDEX child_chunk_dataset_id_idx ON public.child_chunks USING btree (tenant_id, dataset_id, document_id, segment_id, index_node_id);
+CREATE INDEX child_chunks_node_idx ON public.child_chunks USING btree (index_node_id, dataset_id);
+CREATE INDEX child_chunks_segment_idx ON public.child_chunks USING btree (segment_id);
+
+CREATE TABLE public.dataset_metadatas (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    tenant_id uuid NOT NULL,
+    dataset_id uuid NOT NULL,
+    type character varying(255) NOT NULL,
+    name character varying(255) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    created_by uuid NOT NULL,
+    updated_by uuid,
+    CONSTRAINT dataset_metadata_pkey PRIMARY KEY (id)
+);
+CREATE INDEX dataset_metadata_dataset_idx ON public.dataset_metadatas USING btree (dataset_id);
+CREATE INDEX dataset_metadata_tenant_idx ON public.dataset_metadatas USING btree (tenant_id);
+
+CREATE TABLE public.dataset_metadata_bindings (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    tenant_id uuid NOT NULL,
+    dataset_id uuid NOT NULL,
+    metadata_id uuid NOT NULL,
+    document_id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by uuid NOT NULL,
+    CONSTRAINT dataset_metadata_binding_pkey PRIMARY KEY (id)
+);
+CREATE INDEX dataset_metadata_binding_dataset_idx ON public.dataset_metadata_bindings USING btree (dataset_id);
+CREATE INDEX dataset_metadata_binding_document_idx ON public.dataset_metadata_bindings USING btree (document_id);
+CREATE INDEX dataset_metadata_binding_metadata_idx ON public.dataset_metadata_bindings USING btree (metadata_id);
+CREATE INDEX dataset_metadata_binding_tenant_idx ON public.dataset_metadata_bindings USING btree (tenant_id);
+
+CREATE TABLE public.segment_attachment_bindings (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    dataset_id uuid NOT NULL,
+    document_id uuid NOT NULL,
+    segment_id uuid NOT NULL,
+    attachment_id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT segment_attachment_binding_pkey PRIMARY KEY (id)
+);
+CREATE INDEX segment_attachment_binding_attachment_idx ON public.segment_attachment_bindings USING btree (attachment_id);
+CREATE INDEX segment_attachment_binding_tenant_dataset_document_segment_idx ON public.segment_attachment_bindings USING btree (tenant_id, dataset_id, document_id, segment_id);
+
+CREATE TABLE public.document_segment_summaries (
+    id uuid NOT NULL,
+    dataset_id uuid NOT NULL,
+    document_id uuid NOT NULL,
+    chunk_id uuid NOT NULL,
+    summary_content text,
+    summary_index_node_id character varying(255),
+    summary_index_node_hash character varying(255),
+    tokens integer,
+    status character varying(32) DEFAULT 'generating'::character varying NOT NULL,
+    error text,
+    enabled boolean DEFAULT true NOT NULL,
+    disabled_at timestamp without time zone,
+    disabled_by uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT document_segment_summaries_pkey PRIMARY KEY (id)
+);
+CREATE INDEX document_segment_summaries_chunk_id_idx ON public.document_segment_summaries USING btree (chunk_id);
+CREATE INDEX document_segment_summaries_dataset_id_idx ON public.document_segment_summaries USING btree (dataset_id);
+CREATE INDEX document_segment_summaries_document_id_idx ON public.document_segment_summaries USING btree (document_id);
+CREATE INDEX document_segment_summaries_status_idx ON public.document_segment_summaries USING btree (status);
+
+CREATE TABLE public.dataset_queries (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    dataset_id uuid NOT NULL,
+    content text NOT NULL,
+    source character varying(255) NOT NULL,
+    source_app_id uuid,
+    created_by_role character varying NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT dataset_query_pkey PRIMARY KEY (id)
+);
+CREATE INDEX dataset_query_dataset_id_idx ON public.dataset_queries USING btree (dataset_id);
+
+CREATE TABLE public.dataset_retriever_resources (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    message_id uuid NOT NULL,
+    "position" integer NOT NULL,
+    dataset_id uuid NOT NULL,
+    dataset_name text NOT NULL,
+    document_id uuid,
+    document_name text NOT NULL,
+    data_source_type text,
+    segment_id uuid,
+    score double precision,
+    content text NOT NULL,
+    hit_count integer,
+    word_count integer,
+    segment_position integer,
+    index_node_hash text,
+    retriever_from text NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT dataset_retriever_resource_pkey PRIMARY KEY (id)
+);
+CREATE INDEX dataset_retriever_resource_message_id_idx ON public.dataset_retriever_resources USING btree (message_id);

@@ -1,0 +1,91 @@
+{
+  "slice": "S11",
+  "cases": [
+    {
+      "name": "missing_app_code",
+      "method": "GET",
+      "path": "/api/passport",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "X-App-Code header is missing.",
+        "status": 401
+      }
+    },
+    {
+      "name": "upload_no_key",
+      "method": "POST",
+      "path": "/v1/files/upload",
+      "body": {},
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Authorization header must be provided and start with 'Bearer'",
+        "status": 401
+      },
+      "canonical_json": true
+    },
+    {
+      "name": "web_system_features",
+      "method": "GET",
+      "path": "/api/system-features",
+      "expect_status": 200,
+      "expect_headers": {
+        "Content-Type": "application/json"
+      },
+      "expect_body": {
+        "deployment_edition": "COMMUNITY",
+        "agent_tracing_api_collection_enabled": false,
+        "enable_app_deploy": false,
+        "sso_enforced_for_signin": false,
+        "sso_enforced_for_signin_protocol": null,
+        "enable_marketplace": true,
+        "enable_email_code_login": false,
+        "enable_email_password_login": true,
+        "enable_social_oauth_login": false,
+        "is_allow_register": false,
+        "is_email_setup": false,
+        "license": {
+          "status": "none"
+        },
+        "branding": {
+          "enabled": false,
+          "application_title": "",
+          "login_page_logo": "",
+          "workspace_logo": "",
+          "favicon": ""
+        },
+        "webapp_auth": {
+          "enabled": false,
+          "allow_sso": false,
+          "sso_config": {
+            "protocol": null
+          },
+          "allow_email_code_login": false,
+          "allow_email_password_login": false,
+          "allow_public_access": true
+        },
+        "plugin_installation_permission": {
+          "plugin_installation_scope": "all",
+          "restrict_to_marketplace_only": false
+        },
+        "enable_change_email": true,
+        "enable_creators_platform": true,
+        "enable_explore_banner": false,
+        "enable_learn_app": true,
+        "enable_step_by_step_tour": false,
+        "rbac_enabled": false,
+        "console_web_url": "https://console.example.test/studio"
+      }
+    }
+  ]
+}

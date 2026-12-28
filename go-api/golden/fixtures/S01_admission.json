@@ -1,0 +1,176 @@
+{
+  "slice": "S01",
+  "cases": [
+    {
+      "name": "service_version",
+      "method": "GET",
+      "path": "/v1/",
+      "expect_status": 200,
+      "expect_headers": {
+        "Content-Type": "application/json"
+      },
+      "expect_body": {
+        "welcome": "Dify OpenAPI",
+        "api_version": "v1",
+        "server_version": "1.21.1"
+      }
+    },
+    {
+      "name": "login_required_fields",
+      "method": "POST",
+      "path": "/console/api/login",
+      "body": {},
+      "expect_status": 422,
+      "expect_headers": {
+        "Content-Type": "application/json"
+      },
+      "expect_body": {
+        "code": "unprocessable_entity",
+        "message": "[{\"type\": \"missing\", \"loc\": [\"email\"], \"msg\": \"Field required\"}, {\"type\": \"missing\", \"loc\": [\"password\"], \"msg\": \"Field required\"}]",
+        "status": 422
+      }
+    },
+    {
+      "name": "missing_refresh_cookie",
+      "method": "POST",
+      "path": "/console/api/refresh-token",
+      "body": {},
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json"
+      },
+      "expect_body": {
+        "result": "fail",
+        "message": "No refresh token provided"
+      }
+    },
+    {
+      "name": "profile_no_session",
+      "method": "GET",
+      "path": "/console/api/account/profile",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "workspaces_no_session",
+      "method": "GET",
+      "path": "/console/api/workspaces",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "summary_no_session",
+      "method": "GET",
+      "path": "/console/api/workspaces/current/summary",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "permissions_no_session",
+      "method": "GET",
+      "path": "/console/api/workspaces/current/rbac/my-permissions",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "features_no_session",
+      "method": "GET",
+      "path": "/console/api/features",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "console_system_features",
+      "method": "GET",
+      "path": "/console/api/system-features",
+      "expect_status": 200,
+      "expect_headers": {
+        "Content-Type": "application/json"
+      },
+      "expect_body": {
+        "deployment_edition": "COMMUNITY",
+        "agent_tracing_api_collection_enabled": false,
+        "enable_app_deploy": false,
+        "sso_enforced_for_signin": false,
+        "sso_enforced_for_signin_protocol": null,
+        "enable_marketplace": true,
+        "enable_email_code_login": false,
+        "enable_email_password_login": true,
+        "enable_social_oauth_login": false,
+        "is_allow_register": false,
+        "is_email_setup": false,
+        "license": {
+          "status": "none"
+        },
+        "branding": {
+          "enabled": false,
+          "application_title": "",
+          "login_page_logo": "",
+          "workspace_logo": "",
+          "favicon": ""
+        },
+        "webapp_auth": {
+          "enabled": false,
+          "allow_sso": false,
+          "sso_config": {
+            "protocol": null
+          },
+          "allow_email_code_login": false,
+          "allow_email_password_login": false,
+          "allow_public_access": true
+        },
+        "plugin_installation_permission": {
+          "plugin_installation_scope": "all",
+          "restrict_to_marketplace_only": false
+        },
+        "enable_change_email": true,
+        "enable_creators_platform": true,
+        "enable_explore_banner": false,
+        "enable_learn_app": true,
+        "enable_step_by_step_tour": false,
+        "rbac_enabled": false,
+        "webapp_url": "https://apps.example.test/share"
+      }
+    }
+  ]
+}

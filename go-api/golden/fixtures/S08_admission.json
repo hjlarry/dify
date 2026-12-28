@@ -1,0 +1,58 @@
+{
+  "slice": "S08",
+  "cases": [
+    {
+      "name": "run_no_key",
+      "method": "POST",
+      "path": "/v1/workflows/run",
+      "body": {},
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Authorization header must be provided and start with 'Bearer'",
+        "status": 401
+      },
+      "canonical_json": true
+    },
+    {
+      "name": "pinned_run_no_key",
+      "method": "POST",
+      "path": "/v1/workflows/00000000-0000-4000-8000-000000000001/run",
+      "body": {},
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Authorization header must be provided and start with 'Bearer'",
+        "status": 401
+      },
+      "canonical_json": true
+    },
+    {
+      "name": "resume_no_key",
+      "method": "GET",
+      "path": "/v1/workflow/00000000-0000-4000-8000-000000000001/events",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Authorization header must be provided and start with 'Bearer'",
+        "status": 401
+      },
+      "canonical_json": true
+    }
+  ]
+}

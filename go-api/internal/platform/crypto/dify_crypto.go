@@ -5,7 +5,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha1" //nolint:gosec // Required for in-place compatibility with Dify 1.0 PyCryptodome PKCS1_OAEP (SHA-1).
+	"crypto/sha1" //nolint:gosec // Required for in-place compatibility with Dify 1.21.1 PyCryptodome PKCS1_OAEP (SHA-1).
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/x509"
@@ -63,7 +63,7 @@ func ParseRSAPrivateKeyPEM(pemBytes []byte) (*rsa.PrivateKey, error) {
 	return rsaPriv, nil
 }
 
-// EncryptTokenHybrid encrypts a tenant credential using Dify 1.0's exact wire format:
+// EncryptTokenHybrid encrypts a tenant credential using Dify 1.21.1's exact wire format:
 // base64("HYBRID:" || RSA_OAEP_SHA1(aes_key_16B) || nonce_16B || tag_16B || AES_128_EAX(plaintext)).
 func EncryptTokenHybrid(plaintext string, pub *rsa.PublicKey) (string, error) {
 	aesKey := make([]byte, 16)
@@ -94,7 +94,7 @@ func EncryptTokenHybrid(plaintext string, pub *rsa.PublicKey) (string, error) {
 	return base64.StdEncoding.EncodeToString(raw), nil
 }
 
-// DecryptToken decrypts a base64-encoded Dify 1.0 tenant credential (both HYBRID: and legacy raw RSA-OAEP-SHA1).
+// DecryptToken decrypts a base64-encoded Dify 1.21.1 tenant credential (both HYBRID: and legacy raw RSA-OAEP-SHA1).
 func DecryptToken(encoded string, priv *rsa.PrivateKey) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
@@ -131,7 +131,7 @@ func DecryptToken(encoded string, priv *rsa.PrivateKey) (string, error) {
 	return string(plain), nil
 }
 
-// HashPassword computes Dify 1.0's exact PBKDF2-HMAC-SHA256 (10,000 iters) + optional PASSWORD_PEPPER
+// HashPassword computes Dify 1.21.1's exact PBKDF2-HMAC-SHA256 (10,000 iters) + optional PASSWORD_PEPPER
 // and returns base64(lower_hex(dk)), matching api/libs/password.py.
 func HashPassword(password string, salt []byte, pepper string) (string, error) {
 	dk, err := pbkdf2.Key(sha256.New, password, salt, 10000, 32)

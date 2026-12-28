@@ -1,0 +1,34 @@
+package config
+
+import "testing"
+
+func TestDeploymentEdition(t *testing.T) {
+	for _, tc := range []struct {
+		input, edition            string
+		billing, enterprise, rbac bool
+	}{
+		{"", "COMMUNITY", false, false, false},
+		{"CLOUD", "CLOUD", true, false, true},
+		{"ENTERPRISE", "ENTERPRISE", false, true, false},
+	} {
+		t.Run(tc.edition, func(t *testing.T) {
+			t.Setenv("DEPLOYMENT_EDITION", tc.input)
+			t.Setenv("RBAC_ENABLED", "false")
+			if tc.rbac {
+				t.Setenv("RBAC_ENABLED", "true")
+			}
+			t.Setenv("BILLING_API_URL", "https://billing.example/v1")
+			t.Setenv("BILLING_QUOTA_API_URL", "")
+			t.Setenv("ENTERPRISE_API_URL", "https://enterprise.example")
+			t.Setenv("ENTERPRISE_RBAC_API_URL", "")
+			cfg := LoadFromEnv()
+			if cfg.Edition != tc.edition || cfg.BillingEnabled != tc.billing ||
+				cfg.EnterpriseEnabled != tc.enterprise || cfg.RBACEnabled != tc.rbac {
+				t.Fatalf("unexpected edition policy for %q", tc.input)
+			}
+			if cfg.BillingQuotaAPIURL != "https://billing.example/v1" || cfg.EnterpriseRBACAPIURL != "https://enterprise.example" {
+				t.Fatal("quota and RBAC clients must fall back to their service URLs")
+			}
+		})
+	}
+}

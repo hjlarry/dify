@@ -1,0 +1,20 @@
+{
+  "slice": "S03",
+  "cases": [
+    {
+      "name": "providers_no_session",
+      "method": "GET",
+      "path": "/console/api/workspaces/current/model-providers",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    }
+  ]
+}

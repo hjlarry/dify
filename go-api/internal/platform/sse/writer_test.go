@@ -1,32 +1,103 @@
 package sse
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
-func TestSSEWriterFrames(t *testing.T) {
-	rec := httptest.NewRecorder()
-	w, err := NewWriter(rec)
-	if err != nil {
-		t.Fatalf("NewWriter: %v", err)
-	}
-	if err := w.WriteData(map[string]any{"event": "workflow_started", "workflow_run_id": "run-1"}); err != nil {
-		t.Fatalf("WriteData: %v", err)
-	}
-	if err := w.WritePing(); err != nil {
-		t.Fatalf("WritePing: %v", err)
-	}
+// ResponseRecorder.Flushed alone cannot distinguish the initial header flush
+// from a flush after each complete frame.
+type frameRecorder struct {
+	*httptest.ResponseRecorder
+	flushed []string
+}
 
-	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
-		t.Fatalf("unexpected Content-Type: %q", ct)
+func (r *frameRecorder) Flush() {
+	r.ResponseRecorder.Flush()
+	r.flushed = append(r.flushed, r.Body.String())
+	r.Body.Reset()
+}
+
+func (r *frameRecorder) takeFrame(t *testing.T) string {
+	t.Helper()
+	if len(r.flushed) != 1 || r.Body.Len() != 0 {
+		t.Fatalf("expected one complete flush, got %d flushes and %d pending bytes", len(r.flushed), r.Body.Len())
 	}
-	out := rec.Body.String()
-	if !strings.Contains(out, "data: {\"event\":\"workflow_started\",\"workflow_run_id\":\"run-1\"}\n\n") {
-		t.Fatalf("missing expected data frame in %q", out)
-	}
-	if !strings.Contains(out, "event: ping\n\n") {
-		t.Fatalf("missing expected ping frame in %q", out)
+	frame := r.flushed[0]
+	r.flushed = nil
+	return frame
+}
+
+func TestSSEWriterFrames(t *testing.T) {
+	for _, stream := range []string{"chat", "workflow"} {
+		t.Run(stream, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "..", "golden", "streams", stream+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var events []map[string]any
+			if err := json.Unmarshal(raw, &events); err != nil {
+				t.Fatal(err)
+			}
+
+			rec := &frameRecorder{ResponseRecorder: httptest.NewRecorder()}
+			w, err := NewWriter(rec)
+			if err != nil {
+				t.Fatalf("NewWriter: %v", err)
+			}
+			if got := rec.takeFrame(t); got != "" || rec.Code != http.StatusOK {
+				t.Fatalf("unexpected initial flush: status=%d body=%q", rec.Code, got)
+			}
+
+			sawUTF8 := false
+			for i, event := range events {
+				if err := w.WriteData(event); err != nil {
+					t.Fatalf("WriteData[%d]: %v", i, err)
+				}
+				frame := rec.takeFrame(t)
+				payload, prefix := strings.CutPrefix(frame, "data: ")
+				payload, suffix := strings.CutSuffix(payload, "\n\n")
+				if !prefix || !suffix || strings.ContainsAny(payload, "\r\n") {
+					t.Fatalf("invalid frame %d: %q", i, frame)
+				}
+				var got map[string]any
+				if err := json.Unmarshal([]byte(payload), &got); err != nil || !reflect.DeepEqual(got, event) {
+					t.Fatalf("frame %d: got %q, want %+v (decode error: %v)", i, payload, event, err)
+				}
+				if strings.Contains(payload, `"你好\n"`) {
+					sawUTF8 = true
+				}
+			}
+			if !sawUTF8 {
+				t.Fatal("expected UTF-8 text with a JSON-escaped newline")
+			}
+			if err := w.WritePing(); err != nil {
+				t.Fatalf("WritePing: %v", err)
+			}
+			if got := rec.takeFrame(t); got != "event: ping\n\n" {
+				t.Fatalf("invalid ping frame: %q", got)
+			}
+
+			response := rec.Result()
+			if err := response.Body.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for header, want := range map[string]string{
+				"Content-Type":      "text/event-stream; charset=utf-8",
+				"Cache-Control":     "no-cache",
+				"Connection":        "keep-alive",
+				"X-Accel-Buffering": "no",
+			} {
+				if got := response.Header.Get(header); got != want {
+					t.Errorf("%s = %q, want %q", header, got, want)
+				}
+			}
+		})
 	}
 }

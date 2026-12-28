@@ -1,0 +1,50 @@
+[
+  {
+    "event": "workflow_started",
+    "workflow_run_id": "run-1",
+    "task_id": "task-1",
+    "data": {
+      "id": "run-1",
+      "workflow_id": "workflow-1",
+      "inputs": {
+        "query": "hello"
+      },
+      "created_at": 1700000000,
+      "reason": "initial"
+    }
+  },
+  {
+    "event": "text_chunk",
+    "workflow_run_id": "run-1",
+    "task_id": "task-1",
+    "data": {
+      "text": "你好\n",
+      "from_variable_selector": [
+        "llm",
+        "text"
+      ]
+    }
+  },
+  {
+    "event": "workflow_finished",
+    "workflow_run_id": "run-1",
+    "task_id": "task-1",
+    "data": {
+      "id": "run-1",
+      "workflow_id": "workflow-1",
+      "status": "succeeded",
+      "outputs": {
+        "text": "你好\n"
+      },
+      "error": null,
+      "elapsed_time": 0.25,
+      "total_tokens": 5,
+      "total_steps": 3,
+      "created_by": {},
+      "created_at": 1700000000,
+      "finished_at": 1700000001,
+      "exceptions_count": 0,
+      "files": []
+    }
+  }
+]

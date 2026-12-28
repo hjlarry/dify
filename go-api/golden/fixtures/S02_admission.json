@@ -1,0 +1,48 @@
+{
+  "slice": "S02",
+  "cases": [
+    {
+      "name": "list_apps_no_session",
+      "method": "GET",
+      "path": "/console/api/apps",
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "publish_no_session",
+      "method": "POST",
+      "path": "/console/api/apps/00000000-0000-4000-8000-000000000001/workflows/publish",
+      "body": {},
+      "expect_status": 401,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Bearer realm=\"api\""
+      },
+      "expect_body": {
+        "code": "unauthorized",
+        "message": "Invalid Authorization token.",
+        "status": 401
+      }
+    },
+    {
+      "name": "current_dsl_version",
+      "method": "GET",
+      "path": "/console/api/app-dsl-version",
+      "expect_status": 200,
+      "expect_headers": {
+        "Content-Type": "application/json"
+      },
+      "expect_body": {
+        "app_dsl_version": "0.7.0"
+      }
+    }
+  ]
+}

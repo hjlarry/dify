@@ -1,4 +1,4 @@
-# Machine-enforced scope guardrails for Dify 1.0 -> Go Phase 1 rewrite.
+# Machine-enforced scope guardrails for Dify 1.21.1 -> Go Phase 1 rewrite.
 # Every item below is backed by production SaaS DB + 14-day SigNoz analysis.
 # Overnight coding agents MUST NOT port any feature, route, or table listed here.
 
@@ -103,7 +103,7 @@ confirmed_kill:
 
 phase1_skip_unreleased:
   - id: human_input_v2
-    reason: "Unreleased in 1.0 Production; 10 IM/email sync tables have 0 rows. Do not port in Phase 1."
+    reason: "Unreleased in the original production sample; 10 IM/email sync tables have 0 rows. Do not port in Phase 1."
     forbidden_routes:
       - "/human-input/v2"
     forbidden_tables:
@@ -112,7 +112,7 @@ phase1_skip_unreleased:
       - "human_input_email_providers"
 
   - id: file_scan
-    reason: "Unreleased in 1.0 Production. Do not port in Phase 1."
+    reason: "Unreleased in the original production sample. Do not port in Phase 1."
     forbidden_routes:
       - "/file-scan"
 

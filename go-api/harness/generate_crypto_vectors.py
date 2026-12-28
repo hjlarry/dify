@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Generate real Python Dify 1.0 cryptographic test vectors for Go parity tests.
+"""Generate real Python Dify 1.21.1 cryptographic test vectors for Go parity tests.
 
 Uses the exact algorithms from api/libs/rsa.py, api/libs/password.py, and api/libs/passport.py.
 Run via: uv run --project ../api python harness/generate_crypto_vectors.py
 """
+
 from __future__ import annotations
 
 import base64
@@ -13,17 +14,16 @@ import hmac
 import json
 import os
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = ROOT.parent
 sys.path.insert(0, str(REPO_ROOT / "api"))
 
+import jwt
 from Crypto.Cipher import AES
 from Crypto.PublicKey import RSA
 from Crypto.Random import get_random_bytes
-import jwt
 from libs import gmpy2_pkcs10aep_cipher
 
 PREFIX_HYBRID = b"HYBRID:"
@@ -65,10 +65,7 @@ def main() -> None:
         "",
         "A" * 4096,
     ]
-    hybrid_cases = [
-        {"plaintext": pt, "ciphertext_b64": py_encrypt_hybrid(pt, pub_pem)}
-        for pt in plaintexts
-    ]
+    hybrid_cases = [{"plaintext": pt, "ciphertext_b64": py_encrypt_hybrid(pt, pub_pem)} for pt in plaintexts]
     legacy_case = {
         "plaintext": "sk-legacy-short-token",
         "ciphertext_b64": py_encrypt_legacy_rsa("sk-legacy-short-token", pub_pem),
@@ -92,14 +89,21 @@ def main() -> None:
     ]
 
     secret_key = "dify-test-secret-key-for-hs256-parity"
-    now = int(time.time())
     jwt_valid = jwt.encode(
-        {"user_id": "11111111-2222-3333-4444-555555555555", "sub": "Console API Passport", "exp": now + 86400 * 365},
+        {
+            "user_id": "11111111-2222-3333-4444-555555555555",
+            "sub": "Console API Passport",
+            "exp": 1893456000,
+        },
         secret_key,
         algorithm="HS256",
     )
     jwt_expired = jwt.encode(
-        {"user_id": "11111111-2222-3333-4444-555555555555", "sub": "Console API Passport", "exp": 1700000000},
+        {
+            "user_id": "11111111-2222-3333-4444-555555555555",
+            "sub": "Console API Passport",
+            "exp": 1700000000,
+        },
         secret_key,
         algorithm="HS256",
     )

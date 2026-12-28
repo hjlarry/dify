@@ -1,41 +1,46 @@
 #!/usr/bin/env python3
-"""Lock or verify SHA-256 hashes of spec/ and golden/ to prevent overnight test tampering."""
+"""Lock or verify SHA-256 hashes of spec/, golden/, harness/ and AGENTS.md to prevent overnight test tampering."""
+
 from __future__ import annotations
 
 import argparse
 import hashlib
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK_FILE = ROOT / "harness" / "spec_hashes.sha256"
-LOCK_DIRS = ("spec", "golden")
+LOCK_DIRS = ("spec", "golden", "harness")
+
+
+def tree_hashes(base: Path) -> dict[str, str]:
+    return {
+        p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(base.rglob("*"))
+        if p.is_file() and p != LOCK_FILE and "__pycache__" not in p.parts
+    }
 
 
 def compute_hashes() -> dict[str, str]:
-    out: dict[str, str] = {}
+    out = {"AGENTS.md": hashlib.sha256((ROOT / "AGENTS.md").read_bytes()).hexdigest()}
     for d in LOCK_DIRS:
-        base = ROOT / d
-        if not base.exists():
-            continue
-        for p in sorted(base.rglob("*")):
-            if p.is_file():
-                rel = p.relative_to(ROOT).as_posix()
-                h = hashlib.sha256(p.read_bytes()).hexdigest()
-                out[rel] = h
+        out.update(tree_hashes(ROOT / d))
     return out
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--verify", action="store_true", help="Verify current files match spec_hashes.sha256")
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Verify current files match spec_hashes.sha256",
+    )
     args = parser.parse_args()
 
     current = compute_hashes()
     if not args.verify:
         lines = [f"{h}  {rel}" for rel, h in sorted(current.items())]
         LOCK_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"Locked {len(lines)} spec/golden files into {LOCK_FILE.relative_to(ROOT)}")
+        print(f"Locked {len(lines)} protected files into {LOCK_FILE.relative_to(ROOT)}")
         return 0
 
     if not LOCK_FILE.exists():
@@ -58,12 +63,12 @@ def main() -> int:
             mismatches.append(f"UNEXPECTED NEW FILE: {rel}")
 
     if mismatches:
-        print("SPEC/GOLDEN TAMPERING DETECTED:")
+        print("PROTECTED FILES CHANGED:")
         for m in mismatches:
             print("  -", m)
         return 1
 
-    print(f"Spec & Golden integrity VERIFIED ({len(expected)} files unchanged).")
+    print(f"Harness, spec & golden integrity VERIFIED ({len(expected)} files unchanged).")
     return 0
 
 

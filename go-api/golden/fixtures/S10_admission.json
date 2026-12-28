@@ -1,0 +1,20 @@
+{
+  "slice": "S10",
+  "cases": [
+    {
+      "name": "invalid_plugin_endpoint",
+      "method": "POST",
+      "path": "/triggers/plugin/not-a-uuid",
+      "body": {},
+      "expect_status": 404,
+      "expect_headers": {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store"
+      },
+      "expect_body": {
+        "error": "Endpoint not found"
+      },
+      "canonical_json": true
+    }
+  ]
+}

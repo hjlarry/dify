@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// ErrorResponse matches Dify 1.0's wire error schema in api/libs/external_api.py.
+// ErrorResponse matches Dify 1.21.1's wire error schema in api/libs/external_api.py.
 type ErrorResponse struct {
 	Code    string         `json:"code"`
 	Message string         `json:"message"`
@@ -21,7 +21,7 @@ func WriteJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-// WriteError writes a Dify 1.0-compatible JSON error response.
+// WriteError writes a Dify 1.21.1-compatible JSON error response.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
 	WriteJSON(w, status, ErrorResponse{
 		Code:    code,
