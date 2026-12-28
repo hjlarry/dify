@@ -20,11 +20,15 @@ import (
 // Do not re-fetch an imported schema, resolve remote references, or substitute
 // a host provided in node parameters.
 type apiOperation struct {
-	URL        string `json:"server_url"`
-	Method     string
-	Name       string `json:"operation_id"`
-	Parameters []struct {
-		Name string
+	Description string
+	URL         string `json:"server_url"`
+	Method      string
+	Name        string `json:"operation_id"`
+	Parameters  []struct {
+		Name        string
+		Description string `json:"llm_description"`
+		Form        string
+		Schema      engine.Fields `json:"input_schema"`
 		nodes.ToolParameter
 	}
 	OpenAPI struct {
@@ -73,16 +77,23 @@ func apiBinding(stored, name string, auth provider.Credentials, files nodes.File
 		if binding.Invoke != nil {
 			return nodes.ToolBinding{}, provider.ErrInvalid
 		}
+		var parameters []any
 		fields := map[string]nodes.ToolParameter{}
 		for _, p := range op.Parameters {
 			if p.Name == "" {
 				return nodes.ToolBinding{}, provider.ErrInvalid
 			}
 			fields[p.Name] = p.ToolParameter
+			form := p.Form
+			if form == "" {
+				form = "llm"
+			}
+			parameters = append(parameters, engine.Fields{"name": p.Name, "type": p.Type, "form": form, "required": p.Required, "llm_description": p.Description, "input_schema": p.Schema})
 		}
 		if len(fields) > 0 {
 			binding.Parameters = fields
 		}
+		binding.Declaration = engine.Fields{"description": engine.Fields{"llm": op.Description}, "parameters": parameters}
 		call := apiCall{op, auth, files}
 		binding.Invoke = func(ctx context.Context, params engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
 			client := apiToolClient()

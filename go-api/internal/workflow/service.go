@@ -419,3 +419,14 @@ func (s *Service) MessageTools(o domain.RunOwner, task, message string, writer a
 	tools := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: o, Message: message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
 	return nodes.ToolRuntime{Files: f, Resolve: tools.Resolve, ResolveFile: func(ctx context.Context, ref engine.Fields) (engine.File, error) { return f.Resolve(ctx, ref, false) }}, nil
 }
+
+func (s *Service) AgentFunction(ctx context.Context, o domain.RunOwner, rt nodes.ToolRuntime, spec nodes.ToolSpec) (nodes.AgentFunction, error) {
+	if !o.Principal().Valid() || rt.Resolve == nil {
+		return nodes.AgentFunction{}, domain.ErrNoRun
+	}
+	binding, err := rt.Resolve(ctx, spec)
+	if err != nil {
+		return nodes.AgentFunction{}, err
+	}
+	return nodes.BindAgentFunction(ctx, spec, binding, func(ctx context.Context, token string) (string, error) { return s.decrypt(ctx, o.Tenant, token) })
+}

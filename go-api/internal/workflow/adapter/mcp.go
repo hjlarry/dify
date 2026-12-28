@@ -17,8 +17,8 @@ import (
 )
 
 type mcpDeclaration struct {
-	Name        string
-	InputSchema struct {
+	Name, Description string
+	InputSchema       struct {
 		Type       string
 		Required   []string
 		Properties map[string]engine.Fields
@@ -26,25 +26,28 @@ type mcpDeclaration struct {
 	OutputSchema engine.Fields
 }
 
-func mcpParameters(stored, name string) (map[string]nodes.ToolParameter, bool, error) {
+func mcpParameters(stored, name string) (nodes.ToolBinding, bool, error) {
+	var binding nodes.ToolBinding
 	var declarations []mcpDeclaration
 	if name == "" || json.Unmarshal([]byte(stored), &declarations) != nil {
-		return nil, false, provider.ErrInvalid
+		return binding, false, provider.ErrInvalid
 	}
 	var found *mcpDeclaration
 	for i, d := range declarations {
 		if name == d.Name {
 			if found != nil || d.InputSchema.Type != "object" {
-				return nil, false, provider.ErrInvalid
+				return binding, false, provider.ErrInvalid
 			}
 			found = &declarations[i]
 		}
 	}
 	if found == nil {
-		return nil, false, provider.ErrMissing
+		return binding, false, provider.ErrMissing
 	}
 	params := map[string]nodes.ToolParameter{}
-	for k, prop := range found.InputSchema.Properties {
+	var inputs []any
+	for _, k := range slices.Sorted(maps.Keys(found.InputSchema.Properties)) {
+		prop := found.InputSchema.Properties[k]
 		types := map[string]bool{}
 		mcpTypes(prop, types, 0)
 		kind := "string"
@@ -58,8 +61,11 @@ func mcpParameters(stored, name string) (map[string]nodes.ToolParameter, bool, e
 			kind = ""
 		}
 		params[k] = nodes.ToolParameter{Type: kind, Required: slices.Contains(found.InputSchema.Required, k)}
+		inputs = append(inputs, engine.Fields{"name": k, "type": kind, "required": params[k].Required, "form": "llm", "input_schema": prop, "llm_description": prop["description"]})
 	}
-	return params, len(found.OutputSchema) > 0, nil
+	binding.Parameters = params
+	binding.Declaration = engine.Fields{"description": engine.Fields{"llm": found.Description}, "parameters": inputs, "output_schema": found.OutputSchema}
+	return binding, len(found.OutputSchema) > 0, nil
 }
 
 func mcpTypes(p engine.Fields, kinds map[string]bool, depth int) {
@@ -175,7 +181,7 @@ func (t ToolProviders) mcpBinding(ctx context.Context, spec nodes.ToolSpec) (nod
 	if !row.Authed {
 		return binding, provider.ErrCredentials
 	}
-	parameters, structured, err := mcpParameters(row.Tools, spec.Name)
+	binding, structured, err := mcpParameters(row.Tools, spec.Name)
 	if err != nil {
 		return binding, err
 	}
@@ -190,7 +196,6 @@ func (t ToolProviders) mcpBinding(ctx context.Context, spec nodes.ToolSpec) (nod
 		return time.Duration(sec * float64(time.Second))
 	}
 	connect, read := timeout(row.Timeout, 30), timeout(row.ReadTimeout, 300)
-	binding.Parameters = parameters
 	binding.Invoke = func(ctx context.Context, args engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
 		client := outbound.NewRequestClient(outbound.Timeouts{Total: connect + read, Connect: connect, Read: read, Write: connect})
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

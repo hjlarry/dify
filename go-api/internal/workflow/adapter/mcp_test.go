@@ -139,7 +139,12 @@ func TestMCPBoundary(t *testing.T) {
 }
 
 func TestMCPContent(t *testing.T) {
-	params, structured, err := mcpParameters(`[{"name":"fetch","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"limit":{"type":["integer","null"]},"flags":{"anyOf":[{"type":"string"},{"type":"array"}]}},"required":["q"]},"outputSchema":{"type":"object"}}]`, "fetch")
+	binding, structured, err := mcpParameters(`[{"name":"fetch","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"limit":{"type":["integer","null"]},"flags":{"anyOf":[{"type":"string"},{"type":"array"}]}},"required":["q"]},"outputSchema":{"type":"object"}}]`, "fetch")
+	raw, errSchema := json.Marshal(binding.Declaration)
+	if errSchema != nil || !strings.Contains(string(raw), `"anyOf":[{"type":"string"},{"type":"array"}]`) || !strings.Contains(string(raw), `"type":["integer","null"]`) {
+		t.Fatal(string(raw), errSchema)
+	}
+	params := binding.Parameters
 	if err != nil || !structured || params["limit"].Type != "number" || !params["q"].Required || params["flags"].Type != "" {
 		t.Fatal(params, err)
 	}
