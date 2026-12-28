@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -37,22 +38,56 @@ type promptMessage struct {
 	Jinja      string `json:"jinja2_text"`
 }
 
-func (c *modelCall) history(ctx context.Context, m *memoryConfig) ([]Turn, error) {
+type promptHistory struct {
+	messages []provider.Object
+	logs     []engine.Fields
+}
+
+func (h promptHistory) text(user, assistant string) string {
+	var lines []string
+	for _, msg := range h.logs {
+		prefix := user
+		if msg["role"] == "assistant" {
+			prefix = assistant
+		}
+		if s, _ := msg["text"].(string); s != "" {
+			lines = append(lines, prefix+": "+s)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (c *modelCall) history(ctx context.Context, m *memoryConfig, vision visionConfig) (promptHistory, error) {
 	if m == nil || c.runtime.History == nil {
-		return nil, nil
+		return promptHistory{}, nil
 	}
 	limit := 500
 	if m.Window.Enabled && m.Window.Size > 0 {
 		limit = min(limit, m.Window.Size)
 	}
+	budget, err := provider.HistoryBudget(ctx, c.runtime.Client, c.req, c.declaration)
+	if err != nil {
+		return promptHistory{}, err
+	}
 	turns, err := c.runtime.History(ctx, c.req.Model, limit)
 	if err != nil {
-		return nil, err
+		return promptHistory{}, err
 	}
 	if len(turns) > limit {
 		turns = turns[len(turns)-limit:]
 	}
-	return turns, nil
+	// Prepare multimodal content once. Count the exact messages the model will
+	// receive and discard their corresponding log entries at the same boundary.
+	h := modelCall{runtime: c.runtime, schema: c.schema, bytes: c.bytes}
+	if err := h.chatHistory(ctx, turns, vision); err != nil {
+		return promptHistory{}, err
+	}
+	c.bytes = h.bytes
+	skip, err := provider.HistoryOffset(ctx, c.runtime.Client, c.req.Model, h.req.Messages, budget)
+	if err != nil {
+		return promptHistory{}, err
+	}
+	return promptHistory{h.req.Messages[skip:], h.prompts[skip:]}, nil
 }
 
 func (c *modelCall) chatHistory(ctx context.Context, turns []Turn, vision visionConfig) error {
@@ -232,7 +267,7 @@ func (c *modelCall) prompt(ctx context.Context, r engine.Reader, p promptConfig)
 	if err != nil {
 		return err
 	}
-	turns, err := c.history(ctx, p.Memory)
+	history, err := c.history(ctx, p.Memory, p.Vision)
 	if err != nil {
 		return err
 	}
@@ -268,7 +303,7 @@ func (c *modelCall) prompt(ctx context.Context, r engine.Reader, p promptConfig)
 			return err
 		}
 		if !chat {
-			content, err = completionText(p.Memory, turns, query, content)
+			content, err = completionText(p.Memory, history, query, content)
 			if err != nil {
 				return err
 			}
@@ -281,9 +316,8 @@ func (c *modelCall) prompt(ctx context.Context, r engine.Reader, p promptConfig)
 		}
 	}
 	if chat {
-		if err := c.chatHistory(ctx, turns, p.Vision); err != nil {
-			return err
-		}
+		c.req.Messages = append(c.req.Messages, history.messages...)
+		c.prompts = append(c.prompts, history.logs...)
 		c.text("user", query.text, query.log)
 		if err := c.addFiles(ctx, "user", query.files, p.Vision.Configs.Detail, false); err != nil {
 			return err
@@ -305,23 +339,15 @@ func (c *modelCall) prompt(ctx context.Context, r engine.Reader, p promptConfig)
 	return nil
 }
 
-func completionText(m *memoryConfig, turns []Turn, q, body promptText) (promptText, error) {
-	var lines []string
-	if len(turns) > 0 {
+func completionText(m *memoryConfig, h promptHistory, q, body promptText) (promptText, error) {
+	var history string
+	if len(h.messages) > 0 {
 		if m == nil || m.Prefix == nil {
 			return promptText{}, &engine.NodeError{Type: "MemoryRolePrefixRequiredError", Message: "Memory role prefix is required for completion model."}
 		}
-		for _, t := range turns {
-			if t.User != "" {
-				lines = append(lines, m.Prefix.User+": "+t.User)
-			}
-			if t.Assistant != "" {
-				lines = append(lines, m.Prefix.Assistant+": "+t.Assistant)
-			}
-		}
+		history = h.text(m.Prefix.User, m.Prefix.Assistant)
 	}
 	convert := func(s, query string) string {
-		history := strings.Join(lines, "\n")
 		if strings.Contains(s, "#histories#") {
 			s = strings.ReplaceAll(s, "#histories#", history)
 		} else {

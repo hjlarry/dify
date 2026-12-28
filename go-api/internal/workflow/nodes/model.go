@@ -25,6 +25,7 @@ type ModelRuntime struct {
 }
 
 type ModelClient interface {
+	provider.TokenCounter
 	provider.LanguageModel
 	Schema(context.Context, provider.Model) (provider.Object, error)
 }

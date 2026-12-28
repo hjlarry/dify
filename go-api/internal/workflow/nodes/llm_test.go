@@ -213,3 +213,6 @@ func TestCompletionHistoryAndModelFailures(t *testing.T) {
 		}
 	}
 }
+func (*modelFixture) LLMTokens(_ context.Context, _ provider.Model, messages, _ []provider.Object) (int, error) {
+	return len(messages), nil
+}

@@ -233,3 +233,26 @@ func TestEmbeddingFileDispatch(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+func TestLanguageTokenCounts(t *testing.T) {
+	who := dispatch()
+	m := domain.Model{Dispatch: who, Name: "test-chat", Type: "llm"}
+	counts := make(chan any, 1)
+	c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request, call mock.Call) {
+		data := call.Body["data"].(domain.Object)
+		if call.Path != "dispatch/llm/num_tokens" || call.Tenant != who.Tenant || call.Identifier != who.Identifier || data["model_type"] != "llm" || data["model"] != "test-chat" || len(data["prompt_messages"].([]any)) != 1 || len(data["tools"].([]any)) != 1 {
+			t.Error("bad token request", call.Path)
+		}
+		mock.Send(w, domain.Object{"num_tokens": <-counts})
+	})
+	for i, v := range []any{8, -1, nil, 1.5, 1 << 31} {
+		counts <- v
+		got, err := c.LLMTokens(t.Context(), m, []domain.Object{{"role": "user", "content": "你好"}}, []domain.Object{{"name": "lookup"}})
+		if i == 0 {
+			if err != nil || got != 8 {
+				t.Fatal(got, err)
+			}
+		} else if !errors.Is(err, domain.ErrProtocol) {
+			t.Fatal(v, got, err)
+		}
+	}
+}

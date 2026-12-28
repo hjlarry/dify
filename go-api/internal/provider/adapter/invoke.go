@@ -228,3 +228,25 @@ func (c *Client) modelResult(ctx context.Context, m domain.Model, route string, 
 	}
 	return c.Meter.Unary(ctx, m, call)
 }
+
+// LLMTokens uses the same installation, model and credentials as invocation.
+// Counting a prompt is not a model generation and does not debit a quota.
+func (c *Client) LLMTokens(ctx context.Context, m domain.Model, messages, tools []domain.Object) (int, error) {
+	if m.Name == "" || m.Type != "llm" {
+		return 0, domain.ErrInvalid
+	}
+	if messages == nil {
+		messages = []domain.Object{}
+	}
+	var out struct {
+		Count *int `json:"num_tokens"`
+	}
+	err := c.first(ctx, m.Dispatch, "llm/num_tokens", domain.Object{"model_type": m.Type, "model": m.Name, "prompt_messages": messages, "tools": tools}, &out)
+	if err != nil {
+		return 0, err
+	}
+	if out.Count == nil || *out.Count < 0 || *out.Count > 1<<31-1 {
+		return 0, domain.ErrProtocol
+	}
+	return *out.Count, nil
+}

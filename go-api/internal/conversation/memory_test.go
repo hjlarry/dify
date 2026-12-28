@@ -52,3 +52,42 @@ func TestChatflowModelMemory(t *testing.T) {
 		t.Fatal("cross-user memory")
 	}
 }
+func TestHistoryTokenBudget(t *testing.T) {
+	prompts := make(chan []any, 4)
+	graph := strings.Replace(memoryChat, `"completion_params":{}`, `"completion_params":{"output_limit":5}`, 1)
+	h := pluginHost(t, graph, func(w http.ResponseWriter, c mock.Call) bool {
+		switch c.Path {
+		case "dispatch/model/schema":
+			mock.Send(w, obj{"model_schema": obj{"model": "test-chat", "model_type": "llm", "model_properties": obj{"mode": "chat", "context_size": 9}, "parameter_rules": []obj{{"name": "output_limit", "use_template": "max_tokens"}}}})
+			return true
+		case "dispatch/llm/num_tokens":
+			messages := c.Body["data"].(obj)["prompt_messages"].([]any)
+			mock.Send(w, obj{"num_tokens": 1 + 2*len(messages)})
+			return true
+		case "dispatch/llm/invoke":
+			prompts <- c.Body["data"].(obj)["prompt_messages"].([]any)
+		}
+		return false
+	})
+	h.credentials()
+	b := chatBody()
+	b["inputs"] = obj{}
+	for _, query := range []string{"甲", "乙", "丙"} {
+		b["query"] = query
+		r := h.json("POST", chatPath, b, 200)
+		b["conversation_id"] = r["conversation_id"]
+		if r["answer"] != "hello world" {
+			t.Fatal(r)
+		}
+		got := <-prompts
+		if query == "甲" {
+			if len(got) != 2 {
+				t.Fatal(got)
+			}
+			continue
+		}
+		if len(got) != 3 || got[1].(obj)["role"] != "assistant" || got[1].(obj)["content"] != "hello world" || got[2].(obj)["content"] != query {
+			t.Fatal(got)
+		}
+	}
+}

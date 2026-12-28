@@ -121,3 +121,6 @@ func (s *sandbox) special(ctx context.Context, in engine.Invocation, emit engine
 	out.Order = []string{"topic", "__is_success", "__reason"}
 	return out, nil
 }
+func (*fixtureModel) LLMTokens(_ context.Context, _ provider.Model, messages, _ []provider.Object) (int, error) {
+	return len(messages), nil
+}

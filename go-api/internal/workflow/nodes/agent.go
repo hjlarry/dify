@@ -277,13 +277,10 @@ func (rt AgentRuntime) agentModel(ctx context.Context, in engine.Invocation, raw
 	if memory != nil && memory.Window.Size > 0 {
 		memory.Window.Enabled = true
 	}
-	turns, err := call.history(ctx, memory)
+	h, err := call.history(ctx, memory, visionConfig{})
 	if err != nil {
 		return nil, err
 	}
-	if err = call.chatHistory(ctx, turns, visionConfig{}); err != nil {
-		return nil, err
-	}
-	config["history_prompt_messages"] = append([]provider.Object{}, call.req.Messages...)
+	config["history_prompt_messages"] = append([]provider.Object{}, h.messages...)
 	return config, nil
 }

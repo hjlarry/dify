@@ -46,22 +46,13 @@ type specialConfig struct {
 }
 
 func (c *modelCall) special(ctx context.Context, in engine.Invocation, cfg specialConfig, p specialPrompt, query engine.Value, structure string, masked bool) error {
-	turns, err := c.history(ctx, cfg.Memory)
+	h, err := c.history(ctx, cfg.Memory, visionConfig{})
 	if err != nil {
 		return err
 	}
-	var history []string
-	for _, turn := range turns {
-		if turn.User != "" {
-			history = append(history, "Human: "+turn.User)
-		}
-		if turn.Assistant != "" {
-			history = append(history, "Assistant: "+turn.Assistant)
-		}
-	}
 	inst := in.Variables.Render(cfg.Instruction)
 	render := strings.NewReplacer(
-		"{{histories}}", strings.Join(history, "\n"),
+		"{{histories}}", h.text("Human", "Assistant"),
 		"{{instruction}}", inst.Text(), "{{classification_instructions}}", inst.Text(),
 		"{{categories}}", structure, "{{structure}}", structure,
 		"{{input_text}}", query.Text(), "{{text}}", query.Text(), "{{content}}", query.Text())

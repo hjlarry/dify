@@ -46,6 +46,9 @@ func Models(w http.ResponseWriter, c Call, extra ...domain.Object) bool {
 	case "dispatch/model/schema":
 		model["model"] = data["model"]
 		Send(w, domain.Object{"model_schema": model})
+	case "dispatch/llm/num_tokens":
+		messages, _ := data["prompt_messages"].([]any)
+		Send(w, domain.Object{"num_tokens": len(messages) * 2})
 	case "dispatch/llm/invoke":
 		Send(w, Delta(0, "hello", "", nil))
 		Send(w, Delta(1, " world", "stop", domain.Object{"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}))
