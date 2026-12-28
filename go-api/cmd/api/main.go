@@ -10,6 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
+	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
+	app "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
 	identityrepo "github.com/langgenius/dify/go-api/internal/identity/repo"
 	identityhttp "github.com/langgenius/dify/go-api/internal/identity/transport"
@@ -43,6 +46,8 @@ func main() {
 		SaaS: saas, Enterprise: enterprise,
 	}}
 	console.Register(mux)
+	apps := &app.Service{Auth: console.Auth, Apps: &apprepo.Store{Pool: storage.PG}}
+	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

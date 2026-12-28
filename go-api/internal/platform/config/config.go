@@ -94,7 +94,7 @@ func envIntOr(key string, fallback int) int {
 type Console struct {
 	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
 	EndUserAuth, WebappAccountLogin, ReplaceLogo, Education                              bool
-	ConsoleWebURL, ConsoleAPIURL, AppWebURL, CookieDomain                                string
+	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
 	RedisPrefix, StoragePath, InitPassword                                               string
 	AccessTTL, RefreshTTL, LoginLockout                                                  time.Duration
 	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured                 bool
@@ -114,7 +114,7 @@ func loadConsole() Console {
 		WebappAccountLogin: envBool("WEBAPP_ACCOUNT_PASSPORT_ENABLED", false), ReplaceLogo: envBool("CAN_REPLACE_LOGO", false),
 		Education:     envBool("EDUCATION_ENABLED", false),
 		ConsoleWebURL: os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
-		AppWebURL: os.Getenv("APP_WEB_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
+		AppWebURL: os.Getenv("APP_WEB_URL"), ServiceAPIURL: os.Getenv("SERVICE_API_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
 		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
 		StoragePath:   envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
 		InitPassword:  os.Getenv("INIT_PASSWORD"),
