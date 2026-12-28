@@ -167,3 +167,11 @@ remove_dataset_keyword_tables AS (
     DELETE FROM dataset_keyword_tables o USING owner d WHERE o.dataset_id=d.id
 )
 DELETE FROM datasets d USING owner o WHERE o.id=d.id AND o.tenant_id=d.tenant_id;
+
+-- name: GrantedKnowledgeTags :many
+SELECT t.id::text AS id,t.name,(count(b.id)+(SELECT count(*) FROM knowledge_fs_space_tag_bindings k
+      WHERE k.tenant_id=t.tenant_id AND k.tag_id=t.id))::text AS binding_count
+FROM tags t JOIN tag_bindings b ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
+JOIN datasets d ON d.id=b.target_id AND d.tenant_id=t.tenant_id
+WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.type='knowledge' AND d.id::text=ANY(sqlc.arg(grants)::text[])
+GROUP BY t.id,t.name,t.tenant_id,t.created_at ORDER BY t.created_at DESC,t.id DESC;

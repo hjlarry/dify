@@ -94,6 +94,7 @@ type Querier interface {
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
+	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)

@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	"net/http"
 	"os"
 
@@ -11,8 +12,13 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 )
 
-func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc, models usecase.Models) *usecase.Service {
-	s := &usecase.Service{Auth: auth, Store: &repo.Store{Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}, Models: models}
+type Dependencies struct {
+	Models usecase.Models
+	Tags   app.Tags
+}
+
+func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc, deps Dependencies) *usecase.Service {
+	s := &usecase.Service{Auth: auth, Store: &repo.Store{Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}, Models: deps.Models, Tags: deps.Tags}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
 }

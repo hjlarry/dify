@@ -27,7 +27,7 @@ type fixture struct {
 func setup(t *testing.T) *fixture {
 	t.Helper()
 	c := consoletest.New(t, config.Config{})
-	s := knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, nil)
+	s := knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, knowledge.Dependencies{})
 	c.Start()
 	c.Login()
 	return &fixture{c, s}
@@ -188,7 +188,7 @@ func TestDatasetListGrants(t *testing.T) {
 	f := &fixture{Console: c}
 	allowed, hidden := uuid.NewString(), uuid.NewString()
 	c.Auth.Enterprise = policies{allowed: allowed}
-	f.svc = knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, nil)
+	f.svc = knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, knowledge.Dependencies{})
 	c.Start()
 	c.Login()
 	pgtest.Exec(t, c.Storage.PG, "INSERT INTO datasets(id,tenant_id,name,created_by,maintainer) VALUES ($1,$2,'a',$3,$3),($4,$2,'b',$3,$3)", allowed, c.Tenant, c.Account, hidden)

@@ -82,6 +82,7 @@ func (a API) both(mux *http.ServeMux, method, path, scene string, fn action) {
 
 func (a API) Register(mux *http.ServeMux) {
 	a.metadata(mux)
+	a.tags(mux)
 	a.both(mux, "GET", "", "", a.list)
 	a.both(mux, "POST", "", "dataset_create_and_management", a.save)
 	a.both(mux, "GET", "/{dataset}", "dataset_readonly", a.detail)

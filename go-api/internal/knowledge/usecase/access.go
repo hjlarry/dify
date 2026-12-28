@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	"slices"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
@@ -18,6 +19,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	GrantedTags(context.Context, domain.Scope) ([]app.Tag, error)
 	Metadata
 	Datasets
 	Authenticate(context.Context, string, string) (domain.Scope, error)
@@ -29,6 +31,7 @@ type Access interface {
 }
 
 type Service struct {
+	Tags   app.Tags
 	Auth   *accounts.Console
 	Store  Access
 	Models Models

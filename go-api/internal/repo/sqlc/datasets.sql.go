@@ -326,6 +326,46 @@ func (q *Queries) DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]D
 	return items, nil
 }
 
+const grantedKnowledgeTags = `-- name: GrantedKnowledgeTags :many
+SELECT t.id::text AS id,t.name,(count(b.id)+(SELECT count(*) FROM knowledge_fs_space_tag_bindings k
+      WHERE k.tenant_id=t.tenant_id AND k.tag_id=t.id))::text AS binding_count
+FROM tags t JOIN tag_bindings b ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
+JOIN datasets d ON d.id=b.target_id AND d.tenant_id=t.tenant_id
+WHERE t.tenant_id=$1::text::uuid AND t.type='knowledge' AND d.id::text=ANY($2::text[])
+GROUP BY t.id,t.name,t.tenant_id,t.created_at ORDER BY t.created_at DESC,t.id DESC
+`
+
+type GrantedKnowledgeTagsParams struct {
+	Tenant string   `json:"tenant"`
+	Grants []string `json:"grants"`
+}
+
+type GrantedKnowledgeTagsRow struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	BindingCount string `json:"binding_count"`
+}
+
+func (q *Queries) GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error) {
+	rows, err := q.db.Query(ctx, grantedKnowledgeTags, arg.Tenant, arg.Grants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GrantedKnowledgeTagsRow{}
+	for rows.Next() {
+		var i GrantedKnowledgeTagsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.BindingCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertDataset = `-- name: InsertDataset :one
 INSERT INTO datasets(tenant_id,name,description,provider,permission,indexing_technique,created_by,updated_by,maintainer,
     embedding_model,embedding_model_provider,retrieval_model,summary_index_setting,is_multimodal,icon_info)

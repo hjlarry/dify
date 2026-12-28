@@ -48,8 +48,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer daemon.Close()
-	knowledge.Register(mux, storage, console.Auth, console.Required, providers)
 	apps := &app.Service{Auth: console.Auth, Plugins: providers, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
+	knowledge.Register(mux, storage, console.Auth, console.Required, knowledge.Dependencies{Models: providers, Tags: apps.Apps})
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

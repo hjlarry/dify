@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -132,4 +133,20 @@ func view(a domain.Scope, r sqlc.DatasetViewsRow, listing bool) object {
 		out["partial_member_list"] = r.Members
 	}
 	return out
+}
+
+func (s *Store) GrantedTags(ctx context.Context, a domain.Scope) ([]app.Tag, error) {
+	grants := a.Grants
+	if a.Dataset != "" {
+		grants = []string{a.Dataset}
+	}
+	rows, err := sqlc.New(s.Pool).GrantedKnowledgeTags(ctx, sqlc.GrantedKnowledgeTagsParams{Tenant: a.Tenant, Grants: grants})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]app.Tag, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, app.Tag{ID: r.ID, Name: r.Name, Count: r.BindingCount, Type: "knowledge"})
+	}
+	return out, nil
 }
