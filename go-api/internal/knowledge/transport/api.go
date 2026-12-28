@@ -14,9 +14,10 @@ import (
 )
 
 type API struct {
-	scoped   *http.ServeMux
-	Service  *usecase.Service
-	Required func(http.HandlerFunc) http.HandlerFunc
+	scoped         *http.ServeMux
+	documentRoutes *http.ServeMux
+	Service        *usecase.Service
+	Required       func(http.HandlerFunc) http.HandlerFunc
 }
 type action func(http.ResponseWriter, *http.Request, domain.Scope) error
 type object = domain.Object
@@ -72,7 +73,9 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 	if !public {
 		handler = a.Required(handler)
 	}
-	if strings.Contains(path, "/{dataset}") {
+	if strings.Contains(path, "/{document}") {
+		mux = a.documentRoutes
+	} else if strings.Contains(path, "/{dataset}") {
 		mux = a.scoped
 	}
 	mux.HandleFunc(method+" "+path, handler)
@@ -90,12 +93,22 @@ func (a API) Register(root *http.ServeMux) {
 	// and /{dataset}/metadata cannot collide in net/http's pattern matcher.
 	mux := http.NewServeMux()
 	a.scoped = http.NewServeMux()
+	a.documentRoutes = http.NewServeMux()
 	a.files(root)
 	for _, base := range []string{console, service} {
 		root.Handle(base, mux)
 		root.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {
-			key, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, base+"/"), "/")
+			key, tail, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, base+"/"), "/")
 			if uuid.Validate(key) == nil {
+				// /documents/status/{action}/batch is a collection operation.
+				// The document UUID converter excludes it from segment routes.
+				if rest, ok := strings.CutPrefix(tail, "documents/"); ok {
+					id, _, _ := strings.Cut(rest, "/")
+					if uuid.Validate(id) == nil && !(base == service && strings.HasSuffix(rest, "/indexing-status")) {
+						a.documentRoutes.ServeHTTP(w, r)
+						return
+					}
+				}
 				a.scoped.ServeHTTP(w, r)
 				return
 			}

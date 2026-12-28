@@ -123,9 +123,10 @@ type ChildInput struct {
 	Content string `json:"content"`
 }
 type SegmentChange struct {
-	Kind     string
-	Parent   SegmentParent
-	Inputs   []SegmentInput
-	IDs      []string
-	Children []ChildInput
+	PreviousHash string
+	Kind         string
+	Parent       SegmentParent
+	Inputs       []SegmentInput
+	IDs          []string
+	Children     []ChildInput
 }

@@ -34,13 +34,15 @@ type Access interface {
 }
 
 type Service struct {
-	SegmentLimit int
-	Files        Files
-	External     domain.ExternalGateway
-	Tags         app.Tags
-	Auth         *accounts.Console
-	Store        Access
-	Models       Models
+	TokenCounter      TokenCounter
+	SegmentBatchLimit int
+	SegmentLimit      int
+	Files             Files
+	External          domain.ExternalGateway
+	Tags              app.Tags
+	Auth              *accounts.Console
+	Store             Access
+	Models            Models
 }
 
 func legacyRole(role, scene string, admin bool) bool {

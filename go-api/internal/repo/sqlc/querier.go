@@ -29,6 +29,9 @@ type Querier interface {
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
 	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
+	AddSegmentAttachment(ctx context.Context, arg AddSegmentAttachmentParams) (int64, error)
+	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
+	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
@@ -51,6 +54,7 @@ type Querier interface {
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
+	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
@@ -107,6 +111,8 @@ type Querier interface {
 	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
+	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
+	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
@@ -126,6 +132,7 @@ type Querier interface {
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
 	InsertDataset(ctx context.Context, arg InsertDatasetParams) (string, error)
+	InsertDocumentSegment(ctx context.Context, arg InsertDocumentSegmentParams) error
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
@@ -147,6 +154,7 @@ type Querier interface {
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
@@ -160,6 +168,7 @@ type Querier interface {
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
+	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
 	LockTagPool(ctx context.Context, scope string) error
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
@@ -170,6 +179,7 @@ type Querier interface {
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
+	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
@@ -188,12 +198,15 @@ type Querier interface {
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
+	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
+	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameDocument(ctx context.Context, arg RenameDocumentParams) (RenameDocumentRow, error)
 	RenameDocumentFile(ctx context.Context, arg RenameDocumentFileParams) error
 	RenameMetadataField(ctx context.Context, arg RenameMetadataFieldParams) error
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
+	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
@@ -218,6 +231,7 @@ type Querier interface {
 	SetDocumentPaused(ctx context.Context, arg SetDocumentPausedParams) error
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
+	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
