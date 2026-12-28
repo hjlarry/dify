@@ -28,6 +28,8 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		Store:    &repo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, Secret: cfg.SecretKey},
 		Vault:    repo.Vault{Pool: storage.PG, Keys: crypto.LocalKeys{Root: cfg.StoragePath, Cache: storage.Redis, Prefix: cfg.RedisPrefix}},
 	}
-	transport.API{Service: svc, Required: required}.Register(mux)
+	if mux != nil {
+		transport.API{Service: svc, Required: required}.Register(mux)
+	}
 	return svc, client, nil
 }

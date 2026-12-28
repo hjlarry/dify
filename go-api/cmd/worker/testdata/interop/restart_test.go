@@ -1,0 +1,173 @@
+// Run with go test -count=1 -v ./cmd/worker/testdata/interop.
+// Requires PostgreSQL tools and redis-server. All storage is disposable.
+package interop
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+)
+
+func start(t *testing.T, dir string, env []string, program string, args ...string) func() {
+	t.Helper()
+	p := exec.Command(program, args...)
+	p.Dir, p.Env, p.Stderr = dir, env, os.Stderr
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- p.Wait() }()
+	stop := sync.OnceFunc(func() {
+		_ = p.Process.Signal(syscall.SIGTERM)
+		select {
+		case e := <-done:
+			if e != nil {
+				t.Error(program, e)
+			}
+		case <-time.After(10 * time.Second):
+			_ = p.Process.Kill()
+			<-done
+			t.Error(program, "shutdown timed out")
+		}
+	})
+	t.Cleanup(stop)
+	return stop
+}
+
+func await(t *testing.T, ready func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	for !ready() {
+		select {
+		case <-ctx.Done():
+			t.Fatal("condition not met", ctx.Err())
+		case <-time.After(30 * time.Millisecond):
+		}
+	}
+}
+
+func TestTwoProcesses(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "dify-worker-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", dir+"/", "./cmd/api", "./cmd/worker")
+	build.Dir = "../../../.."
+	if out, e := build.CombinedOutput(); e != nil {
+		t.Fatal(string(out), e)
+	}
+	pg := pgtest.Open(t)
+	socket := filepath.Join(dir, "redis.sock")
+	start(t, dir, []string{}, "redis-server", "--port", "0", "--unixsocket", socket, "--dir", dir, "--save", "", "--appendonly", "no")
+	rc := redis.NewClient(&redis.Options{Network: "unix", Addr: socket})
+	defer rc.Close()
+	await(t, func() bool { return rc.Ping(t.Context()).Err() == nil })
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+	env := []string{"GO_API_ADDR=" + addr, "SECRET_KEY=" + uuid.NewString(), "DATABASE_URL=" + pg.Config().ConnString(), "REDIS_URL=unix://" + socket + "?db=0", "STORAGE_LOCAL_PATH=" + dir + "/storage", "KEYWORD_DATA_SOURCE_TYPE=file", "CELERY_WORKER_CONCURRENCY=2"}
+	api := filepath.Join(dir, "api")
+	worker := filepath.Join(dir, "worker")
+	c := &consoletest.Console{T: t, URL: "http://" + addr, Storage: &db.Connections{PG: pg}}
+	open := func() func() {
+		stop := start(t, dir, env, api)
+		jar, _ := cookiejar.New(nil)
+		c.Client = &http.Client{Jar: jar, Timeout: 5 * time.Second}
+		await(t, func() bool {
+			r, e := c.Client.Get(c.URL + "/health")
+			if e != nil {
+				return false
+			}
+			r.Body.Close()
+			return r.StatusCode == 200
+		})
+		return stop
+	}
+	stop := open()
+	c.Login()
+	type object = map[string]any
+	ds := c.JSON("POST", "datasets", object{"name": "local", "indexing_technique": "economy"}, 201)["id"].(string)
+	key := c.JSON("POST", "datasets/api-keys", object{}, 200)["token"].(string)
+	post := func(path, body string) string {
+		t.Helper()
+		req, e := http.NewRequestWithContext(t.Context(), "POST", c.URL+"/v1/datasets/"+ds+path, strings.NewReader(body))
+		if e != nil {
+			t.Fatal(e)
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Content-Type", "application/json")
+		res, e := c.Client.Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatal(path, res.StatusCode)
+		}
+		var result object
+		if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		if doc, ok := result["document"].(object); ok {
+			return doc["id"].(string)
+		}
+		rows := result["records"].([]any)
+		if len(rows) == 0 {
+			return ""
+		}
+		if len(rows) != 1 {
+			t.Fatal("duplicate hit")
+		}
+		return rows[0].(object)["segment"].(object)["content"].(string)
+	}
+	doc := post("/document/create-by-text", `{"name":"sample","text":"Dify database"}`)
+	// The first worker disappeared while owning a lease. Recover it without
+	// calling any private handler or re-enqueuing an import.
+	pgtest.Exec(t, pg, `UPDATE go_knowledge_jobs SET lease=gen_random_uuid(),attempt=1,available_at=now()-interval '1 minute' WHERE document_id=$1`, doc)
+	for i, word := range []string{"database", "workflow"} {
+		if i > 0 {
+			post("/documents/"+doc+"/update-by-text", `{"name":"sample","text":"Dify workflow"}`)
+		}
+		end := start(t, dir, env, worker)
+		await(t, func() bool {
+			var count int
+			if err := pg.QueryRow(t.Context(), `SELECT count(*) FROM go_knowledge_jobs WHERE document_id=$1 AND completed_at IS NULL`, doc).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			return count == 0
+		})
+		end()
+		stop()
+		stop = open()
+		if got := post("/retrieve", fmt.Sprintf(`{"query":%q}`, word)); got != "Dify "+word {
+			t.Fatal(got)
+		}
+	}
+	if got := post("/retrieve", `{"query":"database"}`); got != "" {
+		t.Fatal("obsolete keyword after restart", got)
+	}
+	stop()
+}

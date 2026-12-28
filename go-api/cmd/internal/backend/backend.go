@@ -1,0 +1,82 @@
+// Package backend wires the same tenant, provider and storage dependencies
+// for the HTTP API and the background worker.
+package backend
+
+import (
+	"context"
+	"net/http"
+	"os"
+
+	"github.com/langgenius/dify/go-api/internal/app/adapter"
+	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
+	app "github.com/langgenius/dify/go-api/internal/app/usecase"
+	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
+	"github.com/langgenius/dify/go-api/internal/identity"
+	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
+	"github.com/langgenius/dify/go-api/internal/knowledge"
+	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
+	"github.com/langgenius/dify/go-api/internal/platform/document"
+	"github.com/langgenius/dify/go-api/internal/provider"
+	plugins "github.com/langgenius/dify/go-api/internal/provider/adapter"
+	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
+)
+
+type Backend struct {
+	Storage   *db.Connections
+	Console   auth.Console
+	Tokens    auth.ServiceAuth
+	Providers *models.Service
+	Daemon    *plugins.Client
+	Apps      *app.Service
+	Knowledge *datasets.Service
+	Objects   blob.Store
+	Documents document.Extractor
+}
+
+// Open registers handlers only for an API process with an HTTP mux.
+func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend, error) {
+	saas, enterprise, err := httpclient.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	b := &Backend{}
+	b.Storage, err = db.Open(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	b.Console, b.Tokens = identity.Register(mux, cfg, b.Storage, saas, enterprise)
+	b.Providers, b.Daemon, err = provider.Register(mux, b.Storage, b.Console.Auth, b.Console.Required)
+	if err != nil {
+		b.Close()
+		return nil, err
+	}
+	b.Objects, err = blob.Open(ctx, cfg.StoragePath)
+	if err != nil {
+		b.Close()
+		return nil, err
+	}
+	b.Documents, err = document.NewExtractor(os.Getenv("UNSTRUCTURED_API_URL"), os.Getenv("UNSTRUCTURED_API_KEY"), 0)
+	if err != nil {
+		b.Close()
+		return nil, err
+	}
+	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
+	b.Knowledge = knowledge.Register(mux, b.Storage, b.Console.Auth, b.Console.Required, knowledge.Dependencies{
+		RankClient: b.Daemon, SourcePlugins: b.Daemon, Generator: b.Daemon, Online: b.Daemon, Vault: b.Providers.Vault, TokenCounter: b.Daemon, Embedding: b.Daemon,
+		Models: b.Providers, Tags: b.Apps.Apps, Objects: b.Objects, Extractor: b.Documents,
+	})
+	return b, nil
+}
+
+func (b *Backend) Close() {
+	if b.Knowledge != nil {
+		b.Knowledge.Close()
+	}
+	if b.Daemon != nil {
+		b.Daemon.Close()
+	}
+	b.Storage.Close()
+}

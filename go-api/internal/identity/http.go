@@ -19,6 +19,8 @@ func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas
 		Config: cfg, Accounts: accounts, Sessions: repo.NewSessions(store.Redis, cfg.RedisPrefix),
 		SaaS: saas, Enterprise: enterprise,
 	}}
-	console.Register(mux)
+	if mux != nil {
+		console.Register(mux)
+	}
 	return console, transport.ServiceAuth{Store: accounts}
 }

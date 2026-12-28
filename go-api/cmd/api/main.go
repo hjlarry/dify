@@ -10,19 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/langgenius/dify/go-api/internal/app/adapter"
-	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
+	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
-	app "github.com/langgenius/dify/go-api/internal/app/usecase"
-	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
-	"github.com/langgenius/dify/go-api/internal/identity"
-	"github.com/langgenius/dify/go-api/internal/knowledge"
-	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
-	"github.com/langgenius/dify/go-api/internal/platform/db"
-	"github.com/langgenius/dify/go-api/internal/platform/document"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
-	"github.com/langgenius/dify/go-api/internal/provider"
 )
 
 func main() {
@@ -31,39 +22,14 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	saas, enterprise, err := httpclient.New(cfg)
-	if err != nil {
-		logger.Error("invalid commercial configuration", "err", err)
-		os.Exit(1)
-	}
-	storage, err := db.Open(ctx, cfg)
-	if err != nil {
-		logger.Error("cannot initialize storage", "err", err)
-		os.Exit(1)
-	}
-	defer storage.Close()
 	mux := httpserver.NewMux()
-	console, _ := identity.Register(mux, cfg, storage, saas, enterprise)
-	providers, daemon, err := provider.Register(mux, storage, console.Auth, console.Required)
+	b, err := backend.Open(ctx, cfg, mux)
 	if err != nil {
-		logger.Error("invalid plugin daemon configuration", "err", err)
+		logger.Error("cannot initialize API dependencies", "err", err)
 		os.Exit(1)
 	}
-	defer daemon.Close()
-	apps := &app.Service{Auth: console.Auth, Plugins: providers, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
-	objects, err := blob.Open(ctx, cfg.StoragePath)
-	if err != nil {
-		logger.Error("cannot initialize object storage", "err", err)
-		os.Exit(1)
-	}
-	extractor, err := document.NewExtractor(os.Getenv("UNSTRUCTURED_API_URL"), os.Getenv("UNSTRUCTURED_API_KEY"), 0)
-	if err != nil {
-		logger.Error("invalid unstructured service configuration", "err", err)
-		os.Exit(1)
-	}
-	datasets := knowledge.Register(mux, storage, console.Auth, console.Required, knowledge.Dependencies{RankClient: daemon, SourcePlugins: daemon, Generator: daemon, Online: daemon, Vault: providers.Vault, TokenCounter: daemon, Embedding: daemon, Models: providers, Tags: apps.Apps, Objects: objects, Extractor: extractor})
-	defer datasets.Close()
-	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
+	defer b.Close()
+	apphttp.API{Service: b.Apps, Required: b.Console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,
