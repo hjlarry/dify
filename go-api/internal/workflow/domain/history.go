@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"github.com/google/uuid"
 	"time"
 )
 
@@ -45,4 +46,12 @@ type Position struct {
 	Creator json.RawMessage
 	Index   int
 	Open    []NodeRecord
+}
+
+// VariableID matches ConversationVariable.storage_id for legacy author ids.
+func VariableID(id, name string) string {
+	if parsed, err := uuid.Parse(id); err == nil {
+		return parsed.String()
+	}
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify:conversation-variable:"+name)).String()
 }

@@ -33,6 +33,7 @@ type Querier interface {
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
 	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
+	AddRunConversationDefault(ctx context.Context, arg AddRunConversationDefaultParams) error
 	AddSegmentAttachment(ctx context.Context, arg AddSegmentAttachmentParams) (int64, error)
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
@@ -221,6 +222,7 @@ type Querier interface {
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
+	LockRunConversation(ctx context.Context, arg LockRunConversationParams) (string, error)
 	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
@@ -303,6 +305,7 @@ type Querier interface {
 	// Revoke it under the workspace lock before the binding is cascaded away.
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
+	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error

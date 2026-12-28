@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addRunConversationDefault = `-- name: AddRunConversationDefault :exec
+INSERT INTO workflow_conversation_variables(id,conversation_id,app_id,data)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text)
+ON CONFLICT(id,conversation_id) DO NOTHING
+`
+
+type AddRunConversationDefaultParams struct {
+	Variable     string `json:"variable"`
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+	Data         string `json:"data_"`
+}
+
+func (q *Queries) AddRunConversationDefault(ctx context.Context, arg AddRunConversationDefaultParams) error {
+	_, err := q.db.Exec(ctx, addRunConversationDefault,
+		arg.Variable,
+		arg.Conversation,
+		arg.App,
+		arg.Data,
+	)
+	return err
+}
+
 const advanceWorkflowJob = `-- name: AdvanceWorkflowJob :execrows
 UPDATE go_workflow_jobs j SET event_seq=$1,effect_pending=CASE WHEN $2::boolean THEN false ELSE (j.effect_pending OR $3::boolean) END,
  checkpoint=CASE WHEN $2::boolean THEN $4::bytea ELSE j.checkpoint END
@@ -300,6 +323,36 @@ func (q *Queries) FinishNodeExecution(ctx context.Context, arg FinishNodeExecuti
 	return result.RowsAffected(), nil
 }
 
+const lockRunConversation = `-- name: LockRunConversation :one
+SELECT c.id::text AS id FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid AND c.id=$3::text::uuid
+ AND NOT c.is_deleted AND c.status='normal'
+ AND (($4::text='account' AND c.from_account_id=$5::text::uuid)
+  OR ($4::text='end-user' AND c.from_end_user_id=$5::text::uuid))
+FOR UPDATE OF c
+`
+
+type LockRunConversationParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+}
+
+func (q *Queries) LockRunConversation(ctx context.Context, arg LockRunConversationParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockRunConversation,
+		arg.Tenant,
+		arg.App,
+		arg.Conversation,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockRunningExecution = `-- name: LockRunningExecution :one
 SELECT j.event_seq,(r.stop_requested_at IS NOT NULL)::boolean AS stopping
 FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
@@ -501,6 +554,41 @@ func (q *Queries) RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEve
 		arg.Body,
 	)
 	return err
+}
+
+const runConversationValues = `-- name: RunConversationValues :many
+SELECT id::text AS id,data FROM workflow_conversation_variables WHERE conversation_id=$1::text::uuid AND app_id=$2::text::uuid
+ORDER BY created_at,id
+`
+
+type RunConversationValuesParams struct {
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+}
+
+type RunConversationValuesRow struct {
+	ID   string `json:"id"`
+	Data string `json:"data"`
+}
+
+func (q *Queries) RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error) {
+	rows, err := q.db.Query(ctx, runConversationValues, arg.Conversation, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RunConversationValuesRow{}
+	for rows.Next() {
+		var i RunConversationValuesRow
+		if err := rows.Scan(&i.ID, &i.Data); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const saveConversationValue = `-- name: SaveConversationValue :execrows

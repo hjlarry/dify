@@ -94,7 +94,7 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 				if err != nil {
 					return err
 				}
-				c.Variables = append(c.Variables, domain.Variable{ID: w.ID, Data: data})
+				c.Variables = append(c.Variables, domain.Variable{ID: domain.VariableID(w.ID, w.Name), Data: data})
 			}
 		}
 	case engine.NodeRunAgentLog:

@@ -106,3 +106,20 @@ SELECT n.id::text AS id,coalesce(n.node_execution_id,n.id::text)::text AS execut
 FROM workflow_node_executions n JOIN workflow_runs r ON n.tenant_id=r.tenant_id AND n.workflow_run_id=r.id
 WHERE r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid AND r.id=sqlc.arg(run_id)::text::uuid
 AND n.status IN ('paused','running') ORDER BY n.index,n.id;
+
+-- name: LockRunConversation :one
+SELECT c.id::text AS id FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND c.id=sqlc.arg(conversation)::text::uuid
+ AND NOT c.is_deleted AND c.status='normal'
+ AND ((sqlc.arg(actor_role)::text='account' AND c.from_account_id=sqlc.arg(actor)::text::uuid)
+  OR (sqlc.arg(actor_role)::text='end-user' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid))
+FOR UPDATE OF c;
+
+-- name: AddRunConversationDefault :exec
+INSERT INTO workflow_conversation_variables(id,conversation_id,app_id,data)
+VALUES(sqlc.arg(variable)::text::uuid,sqlc.arg(conversation)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(data_)::text)
+ON CONFLICT(id,conversation_id) DO NOTHING;
+
+-- name: RunConversationValues :many
+SELECT id::text AS id,data FROM workflow_conversation_variables WHERE conversation_id=sqlc.arg(conversation)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ORDER BY created_at,id;
