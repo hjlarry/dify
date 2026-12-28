@@ -89,6 +89,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
 	s := &usecase.Service{
+		VectorThresholds: os.Getenv("TIDB_ON_QDRANT_ESTIMATED_STORAGE_LIMITS_MB"),
 		NotionOAuth: usecase.NotionConfig{
 			Gateway: notion, ClientID: os.Getenv("NOTION_CLIENT_ID"), ClientSecret: os.Getenv("NOTION_CLIENT_SECRET"),
 			Internal: os.Getenv("NOTION_INTEGRATION_TYPE") == "internal", InternalSecret: os.Getenv("NOTION_INTERNAL_SECRET"),
