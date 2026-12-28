@@ -71,11 +71,12 @@ func (s modelSchema) allows(param, value string) bool {
 }
 
 type modelCall struct {
-	req     provider.LLMRequest
-	mode    string
-	schema  modelSchema
-	runtime ModelRuntime
-	inputs  engine.Fields
+	req         provider.LLMRequest
+	mode        string
+	schema      modelSchema
+	declaration engine.Fields
+	runtime     ModelRuntime
+	inputs      engine.Fields
 	// Prompt log entries never contain file bytes or unmasked variables.
 	prompts []engine.Fields
 	bytes   int64
@@ -108,7 +109,7 @@ func (rt ModelRuntime) prepare(ctx context.Context, in engine.Invocation, c mode
 		return nil, provider.ErrProtocol
 	}
 	call := &modelCall{
-		runtime: rt, mode: c.Mode,
+		runtime: rt, mode: c.Mode, declaration: raw,
 		req:    provider.LLMRequest{Model: model, Parameters: engine.Fields{}, Stream: true},
 		inputs: engine.Fields{"model_provider": id.String(), "model_name": model.Name},
 	}

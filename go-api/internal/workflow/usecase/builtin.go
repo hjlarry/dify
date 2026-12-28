@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"maps"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -44,11 +45,19 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 	req.User, req.App, req.Conversation, req.Message = t.Owner.User, t.Owner.App, t.Owner.Conversation, t.Message
 	declared, _ := req.Declaration["parameters"].([]any)
 	fields := map[string]nodes.ToolParameter{}
+	positions := map[string]int{}
+	var params []any
 	add := func(p engine.Fields) error {
 		name, _ := p["name"].(string)
 		typ, _ := p["type"].(string)
 		if name == "" || typ == "" {
 			return provider.ErrProtocol
+		}
+		if i, exists := positions[name]; exists {
+			params[i] = p
+		} else {
+			positions[name] = len(params)
+			params = append(params, p)
 		}
 		fields[name] = nodes.ToolParameter{Type: typ, Multiple: p["multiple"] == true, Required: p["required"] == true, Default: p["default"]}
 		return nil
@@ -71,11 +80,16 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 		}
 	}
 	binding.Parameters = fields
+	binding.Declaration = maps.Clone(req.Declaration)
+	if binding.Declaration == nil {
+		binding.Declaration = engine.Fields{}
+	}
+	binding.Declaration["parameters"] = params
 	binding.Invoke = func(ctx context.Context, params engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
 		call := req
 		call.Parameters = engine.Fields{}
 		for name, v := range params {
-			value, err := pluginParameter(v)
+			value, err := nodes.PluginParameter(v)
 			if err != nil {
 				return engine.Usage{}, err
 			}
@@ -95,26 +109,4 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 		return engine.Usage{}, err
 	}
 	return binding, nil
-}
-
-func pluginParameter(v any) (any, error) {
-	switch x := v.(type) {
-	case engine.File:
-		if x.URL == "" {
-			return nil, errors.New("tool input file URL unavailable")
-		}
-		return engine.Fields{"dify_model_identity": "__dify__file__", "type": x.Type, "url": x.URL, "mime_type": x.MIMEType, "filename": x.Filename, "size": x.Size, "extension": x.Extension}, nil
-	case []any:
-		values := make([]any, len(x))
-		for i, item := range x {
-			value, err := pluginParameter(item)
-			if err != nil {
-				return nil, err
-			}
-			values[i] = value
-		}
-		return values, nil
-	default:
-		return v, nil
-	}
 }
