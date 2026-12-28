@@ -82,6 +82,11 @@ func capture(e engine.Event) record {
 		}
 		r["status"], r["error_type"], r["edge_source_handle"] = e.Status, e.ErrorType, e.Result.Handle
 		r["inputs"], r["outputs"] = e.Result.Inputs, e.Result.Outputs
+		// The Python mock emits a plain result list, including its original
+		// key order. The Go value carries that order into reply rendering.
+		if value, ok := e.Result.Outputs["result"].(engine.Value); ok && e.NodeType == "knowledge-retrieval" {
+			r["outputs"] = engine.Fields{"result": value.Raw()}
+		}
 		if e.Result.Usage.Total > 0 {
 			r["usage"] = e.Result.Usage
 		}
@@ -252,28 +257,19 @@ func checkTrace(t *testing.T, c scenario) []record {
 		box.turn[i] = make(chan struct{})
 	}
 	close(box.turn[0])
-	e := engine.Engine{Registry: engine.Registry{
-		{Type: "document-extractor", Version: "1"}:  box.document,
-		{Type: "variable-aggregator", Version: "1"}: nodes.Aggregate,
-		{Type: "list-operator", Version: "1"}:       nodes.ListOperator,
-		{Type: "trigger-schedule", Version: "1"}:    nodes.Trigger(nil),
-		{Type: "trigger-plugin", Version: "1"}:      nodes.Trigger(nil),
-		{Type: "trigger-webhook", Version: "1"}:     nodes.Trigger(nil),
-		{Type: "loop", Version: "1"}:                nodes.Loop,
-		{Type: "loop-end", Version: "1"}:            nodes.LoopEnd,
-		{Type: "assigner", Version: "1"}:            nodes.AssignV1,
-		{Type: "assigner", Version: "2"}:            nodes.AssignV2,
-		{Type: "iteration", Version: "1"}:           nodes.Iteration,
-		{Type: "answer", Version: "1"}:              nodes.Answer,
-		{Type: "question-classifier", Version: "1"}: box.special,
-		{Type: "parameter-extractor", Version: "1"}: box.special,
-		{Type: "llm", Version: "1"}:                 box.llm,
-		{Type: "start", Version: "1"}:               nodes.Start,
-		{Type: "if-else", Version: "1"}:             nodes.IfElse,
-		{Type: "end", Version: "1"}:                 nodes.End,
-		{Type: "code", Version: "1"}:                nodes.Code(box, nodes.DefaultCodeLimits()),
-		{Type: "template-transform", Version: "1"}:  nodes.TemplateTransform(box, 0),
-	}}
+	e := engine.Engine{Registry: nodes.Runtime{Sandbox: box}.Registry()}
+	for key := range e.Registry {
+		switch key.Type {
+		case "document-extractor":
+			e.Registry[key] = box.document
+		case "llm":
+			e.Registry[key] = box.llm
+		case "question-classifier", "parameter-extractor":
+			e.Registry[key] = box.special
+		case "agent", "knowledge-retrieval", "knowledge-retrieval-v2", "http-request", "tool":
+			e.Registry[key] = box.external
+		}
+	}
 	if len(c.Case.Child) > 0 {
 		child, err := workflow.CompileDSL(c.Case.Child, "")
 		if err != nil {
@@ -356,8 +352,20 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook", "list_order", "template_aggregate", "legacy_aggregate", "classify_extract", "document"} {
-		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
+	count := 0
+	for name, c := range corpus {
+		if len(c.Expected.Phases) != 1 {
+			continue
+		}
+		switch name {
+		case "step_limit", "stop_active", "stop_retry", "time_limit":
+			continue
+		}
+		count++
+		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, c) })
+	}
+	if count != 45 {
+		t.Fatalf("unexpected number of single-phase cases: %d", count)
 	}
 }
 
