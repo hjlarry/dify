@@ -16,7 +16,7 @@ func segmentParent(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef) (d
 	if err != nil {
 		return domain.SegmentParent{}, missing(err, domain.ErrDocument)
 	}
-	return domain.SegmentParent{Form: p.DocForm, Status: p.IndexingStatus, Enabled: p.Enabled, Archived: p.Archived, Model: p.Model, Provider: p.Provider, Technique: p.Technique}, nil
+	return domain.SegmentParent{RuleID: p.RuleID, Form: p.DocForm, Status: p.IndexingStatus, Enabled: p.Enabled, Archived: p.Archived, Model: p.Model, Provider: p.Provider, Technique: p.Technique}, nil
 }
 func (s *Store) SegmentParent(ctx context.Context, r domain.SegmentRef) (domain.SegmentParent, error) {
 	return segmentParent(ctx, sqlc.New(s.Pool), r)

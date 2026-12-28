@@ -114,19 +114,16 @@ func updateSegment(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, ro
 	return words - row.WordCount, err
 }
 
-func segmentChanges(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c domain.SegmentChange, rows []sqlc.LockDocumentSegmentsRow) ([]object, error) {
+func (s *Store) segmentChanges(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c domain.SegmentChange, rows []sqlc.LockDocumentSegmentsRow) ([]object, error) {
 	var delta int32
 	var ids, removed, files []string
 	var err error
-	regenerate := false
 	switch c.Kind {
 	case "create":
 		ids, delta, err = insertSegments(ctx, q, r, c.Inputs)
-		regenerate = c.Parent.Form == "hierarchical_model"
 	case "update":
 		delta, err = updateSegment(ctx, q, r, rows[0], c)
 		ids = []string{r.Segment}
-		regenerate = c.Inputs[0].Regenerate
 		if c.Inputs[0].Attachments != nil {
 			files = rows[0].Attachments
 		}
@@ -165,7 +162,38 @@ func segmentChanges(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c
 			return nil, err
 		}
 	}
-	details := object{"segments": ids, "nodes": removed, "files": files, "regenerate": regenerate}
+	if len(c.Automatic) > 0 {
+		if len(c.Automatic) != len(ids) {
+			return nil, domain.ErrIndexChanged
+		}
+		for i, children := range c.Automatic {
+			ref := r
+			ref.Segment = ids[i]
+			if c.Kind == "update" {
+				previous, e := childrenOf(ctx, q, ref)
+				if e != nil {
+					return nil, e
+				}
+				old := make([]string, len(previous))
+				for next, ch := range previous {
+					old[next] = ch.ID
+				}
+				if e = q.RemoveSegmentChildren(ctx, sqlc.RemoveSegmentChildrenParams{Tenant: r.Tenant, Dataset: r.Dataset, Document: r.Document, Segment: ref.Segment, Ids: old}); e != nil {
+					return nil, e
+				}
+			}
+			for n, text := range children {
+				if _, e := addChild(ctx, q, ref, text, "automatic", int32(n+1)); e != nil {
+					return nil, e
+				}
+			}
+		}
+	}
+	k, err := s.index(ctx, q, r.Tenant, r.Dataset)
+	if err != nil {
+		return nil, err
+	}
+	details := object{"segments": ids, "nodes": removed, "files": files, "collection": k.Collection, "backend": k.Backend}
 	if c.CSV != nil {
 		details["job_id"] = c.CSV.Job.Details["job_id"]
 		details["report"] = c.CSV.Report
@@ -231,9 +259,9 @@ func (s *Store) MutateSegments(ctx context.Context, r domain.SegmentRef, c domai
 			return domain.ErrSegment
 		}
 		if strings.HasPrefix(c.Kind, "child-") {
-			out, err = mutateChildren(ctx, q, r, c)
+			out, err = s.mutateChildren(ctx, q, r, c)
 		} else {
-			out, err = segmentChanges(ctx, q, r, c, rows)
+			out, err = s.segmentChanges(ctx, q, r, c, rows)
 		}
 		return err
 	})

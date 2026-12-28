@@ -259,20 +259,41 @@ func Split(ctx context.Context, text, form string, rule domain.Object, limit int
 		}
 		unit := Chunk{Content: part}
 		if hierarchical {
-			children, err := child.split(ctx, part)
+			unit.Children, err = child.children(ctx, part)
 			if err != nil {
 				return nil, err
 			}
-			for _, v := range children {
-				if strings.TrimSpace(v) == "" {
-					continue
-				}
-				if v = stripPeriod(v); v != "" {
-					unit.Children = append(unit.Children, v)
-				}
-			}
 		}
 		out = append(out, unit)
+	}
+	return out, nil
+}
+
+func Children(ctx context.Context, text string, rule domain.Object, limit int) ([]string, error) {
+	r, err := domain.DecodeRules(rule["rules"])
+	if err != nil {
+		return nil, err
+	}
+	s, err := newSplitter(r.Sub, rule["mode"] == "automatic", limit)
+	if err != nil {
+		return nil, err
+	}
+	return s.children(ctx, text)
+}
+
+func (s splitter) children(ctx context.Context, text string) ([]string, error) {
+	parts, err := s.split(ctx, text)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, v := range parts {
+		if strings.TrimSpace(v) == "" {
+			continue
+		}
+		if v = stripPeriod(v); v != "" {
+			out = append(out, v)
+		}
 	}
 	return out, nil
 }

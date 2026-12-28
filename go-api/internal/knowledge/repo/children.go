@@ -18,7 +18,7 @@ func addChild(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, content
 		Content: content, Words: int32(utf8.RuneCountInString(content)), Node: uuid.NewString(), Hash: domain.TextHash(content), Kind: kind, Actor: r.Account})
 	return id, err
 }
-func mutateChildren(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c domain.SegmentChange) ([]object, error) {
+func (s *Store) mutateChildren(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c domain.SegmentChange) ([]object, error) {
 	rows, err := childrenOf(ctx, q, r)
 	if err != nil {
 		return nil, err
@@ -76,7 +76,11 @@ func mutateChildren(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, c
 		}
 	}
 	if len(deleted)+len(changed) > 0 {
-		if err = queue(ctx, q, r.Scope, r.Document, "refresh", object{"segments": []string{r.Segment}, "nodes": stale}); err != nil {
+		k, e := s.index(ctx, q, r.Tenant, r.Dataset)
+		if e != nil {
+			return nil, e
+		}
+		if err = queue(ctx, q, r.Scope, r.Document, "refresh", object{"segments": []string{r.Segment}, "nodes": stale, "collection": k.Collection, "backend": k.Backend}); err != nil {
 			return nil, err
 		}
 	}

@@ -127,7 +127,7 @@ func (q *Queries) SegmentPage(ctx context.Context, arg SegmentPageParams) (Segme
 }
 
 const segmentParent = `-- name: SegmentParent :one
-SELECT d.doc_form,d.indexing_status,d.enabled,d.archived,coalesce(k.indexing_technique,'')::text AS technique,
+SELECT d.doc_form,d.indexing_status,d.enabled,d.archived,coalesce(d.dataset_process_rule_id::text,'')::text AS rule_id,coalesce(k.indexing_technique,'')::text AS technique,
     coalesce(k.embedding_model,'')::text AS model,coalesce(k.embedding_model_provider,'')::text AS provider
 FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
 WHERE d.tenant_id=$1::text::uuid AND d.dataset_id=$2::text::uuid AND d.id=$3::text::uuid
@@ -144,6 +144,7 @@ type SegmentParentRow struct {
 	IndexingStatus string `json:"indexing_status"`
 	Enabled        bool   `json:"enabled"`
 	Archived       bool   `json:"archived"`
+	RuleID         string `json:"rule_id"`
 	Technique      string `json:"technique"`
 	Model          string `json:"model"`
 	Provider       string `json:"provider"`
@@ -157,6 +158,7 @@ func (q *Queries) SegmentParent(ctx context.Context, arg SegmentParentParams) (S
 		&i.IndexingStatus,
 		&i.Enabled,
 		&i.Archived,
+		&i.RuleID,
 		&i.Technique,
 		&i.Model,
 		&i.Provider,

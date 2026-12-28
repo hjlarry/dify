@@ -1,5 +1,5 @@
 -- name: SegmentParent :one
-SELECT d.doc_form,d.indexing_status,d.enabled,d.archived,coalesce(k.indexing_technique,'')::text AS technique,
+SELECT d.doc_form,d.indexing_status,d.enabled,d.archived,coalesce(d.dataset_process_rule_id::text,'')::text AS rule_id,coalesce(k.indexing_technique,'')::text AS technique,
     coalesce(k.embedding_model,'')::text AS model,coalesce(k.embedding_model_provider,'')::text AS provider
 FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
 WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.dataset_id=sqlc.arg(dataset)::text::uuid AND d.id=sqlc.arg(document)::text::uuid;

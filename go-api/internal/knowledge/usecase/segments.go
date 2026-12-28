@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"github.com/langgenius/dify/go-api/internal/knowledge/chunk"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"strings"
@@ -53,7 +54,7 @@ func (s *Service) prepareSegments(ctx context.Context, r domain.SegmentRef, chan
 			}
 			continue
 		}
-		if p.Technique != "high_quality" || item.Content == nil && item.Answer == nil {
+		if p.Technique != "high_quality" || item.Content == nil && item.Answer == nil && !item.Regenerate {
 			continue
 		}
 		var content, answer string
@@ -86,6 +87,22 @@ func (s *Service) prepareSegments(ctx context.Context, r domain.SegmentRef, chan
 	model, err := s.model(ctx, r.Scope, "text-embedding", p.Provider, p.Model)
 	if err != nil {
 		return err
+	}
+	if len(texts) > 0 && p.Form == "hierarchical_model" && (add || change.Inputs[0].Regenerate) {
+		d, e := s.Store.ReadIndexSource(ctx, r.Scope, r.Document, "")
+		if e != nil {
+			return e
+		}
+		if d.RuleID != p.RuleID {
+			return domain.ErrIndexChanged
+		}
+		for _, text := range texts {
+			children, e := chunk.Children(ctx, text, d.Rule, s.SegmentLimit)
+			if e != nil {
+				return e
+			}
+			change.Automatic = append(change.Automatic, children)
+		}
 	}
 	if len(texts) > 0 {
 		if s.TokenCounter == nil {

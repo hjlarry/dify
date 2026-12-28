@@ -51,8 +51,8 @@ func (p SegmentPage) Console() Object {
 }
 
 type SegmentParent struct {
-	Form, Status, Technique, Provider, Model string
-	Enabled, Archived                        bool
+	Form, Status, Technique, Provider, Model, RuleID string
+	Enabled, Archived                                bool
 }
 
 func (p SegmentParent) Writable(serviceCreate bool) error {
@@ -123,6 +123,7 @@ type ChildInput struct {
 	Content string `json:"content"`
 }
 type SegmentChange struct {
+	Automatic    [][]string
 	CSV          *CSVBatch
 	PreviousHash string
 	Kind         string

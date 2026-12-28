@@ -145,3 +145,41 @@ func TestQASegmentEdits(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRegenerateHierarchicalSegments(t *testing.T) {
+	c := setup(t)
+	key := c.key()
+	ds := c.highQuality(key, "parent")
+	doc := c.createText(key, ds, "source", "first", object{"doc_form": "hierarchical_model", "process_rule": object{
+		"mode": "hierarchical", "rules": object{"pre_processing_rules": []object{}, "segmentation": object{"max_tokens": 90}, "subchunk_segmentation": object{"separator": "!", "max_tokens": 65}}}})
+	c.indexed(doc)
+	if err := c.svc.Ingest(t.Context(), c.claim("ingest")); err != nil {
+		t.Fatal(err)
+	}
+	path := "/" + ds + "/documents/" + doc + "/segments"
+	row := c.call(key, "POST", path, object{"segments": []object{{"content": "one!two"}}}, 200)["data"].([]any)[0].(object)
+	item := path + "/" + row["id"].(string)
+	children := func() []any { return c.call(key, "GET", item, nil, 200)["data"].(object)["child_chunks"].([]any) }
+	old := children()
+	if len(old) != 2 || old[0].(object)["content"] != "one" || old[1].(object)["content"] != "two" {
+		t.Fatal(old)
+	}
+	j := c.claim("refresh")
+	w, err := c.svc.Store.IndexWork(t.Context(), j)
+	if err != nil || len(w.Segments) != 1 || len(w.Segments[0].Children) != 2 {
+		t.Fatal(w, err)
+	}
+	c.call(key, "POST", item+"/child_chunks", object{"content": "manual"}, 200)
+	c.call(key, "POST", item, object{"segment": object{"content": "three!four"}}, 200)
+	if got := children(); len(got) != 3 || got[0].(object)["id"] != old[0].(object)["id"] || got[2].(object)["content"] != "manual" {
+		t.Fatal(got)
+	}
+	c.call(key, "POST", item, object{"segment": object{"regenerate_child_chunks": true}}, 200)
+	if got := children(); len(got) != 2 || got[0].(object)["id"] == old[0].(object)["id"] || got[0].(object)["content"] != "three" || got[1].(object)["content"] != "four" {
+		t.Fatal(got)
+	}
+	var removed int
+	if err = c.Storage.PG.QueryRow(t.Context(), `SELECT jsonb_array_length((SELECT details->'nodes' FROM go_knowledge_jobs WHERE document_id=$1 ORDER BY id DESC LIMIT 1))`, doc).Scan(&removed); err != nil || removed != 3 {
+		t.Fatal(err, removed)
+	}
+}
