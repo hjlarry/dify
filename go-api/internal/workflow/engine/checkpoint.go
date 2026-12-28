@@ -25,6 +25,7 @@ type envelope struct {
 }
 
 type checkpoint struct {
+	Stream                           *savedStream `json:",omitempty"`
 	RunID                            string
 	Sequence                         int64
 	Elapsed, MaxTime                 time.Duration
@@ -262,6 +263,9 @@ func (r *run) checkpoint() ([]byte, error) {
 			return nil, err
 		}
 		c.Retries = append(c.Retries, savedRetry{Frame: t.call.FrameID, Node: t.call.Node.ID, ID: t.call.ID, Attempt: t.call.Attempt, Delay: max(0, t.due.Sub(now)), Error: t.event.Error, ErrorType: t.event.ErrorType, Result: result})
+	}
+	if r.stream != nil {
+		c.Stream = r.stream.snapshot()
 	}
 	c.Elapsed = time.Since(r.started)
 	return encodeCheckpoint(c)

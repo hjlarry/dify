@@ -13,6 +13,10 @@ import (
 )
 
 type Engine struct {
+	// Visible receives only ordered reply chunks. Its cursor is included in
+	// checkpoints, independently of the raw event sink passed to Run/Resume.
+	Visible        Sink
+	MaxBufferBytes int
 	// Resume hooks rebuild pure predicates and reauthorize workflow-tool
 	// versions without calling the suspended node's executor.
 	ResumeLoop     func(Node) (LoopPredicate, error)
@@ -51,6 +55,7 @@ type frame struct {
 }
 
 type run struct {
+	stream      *ResponseStream
 	resumed     bool
 	forms       map[*frame]map[string]bool
 	engine      Engine
@@ -135,6 +140,20 @@ func (e Engine) execute(ctx context.Context, p *Plan, vars *Pool, cp *checkpoint
 	} else {
 		r.enqueue(r.root)
 	}
+	if e.Visible != nil || cp != nil && cp.Stream != nil {
+		r.stream = NewResponseStream(p, e.Visible)
+		if e.MaxBufferBytes > 0 {
+			r.stream.MaxBufferBytes = e.MaxBufferBytes
+		}
+		if cp != nil {
+			if cp.Stream == nil {
+				return Outcome{}, ErrCheckpoint
+			}
+			if err := r.stream.restore(cp.Stream, r.frames, e.RunID); err != nil {
+				return Outcome{}, err
+			}
+		}
+	}
 	return r.start()
 }
 
@@ -154,14 +173,19 @@ func (r *run) publish(e Event) error {
 	}
 	r.sequence++
 	e.Sequence, e.RunID = r.sequence, r.outcome.RunID
-	if r.sink == nil {
-		return nil
-	}
 	ctx := r.ctx
 	if e.Kind == FrameFinished || e.Terminal() {
 		ctx = r.observerCtx
 	}
-	return r.sink(ctx, e.copy())
+	if r.sink != nil {
+		if err := r.sink(ctx, e.copy()); err != nil {
+			return err
+		}
+	}
+	if r.stream != nil {
+		return r.stream.Observe(ctx, e)
+	}
+	return nil
 }
 
 func (r *run) start() (Outcome, error) {

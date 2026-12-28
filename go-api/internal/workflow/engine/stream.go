@@ -130,7 +130,7 @@ func (s *ResponseStream) Observe(ctx context.Context, e Event) error {
 	if e.Hidden {
 		return nil
 	}
-	if e.Kind == FrameStarted {
+	if e.Kind == FrameStarted && (e.Reason != "resumption" || f == nil) {
 		var err error
 		f, err = s.openReplyFrame(e)
 		if err != nil {
