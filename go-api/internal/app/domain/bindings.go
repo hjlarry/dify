@@ -3,10 +3,11 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
+
 	"strings"
 
 	"github.com/google/uuid"
+	workflow "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 type AgentReference struct{ Kind, Agent, Snapshot string }
@@ -43,30 +44,9 @@ func (g Graph) AgentReference(id string) (AgentReference, error) {
 	return ref, nil
 }
 
-var referencePattern = regexp.MustCompile(`\{\{#([^{}#]+\.[^{}#]+)#\}\}`)
-
 func promptRefs(prompt string) []View {
-	seen := map[string]bool{}
 	refs := []View{}
-	for _, m := range referencePattern.FindAllStringSubmatch(prompt, -1) {
-		parts := []string{}
-		for _, s := range strings.Split(m[1], ".") {
-			if s = strings.TrimSpace(s); s != "" {
-				parts = append(parts, s)
-			}
-		}
-		if len(parts) < 2 {
-			continue
-		}
-		switch parts[0] {
-		case "sys", "env", "conversation", "rag", "current", "last_run", "error_message", "$output":
-			continue
-		}
-		key := strings.Join(parts, ".")
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
+	for _, parts := range workflow.AgentSelectors(prompt) {
 		refs = append(refs, View{"selector": parts, "node_id": parts[0], "output": parts[1]})
 	}
 	return refs
