@@ -183,6 +183,16 @@ func TestSharedAttachmentIndex(t *testing.T) {
 	if err != nil || len(hits) != 1 || hits[0].Document != docs[1] || hits[0].Score != .9 {
 		t.Fatal(hits, err)
 	}
+	v.search = func(k domain.Index, q domain.VectorQuery) []domain.Point { return []domain.Point{row} }
+	req := object{"query": "", "attachment_ids": []string{u.ID}, "retrieval_model": object{"search_method": "semantic_search", "top_k": 1, "score_threshold_enabled": false, "reranking_enable": false, "metadata_filtering_conditions": filter}}
+	records := c.call(key, "POST", "/"+ds+"/retrieve", req, 200)["records"].([]any)
+	if len(records) != 1 || records[0].(object)["segment"].(object)["document_id"] != docs[1] || model.files != 2 || !slices.Equal(v.calls[0].Documents, expanded) {
+		t.Fatal(records, model.files, v.calls)
+	}
+	files := records[0].(object)["files"].([]any)
+	if len(files) != 1 || files[0].(object)["id"] != u.ID || files[0].(object)["extension"] != ".png" || files[0].(object)["source_url"] == "" {
+		t.Fatal(files)
+	}
 	for i, doc := range docs {
 		c.call(key, "DELETE", "/"+ds+"/documents/"+doc, nil, 204)
 		if err = c.svc.Refresh(ctx, c.claim("purge")); err != nil {

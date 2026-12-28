@@ -23,6 +23,7 @@ import (
 )
 
 type Dependencies struct {
+	RankClient    adapter.RankClient
 	Vectors       map[string]domain.VectorStore
 	SourcePlugins usecase.SourcePlugins
 	Generator     usecase.Generator
@@ -93,6 +94,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
 	s := &usecase.Service{
+		Rank:             adapter.Reranker{Resolver: deps.Models, Client: deps.RankClient}.RankDataset,
 		Vectors:          deps.Vectors,
 		VectorThresholds: os.Getenv("TIDB_ON_QDRANT_ESTIMATED_STORAGE_LIMITS_MB"),
 		NotionOAuth: usecase.NotionConfig{

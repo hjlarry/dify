@@ -211,8 +211,9 @@ func (v Qdrant) Upsert(ctx context.Context, k domain.Index, points []domain.Poin
 }
 
 type qResult struct {
-	Payload qPayload `json:"payload"`
-	Score   float64  `json:"score"`
+	Vector  []float64 `json:"vector"`
+	Payload qPayload  `json:"payload"`
+	Score   float64   `json:"score"`
 }
 
 func (v Qdrant) Search(ctx context.Context, k domain.Index, q domain.VectorQuery) ([]domain.Point, error) {
@@ -261,7 +262,7 @@ func (v Qdrant) Search(ctx context.Context, k domain.Index, q domain.VectorQuery
 		}
 		m.Dataset = k.Dataset
 		seen[m.Node] = true
-		out = append(out, domain.Point{VectorMetadata: m, Content: p.Content, Score: r.Score})
+		out = append(out, domain.Point{VectorMetadata: m, Content: p.Content, Vector: r.Vector, Score: r.Score})
 		if len(out) == q.Limit {
 			break
 		}
@@ -278,7 +279,7 @@ func (c qdrantCollection) fullText(ctx context.Context, q domain.VectorQuery, mu
 		}
 		words[word] = true
 		filter := fields{"must": append(must, fields{"key": "page_content", "match": fields{"text": word}})}
-		req := fields{"filter": filter, "limit": q.Limit, "with_payload": true, "with_vector": false}
+		req := fields{"filter": filter, "limit": q.Limit, "with_payload": true, "with_vector": true}
 		var res struct {
 			Points []qResult `json:"points"`
 		}

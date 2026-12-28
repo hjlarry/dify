@@ -1,11 +1,13 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"slices"
+	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/keyword"
@@ -48,7 +50,7 @@ func (s *Service) keywordSearch(ctx context.Context, k domain.Index, query strin
 	return s.Store.KeywordMatches(ctx, k, table.Candidates(terms), documents, limit)
 }
 
-func (s *Service) search(ctx context.Context, k domain.Index, query string, attachments []string, opts domain.Options) ([]domain.Hit, bool, error) {
+func (s *Service) search(ctx context.Context, caller domain.Caller, k domain.Index, query string, attachments []string, opts domain.Options) ([]domain.Hit, bool, error) {
 	documents, err := s.Store.MatchDocuments(ctx, k, opts.Filter)
 	if err != nil {
 		return nil, false, err
@@ -57,7 +59,8 @@ func (s *Service) search(ctx context.Context, k domain.Index, query string, atta
 		return []domain.Hit{}, false, nil
 	}
 	if opts.Method != "keyword_search" {
-		return nil, false, domain.ErrRetrieval
+		hits, err := s.vectorSearch(ctx, caller, k, query, attachments, documents, opts)
+		return hits, true, err
 	}
 	matches, err := s.keywordSearch(ctx, k, query, documents, opts.TopK)
 	if err != nil {
@@ -85,12 +88,20 @@ func (s *Service) records(ctx context.Context, tenant string, hits []domain.Hit)
 		delete(h.Parent, "doc_form")
 		seg["document"] = h.Parent
 		files := []domain.Object{}
-		if attachments, ok := seg["attachments"].([]domain.Object); ok {
-			for _, file := range attachments {
-				if slices.Contains(h.Files, domain.Text(file["id"])) {
-					files = append(files, file)
-				}
+		var extra []domain.Object
+		attachments, _ := seg["attachments"].([]domain.Object)
+		for _, file := range attachments {
+			file["extension"] = "." + strings.TrimPrefix(domain.Text(file["extension"]), ".")
+			if slices.Contains(h.Files, domain.Text(file["id"])) {
+				files = append(files, file)
+			} else if h.Summary != "" {
+				extra = append(extra, file)
 			}
+		}
+		if len(extra) > 0 {
+			slices.SortFunc(extra, func(a, b domain.Object) int { return cmp.Compare(domain.Text(a["id"]), domain.Text(b["id"])) })
+			slots := max(0, s.Files.Limits.Attachments-len(files))
+			files = append(files, extra[:min(slots, len(extra))]...)
 		}
 		for _, field := range []string{"attachments", "child_chunks", "summary", "updated_at", "updated_by"} {
 			delete(seg, field)
@@ -137,7 +148,7 @@ func (s *Service) HitTest(ctx context.Context, a domain.Scope, req domain.HitReq
 			return nil, domain.ErrFile
 		}
 	}
-	hits, record, err := s.search(ctx, k, query, req.Attachments, opts)
+	hits, record, err := s.search(ctx, domain.Caller{Tenant: a.Tenant, User: a.Account, Role: "account"}, k, query, req.Attachments, opts)
 	if err != nil {
 		return nil, err
 	}

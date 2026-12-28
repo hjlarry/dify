@@ -61,7 +61,7 @@ func main() {
 		logger.Error("invalid unstructured service configuration", "err", err)
 		os.Exit(1)
 	}
-	datasets := knowledge.Register(mux, storage, console.Auth, console.Required, knowledge.Dependencies{SourcePlugins: daemon, Generator: daemon, Online: daemon, Vault: providers.Vault, TokenCounter: daemon, Embedding: daemon, Models: providers, Tags: apps.Apps, Objects: objects, Extractor: extractor})
+	datasets := knowledge.Register(mux, storage, console.Auth, console.Required, knowledge.Dependencies{RankClient: daemon, SourcePlugins: daemon, Generator: daemon, Online: daemon, Vault: providers.Vault, TokenCounter: daemon, Embedding: daemon, Models: providers, Tags: apps.Apps, Objects: objects, Extractor: extractor})
 	defer datasets.Close()
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{

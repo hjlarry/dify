@@ -41,6 +41,7 @@ type Access interface {
 }
 
 type Service struct {
+	Rank              domain.Rerank
 	Vectors           map[string]domain.VectorStore
 	VectorThresholds  string
 	ValidateSourceKey func(context.Context, domain.WebAccess) error

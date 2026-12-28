@@ -3,6 +3,7 @@ package domain
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"strings"
 	"unicode/utf8"
 )
@@ -69,6 +70,47 @@ func (k Index) Options(request Object) (Options, error) {
 	if request == nil {
 		request = k.Retrieval
 	}
+	// A saved disabled setting can contain a stale value from a different
+	// model. Decode only fields used by the selected search.
+	request = maps.Clone(request)
+	if request["score_threshold_enabled"] != true {
+		delete(request, "score_threshold")
+	}
+	if request["reranking_enable"] != true {
+		delete(request, "reranking_mode")
+		delete(request, "reranking_model")
+		delete(request, "weights")
+	} else {
+		mode := request["reranking_mode"]
+		if mode == nil || mode == "" {
+			mode = "reranking_model"
+			request["reranking_mode"] = mode
+		}
+		if mode != "weighted_score" {
+			delete(request, "weights")
+		} else if raw, ok := request["weights"].(Object); ok {
+			if len(raw) == 0 {
+				delete(request, "weights")
+			} else {
+				vector, kw := Child(raw["vector_setting"]), Child(raw["keyword_setting"])
+				if vector["vector_weight"] == nil || vector["embedding_model_name"] == nil || vector["embedding_provider_name"] == nil || kw["keyword_weight"] == nil {
+					return Options{}, Invalid("Invalid retrieval weights.")
+				}
+			}
+		}
+		if mode != "reranking_model" {
+			delete(request, "reranking_model")
+		} else if raw, ok := request["reranking_model"].(Object); ok {
+			sel := maps.Clone(raw)
+			if _, ok := sel["reranking_provider_name"]; !ok {
+				sel["reranking_provider_name"] = sel["provider"]
+			}
+			if _, ok := sel["reranking_model_name"]; !ok {
+				sel["reranking_model_name"] = sel["model"]
+			}
+			request["reranking_model"] = sel
+		}
+	}
 	out := Options{Method: "semantic_search", TopK: 4}
 	data, err := json.Marshal(request)
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -92,9 +134,8 @@ func (k Index) Options(request Object) (Options, error) {
 	if !out.ThresholdEnabled {
 		out.Threshold = 0
 	}
-	if !out.Reranking {
+	if out.Rerank != nil && (out.Rerank.Provider == "" || out.Rerank.Model == "") {
 		out.Rerank = nil
-		out.Weights = nil
 	}
 	return out, nil
 }

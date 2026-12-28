@@ -22,7 +22,7 @@ type Reranker struct {
 }
 
 func modelFor(ctx context.Context, resolver ModelResolver, caller domain.Caller, kind string, selected *domain.Selection) (provider.Model, error) {
-	if resolver == nil || !caller.Valid() {
+	if resolver == nil || caller.Tenant == "" {
 		return provider.Model{}, provider.ErrInvalid
 	}
 	scope := provider.Scope{Tenant: caller.Tenant}
@@ -52,6 +52,14 @@ func modelFor(ctx context.Context, resolver ModelResolver, caller domain.Caller,
 }
 
 func (r Reranker) Rank(ctx context.Context, q domain.RerankRequest) (domain.Ranking, error) {
+	if !q.Caller.Valid() {
+		return domain.Ranking{}, provider.ErrInvalid
+	}
+	return r.RankDataset(ctx, q)
+}
+
+// Hit testing has an authenticated dataset scope without a workflow app.
+func (r Reranker) RankDataset(ctx context.Context, q domain.RerankRequest) (domain.Ranking, error) {
 	var result domain.Ranking
 	if len(q.Documents) == 0 || q.TopN <= 0 || r.Client == nil || q.Query == "" || q.Threshold != nil && (math.IsInf(*q.Threshold, 0) || math.IsNaN(*q.Threshold)) {
 		return result, provider.ErrInvalid
