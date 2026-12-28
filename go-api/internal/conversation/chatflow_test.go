@@ -130,6 +130,7 @@ func TestChatflowAdmission(t *testing.T) {
 	if row := h.run(first); row.Status != "succeeded" || row.Owner.Conversation != first.Conversation || !strings.Contains(string(row.Outputs), "小王，你好（1）") {
 		t.Fatal(row.Status, row.Error, row.Owner, string(row.Outputs))
 	}
+	h.verifyMessage(first, "normal", "小王，你好（1）")
 	r.Conversation = first.Conversation
 	r.Query = "再见\x00"
 	second, err := s.Chatflow(ctx, r)
@@ -139,6 +140,7 @@ func TestChatflowAdmission(t *testing.T) {
 	if row := h.run(second); row.Status != "succeeded" || !strings.Contains(string(row.Outputs), "再见（2）") {
 		t.Fatal(row.Status, row.Error, string(row.Outputs))
 	}
+	h.verifyMessage(second, "normal", "小王，再见（2）")
 	h.exec("UPDATE conversations SET status='completed' WHERE id=$1", first.Conversation)
 	if _, err = s.Chatflow(ctx, r); !errors.Is(err, domain.ErrCompleted) {
 		t.Fatal(err)
@@ -229,5 +231,87 @@ func TestChatTurnRevalidation(t *testing.T) {
 	h.exec("UPDATE conversations SET is_deleted=true WHERE id=$1", initial.Conversation)
 	if err := begin(branch); !errors.Is(err, domain.ErrConversation) {
 		t.Fatal(err)
+	}
+}
+
+const approval = `{"nodes":[
+ {"id":"s","data":{"type":"start"}},
+ {"id":"a","data":{"type":"answer","answer":"前：{{#sys.query#}}。"}},
+ {"id":"r","data":{"type":"human-input","title":"审核","form_content":"确认吗？","delivery_methods":[{"type":"webapp"}],"user_actions":[{"id":"ok","title":"同意"}]}},
+ {"id":"z","data":{"type":"answer","answer":"后：{{#r.__action_value#}}。"}}
+ ],"edges":[{"source":"s","target":"a"},{"source":"a","target":"r"},{"source":"r","sourceHandle":"ok","target":"z"}]}`
+
+func (h *host) verifyMessage(turn domain.Turn, status, answer string) {
+	h.t.Helper()
+	var state, body, meta string
+	if err := h.c.Storage.PG.QueryRow(h.t.Context(), `SELECT status,answer,coalesce(message_metadata,'') FROM messages WHERE id=$1 AND workflow_run_id=$2 AND conversation_id=$3`, turn.Message, turn.Run, turn.Conversation).Scan(&state, &body, &meta); err != nil {
+		h.t.Fatal(err)
+	}
+	var info obj
+	if state != status || body != answer || json.Unmarshal([]byte(meta), &info) != nil || info["usage"] == nil {
+		h.t.Fatal(state, body, meta)
+	}
+}
+
+func TestChatflowMessageResume(t *testing.T) {
+	h := newHost(t, approval)
+	ctx := t.Context()
+	h.req.Inputs = obj{}
+	turn, err := h.s.Chatflow(ctx, h.req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := h.run(turn)
+	if row.Status != "paused" {
+		t.Fatal(row.Status, row.Error)
+	}
+	h.verifyMessage(turn, "paused", "前：你好。")
+	var token string
+	if err = h.c.Storage.PG.QueryRow(ctx, `SELECT r.access_token FROM human_input_form_recipients r JOIN human_input_forms f ON f.id=r.form_id WHERE f.workflow_run_id=$1 AND r.recipient_type='standalone_web_app'`, turn.Run).Scan(&token); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.s.Workflows.SubmitForm(ctx, turn.Principal, turn.Origin, token, "ok", obj{}); err != nil {
+		t.Fatal(err)
+	}
+	if row = h.run(turn); row.Status != "succeeded" {
+		t.Fatal(row.Status, row.Error)
+	}
+	h.verifyMessage(turn, "normal", "前：你好。后：同意。")
+	if ok, err := h.s.Workflows.Worker().RunOnce(ctx, turn.Run); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if h.count("messages") != 1 {
+		t.Fatal("resume created a separate message")
+	}
+}
+
+func TestChatflowStopAndFailure(t *testing.T) {
+	h := newHost(t, `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"c","data":{"type":"code","code_language":"python3","code":"pass","outputs":{"value":{"type":"string"}}}},{"id":"z","data":{"type":"answer","answer":"{{#c.value#}}"}}],"edges":[{"source":"s","target":"c"},{"source":"c","target":"z"}]}`)
+	h.req.Inputs = obj{}
+	ctx := t.Context()
+	for _, stop := range []bool{true, false} {
+		turn, err := h.s.Chatflow(ctx, h.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stop {
+			if err = h.s.Workflows.Runs.Stop(ctx, turn.Principal, turn.Task); err != nil {
+				t.Fatal(err)
+			}
+			if row := h.run(turn); row.Status != "stopped" {
+				t.Fatal(row.Status, row.Error)
+			}
+			h.verifyMessage(turn, "normal", "")
+		} else {
+			row := h.run(turn)
+			if row.Status != "failed" || row.Error == "" {
+				t.Fatal(row.Status, row.Error)
+			}
+			h.verifyMessage(turn, "error", "")
+			var failure string
+			if err := h.c.Storage.PG.QueryRow(ctx, "SELECT error FROM messages WHERE id=$1", turn.Message).Scan(&failure); err != nil || failure != "Run failed: "+row.Error {
+				t.Fatal(err, failure)
+			}
+		}
 	}
 }

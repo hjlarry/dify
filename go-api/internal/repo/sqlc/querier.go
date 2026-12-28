@@ -74,6 +74,10 @@ type Querier interface {
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
+	// Append only visible text since the previous pause. A Python pause already
+	// has its answer prefix in messages and no earlier Go stream rows.
+	ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (string, error)
+	ChatflowModelUsage(ctx context.Context, arg ChatflowModelUsageParams) ([]ChatflowModelUsageRow, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
@@ -185,6 +189,7 @@ type Querier interface {
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
+	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error

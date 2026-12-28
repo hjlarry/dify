@@ -228,6 +228,11 @@ func endExecution(ctx context.Context, q *sqlc.Queries, j domain.Job, end domain
 		Elapsed: r.Elapsed, Tokens: int32(r.Tokens), Steps: int32(r.Steps), Exceptions: int32(r.Exceptions), Finished: finished})); err != nil {
 		return err
 	}
+	if j.Message != "" && o.Mode == "advanced-chat" {
+		if err := finishChatflow(ctx, q, j, end); err != nil {
+			return err
+		}
+	}
 	seq, err := eventBatch(ctx, q, o, seq, end.Events)
 	if err != nil {
 		return err

@@ -37,9 +37,10 @@ type Change struct {
 }
 type Completion struct {
 	// Publish the last replayable wave in the same transaction as its outcome.
-	Changes []Change
-	Run     Run
-	Events  []StreamEvent
+	Changes                        []Change
+	PromptTokens, CompletionTokens int64
+	Run                            Run
+	Events                         []StreamEvent
 }
 
 // Position is reloaded by a fresh worker to finish already-open containers

@@ -141,12 +141,14 @@ func (h *History) Completion(out engine.Outcome, stopped bool) (domain.Completio
 	}
 	r := domain.Run{Owner: j.Owner, Task: j.Task, Version: j.Definition.Version, Status: status, Error: out.Error, Outputs: raw,
 		Elapsed: out.Elapsed.Seconds(), Tokens: int(out.Usage.Total), Steps: out.Steps, Exceptions: out.Exceptions, Created: h.Position.Created, Finished: &now}
+	end := domain.Completion{Run: r, PromptTokens: out.Usage.Prompt, CompletionTokens: out.Usage.Completion}
 	if r.Status == "paused" {
-		r.Finished = nil
-		return domain.Completion{Run: r}, nil
+		end.Run.Finished = nil
+		return end, nil
 	}
 	event, err := FinishFrame(r, h.Position.Creator, outputFiles(values))
-	return domain.Completion{Run: r, Events: []domain.StreamEvent{event}}, err
+	end.Events = []domain.StreamEvent{event}
+	return end, err
 }
 
 // RunInputs mirrors the workflow_started projection. The conversation ID
