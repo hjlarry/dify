@@ -21,22 +21,23 @@ type Engine struct {
 }
 
 type frame struct {
-	parent   *frame
-	caller   Invocation
-	group    childGroup
-	index    int
-	opened   int64
-	failure  error
-	hidden   bool
-	id       string
-	schedule *schedule
-	pool     *Pool
-	outputs  Fields
-	registry Registry
-	enqueued bool
-	pending  int
-	usage    Usage
-	steps    int
+	parent    *frame
+	caller    Invocation
+	group     childGroup
+	index     int
+	opened    int64
+	failure   error
+	breakLoop bool
+	hidden    bool
+	id        string
+	schedule  *schedule
+	pool      *Pool
+	outputs   Fields
+	registry  Registry
+	enqueued  bool
+	pending   int
+	usage     Usage
+	steps     int
 }
 
 type run struct {
@@ -328,6 +329,13 @@ func outputWrites(id string, result Result) ([]Write, error) {
 			return nil, errors.New("invalid output order")
 		}
 		seen[k] = true
+		if current, ok := raw.(variableOutput); ok {
+			if !slices.Equal(current.write.Selector, Selector{id, k}) {
+				return nil, ErrSelector
+			}
+			writes = append(writes, current.write)
+			continue
+		}
 		value, err := NewValue(raw)
 		if err != nil {
 			return nil, fmt.Errorf("output %s: %w", k, err)
@@ -372,6 +380,9 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 	}
 	if in.Node.Execution == Response {
 		f.merge(out.Outputs)
+	}
+	if in.Node.Type == "loop-end" && event.Kind == NodeRunSucceeded {
+		f.breakLoop = true
 	}
 	f.schedule.nodes[in.Node.ID].stage = finished
 	f.pending--

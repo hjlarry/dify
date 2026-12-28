@@ -40,11 +40,11 @@ func capture(e engine.Event) record {
 		if e.ParentFrameID != "" {
 			r["parent_frame_id"], r["index"] = e.ParentFrameID, e.Index
 		}
-	case engine.NodeRunIterationStarted:
+	case engine.NodeRunIterationStarted, engine.NodeRunLoopStarted:
 		r["inputs"] = e.Result.Inputs
-	case engine.NodeRunIterationNext:
+	case engine.NodeRunIterationNext, engine.NodeRunLoopNext:
 		r["index"] = e.Index
-	case engine.NodeRunIterationSucceeded, engine.NodeRunIterationFailed:
+	case engine.NodeRunIterationSucceeded, engine.NodeRunIterationFailed, engine.NodeRunLoopSucceeded, engine.NodeRunLoopFailed:
 		r["inputs"], r["outputs"] = e.Result.Inputs, e.Result.Outputs
 		if e.Error != "" {
 			r["error"] = e.Error
@@ -229,6 +229,8 @@ func checkTrace(t *testing.T, c scenario) []record {
 	}
 	close(box.turn[0])
 	e := engine.Engine{Registry: engine.Registry{
+		{Type: "loop", Version: "1"}:      nodes.Loop,
+		{Type: "loop-end", Version: "1"}:  nodes.LoopEnd,
 		{Type: "assigner", Version: "1"}:  nodes.AssignV1,
 		{Type: "assigner", Version: "2"}:  nodes.AssignV2,
 		{Type: "iteration", Version: "1"}: nodes.Iteration,
@@ -298,7 +300,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }

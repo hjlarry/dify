@@ -9,6 +9,10 @@ import (
 type EventKind string
 
 const (
+	NodeRunLoopStarted        EventKind = "NodeRunLoopStarted"
+	NodeRunLoopNext           EventKind = "NodeRunLoopNext"
+	NodeRunLoopSucceeded      EventKind = "NodeRunLoopSucceeded"
+	NodeRunLoopFailed         EventKind = "NodeRunLoopFailed"
 	NodeRunIterationStarted   EventKind = "NodeRunIterationStarted"
 	NodeRunIterationNext      EventKind = "NodeRunIterationNext"
 	NodeRunIterationSucceeded EventKind = "NodeRunIterationSucceeded"
