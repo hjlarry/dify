@@ -109,6 +109,7 @@ type Querier interface {
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
+	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
@@ -129,6 +130,7 @@ type Querier interface {
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)
 	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
 	ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error)
+	ToolSystemOAuthClient(ctx context.Context, arg ToolSystemOAuthClientParams) (string, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error

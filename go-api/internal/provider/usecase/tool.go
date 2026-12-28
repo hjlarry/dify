@@ -2,7 +2,7 @@ package usecase
 
 import (
 	"context"
-	"time"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -31,8 +31,16 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 			return req, domain.ErrCredentialMissing
 		}
 		record := rows[0]
-		if record.ExpiresAt != -1 && record.ExpiresAt-60 < time.Now().Unix() {
-			return req, domain.ErrCredentials
+		if record.NeedsRefresh() {
+			if record.Kind != "oauth2" {
+				return req, domain.ErrCredentials
+			}
+			record, err = s.Store.RefreshTool(ctx, sc, id, record.ID, func(ctx context.Context, r domain.ToolCredential) (string, int64, error) {
+				return s.refreshTool(ctx, sc, p, r)
+			})
+			if err != nil {
+				return req, err
+			}
 		}
 		fields, err := p.Fields(record.Kind)
 		if err != nil {
@@ -135,4 +143,52 @@ func (s *Service) SaveTool(ctx context.Context, sc domain.Scope, e domain.Edit, 
 		return "", err
 	}
 	return s.Store.EditTool(ctx, sc, e, visibility)
+}
+
+func (s *Service) oauthClient(ctx context.Context, sc domain.Scope, p domain.ToolProvider) (domain.Credentials, error) {
+	raw, custom, err := s.Store.ToolOAuthClient(ctx, sc.Tenant, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if custom {
+		fields, err := p.Fields("client")
+		if err != nil {
+			return nil, err
+		}
+		return s.Vault.Decrypt(ctx, sc.Tenant, raw, domain.Secrets(fields))
+	}
+	manifest, err := s.Daemon.Manifest(ctx, sc.Tenant, p.Identifier)
+	if err != nil {
+		return nil, err
+	}
+	if manifest["verified"] != true {
+		return domain.Credentials{}, nil
+	}
+	return s.Store.SystemToolOAuth(ctx, p.ID)
+}
+
+func (s *Service) refreshTool(ctx context.Context, sc domain.Scope, p domain.ToolProvider, current domain.ToolCredential) (string, int64, error) {
+	fields, err := p.Fields(current.Kind)
+	if err != nil {
+		return "", 0, err
+	}
+	secrets := domain.Secrets(fields)
+	data, err := s.Vault.Decrypt(ctx, sc.Tenant, current.Sealed, secrets)
+	if err != nil {
+		return "", 0, err
+	}
+	client, err := s.oauthClient(ctx, sc, p)
+	if err != nil {
+		return "", 0, err
+	}
+	redirect := strings.TrimRight(s.Auth.Config.ConsoleAPIURL, "/") + "/console/api/oauth/plugin/" + p.ID.String() + "/tool/callback"
+	refreshed, expires, err := s.Daemon.RefreshTool(ctx, domain.Dispatch{ID: p.ID, Identifier: p.Identifier, Tenant: sc.Tenant, User: current.Owner, Credentials: data}, redirect, client)
+	if err != nil {
+		return "", 0, err
+	}
+	if _, err = domain.Form(refreshed, fields, true); err != nil {
+		return "", 0, domain.ErrCredentials
+	}
+	encrypted, err := s.Vault.Encrypt(ctx, sc.Tenant, refreshed, secrets)
+	return encrypted, expires, err
 }

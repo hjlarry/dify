@@ -113,6 +113,9 @@ func (s *Store) EditTool(ctx context.Context, sc domain.Scope, e domain.Edit, vi
 		}
 		return checkWrite(q.UpdateToolCredential(ctx, sqlc.UpdateToolCredentialParams{Tenant: tenant, Provider: current.Provider, ID: id, Name: e.Name, Sealed: e.Encrypted, Previous: e.Previous}))
 	})
+	if err == nil && (e.Action == domain.Update || e.Action == domain.Remove) {
+		s.invalidateTool(ctx, sc.Tenant, key, id)
+	}
 	return id, err
 }
 

@@ -6,12 +6,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool           *pgxpool.Pool
+	Cache          *redis.Client
+	Prefix, Secret string
+}
 
 var _ domain.Store = (*Store)(nil)
 

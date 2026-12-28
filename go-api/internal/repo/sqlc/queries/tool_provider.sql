@@ -68,3 +68,19 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND provider=ANY(sqlc.arg(providers
 -- name: ToolOAuthClient :one
 SELECT encrypted_oauth_params FROM tool_oauth_tenant_clients
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND plugin_id=sqlc.arg(plugin_id) AND provider=sqlc.arg(provider) AND enabled;
+
+-- name: ToolSystemOAuthClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_system_clients
+WHERE plugin_id=sqlc.arg(plugin_id) AND provider=sqlc.arg(provider);
+
+-- name: RefreshToolCredential :execrows
+UPDATE tool_builtin_providers c SET encrypted_credentials=sqlc.arg(sealed)::text,
+    expires_at=sqlc.arg(expires_at),updated_at=now()
+WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.id=sqlc.arg(id)::text::uuid
+  AND c.user_id=sqlc.arg(owner_id)::text::uuid AND c.provider=sqlc.arg(provider)
+  AND c.credential_type='oauth2' AND c.encrypted_credentials=sqlc.arg(previous)::text
+  AND c.expires_at=sqlc.arg(previous_expiration)
+  AND (c.visibility='all_team_members' OR c.user_id::text=sqlc.arg(actor)::text
+       OR (c.visibility='partial_members' AND EXISTS (
+          SELECT 1 FROM credential_permissions p WHERE p.tenant_id=c.tenant_id AND p.credential_id=c.id
+          AND p.credential_type='builtin_tool_provider' AND p.account_id::text=sqlc.arg(actor)::text AND p.has_permission)));

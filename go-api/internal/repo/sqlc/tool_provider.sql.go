@@ -157,6 +157,49 @@ func (q *Queries) MCPToolProvider(ctx context.Context, arg MCPToolProviderParams
 	return i, err
 }
 
+const refreshToolCredential = `-- name: RefreshToolCredential :execrows
+UPDATE tool_builtin_providers c SET encrypted_credentials=$1::text,
+    expires_at=$2,updated_at=now()
+WHERE c.tenant_id=$3::text::uuid AND c.id=$4::text::uuid
+  AND c.user_id=$5::text::uuid AND c.provider=$6
+  AND c.credential_type='oauth2' AND c.encrypted_credentials=$7::text
+  AND c.expires_at=$8
+  AND (c.visibility='all_team_members' OR c.user_id::text=$9::text
+       OR (c.visibility='partial_members' AND EXISTS (
+          SELECT 1 FROM credential_permissions p WHERE p.tenant_id=c.tenant_id AND p.credential_id=c.id
+          AND p.credential_type='builtin_tool_provider' AND p.account_id::text=$9::text AND p.has_permission)))
+`
+
+type RefreshToolCredentialParams struct {
+	Sealed             string `json:"sealed"`
+	ExpiresAt          int64  `json:"expires_at"`
+	Tenant             string `json:"tenant"`
+	ID                 string `json:"id"`
+	OwnerID            string `json:"owner_id"`
+	Provider           string `json:"provider"`
+	Previous           string `json:"previous"`
+	PreviousExpiration int64  `json:"previous_expiration"`
+	Actor              string `json:"actor"`
+}
+
+func (q *Queries) RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, refreshToolCredential,
+		arg.Sealed,
+		arg.ExpiresAt,
+		arg.Tenant,
+		arg.ID,
+		arg.OwnerID,
+		arg.Provider,
+		arg.Previous,
+		arg.PreviousExpiration,
+		arg.Actor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const selectToolCredential = `-- name: SelectToolCredential :exec
 UPDATE tool_builtin_providers SET is_default=(id=$1::text::uuid),updated_at=now()
 WHERE tenant_id=$2::text::uuid AND provider=ANY($3::text[])
@@ -295,6 +338,23 @@ type ToolOAuthClientParams struct {
 
 func (q *Queries) ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error) {
 	row := q.db.QueryRow(ctx, toolOAuthClient, arg.Tenant, arg.PluginID, arg.Provider)
+	var encrypted_oauth_params string
+	err := row.Scan(&encrypted_oauth_params)
+	return encrypted_oauth_params, err
+}
+
+const toolSystemOAuthClient = `-- name: ToolSystemOAuthClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_system_clients
+WHERE plugin_id=$1 AND provider=$2
+`
+
+type ToolSystemOAuthClientParams struct {
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) ToolSystemOAuthClient(ctx context.Context, arg ToolSystemOAuthClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, toolSystemOAuthClient, arg.PluginID, arg.Provider)
 	var encrypted_oauth_params string
 	err := row.Scan(&encrypted_oauth_params)
 	return encrypted_oauth_params, err

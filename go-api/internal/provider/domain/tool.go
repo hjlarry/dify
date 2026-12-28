@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"strings"
+	"time"
 )
 
 type ToolProvider struct {
@@ -14,15 +15,19 @@ type ToolProvider struct {
 
 func (p ToolProvider) Schema(kind string) []any {
 	source := p.Declaration
-	if kind == "oauth2" {
+	key := "credentials_schema"
+	if kind == "oauth2" || kind == "client" {
 		source, _ = source["oauth_schema"].(Object)
+		if kind == "client" {
+			key = "client_schema"
+		}
 	}
-	raw, _ := source["credentials_schema"].([]any)
+	raw, _ := source[key].([]any)
 	return raw
 }
 
 func (p ToolProvider) Fields(kind string) ([]Field, error) {
-	if kind != "api-key" && kind != "oauth2" {
+	if kind != "api-key" && kind != "oauth2" && kind != "client" {
 		return nil, ErrCredentials
 	}
 	var fields []Field
@@ -37,7 +42,7 @@ func (p ToolProvider) Fields(kind string) ([]Field, error) {
 		seen[name] = true
 		fields = append(fields, Field{Key: name, Secret: typ == "secret-input", Required: m["required"] == true, Default: m["default"]})
 	}
-	if len(fields) == 0 {
+	if len(fields) == 0 && kind != "client" {
 		return nil, ErrCredentials
 	}
 	return fields, nil
@@ -62,6 +67,7 @@ func (t ID) ToolNames() []string {
 }
 
 type ToolCatalog interface {
+	RefreshTool(ctx context.Context, d Dispatch, redirect string, client Credentials) (Credentials, int64, error)
 	ToolProvider(context.Context, string, ID) (ToolProvider, error)
 	ValidateTool(context.Context, Dispatch) error
 }
@@ -86,7 +92,15 @@ type MCPTool struct {
 }
 type WorkflowTool struct{ App, Workflow, Name, Parameters, Version string }
 
+func (r ToolCredential) NeedsRefresh() bool {
+	return r.ExpiresAt != -1 && r.ExpiresAt < time.Now().Unix()+60
+}
+
+type RefreshToolFunc func(context.Context, ToolCredential) (string, int64, error)
+
 type ToolStore interface {
+	RefreshTool(ctx context.Context, sc Scope, id ID, credential string, refresh RefreshToolFunc) (ToolCredential, error)
+	SystemToolOAuth(context.Context, ID) (Credentials, error)
 	ToolOAuthClient(context.Context, string, ID) (string, bool, error)
 	ToolCredentials(ctx context.Context, sc Scope, id ID, credential string) ([]ToolCredential, error)
 	EditTool(ctx context.Context, sc Scope, e Edit, visibility string) (string, error)
