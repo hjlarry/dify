@@ -25,3 +25,22 @@ func TestOutputReservation(t *testing.T) {
 		}
 	}
 }
+
+type scaledTokens struct{}
+
+func (scaledTokens) LLMTokens(_ context.Context, _ Model, messages, tools []Object) (int, error) {
+	return len(messages)*2 + len(tools), nil
+}
+
+func TestAgentHistoryKeepsToolPairs(t *testing.T) {
+	var messages []Object
+	for _, role := range []string{"user", "assistant", "user", "assistant", "tool", "tool", "assistant"} {
+		messages = append(messages, Object{"role": role})
+	}
+	for budget, want := range map[int]int{0: 0, 2: 0, 8: 0, 10: 5, 13: 5, 14: 7} {
+		got, err := AgentHistory(t.Context(), scaledTokens{}, Model{}, messages, budget)
+		if err != nil || len(got) != want || len(got) > 0 && got[0]["role"] != "user" {
+			t.Fatal(got, err)
+		}
+	}
+}

@@ -90,3 +90,33 @@ func HistoryOffset(ctx context.Context, c TokenCounter, m Model, prompt []Object
 	}
 	return 0, nil
 }
+
+// AgentHistory trims whole user turns. Truncating individual messages can
+// strand a tool result without the assistant call that introduced its ID.
+func AgentHistory(ctx context.Context, c TokenCounter, m Model, history []Object, budget int) ([]Object, error) {
+	if len(history) == 0 || budget <= 0 {
+		return nil, nil
+	}
+	size, err := c.LLMTokens(ctx, m, history, nil)
+	if err != nil {
+		return nil, err
+	}
+	if size <= budget {
+		return history, nil
+	}
+	start := len(history)
+	for i := len(history) - 1; i > 0; i-- {
+		if history[i]["role"] != "user" {
+			continue
+		}
+		size, err = c.LLMTokens(ctx, m, history[i:], nil)
+		if err != nil {
+			return nil, err
+		}
+		if size > budget {
+			break
+		}
+		start = i
+	}
+	return history[start:], nil
+}
