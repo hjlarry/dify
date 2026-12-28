@@ -44,11 +44,12 @@ func (p Preview) URI(kind, id string, attachment bool, now time.Time) (string, e
 	return path, nil
 }
 func (p Preview) Verify(kind, id, timestamp, nonce, signature string, now time.Time) bool {
-	if p.Secret == "" || uuid.Validate(id) != nil || kind != "image" && kind != "file" || nonce == "" || strings.HasPrefix(nonce, "byoa.") {
-		return false
-	}
 	stamp, err := strconv.ParseInt(timestamp, 10, 64)
-	if err != nil || stamp < now.Add(-p.Timeout).Unix() || stamp > now.Unix()+60 {
+	return err == nil && stamp >= now.Add(-p.Timeout).Unix() && stamp <= now.Unix()+60 && p.authentic(kind, id, timestamp, nonce, signature)
+}
+
+func (p Preview) authentic(kind, id, timestamp, nonce, signature string) bool {
+	if p.Secret == "" || uuid.Validate(id) != nil || kind != "image" && kind != "file" || nonce == "" || strings.HasPrefix(nonce, "byoa.") {
 		return false
 	}
 	return hmac.Equal([]byte(p.signature(kind, id, timestamp, nonce)), []byte(signature))
