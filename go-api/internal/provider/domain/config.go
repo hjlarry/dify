@@ -1,0 +1,215 @@
+package domain
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+)
+
+type Scope struct{ Tenant, Account string }
+type Target struct {
+	Provider    ID
+	Model, Type string
+}
+
+func NormalizeType(t string) string {
+	switch t {
+	case "text-generation":
+		return "llm"
+	case "embeddings":
+		return "text-embedding"
+	case "reranking":
+		return "rerank"
+	}
+	return t
+}
+
+func TypeNames(t string) []string {
+	switch t {
+	case "llm":
+		return []string{t, "text-generation"}
+	case "text-embedding":
+		return []string{t, "embeddings"}
+	case "rerank":
+		return []string{t, "reranking"}
+	}
+	return []string{t}
+}
+
+func ValidType(t string) bool {
+	switch t {
+	case "llm", "text-embedding", "rerank", "speech2text", "moderation", "tts":
+		return true
+	}
+	return false
+}
+
+func (t Target) Valid() bool {
+	return t.Provider.Check("") == nil && len(t.Provider.String()) <= 255 && ((t.Type == "" && t.Model == "") ||
+		(ValidType(t.Type) && strings.TrimSpace(t.Model) != "" && utf8.RuneCountInString(t.Model) <= 255))
+}
+
+type Credential struct {
+	ID        string `json:"credential_id"`
+	Name      string `json:"credential_name"`
+	Encrypted string `json:"-"`
+}
+
+type Binding struct {
+	ID, CredentialID string
+	Legacy           string `json:"-"`
+	Valid            bool
+}
+
+type Quota struct {
+	Binding
+	Name        string
+	Limit, Used *int64
+}
+
+type Configuration struct {
+	Saved     map[Target][]Credential
+	Custom    map[Target]Binding
+	System    map[ID][]Quota
+	Preferred map[ID]string
+	Enabled   map[Target]bool
+	Defaults  map[string]Target
+}
+
+func NewConfiguration() Configuration {
+	return Configuration{Saved: map[Target][]Credential{}, Custom: map[Target]Binding{}, System: map[ID][]Quota{},
+		Preferred: map[ID]string{}, Enabled: map[Target]bool{}, Defaults: map[string]Target{}}
+}
+
+func (c Configuration) Credential(t Target, id string) (Credential, bool) {
+	for _, saved := range c.Saved[t] {
+		if saved.ID == id {
+			return saved, true
+		}
+	}
+	return Credential{}, false
+}
+
+func (c Configuration) Active(t Target) (Credential, bool) {
+	b := c.Custom[t]
+	if !b.Valid {
+		return Credential{}, false
+	}
+	if b.CredentialID != "" {
+		return c.Credential(t, b.CredentialID)
+	}
+	if b.Legacy != "" && b.Legacy != "null" {
+		return Credential{Encrypted: b.Legacy}, true
+	}
+	return Credential{}, false
+}
+
+func (c Configuration) IsEnabled(t Target) bool {
+	enabled, set := c.Enabled[t]
+	return !set || enabled
+}
+
+func (c Configuration) Runtime(t Target) (Credential, bool) {
+	if !c.IsEnabled(t) {
+		return Credential{}, false
+	}
+	if m, ok := c.Active(t); ok {
+		return m, true
+	}
+	// An explicit credential outside this principal's scope cannot silently
+	// select a different key and charge a different account.
+	if b, ok := c.Custom[t]; ok && b.Valid && b.CredentialID != "" {
+		return Credential{}, false
+	}
+	return c.Active(Target{Provider: t.Provider})
+}
+
+type Operation string
+
+const (
+	Create      Operation = "create"
+	Update      Operation = "update"
+	Remove      Operation = "remove"
+	Activate    Operation = "activate"
+	AddModel    Operation = "add-model"
+	RemoveModel Operation = "remove-model"
+)
+
+type Edit struct {
+	Target              Target
+	Action              Operation
+	ID, Name            string
+	Encrypted, Previous string
+}
+
+var apiKeyName = regexp.MustCompile(`^API KEY\s+(\d+)$`)
+
+func (e Edit) Validate(c Configuration) (string, error) {
+	if !e.Target.Valid() || utf8.RuneCountInString(e.Name) > 30 {
+		return "", ErrInvalid
+	}
+	switch e.Action {
+	case RemoveModel:
+		if e.Target.Model == "" {
+			return "", ErrInvalid
+		}
+		return "", nil
+	case Create:
+		if e.ID != "" || e.Encrypted == "" {
+			return "", ErrInvalid
+		}
+	case Activate, AddModel, Update, Remove:
+		if uuid.Validate(e.ID) != nil {
+			return "", ErrInvalid
+		}
+		saved, exists := c.Credential(e.Target, e.ID)
+		if !exists {
+			return "", ErrCredentialMissing
+		}
+		if e.Action == AddModel && e.Target.Model == "" {
+			return "", ErrInvalid
+		}
+		if e.Action != Update {
+			return saved.Name, nil
+		}
+		if saved.Encrypted != e.Previous {
+			return "", ErrCredentialChanged
+		}
+		if e.Encrypted == "" {
+			return "", ErrInvalid
+		}
+		if e.Name == "" {
+			return saved.Name, nil
+		}
+	default:
+		return "", ErrInvalid
+	}
+	last := 0
+	for _, cred := range c.Saved[e.Target] {
+		if cred.ID != e.ID && e.Name != "" && e.Name == cred.Name {
+			return "", ErrInvalid
+		}
+		if m := apiKeyName.FindStringSubmatch(strings.TrimSpace(cred.Name)); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > last {
+				last = n
+			}
+		}
+	}
+	if e.Name == "" {
+		return fmt.Sprintf("API KEY %d", last+1), nil
+	}
+	return e.Name, nil
+}
+
+type Store interface {
+	Read(context.Context, Scope) (Configuration, error)
+	Edit(context.Context, Scope, Edit) (string, error)
+	SetEnabled(context.Context, Scope, Target, bool) error
+	Prefer(context.Context, Scope, ID, string) error
+	ReplaceDefaults(context.Context, Scope, []Target) error
+}

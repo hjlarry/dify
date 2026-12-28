@@ -14,11 +14,21 @@ type Querier interface {
 	AccountStatus(ctx context.Context, account string) (string, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
+	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
+	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
+	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
+	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
+	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
+	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
+	ChangeModelEnabled(ctx context.Context, arg ChangeModelEnabledParams) (int64, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
+	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
+	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
@@ -38,6 +48,12 @@ type Querier interface {
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
+	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
+	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
+	DropOtherDefaultModels(ctx context.Context, arg DropOtherDefaultModelsParams) error
+	DropProviderBinding(ctx context.Context, arg DropProviderBindingParams) error
+	DropProviderCredential(ctx context.Context, arg DropProviderCredentialParams) (int64, error)
+	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
@@ -48,6 +64,7 @@ type Querier interface {
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
+	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
@@ -57,6 +74,8 @@ type Querier interface {
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
+	ListProviderBindings(ctx context.Context, tenant string) ([]ListProviderBindingsRow, error)
+	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
@@ -64,6 +83,7 @@ type Querier interface {
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
+	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
@@ -76,6 +96,8 @@ type Querier interface {
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
+	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
+	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
@@ -92,6 +114,7 @@ type Querier interface {
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
+	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
@@ -102,13 +125,16 @@ type Querier interface {
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
+	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
+	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
+	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

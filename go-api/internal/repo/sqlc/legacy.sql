@@ -75,3 +75,14 @@ CREATE TABLE public.agent_config_revisions (
 );
 CREATE INDEX agent_config_revision_tenant_agent_created_at_idx ON public.agent_config_revisions (tenant_id,agent_id,created_at);
 CREATE INDEX agent_config_revision_tenant_current_snapshot_created_at_idx ON public.agent_config_revisions (tenant_id,current_snapshot_id,created_at);
+
+-- api/models/provider.py: TenantPreferredModelProvider
+CREATE TABLE public.tenant_preferred_model_providers (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    provider_name varchar(255) NOT NULL,
+    preferred_provider_type varchar(40) NOT NULL,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+CREATE INDEX tenant_preferred_model_provider_tenant_provider_idx ON public.tenant_preferred_model_providers (tenant_id,provider_name);
