@@ -91,7 +91,7 @@ func (r *run) start() (Outcome, error) {
 	err := r.publish(Event{Kind: GraphRunStarted, Reason: "initial"})
 	opened := false
 	if err == nil {
-		err = r.publish(Event{Kind: FrameStarted, FrameID: f.id, RootID: f.schedule.plan.root, Reason: "initial"})
+		err = r.publish(Event{Kind: FrameStarted, FrameID: f.id, RootID: f.schedule.plan.root, Reason: "initial", Writes: f.pool.OrderedEntries()})
 		opened = err == nil
 	}
 	if err == nil {

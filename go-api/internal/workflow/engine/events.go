@@ -64,10 +64,11 @@ type Chunk struct {
 type Result struct {
 	Inputs, Process, Outputs, Metadata Fields
 	// Order carries the original output order when it affects rendering.
-	Order  []string
-	Writes []Write
-	Handle string
-	Usage  Usage
+	Order       []string
+	SegmentEnds []int
+	Writes      []Write
+	Handle      string
+	Usage       Usage
 }
 
 type NodeError struct {
@@ -136,6 +137,7 @@ func (r Result) copy() Result {
 	r.Process = copyFields(r.Process)
 	r.Metadata = copyFields(r.Metadata)
 	r.Order = slices.Clone(r.Order)
+	r.SegmentEnds = slices.Clone(r.SegmentEnds)
 	r.Writes = copyWrites(r.Writes)
 	return r
 }
