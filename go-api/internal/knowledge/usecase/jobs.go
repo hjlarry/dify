@@ -10,6 +10,7 @@ import (
 )
 
 type Jobs interface {
+	DetachUploads(context.Context, domain.Job) ([]string, error)
 	IndexWork(context.Context, domain.Job) (domain.IndexWork, error)
 	CommitIndex(context.Context, domain.Job, domain.Scope, domain.IndexWork, domain.IndexUpdate) error
 	PinIndex(context.Context, domain.Job, domain.Index) error
@@ -114,4 +115,17 @@ func (s *Service) ImportCSV(ctx context.Context, j domain.Job) error {
 		return fail("Could not save the valid rows.")
 	}
 	return err
+}
+
+func (s *Service) CleanFiles(ctx context.Context, j domain.Job) error {
+	paths, err := s.Store.DetachUploads(ctx, j)
+	if err != nil {
+		return err
+	}
+	for _, key := range paths {
+		if err = s.Files.Objects.Remove(ctx, key); err != nil {
+			return err
+		}
+	}
+	return s.Store.Finish(ctx, j, nil)
 }

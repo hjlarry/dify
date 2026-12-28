@@ -161,6 +161,15 @@ func (s *Store) RemoveDataset(ctx context.Context, a domain.Scope) error {
 		if err = s.queueRemoval(ctx, q, a, nil); err != nil {
 			return err
 		}
+		kw, e := q.LegacyKeywordIndex(ctx, sqlc.LegacyKeywordIndexParams{Tenant: a.Tenant, Dataset: a.Dataset})
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		if e == nil && kw.DataSourceType != "database" {
+			if err = queue(ctx, q, a, "", "files", object{"keyword": true}); err != nil {
+				return err
+			}
+		}
 		n, err := q.RemoveDataset(ctx, sqlc.RemoveDatasetParams{Tenant: a.Tenant, Dataset: a.Dataset})
 		if err == nil && n != 1 {
 			return domain.ErrMissing

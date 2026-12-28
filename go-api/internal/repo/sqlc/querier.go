@@ -134,6 +134,7 @@ type Querier interface {
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
+	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
@@ -177,6 +178,7 @@ type Querier interface {
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
@@ -211,6 +213,7 @@ type Querier interface {
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
+	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
@@ -227,12 +230,14 @@ type Querier interface {
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
+	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
 	ReadIndexSegments(ctx context.Context, arg ReadIndexSegmentsParams) ([]ReadIndexSegmentsRow, error)
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
+	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
@@ -289,6 +294,7 @@ type Querier interface {
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
+	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)
 	StoreKeywordTable(ctx context.Context, arg StoreKeywordTableParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	StoreSegmentKeywords(ctx context.Context, arg StoreSegmentKeywordsParams) error
@@ -308,6 +314,7 @@ type Querier interface {
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
+	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
@@ -321,6 +328,7 @@ type Querier interface {
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
+	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)

@@ -38,7 +38,11 @@ func (f Upload) Response() Object {
 		"tenant_id": f.Tenant, "reference": nil, "preview_url": nil, "source_url": f.Source, "original_url": nil, "user_id": nil, "conversation_id": nil, "file_key": nil}
 }
 func (f Upload) Readable() bool {
-	return f.ID != "" && f.Tenant != "" && f.Size >= 0 && strings.HasPrefix(f.Key, "upload_files/"+f.Tenant+"/") && path.Clean(f.Key) == f.Key
+	return f.ID != "" && f.Size >= 0 && UploadKey(f.Tenant, f.Key)
+}
+
+func UploadKey(tenant, key string) bool {
+	return tenant != "" && strings.HasPrefix(key, "upload_files/"+tenant+"/") && path.Clean(key) == key
 }
 
 type FileInput struct {

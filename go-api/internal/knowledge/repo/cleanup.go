@@ -1,0 +1,169 @@
+package repo
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/keyword"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+const opaqueLimit = 16 << 20
+
+var canonicalReference = regexp.MustCompile(`dify-file-ref:[A-Za-z0-9_-]+={0,2}`)
+
+func referencedUpload(ref string) string {
+	raw, encoded := strings.CutPrefix(ref, "dify-file-ref:")
+	if !encoded {
+		return strings.ToLower(ref)
+	}
+	b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(raw, "="))
+	var record struct {
+		ID string `json:"record_id"`
+	}
+	if err != nil || json.Unmarshal(b, &record) != nil {
+		return ""
+	}
+	return strings.ToLower(record.ID)
+}
+
+func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant string, ids []string) ([]string, error) {
+	rows, err := q.LockCleanupUploads(ctx, sqlc.LockCleanupUploadsParams{Tenant: tenant, Files: ids})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	overflow, err := q.FileHistoryOverflow(ctx, tenant)
+	if err != nil || overflow {
+		return nil, err
+	}
+	free, err := q.UnboundUploads(ctx, sqlc.UnboundUploadsParams{Tenant: tenant, Files: ids})
+	if err != nil || len(free) == 0 {
+		return nil, err
+	}
+	objects := make(map[string]string, len(free))
+	for _, row := range rows {
+		u := domain.Upload{Tenant: tenant, ID: row.ID, Key: row.ObjectKey}
+		if u.Readable() && row.StorageType == s.Objects.Kind() {
+			objects[u.ID] = u.Key
+		}
+	}
+	refs, err := q.UploadPayloadReferences(ctx, sqlc.UploadPayloadReferencesParams{Tenant: tenant, Files: free})
+	if err != nil || len(refs) > 4096 {
+		return nil, err
+	}
+	for _, ref := range refs {
+		delete(objects, referencedUpload(ref))
+	}
+	if len(objects) == 0 {
+		return nil, nil
+	}
+	// Workflows also own immutable offloaded values and unresumed pauses.
+	// An incomplete scan can only retain a candidate, never release it.
+	keys, err := q.OpaqueFileOwners(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range keys {
+		data, err := s.Objects.Read(ctx, key, opaqueLimit)
+		if err != nil {
+			return nil, ctx.Err()
+		}
+		for _, ref := range canonicalReference.FindAll(data, -1) {
+			delete(objects, referencedUpload(string(ref)))
+		}
+		data = bytes.ToLower(data)
+		for id, path := range objects {
+			if bytes.Contains(data, []byte(id)) || bytes.Contains(data, []byte(strings.ToLower(path))) {
+				delete(objects, id)
+			}
+		}
+		if len(objects) == 0 {
+			return nil, nil
+		}
+	}
+	var remove, paths []string
+	for _, id := range free {
+		if key, ok := objects[id]; ok {
+			remove = append(remove, id)
+			paths = append(paths, key)
+		}
+	}
+	if len(remove) == 0 {
+		return nil, nil
+	}
+	n, err := q.RemoveCleanupUploads(ctx, sqlc.RemoveCleanupUploadsParams{Tenant: tenant, Files: remove})
+	if err != nil {
+		return nil, err
+	}
+	if n != int64(len(remove)) {
+		return nil, domain.ErrIndexChanged
+	}
+	return paths, nil
+}
+
+// DetachUploads commits the exact object keys to the leased job alongside the
+// metadata delete. Replaying after a crash never derives keys from missing rows.
+func (s *Store) DetachUploads(ctx context.Context, j domain.Job) ([]string, error) {
+	if j.Kind != "files" {
+		return nil, domain.ErrLease
+	}
+	var paths []string
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := lockJob(ctx, q, j); err != nil {
+			return err
+		}
+		raw, err := q.ReadFileCleanup(ctx, sqlc.ReadFileCleanupParams{Tenant: j.Tenant, JobID: j.ID})
+		if err != nil {
+			return err
+		}
+		j.Details = nil
+		if err = json.Unmarshal(raw, &j.Details); err != nil {
+			return err
+		}
+		if j.Details["detached"] == true {
+			paths = j.IDs("objects")
+			return nil
+		}
+		ids := j.IDs("files")
+		ids = slices.DeleteFunc(ids, func(id string) bool { return uuid.Validate(id) != nil })
+		if len(ids) > 0 {
+			paths, err = s.unowned(ctx, q, j.Tenant, ids)
+			if err != nil {
+				return err
+			}
+		}
+		if j.Details["keyword"] == true {
+			_, err = q.LockKnowledgeDataset(ctx, sqlc.LockKnowledgeDatasetParams{Tenant: j.Tenant, Dataset: j.Dataset})
+			if errors.Is(err, pgx.ErrNoRows) {
+				paths = append(paths, keyword.ObjectKey(j.Tenant, j.Dataset))
+			} else if err != nil {
+				return err
+			}
+		}
+		details, err := json.Marshal(object{"detached": true, "objects": paths})
+		if err != nil {
+			return err
+		}
+		return leased(q.StoreFileCleanup(ctx, sqlc.StoreFileCleanupParams{JobID: j.ID, Tenant: j.Tenant, Lease: j.Lease, Details: details}))
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range paths {
+		if !domain.UploadKey(j.Tenant, key) && key != keyword.ObjectKey(j.Tenant, j.Dataset) {
+			return nil, domain.ErrFile
+		}
+	}
+	return paths, nil
+}

@@ -219,3 +219,18 @@ CREATE TABLE whitelists (
  id uuid PRIMARY KEY, tenant_id uuid, category varchar(255) NOT NULL,
  created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- File ownership projections. api/models/{knowledge_fs,agent}.py
+CREATE TABLE public.knowledge_fs_staged_uploads (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, upload_file_id uuid NOT NULL
+);
+CREATE TABLE public.knowledge_fs_upgrade_jobs (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL
+);
+CREATE TABLE public.knowledge_fs_upgrade_file_leases (
+    id uuid PRIMARY KEY, job_id uuid NOT NULL, old_upload_file_id uuid NOT NULL,
+    expires_at timestamp NOT NULL, status varchar(16) NOT NULL DEFAULT 'active'
+);
+CREATE TABLE public.agent_config_drafts (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, agent_id uuid NOT NULL, config_snapshot text NOT NULL
+);
