@@ -44,3 +44,50 @@ func TestOnlineDocumentDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDatasourceDeclarations(t *testing.T) {
+	d := dispatch()
+	row := domain.Object{"provider": d.ID.Name, "tenant_id": d.Tenant, "plugin_id": d.ID.Plugin, "plugin_unique_identifier": d.Identifier,
+		"declaration": domain.Object{"identity": domain.Object{"name": d.ID.Name}, "credentials_schema": []domain.Object{{"name": "key", "type": "secret-input", "required": true}}}}
+	client, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/datasource":
+			if c.Query.Get("plugin_id") != d.ID.Plugin || c.Query.Get("provider") != d.ID.Name {
+				t.Error("filters")
+			}
+			mock.Reply(w, row)
+		case "management/datasources":
+			mock.Reply(w, []domain.Object{row})
+		case "dispatch/datasource/validate_credentials":
+			if c.Plugin != d.ID.Plugin || c.Identifier != d.Identifier || c.Body["user_id"] != d.User {
+				t.Error("unpinned validation")
+			}
+			values := c.Body["data"].(map[string]any)["credentials"].(map[string]any)
+			mock.Send(w, domain.Object{"result": values["key"] == "pass"})
+		default:
+			t.Error(c.Path)
+		}
+	})
+	entries, err := client.Datasources(t.Context(), d.Tenant)
+	if err != nil || len(entries) != 1 || entries[0].ID != d.ID {
+		t.Fatal(entries, err)
+	}
+	if _, err = client.Datasources(t.Context(), dispatch().Tenant); !errors.Is(err, domain.ErrProtocol) {
+		t.Fatal("mismatched tenant", err)
+	}
+	p, err := client.Datasource(t.Context(), d.Tenant, d.ID)
+	if err != nil || p.Identifier != d.Identifier {
+		t.Fatal(err)
+	}
+	fields, err := p.Fields("api-key")
+	if err != nil || len(fields) != 1 || !fields[0].Secret {
+		t.Fatal(fields, err)
+	}
+	if err = client.ValidateDatasource(t.Context(), d); !errors.Is(err, domain.ErrValidation) {
+		t.Fatal(err)
+	}
+	d.Credentials = domain.Credentials{"key": "pass"}
+	if err = client.ValidateDatasource(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+}
