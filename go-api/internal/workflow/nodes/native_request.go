@@ -23,7 +23,8 @@ type NativeRequest struct {
 	Mode, InvokeFrom, Trace string
 	Context                 NativeContext
 	Resources               NativeResources
-	Output, ToolLimits      engine.Fields
+	Output                  engine.Fields
+	ToolLimits              domain.AgentToolLimits
 	Attempt                 int
 }
 

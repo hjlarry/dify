@@ -116,6 +116,9 @@ func (a *AgentBackend) Create(ctx context.Context, in domain.AgentRunRequest) (d
 	if strings.TrimSpace(in.Key) == "" || in.Composition.Version != 2 || len(in.Composition.Layers) == 0 {
 		return domain.AgentRun{}, domain.ErrAgentRequest
 	}
+	if _, err := domain.AgentToolLimits(nil).Merge(in.ToolLimits); err != nil {
+		return domain.AgentRun{}, domain.ErrAgentRequest
+	}
 	for _, l := range in.Composition.Layers {
 		if strings.TrimSpace(l.Name) == "" {
 			return domain.AgentRun{}, domain.ErrAgentRequest
@@ -173,6 +176,14 @@ func decodeAgentEvent(f sse.Frame, run string) (domain.AgentEvent, error) {
 	}
 	if strings.ContainsAny(e.ID, "\x00\r\n") {
 		return e, domain.ErrAgentStream
+	}
+	if len(e.ToolLimits) > 0 {
+		if !e.Terminal() {
+			return e, domain.ErrAgentStream
+		}
+		if _, err := domain.AgentToolLimits(nil).Merge(e.ToolLimits); err != nil {
+			return e, domain.ErrAgentStream
+		}
 	}
 	switch e.Type {
 	case "run_started", "run_cancelled":

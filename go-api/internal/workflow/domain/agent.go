@@ -30,7 +30,7 @@ type AgentRunRequest struct {
 	Key         string           `json:"idempotency_key"`
 	Metadata    map[string]any   `json:"metadata,omitempty"`
 	Snapshot    map[string]any   `json:"session_snapshot,omitempty"`
-	ToolLimits  map[string]any   `json:"initial_tool_call_limits,omitempty"`
+	ToolLimits  AgentToolLimits  `json:"initial_tool_call_limits,omitempty"`
 }
 type AgentRun struct {
 	ID     string `json:"run_id"`
@@ -38,12 +38,12 @@ type AgentRun struct {
 }
 
 type AgentEvent struct {
-	ID         string         `json:"id"`
-	Run        string         `json:"run_id"`
-	Type       string         `json:"type"`
-	Delta      string         `json:"agent_message_delta"`
-	Data       map[string]any `json:"data"`
-	ToolLimits map[string]any `json:"tool_call_limits"`
+	ID         string          `json:"id"`
+	Run        string          `json:"run_id"`
+	Type       string          `json:"type"`
+	Delta      string          `json:"agent_message_delta"`
+	Data       map[string]any  `json:"data"`
+	ToolLimits AgentToolLimits `json:"tool_call_limits"`
 }
 
 func (e AgentEvent) Terminal() bool {
