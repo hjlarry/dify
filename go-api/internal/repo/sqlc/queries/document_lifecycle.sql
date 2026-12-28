@@ -1,5 +1,5 @@
 -- name: LockDocuments :many
-SELECT id::text AS id,name,enabled,archived,indexing_status,completed_at,coalesce(is_paused,false)::boolean AS paused,
+SELECT id::text AS id,name,enabled,archived,indexing_status,completed_at,(coalesce(is_paused,false) OR indexing_status='paused')::boolean AS paused,
        data_source_type,coalesce(data_source_info,'')::text AS source,doc_form
 FROM documents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
 AND id=ANY(sqlc.arg(ids)::text[]::uuid[]) ORDER BY id FOR UPDATE;
@@ -14,7 +14,10 @@ UPDATE documents SET enabled=sqlc.arg(enabled),archived=sqlc.arg(archived),
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid AND id=sqlc.arg(document)::text::uuid;
 
 -- name: SetDocumentPaused :exec
-UPDATE documents SET is_paused=sqlc.arg(paused)::boolean,
+UPDATE documents d SET is_paused=sqlc.arg(paused)::boolean,
+  indexing_status=CASE WHEN NOT sqlc.arg(paused)::boolean AND d.indexing_status='paused'
+    THEN CASE WHEN EXISTS(SELECT FROM document_segments s WHERE s.tenant_id=d.tenant_id AND s.dataset_id=d.dataset_id AND s.document_id=d.id AND s.status IN ('waiting','indexing')) THEN 'indexing' ELSE 'waiting' END
+    ELSE d.indexing_status END,
   paused_at=CASE WHEN sqlc.arg(paused)::boolean THEN now() END,
   paused_by=CASE WHEN sqlc.arg(paused)::boolean THEN sqlc.arg(actor)::text::uuid END,updated_at=clock_timestamp()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid AND id=sqlc.arg(document)::text::uuid;
