@@ -52,6 +52,12 @@ func execute(ctx context.Context, in Invocation, fn Executor, events chan<- mess
 		if len(chunk.Selector) < 2 || chunk.Selector[0] != in.Node.ID {
 			return ErrSelector
 		}
+		if chunk.AgentLog != nil {
+			if in.Node.Type != "agent" || len(chunk.Selector) != 2 || chunk.Selector[1] != "agent_log" || chunk.Reasoning || chunk.Text != "" || chunk.Final {
+				return ErrSelector
+			}
+			chunk.AgentLog = copyFields(chunk.AgentLog)
+		}
 		if chunk.Reasoning && (len(chunk.Selector) != 2 || chunk.Selector[1] != "reasoning_content") {
 			return ErrSelector
 		}

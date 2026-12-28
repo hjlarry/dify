@@ -31,6 +31,7 @@ const (
 	FrameFinished             EventKind = "FrameFinished"
 	FrameVariablesUpdated     EventKind = "FrameVariablesUpdated"
 	NodeRunStarted            EventKind = "NodeRunStarted"
+	NodeRunAgentLog           EventKind = "NodeRunAgentLog"
 	NodeRunReasoningChunk     EventKind = "NodeRunReasoningChunk"
 	NodeRunStreamChunk        EventKind = "NodeRunStreamChunk"
 	NodeRunVariableUpdated    EventKind = "NodeRunVariableUpdated"
@@ -69,7 +70,10 @@ func (u *Usage) add(v Usage) {
 }
 
 type Chunk struct {
-	Reasoning bool `json:",omitempty"`
+	// AgentLog is a separate live event on the same acknowledged channel.
+	// It never becomes response text or enters the reply checkpoint.
+	AgentLog  Fields `json:"-"`
+	Reasoning bool   `json:",omitempty"`
 	Selector  Selector
 	Text      string
 	Final     bool
@@ -130,6 +134,7 @@ type Event struct {
 	Status                                      Status
 	Edge                                        Edge
 	Chunk                                       Chunk
+	AgentLog                                    Fields
 	Writes                                      []Write
 	Result                                      Result
 	Outcome                                     Outcome
@@ -173,6 +178,7 @@ func (r Result) copy() Result {
 
 func (e Event) copy() Event {
 	e.Chunk.Selector = slices.Clone(e.Chunk.Selector)
+	e.AgentLog = copyFields(e.AgentLog)
 	e.Writes = copyWrites(e.Writes)
 	e.Result = e.Result.copy()
 	e.Outcome.Outputs = copyFields(e.Outcome.Outputs)
