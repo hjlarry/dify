@@ -1,0 +1,165 @@
+package parity
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+)
+
+// Capture the same fields as record.py. Run, invocation and timestamp
+// identities are deliberately local to the implementation under test.
+func capture(e engine.Event) record {
+	r := record{"kind": e.Kind}
+	if e.FrameID != "" {
+		r["frame_id"] = e.FrameID
+	}
+	if e.NodeID != "" {
+		r["node_id"] = e.NodeID
+		if e.Kind != engine.FrameVariablesUpdated {
+			r["node_type"], r["node_version"] = e.NodeType, e.NodeVersion
+		}
+	}
+	switch e.Kind {
+	case engine.GraphRunStarted:
+		r["reason"] = e.Reason
+	case engine.FrameStarted:
+		r["reason"], r["root_node_id"] = e.Reason, e.RootID
+	case engine.FrameFinished:
+		r["outcome"] = e.Status
+		if e.Error != "" {
+			r["error"] = e.Error
+		}
+	case engine.FrameVariablesUpdated:
+		writes := make([]record, 0, len(e.Writes))
+		for _, w := range e.Writes {
+			writes = append(writes, record{"type": w.Value.Kind(), "selector": w.Selector, "value": w.Value.Raw()})
+		}
+		r["writes"] = writes
+	case engine.GraphEdgeTaken:
+		r["edge_id"], r["source_node_id"], r["target_node_id"], r["source_handle"] = e.Edge.ID, e.Edge.Source, e.Edge.Target, e.Edge.SourceHandle
+	case engine.NodeRunStreamChunk:
+		r["selector"], r["chunk"], r["is_final"] = e.Chunk.Selector, e.Chunk.Text, e.Chunk.Final
+	case engine.NodeRunSucceeded, engine.NodeRunFailed:
+		r["status"], r["error_type"], r["edge_source_handle"] = e.Status, e.ErrorType, e.Result.Handle
+		r["inputs"], r["outputs"] = e.Result.Inputs, e.Result.Outputs
+		if e.Error != "" {
+			r["error"] = e.Error
+		}
+	case engine.GraphRunSucceeded:
+		r["outputs"] = e.Outcome.Outputs
+	case engine.GraphRunFailed:
+		r["error"] = e.Error
+	case engine.GraphRunAborted:
+		r["outputs"], r["reason"] = e.Outcome.Outputs, e.Reason
+	}
+	return r
+}
+
+func normalized(t *testing.T, src []record) []record {
+	t.Helper()
+	data, err := json.Marshal(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dst []record
+	if err = json.Unmarshal(data, &dst); err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+// The same deterministic sandbox boundary is used by the reference runner.
+// It does not inspect recorded outputs, node order, or expected events.
+type sandbox struct {
+	mu    sync.Mutex
+	calls []record
+}
+
+func (s *sandbox) code(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
+	data := in.Node.Data()
+	code := data["code"].(string)
+	inputs := engine.Fields{}
+	for _, raw := range data["variables"].([]any) {
+		v := raw.(engine.Fields)
+		var path engine.Selector
+		for _, name := range v["value_selector"].([]any) {
+			path = append(path, name.(string))
+		}
+		value, _ := in.Variables.Get(path)
+		inputs[v["variable"].(string)] = value.Raw()
+	}
+	outputs := engine.Fields{"result": fmt.Sprintf("%s(%v)", code, inputs["arg"])}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, record{"code": code, "inputs": inputs, "outputs": outputs})
+	return engine.Result{Inputs: inputs, Outputs: outputs}, nil
+}
+
+func prepare(t *testing.T, c scenario) (*engine.Plan, *engine.Pool) {
+	t.Helper()
+	p, err := workflow.CompileDSL(c.Case.Workflow, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inputs engine.Fields
+	dec := json.NewDecoder(bytes.NewReader(c.Case.Inputs))
+	dec.UseNumber()
+	if err := dec.Decode(&inputs); err != nil {
+		t.Fatal(err)
+	}
+	vars, err := workflow.NewRunPool(t.Context(), p, workflow.Bootstrap{
+		Tenant: "test_tenant", Inputs: inputs, InputOrder: []string{"query"},
+		System: engine.Fields{"user_id": "test_user", "app_id": "test_app", "workflow_id": "test_workflow", "query": inputs["query"]},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, vars
+}
+
+func checkExecution(t *testing.T, c scenario) {
+	t.Helper()
+	plan, pool := prepare(t, c)
+	box := new(sandbox)
+	e := engine.Engine{Registry: engine.Registry{
+		{Type: "start", Version: "1"}: nodes.Start,
+		{Type: "end", Version: "1"}:   nodes.End,
+		{Type: "code", Version: "1"}:  box.code,
+	}}
+	var got []record
+	out, err := e.Run(t.Context(), plan, pool, func(_ context.Context, event engine.Event) error {
+		got = append(got, capture(event))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = normalized(t, got)
+	want := c.Expected.Phases[0]
+	if err := validateOrder(got); err != nil {
+		t.Fatal(err)
+	}
+	if err := compareGroups("raw", want.Raw, got); err != nil {
+		t.Fatal(err)
+	}
+	if err := compareGroups("calls", c.Expected.Calls, normalized(t, box.calls)); err != nil {
+		t.Fatal(err)
+	}
+	if want.Steps != out.Steps || int64(want.Tokens) != out.Usage.Total {
+		t.Fatal("unexpected steps or tokens", out)
+	}
+}
+
+func TestGraphonSchedulerParity(t *testing.T) {
+	corpus := corpusFor(t)
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta"} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
+	}
+}
