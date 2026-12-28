@@ -222,23 +222,9 @@ func (f startField) file(ctx context.Context, raw any, fromDefault bool, resolve
 // WorkflowInputs admits only declared tool parameters into the child form.
 // System uploads are separate from normal file and file-list parameters.
 func WorkflowInputs(ctx context.Context, root engine.Node, configuration, features string, args engine.Fields, resolve InputFileResolver) (InputValues, error) {
-	fields, err := startFields(root)
+	fields, params, rules, uploads, err := workflowParameters(root, configuration, features)
 	if err != nil {
 		return InputValues{}, err
-	}
-	var params []struct{ Name string }
-	var cfg struct {
-		Upload struct {
-			Enabled bool
-			Image   struct{ Enabled bool }
-		} `json:"file_upload"`
-	}
-	if json.Unmarshal([]byte(configuration), &params) != nil || json.Unmarshal([]byte(features), &cfg) != nil {
-		return InputValues{}, engine.ErrType
-	}
-	rules := map[string]startField{}
-	for _, f := range fields {
-		rules[f.Variable] = f
 	}
 	inputs := engine.Fields{}
 	files := []any{}
@@ -246,7 +232,7 @@ func WorkflowInputs(ctx context.Context, root engine.Node, configuration, featur
 		f, ok := rules[p.Name]
 		raw := args[p.Name]
 		if !ok {
-			if (cfg.Upload.Enabled || cfg.Upload.Image.Enabled) && raw != nil {
+			if uploads && raw != nil {
 				list, err := (ToolParameter{Type: "system_files"}).cast(raw)
 				if err != nil {
 					return InputValues{}, err
@@ -258,7 +244,7 @@ func WorkflowInputs(ctx context.Context, root engine.Node, configuration, featur
 		if f.Type == "file-list" && !f.Required && (raw == nil || raw == "" || blankFileList(raw)) {
 			raw = []any{}
 		}
-		kind := map[string]string{"text-input": "string", "paragraph": "string", "select": "select", "number": "number", "checkbox": "boolean", "file": "file", "file-list": "files", "json_object": "object"}[f.Type]
+		kind := workflowParameterTypes[f.Type]
 		if kind == "" {
 			return InputValues{}, engine.ErrType
 		}

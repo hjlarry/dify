@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
@@ -84,5 +85,39 @@ func TestStartDefaultFileAuthorization(t *testing.T) {
 	values, err = nodes.WorkflowInputs(t.Context(), root, params, `{"file_upload":{"enabled":true}}`, engine.Fields{"docs": []any{"", nil}, "user_files": []any{doc}}, resolve)
 	if err != nil || len(values.Files) != 1 || values.Files[0] != doc || len(values.Inputs["docs"].([]any)) != 0 || values.Inputs["f"] != doc || len(values.Inputs) != 2 {
 		t.Fatal(values, err)
+	}
+}
+func TestWorkflowDeclaration(t *testing.T) {
+	root := inputNode(t, `[{"variable":"v","type":"select","options":["a","b"],"required":true},{"variable":"k","type":"number","default":2}]`)
+	row := provider.WorkflowTool{Parameters: `[{"name":"v","form":"llm","description":"pick"},{"name":"k","form":"form"}]`, Features: "{}", Description: "Choose"}
+	binding, err := nodes.WorkflowDeclaration(root, row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding.Invoke = func(ctx context.Context, args engine.Fields, _ func(provider.ToolMessage) error) (engine.Usage, error) {
+		form, err := nodes.WorkflowInputs(ctx, root, row.Parameters, row.Features, args, nil)
+		if err != nil || form.Inputs["v"] != "a" || form.Inputs["k"] == nil {
+			t.Fatal(form, err)
+		}
+		return engine.Usage{}, nil
+	}
+	fn, err := nodes.BindAgentFunction(t.Context(), nodes.ToolSpec{Provider: "workflow", ID: "id", Name: "flow"}, binding, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := fn.Prompt["parameters"].(engine.Fields)["properties"].(engine.Fields)
+	if len(props) != 1 || len(props["v"].(engine.Fields)["enum"].([]any)) != 2 || fn.Prompt["description"] != "Choose" {
+		t.Fatal(fn.Prompt)
+	}
+	emit := func(provider.ToolMessage) error { return nil }
+	if _, err := fn.Invoke(t.Context(), "a", emit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fn.Invoke(t.Context(), engine.Fields{"v": "a", "k": 3}, emit); err == nil {
+		t.Fatal("form override")
+	}
+	row.Parameters = `[{"name":"unknown","form":"llm"}]`
+	if _, err := nodes.WorkflowDeclaration(root, row); err == nil {
+		t.Fatal("stale field")
 	}
 }

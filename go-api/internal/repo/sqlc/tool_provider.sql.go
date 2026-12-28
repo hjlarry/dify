@@ -392,7 +392,7 @@ func (q *Queries) UpdateToolCredential(ctx context.Context, arg UpdateToolCreden
 }
 
 const workflowToolProvider = `-- name: WorkflowToolProvider :many
-SELECT p.app_id::text AS app_id,p.name,p.parameter_configuration,w.version,w.id::text AS workflow_id,
+SELECT p.app_id::text AS app_id,p.name,p.description,p.parameter_configuration,w.version,w.id::text AS workflow_id,
        w.graph,w.features,w.environment_variables,coalesce(w.kind,'')::text AS kind
 FROM tool_workflow_providers p
 JOIN apps a ON a.id=p.app_id AND p.tenant_id=a.tenant_id
@@ -410,6 +410,7 @@ type WorkflowToolProviderParams struct {
 type WorkflowToolProviderRow struct {
 	AppID                  string `json:"app_id"`
 	Name                   string `json:"name"`
+	Description            string `json:"description"`
 	ParameterConfiguration string `json:"parameter_configuration"`
 	Version                string `json:"version"`
 	WorkflowID             string `json:"workflow_id"`
@@ -431,6 +432,7 @@ func (q *Queries) WorkflowToolProvider(ctx context.Context, arg WorkflowToolProv
 		if err := rows.Scan(
 			&i.AppID,
 			&i.Name,
+			&i.Description,
 			&i.ParameterConfiguration,
 			&i.Version,
 			&i.WorkflowID,

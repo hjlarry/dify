@@ -92,6 +92,7 @@ type MCPTool struct {
 }
 type WorkflowTool struct {
 	App, Workflow, Name, Parameters, Version, Kind string
+	Description                                    string `json:"-"`
 	Graph, Features, Environment                   string `json:"-"`
 }
 

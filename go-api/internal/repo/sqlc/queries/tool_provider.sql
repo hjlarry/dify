@@ -29,7 +29,7 @@ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND (p.id::text=sqlc.arg(id)::tex
 ORDER BY (p.id::text=sqlc.arg(id)::text) DESC LIMIT 1;
 
 -- name: WorkflowToolProvider :many
-SELECT p.app_id::text AS app_id,p.name,p.parameter_configuration,w.version,w.id::text AS workflow_id,
+SELECT p.app_id::text AS app_id,p.name,p.description,p.parameter_configuration,w.version,w.id::text AS workflow_id,
        w.graph,w.features,w.environment_variables,coalesce(w.kind,'')::text AS kind
 FROM tool_workflow_providers p
 JOIN apps a ON a.id=p.app_id AND p.tenant_id=a.tenant_id

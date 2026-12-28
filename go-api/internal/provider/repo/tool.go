@@ -153,7 +153,7 @@ func (s *Store) WorkflowTool(ctx context.Context, tenant, id string) (domain.Wor
 		return domain.WorkflowTool{}, domain.ErrMissing
 	}
 	p := rows[0]
-	return domain.WorkflowTool{App: p.AppID, Workflow: p.WorkflowID, Name: p.Name, Parameters: p.ParameterConfiguration, Version: p.Version, Kind: p.Kind, Graph: p.Graph, Features: p.Features, Environment: p.EnvironmentVariables}, nil
+	return domain.WorkflowTool{App: p.AppID, Workflow: p.WorkflowID, Name: p.Name, Description: p.Description, Parameters: p.ParameterConfiguration, Version: p.Version, Kind: p.Kind, Graph: p.Graph, Features: p.Features, Environment: p.EnvironmentVariables}, nil
 }
 
 func (s *Store) ToolOAuthClient(ctx context.Context, tenant string, id domain.ID) (string, bool, error) {
