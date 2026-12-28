@@ -1,0 +1,57 @@
+package domain
+
+import (
+	"context"
+	"errors"
+)
+
+var (
+	ErrAgentUnavailable = errors.New("Agent backend unavailable")
+	ErrAgentRequest     = errors.New("invalid Agent run request")
+	ErrAgentStream      = errors.New("invalid Agent event stream")
+	ErrAgentInterrupted = errors.New("Agent event stream ended before a terminal event")
+	ErrAgentConflict    = errors.New("Agent run idempotency conflict")
+)
+
+type AgentLayer struct {
+	Name   string         `json:"name"`
+	Config map[string]any `json:"config,omitempty"`
+}
+
+type AgentComposition struct {
+	Version int          `json:"schema_version"`
+	Layers  []AgentLayer `json:"layers"`
+}
+
+// AgentRunRequest is sent only to the deployment's configured service. Do
+// not include the private composition or session state in workflow logs.
+type AgentRunRequest struct {
+	Composition AgentComposition `json:"composition"`
+	Key         string           `json:"idempotency_key"`
+	Metadata    map[string]any   `json:"metadata,omitempty"`
+	Snapshot    map[string]any   `json:"session_snapshot,omitempty"`
+	ToolLimits  map[string]any   `json:"initial_tool_call_limits,omitempty"`
+}
+type AgentRun struct {
+	ID     string `json:"run_id"`
+	Status string `json:"status"`
+}
+
+type AgentEvent struct {
+	ID         string         `json:"id"`
+	Run        string         `json:"run_id"`
+	Type       string         `json:"type"`
+	Delta      string         `json:"agent_message_delta"`
+	Data       map[string]any `json:"data"`
+	ToolLimits map[string]any `json:"tool_call_limits"`
+}
+
+func (e AgentEvent) Terminal() bool {
+	return e.Type == "run_succeeded" || e.Type == "run_failed" || e.Type == "run_cancelled"
+}
+
+type AgentBackend interface {
+	Create(context.Context, AgentRunRequest) (AgentRun, error)
+	Events(ctx context.Context, run, after string, receive func(AgentEvent) error) error
+	Cancel(ctx context.Context, run, reason string) error
+}
