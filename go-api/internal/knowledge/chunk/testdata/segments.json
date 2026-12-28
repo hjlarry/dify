@@ -1,0 +1,427 @@
+[
+  {
+    "Text": "甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. ",
+    "Form": "text_model",
+    "Rule": {
+      "mode": "automatic",
+      "rules": {}
+    },
+    "Expected": [
+      {
+        "Content": "甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙",
+        "Children": null
+      },
+      {
+        "Content": "丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙",
+        "Children": null
+      },
+      {
+        "Content": "丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁. 甲。乙\\n丙\n\n 丁.",
+        "Children": null
+      }
+    ]
+  },
+  {
+    "Text": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+    "Form": "text_model",
+    "Rule": {
+      "mode": "custom",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "segmentation": {
+          "separator": "|",
+          "max_tokens": 50,
+          "chunk_overlap": 8
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇a",
+        "Children": null
+      },
+      {
+        "Content": "b中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+        "Children": null
+      },
+      {
+        "Content": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇a",
+        "Children": null
+      },
+      {
+        "Content": "b中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+        "Children": null
+      },
+      {
+        "Content": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+        "Children": null
+      }
+    ]
+  },
+  {
+    "Text": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+    "Form": "text_model",
+    "Rule": {
+      "mode": "custom",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "segmentation": {
+          "separator": "|",
+          "max_tokens": 50,
+          "chunk_overlap": 41
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇a",
+        "Children": null
+      },
+      {
+        "Content": "ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab",
+        "Children": null
+      },
+      {
+        "Content": "中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇",
+        "Children": null
+      },
+      {
+        "Content": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇a",
+        "Children": null
+      },
+      {
+        "Content": "b中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+        "Children": null
+      },
+      {
+        "Content": "中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇",
+        "Children": null
+      },
+      {
+        "Content": "ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab",
+        "Children": null
+      },
+      {
+        "Content": "b中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中",
+        "Children": null
+      },
+      {
+        "Content": "😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇a",
+        "Children": null
+      },
+      {
+        "Content": "ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab中😇ab",
+        "Children": null
+      },
+      {
+        "Content": "中😇ab中😇ab中",
+        "Children": null
+      }
+    ]
+  },
+  {
+    "Text": " 【示例】  \t 书\n\n\n\n\n<|end|> [a@b.test](https://example.org) ![alt](http://t.test/ab.png) https://example.org/?a=b a@b.c_d@e.f \u0000﻿\r\n -- end",
+    "Form": "text_model",
+    "Rule": {
+      "mode": "custom",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "segmentation": {
+          "separator": "\\n",
+          "max_tokens": 60,
+          "chunk_overlap": 4
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": "【示例】 书",
+        "Children": null
+      },
+      {
+        "Content": "end> [a@b.test](https://example.org)",
+        "Children": null
+      },
+      {
+        "Content": "![alt](http://t.test/ab.png) ﻿",
+        "Children": null
+      },
+      {
+        "Content": "-- end",
+        "Children": null
+      }
+    ]
+  },
+  {
+    "Text": "..正文。带 a@b.c。 章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀章   一。继续. a  b c\n不换行的内容😀",
+    "Form": "hierarchical_model",
+    "Rule": {
+      "mode": "hierarchical",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "segmentation": {
+          "separator": "\\n",
+          "max_tokens": 86,
+          "chunk_overlap": 5
+        },
+        "parent_mode": "paragraph",
+        "subchunk_segmentation": {
+          "separator": "。",
+          "max_tokens": 50,
+          "chunk_overlap": 4
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": ".正文。带 。 章 一。继续. a b c",
+        "Children": [
+          "正文",
+          "带 ",
+          " 章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀章 一。继续. a b c",
+        "Children": [
+          "不换行的内容😀章 一",
+          "继续. a b c"
+        ]
+      },
+      {
+        "Content": "不换行的内容😀",
+        "Children": [
+          "不换行的内容😀"
+        ]
+      }
+    ]
+  },
+  {
+    "Text": "  start \n  缩进。second. 章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀",
+    "Form": "hierarchical_model",
+    "Rule": {
+      "mode": "hierarchical",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "parent_mode": "full-doc",
+        "subchunk_segmentation": {
+          "separator": "。",
+          "max_tokens": 50,
+          "chunk_overlap": 4
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": "  start \n  缩进。second. 章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀章 一。继续. a b c\n不换行的内容😀",
+        "Children": [
+          "  start \n  缩进",
+          "second. 章 一",
+          "继续. a b c\n不换行的内容😀章 一",
+          "继续. a b c\n不换行的内容😀章 一",
+          "继续. a b c\n不换行的内容😀章 一",
+          "继续. a b c\n不换行的内容😀章 一",
+          "继续. a b c\n不换行的内容😀章 一",
+          "继续. a b c\n不换行的内容😀章 一",
+          "继续. a b c\n不换行的内容😀"
+        ]
+      }
+    ]
+  },
+  {
+    "Text": "x   y||.abc||  tab ||#title||[link](https://example.test)||✅",
+    "Form": "text_model",
+    "Rule": {
+      "mode": "custom",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "segmentation": {
+          "separator": "||",
+          "max_tokens": 50,
+          "chunk_overlap": 0
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": "x y",
+        "Children": null
+      },
+      {
+        "Content": "abc",
+        "Children": null
+      },
+      {
+        "Content": "tab",
+        "Children": null
+      },
+      {
+        "Content": "title",
+        "Children": null
+      },
+      {
+        "Content": "[link](https://example.test)",
+        "Children": null
+      },
+      {
+        "Content": "✅",
+        "Children": null
+      }
+    ]
+  },
+  {
+    "Text": "甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲。测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c A b c",
+    "Form": "text_model",
+    "Rule": {
+      "mode": "custom",
+      "rules": {
+        "pre_processing_rules": [
+          {
+            "id": "remove_extra_spaces",
+            "enabled": true
+          },
+          {
+            "id": "remove_urls_emails",
+            "enabled": true
+          }
+        ],
+        "segmentation": {
+          "separator": "\\t",
+          "max_tokens": 50,
+          "chunk_overlap": 6
+        }
+      }
+    },
+    "Expected": [
+      {
+        "Content": "甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲甲。",
+        "Children": null
+      },
+      {
+        "Content": "测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试",
+        "Children": null
+      },
+      {
+        "Content": "测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试",
+        "Children": null
+      },
+      {
+        "Content": "测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试测试A",
+        "Children": null
+      },
+      {
+        "Content": "b c A b c A b c A b c A b c A b c A b c A b c A b",
+        "Children": null
+      },
+      {
+        "Content": "c A b c A b c A b c A b c A b c A b c A b c A b c",
+        "Children": null
+      },
+      {
+        "Content": "A b c A b c A b c A b c A b c A b c A b c A b c A",
+        "Children": null
+      },
+      {
+        "Content": "b c A b c A b c",
+        "Children": null
+      }
+    ]
+  }
+]
