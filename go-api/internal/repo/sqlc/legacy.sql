@@ -28,3 +28,32 @@ CREATE TABLE public.app_stars (
 );
 CREATE INDEX app_star_tenant_account_idx ON public.app_stars (tenant_id,account_id);
 CREATE INDEX app_star_app_idx ON public.app_stars (app_id);
+
+-- api/models/skill.py and api/models/knowledge_fs.py. The application
+-- stores tag links, not the external KnowledgeFS service's content.
+CREATE TABLE public.skills (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    name varchar(64) NOT NULL,
+    display_name varchar(128) NOT NULL,
+    icon varchar(16) NOT NULL,
+    description varchar(1024) NOT NULL,
+    name_manually_edited boolean NOT NULL,
+    visibility varchar(32) NOT NULL,
+    latest_published_version_id uuid,
+    created_by uuid,
+    updated_by uuid,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT skill_tenant_name_unique UNIQUE (tenant_id,name)
+);
+CREATE TABLE public.knowledge_fs_space_tag_bindings (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    control_space_id uuid NOT NULL,
+    tag_id uuid NOT NULL REFERENCES public.tags(id) ON DELETE CASCADE,
+    created_by uuid NOT NULL,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT kfs_space_tag_binding_identity_uq UNIQUE (tenant_id,control_space_id,tag_id)
+);

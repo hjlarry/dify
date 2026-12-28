@@ -17,6 +17,7 @@ type Querier interface {
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
+	BindTags(ctx context.Context, arg BindTagsParams) error
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
@@ -34,22 +35,27 @@ type Querier interface {
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
+	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
+	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
+	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
+	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
+	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
@@ -60,6 +66,8 @@ type Querier interface {
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
 	LockSetup(ctx context.Context) error
+	LockTagPool(ctx context.Context, scope string) error
+	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
@@ -83,10 +91,12 @@ type Querier interface {
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
+	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowTenantPublicKey(ctx context.Context, tenant string) (string, error)

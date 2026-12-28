@@ -94,6 +94,7 @@ type Key struct {
 }
 
 type Store interface {
+	Tags
 	Workflows
 	Create(context.Context, Scope, Metadata, map[string]any) (string, error)
 	Update(context.Context, Scope, Patch) error
