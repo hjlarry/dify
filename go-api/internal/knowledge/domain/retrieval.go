@@ -75,7 +75,16 @@ type Result struct {
 
 type Retrieve func(context.Context, Search) (Result, error)
 
+// Images maps positions in the verified candidate set to tenant upload IDs.
+// Load is supplied by the host only after resolving current file ownership.
+type RerankImages struct {
+	Query             string
+	Documents         map[int]string
+	KeepWithoutVision bool
+	Load              func(context.Context, string) (string, error)
+}
 type RerankRequest struct {
+	Images    *RerankImages
 	Caller    Caller
 	Model     *Selection
 	Query     string
@@ -88,7 +97,8 @@ type Score struct {
 	Score float64 `json:"score"`
 }
 type Ranking struct {
-	Model Selection
-	Docs  []Score
+	Unchanged bool
+	Model     Selection
+	Docs      []Score
 }
 type Rerank func(context.Context, RerankRequest) (Ranking, error)

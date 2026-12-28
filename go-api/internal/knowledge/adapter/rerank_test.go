@@ -1,9 +1,11 @@
 package adapter_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +23,28 @@ import (
 func TestRerankProvider(t *testing.T) {
 	app, user := uuid.NewString(), uuid.NewString()
 	const secret = "local-rerank-credential"
+	var vision atomic.Bool
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "dispatch/model/schema" {
+			features := []string{}
+			if vision.Load() {
+				features = append(features, "vision")
+			}
+			mock.Send(w, pd.Object{"model_schema": pd.Object{"model": "rank", "model_type": "rerank", "features": features}})
+			return
+		}
+		if call.Path == "dispatch/multimodal_rerank/invoke" {
+			data, _ := call.Body["data"].(pd.Object)
+			if data["model"] != "rank" || data["model_type"] != "rerank" || data["score_threshold"] != .3 || data["top_n"] != float64(3) ||
+				!reflect.DeepEqual(data["docs"], []any{pd.Object{"content_type": "text", "content": "a"}, pd.Object{"content_type": "image", "content": "aW1hZ2U="}, pd.Object{"content_type": "text", "content": "b"}}) {
+				t.Error("bad mixed rerank documents")
+			}
+			if !reflect.DeepEqual(data["query"], pd.Object{"content_type": "text", "content": "rank"}) && !reflect.DeepEqual(data["query"], pd.Object{"content_type": "image", "content": "cXVlcnk="}) {
+				t.Error("invalid query")
+			}
+			mock.Send(w, pd.Object{"model": "rank", "docs": []pd.Object{{"index": 1, "score": .84}}})
+			return
+		}
 		if mock.Models(w, call, pd.Object{"model": "rank", "model_type": "rerank", "fetch_from": "predefined-model", "label": pd.Object{"en_US": "Rank"}}) {
 			return
 		}
@@ -71,6 +94,43 @@ func TestRerankProvider(t *testing.T) {
 			t.Fatal("accepted invalid ranking", q, err)
 		}
 	}
+	req.Query = "rank"
+	req.Documents = []string{"a", "upload.png", "b"}
+	reads := 0
+	req.Images = &domain.RerankImages{Documents: map[int]string{1: "upload"}, Load: func(ctx context.Context, id string) (string, error) {
+		reads++
+		switch id {
+		case "upload":
+			return "aW1hZ2U=", nil
+		case "input":
+			return "cXVlcnk=", nil
+		}
+		return "", domain.ErrFile
+	}}
+	got, err := ranker.Rank(t.Context(), req)
+	if err != nil || reads != 0 || len(got.Docs) != 2 || got.Docs[0].Index != 2 {
+		t.Fatal("text-only fallback", got, reads, err)
+	}
+	req.Images.KeepWithoutVision = true
+	got, err = ranker.Rank(t.Context(), req)
+	if err != nil || reads != 0 || !got.Unchanged {
+		t.Fatal("unsupported vision model", got, reads, err)
+	}
+	vision.Store(true)
+	for _, id := range []string{"", "input"} {
+		req.Images.Query = id
+		got, err = ranker.Rank(t.Context(), req)
+		if err != nil || len(got.Docs) != 1 || got.Docs[0].Index != 1 || got.Docs[0].Score != .84 {
+			t.Fatal(got, err)
+		}
+	}
+	if reads != 3 {
+		t.Fatal("unexpected image reads", reads)
+	}
+	req.Images.Query = "missing"
+	if _, err := ranker.Rank(t.Context(), req); !errors.Is(err, domain.ErrFile) {
+		t.Fatal(err)
+	}
 	req.Caller.Tenant = uuid.NewString()
 	if _, err := ranker.Rank(t.Context(), req); err == nil {
 		t.Fatal("foreign tenant")
@@ -84,7 +144,7 @@ func TestRerankProvider(t *testing.T) {
 			}
 		}
 	}
-	if n != 5 {
+	if n != 6 {
 		t.Fatal(n)
 	}
 }

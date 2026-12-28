@@ -86,6 +86,12 @@ func (c *Client) Rerank(ctx context.Context, m domain.Model, query string, docs 
 	return out, err
 }
 
+func (c *Client) RerankFiles(ctx context.Context, m domain.Model, query domain.Object, docs []domain.Object, threshold *float64, topN *int) (domain.Object, error) {
+	var out domain.Object
+	err := c.first(ctx, m.Dispatch, "multimodal_rerank/invoke", domain.Object{"model_type": "rerank", "model": m.Name, "query": query, "docs": docs, "score_threshold": threshold, "top_n": topN}, &out)
+	return out, err
+}
+
 func (c *Client) Trigger(ctx context.Context, r domain.TriggerRequest) (domain.Object, error) {
 	if len(r.RawHTTP) == 0 || r.Subscription == nil {
 		return nil, domain.ErrInvalid

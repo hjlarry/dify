@@ -193,6 +193,22 @@ func TestSharedAttachmentIndex(t *testing.T) {
 	if len(files) != 1 || files[0].(object)["id"] != u.ID || files[0].(object)["extension"] != ".png" || files[0].(object)["source_url"] == "" {
 		t.Fatal(files)
 	}
+	c.svc.Rank = func(ctx context.Context, q domain.RerankRequest) (domain.Ranking, error) {
+		if q.Images == nil || q.Images.Query != u.ID || q.Images.Documents[0] != u.ID || !q.Images.KeepWithoutVision || len(q.Documents) != 1 {
+			t.Fatal(q)
+		}
+		if b, e := q.Images.Load(ctx, u.ID); e != nil || b != "aW1hZ2U=" {
+			t.Fatal("image load", e)
+		}
+		return domain.Ranking{Docs: []domain.Score{{Index: 0, Score: .93}}}, nil
+	}
+	opt := req["retrieval_model"].(object)
+	opt["reranking_enable"] = true
+	opt["reranking_model"] = object{"model": "rank", "provider": "test"}
+	records = c.call(key, "POST", "/"+ds+"/retrieve", req, 200)["records"].([]any)
+	if len(records) != 1 || records[0].(object)["score"] != .93 {
+		t.Fatal(records)
+	}
 	for i, doc := range docs {
 		c.call(key, "DELETE", "/"+ds+"/documents/"+doc, nil, 204)
 		if err = c.svc.Refresh(ctx, c.claim("purge")); err != nil {

@@ -30,17 +30,25 @@ func (s *Service) embedBatch(ctx context.Context, m provider.Model, kind string,
 	}
 	docs := make([]domain.Object, len(items))
 	for i, id := range items {
-		u, err := s.Files.Store.Upload(ctx, m.Tenant, id)
-		if err != nil || u.Tenant != m.Tenant || !strings.HasPrefix(u.Media, "image/") {
-			return nil, domain.ErrFile
-		}
-		b, err := s.Files.Bytes(ctx, u)
+		b, err := s.imageData(ctx, m.Tenant, id)
 		if err != nil {
 			return nil, err
 		}
-		docs[i] = domain.Object{"content": base64.StdEncoding.EncodeToString(b), "content_type": "image", "file_id": id}
+		docs[i] = domain.Object{"content": b, "content_type": "image", "file_id": id}
 	}
 	return s.Embedding.EmbedFiles(ctx, m, docs, kind)
+}
+
+func (s *Service) imageData(ctx context.Context, tenant, id string) (string, error) {
+	u, err := s.Files.Store.Upload(ctx, tenant, id)
+	if err != nil || u.Tenant != tenant || !strings.HasPrefix(u.Media, "image/") {
+		return "", domain.ErrFile
+	}
+	b, err := s.Files.Bytes(ctx, u)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(b), nil
 }
 
 // Resolve the model and authorize any file IDs before using either cache.

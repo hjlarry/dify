@@ -109,10 +109,10 @@ func (s *Service) vectorCandidates(ctx context.Context, caller domain.Caller, k 
 	if err != nil || len(points) == 0 {
 		return nil, err
 	}
-	if file != "" {
-		return aboveThreshold(points, o.Threshold), nil
-	}
 	if o.Weights != nil {
+		if file != "" {
+			return aboveThreshold(points, o.Threshold), nil
+		}
 		points = slices.DeleteFunc(points, func(p domain.Point) bool { return p.Type == "image" })
 		docs := pointTexts(points)
 		scores, err := keyword.Similarity(text, docs)
@@ -124,19 +124,27 @@ func (s *Service) vectorCandidates(ctx context.Context, caller domain.Caller, k 
 		}
 		return aboveThreshold(points, o.Threshold), nil
 	}
-	if k.Multimodal && o.Method == "semantic_search" {
-		return points, nil
+	var images *domain.RerankImages
+	if k.Multimodal || file != "" || slices.ContainsFunc(points, func(p domain.Point) bool { return p.Type == "image" }) {
+		images = &domain.RerankImages{Query: file, Documents: map[int]string{}, KeepWithoutVision: k.Multimodal && o.Method == "semantic_search", Load: func(ctx context.Context, id string) (string, error) { return s.imageData(ctx, k.Tenant, id) }}
+		for i, p := range points {
+			if p.Type == "image" {
+				images.Documents[i] = p.Node
+			}
+		}
 	}
-	points = slices.DeleteFunc(points, func(p domain.Point) bool { return p.Type == "image" })
-	if len(points) == 0 {
-		return nil, nil
+	if file != "" {
+		text = file
 	}
-	scores, err := s.rank(ctx, caller, text, o.Rerank, pointTexts(points), o.Threshold, len(points))
+	result, err := s.rank(ctx, domain.RerankRequest{Caller: caller, Model: o.Rerank, Query: text, Documents: pointTexts(points), Images: images, Threshold: &o.Threshold, TopN: len(points)})
 	if err != nil {
 		return nil, err
 	}
-	ranked := make([]domain.Point, 0, len(scores))
-	for _, r := range scores {
+	if result.Unchanged {
+		return points, nil
+	}
+	ranked := make([]domain.Point, 0, len(result.Docs))
+	for _, r := range result.Docs {
 		p := points[r.Index]
 		p.Score = r.Score
 		ranked = append(ranked, p)
@@ -152,26 +160,27 @@ func pointTexts(points []domain.Point) []string {
 	return docs
 }
 
-func (s *Service) rank(ctx context.Context, caller domain.Caller, query string, model *domain.Selection, docs []string, threshold float64, limit int) ([]domain.Score, error) {
+func (s *Service) rank(ctx context.Context, q domain.RerankRequest) (domain.Ranking, error) {
 	if s.Rank == nil {
-		return nil, domain.ErrRetrieval
+		return domain.Ranking{}, domain.ErrRetrieval
 	}
-	result, err := s.Rank(ctx, domain.RerankRequest{Caller: caller, Model: model, Query: query, Documents: docs, TopN: limit, Threshold: &threshold})
+	result, err := s.Rank(ctx, q)
 	if err != nil {
-		return nil, err
+		return domain.Ranking{}, err
 	}
 	seen := map[int]bool{}
 	out := make([]domain.Score, 0, len(result.Docs))
 	for _, row := range result.Docs {
-		if row.Index < 0 || row.Index >= len(docs) || seen[row.Index] || math.IsNaN(row.Score) || math.IsInf(row.Score, 0) {
-			return nil, domain.ErrRetrieval
+		if row.Index < 0 || row.Index >= len(q.Documents) || seen[row.Index] || math.IsNaN(row.Score) || math.IsInf(row.Score, 0) {
+			return domain.Ranking{}, domain.ErrRetrieval
 		}
 		seen[row.Index] = true
-		if row.Score >= threshold {
+		if q.Threshold == nil || row.Score >= *q.Threshold {
 			out = append(out, row)
 		}
 	}
-	return out, nil
+	result.Docs = out
+	return result, nil
 }
 
 func aboveThreshold(points []domain.Point, threshold float64) []domain.Point {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -13,6 +14,8 @@ type ModelResolver interface {
 	Resolve(context.Context, provider.Scope, provider.Target) (provider.Model, error)
 }
 type RankClient interface {
+	Schema(context.Context, provider.Model) (provider.Object, error)
+	RerankFiles(context.Context, provider.Model, provider.Object, []provider.Object, *float64, *int) (provider.Object, error)
 	Rerank(context.Context, provider.Model, string, []string, *float64, *int) (provider.Object, error)
 }
 
@@ -68,10 +71,51 @@ func (r Reranker) RankDataset(ctx context.Context, q domain.RerankRequest) (doma
 	if err != nil {
 		return result, err
 	}
-	n := min(q.TopN, len(q.Documents))
-	raw, err := r.Client.Rerank(ctx, m, q.Query, q.Documents, q.Threshold, &n)
+	result.Model = domain.Selection{Provider: m.ID.String(), Model: m.Name}
+	var raw domain.Object
+	var indices []int
+	if q.Images != nil {
+		schema, e := r.Client.Schema(ctx, m)
+		if e != nil {
+			return result, e
+		}
+		var features struct {
+			Features []string `json:"features"`
+		}
+		data, e := json.Marshal(schema)
+		if e != nil || json.Unmarshal(data, &features) != nil {
+			return result, provider.ErrProtocol
+		}
+		vision := slices.Contains(features.Features, "vision")
+		if !vision && (q.Images.KeepWithoutVision || q.Images.Query != "") {
+			result.Unchanged = true
+			return result, nil
+		}
+		if vision && (q.Images.Query != "" || len(q.Images.Documents) > 0) {
+			raw, err = r.multimodal(ctx, m, q)
+		} else if len(q.Images.Documents) > 0 {
+			var docs []string
+			for i, doc := range q.Documents {
+				if q.Images.Documents[i] == "" {
+					docs = append(docs, doc)
+					indices = append(indices, i)
+				}
+			}
+			if len(docs) == 0 {
+				return result, nil
+			}
+			q.Documents = docs
+		}
+	}
 	if err != nil {
 		return result, err
+	}
+	if raw == nil {
+		n := min(q.TopN, len(q.Documents))
+		raw, err = r.Client.Rerank(ctx, m, q.Query, q.Documents, q.Threshold, &n)
+		if err != nil {
+			return result, err
+		}
 	}
 	b, err := json.Marshal(raw)
 	var response struct {
@@ -89,8 +133,43 @@ func (r Reranker) RankDataset(ctx context.Context, q domain.RerankRequest) (doma
 			return domain.Ranking{}, provider.ErrProtocol
 		}
 		seen[*row.Index] = true
-		result.Docs = append(result.Docs, domain.Score{Index: *row.Index, Score: *row.Score})
+		index := *row.Index
+		if indices != nil {
+			index = indices[index]
+		}
+		result.Docs = append(result.Docs, domain.Score{Index: index, Score: *row.Score})
 	}
-	result.Model = domain.Selection{Provider: m.ID.String(), Model: m.Name}
 	return result, nil
+}
+
+func (r Reranker) multimodal(ctx context.Context, m provider.Model, q domain.RerankRequest) (provider.Object, error) {
+	input := func(text, id string) (domain.Object, error) {
+		if id == "" {
+			return domain.Object{"content_type": "text", "content": text}, nil
+		}
+		if q.Images.Load == nil {
+			return nil, provider.ErrInvalid
+		}
+		b, e := q.Images.Load(ctx, id)
+		if e != nil {
+			return nil, e
+		}
+		return domain.Object{"content_type": "image", "content": b}, nil
+	}
+	query, err := input(q.Query, q.Images.Query)
+	if err != nil {
+		return nil, err
+	}
+	docs := make([]domain.Object, len(q.Documents))
+	for i, doc := range q.Documents {
+		if docs[i], err = input(doc, q.Images.Documents[i]); err != nil {
+			return nil, err
+		}
+	}
+	n := min(q.TopN, len(docs))
+	out, err := r.Client.RerankFiles(ctx, m, query, docs, q.Threshold, &n)
+	if err == nil && out == nil {
+		return nil, provider.ErrProtocol
+	}
+	return out, err
 }
