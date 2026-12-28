@@ -54,6 +54,7 @@ type payload struct {
 
 func (a API) Register(mux *http.ServeMux) {
 	a.conversationRoutes(mux)
+	mux.HandleFunc("GET /v1/messages", a.query(a.messages))
 	mux.HandleFunc("POST /v1/messages/{message}/feedbacks", a.withBody(a.feedback))
 	mux.HandleFunc("GET /v1/app/feedbacks", a.Tokens.Handler(false, nil, a.feedbacks))
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))
@@ -237,7 +238,7 @@ func reject(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return
-	case errors.Is(err, domain.ErrConversation), errors.Is(err, domain.ErrMessage), errors.Is(err, domain.ErrParent):
+	case errors.Is(err, domain.ErrConversation), errors.Is(err, domain.ErrMessage), errors.Is(err, domain.ErrFirstMessage), errors.Is(err, domain.ErrParent):
 		httpserver.WriteError(w, 404, "not_found", err.Error())
 	case errors.Is(err, domain.ErrCompleted):
 		httpserver.WriteError(w, 400, "conversation_completed", "The conversation has ended. Please start a new conversation.")

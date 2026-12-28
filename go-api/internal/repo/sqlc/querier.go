@@ -296,6 +296,9 @@ type Querier interface {
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
+	MessagePage(ctx context.Context, arg MessagePageParams) ([]MessagePageRow, error)
+	MessagePageFiles(ctx context.Context, arg MessagePageFilesParams) ([]MessagePageFilesRow, error)
+	MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
@@ -312,6 +315,7 @@ type Querier interface {
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
+	OwnedMessageCursor(ctx context.Context, arg OwnedMessageCursorParams) (pgtype.Timestamp, error)
 	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error

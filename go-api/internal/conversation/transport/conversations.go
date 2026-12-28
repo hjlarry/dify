@@ -46,12 +46,16 @@ func conversationError(w http.ResponseWriter, err error) {
 	}
 }
 
-func conversationView(c domain.Conversation) fields {
+func (a API) conversationView(r *http.Request, caller domain.Caller, c domain.Conversation) (fields, error) {
+	inputs, err := a.Service.Inputs(r.Context(), caller, c.ID, c.Inputs)
+	if err != nil {
+		return nil, err
+	}
 	var intro any
 	if c.HasIntro {
 		intro = c.Introduction
 	}
-	return fields{"id": c.ID, "name": c.Name, "inputs": c.Inputs, "status": c.Status, "introduction": intro, "created_at": c.Created.Unix(), "updated_at": c.Updated.Unix()}
+	return fields{"id": c.ID, "name": c.Name, "inputs": inputs, "status": c.Status, "introduction": intro, "created_at": c.Created.Unix(), "updated_at": c.Updated.Unix()}, nil
 }
 
 func (a API) conversations(w http.ResponseWriter, r *http.Request, c domain.Caller) {
@@ -78,7 +82,11 @@ func (a API) conversations(w http.ResponseWriter, r *http.Request, c domain.Call
 	}
 	data := make([]fields, len(rows))
 	for i, row := range rows {
-		data[i] = conversationView(row)
+		data[i], err = a.conversationView(r, c, row)
+		if err != nil {
+			reject(w, err)
+			return
+		}
 	}
 	httpserver.WriteJSON(w, 200, fields{"limit": limit, "has_more": more, "data": data})
 }
@@ -107,5 +115,31 @@ func (a API) rename(w http.ResponseWriter, r *http.Request, c domain.Caller, b p
 		conversationError(w, err)
 		return
 	}
-	httpserver.WriteJSON(w, 200, conversationView(row))
+	item, err := a.conversationView(r, c, row)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, item)
+}
+
+func (a API) messages(w http.ResponseWriter, r *http.Request, c domain.Caller) {
+	if !chatMode(w, c) {
+		return
+	}
+	q := r.URL.Query()
+	if !q.Has("conversation_id") {
+		httpserver.MissingFields(w, "conversation_id")
+		return
+	}
+	limit, ok := number(w, r, "limit", 20, 100)
+	if !ok {
+		return
+	}
+	page, err := a.Service.Messages(r.Context(), c, q.Get("conversation_id"), q.Get("first_id"), limit)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, page)
 }

@@ -337,3 +337,9 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 	prog.Engine.Parallelism = s.Parallelism
 	return prog
 }
+
+// InputFiles resolves uploads for the supplied authenticated owner, sharing
+// the same file policy across conversations, workflow inputs and callbacks.
+func(s *Service) InputFiles(o domain.RunOwner) nodes.InputFileResolver{
+ return s.files(domain.Job{Execution:domain.Execution{Owner:o}}).Resolve
+}
