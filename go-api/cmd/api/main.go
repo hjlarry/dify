@@ -19,6 +19,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/provider"
 )
 
 func main() {
@@ -40,6 +41,12 @@ func main() {
 	defer storage.Close()
 	mux := httpserver.NewMux()
 	console, _ := identity.Register(mux, cfg, storage, saas, enterprise)
+	_, daemon, err := provider.Register(mux, storage, console.Auth, console.Required)
+	if err != nil {
+		logger.Error("invalid plugin daemon configuration", "err", err)
+		os.Exit(1)
+	}
+	defer daemon.Close()
 	apps := &app.Service{Auth: console.Auth, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{

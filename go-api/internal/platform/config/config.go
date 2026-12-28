@@ -17,6 +17,7 @@ type Config struct {
 	PasswordPepper       string
 	PluginDaemonURL      string
 	PluginDaemonKey      string
+	PluginDaemonTimeout  time.Duration
 	SandboxURL           string
 	SandboxAPIKey        string
 	EncryptDatasetIDs    bool
@@ -49,6 +50,7 @@ func LoadFromEnv() Config {
 		PasswordPepper:       envOr("PASSWORD_PEPPER", ""),
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
+		PluginDaemonTimeout:  time.Duration(envIntOr("PLUGIN_DAEMON_TIMEOUT", 600)) * time.Second,
 		SandboxURL:           envOr("CODE_EXECUTION_ENDPOINT", "http://127.0.0.1:8194"),
 		SandboxAPIKey:        envOr("CODE_EXECUTION_API_KEY", ""),
 		EncryptDatasetIDs:    envBool("DSL_EXPORT_ENCRYPT_DATASET_ID", true),
