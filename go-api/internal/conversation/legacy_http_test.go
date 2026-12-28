@@ -1,8 +1,13 @@
 package conversation_test
 
 import (
+	"bufio"
+	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
@@ -95,4 +100,92 @@ func TestCompletionHTTP(t *testing.T) {
 		}
 	}
 	h.json("POST", completionPath+"/"+got["task_id"].(string)+"/stop", obj{"user": "visitor"}, 200)
+}
+
+// The plugin deliberately withholds the next token until the client is
+// done. Buffering the first frame or waiting for a second token to stop
+// would deadlock this exchange.
+func TestLegacyStopWhileModelBlocked(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	h := pluginHost(t, greeting, func(w http.ResponseWriter, c mock.Call) bool {
+		if c.Path != "dispatch/llm/invoke" {
+			return false
+		}
+		mock.Send(w, mock.Delta(0, "第一句", "", nil))
+		select {
+		case <-release:
+		case <-time.After(5 * time.Second):
+			t.Error("stop waited on plugin")
+		}
+		return true
+	})
+	h.legacy("chat", "prompt")
+	h.credentials()
+	h.exec("UPDATE apps SET max_active_requests=1 WHERE id=$1", h.req.App)
+	b := chatBody()
+	b["response_mode"] = "streaming"
+	resp := h.request("POST", chatPath, b, 200)
+	defer resp.Body.Close()
+	reader := bufio.NewReader(resp.Body)
+	line, err := reader.ReadBytes('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := frames(t, line)[0]
+	if item["answer"] != "第一句" {
+		t.Fatal(item)
+	}
+	stop := chatPath + "/" + item["task_id"].(string) + "/stop"
+	h.json("POST", stop, obj{"user": "someone"}, 200)
+	if err := h.json("POST", chatPath, b, 429); err["code"] != "too_many_requests" {
+		t.Fatal(err)
+	}
+	h.json("POST", stop, obj{"user": "visitor"}, 200)
+	rest, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final := frames(t, rest); len(final) != 1 || final[0]["event"] != "message_end" || final[0]["id"] != item["id"] {
+		t.Fatal(final)
+	}
+	h.json("POST", stop, obj{"user": "visitor"}, 200)
+	if h.count("go_message_tasks") != 0 || h.count("messages") != 1 {
+		t.Fatal("generation leaked")
+	}
+	p := h.json("GET", "/v1/messages?user=visitor&conversation_id="+item["conversation_id"].(string), nil, 200)
+	if m := p["data"].([]any)[0].(obj); m["status"] != "normal" || m["answer"] != "第一句" {
+		t.Fatal(m)
+	}
+}
+
+func TestDirectProviderFailure(t *testing.T) {
+	h := pluginHost(t, greeting, func(w http.ResponseWriter, c mock.Call) bool {
+		if c.Path != "dispatch/llm/invoke" {
+			return false
+		}
+		mock.Send(w, mock.Delta(0, "partial", "", nil))
+		_ = json.NewEncoder(w).Encode(obj{"code": -500, "message": `{"error_type":"InvokeRateLimitError","message":"secret-provider-data"}`})
+		return true
+	})
+	h.legacy("chat", "prompt")
+	h.credentials()
+	b := chatBody()
+	if err := h.json("POST", chatPath, b, 429); err["code"] != "rate_limit_error" {
+		t.Fatal(err)
+	}
+	b["response_mode"] = "streaming"
+	events := h.stream(chatPath, b)
+	if len(events) != 2 || events[1]["code"] != "rate_limit_error" || events[1]["event"] != "error" || events[1]["status"] != float64(429) || events[1]["message_id"] != events[0]["id"] || events[1]["task_id"] != nil {
+		t.Fatal(events)
+	}
+	raw, _ := json.Marshal(events)
+	if strings.Contains(string(raw), "secret-provider-data") {
+		t.Fatal("plugin payload leaked")
+	}
+	var ok bool
+	err := h.c.Storage.PG.QueryRow(t.Context(), `SELECT count(*)=2 AND bool_and(status='error' AND error NOT LIKE '%secret-provider-data%' AND answer='partial') FROM messages`).Scan(&ok)
+	if err != nil || !ok || h.count("go_message_tasks") != 0 {
+		t.Fatal(ok, err)
+	}
 }
