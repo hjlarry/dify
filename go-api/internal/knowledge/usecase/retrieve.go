@@ -31,7 +31,13 @@ func (s *Service) Retrieve(ctx context.Context, r domain.Search) (domain.Result,
 			return empty, domain.ErrFile
 		}
 	}
+	var usage domain.Object
 	switch r.FilterMode {
+	case "automatic":
+		r.Filter, usage, err = s.automaticFilter(ctx, r, indices)
+		if err != nil {
+			return empty, err
+		}
 	case "", "disabled":
 		r.Filter = nil
 	case "manual":
@@ -43,10 +49,21 @@ func (s *Service) Retrieve(ctx context.Context, r domain.Search) (domain.Result,
 	default:
 		return empty, domain.Invalid("Invalid metadata filtering mode.")
 	}
-	if r.Mode == "single" && len(indices) != 1 {
-		return empty, domain.Invalid("A routing model is required.")
+	if r.Mode == "single" {
+		var routed domain.Object
+		indices, routed, err = s.selectIndex(ctx, r, indices)
+		if err != nil {
+			return empty, err
+		}
+		usage, err = plusUsage(usage, routed)
+		if err != nil || len(indices) == 0 {
+			empty.Usage = usage
+			return empty, err
+		}
 	}
-	return s.retrieveSelected(ctx, r, indices)
+	out, err := s.retrieveSelected(ctx, r, indices)
+	out.Usage = usage
+	return out, err
 }
 
 func validateCombination(r domain.Search, indices []domain.Index) error {

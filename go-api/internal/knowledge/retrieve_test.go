@@ -12,6 +12,7 @@ import (
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 func (c *fixture) caller() domain.Caller {
@@ -185,5 +186,92 @@ func TestExternalAppSource(t *testing.T) {
 	got, err = c.svc.Retrieve(t.Context(), r)
 	if err != nil || len(got.Sources) > 0 {
 		t.Fatal(got, err)
+	}
+}
+
+type router struct {
+	estimateModel
+	t                   *testing.T
+	selected, app, user string
+	tools               bool
+	calls               int
+}
+
+func (r *router) Schema(ctx context.Context, m provider.Model) (object, error) {
+	if r.tools {
+		return object{"features": []any{"tool-call"}}, nil
+	}
+	return object{"features": []string{}}, nil
+}
+func (r *router) InvokeLLM(ctx context.Context, req provider.LLMRequest, emit func(provider.Chunk) error) error {
+	r.calls++
+	if req.App != r.app || req.User != r.user || req.Name != "summary" || req.Parameters["stop"] != nil {
+		r.t.Fatalf("call %#v", req)
+	}
+	var v provider.Chunk
+	v.Delta.Usage = object{"total_tokens": 5, "prompt_tokens": 3, "completion_tokens": 2, "total_price": "0.1", "currency": "USD", "latency": 1.5}
+	switch {
+	case len(req.Messages) == 6:
+		if !req.Stream || !strings.Contains(domain.Text(req.Messages[5]["content"]), "version") || !slices.Equal(req.Stop, []string{"end"}) {
+			r.t.Fatal(req)
+		}
+		v.Delta.Message = object{"content": "```json\n" + `{"metadata_map":[{"metadata_field_name":"version","metadata_field_value":2,"comparison_operator":"="},{"metadata_field_name":"unknown","metadata_field_value":1,"comparison_operator":"is"}]}` + "\n```"}
+		v.Delta.Usage["total_price"] = "0.03"
+	case r.tools:
+		if req.Stream || len(req.Tools) != 2 || req.Parameters["temperature"] != .2 {
+			r.t.Fatal(req)
+		}
+		v.Delta.Message = object{"tool_calls": []any{object{"function": object{"name": r.selected}}}}
+	default:
+		if !req.Stream || !slices.Equal(req.Stop, []string{"Observation:"}) {
+			r.t.Fatal(req)
+		}
+		v.Delta.Message = object{"content": "Thought: choose\nAction:\n```json\n{\"action\":\"" + r.selected + "\"}\n```"}
+	}
+	return emit(v)
+}
+
+func TestAppRetrievalRouterAndUsage(t *testing.T) {
+	c := setup(t)
+	ctx, key := t.Context(), c.key()
+	a, b := c.economy(key, "first"), c.economy(key, "second")
+	for _, ds := range []string{a, b} {
+		c.call(key, "POST", "/"+ds+"/metadata", object{"type": "number", "name": "version"}, 201)
+		for i := 1; i <= 2; i++ {
+			doc := c.createText(key, ds, []string{"old", "new"}[i-1], "workflow", nil)
+			c.ingest()
+			c.refresh()
+			pgtest.Exec(t, c.Storage.PG, `UPDATE documents SET doc_metadata=jsonb_build_object('version',$2::int,'unknown',1) WHERE id=$1`, doc, i)
+		}
+	}
+	caller := c.caller()
+	g := &router{t: t, selected: b, app: caller.App, user: c.Account, tools: true}
+	c.svc.Generator = g
+	c.svc.Models = g
+	model := &domain.Model{Provider: "test", Name: "summary", Mode: "chat", Parameters: object{"stop": "end"}}
+	req := domain.Search{Caller: caller, Mode: "single", Model: model, Datasets: []string{a, b}, Query: "workflow", FilterMode: "automatic", MetadataModel: model}
+	out, err := c.svc.Retrieve(ctx, req)
+	if err != nil || len(out.Sources) != 1 || out.Usage["total_tokens"] != int64(10) || out.Usage["total_price"] != "0.13" || out.Usage["latency"] != 3.0 || model.Parameters["stop"] != "end" {
+		t.Fatal(out, err)
+	}
+	if meta := domain.Child(out.Sources[0]["metadata"]); meta["dataset_id"] != b || domain.Child(meta["doc_metadata"])["version"] != 2.0 {
+		t.Fatal(meta)
+	}
+	req.FilterMode = "disabled"
+	g.tools = false
+	g.selected = uuid.NewString()
+	got, err := c.svc.Retrieve(ctx, req)
+	if err != nil || len(got.Sources) != 0 || got.Usage["total_tokens"] != 5 {
+		t.Fatal(got, err)
+	}
+	g.selected = a
+	got, err = c.svc.Retrieve(ctx, req)
+	if err != nil || len(got.Sources) != 2 || domain.Child(got.Sources[0]["metadata"])["dataset_id"] != a {
+		t.Fatal(got, err)
+	}
+	req.Datasets = []string{a}
+	got, err = c.svc.Retrieve(ctx, req)
+	if err != nil || len(got.Sources) != 2 || g.calls != 4 || got.Usage != nil {
+		t.Fatal(got, g.calls, err)
 	}
 }
