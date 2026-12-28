@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
 // Reference captured from 1.21.1 CotAgentOutputParser with one Unicode
@@ -50,7 +52,7 @@ func TestReactPartialAction(t *testing.T) {
 	if got := p.Finish(); got != "{\"tool\":" || p.Action != nil || p.Finish() != "" {
 		t.Fatal(got, p.Action)
 	}
-	if got := jsonText([]byte(`{"q":"中文:,\"\\","x":1,"lang":"你好"}`), true); got != `{"q": "\u4e2d\u6587:,\"\\", "x": 1, "lang": "\u4f60\u597d"}` {
+	if got := pyjson.Format([]byte(`{"q":"中文:,\"\\","x":1,"lang":"你好"}`), true); got != `{"q": "\u4e2d\u6587:,\"\\", "x": 1, "lang": "\u4f60\u597d"}` {
 		t.Fatal(got)
 	}
 }

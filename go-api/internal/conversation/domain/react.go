@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 
@@ -23,42 +22,7 @@ func (a Action) Text() string {
 	if json.Unmarshal(a.Input, &plain) == nil {
 		return plain
 	}
-	return jsonText(a.Input, false)
-}
-
-// Keep Python's spaces and property order, including inside a malformed
-// action which has to be shown as plain text. Never split quoted strings.
-func jsonText(raw []byte, ascii bool) string {
-	var buffer bytes.Buffer
-	if json.Compact(&buffer, raw) != nil {
-		return string(raw)
-	}
-	data := buffer.Bytes()
-	var out strings.Builder
-	for i := 0; i < len(data); i++ {
-		switch data[i] {
-		case ':', ',':
-			out.WriteByte(data[i])
-			out.WriteByte(' ')
-		case '"':
-			start := i
-			for i++; data[i] != '"'; i++ {
-				if data[i] == '\\' {
-					i++
-				}
-			}
-			if ascii {
-				var value string
-				_ = json.Unmarshal(data[start:i+1], &value)
-				pyjson.Quote(&out, value)
-			} else {
-				out.Write(data[start : i+1])
-			}
-		default:
-			out.WriteByte(data[i])
-		}
-	}
-	return out.String()
+	return pyjson.Format(a.Input, false)
 }
 
 // The compatibility parser accepts one action per step. A fenced array
@@ -129,7 +93,7 @@ func (p *ReactParser) flush(out *strings.Builder) {
 	if action := parseAction(raw); action != nil {
 		p.Action = action
 	} else if source == raw || json.Valid([]byte(raw)) && (strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "{")) {
-		out.WriteString(jsonText([]byte(raw), false))
+		out.WriteString(pyjson.Format([]byte(raw), false))
 	} else {
 		out.WriteString(source)
 	}

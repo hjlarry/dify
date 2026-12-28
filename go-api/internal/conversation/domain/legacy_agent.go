@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
@@ -90,7 +91,7 @@ func (p AgentPlan) Rounds() int { return min(p.Limit, 99) + 1 }
 
 func (a Action) JSON() string {
 	data, _ := json.Marshal(a)
-	return jsonText(data, true)
+	return pyjson.Format(data, true)
 }
 
 func Scratchpad(thought, action, observation string) string {
@@ -132,7 +133,7 @@ func (p AgentPlan) History(thoughts []Thought, fallback string) []provider.Objec
 			Name  string          `json:"action"`
 			Input json.RawMessage `json:"action_input"`
 		}{calls[0].Name, calls[0].Input})
-		text = Scratchpad(thoughts[0].Text, jsonText(raw, true), *calls[len(calls)-1].Output)
+		text = Scratchpad(thoughts[0].Text, pyjson.Format(raw, true), *calls[len(calls)-1].Output)
 	}
 	return []provider.Object{{"role": "assistant", "content": text}}
 }
@@ -216,7 +217,7 @@ func (p AgentPlan) Request(d Direct, r AgentRound) (provider.LLMRequest, error) 
 		return req, err
 	}
 	system := strings.ReplaceAll(p.First, "{{instruction}}", p.Instruction)
-	system = strings.ReplaceAll(system, "{{tools}}", jsonText(raw, true))
+	system = strings.ReplaceAll(system, "{{tools}}", pyjson.Format(raw, true))
 	system = strings.ReplaceAll(system, "{{tool_names}}", strings.Join(names, ", "))
 	if p.Mode == "completion" {
 		var history strings.Builder
