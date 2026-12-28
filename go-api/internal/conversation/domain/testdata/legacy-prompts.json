@@ -1,0 +1,133 @@
+[
+  {
+    "app": "chat",
+    "query": "你好",
+    "mode": "chat",
+    "prompt_type": "simple",
+    "messages": [
+      {
+        "role": "system",
+        "content": "请称呼我 小王\n"
+      },
+      {
+        "role": "user",
+        "content": "你好"
+      }
+    ],
+    "stop": null
+  },
+  {
+    "app": "chat",
+    "query": "你好",
+    "mode": "chat",
+    "prompt_type": "advanced",
+    "messages": [
+      {
+        "role": "system",
+        "content": "您好 小王 {#query#}"
+      },
+      {
+        "role": "user",
+        "content": "补充"
+      },
+      {
+        "role": "user",
+        "content": "你好"
+      }
+    ],
+    "stop": [
+      "END"
+    ]
+  },
+  {
+    "app": "chat",
+    "query": "你好",
+    "mode": "completion",
+    "prompt_type": "simple",
+    "messages": [
+      {
+        "role": "user",
+        "content": "请称呼我 小王\n\n\nHuman: 你好\n\nAssistant: "
+      }
+    ],
+    "stop": [
+      "\nHuman:",
+      "</histories>"
+    ]
+  },
+  {
+    "app": "chat",
+    "query": "你好",
+    "mode": "completion",
+    "prompt_type": "advanced",
+    "messages": [
+      {
+        "role": "user",
+        "content": "您好 小王 你好"
+      }
+    ],
+    "stop": [
+      "END"
+    ]
+  },
+  {
+    "app": "completion",
+    "query": "",
+    "mode": "chat",
+    "prompt_type": "simple",
+    "messages": [
+      {
+        "role": "user",
+        "content": "请称呼我 小王\n"
+      }
+    ],
+    "stop": null
+  },
+  {
+    "app": "completion",
+    "query": "",
+    "mode": "chat",
+    "prompt_type": "advanced",
+    "messages": [
+      {
+        "role": "system",
+        "content": "您好 小王 {#query#}"
+      },
+      {
+        "role": "user",
+        "content": "补充"
+      }
+    ],
+    "stop": [
+      "END"
+    ]
+  },
+  {
+    "app": "completion",
+    "query": "",
+    "mode": "completion",
+    "prompt_type": "simple",
+    "messages": [
+      {
+        "role": "user",
+        "content": "请称呼我 小王\n"
+      }
+    ],
+    "stop": null
+  },
+  {
+    "app": "completion",
+    "query": "",
+    "mode": "completion",
+    "prompt_type": "advanced",
+    "messages": [
+      {
+        "role": "user",
+        "content": "您好 小王 {#query#}"
+      }
+    ],
+    "stop": [
+      "END"
+    ]
+  }
+]
