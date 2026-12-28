@@ -15,6 +15,9 @@ type SearchStore interface {
 	Index(context.Context, string, string) (domain.Index, error)
 	KeywordIndex(context.Context, domain.Index) (string, []byte, error)
 	MatchDocuments(context.Context, domain.Index, *domain.Filter) ([]string, error)
+	VectorDocuments(context.Context, domain.Index, []string) ([]string, error)
+	VerifiedPoints(context.Context, domain.Index, []domain.Point, *domain.Filter) ([]domain.Point, error)
+	VectorHits(context.Context, domain.Index, []domain.Point, *domain.Filter) ([]domain.Hit, error)
 	KeywordMatches(context.Context, domain.Index, []string, []string, int) ([]domain.Match, error)
 	Hits(context.Context, domain.Index, []domain.Match, *domain.Filter) ([]domain.Hit, error)
 }

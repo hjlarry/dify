@@ -155,8 +155,33 @@ func TestSharedAttachmentIndex(t *testing.T) {
 		c.call(key, "POST", path, object{"segments": []object{{"content": "annotation", "attachment_ids": []string{u.ID}}}}, 200)
 		c.refresh()
 	}
-	if model.files != 1 || len(v.rows) != 5 || v.rows[u.ID].Type != "image" {
+	if model.files != 1 || len(v.rows) != 5 || v.rows[u.ID].Type != "image" || v.rows[u.ID].Document != u.ID {
 		t.Fatal(model.files, v.rows)
+	}
+	k, err := c.svc.Store.Index(ctx, c.Tenant, ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, c.Storage.PG, `UPDATE documents SET doc_metadata='{"team":"red"}' WHERE id=$1`, docs[1])
+	filter := &domain.Filter{Conditions: []domain.Condition{{Name: "team", Operator: "is", Value: "red"}}}
+	expanded, err := c.svc.Store.VectorDocuments(ctx, k, []string{docs[1]})
+	if err != nil || !slices.Equal(expanded, []string{docs[1], u.ID}) {
+		t.Fatal("filter expansion", expanded, err)
+	}
+	row := v.rows[u.ID]
+	row.Score = .9
+	row.Content = "external content"
+	verified, err := c.svc.Store.VerifiedPoints(ctx, k, []domain.Point{row, row}, nil)
+	if err != nil || len(verified) != 1 || verified[0].Content != "one.png" {
+		t.Fatal(verified, err)
+	}
+	hits, err := c.svc.Store.VectorHits(ctx, k, verified, nil)
+	if err != nil || len(hits) != 2 || !slices.Equal(hits[0].Files, []string{u.ID}) || !slices.Equal(hits[1].Files, []string{u.ID}) {
+		t.Fatal(hits, err)
+	}
+	hits, err = c.svc.Store.VectorHits(ctx, k, verified, filter)
+	if err != nil || len(hits) != 1 || hits[0].Document != docs[1] || hits[0].Score != .9 {
+		t.Fatal(hits, err)
 	}
 	for i, doc := range docs {
 		c.call(key, "DELETE", "/"+ds+"/documents/"+doc, nil, 204)
@@ -221,4 +246,52 @@ func TestVectorInputSelection(t *testing.T) {
 	if !summary {
 		t.Fatal("summary not bound")
 	}
+	k, err := c.svc.Store.Index(ctx, c.Tenant, ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var good, bad []domain.Point
+	for _, p := range v.rows {
+		p.Score = map[string]float64{"colors": .65, "cyan": .8, "gold": .72}[p.Content]
+		p.Content = "stale, never rerank"
+		good = append(good, p, p)
+		r := p
+		r.Hash = "stale"
+		bad = append(bad, r)
+		r = p
+		r.Dataset = doc
+		bad = append(bad, r)
+		r = p
+		r.Document = ds
+		bad = append(bad, r)
+		r = p
+		r.Summary = !p.Summary
+		bad = append(bad, r)
+		if p.Summary {
+			r = p
+			r.Original = doc
+			bad = append(bad, r)
+		}
+	}
+	if valid, e := c.svc.Store.VerifiedPoints(ctx, k, bad, nil); e != nil || len(valid) != 0 {
+		t.Fatal("invalid", valid, e)
+	}
+	valid, err := c.svc.Store.VerifiedPoints(ctx, k, good, nil)
+	if err != nil || len(valid) != 3 {
+		t.Fatal("valid", valid, err)
+	}
+	for _, p := range valid {
+		if p.Content == "stale, never rerank" || len(p.Vector) != 0 {
+			t.Fatal("provider data", p)
+		}
+	}
+	hits, err := c.svc.Store.VectorHits(ctx, k, valid, nil)
+	if err != nil || len(hits) != 1 || hits[0].Score != .8 || hits[0].Summary != "colors" || len(hits[0].Children) != 2 || hits[0].Children[0]["content"] != "cyan" || hits[0].Children[1]["score"] != .72 {
+		t.Fatal(hits, err)
+	}
+	pgtest.Exec(t, c.Storage.PG, `UPDATE documents SET archived=true WHERE id=$1`, doc)
+	if hits, e := c.svc.Store.VectorHits(ctx, k, valid, nil); e != nil || len(hits) != 0 {
+		t.Fatal("stale", hits, e)
+	}
+
 }

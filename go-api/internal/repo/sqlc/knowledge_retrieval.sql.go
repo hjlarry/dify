@@ -271,3 +271,132 @@ func (q *Queries) SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) 
 	}
 	return result.RowsAffected(), nil
 }
+
+const vectorDocumentAttachments = `-- name: VectorDocumentAttachments :many
+SELECT DISTINCT b.attachment_id::text AS attachment
+FROM segment_attachment_bindings b
+JOIN document_segments s ON s.id=b.segment_id AND s.tenant_id=b.tenant_id AND s.dataset_id=b.dataset_id AND s.document_id=b.document_id
+JOIN documents d ON d.id=b.document_id AND d.tenant_id=b.tenant_id AND d.dataset_id=b.dataset_id
+JOIN datasets k ON k.id=b.dataset_id AND k.tenant_id=b.tenant_id
+JOIN upload_files u ON u.id=b.attachment_id AND u.tenant_id=b.tenant_id
+WHERE b.tenant_id=$1::text::uuid AND b.dataset_id=$2::text::uuid
+ AND b.document_id=ANY($3::text[]::uuid[])
+ AND d.enabled AND NOT d.archived AND d.indexing_status='completed' AND s.enabled AND s.status='completed'
+ORDER BY attachment
+`
+
+type VectorDocumentAttachmentsParams struct {
+	Tenant    string   `json:"tenant"`
+	Dataset   string   `json:"dataset"`
+	Documents []string `json:"documents"`
+}
+
+func (q *Queries) VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, vectorDocumentAttachments, arg.Tenant, arg.Dataset, arg.Documents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var attachment string
+		if err := rows.Scan(&attachment); err != nil {
+			return nil, err
+		}
+		items = append(items, attachment)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const vectorOwners = `-- name: VectorOwners :many
+WITH candidates AS (
+ SELECT s.id AS segment_id,s.document_id,s.tenant_id,s.dataset_id,s.id AS row_id,
+  'segment'::text AS kind,coalesce(s.index_node_id,'')::text AS node,coalesce(s.index_node_hash,'')::text AS hash,s.content,s.position
+ FROM document_segments s
+ WHERE s.tenant_id=$1::text::uuid AND s.dataset_id=$2::text::uuid AND s.index_node_id=ANY($5::text[])
+ UNION ALL
+ SELECT c.segment_id,c.document_id,c.tenant_id,c.dataset_id,c.id,
+  'child'::text,c.index_node_id,c.index_node_hash,c.content,c.position
+ FROM child_chunks c
+ WHERE c.tenant_id=$1::text::uuid AND c.dataset_id=$2::text::uuid AND c.index_node_id=ANY($5::text[])
+ UNION ALL
+ SELECT h.chunk_id,h.document_id,$1::text::uuid,h.dataset_id,h.id,
+  'summary'::text,h.summary_index_node_id,h.summary_index_node_hash,h.summary_content,0::int
+ FROM document_segment_summaries h
+ WHERE h.dataset_id=$2::text::uuid AND h.enabled AND h.status='completed' AND h.summary_index_node_id=ANY($5::text[])
+ UNION ALL
+ SELECT b.segment_id,b.document_id,b.tenant_id,b.dataset_id,b.attachment_id,
+  'image'::text,b.attachment_id::text,''::text,u.name,0::int
+ FROM segment_attachment_bindings b JOIN upload_files u ON u.tenant_id=b.tenant_id AND u.id=b.attachment_id
+ WHERE b.tenant_id=$1::text::uuid AND b.dataset_id=$2::text::uuid AND b.attachment_id=ANY($6::text[]::uuid[])
+)
+SELECT r.segment_id::text AS segment,r.document_id::text AS document,r.row_id::text AS id,r.kind,r.node,coalesce(r.hash,'')::text AS hash,coalesce(r.content,'')::text AS content,r.position
+FROM candidates r
+JOIN document_segments s ON s.id=r.segment_id AND s.document_id=r.document_id AND s.dataset_id=r.dataset_id AND s.tenant_id=r.tenant_id
+JOIN documents d ON d.id=r.document_id AND d.dataset_id=r.dataset_id AND d.tenant_id=r.tenant_id
+JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
+WHERE d.tenant_id=$1::text::uuid AND d.dataset_id=$2::text::uuid
+ AND d.enabled AND NOT d.archived AND d.indexing_status='completed' AND s.enabled AND s.status='completed'
+ AND (r.kind!='child' OR d.doc_form='hierarchical_model') AND (r.kind!='segment' OR d.doc_form!='hierarchical_model')
+ AND (NOT $3::boolean OR d.id=ANY($4::text[]::uuid[]))
+ORDER BY d.id,s.position,s.id,r.position,r.row_id
+`
+
+type VectorOwnersParams struct {
+	Tenant    string   `json:"tenant"`
+	Dataset   string   `json:"dataset"`
+	Filtered  bool     `json:"filtered"`
+	Documents []string `json:"documents"`
+	Nodes     []string `json:"nodes"`
+	Images    []string `json:"images"`
+}
+
+type VectorOwnersRow struct {
+	Segment  string `json:"segment"`
+	Document string `json:"document"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Node     string `json:"node"`
+	Hash     string `json:"hash"`
+	Content  string `json:"content"`
+	Position int32  `json:"position"`
+}
+
+func (q *Queries) VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error) {
+	rows, err := q.db.Query(ctx, vectorOwners,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Filtered,
+		arg.Documents,
+		arg.Nodes,
+		arg.Images,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VectorOwnersRow{}
+	for rows.Next() {
+		var i VectorOwnersRow
+		if err := rows.Scan(
+			&i.Segment,
+			&i.Document,
+			&i.ID,
+			&i.Kind,
+			&i.Node,
+			&i.Hash,
+			&i.Content,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

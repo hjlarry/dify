@@ -334,6 +334,8 @@ type Querier interface {
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
+	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
+	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)

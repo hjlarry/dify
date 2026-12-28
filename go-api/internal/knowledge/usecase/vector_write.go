@@ -77,7 +77,7 @@ func (s *Service) embedPoints(ctx context.Context, a domain.Scope, w domain.Inde
 			if err != nil {
 				return nil, err
 			}
-			meta := domain.VectorMetadata{Dataset: k.Dataset, Document: w.Source.Document, Node: id, Type: "image"}
+			meta := domain.VectorMetadata{Dataset: k.Dataset, Document: id, Node: id, Type: "image"}
 			points = append(points, domain.Point{VectorMetadata: meta, Content: u.Name, Vector: vectors[i]})
 		}
 	}

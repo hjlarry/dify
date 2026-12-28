@@ -94,7 +94,15 @@ func (s *Store) KeywordMatches(ctx context.Context, k domain.Index, nodes, docum
 // Re-read the current document and segment state in one snapshot after
 // remote searches. A stale posting or foreign result cannot authorize data.
 func (s *Store) Hits(ctx context.Context, k domain.Index, matches []domain.Match, filter *domain.Filter) ([]domain.Hit, error) {
-	if len(matches) == 0 {
+	return s.hits(ctx, k, matches, nil, filter)
+}
+
+func (s *Store) VectorHits(ctx context.Context, k domain.Index, points []domain.Point, filter *domain.Filter) ([]domain.Hit, error) {
+	return s.hits(ctx, k, nil, points, filter)
+}
+
+func (s *Store) hits(ctx context.Context, k domain.Index, matches []domain.Match, points []domain.Point, filter *domain.Filter) ([]domain.Hit, error) {
+	if len(matches) == 0 && len(points) == 0 {
 		return []domain.Hit{}, nil
 	}
 	out := make([]domain.Hit, 0, len(matches))
@@ -103,6 +111,13 @@ func (s *Store) Hits(ctx context.Context, k domain.Index, matches []domain.Match
 		eligible, err := matchDocuments(ctx, q, k, filter)
 		if err != nil {
 			return err
+		}
+		if len(points) > 0 {
+			rows, err := s.resolvePoints(ctx, q, k, eligible, points)
+			if err != nil {
+				return err
+			}
+			matches = domain.GroupPoints(rows)
 		}
 		allowed := map[string]bool{}
 		for _, id := range eligible {
