@@ -243,17 +243,20 @@ func checkTrace(t *testing.T, c scenario) []record {
 	}
 	close(box.turn[0])
 	e := engine.Engine{Registry: engine.Registry{
-		{Type: "loop", Version: "1"}:      nodes.Loop,
-		{Type: "loop-end", Version: "1"}:  nodes.LoopEnd,
-		{Type: "assigner", Version: "1"}:  nodes.AssignV1,
-		{Type: "assigner", Version: "2"}:  nodes.AssignV2,
-		{Type: "iteration", Version: "1"}: nodes.Iteration,
-		{Type: "answer", Version: "1"}:    nodes.Answer,
-		{Type: "llm", Version: "1"}:       box.llm,
-		{Type: "start", Version: "1"}:     nodes.Start,
-		{Type: "if-else", Version: "1"}:   nodes.IfElse,
-		{Type: "end", Version: "1"}:       nodes.End,
-		{Type: "code", Version: "1"}:      box.code,
+		{Type: "trigger-schedule", Version: "1"}: nodes.Trigger(nil),
+		{Type: "trigger-plugin", Version: "1"}:   nodes.Trigger(nil),
+		{Type: "trigger-webhook", Version: "1"}:  nodes.Trigger(nil),
+		{Type: "loop", Version: "1"}:             nodes.Loop,
+		{Type: "loop-end", Version: "1"}:         nodes.LoopEnd,
+		{Type: "assigner", Version: "1"}:         nodes.AssignV1,
+		{Type: "assigner", Version: "2"}:         nodes.AssignV2,
+		{Type: "iteration", Version: "1"}:        nodes.Iteration,
+		{Type: "answer", Version: "1"}:           nodes.Answer,
+		{Type: "llm", Version: "1"}:              box.llm,
+		{Type: "start", Version: "1"}:            nodes.Start,
+		{Type: "if-else", Version: "1"}:          nodes.IfElse,
+		{Type: "end", Version: "1"}:              nodes.End,
+		{Type: "code", Version: "1"}:             box.code,
 	}}
 	if len(c.Case.Child) > 0 {
 		child, err := workflow.CompileDSL(c.Case.Child, "")
@@ -337,7 +340,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm", "iteration_flat", "iteration_nested", "iteration_continue_on_error", "iteration_terminated", "iteration_remove_abnormal_output", "conversation_v1", "conversation_v2", "loop_break", "loop_answer", "nested_workflow", "depth_limit", "trigger_schedule", "trigger_plugin", "trigger_webhook"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
