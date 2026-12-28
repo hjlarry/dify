@@ -1,0 +1,129 @@
+package httpclient_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+)
+
+func TestEnterprisePermissions(t *testing.T) {
+	var writes atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Enterprise-Api-Secret-Key") != "ee" {
+			t.Error("missing inner key")
+		}
+		if strings.HasPrefix(r.URL.Path, "/policy/") && (r.Header.Get("X-Inner-Tenant-Id") != "t" || r.Header.Get("X-Inner-Account-Id") != "user") {
+			t.Error("incorrect RBAC principal")
+		}
+		q := r.URL.Query()
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/webapp/permission":
+			if q.Get("appId") != "a" {
+				t.Error("wrong app ID")
+			}
+			switch q.Get("userId") {
+			case "user":
+				fmt.Fprint(w, `{"result":true}`)
+			case "blocked":
+				fmt.Fprint(w, `{"result":false}`)
+			case "malformed":
+				fmt.Fprint(w, `{"result":"yes"}`)
+			default:
+				w.WriteHeader(503)
+			}
+		case "GET /inner/api/info":
+			fmt.Fprint(w, `{"license":{"status":"active"}}`)
+		case "GET /inner/api/workspace/t/info":
+			fmt.Fprint(w, `{"WorkspaceMembers":{"used":2,"limit":3,"enabled":true}}`)
+		case "GET /policy/inner/api/rbac/my-permissions":
+			if q.Get("app_id") == "bad" {
+				w.WriteHeader(403)
+				return
+			}
+			fmt.Fprint(w, `{"workspace":{"permission_keys":["app.create_and_management"]},"app":{"default_permission_keys":["app.read"],"overrides":[{"resource_id":"a","permission_keys":["app.edit"]}]}}`)
+		case "POST /policy/inner/api/rbac/check-access":
+			var req map[string]string
+			if json.NewDecoder(r.Body).Decode(&req) != nil || !reflect.DeepEqual(req, map[string]string{"account_id": "user", "tenant_id": "t", "scene": "edit", "resource_type": "app", "resource_id": "a"}) {
+				t.Errorf("scene %v", req)
+			}
+			fmt.Fprint(w, `{"allowed":false}`)
+		case "PUT /policy/inner/api/rbac/access-policies/creator-member-bindings":
+			if q.Get("resource_type") != "app" || q.Get("app_id") == "" {
+				t.Errorf("binding query %v", q)
+			}
+			fmt.Fprint(w, `{"data":[{"tenant_id":"other","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"other"},{"tenant_id":"t","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"p"},{"tenant_id":"t","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"p"}]}`)
+		case "POST /policy/inner/api/rbac/apps/whitelist/members/batch":
+			var req map[string]any
+			expected := map[string]any{"data": []any{map[string]any{"app_id": "a", "account_ids": []any{"user"}, "policy_id": "p"}}}
+			if json.NewDecoder(r.Body).Decode(&req) != nil || !reflect.DeepEqual(req, expected) {
+				t.Errorf("wrong whitelist %v", req)
+			}
+			writes.Add(1)
+			fmt.Fprint(w, `{}`)
+		default:
+			t.Errorf("path %s", r.URL)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	cfg := config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL + "/inner/api/", RBACEnabled: true, EnterpriseRBACAPIURL: srv.URL + "/policy/inner/api", EnterpriseAPISecret: "ee"}
+	_, p, err := httpclient.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	for _, tc := range []struct {
+		key, id     string
+		allow, fail bool
+	}{
+		{"app.create_and_management", "", true, false}, {"app.edit", "a", true, false}, {"app.read", "a", false, false}, {"app.read", "b", true, false}, {"app.edit", "bad", false, true},
+	} {
+		ok, err := p.CheckPermission(ctx, "t", "user", tc.key, tc.id)
+		if ok != tc.allow || (err != nil) != tc.fail {
+			t.Errorf("permission %+v: %v %v", tc, ok, err)
+		}
+	}
+	if ok, err := p.CheckAccess(ctx, "t", "user", "edit", "app", "a"); ok || err != nil {
+		t.Errorf("denial %v %v", ok, err)
+	}
+	if err := p.SyncCreator(ctx, "t", "user", "app", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SyncCreator(ctx, "t", "user", "app", "different"); err == nil || writes.Load() != 1 {
+		t.Fatal("foreign creator policy accepted")
+	}
+	for _, user := range []string{"user", "blocked", "malformed", "unavailable"} {
+		ok, err := p.CheckAppAccess(ctx, "t", "a", user, "account")
+		if ok != (user == "user") || (err != nil) != (user == "malformed" || user == "unavailable") {
+			t.Errorf("%s app permission: %v %v", user, ok, err)
+		}
+	}
+	if got, err := p.SystemInfo(ctx); err != nil || got["license"] == nil {
+		t.Fatal(got, err)
+	}
+	if got, err := p.WorkspaceInfo(ctx, "t"); err != nil || got["WorkspaceMembers"] == nil {
+		t.Fatal(got, err)
+	}
+	cfg.Edition = "COMMUNITY"
+	cfg.EnterpriseAPIURL = ""
+	_, p, err = httpclient.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := p.CheckPermission(ctx, "t", "user", "app.read", "a"); err != nil || ok {
+		t.Error("RBAC setting was ignored")
+	}
+	for _, bad := range []config.Config{{Edition: "CLOUD"}, {Edition: "ENTERPRISE"}, {Edition: "COMMUNITY", RBACEnabled: true}, {Edition: "unknown"}} {
+		if _, _, err := httpclient.New(bad); err == nil {
+			t.Errorf("missing configuration accepted for %s", bad.Edition)
+		}
+	}
+}

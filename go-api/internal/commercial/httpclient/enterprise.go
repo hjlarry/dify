@@ -1,0 +1,199 @@
+package httpclient
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+)
+
+type enterpriseClient struct {
+	main, rbac              upstream
+	enterprise, rbacEnabled bool
+}
+
+var errScope = errors.New("invalid enterprise request scope")
+
+func (e *enterpriseClient) SystemInfo(ctx context.Context) (map[string]any, error) {
+	var out map[string]any
+	if !e.enterprise {
+		return map[string]any{}, nil
+	}
+	err := e.main.request(ctx, "GET", "/info", nil, nil, nil, &out)
+	return out, err
+}
+func (e *enterpriseClient) WorkspaceInfo(ctx context.Context, tenant string) (map[string]any, error) {
+	if !e.enterprise {
+		return map[string]any{}, nil
+	}
+	if tenant == "" || strings.ContainsAny(tenant, "./") {
+		return nil, errScope
+	}
+	var out map[string]any
+	err := e.main.request(ctx, "GET", "/workspace/"+url.PathEscape(tenant)+"/info", nil, nil, nil, &out)
+	return out, err
+}
+
+func (e *enterpriseClient) CheckAppAccess(ctx context.Context, tenant, app, subject, kind string) (bool, error) {
+	if !e.enterprise {
+		return true, nil
+	}
+	if tenant == "" || app == "" || subject == "" || kind != "account" {
+		return false, errScope
+	}
+	var out struct {
+		Allowed *bool `json:"result"`
+	}
+	err := e.main.request(ctx, "GET", "/webapp/permission", url.Values{"userId": {subject}, "appId": {app}}, nil, nil, &out)
+	if err != nil {
+		return false, err
+	}
+	if out.Allowed == nil {
+		return false, errResponse
+	}
+	return *out.Allowed, nil
+}
+
+func inner(tenant, account string) http.Header {
+	h := http.Header{}
+	h.Set("X-Inner-Tenant-Id", tenant)
+	h.Set("X-Inner-Account-Id", account)
+	return h
+}
+
+func (e *enterpriseClient) Permissions(ctx context.Context, tenant, account string, resources commercial.Resources) (commercial.Permissions, error) {
+	var perms commercial.Permissions
+	if !e.rbacEnabled {
+		return perms, nil
+	}
+	if tenant == "" || account == "" {
+		return perms, errScope
+	}
+	params := url.Values{}
+	for k, id := range map[string]string{"app_id": resources.App, "dataset_id": resources.Dataset, "agent_id": resources.Agent} {
+		if id != "" {
+			params.Set(k, id)
+		}
+	}
+	err := e.rbac.request(ctx, "GET", "/rbac/my-permissions", params, inner(tenant, account), nil, &perms)
+	if err != nil {
+		return commercial.Permissions{}, err
+	}
+	if perms.Workspace.Keys == nil {
+		return commercial.Permissions{}, errResponse
+	}
+	for _, resource := range []*commercial.ResourcePermissions{&perms.App, &perms.Dataset, &perms.Agent} {
+		if resource.Default == nil {
+			resource.Default = []string{}
+		}
+		if resource.Overrides == nil {
+			resource.Overrides = []commercial.Override{}
+		}
+	}
+	return perms, nil
+}
+
+func (e *enterpriseClient) CheckPermission(ctx context.Context, tenant, account, key, id string) (bool, error) {
+	if !e.rbacEnabled {
+		return true, nil
+	}
+	kind, _, _ := strings.Cut(key, ".")
+	var target commercial.Resources
+	if id != "" {
+		switch kind {
+		case "app":
+			target.App = id
+		case "dataset":
+			target.Dataset = id
+		case "agent":
+			target.Agent = id
+		default:
+			return false, errScope
+		}
+	}
+	p, err := e.Permissions(ctx, tenant, account, target)
+	if err != nil {
+		return false, err
+	}
+	keys := p.Workspace.Keys
+	if id != "" {
+		keys = map[string]commercial.ResourcePermissions{"app": p.App, "dataset": p.Dataset, "agent": p.Agent}[kind].For(id)
+	}
+	return slices.Contains(keys, key), nil
+}
+
+func resourceKind(kind string) bool { return kind == "app" || kind == "dataset" || kind == "agent" }
+
+func (e *enterpriseClient) CheckAccess(ctx context.Context, tenant, account, scene, kind, id string) (bool, error) {
+	if !e.rbacEnabled {
+		return true, nil
+	}
+	if tenant == "" || account == "" || scene == "" || kind != "" && !resourceKind(kind) || id != "" && kind == "" {
+		return false, errScope
+	}
+	body := map[string]string{"tenant_id": tenant, "account_id": account, "scene": scene}
+	if kind != "" {
+		body["resource_type"] = kind
+	}
+	if id != "" {
+		body["resource_id"] = id
+	}
+	var out struct {
+		Allowed *bool `json:"allowed"`
+	}
+	err := e.rbac.request(ctx, "POST", "/rbac/check-access", nil, inner(tenant, account), body, &out)
+	if err != nil {
+		return false, err
+	}
+	if out.Allowed == nil {
+		return false, errResponse
+	}
+	return *out.Allowed, nil
+}
+
+// SyncCreator must append only the policies for the authenticated creator.
+// Replacing a whitelist here would revoke other members' access.
+func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, account, kind, id string) error {
+	if !e.rbacEnabled {
+		return nil
+	}
+	if tenant == "" || account == "" || id == "" || !resourceKind(kind) {
+		return errScope
+	}
+	headers := inner(tenant, account)
+	key := kind + "_id"
+	params := url.Values{"resource_type": {kind}, key: {id}}
+	var out struct {
+		Data []struct {
+			Tenant  string `json:"tenant_id"`
+			Account string `json:"account_id"`
+			Kind    string `json:"resource_type"`
+			ID      string `json:"resource_id"`
+			Policy  string `json:"access_policy_id"`
+		} `json:"data"`
+	}
+	err := e.rbac.request(ctx, "PUT", "/rbac/access-policies/creator-member-bindings", params, headers, nil, &out)
+	if err != nil {
+		return err
+	}
+	policies := map[string]bool{}
+	for _, b := range out.Data {
+		if b.Tenant == tenant && b.Account == account && b.Kind == kind && b.ID == id && b.Policy != "" {
+			policies[b.Policy] = true
+		}
+	}
+	if len(policies) == 0 {
+		return errors.New("missing creator policy binding")
+	}
+	entries := make([]map[string]any, 0, len(policies))
+	for _, policy := range slices.Sorted(maps.Keys(policies)) {
+		entries = append(entries, map[string]any{key: id, "account_ids": []string{account}, "policy_id": policy})
+	}
+	var result map[string]any
+	return e.rbac.request(ctx, "POST", "/rbac/"+kind+"s/whitelist/members/batch", nil, headers, map[string]any{"data": entries}, &result)
+}

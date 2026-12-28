@@ -4,10 +4,14 @@ import "context"
 
 // TenantEntitlements represents workspace plan and feature limits resolved from dify-saas.
 type TenantEntitlements struct {
-	Plan           string
-	BillingEnabled bool
-	FeatureFlags   map[string]bool
-	Limits         map[string]int64
+	Plan                string
+	BillingEnabled      bool
+	FeatureFlags        map[string]bool
+	Limits              map[string]int64
+	Subscription        map[string]any
+	Quotas              map[string]Quota
+	DocsProcessing      string
+	NextCreditResetDate int64
 }
 
 // QuotaCheckResult represents a quota admission decision from dify-saas.
@@ -21,6 +25,9 @@ type QuotaCheckResult struct {
 
 // UsageReport represents post-execution usage committed back to dify-saas.
 type UsageReport struct {
+	Bucket           string
+	ActualAmount     int64
+	Meta             map[string]string
 	TenantID         string
 	AppID            string
 	RunID            string
@@ -40,6 +47,12 @@ type UsageReport struct {
 //     or directly consuming dify-saas's existing Kratos gRPC proto if exposed.
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type SaaSPort interface {
+	Meters(ctx context.Context, tenantID string) (map[string]Meter, error)
+	FreezeType(ctx context.Context, email string) (string, error)
+	Reserve(ctx context.Context, request QuotaRequest) (QuotaCheckResult, error)
+	Release(ctx context.Context, report UsageReport) error
+	Balance(ctx context.Context, tenantID, bucket string) (Balance, error)
+	ConsumeCapped(ctx context.Context, request QuotaRequest) (int64, error)
 	GetTenantEntitlements(ctx context.Context, tenantID string) (TenantEntitlements, error)
 	CheckQuota(ctx context.Context, tenantID, resource string, requestedUnits int64) (QuotaCheckResult, error)
 	ReportUsage(ctx context.Context, report UsageReport) error
@@ -53,6 +66,11 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	SystemInfo(ctx context.Context) (map[string]any, error)
+	WorkspaceInfo(ctx context.Context, tenantID string) (map[string]any, error)
+	Permissions(ctx context.Context, tenantID, accountID string, resources Resources) (Permissions, error)
+	SyncCreator(ctx context.Context, tenantID, accountID, kind, id string) error
+	CheckAccess(ctx context.Context, tenantID, accountID, scene, kind, id string) (bool, error)
 	CheckPermission(ctx context.Context, tenantID, accountID, permissionKey, resourceID string) (bool, error)
 	CheckAppAccess(ctx context.Context, tenantID, appID, subjectID, subjectType string) (bool, error)
 }
@@ -82,5 +100,64 @@ func (CommunityPorts) CheckPermission(_ context.Context, _, _, _, _ string) (boo
 }
 
 func (CommunityPorts) CheckAppAccess(_ context.Context, _, _, _, _ string) (bool, error) {
+	return true, nil
+}
+
+type Quota struct {
+	Size  float64 `json:"size"`
+	Limit int64   `json:"limit"`
+}
+
+type Resources struct{ App, Dataset, Agent string }
+type PermissionSet struct {
+	Keys []string `json:"permission_keys"`
+}
+type Override struct {
+	ResourceID string `json:"resource_id"`
+	PermissionSet
+}
+type ResourcePermissions struct {
+	Default   []string   `json:"default_permission_keys"`
+	Overrides []Override `json:"overrides"`
+}
+type Permissions struct {
+	Workspace PermissionSet       `json:"workspace"`
+	App       ResourcePermissions `json:"app"`
+	Dataset   ResourcePermissions `json:"dataset"`
+	Agent     ResourcePermissions `json:"agent"`
+}
+
+func (r ResourcePermissions) For(id string) []string {
+	for _, v := range r.Overrides {
+		if v.ResourceID == id {
+			return v.Keys
+		}
+	}
+	return r.Default
+}
+
+func (CommunityPorts) Meters(context.Context, string) (map[string]Meter, error) {
+	return map[string]Meter{}, nil
+}
+func (CommunityPorts) FreezeType(context.Context, string) (string, error) { return "", nil }
+func (CommunityPorts) Reserve(context.Context, QuotaRequest) (QuotaCheckResult, error) {
+	return QuotaCheckResult{Allowed: true, RemainingUnits: -1}, nil
+}
+func (CommunityPorts) Release(context.Context, UsageReport) error { return nil }
+func (CommunityPorts) Balance(context.Context, string, string) (Balance, error) {
+	return Balance{Quota: -1, Available: -1}, nil
+}
+func (CommunityPorts) ConsumeCapped(context.Context, QuotaRequest) (int64, error) { return 0, nil }
+func (CommunityPorts) SystemInfo(context.Context) (map[string]any, error) {
+	return map[string]any{}, nil
+}
+func (CommunityPorts) WorkspaceInfo(context.Context, string) (map[string]any, error) {
+	return map[string]any{}, nil
+}
+func (CommunityPorts) Permissions(context.Context, string, string, Resources) (Permissions, error) {
+	return Permissions{}, nil
+}
+func (CommunityPorts) SyncCreator(context.Context, string, string, string, string) error { return nil }
+func (CommunityPorts) CheckAccess(context.Context, string, string, string, string, string) (bool, error) {
 	return true, nil
 }
