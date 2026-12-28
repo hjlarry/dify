@@ -4,19 +4,27 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha3"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 )
 
 // LocalKeys follows the on-disk paths used by libs/rsa.py and
 // libs/key_providers/deployment_local.py. Only setup provisions new keys.
-type LocalKeys struct{ Root string }
+type LocalKeys struct {
+	Root   string
+	Cache  *redis.Client
+	Prefix string
+}
 
 func pathFor(id string, deployment bool) (string, error) {
 	if uuid.Validate(id) != nil {
@@ -85,6 +93,27 @@ func (k LocalKeys) Load(ctx context.Context, id string, deployment bool, referen
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	public, err := ParseRSAPublicKeyPEM([]byte(reference))
+	if err != nil {
+		return nil, ErrInvalidPEM
+	}
+	// Match libs/rsa.py's short-lived tenant cache. Check the public half on
+	// every hit so a key rotation or a stale entry cannot cross workspaces.
+	cacheKey := ""
+	if k.Cache != nil && !deployment {
+		cacheKey = fmt.Sprintf("tenant_privkey:%x", sha3.Sum256([]byte(path)))
+		if k.Prefix != "" {
+			cacheKey = k.Prefix + ":" + cacheKey
+		}
+		if data, err := k.Cache.Get(ctx, cacheKey).Bytes(); err == nil {
+			if key, err := ParseRSAPrivateKeyPEM(data); err == nil && key.PublicKey.Equal(public) {
+				return key, nil
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	root, err := os.OpenRoot(k.Root)
 	if err != nil {
 		return nil, err
@@ -98,9 +127,14 @@ func (k LocalKeys) Load(ctx context.Context, id string, deployment bool, referen
 	if err != nil {
 		return nil, err
 	}
-	public, err := ParseRSAPublicKeyPEM([]byte(reference))
-	if err != nil || !key.PublicKey.Equal(public) {
+	if !key.PublicKey.Equal(public) {
 		return nil, ErrInvalidPEM
+	}
+	if cacheKey != "" {
+		_ = k.Cache.Set(ctx, cacheKey, data, 120*time.Second).Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return key, nil
 }

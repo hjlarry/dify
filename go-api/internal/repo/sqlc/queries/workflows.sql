@@ -44,7 +44,7 @@ RETURNING *;
 UPDATE apps SET updated_at=clock_timestamp(),updated_by=sqlc.arg(account)::text::uuid
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid;
 
--- name: WorkflowTenantPublicKey :one
+-- name: TenantPublicKey :one
 SELECT coalesce(encrypt_public_key,'')::text AS public_key FROM tenants WHERE id=sqlc.arg(tenant)::text::uuid;
 
 -- name: WorkflowToolStatus :one

@@ -443,6 +443,17 @@ func (q *Queries) SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowPa
 	return result.RowsAffected(), nil
 }
 
+const tenantPublicKey = `-- name: TenantPublicKey :one
+SELECT coalesce(encrypt_public_key,'')::text AS public_key FROM tenants WHERE id=$1::text::uuid
+`
+
+func (q *Queries) TenantPublicKey(ctx context.Context, tenant string) (string, error) {
+	row := q.db.QueryRow(ctx, tenantPublicKey, tenant)
+	var public_key string
+	err := row.Scan(&public_key)
+	return public_key, err
+}
+
 const updateDraft = `-- name: UpdateDraft :one
 UPDATE workflows SET graph=$1,features=$2,updated_by=$3::text::uuid,
     updated_at=clock_timestamp(),environment_variables=$4,conversation_variables=$5
@@ -582,17 +593,6 @@ func (q *Queries) WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams
 		return nil, err
 	}
 	return items, nil
-}
-
-const workflowTenantPublicKey = `-- name: WorkflowTenantPublicKey :one
-SELECT coalesce(encrypt_public_key,'')::text AS public_key FROM tenants WHERE id=$1::text::uuid
-`
-
-func (q *Queries) WorkflowTenantPublicKey(ctx context.Context, tenant string) (string, error) {
-	row := q.db.QueryRow(ctx, workflowTenantPublicKey, tenant)
-	var public_key string
-	err := row.Scan(&public_key)
-	return public_key, err
 }
 
 const workflowToolStatus = `-- name: WorkflowToolStatus :one

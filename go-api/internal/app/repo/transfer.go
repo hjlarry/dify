@@ -101,7 +101,7 @@ func (s *Store) workflowDocument(ctx context.Context, q *sqlc.Queries, scope dom
 			continue
 		}
 		if key == nil {
-			public, err := q.WorkflowTenantPublicKey(ctx, scope.Tenant)
+			public, err := q.TenantPublicKey(ctx, scope.Tenant)
 			if err != nil {
 				return nil, err
 			}

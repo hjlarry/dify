@@ -58,7 +58,7 @@ func tenantEncrypt(ctx context.Context, q *sqlc.Queries, tenant string) func(str
 	var key *rsa.PublicKey
 	return func(value string) (string, error) {
 		if key == nil {
-			public, err := q.WorkflowTenantPublicKey(ctx, tenant)
+			public, err := q.TenantPublicKey(ctx, tenant)
 			if err != nil {
 				return "", err
 			}

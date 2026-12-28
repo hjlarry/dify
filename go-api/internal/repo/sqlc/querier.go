@@ -94,6 +94,7 @@ type Querier interface {
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
+	TenantPublicKey(ctx context.Context, tenant string) (string, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
@@ -106,7 +107,6 @@ type Querier interface {
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
-	WorkflowTenantPublicKey(ctx context.Context, tenant string) (string, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 }
