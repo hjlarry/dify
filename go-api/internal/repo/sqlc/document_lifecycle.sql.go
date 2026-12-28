@@ -101,19 +101,25 @@ func (q *Queries) LockDocuments(ctx context.Context, arg LockDocumentsParams) ([
 }
 
 const retryDocument = `-- name: RetryDocument :exec
-UPDATE documents SET indexing_status='waiting',processing_started_at=now(),error=NULL,enabled=true,
+UPDATE documents SET indexing_status=CASE WHEN $1::boolean THEN 'indexing' ELSE 'waiting' END,processing_started_at=now(),error=NULL,enabled=true,
   disabled_at=NULL,disabled_by=NULL,stopped_at=NULL,is_paused=false,paused_at=NULL,paused_by=NULL,updated_at=clock_timestamp()
-WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid AND id=$3::text::uuid
+WHERE tenant_id=$2::text::uuid AND dataset_id=$3::text::uuid AND id=$4::text::uuid
 `
 
 type RetryDocumentParams struct {
+	Staged   bool   `json:"staged"`
 	Tenant   string `json:"tenant"`
 	Dataset  string `json:"dataset"`
 	Document string `json:"document"`
 }
 
 func (q *Queries) RetryDocument(ctx context.Context, arg RetryDocumentParams) error {
-	_, err := q.db.Exec(ctx, retryDocument, arg.Tenant, arg.Dataset, arg.Document)
+	_, err := q.db.Exec(ctx, retryDocument,
+		arg.Staged,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+	)
 	return err
 }
 

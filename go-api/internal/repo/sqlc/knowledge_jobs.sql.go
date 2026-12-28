@@ -129,7 +129,7 @@ func (q *Queries) DocumentCleanupScope(ctx context.Context, arg DocumentCleanupS
 }
 
 const expireImportReports = `-- name: ExpireImportReports :exec
-DELETE FROM go_knowledge_jobs WHERE completed_at IS NOT NULL AND completed_at<=now()-interval '10 minutes'
+DELETE FROM go_knowledge_jobs WHERE result IS NOT NULL AND completed_at IS NOT NULL AND completed_at<=now()-interval '10 minutes'
 `
 
 func (q *Queries) ExpireImportReports(ctx context.Context) error {
@@ -213,6 +213,39 @@ func (q *Queries) LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLease
 	return id, err
 }
 
+const parkFailedIndex = `-- name: ParkFailedIndex :execrows
+UPDATE go_knowledge_jobs SET completed_at=clock_timestamp(),lease=NULL,last_error=$1::text,details=$2::jsonb
+WHERE id=$3::bigint AND tenant_id=$4::text::uuid AND dataset_id=$5::text::uuid
+ AND document_id=$6::text::uuid AND kind='refresh' AND lease=$7::text::uuid
+ AND completed_at IS NULL AND available_at>clock_timestamp()
+`
+
+type ParkFailedIndexParams struct {
+	Reason   string `json:"reason"`
+	Details  []byte `json:"details"`
+	JobID    int64  `json:"job_id"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Lease    string `json:"lease"`
+}
+
+func (q *Queries) ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error) {
+	result, err := q.db.Exec(ctx, parkFailedIndex,
+		arg.Reason,
+		arg.Details,
+		arg.JobID,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const promoteKnowledgeJob = `-- name: PromoteKnowledgeJob :execrows
 UPDATE go_knowledge_jobs SET lease=NULL,attempt=0,available_at=now(),last_error=NULL,
  kind=$1,details=$2::jsonb
@@ -269,6 +302,24 @@ func (q *Queries) QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWork
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const retireFailedIndexes = `-- name: RetireFailedIndexes :exec
+UPDATE go_knowledge_jobs SET kind='purge',completed_at=NULL,attempt=0,available_at=now(),last_error=NULL
+WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid
+ AND (cardinality($3::text[])=0 OR document_id=ANY($3::text[]::uuid[]))
+ AND kind='refresh' AND completed_at IS NOT NULL AND result IS NULL
+`
+
+type RetireFailedIndexesParams struct {
+	Tenant  string   `json:"tenant"`
+	Dataset string   `json:"dataset"`
+	Ids     []string `json:"ids"`
+}
+
+func (q *Queries) RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error {
+	_, err := q.db.Exec(ctx, retireFailedIndexes, arg.Tenant, arg.Dataset, arg.Ids)
+	return err
 }
 
 const retryKnowledgeLease = `-- name: RetryKnowledgeLease :execrows
@@ -349,4 +400,26 @@ func (q *Queries) SegmentImportReport(ctx context.Context, arg SegmentImportRepo
 	var i SegmentImportReportRow
 	err := row.Scan(&i.Dataset, &i.Result)
 	return i, err
+}
+
+const takeFailedIndex = `-- name: TakeFailedIndex :one
+DELETE FROM go_knowledge_jobs old WHERE old.id=(
+ SELECT j.id FROM go_knowledge_jobs j JOIN documents d ON d.id=j.document_id AND d.dataset_id=j.dataset_id AND d.tenant_id=j.tenant_id
+ WHERE j.tenant_id=$1::text::uuid AND j.dataset_id=$2::text::uuid AND j.document_id=$3::text::uuid
+  AND j.kind='refresh' AND j.completed_at IS NOT NULL AND j.result IS NULL AND j.details->>'batch'=d.batch
+ ORDER BY j.id DESC LIMIT 1 FOR UPDATE OF j
+) RETURNING old.details
+`
+
+type TakeFailedIndexParams struct {
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+}
+
+func (q *Queries) TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, takeFailedIndex, arg.Tenant, arg.Dataset, arg.Document)
+	var details []byte
+	err := row.Scan(&details)
+	return details, err
 }

@@ -63,8 +63,10 @@ func superseded(ctx context.Context, q *sqlc.Queries, j domain.Job) (bool, error
 
 func saveFailure(ctx context.Context, q *sqlc.Queries, j domain.Job, d domain.IndexSource, reason string) error {
 	restore := d.CanRestoreNotion()
-	delete(d.Source.Info, domain.NotionRecoverable)
-	delete(d.Source.Info, domain.NotionPending)
+	if j.Kind == "ingest" {
+		delete(d.Source.Info, domain.NotionRecoverable)
+		delete(d.Source.Info, domain.NotionPending)
+	}
 	data, err := json.Marshal(d.Source.Info)
 	if err != nil {
 		return err

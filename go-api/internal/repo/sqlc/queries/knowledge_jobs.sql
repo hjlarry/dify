@@ -62,9 +62,29 @@ SELECT dataset_id::text AS dataset,result FROM go_knowledge_jobs WHERE tenant_id
  AND (completed_at>now()-interval '10 minutes' OR (completed_at IS NULL AND created_at>now()-interval '24 hours'));
 
 -- name: ExpireImportReports :exec
-DELETE FROM go_knowledge_jobs WHERE completed_at IS NOT NULL AND completed_at<=now()-interval '10 minutes';
+DELETE FROM go_knowledge_jobs WHERE result IS NOT NULL AND completed_at IS NOT NULL AND completed_at<=now()-interval '10 minutes';
 
 -- name: KnowledgeJobActor :one
 SELECT j.role FROM tenant_account_joins j JOIN tenants t ON t.id=j.tenant_id AND t.status='normal'
  JOIN accounts a ON a.id=j.account_id AND a.status='active'
 WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.account_id=sqlc.arg(actor)::text::uuid FOR SHARE OF j;
+
+-- name: ParkFailedIndex :execrows
+UPDATE go_knowledge_jobs SET completed_at=clock_timestamp(),lease=NULL,last_error=sqlc.arg(reason)::text,details=sqlc.arg(details)::jsonb
+WHERE id=sqlc.arg(job_id)::bigint AND tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ AND document_id=sqlc.arg(document)::text::uuid AND kind='refresh' AND lease=sqlc.arg(lease)::text::uuid
+ AND completed_at IS NULL AND available_at>clock_timestamp();
+
+-- name: TakeFailedIndex :one
+DELETE FROM go_knowledge_jobs old WHERE old.id=(
+ SELECT j.id FROM go_knowledge_jobs j JOIN documents d ON d.id=j.document_id AND d.dataset_id=j.dataset_id AND d.tenant_id=j.tenant_id
+ WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.dataset_id=sqlc.arg(dataset)::text::uuid AND j.document_id=sqlc.arg(document)::text::uuid
+  AND j.kind='refresh' AND j.completed_at IS NOT NULL AND j.result IS NULL AND j.details->>'batch'=d.batch
+ ORDER BY j.id DESC LIMIT 1 FOR UPDATE OF j
+) RETURNING old.details;
+
+-- name: RetireFailedIndexes :exec
+UPDATE go_knowledge_jobs SET kind='purge',completed_at=NULL,attempt=0,available_at=now(),last_error=NULL
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ AND (cardinality(sqlc.arg(ids)::text[])=0 OR document_id=ANY(sqlc.arg(ids)::text[]::uuid[]))
+ AND kind='refresh' AND completed_at IS NOT NULL AND result IS NULL;

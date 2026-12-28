@@ -174,15 +174,15 @@ func (s *Store) CommitIndex(ctx context.Context, j domain.Job, a domain.Scope, w
 		}
 		files := j.IDs("files")
 		if j.Details["settings"] == true {
-			files = nil // Existing bindings only change vector stores.
-			if w.Current && j.Details["rebuild"] == true {
-				n, err := q.FinishDatasetRebuild(ctx, sqlc.FinishDatasetRebuildParams{Tenant: j.Tenant, Dataset: j.Dataset, Document: j.Document, Batch: d.Batch})
-				if err != nil {
-					return err
-				}
-				if n != 1 {
-					return domain.ErrIndexChanged
-				}
+			files = nil
+		}
+		if w.Current && j.Details["rebuild"] == true {
+			n, err := q.FinishDatasetRebuild(ctx, sqlc.FinishDatasetRebuildParams{Tenant: j.Tenant, Dataset: j.Dataset, Document: j.Document, Batch: d.Batch})
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return domain.ErrIndexChanged
 			}
 		}
 		if w.Initial {

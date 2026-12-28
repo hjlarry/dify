@@ -3,7 +3,9 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -39,6 +41,9 @@ func (s *Store) queueRemoval(ctx context.Context, q *sqlc.Queries, a domain.Scop
 	}
 	k, err := s.index(ctx, q, a.Tenant, a.Dataset)
 	if err != nil {
+		return err
+	}
+	if err = q.RetireFailedIndexes(ctx, sqlc.RetireFailedIndexesParams{Tenant: a.Tenant, Dataset: a.Dataset, Ids: list(ids)}); err != nil {
 		return err
 	}
 	for _, row := range rows {
@@ -146,8 +151,15 @@ func changeDocument(ctx context.Context, q *sqlc.Queries, a domain.Scope, r sqlc
 		if r.Archived || r.IndexingStatus != "error" {
 			return nil
 		}
-		if err := q.RetryDocument(ctx, sqlc.RetryDocumentParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: r.ID}); err != nil {
+		saved, err := q.TakeFailedIndex(ctx, sqlc.TakeFailedIndexParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: r.ID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if err = q.RetryDocument(ctx, sqlc.RetryDocumentParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: r.ID, Staged: len(saved) > 0}); err != nil {
+			return err
+		}
+		if len(saved) > 0 {
+			return queue(ctx, q, a, r.ID, "refresh", jsonObject(saved))
 		}
 		return queue(ctx, q, a, r.ID, "ingest", nil)
 	}

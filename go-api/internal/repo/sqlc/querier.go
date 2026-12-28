@@ -222,6 +222,7 @@ type Querier interface {
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
+	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
@@ -264,6 +265,7 @@ type Querier interface {
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
+	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
@@ -309,6 +311,7 @@ type Querier interface {
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	StoreSegmentKeywords(ctx context.Context, arg StoreSegmentKeywordsParams) error
 	SupersededIngest(ctx context.Context, arg SupersededIngestParams) (bool, error)
+	TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error)
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
 	ToggleBuiltinMetadata(ctx context.Context, arg ToggleBuiltinMetadataParams) error
