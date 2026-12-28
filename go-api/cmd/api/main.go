@@ -16,6 +16,7 @@ import (
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
 	"github.com/langgenius/dify/go-api/internal/identity"
+	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -47,6 +48,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer daemon.Close()
+	knowledge.Register(mux, storage, console.Auth, console.Required, providers)
 	apps := &app.Service{Auth: console.Auth, Plugins: providers, Remote: adapter.NewRemote(), Apps: &apprepo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
 	apphttp.API{Service: apps, Required: console.Required}.Register(mux)
 	srv := &http.Server{

@@ -129,3 +129,27 @@ CREATE TABLE public.knowledge_fs_control_spaces (
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
     UNIQUE (tenant_id, id)
 );
+
+-- api/models/dataset.py ExternalKnowledgeApis and ExternalKnowledgeBindings
+CREATE TABLE public.external_knowledge_apis (
+    id uuid NOT NULL PRIMARY KEY,
+    name varchar(255) NOT NULL,
+    description varchar(255) NOT NULL,
+    tenant_id uuid NOT NULL,
+    settings text,
+    created_by uuid NOT NULL,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by uuid,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE public.external_knowledge_bindings (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    external_knowledge_api_id uuid NOT NULL,
+    dataset_id uuid NOT NULL,
+    external_knowledge_id varchar(512) NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by uuid,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

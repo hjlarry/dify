@@ -16,6 +16,7 @@ type Querier interface {
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
+	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
 	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
@@ -30,6 +31,7 @@ type Querier interface {
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
+	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
@@ -40,6 +42,7 @@ type Querier interface {
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
+	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
@@ -56,7 +59,12 @@ type Querier interface {
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
+	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)
+	DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) error
 	DatasetKeys(ctx context.Context, tenant string) ([]DatasetKeysRow, error)
+	DatasetNameTaken(ctx context.Context, arg DatasetNameTakenParams) (bool, error)
+	DatasetPage(ctx context.Context, arg DatasetPageParams) (DatasetPageRow, error)
+	DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]DatasetViewsRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
@@ -84,11 +92,15 @@ type Querier interface {
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
+	InsertDataset(ctx context.Context, arg InsertDatasetParams) (string, error)
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
+	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
+	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
@@ -101,6 +113,7 @@ type Querier interface {
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
+	LockKnowledgeCollection(ctx context.Context, scope string) error
 	LockKnowledgeDataset(ctx context.Context, arg LockKnowledgeDatasetParams) (string, error)
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
@@ -117,6 +130,7 @@ type Querier interface {
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
+	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
@@ -128,6 +142,7 @@ type Querier interface {
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
+	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
@@ -160,6 +175,7 @@ type Querier interface {
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error

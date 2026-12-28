@@ -1,0 +1,191 @@
+package transport
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+type API struct {
+	Service  *usecase.Service
+	Required func(http.HandlerFunc) http.HandlerFunc
+}
+type action func(http.ResponseWriter, *http.Request, domain.Scope) error
+type object = domain.Object
+
+const (
+	console = "/console/api/datasets"
+	service = "/v1/datasets"
+	maxBody = 16 << 20
+)
+
+func respond(w http.ResponseWriter, status int, data any, err error) error {
+	if err == nil {
+		if status == 204 {
+			w.WriteHeader(status)
+		} else {
+			httpserver.WriteJSON(w, status, data)
+		}
+	}
+	return err
+}
+func success(w http.ResponseWriter, err error) error {
+	return respond(w, 200, object{"result": "success"}, err)
+}
+
+func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, fn action) {
+	public := strings.HasPrefix(path, "/v1/")
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		var scope domain.Scope
+		var err error
+		id := r.PathValue("dataset")
+		if id != "" {
+			parsed, e := uuid.Parse(id)
+			if e != nil {
+				auth.WriteError(w, domain.ErrMissing)
+				return
+			}
+			id = parsed.String()
+		}
+		if public {
+			token := identity.Bearer(r.Header.Get("Authorization"))
+			scope, err = a.Service.Store.Authenticate(r.Context(), token, id)
+		} else {
+			scope, err = a.Service.Console(r.Context(), id, scene, admin)
+		}
+		if err == nil {
+			err = fn(w, r, scope)
+		}
+		if err != nil {
+			auth.WriteError(w, err)
+		}
+	}
+	if !public {
+		handler = a.Required(handler)
+	}
+	mux.HandleFunc(method+" "+path, handler)
+}
+
+func (a API) both(mux *http.ServeMux, method, path, scene string, fn action) {
+	for _, base := range []string{console, service} {
+		a.handle(mux, method, base+path, scene, false, fn)
+	}
+}
+
+func (a API) Register(mux *http.ServeMux) {
+	a.both(mux, "GET", "", "", a.list)
+	a.both(mux, "POST", "", "dataset_create_and_management", a.save)
+	a.both(mux, "GET", "/{dataset}", "dataset_readonly", a.detail)
+	a.both(mux, "PATCH", "/{dataset}", "dataset_edit", a.save)
+	a.both(mux, "DELETE", "/{dataset}", "dataset_delete", a.remove)
+	a.handle(mux, "GET", console+"/{dataset}/permission-part-users", "dataset_readonly", false, a.members)
+	for _, path := range []string{"/api-keys", "/{dataset}/api-keys"} {
+		for _, method := range []string{"GET", "POST"} {
+			a.handle(mux, method, console+path, "dataset_api_key_manage", path == "/api-keys", a.keys)
+		}
+		a.handle(mux, "DELETE", console+path+"/{key}", "dataset_api_key_manage", true, a.keys)
+	}
+	a.handle(mux, "POST", console+"/{dataset}/api-keys/{status}", "dataset_edit", false, a.enableAPI)
+}
+
+func pageFilter(r *http.Request, fallback, max int) (domain.FilterPage, error) {
+	q := r.URL.Query()
+	f := domain.FilterPage{Page: 1, Limit: fallback, Keyword: q.Get("keyword")}
+	var err error
+	if raw := q.Get("page"); raw != "" {
+		f.Page, err = strconv.Atoi(raw)
+		if err != nil || f.Page < 1 || f.Page > 1<<31-1 {
+			return f, domain.Invalid("Invalid page.")
+		}
+	}
+	if raw := q.Get("limit"); raw != "" {
+		f.Limit, err = strconv.Atoi(raw)
+		if err != nil || f.Limit < 1 {
+			return f, domain.Invalid("Invalid limit.")
+		}
+	}
+	if f.Limit > max {
+		f.Limit = max
+	}
+	return f, nil
+}
+func (a API) list(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	f, err := pageFilter(r, 20, 100)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query()
+	all, _ := strconv.ParseBool(q.Get("include_all"))
+	filter := domain.DatasetFilter{FilterPage: f, All: all, Tags: q["tag_ids"]}
+	if !scope.Service() {
+		filter.IDs = q["ids"]
+		filter.Creators = q["creator_ids"]
+	}
+	page, err := a.Service.List(r.Context(), scope, filter)
+	return respond(w, 200, page, err)
+}
+func (a API) detail(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	row, err := a.Service.Detail(r.Context(), scope)
+	return respond(w, 200, row, err)
+}
+func (a API) members(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	row, err := a.Service.Store.Dataset(r.Context(), scope)
+	ids, _ := row["partial_member_list"].([]string)
+	if ids == nil {
+		ids = []string{}
+	}
+	return respond(w, 200, object{"data": ids}, err)
+}
+func (a API) save(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	var d domain.DatasetChange
+	if !httpserver.DecodeJSON(w, r, &d, maxBody) {
+		return nil
+	}
+	status := 200
+	if scope.Dataset == "" && !scope.Service() {
+		status = 201
+	}
+	row, err := a.Service.Save(r.Context(), scope, d)
+	return respond(w, status, row, err)
+}
+func (a API) remove(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	return respond(w, 204, nil, a.Service.Store.RemoveDataset(r.Context(), scope))
+}
+func (a API) keys(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	switch r.Method {
+	case "POST":
+		b := &domain.KeyBindings{Datasets: []string{}, Spaces: []string{}}
+		status := 201
+		if scope.Dataset == "" {
+			status = 200
+			if r.ContentLength != 0 && !httpserver.DecodeJSON(w, r, &b, maxBody) {
+				return nil
+			}
+		}
+		if b == nil || b.Spaces == nil || b.Datasets == nil {
+			return identity.Reject(400, "bad_request", "dataset_ids and knowledge_space_ids must be lists of strings.")
+		}
+		key, err := a.Service.Store.CreateKey(r.Context(), scope, *b)
+		return respond(w, status, key, err)
+	case "DELETE":
+		return respond(w, 204, nil, a.Service.Store.DeleteKey(r.Context(), scope, r.PathValue("key")))
+	default:
+		keys, err := a.Service.Store.Keys(r.Context(), scope)
+		return respond(w, 200, object{"data": keys}, err)
+	}
+}
+func (a API) enableAPI(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	status := r.PathValue("status")
+	if status != "enable" && status != "disable" {
+		return domain.Invalid("Invalid status.")
+	}
+	return success(w, a.Service.Store.EnableAPI(r.Context(), scope, status == "enable"))
+}

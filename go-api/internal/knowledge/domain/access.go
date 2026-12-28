@@ -22,6 +22,7 @@ func Invalid(message string) error { return identity.Reject(400, "invalid_param"
 // Scope is derived exclusively from the authenticated account or stored key.
 // Resource tokens always carry a closed set of grants, even when empty.
 type Scope struct {
+	Preview, IncludeOwn            bool
 	Tenant, Account, Role, Dataset string
 	Credential                     string
 	Resource                       bool

@@ -13,7 +13,10 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool         *pgxpool.Pool
+	VectorPrefix string
+}
 
 func missing(err, kind error) error {
 	if errors.Is(err, pgx.ErrNoRows) {

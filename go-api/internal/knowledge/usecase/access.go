@@ -1,0 +1,110 @@
+package usecase
+
+import (
+	"context"
+	"slices"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+type Access interface {
+	Datasets
+	Authenticate(context.Context, string, string) (domain.Scope, error)
+	Access(context.Context, domain.Scope) error
+	Keys(context.Context, domain.Scope) ([]domain.Key, error)
+	CreateKey(context.Context, domain.Scope, domain.KeyBindings) (domain.Key, error)
+	DeleteKey(context.Context, domain.Scope, string) error
+	EnableAPI(context.Context, domain.Scope, bool) error
+}
+
+type Service struct {
+	Auth   *accounts.Console
+	Store  Access
+	Models Models
+}
+
+func legacyRole(role, scene string, admin bool) bool {
+	switch role {
+	case "owner", "admin":
+		return true
+	case "editor":
+		return !admin
+	case "dataset_operator":
+		return !admin && scene != "dataset_api_key_manage" && scene != "dataset_external_connect" && scene != "dataset_tag_manage"
+	case "normal":
+		return scene == "" || scene == "dataset_readonly" || scene == "dataset_document_download" || scene == "dataset_retrieval_recall" || scene == "dataset_use"
+	}
+	return false
+}
+
+func preview(keys []string) bool {
+	return slices.Contains(keys, "dataset.acl.preview") || slices.Contains(keys, "dataset.preview") || slices.Contains(keys, "dataset.full_access")
+}
+
+func (s *Service) Console(ctx context.Context, dataset, scene string, admin bool) (domain.Scope, error) {
+	sub, ok := identity.Console(ctx)
+	if !ok {
+		return domain.Scope{}, identity.ErrSession
+	}
+	a := domain.Scope{Tenant: sub.ID, Account: sub.AccountID, Role: sub.Role, Dataset: dataset, RBAC: s.Auth.Config.RBACEnabled}
+	if !a.RBAC {
+		if !legacyRole(sub.Role, scene, admin) {
+			return a, domain.ErrForbidden
+		}
+	} else if scene != "" {
+		kind := ""
+		if dataset != "" {
+			kind = "dataset"
+		}
+		ok, err := s.Auth.Enterprise.CheckAccess(ctx, a.Tenant, a.Account, scene, kind, dataset)
+		if err != nil {
+			return a, err
+		}
+		if !ok {
+			return a, domain.ErrForbidden
+		}
+	}
+	if err := s.Store.Access(ctx, a); err != nil {
+		return a, err
+	}
+	return a, nil
+}
+
+// Load the list filter only for endpoints returning datasets. A restricted
+// whitelist takes precedence over all grants, including the maintainer.
+func (s *Service) Visibility(ctx context.Context, a *domain.Scope, list bool) error {
+	if a.Service() {
+		return nil
+	}
+	sub, ok := identity.Console(ctx)
+	if !ok || sub.AccountID != a.Account || sub.ID != a.Tenant {
+		return identity.ErrSession
+	}
+	p, err := s.Auth.Permissions(ctx, sub, commercial.Resources{Dataset: a.Dataset})
+	if err != nil {
+		return err
+	}
+	a.Permissions = p.Dataset
+	if !list || !a.RBAC {
+		return nil
+	}
+	scope, err := s.Auth.Enterprise.DatasetWhitelist(ctx, a.Tenant, a.Account)
+	if err != nil {
+		return err
+	}
+	if !scope.Unrestricted {
+		a.Grants = scope.IDs
+		return nil
+	}
+	a.Preview = preview(p.Dataset.Default) || preview(p.Workspace.Keys)
+	a.IncludeOwn = slices.Contains(p.Workspace.Keys, "dataset.create_and_management")
+	for _, grant := range p.Dataset.Overrides {
+		if preview(grant.Keys) {
+			a.Grants = append(a.Grants, grant.ResourceID)
+		}
+	}
+	return nil
+}
