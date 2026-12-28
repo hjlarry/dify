@@ -181,10 +181,18 @@ func getRun(ctx context.Context, q *sqlc.Queries, p domain.Principal, id string)
 }
 
 func (s Runs) Stop(ctx context.Context, p domain.Principal, task string) error {
+	_, err := s.SignalStop(ctx, p, task)
+	return err
+}
+
+// SignalStop returns a run id only if a suspended job needs a final worker
+// pass. An active job's lease holder observes the durable cancellation flag.
+func (s Runs) SignalStop(ctx context.Context, p domain.Principal, task string) (string, error) {
 	if s.Pool == nil || !p.Valid() || uuid.Validate(task) != nil {
-		return domain.ErrNoRun
+		return "", domain.ErrNoRun
 	}
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	var wake string
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		row, err := q.LockOwnedTask(ctx, sqlc.LockOwnedTaskParams{Tenant: p.Tenant, App: p.App, Task: task, Actor: p.User, ActorRole: p.Role})
 		if err != nil {
@@ -205,10 +213,15 @@ func (s Runs) Stop(ctx context.Context, p domain.Principal, task string) error {
 			if err = expectOne(q.MarkPauseResumed(ctx, sqlc.MarkPauseResumedParams{RunID: row.ID, PauseID: row.PauseID})); err != nil {
 				return err
 			}
+			wake = row.ID
 			return q.WakeStoppedExecution(ctx, sqlc.WakeStoppedExecutionParams{RunID: row.ID, Tenant: p.Tenant, App: p.App})
 		}
 		return nil
 	})
+	if err != nil {
+		return "", err
+	}
+	return wake, nil
 }
 
 // Scheduled resolves a lost commit acknowledgement and distinguishes an exact

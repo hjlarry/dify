@@ -2,7 +2,9 @@ package workflow_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -244,4 +246,97 @@ func TestPinnedVersionAndReconnect(t *testing.T) {
 	}
 	h.json("GET", events+"B", nil, 404)
 	h.json("GET", "/v1/form/human_input/unknown", nil, 404)
+}
+
+type heldCode struct {
+	running chan context.Context
+	release chan struct{}
+}
+
+func (h heldCode) Execute(ctx context.Context, language, code string, args engine.Fields) (engine.Fields, error) {
+	h.running <- ctx
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-h.release:
+		return engine.Fields{"value": "completed"}, nil
+	}
+}
+func (heldCode) Render(context.Context, string, engine.Fields) (string, error) {
+	return "", errors.New("unexpected template")
+}
+
+func TestDisconnectAndExplicitWorkflowStop(t *testing.T) {
+	h := serviceHost(t, `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"c","data":{"type":"code","code_language":"python3","code":"pass","outputs":{"value":{"type":"string"}}}},{"id":"e","data":{"type":"end","outputs":[{"variable":"output","value_selector":["c","value"]}]}}],"edges":[{"source":"s","target":"c"},{"source":"c","target":"e"}]}`)
+	sandbox := heldCode{running: make(chan context.Context, 2), release: make(chan struct{}, 1)}
+	h.s.Runtime.Sandbox = sandbox
+	for _, stop := range []bool{false, true} {
+		resp := h.request("POST", "/v1/workflows/run", engine.Fields{"user": "Alice", "inputs": engine.Fields{}, "response_mode": "streaming"}, 200)
+		var event engine.Fields
+		frame, err := sse.NewReader(resp.Body, 0).Next()
+		resp.Body.Close()
+		if err != nil || json.Unmarshal(frame.Data, &event) != nil || event["event"] != "workflow_started" {
+			t.Fatal(event, err)
+		}
+		var ctx context.Context
+		select {
+		case ctx = <-sandbox.running:
+		case <-time.After(3 * time.Second):
+			t.Fatal("node never entered")
+		}
+		path := "/v1/workflows/tasks/" + event["task_id"].(string) + "/stop"
+		h.json("POST", path, engine.Fields{"user": "intruder"}, 200)
+		id := event["workflow_run_id"].(string)
+		row, err := h.s.Runs.AppRun(t.Context(), h.c.Tenant, h.app, id)
+		if err != nil || row.Stopping || ctx.Err() != nil || row.Status != "running" {
+			t.Fatal(row.Status, row.Stopping, err, ctx.Err())
+		}
+		events := "/v1/workflow/" + id + "/events?user=Alice&include_state_snapshot=true"
+		sub := h.request("GET", events, nil, 200)
+		reader := sse.NewReader(sub.Body, 0)
+		expected := "succeeded"
+		if stop {
+			expected = "stopped"
+			h.json("POST", path, engine.Fields{"user": "Alice"}, 200)
+			select {
+			case <-ctx.Done():
+			case <-time.After(3 * time.Second):
+				t.Fatal("stop did not reach node")
+			}
+		} else {
+			sandbox.release <- struct{}{}
+		}
+		finished := 0
+		for {
+			frame, err = reader.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil || json.Unmarshal(frame.Data, &event) != nil {
+				t.Fatal(err)
+			}
+			if event["event"] == "workflow_finished" {
+				if event["data"].(engine.Fields)["status"] != expected {
+					t.Fatal(event)
+				}
+				finished++
+			}
+		}
+		sub.Body.Close()
+		if finished != 1 || len(sandbox.running) != 0 {
+			t.Fatal(finished)
+		}
+		h.json("POST", path, engine.Fields{"user": "Alice"}, 200)
+	}
+}
+func TestStopPausedWorkflowHTTP(t *testing.T) {
+	h := serviceHost(t, approvalGraph)
+	r := h.json("POST", "/v1/workflows/run", engine.Fields{"user": "visitor", "inputs": engine.Fields{"text": "test"}}, 200)
+	token := r["data"].(engine.Fields)["reasons"].([]any)[0].(engine.Fields)["form_token"].(string)
+	h.json("POST", "/v1/workflows/tasks/"+r["task_id"].(string)+"/stop", engine.Fields{"user": "visitor"}, 200)
+	h.json("GET", "/v1/form/human_input/"+token, nil, 412)
+	events := h.stream("GET", "/v1/workflow/"+r["workflow_run_id"].(string)+"/events?user=visitor&include_state_snapshot=true", nil)
+	if len(events) == 0 || events[len(events)-1]["data"].(engine.Fields)["status"] != "stopped" {
+		t.Fatal(events)
+	}
 }

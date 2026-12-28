@@ -256,10 +256,12 @@ func (a API) stop(w http.ResponseWriter, r *http.Request, _ payload) {
 	if !workflowMode(w, s.Mode, false) {
 		return
 	}
-	if err := a.Service.Runs.Stop(r.Context(), p, r.PathValue("task_id")); err != nil && !errors.Is(err, domain.ErrNoRun) {
+	wake, err := a.Service.Runs.SignalStop(r.Context(), p, r.PathValue("task_id"))
+	if err != nil && !errors.Is(err, domain.ErrNoRun) {
 		reject(w, err)
 		return
 	}
+	a.Launcher.Start(wake)
 	httpserver.WriteJSON(w, 200, engine.Fields{"result": "success"})
 }
 
