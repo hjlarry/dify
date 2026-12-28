@@ -55,6 +55,7 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, fn action) {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.plugins(mux)
 	a.handle(mux, "GET", "model-providers", "", a.providers)
 	a.handle(mux, "GET", "model-providers/summary", "", a.providers)
 	a.handle(mux, "GET", "model-providers/credits", "", a.credits)

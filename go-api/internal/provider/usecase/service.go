@@ -16,13 +16,15 @@ type Daemon interface {
 	domain.Catalog
 	domain.Validator
 	domain.Invoker
+	domain.Manager
 }
 
 type Service struct {
-	Auth   *accounts.Console
-	Store  domain.Store
-	Vault  domain.Vault
-	Daemon Daemon
+	Auth     *accounts.Console
+	Store    domain.Store
+	Vault    domain.Vault
+	Daemon   Daemon
+	Packages PackageSource
 }
 
 func (s *Service) Authorize(ctx context.Context, scene string) (domain.Scope, error) {

@@ -1,0 +1,212 @@
+package provider_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+)
+
+type installationPolicy struct {
+	commercial.EnterprisePort
+	rule atomic.Value
+}
+
+func (p *installationPolicy) SystemInfo(context.Context) (map[string]any, error) {
+	return obj{"PluginInstallationPermission": p.rule.Load()}, nil
+}
+
+type pluginPlan struct {
+	commercial.SaaSPort
+	plan atomic.Value
+}
+
+func (p *pluginPlan) Plans(_ context.Context, ids []string) (map[string]string, error) {
+	plan := p.plan.Load().(string)
+	if plan == "error" {
+		return nil, errors.New("billing offline")
+	}
+	return map[string]string{ids[0]: plan}, nil
+}
+
+func TestPluginInstallation(t *testing.T) {
+	const base = ws + "plugin/"
+	const id = "langgenius/demo:1.1.0@0123456789abcdef0123456789abcdef"
+	const other = "example/example:0.0.1@0123456789abcdef0123456789abcdef"
+	const task = "f7210a8c-c4ee-4583-a73f-2e36af74ff00"
+	var installs atomic.Int32
+	var wrong atomic.Bool
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/list", "management/model/list":
+			if c.Query.Get("page_size") != "256" || c.Query.Get("response_type") != "paged" {
+				t.Error(c.Query)
+			}
+			if c.Path == "management/model/list" && strings.Join(c.Query["tags"], ",") != "a,b" {
+				t.Error(c.Query)
+			}
+			mock.Reply(w, obj{"list": []obj{{"plugin_id": "langgenius/demo", "tenant_id": c.Tenant}}, "total": 1, "has_more": false})
+		case "management/installation/ids":
+			mock.Reply(w, obj{"plugin_ids": []string{"langgenius/demo"}})
+		case "management/installation/fetch/batch":
+			mock.Reply(w, []obj{{"plugin_id": "langgenius/demo"}})
+		case "management/install/upload/package":
+			file, header, err := r.FormFile("dify_pkg")
+			if err != nil {
+				t.Error(err)
+				http.Error(w, "file", 400)
+				return
+			}
+			defer file.Close()
+			data, _ := io.ReadAll(file)
+			if header.Filename != "dify_pkg" || string(data) != "fixture" || r.FormValue("verify_signature") != "false" {
+				t.Error("package request")
+			}
+			mock.Reply(w, obj{"unique_identifier": id, "manifest": obj{"name": "demo"}})
+		case "management/fetch/manifest":
+			mock.Reply(w, obj{"name": "demo"})
+		case "management/decode/from_identifier":
+			key := c.Query.Get("plugin_unique_identifier")
+			category := "langgenius"
+			if key == other {
+				category = "community"
+			}
+			if wrong.Load() {
+				key = other
+			}
+			mock.Reply(w, obj{"unique_identifier": key, "manifest": obj{"name": "demo"}, "verification": obj{"authorized_category": category}})
+		case "management/install/identifiers":
+			installs.Add(1)
+			if c.Method != "POST" || len(c.Body["metas"].([]any)) != 1 || c.Body["plugin_unique_identifiers"].([]any)[0] != id {
+				t.Error(c.Body)
+			}
+			if c.Body["source"] == "github" && c.Body["metas"].([]any)[0].(obj)["repo"] != "demo/official" {
+				t.Error("release meta")
+			}
+			mock.Reply(w, obj{"task_id": task, "all_installed": false})
+		case "management/install/tasks":
+			mock.Reply(w, []obj{{"id": task}})
+		case "management/install/tasks/" + task:
+			mock.Reply(w, obj{"id": task})
+		case "management/install/tasks/" + task + "/delete/" + id:
+			mock.Reply(w, true)
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := serve(t, d)
+	policy := &installationPolicy{EnterprisePort: c.Auth.Enterprise}
+	set := func(scope string, market bool) {
+		policy.rule.Store(obj{"pluginInstallationScope": scope, "restrictToMarketplaceOnly": market})
+	}
+	set("all", false)
+	c.Auth.Enterprise = policy
+	c.Auth.Config.Marketplace = true
+	c.Auth.Config.PluginMaxPackageSize = 8
+	body := obj{"plugin_unique_identifiers": []string{id}}
+	c.JSON("POST", base+"install/pkg", body, 401)
+	c.Login()
+	defaults := c.JSON("GET", base+"permission/fetch", nil, 200)
+	if defaults["install_permission"] != "admins" || defaults["debug_permission"] != "everyone" {
+		t.Fatal(defaults)
+	}
+	change := func(role string, code int) {
+		c.JSON("POST", base+"permission/change", obj{"install_permission": role, "debug_permission": "noone"}, code)
+	}
+	change("invalid", 400)
+	change("noone", 200)
+	c.JSON("POST", base+"install/pkg", body, 403)
+	change("admins", 200)
+	c.JSON("GET", base+"list?page_size=257", nil, 400)
+	c.JSON("POST", base+"install/pkg", obj{"plugin_unique_identifiers": []string{id, "invalid"}}, 400)
+	c.JSON("POST", base+"upload/github", obj{"repo": "demo/../demo", "version": "tag", "package": "demo"}, 400)
+	if len(d.Calls()) != 0 {
+		t.Fatal("invalid or unauthorized operation reached daemon")
+	}
+	if c.JSON("GET", base+"list", nil, 200)["total"] != float64(1) {
+		t.Fatal("pagination")
+	}
+	c.JSON("GET", base+"model/list?tags=a&tags=b", nil, 200)
+	c.JSON("GET", base+"installed-ids?category=model", nil, 200)
+	c.JSON("POST", base+"list/installations/ids", obj{"plugin_ids": []string{"langgenius/demo"}}, 200)
+	upload := func(data string, want int) {
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		part, err := w.CreateFormFile("pkg", "demo.difypkg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(part, data)
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		c.Do("POST", "/console/api/"+base+"upload/pkg", w.FormDataContentType(), &buf, want)
+	}
+	upload("too-long!", 400)
+	upload("fixture", 200)
+	c.JSON("POST", base+"install/pkg", body, 200)
+	c.JSON("POST", base+"install/github", obj{"plugin_unique_identifier": id, "repo": "demo/official", "version": "v1", "package": "demo.difypkg"}, 200)
+	set("official_only", true)
+	before := len(d.Calls())
+	upload("fixture", 403)
+	c.JSON("POST", base+"install/pkg", body, 403)
+	if len(d.Calls()) != before {
+		t.Fatal("marketplace-only restriction not applied")
+	}
+	c.JSON("POST", base+"install/marketplace", obj{"plugin_unique_identifiers": []string{id, other}}, 403)
+	wrong.Store(true)
+	c.JSON("POST", base+"install/marketplace", body, 502)
+	wrong.Store(false)
+	if installs.Load() != 2 {
+		t.Fatal("partially installed a denied batch")
+	}
+	if c.JSON("POST", base+"install/marketplace", body, 200)["task_id"] != task {
+		t.Fatal("installation task")
+	}
+	c.JSON("GET", base+"tasks", nil, 200)
+	c.JSON("GET", base+"tasks/"+task, nil, 200)
+	c.JSON("POST", base+"tasks/"+task+"/delete/"+id, nil, 200)
+	set("none", false)
+	c.JSON("POST", base+"install/marketplace", body, 403)
+	set("all", false)
+	change("everyone", 200)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1", c.Account)
+	change("admins", 403)
+	c.JSON("POST", base+"install/pkg", body, 200)
+	for _, call := range d.Calls() {
+		if call.Tenant != c.Tenant {
+			t.Fatal("wrong tenant")
+		}
+	}
+	plan := &pluginPlan{SaaSPort: c.Auth.SaaS}
+	plan.plan.Store("sandbox")
+	c.Auth.Config.Edition = "CLOUD"
+	c.Auth.SaaS = plan
+	// The token issuer includes the deployment edition.
+	c.JSON("POST", "login", obj{"email": "demo@example.test", "password": base64.StdEncoding.EncodeToString([]byte("Pass123456!"))}, 200)
+	before = len(d.Calls())
+	if got := c.JSON("POST", base+"upload/pkg", nil, 403); got["code"] != "paid_plan_required" {
+		t.Fatal(got)
+	}
+	plan.plan.Store("error")
+	c.JSON("POST", base+"install/pkg", body, 503)
+	if len(d.Calls()) != before {
+		t.Fatal("cloud entitlement failure reached plugin daemon")
+	}
+	plan.plan.Store("team")
+	c.JSON("POST", base+"install/pkg", body, 200)
+	c.JSON("GET", base+"tasks/"+uuid.NewString()+"-bad", nil, 400)
+}

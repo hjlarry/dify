@@ -1,0 +1,113 @@
+package domain
+
+import (
+	"context"
+	"regexp"
+	"strings"
+)
+
+type PluginPermissions struct {
+	Install string `json:"install_permission"`
+	Debug   string `json:"debug_permission"`
+}
+
+func (p PluginPermissions) Valid() bool {
+	valid := func(v string) bool { return v == "admins" || v == "everyone" || v == "noone" }
+	return valid(p.Install) && valid(p.Debug)
+}
+
+type PluginList struct {
+	Page, Size                 int
+	Category, Search, Language string
+	Tags                       []string
+}
+
+func ValidCategory(c string) bool {
+	switch c {
+	case "tool", "model", "extension", "agent-strategy", "datasource", "trigger":
+		return true
+	}
+	return false
+}
+
+type Plugins struct {
+	List    []Object `json:"list"`
+	Total   int      `json:"total"`
+	HasMore bool     `json:"has_more"`
+}
+
+type Package struct {
+	Identifier   string `json:"unique_identifier"`
+	Manifest     Object `json:"manifest"`
+	Verification Object `json:"verification"`
+}
+
+type Release struct {
+	Repo    string `json:"repo"`
+	Version string `json:"version"`
+	File    string `json:"package"`
+}
+
+var releasePart = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._+~-]{0,254}$`)
+
+func (g Release) Valid() bool {
+	owner, repo, found := strings.Cut(g.Repo, "/")
+	return found && releasePart.MatchString(owner) && releasePart.MatchString(repo) && releasePart.MatchString(g.Version) && releasePart.MatchString(g.File)
+}
+
+// The daemon validates the checksum-bearing identifier on each package action.
+var pluginID = regexp.MustCompile(`^([a-z0-9_-]{1,64}/)?[a-z0-9_-]{1,255}$`)
+var identifier = regexp.MustCompile(`^([a-z0-9_-]{1,64}/)?[a-z0-9_-]{1,255}:[0-9]{1,4}(\.[0-9]{1,4}){1,3}(-\w{1,16})?@[a-f0-9]{32,64}$`)
+
+func ValidPluginID(id string) bool   { return pluginID.MatchString(id) }
+func ValidIdentifier(id string) bool { return identifier.MatchString(id) }
+
+type InstallationPolicy struct {
+	Scope           string
+	MarketplaceOnly bool
+}
+
+func (p InstallationPolicy) Check(pkg Package, want string) error {
+	if !ValidIdentifier(pkg.Identifier) || pkg.Manifest == nil {
+		return ErrProtocol
+	}
+	if want != "" && pkg.Identifier != want {
+		return ErrProtocol
+	}
+	category, _ := pkg.Verification["authorized_category"].(string)
+	switch p.Scope {
+	case "all":
+		return nil
+	case "official_and_specific_partners":
+		if category == "partner" {
+			return nil
+		}
+		fallthrough
+	case "official_only":
+		if category == "langgenius" {
+			return nil
+		}
+	}
+	return ErrForbidden
+}
+
+type InstallRequest struct {
+	Source string   `json:"source"`
+	IDs    []string `json:"plugin_unique_identifiers"`
+	Metas  []Object `json:"metas"`
+}
+
+type Manager interface {
+	Plugins(context.Context, string, PluginList) (Plugins, error)
+	Installed(context.Context, string, string) ([]string, error)
+	ByPluginIDs(context.Context, string, []string) ([]Object, error)
+	Missing(context.Context, string, []string) ([]Object, error)
+	Manifest(context.Context, string, string) (Object, error)
+	DecodePackage(context.Context, string, string) (Package, error)
+	Upload(context.Context, string, []byte, bool, bool) (Package, []Object, error)
+	Install(context.Context, string, InstallRequest) (Object, error)
+	Upgrade(ctx context.Context, tenant, original string, installation InstallRequest) (Object, error)
+	Tasks(ctx context.Context, tenant string, page, size int) ([]Object, error)
+	Task(ctx context.Context, tenant, id string) (Object, error)
+	DeleteTask(ctx context.Context, tenant, id, identifier string) (bool, error)
+}

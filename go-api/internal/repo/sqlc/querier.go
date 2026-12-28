@@ -95,6 +95,7 @@ type Querier interface {
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
+	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
@@ -117,6 +118,7 @@ type Querier interface {
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
+	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error

@@ -1,0 +1,212 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
+)
+
+type PackageSource interface {
+	Download(context.Context, string, *domain.Release, int) ([]byte, error)
+}
+
+func (s *Service) PackageLimit() int {
+	if limit := s.Auth.Config.PluginMaxPackageSize; limit > 0 {
+		return limit
+	}
+	return 15 << 20
+}
+
+func (s *Service) UploadLimit(bundle bool) int {
+	if !bundle {
+		return s.PackageLimit()
+	}
+	if n := s.Auth.Config.PluginMaxBundleSize; n > 0 {
+		return n
+	}
+	return 180 << 20
+}
+
+func (s *Service) ChangePermissions(ctx context.Context, sc domain.Scope, p domain.PluginPermissions) error {
+	actor, ok := identity.Console(ctx)
+	if !ok || sc.Account != actor.AccountID || sc.Tenant != actor.ID || (actor.Role != "owner" && actor.Role != "admin") {
+		return domain.ErrForbidden
+	}
+	return s.Store.SavePermissions(ctx, sc.Tenant, p)
+}
+
+func (s *Service) AllowPlugin(ctx context.Context, sc domain.Scope, permission string) error {
+	actor, ok := identity.Console(ctx)
+	if !ok || actor.AccountID != sc.Account || actor.ID != sc.Tenant {
+		return domain.ErrForbidden
+	}
+	if s.Auth.Config.RBACEnabled {
+		_, err := s.Authorize(ctx, permission)
+		return err
+	}
+	p, err := s.Store.Permissions(ctx, sc.Tenant)
+	if err != nil {
+		return err
+	}
+	if p.Install == "everyone" || p.Install == "admins" && (actor.Role == "admin" || actor.Role == "owner") {
+		return nil
+	}
+	return domain.ErrForbidden
+}
+
+func (s *Service) AllowLocalPackage(ctx context.Context, sc domain.Scope) error {
+	if s.Auth.Config.Edition != "CLOUD" {
+		return nil
+	}
+	plans, err := s.Auth.SaaS.Plans(ctx, []string{sc.Tenant})
+	if err != nil {
+		return err
+	}
+	if plan := plans[sc.Tenant]; plan != "professional" && plan != "team" {
+		return identity.Reject(403, "paid_plan_required", "This feature requires a paid plan.")
+	}
+	return nil
+}
+
+func (s *Service) InstallationPolicy(ctx context.Context, source string) (domain.InstallationPolicy, error) {
+	features, err := s.Auth.SystemFeatures(ctx)
+	if err != nil {
+		return domain.InstallationPolicy{}, err
+	}
+	rules, _ := features["plugin_installation_permission"].(domain.Object)
+	scope, _ := rules["plugin_installation_scope"].(string)
+	only, ok := rules["restrict_to_marketplace_only"].(bool)
+	if !ok || scope == "none" || scope == "" || (only && source != "marketplace") || (source == "marketplace" && !s.Auth.Config.Marketplace) {
+		return domain.InstallationPolicy{}, domain.ErrForbidden
+	}
+	return domain.InstallationPolicy{Scope: scope, MarketplaceOnly: only}, nil
+}
+
+func (s *Service) Upload(ctx context.Context, sc domain.Scope, body []byte, release *domain.Release, bundle bool) (any, error) {
+	source := "package"
+	if release != nil {
+		source = "github"
+	}
+	policy, err := s.InstallationPolicy(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	if release != nil {
+		if !release.Valid() {
+			return nil, domain.ErrInvalid
+		}
+		body, err = s.Packages.Download(ctx, "", release, s.PackageLimit())
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(body) == 0 || len(body) > s.UploadLimit(bundle) {
+		return nil, domain.ErrInvalid
+	}
+	pkg, dependencies, err := s.Daemon.Upload(ctx, sc.Tenant, body, policy.MarketplaceOnly, bundle)
+	if err != nil {
+		return nil, err
+	}
+	if bundle {
+		return dependencies, nil
+	}
+	if err := policy.Check(pkg, ""); err != nil {
+		return nil, err
+	}
+	return pkg, nil
+}
+
+func (s *Service) resolvePackage(ctx context.Context, tenant, source, id string, policy domain.InstallationPolicy) (domain.Package, error) {
+	var pkg domain.Package
+	var err error
+	if source == "marketplace" {
+		if _, err = s.Daemon.Manifest(ctx, tenant, id); err != nil {
+			var reason *domain.PluginError
+			if !errors.As(err, &reason) || reason.Status >= 500 {
+				return pkg, err
+			}
+			body, err := s.Packages.Download(ctx, id, nil, s.PackageLimit())
+			if err != nil {
+				return pkg, err
+			}
+			pkg, _, err = s.Daemon.Upload(ctx, tenant, body, policy.MarketplaceOnly, false)
+			if err != nil {
+				return pkg, err
+			}
+			return pkg, policy.Check(pkg, id)
+		}
+	}
+	// A package cached by another workspace can have a different trust level.
+	pkg, err = s.Daemon.DecodePackage(ctx, tenant, id)
+	if err != nil {
+		return pkg, err
+	}
+	return pkg, policy.Check(pkg, id)
+}
+
+func (s *Service) MarketplaceManifest(ctx context.Context, sc domain.Scope, id string) (domain.Object, error) {
+	policy, err := s.InstallationPolicy(ctx, "marketplace")
+	if err != nil {
+		return nil, err
+	}
+	pkg, err := s.resolvePackage(ctx, sc.Tenant, "marketplace", id, policy)
+	return pkg.Manifest, err
+}
+
+type Install struct {
+	domain.Release
+	ID       string   `json:"plugin_unique_identifier"`
+	IDs      []string `json:"plugin_unique_identifiers"`
+	Original string   `json:"original_plugin_unique_identifier"`
+	New      string   `json:"new_plugin_unique_identifier"`
+}
+
+func (s *Service) Install(ctx context.Context, sc domain.Scope, source string, upgrade bool, in Install) (domain.Object, error) {
+	if source != "github" && source != "package" && source != "marketplace" {
+		return nil, domain.ErrInvalid
+	}
+	policy, err := s.InstallationPolicy(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	if source == "github" {
+		if !in.Release.Valid() {
+			return nil, domain.ErrInvalid
+		}
+		in.IDs = []string{in.ID}
+	}
+	if upgrade {
+		if !domain.ValidIdentifier(in.Original) || strings.SplitN(in.Original, ":", 2)[0] != strings.SplitN(in.New, ":", 2)[0] || in.Original == in.New {
+			return nil, domain.ErrInvalid
+		}
+		in.IDs = []string{in.New}
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > 256 {
+		return nil, domain.ErrInvalid
+	}
+	seen := map[string]bool{}
+	for _, id := range in.IDs {
+		if !domain.ValidIdentifier(id) || seen[id] {
+			return nil, domain.ErrInvalid
+		}
+		seen[id] = true
+	}
+	req := domain.InstallRequest{Source: source, IDs: in.IDs}
+	for _, id := range in.IDs {
+		if _, err := s.resolvePackage(ctx, sc.Tenant, source, id, policy); err != nil {
+			return nil, err
+		}
+		meta := domain.Object{"plugin_unique_identifier": id}
+		if source == "github" {
+			meta = domain.Object{"repo": in.Repo, "version": in.Version, "package": in.File}
+		}
+		req.Metas = append(req.Metas, meta)
+	}
+	if upgrade {
+		return s.Daemon.Upgrade(ctx, sc.Tenant, in.Original, req)
+	}
+	return s.Daemon.Install(ctx, sc.Tenant, req)
+}

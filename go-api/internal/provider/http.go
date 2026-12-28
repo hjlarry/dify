@@ -3,7 +3,9 @@
 package provider
 
 import (
+	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"net/http"
+	"time"
 
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
@@ -20,7 +22,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	if err != nil {
 		return nil, nil, err
 	}
-	svc := &usecase.Service{Auth: auth, Store: &repo.Store{Pool: storage.PG},
+	svc := &usecase.Service{Auth: auth, Packages: adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL}, Store: &repo.Store{Pool: storage.PG},
 		Vault: repo.Vault{Pool: storage.PG, Keys: crypto.LocalKeys{Root: cfg.StoragePath, Cache: storage.Redis, Prefix: cfg.RedisPrefix}}, Daemon: client}
 	transport.API{Service: svc, Required: required}.Register(mux)
 	return svc, client, nil

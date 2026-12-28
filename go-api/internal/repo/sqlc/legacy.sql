@@ -86,3 +86,11 @@ CREATE TABLE public.tenant_preferred_model_providers (
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 CREATE INDEX tenant_preferred_model_provider_tenant_provider_idx ON public.tenant_preferred_model_providers (tenant_id,provider_name);
+
+-- api/models/account.py TenantPluginPermission, present in 1.21.1.
+CREATE TABLE public.account_plugin_permissions (
+    id uuid PRIMARY KEY,
+    tenant_id uuid NOT NULL UNIQUE,
+    install_permission character varying(16) NOT NULL,
+    debug_permission character varying(16) NOT NULL
+);

@@ -60,7 +60,14 @@ func (c *Client) send(ctx context.Context, in request) (*http.Response, error) {
 	endpoint := c.base.JoinPath("plugin", in.tenant, in.path)
 	endpoint.RawQuery = in.query.Encode()
 	var content io.Reader
-	if in.data != nil {
+	media := "application/json"
+	if file, ok := in.data.(upload); ok {
+		var err error
+		content, media, err = file.multipart()
+		if err != nil {
+			return nil, err
+		}
+	} else if in.data != nil {
 		body, err := json.Marshal(in.data)
 		if err != nil {
 			return nil, domain.ErrInvalid
@@ -73,7 +80,7 @@ func (c *Client) send(ctx context.Context, in request) (*http.Response, error) {
 	}
 	req.Header.Set("X-Api-Key", c.key)
 	if in.data != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", media)
 	}
 	if in.plugin != "" {
 		req.Header.Set("X-Plugin-ID", in.plugin)

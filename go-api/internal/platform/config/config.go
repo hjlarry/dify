@@ -16,6 +16,9 @@ type Config struct {
 	SecretKey            string
 	PasswordPepper       string
 	PluginDaemonURL      string
+	PluginMaxPackageSize int
+	PluginMaxBundleSize  int
+	MarketplaceAPIURL    string
 	PluginDaemonKey      string
 	PluginDaemonTimeout  time.Duration
 	SandboxURL           string
@@ -48,6 +51,9 @@ func LoadFromEnv() Config {
 		RedisURL:             envOr("REDIS_URL", ""),
 		SecretKey:            envOr("SECRET_KEY", ""),
 		PasswordPepper:       envOr("PASSWORD_PEPPER", ""),
+		PluginMaxBundleSize:  envIntOr("PLUGIN_MAX_BUNDLE_SIZE", 180<<20),
+		PluginMaxPackageSize: envIntOr("PLUGIN_MAX_PACKAGE_SIZE", 15<<20),
+		MarketplaceAPIURL:    envOr("MARKETPLACE_API_URL", "https://marketplace.dify.ai"),
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginDaemonTimeout:  time.Duration(envIntOr("PLUGIN_DAEMON_TIMEOUT", 600)) * time.Second,
