@@ -81,12 +81,14 @@ type NodeError struct {
 func (e *NodeError) Error() string { return e.Message }
 
 type Outcome struct {
-	RunID             string
-	Status            Status
-	Outputs           Fields
-	Usage             Usage
-	Steps, Exceptions int
-	Error             string
+	RunID   string
+	Status  Status
+	Outputs Fields
+	Usage   Usage
+	// Steps is the root frame count reported to Dify. TotalSteps charges
+	// every dispatched attempt, including private nested work.
+	Steps, TotalSteps, Exceptions int
+	Error                         string
 }
 
 // Event is the internal run stream. It includes private frame writes that

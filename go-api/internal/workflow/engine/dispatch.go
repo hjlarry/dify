@@ -25,6 +25,11 @@ type frame struct {
 	schedule *schedule
 	pool     *Pool
 	outputs  Fields
+	registry Registry
+	enqueued bool
+	pending  int
+	usage    Usage
+	steps    int
 }
 
 type run struct {
@@ -39,6 +44,8 @@ type run struct {
 	workers     sync.WaitGroup
 	active      map[string]Invocation
 	root        *frame
+	frames      map[string]*frame
+	ready       []*frame
 	retries     []retry
 	started     time.Time
 }
@@ -65,7 +72,9 @@ func (e Engine) Run(ctx context.Context, p *Plan, vars *Pool, sink Sink) (Outcom
 	}
 	runCtx, cancel := context.WithCancelCause(parent)
 	r := &run{engine: e, started: started, ctx: runCtx, observerCtx: ctx, cancel: cancel, sink: sink, messages: make(chan message), active: map[string]Invocation{},
-		outcome: Outcome{RunID: uuid.NewString()}, root: &frame{id: "root", schedule: newSchedule(p), pool: vars, outputs: Fields{}}}
+		outcome: Outcome{RunID: uuid.NewString()}, root: &frame{id: "root", schedule: newSchedule(p), pool: vars, outputs: Fields{}, registry: e.Registry}}
+	r.frames = map[string]*frame{r.root.id: r.root}
+	r.enqueue(r.root)
 	defer func() {
 		cancel(nil)
 		r.workers.Wait()
@@ -137,8 +146,16 @@ func (r *run) start() (Outcome, error) {
 	return o, err
 }
 
+// Each frame has one queue position regardless of how many nodes are
+// ready. Pop one node, then return the frame to the back of the queue.
+func (r *run) enqueue(f *frame) {
+	if !f.enqueued && len(f.schedule.ready) > 0 {
+		f.enqueued = true
+		r.ready = append(r.ready, f)
+	}
+}
+
 func (r *run) drive() error {
-	f := r.root
 	var timer *time.Timer
 	defer func() {
 		if timer != nil {
@@ -160,9 +177,13 @@ func (r *run) drive() error {
 				}
 				continue
 			}
-			if len(f.schedule.ready) == 0 {
+			if len(r.ready) == 0 {
 				break
 			}
+			f := r.ready[0]
+			r.ready[0] = nil
+			r.ready = r.ready[1:]
+			f.enqueued = false
 			if err := r.launch(f); err != nil {
 				return err
 			}
@@ -177,7 +198,7 @@ func (r *run) drive() error {
 			wake = timer.C
 		}
 		if len(r.active) == 0 && len(r.retries) == 0 {
-			if !f.schedule.complete() {
+			if len(r.frames) != 1 || !r.root.schedule.complete() {
 				return errors.New("execution stalled with unresolved nodes")
 			}
 			return nil
@@ -188,13 +209,13 @@ func (r *run) drive() error {
 		case <-wake:
 			continue
 		case m := <-r.messages:
-			if err := r.receive(f, m); err != nil {
+			if err := r.receive(m); err != nil {
 				return err
 			}
 			// Graphon checks the strict '>' boundary at node completion.
 			// Never prefetch a successor once the limit has been crossed.
 			if m.ack == nil && r.overSteps() {
-				r.cancel(Stop(fmt.Sprintf("Maximum execution steps exceeded: %d > %d", r.outcome.Steps, r.engine.MaxSteps)))
+				r.cancel(Stop(fmt.Sprintf("Maximum execution steps exceeded: %d > %d", r.outcome.TotalSteps, r.engine.MaxSteps)))
 				return context.Cause(r.ctx)
 			}
 		}
@@ -206,6 +227,8 @@ func (r *run) launch(f *frame) error {
 		return err
 	}
 	id := f.schedule.pop()
+	r.enqueue(f)
+	f.pending++
 	n := f.schedule.plan.nodes[id]
 	call := Invocation{RunID: r.outcome.RunID, FrameID: f.id, ID: uuid.NewString(), Node: n, Attempt: 1, Variables: view{f.pool}}
 	return r.dispatch(call, call.event(NodeRunStarted))
@@ -221,14 +244,19 @@ func (r *run) dispatch(call Invocation, event Event) error {
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
-	r.outcome.Steps++
-	fn := r.engine.Registry[Key{call.Node.Type, call.Node.Version}]
+	f := r.frames[call.FrameID]
+	r.outcome.TotalSteps++
+	f.steps++
+	if f == r.root {
+		r.outcome.Steps++
+	}
+	fn := f.registry[Key{call.Node.Type, call.Node.Version}]
 	r.active[call.ID] = call
 	r.workers.Go(func() { execute(r.ctx, call, fn, r.messages) })
 	return nil
 }
 
-func (r *run) receive(f *frame, m message) error {
+func (r *run) receive(m message) error {
 	in, ok := r.active[m.call.ID]
 	if !ok || in.Attempt != m.call.Attempt {
 		return errors.New("unexpected node completion")
@@ -241,9 +269,14 @@ func (r *run) receive(f *frame, m message) error {
 		return err
 	}
 	delete(r.active, in.ID)
+	f := r.frames[in.FrameID]
 	if err := r.ctx.Err(); err != nil {
 		return context.Cause(r.ctx)
 	}
+	// Only physical attempts charge the run. Parent container summaries
+	// can report child usage without billing it again.
+	f.usage.add(m.result.Usage)
+	r.outcome.Usage.add(m.result.Usage)
 	if m.err != nil {
 		return r.fail(f, in, m.result, m.err)
 	}
@@ -294,7 +327,6 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 	if err != nil {
 		return r.fail(f, in, out, err)
 	}
-	r.outcome.Usage.add(out.Usage)
 	for _, change := range changes[:len(out.Writes)] {
 		w := change.Write()
 		if err := r.publish(Event{Kind: FrameVariablesUpdated, FrameID: f.id, Writes: []Write{w}}); err != nil {
@@ -335,5 +367,7 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 		}
 	}
 	f.schedule.nodes[in.Node.ID].stage = finished
+	f.pending--
+	r.enqueue(f)
 	return r.publish(event)
 }

@@ -22,5 +22,5 @@ func Stop(reason string) error {
 }
 
 func (r *run) overSteps() bool {
-	return r.engine.MaxSteps > 0 && r.outcome.Steps > r.engine.MaxSteps
+	return r.engine.MaxSteps > 0 && r.outcome.TotalSteps > r.engine.MaxSteps
 }

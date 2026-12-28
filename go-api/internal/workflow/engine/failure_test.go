@@ -141,7 +141,7 @@ func TestRetryWaitReleasesCapacity(t *testing.T) {
 			return engine.Result{}, nil
 		}
 		out, err := (engine.Engine{Parallelism: 1, Registry: engine.Registry{key("start"): passthrough, key("code"): code}}).Run(t.Context(), p, nil, nil)
-		if err != nil || out.Status != engine.PartialSucceeded || out.Steps != 4 || !slices.Equal(order, []string{"first", "other", "first"}) {
+		if err != nil || out.Status != engine.PartialSucceeded || out.TotalSteps != 4 || out.Steps != 4 || !slices.Equal(order, []string{"first", "other", "first"}) {
 			t.Fatal(err, out, order)
 		}
 	})

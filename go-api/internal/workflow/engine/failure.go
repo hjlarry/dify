@@ -124,7 +124,6 @@ type retry struct {
 
 func (r *run) fail(f *frame, in Invocation, out Result, err error) error {
 	r.outcome.Exceptions++
-	r.outcome.Usage.add(out.Usage)
 	failure := nodeError(err)
 	event := in.event(NodeRunFailed)
 	if out.Inputs == nil {
