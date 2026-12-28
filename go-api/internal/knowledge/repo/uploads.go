@@ -38,3 +38,25 @@ func (s *Store) Upload(ctx context.Context, tenant, id string) (domain.Upload, e
 	return domain.Upload{ID: r.ID, Tenant: r.Tenant, Actor: r.Actor, Role: r.CreatedByRole, Key: r.ObjectKey, Storage: r.StorageType, Name: r.Name, Extension: r.Extension,
 		Digest: r.Digest, Media: r.Media, Size: int64(r.Size), Created: r.CreatedAt.Time, Used: r.Used, Source: r.SourceUrl}, nil
 }
+
+func (s *Store) SignedToolTenant(ctx context.Context, id string) (string, error) {
+	if s.Pool == nil || uuid.Validate(id) != nil {
+		return "", domain.ErrFile
+	}
+	tenant, err := sqlc.New(s.Pool).SignedToolTenant(ctx, id)
+	return tenant, missing(err, domain.ErrFile)
+}
+func (s *Store) ToolFile(ctx context.Context, tenant, id string) (domain.Upload, error) {
+	if s.Pool == nil || uuid.Validate(tenant) != nil || uuid.Validate(id) != nil {
+		return domain.Upload{}, domain.ErrFile
+	}
+	f, err := sqlc.New(s.Pool).ToolFileByTenant(ctx, sqlc.ToolFileByTenantParams{Tenant: tenant, FileID: id})
+	if err != nil {
+		return domain.Upload{}, missing(err, domain.ErrFile)
+	}
+	return domain.Upload{ID: f.ID, Tenant: tenant, Key: f.FileKey, Actor: f.Actor, Conversation: f.Conversation, AgentRun: f.AgentRun, Media: f.Mimetype, Source: f.SourceUrl, Name: f.Name, Size: int64(f.Size)}, nil
+}
+func (s *Store) ContentGrants(ctx context.Context, tenant string, uploads, tools []string) ([]string, []string, error) {
+	r, err := sqlc.New(s.Pool).ContentFileGrants(ctx, sqlc.ContentFileGrantsParams{Tenant: tenant, Uploads: list(uploads), Tools: list(tools)})
+	return r.Uploads, r.Tools, err
+}

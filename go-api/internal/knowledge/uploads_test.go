@@ -123,3 +123,40 @@ func TestConsoleKnowledgeFileDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSegmentScopedSignedLinks(t *testing.T) {
+	t.Setenv("FILES_URL", "")
+	c := setup(t)
+	file, tool, other, tenant := upload(t, c, "a.txt", "original"), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	key := "tools/" + c.Tenant + "/result.txt"
+	f := c.svc.Files
+	if err := f.Objects.Create(t.Context(), key, []byte("abc")); err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO tool_files(id,user_id,tenant_id,file_key,mimetype,name,size) VALUES($1,$2,$3,$4,'text/plain','result.txt',3),($5,$2,$6,$4,'text/plain','secret.txt',3)`, tool, c.Account, c.Tenant, key, other, tenant)
+	source := "/files/" + file + "/file-preview?sign=stale /files/tools/" + tool + ".txt?sign=old /files/tools/" + other + ".txt?sign=old /files/" + uuid.NewString() + "/image-preview?token=old"
+	s := object{"content": source}
+	if err := f.SignContent(t.Context(), c.Tenant, []object{s}); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Fields(s["sign_content"].(string))
+	if len(parts) != 4 || !strings.Contains(parts[0], "&sign=") || !strings.Contains(parts[1], "&sign=") || strings.Contains(parts[2]+parts[3], "?") {
+		t.Fatal(parts)
+	}
+	for i, want := range []string{"original", "abc"} {
+		if result := c.Do("GET", parts[i], "", nil, 200); string(result) != want {
+			t.Fatal(string(result))
+		}
+	}
+	c.Do("GET", strings.Replace(parts[1], tool, other, 1), "", nil, 403)
+	if _, err := f.Store.ToolFile(t.Context(), c.Tenant, other); !errors.Is(err, domain.ErrFile) {
+		t.Fatal(err)
+	}
+	u, err := f.Store.ToolFile(t.Context(), tenant, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.ToolBytes(t.Context(), u); !errors.Is(err, domain.ErrFile) {
+		t.Fatal(err)
+	}
+}

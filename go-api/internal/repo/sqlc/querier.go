@@ -52,6 +52,7 @@ type Querier interface {
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
+	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
@@ -215,6 +216,7 @@ type Querier interface {
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
@@ -223,6 +225,7 @@ type Querier interface {
 	ToggleBuiltinMetadata(ctx context.Context, arg ToggleBuiltinMetadataParams) error
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)
 	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
+	ToolFileByTenant(ctx context.Context, arg ToolFileByTenantParams) (ToolFileByTenantRow, error)
 	ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error)
 	ToolSystemOAuthClient(ctx context.Context, arg ToolSystemOAuthClientParams) (string, error)
 	TouchAccount(ctx context.Context, account string) error

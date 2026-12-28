@@ -23,18 +23,29 @@ func (a API) files(mux *http.ServeMux) {
 	}
 	a.handle(mux, "GET", base+"support-type", "", false, a.extensions)
 	a.handle(mux, "GET", base+"{file}/preview", "", false, a.preview)
-	for _, kind := range []string{"image", "file"} {
-		mux.HandleFunc("GET /files/{file}/"+kind+"-preview", func(w http.ResponseWriter, r *http.Request) {
-			values := r.URL.Query()
-			u, b, err := a.Service.Files.Signed(r.Context(), r.PathValue("file"), kind, values.Get("timestamp"), values.Get("nonce"), values.Get("sign"))
-			if err != nil {
-				auth.WriteError(w, err)
-				return
-			}
-			download, _ := strconv.ParseBool(values.Get("as_attachment"))
-			serveUpload(w, r, u, b, download)
-		})
-	}
+	mux.HandleFunc("GET /files/{file}/{action}", func(w http.ResponseWriter, r *http.Request) {
+		values := r.URL.Query()
+		id, action := r.PathValue("file"), r.PathValue("action")
+		stamp, nonce, signature := values.Get("timestamp"), values.Get("nonce"), values.Get("sign")
+		var u domain.Upload
+		var b []byte
+		var err error
+		switch {
+		case id == "tools":
+			u, b, err = a.Service.Files.SignedTool(r.Context(), action, stamp, nonce, signature)
+		case action == "image-preview" || action == "file-preview":
+			u, b, err = a.Service.Files.Signed(r.Context(), id, strings.TrimSuffix(action, "-preview"), stamp, nonce, signature)
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			auth.WriteError(w, err)
+			return
+		}
+		download, _ := strconv.ParseBool(values.Get("as_attachment"))
+		serveUpload(w, r, u, b, download)
+	})
 }
 
 func serveUpload(w http.ResponseWriter, r *http.Request, file domain.Upload, data []byte, download bool) {

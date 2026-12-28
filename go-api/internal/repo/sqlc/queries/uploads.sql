@@ -26,3 +26,15 @@ DELETE FROM upload_files f WHERE f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.
 AND f.created_by=sqlc.arg(actor)::text::uuid AND f.key=sqlc.arg(object_key)
 AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.tenant_id=f.tenant_id AND (d.file_id=f.id::text OR strpos(d.data_source_info,f.id::text)>0))
 AND NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=f.tenant_id AND b.attachment_id=f.id);
+
+-- name: SignedToolTenant :one
+SELECT tenant_id::text FROM tool_files WHERE id=sqlc.arg(file_id)::text::uuid;
+
+-- name: ToolFileByTenant :one
+SELECT id::text AS id,user_id::text AS actor,coalesce(conversation_id::text,'')::text AS conversation,
+    coalesce(agent_run_id::text,'')::text AS agent_run,file_key,mimetype,coalesce(original_url,'')::text AS source_url,name,size
+FROM tool_files WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(file_id)::text::uuid;
+
+-- name: ContentFileGrants :one
+SELECT ARRAY(SELECT u.id::text FROM upload_files u WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid AND u.id=ANY(sqlc.arg(uploads)::text[]::uuid[]))::text[] AS uploads,
+       ARRAY(SELECT t.id::text FROM tool_files t WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.id=ANY(sqlc.arg(tools)::text[]::uuid[]))::text[] AS tools;

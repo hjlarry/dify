@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const contentFileGrants = `-- name: ContentFileGrants :one
+SELECT ARRAY(SELECT u.id::text FROM upload_files u WHERE u.tenant_id=$1::text::uuid AND u.id=ANY($2::text[]::uuid[]))::text[] AS uploads,
+       ARRAY(SELECT t.id::text FROM tool_files t WHERE t.tenant_id=$1::text::uuid AND t.id=ANY($3::text[]::uuid[]))::text[] AS tools
+`
+
+type ContentFileGrantsParams struct {
+	Tenant  string   `json:"tenant"`
+	Uploads []string `json:"uploads"`
+	Tools   []string `json:"tools"`
+}
+
+type ContentFileGrantsRow struct {
+	Uploads []string `json:"uploads"`
+	Tools   []string `json:"tools"`
+}
+
+func (q *Queries) ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error) {
+	row := q.db.QueryRow(ctx, contentFileGrants, arg.Tenant, arg.Uploads, arg.Tools)
+	var i ContentFileGrantsRow
+	err := row.Scan(&i.Uploads, &i.Tools)
+	return i, err
+}
+
 const createUpload = `-- name: CreateUpload :one
 INSERT INTO upload_files(id,tenant_id,storage_type,key,name,size,extension,mime_type,created_by_role,created_by,
      hash,used,used_by,used_at,source_url)
@@ -111,6 +134,17 @@ func (q *Queries) OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadPa
 	return i, err
 }
 
+const signedToolTenant = `-- name: SignedToolTenant :one
+SELECT tenant_id::text FROM tool_files WHERE id=$1::text::uuid
+`
+
+func (q *Queries) SignedToolTenant(ctx context.Context, fileID string) (string, error) {
+	row := q.db.QueryRow(ctx, signedToolTenant, fileID)
+	var tenant_id string
+	err := row.Scan(&tenant_id)
+	return tenant_id, err
+}
+
 const signedUploadTenant = `-- name: SignedUploadTenant :one
 SELECT tenant_id::text FROM upload_files WHERE id=$1::text::uuid
 `
@@ -120,6 +154,46 @@ func (q *Queries) SignedUploadTenant(ctx context.Context, fileID string) (string
 	var tenant_id string
 	err := row.Scan(&tenant_id)
 	return tenant_id, err
+}
+
+const toolFileByTenant = `-- name: ToolFileByTenant :one
+SELECT id::text AS id,user_id::text AS actor,coalesce(conversation_id::text,'')::text AS conversation,
+    coalesce(agent_run_id::text,'')::text AS agent_run,file_key,mimetype,coalesce(original_url,'')::text AS source_url,name,size
+FROM tool_files WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+`
+
+type ToolFileByTenantParams struct {
+	Tenant string `json:"tenant"`
+	FileID string `json:"file_id"`
+}
+
+type ToolFileByTenantRow struct {
+	ID           string `json:"id"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+	AgentRun     string `json:"agent_run"`
+	FileKey      string `json:"file_key"`
+	Mimetype     string `json:"mimetype"`
+	SourceUrl    string `json:"source_url"`
+	Name         string `json:"name"`
+	Size         int32  `json:"size"`
+}
+
+func (q *Queries) ToolFileByTenant(ctx context.Context, arg ToolFileByTenantParams) (ToolFileByTenantRow, error) {
+	row := q.db.QueryRow(ctx, toolFileByTenant, arg.Tenant, arg.FileID)
+	var i ToolFileByTenantRow
+	err := row.Scan(
+		&i.ID,
+		&i.Actor,
+		&i.Conversation,
+		&i.AgentRun,
+		&i.FileKey,
+		&i.Mimetype,
+		&i.SourceUrl,
+		&i.Name,
+		&i.Size,
+	)
+	return i, err
 }
 
 const uploadByTenant = `-- name: UploadByTenant :one

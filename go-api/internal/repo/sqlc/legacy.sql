@@ -153,3 +153,22 @@ CREATE TABLE public.external_knowledge_bindings (
     updated_by uuid,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ToolFile in api/models/tools.py (4823da1d26cf, 1787fbae959a,
+-- bbadea11becb, 6ef794ace1e2 and bcb16993f42e).
+CREATE TABLE public.tool_files (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    user_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    conversation_id uuid,
+    file_key varchar(255) NOT NULL,
+    mimetype varchar(255) NOT NULL,
+    original_url varchar(2048),
+    name varchar(255) NOT NULL,
+    size integer NOT NULL,
+    agent_run_id uuid,
+    CONSTRAINT tool_file_pkey PRIMARY KEY (id)
+);
+CREATE INDEX tool_file_conversation_id_idx ON public.tool_files (conversation_id);
+CREATE INDEX tool_file_owner_idx ON public.tool_files (tenant_id,user_id);
+CREATE INDEX tool_file_agent_run_idx ON public.tool_files (tenant_id,agent_run_id);

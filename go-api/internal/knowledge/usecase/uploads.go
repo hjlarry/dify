@@ -16,6 +16,9 @@ import (
 )
 
 type Uploads interface {
+	SignedToolTenant(context.Context, string) (string, error)
+	ToolFile(context.Context, string, string) (domain.Upload, error)
+	ContentGrants(context.Context, string, []string, []string) ([]string, []string, error)
 	InsertUpload(context.Context, domain.Upload) (domain.Upload, error)
 	DiscardUpload(context.Context, domain.Upload) (bool, error)
 	SignedTenant(context.Context, string) (string, error)

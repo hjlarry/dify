@@ -53,3 +53,23 @@ func (p Preview) Verify(kind, id, timestamp, nonce, signature string, now time.T
 	}
 	return hmac.Equal([]byte(p.signature(kind, id, timestamp, nonce)), []byte(signature))
 }
+
+// ToolURI uses Dify's file-preview MAC and the tool file path. Extensions
+// are presentation only. Media type and object key always come from storage.
+func (p Preview) ToolURI(id, ext string, now time.Time) (string, error) {
+	ext = strings.TrimPrefix(ext, ".")
+	if len(ext) == 0 || len(ext) > 64 {
+		return "", errors.New("invalid tool file extension")
+	}
+	for _, c := range ext {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			return "", errors.New("invalid tool file extension")
+		}
+	}
+	uri, err := p.URI("file", id, false, now)
+	if err != nil {
+		return "", err
+	}
+	_, query, _ := strings.Cut(uri, "?")
+	return "/files/tools/" + id + "." + ext + "?" + query, nil
+}
