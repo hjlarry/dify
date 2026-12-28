@@ -40,6 +40,7 @@ type Querier interface {
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
+	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindResource(ctx context.Context, arg BindResourceParams) error
@@ -103,6 +104,7 @@ type Querier interface {
 	DocumentOwnerForFile(ctx context.Context, arg DocumentOwnerForFileParams) (string, error)
 	DocumentPage(ctx context.Context, arg DocumentPageParams) (DocumentPageRow, error)
 	DocumentProgress(ctx context.Context, arg DocumentProgressParams) ([]DocumentProgressRow, error)
+	DocumentSummaryStatus(ctx context.Context, arg DocumentSummaryStatusParams) ([]DocumentSummaryStatusRow, error)
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
 	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
@@ -116,6 +118,7 @@ type Querier interface {
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
+	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	ExpireImportReports(ctx context.Context) error
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)

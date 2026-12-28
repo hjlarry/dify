@@ -12,6 +12,9 @@ import (
 )
 
 type Documents interface {
+	GenerateSummary(context.Context, domain.Scope, []string) error
+	SummaryStatus(context.Context, domain.Scope, string) (domain.Object, error)
+	AutoDisabled(context.Context, domain.Scope) ([]string, error)
 	TypedMetadata(context.Context, domain.Scope, string, domain.TypedMetadata) error
 	ChangeDocuments(context.Context, domain.Scope, domain.DocumentAction) error
 	Import(context.Context, domain.Scope, domain.DocumentWrite) (domain.DocumentBatch, error)
@@ -93,4 +96,20 @@ func (s *Service) Archive(ctx context.Context, a domain.Scope, ids []string, w i
 		}
 	}
 	return archive.Close()
+}
+
+func (s *Service) AutoDisabled(ctx context.Context, a domain.Scope) (domain.Object, error) {
+	ids := []string{}
+	if s.Auth.Config.BillingEnabled {
+		sub, err := s.Auth.SaaS.Subscription(ctx, a.Tenant, false)
+		if err != nil {
+			return nil, err
+		}
+		if sub.BillingEnabled && sub.Plan != "sandbox" {
+			if ids, err = s.Store.AutoDisabled(ctx, a); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return domain.Object{"document_ids": ids, "count": len(ids)}, nil
 }

@@ -182,3 +182,9 @@ CREATE TABLE datasource_providers (
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (tenant_id,plugin_id,provider,name)
 );
+
+-- models/dataset.py DatasetAutoDisableLog
+CREATE TABLE dataset_auto_disable_logs(
+ id uuid PRIMARY KEY,tenant_id uuid NOT NULL,dataset_id uuid NOT NULL,document_id uuid NOT NULL,
+ notified boolean NOT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

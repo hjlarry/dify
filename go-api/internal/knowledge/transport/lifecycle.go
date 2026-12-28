@@ -7,6 +7,23 @@ import (
 )
 
 func (a API) lifecycle(mux *http.ServeMux) {
+	a.handle(mux, "GET", console+"/{dataset}/auto-disable-logs", "dataset_readonly", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		records, err := a.Service.AutoDisabled(r.Context(), s)
+		return respond(w, 200, records, err)
+	})
+	a.handle(mux, "GET", console+doc+"/summary-status", "dataset_readonly", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		detail, err := a.Service.Store.SummaryStatus(r.Context(), s, r.PathValue("document"))
+		return respond(w, 200, detail, err)
+	})
+	a.handle(mux, "POST", console+docs+"/generate-summary", "dataset_edit", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		var body struct {
+			Documents []string `json:"document_list"`
+		}
+		if !httpserver.DecodeJSON(w, r, &body, maxBody) {
+			return nil
+		}
+		return success(w, a.Service.Store.GenerateSummary(r.Context(), s, body.Documents))
+	})
 	for path, kind := range map[string]string{"/{dataset}/notion/sync": "notion_import", doc + "/notion/sync": "notion_import", doc + "/website-sync": "website_crawl"} {
 		a.handle(mux, "GET", console+path, "dataset_edit", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
 			return success(w, a.Service.SyncSources(r.Context(), s, r.PathValue("document"), kind))
