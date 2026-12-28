@@ -177,3 +177,7 @@ func (l *loopRun) finish(r *run, stopped bool, cause error) error {
 	}
 	return r.resume(l.parent, l.in, l.out)
 }
+
+// RuntimeValue exposes the value of an output to the host serializer while
+// keeping the original variable identity private to the execution trace.
+func (v variableOutput) RuntimeValue() Value { return v.write.Value }

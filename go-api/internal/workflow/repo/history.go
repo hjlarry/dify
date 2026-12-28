@@ -70,13 +70,13 @@ func (s Runs) Record(ctx context.Context, j domain.Job, c domain.Change) error {
 				return err
 			}
 		}
-		if c.Start != nil {
-			if err = beginNode(ctx, q, j, *c.Start); err != nil {
+		if c.Finish != nil {
+			if err = endNode(ctx, q, j, *c.Finish); err != nil {
 				return err
 			}
 		}
-		if c.Finish != nil {
-			if err = endNode(ctx, q, j, *c.Finish); err != nil {
+		if c.Start != nil {
+			if err = beginNode(ctx, q, j, *c.Start); err != nil {
 				return err
 			}
 		}
@@ -189,4 +189,29 @@ func endExecution(ctx context.Context, q *sqlc.Queries, j domain.Job, end domain
 		return err
 	}
 	return leaseWrite(q.CloseExecutionJob(ctx, sqlc.CloseExecutionJobParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Lease: j.Lease, Seq: seq, State: state, PauseID: pause}))
+}
+
+func (s Runs) Position(ctx context.Context, j domain.Job) (domain.Position, error) {
+	o := j.Owner
+	var pos domain.Position
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, _, err := lockRun(ctx, q, j); err != nil {
+			return err
+		}
+		r, err := q.ExecutionPosition(ctx, sqlc.ExecutionPositionParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Actor: o.User, ActorRole: o.Role})
+		if err != nil {
+			return noRow(err, domain.ErrNoRun)
+		}
+		pos.Created, pos.Creator, pos.Index = r.CreatedAt.Time, r.Creator, int(r.Ordinal)
+		rows, err := q.OpenNodeExecutions(ctx, sqlc.OpenNodeExecutionsParams{Tenant: o.Tenant, App: o.App, RunID: o.Run})
+		if err != nil {
+			return err
+		}
+		for _, v := range rows {
+			pos.Open = append(pos.Open, domain.NodeRecord{ID: v.ID, Execution: v.Execution, Node: v.NodeID, Title: v.Title, Type: v.NodeType, Previous: v.Previous, Status: v.Status, Workflow: v.Workflow, App: v.NodeApp, Trigger: v.TriggeredFrom, Index: int(v.Index), Created: v.CreatedAt.Time})
+		}
+		return nil
+	})
+	return pos, err
 }

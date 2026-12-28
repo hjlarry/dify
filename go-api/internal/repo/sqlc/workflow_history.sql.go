@@ -208,6 +208,47 @@ func (q *Queries) EndExecution(ctx context.Context, arg EndExecutionParams) (int
 	return result.RowsAffected(), nil
 }
 
+const executionPosition = `-- name: ExecutionPosition :one
+SELECT r.created_at,CASE WHEN r.created_by_role='account'
+ THEN jsonb_build_object('id',u.id,'name',u.name,'email',u.email)
+ ELSE jsonb_build_object('id',e.id,'user',e.session_id) END::jsonb AS creator,
+ coalesce((SELECT max(n.index) FROM workflow_node_executions n WHERE n.tenant_id=r.tenant_id AND n.workflow_run_id=r.id
+   AND n.triggered_from='workflow-run'),0)::integer AS ordinal
+FROM workflow_runs r JOIN apps a ON a.tenant_id=r.tenant_id AND a.id=r.app_id AND a.status='normal'
+LEFT JOIN accounts u ON u.id=r.created_by AND r.created_by_role='account' AND u.status='active'
+LEFT JOIN end_users e ON e.id=r.created_by AND e.tenant_id=r.tenant_id AND e.app_id=r.app_id AND r.created_by_role IN ('end-user','end_user')
+WHERE r.id=$1::text::uuid AND r.tenant_id=$2::text::uuid AND r.app_id=$3::text::uuid
+AND r.created_by=$4::text::uuid AND replace(r.created_by_role,'_','-')=$5::text
+AND (e.id IS NOT NULL OR EXISTS (SELECT 1 FROM tenant_account_joins j WHERE j.account_id=u.id AND j.tenant_id=r.tenant_id))
+`
+
+type ExecutionPositionParams struct {
+	RunID     string `json:"run_id"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Actor     string `json:"actor"`
+	ActorRole string `json:"actor_role"`
+}
+
+type ExecutionPositionRow struct {
+	CreatedAt pgtype.Timestamp `json:"created_at"`
+	Creator   []byte           `json:"creator"`
+	Ordinal   int32            `json:"ordinal"`
+}
+
+func (q *Queries) ExecutionPosition(ctx context.Context, arg ExecutionPositionParams) (ExecutionPositionRow, error) {
+	row := q.db.QueryRow(ctx, executionPosition,
+		arg.RunID,
+		arg.Tenant,
+		arg.App,
+		arg.Actor,
+		arg.ActorRole,
+	)
+	var i ExecutionPositionRow
+	err := row.Scan(&i.CreatedAt, &i.Creator, &i.Ordinal)
+	return i, err
+}
+
 const finishNodeExecution = `-- name: FinishNodeExecution :execrows
 UPDATE workflow_node_executions n SET
  inputs=nullif($1::text,''),outputs=nullif($2::text,''),
@@ -297,6 +338,68 @@ func (q *Queries) LockRunningExecution(ctx context.Context, arg LockRunningExecu
 	var i LockRunningExecutionRow
 	err := row.Scan(&i.EventSeq, &i.Stopping)
 	return i, err
+}
+
+const openNodeExecutions = `-- name: OpenNodeExecutions :many
+SELECT n.id::text AS id,coalesce(n.node_execution_id,n.id::text)::text AS execution,n.node_id,n.title,n.node_type,n.status,
+ n.index,n.created_at,n.workflow_id::text AS workflow,n.app_id::text AS node_app,n.triggered_from,coalesce(n.predecessor_node_id,'')::text AS previous
+FROM workflow_node_executions n JOIN workflow_runs r ON n.tenant_id=r.tenant_id AND n.workflow_run_id=r.id
+WHERE r.tenant_id=$1::text::uuid AND r.app_id=$2::text::uuid AND r.id=$3::text::uuid
+AND n.status IN ('paused','running') ORDER BY n.index,n.id
+`
+
+type OpenNodeExecutionsParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	RunID  string `json:"run_id"`
+}
+
+type OpenNodeExecutionsRow struct {
+	ID            string           `json:"id"`
+	Execution     string           `json:"execution"`
+	NodeID        string           `json:"node_id"`
+	Title         string           `json:"title"`
+	NodeType      string           `json:"node_type"`
+	Status        string           `json:"status"`
+	Index         int32            `json:"index"`
+	CreatedAt     pgtype.Timestamp `json:"created_at"`
+	Workflow      string           `json:"workflow"`
+	NodeApp       string           `json:"node_app"`
+	TriggeredFrom string           `json:"triggered_from"`
+	Previous      string           `json:"previous"`
+}
+
+func (q *Queries) OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error) {
+	rows, err := q.db.Query(ctx, openNodeExecutions, arg.Tenant, arg.App, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OpenNodeExecutionsRow{}
+	for rows.Next() {
+		var i OpenNodeExecutionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Execution,
+			&i.NodeID,
+			&i.Title,
+			&i.NodeType,
+			&i.Status,
+			&i.Index,
+			&i.CreatedAt,
+			&i.Workflow,
+			&i.NodeApp,
+			&i.TriggeredFrom,
+			&i.Previous,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const readWorkflowEvents = `-- name: ReadWorkflowEvents :many

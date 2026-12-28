@@ -142,6 +142,7 @@ type Querier interface {
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
+	ExecutionPosition(ctx context.Context, arg ExecutionPositionParams) (ExecutionPositionRow, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
@@ -234,6 +235,7 @@ type Querier interface {
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
+	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)

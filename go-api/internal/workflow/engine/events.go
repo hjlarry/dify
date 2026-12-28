@@ -121,23 +121,23 @@ type Event struct {
 	SourceID    string
 	// Graphon 0.10's node event schema defaults node_version to "1" even
 	// when the executor selected by Dify uses a later configuration version.
-	ExecutorVersion                             string
-	ParentFrameID, ContainerInvocationID        string
-	Index                                       int
-	Hidden                                      bool
-	Kind                                        EventKind
-	Sequence                                    int64
-	RunID, FrameID, RootID, ContainerID         string
-	InvocationID, NodeID, NodeType, NodeVersion string
-	Attempt, RetryIndex                         int
-	Reason, Error, ErrorType                    string
-	Status                                      Status
-	Edge                                        Edge
-	Chunk                                       Chunk
-	AgentLog                                    Fields
-	Writes                                      []Write
-	Result                                      Result
-	Outcome                                     Outcome
+	ExecutorVersion                                        string
+	ParentFrameID, ContainerInvocationID                   string
+	Index                                                  int
+	Hidden                                                 bool
+	Kind                                                   EventKind
+	Sequence                                               int64
+	RunID, FrameID, RootID, ContainerID                    string
+	InvocationID, NodeID, NodeType, NodeVersion, NodeTitle string
+	Attempt, RetryIndex                                    int
+	Reason, Error, ErrorType                               string
+	Status                                                 Status
+	Edge                                                   Edge
+	Chunk                                                  Chunk
+	AgentLog                                               Fields
+	Writes                                                 []Write
+	Result                                                 Result
+	Outcome                                                Outcome
 }
 
 func (e Event) Terminal() bool {

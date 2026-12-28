@@ -37,3 +37,12 @@ type Completion struct {
 	Run    Run
 	Events []StreamEvent
 }
+
+// Position is reloaded by a fresh worker to finish already-open containers
+// and preserve node numbers across a pause or interrupted delivery.
+type Position struct {
+	Created time.Time
+	Creator json.RawMessage
+	Index   int
+	Open    []NodeRecord
+}

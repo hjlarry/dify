@@ -86,3 +86,23 @@ UPDATE go_workflow_jobs j SET state=sqlc.arg(state),event_seq=sqlc.arg(seq),effe
  pause_id=nullif(sqlc.arg(pause_id)::text,'')::uuid
 WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid AND j.run_id=sqlc.arg(run_id)::text::uuid
 AND j.lease=sqlc.arg(lease)::text::uuid AND j.state='running' AND j.available_at>clock_timestamp();
+
+-- name: ExecutionPosition :one
+SELECT r.created_at,CASE WHEN r.created_by_role='account'
+ THEN jsonb_build_object('id',u.id,'name',u.name,'email',u.email)
+ ELSE jsonb_build_object('id',e.id,'user',e.session_id) END::jsonb AS creator,
+ coalesce((SELECT max(n.index) FROM workflow_node_executions n WHERE n.tenant_id=r.tenant_id AND n.workflow_run_id=r.id
+   AND n.triggered_from='workflow-run'),0)::integer AS ordinal
+FROM workflow_runs r JOIN apps a ON a.tenant_id=r.tenant_id AND a.id=r.app_id AND a.status='normal'
+LEFT JOIN accounts u ON u.id=r.created_by AND r.created_by_role='account' AND u.status='active'
+LEFT JOIN end_users e ON e.id=r.created_by AND e.tenant_id=r.tenant_id AND e.app_id=r.app_id AND r.created_by_role IN ('end-user','end_user')
+WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid
+AND r.created_by=sqlc.arg(actor)::text::uuid AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text
+AND (e.id IS NOT NULL OR EXISTS (SELECT 1 FROM tenant_account_joins j WHERE j.account_id=u.id AND j.tenant_id=r.tenant_id));
+
+-- name: OpenNodeExecutions :many
+SELECT n.id::text AS id,coalesce(n.node_execution_id,n.id::text)::text AS execution,n.node_id,n.title,n.node_type,n.status,
+ n.index,n.created_at,n.workflow_id::text AS workflow,n.app_id::text AS node_app,n.triggered_from,coalesce(n.predecessor_node_id,'')::text AS previous
+FROM workflow_node_executions n JOIN workflow_runs r ON n.tenant_id=r.tenant_id AND n.workflow_run_id=r.id
+WHERE r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid AND r.id=sqlc.arg(run_id)::text::uuid
+AND n.status IN ('paused','running') ORDER BY n.index,n.id;
