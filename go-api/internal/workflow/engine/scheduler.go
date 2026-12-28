@@ -96,3 +96,47 @@ func (s *schedule) complete() bool {
 	}
 	return true
 }
+
+// advance resolves rejected paths in depth-first DSL order before taking
+// selected edges. An explicit stack handles deep chains without recursion.
+func (s *schedule) advance(node Node, handle string, emit func(EventKind, Edge) error) error {
+	edges := s.plan.outgoing[node.ID]
+	if node.Execution == Branch {
+		var stack []Edge
+		for i := len(edges) - 1; i >= 0; i-- {
+			if edges[i].SourceHandle != handle {
+				stack = append(stack, edges[i])
+			}
+		}
+		for len(stack) > 0 {
+			idx := len(stack) - 1
+			e := stack[idx]
+			stack = stack[:idx]
+			skipped, err := s.decide(e, Skipped)
+			if err != nil {
+				return err
+			}
+			if err := emit(GraphEdgeSkipped, e); err != nil {
+				return err
+			}
+			if skipped {
+				next := s.plan.outgoing[e.Target]
+				for i := len(next) - 1; i >= 0; i-- {
+					stack = append(stack, next[i])
+				}
+			}
+		}
+	}
+	for _, e := range edges {
+		if node.Execution == Branch && e.SourceHandle != handle {
+			continue
+		}
+		if _, err := s.decide(e, Taken); err != nil {
+			return err
+		}
+		if err := emit(GraphEdgeTaken, e); err != nil {
+			return err
+		}
+	}
+	return nil
+}

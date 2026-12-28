@@ -47,3 +47,33 @@ func TestScheduleInputDecisions(t *testing.T) {
 		t.Fatal("shared traversal state")
 	}
 }
+
+func TestSkipPropagationReleasesJoinOnce(t *testing.T) {
+	p := newPlan("root")
+	edges := []Edge{
+		{"a", "root", "if", "source"}, {"b", "root", "join", "source"},
+		{"c", "if", "skip", "no"}, {"d", "if", "live", "yes"}, {"e", "if", "join", "no"},
+		{"f", "skip", "child", "left"}, {"g", "skip", "child", "right"}, {"h", "child", "join", "source"},
+	}
+	for _, e := range edges {
+		p.outgoing[e.Source] = append(p.outgoing[e.Source], e)
+	}
+	s := newSchedule(p)
+	var trace []string
+	emit := func(kind EventKind, e Edge) error { trace = append(trace, string(kind)+"/"+e.ID); return nil }
+	if err := s.advance(Node{ID: s.pop()}, "source", emit); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.ready, []string{"if"}) {
+		t.Fatal(s.ready)
+	}
+	if err := s.advance(Node{ID: s.pop(), Definition: Definition{Execution: Branch}}, "yes", emit); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.ready, []string{"join", "live"}) || s.nodes["child"].stage != bypassed || s.nodes["skip"].stage != bypassed {
+		t.Fatal(s.ready)
+	}
+	if !slices.Equal(trace, []string{"GraphEdgeTaken/a", "GraphEdgeTaken/b", "GraphEdgeSkipped/c", "GraphEdgeSkipped/f", "GraphEdgeSkipped/g", "GraphEdgeSkipped/h", "GraphEdgeSkipped/e", "GraphEdgeTaken/d"}) {
+		t.Fatal(trace)
+	}
+}

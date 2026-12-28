@@ -215,6 +215,9 @@ func outputWrites(id string, result Result) ([]Write, error) {
 }
 
 func (r *run) succeed(f *frame, in Invocation, out Result) error {
+	if in.Node.Execution == Branch && out.Handle == "" {
+		return r.fail(in, out, fmt.Errorf("Branch node %s completed without selecting a branch", in.Node.ID))
+	}
 	outputs, err := outputWrites(in.Node.ID, out)
 	if err != nil {
 		return r.fail(in, out, err)
@@ -246,13 +249,13 @@ func (r *run) succeed(f *frame, in Invocation, out Result) error {
 			return err
 		}
 	}
-	for _, edge := range f.schedule.plan.outgoing[in.Node.ID] {
-		if _, err := f.schedule.decide(edge, Taken); err != nil {
+	if err := f.schedule.advance(in.Node, out.Handle, func(kind EventKind, edge Edge) error {
+		if err := r.ctx.Err(); err != nil {
 			return err
 		}
-		if err := r.publish(Event{Kind: GraphEdgeTaken, FrameID: f.id, Edge: edge}); err != nil {
-			return err
-		}
+		return r.publish(Event{Kind: kind, FrameID: f.id, Edge: edge})
+	}); err != nil {
+		return err
 	}
 	if in.Node.Execution == Response {
 		for k, v := range out.Outputs {

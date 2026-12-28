@@ -22,6 +22,7 @@ const (
 	NodeRunSucceeded       EventKind = "NodeRunSucceeded"
 	NodeRunFailed          EventKind = "NodeRunFailed"
 	GraphEdgeTaken         EventKind = "GraphEdgeTaken"
+	GraphEdgeSkipped       EventKind = "GraphEdgeSkipped"
 )
 
 type Status string
