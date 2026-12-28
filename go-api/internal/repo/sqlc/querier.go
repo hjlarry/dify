@@ -37,6 +37,7 @@ type Querier interface {
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
+	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
@@ -46,6 +47,7 @@ type Querier interface {
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
+	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
@@ -69,6 +71,7 @@ type Querier interface {
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
+	CloseExecutionJob(ctx context.Context, arg CloseExecutionJobParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
@@ -135,6 +138,8 @@ type Querier interface {
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
+	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
+	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
@@ -148,6 +153,7 @@ type Querier interface {
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
+	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
@@ -208,6 +214,7 @@ type Querier interface {
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
+	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
@@ -251,8 +258,11 @@ type Querier interface {
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
+	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
+	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error
+	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
@@ -285,6 +295,7 @@ type Querier interface {
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
+	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)

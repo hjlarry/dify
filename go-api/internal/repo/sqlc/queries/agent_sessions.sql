@@ -13,7 +13,7 @@ WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.app_id=sqlc.arg(app)::text:
   AND x.workflow_id=sqlc.arg(workflow)::text::uuid AND x.id=sqlc.arg(execution)::text::uuid
   AND x.node_id=sqlc.arg(node) AND x.node_type IN ('agent','agent-v2') AND x.status='running'
   AND x.workflow_run_id IS NOT DISTINCT FROM nullif(sqlc.arg(run_id)::text,'')::uuid
-  AND x.created_by_role=sqlc.arg(user_role) AND x.created_by=sqlc.arg(user_id)::text::uuid
+  AND replace(x.created_by_role,'_','-')=sqlc.arg(user_role)::text AND x.created_by=sqlc.arg(user_id)::text::uuid
   AND a.status='active' AND a.agent_kind='dify_agent'
   AND ((b.binding_type='inline_agent' AND a.scope='workflow_only' AND a.workflow_node_id=x.node_id AND a.app_id=x.app_id)
    OR (b.binding_type='roster_agent' AND a.scope='roster' AND a.active_config_snapshot_id IS NOT NULL

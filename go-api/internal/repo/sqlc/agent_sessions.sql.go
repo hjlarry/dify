@@ -310,7 +310,7 @@ WHERE x.tenant_id=$1::text::uuid AND x.app_id=$2::text::uuid
   AND x.workflow_id=$3::text::uuid AND x.id=$4::text::uuid
   AND x.node_id=$5 AND x.node_type IN ('agent','agent-v2') AND x.status='running'
   AND x.workflow_run_id IS NOT DISTINCT FROM nullif($6::text,'')::uuid
-  AND x.created_by_role=$7 AND x.created_by=$8::text::uuid
+  AND replace(x.created_by_role,'_','-')=$7::text AND x.created_by=$8::text::uuid
   AND a.status='active' AND a.agent_kind='dify_agent'
   AND ((b.binding_type='inline_agent' AND a.scope='workflow_only' AND a.workflow_node_id=x.node_id AND a.app_id=x.app_id)
    OR (b.binding_type='roster_agent' AND a.scope='roster' AND a.active_config_snapshot_id IS NOT NULL

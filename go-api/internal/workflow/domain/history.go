@@ -1,0 +1,39 @@
+package domain
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// StreamEvent is the public frame after the engine's response filter.
+// Never publish a raw node chunk, a variable-pool snapshot or a checkpoint.
+type StreamEvent struct {
+	Sequence int64
+	Kind     string
+	Body     json.RawMessage
+}
+type NodeRecord struct {
+	ID, Execution, Node, Title, Type, Previous, Status, Error string
+	Workflow, App, Trigger, ParentWorkflow, ParentExecution   string
+	Index                                                     int
+	Inputs, Outputs, Process, Metadata                        json.RawMessage
+	Created, Finished                                         time.Time
+}
+type Variable struct {
+	ID   string
+	Data json.RawMessage
+}
+
+// Changes are acknowledged only after their side effects and visible frames
+// are durable in the same database transaction.
+type Change struct {
+	Initial, Effect bool
+	Start, Finish   *NodeRecord
+	Variables       []Variable
+	Events          []StreamEvent
+	Progress        []byte
+}
+type Completion struct {
+	Run    Run
+	Events []StreamEvent
+}
