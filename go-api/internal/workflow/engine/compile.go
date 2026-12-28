@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +19,12 @@ func (c Compiler) Compile(raw []byte, entry string) (*Plan, error) {
 		Nodes []map[string]any `json:"nodes"`
 		Edges []map[string]any `json:"edges"`
 	}
-	if err := json.Unmarshal(raw, &graph); err != nil {
+	if !json.Valid(raw) {
+		return nil, errors.New("invalid graph: expected one JSON object")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err := d.Decode(&graph); err != nil {
 		return nil, fmt.Errorf("invalid graph: %w", err)
 	}
 	if entry == "" {

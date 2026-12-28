@@ -42,7 +42,7 @@ func capture(e engine.Event) record {
 			writes = append(writes, record{"type": w.Value.Kind(), "selector": w.Selector, "value": w.Value.Raw()})
 		}
 		r["writes"] = writes
-	case engine.GraphEdgeTaken:
+	case engine.GraphEdgeTaken, engine.GraphEdgeSkipped:
 		r["edge_id"], r["source_node_id"], r["target_node_id"], r["source_handle"] = e.Edge.ID, e.Edge.Source, e.Edge.Target, e.Edge.SourceHandle
 	case engine.NodeRunStreamChunk:
 		r["selector"], r["chunk"], r["is_final"] = e.Chunk.Selector, e.Chunk.Text, e.Chunk.Final
@@ -129,9 +129,10 @@ func checkExecution(t *testing.T, c scenario) {
 	plan, pool := prepare(t, c)
 	box := new(sandbox)
 	e := engine.Engine{Registry: engine.Registry{
-		{Type: "start", Version: "1"}: nodes.Start,
-		{Type: "end", Version: "1"}:   nodes.End,
-		{Type: "code", Version: "1"}:  box.code,
+		{Type: "start", Version: "1"}:   nodes.Start,
+		{Type: "if-else", Version: "1"}: nodes.IfElse,
+		{Type: "end", Version: "1"}:     nodes.End,
+		{Type: "code", Version: "1"}:    box.code,
 	}}
 	var got []record
 	out, err := e.Run(t.Context(), plan, pool, func(_ context.Context, event engine.Event) error {
@@ -159,7 +160,7 @@ func checkExecution(t *testing.T, c scenario) {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }

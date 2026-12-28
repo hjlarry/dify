@@ -1,6 +1,9 @@
 package workflow
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 func renameField(m map[string]any, old, current string) {
 	if v := m[old]; v != nil {
@@ -84,7 +87,7 @@ func adaptTool(data map[string]any) {
 			}
 		case field["type"] == "constant" || field["type"] == "mixed":
 			switch input.(type) {
-			case string, float64, bool:
+			case string, float64, json.Number, bool:
 				config[key] = input
 			default:
 				delete(config, key)

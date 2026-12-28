@@ -156,7 +156,7 @@ func (p *Pool) get(path Selector) (Value, bool) {
 	}
 	var data = stored.value.data
 	if f, ok := data.(File); ok {
-		attr, found := f.attribute(path[2])
+		attr, found := f.Attribute(path[2])
 		if !found {
 			return Value{}, false
 		}

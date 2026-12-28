@@ -69,7 +69,7 @@ func TestAdaptLegacyConfiguration(t *testing.T) {
 	tool, _ := p.Node("tool")
 	cfg := tool.Data()["tool_configurations"].(map[string]any)
 	params := tool.Data()["tool_parameters"].(map[string]any)
-	if cfg["a"] != "{{#s.x#}}" || cfg["b"] != float64(1) || cfg["app"] != nil || len(params) != 3 || params["b"].(map[string]any)["value"] != float64(2) || params["app"] == nil {
+	if cfg["a"] != "{{#s.x#}}" || cfg["b"] != json.Number("1") || cfg["app"] != nil || len(params) != 3 || params["b"].(map[string]any)["value"] != json.Number("2") || params["app"] == nil {
 		t.Fatal(cfg, params)
 	}
 	form, _ := p.Node("form")

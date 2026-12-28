@@ -123,7 +123,7 @@ func (f File) Markdown() string {
 	return "[" + name + "](" + url + ")"
 }
 
-func (f File) attribute(name string) (any, bool) {
+func (f File) Attribute(name string) (any, bool) {
 	switch name {
 	case "name":
 		return optional(f.Filename), true

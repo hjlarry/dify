@@ -41,12 +41,20 @@ type Node struct {
 	child                           *Plan
 }
 
+// Decode reads the immutable configuration into a node's typed settings.
+// Preserve integer and float literals in fields of unknown type.
+func (n Node) Decode(dst any) error {
+	d := json.NewDecoder(strings.NewReader(n.config))
+	d.UseNumber()
+	return d.Decode(dst)
+}
+
 // Data returns a private copy of all node fields, including extra editor fields.
 // Keeping only immutable JSON in the plan prevents host dependencies or mutable
 // maps from being shared between executor instances.
 func (n Node) Data() map[string]any {
 	var data map[string]any
-	if err := json.Unmarshal([]byte(n.config), &data); err != nil {
+	if err := n.Decode(&data); err != nil {
 		return nil
 	}
 	return data
