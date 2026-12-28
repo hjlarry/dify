@@ -11,6 +11,203 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beginDebugStep = `-- name: BeginDebugStep :execrows
+INSERT INTO workflow_node_executions
+(id,tenant_id,app_id,workflow_id,triggered_from,"index",node_id,node_type,title,status,created_at,created_by_role,created_by,node_execution_id)
+SELECT $1::text::uuid,w.tenant_id,w.app_id,w.id,'single-step',1,$2::text,$3::text,$4::text,
+       'running',$5::timestamp,'account',$6::text::uuid,$1::text
+FROM workflows w
+WHERE w.tenant_id=$7::text::uuid AND w.app_id=$8::text::uuid AND w.id=$9::text::uuid
+AND w.version='draft' AND w.graph=$10::text AND w.environment_variables=$11::text
+AND w.conversation_variables=$12::text AND w.features=$13::text
+`
+
+type BeginDebugStepParams struct {
+	ID          string           `json:"id"`
+	Node        string           `json:"node"`
+	NodeType    string           `json:"node_type"`
+	Title       string           `json:"title"`
+	Created     pgtype.Timestamp `json:"created"`
+	Actor       string           `json:"actor"`
+	Tenant      string           `json:"tenant"`
+	App         string           `json:"app"`
+	Workflow    string           `json:"workflow"`
+	Graph       string           `json:"graph"`
+	Environment string           `json:"environment"`
+	Variables   string           `json:"variables"`
+	Features    string           `json:"features"`
+}
+
+func (q *Queries) BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beginDebugStep,
+		arg.ID,
+		arg.Node,
+		arg.NodeType,
+		arg.Title,
+		arg.Created,
+		arg.Actor,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Graph,
+		arg.Environment,
+		arg.Variables,
+		arg.Features,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endDebugStep = `-- name: EndDebugStep :execrows
+UPDATE workflow_node_executions n SET inputs=nullif($1::text,''),outputs=nullif($2::text,''),
+ process_data=nullif($3::text,''),execution_metadata=nullif($4::text,''),
+ status=$5::text,error=nullif($6::text,''),
+ elapsed_time=greatest(0,extract(epoch FROM ($7::timestamp-n.created_at)))::float8,finished_at=$7::timestamp
+WHERE n.id=$8::text::uuid AND n.tenant_id=$9::text::uuid AND n.app_id=$10::text::uuid
+AND n.workflow_id=$11::text::uuid AND n.created_by=$12::text::uuid AND n.created_by_role='account'
+AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='running'
+`
+
+type EndDebugStepParams struct {
+	Inputs   string           `json:"inputs"`
+	Outputs  string           `json:"outputs"`
+	Process  string           `json:"process"`
+	Metadata string           `json:"metadata"`
+	Status   string           `json:"status"`
+	Failure  string           `json:"failure"`
+	Finished pgtype.Timestamp `json:"finished"`
+	ID       string           `json:"id"`
+	Tenant   string           `json:"tenant"`
+	App      string           `json:"app"`
+	Workflow string           `json:"workflow"`
+	Actor    string           `json:"actor"`
+}
+
+func (q *Queries) EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endDebugStep,
+		arg.Inputs,
+		arg.Outputs,
+		arg.Process,
+		arg.Metadata,
+		arg.Status,
+		arg.Failure,
+		arg.Finished,
+		arg.ID,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Actor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertDebugToolFile = `-- name: InsertDebugToolFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,file_key,mimetype,name,size)
+SELECT $1::text::uuid,n.created_by,n.tenant_id,$2,$3,$4,$5::integer
+FROM workflow_node_executions n
+WHERE n.id=$6::text::uuid AND n.tenant_id=$7::text::uuid AND n.app_id=$8::text::uuid
+AND n.workflow_id=$9::text::uuid AND n.created_by=$10::text::uuid AND n.created_by_role='account'
+AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='running'
+`
+
+type InsertDebugToolFileParams struct {
+	FileID    string `json:"file_id"`
+	ObjectKey string `json:"object_key"`
+	Media     string `json:"media"`
+	Name      string `json:"name"`
+	Size      int32  `json:"size"`
+	ID        string `json:"id"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Workflow  string `json:"workflow"`
+	Actor     string `json:"actor"`
+}
+
+func (q *Queries) InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertDebugToolFile,
+		arg.FileID,
+		arg.ObjectKey,
+		arg.Media,
+		arg.Name,
+		arg.Size,
+		arg.ID,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Actor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const nodeExecutionDetails = `-- name: NodeExecutionDetails :many
+SELECT jsonb_build_object(
+ 'id',n.id,'index',n.index,'predecessor_node_id',n.predecessor_node_id,'node_id',n.node_id,'node_type',n.node_type,'title',n.title,
+ 'inputs',nullif(n.inputs,'')::jsonb,'outputs',nullif(n.outputs,'')::jsonb,'process_data',nullif(n.process_data,'')::jsonb,
+ 'status',n.status,'error',n.error,'elapsed_time',n.elapsed_time,'execution_metadata',coalesce(nullif(n.execution_metadata,'')::jsonb,'{}'::jsonb),
+ 'extras','{}'::jsonb,'created_at',floor(extract(epoch FROM n.created_at))::bigint,'finished_at',floor(extract(epoch FROM n.finished_at))::bigint,
+ 'created_by_role',n.created_by_role,
+ 'created_by_account',CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id',u.id,'name',u.name,'email',u.email) END,
+ 'created_by_end_user',CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('id',e.id,'type',e.type,'is_anonymous',e.is_anonymous,'session_id',e.session_id) END,
+ 'inputs_truncated',coalesce('inputs'=ANY(files.kinds),false),'outputs_truncated',coalesce('outputs'=ANY(files.kinds),false),
+ 'process_data_truncated',coalesce('process_data'=ANY(files.kinds),false)
+)::jsonb AS detail
+FROM workflow_node_executions n
+LEFT JOIN accounts u ON n.created_by_role='account' AND u.id=n.created_by
+LEFT JOIN end_users e ON n.created_by_role IN ('end_user','end-user') AND e.id=n.created_by AND e.tenant_id=n.tenant_id AND e.app_id=n.app_id
+LEFT JOIN LATERAL (SELECT array_agg(f.type::text) AS kinds FROM workflow_node_execution_offload f
+  WHERE f.tenant_id=n.tenant_id AND f.app_id=n.app_id AND f.node_execution_id=n.id) files ON true
+WHERE n.tenant_id=$1::text::uuid AND n.app_id=$2::text::uuid AND n.triggered_from<>'workflow-tool'
+AND CASE WHEN $3::text<>'' THEN n.workflow_run_id=nullif($3::text,'')::uuid
+ ELSE n.workflow_id=nullif($4::text,'')::uuid AND n.node_id=$5::text AND n.status<>'paused'
+     AND ($6::text='' OR n.id=nullif($6::text,'')::uuid) END
+ORDER BY CASE WHEN $3::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
+LIMIT CASE WHEN $3::text='' THEN 1 END
+`
+
+type NodeExecutionDetailsParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	RunID    string `json:"run_id"`
+	Workflow string `json:"workflow"`
+	Node     string `json:"node"`
+	ID       string `json:"id"`
+}
+
+func (q *Queries) NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, nodeExecutionDetails,
+		arg.Tenant,
+		arg.App,
+		arg.RunID,
+		arg.Workflow,
+		arg.Node,
+		arg.ID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var detail []byte
+		if err := rows.Scan(&detail); err != nil {
+			return nil, err
+		}
+		items = append(items, detail)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const readDebugValues = `-- name: ReadDebugValues :many
 SELECT v.id::text AS id,v.node_id,v.name,v.description,v.value_type,v.value,v.visible,v.editable,v.is_default_value,
        coalesce(v.node_execution_id::text,'')::text AS execution,coalesce(f.upload_file_id::text,'')::text AS upload_id,

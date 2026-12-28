@@ -21,3 +21,54 @@ LEFT JOIN workflow_draft_variable_files f ON f.id=v.file_id AND f.tenant_id=a.te
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND v.app_id=sqlc.arg(app)::text::uuid AND v.user_id=sqlc.arg(actor)::text::uuid
 AND v.node_id=ANY(sqlc.arg(nodes)::text[])
 ORDER BY v.created_at DESC,v.id DESC;
+
+-- name: BeginDebugStep :execrows
+INSERT INTO workflow_node_executions
+(id,tenant_id,app_id,workflow_id,triggered_from,"index",node_id,node_type,title,status,created_at,created_by_role,created_by,node_execution_id)
+SELECT sqlc.arg(id)::text::uuid,w.tenant_id,w.app_id,w.id,'single-step',1,sqlc.arg(node)::text,sqlc.arg(node_type)::text,sqlc.arg(title)::text,
+       'running',sqlc.arg(created)::timestamp,'account',sqlc.arg(actor)::text::uuid,sqlc.arg(id)::text
+FROM workflows w
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.id=sqlc.arg(workflow)::text::uuid
+AND w.version='draft' AND w.graph=sqlc.arg(graph)::text AND w.environment_variables=sqlc.arg(environment)::text
+AND w.conversation_variables=sqlc.arg(variables)::text AND w.features=sqlc.arg(features)::text;
+
+-- name: EndDebugStep :execrows
+UPDATE workflow_node_executions n SET inputs=nullif(sqlc.arg(inputs)::text,''),outputs=nullif(sqlc.arg(outputs)::text,''),
+ process_data=nullif(sqlc.arg(process)::text,''),execution_metadata=nullif(sqlc.arg(metadata)::text,''),
+ status=sqlc.arg(status)::text,error=nullif(sqlc.arg(failure)::text,''),
+ elapsed_time=greatest(0,extract(epoch FROM (sqlc.arg(finished)::timestamp-n.created_at)))::float8,finished_at=sqlc.arg(finished)::timestamp
+WHERE n.id=sqlc.arg(id)::text::uuid AND n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid
+AND n.workflow_id=sqlc.arg(workflow)::text::uuid AND n.created_by=sqlc.arg(actor)::text::uuid AND n.created_by_role='account'
+AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='running';
+
+-- name: InsertDebugToolFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,file_key,mimetype,name,size)
+SELECT sqlc.arg(file_id)::text::uuid,n.created_by,n.tenant_id,sqlc.arg(object_key),sqlc.arg(media),sqlc.arg(name),sqlc.arg(size)::integer
+FROM workflow_node_executions n
+WHERE n.id=sqlc.arg(id)::text::uuid AND n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid
+AND n.workflow_id=sqlc.arg(workflow)::text::uuid AND n.created_by=sqlc.arg(actor)::text::uuid AND n.created_by_role='account'
+AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='running';
+
+-- name: NodeExecutionDetails :many
+SELECT jsonb_build_object(
+ 'id',n.id,'index',n.index,'predecessor_node_id',n.predecessor_node_id,'node_id',n.node_id,'node_type',n.node_type,'title',n.title,
+ 'inputs',nullif(n.inputs,'')::jsonb,'outputs',nullif(n.outputs,'')::jsonb,'process_data',nullif(n.process_data,'')::jsonb,
+ 'status',n.status,'error',n.error,'elapsed_time',n.elapsed_time,'execution_metadata',coalesce(nullif(n.execution_metadata,'')::jsonb,'{}'::jsonb),
+ 'extras','{}'::jsonb,'created_at',floor(extract(epoch FROM n.created_at))::bigint,'finished_at',floor(extract(epoch FROM n.finished_at))::bigint,
+ 'created_by_role',n.created_by_role,
+ 'created_by_account',CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id',u.id,'name',u.name,'email',u.email) END,
+ 'created_by_end_user',CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('id',e.id,'type',e.type,'is_anonymous',e.is_anonymous,'session_id',e.session_id) END,
+ 'inputs_truncated',coalesce('inputs'=ANY(files.kinds),false),'outputs_truncated',coalesce('outputs'=ANY(files.kinds),false),
+ 'process_data_truncated',coalesce('process_data'=ANY(files.kinds),false)
+)::jsonb AS detail
+FROM workflow_node_executions n
+LEFT JOIN accounts u ON n.created_by_role='account' AND u.id=n.created_by
+LEFT JOIN end_users e ON n.created_by_role IN ('end_user','end-user') AND e.id=n.created_by AND e.tenant_id=n.tenant_id AND e.app_id=n.app_id
+LEFT JOIN LATERAL (SELECT array_agg(f.type::text) AS kinds FROM workflow_node_execution_offload f
+  WHERE f.tenant_id=n.tenant_id AND f.app_id=n.app_id AND f.node_execution_id=n.id) files ON true
+WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid AND n.triggered_from<>'workflow-tool'
+AND CASE WHEN sqlc.arg(run_id)::text<>'' THEN n.workflow_run_id=nullif(sqlc.arg(run_id)::text,'')::uuid
+ ELSE n.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND n.node_id=sqlc.arg(node)::text AND n.status<>'paused'
+     AND (sqlc.arg(id)::text='' OR n.id=nullif(sqlc.arg(id)::text,'')::uuid) END
+ORDER BY CASE WHEN sqlc.arg(run_id)::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
+LIMIT CASE WHEN sqlc.arg(run_id)::text='' THEN 1 END;

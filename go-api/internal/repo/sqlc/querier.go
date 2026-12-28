@@ -56,6 +56,7 @@ type Querier interface {
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
+	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
@@ -153,6 +154,7 @@ type Querier interface {
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
+	EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int64, error)
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
@@ -192,6 +194,7 @@ type Querier interface {
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
 	InsertDataset(ctx context.Context, arg InsertDatasetParams) (string, error)
+	InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFileParams) (int64, error)
 	InsertDocumentSegment(ctx context.Context, arg InsertDocumentSegmentParams) error
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
@@ -267,6 +270,7 @@ type Querier interface {
 	NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error)
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
+	NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([][]byte, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)

@@ -2,9 +2,13 @@ package workflow_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/repo"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
@@ -45,6 +49,11 @@ func TestConsoleDraftStream(t *testing.T) {
 	if err := h.c.Storage.PG.QueryRow(t.Context(), "SELECT created_by::text,created_by_role,triggered_from,version FROM workflow_runs WHERE id=$1", end["id"]).Scan(&creator, &role, &origin, &version); err != nil || creator != h.c.Account || role != "account" || origin != "debugging" || version != "draft" {
 		t.Fatal(creator, role, origin, version, err)
 	}
+	last := h.c.JSON("GET", "apps/"+h.app+"/workflows/draft/nodes/e/last-run", nil, 200)
+	if last["status"] != "succeeded" || last["outputs"].(engine.Fields)["draft"] != "草稿" || last["created_by_account"].(engine.Fields)["id"] != h.c.Account || last["outputs_truncated"] != false {
+		t.Fatal(last)
+	}
+	h.c.JSON("GET", "apps/"+h.app+"/workflows/draft/nodes/missing/last-run", nil, 404)
 	p := domain.Principal{Tenant: h.c.Tenant, App: h.app, User: h.c.Account, Role: "account"}
 	rows, err := h.s.Runs.DraftValues(t.Context(), p, []string{"s", "e", "sys"})
 	saved := map[string]string{}
@@ -82,5 +91,52 @@ func TestConsoleStopScope(t *testing.T) {
 	events := h.stream("GET", "/v1/workflow/"+r["workflow_run_id"].(string)+"/events?user=visitor&include_state_snapshot=true", nil)
 	if len(events) == 0 || events[len(events)-1]["data"].(engine.Fields)["status"] != "stopped" {
 		t.Fatal(events)
+	}
+}
+
+func TestDebugStepPersistence(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	p := domain.Principal{Tenant: h.c.Tenant, App: h.app, Role: "account", User: h.c.Account}
+	ctx := t.Context()
+	h.draft(echoGraph)
+	v, err := h.s.Runs.Definition(ctx, domain.Target{Principal: p, Draft: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := domain.RunOwner{Tenant: p.Tenant, App: p.App, Workflow: v.ID, Role: p.Role, User: p.User, Run: uuid.NewString(), Mode: v.Mode}
+	j := domain.Job{Execution: domain.Execution{Definition: v, Owner: o, Trigger: "debugging", Task: uuid.NewString(), Session: o.User, Origin: "debugger", Inputs: json.RawMessage("{}")}}
+	id := uuid.NewString()
+	n := domain.NodeRecord{ID: id, Execution: id, Workflow: v.ID, App: p.App, Node: "e", Type: "end", Status: "running", Created: time.Now().UTC()}
+	d := repo.DebugStep{Runs: h.s.Runs, Node: "e"}
+	stale := j
+	stale.Definition.Graph += " "
+	if err := d.Record(ctx, stale, domain.Change{Start: &n}); err == nil {
+		t.Fatal("accepted modified draft")
+	}
+	if err := d.Record(ctx, j, domain.Change{Start: &n}); err != nil {
+		t.Fatal(err)
+	}
+	path := "apps/" + h.app + "/workflows/draft/nodes/e/last-run"
+	if h.c.JSON("GET", path, nil, 200)["status"] != "running" {
+		t.Fatal("missing start")
+	}
+	file := knowledge.Upload{ID: uuid.NewString(), Tenant: p.Tenant, Actor: p.User, Key: "output/example.txt", Name: "example.txt", Media: "text/plain", Size: 5}
+	if err := d.CreateToolFile(ctx, j, file); err != nil {
+		t.Fatal(err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := d.Interrupt(gone, o, "interrupted"); err != nil {
+		t.Fatal(err)
+	}
+	if row := h.c.JSON("GET", path, nil, 200); row["status"] != "failed" || row["error"] != "interrupted" || row["id"] != id || row["finished_at"] == nil {
+		t.Fatal(row)
+	}
+	file.ID = uuid.NewString()
+	if err := d.CreateToolFile(ctx, j, file); err == nil {
+		t.Fatal("created file for a finished step")
+	}
+	if err := d.Record(ctx, j, domain.Change{Finish: &n}); err == nil {
+		t.Fatal("repeated finish")
 	}
 }

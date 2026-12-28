@@ -17,6 +17,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	if a.Required == nil || a.Apps == nil {
 		return
 	}
+	a.console(mux, "GET", "/workflows/draft/nodes/{node}/last-run", "app_view_layout", a.lastRun)
 	a.console(mux, "POST", "/workflows/draft/run", "app_test_and_run", a.draft)
 	a.console(mux, "POST", "/workflow-runs/tasks/{task_id}/stop", "app_test_and_run", a.consoleStop)
 	a.console(mux, "GET", "/workflow-app-logs", "app_log_and_annotation", a.consoleLogs)
@@ -102,4 +103,25 @@ func (a API) consoleStop(w http.ResponseWriter, r *http.Request, p domain.Princi
 	}
 	a.Launcher.Start(wake)
 	httpserver.WriteJSON(w, 200, engine.Fields{"result": "success"})
+}
+
+func (a API) lastRun(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+	if !workflowMode(w, mode, true) {
+		return
+	}
+	draft, err := a.Service.Runs.Definition(r.Context(), domain.Target{Principal: p, Draft: true})
+	if err != nil {
+		rejectDraft(w, err)
+		return
+	}
+	row, err := a.Service.Runs.DebugResult(r.Context(), p, draft.ID, r.PathValue("node"), "")
+	if errors.Is(err, domain.ErrNoRun) {
+		httpserver.WriteError(w, 404, "not_found", "last run not found")
+		return
+	}
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, row)
 }
