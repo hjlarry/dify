@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -27,6 +28,7 @@ type Plugins interface {
 }
 
 type Service struct {
+	ModerationLimits                       moderation.Limits
 	Runs                                   repo.Runs
 	Admission                              usecase.Admission
 	Providers                              *models.Service
@@ -37,6 +39,15 @@ type Service struct {
 	Forms                                  *usecase.Forms
 	MaxSteps, Parallelism, MaxVariableSize int
 	MaxTime                                time.Duration
+}
+
+func (s *Service) Moderation(raw json.RawMessage, o domain.RunOwner) (moderation.Rule, error) {
+	return moderation.Parse(raw, s.ModerationLimits, func(ctx context.Context, text string) (bool, error) {
+		if s.Providers == nil {
+			return false, moderation.ErrUnavailable
+		}
+		return s.Providers.Moderate(ctx, o.Tenant, o.User, o.App, text)
+	})
 }
 
 type Request struct {

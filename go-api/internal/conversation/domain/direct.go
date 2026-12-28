@@ -51,6 +51,7 @@ type Direct struct {
 	Turn
 	Config     DirectConfig
 	Values     engine.Fields
+	InputOrder []string
 	Target     provider.Target
 	Parameters engine.Fields
 	Stop       []string

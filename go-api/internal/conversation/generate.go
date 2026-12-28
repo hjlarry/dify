@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +27,19 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 		return nil, usecase.DirectFailure(err)
 	}
 	return s.execute(ctx, &g.Turn, r.AutoName, emit, func(ctx context.Context, out *domain.DirectResult, send usecase.Emit) error {
+		rule, err := s.Workflows.Moderation(g.Config.Moderation, g.Owner())
+		if err != nil {
+			return err
+		}
+		preset, err := rule.Input(ctx, g.Values, g.InputOrder, g.Query)
+		if err != nil {
+			return err
+		}
+		if preset != "" {
+			out.Answer = preset
+			return usecase.Delta(g.Turn, send, preset)
+		}
+		a := &answer{turn: g.Turn, rule: rule, gate: rule.Stream(""), send: send}
 		retrieved, err := s.retrieve(ctx, &g, out)
 		if err != nil {
 			return err
@@ -37,13 +49,12 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 			return err
 		}
 		out.Prompts = domain.SavedPrompts(g.mode, req.Messages)
-		return s.invoke(ctx, g.Turn, req, out, send)
+		return a.finish(ctx, out, s.invoke(ctx, req, out, a))
 	})
 }
 
-func (s *Service) invoke(ctx context.Context, t domain.Turn, req provider.LLMRequest, out *domain.DirectResult, send usecase.Emit) error {
-	var answer strings.Builder
-	err := s.Workflows.Client.InvokeLLM(ctx, req, func(chunk provider.Chunk) error {
+func (s *Service) invoke(ctx context.Context, req provider.LLMRequest, out *domain.DirectResult, a *answer) error {
+	return s.Workflows.Client.InvokeLLM(ctx, req, func(chunk provider.Chunk) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -58,12 +69,8 @@ func (s *Service) invoke(ctx context.Context, t domain.Turn, req provider.LLMReq
 			}
 			out.Usage = u
 		}
-		text := chunk.Text()
-		answer.WriteString(text)
-		return usecase.Delta(t, send, text)
+		return a.append(ctx, chunk.Text())
 	})
-	out.Answer = domain.StoredAnswer(answer.String())
-	return err
 }
 
 func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit usecase.Emit, generate respond) (usecase.Object, error) {

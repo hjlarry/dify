@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 
+	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -17,6 +18,8 @@ import (
 func DirectFailure(err error) *identity.Rejection {
 	var plugin *provider.PluginError
 	switch {
+	case errors.Is(err, moderation.ErrUnavailable):
+		return identity.Reject(503, "moderation_unavailable", moderation.ErrUnavailable.Error())
 	case errors.Is(err, commercial.ErrQuotaExceeded):
 		return identity.Reject(400, "provider_quota_exceeded", "Your quota for Dify Hosted OpenAI has been exhausted. Please go to Settings -> Model Provider to complete your own provider credentials.")
 	case errors.Is(err, provider.ErrCredentials), errors.Is(err, provider.ErrCredentialMissing):

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	search "github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/mailer"
@@ -63,8 +64,9 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		rt.Native = nodes.NativeRuntime{Backend: b.agent, Sessions: usecase.AgentSessions{AgentSessionStore: repo.AgentSessions{Pool: b.Storage.PG}, Allocator: b.agent}}
 	}
 	b.Workflows = &workflow.Service{Runs: runs, Providers: b.Providers, Client: b.Daemon, Knowledge: b.Knowledge, Runtime: rt,
-		Admission: usecase.Admission{Store: runs, Cloud: cfg.BillingEnabled, SaaS: b.Console.Auth.SaaS, MaxActive: positive("APP_MAX_ACTIVE_REQUESTS", 0)},
-		Cache:     engine.NewCache(workflow.Compiler(), 128), MaxSteps: positive("WORKFLOW_MAX_EXECUTION_STEPS", 500), MaxVariableSize: positive("MAX_VARIABLE_SIZE", 200*1024),
+		ModerationLimits: moderation.Limits{Buffer: positive("MODERATION_BUFFER_SIZE", 300), Segment: positive("MODERATION_NON_STREAM_SEGMENT_SIZE", 2000)},
+		Admission:        usecase.Admission{Store: runs, Cloud: cfg.BillingEnabled, SaaS: b.Console.Auth.SaaS, MaxActive: positive("APP_MAX_ACTIVE_REQUESTS", 0)},
+		Cache:            engine.NewCache(workflow.Compiler(), 128), MaxSteps: positive("WORKFLOW_MAX_EXECUTION_STEPS", 500), MaxVariableSize: positive("MAX_VARIABLE_SIZE", 200*1024),
 		MaxTime: seconds("WORKFLOW_MAX_EXECUTION_TIME", time.Hour), Parallelism: positive("GRAPH_ENGINE_MAX_WORKERS", 10)}
 	forms := &usecase.Forms{Store: runs, Objects: b.Objects, Vault: b.Providers.Vault, WebURL: cfg.AppWebURL, Global: seconds("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 7*24*time.Hour)}
 	sender, err := mailer.Configured()

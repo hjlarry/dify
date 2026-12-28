@@ -44,12 +44,12 @@ func (s *Service) PrepareDirect(ctx context.Context, r domain.Request) (domain.D
 	if err != nil {
 		return d, identity.Reject(400, "invalid_param", err.Error())
 	}
-	d.Values = values
-	d.Inputs, err = json.Marshal(values)
+	d.Values, d.InputOrder = values.Inputs, values.Order
+	d.Inputs, err = json.Marshal(d.Values)
 	if err != nil {
 		return d, err
 	}
-	d.Introduction = domain.Prompt(d.Config.Opening, values)
+	d.Introduction = domain.Prompt(d.Config.Opening, d.Values)
 	if d.Config.Upload.Enabled && len(r.Files) > 0 {
 		files, err := nodes.SystemFiles(ctx, string(raw), r.Files, s.Workflows.InputFiles(d.Owner()))
 		if err != nil {

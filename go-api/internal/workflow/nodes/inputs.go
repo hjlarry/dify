@@ -348,15 +348,15 @@ func SystemFiles(ctx context.Context, features string, mappings []engine.Fields,
 
 // PrepareLegacyInputs reads the one-key input form entries stored on
 // app_model_configs and applies the same type and length checks as Start.
-func PrepareLegacyInputs(ctx context.Context, form json.RawMessage, args engine.Fields) (engine.Fields, error) {
+func PrepareLegacyInputs(ctx context.Context, form json.RawMessage, args engine.Fields) (InputValues, error) {
 	var items []map[string]startField
 	if len(form) > 0 && json.Unmarshal(form, &items) != nil {
-		return nil, engine.ErrType
+		return InputValues{}, engine.ErrType
 	}
 	fields := make([]startField, 0, len(items))
 	for _, item := range items {
 		if len(item) > 1 {
-			return nil, engine.ErrType
+			return InputValues{}, engine.ErrType
 		}
 		for kind, f := range item {
 			switch kind {
@@ -368,6 +368,5 @@ func PrepareLegacyInputs(ctx context.Context, form json.RawMessage, args engine.
 			}
 		}
 	}
-	out, err := prepareInputs(ctx, fields, args, nil)
-	return out.Inputs, err
+	return prepareInputs(ctx, fields, args, nil)
 }
