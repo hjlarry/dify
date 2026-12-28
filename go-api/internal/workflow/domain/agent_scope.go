@@ -10,10 +10,12 @@ import (
 )
 
 type AgentScope struct {
-	Owner                           RunOwner
-	Node, Execution, ToolInvocation string
-	Continue                        bool
-	Generation, Branch              string
+	Owner RunOwner
+	// Standalone agents belong to a message task and have no node execution.
+	Message, Task, AppAgent, AppVersion string
+	Node, Execution, ToolInvocation     string
+	Continue                            bool
+	Generation, Branch                  string
 }
 type AgentWorkspace struct {
 	OwnerType, OwnerID, Key string
@@ -59,6 +61,9 @@ func AgentBranch(path []AgentIteration, chatflow bool) string {
 // Workspace uses the node's frozen session policy. Tool calls get independent
 // histories even if their caller is a continuing conversation.
 func (s AgentScope) Workspace(binding string) AgentWorkspace {
+	if s.Owner.Mode == "agent" && s.Message != "" {
+		return AgentWorkspace{"conversation", s.Owner.Conversation, "root"}
+	}
 	key := s.Node + ":" + binding
 	generation := ""
 	if s.Owner.Conversation != "" {

@@ -344,6 +344,7 @@ type Querier interface {
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
+	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)

@@ -19,6 +19,10 @@ func DirectFailure(err error) *identity.Rejection {
 	var plugin *provider.PluginError
 	var limit domain.IterationError
 	switch {
+	case errors.Is(err, domain.ErrAgentNotPublished):
+		return identity.Reject(400, "agent_not_published", domain.ErrAgentNotPublished.Error())
+	case errors.Is(err, run.ErrAgentBinding), errors.Is(err, run.ErrAgentConflict):
+		return identity.Reject(400, "app_unavailable", "Conversation participant Binding is unavailable")
 	case errors.As(err, &limit):
 		return identity.Reject(400, "completion_request_error", limit.Error())
 	case errors.Is(err, moderation.ErrUnavailable):
