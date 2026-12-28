@@ -197,3 +197,31 @@ func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, account, kin
 	var result map[string]any
 	return e.rbac.request(ctx, "POST", "/rbac/"+kind+"s/whitelist/members/batch", nil, headers, map[string]any{"data": entries}, &result)
 }
+
+func (e *enterpriseClient) AppWhitelist(ctx context.Context, tenant, account string) (commercial.Whitelist, error) {
+	if !e.rbacEnabled {
+		return commercial.Whitelist{Unrestricted: true}, nil
+	}
+	if tenant == "" || account == "" {
+		return commercial.Whitelist{}, errScope
+	}
+	var out commercial.Whitelist
+	err := e.rbac.request(ctx, "GET", "/rbac/apps/whitelist/resources", nil, inner(tenant, account), nil, &out)
+	return out, err
+}
+
+func (e *enterpriseClient) AppDeletable(ctx context.Context, app string) (bool, error) {
+	if !e.enterprise || app == "" {
+		return false, errScope
+	}
+	var out struct {
+		Deletable *bool `json:"deletable"`
+	}
+	if err := e.main.request(ctx, "POST", "/app-deploy/lifecycle/app-deletable", nil, nil, map[string]string{"appId": app}, &out); err != nil {
+		return false, err
+	}
+	if out.Deletable == nil {
+		return false, errResponse
+	}
+	return *out.Deletable, nil
+}

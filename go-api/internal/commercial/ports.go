@@ -69,6 +69,8 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	AppWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
+	AppDeletable(ctx context.Context, appID string) (bool, error)
 	SystemInfo(ctx context.Context) (map[string]any, error)
 	WorkspaceInfo(ctx context.Context, tenantID string) (map[string]any, error)
 	Permissions(ctx context.Context, tenantID, accountID string, resources Resources) (Permissions, error)
@@ -110,6 +112,16 @@ type Quota struct {
 	Size  float64 `json:"size"`
 	Limit int64   `json:"limit"`
 }
+
+type Whitelist struct {
+	Unrestricted bool     `json:"unrestricted"`
+	IDs          []string `json:"resource_ids"`
+}
+
+func (CommunityPorts) AppWhitelist(context.Context, string, string) (Whitelist, error) {
+	return Whitelist{Unrestricted: true}, nil
+}
+func (CommunityPorts) AppDeletable(context.Context, string) (bool, error) { return true, nil }
 
 type Resources struct{ App, Dataset, Agent string }
 type PermissionSet struct {

@@ -127,3 +127,46 @@ func TestEnterprisePermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestAppVisibilityAndDeployment(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/rbac/apps/whitelist/resources":
+			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
+				t.Error("missing principal")
+			}
+			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["visible"]}`)
+		case "POST /inner/api/app-deploy/lifecycle/app-deletable":
+			var in map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				t.Error(err)
+			}
+			switch in["appId"] {
+			case "used":
+				fmt.Fprint(w, `{"deletable":false}`)
+			case "free":
+				fmt.Fprint(w, `{"deletable":true}`)
+			default:
+				fmt.Fprint(w, `{}`)
+			}
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	_, ee, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseEnabled: true, RBACEnabled: true, EnterpriseAPIURL: srv.URL, EnterpriseRBACAPIURL: srv.URL, EnterpriseAPISecret: "ee"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := ee.AppWhitelist(t.Context(), "tenant", "actor")
+	if err != nil || list.Unrestricted || !reflect.DeepEqual(list.IDs, []string{"visible"}) {
+		t.Fatal(list, err)
+	}
+	for _, id := range []string{"free", "used", "bad"} {
+		ok, err := ee.AppDeletable(t.Context(), id)
+		if ok != (id == "free") || (err != nil) != (id == "bad") {
+			t.Error(id, ok, err)
+		}
+	}
+}
