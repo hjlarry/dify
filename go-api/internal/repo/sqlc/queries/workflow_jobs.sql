@@ -79,7 +79,7 @@ WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::
 AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text AND r.created_by=sqlc.arg(actor)::text::uuid;
 
 -- name: LockOwnedTask :one
-SELECT j.run_id::text AS id,j.state FROM go_workflow_jobs j JOIN workflow_runs r ON r.tenant_id=j.tenant_id
+SELECT j.run_id::text AS id,j.state,coalesce(j.pause_id::text,'')::text AS pause_id FROM go_workflow_jobs j JOIN workflow_runs r ON r.tenant_id=j.tenant_id
 AND r.id=j.run_id AND r.app_id=j.app_id AND r.task_id=j.task_id
 WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid AND j.task_id=sqlc.arg(task)::text::uuid
 AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text AND r.created_by=sqlc.arg(actor)::text::uuid

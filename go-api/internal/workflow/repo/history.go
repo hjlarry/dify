@@ -179,6 +179,11 @@ func (s Runs) Finish(ctx context.Context, j domain.Job, end domain.Completion) e
 		if err = q.EndActiveNodes(ctx, sqlc.EndActiveNodesParams{Tenant: o.Tenant, RunID: o.Run, Status: status, Finished: timestamp(*r.Finished), Failure: r.Error}); err != nil {
 			return err
 		}
+		if j.PauseID != "" {
+			if err = q.ExpireRunForms(ctx, sqlc.ExpireRunFormsParams{RunID: o.Run, Tenant: o.Tenant, App: o.App}); err != nil {
+				return err
+			}
+		}
 		return endExecution(ctx, q, j, end, seq, "")
 	})
 }

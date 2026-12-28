@@ -141,3 +141,18 @@ func (f FormRecord) Disposition(console bool) (string, []string) {
 	slices.Sort(channels)
 	return token, channels
 }
+
+// A new form and its recipients become visible together with the pause.
+// Re-pausing another branch keeps its original token and deadline.
+type PendingForm struct {
+	Record     FormRecord
+	Deliveries []Delivery
+}
+type Suspension struct {
+	Pause Pause
+	Forms []PendingForm
+}
+type Submission struct {
+	Tenant, App, Run, Form, Recipient, Token, Action, Account, EndUser string
+	Data                                                               map[string]any
+}

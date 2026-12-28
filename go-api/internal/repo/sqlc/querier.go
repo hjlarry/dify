@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	APIToolProvider(ctx context.Context, arg APIToolProviderParams) (APIToolProviderRow, error)
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
+	AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormParams) (int64, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
@@ -24,16 +25,20 @@ type Querier interface {
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
 	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
+	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
+	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
 	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
 	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
+	AddPauseForm(ctx context.Context, arg AddPauseFormParams) error
 	AddProcessRule(ctx context.Context, arg AddProcessRuleParams) (string, error)
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
 	AddProviderPreference(ctx context.Context, arg AddProviderPreferenceParams) error
 	AddRunConversationDefault(ctx context.Context, arg AddRunConversationDefaultParams) error
+	AddRunPause(ctx context.Context, arg AddRunPauseParams) error
 	AddSegmentAttachment(ctx context.Context, arg AddSegmentAttachmentParams) (int64, error)
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
@@ -90,6 +95,7 @@ type Querier interface {
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
+	CreateRuntimeForm(ctx context.Context, arg CreateRuntimeFormParams) error
 	CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
@@ -149,6 +155,7 @@ type Querier interface {
 	ExecutionPosition(ctx context.Context, arg ExecutionPositionParams) (ExecutionPositionRow, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
+	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
@@ -156,6 +163,7 @@ type Querier interface {
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
+	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
@@ -208,6 +216,7 @@ type Querier interface {
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
+	LockFormExecution(ctx context.Context, arg LockFormExecutionParams) (LockFormExecutionRow, error)
 	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
@@ -233,6 +242,7 @@ type Querier interface {
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
+	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
@@ -268,6 +278,7 @@ type Querier interface {
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
+	ReadRunPause(ctx context.Context, arg ReadRunPauseParams) (ReadRunPauseRow, error)
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
@@ -297,6 +308,8 @@ type Querier interface {
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
+	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
+	RetirePauseReasons(ctx context.Context, pauseID string) error
 	RetrievalPrincipal(ctx context.Context, arg RetrievalPrincipalParams) (string, error)
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
@@ -306,12 +319,15 @@ type Querier interface {
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
+	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)
+	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
+	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
 	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)
 	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
 	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)
@@ -381,6 +397,7 @@ type Querier interface {
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
+	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)

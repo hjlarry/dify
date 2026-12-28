@@ -189,7 +189,15 @@ func (s Runs) Stop(ctx context.Context, p domain.Principal, task string) error {
 		if err = expectOne(q.SignalExecutionStop(ctx, sqlc.SignalExecutionStopParams{RunID: row.ID, Tenant: p.Tenant, App: p.App})); err != nil {
 			return err
 		}
+		if row.PauseID != "" {
+			if err = q.ExpireRunForms(ctx, sqlc.ExpireRunFormsParams{RunID: row.ID, Tenant: p.Tenant, App: p.App}); err != nil {
+				return err
+			}
+		}
 		if row.State == "paused" {
+			if err = expectOne(q.MarkPauseResumed(ctx, sqlc.MarkPauseResumedParams{RunID: row.ID, PauseID: row.PauseID})); err != nil {
+				return err
+			}
 			return q.WakeStoppedExecution(ctx, sqlc.WakeStoppedExecutionParams{RunID: row.ID, Tenant: p.Tenant, App: p.App})
 		}
 		return nil

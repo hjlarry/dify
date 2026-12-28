@@ -1,0 +1,90 @@
+-- name: RuntimeForm :one
+SELECT f.id::text AS id,f.tenant_id::text AS tenant,f.app_id::text AS app,f.workflow_run_id::text AS run_id,
+ coalesce(f.conversation_id::text,'')::text AS conversation,f.node_id,f.created_at,f.expiration_time,
+ f.form_definition,f.rendered_content,f.status,coalesce(f.selected_action_id,'')::text AS action,
+ coalesce(f.submitted_data,'{}')::text AS submitted_data
+FROM human_input_forms f
+WHERE f.id=sqlc.arg(form_id)::text::uuid AND f.form_kind='runtime'
+ AND f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.app_id=sqlc.arg(app)::text::uuid AND f.workflow_run_id=sqlc.arg(run_id)::text::uuid;
+
+-- name: RuntimeFormRecipients :many
+SELECT r.id::text AS id,r.recipient_type,r.recipient_payload,r.access_token
+FROM human_input_form_recipients r WHERE r.form_id=sqlc.arg(form_id)::text::uuid ORDER BY r.created_at,r.id;
+
+-- name: FindRuntimeRecipient :one
+SELECT f.id::text AS id,f.tenant_id::text AS tenant,f.app_id::text AS app,f.workflow_run_id::text AS run_id,
+ r.id::text AS recipient,r.recipient_type,r.recipient_payload
+FROM human_input_form_recipients r JOIN human_input_forms f ON f.id=r.form_id
+WHERE r.access_token=sqlc.arg(token_)::text AND f.form_kind='runtime' AND f.workflow_run_id IS NOT NULL;
+
+-- name: CreateRuntimeForm :exec
+INSERT INTO human_input_forms(id,created_at,tenant_id,app_id,workflow_run_id,conversation_id,node_id,form_kind,
+ form_definition,rendered_content,status,expiration_time)
+VALUES(sqlc.arg(form_id)::text::uuid,sqlc.arg(created)::timestamp,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,
+ sqlc.arg(run_id)::text::uuid,nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(node)::text,'runtime',
+ sqlc.arg(definition)::text,sqlc.arg(content)::text,'waiting',sqlc.arg(expires)::timestamp);
+
+-- name: AddFormDelivery :exec
+INSERT INTO human_input_form_deliveries(id,form_id,delivery_method_type,delivery_config_id,channel_payload)
+VALUES(sqlc.arg(delivery)::text::uuid,sqlc.arg(form_id)::text::uuid,sqlc.arg(method)::text,
+ nullif(sqlc.arg(config)::text,'')::uuid,sqlc.arg(payload)::text);
+
+-- name: AddFormRecipient :exec
+INSERT INTO human_input_form_recipients(id,form_id,delivery_id,recipient_type,recipient_payload,access_token)
+VALUES(sqlc.arg(recipient)::text::uuid,sqlc.arg(form_id)::text::uuid,sqlc.arg(delivery)::text::uuid,
+ sqlc.arg(kind)::text,sqlc.arg(payload)::text,sqlc.arg(token_)::text);
+
+-- name: LockFormExecution :one
+SELECT j.state,coalesce(j.pause_id::text,'')::text AS pause_id,(r.stop_requested_at IS NOT NULL)::boolean AS stopping
+FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
+WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid AND j.run_id=sqlc.arg(run_id)::text::uuid
+FOR UPDATE OF j,r;
+
+-- name: AcceptRuntimeForm :execrows
+UPDATE human_input_forms f SET status='submitted',updated_at=clock_timestamp(),submitted_at=clock_timestamp(),
+ selected_action_id=sqlc.arg(action)::text,submitted_data=sqlc.arg(data_)::text,
+ completed_by_recipient_id=u.id,submission_user_id=nullif(sqlc.arg(account)::text,'')::uuid,
+ submission_end_user_id=nullif(sqlc.arg(end_user)::text,'')::uuid
+FROM human_input_form_recipients u,workflow_pause_reasons p
+WHERE f.id=sqlc.arg(form_id)::text::uuid AND f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.app_id=sqlc.arg(app)::text::uuid
+ AND f.workflow_run_id=sqlc.arg(run_id)::text::uuid AND f.form_kind='runtime' AND f.status='waiting'
+ AND u.form_id=f.id AND u.id=sqlc.arg(recipient)::text::uuid AND u.access_token=sqlc.arg(token_)::text
+ AND p.pause_id=sqlc.arg(pause_id)::text::uuid AND p.form_id=f.id::text AND p.node_id=f.node_id
+ AND f.expiration_time>clock_timestamp() AT TIME ZONE 'UTC'
+ AND (sqlc.arg(global_secs)::bigint<=0 OR f.created_at+sqlc.arg(global_secs)::bigint*interval '1 second'>clock_timestamp() AT TIME ZONE 'UTC');
+
+-- name: ExpireRunForms :exec
+UPDATE human_input_forms f SET status='expired',updated_at=clock_timestamp()
+WHERE f.workflow_run_id=sqlc.arg(run_id)::text::uuid AND f.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND f.app_id=sqlc.arg(app)::text::uuid AND f.status='waiting' AND f.form_kind='runtime';
+
+-- name: RetirePauseReasons :exec
+DELETE FROM workflow_pause_reasons p WHERE p.pause_id=sqlc.arg(pause_id)::text::uuid;
+
+-- name: RetireOldPause :execrows
+DELETE FROM workflow_pauses p WHERE p.workflow_run_id=sqlc.arg(run_id)::text::uuid AND p.workflow_id=sqlc.arg(workflow)::text::uuid
+ AND p.id=sqlc.arg(pause_id)::text::uuid AND p.resumed_at IS NOT NULL;
+
+-- name: AddRunPause :exec
+INSERT INTO workflow_pauses(id,workflow_id,workflow_run_id,state_object_key)
+VALUES(sqlc.arg(pause_id)::text::uuid,sqlc.arg(workflow)::text::uuid,sqlc.arg(run_id)::text::uuid,sqlc.arg(object_key)::text);
+
+-- name: AddPauseForm :exec
+INSERT INTO workflow_pause_reasons(id,pause_id,type_,form_id,node_id,message)
+VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(pause_id)::text::uuid,'hitl_required',sqlc.arg(form_id)::text,sqlc.arg(node)::text,'');
+
+-- name: ReadRunPause :one
+SELECT p.id::text AS id,p.workflow_id::text AS workflow,p.workflow_run_id::text AS run_id,p.state_object_key,p.resumed_at
+FROM workflow_pauses p WHERE p.workflow_run_id=sqlc.arg(run_id)::text::uuid AND p.workflow_id=sqlc.arg(workflow)::text::uuid
+ AND p.id=sqlc.arg(pause_id)::text::uuid;
+
+-- name: MarkPauseResumed :execrows
+UPDATE workflow_pauses p SET resumed_at=clock_timestamp(),updated_at=clock_timestamp()
+WHERE p.workflow_run_id=sqlc.arg(run_id)::text::uuid AND p.id=sqlc.arg(pause_id)::text::uuid AND p.resumed_at IS NULL;
+
+-- name: WakePausedExecution :execrows
+UPDATE go_workflow_jobs j SET state='ready',available_at=clock_timestamp()
+WHERE j.run_id=sqlc.arg(run_id)::text::uuid AND j.state='paused' AND j.pause_id=sqlc.arg(pause_id)::text::uuid;
+
+-- name: SchedulePausedRun :execrows
+UPDATE workflow_runs r SET status='scheduled' WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.status='paused' AND r.stop_requested_at IS NULL;
