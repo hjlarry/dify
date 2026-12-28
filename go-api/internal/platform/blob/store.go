@@ -1,0 +1,141 @@
+// Package blob implements the configured deployment's object store. Keys
+// always come from the owning application service, never from HTTP paths.
+package blob
+
+import (
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"strings"
+)
+
+var (
+	ErrKey  = errors.New("invalid storage key")
+	ErrSize = errors.New("storage object exceeds the size limit")
+)
+
+type Store interface {
+	Kind() string
+	Create(ctx context.Context, key string, content []byte) error
+	Read(ctx context.Context, key string, limit int64) ([]byte, error)
+	Remove(ctx context.Context, key string) error
+}
+
+func validate(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if key == "." || !fs.ValidPath(key) || strings.ContainsAny(key, "\\\x00") {
+		return ErrKey
+	}
+	return nil
+}
+
+func readBounded(ctx context.Context, r io.Reader, limit int64) ([]byte, error) {
+	if limit < 0 {
+		return nil, ErrSize
+	}
+	var result []byte
+	buf := make([]byte, 32<<10)
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		n, err := r.Read(buf)
+		if int64(n) > limit-int64(len(result)) {
+			return nil, ErrSize
+		}
+		result = append(result, buf[:n]...)
+		if err == io.EOF {
+			return result, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
+type Local struct{ Root, StorageType string }
+
+func (l Local) Kind() string {
+	if l.StorageType == "" {
+		return "local"
+	}
+	return l.StorageType
+}
+
+func (l Local) Create(ctx context.Context, key string, content []byte) error {
+	if err := validate(ctx, key); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(l.Root, 0700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err = root.MkdirAll(path.Dir(key), 0700); err != nil {
+		return err
+	}
+	file, err := root.OpenFile(key, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	for len(content) > 0 {
+		if err = ctx.Err(); err != nil {
+			break
+		}
+		n := min(len(content), 256<<10)
+		if _, err = file.Write(content[:n]); err != nil {
+			break
+		}
+		content = content[n:]
+	}
+	if closed := file.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		_ = root.Remove(key)
+	}
+	return err
+}
+func (l Local) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
+	if err := validate(ctx, key); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenInRoot(l.Root, key)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	st, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, ErrKey
+	}
+	if st.Size() > limit {
+		return nil, ErrSize
+	}
+	return readBounded(ctx, file, limit)
+}
+func (l Local) Remove(ctx context.Context, key string) error {
+	if err := validate(ctx, key); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err == nil {
+		defer root.Close()
+		err = root.Remove(key)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}

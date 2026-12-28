@@ -1,0 +1,142 @@
+package blob_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
+)
+
+func roundTrip(t *testing.T, s blob.Store) {
+	t.Helper()
+	ctx := t.Context()
+	const key = "upload_files/tenant/123.txt"
+	data := []byte("保留原文")
+	if err := s.Create(ctx, key, data); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, key, []byte("bad")); err == nil {
+		t.Fatal("overwritten")
+	}
+	if got, err := s.Read(ctx, key, int64(len(data))); err != nil || string(got) != string(data) {
+		t.Fatal(string(got), err)
+	}
+	if _, err := s.Read(ctx, key, 1); !errors.Is(err, blob.ErrSize) {
+		t.Fatal(err)
+	}
+	if err := s.Remove(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Read(ctx, key, 128); err == nil {
+		t.Fatal("still present")
+	}
+	if err := s.Remove(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.Create(cancelled, key, data); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{".", "../file", "files/../../a", "/root", "a\\b", "a\x00b", ""} {
+		if _, err := s.Read(ctx, bad, 4); !errors.Is(err, blob.ErrKey) {
+			t.Fatalf("%q %v", bad, err)
+		}
+	}
+}
+func TestLocalObjects(t *testing.T) {
+	for _, kind := range []string{"opendal", "local"} {
+		dir := t.TempDir()
+		t.Setenv("STORAGE_TYPE", kind)
+		t.Setenv("STORAGE_LOCAL_PATH", dir)
+		t.Setenv("OPENDAL_SCHEME", "fs")
+		s, err := blob.Open(t.Context(), dir)
+		if err != nil || s.Kind() != kind {
+			t.Fatal(err)
+		}
+		roundTrip(t, s)
+		if err := os.Symlink(t.TempDir(), filepath.Join(dir, "link")); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Create(t.Context(), "link/test.txt", []byte("bad")); err == nil {
+			t.Fatal("followed link outside root")
+		}
+	}
+}
+
+func TestObjectStoreProtocol(t *testing.T) {
+	for _, kind := range []string{"opendal", "s3"} {
+		t.Run(kind, func(t *testing.T) {
+			var mu sync.Mutex
+			var data []byte
+			prefix := ""
+			if kind == "opendal" {
+				prefix = "objects/"
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/docs/"+prefix+"upload_files/tenant/123.txt" || !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=local/") {
+					t.Error(r.Method, r.URL.Path)
+					w.WriteHeader(400)
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				switch r.Method {
+				case "PUT":
+					if r.Header.Get("If-None-Match") != "*" {
+						t.Error("no create precondition")
+					}
+					if data != nil {
+						w.WriteHeader(412)
+						return
+					}
+					var err error
+					data, err = io.ReadAll(r.Body)
+					if err != nil {
+						t.Error(err)
+					}
+				case "GET":
+					if data == nil {
+						w.WriteHeader(404)
+						return
+					}
+					_, _ = w.Write(data)
+				case "DELETE":
+					data = nil
+					w.WriteHeader(204)
+				default:
+					t.Error("unexpected operation", r.Method)
+				}
+			}))
+			defer server.Close()
+			t.Setenv("STORAGE_TYPE", kind)
+			t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+			t.Setenv("S3_ENDPOINT", server.URL)
+			t.Setenv("S3_ACCESS_KEY", "local")
+			t.Setenv("S3_SECRET_KEY", "testing")
+			t.Setenv("S3_BUCKET_NAME", "docs")
+			t.Setenv("S3_USE_AWS_MANAGED_IAM", "false")
+			t.Setenv("S3_ADDRESS_STYLE", "path")
+			t.Setenv("OPENDAL_SCHEME", "s3")
+			t.Setenv("OPENDAL_S3_ROOT", "/objects/")
+			t.Setenv("OPENDAL_S3_ENDPOINT", server.URL)
+			t.Setenv("OPENDAL_S3_BUCKET", "docs")
+			t.Setenv("OPENDAL_S3_ACCESS_KEY_ID", "local")
+			t.Setenv("OPENDAL_S3_SECRET_ACCESS_KEY", "testing")
+			t.Setenv("OPENDAL_S3_ENABLE_VIRTUAL_HOST_STYLE", "false")
+			s, err := blob.Open(t.Context(), "")
+			if err != nil || s.Kind() != kind {
+				t.Fatal(err)
+			}
+			roundTrip(t, s)
+		})
+	}
+}

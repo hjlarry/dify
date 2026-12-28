@@ -1,0 +1,114 @@
+package blob
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+)
+
+type cloud struct {
+	client               *s3.Client
+	kind, bucket, prefix string
+}
+
+// Open selects the same key namespace as the existing Dify storage backend.
+// Storage endpoints are deployment configuration, never graph/request input.
+func Open(ctx context.Context, root string) (Store, error) {
+	kind := cmp.Or(os.Getenv("STORAGE_TYPE"), "opendal")
+	scheme := cmp.Or(os.Getenv("OPENDAL_SCHEME"), "fs")
+	if kind == "local" || kind == "opendal" && scheme == "fs" {
+		if kind == "local" {
+			root = cmp.Or(os.Getenv("STORAGE_LOCAL_PATH"), root)
+		}
+		return Local{Root: root, StorageType: kind}, nil
+	}
+	if kind != "s3" && (kind != "opendal" || scheme != "s3") {
+		return nil, errors.New("unsupported storage backend")
+	}
+	bucket, region, endpoint := os.Getenv("S3_BUCKET_NAME"), os.Getenv("S3_REGION"), os.Getenv("S3_ENDPOINT")
+	id, secret := os.Getenv("S3_ACCESS_KEY"), os.Getenv("S3_SECRET_KEY")
+	managed, _ := strconv.ParseBool(os.Getenv("S3_USE_AWS_MANAGED_IAM"))
+	style := os.Getenv("S3_ADDRESS_STYLE")
+	prefix := ""
+	if kind == "opendal" {
+		bucket, region, endpoint = os.Getenv("OPENDAL_S3_BUCKET"), os.Getenv("OPENDAL_S3_REGION"), os.Getenv("OPENDAL_S3_ENDPOINT")
+		id, secret = os.Getenv("OPENDAL_S3_ACCESS_KEY_ID"), os.Getenv("OPENDAL_S3_SECRET_ACCESS_KEY")
+		prefix = strings.Trim(os.Getenv("OPENDAL_S3_ROOT"), "/")
+		if prefix != "" {
+			prefix += "/"
+		}
+		virtual, _ := strconv.ParseBool(os.Getenv("OPENDAL_S3_ENABLE_VIRTUAL_HOST_STYLE"))
+		if virtual {
+			style = "virtual"
+		} else {
+			style = "path"
+		}
+		managed = false
+	}
+	if bucket == "" {
+		return nil, errors.New("S3 bucket is required")
+	}
+	options := []func(*config.LoadOptions) error{}
+	if region != "" {
+		options = append(options, config.WithRegion(region))
+	}
+	if !managed && (id != "" || secret != "") {
+		if id == "" || secret == "" {
+			return nil, errors.New("incomplete S3 credentials")
+		}
+		options = append(options, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(id, secret, "")))
+	}
+	cfg, err := config.LoadDefaultConfig(ctx, options...)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Region == "" {
+		cfg.Region = "us-east-1"
+	}
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+		if endpoint != "" {
+			o.BaseEndpoint = aws.String(endpoint)
+		}
+		o.UsePathStyle = style == "path" || style != "virtual" && endpoint != ""
+	})
+	return &cloud{client: client, kind: kind, bucket: bucket, prefix: prefix}, nil
+}
+
+func (s *cloud) Kind() string { return s.kind }
+func (s *cloud) Create(ctx context.Context, key string, data []byte) error {
+	if err := validate(ctx, key); err != nil {
+		return err
+	}
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key), Body: bytes.NewReader(data), IfNoneMatch: aws.String("*")})
+	return err
+}
+func (s *cloud) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
+	if err := validate(ctx, key); err != nil {
+		return nil, err
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
+	if err != nil {
+		return nil, err
+	}
+	defer out.Body.Close()
+	if out.ContentLength != nil && *out.ContentLength > limit {
+		return nil, ErrSize
+	}
+	return readBounded(ctx, out.Body, limit)
+}
+func (s *cloud) Remove(ctx context.Context, key string) error {
+	if err := validate(ctx, key); err != nil {
+		return err
+	}
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
+	return err
+}
