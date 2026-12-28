@@ -27,6 +27,14 @@ func TestCheckpointParallelFrames(t *testing.T) {
 	form := func(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
 		item, _ := in.Variables.Get(engine.Selector{"each", "item"})
 		i := item.Raw().(int64)/10 - 1
+		path := in.Path()
+		if len(path) != 1 || path[0].Node.ID != "each" || path[0].InvocationID == "" || path[0].Index != int(i) {
+			return engine.Result{}, errors.New("lost iteration lineage")
+		}
+		path[0].Index = -1
+		if in.Path()[0].Index != int(i) {
+			return engine.Result{}, errors.New("mutable lineage")
+		}
 		if i != 0 && in.SessionID == "" {
 			return engine.Result{Await: engine.Pause{SessionID: fmt.Sprint("session-", i)}}, nil
 		}
@@ -86,6 +94,10 @@ func TestCheckpointNestedLoop(t *testing.T) {
 	reg[key("human-input")] = func(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
 		if in.SessionID == "" {
 			return engine.Result{Await: engine.Pause{SessionID: in.ID}}, nil
+		}
+		p := in.Path()
+		if len(p) != 2 || p[0].Node.Type != "tool" || p[1].Node.Type != "loop" || p[0].InvocationID == "" || p[0].InvocationID == p[1].InvocationID {
+			return engine.Result{}, errors.New("lost nested path")
 		}
 		if in.Depth != 1 || in.ID != in.SessionID {
 			return engine.Result{}, errors.New("lost nested identity")

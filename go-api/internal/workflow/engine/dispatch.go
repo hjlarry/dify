@@ -385,6 +385,7 @@ func (r *run) dispatch(call Invocation, event Event) error {
 		r.outcome.Steps++
 	}
 	fn := f.registry[Key{call.Node.Type, call.Node.Version}]
+	call.path = f.path()
 	r.active[call.ID] = call
 	r.workers.Go(func() { execute(r.ctx, call, fn, r.messages) })
 	return nil

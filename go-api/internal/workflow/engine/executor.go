@@ -12,12 +12,33 @@ type Registry map[Key]Executor
 type Executor func(ctx context.Context, call Invocation, emit Emit) (Result, error)
 type Emit func(Chunk) error
 
+// FramePosition describes a parent container. Node is immutable and Index
+// is the item/step number, independent of worker completion order.
+type FramePosition struct {
+	Node         Node
+	InvocationID string
+	Index        int
+}
+
 type Invocation struct {
+	path               []FramePosition
 	RunID, FrameID, ID string
 	SessionID          string
 	Node               Node
 	Attempt, Depth     int
 	Variables          Reader
+}
+
+// Path returns the outermost-first container lineage, including workflow tools.
+func (in Invocation) Path() []FramePosition { return slices.Clone(in.path) }
+
+func (f *frame) path() []FramePosition {
+	var path []FramePosition
+	for ; f.parent != nil; f = f.parent {
+		path = append(path, FramePosition{Node: f.caller.Node, InvocationID: f.caller.ID, Index: f.index})
+	}
+	slices.Reverse(path)
+	return path
 }
 
 // Reader deliberately has no mutation methods. Executors return writes to

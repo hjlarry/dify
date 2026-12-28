@@ -12,7 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf16"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
 // GraphHash implements the persisted optimistic concurrency token. Python
@@ -46,7 +47,7 @@ func canonical(out *strings.Builder, value any) error {
 			if i > 0 {
 				out.WriteString(", ")
 			}
-			quoted(out, k)
+			pyjson.Quote(out, k)
 			out.WriteString(": ")
 			if err := canonical(out, v[k]); err != nil {
 				return err
@@ -87,51 +88,11 @@ func canonical(out *strings.Builder, value any) error {
 			}
 		}
 	case string:
-		quoted(out, v)
+		pyjson.Quote(out, v)
 	case bool:
 		out.WriteString(strconv.FormatBool(v))
 	case nil:
 		out.WriteString("null")
 	}
 	return nil
-}
-
-func quoted(out *strings.Builder, s string) {
-	const digits = "0123456789abcdef"
-	escape := func(r rune) {
-		out.WriteString(`\u`)
-		for i := 12; i >= 0; i -= 4 {
-			out.WriteByte(digits[(r>>i)&15])
-		}
-	}
-	out.WriteByte('"')
-	for _, r := range s {
-		switch r {
-		case '"', '\\':
-			out.WriteByte('\\')
-			out.WriteRune(r)
-		case '\b':
-			out.WriteString(`\b`)
-		case '\f':
-			out.WriteString(`\f`)
-		case '\n':
-			out.WriteString(`\n`)
-		case '\r':
-			out.WriteString(`\r`)
-		case '\t':
-			out.WriteString(`\t`)
-		default:
-			switch {
-			case r >= 32 && r < 127:
-				out.WriteByte(byte(r))
-			case r <= 0xffff:
-				escape(r)
-			default:
-				a, b := utf16.EncodeRune(r)
-				escape(a)
-				escape(b)
-			}
-		}
-	}
-	out.WriteByte('"')
 }

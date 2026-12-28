@@ -97,7 +97,7 @@ func (r *run) restoreFrame(s savedFrame, groups map[string]*frame) (*frame, *Pla
 		}
 		state.stage = running
 		parent.pending++
-		in := Invocation{Node: n, RunID: r.outcome.RunID, ID: s.Caller, FrameID: parent.id, Attempt: g.Attempt, Depth: parent.depth, Variables: view{parent.pool}}
+		in := Invocation{path: parent.path(), Node: n, RunID: r.outcome.RunID, ID: s.Caller, FrameID: parent.id, Attempt: g.Attempt, Depth: parent.depth, Variables: view{parent.pool}}
 		out, err := g.Result.result()
 		if err != nil {
 			return nil, nil, err
