@@ -288,3 +288,15 @@ func (f *Files) Store(ctx context.Context, name, media string, data []byte) (eng
 	}
 	return item, nil
 }
+
+func (f *Files) URL(ctx context.Context, item engine.File) (string, error) {
+	if item.TransferMethod == "remote_url" && item.Reference == "" {
+		return item.RemoteURL, nil
+	}
+	u, err := f.lookup(ctx, item.TransferMethod, item.RelatedID(), false)
+	if err != nil {
+		return "", err
+	}
+	current, err := f.stored(item.TransferMethod, item.ID, u)
+	return current.URL, err
+}

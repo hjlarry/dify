@@ -102,6 +102,9 @@ func (r *run) restoreFrame(s savedFrame, groups map[string]*frame) (*frame, *Pla
 		if err != nil {
 			return nil, nil, err
 		}
+		if err = r.refreshResult(out); err != nil {
+			return nil, nil, err
+		}
 		f.caller = in
 		switch {
 		case g.Source != "" && g.Loop == nil && g.Iteration == nil && n.Type == "tool":
@@ -158,6 +161,18 @@ func (r *run) restoreFrame(s savedFrame, groups map[string]*frame) (*frame, *Pla
 			}
 		default:
 			return nil, nil, ErrCheckpoint
+		}
+		if it, ok := f.group.(*iterationRun); ok && r.engine.FileURL != nil {
+			it.config.Items.data, err = r.refresh(it.config.Items.data)
+			if err != nil {
+				return nil, nil, err
+			}
+			for i := range it.values {
+				it.values[i].data, err = r.refresh(it.values[i].data)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
 		}
 		groups[in.ID] = f
 	}

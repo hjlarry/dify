@@ -22,6 +22,8 @@ type Engine struct {
 	MaxBufferBytes int
 	// Resume hooks rebuild pure predicates and reauthorize workflow-tool
 	// versions without calling the suspended node's executor.
+	// FileURL reauthorizes files and refreshes ephemeral links on restore.
+	FileURL        func(context.Context, File) (string, error)
 	ResumeLoop     func(Node) (LoopPredicate, error)
 	ResumeWorkflow func(context.Context, Invocation, string) (Subworkflow, error)
 	// RunID pins an external run id. A new run defaults to a generated id.

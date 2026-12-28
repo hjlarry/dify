@@ -128,3 +128,40 @@ func TestRetryAfterWorkerRestart(t *testing.T) {
 		t.Fatal(out, err, attempts)
 	}
 }
+
+func TestRecoverFileLinks(t *testing.T) {
+	p := plan(t, `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"call","data":{"type":"tool"}}],"edges":[{"id":"1","source":"s","target":"call"}]}`)
+	file := engine.File{Reference: "file-1", TransferMethod: "local_file", Type: "image", URL: "https://example.invalid/expired"}
+	vars := engine.NewPool()
+	if err := vars.Set(engine.Selector{"s", "nested"}, engine.Fields{"files": []engine.File{file}}); err != nil {
+		t.Fatal(err)
+	}
+	var snapshot []byte
+	cut := errors.New("crash")
+	calls := 0
+	run := engine.Engine{RunID: "test", Registry: engine.Registry{key("start"): nodes.Start, key("tool"): func(ctx context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
+		calls++
+		v, ok := in.Variables.Get(engine.Selector{"s", "nested"})
+		if !ok || v.Raw().(engine.Fields)["files"].([]any)[0].(engine.File).URL != "new" {
+			return engine.Result{}, errors.New("stale link")
+		}
+		return engine.Result{}, nil
+	}}, Progress: func(ctx context.Context, b []byte) error { snapshot = b; return cut }}
+	if _, err := run.Run(t.Context(), p, vars, nil); !errors.Is(err, cut) || strings.Contains(string(snapshot), "expired") {
+		t.Fatal(err)
+	}
+	run.Progress = nil
+	run.FileURL = func(context.Context, engine.File) (string, error) { return "", errors.New("revoked") }
+	if _, err := run.Recover(t.Context(), p, snapshot, nil); !errors.Is(err, engine.ErrCheckpoint) || calls != 0 {
+		t.Fatal(err, calls)
+	}
+	run.FileURL = func(_ context.Context, f engine.File) (string, error) {
+		if f.Reference != "file-1" || f.URL != "" {
+			return "", errors.New("invalid reference")
+		}
+		return "new", nil
+	}
+	if out, err := run.Recover(t.Context(), p, snapshot, nil); err != nil || out.Status != engine.Succeeded || calls != 1 {
+		t.Fatal(out, err, calls)
+	}
+}
