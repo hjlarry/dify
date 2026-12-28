@@ -22,6 +22,15 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	}
 	a.runRoutes(mux)
 	a.variableRoutes(mux)
+	for _, mode := range []string{"workflow", "advanced-chat"} {
+		prefix := ""
+		if mode == "advanced-chat" {
+			prefix = "/advanced-chat"
+		}
+		form := prefix + "/workflows/draft/human-input/nodes/{node}/form/"
+		a.console(mux, "POST", form+"preview", "app_view_layout", a.previewForm(mode, false))
+		a.console(mux, "POST", form+"run", "app_test_and_run", a.previewForm(mode, true))
+	}
 	for _, kind := range []string{"iteration", "loop"} {
 		for _, mode := range []string{"workflow", "advanced-chat"} {
 			prefix := ""

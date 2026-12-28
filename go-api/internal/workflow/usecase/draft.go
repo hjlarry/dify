@@ -115,3 +115,5 @@ func DraftDetail(v domain.DraftValue, value engine.Value, download string) engin
 	}
 	return obj
 }
+
+func FormOutputs(result engine.Result) engine.Fields { return publicFields(result.Outputs) }

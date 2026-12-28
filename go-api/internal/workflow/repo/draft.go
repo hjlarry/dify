@@ -194,3 +194,20 @@ func (s Runs) OriginalValue(ctx context.Context, p domain.Principal, v domain.Dr
 	}
 	return row.Original, row.UploadID, err
 }
+
+func (s Runs) SaveFormPreview(ctx context.Context, p domain.Principal, v domain.Version, values []domain.DraftValue) error {
+	if !p.Valid() || p.Role != "account" || v.Version != "draft" {
+		return domain.ErrNoWorkflow
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		current, err := definition(ctx, q, domain.Target{Principal: p, Draft: true})
+		if err != nil {
+			return err
+		}
+		if current != v {
+			return domain.ErrDraftConflict
+		}
+		return saveDraftValues(ctx, q, p, values)
+	})
+}

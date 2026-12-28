@@ -7,6 +7,7 @@ import (
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -138,4 +139,41 @@ func (a API) pauseDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpserver.WriteJSON(w, 200, engine.Fields{"paused_at": at, "paused_nodes": nodes})
+}
+
+func (a API) previewForm(expected string, submit bool) consoleAction {
+	return func(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+		if mode != expected {
+			httpserver.WriteError(w, 404, "not_found", "App not found")
+			return
+		}
+		var b struct {
+			Inputs     engine.Fields `json:"inputs"`
+			FormInputs engine.Fields `json:"form_inputs"`
+			Action     string        `json:"action"`
+		}
+		if err := decodeBody(w, r, &b); err != nil {
+			reject(w, err)
+			return
+		}
+		if submit {
+			if b.Action == "" || b.Inputs == nil || b.FormInputs == nil {
+				httpserver.WriteError(w, 400, "invalid_param", "Missing form submission fields")
+				return
+			}
+		} else {
+			b.Action = ""
+		}
+		req := workflow.Request{Target: domain.Target{Principal: p, Draft: true}, Origin: "debugger", Inputs: b.Inputs}
+		result, err := a.Service.PreviewForm(r.Context(), req, r.PathValue("node"), b.Action, b.FormInputs)
+		if errors.Is(err, domain.ErrFormData) {
+			formError(w, "", err)
+			return
+		}
+		if err != nil {
+			variableError(w, err)
+			return
+		}
+		httpserver.WriteJSON(w, 200, result)
+	}
 }

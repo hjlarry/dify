@@ -571,3 +571,43 @@ func TestDraftResetSources(t *testing.T) {
 		t.Fatal(obj)
 	}
 }
+
+func TestConsoleHumanInputPreview(t *testing.T) {
+	h := serviceHost(t, approvalGraph)
+	h.draft(approvalGraph)
+	c := h.c
+	path := "apps/" + h.app + "/workflows/draft/"
+	form := path + "human-input/nodes/r/form/"
+	c.JSON("POST", form+"preview", engine.Fields{}, 400)
+	inputs := engine.Fields{"#s.text#": "看一下"}
+	body := engine.Fields{"inputs": inputs, "form_inputs": engine.Fields{"note": "确认"}, "action": "ok"}
+	preview := c.JSON("POST", form+"preview", body, 200)
+	if preview["form_id"] != "r" || preview["form_token"] != nil || preview["expiration_time"] != nil || preview["resolved_default_values"].(engine.Fields)["note"] != "看一下" || preview["form_content"] != "看一下 {{#$output.note#}}" {
+		t.Fatal(preview)
+	}
+	c.JSON("POST", form+"run", engine.Fields{"inputs": inputs, "action": "bad", "form_inputs": engine.Fields{}}, 400)
+	if n := len(c.JSON("GET", path+"nodes/r/variables", nil, 200)["items"].([]any)); n != 0 {
+		t.Fatal(n)
+	}
+	outputs := c.JSON("POST", form+"run", body, 200)
+	if outputs["__action_id"] != "ok" || outputs["__action_value"] != "批准" || outputs["__rendered_content"] != "看一下 确认" {
+		t.Fatal(outputs)
+	}
+	row := c.JSON("POST", path+"nodes/e/run", engine.Fields{"inputs": engine.Fields{}}, 200)
+	if row["outputs"].(engine.Fields)["answer"] != outputs["__rendered_content"] {
+		t.Fatal(row)
+	}
+	var count int
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM human_input_forms)+(SELECT count(*) FROM go_workflow_form_mail)+(SELECT count(*) FROM workflow_runs)").Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+	c.JSON("POST", path+"human-input/nodes/s/form/preview", engine.Fields{}, 400)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE apps SET mode='advanced-chat' WHERE id=$1", h.app)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflows SET type='chat' WHERE app_id=$1", h.app)
+	chat := "apps/" + h.app + "/advanced-chat/workflows/draft/human-input/nodes/r/form/"
+	c.JSON("POST", chat+"preview", body, 200)
+	c.JSON("POST", chat+"run", body, 200)
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM conversations").Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+}

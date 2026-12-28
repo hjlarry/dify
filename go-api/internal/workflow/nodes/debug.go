@@ -71,6 +71,21 @@ func DebugInputs(plan *engine.Plan) []DebugInput {
 					name, _ := cfg["variable"].(string)
 					from(cfg["value_selector"], name, true)
 				}
+			case "human-input":
+				content, _ := data["form_content"].(string)
+				for _, part := range engine.ParseTemplate(content) {
+					add(part.Selector, "", true)
+				}
+				inputs, _ := data["inputs"].([]any)
+				for _, item := range inputs {
+					field, _ := item.(engine.Fields)
+					for _, key := range []string{"default", "option_source"} {
+						source, _ := field[key].(engine.Fields)
+						if source["type"] == "variable" {
+							from(source["selector"], "", true)
+						}
+					}
+				}
 			case "iteration":
 				from(data["iterator_selector"], "input_selector", true)
 			case "loop":

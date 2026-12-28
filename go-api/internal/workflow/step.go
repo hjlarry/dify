@@ -51,7 +51,7 @@ func (s *Service) draftValue(ctx context.Context, files *adapter.Files, v domain
 	return engine.RestoreValue(ctx, kind, body, files.URL)
 }
 
-func (s *Service) debug(ctx context.Context, r Request, id string) (debugPlan, error) {
+func (s *Service) debug(ctx context.Context, r Request, id string, preview bool) (debugPlan, error) {
 	var d debugPlan
 	p := r.Target.Principal
 	if !r.Target.Draft || p.Role != "account" || r.Origin != "debugger" {
@@ -69,6 +69,9 @@ func (s *Service) debug(ctx context.Context, r Request, id string) (debugPlan, e
 		return d, inputError(err)
 	}
 	n, _ := plan.Node(id)
+	if preview && n.Type != "human-input" {
+		return d, identity.Reject(400, "invalid_param", "Node type must be human-input.")
+	}
 	start := n.Type == "start" || strings.HasPrefix(n.Type, "trigger-")
 	bindings := nodes.DebugInputs(plan)
 	wanted := map[string]map[string]bool{"sys": {}}
@@ -86,7 +89,7 @@ func (s *Service) debug(ctx context.Context, r Request, id string) (debugPlan, e
 		return d, err
 	}
 	o := domain.RunOwner{Tenant: p.Tenant, App: p.App, User: p.User, Role: p.Role, Workflow: v.ID, Mode: v.Mode, Run: uuid.NewString()}
-	if v.Mode == "advanced-chat" {
+	if v.Mode == "advanced-chat" && !preview {
 		var preferred string
 		for _, x := range values {
 			if x.Node == "sys" && x.Name == "conversation_id" {
@@ -153,7 +156,7 @@ func (s *Service) debug(ctx context.Context, r Request, id string) (debugPlan, e
 }
 
 func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.RawMessage, error) {
-	d, err := s.debug(ctx, r, id)
+	d, err := s.debug(ctx, r, id, false)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +202,7 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 
 func (s *Service) RunContainer(ctx context.Context, r Request, id, kind string) (domain.Execution, error) {
 	var invalid domain.Execution
-	d, err := s.debug(ctx, r, id)
+	d, err := s.debug(ctx, r, id, false)
 	if err != nil {
 		return invalid, err
 	}
@@ -222,4 +225,41 @@ func (s *Service) RunContainer(ctx context.Context, r Request, id, kind string) 
 		return invalid, err
 	}
 	return e, nil
+}
+
+func (s *Service) PreviewForm(ctx context.Context, r Request, id, action string, data engine.Fields) (engine.Fields, error) {
+	d, err := s.debug(ctx, r, id, true)
+	if err != nil {
+		return nil, err
+	}
+	n, _ := d.plan.Node(id)
+	in := engine.Invocation{ID: uuid.NewString(), Node: n, Variables: d.variables, RunID: d.job.Owner.Run}
+	def, _, err := nodes.RenderForm(in, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if action == "" {
+		return engine.Fields{"form_id": id, "node_id": id, "node_title": def.Title, "form_content": def.Rendered, "inputs": def.Inputs, "actions": def.Actions,
+			"display_in_ui": nil, "form_token": nil, "resolved_default_values": def.Defaults, "expiration_time": nil}, nil
+	}
+	body, err := nodes.NormalizeSubmission(ctx, def, action, data, false, d.files.Resolve)
+	if err != nil {
+		return nil, err
+	}
+	fn := nodes.HumanInput(func(context.Context, engine.Invocation) (nodes.Form, error) {
+		return nodes.Form{ID: in.ID, NodeID: id, Status: "submitted", Action: action, Content: def.Rendered, Data: body}, nil
+	})
+	result, err := fn(ctx, in, nil)
+	if err != nil {
+		return nil, inputError(err)
+	}
+	parent, _ := n.Data()["container_id"].(string)
+	values, err := usecase.DraftOutputs(domain.NodeRecord{ID: in.ID, Node: id, Type: n.Type, Status: "succeeded"}, result, parent != "")
+	if err != nil {
+		return nil, err
+	}
+	if err = s.Runs.SaveFormPreview(ctx, r.Target.Principal, d.job.Definition, values); err != nil {
+		return nil, err
+	}
+	return usecase.FormOutputs(result), nil
 }
