@@ -168,7 +168,7 @@ func TestDirectProviderFailure(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(obj{"code": -500, "message": `{"error_type":"InvokeRateLimitError","message":"secret-provider-data"}`})
 		return true
 	})
-	h.legacy("chat", "prompt")
+	config := h.legacy("chat", "prompt")
 	h.credentials()
 	b := chatBody()
 	if err := h.json("POST", chatPath, b, 429); err["code"] != "rate_limit_error" {
@@ -186,6 +186,13 @@ func TestDirectProviderFailure(t *testing.T) {
 	var ok bool
 	err := h.c.Storage.PG.QueryRow(t.Context(), `SELECT count(*)=2 AND bool_and(status='error' AND error NOT LIKE '%secret-provider-data%' AND answer='partial') FROM messages`).Scan(&ok)
 	if err != nil || !ok || h.count("go_message_tasks") != 0 {
+		t.Fatal(ok, err)
+	}
+	h.exec("UPDATE app_model_configs SET sensitive_word_avoidance=$2 WHERE id=$1", config, sensitive)
+	delete(b, "response_mode")
+	h.json("POST", chatPath, b, 429)
+	err = h.c.Storage.PG.QueryRow(t.Context(), `SELECT count(*)=1 FROM messages WHERE status='error' AND answer=''`).Scan(&ok)
+	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 }

@@ -53,6 +53,10 @@ func (a *answer) deliver(text string, replace bool, err error) error {
 func (a *answer) finish(ctx context.Context, out *domain.DirectResult, err error) error {
 	if a.send == nil {
 		if err != nil {
+			// An interrupted blocking response has not passed Complete yet.
+			if !a.rule.HasOutput() {
+				out.Answer = domain.StoredAnswer(a.text.String())
+			}
 			return err
 		}
 		text, err := a.rule.Complete(ctx, a.text.String())
