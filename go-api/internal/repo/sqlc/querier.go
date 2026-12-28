@@ -75,6 +75,7 @@ type Querier interface {
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
+	CreateSourceCredential(ctx context.Context, arg CreateSourceCredentialParams) error
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error)
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
@@ -90,9 +91,11 @@ type Querier interface {
 	DatasetQueryHistory(ctx context.Context, arg DatasetQueryHistoryParams) ([]DatasetQueryHistoryRow, error)
 	DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]DatasetViewsRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
+	DefaultSourceCredential(ctx context.Context, arg DefaultSourceCredentialParams) error
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
+	DeleteSourceCredential(ctx context.Context, arg DeleteSourceCredentialParams) error
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
@@ -119,6 +122,7 @@ type Querier interface {
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
+	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
@@ -185,6 +189,7 @@ type Querier interface {
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
+	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
 	LockTagPool(ctx context.Context, scope string) error
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
@@ -259,7 +264,7 @@ type Querier interface {
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
-	SourceCredential(ctx context.Context, arg SourceCredentialParams) (SourceCredentialRow, error)
+	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
@@ -284,6 +289,7 @@ type Querier interface {
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
+	UpdateSourceCredential(ctx context.Context, arg UpdateSourceCredentialParams) error
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error

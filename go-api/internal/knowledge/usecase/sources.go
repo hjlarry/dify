@@ -7,6 +7,8 @@ import (
 )
 
 type SourceStore interface {
+	VisibleSources(context.Context, domain.Scope, domain.SourceProvider) ([]domain.SourceCredential, error)
+	EditSource(context.Context, domain.Scope, domain.SourceProvider, domain.SourceEdit) error
 	ReadIndexSource(context.Context, domain.Scope, string, string) (domain.IndexSource, error)
 	SyncSources(context.Context, domain.Scope, string, string, domain.Object) error
 	BoundNotionPages(context.Context, domain.Scope) (map[string]bool, error)

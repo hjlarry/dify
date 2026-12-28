@@ -103,3 +103,68 @@ func TestSourceCredentialVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAtomicSourceEdits(t *testing.T) {
+	c := setup(t)
+	a := domain.Scope{Tenant: c.Tenant, Account: c.Account}
+	ctx := t.Context()
+	p, _ := domain.LookupSource("firecrawl")
+	store := c.svc.Store
+	cred := domain.SourceCredential{Sealed: "{}", AuthType: "api-key", Visibility: "all_team_members", Expires: -1}
+	add := domain.SourceEdit{Action: "create", Credential: cred}
+	errs := make(chan error, 4)
+	for range 4 {
+		go func() { errs <- store.EditSource(ctx, a, p, add) }()
+	}
+	for range 4 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := store.VisibleSources(ctx, a, p)
+	if err != nil || len(rows) != 4 {
+		t.Fatal(len(rows), err)
+	}
+	names := map[string]bool{}
+	for _, r := range rows {
+		names[r.Name] = true
+	}
+	if !names["API KEY 1"] || !names["API KEY 4"] {
+		t.Fatal(names)
+	}
+	change := func(action string, e domain.SourceCredential, expected *domain.SourceCredential) error {
+		return store.EditSource(ctx, a, p, domain.SourceEdit{Action: action, Credential: e, Expected: expected})
+	}
+	if err = change("default", rows[1], nil); err != nil {
+		t.Fatal(err)
+	}
+	stale := rows[1]
+	if err = change("update", rows[1], &stale); !errors.Is(err, domain.ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	preferred, err := store.SourceCredential(ctx, a, p, "", true)
+	if err != nil || !preferred.Default || preferred.ID != stale.ID {
+		t.Fatal(err)
+	}
+	next := preferred
+	next.Name, next.Sealed = "new", `{"v":1}`
+	if err = change("update", next, &preferred); err != nil {
+		t.Fatal(err)
+	}
+	if err = change("update", next, &preferred); !errors.Is(err, domain.ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	if err = change("update-name", domain.SourceCredential{ID: rows[0].ID, Name: "new"}, nil); !errors.Is(err, domain.ErrSourceName) {
+		t.Fatal(err)
+	}
+	private := c.addSourceCredential("firecrawl", c.Account, "only_me", "{}", false)
+	if err = change("default", domain.SourceCredential{ID: private}, nil); err == nil {
+		t.Fatal("private default")
+	}
+	if err = change("delete", next, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.SourceCredential(ctx, a, p, next.ID, false); !errors.Is(err, domain.ErrSourceCredential) {
+		t.Fatal(err)
+	}
+}

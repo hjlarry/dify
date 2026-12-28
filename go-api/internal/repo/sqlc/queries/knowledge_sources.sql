@@ -1,6 +1,6 @@
--- name: SourceCredential :one
+-- name: SourceCredentials :many
 SELECT c.id::text AS id, c.encrypted_credentials::text AS sealed, c.auth_type, c.expires_at,
-       coalesce(c.user_id::text,'')::text AS owner
+       coalesce(c.user_id::text,'')::text AS owner, c.name,c.avatar_url,c.visibility,c.is_default,c.updated_at
 FROM datasource_providers c
 WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.plugin_id=sqlc.arg(plugin) AND c.provider=sqlc.arg(provider)
   AND (sqlc.arg(selected)::text='' OR c.id=nullif(sqlc.arg(selected)::text,'')::uuid)
@@ -9,7 +9,7 @@ WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.plugin_id=sqlc.arg(plugin) 
        OR (c.visibility='partial_members' AND EXISTS (
           SELECT 1 FROM credential_permissions p WHERE p.tenant_id=c.tenant_id AND p.credential_id=c.id
           AND p.credential_type='datasource_provider' AND p.account_id::text=sqlc.arg(actor)::text AND p.has_permission)))
-ORDER BY c.is_default DESC,c.created_at,c.id LIMIT 1;
+ORDER BY c.is_default DESC,c.created_at,c.id LIMIT CASE WHEN sqlc.arg(preferred)::boolean THEN 1 ELSE NULL END;
 
 -- name: BoundNotionDocuments :many
 SELECT id::text AS id, coalesce(data_source_info,'')::text AS source

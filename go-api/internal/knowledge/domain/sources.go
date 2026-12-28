@@ -35,8 +35,12 @@ func LookupSource(name string) (SourceProvider, error) {
 }
 
 type SourceCredential struct {
-	ID, Owner, Sealed, AuthType string
-	Expires                     int64
+	ID, Owner, AuthType, Name, Visibility string
+	Sealed                                string `json:"-"`
+	Avatar                                *string
+	Default                               bool
+	Updated                               time.Time
+	Expires                               int64
 }
 
 var ErrSourceCredential = Invalid("Data source credential is unavailable.")
@@ -117,3 +121,15 @@ func (r CrawlRef) StorageKey() string {
 func (r CrawlRef) TimerKey() string {
 	return fmt.Sprintf("website_crawl:%s:%s:%s:%x", r.Tenant, r.Provider, r.Instance, sha256.Sum256([]byte(r.Job)))
 }
+
+type SourceEdit struct {
+	Action     string
+	Credential SourceCredential
+	Expected   *SourceCredential
+}
+
+var ErrSourceChanged = Invalid("Credential changed while it was being updated")
+var ErrSourceName = Invalid("Authorization name is already exists")
+var ErrSourceValidation = identity.Reject(400, "data_source_credential_validation_failed", "Failed to validate credentials. Check the credentials and try again.")
+var ErrSourceThrottled = identity.Reject(429, "data_source_credential_validation_rate_limited", "The provider rate limited credential validation. Try again later.")
+var ErrSourceUnavailable = identity.Reject(502, "data_source_credential_validation_unavailable", "Credential validation is temporarily unavailable. Try again later.")

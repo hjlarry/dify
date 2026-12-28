@@ -216,9 +216,9 @@ func (q *Queries) ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams
 	return i, err
 }
 
-const sourceCredential = `-- name: SourceCredential :one
+const sourceCredentials = `-- name: SourceCredentials :many
 SELECT c.id::text AS id, c.encrypted_credentials::text AS sealed, c.auth_type, c.expires_at,
-       coalesce(c.user_id::text,'')::text AS owner
+       coalesce(c.user_id::text,'')::text AS owner, c.name,c.avatar_url,c.visibility,c.is_default,c.updated_at
 FROM datasource_providers c
 WHERE c.tenant_id=$1::text::uuid AND c.plugin_id=$2 AND c.provider=$3
   AND ($4::text='' OR c.id=nullif($4::text,'')::uuid)
@@ -227,44 +227,69 @@ WHERE c.tenant_id=$1::text::uuid AND c.plugin_id=$2 AND c.provider=$3
        OR (c.visibility='partial_members' AND EXISTS (
           SELECT 1 FROM credential_permissions p WHERE p.tenant_id=c.tenant_id AND p.credential_id=c.id
           AND p.credential_type='datasource_provider' AND p.account_id::text=$6::text AND p.has_permission)))
-ORDER BY c.is_default DESC,c.created_at,c.id LIMIT 1
+ORDER BY c.is_default DESC,c.created_at,c.id LIMIT CASE WHEN $7::boolean THEN 1 ELSE NULL END
 `
 
-type SourceCredentialParams struct {
-	Tenant   string `json:"tenant"`
-	Plugin   string `json:"plugin"`
-	Provider string `json:"provider"`
-	Selected string `json:"selected"`
-	Stored   bool   `json:"stored"`
-	Actor    string `json:"actor"`
+type SourceCredentialsParams struct {
+	Tenant    string `json:"tenant"`
+	Plugin    string `json:"plugin"`
+	Provider  string `json:"provider"`
+	Selected  string `json:"selected"`
+	Stored    bool   `json:"stored"`
+	Actor     string `json:"actor"`
+	Preferred bool   `json:"preferred"`
 }
 
-type SourceCredentialRow struct {
-	ID        string `json:"id"`
-	Sealed    string `json:"sealed"`
-	AuthType  string `json:"auth_type"`
-	ExpiresAt int32  `json:"expires_at"`
-	Owner     string `json:"owner"`
+type SourceCredentialsRow struct {
+	ID         string           `json:"id"`
+	Sealed     string           `json:"sealed"`
+	AuthType   string           `json:"auth_type"`
+	ExpiresAt  int32            `json:"expires_at"`
+	Owner      string           `json:"owner"`
+	Name       string           `json:"name"`
+	AvatarUrl  *string          `json:"avatar_url"`
+	Visibility string           `json:"visibility"`
+	IsDefault  bool             `json:"is_default"`
+	UpdatedAt  pgtype.Timestamp `json:"updated_at"`
 }
 
-func (q *Queries) SourceCredential(ctx context.Context, arg SourceCredentialParams) (SourceCredentialRow, error) {
-	row := q.db.QueryRow(ctx, sourceCredential,
+func (q *Queries) SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error) {
+	rows, err := q.db.Query(ctx, sourceCredentials,
 		arg.Tenant,
 		arg.Plugin,
 		arg.Provider,
 		arg.Selected,
 		arg.Stored,
 		arg.Actor,
+		arg.Preferred,
 	)
-	var i SourceCredentialRow
-	err := row.Scan(
-		&i.ID,
-		&i.Sealed,
-		&i.AuthType,
-		&i.ExpiresAt,
-		&i.Owner,
-	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SourceCredentialsRow{}
+	for rows.Next() {
+		var i SourceCredentialsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sealed,
+			&i.AuthType,
+			&i.ExpiresAt,
+			&i.Owner,
+			&i.Name,
+			&i.AvatarUrl,
+			&i.Visibility,
+			&i.IsDefault,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const startDocumentSync = `-- name: StartDocumentSync :exec
