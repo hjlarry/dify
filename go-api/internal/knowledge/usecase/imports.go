@@ -65,6 +65,9 @@ func (s *Service) Import(ctx context.Context, a domain.Scope, d domain.DocumentW
 	if err = s.importLimits(ctx, a, &d); err != nil {
 		return nil, err
 	}
+	if err = s.authorizeSources(ctx, a, d.Sources); err != nil {
+		return nil, err
+	}
 	modelScope := a
 	if domain.Text(current["indexing_technique"]) == "" {
 		modelScope.Dataset = ""

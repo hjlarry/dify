@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	"time"
 )
 
 // Only previously authorized documents can use the stored read path. A
@@ -24,4 +25,23 @@ func (s *Store) SourceCredential(ctx context.Context, a domain.Scope, p domain.S
 		return domain.SourceCredential{}, domain.ErrSourceCredential
 	}
 	return domain.SourceCredential{ID: r.ID, Owner: r.Owner, AuthType: r.AuthType, Sealed: r.Sealed, Expires: int64(r.ExpiresAt)}, err
+}
+
+func (s *Store) crawlKey(r domain.CrawlRef) string {
+	if s.Prefix == "" {
+		return r.TimerKey()
+	}
+	return s.Prefix + ":" + r.TimerKey()
+}
+func (s *Store) CrawlStarted(ctx context.Context, r domain.CrawlRef) float64 {
+	if s.Cache == nil {
+		return 0
+	}
+	n, _ := s.Cache.Get(ctx, s.crawlKey(r)).Float64()
+	return n
+}
+func (s *Store) MarkCrawl(ctx context.Context, r domain.CrawlRef, t time.Time) {
+	if s.Cache != nil {
+		_ = s.Cache.Set(ctx, s.crawlKey(r), float64(t.UnixMicro())/1e6, 24*time.Hour).Err()
+	}
 }

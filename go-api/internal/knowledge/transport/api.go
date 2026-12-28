@@ -95,6 +95,7 @@ func (a API) Register(root *http.ServeMux) {
 	a.scoped = http.NewServeMux()
 	a.documentRoutes = http.NewServeMux()
 	a.files(root)
+	a.websites(root)
 	for _, base := range []string{console, service} {
 		root.Handle(base, mux)
 		root.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {

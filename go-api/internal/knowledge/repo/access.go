@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"github.com/redis/go-redis/v9"
 	"slices"
 	"strings"
 
@@ -14,6 +15,8 @@ import (
 )
 
 type Store struct {
+	Cache        *redis.Client
+	Prefix       string
 	Pool         *pgxpool.Pool
 	VectorPrefix string
 }

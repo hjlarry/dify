@@ -7,6 +7,8 @@ import (
 )
 
 type SourceStore interface {
+	CrawlStarted(context.Context, domain.CrawlRef) float64
+	MarkCrawl(context.Context, domain.CrawlRef, time.Time)
 	SourceCredential(context.Context, domain.Scope, domain.SourceProvider, string, bool) (domain.SourceCredential, error)
 }
 

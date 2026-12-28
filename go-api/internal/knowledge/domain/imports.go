@@ -9,9 +9,16 @@ import (
 	"github.com/google/uuid"
 )
 
+type WebsiteInfo struct {
+	Provider string   `json:"provider"`
+	Job      string   `json:"job_id"`
+	URLs     []string `json:"urls"`
+	Main     *bool    `json:"only_main_content"`
+}
 type SourceList struct {
-	Type  string `json:"data_source_type"`
-	Files struct {
+	Website WebsiteInfo `json:"website_info_list"`
+	Type    string      `json:"data_source_type"`
+	Files   struct {
 		IDs []string `json:"file_ids"`
 	} `json:"file_info_list"`
 }
@@ -123,7 +130,20 @@ func (d *DocumentWrite) prepareSources() error {
 	if d.Source.Type != "" && d.Source.Type != info.Type {
 		return Invalid("Data source type is invalid")
 	}
+	d.Sources = nil
 	switch info.Type {
+	case "website_crawl":
+		w := info.Website
+		for _, link := range w.URLs {
+			if !ValidPageURL(link) {
+				return Invalid("Invalid website URL.")
+			}
+			name := link
+			if r := []rune(name); len(r) > 255 {
+				name = string(r[:200]) + "..."
+			}
+			d.Sources = append(d.Sources, DocumentSource{Type: info.Type, Name: name, Info: Object{"url": link, "provider": w.Provider, "job_id": w.Job, "only_main_content": w.Main == nil || *w.Main, "mode": "crawl"}})
+		}
 	case "upload_file":
 		ids, err := UniqueIDs(info.Files.IDs)
 		if err != nil {

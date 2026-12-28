@@ -38,6 +38,7 @@ type Access interface {
 }
 
 type Service struct {
+	Web               domain.WebGateway
 	Vault             provider.Vault
 	TokenCounter      TokenCounter
 	SegmentBatchLimit int

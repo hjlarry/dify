@@ -23,6 +23,7 @@ import (
 )
 
 type Dependencies struct {
+	Web          domain.WebGateway
 	Vault        provider.Vault
 	TokenCounter usecase.TokenCounter
 	External     domain.ExternalGateway
@@ -64,17 +65,20 @@ func uploadLimits() domain.UploadLimits {
 }
 
 func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc, deps Dependencies) *usecase.Service {
+	if deps.Web == nil {
+		deps.Web = adapter.NewCrawlClient()
+	}
 	if deps.External == nil {
 		deps.External = adapter.NewExternalClient()
 	}
 	if deps.Objects == nil {
 		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
 	}
-	store := &repo.Store{Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
+	store := &repo.Store{Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
-	s := &usecase.Service{Vault: deps.Vault, TokenCounter: deps.TokenCounter, SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
+	s := &usecase.Service{Web: deps.Web, Vault: deps.Vault, TokenCounter: deps.TokenCounter, SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000), External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files}
 	transport.API{Service: s, Required: required}.Register(mux)
 	return s
 }
