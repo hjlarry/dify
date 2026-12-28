@@ -149,3 +149,31 @@ func (h hierarchy) validateOwners() error {
 	slices.Sort(missing)
 	return errors.New("Nodes reference unknown or cyclic containers: [" + strings.Join(missing, ", ") + "]")
 }
+
+// isolate promotes one node to the top frame. Keep edges that touch its
+// descendants, including invalid cross-scope edges for normal validation.
+func (h *hierarchy) isolate(entry string, edges []map[string]any) []map[string]any {
+	root := h.nodes[entry]
+	root.owner = ""
+	keep := hierarchy{order: []string{entry}, nodes: map[string]*nodeConfig{entry: root}, children: map[string][]string{"": {entry}}}
+	for i := 0; i < len(keep.order); i++ {
+		id := keep.order[i]
+		children := h.children[id]
+		if len(children) == 0 {
+			continue
+		}
+		keep.children[id] = children
+		keep.order = append(keep.order, children...)
+		for _, child := range children {
+			keep.nodes[child] = h.nodes[child]
+		}
+	}
+	*h = keep
+	descendant := func(x any) bool {
+		id, _ := x.(string)
+		return id != entry && h.nodes[id] != nil
+	}
+	return slices.DeleteFunc(edges, func(e map[string]any) bool {
+		return !descendant(e["source"]) && !descendant(e["target"])
+	})
+}

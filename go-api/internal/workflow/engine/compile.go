@@ -12,6 +12,22 @@ import (
 // Compile accepts the stored graph object. Empty entry asks the host to
 // select the first configured start or trigger in the original node order.
 func (c Compiler) Compile(raw []byte, entry string) (*Plan, error) {
+	return c.compile(raw, entry, false)
+}
+
+var ErrMissingNode = errors.New("node not found")
+
+// CompileNode keeps the selected node and its nested frames only. A draft
+// may be incomplete, so unrelated nodes need no registered executor and the
+// selected node does not need an incoming edge or a workflow start.
+func (c Compiler) CompileNode(raw []byte, id string) (*Plan, error) {
+	if id == "" {
+		return nil, ErrMissingNode
+	}
+	return c.compile(raw, id, true)
+}
+
+func (c Compiler) compile(raw []byte, entry string, single bool) (*Plan, error) {
 	if c.Resolve == nil {
 		return nil, errors.New("a node resolver is required")
 	}
@@ -46,6 +62,15 @@ func (c Compiler) Compile(raw []byte, entry string) (*Plan, error) {
 	h, err := normalize(graph.Nodes)
 	if err != nil {
 		return nil, err
+	}
+	if single {
+		if h.nodes[entry] == nil {
+			return nil, ErrMissingNode
+		}
+		if err := h.validateOwners(); err != nil {
+			return nil, err
+		}
+		graph.Edges = h.isolate(entry, graph.Edges)
 	}
 	edges, err := h.prepareEdges(graph.Edges)
 	if err != nil {
@@ -96,6 +121,11 @@ func (c Compiler) Compile(raw []byte, entry string) (*Plan, error) {
 				return nil, fmt.Errorf("node %s: %w", id, err)
 			}
 		}
+		// A single-step debug run applies fallback outputs but never retries
+		// the selected operation. Nested graphs retain their own policies.
+		if single && id == entry {
+			n.failure.retries = 0
+		}
 		if def.Execution == Container || len(h.children[id]) > 0 {
 			root, _ := data["start_node_id"].(string)
 			frames[id] = newPlan(root)
@@ -118,6 +148,9 @@ func (c Compiler) Compile(raw []byte, entry string) (*Plan, error) {
 	}
 	if err := h.connect(edges, frames); err != nil {
 		return nil, err
+	}
+	if single {
+		return p, nil
 	}
 	if err := p.validateRoot(); err != nil {
 		return nil, err
