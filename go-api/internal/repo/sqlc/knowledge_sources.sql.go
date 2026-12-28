@@ -138,6 +138,84 @@ func (q *Queries) LockSyncSources(ctx context.Context, arg LockSyncSourcesParams
 	return items, nil
 }
 
+const readIndexSource = `-- name: ReadIndexSource :one
+SELECT d.id::text AS id,d.created_by::text AS actor, d.batch,d.data_source_type,coalesce(d.data_source_info,'')::text AS source,
+ d.indexing_status,d.enabled,d.archived,d.completed_at,coalesce(d.is_paused,false)::boolean AS paused,
+ d.doc_form,coalesce(d.doc_language,'English')::text AS language,coalesce(d.need_summary,false)::boolean AS need_summary,
+ coalesce(d.dataset_process_rule_id::text,'')::text AS rule_id,
+ coalesce(r.mode,'')::text AS rule_mode,coalesce(r.rules,'')::text AS rule_data,
+ k.summary_index_setting,coalesce(k.indexing_technique,'economy')::text AS technique,
+ coalesce(k.embedding_model,'')::text AS model,coalesce(k.embedding_model_provider,'')::text AS model_provider
+FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
+LEFT JOIN dataset_process_rules r ON r.id=d.dataset_process_rule_id AND r.dataset_id=d.dataset_id
+WHERE d.tenant_id=$1::text::uuid AND d.dataset_id=$2::text::uuid
+ AND (d.id=nullif($3::text,'')::uuid OR ($3::text='' AND d.batch=$4::text))
+ORDER BY d.position,d.id LIMIT 1
+`
+
+type ReadIndexSourceParams struct {
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Document string `json:"document"`
+	Batch    string `json:"batch"`
+}
+
+type ReadIndexSourceRow struct {
+	ID                  string           `json:"id"`
+	Actor               string           `json:"actor"`
+	Batch               string           `json:"batch"`
+	DataSourceType      string           `json:"data_source_type"`
+	Source              string           `json:"source"`
+	IndexingStatus      string           `json:"indexing_status"`
+	Enabled             bool             `json:"enabled"`
+	Archived            bool             `json:"archived"`
+	CompletedAt         pgtype.Timestamp `json:"completed_at"`
+	Paused              bool             `json:"paused"`
+	DocForm             string           `json:"doc_form"`
+	Language            string           `json:"language"`
+	NeedSummary         bool             `json:"need_summary"`
+	RuleID              string           `json:"rule_id"`
+	RuleMode            string           `json:"rule_mode"`
+	RuleData            string           `json:"rule_data"`
+	SummaryIndexSetting []byte           `json:"summary_index_setting"`
+	Technique           string           `json:"technique"`
+	Model               string           `json:"model"`
+	ModelProvider       string           `json:"model_provider"`
+}
+
+func (q *Queries) ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error) {
+	row := q.db.QueryRow(ctx, readIndexSource,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Document,
+		arg.Batch,
+	)
+	var i ReadIndexSourceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Actor,
+		&i.Batch,
+		&i.DataSourceType,
+		&i.Source,
+		&i.IndexingStatus,
+		&i.Enabled,
+		&i.Archived,
+		&i.CompletedAt,
+		&i.Paused,
+		&i.DocForm,
+		&i.Language,
+		&i.NeedSummary,
+		&i.RuleID,
+		&i.RuleMode,
+		&i.RuleData,
+		&i.SummaryIndexSetting,
+		&i.Technique,
+		&i.Model,
+		&i.ModelProvider,
+	)
+	return i, err
+}
+
 const sourceCredential = `-- name: SourceCredential :one
 SELECT c.id::text AS id, c.encrypted_credentials::text AS sealed, c.auth_type, c.expires_at,
        coalesce(c.user_id::text,'')::text AS owner

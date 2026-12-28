@@ -118,6 +118,7 @@ func (a API) Register(root *http.ServeMux) {
 		})
 	}
 	a.documents(mux)
+	a.estimates(mux)
 	a.segments(mux)
 	a.both(mux, "POST", "/{dataset}/hit-testing", "dataset_retrieval_recall", a.hitTest)
 	a.handle(mux, "POST", service+"/{dataset}/retrieve", "", false, a.hitTest)

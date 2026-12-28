@@ -7,6 +7,7 @@ import (
 )
 
 type SourceStore interface {
+	ReadIndexSource(context.Context, domain.Scope, string, string) (domain.IndexSource, error)
 	SyncSources(context.Context, domain.Scope, string, string, domain.Object) error
 	BoundNotionPages(context.Context, domain.Scope) (map[string]bool, error)
 	CrawlStarted(context.Context, domain.CrawlRef) float64

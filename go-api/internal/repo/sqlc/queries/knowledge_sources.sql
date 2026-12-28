@@ -36,3 +36,17 @@ UPDATE documents SET data_source_info=sqlc.arg(info)::text,indexing_status='wait
  completed_at=CASE WHEN sqlc.arg(clear_completed)::boolean THEN NULL ELSE completed_at END
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
  AND id=sqlc.arg(document)::text::uuid;
+
+-- name: ReadIndexSource :one
+SELECT d.id::text AS id,d.created_by::text AS actor, d.batch,d.data_source_type,coalesce(d.data_source_info,'')::text AS source,
+ d.indexing_status,d.enabled,d.archived,d.completed_at,coalesce(d.is_paused,false)::boolean AS paused,
+ d.doc_form,coalesce(d.doc_language,'English')::text AS language,coalesce(d.need_summary,false)::boolean AS need_summary,
+ coalesce(d.dataset_process_rule_id::text,'')::text AS rule_id,
+ coalesce(r.mode,'')::text AS rule_mode,coalesce(r.rules,'')::text AS rule_data,
+ k.summary_index_setting,coalesce(k.indexing_technique,'economy')::text AS technique,
+ coalesce(k.embedding_model,'')::text AS model,coalesce(k.embedding_model_provider,'')::text AS model_provider
+FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
+LEFT JOIN dataset_process_rules r ON r.id=d.dataset_process_rule_id AND r.dataset_id=d.dataset_id
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.dataset_id=sqlc.arg(dataset)::text::uuid
+ AND (d.id=nullif(sqlc.arg(document)::text,'')::uuid OR (sqlc.arg(document)::text='' AND d.batch=sqlc.arg(batch)::text))
+ORDER BY d.position,d.id LIMIT 1;

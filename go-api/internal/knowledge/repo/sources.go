@@ -111,3 +111,24 @@ func (s *Store) SyncSources(ctx context.Context, a domain.Scope, id, kind string
 		return nil
 	})
 }
+
+func (s *Store) ReadIndexSource(ctx context.Context, a domain.Scope, doc, batch string) (domain.IndexSource, error) {
+	if doc != "" && uuid.Validate(doc) != nil || doc == "" && batch == "" {
+		return domain.IndexSource{}, domain.ErrDocument
+	}
+	r, err := sqlc.New(s.Pool).ReadIndexSource(ctx, sqlc.ReadIndexSourceParams{Tenant: a.Tenant, Dataset: a.Dataset, Document: doc, Batch: batch})
+	if err != nil {
+		return domain.IndexSource{}, missing(err, domain.ErrDocument)
+	}
+	info := domain.IndexSource{Document: r.ID, Actor: r.Actor, Batch: r.Batch, Status: r.IndexingStatus, RuleID: r.RuleID,
+		Enabled: r.Enabled, Archived: r.Archived, Paused: r.Paused, Completed: r.CompletedAt.Valid, NeedSummary: r.NeedSummary,
+		Form: r.DocForm, Language: r.Language, Technique: r.Technique, Model: r.Model, ModelProvider: r.ModelProvider,
+		Source:  domain.DocumentSource{Type: r.DataSourceType, Info: jsonObject([]byte(r.Source))},
+		Summary: jsonObject(r.SummaryIndexSetting)}
+	if r.RuleID == "" {
+		info.Rule = object{"mode": "automatic", "rules": object{}}
+	} else if r.RuleMode != "" {
+		info.Rule = object{"mode": r.RuleMode, "rules": jsonObject([]byte(r.RuleData))}
+	}
+	return info, nil
+}
