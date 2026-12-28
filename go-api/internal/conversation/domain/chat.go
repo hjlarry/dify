@@ -70,6 +70,7 @@ type Request struct {
 	Inputs                                                     engine.Fields
 	Files                                                      []engine.Fields
 	AutoName                                                   bool
+	Override                                                   json.RawMessage
 }
 
 // A turn contains the resolved, owner-scoped inputs used to admit a single
@@ -143,4 +144,7 @@ func (t *Turn) BindExecution(e run.Execution) error {
 	var err error
 	t.Inputs, err = json.Marshal(fields)
 	return err
+}
+func (t Turn) Owner() run.RunOwner {
+	return run.RunOwner{Tenant: t.Tenant, App: t.App, Role: t.Role, User: t.User, Run: t.Run, Mode: t.Mode, Conversation: t.Conversation}
 }

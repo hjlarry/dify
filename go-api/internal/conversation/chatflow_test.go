@@ -210,15 +210,7 @@ func TestChatTurnRevalidation(t *testing.T) {
 		turn.Inputs = json.RawMessage("{}")
 		return turn
 	}
-	begin := func(turn domain.Turn) error {
-		return pgx.BeginFunc(ctx, h.c.Storage.PG, func(tx pgx.Tx) error {
-			q := sqlc.New(tx)
-			if _, err := q.LockChatApp(ctx, sqlc.LockChatAppParams{Tenant: r.Tenant, App: r.App, ActorRole: r.Role, Actor: r.User, Mode: r.Mode}); err != nil {
-				return err
-			}
-			return repo.Begin(ctx, q, &turn)
-		})
-	}
+	begin := h.begin
 	a, b := start(), start()
 	done := make(chan error, 2)
 	go func() { done <- begin(a) }()
@@ -339,4 +331,15 @@ func TestChatflowStopAndFailure(t *testing.T) {
 			}
 		}
 	}
+}
+
+func (h *host) begin(turn domain.Turn) error {
+	ctx, r := h.t.Context(), turn.Caller
+	return pgx.BeginFunc(ctx, h.c.Storage.PG, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockChatApp(ctx, sqlc.LockChatAppParams{Tenant: r.Tenant, App: r.App, ActorRole: r.Role, Actor: r.User, Mode: r.Mode}); err != nil {
+			return err
+		}
+		return repo.Begin(ctx, q, &turn)
+	})
 }

@@ -156,6 +156,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
 	DocumentCleanupScope(ctx context.Context, arg DocumentCleanupScopeParams) ([]DocumentCleanupScopeRow, error)
 	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)

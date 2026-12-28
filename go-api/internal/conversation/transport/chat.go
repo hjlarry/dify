@@ -245,6 +245,8 @@ func reject(w http.ResponseWriter, err error) {
 		return
 	case errors.Is(err, domain.ErrConversation), errors.Is(err, domain.ErrMessage), errors.Is(err, domain.ErrFirstMessage), errors.Is(err, domain.ErrParent):
 		httpserver.WriteError(w, 404, "not_found", err.Error())
+	case errors.Is(err, domain.ErrConfig):
+		httpserver.WriteError(w, 400, "app_unavailable", err.Error())
 	case errors.Is(err, domain.ErrCompleted):
 		httpserver.WriteError(w, 400, "conversation_completed", "The conversation has ended. Please start a new conversation.")
 	case errors.Is(err, domain.ErrChanged):

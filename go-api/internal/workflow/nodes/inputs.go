@@ -345,3 +345,29 @@ func SystemFiles(ctx context.Context, features string, mappings []engine.Fields,
 	}
 	return files, nil
 }
+
+// PrepareLegacyInputs reads the one-key input form entries stored on
+// app_model_configs and applies the same type and length checks as Start.
+func PrepareLegacyInputs(ctx context.Context, form json.RawMessage, args engine.Fields) (engine.Fields, error) {
+	var items []map[string]startField
+	if len(form) > 0 && json.Unmarshal(form, &items) != nil {
+		return nil, engine.ErrType
+	}
+	fields := make([]startField, 0, len(items))
+	for _, item := range items {
+		if len(item) > 1 {
+			return nil, engine.ErrType
+		}
+		for kind, f := range item {
+			switch kind {
+			case "text-input", "paragraph", "number", "select", "checkbox":
+				f.Type = kind
+				// The legacy editor's default is client-side only.
+				f.Default = nil
+				fields = append(fields, f)
+			}
+		}
+	}
+	out, err := prepareInputs(ctx, fields, args, nil)
+	return out.Inputs, err
+}
