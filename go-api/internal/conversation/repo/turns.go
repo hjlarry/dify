@@ -196,7 +196,7 @@ func Begin(ctx context.Context, q *sqlc.Queries, t *domain.Turn) error {
 	if t.Mode == "advanced-chat" {
 		overrides = ""
 	}
-	created, err := q.InsertChatMessage(ctx, sqlc.InsertChatMessageParams{MessageID: t.Message, App: t.App, Conversation: t.Conversation, Mode: t.Mode, RunID: t.Run,
+	created, err := q.InsertChatMessage(ctx, sqlc.InsertChatMessageParams{MessageID: t.Message, App: t.App, Conversation: t.Conversation, Mode: t.Mode, RunID: t.Run, Preset: t.Preset,
 		ParentID: t.Parent, Provider: t.Provider, ModelID: t.Model, Overrides: overrides, Source: source, EndUser: user, Account: account,
 		Origin: t.Origin, Inputs: string(t.Inputs), Query: t.Query, Agent: t.Mode == "agent-chat" || t.Mode == "agent"})
 	if err != nil {
@@ -210,4 +210,26 @@ func Begin(ctx context.Context, q *sqlc.Queries, t *domain.Turn) error {
 		}
 	}
 	return nil
+}
+
+// SavePreset commits a moderated input as a normal reply without creating
+// a run or billing any nodes. Recheck the rule after the external evaluation.
+func (s Store) SavePreset(ctx context.Context, t *domain.Turn, workflow string) error {
+	if t.Mode != "advanced-chat" || t.Run != "" || t.Preset == "" {
+		return domain.ErrInvalid
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockChatApp(ctx, sqlc.LockChatAppParams{Tenant: t.Tenant, App: t.App, Mode: t.Mode, Actor: t.User, ActorRole: t.Role}); err != nil {
+			return noRow(err, domain.ErrChanged)
+		}
+		row, err := q.ExecutionDefinition(ctx, sqlc.ExecutionDefinitionParams{Tenant: t.Tenant, App: t.App, Actor: t.User, ActorRole: t.Role, Workflow: workflow, Draft: t.Origin == "debugger"})
+		if err != nil {
+			return noRow(err, domain.ErrChanged)
+		}
+		if row.ID != workflow || row.Features != t.Overrides {
+			return domain.ErrChanged
+		}
+		return Begin(ctx, q, t)
+	})
 }

@@ -61,3 +61,43 @@ func TestLegacyModeration(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 }
+
+func (h *host) chatRule(config string) {
+	h.t.Helper()
+	h.exec("UPDATE workflows SET features=$2 WHERE id=$1", h.version, `{"sensitive_word_avoidance":`+config+"}")
+}
+
+func TestChatflowInputModeration(t *testing.T) {
+	h := newHost(t, greeting)
+	h.chatRule(sensitive)
+	b := chatBody()
+	b["query"] = "拦截"
+	first := h.json("POST", chatPath, b, 200)
+	if first["answer"] != "换个问题" || first["mode"] != "advanced-chat" || first["workflow_run_id"] != nil {
+		t.Fatal(first)
+	}
+	b = chatBody()
+	b["inputs"], b["conversation_id"], b["response_mode"] = obj{"name": "拦截"}, first["conversation_id"], "streaming"
+	events := h.stream(chatPath, b)
+	if len(events) != 2 || events[0]["event"] != "message" || events[0]["answer"] != "换个问题" || events[1]["event"] != "message_end" || events[1]["message_id"] == first["message_id"] {
+		t.Fatal(events)
+	}
+	if h.count("workflow_runs") != 0 || h.count("go_workflow_jobs") != 0 || h.count("messages") != 2 {
+		t.Fatal("moderated input started a workflow")
+	}
+	var valid bool
+	err := h.c.Storage.PG.QueryRow(t.Context(), `SELECT bool_and(answer='换个问题' AND status='normal' AND workflow_run_id IS NULL) FROM messages`).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatal(valid, err)
+	}
+	h.chatRule(strings.Replace(sensitive, "keywords", "openai_moderation", 1))
+	if v := h.json("POST", chatPath, chatBody(), 503); v["code"] != "moderation_unavailable" {
+		t.Fatal(v)
+	}
+	h.chatRule(sensitive)
+	b = chatBody()
+	b["conversation_id"] = first["conversation_id"]
+	if v := h.json("POST", chatPath, b, 200); v["answer"] != "小王，你好（3）" || h.count("workflow_runs") != 1 {
+		t.Fatal(v)
+	}
+}

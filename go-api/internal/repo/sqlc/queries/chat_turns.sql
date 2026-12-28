@@ -52,7 +52,7 @@ VALUES(sqlc.arg(message_id)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(conve
  sqlc.arg(mode_)::text,nullif(sqlc.arg(run_id)::text,'')::uuid,nullif(sqlc.arg(parent_id)::text,'')::uuid,
  nullif(sqlc.arg(provider)::text,''),nullif(sqlc.arg(model_id)::text,''),nullif(sqlc.arg(overrides)::text,''),
  sqlc.arg(source_)::text,nullif(sqlc.arg(end_user)::text,'')::uuid,nullif(sqlc.arg(account)::text,'')::uuid,sqlc.arg(origin)::text,
- sqlc.arg(inputs)::text::json,sqlc.arg(query_)::text,'""'::json,0,0,'',0,0,0,'USD',clock_timestamp(),clock_timestamp(),sqlc.arg(agent)::boolean)
+ sqlc.arg(inputs)::text::json,sqlc.arg(query_)::text,'""'::json,0,0,sqlc.arg(preset)::text,0,0,0,'USD',clock_timestamp(),clock_timestamp(),sqlc.arg(agent)::boolean)
 RETURNING created_at;
 
 -- name: LockChatUploads :many

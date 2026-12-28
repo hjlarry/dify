@@ -147,4 +147,5 @@ func (r Rule) Input(ctx context.Context, fields engine.Fields, order []string, q
 	return r.input, nil
 }
 
+func (r Rule) HasInput() bool  { return r.input != "" }
 func (r Rule) HasOutput() bool { return r.output != "" }

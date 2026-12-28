@@ -56,6 +56,27 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 	if err = t.BindExecution(e); err != nil {
 		return domain.Turn{}, err
 	}
+	rule, err := s.Workflows.ChatModeration(e.Definition.Features, e.Owner)
+	if err != nil {
+		return domain.Turn{}, usecase.DirectFailure(err)
+	}
+	if rule.HasInput() {
+		var inputs map[string]any
+		if err = json.Unmarshal(t.Inputs, &inputs); err != nil {
+			return domain.Turn{}, domain.ErrInvalid
+		}
+		t.Preset, err = rule.Input(ctx, inputs, e.InputOrder, t.Query)
+		if err != nil {
+			return domain.Turn{}, usecase.DirectFailure(err)
+		}
+		if t.Preset != "" {
+			t.Run = ""
+			if err = s.Store.SavePreset(ctx, &t, e.Owner.Workflow); err != nil {
+				return domain.Turn{}, err
+			}
+			return t, nil
+		}
+	}
 	a := s.Workflows.Admission
 	a.Store = s.Workflows.Runs.WithMessage(func(ctx context.Context, q *sqlc.Queries) error { return repo.Begin(ctx, q, &t) })
 	if err = a.Schedule(ctx, e); err != nil {
@@ -67,6 +88,12 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 // FollowChatflow only holds a reader. Cancellation of an HTTP connection
 // must not stop or dispatch the workflow. Only the stop endpoint can do so.
 func (s *Service) FollowChatflow(ctx context.Context, t domain.Turn, emit usecase.Emit) (usecase.Object, error) {
+	if t.Preset != "" && t.Run == "" {
+		if err := usecase.Delta(t, emit, t.Preset); err != nil {
+			return nil, err
+		}
+		return usecase.DirectEnd(t, run.Reply{ID: t.Message, Conversation: t.Conversation, Answer: t.Preset, Created: t.Created}, nil, emit)
+	}
 	sub := execution.Subscription{Reader: s.Workflows.Runs, Principal: t.Principal, ID: t.Run, Origin: t.Origin}
 	if emit != nil {
 		sub.Chat = &run.Reply{ID: t.Message, Conversation: t.Conversation, Created: t.Created}

@@ -79,6 +79,7 @@ type Turn struct {
 	Caller
 	Conversation, Message, Task, Run, Parent, Query       string
 	Fresh                                                 bool
+	Preset                                                string
 	Round                                                 int
 	Created                                               time.Time
 	Inputs                                                json.RawMessage

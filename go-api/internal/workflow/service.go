@@ -50,6 +50,16 @@ func (s *Service) Moderation(raw json.RawMessage, o domain.RunOwner) (moderation
 	})
 }
 
+func (s *Service) ChatModeration(features string, o domain.RunOwner) (moderation.Rule, error) {
+	var config struct {
+		Rule json.RawMessage `json:"sensitive_word_avoidance"`
+	}
+	if features != "" && json.Unmarshal([]byte(features), &config) != nil {
+		return moderation.Rule{}, moderation.ErrUnavailable
+	}
+	return s.Moderation(config.Rule, o)
+}
+
 type Request struct {
 	Target                                            domain.Target
 	Origin, Session, Entry, Trigger                   string

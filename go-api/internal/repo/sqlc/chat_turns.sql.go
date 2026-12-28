@@ -151,7 +151,7 @@ VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,
  $4::text,nullif($5::text,'')::uuid,nullif($6::text,'')::uuid,
  nullif($7::text,''),nullif($8::text,''),nullif($9::text,''),
  $10::text,nullif($11::text,'')::uuid,nullif($12::text,'')::uuid,$13::text,
- $14::text::json,$15::text,'""'::json,0,0,'',0,0,0,'USD',clock_timestamp(),clock_timestamp(),$16::boolean)
+ $14::text::json,$15::text,'""'::json,0,0,$16::text,0,0,0,'USD',clock_timestamp(),clock_timestamp(),$17::boolean)
 RETURNING created_at
 `
 
@@ -171,6 +171,7 @@ type InsertChatMessageParams struct {
 	Origin       string `json:"origin"`
 	Inputs       string `json:"inputs"`
 	Query        string `json:"query_"`
+	Preset       string `json:"preset"`
 	Agent        bool   `json:"agent"`
 }
 
@@ -191,6 +192,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 		arg.Origin,
 		arg.Inputs,
 		arg.Query,
+		arg.Preset,
 		arg.Agent,
 	)
 	var created_at pgtype.Timestamp
