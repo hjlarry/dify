@@ -110,3 +110,32 @@ func (a API) consoleForm(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, 200, engine.Fields{"form_content": d.Content, "rendered_content": d.Rendered, "expiration_time": f.Expires.Unix(), "node_title": d.Title, "display_in_ui": d.Display,
 		"inputs": d.Inputs, "user_actions": d.Actions, "default_values": d.Defaults})
 }
+
+func (a API) pauseDetails(w http.ResponseWriter, r *http.Request) {
+	account, _ := identity.Console(r.Context())
+	data, err := a.Service.Runs.PauseDetails(r.Context(), account.ID, r.PathValue("run_id"))
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	var at any
+	if !data.At.IsZero() {
+		at = data.At.UTC().Format("2006-01-02T15:04:05.999999Z")
+	}
+	nodes := make([]engine.Fields, 0, len(data.Forms))
+	base := ""
+	if forms := a.Service.FormService(); forms != nil {
+		base = strings.TrimRight(forms.WebURL, "/")
+	}
+	for _, f := range data.Forms {
+		var link any
+		if base != "" && f.Token != "" {
+			link = base + "/form/" + f.Token
+		}
+		nodes = append(nodes, engine.Fields{"node_id": f.Node, "node_title": f.Title, "pause_type": engine.Fields{
+			"type": "human_input", "form_id": f.ID, "form_version": "1", "backstage_input_url": link,
+		}})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, 200, engine.Fields{"paused_at": at, "paused_nodes": nodes})
+}

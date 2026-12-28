@@ -95,3 +95,24 @@ func (s Runs) NodeTraces(ctx context.Context, p domain.Principal, run, parent st
 	}
 	return traces, nil
 }
+
+func (s Runs) PauseDetails(ctx context.Context, tenant, id string) (domain.PauseDetails, error) {
+	var result domain.PauseDetails
+	if s.Pool == nil || uuid.Validate(tenant) != nil || uuid.Validate(id) != nil {
+		return result, domain.ErrNoRun
+	}
+	rows, err := sqlc.New(s.Pool).ConsoleRunPauses(ctx, sqlc.ConsoleRunPausesParams{Tenant: tenant, RunID: id})
+	if err != nil {
+		return result, err
+	}
+	if len(rows) == 0 {
+		return result, domain.ErrNoRun
+	}
+	result.At = rows[0].PausedAt.Time
+	for _, r := range rows {
+		if r.FormID != "" {
+			result.Forms = append(result.Forms, domain.PauseForm{ID: r.FormID, Node: r.Node, Title: r.Title, Token: r.Token})
+		}
+	}
+	return result, nil
+}

@@ -237,20 +237,25 @@ func TestConsolePauseAndReconnect(t *testing.T) {
 	}
 	token := frames[len(frames)-2]["data"].(engine.Fields)["form_token"].(string)
 	id := last["workflow_run_id"].(string)
+	pause := "workflow/" + id + "/pause-details"
+	details := c.JSON("GET", pause, nil, 200)
+	if details["paused_at"] == nil || len(details["paused_nodes"].([]any)) != 1 || details["paused_nodes"].([]any)[0].(engine.Fields)["node_title"] != "审核" {
+		t.Fatal(details)
+	}
 	events := "workflow/" + id + "/events?include_state_snapshot=true"
 	read := func() []engine.Fields {
 		t.Helper()
 		return h.frames(events, bytes.NewReader(c.Do("GET", "/console/api/"+events, "", nil, 200)))
 	}
 	snapshot := read()
-	var details bool
+	var hasDetails bool
 	for _, ev := range snapshot {
 		data, _ := ev["data"].(engine.Fields)
 		if ev["event"] == "node_finished" && data["node_id"] == "s" {
-			details = data["inputs"].(engine.Fields)["text"] == "审核草稿" && data["outputs"].(engine.Fields)["text"] == "审核草稿"
+			hasDetails = data["inputs"].(engine.Fields)["text"] == "审核草稿" && data["outputs"].(engine.Fields)["text"] == "审核草稿"
 		}
 	}
-	if !details || snapshot[len(snapshot)-2]["data"].(engine.Fields)["form_token"] != token {
+	if !hasDetails || snapshot[len(snapshot)-2]["data"].(engine.Fields)["form_token"] != token {
 		t.Fatal(snapshot)
 	}
 	path := "form/human_input/" + token
@@ -268,6 +273,9 @@ func TestConsolePauseAndReconnect(t *testing.T) {
 	done := replay[len(replay)-1]
 	if done["event"] != "workflow_finished" || done["data"].(engine.Fields)["status"] != "succeeded" {
 		t.Fatal(done)
+	}
+	if after := c.JSON("GET", pause, nil, 200); after["paused_at"] != nil || len(after["paused_nodes"].([]any)) != 0 {
+		t.Fatal(after)
 	}
 	if snapshot = read(); len(snapshot) != 1 || snapshot[0]["task_id"] != id {
 		t.Fatal(snapshot)

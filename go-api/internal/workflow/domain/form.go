@@ -163,3 +163,9 @@ type FormMail struct {
 	Recipient, Lease              string
 	Token, Address, Subject, Body string `json:"-"`
 }
+
+type PauseDetails struct {
+	At    time.Time
+	Forms []PauseForm
+}
+type PauseForm struct{ ID, Node, Title, Token string }

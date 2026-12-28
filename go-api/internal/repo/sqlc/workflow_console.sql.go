@@ -167,3 +167,56 @@ func (q *Queries) ConsoleRunPage(ctx context.Context, arg ConsoleRunPageParams) 
 	}
 	return items, nil
 }
+
+const consoleRunPauses = `-- name: ConsoleRunPauses :many
+SELECT p.created_at AS paused_at,coalesce(f.id::text,'')::text AS form_id,coalesce(f.node_id,'')::text AS node,
+       coalesce(f.form_definition::jsonb->>'node_title','')::text AS title,coalesce(recipient.access_token,'')::text AS token
+FROM workflow_runs r
+LEFT JOIN workflow_pauses p ON p.workflow_run_id=r.id AND p.workflow_id=r.workflow_id AND r.status='paused' AND p.resumed_at IS NULL
+LEFT JOIN workflow_pause_reasons reason ON reason.pause_id=p.id AND reason.type_ IN ('hitl_required','human_input_required')
+LEFT JOIN human_input_forms f ON f.id::text=reason.form_id AND f.workflow_run_id=r.id AND f.tenant_id=r.tenant_id
+    AND f.app_id=r.app_id AND f.form_kind='runtime' AND f.node_id=reason.node_id AND f.status='waiting'
+LEFT JOIN LATERAL(SELECT u.access_token FROM human_input_form_recipients u WHERE u.form_id=f.id AND u.recipient_type IN ('backstage','console')
+    ORDER BY (u.recipient_type='backstage') DESC,u.created_at,u.id LIMIT 1) recipient ON true
+WHERE r.tenant_id=$1::text::uuid AND r.id=$2::text::uuid
+ORDER BY reason.created_at,reason.id
+`
+
+type ConsoleRunPausesParams struct {
+	Tenant string `json:"tenant"`
+	RunID  string `json:"run_id"`
+}
+
+type ConsoleRunPausesRow struct {
+	PausedAt pgtype.Timestamp `json:"paused_at"`
+	FormID   string           `json:"form_id"`
+	Node     string           `json:"node"`
+	Title    string           `json:"title"`
+	Token    string           `json:"token"`
+}
+
+func (q *Queries) ConsoleRunPauses(ctx context.Context, arg ConsoleRunPausesParams) ([]ConsoleRunPausesRow, error) {
+	rows, err := q.db.Query(ctx, consoleRunPauses, arg.Tenant, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ConsoleRunPausesRow{}
+	for rows.Next() {
+		var i ConsoleRunPausesRow
+		if err := rows.Scan(
+			&i.PausedAt,
+			&i.FormID,
+			&i.Node,
+			&i.Title,
+			&i.Token,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

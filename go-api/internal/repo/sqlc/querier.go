@@ -93,6 +93,7 @@ type Querier interface {
 	ConsoleRunCursor(ctx context.Context, arg ConsoleRunCursorParams) (pgtype.Timestamp, error)
 	ConsoleRunDetail(ctx context.Context, arg ConsoleRunDetailParams) ([]byte, error)
 	ConsoleRunPage(ctx context.Context, arg ConsoleRunPageParams) ([][]byte, error)
+	ConsoleRunPauses(ctx context.Context, arg ConsoleRunPausesParams) ([]ConsoleRunPausesRow, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
