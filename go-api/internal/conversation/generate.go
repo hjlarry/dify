@@ -1,0 +1,156 @@
+package conversation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+)
+
+type respond func(context.Context, *domain.DirectResult, usecase.Emit) error
+
+// Generate resolves the model before creating a message. Provider reads and
+// generation happen outside admission and finalization transactions.
+func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.Emit) (usecase.Object, error) {
+	d, err := s.PrepareDirect(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	g, err := s.bind(ctx, d)
+	if err != nil {
+		return nil, usecase.DirectFailure(err)
+	}
+	return s.execute(ctx, &g.Turn, r.AutoName, emit, func(ctx context.Context, out *domain.DirectResult, send usecase.Emit) error {
+		req, err := s.prompt(ctx, g, nil, nil, send != nil)
+		if err != nil {
+			return err
+		}
+		out.Prompts = domain.SavedPrompts(g.mode, req.Messages)
+		return s.invoke(ctx, g.Turn, req, out, send)
+	})
+}
+
+func (s *Service) invoke(ctx context.Context, t domain.Turn, req provider.LLMRequest, out *domain.DirectResult, send usecase.Emit) error {
+	var answer strings.Builder
+	err := s.Workflows.Client.InvokeLLM(ctx, req, func(chunk provider.Chunk) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if chunk.Delta.Usage != nil {
+			raw, err := json.Marshal(chunk.Delta.Usage)
+			if err != nil {
+				return err
+			}
+			u, err := provider.ReadUsage(raw)
+			if err != nil {
+				return err
+			}
+			out.Usage = u
+		}
+		text := chunk.Text()
+		answer.WriteString(text)
+		return usecase.Delta(t, send, text)
+	})
+	out.Answer = domain.StoredAnswer(answer.String())
+	return err
+}
+
+func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit usecase.Emit, generate respond) (usecase.Object, error) {
+	if err := s.Store.AdmitDirect(ctx, t, s.Workflows.Admission.MaxActive); err != nil {
+		return nil, err
+	}
+	if auto && t.Fresh && t.Origin != "debugger" {
+		s.AutoName(*t)
+	}
+	start := time.Now()
+	result := domain.DirectResult{Usage: provider.EmptyUsage()}
+	err := s.supervise(ctx, *t, &result, emit, generate)
+	result.Usage.Latency = time.Since(start).Seconds()
+	if err != nil && !errors.Is(err, run.ErrStopped) {
+		result.Failure = usecase.DirectFailure(err).Message
+	}
+	// Release even after a dropped connection. The commit still rechecks the
+	// owning app, conversation, task lease and message before consuming it.
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	reply, commitErr := s.Store.FinishDirect(finish, *t, result)
+	if commitErr != nil {
+		err = commitErr
+	} else if reply.Status == "normal" {
+		err = nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return usecase.DirectEnd(*t, reply, err, emit)
+}
+
+func (s *Service) supervise(parent context.Context, t domain.Turn, result *domain.DirectResult, emit usecase.Emit, runModel respond) error {
+	ctx, cancel := context.WithCancelCause(parent)
+	stop := context.AfterFunc(s.ctx, func() { cancel(context.Canceled) })
+	defer stop()
+	var send usecase.Emit
+	if emit != nil {
+		var mu sync.Mutex
+		send = func(kind string, data json.RawMessage) error {
+			mu.Lock()
+			defer mu.Unlock()
+			if ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
+			err := emit(kind, data)
+			if err != nil {
+				cancel(err)
+			}
+			return err
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		renewed, ping := time.Now(), time.Now()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				renew := now.Sub(renewed) >= 15*time.Second
+				check, release := context.WithTimeout(ctx, 5*time.Second)
+				stopped, err := s.Store.TaskStopped(check, t, renew)
+				release()
+				if err != nil {
+					cancel(err)
+					return
+				}
+				if stopped {
+					cancel(run.ErrStopped)
+					return
+				}
+				if renew {
+					renewed = now
+				}
+				if send != nil && now.Sub(ping) >= 10*time.Second {
+					if err = send("ping", nil); err != nil {
+						return
+					}
+					ping = now
+				}
+			}
+		}
+	}()
+	defer func() { cancel(nil); <-done }()
+	err := runModel(ctx, result, send)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
+}

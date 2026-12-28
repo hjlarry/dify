@@ -176,3 +176,6 @@ func SavedPrompts(mode string, messages []provider.Object) []engine.Fields {
 	}
 	return logs
 }
+func StoredAnswer(s string) string {
+	return placeholder.ReplaceAllString(strings.TrimSpace(s), "{${1}}")
+}

@@ -14,6 +14,7 @@ import (
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/conversation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/platform/sse"
@@ -59,6 +60,8 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/messages/{message}/feedbacks", a.withBody(a.feedback))
 	mux.HandleFunc("GET /v1/app/feedbacks", a.Tokens.Handler(false, nil, a.feedbacks))
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))
+	mux.HandleFunc("POST /v1/completion-messages", a.withBody(a.completion))
+	mux.HandleFunc("POST /v1/completion-messages/{task}/stop", a.withBody(a.completionStop))
 	mux.HandleFunc("POST /v1/chat-messages/{task}/stop", a.withBody(a.stop))
 	if a.Required != nil && a.Apps != nil {
 		mux.HandleFunc("POST /console/api/apps/{app}/advanced-chat/workflows/draft/run", a.Required(a.draft))
@@ -134,6 +137,23 @@ func (a API) chat(w http.ResponseWriter, r *http.Request, c domain.Caller, b pay
 	if !chatMode(w, c) {
 		return
 	}
+	a.submit(w, r, c, b)
+}
+
+func (a API) completion(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
+	if c.Mode != "completion" {
+		reject(w, domain.ErrConfig)
+		return
+	}
+	if b.Query == nil {
+		b.Query = new(string)
+	}
+	b.Workflow, b.Conversation, b.Parent = "", "", ""
+	b.AutoName = new(bool)
+	a.submit(w, r, c, b)
+}
+
+func (a API) submit(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
 	var missing []string
 	if b.Inputs == nil {
 		missing = append(missing, "inputs")
@@ -176,6 +196,10 @@ func (a API) chat(w http.ResponseWriter, r *http.Request, c domain.Caller, b pay
 }
 
 func (a API) generate(w http.ResponseWriter, r *http.Request, req domain.Request, stream bool) {
+	if req.Mode != "advanced-chat" {
+		a.direct(w, r, req, stream)
+		return
+	}
 	ctx := r.Context()
 	t, err := a.Service.Chatflow(ctx, req)
 	if err != nil {
@@ -228,6 +252,10 @@ func (a API) stop(w http.ResponseWriter, r *http.Request, c domain.Caller, _ pay
 		return
 	}
 	task := r.PathValue("task")
+	if c.Mode != "advanced-chat" {
+		a.stopDirect(w, r, c)
+		return
+	}
 	if uuid.Validate(task) == nil {
 		wake, err := a.Service.Workflows.Runs.SignalStop(r.Context(), c.Principal, task)
 		if err != nil && !errors.Is(err, run.ErrNoRun) {
@@ -257,4 +285,55 @@ func reject(w http.ResponseWriter, err error) {
 		failure := execution.Failure(err)
 		httpserver.WriteError(w, failure.Status, failure.Code, failure.Message)
 	}
+}
+
+// Open SSE lazily so credential, input and admission failures retain their
+// HTTP status. Once the generation starts, its terminal error is an SSE event.
+func (a API) direct(w http.ResponseWriter, r *http.Request, req domain.Request, stream bool) {
+	var writer *sse.Writer
+	var emit usecase.Emit
+	if stream {
+		emit = func(kind string, b json.RawMessage) error {
+			if writer == nil {
+				var err error
+				writer, err = sse.NewWriter(w)
+				if err != nil {
+					return err
+				}
+			}
+			if kind == "ping" {
+				return writer.WritePing()
+			}
+			return writer.WriteData(b)
+		}
+	}
+	result, err := a.Service.Generate(r.Context(), req, emit)
+	if err != nil {
+		if writer == nil {
+			reject(w, err)
+		}
+		return
+	}
+	if !stream {
+		httpserver.WriteJSON(w, 200, result)
+	}
+}
+
+func (a API) completionStop(w http.ResponseWriter, r *http.Request, c domain.Caller, _ payload) {
+	if c.Mode != "completion" {
+		reject(w, domain.ErrConfig)
+		return
+	}
+	a.stopDirect(w, r, c)
+}
+
+func (a API) stopDirect(w http.ResponseWriter, r *http.Request, c domain.Caller) {
+	task := r.PathValue("task")
+	if uuid.Validate(task) == nil {
+		if err := a.Service.Store.StopTask(r.Context(), c, task); err != nil {
+			reject(w, err)
+			return
+		}
+	}
+	httpserver.WriteJSON(w, 200, fields{"result": "success"})
 }
