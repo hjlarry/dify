@@ -72,11 +72,8 @@ func (s Store) Prepare(ctx context.Context, r domain.Request) (domain.Turn, doma
 	}
 	if !t.Fresh {
 		prev, err = s.Conversation(ctx, t.Caller, t.Conversation)
-		// A service Chatflow starts a new session for a missing conversation.
-		// Never attach the request to an ID provided by an unverified caller.
-		if errors.Is(err, domain.ErrConversation) && t.Mode == "advanced-chat" && t.Origin == "service-api" {
-			t.Fresh = true
-		} else if err != nil {
+		// The HTTP controller validates a supplied conversation before generation.
+		if err != nil {
 			return t, prev, err
 		} else if prev.Status != "normal" {
 			return t, prev, domain.ErrCompleted

@@ -157,8 +157,15 @@ func TestChatflowAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Origin = "service-api"
+	if _, err = s.Chatflow(ctx, r); !errors.Is(err, domain.ErrConversation) {
+		t.Fatal(err)
+	}
+	if h.count("messages") != 2 || h.count("conversations") != 1 {
+		t.Fatal("admitted another user's conversation")
+	}
+	r.Conversation = ""
 	fresh, err := s.Chatflow(ctx, r)
-	if err != nil || !fresh.Fresh || fresh.Round != 1 || fresh.Conversation == r.Conversation {
+	if err != nil || !fresh.Fresh || fresh.Round != 1 || fresh.Conversation == first.Conversation {
 		t.Fatal(fresh, err)
 	}
 	if n := h.count("messages"); n != 3 {
