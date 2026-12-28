@@ -27,6 +27,32 @@ REPORT_FILE = ROOT / "MORNING_REPORT.md"
 GRAPHON_CORPUS = ROOT / "internal/workflow/parity/testdata"
 
 
+def completion_subject(task: dict) -> str:
+    return f"feat(go-api): complete slice {task['id']} - {task['name']}"
+
+
+def recorded_slices(slices: list[dict]) -> set[str]:
+    """Use only reachable commits on this branch as restart hints. Reverify before use."""
+    history = subprocess.check_output(
+        ["git", "log", "--format=%s", "--grep=^feat(go-api): complete slice ", "--", "."],
+        cwd=ROOT,
+        text=True,
+    )
+    subjects = set(history.splitlines())
+    recorded = set()
+    for task in slices:
+        if task["status"] == "done" or (
+            completion_subject(task) in subjects and recorded.issuperset(task["depends_on"])
+        ):
+            recorded.add(task["id"])
+    return recorded
+
+
+def check_clean_start() -> None:
+    if subprocess.check_output(["git", "status", "--porcelain", "--", "."], cwd=ROOT):
+        raise RuntimeError("Uncommitted go-api changes found. Preserve them separately before starting a run.")
+
+
 def build_prompt(s: dict, last_error: str = "") -> str:
     refs = "\n".join(f"- {p}" for p in s["references"])
     delivs = "\n".join(f"- {d}" for d in s["deliverables"])
@@ -74,6 +100,7 @@ def write_report(results: list[dict]) -> None:
 def main() -> int:
     plan = load_plan()
     slices = plan["slices"]
+    done_ids = recorded_slices(slices)
     agent_cmd_tpl = os.environ.get("AGENT_CMD", "").strip()
     max_retries = int(os.getenv("MAX_RETRIES", plan["max_retries_per_slice"]))
 
@@ -81,11 +108,13 @@ def main() -> int:
         print("DRY-RUN MODE (set AGENT_CMD to launch live overnight execution).")
         print(f"Loaded {len(slices)} slices from spec/TASKS.yaml:")
         for s in slices:
-            print(f"  Wave {s['wave']} | {s['id']} [{s['status']:7s}] deps={s['depends_on']} -> {s['name']}")
+            status = "recorded" if s["id"] in done_ids else "pending"
+            print(f"  Wave {s['wave']} | {s['id']} [{status:8s}] deps={s['depends_on']} -> {s['name']}")
         return 0
 
     if max_retries < 1 or "{prompt}" not in agent_cmd_tpl:
         raise ValueError("expected MAX_RETRIES >= 1 and AGENT_CMD containing {prompt}")
+    check_clean_start()
     subprocess.run(
         [sys.executable, str(ROOT / "harness/lock_spec_hashes.py"), "--verify"],
         check=True,
@@ -99,8 +128,7 @@ def main() -> int:
         if corpus is not None and corpus != tree_hashes(GRAPHON_CORPUS):
             raise RuntimeError("Graphon reference corpus changed outside G00. Stopped before staging changes.")
 
-    done_ids = {s["id"] for s in slices if s["status"] == "done"}
-    for sid in sorted(done_ids):
+    for sid in (s["id"] for s in slices if s["id"] in done_ids):
         ok, output = run_gate(sid)
         if not ok:
             print(output, file=sys.stderr)
@@ -115,7 +143,7 @@ def main() -> int:
             "note": "Verified before launch",
         }
         for s in slices
-        if s["status"] == "done"
+        if s["id"] in done_ids
     ]
 
     while True:
@@ -153,7 +181,7 @@ def main() -> int:
                         "git",
                         "commit",
                         "-m",
-                        f"feat(go-api): complete slice {s['id']} - {s['name']}",
+                        completion_subject(s),
                         "--",
                         "go-api/",
                     ],

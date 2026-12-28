@@ -550,12 +550,14 @@ slices:
       - acceptance/TestLegacyKnowledgeJourney
       - acceptance/TestRetainedSurfaceCoverage
       - acceptance/TestGoOnlyDeployment
+      - acceptance/TestFreshStartAndUpgrade
     references:
       - "api/controllers/"
       - "api/controllers/openapi/"
       - "api/tasks/"
       - "web/app/routes/startup-loaders.ts"
     deliverables:
+      - "Provide reproducible API and worker images, Compose configuration, example settings and local run and upgrade instructions. Smoke-test an empty installation and an upgraded 1.21.1 copy with the existing Web client"
       - "Inventory retained 1.21.1 routes and background work including Console administration, /openapi/v1, callbacks, schedules and maintenance. Resolve coverage gaps before retirement"
       - "Drive the existing web client and validate the published app journey and legacy dataset journey in spec/COMPATIBILITY.md against isolated services"
       - "Reconcile active jobs and remaining pauses per spec/GRAPHON.md. Validate Go deployment without the Python main API, Celery, a Python Graphon service or a fallback proxy. Preserve the external KnowledgeFS boundary. Retire the old runtime only after acceptance"

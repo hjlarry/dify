@@ -123,7 +123,26 @@ class GateTests(unittest.TestCase):
                 (root / "harness/new.py").touch()
                 self.assertEqual(lock_spec_hashes.main(), 1)
 
-    def test_overnight_stops_if_child_relocks(self):
+    def test_restart_uses_reachable_completions_and_dependencies(self):
+        tasks = verify_slice.load_plan()["slices"]
+        names = {s["id"]: run_overnight.completion_subject(s) for s in tasks}
+        with patch.object(
+            subprocess, "check_output", return_value=names["G01"] + "\nwip(go-api): blocked slice G00"
+        ) as log:
+            self.assertEqual(run_overnight.recorded_slices(tasks), {"S00"})
+            log.return_value += "\n" + names["G00"]
+            self.assertEqual(run_overnight.recorded_slices(tasks), {"S00", "G00", "G01"})
+
+    def test_no_automatic_commit_of_unrelated_changes(self):
+        with (
+            patch.object(subprocess, "check_output", return_value=b"?? local.go\n"),
+            self.assertRaisesRegex(RuntimeError, "Uncommitted"),
+        ):
+            run_overnight.check_clean_start()
+
+    @patch.object(run_overnight, "recorded_slices", side_effect=lambda tasks: {"S00"})
+    @patch.object(run_overnight, "check_clean_start")
+    def test_overnight_stops_if_child_relocks(self, clean, recorded):
         plan = verify_slice.load_plan()
         plan["slices"] = plan["slices"][:2]
         plan["slices"][1]["status"] = "pending"
@@ -147,7 +166,9 @@ class GateTests(unittest.TestCase):
             self.assertEqual(launch.call_count, 2)
             self.assertEqual(launch.call_args.args[0][0], "agent")
 
-    def test_only_initial_g00_can_record_graphon_references(self):
+    @patch.object(run_overnight, "recorded_slices", side_effect=lambda tasks: {"S00"})
+    @patch.object(run_overnight, "check_clean_start")
+    def test_only_initial_g00_can_record_graphon_references(self, clean, recorded):
         plan = verify_slice.load_plan()
         tasks = {task["id"]: task for task in plan["slices"]}
         for sid, existing in (("G00", False), ("G00", True), ("S01", False), ("S01", True)):
