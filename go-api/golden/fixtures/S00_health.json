@@ -1,0 +1,25 @@
+{
+  "slice": "S00",
+  "description": "Walking skeleton liveness & readiness contract checks",
+  "cases": [
+    {
+      "name": "health_endpoint",
+      "method": "GET",
+      "path": "/health",
+      "expect_status": 200,
+      "expect_body": {
+        "pid": "go-api",
+        "status": "ok"
+      }
+    },
+    {
+      "name": "healthz_endpoint",
+      "method": "GET",
+      "path": "/healthz",
+      "expect_status": 200,
+      "expect_body": {
+        "status": "ok"
+      }
+    }
+  ]
+}

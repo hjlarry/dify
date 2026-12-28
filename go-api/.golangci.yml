@@ -1,0 +1,48 @@
+version: "2"
+
+run:
+  timeout: 3m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - govet
+    - errcheck
+    - staticcheck
+    - unused
+    - ineffassign
+    - bodyclose
+    - noctx
+    - depguard
+  settings:
+    depguard:
+      rules:
+        domain_purity:
+          list-mode: lax
+          files:
+            - "**/internal/*/domain/**/*.go"
+          deny:
+            - pkg: "net/http"
+              desc: "Domain layer must stay pure and independent of HTTP transport"
+            - pkg: "database/sql"
+              desc: "Domain layer must not depend on SQL drivers; define repository interfaces"
+            - pkg: "github.com/jackc/pgx"
+              desc: "Domain layer must not depend on pgx"
+            - pkg: "google.golang.org/grpc"
+              desc: "Domain layer must not depend on gRPC"
+            - pkg: "github.com/langgenius/dify/go-api/internal/repo"
+              desc: "Domain layer must not import sqlc/repo implementations"
+        platform_independence:
+          list-mode: lax
+          files:
+            - "**/internal/platform/**/*.go"
+          deny:
+            - pkg: "github.com/langgenius/dify/go-api/internal/app"
+              desc: "Platform package must not import business bounded contexts"
+            - pkg: "github.com/langgenius/dify/go-api/internal/workflow"
+              desc: "Platform package must not import business bounded contexts"
+            - pkg: "github.com/langgenius/dify/go-api/internal/identity"
+              desc: "Platform package must not import business bounded contexts"
+            - pkg: "github.com/langgenius/dify/go-api/internal/conversation"
+              desc: "Platform package must not import business bounded contexts"

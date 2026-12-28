@@ -1,0 +1,46 @@
+package httpserver
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+// ErrorResponse matches Dify 1.0's wire error schema in api/libs/external_api.py.
+type ErrorResponse struct {
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Status  int            `json:"status"`
+	Params  string         `json:"params,omitempty"`
+	Details map[string]any `json:"details,omitempty"`
+}
+
+// WriteJSON encodes payload as UTF-8 JSON with the given HTTP status code.
+func WriteJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// WriteError writes a Dify 1.0-compatible JSON error response.
+func WriteError(w http.ResponseWriter, status int, code, message string) {
+	WriteJSON(w, status, ErrorResponse{
+		Code:    code,
+		Message: message,
+		Status:  status,
+	})
+}
+
+// NewMux constructs the base HTTP router with health and readiness endpoints.
+func NewMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		WriteJSON(w, http.StatusOK, map[string]string{
+			"pid":    "go-api",
+			"status": "ok",
+		})
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	return mux
+}

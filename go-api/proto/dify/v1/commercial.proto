@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package dify.commercial.v1;
+
+option go_package = "github.com/langgenius/dify/go-api/proto/dify/v1;commercialv1";
+
+// Unified gRPC contract shared by go-api, dify-saas, and dify-enterprise.
+// Eliminates the legacy Go Proto -> OpenAPI -> Python Pydantic -> Flask translation chain.
+
+service SaaSService {
+  // Check whether a tenant can invoke an app/model or consume quota.
+  rpc CheckQuota(CheckQuotaRequest) returns (CheckQuotaResponse);
+
+  // Record usage / deduct credits after a model or workflow execution completes.
+  rpc ReportUsage(ReportUsageRequest) returns (ReportUsageResponse);
+
+  // Fetch tenant subscription plan & feature entitlements.
+  rpc GetTenantEntitlements(GetTenantEntitlementsRequest) returns (GetTenantEntitlementsResponse);
+}
+
+service EnterpriseService {
+  // Evaluate RBAC permission for an account within a workspace.
+  rpc CheckPermission(CheckPermissionRequest) returns (CheckPermissionResponse);
+
+  // Check whether a user/end-user is permitted to access an app or WebApp.
+  rpc CheckAppAccess(CheckAppAccessRequest) returns (CheckAppAccessResponse);
+
+  // Emit structured audit log event asynchronously.
+  rpc RecordAuditEvent(RecordAuditEventRequest) returns (RecordAuditEventResponse);
+}
+
+message CheckQuotaRequest {
+  string tenant_id = 1;
+  string resource = 2; // e.g., "apps", "workflow_run", "llm_tokens", "documents"
+  int64 requested_units = 3;
+}
+
+message CheckQuotaResponse {
+  bool allowed = 1;
+  string deny_code = 2;    // e.g., "quota_exceeded", "workspace_archived"
+  string deny_message = 3;
+  int64 remaining_units = 4;
+}
+
+message ReportUsageRequest {
+  string tenant_id = 1;
+  string app_id = 2;
+  string run_id = 3;
+  string resource = 4;
+  int64 prompt_tokens = 5;
+  int64 completion_tokens = 6;
+  string provider = 7;
+  string model = 8;
+}
+
+message ReportUsageResponse {
+  bool accepted = 1;
+}
+
+message GetTenantEntitlementsRequest {
+  string tenant_id = 1;
+}
+
+message GetTenantEntitlementsResponse {
+  string plan = 1; // "sandbox", "professional", "team", "enterprise"
+  bool billing_enabled = 2;
+  map<string, bool> feature_flags = 3;
+  map<string, int64> limits = 4;
+}
+
+message CheckPermissionRequest {
+  string tenant_id = 1;
+  string account_id = 2;
+  string permission_key = 3;
+  string resource_id = 4;
+}
+
+message CheckPermissionResponse {
+  bool allowed = 1;
+  string reason = 2;
+}
+
+message CheckAppAccessRequest {
+  string tenant_id = 1;
+  string app_id = 2;
+  string subject_id = 3;
+  string subject_type = 4; // "account", "end_user", "anonymous"
+}
+
+message CheckAppAccessResponse {
+  bool allowed = 1;
+  string reason = 2;
+}
+
+message RecordAuditEventRequest {
+  string tenant_id = 1;
+  string actor_id = 2;
+  string action = 3;
+  string resource_type = 4;
+  string resource_id = 5;
+  string metadata_json = 6;
+  int64 occurred_at_unix = 7;
+}
+
+message RecordAuditEventResponse {
+  bool accepted = 1;
+}

@@ -1,0 +1,142 @@
+# Machine-enforced scope guardrails for Dify 1.0 -> Go Phase 1 rewrite.
+# Every item below is backed by production SaaS DB + 14-day SigNoz analysis.
+# Overnight coding agents MUST NOT port any feature, route, or table listed here.
+
+version: 1
+policy: "fail_on_match"
+
+confirmed_kill:
+  - id: api_based_extension
+    reason: "0 regular paid tenants bound/enabled/active; only 3 Sandbox apps in 90d; 3 valid creates in 14d."
+    forbidden_routes:
+      - "/api-based-extension"
+    forbidden_tables:
+      - "api_based_extensions"
+    forbidden_identifiers:
+      - "ApiBasedExtension"
+      - "external_data_tools"
+
+  - id: annotation_reply
+    reason: "73.9% empty shells; 14 paid tenants (0.69%); 0 Service API writes in 14d; 5.1 GB table."
+    forbidden_routes:
+      - "/annotation-reply"
+      - "/annotations"
+    forbidden_tables:
+      - "app_annotation_settings"
+      - "message_annotations"
+      - "app_annotation_hit_histories"
+    forbidden_identifiers:
+      - "AnnotationReply"
+
+  - id: rag_pipeline_appmode
+    reason: "70.6% never published; 15 paid tenants (0.75%); 88.7% plain local_file; 142 files + 2 K8s workers."
+    forbidden_routes:
+      - "/rag/pipelines"
+    forbidden_tables:
+      - "pipelines"
+      - "document_pipeline_execution_logs"
+    forbidden_identifiers:
+      - "rag-pipeline"
+      - "RagPipeline"
+
+  - id: more_like_this
+    reason: "0 valid calls in 14 full days on Production SigNoz; 0 active paid apps; 120 files."
+    forbidden_routes:
+      - "/more-like-this"
+    forbidden_identifiers:
+      - "MoreLikeThis"
+      - "more_like_this"
+
+  - id: app_level_audio_toggles
+    reason: "STT 0.139% / TTS 0.035% of runtime spans across 6 parallel surfaces & 257 files; decouple to Audio Tool / client."
+    forbidden_routes:
+      - "/audio-to-text"
+      - "/text-to-audio"
+    forbidden_identifiers:
+      - "SpeechToTextDisabled"
+      - "TextToSpeechDisabled"
+
+  - id: installed_apps_and_trial_apps
+    reason: "installed_apps 97.2% untouched, 11 paid tenants in 7d (0.55%); trial_apps 6.6 runs/day for 1,060 LOC."
+    forbidden_routes:
+      - "/installed-apps"
+      - "/trial-apps"
+    forbidden_tables:
+      - "installed_apps"
+      - "trial_apps"
+      - "account_trial_app_records"
+      - "recommended_apps"
+      - "saved_messages"
+      - "pinned_conversations"
+
+  - id: webapp_standalone_auth
+    reason: "POST /api/login & /api/email-code-login had 0 valid calls in 14d; account_webapps = 0 rows; customize_domain = 0."
+    forbidden_routes:
+      - "/api/login"
+      - "/api/email-code-login"
+      - "/api/reset-password"
+      - "/api/saved-messages"
+    forbidden_tables:
+      - "account_webapps"
+
+  - id: dead_app_modes_and_snippets
+    reason: "channel = 0 rows; completion = 0 new paid apps in 30d; snippets = 2 runs in 14d."
+    forbidden_routes:
+      - "/snippets"
+      - "/completion-messages"
+    forbidden_identifiers:
+      - "AppModeChannel"
+
+  - id: long_tail_ops_sdks_and_load_balancing
+    reason: "9 non-Langfuse/LangSmith tracing vendors = 17 paid tenants (0.85%) -> OTel OTLP only; real LB = 31 paid tenants (1.54%)."
+    forbidden_routes:
+      - "/load-balancing"
+    forbidden_tables:
+      - "load_balancing_model_configs"
+    forbidden_identifiers:
+      - "OpikTrace"
+      - "WeaveTrace"
+      - "AliyunTrace"
+      - "TencentTrace"
+      - "DatabricksTrace"
+      - "MLflowTrace"
+
+phase1_skip_unreleased:
+  - id: human_input_v2
+    reason: "Unreleased in 1.0 Production; 10 IM/email sync tables have 0 rows. Do not port in Phase 1."
+    forbidden_routes:
+      - "/human-input/v2"
+    forbidden_tables:
+      - "human_input_im_channels"
+      - "human_input_im_bindings"
+      - "human_input_email_providers"
+
+  - id: file_scan
+    reason: "Unreleased in 1.0 Production. Do not port in Phase 1."
+    forbidden_routes:
+      - "/file-scan"
+
+  - id: workflow_collaboration_and_comments
+    reason: "ENABLE_COLLABORATION_MODE=False; 1 external comment row; 0 Socket.IO traffic; 6,460 FE LOC."
+    forbidden_routes:
+      - "/workflow/comments"
+      - "/socket.io"
+    forbidden_tables:
+      - "workflow_comments"
+      - "workflow_comment_replies"
+
+  - id: evaluation_module
+    reason: "ENABLE_EVALUATION gated; evaluation_runs = 0 rows; 0 SigNoz calls; 6,383 BE LOC."
+    forbidden_routes:
+      - "/evaluation"
+    forbidden_tables:
+      - "evaluation_runs"
+      - "evaluation_run_items"
+
+  - id: external_agents
+    reason: "EXTERNAL_AGENTS_ENABLED=False; only 20 beta test tenants; 3,124 BE LOC."
+    forbidden_routes:
+      - "/external-agents"
+    forbidden_tables:
+      - "external_agent_invocations"
+      - "external_agent_heads"

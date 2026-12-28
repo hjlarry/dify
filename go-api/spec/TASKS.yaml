@@ -1,0 +1,222 @@
+# Vertical Slice Execution DAG for Overnight Autonomous Go Rewrite (Phase 1)
+# Consumed by harness/run_overnight.py and verified by harness/verify_slice.sh.
+
+version: 1
+target_module: "github.com/langgenius/dify/go-api"
+max_retries_per_slice: 3
+
+slices:
+  - id: S00
+    name: "Walking Skeleton, PG Schema, Crypto Parity & Harness"
+    wave: 0
+    status: done
+    depends_on: []
+    bounded_context: platform
+    python_references:
+      - "api/libs/rsa.py"
+      - "api/libs/gmpy2_pkcs10aep_cipher.py"
+      - "api/libs/password.py"
+      - "api/libs/passport.py"
+      - "api/libs/external_api.py"
+    deliverables:
+      - "go.mod, Makefile, .golangci.yml (depguard), sqlc.yaml, spec/schema.sql"
+      - "internal/platform/crypto: RSA-2048 OAEP-SHA1 + AES-128-EAX, PBKDF2-SHA256+pepper, HS256 JWT"
+      - "internal/platform/httpserver (Dify error envelope) & internal/platform/sse"
+      - "proto/dify/v1/commercial.proto & internal/commercial/grpcclient (Community no-op + gRPC ports)"
+      - "cmd/api & cmd/worker entrypoints + harness/verify_slice.sh + harness/golden_runner.py"
+    exit_gate: "./harness/verify_slice.sh S00"
+
+  - id: S01
+    name: "Identity, Tenant Admission, JWT/API-Token Auth & Commercial gRPC Ports"
+    wave: 1
+    status: pending
+    depends_on: [S00]
+    bounded_context: identity
+    python_references:
+      - "api/controllers/service_api/wraps.py"
+      - "api/controllers/console/auth/login.py"
+      - "api/services/account_service.py"
+      - "api/services/billing_service.py"
+      - "api/services/enterprise/enterprise_service.py"
+    deliverables:
+      - "sqlc queries for tenants, accounts, tenant_account_joins, api_tokens"
+      - "Console JWT middleware + Service API Bearer token middleware (sets tenant_id, app_id, end_user)"
+      - "POST /console/api/login, GET /console/api/account/profile, GET /console/api/workspaces"
+      - "Commercial gRPC client implementation against proto/dify/v1/commercial.proto"
+    exit_gate: "./harness/verify_slice.sh S01"
+
+  - id: S02
+    name: "App CRUD, Workflow Draft/Publish Persistence, DSL Import/Export & Tags"
+    wave: 1
+    status: pending
+    depends_on: [S00]
+    bounded_context: app
+    python_references:
+      - "api/controllers/console/app/app.py"
+      - "api/controllers/console/app/workflow.py"
+      - "api/services/app_service.py"
+      - "api/services/workflow_service.py"
+      - "api/services/app_dsl_service.py"
+      - "api/controllers/console/tag/tags.py"
+    deliverables:
+      - "sqlc queries for apps, app_model_configs, workflows, sites, tags, tag_bindings"
+      - "Console CRUD for apps, draft workflow save/read, publish workflow (updating apps.workflow_id), API token CRUD"
+      - "DSL export/import with compiler normalization (dropping legacy completion/rag-pipeline creation)"
+      - "Tags CRUD"
+    exit_gate: "./harness/verify_slice.sh S02"
+
+  - id: S03
+    name: "Provider Credentials Decryption & dify-plugin-daemon Streaming Gateway"
+    wave: 1
+    status: pending
+    depends_on: [S00]
+    bounded_context: provider
+    python_references:
+      - "api/core/plugin/impl/base.py"
+      - "api/core/plugin/impl/model.py"
+      - "api/core/plugin/impl/tool.py"
+      - "api/core/provider_manager.py"
+      - "api/core/model_manager.py"
+    deliverables:
+      - "sqlc queries for providers, provider_credentials, provider_models, tenant_default_models, tool_*_providers"
+      - "Tenant credential decryption via internal/platform/crypto + Redis private key caching"
+      - "HTTP/SSE client for dify-plugin-daemon (Model invoke streaming/blocking + Tool invoke + Trigger dispatch)"
+      - "Local deterministic Mock Plugin Daemon for golden & integration tests"
+    exit_gate: "./harness/verify_slice.sh S03"
+
+  - id: S04
+    name: "Workflow DAG Execution Kernel, VariablePool, Streaming Bus & PG Persistence"
+    wave: 2
+    status: pending
+    depends_on: [S01, S02, S03]
+    bounded_context: workflow
+    python_references:
+      - "api/core/workflow/workflow_entry.py"
+      - "api/core/workflow/node_factory.py"
+      - "api/core/app/apps/workflow_app_runner.py"
+      - "api/repositories/workflow/"
+    deliverables:
+      - "Graph parser & topological/branch scheduler with context.Context cancellation & timeout propagation"
+      - "Typed VariablePool with selector resolution (sys.*, env.*, conversation.*, <node_id>.*)"
+      - "Typed event bus emitting exact Dify 1.0 workflow/node SSE events"
+      - "Async/sync persistence to workflow_runs, workflow_node_executions, workflow_app_logs, workflow_conversation_variables"
+    exit_gate: "./harness/verify_slice.sh S04"
+
+  - id: S05
+    name: "Core Workflow Nodes Batch A (start, end, answer, llm, if-else)"
+    wave: 2
+    status: pending
+    depends_on: [S04]
+    bounded_context: workflow
+    python_references:
+      - "api/core/workflow/llm_node.py"
+      - "api/core/workflow/node_factory.py"
+    deliverables:
+      - "start, end, answer (streaming chunk emission), if-else (branch skipping)"
+      - "llm node with template interpolation, memory window, vision/files, streaming chunks, and JSON Schema Structured Output"
+      - "Token usage accounting & commercial quota deduction hook"
+    exit_gate: "./harness/verify_slice.sh S05"
+
+  - id: S06
+    name: "Core Workflow Nodes Batch B (code, http-request, tool, glue nodes)"
+    wave: 2
+    status: pending
+    depends_on: [S04]
+    bounded_context: workflow
+    python_references:
+      - "api/core/helper/code_executor/code_executor.py"
+      - "api/core/helper/ssrf_proxy.py"
+      - "api/core/workflow/workflow_tool_node.py"
+    deliverables:
+      - "code node (Python3/JS via dify-sandbox HTTP client)"
+      - "http-request node with SSRF-safe DNS/IP dialer, auth headers, multipart/JSON"
+      - "tool node (dify-plugin-daemon + OpenAPI custom tools + MCP tools + Workflow-as-Tool recursion guard)"
+      - "Back-compat executors for variable-aggregator, assigner, template-transform, list-operator, document-extractor"
+    exit_gate: "./harness/verify_slice.sh S06"
+
+  - id: S07
+    name: "Core Workflow Nodes Batch C (knowledge-retrieval, iteration/loop, agent, LLM-compiled nodes)"
+    wave: 2
+    status: pending
+    depends_on: [S05, S06]
+    bounded_context: workflow
+    python_references:
+      - "api/core/workflow/nodes/knowledge_retrieval/"
+      - "api/core/workflow/nodes/agent_v2/"
+      - "api/services/knowledge/retrieval/"
+    deliverables:
+      - "knowledge-retrieval node (multiple retrieval mode via PG/VDB adapter + rerank)"
+      - "iteration & loop container sub-graph execution with parallel concurrency limit"
+      - "parameter-extractor & question-classifier compiled transparently onto llm Structured Output + branch"
+      - "agent node (dify_agent v2 adapter + legacy agent v1 plugin-strategy bridge)"
+    exit_gate: "./harness/verify_slice.sh S07"
+
+  - id: S08
+    name: "Service API & Console Workflow Execution (/v1/workflows/run, draft/run, single-node run)"
+    wave: 3
+    status: pending
+    depends_on: [S05, S06, S07]
+    bounded_context: workflow
+    python_references:
+      - "api/controllers/service_api/app/workflow.py"
+      - "api/controllers/console/app/workflow.py"
+      - "api/core/app/apps/workflow/generate_response_converter.py"
+    deliverables:
+      - "POST /v1/workflows/run (blocking + streaming SSE), GET /v1/workflows/run/:id, POST /v1/workflows/tasks/:task_id/stop"
+      - "POST /console/api/apps/:app_id/workflows/draft/run & .../draft/nodes/:node_id/run"
+      - "GET /v1/workflows/logs & /console/api/apps/:app_id/workflow-app-logs"
+    exit_gate: "./harness/verify_slice.sh S08"
+
+  - id: S09
+    name: "Unified Chat Execution (/v1/chat-messages for advanced-chat, legacy chat compat, agent v2)"
+    wave: 3
+    status: pending
+    depends_on: [S05, S06, S07]
+    bounded_context: conversation
+    python_references:
+      - "api/controllers/service_api/app/completion.py"
+      - "api/controllers/service_api/app/conversation.py"
+      - "api/controllers/service_api/app/message.py"
+      - "api/core/app/apps/advanced_chat/generate_response_converter.py"
+      - "api/core/app/apps/chat/app_runner.py"
+    deliverables:
+      - "POST /v1/chat-messages (blocking + SSE) handling advanced-chat, legacy chat (in-place app_model_configs compat!), agent-chat, and agent v2"
+      - "Conversations & Messages CRUD (/v1/conversations, /v1/messages, feedbacks, stop task)"
+      - "Console advanced-chat draft run + optional lightweight keyword/OpenAI moderation middleware"
+    exit_gate: "./harness/verify_slice.sh S09"
+
+  - id: S10
+    name: "Triggers (Webhook / Plugin / Schedule) & App-as-MCP Server"
+    wave: 3
+    status: pending
+    depends_on: [S08]
+    bounded_context: trigger
+    python_references:
+      - "api/controllers/trigger/webhook.py"
+      - "api/controllers/trigger/plugin.py"
+      - "api/controllers/mcp/mcp.py"
+      - "api/controllers/console/app/mcp_server.py"
+    deliverables:
+      - "POST /triggers/webhook/:webhook_id & POST /triggers/plugin/:endpoint_id"
+      - "cmd/worker schedule poller (SKIP LOCKED) dispatching workflow_schedule_plans"
+      - "POST /mcp/server/:server_code/mcp (JSON-RPC 2.0 MCP server exposing published workflows/chatflows)"
+    exit_gate: "./harness/verify_slice.sh S10"
+
+  - id: S11
+    name: "Thin Anonymous WebApp Share/Embed & Standard OTel OTLP Tracing"
+    wave: 3
+    status: pending
+    depends_on: [S08, S09]
+    bounded_context: app
+    python_references:
+      - "api/controllers/web/passport.py"
+      - "api/controllers/web/site.py"
+      - "api/controllers/web/app.py"
+      - "api/controllers/web/completion.py"
+      - "api/controllers/web/workflow.py"
+      - "api/core/ops/"
+    deliverables:
+      - "Anonymous WebApp Share/Embed endpoints reusing unified runtime: GET /api/passport, GET /api/site, GET /api/parameters, GET /api/meta, POST /api/chat-messages, POST /api/workflows/run (cacheable read responses)"
+      - "File upload/preview (/v1/files/upload, /api/files/upload, /console/api/files/upload)"
+      - "Standard OTel OTLP exporter replacing 9 bespoke vendor SDKs (+ Langfuse/LangSmith OTLP config bridge reading trace_app_config)"
+    exit_gate: "./harness/verify_slice.sh S11"
