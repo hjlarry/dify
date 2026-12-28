@@ -270,3 +270,17 @@ func (r *run) checkpoint() ([]byte, error) {
 	c.Elapsed = time.Since(r.started)
 	return encodeCheckpoint(c)
 }
+
+// CheckpointPool gives the host a detached root pool to validate ownership
+// and rebind file references. It never exposes a running dispatcher's pool.
+func CheckpointPool(plan *Plan, runID string, data []byte) (*Pool, error) {
+	c, err := decodeCheckpoint(data)
+	if err != nil || plan == nil || c.RunID != runID || len(c.Frames) == 0 || c.Frames[0].ID != "root" || c.Frames[0].Plan != plan.fingerprint() {
+		return nil, ErrCheckpoint
+	}
+	pool, err := RestorePool(c.Frames[0].Variables)
+	if err != nil {
+		return nil, ErrCheckpoint
+	}
+	return pool, nil
+}

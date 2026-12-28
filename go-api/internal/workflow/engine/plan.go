@@ -96,6 +96,7 @@ type Edge struct {
 // Plan is a single frame. All traversal state lives outside it. Ordered slices
 // retain DSL order even where several edges have the same endpoints.
 type Plan struct {
+	legacyEdges        map[string]string
 	root               string
 	nodes              map[string]Node
 	order              []string

@@ -74,7 +74,7 @@ func (h hierarchy) prepareEdges(raw []map[string]any) ([]Edge, error) {
 
 func (h hierarchy) connect(edges []Edge, frames map[string]*Plan) error {
 	var issues []Issue
-	for _, e := range edges {
+	for i, e := range edges {
 		a, b := h.nodes[e.Source], h.nodes[e.Target]
 		if a == nil {
 			issues = append(issues, Issue{"MISSING_NODE", e.Source, fmt.Sprintf("Edge %s references unknown source node '%s'.", e.ID, e.Source)})
@@ -86,6 +86,10 @@ func (h hierarchy) connect(edges []Edge, frames map[string]*Plan) error {
 			continue
 		}
 		p := frames[a.owner]
+		if p.legacyEdges == nil {
+			p.legacyEdges = map[string]string{}
+		}
+		p.legacyEdges["edge_"+strconv.Itoa(i)] = e.ID
 		p.edges = append(p.edges, e)
 		p.outgoing[e.Source] = append(p.outgoing[e.Source], e)
 		p.incoming[e.Target] = append(p.incoming[e.Target], e)

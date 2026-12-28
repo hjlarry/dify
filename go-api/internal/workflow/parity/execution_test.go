@@ -70,7 +70,15 @@ func capture(e engine.Event) record {
 		r["edge_id"], r["source_node_id"], r["target_node_id"], r["source_handle"] = e.Edge.ID, e.Edge.Source, e.Edge.Target, e.Edge.SourceHandle
 	case engine.NodeRunStreamChunk:
 		r["selector"], r["chunk"], r["is_final"] = e.Chunk.Selector, e.Chunk.Text, e.Chunk.Final
-	case engine.NodeRunSucceeded, engine.NodeRunFailed, engine.NodeRunException, engine.NodeRunRetry:
+	case engine.GraphRunPaused:
+		r["outputs"], r["reasons"] = e.Outcome.Outputs, e.Outcome.Reasons
+	case engine.NodeRunSucceeded, engine.NodeRunPauseRequested, nodes.FormFilled, nodes.FormTimeout, engine.NodeRunFailed, engine.NodeRunException, engine.NodeRunRetry:
+		if e.Kind == engine.NodeRunPauseRequested {
+			r["reason"] = e.PauseReason
+		}
+		if e.Kind == nodes.FormFilled {
+			r["action_id"] = e.Result.Handle
+		}
 		if e.RetryIndex > 0 {
 			r["retry_index"] = e.RetryIndex
 		}
