@@ -1,0 +1,48 @@
+package domain
+
+import "errors"
+
+var (
+	ErrInvite           = Reject(400, "invalid_or_expired_token", "The token is invalid or has expired.")
+	ErrAlreadyActivated = Reject(403, "already_activate", "Auth Token is invalid or account already activated, please check again.")
+	ErrInviteAccount    = Reject(403, "invitation_account_mismatch", "This invitation was sent to another account. Please sign in with the invited account.")
+	ErrInviteFull       = Reject(400, "workspace_member_limit_reached", "The workspace has reached its member limit, so this invitation cannot be accepted right now.")
+	ErrCommitUncertain  = errors.New("membership commit outcome unknown")
+)
+
+type InviteLookup struct {
+	Token       string `json:"token"`
+	WorkspaceID string `json:"workspace_id"`
+	Email       string `json:"email"`
+}
+
+type Invitation struct {
+	AccountID                                   string `json:"account_id"`
+	Email                                       string `json:"email"`
+	WorkspaceID                                 string `json:"workspace_id"`
+	Role                                        string `json:"role"`
+	RequiresSetup                               *bool  `json:"requires_setup"`
+	Source, Token, Claim, WorkspaceName, Status string `json:"-"`
+	Joined, MembershipUsed                      bool   `json:"-"`
+}
+
+func (i Invitation) SetupRequired() bool {
+	if i.RequiresSetup != nil {
+		return *i.RequiresSetup
+	}
+	return i.Status == "pending"
+}
+func (i Invitation) MembershipRole() string {
+	switch i.Role {
+	case "admin", "editor", "dataset_operator":
+		return i.Role
+	}
+	return "normal"
+}
+
+type Activation struct {
+	InviteLookup
+	Name     string `json:"name"`
+	Language string `json:"interface_language"`
+	Zone     string `json:"timezone"`
+}

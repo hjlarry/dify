@@ -1,0 +1,178 @@
+package transport
+
+import (
+	"encoding/base64"
+	"errors"
+	"net"
+	"net/http"
+	"net/mail"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+type Console struct{ Auth *usecase.Console }
+
+const prefix = "/console/api/"
+const bodyLimit = 1 << 20
+
+func (c Console) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/{$}", func(w http.ResponseWriter, r *http.Request) {
+		httpserver.WriteJSON(w, 200, map[string]string{"welcome": "Dify OpenAPI", "api_version": "v1", "server_version": "1.21.1"})
+	})
+	mux.HandleFunc("GET "+prefix+"init", c.initStatus)
+	mux.HandleFunc("POST "+prefix+"init", c.validateInit)
+	mux.HandleFunc("GET "+prefix+"setup", c.setupStatus)
+	mux.HandleFunc("POST "+prefix+"setup", c.install)
+	mux.HandleFunc("POST "+prefix+"login", c.login)
+	mux.HandleFunc("GET "+prefix+"activate/check", c.checkInvitation)
+	mux.HandleFunc("POST "+prefix+"activate", c.activate)
+	mux.HandleFunc("POST "+prefix+"logout", c.logout)
+	mux.HandleFunc("POST "+prefix+"refresh-token", c.refresh)
+}
+
+func (c Console) cookie(r *http.Request, name string) string {
+	cookie, err := r.Cookie(c.Auth.Config.CookieName(name))
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func (c Console) setCookie(w http.ResponseWriter, name, value string, ttl time.Duration) {
+	cfg := c.Auth.Config
+	cookie := &http.Cookie{Name: cfg.CookieName(name), Value: value, Domain: cfg.CookieDomain, Path: "/",
+		Secure: cfg.SecureCookies(), HttpOnly: name != "csrf_token", SameSite: http.SameSiteLaxMode}
+	if value == "" {
+		cookie.Expires = time.Unix(0, 0).UTC()
+	} else {
+		cookie.MaxAge = int(ttl.Seconds())
+		cookie.Expires = time.Now().Add(ttl)
+	}
+	http.SetCookie(w, cookie)
+}
+
+func (c Console) tokens(w http.ResponseWriter, t usecase.Tokens) {
+	w.Header().Set("Cache-Control", "no-store")
+	c.setCookie(w, "csrf_token", t.CSRF, c.Auth.Config.AccessTTL)
+	c.setCookie(w, "access_token", t.Access, c.Auth.Config.AccessTTL)
+	c.setCookie(w, "refresh_token", t.Refresh, c.Auth.Config.RefreshTTL)
+}
+
+var beaconDraft = regexp.MustCompile(`^/console/api/apps/[a-f0-9-]+/workflows/draft$`)
+var avatarFile = regexp.MustCompile(`^/console/api/accounts/[a-f0-9-]+/avatars/[a-f0-9-]+$`)
+
+func (c Console) Required(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := c.cookie(r, "access_token")
+		if token == "" {
+			token = domain.Bearer(r.Header.Get("Authorization"))
+		}
+		exempt := beaconDraft.MatchString(r.URL.Path) || (r.Method == "GET" || r.Method == "HEAD") && avatarFile.MatchString(r.URL.Path)
+		sub, err := c.Auth.Authenticate(r.Context(), token, r.Header.Get("X-CSRF-Token"), c.cookie(r, "csrf_token"), !exempt)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		next(w, r.WithContext(domain.WithConsole(r.Context(), sub)))
+	}
+}
+
+func remoteIP(r *http.Request) string {
+	addr, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return addr
+}
+
+func validEmail(email string) bool {
+	address, err := mail.ParseAddress(email)
+	return err == nil && address.Address == email && len(email) <= 255 && strings.Contains(email, "@")
+}
+
+func invalid(w http.ResponseWriter, message string) {
+	httpserver.WriteError(w, 422, "unprocessable_entity", message)
+}
+
+func (c Console) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email, Password *string
+		Mode            string
+		InviteToken     *string `json:"invite_token"`
+	}
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return
+	}
+	var missing []string
+	if in.Email == nil {
+		missing = append(missing, "email")
+	}
+	if in.Password == nil {
+		missing = append(missing, "password")
+	}
+	if len(missing) > 0 {
+		httpserver.MissingFields(w, missing...)
+		return
+	}
+	if !validEmail(*in.Email) || in.Mode != "" && in.Mode != "console" {
+		invalid(w, "Invalid email or login mode.")
+		return
+	}
+	var invite string
+	if in.InviteToken != nil {
+		invite = *in.InviteToken
+	}
+	password, err := base64.StdEncoding.DecodeString(*in.Password)
+	if err != nil || !utf8.Valid(password) {
+		httpserver.WriteError(w, 401, "authentication_failed", "Invalid encrypted data")
+		return
+	}
+	tokens, err := c.Auth.Login(r.Context(), *in.Email, string(password), remoteIP(r), invite)
+	if errors.Is(err, domain.ErrNoWorkspace) {
+		httpserver.WriteJSON(w, 200, map[string]any{"result": "fail", "data": err.Error()})
+		return
+	}
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	c.tokens(w, tokens)
+	httpserver.WriteJSON(w, 200, map[string]any{"result": "success", "data": nil})
+}
+
+func (c Console) logout(w http.ResponseWriter, r *http.Request) {
+	err := c.Auth.Sessions.Revoke(r.Context(), c.cookie(r, "refresh_token"))
+	for _, name := range []string{"access_token", "refresh_token", "csrf_token", "webapp_access_token"} {
+		c.setCookie(w, name, "", 0)
+	}
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, map[string]string{"result": "success"})
+}
+
+func (c Console) refresh(w http.ResponseWriter, r *http.Request) {
+	old := c.cookie(r, "refresh_token")
+	if old == "" {
+		httpserver.WriteJSON(w, 401, map[string]string{"result": "fail", "message": "No refresh token provided"})
+		return
+	}
+	tokens, err := c.Auth.Refresh(r.Context(), old)
+	if err != nil {
+		if errors.Is(err, domain.ErrRefresh) || errors.Is(err, domain.ErrBanned) || errors.Is(err, domain.ErrRefreshAccount) {
+			httpserver.WriteJSON(w, 401, map[string]string{"result": "fail", "message": err.Error()})
+		} else {
+			WriteError(w, err)
+		}
+		return
+	}
+	c.tokens(w, tokens)
+	httpserver.WriteJSON(w, 200, map[string]string{"result": "success"})
+}

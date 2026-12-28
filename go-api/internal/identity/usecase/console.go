@@ -1,0 +1,274 @@
+package usecase
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+)
+
+type Console struct {
+	Config     config.Config
+	Accounts   domain.AccountStore
+	Sessions   domain.Sessions
+	SaaS       commercial.SaaSPort
+	Enterprise commercial.EnterprisePort
+}
+
+type Tokens struct{ Access, Refresh, CSRF string }
+
+func (c *Console) Installed(ctx context.Context) (bool, error) {
+	if c.Config.Edition == "CLOUD" {
+		return true, nil
+	}
+	state, err := c.Accounts.Setup(ctx)
+	return state.At != nil, err
+}
+
+func (c *Console) CheckInit(ctx context.Context, password string) (string, error) {
+	if c.Config.Edition == "CLOUD" {
+		return "", domain.ErrSetupDone
+	}
+	state, err := c.Accounts.Setup(ctx)
+	if err != nil {
+		return "", err
+	}
+	if state.HasTenants || state.At != nil {
+		return "", domain.ErrSetupDone
+	}
+	if password == "" || !hmac.Equal([]byte(password), []byte(c.Config.InitPassword)) {
+		return "", domain.Reject(401, "init_validate_failed", "Init validation failed. Please check the password and try again.")
+	}
+	if c.Config.SecretKey == "" {
+		return "", domain.ErrUnavailable
+	}
+	return crypto.IssueHS256JWT(map[string]any{"sub": "setup", "exp": time.Now().Add(time.Hour).Unix()}, c.Config.SecretKey)
+}
+
+func (c *Console) InitVerified(token string) bool {
+	return c.Config.InitPassword == "" || c.verify(token, "setup") != nil
+}
+
+func (c *Console) Install(ctx context.Context, name, email, password, language, ip, initToken string) error {
+	if c.Config.Edition == "CLOUD" {
+		return domain.ErrSetupDone
+	}
+	if c.Config.SecretKey == "" {
+		return domain.ErrUnavailable
+	}
+	if !c.InitVerified(initToken) {
+		state, err := c.Accounts.Setup(ctx)
+		if err != nil {
+			return err
+		}
+		if state.HasTenants || state.At != nil {
+			return domain.ErrSetupDone
+		}
+		return domain.ErrInitRequired
+	}
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return err
+	}
+	digest, err := crypto.HashPassword(password, salt, c.Config.PasswordPepper)
+	if err != nil {
+		return err
+	}
+	language, zone := domain.LanguageZone(language)
+	return c.Accounts.Install(ctx, domain.Installation{
+		AccountID: uuid.NewString(), TenantID: uuid.NewString(), InstanceID: uuid.NewString(),
+		Name: name, Email: strings.ToLower(email), Language: language, Zone: zone, IP: ip,
+		Digest: digest, Salt: base64.StdEncoding.EncodeToString(salt),
+	})
+}
+
+func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken string) (Tokens, error) {
+	allowed := c.Config.PasswordLogin
+	if c.Config.EnterpriseEnabled {
+		info, err := c.Enterprise.SystemInfo(ctx)
+		if err != nil {
+			return Tokens{}, err
+		}
+		if value, ok := info["EnableEmailPasswordLogin"]; ok {
+			allowed, _ = value.(bool)
+		}
+	}
+	if !allowed {
+		return Tokens{}, domain.Reject(403, "forbidden", "Forbidden")
+	}
+	if c.Config.SecretKey == "" {
+		return Tokens{}, domain.ErrUnavailable
+	}
+	ready, err := c.Installed(ctx)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if !ready {
+		return Tokens{}, domain.ErrNotSetup
+	}
+	normalized := strings.ToLower(email)
+	frozen, err := c.SaaS.FreezeType(ctx, normalized)
+	if err != nil {
+		return Tokens{}, err
+	}
+	switch frozen {
+	case "email_domain_suspended":
+		return Tokens{}, domain.Reject(400, "email_domain_suspended", "This email domain has been suspended.")
+	case "freeze":
+		return Tokens{}, domain.Reject(400, "account_in_freeze", "This email account has been deleted within the past 30 days and is temporarily unavailable for new account registration.")
+	}
+	limited, err := c.Sessions.Limited(ctx, normalized)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if limited {
+		return Tokens{}, domain.ErrLoginLimit
+	}
+	var invitation domain.Invitation
+	if inviteToken != "" {
+		invitation, err = c.Invitation(ctx, domain.InviteLookup{Email: email, Token: inviteToken})
+		if err != nil {
+			return Tokens{}, err
+		}
+	}
+	candidates, err := c.Accounts.Candidates(ctx, email)
+	if err != nil {
+		return Tokens{}, err
+	}
+	for _, a := range candidates {
+		if a.Status == "banned" {
+			return Tokens{}, domain.ErrBanned
+		}
+		if a.Status == "closed" {
+			continue
+		}
+		a.Invited = inviteToken != "" && invitation.AccountID == a.ID
+		if inviteToken != "" && !a.Invited {
+			continue
+		}
+		if a.Digest == "" {
+			if !a.Invited || password == "" {
+				continue
+			}
+			salt := make([]byte, 16)
+			if _, err = rand.Read(salt); err != nil {
+				return Tokens{}, err
+			}
+			a.Digest, err = crypto.HashPassword(password, salt, c.Config.PasswordPepper)
+			if err != nil {
+				return Tokens{}, err
+			}
+			a.Salt = base64.StdEncoding.EncodeToString(salt)
+			a.SetPassword = true
+		} else {
+			ok, err := crypto.VerifyPassword(password, a.Digest, a.Salt, c.Config.PasswordPepper)
+			if err != nil || !ok {
+				continue
+			}
+		}
+		if a.Invited && !invitation.Joined {
+			if _, err := c.invitationLimit(ctx, invitation); err != nil {
+				return Tokens{}, err
+			}
+		}
+		if err := c.Accounts.CompleteLogin(ctx, a, ip); err != nil {
+			return Tokens{}, err
+		}
+		if err := c.Sessions.Reset(ctx, normalized); err != nil {
+			return Tokens{}, err
+		}
+		return c.issue(ctx, a.ID, "")
+	}
+	if err = c.Sessions.Failure(ctx, normalized, c.Config.LoginLockout); err != nil {
+		return Tokens{}, err
+	}
+	return Tokens{}, domain.ErrLogin
+}
+
+const passport = "Console API Passport"
+
+func (c *Console) issue(ctx context.Context, id, old string) (Tokens, error) {
+	var tokens Tokens
+	if c.Config.SecretKey == "" || c.Config.AccessTTL <= 0 {
+		return tokens, domain.ErrUnavailable
+	}
+	exp := time.Now().Add(c.Config.AccessTTL).Unix()
+	access, err := crypto.IssueHS256JWT(map[string]any{"user_id": id, "iss": c.Config.Edition, "sub": passport, "exp": exp}, c.Config.SecretKey)
+	if err != nil {
+		return tokens, err
+	}
+	csrf, err := crypto.IssueHS256JWT(map[string]any{"sub": id, "exp": exp}, c.Config.SecretKey)
+	if err != nil {
+		return tokens, err
+	}
+	secret := make([]byte, 64)
+	if _, err := rand.Read(secret); err != nil {
+		return tokens, err
+	}
+	refresh := hex.EncodeToString(secret)
+	if err = c.Sessions.Save(ctx, id, old, refresh, c.Config.RefreshTTL); err != nil {
+		return tokens, err
+	}
+	return Tokens{Access: access, Refresh: refresh, CSRF: csrf}, nil
+}
+
+func (c *Console) Refresh(ctx context.Context, old string) (Tokens, error) {
+	id, err := c.Sessions.ResolveRefresh(ctx, old)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if uuid.Validate(id) != nil {
+		return Tokens{}, domain.ErrRefresh
+	}
+	if _, err = c.Accounts.Identity(ctx, id); err != nil {
+		if errors.Is(err, domain.ErrNoWorkspace) || errors.Is(err, domain.ErrSession) {
+			return Tokens{}, domain.ErrRefreshAccount
+		}
+		return Tokens{}, err
+	}
+	return c.issue(ctx, id, old)
+}
+
+func (c *Console) verify(token, sub string) map[string]any {
+	if token == "" || c.Config.SecretKey == "" {
+		return nil
+	}
+	now := time.Now()
+	claims, err := crypto.VerifyHS256JWT(token, c.Config.SecretKey, now)
+	if err != nil || claims["sub"] != sub {
+		return nil
+	}
+	exp, ok := claims["exp"].(float64)
+	if !ok || exp <= float64(now.Unix()) {
+		return nil
+	}
+	return claims
+}
+
+func (c *Console) Authenticate(ctx context.Context, access, header, cookie string, csrfRequired bool) (domain.ConsoleSubject, error) {
+	var empty domain.ConsoleSubject
+	claims := c.verify(access, passport)
+	id, ok := claims["user_id"].(string)
+	if !ok || uuid.Validate(id) != nil || claims["iss"] != c.Config.Edition {
+		return empty, domain.ErrSession
+	}
+	if csrfRequired && (!hmac.Equal([]byte(header), []byte(cookie)) || c.verify(cookie, id) == nil) {
+		return empty, domain.ErrCSRF
+	}
+	sub, err := c.Accounts.Identity(ctx, id)
+	if errors.Is(err, domain.ErrNoWorkspace) || errors.Is(err, domain.ErrBanned) {
+		return empty, domain.ErrSession
+	}
+	return sub, err
+}

@@ -9,17 +9,39 @@ import (
 )
 
 type Querier interface {
+	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
+	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
+	AccountStatus(ctx context.Context, account string) (string, error)
+	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
+	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
+	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
+	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
+	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
+	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
+	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
+	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
+	LockAccount(ctx context.Context, account string) (string, error)
 	LockEndUser(ctx context.Context, scope string) error
+	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
+	LockSetup(ctx context.Context) error
+	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
+	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
+	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
+	SetupState(ctx context.Context) (SetupStateRow, error)
+	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
 }
 

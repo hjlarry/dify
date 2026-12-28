@@ -3,11 +3,13 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // Config holds runtime configuration for go-api and go-worker.
 type Config struct {
+	Console
 	HTTPAddr             string
 	DatabaseURL          string
 	RedisURL             string
@@ -38,6 +40,7 @@ func LoadFromEnv() Config {
 	billingURL := envOr("BILLING_API_URL", "")
 	enterpriseURL := envOr("ENTERPRISE_API_URL", "")
 	return Config{
+		Console:              loadConsole(),
 		HTTPAddr:             envOr("GO_API_ADDR", ":5001"),
 		DatabaseURL:          envOr("DATABASE_URL", ""),
 		RedisURL:             envOr("REDIS_URL", ""),
@@ -86,4 +89,44 @@ func envIntOr(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+type Console struct {
+	ConsoleWebURL, ConsoleAPIURL, AppWebURL, CookieDomain                   string
+	RedisPrefix, StoragePath, InitPassword                                  string
+	AccessTTL, RefreshTTL, LoginLockout                                     time.Duration
+	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured    bool
+	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace bool
+}
+
+func loadConsole() Console {
+	days, err := strconv.ParseFloat(os.Getenv("REFRESH_TOKEN_EXPIRE_DAYS"), 64)
+	if err != nil || !(days > 0) {
+		days = 30
+	}
+	return Console{
+		ConsoleWebURL: os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
+		AppWebURL: os.Getenv("APP_WEB_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
+		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
+		StoragePath:   envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
+		InitPassword:  os.Getenv("INIT_PASSWORD"),
+		AccessTTL:     time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,
+		RefreshTTL:    time.Duration(days * float64(24*time.Hour)),
+		LoginLockout:  time.Duration(envIntOr("LOGIN_LOCKOUT_DURATION", 86400)) * time.Second,
+		PasswordLogin: envBool("ENABLE_EMAIL_PASSWORD_LOGIN", true), CodeLogin: envBool("ENABLE_EMAIL_CODE_LOGIN", false),
+		SocialLogin: envBool("ENABLE_SOCIAL_OAUTH_LOGIN", false), AllowRegister: envBool("ALLOW_REGISTER", false),
+		MailConfigured: os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
+		LearnApp: envBool("ENABLE_LEARN_APP", true), Marketplace: envBool("MARKETPLACE_ENABLED", true),
+		Creators: envBool("CREATORS_PLATFORM_FEATURES_ENABLED", true), PublicAccess: envBool("WEBAPP_PUBLIC_ACCESS_ENABLED", true),
+		Tour: envBool("ENABLE_STEP_BY_STEP_TOUR", false), Trace: envBool("OPS_AGENT_TRACE_ENABLED", false),
+	}
+}
+func (c Console) SecureCookies() bool {
+	return strings.HasPrefix(c.ConsoleWebURL, "https://") && strings.HasPrefix(c.ConsoleAPIURL, "https://")
+}
+func (c Console) CookieName(name string) string {
+	if c.SecureCookies() && c.CookieDomain == "" {
+		return "__Host-" + name
+	}
+	return name
 }

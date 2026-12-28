@@ -1,0 +1,113 @@
+package repo
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+type Sessions struct {
+	client *redis.Client
+	prefix string
+}
+
+func NewSessions(client *redis.Client, prefix string) *Sessions {
+	if prefix != "" {
+		prefix += ":"
+	}
+	return &Sessions{client: client, prefix: prefix}
+}
+func (s *Sessions) refresh(token string) string  { return s.prefix + "refresh_token:" + token }
+func (s *Sessions) account(id string) string     { return s.prefix + "account_refresh_token:" + id }
+func (s *Sessions) failures(email string) string { return s.prefix + "login_error_rate_limit:" + email }
+
+// Keep the keys readable by the 1.21.1 Account session gateway. Concurrent
+// refreshes can both pass account checks but only one may rotate the token.
+var issue = redis.NewScript(`
+if ARGV[4] == "rotate" then
+    if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
+    redis.call("DEL", KEYS[1])
+end
+redis.call("PSETEX", KEYS[2], ARGV[3], ARGV[1])
+redis.call("PSETEX", KEYS[3], ARGV[3], ARGV[2])
+return 1`)
+
+func (s *Sessions) Save(ctx context.Context, account, previous, token string, ttl time.Duration) error {
+	if s.client == nil || ttl.Milliseconds() <= 0 || account == "" || token == "" {
+		return domain.ErrUnavailable
+	}
+	mode := "login"
+	if previous != "" {
+		mode = "rotate"
+	}
+	result, err := issue.Run(ctx, s.client, []string{s.refresh(previous), s.refresh(token), s.account(account)}, account, token, ttl.Milliseconds(), mode).Int()
+	if err != nil {
+		return err
+	}
+	if result != 1 {
+		return domain.ErrRefresh
+	}
+	return nil
+}
+
+func (s *Sessions) ResolveRefresh(ctx context.Context, token string) (string, error) {
+	if s.client == nil {
+		return "", domain.ErrUnavailable
+	}
+	id, err := s.client.Get(ctx, s.refresh(token)).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", domain.ErrRefresh
+	}
+	return id, err
+}
+
+var revoke = redis.NewScript(`
+if redis.call("GET",KEYS[1]) == ARGV[1] then redis.call("DEL",KEYS[1]) end
+if redis.call("GET",KEYS[2]) == ARGV[2] then redis.call("DEL",KEYS[2]) end
+return 1`)
+
+func (s *Sessions) Revoke(ctx context.Context, token string) error {
+	if token == "" {
+		return nil
+	}
+	id, err := s.ResolveRefresh(ctx, token)
+	if errors.Is(err, domain.ErrRefresh) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return revoke.Run(ctx, s.client, []string{s.refresh(token), s.account(id)}, id, token).Err()
+}
+func (s *Sessions) Limited(ctx context.Context, email string) (bool, error) {
+	if s.client == nil {
+		return false, domain.ErrUnavailable
+	}
+	count, err := s.client.Get(ctx, s.failures(email)).Int()
+	if errors.Is(err, redis.Nil) {
+		return false, nil
+	}
+	return count > 5, err
+}
+func (s *Sessions) Failure(ctx context.Context, email string, ttl time.Duration) error {
+	if s.client == nil {
+		return domain.ErrUnavailable
+	}
+	key := s.failures(email)
+	_, err := s.client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.Incr(ctx, key)
+		pipe.Expire(ctx, key, ttl)
+		return nil
+	})
+	return err
+}
+func (s *Sessions) Reset(ctx context.Context, email string) error {
+	if s.client == nil {
+		return domain.ErrUnavailable
+	}
+	return s.client.Del(ctx, s.failures(email)).Err()
+}

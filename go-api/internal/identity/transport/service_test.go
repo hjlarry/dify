@@ -39,7 +39,7 @@ func TestServiceTokenOwnership(t *testing.T) {
 	exec(`INSERT INTO resource_access_tokens_relation(id,token_id,resource_type,app_id)
         SELECT gen_random_uuid(),k.id,'app',a.id FROM resource_access_tokens k CROSS JOIN apps a
         WHERE (k.name='both' AND a.name IN ('A','B')) OR (k.name='one' AND a.name='A') OR (k.name='wrong' AND a.name='C')`)
-	auth := transport.ServiceAuth{Store: repo.New(db)}
+	auth := transport.ServiceAuth{Store: repo.New(db, t.TempDir())}
 	serve := func(w http.ResponseWriter, r *http.Request) {
 		subject, ok := domain.Service(r.Context())
 		if !ok {

@@ -1,0 +1,122 @@
+package domain
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+)
+
+var (
+	ErrLogin          = Reject(401, "authentication_failed", "Invalid email or password.")
+	ErrLoginLimit     = Reject(429, "email_code_login_limit", "Too many incorrect password attempts. Please try again later.")
+	ErrSession        = Reject(401, "unauthorized", "Invalid Authorization token.")
+	ErrCSRF           = Reject(401, "unauthorized", "CSRF token is missing or invalid.")
+	ErrBanned         = Reject(400, "account_banned", "Account is banned.")
+	ErrNoWorkspace    = errors.New("workspace not found, please contact system admin to invite you to join in a workspace")
+	ErrNotLinked      = Reject(403, "account_not_link_tenant", "Account not link tenant")
+	ErrRefresh        = errors.New("Invalid refresh token")
+	ErrRefreshAccount = errors.New("Invalid account")
+	ErrSetupDone      = Reject(403, "already_setup", "Dify has been successfully installed. Please refresh the page or return to the dashboard homepage.")
+	ErrInitRequired   = Reject(401, "not_init_validated", "Init validation has not been completed yet. Please proceed with the init validation process first.")
+	ErrNotSetup       = Reject(401, "not_setup", "Dify has not been initialized and installed yet. Please proceed with the initialization and installation process first.")
+)
+
+type SetupState struct {
+	At         *time.Time
+	HasTenants bool
+}
+type Installation struct {
+	AccountID, TenantID, InstanceID, Name, Email, Language, Zone, IP, Digest, Salt string
+}
+type LoginAccount struct {
+	ID, Email, Status, Digest, Salt string
+	Invited, SetPassword            bool
+}
+type AccountProfile struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Email          string  `json:"email"`
+	Avatar         *string `json:"avatar"`
+	HasPassword    bool    `json:"is_password_set"`
+	Language       *string `json:"interface_language"`
+	Theme          *string `json:"interface_theme"`
+	Zone           *string `json:"timezone"`
+	LastLogin      *int64  `json:"last_login_at"`
+	LastIP         *string `json:"last_login_ip"`
+	CreatedAt      int64   `json:"created_at"`
+	FirstWorkspace *int64  `json:"first_workspace_created_at"`
+	HasOwnedTenant *bool   `json:"has_owned_tenant,omitempty"`
+	HasTenant      *bool   `json:"has_tenant,omitempty"`
+}
+type ProfileUpdate struct{ Name, Avatar, Language, Theme, Zone *string }
+type Workspace struct {
+	ID, Name, Role, Status string
+	Current                bool
+	CreatedAt              int64
+	LastOpened             *int64
+	CustomConfig           *string
+}
+type ConsoleSubject struct {
+	AccountID string
+	Workspace
+}
+type consoleKey struct{}
+
+func WithConsole(ctx context.Context, s ConsoleSubject) context.Context {
+	return context.WithValue(ctx, consoleKey{}, s)
+}
+func Console(ctx context.Context) (ConsoleSubject, bool) {
+	s, ok := ctx.Value(consoleKey{}).(ConsoleSubject)
+	return s, ok
+}
+
+type AccountStore interface {
+	InvitationDetails(context.Context, Invitation) (Invitation, error)
+	Activate(context.Context, Invitation, Activation, int64) error
+	Setup(context.Context) (SetupState, error)
+	Install(context.Context, Installation) error
+	Candidates(context.Context, string) ([]LoginAccount, error)
+	CompleteLogin(context.Context, LoginAccount, string) error
+	Identity(context.Context, string) (ConsoleSubject, error)
+	Profile(context.Context, string) (AccountProfile, error)
+	UpdateProfile(context.Context, string, ProfileUpdate) error
+	Workspaces(context.Context, string) ([]Workspace, error)
+	Switch(context.Context, string, string) (Workspace, error)
+}
+
+type Sessions interface {
+	Invitation(context.Context, InviteLookup) (Invitation, error)
+	Claim(context.Context, Invitation) (Invitation, error)
+	FinishClaim(context.Context, Invitation, bool) error
+	Save(context.Context, string, string, string, time.Duration) error
+	ResolveRefresh(context.Context, string) (string, error)
+	Revoke(context.Context, string) error
+	Limited(context.Context, string) (bool, error)
+	Failure(context.Context, string, time.Duration) error
+	Reset(context.Context, string) error
+}
+
+// NormalizedEmail is used for registration collision checks only. Login
+// still matches the actual, verified delivery address.
+func NormalizedEmail(email string) string {
+	email = strings.ToLower(email)
+	name, host, ok := strings.Cut(email, "@")
+	if !ok {
+		return email
+	}
+	name, _, _ = strings.Cut(name, "+")
+	switch host {
+	case "gmail.com", "googlemail.com":
+		name = strings.ReplaceAll(name, ".", "")
+		host = "gmail.com"
+	case "icloud.com", "me.com", "mac.com":
+		host = "icloud.com"
+	case "protonmail.com", "proton.me", "pm.me", "protonmail.ch":
+		name = strings.NewReplacer(".", "", "_", "", "-", "").Replace(name)
+	case "outlook.com", "hotmail.com", "live.com", "msn.com":
+	default:
+		return email
+	}
+	return name + "@" + host
+}

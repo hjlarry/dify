@@ -8,12 +8,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool *pgxpool.Pool
+	keys crypto.LocalKeys
+}
 
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func New(pool *pgxpool.Pool, storagePath string) *Store {
+	return &Store{pool: pool, keys: crypto.LocalKeys{Root: storagePath}}
+}
 
 func notFound(err, missing error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
