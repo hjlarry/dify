@@ -1,0 +1,113 @@
+[
+  {
+    "source": "Thought: 我先查\nAction: ```json\n{\"action\":\"search\",\"action_input\":{\"query\":\"map {a}\"}}\n```",
+    "text": " 我先查\n ",
+    "actions": [
+      {
+        "action_name": "search",
+        "action_input": {
+          "query": "map {a}"
+        }
+      }
+    ]
+  },
+  {
+    "source": "Action: {\"action\":\"Final Answer\",\"action_input\":\"原样\"}",
+    "text": " ",
+    "actions": [
+      {
+        "action_name": "Final Answer",
+        "action_input": "原样"
+      }
+    ]
+  },
+  {
+    "source": "Thought: plan\nAction:\n```\n[{\"name\":\"find\",\"query_input\":\"q\"},{\"action\":\"skip\",\"action_input\":\"x\"}]\n```",
+    "text": " plan\n\n",
+    "actions": [
+      {
+        "action_name": "find",
+        "action_input": "q"
+      }
+    ]
+  },
+  {
+    "source": "{\"tool\":\"find\", \"action\":\"read\", \"input\": {}}",
+    "text": "",
+    "actions": [
+      {
+        "action_name": "read",
+        "action_input": {}
+      }
+    ]
+  },
+  {
+    "source": "plain answer",
+    "text": "plain answer",
+    "actions": []
+  },
+  {
+    "source": "Thought: fallback {oops}",
+    "text": " fallback {oops}",
+    "actions": []
+  },
+  {
+    "source": "some `code` sample",
+    "text": "some `code` sample",
+    "actions": []
+  },
+  {
+    "source": "abc thought: note Action: { \"name\":3,\"input\":false}",
+    "text": "abc  note  {\"name\": 3, \"input\": false}",
+    "actions": []
+  },
+  {
+    "source": "Question: no\nAction:{\"action\":\"look\",\"action_input\":{\"q\":\"a}b{\\\"c\"}}\n",
+    "text": "Question: no\n\n",
+    "actions": [
+      {
+        "action_name": "look",
+        "action_input": {
+          "q": "a}b{\"c"
+        }
+      }
+    ]
+  },
+  {
+    "source": "{\"cmd\":\"echo\",\"value_input\":\"ok\"}",
+    "text": "",
+    "actions": [
+      {
+        "action_name": "echo",
+        "action_input": "ok"
+      }
+    ]
+  },
+  {
+    "source": "{\"action_name\":\"final answer\",\"action_input\":{\"subject\":\"中文\"}}",
+    "text": "",
+    "actions": [
+      {
+        "action_name": "final answer",
+        "action_input": {
+          "subject": "中文"
+        }
+      }
+    ]
+  },
+  {
+    "source": "Action: ```json\n{\"action\": \"bad\"\n```",
+    "text": " ```json\n{\"action\": \"bad\"\n```",
+    "actions": []
+  },
+  {
+    "source": "Reaction: a Thought: hi\nAction: {\"bad\":\"x\"}",
+    "text": "Reaction: a  hi\n {\"bad\": \"x\"}",
+    "actions": []
+  },
+  {
+    "source": "Thought: incomplete Acti",
+    "text": " incomplete Acti",
+    "actions": []
+  }
+]

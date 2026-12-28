@@ -173,7 +173,7 @@ func (t Thought) Prompts() []provider.Object {
 	result := []provider.Object{message}
 	var tools []provider.Object
 	for _, call := range t.Calls() {
-		tools = append(tools, provider.Object{"id": call.ID, "type": "function", "function": provider.Object{"name": call.Name, "arguments": string(call.Input)}})
+		tools = append(tools, provider.Object{"id": call.ID, "type": "function", "function": provider.Object{"name": call.Name, "arguments": jsonText(call.Input, true)}})
 		result = append(result, provider.Object{"role": "tool", "name": call.Name, "tool_call_id": call.ID, "content": *call.Output})
 	}
 	if len(tools) > 0 {

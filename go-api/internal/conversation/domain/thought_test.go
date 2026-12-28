@@ -27,7 +27,7 @@ func TestRepeatedToolCalls(t *testing.T) {
 		t.Fatal(messages)
 	}
 	tools := messages[0]["tool_calls"].([]provider.Object)
-	if len(tools) != 3 || tools[0]["id"] != "dup" || tools[1]["id"] != "3d52b240-c4e8-54ab-927f-0fe0ed6beea3" || tools[0]["function"].(provider.Object)["arguments"] != `{"q":"one"}` {
+	if len(tools) != 3 || tools[0]["id"] != "dup" || tools[1]["id"] != "3d52b240-c4e8-54ab-927f-0fe0ed6beea3" || tools[0]["function"].(provider.Object)["arguments"] != `{"q": "one"}` {
 		t.Fatal(tools)
 	}
 	for i, tool := range tools {
