@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -54,6 +57,9 @@ func capture(e engine.Event) record {
 		}
 		r["status"], r["error_type"], r["edge_source_handle"] = e.Status, e.ErrorType, e.Result.Handle
 		r["inputs"], r["outputs"] = e.Result.Inputs, e.Result.Outputs
+		if e.Result.Usage.Total > 0 {
+			r["usage"] = e.Result.Usage
+		}
 		if e.Error != "" {
 			r["error"] = e.Error
 		}
@@ -85,9 +91,10 @@ func normalized(t *testing.T, src []record) []record {
 // The same deterministic sandbox boundary is used by the reference runner.
 // It does not inspect recorded outputs, node order, or expected events.
 type sandbox struct {
-	mu       sync.Mutex
-	calls    []record
-	failures int
+	mu        sync.Mutex
+	calls     []record
+	failures  int
+	responses map[string]json.RawMessage
 }
 
 func (s *sandbox) code(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
@@ -147,8 +154,10 @@ func checkExecution(t *testing.T, c scenario) {
 func checkTrace(t *testing.T, c scenario) []record {
 	t.Helper()
 	plan, pool := prepare(t, c)
-	box := &sandbox{failures: c.Case.Failures}
+	box := &sandbox{failures: c.Case.Failures, responses: c.Case.Responses}
 	e := engine.Engine{Registry: engine.Registry{
+		{Type: "answer", Version: "1"}:  nodes.Answer,
+		{Type: "llm", Version: "1"}:     box.llm,
 		{Type: "start", Version: "1"}:   nodes.Start,
 		{Type: "if-else", Version: "1"}: nodes.IfElse,
 		{Type: "end", Version: "1"}:     nodes.End,
@@ -162,8 +171,15 @@ func checkTrace(t *testing.T, c scenario) []record {
 	case "time_limit":
 		e.MaxTime = time.Second
 	}
-	var got []record
-	out, err := e.Run(ctx, plan, pool, func(_ context.Context, event engine.Event) error {
+	var got, visible []record
+	stream := engine.NewResponseStream(plan, func(_ context.Context, e engine.Event) error {
+		visible = append(visible, capture(e))
+		return nil
+	})
+	out, err := e.Run(ctx, plan, pool, func(ctx context.Context, event engine.Event) error {
+		if err := stream.Observe(ctx, event); err != nil {
+			return err
+		}
 		got = append(got, capture(event))
 		// Deliver queued commands at the same observed event boundary.
 		// Cancellation during a blocked call is tested separately in engine.
@@ -194,6 +210,9 @@ func checkTrace(t *testing.T, c scenario) []record {
 	if err := compareGroups("raw", want.Raw, got); err != nil {
 		t.Fatal(err)
 	}
+	if err := compareRecords("visible", want.Visible, normalized(t, visible)); err != nil {
+		t.Fatal(err)
+	}
 	if want.Steps != out.Steps || int64(want.Tokens) != out.Usage.Total {
 		t.Fatal("unexpected steps or tokens", out)
 	}
@@ -202,7 +221,7 @@ func checkTrace(t *testing.T, c scenario) []record {
 
 func TestGraphonSchedulerParity(t *testing.T) {
 	corpus := corpusFor(t)
-	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value"} {
+	for _, name := range []string{"draft", "published", "end_legacy", "diamond", "files", "nested_null", "isolated_alpha", "isolated_beta", "all_skipped", "retry_then_ok", "retry_exhausted", "fail_branch", "default_value", "issue_170", "parallel_reverse", "repeated_selector", "live_join", "other_join", "skipped_answer", "structured_llm"} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); checkExecution(t, corpus[name]) })
 	}
 }
@@ -232,4 +251,38 @@ func TestGraphonAbortBoundary(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The pinned Dify mock sends words with their leading spaces followed by
+// one empty final chunk. It returns usage independently of chunk count.
+func (s *sandbox) llm(_ context.Context, in engine.Invocation, emit engine.Emit) (engine.Result, error) {
+	var outputs engine.Fields
+	if err := json.Unmarshal(s.responses[in.Node.ID], &outputs); err != nil {
+		return engine.Result{}, err
+	}
+	s.mu.Lock()
+	s.calls = append(s.calls, record{"node": in.Node.ID, "outputs": outputs})
+	s.mu.Unlock()
+	var order []string
+	if text, ok := outputs["text"].(string); ok {
+		order = append(order, "text")
+		path := engine.Selector{in.Node.ID, "text"}
+		for i, word := range strings.Split(text, " ") {
+			if i > 0 {
+				word = " " + word
+			}
+			if err := emit(engine.Chunk{Selector: path, Text: word}); err != nil {
+				return engine.Result{}, err
+			}
+		}
+		if err := emit(engine.Chunk{Selector: path, Final: true}); err != nil {
+			return engine.Result{}, err
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(outputs)) {
+		if key != "text" {
+			order = append(order, key)
+		}
+	}
+	return engine.Result{Inputs: engine.Fields{"mock": "inputs"}, Outputs: outputs, Order: order, Usage: engine.Usage{Prompt: 10, Completion: 5, Total: 15}}, nil
 }

@@ -14,6 +14,7 @@ type reachability struct {
 	plan      *Plan
 	decisions map[string]EdgeState
 	waiting   []candidate
+	rejected  []string
 	// Count remaining paths into each node by live incoming edges. An edge
 	// can be cut by a skipped ancestor before its own event arrives.
 	incoming map[string]int
@@ -91,6 +92,7 @@ func (r *reachability) cut(edge Edge) {
 // Observe only decisions already delivered to the filter. A buffered
 // consumer must never read the dispatcher's future state.
 func (r *reachability) advance(edge Edge, state EdgeState) []string {
+	r.rejected = r.rejected[:0]
 	if state != Unknown {
 		if _, seen := r.decisions[edge.ID]; seen {
 			return nil
@@ -104,6 +106,7 @@ func (r *reachability) advance(edge Edge, state EdgeState) []string {
 	pending := r.waiting[:0]
 	for _, c := range r.waiting {
 		if r.incoming[c.id] == 0 {
+			r.rejected = append(r.rejected, c.id)
 			continue
 		}
 		if state == Unknown {
