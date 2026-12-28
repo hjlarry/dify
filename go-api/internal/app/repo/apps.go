@@ -1,0 +1,179 @@
+package repo
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"math/big"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+type Store struct{ Pool *pgxpool.Pool }
+
+func code(size int) (string, error) {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	limit := big.NewInt(int64(len(alphabet)))
+	b := make([]byte, size)
+	for i := range b {
+		n, err := rand.Int(rand.Reader, limit)
+		if err != nil {
+			return "", err
+		}
+		b[i] = alphabet[n.Int64()]
+	}
+	return string(b), nil
+}
+
+func missing(err, kind error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return kind
+	}
+	return err
+}
+
+func (s *Store) withApp(ctx context.Context, scope domain.Scope, fn func(q *sqlc.Queries, app sqlc.LockAppRow) error) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		app, err := q.LockApp(ctx, sqlc.LockAppParams{Tenant: scope.Tenant, App: scope.App})
+		if err != nil {
+			return missing(err, domain.ErrMissing)
+		}
+		return fn(q, app)
+	})
+}
+
+func checkIcon(ctx context.Context, q *sqlc.Queries, tenant string, kind, icon *string) error {
+	if kind == nil || *kind != "image" || icon == nil || *icon == "" {
+		return nil
+	}
+	if uuid.Validate(*icon) != nil {
+		return domain.ErrIcon
+	}
+	_, err := q.AppIconOwned(ctx, sqlc.AppIconOwnedParams{Tenant: tenant, Icon: *icon})
+	return missing(err, domain.ErrIcon)
+}
+
+func (s *Store) Create(ctx context.Context, scope domain.Scope, m domain.Metadata, model map[string]any) (string, error) {
+	if err := m.Validate(true); err != nil {
+		return "", err
+	}
+	var id string
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		var err error
+		id, err = create(ctx, sqlc.New(tx), scope, m, model)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func create(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.Metadata, model map[string]any) (string, error) {
+	if m.IconType == nil {
+		emoji := "emoji"
+		m.IconType = &emoji
+	}
+	if err := checkIcon(ctx, q, scope.Tenant, m.IconType, m.Icon); err != nil {
+		return "", err
+	}
+	id, err := q.CreateApp(ctx, sqlc.CreateAppParams{Tenant: scope.Tenant, Account: scope.Account, Name: m.Name, Mode: m.Mode, Description: m.Description, Icon: m.Icon, IconType: m.IconType, IconBackground: m.IconBackground, UseIconAsAnswerIcon: m.AnswerIcon, MaxActiveRequests: m.MaxActive})
+	if err != nil {
+		return "", err
+	}
+	scope.App = id
+	token, err := code(16)
+	if err != nil {
+		return "", err
+	}
+	n, err := q.CreateAppSite(ctx, sqlc.CreateAppSiteParams{Tenant: scope.Tenant, App: id, Code: &token})
+	if err != nil {
+		return "", err
+	}
+	if n != 1 {
+		return "", domain.ErrForbidden
+	}
+	if m.Mode == "chat" || m.Mode == "agent-chat" {
+		if model == nil {
+			llm, err := q.WorkspaceDefaultLLM(ctx, scope.Tenant)
+			if errors.Is(err, pgx.ErrNoRows) {
+				llm.ProviderName = "openai"
+				llm.ModelName = "gpt-4o"
+			} else if err != nil {
+				return "", err
+			}
+			model = map[string]any{"model": map[string]any{"name": llm.ModelName, "provider": llm.ProviderName, "mode": "chat", "completion_params": map[string]any{}}}
+		}
+		if err := linkModel(ctx, q, scope, model); err != nil {
+			return "", err
+		}
+	}
+	return id, nil
+}
+
+func linkModel(ctx context.Context, q *sqlc.Queries, scope domain.Scope, model map[string]any) error {
+	raw, err := json.Marshal(model)
+	if err != nil {
+		return err
+	}
+	id, err := q.CreateModelConfig(ctx, sqlc.CreateModelConfigParams{Tenant: scope.Tenant, App: scope.App, Account: scope.Account, Config: raw})
+	if err != nil {
+		return err
+	}
+	n, err := q.LinkModelConfig(ctx, sqlc.LinkModelConfigParams{Tenant: scope.Tenant, App: scope.App, Config: id, Account: scope.Account})
+	if err == nil && n != 1 {
+		return domain.ErrMissing
+	}
+	return err
+}
+
+func (s *Store) Update(ctx context.Context, scope domain.Scope, m domain.Patch) error {
+	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if app.Mode == "agent" {
+			return domain.ErrForbidden
+		}
+		if m.UpdateIcon {
+			if m.IconType == nil {
+				m.IconType = app.IconType
+			}
+			if err := domain.ValidateIcon(m.IconType, m.Icon, m.IconBackground); err != nil {
+				return err
+			}
+			if err := checkIcon(ctx, q, scope.Tenant, m.IconType, m.Icon); err != nil {
+				return err
+			}
+		}
+		return q.UpdateApp(ctx, sqlc.UpdateAppParams{Tenant: scope.Tenant, Account: scope.Account, App: scope.App,
+			Name: m.Name, Description: m.Description, UpdateIcon: m.UpdateIcon, IconType: m.IconType, Icon: m.Icon, IconBackground: m.IconBackground,
+			MaxActiveRequests: m.MaxActive, UseIconAsAnswerIcon: m.AnswerIcon, EnableApi: m.EnabledAPI, EnableSite: m.EnabledSite})
+	})
+}
+
+func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
+	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if app.Mode == "agent" {
+			return domain.ErrForbidden
+		}
+		_, err := q.DeleteApp(ctx, sqlc.DeleteAppParams{Tenant: scope.Tenant, App: scope.App})
+		return err
+	})
+}
+
+func (s *Store) Star(ctx context.Context, scope domain.Scope, on bool) error {
+	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if !on {
+			return q.UnstarApp(ctx, sqlc.UnstarAppParams{Tenant: scope.Tenant, App: scope.App, Account: scope.Account})
+		}
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		return q.StarApp(ctx, sqlc.StarAppParams{ID: id.String(), Tenant: scope.Tenant, App: scope.App, Account: scope.Account})
+	})
+}

@@ -14,16 +14,23 @@ type Querier interface {
 	AccountStatus(ctx context.Context, account string) (string, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
+	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
+	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
+	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
+	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
+	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
+	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
@@ -35,9 +42,12 @@ type Querier interface {
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
+	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
+	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
@@ -47,6 +57,7 @@ type Querier interface {
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
+	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
@@ -55,11 +66,15 @@ type Querier interface {
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	StarApp(ctx context.Context, arg StarAppParams) error
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	UnstarApp(ctx context.Context, arg UnstarAppParams) error
+	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
+	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

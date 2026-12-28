@@ -1,0 +1,105 @@
+package domain
+
+import (
+	"context"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+var (
+	ErrMissing    = identity.Reject(404, "not_found", "App not found.")
+	ErrForbidden  = identity.Reject(403, "forbidden", "You do not have permission to access this resource.")
+	ErrInvalid    = identity.Reject(422, "unprocessable_entity", "Invalid application parameters.")
+	ErrIcon       = identity.Reject(400, "bad_request", "Invalid icon file.")
+	ErrMaxKeys    = identity.Reject(400, "max_keys_exceeded", "Cannot create more than 10 API keys for this resource type.")
+	ErrKeyMissing = identity.Reject(404, "not_found", "API key not found.")
+	ErrDeployed   = identity.Reject(409, "app_in_use", "The app is deployed, or being deployed, to one or more environments. Undeploy it from every environment before deleting the app.")
+	ErrDeployment = identity.Reject(503, "app_deploy_unavailable", "Cannot verify the deployment status of this resource right now. Please try again later.")
+	ErrQuota      = identity.Reject(403, "forbidden", "The number of apps has reached the limit of your subscription.")
+)
+
+type Scope struct{ Tenant, Account, App string }
+type Metadata struct {
+	Name           string  `json:"name"`
+	Mode           string  `json:"mode"`
+	Description    string  `json:"description"`
+	Icon           *string `json:"icon"`
+	IconType       *string `json:"icon_type"`
+	IconBackground *string `json:"icon_background"`
+	AnswerIcon     bool    `json:"use_icon_as_answer_icon"`
+	MaxActive      *int32  `json:"max_active_requests"`
+}
+
+func (m Metadata) Validate(create bool) error {
+	if m.Name == "" || utf8.RuneCountInString(m.Name) > 255 || utf8.RuneCountInString(m.Description) > 400 {
+		return ErrInvalid
+	}
+	if create {
+		switch m.Mode {
+		case "chat", "agent-chat", "workflow", "advanced-chat":
+		default:
+			return ErrInvalid
+		}
+	}
+	return ValidateIcon(m.IconType, m.Icon, m.IconBackground)
+}
+
+func ValidateIcon(kind, icon, background *string) error {
+	if kind != nil && *kind != "image" && *kind != "emoji" {
+		return ErrInvalid
+	}
+	if icon != nil && (utf8.RuneCountInString(*icon) > 255 || kind != nil && *kind == "image" && *icon != "" && uuid.Validate(*icon) != nil) {
+		return ErrIcon
+	}
+	if background != nil && utf8.RuneCountInString(*background) > 255 {
+		return ErrInvalid
+	}
+	return nil
+}
+
+type Patch struct {
+	Name, Description, IconType, Icon, IconBackground *string
+	UpdateIcon                                        bool
+	EnabledAPI, EnabledSite, AnswerIcon               *bool
+	MaxActive                                         *int32
+}
+
+type Filter struct {
+	Mode, Sort, Search                          string
+	Starred, APIEnabled, OnlyMine, Unrestricted bool
+	Published                                   *bool
+	Creators, Tags, Permitted                   []string
+	Page, Limit                                 int
+}
+
+type View map[string]any
+type Page struct {
+	Page    int    `json:"page"`
+	Limit   int    `json:"limit"`
+	Total   int64  `json:"total"`
+	HasMore bool   `json:"has_more"`
+	Data    []View `json:"data"`
+}
+
+type Key struct {
+	ID       string   `json:"id"`
+	Type     string   `json:"type"`
+	Token    string   `json:"token"`
+	Datasets []string `json:"dataset_ids"`
+	Spaces   []string `json:"knowledge_space_ids"`
+	Created  int64    `json:"created_at"`
+	LastUsed *int64   `json:"last_used_at"`
+}
+
+type Store interface {
+	Create(context.Context, Scope, Metadata, map[string]any) (string, error)
+	Update(context.Context, Scope, Patch) error
+	Remove(context.Context, Scope) error
+	Star(context.Context, Scope, bool) error
+	Read(context.Context, Scope, Filter) (Page, error)
+	Keys(context.Context, Scope) ([]Key, error)
+	CreateKey(context.Context, Scope) (Key, error)
+	DeleteKey(context.Context, Scope, string) error
+}
