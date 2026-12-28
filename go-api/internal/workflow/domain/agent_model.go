@@ -63,11 +63,19 @@ func (m AgentModel) ModelSettings() map[string]any {
 	return settings
 }
 
+type AgentVariable struct {
+	Name, Type string
+	Required   bool
+	Default    any
+}
+
 // AgentSoul contains the stable fields shared by Agent apps and workflow
 // nodes. Additional resources require independent resolution by the host.
 type AgentSoul struct {
-	Model  AgentModel
-	Prompt struct {
+	AppVariables []AgentVariable `json:"app_variables"`
+	AppFeatures  map[string]any  `json:"app_features"`
+	Model        AgentModel
+	Prompt       struct {
 		System string `json:"system_prompt"`
 	}
 	Tools struct {

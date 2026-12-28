@@ -34,10 +34,14 @@ func (s *Service) PrepareDirect(ctx context.Context, r domain.Request) (domain.D
 		t.Overrides, raw = string(r.Override), r.Override
 	}
 	d.Turn = t
-	if err = d.Configure(raw); err != nil {
+	return s.prepareForm(ctx, d, r, raw)
+}
+
+func (s *Service) prepareForm(ctx context.Context, d domain.Direct, r domain.Request, raw []byte) (domain.Direct, error) {
+	if err := d.Configure(raw); err != nil {
 		return d, err
 	}
-	if t.Origin == "debugger" {
+	if d.Origin == "debugger" {
 		d.Config.Sources.Enabled = true
 	}
 	values, err := nodes.PrepareLegacyInputs(ctx, d.Config.Form, r.Inputs)

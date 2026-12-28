@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,11 +18,14 @@ import (
 // A continued conversation pins its original model configuration even after
 // the app publishes a new one. A missing pin must never fall back to latest.
 func (s Store) ModelConfig(ctx context.Context, t domain.Turn, pin string) (string, []byte, error) {
-	if !t.Caller.Valid() || !t.Fresh && uuid.Validate(pin) != nil || t.Fresh && pin != "" {
+	if !t.Caller.Valid() || t.Mode != "agent" && !t.Fresh && uuid.Validate(pin) != nil || (t.Fresh || t.Mode == "agent") && pin != "" {
 		return "", nil, domain.ErrConfig
 	}
 	row, err := sqlc.New(s.Pool).DirectModelConfig(ctx, sqlc.DirectModelConfigParams{Tenant: t.Tenant, App: t.App, Pinned: pin, Mode: t.Mode})
 	if err != nil {
+		if t.Mode == "agent" && errors.Is(err, pgx.ErrNoRows) {
+			return "", []byte("{}"), nil
+		}
 		return "", nil, noRow(err, domain.ErrConfig)
 	}
 	var fields apps.View
