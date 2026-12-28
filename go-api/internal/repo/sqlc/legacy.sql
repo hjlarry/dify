@@ -172,3 +172,13 @@ CREATE TABLE public.tool_files (
 CREATE INDEX tool_file_conversation_id_idx ON public.tool_files (conversation_id);
 CREATE INDEX tool_file_owner_idx ON public.tool_files (tenant_id,user_id);
 CREATE INDEX tool_file_agent_run_idx ON public.tool_files (tenant_id,agent_run_id);
+
+-- models/oauth.py DatasourceProvider (AdjustedJSON is jsonb on PostgreSQL).
+CREATE TABLE datasource_providers (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, name varchar(255) NOT NULL,
+    provider varchar(128) NOT NULL, plugin_id varchar(255) NOT NULL, auth_type varchar(255) NOT NULL,
+    encrypted_credentials jsonb NOT NULL, user_id uuid, avatar_url text,
+    is_default boolean NOT NULL, expires_at integer NOT NULL, visibility varchar(40) NOT NULL,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id,plugin_id,provider,name)
+);

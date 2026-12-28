@@ -1,0 +1,105 @@
+package knowledge_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+)
+
+func TestWebsiteSourceIdentity(t *testing.T) {
+	// Generated with 1.21.1 WebsiteCrawlProvider.instance_id,
+	// _receipt_key and _start_marker_key.
+	for name, instance := range map[string]string{
+		"firecrawl":  "bd0ac683a5d3a926eb9c2f216ea54081970e6c9cf4d29814d296e87298dcbfe5",
+		"watercrawl": "bd3c223aca41c0eec303e124293c7494a616e41a574beb3c5a76656067090f66",
+		"jinareader": "b1f29bbf5f0f7bb49859bf04c53bdda5d53d0d17624c79c2f20f20c9f89785cb",
+	} {
+		p, err := domain.LookupSource(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := p.Website(object{"base_url": " HTTPS://Site.EXAMPLE:443/aB/// "})
+		if err != nil || a.Instance != instance {
+			t.Fatalf("%s instance=%s err=%v", name, a.Instance, err)
+		}
+	}
+	p, _ := domain.LookupSource("firecrawl")
+	a, err := p.Website(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tenant = "166ad18e-30ab-479a-902a-6826bbbeb650"
+	const digest = "4383a98254042165e27ea11c91de9b8a256f3ebde4746d240267a6d59a34101f"
+	const instance = "ce9f1d3a249cf1516fed4c4f9d2849f4c11faf1bccfea1b8080d53fecc2e4797"
+	r, err := a.Reference(tenant, "j-128_1")
+	if err != nil || r.StorageKey() != "website_files/"+tenant+"/firecrawl/"+instance+"/"+digest || r.TimerKey() != "website_crawl:"+tenant+":firecrawl:"+instance+":"+digest {
+		t.Fatal(r, err)
+	}
+	for _, job := range []string{"", "a/..", "?other", "%2F", "."} {
+		if _, err := a.Reference(tenant, job); err == nil {
+			t.Fatal(job)
+		}
+	}
+	for _, v := range []any{true, 23, "https://me:pass@site", "http://site?p", "https://site:98766", " "} {
+		if _, err := p.Website(object{"base_url": v}); err == nil {
+			t.Fatal(v)
+		}
+	}
+}
+
+type sourceVault struct{ provider.Vault }
+
+func (sourceVault) Decrypt(ctx context.Context, tenant, raw string, fields []string) (provider.Credentials, error) {
+	return provider.ParseCredentials(raw)
+}
+
+func (c *fixture) addSourceCredential(name, owner, visibility, raw string, preferred bool) string {
+	p, err := domain.LookupSource(name)
+	if err != nil {
+		c.T.Fatal(err)
+	}
+	id := uuid.NewString()
+	pgtest.Exec(c.T, c.Storage.PG, `INSERT INTO datasource_providers(id,tenant_id,name,provider,plugin_id,auth_type,encrypted_credentials,user_id,is_default,expires_at,visibility) VALUES($1,$2,$3,$4,$5,'api-key',$6,nullif($7::text,'')::uuid,$8,-1,$9)`, id, c.Tenant, "test "+id, name, p.Plugin, raw, owner, preferred, visibility)
+	return id
+}
+
+func TestSourceCredentialVisibility(t *testing.T) {
+	c := setup(t)
+	p, _ := domain.LookupSource("notion_datasource")
+	a := domain.Scope{Tenant: c.Tenant, Account: c.Account, Role: "owner"}
+	owner := uuid.NewString()
+	team := c.addSourceCredential(p.Name, "", "all_team_members", "{}", false)
+	private := c.addSourceCredential(p.Name, owner, "only_me", "{}", true)
+	shared := c.addSourceCredential(p.Name, owner, "partial_members", "{}", false)
+	check := func(actor domain.Scope, id string, stored bool, want string) {
+		t.Helper()
+		got, err := c.svc.Store.SourceCredential(t.Context(), actor, p, id, stored)
+		if got.ID != want || want == "" && !errors.Is(err, domain.ErrSourceCredential) || want != "" && err != nil {
+			t.Fatalf("selected %q got %q, want %q: %v", id, got.ID, want, err)
+		}
+	}
+	check(a, "", false, team)
+	check(a, private, false, "")
+	check(a, private, true, private)
+	check(a, shared, false, "")
+	for _, kind := range []string{"builtin_tool_provider", "datasource_provider"} {
+		pgtest.Exec(t, c.Storage.PG, `INSERT INTO credential_permissions(credential_id,credential_type,account_id,tenant_id) VALUES($1,$2,$3,$4)`, shared, kind, c.Account, c.Tenant)
+		check(a, shared, false, map[string]string{"datasource_provider": shared}[kind])
+	}
+	check(domain.Scope{Tenant: uuid.NewString(), Account: owner}, private, true, "")
+	check(domain.Scope{Tenant: c.Tenant, Account: owner}, "", false, private)
+	pgtest.Exec(t, c.Storage.PG, "DELETE FROM datasource_providers WHERE id=$1", private)
+	check(a, private, true, "")
+	check(a, "invalid", false, "")
+	c.svc.Vault = sourceVault{}
+	c.addSourceCredential("firecrawl", "", "all_team_members", `{"base_url":"https://abc.test/api","firecrawl_api_key":"key"}`, true)
+	web, err := c.svc.WebAccess(t.Context(), a, "firecrawl")
+	if err != nil || web.Key != "key" || web.Base != "https://abc.test/api" {
+		t.Fatal(err)
+	}
+}

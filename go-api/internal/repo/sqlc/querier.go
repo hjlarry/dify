@@ -252,6 +252,7 @@ type Querier interface {
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
+	SourceCredential(ctx context.Context, arg SourceCredentialParams) (SourceCredentialRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	app "github.com/langgenius/dify/go-api/internal/app/domain"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"slices"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
@@ -19,6 +20,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	SourceStore
 	Documents
 	SearchStore
 	Segments
@@ -36,6 +38,7 @@ type Access interface {
 }
 
 type Service struct {
+	Vault             provider.Vault
 	TokenCounter      TokenCounter
 	SegmentBatchLimit int
 	SegmentLimit      int
