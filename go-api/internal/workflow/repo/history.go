@@ -107,6 +107,14 @@ func recordChanges(ctx context.Context, q *sqlc.Queries, j domain.Job, seq int64
 				return 0, err
 			}
 		}
+		if len(c.Draft) > 0 {
+			if j.Origin != "debugger" {
+				return 0, domain.ErrRunConflict
+			}
+			if err = saveDraftValues(ctx, q, o.Principal(), c.Draft); err != nil {
+				return 0, err
+			}
+		}
 		for _, v := range c.Variables {
 			if o.Conversation == "" || !json.Valid(v.Data) || uuid.Validate(v.ID) != nil {
 				return 0, domain.ErrRunConflict

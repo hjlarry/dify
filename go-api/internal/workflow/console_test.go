@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -43,6 +44,22 @@ func TestConsoleDraftStream(t *testing.T) {
 	var creator, role, origin, version string
 	if err := h.c.Storage.PG.QueryRow(t.Context(), "SELECT created_by::text,created_by_role,triggered_from,version FROM workflow_runs WHERE id=$1", end["id"]).Scan(&creator, &role, &origin, &version); err != nil || creator != h.c.Account || role != "account" || origin != "debugging" || version != "draft" {
 		t.Fatal(creator, role, origin, version, err)
+	}
+	p := domain.Principal{Tenant: h.c.Tenant, App: h.app, User: h.c.Account, Role: "account"}
+	rows, err := h.s.Runs.DraftValues(t.Context(), p, []string{"s", "e", "sys"})
+	saved := map[string]string{}
+	for _, v := range rows {
+		if v.Execution == "" || v.Initial || v.ID == "" {
+			t.Fatal(v)
+		}
+		saved[v.Node+"."+v.Name] = v.Body
+	}
+	if err != nil || saved["s.text"] != "\"草稿\"" || saved["e.draft"] != saved["s.text"] || saved["sys.user_id"] != "\""+p.User+"\"" {
+		t.Fatal(err, saved)
+	}
+	p.User = uuid.NewString()
+	if other, err := h.s.Runs.DraftValues(t.Context(), p, []string{"s", "sys", "e"}); err != nil || len(other) > 0 {
+		t.Fatal(err, other)
 	}
 	h.json("GET", "/v1/workflow/"+end["id"].(string)+"/events?user=visitor", nil, 404)
 	if logs := h.json("GET", "/v1/workflows/logs", nil, 200); logs["total"] != float64(0) {

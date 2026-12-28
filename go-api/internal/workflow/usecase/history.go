@@ -186,6 +186,13 @@ func (h *History) finishNode(c *domain.Change, e engine.Event) error {
 	}
 	n.Finished, n.Error = time.Now().UTC(), e.Error
 	n.Status = map[engine.EventKind]string{engine.NodeRunRetry: "retry", engine.NodeRunException: "exception", engine.NodeRunPauseRequested: "paused", engine.NodeRunFailed: "failed", engine.NodeRunSucceeded: "succeeded"}[e.Kind]
+	if h.Job.Origin == "debugger" && !e.Hidden {
+		var err error
+		c.Draft, err = DraftOutputs(n, e.Result, e.ContainerID != "")
+		if err != nil {
+			return err
+		}
+	}
 	result := e.Result
 	if n.Type == "start" {
 		result.Outputs = result.Inputs
