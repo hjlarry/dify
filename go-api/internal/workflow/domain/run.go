@@ -54,6 +54,7 @@ type Execution struct {
 	Tools                                          map[string]provider.WorkflowTool `json:",omitempty"`
 	Query                                          string                           `json:",omitempty"`
 	Round                                          int                              `json:",omitempty"`
+	Reservation                                    string                           `json:",omitempty"`
 	Trace                                          string                           `json:",omitempty"`
 }
 
@@ -78,10 +79,10 @@ func (e Execution) Valid() bool {
 
 type Job struct {
 	Execution
-	Lease, PauseID      string
-	Attempt             int
-	Stopping, Uncertain bool
-	Checkpoint          []byte
+	Lease, PauseID                string
+	Attempt                       int
+	Stopping, Uncertain, Admitted bool
+	Checkpoint                    []byte
 }
 type Run struct {
 	Owner                                       RunOwner

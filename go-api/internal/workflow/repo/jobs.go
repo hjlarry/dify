@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +15,10 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
-type Runs struct{ Pool *pgxpool.Pool }
+type Runs struct {
+	Pool         *pgxpool.Pool
+	DefaultLimit int
+}
 
 func noRow(err, kind error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -70,8 +74,12 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 		if current != v {
 			return domain.ErrRunConflict
 		}
-		if cap > 0 && (limit <= 0 || int(cap) < limit) {
-			limit = int(cap)
+		appLimit := int(cap)
+		if appLimit == 0 {
+			appLimit = s.DefaultLimit
+		}
+		if appLimit > 0 && (limit <= 0 || appLimit < limit) {
+			limit = appLimit
 		}
 		if limit > 0 {
 			n, err := q.ActiveExecutions(ctx, sqlc.ActiveExecutionsParams{Tenant: o.Tenant, App: o.App})
@@ -86,7 +94,7 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 			Task: e.Task, Workflow: o.Workflow, Graph: v.Graph, PinnedVersion: v.Version, Env: v.Environment, Variables: v.Conversation, Features: v.Features, Origin: e.Trigger, Inputs: string(e.Inputs)})); err != nil {
 			return err
 		}
-		return expectOne(q.ScheduleExecution(ctx, sqlc.ScheduleExecutionParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Task: e.Task, Payload: payload}))
+		return expectOne(q.ScheduleExecution(ctx, sqlc.ScheduleExecutionParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Task: e.Task, Payload: payload, Reserved: e.Reservation != ""}))
 	})
 }
 
@@ -120,7 +128,7 @@ func (s Runs) Claim(ctx context.Context, id string, ttl time.Duration) (domain.J
 			return domain.ErrRunConflict
 		}
 		j.Lease, j.Attempt, j.Stopping, j.Uncertain = lease, int(row.Attempt), bound.Stopping, row.EffectPending
-		j.Checkpoint, j.PauseID = row.Checkpoint, row.PauseID
+		j.Checkpoint, j.PauseID, j.Admitted = row.Checkpoint, row.PauseID, row.Admitted
 		return nil
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -185,4 +193,34 @@ func (s Runs) Stop(ctx context.Context, p domain.Principal, task string) error {
 		}
 		return nil
 	})
+}
+
+// Scheduled resolves a lost commit acknowledgement and distinguishes an exact
+// retry from another operation carrying the same billing idempotency key.
+func (s Runs) Scheduled(ctx context.Context, e domain.Execution) (bool, error) {
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return false, err
+	}
+	row, err := sqlc.New(s.Pool).CheckScheduledExecution(ctx, sqlc.CheckScheduledExecutionParams{Tenant: e.Owner.Tenant, RunID: e.Owner.Run})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if row.Graph == nil || *row.Graph != e.Definition.Graph || !bytes.Equal(row.Payload, payload) {
+		return true, domain.ErrRunConflict
+	}
+	return true, nil
+}
+
+func (s Runs) ConfirmCharge(ctx context.Context, e domain.Execution) error {
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	return expectOne(sqlc.New(s.Pool).ConfirmWorkflowCharge(ctx, sqlc.ConfirmWorkflowChargeParams{
+		Tenant: e.Owner.Tenant, App: e.Owner.App, Task: e.Task, RunID: e.Owner.Run, Payload: payload,
+	}))
 }

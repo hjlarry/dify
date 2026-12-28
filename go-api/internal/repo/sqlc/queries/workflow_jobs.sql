@@ -37,8 +37,9 @@ FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sql
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ScheduleExecution :execrows
-INSERT INTO go_workflow_jobs(tenant_id,app_id,run_id,task_id,payload,state)
-VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(run_id)::text::uuid,sqlc.arg(task)::text::uuid,sqlc.arg(payload),'ready')
+INSERT INTO go_workflow_jobs(tenant_id,app_id,run_id,task_id,payload,state,available_at)
+VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(run_id)::text::uuid,sqlc.arg(task)::text::uuid,sqlc.arg(payload),'ready',
+       CASE WHEN sqlc.arg(reserved)::boolean THEN clock_timestamp()+interval '10 seconds' ELSE clock_timestamp() END)
 ON CONFLICT DO NOTHING;
 
 -- name: ClaimExecution :one
@@ -51,7 +52,7 @@ UPDATE go_workflow_jobs j SET lease=sqlc.arg(lease)::text::uuid,attempt=j.attemp
  available_at=clock_timestamp()+sqlc.arg(ttl_ms)::bigint*interval '1 millisecond'
 FROM picked p WHERE p.run_id=j.run_id
 RETURNING j.run_id::text AS id,j.tenant_id::text AS tenant,j.app_id::text AS app,j.task_id::text AS task,
- j.payload,j.checkpoint,j.effect_pending,j.attempt,coalesce(j.pause_id::text,'')::text AS pause_id;
+ j.payload,j.checkpoint,j.effect_pending,j.attempt,(j.admitted_at IS NOT NULL)::boolean AS admitted,coalesce(j.pause_id::text,'')::text AS pause_id;
 
 -- name: StartExecution :one
 UPDATE workflow_runs r SET status='running' WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid
@@ -94,3 +95,13 @@ AND r.status IN ('scheduled','running','paused');
 UPDATE go_workflow_jobs j SET state='ready',available_at=clock_timestamp()
 WHERE j.run_id=sqlc.arg(run_id)::text::uuid AND j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid
 AND j.state='paused';
+
+-- name: CheckScheduledExecution :one
+SELECT j.payload,r.graph FROM go_workflow_jobs j JOIN workflow_runs r ON j.run_id=r.id AND j.app_id=r.app_id AND j.tenant_id=r.tenant_id
+WHERE j.run_id=sqlc.arg(run_id)::text::uuid AND j.tenant_id=sqlc.arg(tenant)::text::uuid;
+
+-- name: ConfirmWorkflowCharge :execrows
+UPDATE go_workflow_jobs j SET admitted_at=coalesce(j.admitted_at,clock_timestamp()),
+ available_at=CASE WHEN j.state='ready' AND j.admitted_at IS NULL THEN clock_timestamp() ELSE j.available_at END
+WHERE j.run_id=sqlc.arg(run_id)::text::uuid AND j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid
+ AND j.task_id=sqlc.arg(task)::text::uuid AND j.payload=sqlc.arg(payload);

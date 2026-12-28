@@ -28,6 +28,28 @@ func (q *Queries) ActiveExecutions(ctx context.Context, arg ActiveExecutionsPara
 	return count, err
 }
 
+const checkScheduledExecution = `-- name: CheckScheduledExecution :one
+SELECT j.payload,r.graph FROM go_workflow_jobs j JOIN workflow_runs r ON j.run_id=r.id AND j.app_id=r.app_id AND j.tenant_id=r.tenant_id
+WHERE j.run_id=$1::text::uuid AND j.tenant_id=$2::text::uuid
+`
+
+type CheckScheduledExecutionParams struct {
+	RunID  string `json:"run_id"`
+	Tenant string `json:"tenant"`
+}
+
+type CheckScheduledExecutionRow struct {
+	Payload []byte  `json:"payload"`
+	Graph   *string `json:"graph"`
+}
+
+func (q *Queries) CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error) {
+	row := q.db.QueryRow(ctx, checkScheduledExecution, arg.RunID, arg.Tenant)
+	var i CheckScheduledExecutionRow
+	err := row.Scan(&i.Payload, &i.Graph)
+	return i, err
+}
+
 const claimExecution = `-- name: ClaimExecution :one
 WITH picked AS (
     SELECT j.run_id FROM go_workflow_jobs j WHERE j.state IN ('ready','running')
@@ -38,7 +60,7 @@ UPDATE go_workflow_jobs j SET lease=$1::text::uuid,attempt=j.attempt+1,state='ru
  available_at=clock_timestamp()+$2::bigint*interval '1 millisecond'
 FROM picked p WHERE p.run_id=j.run_id
 RETURNING j.run_id::text AS id,j.tenant_id::text AS tenant,j.app_id::text AS app,j.task_id::text AS task,
- j.payload,j.checkpoint,j.effect_pending,j.attempt,coalesce(j.pause_id::text,'')::text AS pause_id
+ j.payload,j.checkpoint,j.effect_pending,j.attempt,(j.admitted_at IS NOT NULL)::boolean AS admitted,coalesce(j.pause_id::text,'')::text AS pause_id
 `
 
 type ClaimExecutionParams struct {
@@ -56,6 +78,7 @@ type ClaimExecutionRow struct {
 	Checkpoint    []byte `json:"checkpoint"`
 	EffectPending bool   `json:"effect_pending"`
 	Attempt       int32  `json:"attempt"`
+	Admitted      bool   `json:"admitted"`
 	PauseID       string `json:"pause_id"`
 }
 
@@ -71,9 +94,39 @@ func (q *Queries) ClaimExecution(ctx context.Context, arg ClaimExecutionParams) 
 		&i.Checkpoint,
 		&i.EffectPending,
 		&i.Attempt,
+		&i.Admitted,
 		&i.PauseID,
 	)
 	return i, err
+}
+
+const confirmWorkflowCharge = `-- name: ConfirmWorkflowCharge :execrows
+UPDATE go_workflow_jobs j SET admitted_at=coalesce(j.admitted_at,clock_timestamp()),
+ available_at=CASE WHEN j.state='ready' AND j.admitted_at IS NULL THEN clock_timestamp() ELSE j.available_at END
+WHERE j.run_id=$1::text::uuid AND j.tenant_id=$2::text::uuid AND j.app_id=$3::text::uuid
+ AND j.task_id=$4::text::uuid AND j.payload=$5
+`
+
+type ConfirmWorkflowChargeParams struct {
+	RunID   string `json:"run_id"`
+	Tenant  string `json:"tenant"`
+	App     string `json:"app"`
+	Task    string `json:"task"`
+	Payload []byte `json:"payload"`
+}
+
+func (q *Queries) ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmWorkflowCharge,
+		arg.RunID,
+		arg.Tenant,
+		arg.App,
+		arg.Task,
+		arg.Payload,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createScheduledRun = `-- name: CreateScheduledRun :execrows
@@ -361,17 +414,19 @@ func (q *Queries) RenewExecution(ctx context.Context, arg RenewExecutionParams) 
 }
 
 const scheduleExecution = `-- name: ScheduleExecution :execrows
-INSERT INTO go_workflow_jobs(tenant_id,app_id,run_id,task_id,payload,state)
-VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5,'ready')
+INSERT INTO go_workflow_jobs(tenant_id,app_id,run_id,task_id,payload,state,available_at)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5,'ready',
+       CASE WHEN $6::boolean THEN clock_timestamp()+interval '10 seconds' ELSE clock_timestamp() END)
 ON CONFLICT DO NOTHING
 `
 
 type ScheduleExecutionParams struct {
-	Tenant  string `json:"tenant"`
-	App     string `json:"app"`
-	RunID   string `json:"run_id"`
-	Task    string `json:"task"`
-	Payload []byte `json:"payload"`
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	RunID    string `json:"run_id"`
+	Task     string `json:"task"`
+	Payload  []byte `json:"payload"`
+	Reserved bool   `json:"reserved"`
 }
 
 func (q *Queries) ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error) {
@@ -381,6 +436,7 @@ func (q *Queries) ScheduleExecution(ctx context.Context, arg ScheduleExecutionPa
 		arg.RunID,
 		arg.Task,
 		arg.Payload,
+		arg.Reserved,
 	)
 	if err != nil {
 		return 0, err
