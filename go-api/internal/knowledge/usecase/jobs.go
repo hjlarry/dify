@@ -10,6 +10,8 @@ import (
 )
 
 type Jobs interface {
+	IndexWork(context.Context, domain.Job) (domain.IndexWork, error)
+	CommitIndex(context.Context, domain.Job, domain.Scope, domain.IndexWork, domain.IndexUpdate) error
 	PinIndex(context.Context, domain.Job, domain.Index) error
 	ReserveVectorSpace(context.Context, string, string, domain.VectorBudget) error
 	AdvanceIngest(context.Context, domain.Job, domain.Scope, domain.IndexSource, domain.IngestStep) (domain.IndexSource, error)

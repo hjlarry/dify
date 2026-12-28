@@ -11,10 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
 type Store struct {
+	Objects         blob.Store
+	KeywordStorage  string
 	Cache           *redis.Client
 	Prefix          string
 	Pool            *pgxpool.Pool

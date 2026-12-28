@@ -90,6 +90,9 @@ func updateSegment(ctx context.Context, q *sqlc.Queries, r domain.SegmentRef, ro
 			return 0, err
 		}
 	}
+	if content != row.Content && v.Keywords == nil && c.Parent.Technique == "economy" {
+		keywords = []byte("null")
+	}
 	changed := content != row.Content || answer != row.Answer
 	if changed {
 		tokens = int32(v.Tokens)
