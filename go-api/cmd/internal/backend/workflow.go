@@ -7,6 +7,7 @@ import (
 
 	search "github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/mailer"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -65,5 +66,14 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		Admission: usecase.Admission{Store: runs, Cloud: cfg.BillingEnabled, SaaS: b.Console.Auth.SaaS, MaxActive: positive("APP_MAX_ACTIVE_REQUESTS", 0)},
 		Cache:     engine.NewCache(workflow.Compiler(), 128), MaxSteps: positive("WORKFLOW_MAX_EXECUTION_STEPS", 500), MaxVariableSize: positive("MAX_VARIABLE_SIZE", 200*1024),
 		MaxTime: seconds("WORKFLOW_MAX_EXECUTION_TIME", time.Hour), Parallelism: positive("GRAPH_ENGINE_MAX_WORKERS", 10)}
+	forms := &usecase.Forms{Store: runs, Objects: b.Objects, Vault: b.Providers.Vault, WebURL: cfg.AppWebURL, Global: seconds("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 7*24*time.Hour)}
+	sender, err := mailer.Configured()
+	if err != nil {
+		return err
+	}
+	if sender != nil {
+		forms.Mail = sender
+	}
+	b.Workflows.Forms = forms
 	return nil
 }

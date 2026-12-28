@@ -21,6 +21,7 @@ type Querier interface {
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
 	ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error)
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
+	ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
@@ -80,6 +81,7 @@ type Querier interface {
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	CloseExecutionJob(ctx context.Context, arg CloseExecutionJobParams) (int64, error)
+	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
@@ -200,6 +202,7 @@ type Querier interface {
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
+	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
 	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
@@ -273,6 +276,7 @@ type Querier interface {
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
+	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
@@ -315,6 +319,7 @@ type Querier interface {
 	RetirePauseReasons(ctx context.Context, pauseID string) error
 	RetrievalPrincipal(ctx context.Context, arg RetrievalPrincipalParams) (string, error)
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
+	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
 	// A key losing its *last* binding would become a tenant-wide credential.

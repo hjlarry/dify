@@ -94,6 +94,11 @@ func addForm(ctx context.Context, q *sqlc.Queries, f domain.FormRecord, deliveri
 			if err = q.AddFormRecipient(ctx, sqlc.AddFormRecipientParams{Recipient: r.ID, FormID: f.ID, Delivery: d.ID, Kind: r.Kind, Payload: string(r.Payload), Token: r.Token}); err != nil {
 				return err
 			}
+			if d.Kind == "email" {
+				if err = q.QueueFormMail(ctx, sqlc.QueueFormMailParams{Recipient: r.ID, RunID: f.Run}); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -287,4 +292,45 @@ func (s Runs) FormMembers(ctx context.Context, tenant string, everyone bool, ids
 		out[r.ID] = r.Email
 	}
 	return out, nil
+}
+
+func (s Runs) ClaimMail(ctx context.Context, global time.Duration) (domain.FormMail, bool, error) {
+	var mail domain.FormMail
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		lease := uuid.NewString()
+		row, err := q.LeaseFormMail(ctx, lease)
+		if err != nil {
+			return err
+		}
+		mail.Recipient, mail.Lease = row.Recipient, lease
+		active, err := q.ActiveFormMail(ctx, sqlc.ActiveFormMailParams{RunID: row.RunID, Recipient: row.Recipient, GlobalSecs: int64(global / time.Second)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var recipient struct{ Email string }
+		var delivery struct {
+			Config struct{ Subject, Body string }
+		}
+		if json.Unmarshal([]byte(active.RecipientPayload), &recipient) != nil || json.Unmarshal([]byte(active.ChannelPayload), &delivery) != nil {
+			return nil
+		}
+		mail.Token, mail.Address, mail.Subject, mail.Body = active.AccessToken, recipient.Email, delivery.Config.Subject, delivery.Config.Body
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.FormMail{}, false, nil
+	}
+	return mail, err == nil, err
+}
+
+func (s Runs) SettleMail(ctx context.Context, m domain.FormMail, retry bool) error {
+	q := sqlc.New(s.Pool)
+	if retry {
+		return leaseWrite(q.RetryFormMail(ctx, sqlc.RetryFormMailParams{Recipient: m.Recipient, Lease: m.Lease}))
+	}
+	return leaseWrite(q.CompleteFormMail(ctx, sqlc.CompleteFormMailParams{Recipient: m.Recipient, Lease: m.Lease}))
 }

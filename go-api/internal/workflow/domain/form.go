@@ -156,3 +156,10 @@ type Submission struct {
 	Tenant, App, Run, Form, Recipient, Token, Action, Account, EndUser string
 	Data                                                               map[string]any
 }
+
+// FormMail is a single leased delivery. Never include delivery credentials
+// in workflow events or job payloads.
+type FormMail struct {
+	Recipient, Lease              string
+	Token, Address, Subject, Body string `json:"-"`
+}

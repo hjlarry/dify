@@ -61,6 +61,37 @@ func (q *Queries) AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormPa
 	return result.RowsAffected(), nil
 }
 
+const activeFormMail = `-- name: ActiveFormMail :one
+SELECT u.access_token,u.recipient_payload,d.channel_payload
+FROM human_input_form_recipients u JOIN human_input_forms f ON f.id=u.form_id
+JOIN human_input_form_deliveries d ON d.id=u.delivery_id AND d.form_id=f.id
+JOIN workflow_runs r ON r.id=f.workflow_run_id AND r.tenant_id=f.tenant_id AND r.app_id=f.app_id
+WHERE u.id=$1::text::uuid AND f.workflow_run_id=$2::text::uuid
+ AND u.recipient_type IN ('email_member','email_external') AND d.delivery_method_type='email'
+ AND r.status IN ('scheduled','running','paused') AND r.stop_requested_at IS NULL AND f.form_kind='runtime' AND f.status='waiting'
+ AND f.expiration_time>now() AT TIME ZONE 'UTC'
+ AND ($3::bigint<=0 OR f.created_at+$3::bigint*interval '1 second'>now() AT TIME ZONE 'UTC')
+`
+
+type ActiveFormMailParams struct {
+	Recipient  string `json:"recipient"`
+	RunID      string `json:"run_id"`
+	GlobalSecs int64  `json:"global_secs"`
+}
+
+type ActiveFormMailRow struct {
+	AccessToken      string `json:"access_token"`
+	RecipientPayload string `json:"recipient_payload"`
+	ChannelPayload   string `json:"channel_payload"`
+}
+
+func (q *Queries) ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error) {
+	row := q.db.QueryRow(ctx, activeFormMail, arg.Recipient, arg.RunID, arg.GlobalSecs)
+	var i ActiveFormMailRow
+	err := row.Scan(&i.AccessToken, &i.RecipientPayload, &i.ChannelPayload)
+	return i, err
+}
+
 const addFormDelivery = `-- name: AddFormDelivery :exec
 INSERT INTO human_input_form_deliveries(id,form_id,delivery_method_type,delivery_config_id,channel_payload)
 VALUES($1::text::uuid,$2::text::uuid,$3::text,
@@ -155,6 +186,23 @@ func (q *Queries) AddRunPause(ctx context.Context, arg AddRunPauseParams) error 
 		arg.ObjectKey,
 	)
 	return err
+}
+
+const completeFormMail = `-- name: CompleteFormMail :execrows
+DELETE FROM go_workflow_form_mail m WHERE m.recipient_id=$1::text::uuid AND m.lease=$2::text::uuid
+`
+
+type CompleteFormMailParams struct {
+	Recipient string `json:"recipient"`
+	Lease     string `json:"lease"`
+}
+
+func (q *Queries) CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeFormMail, arg.Recipient, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createRuntimeForm = `-- name: CreateRuntimeForm :exec
@@ -307,6 +355,28 @@ func (q *Queries) GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) 
 	return result.RowsAffected(), nil
 }
 
+const leaseFormMail = `-- name: LeaseFormMail :one
+WITH next AS (
+ SELECT m.recipient_id FROM go_workflow_form_mail m
+ WHERE m.failed_at IS NULL AND m.available_at<=now()
+ ORDER BY m.available_at,m.recipient_id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+UPDATE go_workflow_form_mail m SET available_at=clock_timestamp()+interval '1 minute',lease=$1::text::uuid,attempt=m.attempt+1
+FROM next n WHERE m.recipient_id=n.recipient_id RETURNING m.recipient_id::text AS recipient,m.run_id::text AS run_id
+`
+
+type LeaseFormMailRow struct {
+	Recipient string `json:"recipient"`
+	RunID     string `json:"run_id"`
+}
+
+func (q *Queries) LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error) {
+	row := q.db.QueryRow(ctx, leaseFormMail, lease)
+	var i LeaseFormMailRow
+	err := row.Scan(&i.Recipient, &i.RunID)
+	return i, err
+}
+
 const lockFormExecution = `-- name: LockFormExecution :one
 SELECT j.state,coalesce(j.pause_id::text,'')::text AS pause_id,(r.stop_requested_at IS NOT NULL)::boolean AS stopping
 FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
@@ -388,6 +458,20 @@ func (q *Queries) NextFormDeadline(ctx context.Context, globalSecs int64) (NextF
 	return i, err
 }
 
+const queueFormMail = `-- name: QueueFormMail :exec
+INSERT INTO go_workflow_form_mail(recipient_id,run_id) VALUES($1::text::uuid,$2::text::uuid)
+`
+
+type QueueFormMailParams struct {
+	Recipient string `json:"recipient"`
+	RunID     string `json:"run_id"`
+}
+
+func (q *Queries) QueueFormMail(ctx context.Context, arg QueueFormMailParams) error {
+	_, err := q.db.Exec(ctx, queueFormMail, arg.Recipient, arg.RunID)
+	return err
+}
+
 const readRunPause = `-- name: ReadRunPause :one
 SELECT p.id::text AS id,p.workflow_id::text AS workflow,p.workflow_run_id::text AS run_id,p.state_object_key,p.resumed_at
 FROM workflow_pauses p WHERE p.workflow_run_id=$1::text::uuid AND p.workflow_id=$2::text::uuid
@@ -447,6 +531,25 @@ DELETE FROM workflow_pause_reasons p WHERE p.pause_id=$1::text::uuid
 func (q *Queries) RetirePauseReasons(ctx context.Context, pauseID string) error {
 	_, err := q.db.Exec(ctx, retirePauseReasons, pauseID)
 	return err
+}
+
+const retryFormMail = `-- name: RetryFormMail :execrows
+UPDATE go_workflow_form_mail m SET lease=NULL,available_at=clock_timestamp()+m.attempt*interval '30 seconds',
+ failed_at=CASE WHEN m.attempt>=5 THEN clock_timestamp() ELSE NULL END
+WHERE m.recipient_id=$1::text::uuid AND m.lease=$2::text::uuid
+`
+
+type RetryFormMailParams struct {
+	Recipient string `json:"recipient"`
+	Lease     string `json:"lease"`
+}
+
+func (q *Queries) RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retryFormMail, arg.Recipient, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const runtimeForm = `-- name: RuntimeForm :one

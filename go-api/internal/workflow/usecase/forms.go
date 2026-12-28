@@ -18,6 +18,8 @@ import (
 )
 
 type FormStore interface {
+	ClaimMail(context.Context, time.Duration) (domain.FormMail, bool, error)
+	SettleMail(context.Context, domain.FormMail, bool) error
 	Membership
 	Suspend(context.Context, domain.Job, domain.Suspension, domain.Completion) error
 	LoadPause(context.Context, domain.Job) (domain.Pause, error)
@@ -28,6 +30,8 @@ type FormStore interface {
 }
 
 type Forms struct {
+	Mail    Mailer
+	WebURL  string
 	Store   FormStore
 	Objects blob.Store
 	Vault   provider.Vault

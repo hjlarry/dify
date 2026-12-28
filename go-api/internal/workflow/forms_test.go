@@ -260,3 +260,96 @@ func TestHumanInputStorageRetry(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+type sendFormMessage func(context.Context, string, string, string, string) error
+
+func (f sendFormMessage) Send(ctx context.Context, id, to, subject, html string) error {
+	return f(ctx, id, to, subject, html)
+}
+
+func TestFormDelivery(t *testing.T) {
+	c, s := executionHost(t)
+	ctx := t.Context()
+	graph := strings.Replace(approvalGraph, `"审核","body":"{{#s.text#}} {{#url#}}"`, `"<b>审批</b>\r\n通知","body":"**{{#s.text#}}** [点击]({{#url#}}) ![pixel](https://example.org/track) [bad](javascript:bad) <script>no</script>"`, 1)
+	req := runRequest(t, c, graph)
+	req.Inputs = engine.Fields{"text": "确认"}
+	s.Forms = s.FormService()
+	s.Forms.WebURL = "https://demo.example.org/"
+	messages := make(chan []string, 20)
+	s.Forms.Mail = sendFormMessage(func(ctx context.Context, id, to, subject, html string) error {
+		messages <- []string{id, to, subject, html}
+		return errors.New("mailbox temporarily offline")
+	})
+	run := func() domain.Execution {
+		t.Helper()
+		e, err := s.Submit(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row := executeJob(t, s, e); row.Status != "paused" {
+			t.Fatal(row.Status, row.Error)
+		}
+		return e
+	}
+	e := run()
+	_, data := readFrames(t, s, e.Owner)
+	f, err := s.Runs.ExecutionForm(ctx, e.Owner, data["human_input_required"][0]["form_id"].(string), "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mail domain.Recipient
+	for _, r := range f.Recipients {
+		if r.Kind == "email_external" {
+			mail = r
+		}
+	}
+	if ok, err := s.Forms.Deliver(ctx); err == nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if len(messages) != 1 {
+		t.Fatal(len(messages))
+	}
+	sent := <-messages
+	if sent[0] != mail.ID || sent[1] != "a@example.org" || sent[2] != "审批 通知" || !strings.Contains(sent[3], "<strong>确认</strong>") || !strings.Contains(sent[3], `href="https://demo.example.org/form/`+mail.Token+`"`) || strings.Contains(sent[3], "javascript:") || strings.Contains(sent[3], "<script") || strings.Contains(sent[3], "track") {
+		t.Fatal("mail payload", sent[1:])
+	}
+	if ok, err := s.Forms.Deliver(ctx); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	s.Forms.Mail = sendFormMessage(func(ctx context.Context, id, to, subject, html string) error {
+		messages <- []string{id, to, subject, html}
+		return nil
+	})
+	pgtest.Exec(t, c.Storage.PG, "UPDATE go_workflow_form_mail SET available_at=now() WHERE recipient_id=$1", mail.ID)
+	results := make(chan bool, 10)
+	for range cap(results) {
+		go func() {
+			claimed, err := s.Forms.Deliver(ctx)
+			if err != nil {
+				t.Error(err)
+			}
+			results <- claimed
+		}()
+	}
+	count := 0
+	for range cap(results) {
+		if <-results {
+			count++
+		}
+	}
+	if count != 1 || len(messages) != 1 || !slices.Equal(sent, <-messages) {
+		t.Fatal(count)
+	}
+	second := run()
+	_, data = readFrames(t, s, second.Owner)
+	token := data["human_input_required"][0]["form_token"].(string)
+	if err = s.SubmitForm(ctx, second.Owner.Principal(), "service-api", token, "ok", engine.Fields{"note": "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Forms.Deliver(ctx); err != nil || !ok || len(messages) != 0 {
+		t.Fatal(ok, err)
+	}
+	if ok, err := s.Forms.Deliver(ctx); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+}

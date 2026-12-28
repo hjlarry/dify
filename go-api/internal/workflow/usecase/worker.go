@@ -220,22 +220,28 @@ func (w Worker) Run(ctx context.Context) error {
 	defer cancel()
 	var group sync.WaitGroup
 	if w.Forms != nil {
-		group.Go(func() {
-			for ctx.Err() == nil {
-				ok, err := w.Forms.Expire(ctx)
-				if err != nil && ctx.Err() == nil {
-					slog.Warn("workflow deadline check failed")
+		tasks := []func(context.Context) (bool, error){w.Forms.Expire}
+		if w.Forms.Mail != nil {
+			tasks = append(tasks, w.Forms.Deliver)
+		}
+		for _, task := range tasks {
+			group.Go(func() {
+				for ctx.Err() == nil {
+					ok, err := task(active)
+					if err != nil && ctx.Err() == nil {
+						slog.Warn("workflow form deadline or delivery failed")
+					}
+					if ok && err == nil {
+						continue
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(time.Second):
+					}
 				}
-				if ok && err == nil {
-					continue
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(time.Second):
-				}
-			}
-		})
+			})
+		}
 	}
 	for range max(1, w.Parallelism) {
 		group.Go(func() {

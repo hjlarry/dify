@@ -118,3 +118,34 @@ SELECT a.id::text AS id,a.email FROM tenant_account_joins j JOIN accounts a ON a
 WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='active'
  AND (sqlc.arg(everyone)::boolean OR a.id::text=ANY(sqlc.arg(members)::text[]))
 ORDER BY a.id;
+
+-- name: QueueFormMail :exec
+INSERT INTO go_workflow_form_mail(recipient_id,run_id) VALUES(sqlc.arg(recipient)::text::uuid,sqlc.arg(run_id)::text::uuid);
+
+-- name: LeaseFormMail :one
+WITH next AS (
+ SELECT m.recipient_id FROM go_workflow_form_mail m
+ WHERE m.failed_at IS NULL AND m.available_at<=now()
+ ORDER BY m.available_at,m.recipient_id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+UPDATE go_workflow_form_mail m SET available_at=clock_timestamp()+interval '1 minute',lease=sqlc.arg(lease)::text::uuid,attempt=m.attempt+1
+FROM next n WHERE m.recipient_id=n.recipient_id RETURNING m.recipient_id::text AS recipient,m.run_id::text AS run_id;
+
+-- name: ActiveFormMail :one
+SELECT u.access_token,u.recipient_payload,d.channel_payload
+FROM human_input_form_recipients u JOIN human_input_forms f ON f.id=u.form_id
+JOIN human_input_form_deliveries d ON d.id=u.delivery_id AND d.form_id=f.id
+JOIN workflow_runs r ON r.id=f.workflow_run_id AND r.tenant_id=f.tenant_id AND r.app_id=f.app_id
+WHERE u.id=sqlc.arg(recipient)::text::uuid AND f.workflow_run_id=sqlc.arg(run_id)::text::uuid
+ AND u.recipient_type IN ('email_member','email_external') AND d.delivery_method_type='email'
+ AND r.status IN ('scheduled','running','paused') AND r.stop_requested_at IS NULL AND f.form_kind='runtime' AND f.status='waiting'
+ AND f.expiration_time>now() AT TIME ZONE 'UTC'
+ AND (sqlc.arg(global_secs)::bigint<=0 OR f.created_at+sqlc.arg(global_secs)::bigint*interval '1 second'>now() AT TIME ZONE 'UTC');
+
+-- name: CompleteFormMail :execrows
+DELETE FROM go_workflow_form_mail m WHERE m.recipient_id=sqlc.arg(recipient)::text::uuid AND m.lease=sqlc.arg(lease)::text::uuid;
+
+-- name: RetryFormMail :execrows
+UPDATE go_workflow_form_mail m SET lease=NULL,available_at=clock_timestamp()+m.attempt*interval '30 seconds',
+ failed_at=CASE WHEN m.attempt>=5 THEN clock_timestamp() ELSE NULL END
+WHERE m.recipient_id=sqlc.arg(recipient)::text::uuid AND m.lease=sqlc.arg(lease)::text::uuid;
