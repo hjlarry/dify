@@ -1,0 +1,94 @@
+// Package domain describes retrieval independently of workflow execution,
+// the vector backend and the externally managed KnowledgeFS service.
+package domain
+
+import (
+	"context"
+	"errors"
+)
+
+type Object = map[string]any
+
+var ErrRetrieval = errors.New("knowledge retrieval is unavailable")
+
+// Caller is populated by the authenticated host, never by the graph.
+type Caller struct{ Tenant, App, User, Role, Workflow, Run string }
+
+func (s Caller) Valid() bool {
+	return s.Tenant != "" && s.App != "" && s.User != "" && (s.Role == "account" || s.Role == "end-user")
+}
+
+type Model struct {
+	Provider   string `json:"provider"`
+	Name       string `json:"name"`
+	Mode       string `json:"mode"`
+	Parameters Object `json:"completion_params"`
+}
+
+type Condition struct {
+	Name      string `json:"name"`
+	Operator  string `json:"comparison_operator"`
+	Value     any    `json:"value"`
+	FieldType string `json:"metadata_type,omitempty"`
+}
+
+type Filter struct {
+	Logic      string      `json:"logical_operator"`
+	Conditions []Condition `json:"conditions"`
+}
+
+type Weights struct {
+	Vector struct {
+		Weight   float64 `json:"vector_weight"`
+		Provider string  `json:"embedding_provider_name"`
+		Model    string  `json:"embedding_model_name"`
+	} `json:"vector_setting"`
+	Keyword struct {
+		Weight float64 `json:"keyword_weight"`
+	} `json:"keyword_setting"`
+}
+
+type Selection struct {
+	Provider string `json:"reranking_provider_name"`
+	Model    string `json:"reranking_model_name"`
+}
+
+type Search struct {
+	Caller                Caller
+	Datasets, Attachments []string
+	Query, Mode           string
+	Model, MetadataModel  *Model
+	FilterMode            string
+	Filter                *Filter
+	TopK                  int
+	ScoreThreshold        float64
+	Rerank                bool
+	RerankMode            string
+	Reranker              *Selection
+	Weights               *Weights
+}
+
+type Result struct {
+	Sources []Object
+	Usage   Object
+}
+
+type Retrieve func(context.Context, Search) (Result, error)
+
+type RerankRequest struct {
+	Caller    Caller
+	Model     *Selection
+	Query     string
+	Documents []string
+	TopN      int
+	Threshold *float64
+}
+type Score struct {
+	Index int     `json:"index"`
+	Score float64 `json:"score"`
+}
+type Ranking struct {
+	Model Selection
+	Docs  []Score
+}
+type Rerank func(context.Context, RerankRequest) (Ranking, error)
