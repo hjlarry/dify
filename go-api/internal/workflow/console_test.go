@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -327,4 +328,52 @@ func TestConsoleHistory(t *testing.T) {
 	}
 	other := runRequest(t, c, echoGraph)
 	c.JSON("GET", "apps/"+other.Target.App+"/workflow-runs/"+live, nil, 404)
+}
+
+type traceAccess struct {
+	commercial.EnterprisePort
+	denied string
+}
+
+func (a traceAccess) CheckAccess(_ context.Context, tenant, account, scene, kind, id string) (bool, error) {
+	return tenant != "" && account != "" && scene == "app_create_and_management" && kind == "app" && id != a.denied, nil
+}
+
+func TestConsoleNodeTraces(t *testing.T) {
+	h := serviceHost(t, echoGraph)
+	c := h.c
+	response := h.json("POST", "/v1/workflows/run", engine.Fields{"user": "visitor", "inputs": engine.Fields{"text": "value"}}, 200)
+	run := response["workflow_run_id"].(string)
+	path := "apps/" + h.app + "/workflow-runs/" + run + "/node-executions"
+	rows := c.JSON("GET", path, nil, 200)["data"].([]any)
+	if len(rows) != 2 {
+		t.Fatal(rows)
+	}
+	end := rows[1].(engine.Fields)
+	if end["node_id"] != "e" || end["outputs"].(engine.Fields)["answer"] != "value" {
+		t.Fatal(end)
+	}
+	old := `{"__dify_retry_history":[{"retry_index":1,"inputs":{"value":true},"process_data":{},"outputs":{},"error":"retry","elapsed_time":1.44,"execution_metadata":{"n":1},"created_at":123,"finished_at":124},{"retry_index":999}],"visible":true}`
+	pgtest.Exec(t, c.Storage.PG, "UPDATE workflow_node_executions SET node_type='tool',process_data=$2 WHERE id=$1", end["id"], old)
+	other := runRequest(t, c, echoGraph)
+	child := uuid.NewString()
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,triggered_from,workflow_run_id,"index",node_id,node_type,title,
+        status,created_by_role,created_by,node_execution_id,triggered_from_workflow_id,triggered_from_node_execution_id,process_data)
+        SELECT $1,n.tenant_id,a.id,a.workflow_id,'workflow-tool',n.workflow_run_id,1,'c','start','Child','succeeded',n.created_by_role,n.created_by,
+        $2,n.workflow_id,n.node_execution_id,'{"workflow_tool_invocation_id":"private","workflow_tool_root_app_id":"private","x":1}'
+        FROM workflow_node_executions n JOIN apps a ON a.id=$3 WHERE n.id=$4`, child, child, other.Target.App, end["id"])
+	rows = c.JSON("GET", path, nil, 200)["data"].([]any)
+	if len(rows) != 3 || rows[1].(engine.Fields)["retry_index"] != float64(1) || rows[1].(engine.Fields)["status"] != "retry" || rows[1].(engine.Fields)["id"] != end["id"].(string)+":retry:1" || len(rows[2].(engine.Fields)["process_data"].(engine.Fields)) != 1 {
+		t.Fatal(rows)
+	}
+	children := path + "/" + end["id"].(string) + "/children"
+	nested := c.JSON("GET", children, nil, 200)["data"].([]any)
+	if len(nested) != 1 || nested[0].(engine.Fields)["node_execution_id"] != child || len(nested[0].(engine.Fields)["process_data"].(engine.Fields)) != 1 {
+		t.Fatal(nested)
+	}
+	c.JSON("GET", "apps/"+other.Target.App+"/workflow-runs/"+run+"/node-executions/"+end["id"].(string)+"/children", nil, 404)
+	c.Auth.Enterprise = traceAccess{c.Auth.Enterprise, other.Target.App}
+	c.Auth.Config.RBACEnabled = true
+	c.JSON("GET", path, nil, 200)
+	c.JSON("GET", children, nil, 403)
 }

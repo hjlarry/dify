@@ -1,8 +1,11 @@
 package repo
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
@@ -63,4 +66,32 @@ func (s Runs) RunDetail(ctx context.Context, p domain.Principal, id string) (jso
 	}
 	raw, err := sqlc.New(s.Pool).ConsoleRunDetail(ctx, sqlc.ConsoleRunDetailParams{Tenant: p.Tenant, App: p.App, RunID: id})
 	return raw, noRow(err, domain.ErrNoRun)
+}
+
+func (s Runs) NodeTraces(ctx context.Context, p domain.Principal, run, parent string) ([]domain.NodeTrace, error) {
+	if s.Pool == nil || !p.Valid() || p.Role != "account" || uuid.Validate(run) != nil {
+		return nil, domain.ErrNoRun
+	}
+	q := sqlc.New(s.Pool)
+	if _, err := q.AppRunOwner(ctx, sqlc.AppRunOwnerParams{Tenant: p.Tenant, App: p.App, RunID: run}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) && parent == "" {
+			return []domain.NodeTrace{}, nil
+		}
+		return nil, noRow(err, domain.ErrNoRun)
+	}
+	rows, err := q.NodeExecutionDetails(ctx, sqlc.NodeExecutionDetailsParams{Tenant: p.Tenant, App: p.App, RunID: run, ParentID: parent})
+	if err != nil {
+		return nil, err
+	}
+	traces := make([]domain.NodeTrace, len(rows))
+	for i, r := range rows {
+		var obj map[string]any
+		d := json.NewDecoder(bytes.NewReader(r.Detail))
+		d.UseNumber()
+		if err := d.Decode(&obj); err != nil {
+			return nil, err
+		}
+		traces[i] = domain.NodeTrace{App: r.SourceApp, Execution: r.Execution, Data: obj}
+	}
+	return traces, nil
 }

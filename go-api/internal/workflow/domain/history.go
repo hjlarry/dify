@@ -74,3 +74,8 @@ type SnapshotNode struct {
 	Iteration, Loop string
 	Elapsed         float64
 }
+
+type NodeTrace struct {
+	App, Execution string
+	Data           map[string]any
+}

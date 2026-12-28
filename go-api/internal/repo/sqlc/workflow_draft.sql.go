@@ -195,7 +195,8 @@ func (q *Queries) InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFi
 }
 
 const nodeExecutionDetails = `-- name: NodeExecutionDetails :many
-SELECT jsonb_build_object(
+SELECT n.app_id::text AS source_app, coalesce(nullif(n.node_execution_id,''),n.id::text)::text AS execution,
+ jsonb_build_object(
  'id',n.id,'index',n.index,'predecessor_node_id',n.predecessor_node_id,'node_id',n.node_id,'node_type',n.node_type,'title',n.title,
  'inputs',nullif(n.inputs,'')::jsonb,'outputs',nullif(n.outputs,'')::jsonb,'process_data',nullif(n.process_data,'')::jsonb,
  'status',n.status,'error',n.error,'elapsed_time',n.elapsed_time,'execution_metadata',coalesce(nullif(n.execution_metadata,'')::jsonb,'{}'::jsonb),
@@ -211,28 +212,43 @@ LEFT JOIN accounts u ON n.created_by_role='account' AND u.id=n.created_by
 LEFT JOIN end_users e ON n.created_by_role IN ('end_user','end-user') AND e.id=n.created_by AND e.tenant_id=n.tenant_id AND e.app_id=n.app_id
 LEFT JOIN LATERAL (SELECT array_agg(f.type::text) AS kinds FROM workflow_node_execution_offload f
   WHERE f.tenant_id=n.tenant_id AND f.app_id=n.app_id AND f.node_execution_id=n.id) files ON true
-WHERE n.tenant_id=$1::text::uuid AND n.app_id=$2::text::uuid AND n.triggered_from<>'workflow-tool'
-AND CASE WHEN $3::text<>'' THEN n.workflow_run_id=nullif($3::text,'')::uuid
- ELSE n.workflow_id=nullif($4::text,'')::uuid AND n.node_id=$5::text AND n.status<>'paused'
-     AND ($6::text='' OR n.id=nullif($6::text,'')::uuid) END
+WHERE n.tenant_id=$1::text::uuid
+AND CASE WHEN $2::text<>'' THEN n.workflow_run_id=nullif($3::text,'')::uuid AND n.triggered_from='workflow-tool'
+ AND EXISTS (SELECT 1 FROM workflow_node_executions p
+    WHERE p.tenant_id=n.tenant_id AND p.workflow_run_id=n.workflow_run_id AND p.node_type='tool'
+    AND (p.id::text=$2::text OR p.node_execution_id=$2::text)
+    AND n.triggered_from_workflow_id=p.workflow_id AND n.triggered_from_node_execution_id=coalesce(nullif(p.node_execution_id,''),p.id::text))
+ WHEN $3::text<>'' THEN n.app_id=$4::text::uuid AND n.triggered_from<>'workflow-tool'
+     AND n.workflow_run_id=nullif($3::text,'')::uuid
+ ELSE n.app_id=$4::text::uuid AND n.triggered_from<>'workflow-tool'
+     AND n.workflow_id=nullif($5::text,'')::uuid AND n.node_id=$6::text AND n.status<>'paused'
+     AND ($7::text='' OR n.id=nullif($7::text,'')::uuid) END
 ORDER BY CASE WHEN $3::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
 LIMIT CASE WHEN $3::text='' THEN 1 END
 `
 
 type NodeExecutionDetailsParams struct {
 	Tenant   string `json:"tenant"`
-	App      string `json:"app"`
+	ParentID string `json:"parent_id"`
 	RunID    string `json:"run_id"`
+	App      string `json:"app"`
 	Workflow string `json:"workflow"`
 	Node     string `json:"node"`
 	ID       string `json:"id"`
 }
 
-func (q *Queries) NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([][]byte, error) {
+type NodeExecutionDetailsRow struct {
+	SourceApp string `json:"source_app"`
+	Execution string `json:"execution"`
+	Detail    []byte `json:"detail"`
+}
+
+func (q *Queries) NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([]NodeExecutionDetailsRow, error) {
 	rows, err := q.db.Query(ctx, nodeExecutionDetails,
 		arg.Tenant,
-		arg.App,
+		arg.ParentID,
 		arg.RunID,
+		arg.App,
 		arg.Workflow,
 		arg.Node,
 		arg.ID,
@@ -241,13 +257,13 @@ func (q *Queries) NodeExecutionDetails(ctx context.Context, arg NodeExecutionDet
 		return nil, err
 	}
 	defer rows.Close()
-	items := [][]byte{}
+	items := []NodeExecutionDetailsRow{}
 	for rows.Next() {
-		var detail []byte
-		if err := rows.Scan(&detail); err != nil {
+		var i NodeExecutionDetailsRow
+		if err := rows.Scan(&i.SourceApp, &i.Execution, &i.Detail); err != nil {
 			return nil, err
 		}
-		items = append(items, detail)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

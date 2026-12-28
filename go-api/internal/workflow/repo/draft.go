@@ -63,7 +63,7 @@ func (s Runs) DebugResult(ctx context.Context, p domain.Principal, workflow, nod
 	if len(rows) != 1 {
 		return nil, domain.ErrNoRun
 	}
-	return rows[0], nil
+	return rows[0].Detail, nil
 }
 
 func (s Runs) StepConversation(ctx context.Context, p domain.Principal, preferred string) (string, error) {

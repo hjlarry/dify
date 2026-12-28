@@ -65,7 +65,7 @@ func (s Runs) StreamState(ctx context.Context, p domain.Principal, id string, in
 			}
 			for _, raw := range rows {
 				var fields map[string]any
-				dec := json.NewDecoder(bytes.NewReader(raw))
+				dec := json.NewDecoder(bytes.NewReader(raw.Detail))
 				dec.UseNumber()
 				if err = dec.Decode(&fields); err != nil {
 					return err

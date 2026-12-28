@@ -10,6 +10,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 func (a API) runRoutes(mux *http.ServeMux) {
@@ -19,6 +20,8 @@ func (a API) runRoutes(mux *http.ServeMux) {
 		a.console(mux, "GET", path+"/count", permission, a.history)
 	}
 	a.console(mux, "GET", "/workflow-runs/{run_id}", permission, a.runDetail)
+	a.console(mux, "GET", "/workflow-runs/{run_id}/node-executions", permission, a.executionList)
+	a.console(mux, "GET", "/workflow-runs/{run_id}/node-executions/{execution}/children", permission, a.executionList)
 }
 
 func rangeStart(s string) (time.Time, bool) {
@@ -105,4 +108,28 @@ func (a API) runDetail(w http.ResponseWriter, r *http.Request, p domain.Principa
 		return
 	}
 	httpserver.WriteJSON(w, 200, row)
+}
+
+func (a API) executionList(w http.ResponseWriter, r *http.Request, p domain.Principal, mode string) {
+	if !workflowMode(w, mode, true) {
+		return
+	}
+	parent := r.PathValue("execution")
+	traces, err := a.Service.Runs.NodeTraces(r.Context(), p, r.PathValue("run_id"), parent)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	checked := map[string]bool{p.App: true}
+	for _, row := range traces {
+		if checked[row.App] {
+			continue
+		}
+		if _, err := a.Apps.Authorize(r.Context(), row.App, "app_create_and_management", false); err != nil {
+			reject(w, err)
+			return
+		}
+		checked[row.App] = true
+	}
+	httpserver.WriteJSON(w, 200, engine.Fields{"data": usecase.NodeDetails(traces, parent != "")})
 }

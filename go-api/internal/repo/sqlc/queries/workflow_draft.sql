@@ -50,7 +50,8 @@ AND n.workflow_id=sqlc.arg(workflow)::text::uuid AND n.created_by=sqlc.arg(actor
 AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='running';
 
 -- name: NodeExecutionDetails :many
-SELECT jsonb_build_object(
+SELECT n.app_id::text AS source_app, coalesce(nullif(n.node_execution_id,''),n.id::text)::text AS execution,
+ jsonb_build_object(
  'id',n.id,'index',n.index,'predecessor_node_id',n.predecessor_node_id,'node_id',n.node_id,'node_type',n.node_type,'title',n.title,
  'inputs',nullif(n.inputs,'')::jsonb,'outputs',nullif(n.outputs,'')::jsonb,'process_data',nullif(n.process_data,'')::jsonb,
  'status',n.status,'error',n.error,'elapsed_time',n.elapsed_time,'execution_metadata',coalesce(nullif(n.execution_metadata,'')::jsonb,'{}'::jsonb),
@@ -66,9 +67,16 @@ LEFT JOIN accounts u ON n.created_by_role='account' AND u.id=n.created_by
 LEFT JOIN end_users e ON n.created_by_role IN ('end_user','end-user') AND e.id=n.created_by AND e.tenant_id=n.tenant_id AND e.app_id=n.app_id
 LEFT JOIN LATERAL (SELECT array_agg(f.type::text) AS kinds FROM workflow_node_execution_offload f
   WHERE f.tenant_id=n.tenant_id AND f.app_id=n.app_id AND f.node_execution_id=n.id) files ON true
-WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid AND n.triggered_from<>'workflow-tool'
-AND CASE WHEN sqlc.arg(run_id)::text<>'' THEN n.workflow_run_id=nullif(sqlc.arg(run_id)::text,'')::uuid
- ELSE n.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND n.node_id=sqlc.arg(node)::text AND n.status<>'paused'
+WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid
+AND CASE WHEN sqlc.arg(parent_id)::text<>'' THEN n.workflow_run_id=nullif(sqlc.arg(run_id)::text,'')::uuid AND n.triggered_from='workflow-tool'
+ AND EXISTS (SELECT 1 FROM workflow_node_executions p
+    WHERE p.tenant_id=n.tenant_id AND p.workflow_run_id=n.workflow_run_id AND p.node_type='tool'
+    AND (p.id::text=sqlc.arg(parent_id)::text OR p.node_execution_id=sqlc.arg(parent_id)::text)
+    AND n.triggered_from_workflow_id=p.workflow_id AND n.triggered_from_node_execution_id=coalesce(nullif(p.node_execution_id,''),p.id::text))
+ WHEN sqlc.arg(run_id)::text<>'' THEN n.app_id=sqlc.arg(app)::text::uuid AND n.triggered_from<>'workflow-tool'
+     AND n.workflow_run_id=nullif(sqlc.arg(run_id)::text,'')::uuid
+ ELSE n.app_id=sqlc.arg(app)::text::uuid AND n.triggered_from<>'workflow-tool'
+     AND n.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND n.node_id=sqlc.arg(node)::text AND n.status<>'paused'
      AND (sqlc.arg(id)::text='' OR n.id=nullif(sqlc.arg(id)::text,'')::uuid) END
 ORDER BY CASE WHEN sqlc.arg(run_id)::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
 LIMIT CASE WHEN sqlc.arg(run_id)::text='' THEN 1 END;
