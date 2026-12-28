@@ -191,7 +191,9 @@ type payload struct {
 
 func pluginPayload(d domain.Dispatch, route string, data domain.Object) payload {
 	data["provider"] = d.ID.Name
-	data["credentials"] = d.Credentials
+	if route != "oauth/get_authorization_url" && route != "oauth/get_credentials" {
+		data["credentials"] = d.Credentials
+	}
 	body := payload{User: d.User, App: d.App, Data: data}
 	if strings.HasPrefix(route, "tool/") {
 		body.Conversation, body.Message = d.Conversation, d.Message
