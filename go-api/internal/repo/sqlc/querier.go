@@ -17,6 +17,8 @@ type Querier interface {
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
+	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
+	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
 	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
@@ -43,6 +45,7 @@ type Querier interface {
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
+	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
@@ -62,6 +65,7 @@ type Querier interface {
 	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)
 	DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) error
 	DatasetKeys(ctx context.Context, tenant string) ([]DatasetKeysRow, error)
+	DatasetMetadataFields(ctx context.Context, arg DatasetMetadataFieldsParams) ([]DatasetMetadataFieldsRow, error)
 	DatasetNameTaken(ctx context.Context, arg DatasetNameTakenParams) (bool, error)
 	DatasetPage(ctx context.Context, arg DatasetPageParams) (DatasetPageRow, error)
 	DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]DatasetViewsRow, error)
@@ -72,6 +76,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
 	DropOtherDefaultModels(ctx context.Context, arg DropOtherDefaultModelsParams) error
@@ -128,6 +133,8 @@ type Querier interface {
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
+	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
+	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
@@ -141,9 +148,11 @@ type Querier interface {
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
+	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
+	RenameMetadataField(ctx context.Context, arg RenameMetadataFieldParams) error
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
@@ -167,6 +176,7 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
+	ToggleBuiltinMetadata(ctx context.Context, arg ToggleBuiltinMetadataParams) error
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)
 	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
 	ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error)
@@ -193,6 +203,7 @@ type Querier interface {
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
+	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

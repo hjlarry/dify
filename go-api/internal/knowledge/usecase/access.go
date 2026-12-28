@@ -10,7 +10,15 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
+type Metadata interface {
+	Metadata(context.Context, domain.Scope) (domain.Object, error)
+	ChangeField(context.Context, domain.Scope, domain.Field, bool) (domain.Field, error)
+	Builtin(context.Context, domain.Scope, bool) error
+	DocumentMetadata(context.Context, domain.Scope, []domain.MetadataOperation) error
+}
+
 type Access interface {
+	Metadata
 	Datasets
 	Authenticate(context.Context, string, string) (domain.Scope, error)
 	Access(context.Context, domain.Scope) error
