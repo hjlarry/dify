@@ -202,6 +202,26 @@ func TestSingleNodeLoadsLegacyDraftFile(t *testing.T) {
 	pgtest.Exec(t, c.Storage.PG, "INSERT INTO workflow_draft_variable_files(id,tenant_id,app_id,user_id,upload_file_id,size,value_type) VALUES($1,$2,$3,$4,$5,9,'string')", file, c.Tenant, h.app, c.Account, upload.ID)
 	pgtest.Exec(t, c.Storage.PG, "UPDATE workflow_draft_variables SET file_id=$1 WHERE app_id=$2 AND node_id='s' AND name='text'", file, h.app)
 	row := c.JSON("POST", path+"e/run", engine.Fields{"inputs": engine.Fields{}}, 200)
+	base := "apps/" + h.app + "/workflows/draft/"
+	get := func(s string) engine.Fields { t.Helper(); return c.JSON("GET", base+s, nil, 200) }
+	page := get("variables?limit=1")
+	if page["total"].(float64) < 2 || len(page["items"].([]any)) != 1 || get("variables?page=2")["total"] != nil {
+		t.Fatal(page)
+	}
+	if _, ok := page["items"].([]any)[0].(engine.Fields)["value"]; ok {
+		t.Fatal("metadata page sent values")
+	}
+	if len(get("system-variables")["items"].([]any)) == 0 {
+		t.Fatal("missing system variables")
+	}
+	c.JSON("GET", base+"nodes/sys/variables", nil, 400)
+	item := get("nodes/s/variables")["items"].([]any)[0].(engine.Fields)
+	value := get("variables/" + item["id"].(string))
+	if item["is_truncated"] != true || value["value"] != "truncated" || value["full_content"].(engine.Fields)["size_bytes"] != float64(9) || value["full_content"].(engine.Fields)["download_url"] == "" {
+		t.Fatal(value)
+	}
+	other := runRequest(t, c, echoGraph)
+	c.JSON("GET", "apps/"+other.Target.App+"/workflows/draft/variables/"+item["id"].(string), nil, 404)
 	if row["outputs"].(engine.Fields)["answer"] != "full text" {
 		t.Fatal(row)
 	}

@@ -38,18 +38,45 @@ func saveDraftValues(ctx context.Context, q *sqlc.Queries, p domain.Principal, v
 }
 
 func (s Runs) DraftValues(ctx context.Context, p domain.Principal, nodes []string) ([]domain.DraftValue, error) {
-	if s.Pool == nil || p.Role != "account" || !p.Valid() {
-		return nil, domain.ErrNoWorkflow
+	values, _, err := s.debugValues(ctx, p, sqlc.ReadDebugValuesParams{Nodes: nodes})
+	return values, err
+}
+func (s Runs) DraftPage(ctx context.Context, p domain.Principal, page, limit int) ([]domain.DraftValue, int64, error) {
+	if page < 1 || page > 100000 || limit < 1 || limit > 100 {
+		return nil, 0, domain.ErrNoDraftValue
 	}
-	rows, err := sqlc.New(s.Pool).ReadDebugValues(ctx, sqlc.ReadDebugValuesParams{Tenant: p.Tenant, App: p.App, Actor: p.User, Nodes: nodes})
+	return s.debugValues(ctx, p, sqlc.ReadDebugValuesParams{Summary: true, PageSize: int32(limit), SkipRows: int32((page - 1) * limit)})
+}
+func (s Runs) DraftValue(ctx context.Context, p domain.Principal, id string) (domain.DraftValue, error) {
+	if uuid.Validate(id) != nil {
+		return domain.DraftValue{}, domain.ErrNoDraftValue
+	}
+	values, _, err := s.debugValues(ctx, p, sqlc.ReadDebugValuesParams{ID: id})
 	if err != nil {
-		return nil, err
+		return domain.DraftValue{}, err
+	}
+	if len(values) != 1 {
+		return domain.DraftValue{}, domain.ErrNoDraftValue
+	}
+	return values[0], nil
+}
+func (s Runs) debugValues(ctx context.Context, p domain.Principal, param sqlc.ReadDebugValuesParams) ([]domain.DraftValue, int64, error) {
+	if s.Pool == nil || p.Role != "account" || !p.Valid() {
+		return nil, 0, domain.ErrNoWorkflow
+	}
+	param.Tenant, param.App, param.Actor = p.Tenant, p.App, p.User
+	rows, err := sqlc.New(s.Pool).ReadDebugValues(ctx, param)
+	if err != nil {
+		return nil, 0, err
 	}
 	values := make([]domain.DraftValue, len(rows))
+	var count int64
 	for i, r := range rows {
-		values[i] = domain.DraftValue{ID: r.ID, Node: r.NodeID, Name: r.Name, Description: r.Description, Kind: r.ValueType, Body: r.Value, Visible: r.Visible, Editable: r.Editable, Execution: r.Execution, Initial: r.IsDefaultValue, Upload: r.UploadID, OriginalKind: r.OriginalKind, Created: r.CreatedAt.Time, Updated: r.UpdatedAt.Time, Edited: r.LastEditedAt.Time}
+		count = r.Total
+		values[i] = domain.DraftValue{ID: r.ID, Node: r.NodeID, Name: r.Name, Description: r.Description, Kind: r.ValueType, Body: r.Body, Visible: r.Visible, Editable: r.Editable, Execution: r.Execution, Initial: r.IsDefaultValue, Upload: r.UploadID, OriginalKind: r.OriginalKind, Created: r.CreatedAt.Time, Updated: r.UpdatedAt.Time, Edited: r.LastEditedAt.Time,
+			Truncated: r.Truncated, Size: r.OriginalSize, Length: r.OriginalLength}
 	}
-	return values, nil
+	return values, count, nil
 }
 
 func (s Runs) DebugResult(ctx context.Context, p domain.Principal, workflow, node, id string) (json.RawMessage, error) {

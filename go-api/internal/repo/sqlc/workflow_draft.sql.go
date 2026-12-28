@@ -272,21 +272,28 @@ func (q *Queries) NodeExecutionDetails(ctx context.Context, arg NodeExecutionDet
 }
 
 const readDebugValues = `-- name: ReadDebugValues :many
-SELECT v.id::text AS id,v.node_id,v.name,v.description,v.value_type,v.value,v.visible,v.editable,v.is_default_value,
+SELECT v.id::text AS id,v.node_id,v.name,v.description,v.value_type,CASE WHEN $1::boolean THEN '' ELSE v.value END::text AS body,v.visible,v.editable,v.is_default_value,
        coalesce(v.node_execution_id::text,'')::text AS execution,coalesce(f.upload_file_id::text,'')::text AS upload_id,
-       coalesce(f.value_type,'')::text AS original_kind,v.created_at,v.updated_at,v.last_edited_at
+       coalesce(f.value_type,'')::text AS original_kind,v.created_at,v.updated_at,v.last_edited_at,(v.file_id IS NOT NULL)::boolean AS truncated,
+       coalesce(f.size,0)::bigint AS original_size, coalesce(f.length,-1)::int AS original_length,
+       count(*) OVER() AS total
 FROM workflow_draft_variables v JOIN apps a ON a.id=v.app_id
 LEFT JOIN workflow_draft_variable_files f ON f.id=v.file_id AND f.tenant_id=a.tenant_id AND f.app_id=a.id AND f.user_id=v.user_id
-WHERE a.tenant_id=$1::text::uuid AND v.app_id=$2::text::uuid AND v.user_id=$3::text::uuid
-AND v.node_id=ANY($4::text[])
+WHERE a.tenant_id=$2::text::uuid AND v.app_id=$3::text::uuid AND v.user_id=$4::text::uuid
+AND ($1::boolean OR v.node_id=ANY($5::text[]) OR v.id=nullif($6::text,'')::uuid)
 ORDER BY v.created_at DESC,v.id DESC
+LIMIT nullif($8::int,0) OFFSET $7::int
 `
 
 type ReadDebugValuesParams struct {
-	Tenant string   `json:"tenant"`
-	App    string   `json:"app"`
-	Actor  string   `json:"actor"`
-	Nodes  []string `json:"nodes"`
+	Summary  bool     `json:"summary"`
+	Tenant   string   `json:"tenant"`
+	App      string   `json:"app"`
+	Actor    string   `json:"actor"`
+	Nodes    []string `json:"nodes"`
+	ID       string   `json:"id"`
+	SkipRows int32    `json:"skip_rows"`
+	PageSize int32    `json:"page_size"`
 }
 
 type ReadDebugValuesRow struct {
@@ -295,7 +302,7 @@ type ReadDebugValuesRow struct {
 	Name           string           `json:"name"`
 	Description    string           `json:"description"`
 	ValueType      string           `json:"value_type"`
-	Value          string           `json:"value"`
+	Body           string           `json:"body"`
 	Visible        bool             `json:"visible"`
 	Editable       bool             `json:"editable"`
 	IsDefaultValue bool             `json:"is_default_value"`
@@ -305,14 +312,22 @@ type ReadDebugValuesRow struct {
 	CreatedAt      pgtype.Timestamp `json:"created_at"`
 	UpdatedAt      pgtype.Timestamp `json:"updated_at"`
 	LastEditedAt   pgtype.Timestamp `json:"last_edited_at"`
+	Truncated      bool             `json:"truncated"`
+	OriginalSize   int64            `json:"original_size"`
+	OriginalLength int32            `json:"original_length"`
+	Total          int64            `json:"total"`
 }
 
 func (q *Queries) ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error) {
 	rows, err := q.db.Query(ctx, readDebugValues,
+		arg.Summary,
 		arg.Tenant,
 		arg.App,
 		arg.Actor,
 		arg.Nodes,
+		arg.ID,
+		arg.SkipRows,
+		arg.PageSize,
 	)
 	if err != nil {
 		return nil, err
@@ -327,7 +342,7 @@ func (q *Queries) ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams
 			&i.Name,
 			&i.Description,
 			&i.ValueType,
-			&i.Value,
+			&i.Body,
 			&i.Visible,
 			&i.Editable,
 			&i.IsDefaultValue,
@@ -337,6 +352,10 @@ func (q *Queries) ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LastEditedAt,
+			&i.Truncated,
+			&i.OriginalSize,
+			&i.OriginalLength,
+			&i.Total,
 		); err != nil {
 			return nil, err
 		}

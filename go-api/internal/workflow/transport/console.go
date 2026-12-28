@@ -21,6 +21,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 		return
 	}
 	a.runRoutes(mux)
+	a.variableRoutes(mux)
 	for _, kind := range []string{"iteration", "loop"} {
 		for _, mode := range []string{"workflow", "advanced-chat"} {
 			prefix := ""

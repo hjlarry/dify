@@ -1,10 +1,18 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrNoDraftValue = errors.New("draft variable not found")
 
 // DraftValue is the private debugger value. Body carries the Graphon segment's
 // JSON, which must never be returned directly when Kind is secret.
 type DraftValue struct {
+	Truncated                bool      `json:"-"`
+	Size                     int64     `json:"-"`
+	Length                   int32     `json:"-"`
 	Node                     string    `json:"node"`
 	Name                     string    `json:"name"`
 	Description              string    `json:"description"`

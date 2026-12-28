@@ -13,14 +13,17 @@ SET created_at=excluded.created_at,updated_at=excluded.updated_at,last_edited_at
 WHERE NOT excluded.is_default_value;
 
 -- name: ReadDebugValues :many
-SELECT v.id::text AS id,v.node_id,v.name,v.description,v.value_type,v.value,v.visible,v.editable,v.is_default_value,
+SELECT v.id::text AS id,v.node_id,v.name,v.description,v.value_type,CASE WHEN sqlc.arg(summary)::boolean THEN '' ELSE v.value END::text AS body,v.visible,v.editable,v.is_default_value,
        coalesce(v.node_execution_id::text,'')::text AS execution,coalesce(f.upload_file_id::text,'')::text AS upload_id,
-       coalesce(f.value_type,'')::text AS original_kind,v.created_at,v.updated_at,v.last_edited_at
+       coalesce(f.value_type,'')::text AS original_kind,v.created_at,v.updated_at,v.last_edited_at,(v.file_id IS NOT NULL)::boolean AS truncated,
+       coalesce(f.size,0)::bigint AS original_size, coalesce(f.length,-1)::int AS original_length,
+       count(*) OVER() AS total
 FROM workflow_draft_variables v JOIN apps a ON a.id=v.app_id
 LEFT JOIN workflow_draft_variable_files f ON f.id=v.file_id AND f.tenant_id=a.tenant_id AND f.app_id=a.id AND f.user_id=v.user_id
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND v.app_id=sqlc.arg(app)::text::uuid AND v.user_id=sqlc.arg(actor)::text::uuid
-AND v.node_id=ANY(sqlc.arg(nodes)::text[])
-ORDER BY v.created_at DESC,v.id DESC;
+AND (sqlc.arg(summary)::boolean OR v.node_id=ANY(sqlc.arg(nodes)::text[]) OR v.id=nullif(sqlc.arg(id)::text,'')::uuid)
+ORDER BY v.created_at DESC,v.id DESC
+LIMIT nullif(sqlc.arg(page_size)::int,0) OFFSET sqlc.arg(skip_rows)::int;
 
 -- name: BeginDebugStep :execrows
 INSERT INTO workflow_node_executions

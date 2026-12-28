@@ -81,3 +81,34 @@ func DraftOutputs(n domain.NodeRecord, result engine.Result, nested bool) ([]dom
 	}
 	return out, nil
 }
+
+func draftKind(kind string) string {
+	if engine.Kind(kind).Numeric() {
+		return "number"
+	}
+	return kind
+}
+
+func DraftSummary(v domain.DraftValue) engine.Fields {
+	group := "node"
+	if v.Node == "sys" || v.Node == "conversation" {
+		group = v.Node
+	}
+	return engine.Fields{"id": v.ID, "type": group, "name": v.Name, "description": v.Description,
+		"selector": []string{v.Node, v.Name}, "value_type": draftKind(v.Kind), "edited": !v.Edited.IsZero(),
+		"visible": v.Visible, "is_truncated": v.Truncated}
+}
+
+func DraftDetail(v domain.DraftValue, value engine.Value, download string) engine.Fields {
+	obj := DraftSummary(v)
+	obj["value"] = publicValue(value)
+	obj["full_content"] = nil
+	if v.Truncated && download != "" {
+		var length any
+		if v.Length >= 0 {
+			length = v.Length
+		}
+		obj["full_content"] = engine.Fields{"size_bytes": v.Size, "length": length, "value_type": draftKind(v.OriginalKind), "download_url": download}
+	}
+	return obj
+}
