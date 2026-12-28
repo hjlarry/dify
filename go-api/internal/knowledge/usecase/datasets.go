@@ -8,6 +8,8 @@ import (
 )
 
 type Datasets interface {
+	History(context.Context, domain.Scope, domain.FilterPage) (domain.Page, error)
+	RelatedApps(context.Context, domain.Scope) ([]domain.Object, error)
 	Datasets(context.Context, domain.Scope, domain.DatasetFilter) (domain.Page, error)
 	Dataset(context.Context, domain.Scope) (domain.Object, error)
 	SaveDataset(context.Context, domain.Scope, domain.DatasetChange) (string, error)

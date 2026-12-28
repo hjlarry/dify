@@ -65,12 +65,15 @@ type Querier interface {
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
+	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)
 	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)
 	DatasetIndexSettingsChanged(ctx context.Context, arg DatasetIndexSettingsChangedParams) error
 	DatasetKeys(ctx context.Context, tenant string) ([]DatasetKeysRow, error)
 	DatasetMetadataFields(ctx context.Context, arg DatasetMetadataFieldsParams) ([]DatasetMetadataFieldsRow, error)
 	DatasetNameTaken(ctx context.Context, arg DatasetNameTakenParams) (bool, error)
 	DatasetPage(ctx context.Context, arg DatasetPageParams) (DatasetPageRow, error)
+	DatasetQueryCount(ctx context.Context, arg DatasetQueryCountParams) (int64, error)
+	DatasetQueryHistory(ctx context.Context, arg DatasetQueryHistoryParams) ([]DatasetQueryHistoryRow, error)
 	DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]DatasetViewsRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
@@ -112,6 +115,7 @@ type Querier interface {
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
+	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)

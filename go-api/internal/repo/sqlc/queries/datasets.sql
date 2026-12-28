@@ -175,3 +175,23 @@ FROM tags t JOIN tag_bindings b ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
 JOIN datasets d ON d.id=b.target_id AND d.tenant_id=t.tenant_id
 WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.type='knowledge' AND d.id::text=ANY(sqlc.arg(grants)::text[])
 GROUP BY t.id,t.name,t.tenant_id,t.created_at ORDER BY t.created_at DESC,t.id DESC;
+
+-- name: DatasetQueryCount :one
+SELECT count(*) FROM dataset_queries q JOIN datasets d ON q.dataset_id=d.id
+WHERE d.id=sqlc.arg(dataset)::text::uuid AND d.tenant_id=sqlc.arg(tenant)::text::uuid;
+
+-- name: DatasetQueryHistory :many
+SELECT q.id::text AS id,q.content,q.source,coalesce(q.source_app_id::text,'')::text AS app,
+    q.created_by_role,q.created_by::text AS actor,q.created_at
+FROM dataset_queries q JOIN datasets d ON q.dataset_id=d.id
+WHERE d.id=sqlc.arg(dataset)::text::uuid AND d.tenant_id=sqlc.arg(tenant)::text::uuid
+ORDER BY q.created_at DESC,q.id DESC LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::bigint;
+
+-- name: KnowledgeFileViews :many
+SELECT f.id::text AS id,f.name,f.size,f.extension,coalesce(f.mime_type,'')::text AS mime_type,f.source_url
+FROM upload_files f WHERE f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.id::text=ANY(sqlc.arg(files)::text[]);
+
+-- name: DatasetApps :many
+SELECT a.id::text AS id,a.name,a.description,a.mode,a.icon_type,a.icon_background,a.icon
+FROM apps a JOIN app_dataset_joins j ON j.app_id=a.id JOIN datasets d ON d.id=j.dataset_id AND d.tenant_id=a.tenant_id
+WHERE d.id=sqlc.arg(dataset)::text::uuid AND d.tenant_id=sqlc.arg(tenant)::text::uuid ORDER BY j.created_at DESC;

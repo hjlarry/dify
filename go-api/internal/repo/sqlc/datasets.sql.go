@@ -75,6 +75,55 @@ func (q *Queries) ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembe
 	return err
 }
 
+const datasetApps = `-- name: DatasetApps :many
+SELECT a.id::text AS id,a.name,a.description,a.mode,a.icon_type,a.icon_background,a.icon
+FROM apps a JOIN app_dataset_joins j ON j.app_id=a.id JOIN datasets d ON d.id=j.dataset_id AND d.tenant_id=a.tenant_id
+WHERE d.id=$1::text::uuid AND d.tenant_id=$2::text::uuid ORDER BY j.created_at DESC
+`
+
+type DatasetAppsParams struct {
+	Dataset string `json:"dataset"`
+	Tenant  string `json:"tenant"`
+}
+
+type DatasetAppsRow struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Description    string  `json:"description"`
+	Mode           string  `json:"mode"`
+	IconType       *string `json:"icon_type"`
+	IconBackground *string `json:"icon_background"`
+	Icon           *string `json:"icon"`
+}
+
+func (q *Queries) DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error) {
+	rows, err := q.db.Query(ctx, datasetApps, arg.Dataset, arg.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DatasetAppsRow{}
+	for rows.Next() {
+		var i DatasetAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Mode,
+			&i.IconType,
+			&i.IconBackground,
+			&i.Icon,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const datasetIconExists = `-- name: DatasetIconExists :one
 SELECT EXISTS(SELECT 1 FROM upload_files f WHERE f.tenant_id=$1::text::uuid AND f.id::text=$2::text FOR SHARE) AS present
 `
@@ -199,6 +248,81 @@ func (q *Queries) DatasetPage(ctx context.Context, arg DatasetPageParams) (Datas
 	var i DatasetPageRow
 	err := row.Scan(&i.Total, &i.Results)
 	return i, err
+}
+
+const datasetQueryCount = `-- name: DatasetQueryCount :one
+SELECT count(*) FROM dataset_queries q JOIN datasets d ON q.dataset_id=d.id
+WHERE d.id=$1::text::uuid AND d.tenant_id=$2::text::uuid
+`
+
+type DatasetQueryCountParams struct {
+	Dataset string `json:"dataset"`
+	Tenant  string `json:"tenant"`
+}
+
+func (q *Queries) DatasetQueryCount(ctx context.Context, arg DatasetQueryCountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, datasetQueryCount, arg.Dataset, arg.Tenant)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const datasetQueryHistory = `-- name: DatasetQueryHistory :many
+SELECT q.id::text AS id,q.content,q.source,coalesce(q.source_app_id::text,'')::text AS app,
+    q.created_by_role,q.created_by::text AS actor,q.created_at
+FROM dataset_queries q JOIN datasets d ON q.dataset_id=d.id
+WHERE d.id=$1::text::uuid AND d.tenant_id=$2::text::uuid
+ORDER BY q.created_at DESC,q.id DESC LIMIT $4::int OFFSET $3::bigint
+`
+
+type DatasetQueryHistoryParams struct {
+	Dataset  string `json:"dataset"`
+	Tenant   string `json:"tenant"`
+	StartAt  int64  `json:"start_at"`
+	PageSize int32  `json:"page_size"`
+}
+
+type DatasetQueryHistoryRow struct {
+	ID            string           `json:"id"`
+	Content       string           `json:"content"`
+	Source        string           `json:"source"`
+	App           string           `json:"app"`
+	CreatedByRole string           `json:"created_by_role"`
+	Actor         string           `json:"actor"`
+	CreatedAt     pgtype.Timestamp `json:"created_at"`
+}
+
+func (q *Queries) DatasetQueryHistory(ctx context.Context, arg DatasetQueryHistoryParams) ([]DatasetQueryHistoryRow, error) {
+	rows, err := q.db.Query(ctx, datasetQueryHistory,
+		arg.Dataset,
+		arg.Tenant,
+		arg.StartAt,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DatasetQueryHistoryRow{}
+	for rows.Next() {
+		var i DatasetQueryHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Source,
+			&i.App,
+			&i.CreatedByRole,
+			&i.Actor,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const datasetViews = `-- name: DatasetViews :many
@@ -424,6 +548,52 @@ func (q *Queries) KnowledgeCollection(ctx context.Context, arg KnowledgeCollecti
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const knowledgeFileViews = `-- name: KnowledgeFileViews :many
+SELECT f.id::text AS id,f.name,f.size,f.extension,coalesce(f.mime_type,'')::text AS mime_type,f.source_url
+FROM upload_files f WHERE f.tenant_id=$1::text::uuid AND f.id::text=ANY($2::text[])
+`
+
+type KnowledgeFileViewsParams struct {
+	Tenant string   `json:"tenant"`
+	Files  []string `json:"files"`
+}
+
+type KnowledgeFileViewsRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Size      int32  `json:"size"`
+	Extension string `json:"extension"`
+	MimeType  string `json:"mime_type"`
+	SourceUrl string `json:"source_url"`
+}
+
+func (q *Queries) KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error) {
+	rows, err := q.db.Query(ctx, knowledgeFileViews, arg.Tenant, arg.Files)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KnowledgeFileViewsRow{}
+	for rows.Next() {
+		var i KnowledgeFileViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Size,
+			&i.Extension,
+			&i.MimeType,
+			&i.SourceUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const linkKnowledgeCollection = `-- name: LinkKnowledgeCollection :exec
