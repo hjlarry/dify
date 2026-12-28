@@ -54,22 +54,23 @@ type Selection struct {
 }
 
 type Search struct {
-	Caller                Caller
-	Datasets, Attachments []string
-	Query, Mode           string
-	Model, MetadataModel  *Model
-	FilterMode            string
-	Filter                *Filter
-	TopK                  int
-	ScoreThreshold        float64
-	Rerank                bool
-	RerankMode            string
-	Reranker              *Selection
-	Weights               *Weights
+	Caller                     Caller
+	Datasets, Attachments      []string
+	Query, Mode, RetrieverFrom string
+	Model, MetadataModel       *Model
+	FilterMode                 string
+	Filter                     *Filter
+	TopK                       int
+	ScoreThreshold             float64
+	Rerank                     bool
+	RerankMode                 string
+	Reranker                   *Selection
+	Weights                    *Weights
 }
 
 type Result struct {
 	Sources []Object
+	Context string
 	Usage   Object
 }
 

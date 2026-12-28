@@ -72,21 +72,7 @@ func (f Files) SignContent(ctx context.Context, tenant string, segments []domain
 	}
 	now := time.Now()
 	for _, s := range segments {
-		s["sign_content"] = fileLink.ReplaceAllStringFunc(domain.Text(s["content"]), func(link string) string {
-			part := fileLink.FindStringSubmatch(link)
-			up, tool := strings.ToLower(part[1]), strings.ToLower(part[3])
-			var uri string
-			if granted["u"+up] {
-				uri, _ = f.Preview.URI(part[2], up, false, now)
-			} else if granted["t"+tool] {
-				uri, _ = f.Preview.ToolURI(tool, part[4], now)
-			}
-			if uri != "" {
-				return uri
-			}
-			plain, _, _ := strings.Cut(link, "?")
-			return plain
-		})
+		s["sign_content"] = f.signLinks(domain.Text(s["content"]), granted, now)
 		attachments, _ := s["attachments"].([]domain.Object)
 		for _, file := range attachments {
 			u, err := f.URL(domain.Text(file["id"]), "image", false)
@@ -97,4 +83,22 @@ func (f Files) SignContent(ctx context.Context, tenant string, segments []domain
 		}
 	}
 	return nil
+}
+
+func (f Files) signLinks(content string, granted map[string]bool, now time.Time) string {
+	return fileLink.ReplaceAllStringFunc(content, func(link string) string {
+		part := fileLink.FindStringSubmatch(link)
+		up, tool := strings.ToLower(part[1]), strings.ToLower(part[3])
+		var uri string
+		if granted["u"+up] {
+			uri, _ = f.Preview.URI(part[2], up, false, now)
+		} else if granted["t"+tool] {
+			uri, _ = f.Preview.ToolURI(tool, part[4], now)
+		}
+		if uri != "" {
+			return uri
+		}
+		plain, _, _ := strings.Cut(link, "?")
+		return plain
+	})
 }

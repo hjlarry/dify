@@ -74,22 +74,8 @@ func (s *Service) retrievalIndexes(ctx context.Context, c domain.Caller, ids []s
 	}
 	out := make([]domain.Index, 0, len(ids))
 	for _, id := range ids {
-		if c.Role == "account" {
-			a := domain.Scope{Tenant: c.Tenant, Dataset: id, Account: c.User, Role: role, RBAC: s.Auth.Config.RBACEnabled}
-			if a.RBAC {
-				ok, err := s.Auth.Enterprise.CheckAccess(ctx, a.Tenant, c.User, "dataset_use", "dataset", id)
-				if err != nil {
-					return nil, err
-				}
-				if !ok {
-					return nil, domain.ErrForbidden
-				}
-			} else if !legacyRole(role, "dataset_use", false) {
-				return nil, domain.ErrForbidden
-			}
-			if err = s.Store.Access(ctx, a); err != nil {
-				return nil, err
-			}
+		if err = s.checkRetrievalAccess(ctx, c, role, id); err != nil {
+			return nil, err
 		}
 		k, err := s.Store.Index(ctx, c.Tenant, id)
 		if err != nil {
@@ -98,4 +84,25 @@ func (s *Service) retrievalIndexes(ctx context.Context, c domain.Caller, ids []s
 		out = append(out, k)
 	}
 	return out, nil
+}
+
+func (s *Service) checkRetrievalAccess(ctx context.Context, c domain.Caller, role, id string) error {
+	if c.Role == "account" {
+		a := domain.Scope{Tenant: c.Tenant, Dataset: id, Account: c.User, Role: role, RBAC: s.Auth.Config.RBACEnabled}
+		if a.RBAC {
+			ok, err := s.Auth.Enterprise.CheckAccess(ctx, a.Tenant, c.User, "dataset_use", "dataset", id)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return domain.ErrForbidden
+			}
+		} else if !legacyRole(role, "dataset_use", false) {
+			return domain.ErrForbidden
+		}
+		if err := s.Store.Access(ctx, a); err != nil {
+			return err
+		}
+	}
+	return nil
 }
