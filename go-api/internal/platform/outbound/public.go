@@ -107,11 +107,23 @@ func redirect(next *http.Request, via []*http.Request) error {
 	if !allowed(next.URL) || len(via) >= 10 {
 		return ErrDestination
 	}
+	if len(via) == 0 {
+		return ErrDestination
+	}
 	from := via[len(via)-1].URL
 	if from.Scheme == "https" && next.URL.Scheme != "https" {
 		return ErrDestination
 	}
-	if !strings.EqualFold(from.Host, next.URL.Host) || from.Scheme != next.URL.Scheme {
+	// net/http may copy headers from the initial request again on a later
+	// redirect. Once a chain leaves the origin, never restore its secrets.
+	crossed := false
+	for _, earlier := range via {
+		if !strings.EqualFold(earlier.URL.Host, next.URL.Host) || earlier.URL.Scheme != next.URL.Scheme {
+			crossed = true
+			break
+		}
+	}
+	if crossed {
 		if next.Body != nil && next.Body != http.NoBody {
 			return ErrDestination
 		}
@@ -123,9 +135,51 @@ func redirect(next *http.Request, via []*http.Request) error {
 }
 
 func NewClient(timeout time.Duration) *http.Client {
-	d := dialer{net.DefaultResolver.LookupNetIP, (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext}
-	return &http.Client{Timeout: timeout, CheckRedirect: redirect, Transport: transport{&http.Transport{
-		DialContext: d.dial, TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: time.Second,
+	return NewRequestClient(Timeouts{Total: timeout})
+}
+
+// Timeouts applies independent limits to dialing and each blocking socket
+// operation. Total covers the entire exchange, including redirects.
+type Timeouts struct{ Total, Connect, Read, Write time.Duration }
+
+type timedConn struct {
+	net.Conn
+	read, write time.Duration
+}
+
+func (c timedConn) Read(b []byte) (int, error) {
+	if c.read > 0 {
+		if err := c.SetReadDeadline(time.Now().Add(c.read)); err != nil {
+			return 0, err
+		}
+	}
+	return c.Conn.Read(b)
+}
+func (c timedConn) Write(b []byte) (int, error) {
+	if c.write > 0 {
+		if err := c.SetWriteDeadline(time.Now().Add(c.write)); err != nil {
+			return 0, err
+		}
+	}
+	return c.Conn.Write(b)
+}
+
+func NewRequestClient(t Timeouts) *http.Client {
+	if t.Connect <= 0 {
+		t.Connect = 10 * time.Second
+	}
+	d := dialer{net.DefaultResolver.LookupNetIP, (&net.Dialer{Timeout: t.Connect, KeepAlive: 30 * time.Second}).DialContext}
+	connect := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		attempt, stop := context.WithTimeout(ctx, t.Connect)
+		defer stop()
+		conn, err := d.dial(attempt, network, addr)
+		if err != nil || t.Read <= 0 && t.Write <= 0 {
+			return conn, err
+		}
+		return timedConn{Conn: conn, read: t.Read, write: t.Write}, nil
+	}
+	return &http.Client{Timeout: t.Total, CheckRedirect: redirect, Transport: transport{&http.Transport{
+		DialContext: connect, TLSHandshakeTimeout: t.Connect, ResponseHeaderTimeout: t.Read, ExpectContinueTimeout: time.Second,
 		IdleConnTimeout: 45 * time.Second, MaxIdleConns: 64, MaxResponseHeaderBytes: 1 << 20,
 	}}}
 }

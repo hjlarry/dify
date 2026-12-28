@@ -71,3 +71,23 @@ func TestPublicRedirects(t *testing.T) {
 		t.Fatal("TLS downgrade allowed")
 	}
 }
+func TestRedirectChainAndTimeouts(t *testing.T) {
+	a, _ := http.NewRequest(http.MethodGet, "https://initial.example/one", nil)
+	b, _ := http.NewRequest(http.MethodGet, "https://public.example/two", nil)
+	c, _ := http.NewRequest(http.MethodGet, "https://public.example/three", nil)
+	c.Header.Set("X-Api-Key", "private")
+	if err := redirect(c, []*http.Request{a, b}); err != nil || c.Header.Get("X-Api-Key") != "" {
+		t.Fatal("restored private header", err)
+	}
+	x, y := net.Pipe()
+	defer x.Close()
+	defer y.Close()
+	conn := timedConn{Conn: x, read: 10 * time.Millisecond, write: 10 * time.Millisecond}
+	for _, op := range []func([]byte) (int, error){conn.Read, conn.Write} {
+		_, err := op([]byte{1})
+		var e net.Error
+		if !errors.As(err, &e) || !e.Timeout() {
+			t.Fatal(err)
+		}
+	}
+}
