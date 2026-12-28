@@ -22,11 +22,16 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	if err != nil {
 		return nil, nil, err
 	}
+	store := &repo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, Secret: cfg.SecretKey}
 	svc := &usecase.Service{
 		Auth: auth, Daemon: client,
 		Packages: adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL},
-		Store:    &repo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, Secret: cfg.SecretKey},
+		Store:    store,
 		Vault:    repo.Vault{Pool: storage.PG, Keys: crypto.LocalKeys{Root: cfg.StoragePath, Cache: storage.Redis, Prefix: cfg.RedisPrefix}},
+	}
+	if cfg.BillingEnabled {
+		svc.Hosting = hosting()
+		client.Meter = usecase.Meter{SaaS: auth.SaaS, Store: store}
 	}
 	if mux != nil {
 		transport.API{Service: svc, Required: required}.Register(mux)

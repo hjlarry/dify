@@ -26,6 +26,7 @@ type Service struct {
 	Vault    domain.Vault
 	Daemon   Daemon
 	Packages PackageSource
+	Hosting  Hosting
 }
 
 func (s *Service) Authorize(ctx context.Context, scene string) (domain.Scope, error) {
@@ -58,9 +59,14 @@ type Workspace struct {
 	Config     domain.Configuration
 	Scope      domain.Scope
 	ConsoleURL string
+	prices     map[string]int64
 }
 
 func (s *Service) Workspace(ctx context.Context, scope domain.Scope) (Workspace, error) {
+	return s.workspace(ctx, scope, domain.Target{})
+}
+
+func (s *Service) workspace(ctx context.Context, scope domain.Scope, target domain.Target) (Workspace, error) {
 	providers, err := s.Daemon.Providers(ctx, scope.Tenant)
 	if err != nil {
 		return Workspace{}, err
@@ -69,7 +75,11 @@ func (s *Service) Workspace(ctx context.Context, scope domain.Scope) (Workspace,
 	if err != nil {
 		return Workspace{}, err
 	}
-	return Workspace{Providers: providers, Config: state, Scope: scope, ConsoleURL: strings.TrimRight(s.Auth.Config.ConsoleAPIURL, "/")}, nil
+	w := Workspace{Providers: providers, Config: state, Scope: scope, ConsoleURL: strings.TrimRight(s.Auth.Config.ConsoleAPIURL, "/")}
+	if err := s.bindHosting(ctx, &w, target); err != nil {
+		return Workspace{}, err
+	}
+	return w, nil
 }
 
 func (w Workspace) Provider(t domain.Target) (domain.Provider, error) {
@@ -186,63 +196,38 @@ func (s *Service) Credential(ctx context.Context, w Workspace, e domain.Edit, fo
 	return s.Store.Edit(ctx, w.Scope, e)
 }
 
-func (w Workspace) hosted(id domain.ID) (domain.Quota, bool) {
-	for _, q := range w.Config.System[id] {
-		if !q.Valid || q.Legacy == "" {
-			continue
-		}
-		if q.Limit != nil && *q.Limit >= 0 && q.Used != nil && *q.Used >= *q.Limit {
-			continue
-		}
-		return q, true
-	}
-	return domain.Quota{}, false
-}
-
-func (w Workspace) pick(t domain.Target) (domain.Credential, bool, bool) {
-	if !w.Config.IsEnabled(t) {
-		return domain.Credential{}, false, false
-	}
-	q, hosted := w.hosted(t.Provider)
-	if hosted && w.Config.Preferred[t.Provider] == "system" {
-		return domain.Credential{Encrypted: q.Legacy}, false, true
-	}
-	if key, ok := w.Config.Active(t); ok {
-		return key, true, true
-	}
-	if key, ok := w.Config.Runtime(t); ok {
-		return key, false, true
-	}
-	if hosted {
-		return domain.Credential{Encrypted: q.Legacy}, false, true
-	}
-	return domain.Credential{}, false, false
-}
-
 func (s *Service) resolve(ctx context.Context, w Workspace, t domain.Target) (domain.Model, error) {
 	p, err := w.Provider(t)
 	if err != nil {
 		return domain.Model{}, err
 	}
-	key, model, ok := w.pick(t)
-	if !ok {
-		return domain.Model{}, domain.ErrCredentials
-	}
-	fields, err := p.Fields(model)
+	selected, err := w.pick(t)
 	if err != nil {
 		return domain.Model{}, err
 	}
-	plain, err := s.Vault.Decrypt(ctx, w.Scope.Tenant, key.Encrypted, domain.Secrets(fields))
+	resolved := func(plain domain.Credentials) domain.Model {
+		m := w.dispatch(p, t, plain)
+		m.Cost = selected.cost
+		return m
+	}
+	if selected.plain != nil {
+		return resolved(selected.plain), nil
+	}
+	fields, err := p.Fields(selected.modelKey)
 	if err != nil {
 		return domain.Model{}, err
 	}
-	return w.dispatch(p, t, plain), nil
+	plain, err := s.Vault.Decrypt(ctx, w.Scope.Tenant, selected.credential.Encrypted, domain.Secrets(fields))
+	if err != nil {
+		return domain.Model{}, err
+	}
+	return resolved(plain), nil
 }
 
 // Resolve runs on the host side of the workflow boundary. Clients choose a
 // provider/model; the host resolves the tenant, enabled state and actual key.
 func (s *Service) Resolve(ctx context.Context, scope domain.Scope, t domain.Target) (domain.Model, error) {
-	w, err := s.Workspace(ctx, scope)
+	w, err := s.workspace(ctx, scope, t)
 	if err != nil {
 		return domain.Model{}, err
 	}
@@ -265,7 +250,7 @@ func (s *Service) SetDefaults(ctx context.Context, w Workspace, targets []domain
 		if !w.hasModel(p, t) {
 			return domain.ErrMissing
 		}
-		if _, _, ok := w.pick(t); !ok {
+		if _, err := w.pick(t); err != nil {
 			return domain.ErrInvalid
 		}
 	}

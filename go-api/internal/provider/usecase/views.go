@@ -3,6 +3,8 @@ package usecase
 import (
 	"cmp"
 	"context"
+	"errors"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"slices"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -110,7 +112,7 @@ func (w Workspace) List(typ string, summary bool) []Object {
 			custom["custom_models"], custom["can_added_models"] = customModels, unadded
 			configs := []Object{}
 			for _, q := range w.Config.System[p.ID] {
-				configs = append(configs, Object{"quota_type": q.Name, "quota_unit": "times", "quota_limit": q.Limit, "quota_used": q.Used, "is_valid": q.Valid, "restrict_models": []any{}})
+				configs = append(configs, Object{"quota_type": q.Name, "quota_unit": q.Unit, "quota_limit": q.Limit, "quota_used": q.Used, "is_valid": q.Valid, "restrict_models": restricted(q)})
 			}
 			system["current_quota_type"], system["quota_configurations"] = nullable(active.Name), configs
 		}
@@ -142,7 +144,7 @@ func (w Workspace) Default(typ string) (domain.Target, bool) {
 			name, _ := m["model"].(string)
 			key := domain.Target{Provider: p.ID, Model: name, Type: typ}
 			if m["model_type"] == typ && m["deprecated"] != true {
-				if _, _, ok := w.pick(key); ok {
+				if _, err := w.pick(key); err == nil {
 					return key, true
 				}
 			}
@@ -178,8 +180,10 @@ func (s *Service) Models(ctx context.Context, w Workspace, p domain.Provider, ty
 			return
 		}
 		status := "no-configure"
-		if _, _, ok := w.pick(key); ok {
+		if _, err := w.pick(key); err == nil {
 			status = "active"
+		} else if errors.Is(err, commercial.ErrQuotaExceeded) {
+			status = "quota-exceeded"
 		}
 		if b, exists := w.Config.Custom[key]; exists && b.CredentialID == "" && b.Legacy == "" {
 			status = "credential-removed"

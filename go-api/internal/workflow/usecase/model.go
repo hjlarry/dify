@@ -33,6 +33,10 @@ func BindModel(owner domain.RunOwner, resolver ModelResolver) func(context.Conte
 			return provider.Model{}, provider.ErrPluginIdentity
 		}
 		model.User, model.App, model.Conversation = owner.User, owner.App, owner.Conversation
+		model.CreatedBy, model.AppType = "app", owner.Mode
+		if owner.Mode == "advanced-chat" {
+			model.AppType = "chatflow"
+		}
 		return model, nil
 	}
 }

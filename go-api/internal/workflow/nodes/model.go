@@ -184,6 +184,9 @@ func (c *modelCall) invoke(ctx context.Context, out *engine.Result, consume func
 		}
 		return nil
 	})
+	if errors.Is(err, provider.ErrSettlement) {
+		return provider.ModelResult{}, &engine.NodeError{Type: "ModelQuotaError", Message: provider.ErrSettlement.Error(), Uncertain: true}
+	}
 	if err != nil {
 		return provider.ModelResult{}, err
 	}

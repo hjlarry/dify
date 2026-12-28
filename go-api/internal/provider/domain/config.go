@@ -70,6 +70,9 @@ type Quota struct {
 	Binding
 	Name        string
 	Limit, Used *int64
+	Unit        string
+	Models      []string
+	Hosted      Credentials `json:"-"`
 }
 
 type Configuration struct {
