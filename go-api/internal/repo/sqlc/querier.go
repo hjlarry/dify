@@ -69,6 +69,7 @@ type Querier interface {
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
+	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
 	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
 	ChangeModelEnabled(ctx context.Context, arg ChangeModelEnabledParams) (int64, error)
@@ -76,6 +77,8 @@ type Querier interface {
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
+	ChatVariableCursor(ctx context.Context, arg ChatVariableCursorParams) (pgtype.Timestamp, error)
+	ChatVariables(ctx context.Context, arg ChatVariablesParams) ([]ChatVariablesRow, error)
 	// Append only visible text since the previous pause. A Python pause already
 	// has its answer prefix in messages and no earlier Go stream rows.
 	ChatflowAnswerSuffix(ctx context.Context, arg ChatflowAnswerSuffixParams) (string, error)
@@ -258,6 +261,7 @@ type Querier interface {
 	LockChatApp(ctx context.Context, arg LockChatAppParams) (LockChatAppRow, error)
 	LockChatToolFiles(ctx context.Context, arg LockChatToolFilesParams) ([]string, error)
 	LockChatUploads(ctx context.Context, arg LockChatUploadsParams) ([]string, error)
+	LockChatVariable(ctx context.Context, arg LockChatVariableParams) (string, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)

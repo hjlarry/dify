@@ -35,6 +35,7 @@ type API struct {
 
 type fields = map[string]any
 type payload struct {
+	Value        json.RawMessage `json:"value"`
 	Rating       *string         `json:"rating"`
 	Content      *string         `json:"content"`
 	Name         string          `json:"name"`
@@ -89,8 +90,12 @@ func (a API) withBody(next action) http.HandlerFunc {
 }
 
 func chatMode(w http.ResponseWriter, c domain.Caller) bool {
+	return c.Mode == "agent" || legacyChatMode(w, c)
+}
+
+func legacyChatMode(w http.ResponseWriter, c domain.Caller) bool {
 	switch c.Mode {
-	case "advanced-chat", "chat", "agent-chat", "agent":
+	case "advanced-chat", "chat", "agent-chat":
 		return true
 	}
 	httpserver.WriteError(w, 400, "not_chat_app", "Please check if your app mode matches the right API route.")

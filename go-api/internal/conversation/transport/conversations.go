@@ -5,12 +5,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (a API) conversationRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/conversations/{conversation}/variables", a.query(a.variables))
+	mux.HandleFunc("PUT /v1/conversations/{conversation}/variables/{variable}", a.withBody(a.updateVariable))
 	mux.HandleFunc("GET /v1/conversations", a.query(a.conversations))
 	mux.HandleFunc("DELETE /v1/conversations/{conversation}", a.withBody(a.remove))
 	mux.HandleFunc("POST /v1/conversations/{conversation}/name", a.withBody(a.rename))
@@ -37,6 +41,8 @@ func conversationError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrConversation):
 		httpserver.WriteError(w, 404, "conversation_not_found", "The conversation was not found for this user and app.")
+	case errors.Is(err, domain.ErrVariable):
+		httpserver.WriteError(w, 404, "conversation_variable_not_found", err.Error())
 	case errors.Is(err, domain.ErrCursor):
 		httpserver.WriteError(w, 404, "conversation_cursor_not_found", domain.ErrCursor.Error())
 	case errors.Is(err, domain.ErrNoSource):
@@ -142,4 +148,62 @@ func (a API) messages(w http.ResponseWriter, r *http.Request, c domain.Caller) {
 		return
 	}
 	httpserver.WriteJSON(w, 200, page)
+}
+func validVariableName(name string) bool {
+	if len(name) == 0 || utf8.RuneCountInString(name) > 255 {
+		return false
+	}
+	lower := strings.ToLower(name)
+	if strings.Contains(lower, "--") || strings.Contains(lower, "xp_") || strings.Contains(lower, "sp_") {
+		return false
+	}
+	found := false
+	for _, r := range name {
+		if r == '_' || r == '-' || r == '.' {
+			continue
+		}
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func (a API) variables(w http.ResponseWriter, r *http.Request, c domain.Caller) {
+	if !legacyChatMode(w, c) {
+		return
+	}
+	n, ok := number(w, r, "limit", 20, 100)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	name := q.Get("variable_name")
+	if q.Has("variable_name") && !validVariableName(name) {
+		httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid variable_name.")
+		return
+	}
+	page, more, err := a.Service.Store.Variables(r.Context(), c, r.PathValue("conversation"), name, q.Get("last_id"), n)
+	if err != nil {
+		conversationError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, fields{"data": page, "has_more": more, "limit": n})
+}
+
+func (a API) updateVariable(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
+	if !legacyChatMode(w, c) {
+		return
+	}
+	if len(b.Value) == 0 {
+		httpserver.MissingFields(w, "value")
+		return
+	}
+	v, err := a.Service.Store.ChangeVariable(r.Context(), c, r.PathValue("conversation"), r.PathValue("variable"), b.Value)
+	if err != nil {
+		conversationError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, v)
 }

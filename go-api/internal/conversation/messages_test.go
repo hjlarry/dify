@@ -111,3 +111,53 @@ func TestOldMessageFilesAndThoughts(t *testing.T) {
 		t.Fatal(thoughts)
 	}
 }
+func TestConversationVariables(t *testing.T) {
+	h := newHost(t, strings.Replace(greeting, "{{#sys.query#}}", "{{#conversation.item_limit#}}", 1))
+	const id = "00000000-1111-4111-9111-000000000001"
+	const second = "00000000-1111-4111-9111-000000000002"
+	h.exec("UPDATE workflows SET conversation_variables=$1 WHERE id=$2", `{"item_limit":{"id":"`+id+`","name":"item_limit","value_type":"number","value":3,"description":"上限"},"itemXlimit":{"id":"`+second+`","name":"itemXlimit","value_type":"array[string]","value":["一","二"]}}`, h.version)
+	body := chatBody()
+	first := h.json("POST", chatPath, body, 200)
+	if first["answer"] != "小王，3（1）" {
+		t.Fatal(first)
+	}
+	conv := first["conversation_id"].(string)
+	path := "/v1/conversations/" + conv + "/variables"
+	query := path + "?user=visitor"
+	page := h.json("GET", query+"&limit=1", nil, 200)
+	v := page["data"].([]any)[0].(obj)
+	if page["has_more"] != true || v["value_type"] != "number" || v["id"] != id || v["value"] != "3" {
+		t.Fatal(page)
+	}
+	next := h.json("GET", query+"&last_id="+id, nil, 200)
+	if next["has_more"] != false || next["data"].([]any)[0].(obj)["value"] != "['一', '二']" {
+		t.Fatal(next)
+	}
+	filter := query + "&variable_name=ITEM_l"
+	if p := h.json("GET", filter, nil, 200); len(p["data"].([]any)) != 1 {
+		t.Fatal(p)
+	}
+	h.json("GET", filter+"&last_id="+second, nil, 404)
+	h.json("GET", query+"&variable_name=--", nil, 422)
+	h.json("GET", path+"?user=other", nil, 404)
+	put := path + "/" + id
+	h.json("PUT", put, obj{"user": "other", "value": 89}, 404)
+	h.json("PUT", put, obj{"user": "visitor"}, 422)
+	if bad := h.json("PUT", put, obj{"user": "visitor", "value": "9"}, 400); bad["code"] != "conversation_variable_type_mismatch" {
+		t.Fatal(bad)
+	}
+	if v = h.json("GET", filter, nil, 200)["data"].([]any)[0].(obj); v["value"] != "3" {
+		t.Fatal(v)
+	}
+	v = h.json("PUT", put, obj{"user": "visitor", "value": 9}, 200)
+	if v["value"] != "9" || v["description"] != "上限" || v["value_type"] != "number" {
+		t.Fatal(v)
+	}
+	body["conversation_id"] = conv
+	if r := h.json("POST", chatPath, body, 200); r["answer"] != "小王，9（2）" {
+		t.Fatal(r)
+	}
+	if other := h.json("POST", chatPath, chatBody(), 200); other["answer"] != first["answer"] {
+		t.Fatal(other)
+	}
+}
