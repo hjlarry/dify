@@ -94,3 +94,21 @@ CREATE TABLE public.account_plugin_permissions (
     install_permission character varying(16) NOT NULL,
     debug_permission character varying(16) NOT NULL
 );
+
+-- api/models/tools.py, credential clients are stored separately from tool connections.
+CREATE TABLE public.tool_oauth_tenant_clients (
+    id uuid PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    plugin_id character varying(255) NOT NULL,
+    provider character varying(255) NOT NULL,
+    enabled boolean NOT NULL DEFAULT true,
+    encrypted_oauth_params text NOT NULL,
+    UNIQUE (tenant_id,plugin_id,provider)
+);
+CREATE TABLE public.tool_oauth_system_clients (
+    id uuid PRIMARY KEY,
+    plugin_id character varying(512) NOT NULL,
+    provider character varying(255) NOT NULL,
+    encrypted_oauth_params text NOT NULL,
+    UNIQUE (plugin_id,provider)
+);

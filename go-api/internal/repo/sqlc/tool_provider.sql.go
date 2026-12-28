@@ -282,6 +282,24 @@ func (q *Queries) ToolCredentials(ctx context.Context, arg ToolCredentialsParams
 	return items, nil
 }
 
+const toolOAuthClient = `-- name: ToolOAuthClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_tenant_clients
+WHERE tenant_id=$1::text::uuid AND plugin_id=$2 AND provider=$3 AND enabled
+`
+
+type ToolOAuthClientParams struct {
+	Tenant   string `json:"tenant"`
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, toolOAuthClient, arg.Tenant, arg.PluginID, arg.Provider)
+	var encrypted_oauth_params string
+	err := row.Scan(&encrypted_oauth_params)
+	return encrypted_oauth_params, err
+}
+
 const updateToolCredential = `-- name: UpdateToolCredential :execrows
 UPDATE tool_builtin_providers SET name=$1,encrypted_credentials=$2::text,updated_at=now()
 WHERE tenant_id=$3::text::uuid AND id=$4::text::uuid

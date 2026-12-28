@@ -87,6 +87,7 @@ type MCPTool struct {
 type WorkflowTool struct{ App, Workflow, Name, Parameters, Version string }
 
 type ToolStore interface {
+	ToolOAuthClient(context.Context, string, ID) (string, bool, error)
 	ToolCredentials(ctx context.Context, sc Scope, id ID, credential string) ([]ToolCredential, error)
 	EditTool(ctx context.Context, sc Scope, e Edit, visibility string) (string, error)
 	APITool(context.Context, string, string) (APITool, error)

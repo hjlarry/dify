@@ -143,3 +143,14 @@ func (s *Store) WorkflowTool(ctx context.Context, tenant, id string) (domain.Wor
 	p, err := sqlc.New(s.Pool).WorkflowToolProvider(ctx, sqlc.WorkflowToolProviderParams{Tenant: tenant, ID: id})
 	return domain.WorkflowTool{App: p.AppID, Workflow: p.WorkflowID, Name: p.Name, Parameters: p.ParameterConfiguration, Version: p.Version}, toolError(err)
 }
+
+func (s *Store) ToolOAuthClient(ctx context.Context, tenant string, id domain.ID) (string, bool, error) {
+	if uuid.Validate(tenant) != nil || id.Check("") != nil {
+		return "", false, domain.ErrInvalid
+	}
+	raw, err := sqlc.New(s.Pool).ToolOAuthClient(ctx, sqlc.ToolOAuthClientParams{Tenant: tenant, PluginID: id.Plugin, Provider: id.Name})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return raw, err == nil, err
+}

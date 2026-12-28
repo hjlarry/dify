@@ -64,3 +64,7 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND provider=ANY(sqlc.arg(providers
 -- name: ToolCredentialNames :many
 SELECT id::text AS id,name FROM tool_builtin_providers
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND provider=ANY(sqlc.arg(providers)::text[]);
+
+-- name: ToolOAuthClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_tenant_clients
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND plugin_id=sqlc.arg(plugin_id) AND provider=sqlc.arg(provider) AND enabled;

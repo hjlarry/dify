@@ -128,6 +128,7 @@ type Querier interface {
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)
 	ToolCredentialNames(ctx context.Context, arg ToolCredentialNamesParams) ([]ToolCredentialNamesRow, error)
 	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
+	ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error

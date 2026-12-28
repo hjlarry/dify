@@ -1,0 +1,122 @@
+package provider_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/provider"
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+)
+
+func TestToolCredentialRuntime(t *testing.T) {
+	const path = ws + "tool-provider/builtin/" + mock.Provider + "/"
+	const secret = "0123456789"
+	const key = "api_key"
+	ctx := t.Context()
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		data, _ := call.Body["data"].(obj)
+		credentials, _ := data["credentials"].(obj)
+		switch call.Path {
+		case "management/tool":
+			if call.Query.Get("plugin_id") != "langgenius/demo" || call.Query.Get("provider") != "demo" {
+				t.Error("wrong tool provider")
+			}
+			decl := obj{"identity": obj{"name": "demo"}, "credentials_schema": []obj{{"name": key, "type": "secret-input", "required": true}}, "tools": []obj{{"identity": obj{"name": "lookup"}, "description": obj{"human": obj{"en_US": "Lookup"}}}}}
+			mock.Reply(w, obj{"provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": decl})
+		case "dispatch/tool/validate_credentials":
+			mock.Send(w, obj{"result": credentials[key] == secret})
+		case "dispatch/tool/invoke":
+			if call.Identifier != mock.Identifier || data["credential_type"] != "api-key" || credentials[key] != secret || data["tool"] != "lookup" {
+				t.Error("wrong runtime credentials or plugin identity")
+			}
+			mock.Send(w, obj{"type": "text", "message": obj{"text": "ok"}})
+		default:
+			t.Error(call.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := consoletest.New(t, config.Config{PluginDaemonURL: d.URL, PluginDaemonKey: mock.Key, PluginDaemonTimeout: time.Second * 3})
+	svc, client, err := provider.Register(c.Mux, c.Storage, c.Auth, c.Required)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	c.Start()
+	c.Login()
+	scope := domain.Scope{Tenant: c.Tenant, Account: c.Account}
+	id, _ := domain.ToolID("demo")
+	add := func(value string, want int) string {
+		result := c.JSON("POST", path+"add", obj{"type": "api-key", "credentials": obj{key: value}}, want)
+		id, _ := result["id"].(string)
+		return id
+	}
+	add("invalid", 400)
+	first := add(secret, 200)
+	second := add(secret, 200)
+	if first == second || uuid.Validate(second) != nil {
+		t.Fatal("credential ids")
+	}
+	c.JSON("POST", path+"default-credential", obj{"id": second}, 200)
+	c.JSON("POST", path+"update", obj{"credential_id": second, "credentials": obj{key: domain.Hidden}, "name": "Current"}, 200)
+	info := c.JSON("GET", path+"credential/info", nil, 200)
+	top := info["credentials"].([]any)[0].(obj)
+	if top["id"] != second || top["is_default"] != true || top["name"] != "Current" || top["credentials"].(obj)[key] != "01******89" {
+		t.Fatal("masked default")
+	}
+	raw := c.Do("GET", "/console/api/"+path+"tools", "", nil, 200)
+	var tools []obj
+	if json.Unmarshal(raw, &tools) != nil || len(tools) != 1 || tools[0]["name"] != "lookup" || tools[0]["description"].(obj)["en_US"] != "Lookup" {
+		t.Fatal(string(raw))
+	}
+	var stored string
+	if err := c.Storage.PG.QueryRow(ctx, "SELECT encrypted_credentials FROM tool_builtin_providers WHERE id=$1", second).Scan(&stored); err != nil || strings.Contains(stored, secret) {
+		t.Fatal("unsealed storage", err)
+	}
+	req, err := svc.ResolveTool(ctx, scope, id, "lookup", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	err = client.InvokeTool(ctx, req, func(m domain.ToolMessage) error { called = m.Message["text"] == "ok"; return nil })
+	if err != nil || !called {
+		t.Fatal("invoke", err)
+	}
+	foreign := domain.Scope{Tenant: uuid.NewString(), Account: c.Account}
+	if _, err = svc.ResolveTool(ctx, foreign, id, "lookup", second); !errors.Is(err, domain.ErrCredentialMissing) {
+		t.Fatal("tenant mismatch", err)
+	}
+	if _, err = svc.ResolveTool(ctx, scope, id, "other", second); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal("tool not installed", err)
+	}
+	if _, err = svc.ResolveTool(ctx, scope, id, "lookup", uuid.NewString()); !errors.Is(err, domain.ErrCredentialMissing) {
+		t.Fatal("pinned credential fell back to default", err)
+	}
+	pgtest.Exec(t, c.Storage.PG, "UPDATE tool_builtin_providers SET expires_at=1 WHERE id=$1", second)
+	if _, err = svc.ResolveTool(ctx, scope, id, "lookup", ""); !errors.Is(err, domain.ErrCredentials) {
+		t.Fatal("expired secret", err)
+	}
+	if _, err = svc.ResolveTool(ctx, scope, id, "lookup", first); err != nil {
+		t.Fatal(err)
+	}
+	c.JSON("POST", path+"delete", obj{"credential_id": second}, 200)
+	if _, err = svc.ResolveTool(ctx, scope, id, "lookup", ""); err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, c.Storage.PG, "UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1", c.Account)
+	before := len(d.Calls())
+	add(secret, 403)
+	c.JSON("POST", path+"delete", obj{"credential_id": first}, 403)
+	if len(d.Calls()) != before {
+		t.Fatal("authorization after provider access")
+	}
+}
