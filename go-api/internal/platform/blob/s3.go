@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"strconv"
@@ -104,23 +105,33 @@ func (s *cloud) put(ctx context.Context, key string, data []byte, condition *str
 	return err
 }
 func (s *cloud) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
+	return readBounded(ctx, s, key, limit)
+}
+
+func (s *cloud) Stream(ctx context.Context, key string) (io.ReadCloser, int64, error) {
 	if err := validate(ctx, key); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
 	if err != nil {
 		var response interface{ HTTPStatusCode() int }
-		if errors.As(err, &response) && response.HTTPStatusCode() == 404 {
-			return nil, errors.Join(fs.ErrNotExist, err)
+		if errors.As(err, &response) {
+			switch response.HTTPStatusCode() {
+			case 404:
+				err = errors.Join(fs.ErrNotExist, err)
+			case 403:
+				err = errors.Join(fs.ErrPermission, err)
+			}
 		}
-		return nil, err
+		return nil, 0, err
 	}
-	defer out.Body.Close()
-	if out.ContentLength != nil && *out.ContentLength > limit {
-		return nil, ErrSize
+	size := int64(-1)
+	if out.ContentLength != nil {
+		size = *out.ContentLength
 	}
-	return readBounded(ctx, out.Body, limit)
+	return out.Body, size, nil
 }
+
 func (s *cloud) Remove(ctx context.Context, key string) error {
 	if err := validate(ctx, key); err != nil {
 		return err

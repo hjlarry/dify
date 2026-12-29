@@ -29,6 +29,20 @@ func roundTrip(t *testing.T, s blob.Store) {
 	if got, err := s.Read(ctx, key, int64(len(data))); err != nil || string(got) != string(data) {
 		t.Fatal(string(got), err)
 	}
+	reader, size, err := s.Stream(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := make([]byte, 3)
+	_, err = io.ReadFull(reader, first)
+	if closeErr := reader.Close(); err != nil || closeErr != nil || size != int64(len(data)) || string(first) != "保" {
+		t.Fatal(size, string(first), err, closeErr)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := s.Stream(canceled, key); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 	if _, err := s.Read(ctx, key, 1); !errors.Is(err, blob.ErrSize) {
 		t.Fatal(err)
 	}

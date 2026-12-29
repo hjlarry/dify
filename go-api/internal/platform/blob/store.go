@@ -23,6 +23,9 @@ type Store interface {
 	Create(ctx context.Context, key string, content []byte) error
 	// Replace atomically publishes an updated object at a previously authorized key.
 	Replace(ctx context.Context, key string, content []byte) error
+	// Stream returns an owned reader and the object size (-1 if unknown).
+	// The caller closes it and enforces the download's byte limit.
+	Stream(ctx context.Context, key string) (io.ReadCloser, int64, error)
 	Read(ctx context.Context, key string, limit int64) ([]byte, error)
 	Remove(ctx context.Context, key string) error
 	// Visit batches the names of immediate files under a directory, excluding subdirectories.
@@ -39,8 +42,13 @@ func validate(ctx context.Context, key string) error {
 	return nil
 }
 
-func readBounded(ctx context.Context, r io.Reader, limit int64) ([]byte, error) {
-	if limit < 0 {
+func readBounded(ctx context.Context, s Store, key string, limit int64) ([]byte, error) {
+	r, size, err := s.Stream(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	if limit < 0 || size > limit {
 		return nil, ErrSize
 	}
 	var result []byte
@@ -126,26 +134,29 @@ func (l Local) put(ctx context.Context, key string, content []byte, replace bool
 	return root.Link(staging, key)
 }
 func (l Local) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
+	return readBounded(ctx, l, key, limit)
+}
+
+func (l Local) Stream(ctx context.Context, key string) (io.ReadCloser, int64, error) {
 	if err := validate(ctx, key); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	file, err := os.OpenInRoot(l.Root, key)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	defer file.Close()
 	st, err := file.Stat()
 	if err != nil {
-		return nil, err
+		file.Close()
+		return nil, 0, err
 	}
 	if !st.Mode().IsRegular() {
-		return nil, ErrKey
+		file.Close()
+		return nil, 0, ErrKey
 	}
-	if st.Size() > limit {
-		return nil, ErrSize
-	}
-	return readBounded(ctx, file, limit)
+	return file, st.Size(), nil
 }
+
 func (l Local) Remove(ctx context.Context, key string) error {
 	if err := validate(ctx, key); err != nil {
 		return err
