@@ -439,6 +439,18 @@ func (s *Service) History(ctx context.Context, o domain.RunOwner, message string
 	if err != nil {
 		return nil, err
 	}
+	return resolveTurns(ctx, rows, resolve)
+}
+
+func (s *Service) AnswerHistory(ctx context.Context, o domain.RunOwner, latest string) ([]nodes.Turn, error) {
+	rows, err := s.Runs.AnswerHistory(ctx, o, latest)
+	if err != nil {
+		return nil, err
+	}
+	return resolveTurns(ctx, rows, s.InputFiles(o))
+}
+
+func resolveTurns(ctx context.Context, rows []repo.MemoryTurn, resolve nodes.InputFileResolver) ([]nodes.Turn, error) {
 	turns := make([]nodes.Turn, len(rows))
 	for i, row := range rows {
 		turn := &turns[i]

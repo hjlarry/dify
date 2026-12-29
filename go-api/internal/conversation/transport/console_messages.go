@@ -16,6 +16,7 @@ func (a API) consoleMessageRoutes(mux *http.ServeMux) {
 	for _, base := range []string{"/console/api/apps/{app}", "/console/api/agent/{agent}"} {
 		mux.HandleFunc("POST "+base+"/feedbacks", a.Required(a.consoleFeedback))
 		mux.HandleFunc("GET "+base+"/chat-messages", a.Required(a.consoleMessagePage))
+		mux.HandleFunc("GET "+base+"/chat-messages/{answer}/suggested-questions", a.Required(a.consoleSuggested))
 		mux.HandleFunc("GET "+base+"/messages/{message}", a.Required(a.consoleMessagePage))
 	}
 }

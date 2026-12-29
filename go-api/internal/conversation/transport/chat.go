@@ -66,6 +66,7 @@ func (a API) Register(mux *http.ServeMux) {
 	a.agentCallbacks(mux)
 	a.conversationRoutes(mux)
 	mux.HandleFunc("GET /v1/messages", a.query(a.messages))
+	mux.HandleFunc("GET /v1/messages/{answer}/suggested", a.query(a.suggested))
 	mux.HandleFunc("POST /v1/messages/{message}/feedbacks", a.withBody(a.feedback))
 	mux.HandleFunc("GET /v1/app/feedbacks", a.Tokens.Handler(false, nil, a.feedbacks))
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))

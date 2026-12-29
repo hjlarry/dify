@@ -15,6 +15,7 @@ func (a API) RegisterWeb(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/chat-messages", a.webAction(a.webChat, true))
 	mux.HandleFunc("POST /api/chat-messages/{task}/stop", a.webAction(a.stop, false))
 	mux.HandleFunc("GET /api/messages", a.webQuery(a.messages))
+	mux.HandleFunc("GET /api/messages/{answer}/suggested-questions", a.webQuery(a.suggested))
 	mux.HandleFunc("POST /api/messages/{message}/feedbacks", a.webAction(a.feedback, true))
 	mux.HandleFunc("GET /api/conversations", a.webQuery(a.conversations))
 	mux.HandleFunc("DELETE /api/conversations/{conversation}", a.webAction(a.remove, false))

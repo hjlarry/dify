@@ -1,6 +1,6 @@
 -- name: ChatMemory :many
 -- Anchor the window at this invocation so delayed jobs cannot see later turns.
-SELECT m.id::text AS id,coalesce(m.parent_message_id::text,'')::text AS parent_id,m.query,m.answer
+SELECT m.id::text AS id,coalesce(m.parent_message_id::text,'')::text AS parent_id,m.query,m.answer,m.answer_tokens
 FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
  JOIN messages root ON root.app_id=c.app_id AND root.conversation_id=c.id AND root.id=sqlc.arg(message_id)::text::uuid
 WHERE m.app_id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid

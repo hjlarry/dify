@@ -19,6 +19,15 @@ type MemoryTurn struct {
 // to the prompt builder. A nil UUID follows chronological service API turns.
 // A SQL NULL marks the beginning of a branch in WebApp and the debugger.
 func (s Runs) History(ctx context.Context, o domain.RunOwner, message string, limit int) ([]MemoryTurn, error) {
+	return s.thread(ctx, o, message, limit, false)
+}
+
+// AnswerHistory includes the latest answer, omitting a pending placeholder.
+func (s Runs) AnswerHistory(ctx context.Context, o domain.RunOwner, latest string) ([]MemoryTurn, error) {
+	return s.thread(ctx, o, latest, 3, true)
+}
+
+func (s Runs) thread(ctx context.Context, o domain.RunOwner, message string, limit int, answered bool) ([]MemoryTurn, error) {
 	if !o.Principal().Valid() || uuid.Validate(o.Conversation) != nil || uuid.Validate(message) != nil {
 		return nil, domain.ErrNoRun
 	}
@@ -35,8 +44,12 @@ func (s Runs) History(ctx context.Context, o domain.RunOwner, message string, li
 	}
 	var turns []MemoryTurn
 	var ids []string
-	next := rows[0].ParentID
-	for _, row := range rows[1:] {
+	next := rows[0].ID
+	if !answered || rows[0].Answer == "" && rows[0].AnswerTokens == 0 {
+		next = rows[0].ParentID
+		rows = rows[1:]
+	}
+	for _, row := range rows {
 		if next == "" {
 			break
 		}

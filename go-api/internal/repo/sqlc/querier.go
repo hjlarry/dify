@@ -1007,6 +1007,11 @@ type Querier interface {
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	StoreSegmentKeywords(ctx context.Context, arg StoreSegmentKeywordsParams) error
 	StoreSkillBlob(ctx context.Context, arg StoreSkillBlobParams) error
+	// A personal build draft takes precedence only for its debug conversation.
+	SuggestedAgentFeatures(ctx context.Context, arg SuggestedAgentFeaturesParams) (SuggestedAgentFeaturesRow, error)
+	// The requested message admits a conversation. The prompt follows the
+	// newest branch, even when this request points to an older answer.
+	SuggestedQuestionsContext(ctx context.Context, arg SuggestedQuestionsContextParams) (SuggestedQuestionsContextRow, error)
 	SupersededIngest(ctx context.Context, arg SupersededIngestParams) (bool, error)
 	SyncOpenAgentInfo(ctx context.Context, arg SyncOpenAgentInfoParams) error
 	TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error)

@@ -67,7 +67,19 @@ func (s *Service) memory(ctx context.Context, g generation, media *nodes.PromptM
 	if err != nil {
 		return nil, err
 	}
-	detail := g.Config.Upload.Image.Detail
+	history, err := promptTurns(ctx, turns, media, g.Config.Upload.Image.Detail)
+	if err != nil {
+		return nil, err
+	}
+	skip, err := provider.HistoryOffset(ctx, client, g.model, history, budget)
+	if err != nil {
+		return nil, err
+	}
+	return history[skip:], nil
+}
+
+func promptTurns(ctx context.Context, turns []nodes.Turn, media *nodes.PromptMedia, detail string) ([]provider.Object, error) {
+
 	history := make([]provider.Object, 0, len(turns)*2)
 	for _, turn := range turns {
 		user, err := media.Content(ctx, turn.User, turn.Files, detail)
@@ -80,11 +92,7 @@ func (s *Service) memory(ctx context.Context, g generation, media *nodes.PromptM
 		}
 		history = append(history, provider.Object{"role": "user", "content": user}, provider.Object{"role": "assistant", "content": assistant})
 	}
-	skip, err := provider.HistoryOffset(ctx, client, g.model, history, budget)
-	if err != nil {
-		return nil, err
-	}
-	return history[skip:], nil
+	return history, nil
 }
 
 func (s *Service) prompt(ctx context.Context, g generation, retrieved *knowledge.Result, stream bool) (provider.LLMRequest, error) {

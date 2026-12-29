@@ -42,7 +42,6 @@ GET	/api/connections/configuration
 GET	/api/connections/credential-schema
 GET	/api/connections/oauth/<path:provider>/callback
 GET	/api/connections/readme
-GET	/api/messages/<uuid:message_id>/suggested-questions
 GET	/api/openapi.json
 GET	/api/swagger-ui.html
 GET	/console/api/
@@ -55,7 +54,6 @@ GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
-GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
 GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
@@ -72,7 +70,6 @@ GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/agent/logs
 GET	/console/api/apps/<uuid:app_id>/chat-conversations
 GET	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
-GET	/console/api/apps/<uuid:app_id>/chat-messages/<uuid:message_id>/suggested-questions
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/preview
@@ -261,7 +258,6 @@ GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/conflicts
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/evidence
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
-GET	/v1/messages/<uuid:message_id>/suggested
 GET	/v1/openapi.json
 GET	/v1/swagger-ui.html
 GET	/v1/workspaces/current/models/model-types/<string:model_type>

@@ -10,7 +10,7 @@ import (
 )
 
 const chatMemory = `-- name: ChatMemory :many
-SELECT m.id::text AS id,coalesce(m.parent_message_id::text,'')::text AS parent_id,m.query,m.answer
+SELECT m.id::text AS id,coalesce(m.parent_message_id::text,'')::text AS parent_id,m.query,m.answer,m.answer_tokens
 FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
  JOIN messages root ON root.app_id=c.app_id AND root.conversation_id=c.id AND root.id=$1::text::uuid
 WHERE m.app_id=$2::text::uuid AND a.tenant_id=$3::text::uuid
@@ -35,10 +35,11 @@ type ChatMemoryParams struct {
 }
 
 type ChatMemoryRow struct {
-	ID       string `json:"id"`
-	ParentID string `json:"parent_id"`
-	Query    string `json:"query"`
-	Answer   string `json:"answer"`
+	ID           string `json:"id"`
+	ParentID     string `json:"parent_id"`
+	Query        string `json:"query"`
+	Answer       string `json:"answer"`
+	AnswerTokens int32  `json:"answer_tokens"`
 }
 
 // Anchor the window at this invocation so delayed jobs cannot see later turns.
@@ -64,6 +65,7 @@ func (q *Queries) ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatM
 			&i.ParentID,
 			&i.Query,
 			&i.Answer,
+			&i.AnswerTokens,
 		); err != nil {
 			return nil, err
 		}

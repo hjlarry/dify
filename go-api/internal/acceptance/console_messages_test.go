@@ -151,3 +151,25 @@ func TestConsoleMessageHandoffs(t *testing.T) {
 		t.Fatal("another actor's handoff")
 	}
 }
+
+func TestConsoleMessageSuggestions(t *testing.T) {
+	m := monitorSetup(t)
+	suffix := "/chat-messages/" + m.message + "/suggested-questions"
+	path := "agent/" + m.agent + suffix
+	// Published Agent disables this feature. Only this account's selected
+	// debug conversation can see the enabled personal build settings.
+	m.exec(`UPDATE agent_config_snapshots SET config_snapshot='{"app_features":{"suggested_questions_after_answer":{"enabled":false}}}' WHERE agent_id=$1`, m.agent)
+	m.JSON("GET", path, nil, 403)
+	m.exec(`INSERT INTO agent_config_drafts(id,tenant_id,agent_id,draft_type,account_id,draft_owner_key,config_snapshot,created_by,updated_by)
+ VALUES(gen_random_uuid(),$1,$2,'debug_build',$3::uuid,$3::uuid::text,'{"app_features":{"suggested_questions_after_answer":{"enabled":true}}}',$3,$3)`, m.Tenant, m.agent, m.Account)
+	m.JSON("GET", path, nil, 403)
+	m.exec(`UPDATE agent_debug_conversations SET conversation_id=$5
+ WHERE tenant_id=$1 AND agent_id=$2 AND app_id=$3 AND account_id=$4 AND draft_type='debug_build'`, m.Tenant, m.agent, m.app, m.Account, m.conversation)
+	for _, url := range []string{path, "apps/" + m.app + suffix} {
+		if v := m.JSON("GET", url, nil, 200); v["data"] == nil || v["result"] != nil {
+			t.Fatal(v)
+		}
+	}
+	m.exec(`UPDATE messages SET from_account_id=gen_random_uuid() WHERE id=$1`, m.message)
+	m.JSON("GET", path, nil, 404)
+}
