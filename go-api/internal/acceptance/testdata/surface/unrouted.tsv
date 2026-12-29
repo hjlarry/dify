@@ -61,7 +61,6 @@ GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
 GET	/console/api/agent/<uuid:agent_id>/log-exports/preview
-GET	/console/api/agent/<uuid:agent_id>/logs/<uuid:conversation_id>/messages
 GET	/console/api/agent/<uuid:agent_id>/logs/<uuid:conversation_id>/messages/<uuid:message_id>/agent-calls
 GET	/console/api/agent/<uuid:agent_id>/logs/<uuid:conversation_id>/messages/<uuid:message_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/logs/agent-calls/<uuid:source_call_id>

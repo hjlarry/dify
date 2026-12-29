@@ -291,3 +291,75 @@ func TestAgentMonitorLogs(t *testing.T) {
 		m.JSON("GET", "agent/"+m.agent+"/logs?"+q, nil, 400)
 	}
 }
+
+func TestAgentMonitorMessages(t *testing.T) {
+	m := monitorSetup(t)
+	direct, run := m.addMonitorHistory()
+	m.exec(`UPDATE messages SET updated_at=created_at WHERE app_id=$1`, m.app)
+	m.exec(`UPDATE conversations SET updated_at='2026-01-01 09:02:00' WHERE id=$1`, direct)
+	m.exec(`INSERT INTO message_agent_thoughts(message_id,position,thought,tool_labels_str,tool_meta_str,created_by_role,created_by)
+ VALUES($1,2,'second','{}','{}','account',$2),
+ ($1,1,'first','{"search":"search"}','{"private":"hidden","agent_v2_tool_activity":{"id":"run:call","run_id":"run","tool_call_id":"call","tool_name":"search","status":"succeeded"}}','account',$2)`, m.message, m.Account)
+	messages := func(id, query string, total float64) []any {
+		t.Helper()
+		page := m.get("logs/" + id + "/messages?" + query)
+		if page["total"] != total {
+			t.Fatal(id, query, total, page)
+		}
+		return page["data"].([]any)
+	}
+	read := func(id string) string {
+		t.Helper()
+		var stamp string
+		if err := m.Storage.PG.QueryRow(t.Context(), `SELECT coalesce(read_account_id::text||'/'||read_at::text,'') FROM conversations WHERE id=$1`, id).Scan(&stamp); err != nil {
+			t.Fatal(err)
+		}
+		return stamp
+	}
+	messages(direct, "source=web&keyword=missing", 0)
+	messages(direct, "source=workflow", 0)
+	messages(direct, "source=direct:"+m.app+"&page=3", 1)
+	if rows := messages(direct, "source=dev", 1); rows[0].(object)["query"] != "debug" || read(direct) != "" {
+		t.Fatal(rows)
+	}
+	m.exec(`UPDATE messages SET message_metadata='{"agent_stop_confirmed":true}' WHERE conversation_id=$1 AND invoke_from='web-app'`, direct)
+	row := messages(direct, "sources=web&sources=dev&limit=1&sort_order=asc", 2)[0].(object)
+	first := read(direct)
+	if !strings.HasPrefix(first, m.Account+"/") || row["status"] != "stopped" || row["error"] != "The Agent execution was stopped." || row["feedback_enabled"] != true || row["query"] != "browser" {
+		t.Fatal(row, first)
+	}
+	messages(direct, "", 1)
+	if read(direct) != first {
+		t.Fatal("first read overwritten")
+	}
+	var stable bool
+	if err := m.Storage.PG.QueryRow(t.Context(), `SELECT updated_at='2026-01-01 09:02:00' FROM conversations WHERE id=$1`, direct).Scan(&stable); err != nil || !stable {
+		t.Fatal(stable, err)
+	}
+	messages(m.conversation, "source=direct:"+m.app, 0)
+	row = messages(m.conversation, "source="+m.source, 1)[0].(object)
+	thoughts := row["agent_thoughts"].([]any)
+	if row["id"] != m.message || row["message_id"] != m.message || row["total_tokens"] != 8.0 || row["total_price"] != "0.1250000" || row["feedbacks"].([]any)[0].(object)["rating"] != "like" || read(m.conversation) == "" {
+		t.Fatal(row)
+	}
+	if len(thoughts) != 2 || thoughts[0].(object)["thought"] != "first" || thoughts[0].(object)["tool_activity"].(object)["status"] != "succeeded" {
+		t.Fatal(thoughts)
+	}
+	if raw, _ := json.Marshal(thoughts); strings.Contains(string(raw), "hidden") {
+		t.Fatal(string(raw))
+	}
+	var execution string
+	if err := m.Storage.PG.QueryRow(t.Context(), `UPDATE workflow_node_executions SET inputs=$1,outputs='{"answer":"reply"}',execution_metadata=$2
+ WHERE workflow_run_id=$3 AND node_id='other' RETURNING id::text`,
+		`{"agent_backend_request":{"composition":{"layers":[{"name":"user_prompt","config":{"text":"last"}},{"name":"workflow_node_job_prompt","config":{"user":"first"}}]}}}`,
+		`{"total_tokens":125,"agent_log":{"agent_backend":{"usage":{"prompt_tokens":4,"completion_tokens":3,"total_tokens":7,"currency":"USD","total_price":"0.05","latency":1.75}}}}`, run).Scan(&execution); err != nil {
+		t.Fatal(err)
+	}
+	detail := messages(execution, "source=workflow", 1)[0].(object)
+	if detail["id"] != execution || detail["conversation_id"] != execution || detail["feedback_enabled"] != false || detail["query"] != "first last" || detail["answer"] != "reply" || detail["total_tokens"] != 7.0 || detail["total_price"] != "0.05" || detail["latency"] != 1.75 {
+		t.Fatal(detail)
+	}
+	messages(execution, "source=workflow:"+m.flow+":"+m.workflow+":release:1:node", 0)
+	messages(execution, "source=webapp", 0)
+	messages(uuid.NewString(), "", 0)
+}

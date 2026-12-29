@@ -26,21 +26,7 @@ func optional(s string) any {
 }
 
 func messageThought(t sqlc.MessagePageThoughtsRow) object {
-	var files []string
-	if json.Unmarshal([]byte(t.Files), &files) != nil || files == nil {
-		files = []string{}
-	}
-	var labels object
-	if json.Unmarshal([]byte(t.ToolLabelsStr), &labels) != nil || labels == nil {
-		labels = object{}
-	}
-	item := object{"id": t.ID, "chain_id": optional(t.Chain), "message_id": t.MessageID, "position": t.Position,
-		"thought": t.Thought, "answer": t.Answer, "tool": t.Tool, "tool_labels": labels, "tool_input": t.ToolInput, "created_at": t.CreatedAt.Time.Unix(),
-		"observation": t.Observation, "files": files}
-	if a := domain.Activity(t.ToolMetaStr); a != nil {
-		item["tool_activity"] = a
-	}
-	return item
+	return (domain.StoredThought{ID: t.ID, Message: t.MessageID, Chain: t.Chain, Position: t.Position, Created: t.CreatedAt.Time.Unix(), Thought: t.Thought, Answer: t.Answer, Tool: t.Tool, Input: t.ToolInput, Observation: t.Observation, Files: t.Files, Labels: t.ToolLabelsStr, Meta: t.ToolMetaStr}).Public()
 }
 
 func (s *Service) messageFile(f sqlc.MessagePageFilesRow) (object, error) {

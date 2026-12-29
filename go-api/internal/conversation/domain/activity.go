@@ -48,3 +48,35 @@ func Activity(metadata string) *ToolActivity {
 	}
 	return &a
 }
+
+// StoredThought projects the same public tool activity on message history
+// and Agent log pages. Never copy the complete tool metadata into a response.
+type StoredThought struct {
+	ID, Message, Chain                        string
+	Position                                  int32
+	Created                                   int64
+	Thought, Answer, Tool, Input, Observation *string
+	Files, Labels, Meta                       string
+}
+
+func (t StoredThought) Public() map[string]any {
+	var files []string
+	if json.Unmarshal([]byte(t.Files), &files) != nil || files == nil {
+		files = []string{}
+	}
+	var labels map[string]any
+	if json.Unmarshal([]byte(t.Labels), &labels) != nil || labels == nil {
+		labels = map[string]any{}
+	}
+	var chain any
+	if t.Chain != "" {
+		chain = t.Chain
+	}
+	item := map[string]any{"id": t.ID, "chain_id": chain, "message_id": t.Message, "position": t.Position,
+		"thought": t.Thought, "answer": t.Answer, "tool": t.Tool, "tool_labels": labels, "tool_input": t.Input,
+		"created_at": t.Created, "observation": t.Observation, "files": files}
+	if a := Activity(t.Meta); a != nil {
+		item["tool_activity"] = a
+	}
+	return item
+}

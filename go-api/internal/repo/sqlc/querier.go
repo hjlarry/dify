@@ -112,11 +112,15 @@ type Querier interface {
 	// A delegated conversation belongs to this target only when its terminal
 	// message matches the recorded call in the same tenant and context.
 	AgentLogCallers(ctx context.Context, arg AgentLogCallersParams) ([]AgentLogCallersRow, error)
+	AgentLogExecution(ctx context.Context, arg AgentLogExecutionParams) (AgentLogExecutionRow, error)
+	AgentLogFeedbacks(ctx context.Context, arg AgentLogFeedbacksParams) ([]AgentLogFeedbacksRow, error)
 	AgentLogHeaders(ctx context.Context, arg AgentLogHeadersParams) ([]AgentLogHeadersRow, error)
 	// A conversation can match several source selectors. Prefer the last one
 	// on the list; the message page instead merges all matching message IDs.
 	AgentLogIndex(ctx context.Context, arg AgentLogIndexParams) ([]AgentLogIndexRow, error)
+	AgentLogMessages(ctx context.Context, arg AgentLogMessagesParams) ([]AgentLogMessagesRow, error)
 	AgentLogTaskTitles(ctx context.Context, arg AgentLogTaskTitlesParams) ([]AgentLogTaskTitlesRow, error)
+	AgentLogThoughts(ctx context.Context, arg AgentLogThoughtsParams) ([]AgentLogThoughtsRow, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
 	// Only a completed Agent node can publish its validated top-level files.
@@ -640,6 +644,9 @@ type Querier interface {
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
+	// Recheck the runtime association after serialization. The first reader
+	// owns the read timestamp; reading must not move the conversation in lists.
+	MarkAgentLogRead(ctx context.Context, arg MarkAgentLogReadParams) (string, error)
 	MarkAgentRestore(ctx context.Context, arg MarkAgentRestoreParams) error
 	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)

@@ -11,6 +11,8 @@ import (
 )
 
 type Roster interface {
+	AgentLogMessages(context.Context, Scope, LogSelection, string) (Page, bool, error)
+	MarkAgentLogRead(context.Context, Scope, string) error
 	AgentLogs(context.Context, Scope, LogSelection) (Page, error)
 	AgentStatistics(context.Context, Scope, LogSource, StatisticRange) ([]AgentStatisticDay, error)
 	AgentLogApps(context.Context, Scope) ([]LogIdentity, error)
