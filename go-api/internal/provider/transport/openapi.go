@@ -12,6 +12,8 @@ import (
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true}
+	handle("get.plugin", policy, a.openWorkspace("", a.openPlugins))
+	handle("get.marketplace.plugin", policy, a.openWorkspace("", a.openMarketplace))
 	handle("get.tool", policy, a.openWorkspace("", a.openToolList))
 	handle("describe.tool_provider", policy, a.openWorkspace("", a.openToolProvider))
 	handle("create.tool_provider.credential", policy, a.openWorkspace("credential_create", a.openToolCredential))

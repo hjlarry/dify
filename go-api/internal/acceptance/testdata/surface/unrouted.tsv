@@ -401,11 +401,9 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:ls
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
-GET	/openapi/v1/workspaces/<string:workspace_id>/marketplace/plugins
 GET	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/members
 GET	/openapi/v1/workspaces/<string:workspace_id>/plugin-tasks/<string:task_id>
-GET	/openapi/v1/workspaces/<string:workspace_id>/plugins
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/archive

@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/provider/adapter"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/provider/transport"
 	"github.com/langgenius/dify/go-api/internal/provider/usecase"
 )
 
@@ -66,5 +68,74 @@ func TestPluginVersionCache(t *testing.T) {
 	c.Auth.Config.Marketplace = false
 	if got = versions(id, "other/missing"); len(got) != 2 || got[id] == nil || got["other/missing"] != nil || calls.Load() != 2 {
 		t.Fatal(got, calls.Load())
+	}
+}
+
+func TestOpenMarketplace(t *testing.T) {
+	var offline atomic.Bool
+	market := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if offline.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		var body obj
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body["query"] != "translate" || body["category"] != "tool" || body["page_size"] != float64(2) {
+			t.Error(body)
+		}
+		plugins := []obj{}
+		for _, id := range []string{"vendor/one", "vendor/two"} {
+			plugins = append(plugins, obj{"plugin_id": id, "latest_version": "1.2.0", "latest_package_identifier": id + ":1.2.0@aaa", "category": "tool", "label": obj{"zh_Hans": "翻译"}, "brief": obj{"en_US": "Translate"}, "install_count": 14})
+		}
+		plugins[0]["verification"] = obj{"authorized_category": "partner"}
+		_ = json.NewEncoder(w).Encode(obj{"data": obj{"plugins": plugins, "total": 9}})
+	}))
+	defer market.Close()
+	daemon := mock.New(t, func(w http.ResponseWriter, _ *http.Request, c mock.Call) {
+		if c.Path != "management/list" || offline.Load() {
+			t.Error(c.Path)
+		}
+		mock.Reply(w, obj{"list": []obj{{"tenant_id": c.Tenant, "plugin_id": "vendor/one", "plugin_unique_identifier": "vendor/one:1.0.0@aaa", "version": "1.0.0", "source": "github", "declaration": obj{}}}})
+	})
+	var run func(http.ResponseWriter, *http.Request, identity.OpenCaller)
+	c := serveConfigured(t, daemon, func(s *usecase.Service) {
+		s.Auth.Config.Marketplace = true
+		s.Packages = adapter.Packages{HTTP: market.Client(), MarketplaceURL: market.URL}
+		transport.API{Service: s}.RegisterOpenAPI(func(op string, _ identity.OpenPolicy, fn func(http.ResponseWriter, *http.Request, identity.OpenCaller)) {
+			if op == "get.marketplace.plugin" {
+				run = fn
+			}
+		})
+	})
+	c.Login()
+	search := func(code int) obj {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/marketplace/plugins?query=translate&category=tool&limit=2", nil)
+		run(w, req, identity.OpenCaller{Account: c.Account, Workspace: &identity.Workspace{ID: c.Tenant, Role: "owner"}})
+		var got obj
+		if w.Code != code || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return got
+	}
+	got := search(200)
+	if got["has_more"] != true || got["total"] != float64(9) || got["page"] != float64(1) {
+		t.Fatal(got)
+	}
+	hint := got["hints"].([]any)[0].(obj)
+	input := hint["input"].(obj)
+	if hint["op"] != "get.marketplace.plugin" || input["page"] != float64(2) || input["category"] != "tool" || input["workspace_id"] != c.Tenant || input["query"] != "translate" {
+		t.Fatal(hint)
+	}
+	rows := got["data"].([]any)
+	first, second := rows[0].(obj), rows[1].(obj)
+	if first["installed_version"] != "1.0.0" || first["installed"] != true || first["authorized_category"] != "partner" || first["version"] != "1.2.0" || first["label"] != "翻译" || first["brief"] != "Translate" {
+		t.Fatal(first)
+	}
+	if second["installed_version"] != nil || second["installed"] != false || second["authorized_category"] != nil {
+		t.Fatal(second)
+	}
+	offline.Store(true)
+	if got = search(503); got["code"] != "marketplace_unavailable" {
+		t.Fatal(got)
 	}
 }

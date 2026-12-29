@@ -26,7 +26,11 @@ func (a API) language(r *http.Request, sc domain.Scope) (string, error) {
 func localized(raw any, language string) any {
 	labels, _ := raw.(object)
 	for _, key := range []string{language, "en_US"} {
-		if text, ok := labels[key].(string); ok && text != "" {
+		text, _ := labels[key].(string)
+		if typed, ok := raw.(map[string]string); ok {
+			text = typed[key]
+		}
+		if text != "" {
 			return text
 		}
 	}
