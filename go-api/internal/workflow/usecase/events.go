@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -35,7 +36,13 @@ func publicValue(raw any) any {
 		if err != nil || json.Unmarshal(data, &file) != nil {
 			return nil
 		}
-		file["related_id"], file["url"] = optional(v.RelatedID()), optional(v.Link())
+		link := v.Link()
+		// A managed Agent URL is a short-lived download capability. Durable
+		// history contains only the reference, reauthorized on each read.
+		if v.TransferMethod == "tool_file" && strings.Contains(link, "/files/agent-call/download?ticket=") {
+			link = ""
+		}
+		file["related_id"], file["url"] = optional(v.RelatedID()), optional(link)
 		return file
 	case []engine.File:
 		out := make([]any, len(v))

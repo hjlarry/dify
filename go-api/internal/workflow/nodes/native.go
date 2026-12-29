@@ -21,6 +21,7 @@ type NativeRuntime struct {
 	Models            ModelRuntime
 	Resources         func(context.Context, engine.Invocation, domain.AgentSession, domain.AgentSoul) (NativeResources, error)
 	File              NativeFile
+	OutputFiles       func(*domain.CallLaunch) (NativeFile, func(engine.Fields) []string)
 }
 
 func nativeError(err error) error {
@@ -125,11 +126,20 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 				return out, nativeError(err)
 			}
 			check := nativeCheck{session: request.Session, run: run, resolve: rt.File}
+			var publish func(engine.Fields) []string
+			if req.Launch != nil && rt.OutputFiles != nil {
+				check.resolve, publish = rt.OutputFiles(req.Launch)
+			}
 			message, err := check.apply(ctx, job, terminal.Data["output"], request.Attempt, log, &out)
 			if err != nil {
 				return out, nativeError(err)
 			}
 			if message == "" {
+				if publish != nil {
+					if ids := publish(out.Outputs); len(ids) > 0 {
+						log["published_tool_file_ids"] = ids
+					}
+				}
 				return out, nil
 			}
 			for _, key := range []string{"action_logs", "action_logs_truncated"} {

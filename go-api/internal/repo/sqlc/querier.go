@@ -81,6 +81,9 @@ type Querier interface {
 	AgentKnowledgeExecution(ctx context.Context, arg AgentKnowledgeExecutionParams) (string, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
+	// Only a completed Agent node can publish its validated top-level files.
+	// A workflow can replay a node or retry structured output with another run.
+	AgentOutputPublications(ctx context.Context, arg AgentOutputPublicationsParams) ([]AgentOutputPublicationsRow, error)
 	// Only an acknowledged, successful direct child of the exact message may
 	// publish a card. Re-read this chain for downloads as well as history.
 	AgentReplyDeliveries(ctx context.Context, arg AgentReplyDeliveriesParams) ([]AgentReplyDeliveriesRow, error)

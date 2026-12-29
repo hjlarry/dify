@@ -160,3 +160,20 @@ func (s Runs) NestedDelivery(ctx context.Context, o domain.CallFileOwner, id str
 	}
 	return sqlc.New(s.Pool).NestedCallDelivery(ctx, sqlc.NestedCallDeliveryParams{Tenant: o.Parent.Tenant, Root: o.Parent.Root, Child: o.Child, Native: o.Native, FileID: id})
 }
+
+type OutputPublication struct{ FileID, Launch, Native string }
+
+func (s Runs) OutputPublications(ctx context.Context, p domain.Principal, run, step string, ids []string) ([]OutputPublication, error) {
+	if s.Pool == nil || !p.Valid() || len(ids) == 0 || (step == "") == (run == "") || step != "" && (p.Role != "account" || !domain.CallUUID(step)) || run != "" && !domain.CallUUID(run) {
+		return nil, domain.ErrCallFileDenied
+	}
+	rows, err := sqlc.New(s.Pool).AgentOutputPublications(ctx, sqlc.AgentOutputPublicationsParams{Tenant: p.Tenant, App: p.App, Actor: p.User, ActorRole: p.StoredRole(), RunID: run, Standalone: step, FileIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OutputPublication, len(rows))
+	for i, row := range rows {
+		out[i] = OutputPublication{FileID: row.FileID, Launch: row.Launch, Native: row.Native}
+	}
+	return out, nil
+}

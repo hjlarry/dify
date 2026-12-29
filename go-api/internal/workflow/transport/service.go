@@ -141,7 +141,7 @@ func (a API) run(w http.ResponseWriter, r *http.Request, b payload) {
 
 func (a API) respond(w http.ResponseWriter, r *http.Request, e domain.Execution, stream bool) {
 	a.Launcher.Start(e.Owner.Run)
-	sub := usecase.Subscription{Reader: a.Service.Runs, Principal: e.Owner.Principal(), ID: e.Owner.Run, Origin: e.Origin}
+	sub := usecase.Subscription{Reader: a.Service, Principal: e.Owner.Principal(), ID: e.Owner.Run, Origin: e.Origin}
 	if stream {
 		writeStream(w, r, sub, 0, nil)
 		return
@@ -184,7 +184,7 @@ func (a API) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	stream := usecase.Subscription{Reader: a.Service.Runs, Principal: p, ID: r.PathValue("run_id"), Origin: "service-api", ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
+	stream := usecase.Subscription{Reader: a.Service, Principal: p, ID: r.PathValue("run_id"), Origin: "service-api", ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
 	state, initial, err := stream.Snapshot(r.Context(), strings.EqualFold(q.Get("include_state_snapshot"), "true"))
 	if err != nil {
 		reject(w, err)

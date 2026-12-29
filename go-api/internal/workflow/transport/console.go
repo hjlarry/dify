@@ -144,7 +144,7 @@ func (a API) lastRun(w http.ResponseWriter, r *http.Request, p domain.Principal,
 		rejectDraft(w, err)
 		return
 	}
-	row, err := a.Service.Runs.DebugResult(r.Context(), p, draft.ID, r.PathValue("node"), "")
+	row, err := a.Service.DebugResult(r.Context(), p, draft.ID, r.PathValue("node"), "")
 	if errors.Is(err, domain.ErrNoRun) {
 		httpserver.WriteError(w, 404, "not_found", "last run not found")
 		return
@@ -182,7 +182,7 @@ func (a API) accountEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	include := strings.EqualFold(q.Get("include_state_snapshot"), "true")
-	stream := usecase.Subscription{Reader: a.Service.Runs, Principal: p, ID: id, Origin: "debugger", ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
+	stream := usecase.Subscription{Reader: a.Service, Principal: p, ID: id, Origin: "debugger", ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
 	if include {
 		_, err = a.Apps.Authorize(r.Context(), p.App, "app_create_and_management", false)
 		stream.NodeDetails = err == nil

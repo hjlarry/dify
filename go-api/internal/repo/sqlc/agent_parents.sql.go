@@ -11,6 +11,69 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agentOutputPublications = `-- name: AgentOutputPublications :many
+SELECT DISTINCT ON (candidate.file_id) candidate.file_id::text AS file_id,p.id::text AS launch, p.native_run_id::text AS native
+FROM workflow_node_executions n
+JOIN agent_call_parent_runs p ON p.tenant_id=n.tenant_id AND p.app_id=n.app_id AND p.surface='workflow'
+ AND p.workflow_run_id IS NOT DISTINCT FROM n.workflow_run_id
+ AND p.parent_node_execution_id::text=coalesce(nullif(n.node_execution_id,''),n.id::text)
+ AND replace(p.native_run_id::text,'-','')=replace(nullif(n.execution_metadata,'')::jsonb #>> '{agent_log,agent_backend,run_id}','-','')
+CROSS JOIN LATERAL jsonb_array_elements_text(nullif(n.execution_metadata,'')::jsonb #> '{agent_log,published_tool_file_ids}') AS candidate(file_id)
+WHERE n.tenant_id=$1::text::uuid AND n.app_id=$2::text::uuid
+ AND n.node_type IN ('agent','agent-v2') AND n.status='succeeded' AND p.parent_call_id IS NULL
+ AND p.principal_id=$3::text::uuid AND p.principal_kind=$4
+ AND ((n.workflow_run_id IS NULL AND n.id=nullif($5::text,'')::uuid)
+ OR n.workflow_run_id=nullif($6::text,'')::uuid)
+ AND candidate.file_id=ANY($7::text[])
+ORDER BY candidate.file_id,n.finished_at DESC,n.id DESC
+`
+
+type AgentOutputPublicationsParams struct {
+	Tenant     string   `json:"tenant"`
+	App        string   `json:"app"`
+	Actor      string   `json:"actor"`
+	ActorRole  string   `json:"actor_role"`
+	Standalone string   `json:"standalone"`
+	RunID      string   `json:"run_id"`
+	FileIds    []string `json:"file_ids"`
+}
+
+type AgentOutputPublicationsRow struct {
+	FileID string `json:"file_id"`
+	Launch string `json:"launch"`
+	Native string `json:"native"`
+}
+
+// Only a completed Agent node can publish its validated top-level files.
+// A workflow can replay a node or retry structured output with another run.
+func (q *Queries) AgentOutputPublications(ctx context.Context, arg AgentOutputPublicationsParams) ([]AgentOutputPublicationsRow, error) {
+	rows, err := q.db.Query(ctx, agentOutputPublications,
+		arg.Tenant,
+		arg.App,
+		arg.Actor,
+		arg.ActorRole,
+		arg.Standalone,
+		arg.RunID,
+		arg.FileIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentOutputPublicationsRow{}
+	for rows.Next() {
+		var i AgentOutputPublicationsRow
+		if err := rows.Scan(&i.FileID, &i.Launch, &i.Native); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bindAgentCallRun = `-- name: BindAgentCallRun :one
 UPDATE agent_call_parent_runs p SET native_run_id=$1::text::uuid
 WHERE p.id=$2::text::uuid AND (p.native_run_id IS NULL OR p.native_run_id=$1::text::uuid)

@@ -197,7 +197,7 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 	if step.Started.ID == "" {
 		return nil, domain.ErrRunConflict
 	}
-	return s.Runs.DebugResult(ctx, o.Principal(), o.Workflow, id, step.Started.ID)
+	return s.DebugResult(ctx, o.Principal(), o.Workflow, id, step.Started.ID)
 }
 
 func (s *Service) RunContainer(ctx context.Context, r Request, id, kind string) (domain.Execution, error) {

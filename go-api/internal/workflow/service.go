@@ -286,6 +286,7 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 		}
 	}
 	if j.PauseID != "" || len(j.Checkpoint) > 0 {
+		s.restorePublications(files, o)
 		return prog, nil
 	}
 	if j.DebugContainer {
@@ -346,6 +347,9 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 			e.Owner = owner
 			_, rt.Native.Standalone = files.Writer.(*repo.DebugStep)
 			s.bindAgentResources(&rt.Native, e, s.agentTools(e, files))
+			if rt.Native.OutputFiles == nil {
+				rt.Native.OutputFiles = s.nativeOutputs(files, rt.Native.File)
+			}
 		}
 		rt.TriggerFile = func(ctx context.Context, ref engine.Fields) (engine.File, error) {
 			return files.Resolve(ctx, ref, false)

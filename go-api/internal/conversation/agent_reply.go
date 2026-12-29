@@ -39,9 +39,9 @@ func (s *Service) replyFiles(ctx context.Context, c domain.Caller, conversation 
 		if owner.Parent.Message != r.Message || wf.CheckCallObject(ctx, r.Key) != nil {
 			continue
 		}
-		ticket := fileTicket(owner, r.ID)
+		ticket := run.NewFileTicket(owner, r.ID)
 		ticket.Message = r.Message
-		uri, err := s.ticketURI("reply", ticket)
+		uri, err := s.Workflows.CallTicketURI("reply", ticket)
 		if err != nil {
 			return nil, err
 		}

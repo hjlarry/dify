@@ -28,11 +28,14 @@ type FileWriter interface {
 // Files is shared by an invocation and its subworkflows. Its grants come
 // exclusively from stored defaults and other host-authorized inputs.
 type Files struct {
-	Job        domain.Job
-	Storage    datasets.Files
-	Writer     FileWriter
-	CallLookup func(context.Context, string, string) (knowledge.Upload, error)
-	grants     sync.Map
+	Job         domain.Job
+	Storage     datasets.Files
+	Writer      FileWriter
+	CallLookup  func(context.Context, string, string) (knowledge.Upload, error)
+	grants      sync.Map
+	published   sync.Map
+	CallURI     func(string) (string, error)
+	RestoreTool func(context.Context, string) (knowledge.Upload, func(string) (string, error), error)
 }
 
 func fileKind(extension, media string) string {
@@ -73,8 +76,24 @@ func (f *Files) lookup(ctx context.Context, method, id string, author bool) (kno
 	} else {
 		u, err = f.Storage.Store.Upload(ctx, o.Tenant, id)
 	}
-	if err != nil || u.ID != id || u.Tenant != o.Tenant || u.AgentRun != "" {
+	if err != nil || u.ID != id || u.Tenant != o.Tenant {
 		return knowledge.Upload{}, knowledge.ErrFile
+	}
+	if u.AgentRun != "" {
+		if !tool {
+			return knowledge.Upload{}, knowledge.ErrFile
+		}
+		if _, ok := f.publication(u); !ok {
+			if f.RestoreTool == nil {
+				return knowledge.Upload{}, knowledge.ErrFile
+			}
+			saved, uri, err := f.RestoreTool(ctx, u.ID)
+			if err != nil || saved.ID != id || saved.AgentRun != u.AgentRun || saved.Key != u.Key || saved.Tenant != u.Tenant || uri == nil {
+				return knowledge.Upload{}, knowledge.ErrFile
+			}
+			f.PublishTool(saved, uri)
+		}
+		return u, nil
 	}
 	if tool && f.Job.Message != "" && (o.Mode == "agent-chat" || o.Mode == "agent") && (u.Actor != o.User || u.Conversation != o.Conversation) {
 		return knowledge.Upload{}, knowledge.ErrFile
@@ -161,7 +180,17 @@ func (f *Files) stored(method, id string, u knowledge.Upload) (engine.File, erro
 	}
 	item.Type = fileKind(item.Extension, item.MIMEType)
 	if method == "tool_file" {
-		uri, err := f.Storage.Preview.ToolURI(u.ID, item.Extension, time.Now())
+		var uri string
+		var err error
+		if u.AgentRun == "" {
+			uri, err = f.Storage.Preview.ToolURI(u.ID, item.Extension, time.Now())
+		} else if f.CallURI != nil {
+			uri, err = f.CallURI(u.ID)
+		} else if grant, ok := f.publication(u); ok {
+			uri, err = grant.uri(u.ID)
+		} else {
+			return engine.File{}, knowledge.ErrFile
+		}
 		if err != nil {
 			return engine.File{}, err
 		}
@@ -296,4 +325,23 @@ func (f *Files) QueryImage(ctx context.Context, c knowledge.Caller, item engine.
 		return knowledge.QueryImage{}, err
 	}
 	return f.Storage.GrantQueryImage(c, u, item.TransferMethod == "tool_file", time.Now())
+}
+
+// Publications are local to this execution. Never infer them from the
+// presence of a protected reference in an input or an arbitrary object.
+type filePublication struct {
+	native, key string
+	uri         func(string) (string, error)
+}
+
+func (f *Files) publication(u knowledge.Upload) (filePublication, bool) {
+	v, ok := f.published.Load(u.ID)
+	g, _ := v.(filePublication)
+	return g, ok && g.native == u.AgentRun && g.key == u.Key
+}
+
+func (f *Files) PublishTool(u knowledge.Upload, uri func(string) (string, error)) {
+	if uri != nil && u.ID != "" && u.Tenant == f.Job.Owner.Tenant && u.AgentRun != "" {
+		f.published.Store(u.ID, filePublication{native: u.AgentRun, key: u.Key, uri: uri})
+	}
 }

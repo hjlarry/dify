@@ -77,3 +77,19 @@ type ReplyDelivery struct {
 	Launch, Native, Message, ID, Name, Media, Key string
 	Size                                          int32
 }
+
+type CallFileTicket struct {
+	Parent  string `json:"parent_run_id"`
+	Native  string `json:"run_id"`
+	Child   string `json:"child_call_id,omitempty"`
+	ID      string `json:"file_id"`
+	Message string `json:"message_id,omitempty"`
+	Local   bool   `json:"local_file"`
+	Name    string `json:"name"`
+	Media   string `json:"mime_type"`
+	Max     int64  `json:"max_size"`
+}
+
+func NewFileTicket(o CallFileOwner, id string) CallFileTicket {
+	return CallFileTicket{Parent: o.Parent.ID, Native: o.Native, Child: o.Child, ID: id}
+}

@@ -2,7 +2,9 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -66,6 +68,7 @@ func (s *Service) CallTools(j domain.Job, o domain.CallFileOwner) (nodes.ToolRun
 		return nodes.ToolRuntime{}, domain.ErrCallFileDenied
 	}
 	files := s.files(j)
+	files.CallURI = s.callDownloadURI(o)
 	files.Writer = repo.CallWriter{Runs: s.Runs, Owner: o}
 	files.CallLookup = func(ctx context.Context, method, id string) (knowledge.Upload, error) {
 		return s.CallContent(ctx, o, method, id)
@@ -128,4 +131,20 @@ func (s *Service) ReopenCallFile(ctx context.Context, launch, native, child stri
 		return domain.CallFileOwner{}, domain.ErrCallFileDenied
 	}
 	return s.callFileOwner(ctx, launch, native, child, "", live)
+}
+
+func (s *Service) CallTicketURI(purpose string, c domain.CallFileTicket) (string, error) {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return "", domain.ErrCallFileDenied
+	}
+	value, err := s.Knowledge.Files.Preview.SealTicket("agent-call-files:"+purpose, raw, time.Now())
+	if err != nil {
+		return "", domain.ErrCallFileDenied
+	}
+	if purpose == "reply" {
+		value = "reply." + value
+		purpose = "download"
+	}
+	return "/files/agent-call/" + purpose + "?ticket=" + value, nil
 }

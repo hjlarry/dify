@@ -13,40 +13,8 @@ import (
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
-type callTicket struct {
-	Parent  string `json:"parent_run_id"`
-	Native  string `json:"run_id"`
-	Child   string `json:"child_call_id,omitempty"`
-	ID      string `json:"file_id"`
-	Message string `json:"message_id,omitempty"`
-	Local   bool   `json:"local_file"`
-	Name    string `json:"name"`
-	Media   string `json:"mime_type"`
-	Max     int64  `json:"max_size"`
-}
-
-func fileTicket(o run.CallFileOwner, id string) callTicket {
-	return callTicket{Parent: o.Parent.ID, Native: o.Native, Child: o.Child, ID: id}
-}
-
-func (s *Service) ticketURI(purpose string, c callTicket) (string, error) {
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return "", domain.ErrFileAccess
-	}
-	value, err := s.Workflows.Knowledge.Files.Preview.SealTicket("agent-call-files:"+purpose, raw, time.Now())
-	if err != nil {
-		return "", domain.ErrFileAccess
-	}
-	if purpose == "reply" {
-		value = "reply." + value
-		purpose = "download"
-	}
-	return "/files/agent-call/" + purpose + "?ticket=" + value, nil
-}
-
-func (s *Service) openTicket(ctx context.Context, purpose, ticket string) (callTicket, run.CallFileOwner, error) {
-	var c callTicket
+func (s *Service) openTicket(ctx context.Context, purpose, ticket string) (run.CallFileTicket, run.CallFileOwner, error) {
+	var c run.CallFileTicket
 	var empty run.CallFileOwner
 	raw, err := s.Workflows.Knowledge.Files.Preview.OpenTicket("agent-call-files:"+purpose, ticket, time.Now())
 	if err != nil {
@@ -71,9 +39,9 @@ func (s *Service) callUploadURI(ctx context.Context, r domain.AgentUpload) (stri
 	if utf8.RuneCountInString(r.Filename) > 255 || strings.ContainsAny(r.Filename, "/\\\x00\r\n") || r.Filename == "." || r.Filename == ".." {
 		return "", run.CallError("invalid_filename")
 	}
-	c := fileTicket(o, uuid.NewString())
+	c := run.NewFileTicket(o, uuid.NewString())
 	c.Name, c.Media, c.Max = r.Filename, r.MIME, *r.MaxSize
-	return s.ticketURI("upload", c)
+	return s.Workflows.CallTicketURI("upload", c)
 }
 
 // Only unscoped root tools and remote links may use the ordinary file
@@ -116,9 +84,9 @@ func (s *Service) callDownloadURI(ctx context.Context, r domain.AgentDownload) (
 	if err = s.Workflows.CheckCallObject(ctx, f.Key); err != nil {
 		return nil, err
 	}
-	c := fileTicket(o, id)
+	c := run.NewFileTicket(o, id)
 	c.Local = method == "local_file"
-	uri, err := s.ticketURI("download", c)
+	uri, err := s.Workflows.CallTicketURI("download", c)
 	if err != nil {
 		return nil, err
 	}
