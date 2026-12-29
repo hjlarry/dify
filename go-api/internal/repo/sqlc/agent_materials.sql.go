@@ -98,6 +98,74 @@ func (q *Queries) CallProducerKey(ctx context.Context, arg CallProducerKeyParams
 	return file_key, err
 }
 
+const callSupplementMaterials = `-- name: CallSupplementMaterials :many
+SELECT m.material_ids FROM agent_call_messages m
+WHERE m.tenant_id=$1::text::uuid AND m.call_id=$2::text::uuid
+ AND m.kind='supplement' AND m.material_ids IS NOT NULL
+`
+
+type CallSupplementMaterialsParams struct {
+	Tenant string `json:"tenant"`
+	CallID string `json:"call_id"`
+}
+
+func (q *Queries) CallSupplementMaterials(ctx context.Context, arg CallSupplementMaterialsParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, callSupplementMaterials, arg.Tenant, arg.CallID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var material_ids []byte
+		if err := rows.Scan(&material_ids); err != nil {
+			return nil, err
+		}
+		items = append(items, material_ids)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const createCallToolFile = `-- name: CreateCallToolFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size,agent_run_id)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ nullif($4::text,'')::uuid,$5,$6,$7,$8,$9::text::uuid)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CreateCallToolFileParams struct {
+	FileID       string `json:"file_id"`
+	Actor        string `json:"actor"`
+	Tenant       string `json:"tenant"`
+	Conversation string `json:"conversation"`
+	ObjectKey    string `json:"object_key"`
+	Media        string `json:"media"`
+	Name         string `json:"name"`
+	Size         int32  `json:"size"`
+	Native       string `json:"native"`
+}
+
+func (q *Queries) CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createCallToolFile,
+		arg.FileID,
+		arg.Actor,
+		arg.Tenant,
+		arg.Conversation,
+		arg.ObjectKey,
+		arg.Media,
+		arg.Name,
+		arg.Size,
+		arg.Native,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deliveredCallFiles = `-- name: DeliveredCallFiles :many
 SELECT f.id, f.tenant_id, f.call_id, f.file_id, f.name, f.mime_type, f.size, f.source_url, f.created_at FROM agent_call_files f JOIN agent_calls c ON c.tenant_id=f.tenant_id AND c.id=f.call_id
 WHERE c.parent_run_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
@@ -145,6 +213,36 @@ func (q *Queries) DeliveredCallFiles(ctx context.Context, arg DeliveredCallFiles
 		return nil, err
 	}
 	return items, nil
+}
+
+const nestedCallDelivery = `-- name: NestedCallDelivery :one
+SELECT EXISTS(SELECT 1 FROM agent_call_parent_runs p
+ JOIN agent_calls c ON c.parent_run_id=p.id AND c.tenant_id=p.tenant_id AND c.root_run_id=p.root_run_id
+ JOIN agent_call_files f ON f.tenant_id=c.tenant_id AND f.call_id=c.id
+ WHERE p.tenant_id=$1::text::uuid AND p.root_run_id=$2::text::uuid
+ AND p.parent_call_id=$3::text::uuid AND p.native_run_id=$4::text::uuid
+ AND f.file_id=$5::text::uuid)
+`
+
+type NestedCallDeliveryParams struct {
+	Tenant string `json:"tenant"`
+	Root   string `json:"root"`
+	Child  string `json:"child"`
+	Native string `json:"native"`
+	FileID string `json:"file_id"`
+}
+
+func (q *Queries) NestedCallDelivery(ctx context.Context, arg NestedCallDeliveryParams) (bool, error) {
+	row := q.db.QueryRow(ctx, nestedCallDelivery,
+		arg.Tenant,
+		arg.Root,
+		arg.Child,
+		arg.Native,
+		arg.FileID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const originalCallPlan = `-- name: OriginalCallPlan :one

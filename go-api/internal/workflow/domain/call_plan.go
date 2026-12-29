@@ -103,12 +103,26 @@ func (v *TemporaryConfig) CheckGrants(resolved []map[string]any) error {
 	for _, item := range resolved {
 		name, _ := item["name"].(string)
 		g, ok := grants[name]
-		id, _ := item["credential_id"].(string)
-		install, _ := item["plugin_installation"].(string)
-		if !ok || g.Credential != id || g.Installation != install || item["connection_id"] != nil || g.Connection != "" {
+		if !ok || !g.matches(item) {
 			return ErrToolGrantChanged
 		}
 		delete(grants, name)
 	}
 	return nil
+}
+
+func (v *TemporaryConfig) CheckGrant(item map[string]any) error {
+	name, _ := item["name"].(string)
+	for _, g := range v.Tools {
+		if g.Name == name && g.matches(item) {
+			return nil
+		}
+	}
+	return ErrToolGrantChanged
+}
+
+func (g TemporaryGrant) matches(item map[string]any) bool {
+	id, _ := item["credential_id"].(string)
+	install, _ := item["plugin_installation"].(string)
+	return g.Credential == id && g.Installation == install && item["connection_id"] == nil && g.Connection == ""
 }

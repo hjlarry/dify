@@ -56,3 +56,22 @@ SELECT f.* FROM agent_call_files f JOIN agent_calls c ON c.tenant_id=f.tenant_id
 WHERE c.parent_run_id=sqlc.arg(launch)::text::uuid AND c.root_run_id=sqlc.arg(root)::text::uuid
  AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.id=ANY(sqlc.arg(ids)::text[]::uuid[])
 ORDER BY f.created_at,f.id;
+
+-- name: CreateCallToolFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size,agent_run_id)
+VALUES(sqlc.arg(file_id)::text::uuid,sqlc.arg(actor)::text::uuid,sqlc.arg(tenant)::text::uuid,
+ nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(object_key),sqlc.arg(media),sqlc.arg(name),sqlc.arg(size),sqlc.arg(native)::text::uuid)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: CallSupplementMaterials :many
+SELECT m.material_ids FROM agent_call_messages m
+WHERE m.tenant_id=sqlc.arg(tenant)::text::uuid AND m.call_id=sqlc.arg(call_id)::text::uuid
+ AND m.kind='supplement' AND m.material_ids IS NOT NULL;
+
+-- name: NestedCallDelivery :one
+SELECT EXISTS(SELECT 1 FROM agent_call_parent_runs p
+ JOIN agent_calls c ON c.parent_run_id=p.id AND c.tenant_id=p.tenant_id AND c.root_run_id=p.root_run_id
+ JOIN agent_call_files f ON f.tenant_id=c.tenant_id AND f.call_id=c.id
+ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.root_run_id=sqlc.arg(root)::text::uuid
+ AND p.parent_call_id=sqlc.arg(child)::text::uuid AND p.native_run_id=sqlc.arg(native)::text::uuid
+ AND f.file_id=sqlc.arg(file_id)::text::uuid);

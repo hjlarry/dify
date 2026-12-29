@@ -1,17 +1,17 @@
 package domain
 
 import (
-	"encoding/json"
 	"errors"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 type AgentToolRequest struct {
 	Caller struct {
 		AgentCaller
-		Trace     string          `json:"trace_session_id"`
-		Authority json.RawMessage `json:"agent_call_authority"`
+		Trace     string             `json:"trace_session_id"`
+		Authority *run.FileAuthority `json:"agent_call_authority"`
 	} `json:"caller"`
 	Tool struct {
 		Provider   string          `json:"provider_type"`

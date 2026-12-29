@@ -54,3 +54,21 @@ func (v FileSlot) Bind(previous []byte, id string) ([]byte, error) {
 	}
 	return json.Marshal(append(slots, entry{v, id}))
 }
+
+type FileAuthority struct {
+	Native     string `json:"run_id"`
+	Capability string `json:"capability"`
+	Call       string `json:"call_id"`
+	Token      string `json:"dispatch_token"`
+}
+
+// CallFileOwner is derived from a verified capability, dispatch or ticket.
+// A nested call acts as a producer for its own child context.
+type CallFileOwner struct {
+	Parent                 CallParent
+	Native, Child, Context string
+}
+
+func (o CallFileOwner) Valid() bool {
+	return o.Parent.Valid() && CallUUID(o.Native) && (o.Child == "" && o.Parent.Native == o.Native && o.Parent.Call == "" || CallUUID(o.Child) && CallUUID(o.Context))
+}

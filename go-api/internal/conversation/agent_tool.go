@@ -8,6 +8,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
 func (s *Service) InvokeAgentTool(ctx context.Context, r domain.AgentToolRequest) (domain.AgentObservation, error) {
@@ -21,10 +22,7 @@ func (s *Service) InvokeAgentTool(ctx context.Context, r domain.AgentToolRequest
 	default:
 		return result, domain.ErrInvalid
 	}
-	if x := r.Caller.Authority; len(x) > 0 && string(x) != "null" {
-		return result, domain.ErrToolPermission
-	}
-	a, err := s.Store.AgentAccess(ctx, r.Caller.AgentCaller)
+	a, owner, err := s.toolAccess(ctx, r.Caller.AgentCaller, r.Caller.Authority)
 	if err != nil {
 		return result, err
 	}
@@ -40,13 +38,24 @@ func (s *Service) InvokeAgentTool(ctx context.Context, r domain.AgentToolRequest
 		if op.Credential != t.Credential {
 			return result, provider.ErrCredentials
 		}
-		rt, err := s.Workflows.CallbackTools(run.Job{Execution: a.Execution, Lease: a.Lease}, a.Caller.Execution, s.Store)
+		var rt nodes.ToolRuntime
+		j := run.Job{Execution: a.Execution, Lease: a.Lease}
+		if owner != nil {
+			rt, err = s.Workflows.CallTools(j, *owner)
+		} else {
+			rt, err = s.Workflows.CallbackTools(j, a.Caller.Execution, s.Store)
+		}
 		if err != nil {
 			return result, err
 		}
 		tool, err := s.Workflows.PrepareNativeTool(ctx, a.Owner, rt, op)
 		if err != nil {
 			return result, err
+		}
+		if a.Child != nil && a.Child.Plan != nil {
+			if err := a.Child.Plan.CheckGrant(tool.Grant(op)); err != nil {
+				return result, domain.ErrToolPermission
+			}
 		}
 		// Only the server-resolved values will be used. Refuse substitutions.
 		fixed, _ := tool.Config["runtime_parameters"].(object)
@@ -68,4 +77,31 @@ func (s *Service) InvokeAgentTool(ctx context.Context, r domain.AgentToolRequest
 		return domain.AgentObservation{Messages: obs.Messages, Text: obs.Text, Metadata: object{"provider_type": t.Provider, "provider_id": t.ID, "tool_name": t.Name}}, nil
 	}
 	return result, provider.ErrMissing
+}
+
+func (s *Service) toolAccess(ctx context.Context, c domain.AgentCaller, auth *run.FileAuthority) (domain.AgentAccess, *run.CallFileOwner, error) {
+	if auth == nil {
+		a, err := s.Store.AgentAccess(ctx, c)
+		return a, nil, err
+	}
+	var empty domain.AgentAccess
+	owner, err := s.Workflows.OpenCallFile(ctx, *auth, true)
+	p := owner.Parent
+	if err != nil || p.Tenant != c.Tenant || p.User != c.User || p.Role != c.Role {
+		return empty, nil, domain.ErrToolPermission
+	}
+	var a domain.AgentAccess
+	if owner.Child != "" {
+		a, err = s.childAccess(ctx, c, run.ChildIdentity{ID: auth.Call, Token: auth.Token, Run: auth.Native})
+	} else {
+		a, err = s.Store.AgentAccess(ctx, c)
+		if c.App != p.App || c.Agent != p.Agent || c.Snapshot != p.Config.Snapshot || p.WorkflowRun != c.Run || p.Execution != c.Execution ||
+			p.Surface == "agent_app" && (p.Conversation != c.Conversation || p.Message != a.Message || p.Task != a.Task) {
+			return empty, nil, domain.ErrToolPermission
+		}
+	}
+	if err != nil {
+		return empty, nil, domain.ErrToolPermission
+	}
+	return a, &owner, nil
 }

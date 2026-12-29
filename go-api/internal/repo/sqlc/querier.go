@@ -115,6 +115,7 @@ type Querier interface {
 	CallProducerKey(ctx context.Context, arg CallProducerKeyParams) (string, error)
 	CallProgressHistory(ctx context.Context, arg CallProgressHistoryParams) ([]CallProgressHistoryRow, error)
 	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
+	CallSupplementMaterials(ctx context.Context, arg CallSupplementMaterialsParams) ([][]byte, error)
 	CallTerminalAnchor(ctx context.Context, arg CallTerminalAnchorParams) (pgtype.Timestamp, error)
 	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
 	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
@@ -176,6 +177,7 @@ type Querier interface {
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
+	CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error)
 	CreateChildConversation(ctx context.Context, arg CreateChildConversationParams) (int64, error)
 	CreateChildRuntimeApp(ctx context.Context, arg CreateChildRuntimeAppParams) (string, error)
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
@@ -405,6 +407,7 @@ type Querier interface {
 	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
+	NestedCallDelivery(ctx context.Context, arg NestedCallDeliveryParams) (bool, error)
 	NestedCallOwner(ctx context.Context, arg NestedCallOwnerParams) (AgentCallParentRun, error)
 	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
 	NewAgentEndUser(ctx context.Context, arg NewAgentEndUserParams) (string, error)
