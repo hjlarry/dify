@@ -55,8 +55,8 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 		return grant
 	}
 	check(false)
-	exec(`INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,cutover_at,product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only)
- VALUES (gen_random_uuid(),$1,'observing',now(),true,true,true,true)`, tenant)
+	exec(`INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,freeze_at,cutover_at,product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only,source_revision_watermark,applied_revision_watermark)
+ VALUES (gen_random_uuid(),$1,'observing',now(),now(),true,true,true,true,'{}','{}')`, tenant)
 	first := check(true)
 	exec(`ALTER TABLE knowledge_fs_capability_issuance_audits ADD CONSTRAINT force_error CHECK(false) NOT VALID`)
 	check(false)
@@ -87,8 +87,12 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 		t.Fatal("stale fingerprint")
 	}
 	job := uuid.NewString()
-	exec(`INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,new_control_space_id) VALUES($1,$2,$3)`, job, tenant, space)
-	exec(`INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,desired_enabled) VALUES(gen_random_uuid(),$1,$2,false)`, job, tenant)
+	exec(`INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,new_control_space_id,old_dataset_id,requested_by_account_id,owner_account_id,
+ idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot)
+ VALUES($1,$2,$3,gen_random_uuid(),$4,$4,'upgrade',now(),'{}','{}','[]','[]')`, job, tenant, space, account)
+	exec(`INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,desired_enabled,old_document_id,name,data_source_type,
+ data_source_info,legacy_indexing_status,legacy_archived,metadata_snapshot)
+ VALUES(gen_random_uuid(),$1,$2,false,gen_random_uuid(),'notes','upload_file','{}','completed',false,'{}')`, job, tenant)
 	check(false)
 	a.Operation = "statKnowledgeFs"
 	check(true)

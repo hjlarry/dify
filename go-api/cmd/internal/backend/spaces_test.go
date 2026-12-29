@@ -82,8 +82,8 @@ func TestWorkflowSpaceIntegration(t *testing.T) {
  VALUES(gen_random_uuid(),$1,$2,3,5,7,2,0)`, owner.Tenant, control)
 	exec(`INSERT INTO app_knowledge_fs_space_joins(id,tenant_id,control_space_id,app_id,join_type,status) VALUES(gen_random_uuid(),$1,$2,$3,'workflow','active')`, owner.Tenant, control, owner.App)
 	exec(`INSERT INTO knowledge_fs_external_access_policies(id,tenant_id,control_space_id,agent_enabled,workflow_enabled) VALUES(gen_random_uuid(),$1,$2,false,true)`, owner.Tenant, control)
-	exec(`INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,cutover_at,product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only)
- VALUES(gen_random_uuid(),$1,'observing',now(),true,true,true,true)`, owner.Tenant)
+	exec(`INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,freeze_at,cutover_at,product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only,source_revision_watermark,applied_revision_watermark)
+ VALUES(gen_random_uuid(),$1,'observing',now(),now(),true,true,true,true,'{}','{}')`, owner.Tenant)
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)

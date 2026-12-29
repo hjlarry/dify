@@ -1,6 +1,6 @@
 -- Run after the previous document consumers have stopped and before
 -- starting go-worker. This adopts pending database work, not broker messages.
-BEGIN;
+-- Apply as a single transaction, including the adoption lock.
 SELECT pg_advisory_xact_lock(hashtext('dify-go-resume-knowledge'));
 
 -- A legacy worker could advance the document before storing any segments.
@@ -40,5 +40,3 @@ WHERE k.provider='vendor' AND coalesce(k.runtime_mode,'general')='general' AND k
  AND NOT EXISTS (SELECT FROM go_knowledge_jobs j WHERE j.tenant_id=d.tenant_id AND j.dataset_id=d.dataset_id
    AND j.document_id=d.id AND j.completed_at IS NULL)
 GROUP BY d.tenant_id,d.dataset_id,d.id,d.created_by;
-
-COMMIT;

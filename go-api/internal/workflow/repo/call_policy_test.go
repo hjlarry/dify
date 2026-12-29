@@ -38,7 +38,7 @@ func TestCallPolicyRootActor(t *testing.T) {
 	s := repo.Runs{Pool: pgtest.Open(t)}
 	p := testCallParent(t, s)
 	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source) VALUES($1,$2,'parent','','workflow_only','workflow')`, p.Agent, p.Tenant)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source) VALUES($1,$2,'parent','','','workflow_only','workflow')`, p.Agent, p.Tenant)
 	auth := &callPermissions{app: p.App, user: uuid.NewString(), mode: "public"}
 	policy := usecase.CallPolicy{Store: s, Enterprise: auth}
 	check := func(parent domain.CallParent, want error) {
@@ -66,7 +66,7 @@ func TestCallPolicyRootActor(t *testing.T) {
 	child := domain.CallParent{Principal: p.Principal, ID: uuid.NewString(), Root: p.Root, Agent: uuid.NewString(), Conversation: uuid.NewString(), Surface: "agent_app", Config: domain.CallConfig{Snapshot: uuid.NewString(), Targets: []domain.CallTarget{}}, Deadline: time.Now().Add(time.Hour)}
 	child.App, child.Call = uuid.NewString(), child.ID
 	exec(`INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Child','agent',false,false)`, child.App, p.Tenant)
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,app_id) VALUES($1,$2,'child','','roster','agent_app',$3)`, child.Agent, p.Tenant, child.App)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,app_id) VALUES($1,$2,'child','','','roster','agent_app',$3)`, child.Agent, p.Tenant, child.App)
 	exec(`INSERT INTO agent_call_parent_runs(id,tenant_id,app_id,root_run_id,parent_agent_id,principal_kind,principal_id,surface,deadline_at,conversation_id,parent_call_id,config)
         VALUES($1,$2,$3,$4,$5,'end_user',$6,'agent_app',$7,$8,$1,$9)`, child.ID, p.Tenant, child.App, p.Root, child.Agent, p.User, child.Deadline, child.Conversation, child.Config)
 	check(child, domain.ErrCallParentDenied)
@@ -92,8 +92,8 @@ func TestCallPolicyAccount(t *testing.T) {
 	target := domain.CallTarget{Kind: "dify", ID: uuid.NewString()}
 	version := uuid.NewString()
 	p.Config.Targets = []domain.CallTarget{target}
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,active_config_snapshot_id,active_config_has_model)
-        VALUES($1,$2,'parent','','workflow_only','workflow',NULL,false),($3,$2,'child','','roster','roster',$4,true)`, p.Agent, p.Tenant, target.ID, version)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,active_config_snapshot_id,active_config_has_model)
+        VALUES($1,$2,'parent','','','workflow_only','workflow',NULL,false),($3,$2,'child','','','roster','roster',$4,true)`, p.Agent, p.Tenant, target.ID, version)
 	exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES($1,$2,$3,1,$4)`, version, p.Tenant, target.ID, callSoul)
 	auth := &callPermissions{app: p.App, user: p.User, allow: map[string]bool{}}
 	policy := usecase.CallPolicy{Store: s, Enterprise: auth}

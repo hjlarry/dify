@@ -25,8 +25,8 @@ func TestWorkflowAgentReleaseLifecycle(t *testing.T) {
 	}
 	agent, snap1, snap2 := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, store.Pool, query, args...) }
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,active_config_snapshot_id)
-       VALUES($1,$2,'Helper','','roster','agent_app',$3)`, agent, s.Tenant, snap1)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,active_config_snapshot_id)
+       VALUES($1,$2,'Helper','','','roster','agent_app',$3)`, agent, s.Tenant, snap1)
 	for i, id := range []string{snap1, snap2} {
 		exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot)
         VALUES($1,$2,$3,$4,'{"model":{"name":"chat","provider":"test"}}')`, id, s.Tenant, agent, i+1)

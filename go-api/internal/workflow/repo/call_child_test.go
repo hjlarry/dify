@@ -17,8 +17,8 @@ func childDispatch(t *testing.T, s repo.Runs) domain.CallWork {
 	p, tgt := callableParent(t, s)
 	w := queuedCall(t, s, p, tgt)
 	d := dispatchDecision()
-	pgtest.Exec(t, s.Pool, `INSERT INTO agents(id,tenant_id,name,description,scope,source,active_config_snapshot_id,active_config_has_model,created_by)
- VALUES($1,$2,'Child','Details','roster','roster',$3,true,$4)`, tgt.ID, p.Tenant, d.Snapshot, uuid.NewString())
+	pgtest.Exec(t, s.Pool, `INSERT INTO agents(id,tenant_id,name,description,role,scope,source,active_config_snapshot_id,active_config_has_model,created_by)
+ VALUES($1,$2,'Child','Details','','roster','roster',$3,true,$4)`, tgt.ID, p.Tenant, d.Snapshot, uuid.NewString())
 	pgtest.Exec(t, s.Pool, `INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES($1,$2,$3,1,$4)`, d.Snapshot, p.Tenant, tgt.ID, callSoul)
 	active, err := s.ClaimCall(t.Context(), w, d)
 	if err != nil || active.ID == "" {

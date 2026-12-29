@@ -93,7 +93,7 @@ func TestPublishedSiteVisitor(t *testing.T) {
 	}
 	exec("UPDATE apps SET mode='agent' WHERE id=$1", app)
 	g := uuid.NewString()
-	exec(`INSERT INTO agents(id,tenant_id,app_id,name,description,scope,source,active_config_snapshot_id) VALUES ($1,$2,$3,'Agent','','roster','agent_app',$4)`, g, tenant, app, version)
+	exec(`INSERT INTO agents(id,tenant_id,app_id,name,description,role,scope,source,active_config_snapshot_id) VALUES ($1,$2,$3,'Agent','','','roster','agent_app',$4)`, g, tenant, app, version)
 	exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES($1,$2,$3,1,'{}')`, version, tenant, g)
 	missing(app)
 	exec(`INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation) VALUES(gen_random_uuid(),$1,$2,$3,1,'publish_draft')`, tenant, g, version)

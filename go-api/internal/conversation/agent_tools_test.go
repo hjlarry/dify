@@ -165,7 +165,7 @@ func (h *host) singleAgent(config, job string) {
 	h.t.Helper()
 	wf, agent, snap := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	h.exec(`INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES($1,$2,$3,$4,'chat','draft',$5,'{}',now())`, wf, h.c.Tenant, h.req.App, h.c.Account, nativeDraftGraph)
-	h.exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,app_id,workflow_node_id) VALUES ($1,$2,'Helper','','workflow_only','workflow_node',$3,'native')`, agent, h.c.Tenant, h.req.App)
+	h.exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,app_id,workflow_node_id) VALUES ($1,$2,'Helper','','','workflow_only','workflow_node',$3,'native')`, agent, h.c.Tenant, h.req.App)
 	h.exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES ($1,$2,$3,1,$4)`, snap, h.c.Tenant, agent, config)
 	h.exec(`INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,current_snapshot_id,node_job_config,workflow_version)
  VALUES($1,$2,$3,'native','inline_agent',$4,$5,$6,'draft')`, h.c.Tenant, h.req.App, wf, agent, snap, job)

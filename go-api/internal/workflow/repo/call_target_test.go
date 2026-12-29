@@ -21,8 +21,8 @@ func TestAgentCandidateRelease(t *testing.T) {
 	target := domain.CallTarget{Kind: "dify", ID: uuid.NewString()}
 	version, next, app, skill := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,app_id,active_config_snapshot_id,active_config_has_model)
-        VALUES($1,$2,'Research','Draft','roster','agent_app',$3,$4,true)`, target.ID, p.Tenant, app, version)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,app_id,active_config_snapshot_id,active_config_has_model)
+        VALUES($1,$2,'Research','Draft','','roster','agent_app',$3,$4,true)`, target.ID, p.Tenant, app, version)
 	exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,summary,config_snapshot)
         VALUES($1,$2,$3,1,'Published',$4),($5,$2,$3,2,'Second',$4)`, version, p.Tenant, target.ID, callSoul, next)
 	exec(`INSERT INTO agent_skill_binding_snapshots(id,tenant_id,agent_id,config_snapshot_id,skill_id,priority)

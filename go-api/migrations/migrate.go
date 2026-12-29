@@ -1,0 +1,145 @@
+// Package migrations installs an empty database or adds the Go worker tables
+// to a migrated Dify 1.21.1 database. It never imports the test/sqlc schema.
+package migrations
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	Install  = "install"
+	Upgrade  = "upgrade"
+	Check    = "check"
+	revision = "2c85aed4013a"
+)
+
+//go:embed 1.21.1.ddl [0-9]*.sql
+var scripts embed.FS
+
+// Apply serializes installation and upgrade attempts. Schema changes, job
+// adoption and the migration ledger commit together or roll back together.
+func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
+	if mode != Install && mode != Upgrade && mode != Check {
+		return errors.New("mode must be install, upgrade or check")
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL search_path TO pg_catalog, public;
+ SET LOCAL timezone TO 'UTC';
+ SELECT pg_advisory_xact_lock(hashtextextended('dify-go-migrations',0))`); err != nil {
+			return err
+		}
+		var baseline, ledger bool
+		if err := tx.QueryRow(ctx, `SELECT to_regclass('public.alembic_version') IS NOT NULL, to_regclass('public.go_schema_migrations') IS NOT NULL`).Scan(&baseline, &ledger); err != nil {
+			return err
+		}
+		if !baseline {
+			if mode != Install || ledger {
+				return errors.New("missing 1.21.1 schema, install only on an empty database")
+			}
+			if err := install(ctx, tx); err != nil {
+				return err
+			}
+		} else if mode == Install && !ledger {
+			return errors.New("existing installation requires an explicit upgrade after stopping the old workers")
+		}
+		var expected bool
+		if err := tx.QueryRow(ctx, `SELECT count(*)=1 AND min(version_num)=$1 FROM public.alembic_version`, revision).Scan(&expected); err != nil {
+			return err
+		}
+		if !expected {
+			return fmt.Errorf("expected Dify 1.21.1 Alembic head %s", revision)
+		}
+		if !ledger {
+			if mode == Check {
+				return errors.New("Go migrations have not been applied")
+			}
+			if _, err := tx.Exec(ctx, `CREATE TABLE public.go_schema_migrations(
+     name text PRIMARY KEY, checksum bytea NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()
+   )`); err != nil {
+				return err
+			}
+		}
+		return applyScripts(ctx, tx, mode)
+	})
+}
+
+func install(ctx context.Context, tx pgx.Tx) error {
+	var nonempty, uuid bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')
+ ), to_regprocedure('public.uuid_generate_v4()') IS NOT NULL`).Scan(&nonempty, &uuid); err != nil {
+		return err
+	}
+	if nonempty {
+		return errors.New("refusing to install into a nonempty public schema")
+	}
+	if !uuid {
+		if _, err := tx.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public`); err != nil {
+			return fmt.Errorf("install uuid-ossp: %w", err)
+		}
+	}
+	data, err := scripts.ReadFile("1.21.1.ddl")
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, string(data)); err != nil {
+		return fmt.Errorf("create Dify 1.21.1: %w", err)
+	}
+	return nil
+}
+
+type entry struct {
+	Name     string
+	Checksum []byte
+}
+
+func applyScripts(ctx context.Context, tx pgx.Tx, mode string) error {
+	names, err := fs.Glob(scripts, "[0-9]*.sql")
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, "SELECT name,checksum FROM public.go_schema_migrations ORDER BY name")
+	if err != nil {
+		return err
+	}
+	applied, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entry])
+	if err != nil {
+		return err
+	}
+	if len(applied) > len(names) {
+		return errors.New("database has newer Go migrations than this binary")
+	}
+	for i, name := range names {
+		data, err := scripts.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		digest := sha256.Sum256(data)
+		if i < len(applied) {
+			if name != applied[i].Name || !bytes.Equal(digest[:], applied[i].Checksum) {
+				return fmt.Errorf("database migration history differs at %s", name)
+			}
+			continue
+		}
+		if mode == Check {
+			return fmt.Errorf("pending migration %s", name)
+		}
+		if _, err = tx.Exec(ctx, string(data)); err != nil {
+			return fmt.Errorf("apply %s: %w", name, err)
+		}
+		if _, err = tx.Exec(ctx, "INSERT INTO public.go_schema_migrations(name,checksum) VALUES ($1,$2)", name, digest[:]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -74,7 +74,7 @@ func TestKnowledgeAndAgentNodes(t *testing.T) {
 	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, db, query, args...) }
 	exec(`INSERT INTO apps(id,tenant_id,workflow_id,name,mode,enable_site,enable_api) VALUES ($1,$2,$3,'Bound','advanced-chat',true,true)`, owner.App, owner.Tenant, owner.Workflow)
 	exec(`INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'chat','published',$5,'{}',now())`, owner.Workflow, owner.Tenant, owner.App, owner.User, knowledgeAgentGraph)
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,app_id,workflow_node_id) VALUES ($1,$2,'Helper','','workflow_only','workflow_node',$3,'native')`, agent, owner.Tenant, owner.App)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,app_id,workflow_node_id) VALUES ($1,$2,'Helper','','','workflow_only','workflow_node',$3,'native')`, agent, owner.Tenant, owner.App)
 	exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES ($1,$2,$3,1,'{"model":{"plugin_id":"langgenius/demo","model_provider":"demo","model":"test-chat"}}')`, snap, owner.Tenant, agent)
 	exec(`INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,current_snapshot_id,node_job_config,workflow_version) VALUES($1,$2,$3,'native','inline_agent',$4,$5,'{"workflow_prompt":"Summarize {{#space.result#}}"}','published')`, owner.Tenant, owner.App, owner.Workflow, agent, snap)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

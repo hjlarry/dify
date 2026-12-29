@@ -116,7 +116,7 @@ func TestSharedChatAndAgentParameters(t *testing.T) {
 	}
 	agent, version := uuid.NewString(), uuid.NewString()
 	pgtest.Exec(t, db, `UPDATE apps SET mode='agent' WHERE id=$1`, h.app)
-	pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,app_id,name,description,scope,source,active_config_snapshot_id) VALUES ($1,$2,$3,'Agent','','roster','agent_app',$4)`, agent, h.Tenant, h.app, version)
+	pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,app_id,name,description,role,scope,source,active_config_snapshot_id) VALUES ($1,$2,$3,'Agent','','','roster','agent_app',$4)`, agent, h.Tenant, h.app, version)
 	pgtest.Exec(t, db, `INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES ($1,$2,$3,1,$4)`, version, h.Tenant, agent,
 		`{"app_features":{"show_thoughts":{"enabled":true},"opening_statement":null,"system":"PRIVATE"},"app_variables":[{"name":"N","type":"integer","default":0}],"prompt":{"system_prompt":"PRIVATE"}}`)
 	h.web("GET", "parameters", nil, 404)

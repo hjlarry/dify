@@ -19,7 +19,7 @@ func (h *host) nativeApp(config string) (string, string) {
 	h.req.Mode = "agent"
 	h.exec("UPDATE apps SET mode='agent',workflow_id=NULL WHERE id=$1", h.req.App)
 	id, version := uuid.NewString(), uuid.NewString()
-	h.exec(`INSERT INTO agents(id,tenant_id,app_id,name,description,scope,source,active_config_snapshot_id) VALUES ($1,$2,$3,'Agent','','roster','agent_app',$4)`, id, h.c.Tenant, h.req.App, version)
+	h.exec(`INSERT INTO agents(id,tenant_id,app_id,name,description,role,scope,source,active_config_snapshot_id) VALUES ($1,$2,$3,'Agent','','','roster','agent_app',$4)`, id, h.c.Tenant, h.req.App, version)
 	h.exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES ($1,$2,$3,1,$4)`, version, h.c.Tenant, id, config)
 	return id, version
 }
@@ -265,7 +265,7 @@ func (h *host) callbackNode(config string) (domain.Turn, domain.AgentCaller) {
 	}
 	o := job.Owner
 	id, version, execution := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	h.exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,active_config_snapshot_id) VALUES($1,$2,'Helper','','roster','agent_app',$3)`, id, o.Tenant, version)
+	h.exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,active_config_snapshot_id) VALUES($1,$2,'Helper','','','roster','agent_app',$3)`, id, o.Tenant, version)
 	h.exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES($1,$2,$3,1,$4)`, version, o.Tenant, id, config)
 	h.publishAgent(id, version, 1)
 	h.exec(`INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,current_snapshot_id,node_job_config,workflow_version)

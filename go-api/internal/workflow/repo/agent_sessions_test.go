@@ -36,7 +36,7 @@ func TestAgentSessionPersistence(t *testing.T) {
 	exec(`INSERT INTO apps(id,tenant_id,workflow_id,name,mode,enable_site,enable_api) VALUES ($1,$2,$3,'Chat','advanced-chat',true,true)`, o.App, o.Tenant, o.Workflow)
 	exec(`INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'chat','published','{}','{}',now())`, o.Workflow, o.Tenant, o.App, o.User)
 	agent, home, snap1, snap2 := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
-	exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,active_config_snapshot_id) VALUES($1,$2,'Helper','','roster','agent_app',$3)`, agent, o.Tenant, snap1)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,active_config_snapshot_id) VALUES($1,$2,'Helper','','','roster','agent_app',$3)`, agent, o.Tenant, snap1)
 	exec(`INSERT INTO agent_home_snapshots(id,tenant_id,agent_id,snapshot_ref) VALUES ($1,$2,$3,'home-ref')`, home, o.Tenant, agent)
 	for i, id := range []string{snap1, snap2} {
 		exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot,home_snapshot_id) VALUES($1,$2,$3,$4,'{"model":{"name":"chat","provider":"test"}}',$5)`, id, o.Tenant, agent, i+1, home)

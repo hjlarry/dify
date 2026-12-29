@@ -103,7 +103,8 @@ func TestRetainSharedUploads(t *testing.T) {
 	}
 	uri := "dify-file-ref:" + base64.URLEncoding.EncodeToString([]byte(`{"record_id":"`+fileIDs[2]+`"}`))
 	pgtest.Exec(t, db, `UPDATE documents SET doc_metadata='{}',data_source_info=(data_source_info::jsonb||jsonb_build_object('other',$2::text,'_pending_upload_cleanup_ids',jsonb_build_array($3::text),'reference',$4::text))::text WHERE id=$1`, doc, fileIDs[0], fileIDs[1], uri)
-	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_staged_uploads(id,tenant_id,upload_file_id) VALUES ($1,$2,$3)`, uuid.NewString(), c.Tenant, fileIDs[3])
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_staged_uploads(id,tenant_id,upload_file_id,account_id,file_name,content_type,size_bytes,checksum_sha256_base64,expires_at)
+ SELECT $1,$2,u.id,u.created_by,u.name,u.mime_type,u.size,'47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=',now()+interval '1 hour' FROM upload_files u WHERE u.id=$3 AND u.tenant_id=$2`, uuid.NewString(), c.Tenant, fileIDs[3])
 	pgtest.Exec(t, db, `UPDATE upload_files SET key=(SELECT key FROM upload_files WHERE id=$1) WHERE id=$2`, fileIDs[5], upload(t, c, "extra.txt", "extra"))
 	pgtest.Exec(t, db, `UPDATE upload_files SET tenant_id=$2 WHERE id=$1`, fileIDs[6], uuid.NewString())
 	data, _ := json.Marshal(object{"files": fileIDs})

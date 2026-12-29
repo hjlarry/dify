@@ -17,8 +17,8 @@ import (
 func (h *host) callTarget(config string) string {
 	h.t.Helper()
 	id, version := uuid.NewString(), uuid.NewString()
-	h.exec(`INSERT INTO agents(id,tenant_id,name,description,scope,source,active_config_snapshot_id,active_config_has_model,created_by)
-        VALUES($1,$2,'Research','Draft','roster','agent_app',$3,true,$4)`, id, h.c.Tenant, version, h.c.Account)
+	h.exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,active_config_snapshot_id,active_config_has_model,created_by)
+        VALUES($1,$2,'Research','Draft','','roster','agent_app',$3,true,$4)`, id, h.c.Tenant, version, h.c.Account)
 	h.exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,summary,config_snapshot)
         VALUES($1,$2,$3,1,'Published',$4)`, version, h.c.Tenant, id, config)
 	h.publishAgent(id, version, 1)

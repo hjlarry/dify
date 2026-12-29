@@ -3,17 +3,16 @@
 package pgtest
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/langgenius/dify/go-api/migrations"
 )
 
 func binaries(t testing.TB) string {
@@ -30,7 +29,8 @@ func binaries(t testing.TB) string {
 	return strings.TrimSpace(string(out))
 }
 
-func Open(t testing.TB) *pgxpool.Pool {
+// Empty starts PostgreSQL without a Dify schema or external listener.
+func Empty(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	bin := binaries(t)
 	dir, err := os.MkdirTemp("/tmp", "dify-go-pg-")
@@ -73,58 +73,22 @@ func Open(t testing.TB) *pgxpool.Pool {
 	if actual != data && actual != real {
 		t.Fatal("refusing to load fixtures outside disposable cluster")
 	}
-	_, source, _, _ := runtime.Caller(0)
-	root := filepath.Join(filepath.Dir(source), "../../..")
-	schema, err := os.ReadFile(filepath.Join(root, "spec/schema.sql"))
-	if err != nil {
+	// The embedded test server is distributed without extension packages.
+	var available bool
+	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_available_extensions WHERE name='uuid-ossp')").Scan(&available); err != nil {
 		t.Fatal(err)
 	}
-	// Use the pinned migration on servers predating PostgreSQL 18, as in check_schema.sh.
-	var version int
-	if err := pool.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&version); err != nil {
+	if !available {
+		Exec(t, pool, "CREATE FUNCTION public.uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS 'SELECT gen_random_uuid()'")
+	}
+	return pool
+}
+
+func Open(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	pool := Empty(t)
+	if err := migrations.Apply(t.Context(), pool, migrations.Install); err != nil {
 		t.Fatal(err)
-	}
-	if version < 180000 {
-		files, err := filepath.Glob(filepath.Join(root, "../api/migrations/versions/*-1c9ba48be8e4_*.py"))
-		if err != nil || len(files) != 1 {
-			t.Fatal("uuidv7 migration unavailable")
-		}
-		raw, err := os.ReadFile(files[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		start, end := bytes.Index(raw, []byte("DO $do$")), bytes.Index(raw, []byte("$do$;"))
-		if start < 0 || end < start {
-			t.Fatal("missing UUID migration")
-		}
-		if _, err := pool.Exec(ctx, string(raw[start:end+5])); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var extension bool
-	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_available_extensions WHERE name='uuid-ossp')").Scan(&extension); err != nil {
-		t.Fatal(err)
-	}
-	if !extension {
-		schema = bytes.Replace(schema, []byte(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp";`),
-			[]byte("CREATE FUNCTION uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS 'SELECT gen_random_uuid()';"), 1)
-	}
-	Exec(t, pool, string(schema))
-	legacy, err := os.ReadFile(filepath.Join(root, "internal/repo/sqlc/legacy.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	Exec(t, pool, string(legacy))
-	migrations, err := filepath.Glob(filepath.Join(root, "migrations", "*.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range migrations {
-		b, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		Exec(t, pool, string(b))
 	}
 	return pool
 }

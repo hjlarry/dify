@@ -55,7 +55,7 @@ func TestConsoleTriggers(t *testing.T) {
 	if list()[0].(map[string]any)["status"] != "disabled" || f.call("GET", path, "", 200)["webhook_id"] != id {
 		t.Fatal("publication changed existing trigger")
 	}
-	pgtest.Exec(t, f.db, `INSERT INTO agents(tenant_id,name,description,scope,source,app_id,backing_app_id) VALUES($1,'hidden','','workflow_only','workflow',gen_random_uuid(),$2)`, f.tenant, strings.TrimPrefix(other, "/apps/"))
+	pgtest.Exec(t, f.db, `INSERT INTO agents(tenant_id,name,description,role,scope,source,app_id,backing_app_id) VALUES($1,'hidden','','','workflow_only','workflow',gen_random_uuid(),$2)`, f.tenant, strings.TrimPrefix(other, "/apps/"))
 	f.call("GET", other+"/triggers", "", 404)
 	f.call("POST", other+"/trigger-enable", body, 404)
 	pgtest.Exec(t, f.db, "UPDATE apps SET status='disabled' WHERE id=$1", strings.TrimPrefix(app, "/apps/"))
