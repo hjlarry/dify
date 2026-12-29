@@ -24,3 +24,22 @@ type OpenStore interface {
 	OpenKey(ctx context.Context, secret string) (OpenKey, error)
 	AuthorizeKey(ctx context.Context, key OpenKey, workspace, app string) (OpenResourceGrant, error)
 }
+
+// OpenCaller is independent of browser cookies. A key has no account and
+// cannot inherit the permissions of the workspace owner.
+type OpenCaller struct {
+	Account, Token string
+	Personal       *PersonalGrant
+	Key            *OpenKey
+	Resource       *OpenResourceGrant
+}
+
+type OpenPolicy struct {
+	Personal, Resource bool
+}
+
+type BearerLimit struct{ RetryAfter int }
+
+func (BearerLimit) Error() string {
+	return "This user has exceeded an allotted request count. Try again later."
+}

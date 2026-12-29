@@ -42,6 +42,16 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     ext_app_metrics.init_app(app)
     ext_blueprints.init_app(app)
     ext_fastopenapi.init_app(app)
+    from controllers.openapi._catalog import build_catalog
+
+    # Only the implemented subset ships. Validate every field, including
+    # the invocation examples, not just method and path.
+    source = Path(__file__).resolve().parents[2] / "identity/transport/openapi.json"
+    shipped = json.loads(source.read_text())["ops"]
+    reference = build_catalog(app)["ops"]
+    errors = [op for op, entry in shipped.items() if reference.get(op) != entry]
+    if errors:
+        raise RuntimeError(f"OpenAPI catalog drift: {errors}")
     routes = []
     for rule in app.url_map.iter_rules():
         if rule.endpoint == "static":

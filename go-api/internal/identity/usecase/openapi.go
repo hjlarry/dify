@@ -1,0 +1,152 @@
+package usecase
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+// Recognized token types share one per-token rate window, even when the
+// credential is invalid. Unknown prefixes do not allocate Redis keys.
+func (c *Console) OpenBearer(ctx context.Context, token string) (domain.OpenCaller, error) {
+	var empty domain.OpenCaller
+	if c.Config.Edition == "ENTERPRISE" {
+		if err := c.CheckLicense(ctx); err != nil {
+			var e *domain.Rejection
+			if errors.As(err, &e) && e.Code == "unauthorized_and_force_logout" {
+				return empty, domain.Reject(403, "forbidden", "license_invalid")
+			}
+			return empty, err
+		}
+	}
+	if c.Config.DisableBearer {
+		return empty, domain.Reject(503, "unknown", "Internal Server Error")
+	}
+	if token == "" {
+		return empty, domain.Reject(401, "unauthorized", "bearer required")
+	}
+	pat, key := strings.HasPrefix(token, "dpat_"), strings.HasPrefix(token, "sk-")
+	if !pat && !key && !strings.HasPrefix(token, "dfoa_") && !strings.HasPrefix(token, "dfok_") && !strings.HasPrefix(token, "dfoe_") {
+		return empty, domain.ErrBearerInvalid
+	}
+	if limit := c.Config.OpenAPIPerMinute; limit > 0 {
+		digest := sha256.Sum256([]byte(token))
+		delay, err := c.Sessions.Reserve(ctx, "token_id:token:"+hex.EncodeToString(digest[:]), limit, time.Minute)
+		if err != nil {
+			return empty, err
+		}
+		if delay != 0 {
+			return empty, domain.BearerLimit{RetryAfter: delay}
+		}
+	}
+	switch {
+	case pat:
+		g, err := c.PersonalGrant(ctx, token)
+		if errors.Is(err, domain.ErrPersonalInvalid) {
+			return empty, domain.ErrBearerInvalid
+		}
+		if err != nil {
+			return empty, err
+		}
+		return domain.OpenCaller{Account: g.Account, Token: g.Token, Personal: &g}, nil
+	case key:
+		k, err := c.Accounts.OpenKey(ctx, token)
+		if err != nil {
+			return empty, err
+		}
+		return domain.OpenCaller{Token: k.Token, Key: &k}, nil
+	default:
+		return empty, domain.ErrBearerInvalid
+	}
+}
+
+func (c *Console) OpenAccount(ctx context.Context, caller domain.OpenCaller) (domain.AccountProfile, []domain.Workspace, *string, error) {
+	var zero domain.AccountProfile
+	wait, err := c.Sessions.Reserve(ctx, "account:account:"+caller.Account, 60, time.Minute)
+	if err != nil {
+		return zero, nil, nil, err
+	}
+	if wait > 0 {
+		return zero, nil, nil, domain.Reject(429, "too_many_requests", "rate_limited")
+	}
+	profile, err := c.Accounts.Profile(ctx, caller.Account)
+	if err != nil {
+		return zero, nil, nil, err
+	}
+	ws, err := c.Accounts.OpenMemberships(ctx, caller.Account)
+	if err != nil {
+		return zero, nil, nil, err
+	}
+	// Select the default *before* filtering. A scoped token that hides the
+	// account's default never substitutes an unrelated workspace.
+	var id *string
+	for _, w := range ws {
+		if id == nil || w.Current {
+			id = &w.ID
+		}
+		if w.Current {
+			break
+		}
+	}
+	if g := caller.Personal; g != nil {
+		visible := ws[:0]
+		for _, w := range ws {
+			if g.AllowsWorkspace(w.ID) {
+				visible = append(visible, w)
+			}
+		}
+		ws = visible
+		if id != nil && !g.AllowsWorkspace(*id) {
+			id = nil
+		}
+	}
+	return profile, ws, id, nil
+}
+
+func (c *Console) OpenWorkspaces(ctx context.Context, caller domain.OpenCaller) ([]domain.Workspace, error) {
+	if caller.Resource != nil {
+		return []domain.Workspace{caller.Resource.Workspace}, nil
+	}
+	ws, err := c.Accounts.OpenMemberships(ctx, caller.Account)
+	if err != nil {
+		return nil, err
+	}
+	if g := caller.Personal; g != nil {
+		visible := ws[:0]
+		for _, w := range ws {
+			if g.DiscoversWorkspace(w.ID) {
+				visible = append(visible, w)
+			}
+		}
+		ws = visible
+	}
+	return ws, nil
+}
+
+func (c *Console) OpenWorkspace(ctx context.Context, caller domain.OpenCaller, tenant string) (domain.Workspace, error) {
+	var empty domain.Workspace
+	w, err := c.Accounts.OpenWorkspace(ctx, caller.Account, tenant)
+	if err != nil {
+		return empty, err
+	}
+	if g := caller.Personal; g != nil {
+		if w.Status == "archive" {
+			return empty, domain.ErrOpenWorkspace
+		}
+		if !g.AllowsWorkspace(w.ID) {
+			return empty, domain.Reject(403, "forbidden", "Workspace is outside the PAT scope.")
+		}
+		if w.Role == "" || w.Status != "normal" {
+			return empty, domain.Reject(403, "forbidden", "Current workspace membership is unavailable.")
+		}
+	}
+	if w.Role == "" {
+		return empty, domain.ErrOpenWorkspace
+	}
+	return w, nil
+}

@@ -14,6 +14,7 @@ import (
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	chathttp "github.com/langgenius/dify/go-api/internal/conversation/transport"
+	identityhttp "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -66,9 +67,11 @@ func main() {
 		Webhooks:   triggers.Webhooks{Debug: debugEvents, Store: events, Users: b.Tokens.Store, Files: b.Knowledge.Files, Dispatcher: triggers.Dispatcher{Store: events, Workflows: b.Workflows}},
 		TriggerURL: cfg.TriggerURL, WebhookBodyLimit: cfg.WebhookBodyLimit,
 	}.Register(mux)
+	open := identityhttp.NewOpenAPI(b.Console)
+	open.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           b.Telemetry.HTTP(httpserver.BrowserAccess(mux, cfg.Console)),
+		Handler:           b.Telemetry.HTTP(open.Stamp(httpserver.BrowserAccess(mux, cfg.Console))),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

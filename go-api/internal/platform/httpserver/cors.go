@@ -52,7 +52,7 @@ func BrowserAccess(next http.Handler, c config.Console) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		for _, p := range policies {
-			if !strings.HasPrefix(r.URL.Path, p.prefix) {
+			if !strings.HasPrefix(r.URL.Path, p.prefix) || (p.prefix == "/openapi/v1/" && c.DisableOpenAPI) {
 				continue
 			}
 			h := w.Header()

@@ -1,0 +1,81 @@
+package httpserver
+
+import (
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type InvalidInput struct {
+	Type    string   `json:"type"`
+	Loc     []string `json:"loc"`
+	Message string   `json:"msg"`
+}
+
+func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
+	WriteJSON(w, 422, map[string]any{"code": "invalid_param", "message": "Request validation failed", "status": 422, "details": details})
+}
+
+// OpenPage is the shared /openapi/v1 list envelope. Extra fields must be
+// declared by the operation. Preserve the first value of duplicate keys.
+type OpenPage struct{ Page, Limit int }
+
+func ParseOpenPage(w http.ResponseWriter, r *http.Request, extra ...string) (OpenPage, bool) {
+	p := OpenPage{1, 20}
+	q := r.URL.Query()
+	var details []InvalidInput
+	number := func(k string, value *int) {
+		if !q.Has(k) {
+			return
+		}
+		s := strings.TrimSpace(q.Get(k))
+		if i, frac, ok := strings.Cut(s, "."); ok && len(frac) > 0 && strings.Trim(frac, "0") == "" {
+			s = i
+		}
+		n, err := strconv.Atoi(s)
+		switch {
+		case err != nil:
+			details = append(details, InvalidInput{"int_parsing", []string{k}, "Input should be a valid integer, unable to parse string as an integer"})
+		case n < 1:
+			details = append(details, InvalidInput{"greater_than_equal", []string{k}, "Input should be greater than or equal to 1"})
+		case k == "limit" && n > 100:
+			details = append(details, InvalidInput{"less_than_equal", []string{k}, "Input should be less than or equal to 100"})
+		default:
+			*value = n
+		}
+	}
+	number("page", &p.Page)
+	number("limit", &p.Limit)
+	for _, k := range slices.Sorted(maps.Keys(q)) {
+		if k != "page" && k != "limit" && !slices.Contains(extra, k) {
+			details = append(details, InvalidInput{"extra_forbidden", []string{k}, "Extra inputs are not permitted"})
+		}
+	}
+	if len(details) > 0 {
+		ValidationFailed(w, details...)
+		return p, false
+	}
+	return p, true
+}
+
+func (p OpenPage) Bounds(total int) (int, int) {
+	if p.Page-1 > total/p.Limit {
+		return total, total
+	}
+	start := (p.Page - 1) * p.Limit
+	return start, start + min(total-start, p.Limit)
+}
+
+func (p OpenPage) Write(w http.ResponseWriter, op string, params map[string]any, total int, items any) {
+	_, end := p.Bounds(total)
+	hints := []map[string]any{}
+	if end < total {
+		next := map[string]any{}
+		maps.Copy(next, params)
+		next["page"], next["limit"] = p.Page+1, p.Limit
+		hints = append(hints, map[string]any{"op": op, "input": next, "summary": "Next page", "form": nil})
+	}
+	WriteJSON(w, 200, map[string]any{"hints": hints, "page": p.Page, "limit": p.Limit, "total": total, "has_more": end < total, "data": items})
+}

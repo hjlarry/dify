@@ -393,10 +393,6 @@ GET	/mcp/knowledge
 GET	/mcp/openapi.json
 GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
-GET	/openapi/v1/_catalog
-GET	/openapi/v1/_health
-GET	/openapi/v1/_version
-GET	/openapi/v1/account
 GET	/openapi/v1/account/sessions
 GET	/openapi/v1/apps
 GET	/openapi/v1/apps/<string:app_id>
@@ -436,8 +432,6 @@ GET	/openapi/v1/oauth/device/sso-initiate
 GET	/openapi/v1/openapi.json
 GET	/openapi/v1/swagger-ui.html
 GET	/openapi/v1/transfers/<string:transfer_id>
-GET	/openapi/v1/workspaces
-GET	/openapi/v1/workspaces/<string:workspace_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers
 GET	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets
