@@ -127,6 +127,8 @@ func envIntOr(key string, fallback int) int {
 }
 
 type Console struct {
+	DisableOpenAPI, DisableBearer                                                        bool
+	OpenAPIPerMinute                                                                     int
 	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                           string
 	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
@@ -142,8 +144,15 @@ func loadConsole(edition string) Console {
 	if err != nil || !(days > 0) {
 		days = 30
 	}
+	perMinute, err := strconv.Atoi(os.Getenv("OPENAPI_RATE_LIMIT_PER_TOKEN"))
+	if err != nil || perMinute < 0 {
+		perMinute = 500
+	}
 	return Console{
-		ExploreBanner: envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
+		DisableOpenAPI:   !envBool("OPENAPI_ENABLED", true),
+		DisableBearer:    !envBool("ENABLE_OAUTH_BEARER", true),
+		OpenAPIPerMinute: perMinute,
+		ExploreBanner:    envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
 		KnowledgeFS: envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)), FileScan: envBool("FILE_SCAN_ENABLED", false),
 		Collaboration: envBool("ENABLE_COLLABORATION_MODE", true), PointAndTalk: envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
 		Evaluation: envBool("ENABLE_EVALUATION", false), EndUserAuth: envBool("CONSOLE_END_USER_AUTH_ENABLED", false),

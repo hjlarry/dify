@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -110,4 +111,28 @@ func (s *Sessions) Reset(ctx context.Context, email string) error {
 		return domain.ErrUnavailable
 	}
 	return s.client.Del(ctx, s.failures(email)).Err()
+}
+
+// Keep Python's rl:<scope>:<key> sets, Unix-second scores and expiry. Use
+// a single transaction so replicas cannot simultaneously take the last slot.
+var reserve = redis.NewScript(`
+local now, window = tonumber(ARGV[1]), tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now-window)
+if redis.call('ZCARD',KEYS[1]) >= tonumber(ARGV[3]) then
+    local oldest = redis.call('ZRANGE',KEYS[1],0,0,'WITHSCORES')
+    return math.max(1,tonumber(oldest[2])+window-now)
+end
+redis.call('ZADD',KEYS[1],now,ARGV[4])
+redis.call('EXPIRE',KEYS[1],window*2)
+return 0
+`)
+
+func (s *Sessions) Reserve(ctx context.Context, bucket string, limit int, window time.Duration) (int, error) {
+	if limit <= 0 {
+		return 0, nil
+	}
+	if window < time.Second || bucket == "" {
+		return 0, domain.ErrUnavailable
+	}
+	return reserve.Run(ctx, s.client, []string{s.prefix + "rl:" + bucket}, time.Now().Unix(), int64(window/time.Second), limit, uuid.NewString()).Int()
 }

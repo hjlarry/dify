@@ -58,3 +58,22 @@ func TestWebPassportDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAPIOptions(t *testing.T) {
+	for _, k := range []string{"OPENAPI_ENABLED", "ENABLE_OAUTH_BEARER", "OPENAPI_RATE_LIMIT_PER_TOKEN"} {
+		t.Setenv(k, "")
+	}
+	if cfg := LoadFromEnv(); cfg.DisableOpenAPI || cfg.DisableBearer || cfg.OpenAPIPerMinute != 500 {
+		t.Fatal("default OpenAPI configuration")
+	}
+	t.Setenv("OPENAPI_ENABLED", "false")
+	t.Setenv("OPENAPI_RATE_LIMIT_PER_TOKEN", "0")
+	if cfg := LoadFromEnv(); !cfg.DisableOpenAPI || cfg.DisableBearer || cfg.OpenAPIPerMinute != 0 {
+		t.Fatal("turning off OpenAPI must preserve the shared login feature")
+	}
+	t.Setenv("ENABLE_OAUTH_BEARER", "false")
+	t.Setenv("OPENAPI_RATE_LIMIT_PER_TOKEN", "42")
+	if cfg := LoadFromEnv(); !cfg.DisableBearer || cfg.OpenAPIPerMinute != 42 {
+		t.Fatal("explicit bearer settings")
+	}
+}
