@@ -31,6 +31,11 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 		if _, err := q.ActiveSpaceCutover(ctx, a.Tenant); err != nil {
 			return missing(err, domain.ErrSpaceDisabled)
 		}
+		if a.Channel != "interactive" {
+			if _, err := q.ShareGrantApp(ctx, sqlc.ShareGrantAppParams{Tenant: a.Tenant, App: a.App}); err != nil {
+				return missing(err, domain.ErrSpaceDenied)
+			}
+		}
 		rev, err := q.LockSpaceRevision(ctx, sqlc.LockSpaceRevisionParams{Tenant: a.Tenant, Control: a.Control})
 		if err != nil {
 			return missing(err, domain.ErrSpaceDisabled)

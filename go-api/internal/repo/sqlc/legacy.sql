@@ -285,9 +285,26 @@ CREATE TABLE public.knowledge_fs_external_access_policies (
     agent_enabled boolean NOT NULL, workflow_enabled boolean NOT NULL, UNIQUE(tenant_id,control_space_id)
 );
 CREATE TABLE public.app_knowledge_fs_space_joins (
-    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL, app_id uuid NOT NULL,
-    join_type varchar(32) NOT NULL, status varchar(32) NOT NULL
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    control_space_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    join_type character varying(32) NOT NULL,
+    status character varying(32) DEFAULT 'active'::character varying NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    created_by_account_id uuid,
+    revoked_at timestamp without time zone,
+    revoked_by_account_id uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT app_knowledge_fs_space_joins_app_kfs_space_join_revisio_287c CHECK ((revision >= 0))
 );
+ALTER TABLE ONLY public.app_knowledge_fs_space_joins
+    ADD CONSTRAINT app_kfs_space_join_identity_uq UNIQUE (tenant_id, app_id, control_space_id, join_type);
+
+ALTER TABLE ONLY public.app_knowledge_fs_space_joins
+    ADD CONSTRAINT app_kfs_space_join_pkey PRIMARY KEY (id);
+
 CREATE TABLE public.knowledge_fs_capability_issuance_reservations (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL, grant_id uuid NOT NULL,
     trace_id varchar(128) NOT NULL, subject varchar(255) NOT NULL, caller_kind varchar(32) NOT NULL,

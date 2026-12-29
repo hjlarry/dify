@@ -68,6 +68,7 @@ type Querier interface {
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
+	AdvanceBindingEpoch(ctx context.Context, arg AdvanceBindingEpochParams) (AdvanceBindingEpochRow, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
 	AdvanceComposerRevision(ctx context.Context, arg AdvanceComposerRevisionParams) error
 	AdvanceMemberSpaceACL(ctx context.Context, arg AdvanceMemberSpaceACLParams) (int64, error)
@@ -514,6 +515,8 @@ type Querier interface {
 	// Agent for share, so the owner check in ArchiveAppAgents sees committed writes.
 	LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([]LockAppAgentsRow, error)
 	LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) ([]string, error)
+	LockAppSpaceBindings(ctx context.Context, arg LockAppSpaceBindingsParams) ([]LockAppSpaceBindingsRow, error)
+	LockBindingApp(ctx context.Context, arg LockBindingAppParams) (string, error)
 	LockBuildSandbox(ctx context.Context, arg LockBuildSandboxParams) (LockBuildSandboxRow, error)
 	// Serializes new launches with deletion without inverting the child
 	// dispatch lock order (parent, call, context, then conversation).
@@ -821,6 +824,7 @@ type Querier interface {
 	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveAgentThought(ctx context.Context, arg SaveAgentThoughtParams) (pgtype.Timestamp, error)
+	SaveAppSpaceBinding(ctx context.Context, arg SaveAppSpaceBindingParams) (int64, error)
 	SaveChatflowSources(ctx context.Context, arg SaveChatflowSourcesParams) (int64, error)
 	SaveChildBinding(ctx context.Context, arg SaveChildBindingParams) (int64, error)
 	SaveChildMessage(ctx context.Context, arg SaveChildMessageParams) (int64, error)
@@ -866,6 +870,8 @@ type Querier interface {
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	// Both publication and grant issuance acquire the app before space epochs.
+	ShareGrantApp(ctx context.Context, arg ShareGrantAppParams) (string, error)
 	// Membership changes hold the workspace row first. Issuance takes this
 	// shared lock before reading the same principals and authorization epochs.
 	ShareSpaceWorkspace(ctx context.Context, tenant string) (string, error)
