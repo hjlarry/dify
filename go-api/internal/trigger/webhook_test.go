@@ -25,10 +25,15 @@ type hookHost struct {
 }
 
 func hooks(t *testing.T) *hookHost {
-	c, w := workflowtest.Host(t, "http://127.0.0.1:1", "local-test")
+	return hooksAt(t, "http://127.0.0.1:1", "local-test")
+}
+
+func hooksAt(t *testing.T, url, key string) *hookHost {
+	c, w := workflowtest.Host(t, url, key)
 	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
 	db := repo.Store{Pool: c.Storage.PG}
 	api := transport.API{TriggerURL: "https://receive.test/", WebhookBodyLimit: 1024, Webhooks: usecase.Webhooks{Users: tokens.Store, Store: db, Files: w.Knowledge.Files, Dispatcher: usecase.Dispatcher{Store: db, Workflows: w}}}
+	api.Plugins = usecase.Plugins{Store: db, Client: w.Client.(usecase.TriggerClient), Vault: w.Providers.Vault, TriggerURL: api.TriggerURL, Debug: repo.DebugEvents{Redis: c.Storage.Redis}}
 	api.Register(c.Mux)
 	return &hookHost{c, w, api}
 }

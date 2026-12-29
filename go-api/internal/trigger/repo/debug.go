@@ -135,3 +135,25 @@ func (s DebugEvents) PollSchedule(ctx context.Context, p run.Principal, node str
 	n, err := consumeTick.Run(ctx, s.Redis, []string{stored}, raw).Int()
 	return n == 1, err
 }
+
+func pluginKey(tenant, provider, subscription, event string) string {
+	return "plugin_trigger_debug_waiting_pool:{" + tenant + "}:" + provider + ":" + subscription + ":" + event
+}
+
+func (s DebugEvents) NotifyPlugin(ctx context.Context, c domain.Callback, event string) (int, error) {
+	return s.notify(ctx, c.Tenant, pluginKey(c.Tenant, c.Provider, c.Subscription, event), domain.Fields{
+		"request_id": c.ID, "timestamp": time.Now().Unix(), "user_id": c.Session, "name": event, "subscription_id": c.Subscription, "provider_id": c.Provider,
+	})
+}
+
+func (s DebugEvents) PollPlugin(ctx context.Context, p run.Principal, node, provider, subscription, event string) (string, error) {
+	v, err := s.poll(ctx, p, node, pluginKey(p.Tenant, provider, subscription, event))
+	if err != nil || v == nil {
+		return "", err
+	}
+	if v["name"] != event || v["provider_id"] != provider || v["subscription_id"] != subscription {
+		return "", nil
+	}
+	id, _ := v["request_id"].(string)
+	return id, nil
+}

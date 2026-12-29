@@ -16,6 +16,7 @@ import (
 )
 
 type API struct {
+	Plugins          usecase.Plugins
 	Webhooks         usecase.Webhooks
 	TriggerURL       string
 	WebhookBodyLimit int
@@ -23,6 +24,7 @@ type API struct {
 
 func (a API) Register(mux *http.ServeMux) {
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"} {
+		mux.HandleFunc(method+" /triggers/plugin/{endpoint}", a.plugin)
 		mux.HandleFunc(method+" /triggers/webhook/{webhook}", a.webhook(false))
 		mux.HandleFunc(method+" /triggers/webhook-debug/{webhook}", a.webhook(true))
 	}

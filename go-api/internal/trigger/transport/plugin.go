@@ -1,0 +1,148 @@
+package transport
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/trigger/domain"
+)
+
+func (a API) plugin(w http.ResponseWriter, r *http.Request) {
+	endpoint := r.PathValue("endpoint")
+	uid, err := uuid.Parse(endpoint)
+	if err != nil || uid.String() != endpoint || uid.Version() != 4 || uid.Variant() != uuid.RFC4122 || a.Plugins.Store == nil {
+		pluginError(w, domain.ErrEndpoint)
+		return
+	}
+	ctx := r.Context()
+	sub, err := a.Plugins.Store.Endpoint(ctx, endpoint)
+	if err != nil {
+		pluginError(w, err)
+		return
+	}
+	raw, err := wireRequest(w, r)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			htmlError(w, 413, "The data value transmitted exceeds the capacity limit.")
+			return
+		}
+		pluginError(w, domain.ErrPluginResponse)
+		return
+	}
+	callback, reply, err := a.Plugins.Dispatch(ctx, sub, raw)
+	if err != nil {
+		pluginError(w, err)
+		return
+	}
+	res, body, err := parseReply(reply)
+	if err != nil {
+		pluginError(w, domain.ErrPluginResponse)
+		return
+	}
+	if err = a.Plugins.Accept(ctx, callback); err != nil {
+		pluginError(w, err)
+		return
+	}
+	// Go supplies message framing. Preserve repeated application headers.
+	for _, line := range res.Header.Values("Connection") {
+		for _, name := range strings.Split(line, ",") {
+			res.Header.Del(strings.TrimSpace(name))
+		}
+	}
+	for _, key := range []string{"Connection", "Content-Length", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Proxy-Connection", "Te", "Trailer", "Transfer-Encoding", "Upgrade"} {
+		res.Header.Del(key)
+	}
+	w.Header()["Content-Type"] = nil
+	for key, values := range res.Header {
+		w.Header()[key] = values
+	}
+	w.WriteHeader(res.StatusCode)
+	if r.Method != "HEAD" && res.StatusCode != 204 && res.StatusCode != 304 {
+		_, _ = w.Write(body)
+	}
+}
+
+// The SDK signs and parses this inner HTTP/1.1 message. Do not encode the
+// query again or let net/http add a user agent, compression or chunk framing.
+func wireRequest(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	var raw bytes.Buffer
+	path := r.URL.Path
+	if r.URL.RawQuery != "" {
+		path += "?" + r.URL.RawQuery
+	}
+	fmt.Fprintf(&raw, "%s %s HTTP/1.1\r\n", r.Method, path)
+	header := r.Header.Clone()
+	header.Set("Host", r.Host)
+	if r.ContentLength > 0 {
+		header.Set("Content-Length", strconv.FormatInt(r.ContentLength, 10))
+	}
+	for name, values := range header {
+		if len(values) > 1 {
+			header.Set(name, strings.Join(values, ","))
+		}
+	}
+	if err := header.Write(&raw); err != nil {
+		return nil, err
+	}
+	raw.WriteString("\r\n")
+	if _, err := io.Copy(&raw, http.MaxBytesReader(w, r.Body, 64<<20)); err != nil {
+		return nil, err
+	}
+	return raw.Bytes(), nil
+}
+
+func parseReply(wire []byte) (*http.Response, []byte, error) {
+	reader := bufio.NewReader(bytes.NewReader(wire))
+	res, err := http.ReadResponse(reader, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 599 {
+		return nil, nil, domain.ErrPluginResponse
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := reader.Peek(1); err != io.EOF {
+		return nil, nil, domain.ErrPluginResponse
+	}
+	return res, body, nil
+}
+
+func pluginError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrEndpoint):
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(404)
+		_, _ = io.WriteString(w, `{"error":"Endpoint not found"}`)
+	case errors.Is(err, domain.ErrProvider), errors.Is(err, domain.ErrSubscription):
+		status, detail := 500, "Failed to get subscription by endpoint"
+		if errors.Is(err, domain.ErrProvider) {
+			status, detail = 404, "Trigger provider not found"
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, detail)
+	case errors.Is(err, domain.ErrEvent), errors.Is(err, domain.ErrPluginResponse):
+		detail := "Invalid webhook request or plugin response."
+		if errors.Is(err, domain.ErrEvent) {
+			detail = "Plugin returned an undeclared trigger event."
+		}
+		httpserver.WriteJSON(w, 400, domain.Fields{"error": "Endpoint processing failed", "message": detail})
+	default:
+		httpserver.WriteJSON(w, 500, domain.Fields{"error": "Internal server error"})
+	}
+}
