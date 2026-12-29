@@ -48,13 +48,15 @@ export async function createWorkflow({ p, call, text, button, input }) {
   return id
 }
 
-export async function verifyWorkflow({ p, context, call, text }, id) {
+export async function verifyWorkflow({ p, context, call, text }, id, originalKey) {
   assert.match(id, /^[0-9a-f-]{36}$/)
   const path = 'apps/' + id
   const app = await call('GET', path)
   assert.equal(app.mode, 'workflow')
   const { data } = await call('GET', path + '/api-keys')
   assert.equal(data.length, 1)
+  if (originalKey !== undefined)
+    assert.ok(originalKey && data[0].token === originalKey, 'the original application key changed')
   const user = 'acceptance-' + Date.now()
   const request = await context.browser().newContext()
   try {

@@ -1,0 +1,146 @@
+{
+  "graph": {
+    "nodes": [
+      {
+        "id": "1798529766035",
+        "type": "custom",
+        "data": {
+          "variables": [],
+          "type": "start",
+          "title": "User Input",
+          "selected": false
+        },
+        "position": {
+          "x": 80,
+          "y": 282
+        },
+        "targetPosition": "left",
+        "sourcePosition": "right",
+        "zIndex": 0,
+        "positionAbsolute": {
+          "x": 80,
+          "y": 282
+        },
+        "width": 242,
+        "height": 73
+      },
+      {
+        "id": "1798529767480",
+        "type": "custom",
+        "data": {
+          "model": {
+            "provider": "langgenius/ollama/ollama",
+            "name": "dify-local-chat",
+            "mode": "chat",
+            "completion_params": {}
+          },
+          "prompt_template": [
+            {
+              "role": "system",
+              "text": "Reply with hello world.",
+              "id": "60c941c3-0872-4c94-941d-2ccbd9342a13"
+            }
+          ],
+          "context": {
+            "enabled": false,
+            "variable_selector": []
+          },
+          "vision": {
+            "enabled": false
+          },
+          "type": "llm",
+          "title": "LLM",
+          "selected": false
+        },
+        "position": {
+          "x": 382,
+          "y": 282
+        },
+        "targetPosition": "left",
+        "sourcePosition": "right",
+        "positionAbsolute": {
+          "x": 382,
+          "y": 282
+        },
+        "width": 242,
+        "height": 88,
+        "zIndex": 0
+      },
+      {
+        "id": "1798529768669",
+        "type": "custom",
+        "data": {
+          "outputs": [
+            {
+              "variable": "answer",
+              "value_selector": [
+                "1798529767480",
+                "text"
+              ],
+              "value_type": "string"
+            }
+          ],
+          "type": "end",
+          "title": "Output",
+          "selected": true
+        },
+        "position": {
+          "x": 684,
+          "y": 282
+        },
+        "targetPosition": "left",
+        "sourcePosition": "right",
+        "positionAbsolute": {
+          "x": 684,
+          "y": 282
+        },
+        "width": 242,
+        "height": 88,
+        "zIndex": 0
+      }
+    ],
+    "edges": [
+      {
+        "id": "1798529766035--1798529767480-target",
+        "type": "custom",
+        "source": "1798529766035",
+        "sourceHandle": "source",
+        "target": "1798529767480",
+        "targetHandle": "target",
+        "data": {
+          "sourceType": "start",
+          "targetType": "llm",
+          "isInIteration": false,
+          "isInLoop": false
+        },
+        "zIndex": 0
+      },
+      {
+        "id": "1798529767480--1798529768669-target",
+        "type": "custom",
+        "source": "1798529767480",
+        "sourceHandle": "source",
+        "target": "1798529768669",
+        "targetHandle": "target",
+        "data": {
+          "sourceType": "llm",
+          "targetType": "end",
+          "isInIteration": false,
+          "isInLoop": false
+        },
+        "zIndex": 0
+      }
+    ],
+    "viewport": {
+      "x": 194,
+      "y": -187,
+      "zoom": 2
+    }
+  },
+  "features": {
+    "retriever_resource": {
+      "enabled": true
+    }
+  },
+  "conversation_variables": []
+}

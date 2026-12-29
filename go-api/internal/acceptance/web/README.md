@@ -22,3 +22,35 @@ node internal/acceptance/web/application.mjs existing "$APP_ID"
 Installation drives the setup page, signs in, selects the current workspace through the Console API and installs the package through that same API. It uses the UI for both models, defaults, graph editing, publishing, issuing the key and checking history. It reads the persisted draft before publishing. The fresh editor's initial `draft_workflow_not_exist` response is expected. The Service API invocation has a separate cookie jar. The script prints only the application and run IDs and token count.
 
 The existing mode also accepts an upgraded copy containing the test owner, a published workflow returning the Ollama fixture's text as `answer` and exactly one application key. It creates a run without editing the app, issuing a key or changing the model. The Cloud quota protocol and cross-workspace denial are checked independently by `TestPublishedAppJourney`.
+
+## Upgrade a populated copy
+
+Start with a separate 1.21.1 checkout at `59bbccaa06b23ffe56217a00dce158bc640de818` and its pinned Python dependencies. Use a new, private PostgreSQL 16 database named `go_before_test` migrated to the original Alembic head. Use a disposable Redis on loopback port 55993 with unused databases 8 and 10. Never connect a production broker or a Celery worker to these queues. Run the daemon on 55994 and the model fixture on 55996. This setup step does not require the Web server or Go services.
+
+Set `REFERENCE_API` to the absolute path of that checkout's `api/`, `PKG` to the signed Ollama package and `SCRATCH` to an empty private directory outside both checkouts. Supply the PostgreSQL client environment with a private IP address, test-only credentials, a new `SECRET_KEY` and the local `PLUGIN_DAEMON_KEY`. Run from `go-api/`.
+
+```sh
+(
+  set -eu
+  src="$PWD"
+  cd "$SCRATCH"
+  env -i PATH="$PATH" HOME="$SCRATCH" LANG=en_US.UTF-8 \
+    DB_HOST="$PGHOST" DB_PORT="${PGPORT:-5432}" DB_USERNAME="$PGUSER" DB_PASSWORD="$PGPASSWORD" \
+    DB_DATABASE=go_before_test OPENDAL_FS_ROOT="$SCRATCH/go_before_test" \
+    SECRET_KEY="$SECRET_KEY" PLUGIN_DAEMON_KEY="$PLUGIN_DAEMON_KEY" \
+    "$REFERENCE_API/.venv/bin/python" -I -B "$src/migrations/reference/seed_upgrade.py" \
+    "$REFERENCE_API" "$PKG" "$SCRATCH/fixture.json"
+  createdb -T go_before_test go_after_test
+  cp -a go_before_test go_after_test
+)
+```
+
+The reference Flask test client sets up the account and plugin, saves two model credentials, publishes the Web draft and creates both API keys. The original indexing task runs synchronously for one document. The second document is left waiting. The private manifest contains **disposable API keys**. Keep it outside source control and delete the entire test environment after the run.
+
+Point `DATABASE_URL` at the **copy** and run [upgrade and check](../../../migrations/README.md). Set `OPENDAL_FS_ROOT="$SCRATCH/go_after_test"`, preserve the test secret and daemon data, use a fresh Redis prefix and set `KEYWORD_DATA_SOURCE_TYPE=database`. Start Go API, Go worker and Web with the same loopback settings as above.
+
+```sh
+node internal/acceptance/web/upgrade.mjs "$SCRATCH/fixture.json"
+```
+
+Repeat after restarting both Go processes. The check signs in, verifies the workspace and original application key, runs the workflow, checks Web logs and both Available rows, retrieves both documents with the original dataset key and matches the original segment ID. No reference process runs during these checks. This simulates a stopped indexer with waiting rows. A live cutover also needs reconciliation of the old broker and external side effects.
