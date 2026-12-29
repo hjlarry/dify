@@ -42,8 +42,12 @@ func ReplyFrame(t domain.Turn, m run.Reply, end run.StreamEvent, stream bool) (O
 	if err != nil {
 		return nil, err
 	}
-	out := Object{"task_id": t.Task, "message_id": m.ID, "id": m.ID, "created_at": m.Created.Unix(), "metadata": meta}
-	out["conversation_id"] = m.Conversation
+	return replyFrame(t, m, end, stream, meta)
+}
+
+// The stream converter receives metadata already filtered for the audience.
+func replyFrame(t domain.Turn, m run.Reply, end run.StreamEvent, stream bool, meta Object) (Object, error) {
+	out := Object{"task_id": t.Task, "message_id": m.ID, "id": m.ID, "created_at": m.Created.Unix(), "metadata": meta, "conversation_id": m.Conversation}
 	if stream {
 		out["event"] = "message_end"
 		out["files"] = []any{}
