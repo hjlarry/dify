@@ -34,3 +34,13 @@ SELECT f.id::text AS id,f.app_id::text AS app_id,f.conversation_id::text AS conv
 FROM message_feedbacks f JOIN apps a ON a.id=f.app_id
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
 ORDER BY f.created_at DESC,f.id DESC LIMIT sqlc.arg(limit_)::int OFFSET sqlc.arg(offset_)::bigint;
+
+-- name: LockConsoleFeedbackTarget :one
+-- Console annotations are application-wide. Service, Web and Explore
+-- feedback continue to use the actor-scoped LockFeedbackTarget.
+SELECT m.conversation_id::text AS conversation
+FROM messages m JOIN apps a ON a.id=m.app_id
+WHERE m.id=sqlc.arg(message_id)::text::uuid AND m.app_id=sqlc.arg(app)::text::uuid
+ AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal'
+ AND EXISTS(SELECT 1 FROM accounts acc WHERE acc.id=sqlc.arg(account)::text::uuid)
+FOR UPDATE OF m;

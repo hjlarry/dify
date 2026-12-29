@@ -11,6 +11,10 @@ import (
 
 func (a API) feedback(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
 	err := a.Service.Store.Feedback(r.Context(), c, r.PathValue("message"), b.Rating, b.Content)
+	feedbackResult(w, err)
+}
+
+func feedbackResult(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrRating):
 		httpserver.WriteError(w, 400, "message_feedback_rating_required", err.Error())

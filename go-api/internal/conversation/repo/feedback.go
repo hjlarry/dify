@@ -14,7 +14,18 @@ import (
 // The legacy table has no uniqueness constraint on message and source.
 // Serialize create, update and removal on the owned message itself.
 func (s Store) Feedback(ctx context.Context, c domain.Caller, message string, rating, content *string) error {
-	if !c.Valid() || uuid.Validate(message) != nil {
+	return s.feedback(ctx, c, message, rating, content, false)
+}
+
+func (s Store) ConsoleFeedback(ctx context.Context, c domain.Caller, message string, rating, content *string) error {
+	if !c.Principal.Valid() || c.Role != "account" || c.Origin != "debugger" {
+		return domain.ErrMessage
+	}
+	return s.feedback(ctx, c, message, rating, content, true)
+}
+
+func (s Store) feedback(ctx context.Context, c domain.Caller, message string, rating, content *string, appWide bool) error {
+	if !appWide && !c.Valid() || uuid.Validate(message) != nil {
 		return domain.ErrMessage
 	}
 	if rating != nil && *rating != "like" && *rating != "dislike" {
@@ -27,7 +38,13 @@ func (s Store) Feedback(ctx context.Context, c domain.Caller, message string, ra
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		conversation, err := q.LockFeedbackTarget(ctx, sqlc.LockFeedbackTargetParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, MessageID: message})
+		var conversation string
+		var err error
+		if appWide {
+			conversation, err = q.LockConsoleFeedbackTarget(ctx, sqlc.LockConsoleFeedbackTargetParams{Tenant: c.Tenant, App: c.App, Account: c.User, MessageID: message})
+		} else {
+			conversation, err = q.LockFeedbackTarget(ctx, sqlc.LockFeedbackTargetParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, MessageID: message})
+		}
 		if err != nil {
 			return noRow(err, domain.ErrMessage)
 		}

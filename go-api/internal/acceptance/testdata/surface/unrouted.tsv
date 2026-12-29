@@ -304,7 +304,6 @@ POST	/console/api/agent/<uuid:agent_id>/chat-messages
 POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
 POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
 POST	/console/api/agent/<uuid:agent_id>/features
-POST	/console/api/agent/<uuid:agent_id>/feedbacks
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url
@@ -319,7 +318,6 @@ POST	/console/api/apps/<uuid:app_id>/conversation-log-exports
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/cancel
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/download-url
 POST	/console/api/apps/<uuid:app_id>/convert-to-workflow
-POST	/console/api/apps/<uuid:app_id>/feedbacks
 POST	/console/api/apps/<uuid:app_id>/model-config
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
 POST	/console/api/apps/<uuid:app_id>/trace

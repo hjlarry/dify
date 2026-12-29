@@ -166,6 +166,36 @@ func (q *Queries) FeedbackBySender(ctx context.Context, arg FeedbackBySenderPara
 	return id, err
 }
 
+const lockConsoleFeedbackTarget = `-- name: LockConsoleFeedbackTarget :one
+SELECT m.conversation_id::text AS conversation
+FROM messages m JOIN apps a ON a.id=m.app_id
+WHERE m.id=$1::text::uuid AND m.app_id=$2::text::uuid
+ AND a.tenant_id=$3::text::uuid AND a.status='normal'
+ AND EXISTS(SELECT 1 FROM accounts acc WHERE acc.id=$4::text::uuid)
+FOR UPDATE OF m
+`
+
+type LockConsoleFeedbackTargetParams struct {
+	MessageID string `json:"message_id"`
+	App       string `json:"app"`
+	Tenant    string `json:"tenant"`
+	Account   string `json:"account"`
+}
+
+// Console annotations are application-wide. Service, Web and Explore
+// feedback continue to use the actor-scoped LockFeedbackTarget.
+func (q *Queries) LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockConsoleFeedbackTarget,
+		arg.MessageID,
+		arg.App,
+		arg.Tenant,
+		arg.Account,
+	)
+	var conversation string
+	err := row.Scan(&conversation)
+	return conversation, err
+}
+
 const lockFeedbackTarget = `-- name: LockFeedbackTarget :one
 SELECT m.conversation_id::text AS conversation FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
 WHERE m.id=$1::text::uuid AND m.app_id=$2::text::uuid AND a.tenant_id=$3::text::uuid

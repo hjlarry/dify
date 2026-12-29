@@ -587,6 +587,9 @@ type Querier interface {
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockComposerBinding(ctx context.Context, arg LockComposerBindingParams) (LockComposerBindingRow, error)
 	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
+	// Console annotations are application-wide. Service, Web and Explore
+	// feedback continue to use the actor-scoped LockFeedbackTarget.
+	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDisplacedInlineAgents(ctx context.Context, arg LockDisplacedInlineAgentsParams) ([]string, error)
