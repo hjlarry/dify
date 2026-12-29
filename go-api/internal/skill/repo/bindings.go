@@ -120,3 +120,39 @@ func (s *Store) ReplaceBindings(ctx context.Context, sc domain.Scope, agent stri
 	})
 	return out, err
 }
+
+func (s *Store) References(ctx context.Context, sc domain.Scope, id string) ([]domain.Reference, error) {
+	q := sqlc.New(s.Pool)
+	if _, err := info(ctx, q, sc.Tenant, id); err != nil {
+		return nil, err
+	}
+	rows, err := q.SkillReferences(ctx, sqlc.SkillReferencesParams{Tenant: sc.Tenant, Skill: id})
+	if err != nil {
+		return nil, err
+	}
+	agents := make([]domain.Reference, 0, len(rows))
+	var nodes []domain.Reference
+	for _, row := range rows {
+		agent := domain.Reference{Type: "agent", AgentID: row.AgentID, Icon: row.Icon, IconType: row.IconType, Background: row.IconBackground, Name: row.Name, Display: row.Name}
+		node := agent
+		if err = json.Unmarshal(row.Node, &node); err != nil {
+			return nil, err
+		}
+		if node.NodeID != nil && node.WorkflowName != nil {
+			node.Type = "workflow_agent_node"
+			if node.Name == "" {
+				node.Name = *node.NodeID
+			}
+			node.NodeName = &node.Name
+			node.Display = node.Name + " (" + *node.WorkflowName + ")"
+			nodes = append(nodes, node)
+			if row.InlineAgent {
+				continue
+			}
+		}
+		agents = append(agents, agent)
+	}
+	sort.SliceStable(agents, func(i, j int) bool { return agents[i].Display < agents[j].Display })
+	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].Display < nodes[j].Display })
+	return append(agents, nodes...), nil
+}

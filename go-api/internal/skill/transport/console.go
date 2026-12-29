@@ -26,6 +26,7 @@ type API struct {
 const root = "/console/api/workspaces/current/skills"
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+root+"/{skill_id}/references", a.console("", a.references))
 	mux.HandleFunc("GET /console/api/workspaces/current/agents/{agent_id}/skills", a.console("", a.agentSkills))
 	mux.HandleFunc("PUT /console/api/workspaces/current/agents/{agent_id}/skills", a.editor(a.agentSkills))
 	mux.HandleFunc("POST "+root+"/{skill_id}/duplicate", a.console("skill_edit", a.duplicate))
@@ -192,4 +193,9 @@ func (a API) agentSkills(w http.ResponseWriter, r *http.Request, sc domain.Scope
 	}
 	out, err := a.Store.Bindings(r.Context(), sc, agent)
 	return send(w, 200, out, err)
+}
+
+func (a API) references(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	out, err := a.Store.References(r.Context(), sc, r.PathValue("skill_id"))
+	return send(w, 200, map[string]any{"data": out}, err)
 }

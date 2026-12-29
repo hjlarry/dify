@@ -66,3 +66,37 @@ func TestSkillBindings(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestSkillReferences(t *testing.T) {
+	c := setup(t)
+	db := c.Storage.PG
+	id := c.JSON("POST", skills, object{"name": "write"}, 201)["id"].(string)
+	endpoint := skills + "/" + id + "/references"
+	if len(c.JSON("GET", endpoint, nil, 200)["data"].([]any)) != 0 {
+		t.Fatal("unexpected references")
+	}
+	app := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,icon)
+  VALUES($1,$2,'Docs','workflow',false,false,'book')`, app, c.Tenant)
+	for i, agent := range []struct{ name, scope, source, kind string }{
+		{"Eva", "roster", "roster", "roster_agent"},
+		{"Draft", "workflow_only", "workflow", "inline_agent"},
+		{"Missing", "workflow_only", "workflow", ""},
+	} {
+		aid := uuid.NewString()
+		pgtest.Exec(t, db, `INSERT INTO agents (id,tenant_id,name,description,role,scope,source)
+   VALUES($1,$2,$3,'','',$4,$5)`, aid, c.Tenant, agent.name, agent.scope, agent.source)
+		c.JSON("PUT", "workspaces/current/agents/"+aid+"/skills", object{"skill_ids": []string{id}}, 200)
+		if i == 2 {
+			continue
+		}
+		for _, node := range []string{"z", "a"} {
+			pgtest.Exec(t, db, `INSERT INTO workflow_agent_node_bindings(id,tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,agent_id,node_job_config)
+    VALUES(gen_random_uuid(),$1,$2,$3,'draft',$4,$5,$6,'{}')`, c.Tenant, app, uuid.NewString(), node, agent.kind, aid)
+		}
+	}
+	rows := c.JSON("GET", endpoint, nil, 200)["data"].([]any)
+	if len(rows) != 4 || rows[0].(object)["display_name"] != "Eva" || rows[0].(object)["node_id"] != nil || rows[1].(object)["name"] != "Missing" || rows[2].(object)["display_name"] != "Draft (Docs)" || rows[3].(object)["node_id"] != "a" || rows[3].(object)["workflow_icon"] != "book" {
+		t.Fatal(rows)
+	}
+}

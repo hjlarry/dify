@@ -179,3 +179,64 @@ func (q *Queries) SelectedSkills(ctx context.Context, arg SelectedSkillsParams) 
 	}
 	return items, nil
 }
+
+const skillReferences = `-- name: SkillReferences :many
+SELECT a.id::text AS agent_id,a.name,a.icon,a.icon_type,a.icon_background,
+       (a.scope='workflow_only' OR a.source='workflow')::boolean AS inline_agent,
+       coalesce(n.payload,'{}'::jsonb)::jsonb AS node
+FROM agent_skill_bindings b
+JOIN agents a ON a.tenant_id=b.tenant_id AND a.id=b.agent_id
+LEFT JOIN LATERAL (
+ SELECT jsonb_build_object('app_id',w.app_id,'workflow_id',w.workflow_id,'workflow_version',w.workflow_version,
+  'workflow_name',p.name,'workflow_icon',p.icon,'workflow_icon_type',p.icon_type,
+  'workflow_icon_background',p.icon_background,'node_id',w.node_id) AS payload
+ FROM workflow_agent_node_bindings w JOIN apps p ON p.tenant_id=w.tenant_id AND p.id=w.app_id
+ WHERE w.tenant_id=b.tenant_id AND w.agent_id=a.id AND w.binding_type IN ('roster_agent','inline_agent')
+ ORDER BY p.name,w.node_id,w.id LIMIT 1
+) n ON true
+WHERE b.tenant_id=$1::text::uuid AND b.skill_id=$2::text::uuid
+ORDER BY a.name,a.id
+`
+
+type SkillReferencesParams struct {
+	Tenant string `json:"tenant"`
+	Skill  string `json:"skill"`
+}
+
+type SkillReferencesRow struct {
+	AgentID        string  `json:"agent_id"`
+	Name           string  `json:"name"`
+	Icon           *string `json:"icon"`
+	IconType       *string `json:"icon_type"`
+	IconBackground *string `json:"icon_background"`
+	InlineAgent    bool    `json:"inline_agent"`
+	Node           []byte  `json:"node"`
+}
+
+func (q *Queries) SkillReferences(ctx context.Context, arg SkillReferencesParams) ([]SkillReferencesRow, error) {
+	rows, err := q.db.Query(ctx, skillReferences, arg.Tenant, arg.Skill)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SkillReferencesRow{}
+	for rows.Next() {
+		var i SkillReferencesRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Name,
+			&i.Icon,
+			&i.IconType,
+			&i.IconBackground,
+			&i.InlineAgent,
+			&i.Node,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

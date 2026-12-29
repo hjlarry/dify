@@ -72,3 +72,22 @@ func CheckBindings(ids []string) error {
 	}
 	return nil
 }
+
+type Reference struct {
+	Type               string  `json:"type"`
+	AgentID            string  `json:"agent_id"`
+	Icon               *string `json:"agent_icon"`
+	Background         *string `json:"agent_icon_background"`
+	IconType           *string `json:"agent_icon_type"`
+	Name               string  `json:"name"`
+	Display            string  `json:"display_name"`
+	AppID              *string `json:"app_id"`
+	WorkflowID         *string `json:"workflow_id"`
+	WorkflowName       *string `json:"workflow_name"`
+	WorkflowIcon       *string `json:"workflow_icon"`
+	WorkflowBackground *string `json:"workflow_icon_background"`
+	WorkflowIconType   *string `json:"workflow_icon_type"`
+	WorkflowVersion    *string `json:"workflow_version"`
+	NodeID             *string `json:"node_id"`
+	NodeName           *string `json:"node_name"`
+}

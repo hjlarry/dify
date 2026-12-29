@@ -840,6 +840,7 @@ type Querier interface {
 	SkillBlob(ctx context.Context, arg SkillBlobParams) (SkillBlobRow, error)
 	SkillFiles(ctx context.Context, arg SkillFilesParams) ([]byte, error)
 	SkillNames(ctx context.Context, arg SkillNamesParams) ([]string, error)
+	SkillReferences(ctx context.Context, arg SkillReferencesParams) ([]SkillReferencesRow, error)
 	SkillTagCounts(ctx context.Context, tenant string) ([]SkillTagCountsRow, error)
 	SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error)
 	SkillVersions(ctx context.Context, arg SkillVersionsParams) ([]SkillVersionsRow, error)

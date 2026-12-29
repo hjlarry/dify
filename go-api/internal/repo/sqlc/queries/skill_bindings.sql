@@ -48,3 +48,20 @@ CROSS JOIN LATERAL (
 ) f
 WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.agent_id::text=sqlc.arg(agent)::text
 ORDER BY b.priority,b.created_at,b.id;
+
+-- name: SkillReferences :many
+SELECT a.id::text AS agent_id,a.name,a.icon,a.icon_type,a.icon_background,
+       (a.scope='workflow_only' OR a.source='workflow')::boolean AS inline_agent,
+       coalesce(n.payload,'{}'::jsonb)::jsonb AS node
+FROM agent_skill_bindings b
+JOIN agents a ON a.tenant_id=b.tenant_id AND a.id=b.agent_id
+LEFT JOIN LATERAL (
+ SELECT jsonb_build_object('app_id',w.app_id,'workflow_id',w.workflow_id,'workflow_version',w.workflow_version,
+  'workflow_name',p.name,'workflow_icon',p.icon,'workflow_icon_type',p.icon_type,
+  'workflow_icon_background',p.icon_background,'node_id',w.node_id) AS payload
+ FROM workflow_agent_node_bindings w JOIN apps p ON p.tenant_id=w.tenant_id AND p.id=w.app_id
+ WHERE w.tenant_id=b.tenant_id AND w.agent_id=a.id AND w.binding_type IN ('roster_agent','inline_agent')
+ ORDER BY p.name,w.node_id,w.id LIMIT 1
+) n ON true
+WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.skill_id=sqlc.arg(skill)::text::uuid
+ORDER BY a.name,a.id;
