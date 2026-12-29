@@ -62,7 +62,7 @@ func (a API) Register(mux *http.ServeMux) {
 	a.handle(mux, "GET", "tools/builtin", "", a.builtinTools)
 	for _, kind := range []string{"api", "workflow", "mcp"} {
 		a.handle(mux, "GET", "tools/"+kind, "", func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-			list, err := a.Service.StoredTools(r.Context(), s, kind)
+			list, err := a.Service.StoredTools(r.Context(), s, kind, true)
 			return pluginReply(w, "", list, err)
 		})
 	}

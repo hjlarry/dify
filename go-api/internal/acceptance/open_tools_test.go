@@ -106,3 +106,70 @@ func TestOpenToolProvider(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOpenToolList(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, toolCatalogDaemon(t))
+	d.start("api")
+	d.Login()
+	read := d.openGrant("openapi:read", d.Tenant)
+	base := openPrefix + "/workspaces/" + d.Tenant
+	list := func(query string) object {
+		t.Helper()
+		return d.json(read, "GET", base+"/tools"+query, nil, 200)
+	}
+	d.json(read, "GET", base+"/tools?provider_type=other", nil, 422)
+	first := list("?provider_type=builtin&limit=1")
+	if first["total"] != float64(3) || first["has_more"] != true || len(first["hints"].([]any)) != 1 || first["hints"].([]any)[0].(object)["input"].(object)["provider"] != mock.Provider {
+		t.Fatal(first)
+	}
+	row := first["data"].([]any)[0].(object)
+	node := row["node_data"].(object)
+	if row["label"] != "Find" || row["configured"] != false || node["tool_node_version"] != "2" || node["provider_id"] != mock.Provider || node["plugin_unique_identifier"] != mock.Identifier {
+		t.Fatal(row)
+	}
+	inputs, config := node["tool_parameters"].(object), node["tool_configurations"].(object)
+	if len(inputs) != 1 || inputs["q"].(object)["type"] != "constant" || inputs["q"].(object)["value"] != nil || len(config) != 1 || config["limit"].(object)["value"] != float64(3) || row["parameters"].([]any)[2].(object)["options"].([]any)[0] != "json" {
+		t.Fatal(row)
+	}
+	if last := list("?provider_type=builtin&limit=1&page=3"); last["has_more"] != false || len(last["hints"].([]any)) != 0 {
+		t.Fatal(last)
+	}
+	d.json(d.settingsToken(), "POST", base+"/tool-providers/"+mock.Provider+"/credentials", object{"credentials": object{"api_key": "opaque-key"}}, 201)
+	ready := list("?provider=" + mock.Provider + "&query=fiNd")
+	if ready["total"] != float64(1) || ready["data"].([]any)[0].(object)["configured"] != true || len(ready["hints"].([]any)) != 0 {
+		t.Fatal(ready)
+	}
+
+	// Discovery needs no API key, decrypted MCP endpoint, or online server.
+	api, server, flow, app, version := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO tool_api_providers(id,tenant_id,user_id,name,schema,schema_type_str,tools_str,icon,credentials_str,description,custom_disclaimer)
+ VALUES($1,$2,$3,'docs','{}','openapi','[{"operation_id":"latest","server_url":"https://private.example","parameters":[{"name":"q","type":"string","form":"llm"}]}]','{}','not-a-key','Documentation','')`, api, d.Tenant, d.Account)
+	pgtest.Exec(t, db, `INSERT INTO tool_mcp_providers(id,tenant_id,user_id,name,server_identifier,server_url,server_url_hash,encrypted_headers,authed,tools,identity_mode)
+ VALUES($1,$2,$3,'Docs MCP','docs','invalid-url','hash','invalid-headers',false,'[{"name":"ask","inputSchema":{"type":"object","properties":{"term":{"type":"string"}}}}]','idp_token')`, server, d.Tenant, d.Account)
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,workflow_id,name,mode,enable_site,enable_api) VALUES($1,$2,$3,'Translator','workflow',true,true)`, app, d.Tenant, version)
+	pgtest.Exec(t, db, `INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at)
+ VALUES($1,$2,$3,$4,'workflow','published','{"nodes":[{"data":{"type":"start","variables":[{"type":"text-input","variable":"source","label":"Source"}]}},{"data":{"type":"end","outputs":[]}}]}','{}',now())`, version, d.Tenant, app, d.Account)
+	pgtest.Exec(t, db, `INSERT INTO tool_workflow_providers(id,tenant_id,user_id,app_id,name,icon,label,description,version,parameter_configuration)
+ VALUES($1,$2,$3,$4,'translate','{}','Translator','Translate','published','[{"name":"source","form":"llm","description":"Translate this"}]')`, flow, d.Tenant, d.Account, app)
+	all := list("")
+	if all["total"] != float64(6) {
+		t.Fatal(all["total"])
+	}
+	for kind, ref := range map[string][]string{"mcp": {server, "docs", "ask"}, "workflow": {flow, flow, "translate"}, "api": {api, api, "latest"}} {
+		page := list("?provider_type=" + kind)
+		if page["total"] != float64(1) || len(page["hints"].([]any)) != 0 {
+			t.Fatal(page)
+		}
+		row := page["data"].([]any)[0].(object)
+		if row["provider"] != ref[0] || row["name"] != ref[2] || row["configured"] != (kind != "mcp") || row["node_data"].(object)["provider_id"] != ref[1] {
+			t.Fatal(row)
+		}
+	}
+	raw, _ := d.service(read, "GET", base+"/tools", nil, 200)
+	for _, s := range []string{"opaque-key", "invalid-url", "private.example", "not-a-key", "invalid-headers"} {
+		if strings.Contains(string(raw), s) {
+			t.Fatal("tool catalogue exposed settings")
+		}
+	}
+}

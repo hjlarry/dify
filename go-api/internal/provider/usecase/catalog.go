@@ -27,7 +27,7 @@ func toolIcon(raw string) any {
 	return Object{"content": "😁", "background": "#252525"}
 }
 
-func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string) ([]Object, error) {
+func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string, includeSettings bool) ([]Object, error) {
 	list, err := s.Store.StoredProviders(ctx, sc.Tenant, kind)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string)
 		}
 		switch kind {
 		case "api":
-			if err := s.apiTools(ctx, sc.Tenant, p, v); err != nil {
+			if err := s.apiTools(ctx, sc.Tenant, p, v, includeSettings); err != nil {
 				return nil, err
 			}
 		case "workflow":
@@ -56,8 +56,11 @@ func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string)
 			v["workflow_app_id"] = p.Workflow.App
 			v["tools"] = []Object{tool}
 		case "mcp":
-			if err := s.mcpTools(ctx, sc.Tenant, p, v); err != nil {
-				return nil, err
+			v["server_identifier"], v["is_team_authorization"], v["tools"] = p.MCP.Server, p.MCP.Authed, mcpTools(p)
+			if includeSettings {
+				if err := s.mcpSettings(ctx, sc.Tenant, p, v); err != nil {
+					return nil, err
+				}
 			}
 		default:
 			return nil, domain.ErrMissing
@@ -67,7 +70,7 @@ func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string)
 	return out, nil
 }
 
-func (s *Service) apiTools(ctx context.Context, tenant string, p domain.StoredProvider, v Object) error {
+func (s *Service) apiTools(ctx context.Context, tenant string, p domain.StoredProvider, v Object, includeSettings bool) error {
 	var operations []struct {
 		Author, Summary string
 		Operation       string `json:"operation_id"`
@@ -89,6 +92,9 @@ func (s *Service) apiTools(ctx context.Context, tenant string, p domain.StoredPr
 		})
 	}
 	v["tools"] = tools
+	if !includeSettings {
+		return nil
+	}
 	// Never return arbitrary fields such as the original OpenAPI document,
 	// server URL, headers or keys no longer present in the credential form.
 	secrets := []string{"api_key_value"}
@@ -106,7 +112,7 @@ func (s *Service) apiTools(ctx context.Context, tenant string, p domain.StoredPr
 	return nil
 }
 
-func (s *Service) mcpTools(ctx context.Context, tenant string, p domain.StoredProvider, v Object) error {
+func (s *Service) mcpSettings(ctx context.Context, tenant string, p domain.StoredProvider, v Object) error {
 	raw, err := json.Marshal(map[string]string{"url": p.MCP.URL})
 	if err != nil {
 		return err
@@ -135,9 +141,8 @@ func (s *Service) mcpTools(ctx context.Context, tenant string, p domain.StoredPr
 		v["icon"] = strings.TrimRight(cmp.Or(os.Getenv("FILES_URL"), cfg.ConsoleAPIURL), "/") + signed
 	}
 	v["plugin_id"], v["plugin_unique_identifier"] = "", ""
-	v["server_url"], v["server_identifier"], v["updated_at"] = masked.String(), p.MCP.Server, p.UpdatedAt
-	v["is_team_authorization"], v["identity_mode"], v["is_dynamic_registration"] = p.MCP.Authed, p.MCP.Mode, true
+	v["server_url"], v["updated_at"] = masked.String(), p.UpdatedAt
+	v["identity_mode"], v["is_dynamic_registration"] = p.MCP.Mode, true
 	v["configuration"] = Object{"timeout": p.MCP.Timeout, "sse_read_timeout": p.MCP.ReadTimeout}
-	v["tools"] = mcpTools(p)
 	return nil
 }
