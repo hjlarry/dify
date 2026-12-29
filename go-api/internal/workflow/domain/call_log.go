@@ -28,9 +28,13 @@ func callLogText(text string, depth int) string {
 			return string(data)
 		}
 	}
+	return redactCallText(text) + suffix
+}
+
+func redactCallText(text string) string {
 	text = agentURL.ReplaceAllString(text, "$1:"+callRedacted+"@")
 	text = callAuth.ReplaceAllString(text, "$1 "+callRedacted)
-	return callAssignment.ReplaceAllString(text, "$1"+callRedacted) + suffix
+	return callAssignment.ReplaceAllString(text, "$1"+callRedacted)
 }
 
 func CallLogValue(value any) any { return callLog(value, 0) }
