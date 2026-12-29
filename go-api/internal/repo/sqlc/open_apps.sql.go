@@ -11,6 +11,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const externalApps = `-- name: ExternalApps :many
+SELECT a.id::text AS id,a.name,a.description,a.mode,a.updated_at,
+ t.id::text AS tenant,t.name AS workspace_name
+FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS ref(item,position)
+JOIN tenants t ON t.id=(ref.item->>'tenantId')::uuid AND t.status<>'archive'
+JOIN apps a ON a.id=(ref.item->>'appId')::uuid AND a.tenant_id=t.id
+WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','advanced-chat','workflow','agent')
+ORDER BY ref.position
+`
+
+type ExternalAppsRow struct {
+	ID            string           `json:"id"`
+	Name          string           `json:"name"`
+	Description   string           `json:"description"`
+	Mode          string           `json:"mode"`
+	UpdatedAt     pgtype.Timestamp `json:"updated_at"`
+	Tenant        string           `json:"tenant"`
+	WorkspaceName string           `json:"workspace_name"`
+}
+
+// The Enterprise page establishes both IDs and their order. A stale or
+// inconsistent pair must not supply fields from a different workspace.
+func (q *Queries) ExternalApps(ctx context.Context, page []byte) ([]ExternalAppsRow, error) {
+	rows, err := q.db.Query(ctx, externalApps, page)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExternalAppsRow{}
+	for rows.Next() {
+		var i ExternalAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Mode,
+			&i.UpdatedAt,
+			&i.Tenant,
+			&i.WorkspaceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openApps = `-- name: OpenApps :many
 SELECT count(*) OVER()::bigint AS total, a.id::text AS id, a.name, a.description, a.mode, a.updated_at,
        t.id::text AS tenant, t.name AS workspace_name

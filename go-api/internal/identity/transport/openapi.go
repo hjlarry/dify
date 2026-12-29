@@ -147,7 +147,7 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 			}
 			return
 		}
-		if caller.Key != nil && !policy.Resource || caller.OAuth != nil && caller.Account == "" {
+		if caller.Key != nil && !policy.Resource || caller.External() && !policy.External {
 			httpserver.WriteError(w, 403, "forbidden", "unsupported_token_type")
 			return
 		}

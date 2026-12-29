@@ -189,6 +189,25 @@ func (c *Console) AuthorizeOpen(ctx context.Context, caller *domain.OpenCaller, 
 		caller.Resource = &grant
 		return nil
 	}
+	if caller.External() {
+		if !policy.External {
+			return domain.Reject(403, "forbidden", "unsupported_token_type")
+		}
+		if c.Config.Edition != "ENTERPRISE" {
+			return domain.Reject(403, "forbidden", "external_sso_requires_ee")
+		}
+		changed, err := c.Enterprise.AppSSOChangedAt(ctx)
+		if err != nil {
+			return domain.Reject(503, "unknown", "Internal Server Error")
+		}
+		if caller.OAuth.CreatedAt.Before(changed) {
+			return domain.Reject(401, "unauthorized", "SSO settings have been updated. Please sign in again.")
+		}
+		if policy.AppDiscovery && tenant != "" {
+			return domain.ErrOpenWorkspace
+		}
+		return nil
+	}
 	if policy.Workspace || policy.AppDiscovery && tenant != "" {
 		w, err := c.openWorkspace(ctx, *caller, tenant, policy.AppDiscovery)
 		if err != nil {

@@ -19,3 +19,14 @@ WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','adv
     AND (sqlc.arg(search)::text='' OR strpos(lower(a.name),lower(left(sqlc.arg(search)::text,30)))>0)))
 ORDER BY t.created_at,t.id,a.updated_at DESC,a.id
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::bigint;
+
+-- The Enterprise page establishes both IDs and their order. A stale or
+-- inconsistent pair must not supply fields from a different workspace.
+-- name: ExternalApps :many
+SELECT a.id::text AS id,a.name,a.description,a.mode,a.updated_at,
+ t.id::text AS tenant,t.name AS workspace_name
+FROM jsonb_array_elements(sqlc.arg(page)::jsonb) WITH ORDINALITY AS ref(item,position)
+JOIN tenants t ON t.id=(ref.item->>'tenantId')::uuid AND t.status<>'archive'
+JOIN apps a ON a.id=(ref.item->>'appId')::uuid AND a.tenant_id=t.id
+WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','advanced-chat','workflow','agent')
+ORDER BY ref.position;

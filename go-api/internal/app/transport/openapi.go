@@ -12,7 +12,7 @@ import (
 )
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
-	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true}, a.openApps)
+	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true, External: true}, a.openApps)
 }
 
 func (a API) openApps(w http.ResponseWriter, r *http.Request, caller identity.OpenCaller) {

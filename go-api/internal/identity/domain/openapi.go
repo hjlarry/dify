@@ -37,8 +37,10 @@ type OpenCaller struct {
 	Workspace      *Workspace
 }
 
+func (c OpenCaller) External() bool { return c.OAuth != nil && c.Account == "" }
+
 type OpenPolicy struct {
-	Personal, Resource, Grant, Workspace, AppDiscovery bool
+	Personal, Resource, Grant, Workspace, AppDiscovery, External bool
 }
 
 type BearerLimit struct{ RetryAfter int }

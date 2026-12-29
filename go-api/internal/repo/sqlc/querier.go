@@ -305,6 +305,9 @@ type Querier interface {
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
+	// The Enterprise page establishes both IDs and their order. A stale or
+	// inconsistent pair must not supply fields from a different workspace.
+	ExternalApps(ctx context.Context, page []byte) ([]ExternalAppsRow, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)

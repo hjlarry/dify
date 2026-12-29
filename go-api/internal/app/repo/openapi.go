@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -48,4 +49,23 @@ func (s *Store) OpenApps(ctx context.Context, f domain.OpenAppsFilter) ([]domain
 		apps[i] = domain.OpenApp{ID: row.ID, Name: row.Name, Description: row.Description, Mode: row.Mode, Tenant: row.Tenant, WorkspaceName: row.WorkspaceName, UpdatedAt: row.UpdatedAt.Time}
 	}
 	return apps, total, nil
+}
+
+func (s *Store) ExternalApps(ctx context.Context, refs []commercial.ExternalApp) ([]domain.OpenApp, error) {
+	if len(refs) == 0 {
+		return []domain.OpenApp{}, nil
+	}
+	raw, err := json.Marshal(refs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := sqlc.New(s.Pool).ExternalApps(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.OpenApp, len(rows))
+	for i, row := range rows {
+		result[i] = domain.OpenApp{ID: row.ID, Name: row.Name, Description: row.Description, Mode: row.Mode, Tenant: row.Tenant, WorkspaceName: row.WorkspaceName, UpdatedAt: row.UpdatedAt.Time}
+	}
+	return result, nil
 }

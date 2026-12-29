@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
@@ -94,6 +95,7 @@ type Key struct {
 }
 
 type Store interface {
+	ExternalApps(context.Context, []commercial.ExternalApp) ([]OpenApp, error)
 	OpenApps(context.Context, OpenAppsFilter) ([]OpenApp, int, error)
 	ExportResults
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)

@@ -11,6 +11,14 @@ import (
 // A personal token's app scope and workspace administration scope are
 // independent. A listing must still satisfy current memberships and RBAC.
 func (s *Service) OpenApps(ctx context.Context, caller identity.OpenCaller, f domain.OpenAppsFilter) ([]domain.OpenApp, int, error) {
+	if caller.External() {
+		refs, total, err := s.Auth.Enterprise.ExternalApps(ctx, f.Page, f.Limit, f.Mode, f.Search)
+		if err != nil {
+			return nil, 0, identity.Reject(503, "unknown", "Internal Server Error")
+		}
+		rows, err := s.Apps.ExternalApps(ctx, refs)
+		return rows, total, err
+	}
 	f.Account = caller.Account
 	f.Workspaces = nil
 	f.Bound = nil
