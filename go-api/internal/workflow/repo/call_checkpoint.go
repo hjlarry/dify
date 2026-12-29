@@ -126,3 +126,22 @@ func (s Runs) RecordChildUsage(ctx context.Context, d domain.CallPermit, event d
 	}
 	return sqlc.New(s.Pool).SaveChildUsage(ctx, v)
 }
+
+func (s Runs) NestedLaunch(ctx context.Context, d domain.CallPermit, run string) (*domain.CallLaunch, error) {
+	id, err := uuid.Parse(run)
+	if err != nil {
+		return nil, domain.ErrCallUUID
+	}
+	row, err := sqlc.New(s.Pool).BoundAgentCallRun(ctx, sqlc.BoundAgentCallRunParams{Launch: d.ID, Native: id.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	p, err := callParent(row)
+	if err != nil || p.Call != d.ID || p.Tenant != d.Parent.Tenant || p.Root != d.Parent.Root || p.User != d.Parent.User || p.Role != d.Parent.Role {
+		return nil, domain.ErrCallUnavailable
+	}
+	return &domain.CallLaunch{Parent: p, Native: run}, nil
+}

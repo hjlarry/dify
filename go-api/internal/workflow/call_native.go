@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -134,4 +135,33 @@ func (s *Service) materialLookup(w domain.CallWork, files []engine.File) func(co
 		}
 		return knowledge.Upload{}, domain.ErrMaterialScope
 	}
+}
+
+// CheckpointCall precedes terminal delivery. A usage observation is
+// best-effort and never justifies resubmitting an already observed run.
+func (s *Service) CheckpointCall(ctx context.Context, w domain.CallWork, event domain.AgentEvent) error {
+	if err := s.Runs.CheckpointChild(ctx, w.CallPermit, event); err != nil {
+		return err
+	}
+	if err := s.Runs.RecordChildUsage(ctx, w.CallPermit, event); err != nil {
+		slog.Warn("Agent child usage could not be recorded", "call", w.ID)
+	}
+	launch, err := s.Runs.NestedLaunch(ctx, w.CallPermit, event.Run)
+	if err != nil {
+		return err
+	}
+	if launch != nil {
+		saved, _ := event.Data["session_snapshot"].(engine.Fields)
+		s.CloseCalls(ctx, launch, saved)
+	}
+	return nil
+}
+
+func (s *Service) CallWorker() (usecase.CallWorker, error) {
+	backend, ok := s.Runtime.Native.Backend.(domain.CallBackend)
+	if !ok {
+		return usecase.CallWorker{}, domain.ErrAgentUnavailable
+	}
+	limits := s.limits()
+	return usecase.CallWorker{Queue: s.Runs, Runtime: s, Backend: backend, Lease: limits.Lease, Retry: limits.Retry}, nil
 }

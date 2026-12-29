@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -24,7 +26,8 @@ func (s Runs) withDispatch(ctx context.Context, d domain.CallPermit, fn func(*sq
 }
 
 func (s Runs) StartCall(ctx context.Context, d domain.CallPermit, execution string) error {
-	if _, err := uuid.Parse(execution); err != nil || !domain.CallText(execution, 255) {
+	native, err := uuid.Parse(execution)
+	if err != nil || !domain.CallText(execution, 255) {
 		return domain.ErrCallUUID
 	}
 	return s.withDispatch(ctx, d, func(q *sqlc.Queries, c lockedCall) error {
@@ -34,7 +37,25 @@ func (s Runs) StartCall(ctx context.Context, d domain.CallPermit, execution stri
 		if c.row.Status == "not_executed" {
 			return domain.CallError("dispatch_not_active")
 		}
-		return expectOne(q.BindChildExecution(ctx, sqlc.BindChildExecutionParams{Tenant: d.Parent.Tenant, CallID: d.ID, Token: d.Token, Execution: execution}))
+		if err := expectOne(q.BindChildExecution(ctx, sqlc.BindChildExecutionParams{Tenant: d.Parent.Tenant, CallID: d.ID, Token: d.Token, Execution: execution})); err != nil {
+			return err
+		}
+		// A nested parent may already have bound via its first callback.
+		// Submission recovery must agree with that exact native execution.
+		nested, err := q.LockAgentParent(ctx, d.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if nested.ParentCallID.String() != d.ID || nested.RootRunID.String() != d.Parent.Root || nested.TenantID.String() != d.Parent.Tenant ||
+			nested.PrincipalID.String() != d.Parent.User || nested.PrincipalKind != d.Parent.StoredRole() ||
+			nested.ParentAgentID != c.row.TargetID || nested.ConversationID != c.row.ContextID {
+			return domain.ErrCallUnavailable
+		}
+		_, err = q.BindAgentCallRun(ctx, sqlc.BindAgentCallRunParams{Launch: d.ID, Native: native.String()})
+		return noRow(err, domain.ErrExecutionChanged)
 	})
 }
 
