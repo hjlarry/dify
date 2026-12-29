@@ -165,7 +165,7 @@ func (c AgentComposer) SharedChange(current AgentComposer, op *CandidateOperatio
 		}
 	}
 	next["call_agents"] = refs
-	managed := op != nil || !reflect.DeepEqual(refs, current.Soul["call_agents"]) || before.Temporary != c.Config.Temporary ||
+	managed := op != nil || !reflect.DeepEqual(refs, current.Soul["call_agents"]) || before.Temporary != (next["allow_temporary_agents"] == true) ||
 		!slices.Equal(run.AgentMentionTokens(before.Prompt.System), run.AgentMentionTokens(c.Config.Prompt.System))
 	data, err := json.Marshal(next)
 	return AgentDraftChange{Config: string(data), Managed: managed, Targets: targets}, err
@@ -239,4 +239,10 @@ func (c AgentComposer) Findings() ComposerFindings {
 			"message": "mention-shaped marker " + graphLiteral(raw) + " is malformed and will be degraded to plain text at runtime."})
 	}
 	return result
+}
+
+func (c AgentComposer) DelegationChanged(other AgentComposer) bool {
+	a, b := c.Config, other.Config
+	return a.Temporary != b.Temporary || (len(a.Calls)+len(b.Calls) > 0 && !reflect.DeepEqual(a.Calls, b.Calls)) ||
+		!slices.Equal(run.AgentMentionTokens(a.Prompt.System), run.AgentMentionTokens(b.Prompt.System))
 }

@@ -48,3 +48,13 @@ func TestAgentPublicationReferences(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestCallReportInlineFix(t *testing.T) {
+	r := CallReport{Source: "source", Name: "Writer", Inline: true, Node: "writer", SourceVersion: "pin", Findings: []CallFinding{{ID: "child", Name: "private target", Reason: "unpublished"}}}
+	status, body := r.Response(Filter{}, true)
+	finding := body["details"].(View)["findings"].([]View)[0]
+	fix := finding["fix"].(View)
+	if status != 400 || finding["source_agent_name"] != "Writer" || finding["source_snapshot_id"] != "pin" || finding["node_id"] != "writer" || finding["can_edit"] != true || fix["node_id"] != "writer" || fix["kind"] != "workflow_node" || finding["reference"].(View)["name"] != nil {
+		t.Fatal(finding)
+	}
+}

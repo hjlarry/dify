@@ -15,6 +15,8 @@ type CallFinding struct {
 
 type CallReport struct {
 	Source, Name, Maintainer string
+	Node, SourceVersion      string
+	Inline                   bool
 	Findings                 []CallFinding
 }
 
@@ -59,8 +61,14 @@ func (c AgentComposer) CallFindings(self string, observations map[string]CallObs
 
 func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
 	canSee := visible.SeesAgent
-	var source, owner any
-	if canSee(r.Source) {
+	var source, owner, node, version any
+	if r.Node != "" {
+		node = r.Node
+	}
+	if r.SourceVersion != "" {
+		version = r.SourceVersion
+	}
+	if r.Inline || canSee(r.Source) {
 		source = r.Name
 		if r.Maintainer != "" {
 			owner = r.Maintainer
@@ -86,6 +94,10 @@ func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
 		case f.Reason == "check_incomplete":
 			incomplete = true
 			fix["kind"] = "retry"
+		case editable && r.Inline:
+			edit = true
+			fix["kind"] = "workflow_node"
+			fix["node_id"] = r.Node
 		case editable && canSee(r.Source):
 			edit = true
 			fix["kind"] = "agent_config"
@@ -93,7 +105,7 @@ func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
 		default:
 			fix["maintainer_id"] = owner
 		}
-		findings = append(findings, View{"source_agent_id": r.Source, "source_agent_name": source, "source_snapshot_id": nil, "node_id": nil,
+		findings = append(findings, View{"source_agent_id": r.Source, "source_agent_name": source, "source_snapshot_id": version, "node_id": node,
 			"node_title": nil, "reason": f.Reason, "reference": ref, "can_edit": edit, "fix": fix})
 	}
 	status, code, message := 400, "bad_request", "An Agent referenced by this configuration is unavailable. Fix the references before publishing."

@@ -58,6 +58,7 @@ func (b BuildSource) Apply(shared string) (string, error) {
 
 type AgentEditor interface {
 	SaveNodeJob(context.Context, Scope, string, AgentComposer, Filter) (View, error)
+	SaveNodeVersion(context.Context, Scope, string, AgentComposer, Filter) (View, error)
 	WorkflowComposer(ctx context.Context, sc Scope, node, snapshot string) (View, error)
 	RequireComposerWorkflow(context.Context, Scope) error
 	WorkflowAgentImpact(context.Context, Scope, string) (View, error)

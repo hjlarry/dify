@@ -172,11 +172,17 @@ func (a API) publishAgent(w http.ResponseWriter, r *http.Request, sc domain.Scop
 		return nil
 	}
 	out, err := a.Service.PublishAgent(ctx, sc, in.Note)
+	return a.writePublication(w, r, sc, out, err)
+}
+
+func (a API) writePublication(w http.ResponseWriter, r *http.Request, sc domain.Scope, out domain.View, err error) error {
+	ctx := r.Context()
 	var report *domain.CallReport
 	if errors.As(err, &report) {
 		var f domain.Filter
 		_, visibilityErr := a.Service.AgentVisibility(ctx, sc, &f)
-		editable := visibilityErr == nil && a.Service.AgentAccess(ctx, sc, "agent_edit", true) == nil
+		sc.Agent = report.Source
+		editable := report.Inline || visibilityErr == nil && f.SeesAgent(report.Source) && a.Service.AgentAccess(ctx, sc, "agent_edit", true) == nil
 		status, body := report.Response(f, editable)
 		httpserver.WriteJSON(w, status, body)
 		return nil

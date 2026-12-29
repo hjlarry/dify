@@ -87,3 +87,59 @@ func TestWorkflowComposerNodeSave(t *testing.T) {
 		t.Fatal(count, rebased, err)
 	}
 }
+
+func TestWorkflowComposerSaveVersion(t *testing.T) {
+	f := setup(t)
+	app, w, path := nodeEditor(t, f)
+	sc := domain.Scope{Tenant: f.tenant, App: app, Account: f.account}
+	visible := domain.Filter{Unrestricted: true}
+	save := func(strategy, rev, soul string) (domain.View, error) {
+		c := nodeSaveRequest(t, `{"variant":"workflow","save_strategy":"`+strategy+`","soul_lock":{"locked":false},"expected_config_revision":"`+rev+`","agent_soul":`+soul+`}`)
+		return f.store.SaveNodeVersion(t.Context(), sc, "writer", c, visible)
+	}
+	seed := nodeSaveRequest(t, `{"variant":"workflow","save_strategy":"node_job_only","agent_soul":{"config_note":"before"}}`)
+	old, err := f.store.SaveNodeJob(t.Context(), sc, "writer", seed, visible)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := old["config_revision"].(string)
+	saved, err := save("save_as_new_version", rev, configuredAgent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved["config_revision"] == rev {
+		t.Fatal(saved)
+	}
+	if _, err = save("save_to_current_version", rev, configuredAgent); !errors.Is(err, domain.ErrAgentChanged) {
+		t.Fatal(err)
+	}
+	var previous string
+	if err = f.db.QueryRow(t.Context(), `SELECT previous_snapshot_id::text FROM agent_config_revisions WHERE operation='save_new_version' AND tenant_id=$1`, f.tenant).Scan(&previous); err != nil {
+		t.Fatal(err)
+	}
+	first := f.call("GET", path+"?snapshot_id="+previous, "", 200)
+	if first["agent_soul"].(map[string]any)["config_note"] != "before" {
+		t.Fatal(first)
+	}
+	agent := f.call("POST", "/agent", `{"name":"Shared"}`, 201)["id"].(string)
+	root := "/agent/" + agent
+	f.call("PUT", root+"/composer", composerBody(configuredAgent), 200)
+	head := f.call("POST", root+"/publish", "{}", 200)
+	pgtest.Exec(t, f.db, `UPDATE workflow_agent_node_bindings SET binding_type='roster_agent',agent_id=$2,current_snapshot_id=$3 WHERE workflow_id=$1`, w, agent, head["active_config_snapshot_id"])
+	rev = f.call("GET", path, "", 200)["config_revision"].(string)
+	if _, err = save("save_to_current_version", rev, `{"allow_temporary_agents":true}`); err == nil || err.Error() != "Edit delegation settings in the source Agent Composer." {
+		t.Fatal(err)
+	}
+	saved, err = save("save_to_current_version", rev, configuredAgent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := f.call("GET", root+"/composer", "", 200)
+	if saved["config_revision"] != current["config_revision"] || current["active_config_snapshot"].(map[string]any)["id"] == head["active_config_snapshot_id"] {
+		t.Fatal(current)
+	}
+	next := f.call("PUT", root+"/composer", sharedBody(`{"allow_temporary_agents":true}`, current["config_revision"].(string)), 200)
+	if _, err = save("save_as_new_version", next["config_revision"].(string), configuredAgent); !errors.Is(err, domain.ErrAgentChanged) {
+		t.Fatal(err)
+	}
+}
