@@ -17,6 +17,9 @@ import (
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true, External: true}, a.openApps)
 	handle("describe.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true, App: identity.DescribeApp}, a.describeOpenApp)
+	discover := identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true}
+	handle("get.node_type", discover, openNodeTypes)
+	handle("describe.node_type", discover, openNodeTypes)
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
 	exportPolicy := author
 	exportPolicy.WriteGrant = true

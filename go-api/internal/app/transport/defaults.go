@@ -20,7 +20,7 @@ var workflowDefaults []byte
 //go:embed schema_definitions.json
 var schemaDefinitions json.RawMessage
 
-func (a API) defaults(mux *http.ServeMux, path string) {
+func defaultNodes() map[string]map[string]any {
 	var nodes map[string]map[string]any
 	if err := json.Unmarshal(workflowDefaults, &nodes); err != nil {
 		panic(err)
@@ -31,6 +31,11 @@ func (a API) defaults(mux *http.ServeMux, path string) {
 	cfg["ssl_verify"] = opts.Verify
 	cfg["timeout"] = domain.View{"connect": opts.Connect, "read": opts.Read, "write": opts.Write, "max_connect_timeout": opts.Connect, "max_read_timeout": opts.Read, "max_write_timeout": opts.Write}
 	httpNode["retry_config"].(map[string]any)["max_retries"] = opts.Retries
+	return nodes
+}
+
+func (a API) defaults(mux *http.ServeMux, path string) {
+	nodes := defaultNodes()
 	order := []string{"llm", "parameter-extractor", "question-classifier", "code", "http-request", "trigger-schedule", "trigger-plugin", "iteration", "template-transform", "trigger-webhook"}
 	all := make([]map[string]any, 0, len(order))
 	for _, key := range order {
@@ -82,4 +87,30 @@ func (a API) defaults(mux *http.ServeMux, path string) {
 		a.handle(mux, "GET", route, "app_view_layout", false, get)
 	}
 	mux.HandleFunc("GET "+prefix+"/spec/schema-definitions", a.Required(func(w http.ResponseWriter, r *http.Request) { httpserver.WriteJSON(w, 200, schemaDefinitions) }))
+}
+
+func openNodeTypes(w http.ResponseWriter, r *http.Request, _ identity.OpenCaller) {
+	name := r.PathValue("node_type")
+	types := domain.NodeTypes()
+	if name == "" {
+		httpserver.WriteJSON(w, 200, domain.View{"data": types})
+		return
+	}
+	for _, node := range types {
+		if node.Type != name {
+			continue
+		}
+		defaults := defaultNodes()[name]
+		if defaults == nil {
+			defaults = map[string]any{}
+		}
+		if name == "http-request" {
+			cfg := defaults["config"].(map[string]any)
+			cfg["authorization"].(map[string]any)["config"] = nil
+			cfg["body"].(map[string]any)["data"] = []any{}
+		}
+		httpserver.WriteJSON(w, 200, domain.View{"type": name, "version": node.Version, "schema": node.Schema(), "default_config": defaults})
+		return
+	}
+	httpserver.WriteJSON(w, 404, domain.View{"status": 404, "code": "node_type_not_found", "message": "No node type with this name exists on this server.", "hint": "List the node types with get.node_type."})
 }

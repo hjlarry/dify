@@ -386,8 +386,6 @@ GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
 GET	/openapi/v1/apps/<string:app_id>/release:check
 GET	/openapi/v1/mcp/knowledge
-GET	/openapi/v1/node-types
-GET	/openapi/v1/node-types/<string:node_type>
 GET	/openapi/v1/oauth/device/approval-context
 GET	/openapi/v1/oauth/device/lookup
 GET	/openapi/v1/oauth/device/sso-complete
