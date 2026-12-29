@@ -44,6 +44,11 @@ func (d *deployment) publish(graph string) (string, string) {
 func (d *deployment) stream(key, method, path string, payload any) []object {
 	d.T.Helper()
 	raw, h := d.service(key, method, path, payload, 200)
+	return d.events(raw, h)
+}
+
+func (d *deployment) events(raw []byte, h http.Header) []object {
+	d.T.Helper()
 	if !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream") || h.Get("Cache-Control") != "no-cache" || h.Get("X-Accel-Buffering") != "no" {
 		d.T.Fatal("invalid stream headers")
 	}

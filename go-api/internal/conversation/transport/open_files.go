@@ -19,6 +19,8 @@ import (
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, External: true, App: identity.RunApp, WriteGrant: true}
 	handle("upload.console_app.file", policy, a.openUpload)
+	policy.Resource = true
+	handle("run.console_app.workflow", policy, a.openWorkflow)
 }
 
 // The request owns one transfer slot and one expanded byte budget, even

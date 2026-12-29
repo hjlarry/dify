@@ -1,0 +1,132 @@
+package transport
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/platform/sse"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
+)
+
+func auditOpenRun(ctx context.Context, c domain.Caller) {
+	slog.InfoContext(ctx, "app.run.openapi", "audit", true, "event", "app.run.openapi", "app_id", c.App, "tenant_id", c.Tenant,
+		"caller_kind", c.StoredRole(), "mode", c.Mode, "surface", "apps")
+}
+
+func (a API) rejectOpenRun(w http.ResponseWriter, r *http.Request, req domain.Request, err error) {
+	var bad *identity.Rejection
+	switch {
+	case errors.Is(err, run.ErrNoWorkflow) && req.Workflow != "":
+		draft, lookupErr := a.Service.Workflows.Runs.IsDraft(r.Context(), req.Principal, req.Workflow)
+		switch {
+		case lookupErr != nil:
+			reject(w, lookupErr)
+		case draft:
+			httpserver.WriteError(w, 400, "bad_request", fmt.Sprintf("Cannot use draft workflow version. Workflow ID: %s. Please use a published workflow version or leave workflow_id empty.", req.Workflow))
+		default:
+			httpserver.WriteError(w, 404, "not_found", "Workflow not found with id: "+req.Workflow)
+		}
+	case errors.Is(err, run.ErrNoWorkflow) && req.Origin != "debugger":
+		httpserver.WriteJSON(w, 409, fields{"code": "app_not_published", "message": "This app has never been published, so it has no version to run.", "status": 409, "hint": "Publish the draft with publish.console_app, or test the draft with the test.console_app op for its mode."})
+	case errors.As(err, &bad) && bad.Code == "invalid_param":
+		httpserver.WriteError(w, 400, "bad_request", "invalid run input")
+	default:
+		reject(w, err)
+	}
+}
+
+func (a API) openWorkflow(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+	flows := a.Service.Workflows
+	uploads := openUploads{caller: c, service: flows.Knowledge}
+	req, ok := uploads.runRequest(w, r, "workflow", false)
+	if !ok {
+		return
+	}
+	e, err := flows.Submit(r.Context(), workflow.Request{Target: run.Target{Principal: req.Principal, Workflow: req.Workflow}, Origin: req.Origin, Session: req.Session, Inputs: req.Inputs, Files: req.Files})
+	if err != nil {
+		a.rejectOpenRun(w, r, req, err)
+		return
+	}
+	auditOpenRun(r.Context(), req.Caller)
+	a.Launcher.Start(e.Owner.Run)
+	sub := execution.Subscription{Reader: flows, Principal: req.Principal, ID: e.Owner.Run, Origin: req.Origin}
+	streamOpenRun(w, r, sub, 0, nil)
+}
+
+func streamOpenRun(w http.ResponseWriter, r *http.Request, sub execution.Subscription, cursor int64, initial []run.StreamEvent) {
+	writer, err := sse.NewWriter(w)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	err = sub.Follow(r.Context(), cursor, initial, func(ev run.StreamEvent) error {
+		if ev.Kind == "ping" {
+			return writer.WritePing()
+		}
+		if ev.Kind == "human_input_required" && sub.Origin != "debugger" {
+			return writer.WriteData(withOpenFormHints(ev.Body, sub.Principal.App))
+		}
+		return writer.WriteData(ev.Body)
+	})
+	if err != nil && r.Context().Err() == nil {
+		_ = writer.WriteData(fields{"event": "error", "status": 500, "code": "internal_server_error", "message": "Workflow stream interrupted."})
+	}
+}
+
+func openFormHints(data fields, app string) []fields {
+	token, _ := data["form_token"].(string)
+	if token == "" {
+		return nil
+	}
+	inputs, _ := data["inputs"].([]any)
+	actions, _ := data["actions"].([]any)
+	blank := fields{}
+	for _, raw := range inputs {
+		f, _ := raw.(fields)
+		key, _ := f["output_variable_name"].(string)
+		if key == "" {
+			return nil
+		}
+		blank[key] = nil
+	}
+	var hints []fields
+	for _, raw := range actions {
+		action, _ := raw.(fields)
+		id, _ := action["id"].(string)
+		if id == "" {
+			return nil
+		}
+		title, _ := action["title"].(string)
+		if title == "" {
+			title = id
+		}
+		hints = append(hints, fields{"summary": title, "op": "submit.run.form", "input": fields{"app_id": app, "form_token": token, "action": id, "inputs": blank}, "form": inputs})
+	}
+	return hints
+}
+
+func withOpenFormHints(raw json.RawMessage, app string) any {
+	var event fields
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(&event) != nil {
+		return raw
+	}
+	data, _ := event["data"].(fields)
+	hints := openFormHints(data, app)
+	if len(hints) == 0 {
+		return raw
+	}
+	event["hints"] = hints
+	return event
+}
