@@ -29,3 +29,8 @@ type OpenSettings struct {
 	APIEnabled, SiteEnabled, Ready bool
 	RPM, RPH                       int32
 }
+
+type SettingsChange struct {
+	Mode, AgentID string
+	APIEnabled    *bool
+}

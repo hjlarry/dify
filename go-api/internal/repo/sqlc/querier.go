@@ -444,6 +444,7 @@ type Querier interface {
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOAuthGrant(ctx context.Context, arg LockOAuthGrantParams) (string, error)
 	LockOAuthSession(ctx context.Context, arg LockOAuthSessionParams) (string, error)
+	LockOpenAgent(ctx context.Context, arg LockOpenAgentParams) (string, error)
 	LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (LockOwnedTaskRow, error)
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)

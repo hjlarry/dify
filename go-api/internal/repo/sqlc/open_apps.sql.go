@@ -61,6 +61,26 @@ func (q *Queries) ExternalApps(ctx context.Context, page []byte) ([]ExternalApps
 	return items, nil
 }
 
+const lockOpenAgent = `-- name: LockOpenAgent :one
+SELECT g.id::text AS id FROM agents g
+WHERE g.tenant_id=$1::text::uuid AND g.app_id=$2::text::uuid
+ AND g.scope='roster' AND g.source IN ('agent_app','imported')
+ORDER BY (g.status='active') DESC, g.id
+LIMIT 1 FOR UPDATE
+`
+
+type LockOpenAgentParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) LockOpenAgent(ctx context.Context, arg LockOpenAgentParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockOpenAgent, arg.Tenant, arg.App)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const openApps = `-- name: OpenApps :many
 SELECT count(*) OVER()::bigint AS total, a.id::text AS id, a.name, a.description, a.mode, a.updated_at,
        t.id::text AS tenant, t.name AS workspace_name

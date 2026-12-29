@@ -63,3 +63,10 @@ WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uui
  AND a.mode=sqlc.arg(mode)::text AND a.status='normal'
  AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
 ORDER BY s.created_at,s.id LIMIT 1;
+
+-- name: LockOpenAgent :one
+SELECT g.id::text AS id FROM agents g
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.app_id=sqlc.arg(app)::text::uuid
+ AND g.scope='roster' AND g.source IN ('agent_app','imported')
+ORDER BY (g.status='active') DESC, g.id
+LIMIT 1 FOR UPDATE;

@@ -10,15 +10,16 @@ import (
 )
 
 var (
-	ErrMissing    = identity.Reject(404, "not_found", "App not found.")
-	ErrForbidden  = identity.Reject(403, "forbidden", "You do not have permission to access this resource.")
-	ErrInvalid    = identity.Reject(422, "unprocessable_entity", "Invalid application parameters.")
-	ErrIcon       = identity.Reject(400, "bad_request", "Invalid icon file.")
-	ErrMaxKeys    = identity.Reject(400, "max_keys_exceeded", "Cannot create more than 10 API keys for this resource type.")
-	ErrKeyMissing = identity.Reject(404, "not_found", "API key not found.")
-	ErrDeployed   = identity.Reject(409, "app_in_use", "The app is deployed, or being deployed, to one or more environments. Undeploy it from every environment before deleting the app.")
-	ErrDeployment = identity.Reject(503, "app_deploy_unavailable", "Cannot verify the deployment status of this resource right now. Please try again later.")
-	ErrQuota      = identity.Reject(403, "forbidden", "The number of apps has reached the limit of your subscription.")
+	ErrAgentNotPublished = identity.Reject(409, "agent_not_published", "Publish the Agent before enabling Web App or API access.")
+	ErrMissing           = identity.Reject(404, "not_found", "App not found.")
+	ErrForbidden         = identity.Reject(403, "forbidden", "You do not have permission to access this resource.")
+	ErrInvalid           = identity.Reject(422, "unprocessable_entity", "Invalid application parameters.")
+	ErrIcon              = identity.Reject(400, "bad_request", "Invalid icon file.")
+	ErrMaxKeys           = identity.Reject(400, "max_keys_exceeded", "Cannot create more than 10 API keys for this resource type.")
+	ErrKeyMissing        = identity.Reject(404, "not_found", "API key not found.")
+	ErrDeployed          = identity.Reject(409, "app_in_use", "The app is deployed, or being deployed, to one or more environments. Undeploy it from every environment before deleting the app.")
+	ErrDeployment        = identity.Reject(503, "app_deploy_unavailable", "Cannot verify the deployment status of this resource right now. Please try again later.")
+	ErrQuota             = identity.Reject(403, "forbidden", "The number of apps has reached the limit of your subscription.")
 )
 
 type Scope struct{ Tenant, Account, App string }
@@ -95,6 +96,7 @@ type Key struct {
 }
 
 type Store interface {
+	WriteSettings(ctx context.Context, scope Scope, change SettingsChange) (OpenSettings, error)
 	OpenSettings(ctx context.Context, scope Scope, mode string) (OpenSettings, error)
 	ExternalApps(context.Context, []commercial.ExternalApp) ([]OpenApp, error)
 	OpenApps(context.Context, OpenAppsFilter) ([]OpenApp, int, error)

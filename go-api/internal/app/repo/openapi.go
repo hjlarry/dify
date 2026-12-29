@@ -79,7 +79,11 @@ func (s *Store) PublicAppInfo(ctx context.Context, tenant, app string) (domain.V
 }
 
 func (s *Store) OpenSettings(ctx context.Context, scope domain.Scope, mode string) (domain.OpenSettings, error) {
-	row, err := sqlc.New(s.Pool).OpenSettings(ctx, sqlc.OpenSettingsParams{Tenant: scope.Tenant, App: scope.App, Mode: mode})
+	return readSettings(ctx, sqlc.New(s.Pool), scope, mode)
+}
+
+func readSettings(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string) (domain.OpenSettings, error) {
+	row, err := q.OpenSettings(ctx, sqlc.OpenSettingsParams{Tenant: scope.Tenant, App: scope.App, Mode: mode})
 	if err != nil {
 		return domain.OpenSettings{}, missing(err, domain.ErrMissing)
 	}

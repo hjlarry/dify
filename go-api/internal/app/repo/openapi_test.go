@@ -1,8 +1,10 @@
 package repo_test
 
 import (
+	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -81,12 +83,41 @@ func TestOpenSettingsPublishVisibility(t *testing.T) {
 		}
 	}
 	check(false)
+	enabled := true
+	change := domain.SettingsChange{Mode: "agent", AgentID: agent, APIEnabled: &enabled}
+	if _, err := s.WriteSettings(t.Context(), sc, change); !errors.Is(err, domain.ErrAgentNotPublished) {
+		t.Fatal("draft admission", err)
+	}
 	pgtest.Exec(t, db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)
         VALUES(gen_random_uuid(),$1,$2,$3,1,'publish_draft')`, sc.Tenant, agent, uuid.NewString())
 	check(false)
 	pgtest.Exec(t, db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)
         VALUES(gen_random_uuid(),$1,$2,$3,2,'save_new_version')`, sc.Tenant, agent, snap)
 	check(true)
+	change.AgentID = uuid.NewString()
+	if _, err := s.WriteSettings(t.Context(), sc, change); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal("binding changed", err)
+	}
+	change.AgentID = agent
+	enabled = false
+	if result, err := s.WriteSettings(t.Context(), sc, change); err != nil || result.APIEnabled || !result.SiteEnabled {
+		t.Fatal(result, err)
+	}
+	var stamp time.Time
+	if err := db.QueryRow(t.Context(), "SELECT updated_at FROM apps WHERE id=$1 AND updated_by=$2 AND NOT enable_api", sc.App, sc.Account).Scan(&stamp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.WriteSettings(t.Context(), sc, change); err != nil {
+		t.Fatal(err)
+	}
+	var after time.Time
+	if err := db.QueryRow(t.Context(), "SELECT updated_at FROM apps WHERE id=$1", sc.App).Scan(&after); err != nil || !after.Equal(stamp) {
+		t.Fatal(stamp, after, err)
+	}
+	enabled = true
+	if result, err := s.WriteSettings(t.Context(), sc, change); err != nil || !result.APIEnabled {
+		t.Fatal(result, err)
+	}
 	if _, err := s.OpenSettings(t.Context(), sc, "workflow"); err == nil {
 		t.Fatal("mode not checked")
 	}
