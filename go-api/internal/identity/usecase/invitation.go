@@ -74,15 +74,8 @@ func (c *Console) Activate(ctx context.Context, cmd domain.Activation, actor str
 	if actor != "" && i.AccountID != actor {
 		return domain.ErrInviteAccount
 	}
-	frozen, err := c.SaaS.FreezeType(ctx, strings.ToLower(i.Email))
-	if err != nil {
+	if err = c.checkEmailFreeze(ctx, i.Email); err != nil {
 		return err
-	}
-	if frozen == "email_domain_suspended" {
-		return domain.Reject(400, frozen, "This email domain has been suspended.")
-	}
-	if frozen != "" {
-		return domain.Reject(400, "account_in_freeze", "This email account has been deleted within the past 30 days and is temporarily unavailable for new account registration.")
 	}
 	if i.SetupRequired() {
 		language, ok := domain.SupportedLanguage(cmd.Language)
@@ -126,4 +119,18 @@ func (c *Console) acceptLink(ctx context.Context, i domain.Invitation, cmd domai
 		return domain.ErrInvite
 	}
 	return c.Accounts.Activate(ctx, current, cmd, limit)
+}
+
+func (c *Console) checkEmailFreeze(ctx context.Context, email string) error {
+	frozen, err := c.SaaS.FreezeType(ctx, strings.ToLower(email))
+	if err != nil {
+		return err
+	}
+	if frozen == "email_domain_suspended" {
+		return domain.Reject(400, frozen, "This email domain has been suspended.")
+	}
+	if frozen != "" {
+		return domain.Reject(400, "account_in_freeze", "This email account has been deleted within the past 30 days and is temporarily unavailable for new account registration.")
+	}
+	return nil
 }
