@@ -12,7 +12,7 @@ var ErrAgentBinding = errors.New("Agent binding is unavailable")
 type AgentSession struct {
 	Scope                                              AgentScope     `json:"-"`
 	Binding, Agent, SnapshotID, Participant, Workspace string         `json:"-"`
-	Home, BackendRef                                   string         `json:"-"`
+	Home, BackendRef, EncryptedCLI                     string         `json:"-"`
 	Job, Config                                        string         `json:"-"`
 	Snapshot                                           map[string]any `json:"-"`
 	Previous                                           string         `json:"-"`

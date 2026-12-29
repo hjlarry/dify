@@ -23,9 +23,11 @@ WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.app_id=sqlc.arg(app)::text:
 FOR SHARE OF b,a FOR UPDATE OF x;
 
 -- name: AgentSessionConfig :one
-SELECT c.config_snapshot,coalesce(c.home_snapshot_id::text,'')::text AS home_id
-FROM agent_config_snapshots c WHERE c.id=sqlc.arg(snapshot)::text::uuid
- AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.agent_id=sqlc.arg(agent)::text::uuid FOR SHARE;
+SELECT c.config_snapshot,coalesce(c.home_snapshot_id::text,'')::text AS home_id,
+ coalesce(a.difyctl_pat_encrypted,'')::text AS encrypted_cli
+FROM agent_config_snapshots c JOIN agents a ON a.id=c.agent_id AND a.tenant_id=c.tenant_id
+WHERE c.id=sqlc.arg(snapshot)::text::uuid AND a.status='active' AND a.agent_kind='dify_agent'
+ AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.agent_id=sqlc.arg(agent)::text::uuid FOR SHARE OF c;
 
 -- name: AgentSessionHome :one
 SELECT snapshot_ref FROM agent_home_snapshots WHERE id=sqlc.arg(home)::text::uuid AND status='active'

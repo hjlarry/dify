@@ -168,7 +168,7 @@ func loadParticipant(ctx context.Context, q *sqlc.Queries, s *domain.AgentSessio
 	if s.Participant != "" && s.Home != config.HomeID {
 		return domain.ErrAgentBinding
 	}
-	s.Home, s.Config = config.HomeID, config.ConfigSnapshot
+	s.Home, s.Config, s.EncryptedCLI = config.HomeID, config.ConfigSnapshot, config.EncryptedCli
 	return nil
 }
 

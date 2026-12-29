@@ -32,3 +32,12 @@ func TestDeploymentEdition(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentShellEnabled(t *testing.T) {
+	for raw, want := range map[string]bool{"": true, "true": true, "false": false, "0": false} {
+		t.Setenv("AGENT_SHELL_ENABLED", raw)
+		if LoadFromEnv().AgentShellEnabled != want {
+			t.Errorf("AGENT_SHELL_ENABLED=%q", raw)
+		}
+	}
+}

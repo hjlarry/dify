@@ -10,9 +10,11 @@ import (
 )
 
 const agentSessionConfig = `-- name: AgentSessionConfig :one
-SELECT c.config_snapshot,coalesce(c.home_snapshot_id::text,'')::text AS home_id
-FROM agent_config_snapshots c WHERE c.id=$1::text::uuid
- AND c.tenant_id=$2::text::uuid AND c.agent_id=$3::text::uuid FOR SHARE
+SELECT c.config_snapshot,coalesce(c.home_snapshot_id::text,'')::text AS home_id,
+ coalesce(a.difyctl_pat_encrypted,'')::text AS encrypted_cli
+FROM agent_config_snapshots c JOIN agents a ON a.id=c.agent_id AND a.tenant_id=c.tenant_id
+WHERE c.id=$1::text::uuid AND a.status='active' AND a.agent_kind='dify_agent'
+ AND c.tenant_id=$2::text::uuid AND c.agent_id=$3::text::uuid FOR SHARE OF c
 `
 
 type AgentSessionConfigParams struct {
@@ -24,12 +26,13 @@ type AgentSessionConfigParams struct {
 type AgentSessionConfigRow struct {
 	ConfigSnapshot string `json:"config_snapshot"`
 	HomeID         string `json:"home_id"`
+	EncryptedCli   string `json:"encrypted_cli"`
 }
 
 func (q *Queries) AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error) {
 	row := q.db.QueryRow(ctx, agentSessionConfig, arg.Snapshot, arg.Tenant, arg.Agent)
 	var i AgentSessionConfigRow
-	err := row.Scan(&i.ConfigSnapshot, &i.HomeID)
+	err := row.Scan(&i.ConfigSnapshot, &i.HomeID, &i.EncryptedCli)
 	return i, err
 }
 

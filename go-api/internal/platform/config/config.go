@@ -21,6 +21,7 @@ type Config struct {
 	MarketplaceAPIURL    string
 	PluginDaemonKey      string
 	PluginInnerKey       string
+	AgentShellEnabled    bool
 	PluginDaemonTimeout  time.Duration
 	SandboxURL           string
 	SandboxAPIKey        string
@@ -58,6 +59,7 @@ func LoadFromEnv() Config {
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
+		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),
 		PluginDaemonTimeout:  time.Duration(envIntOr("PLUGIN_DAEMON_TIMEOUT", 600)) * time.Second,
 		SandboxURL:           envOr("CODE_EXECUTION_ENDPOINT", "http://127.0.0.1:8194"),
 		SandboxAPIKey:        envOr("CODE_EXECUTION_API_KEY", ""),

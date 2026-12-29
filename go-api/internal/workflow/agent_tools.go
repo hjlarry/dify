@@ -114,6 +114,21 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 		if err != nil {
 			return res, err
 		}
+		if s.AgentShellEnabled {
+			token := ""
+			if session.EncryptedCLI != "" {
+				if s.Providers == nil || s.Providers.Vault == nil {
+					return res, domain.ErrAgentBinding
+				}
+				token, err = s.decrypt(ctx, e.Owner.Tenant, session.EncryptedCLI)
+				if err != nil || token == "" {
+					return res, domain.ErrAgentBinding
+				}
+			}
+			if res.Shell, err = nodes.NativeShell(soul, token); err != nil {
+				return res, err
+			}
+		}
 		res.Knowledge, err = nodes.NativeKnowledge(soul.Knowledge.Sets, in.Variables)
 		if err != nil {
 			return res, err
