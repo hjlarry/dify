@@ -17,8 +17,11 @@ func (c *Console) UpdateWhitelist(ctx context.Context, t commercial.AccessTarget
 	if err != nil || !automatic {
 		return out, err
 	}
-	job := domain.AccessSync{ID: uuid.NewString(), Tenant: t.Tenant, Actor: t.Actor, Kind: t.Kind, Resource: t.Resource}
-	return out, c.Sessions.QueueAccessSync(ctx, job)
+	return out, c.IncludeWorkspaceMembers(ctx, t)
+}
+
+func (c *Console) IncludeWorkspaceMembers(ctx context.Context, t commercial.AccessTarget) error {
+	return c.Sessions.QueueAccessSync(ctx, domain.AccessSync{ID: uuid.NewString(), Tenant: t.Tenant, Actor: t.Actor, Kind: t.Kind, Resource: t.Resource})
 }
 
 // One claim processes one page. Only advance the cursor after the batch has

@@ -2,6 +2,11 @@ package usecase
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -111,13 +116,41 @@ func (s *Service) Save(ctx context.Context, a domain.Scope, d domain.DatasetChan
 	}
 	a.Dataset = id
 	if creating && a.RBAC {
-		if err = s.Auth.Enterprise.SyncCreator(ctx, a.Tenant, a.Account, "dataset", id); err != nil {
+		if err = s.initializeDatasetAccess(ctx, a); err != nil {
 			return nil, err
 		}
 	}
 	row, err := s.Detail(ctx, a)
+	if err != nil && creating && a.RBAC {
+		return nil, s.recoverDataset(ctx, a, err)
+	}
 	if err == nil && creating && a.Service() {
 		delete(row, "partial_member_list")
 	}
 	return row, err
+}
+
+func (s *Service) initializeDatasetAccess(ctx context.Context, a domain.Scope) error {
+	t := commercial.AccessTarget{Kind: "dataset", Resource: a.Dataset, Tenant: a.Tenant, Actor: a.Account}
+	automatic := s.Auth.Config.RBACDatasetAutoInclude
+	_, err := s.Auth.Enterprise.ResourceWhitelist(ctx, t, &automatic)
+	if err == nil {
+		err = s.Auth.Enterprise.SyncCreator(ctx, t.Tenant, t.Actor, t.Kind, t.Resource)
+	}
+	if err == nil && automatic {
+		err = s.Auth.IncludeWorkspaceMembers(ctx, t)
+	}
+	if err != nil {
+		return s.recoverDataset(ctx, a, err)
+	}
+	return nil
+}
+
+func (s *Service) recoverDataset(ctx context.Context, a domain.Scope, original error) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := s.Store.RemoveDataset(cleanup, a); err != nil && !errors.Is(err, domain.ErrMissing) {
+		return fmt.Errorf("dataset %s creation recovery failed: %w", a.Dataset, errors.Join(err, original))
+	}
+	return original
 }

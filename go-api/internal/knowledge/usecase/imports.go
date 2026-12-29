@@ -101,7 +101,8 @@ func (s *Service) Import(ctx context.Context, a domain.Scope, d domain.DocumentW
 		return domain.Object{"document": batch.Documents[0], "batch": batch.Batch}, nil
 	}
 	if a.Dataset == "" && a.RBAC {
-		if err = s.Auth.Enterprise.SyncCreator(ctx, a.Tenant, a.Account, "dataset", batch.Dataset); err != nil {
+		a.Dataset = batch.Dataset
+		if err = s.initializeDatasetAccess(ctx, a); err != nil {
 			return nil, err
 		}
 	}
