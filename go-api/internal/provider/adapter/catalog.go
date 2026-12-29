@@ -53,3 +53,22 @@ func (c *Client) ModelInstallations(ctx context.Context, tenant string) ([]domai
 	}
 	return result, nil
 }
+
+// Daemon installations for tools, datasources and triggers carry the same
+// identity. Check the tenant and binary before looking up any credentials.
+type declarationRow struct {
+	Tenant      string        `json:"tenant_id"`
+	Plugin      string        `json:"plugin_id"`
+	Provider    string        `json:"provider"`
+	Identifier  string        `json:"plugin_unique_identifier"`
+	Declaration domain.Object `json:"declaration"`
+}
+
+func (r declarationRow) provider(tenant string) (domain.ToolProvider, error) {
+	id, err := domain.ProviderID(r.Plugin, r.Provider)
+	meta, _ := r.Declaration["identity"].(domain.Object)
+	if err != nil || r.Tenant != "" && r.Tenant != tenant || r.Identifier == "" || id.Check(r.Identifier) != nil || meta["name"] != id.Name && meta["name"] != id.String() {
+		return domain.ToolProvider{}, domain.ErrProtocol
+	}
+	return domain.ToolProvider{ID: id, Identifier: r.Identifier, Declaration: r.Declaration}, nil
+}

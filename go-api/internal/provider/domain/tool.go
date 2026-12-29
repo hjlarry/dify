@@ -30,9 +30,17 @@ func (p ToolProvider) Fields(kind string) ([]Field, error) {
 	if kind != "api-key" && kind != "oauth2" && kind != "client" {
 		return nil, ErrCredentials
 	}
+	fields, err := providerFields(p.Schema(kind))
+	if err == nil && len(fields) == 0 && kind != "client" {
+		return nil, ErrCredentials
+	}
+	return fields, err
+}
+
+func providerFields(schema []any) ([]Field, error) {
 	var fields []Field
 	seen := map[string]bool{}
-	for _, v := range p.Schema(kind) {
+	for _, v := range schema {
 		m, _ := v.(Object)
 		name, _ := m["name"].(string)
 		typ, _ := m["type"].(string)
@@ -41,9 +49,6 @@ func (p ToolProvider) Fields(kind string) ([]Field, error) {
 		}
 		seen[name] = true
 		fields = append(fields, Field{Key: name, Secret: typ == "secret-input", Required: m["required"] == true, Default: m["default"]})
-	}
-	if len(fields) == 0 && kind != "client" {
-		return nil, ErrCredentials
 	}
 	return fields, nil
 }

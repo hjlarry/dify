@@ -12,33 +12,27 @@ func (c *Client) ToolProvider(ctx context.Context, tenant string, id domain.ID) 
 	if err := id.Check(""); err != nil {
 		return out, err
 	}
-	var row struct {
-		Tenant      string        `json:"tenant_id"`
-		Provider    string        `json:"provider"`
-		Plugin      string        `json:"plugin_id"`
-		Identifier  string        `json:"plugin_unique_identifier"`
-		Declaration domain.Object `json:"declaration"`
-	}
+	var row declarationRow
 	err := c.unary(ctx, request{method: "GET", tenant: tenant, path: "management/tool", query: url.Values{"provider": {id.Name}, "plugin_id": {id.Plugin}}}, &row)
 	if err != nil {
 		return out, err
 	}
-	actual, err := domain.ProviderID(row.Plugin, row.Provider)
-	identity, _ := row.Declaration["identity"].(domain.Object)
-	if err != nil || actual != id || row.Tenant != "" && row.Tenant != tenant || row.Identifier == "" || id.Check(row.Identifier) != nil || identity["name"] != id.Name && identity["name"] != id.String() {
-		return out, domain.ErrProtocol
+	out, err = row.provider(tenant)
+	if err != nil || out.ID != id {
+		return domain.ToolProvider{}, domain.ErrProtocol
 	}
+	identity, _ := row.Declaration["identity"].(domain.Object)
 	identity["name"] = id.String()
 	tools, _ := row.Declaration["tools"].([]any)
 	for _, v := range tools {
 		tool, _ := v.(domain.Object)
 		meta, ok := tool["identity"].(domain.Object)
 		if !ok {
-			return out, domain.ErrProtocol
+			return domain.ToolProvider{}, domain.ErrProtocol
 		}
 		meta["provider"] = id.String()
 	}
-	return domain.ToolProvider{ID: id, Identifier: row.Identifier, Declaration: row.Declaration}, nil
+	return out, nil
 }
 
 func (c *Client) ValidateTool(ctx context.Context, d domain.Dispatch) error {
