@@ -42,6 +42,8 @@ func TestToolCredentialRuntime(t *testing.T) {
 		data, _ := call.Body["data"].(obj)
 		credentials, _ := data["credentials"].(obj)
 		switch call.Path {
+		case "management/models":
+			mock.Reply(w, []obj{})
 		case "management/tool", "management/tools":
 			if call.Path == "management/tool" && (call.Query.Get("plugin_id") != "langgenius/demo" || call.Query.Get("provider") != "demo") {
 				t.Error("wrong tool provider")
@@ -88,10 +90,15 @@ func TestToolCredentialRuntime(t *testing.T) {
 		t.Helper()
 		raw := c.Do("GET", "/console/api/"+ws+"tools/builtin", "", nil, 200)
 		var list []obj
-		if json.Unmarshal(raw, &list) != nil || len(list) != 2 || strings.Contains(string(raw), secret) {
+		if json.Unmarshal(raw, &list) != nil || len(list) != 6 || strings.Contains(string(raw), secret) {
 			t.Fatal("invalid catalog or plaintext secret")
 		}
-		current, public := list[0], list[1]
+		for i, provider := range []string{"audio", "code", "time", "webscraper"} {
+			if list[i]["id"] != provider || len(list[i]["tools"].([]any)) != []int{2, 1, 5, 1}[i] || list[i]["plugin_id"] != nil {
+				t.Fatal(list[i])
+			}
+		}
+		current, public := list[4], list[5]
 		if current["id"] != mock.Provider || current["team_credentials"].(obj)[key] != want || current["is_team_authorization"] != (want != "") ||
 			current["tools"].([]any)[0].(obj)["labels"].([]any)[0] != "search" || !strings.Contains(current["icon"].(string), c.Tenant) ||
 			public["is_team_authorization"] != true || public["allow_delete"] != false {

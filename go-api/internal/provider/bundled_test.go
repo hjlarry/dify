@@ -1,6 +1,7 @@
 package provider_test
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -59,5 +60,52 @@ func TestBundledToolCategory(t *testing.T) {
 	c.Auth.Config.ToolExcludes = []string{"audio"}
 	if rows := tools(""); len(rows) != 1 || rows[0].(obj)["name"] != "code" {
 		t.Fatal(rows)
+	}
+}
+
+func TestBundledToolDiscovery(t *testing.T) {
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/models", "management/tools":
+			mock.Reply(w, []obj{})
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := serve(t, d)
+	c.Login()
+	const base = ws + "tool-provider/builtin/"
+	list := func(path string, n int) []obj {
+		t.Helper()
+		raw := c.Do("GET", "/console/api/"+path, "", nil, 200)
+		var values []obj
+		if json.Unmarshal(raw, &values) != nil || len(values) != n {
+			t.Fatal(path, len(values), n)
+		}
+		return values
+	}
+	list(base+"time/tools", 5)
+	list(base+"time/credential/schema/api-key", 0)
+	list(base+"time/credentials", 0)
+	info := c.JSON("GET", base+"time/credential/info", nil, 200)
+	if len(info["credentials"].([]any)) != 0 || len(info["supported_credential_types"].([]any)) != 0 {
+		t.Fatal(info)
+	}
+	c.JSON("GET", base+"time/info", nil, 400)
+	c.JSON("POST", base+"time/add", obj{"type": "api-key", "credentials": obj{}}, 400)
+	if len(d.Calls()) != 0 {
+		t.Fatal("local catalog crossed into plugin dispatch")
+	}
+	for _, audio := range list(base+"audio/tools", 2) {
+		params := audio["parameters"].([]any)
+		if len(params) != 2 || params[1].(obj)["name"] != "model" || len(params[1].(obj)["options"].([]any)) != 0 {
+			t.Fatal(params)
+		}
+	}
+	c.Auth.Config.ToolIncludes = []string{"time", "code"}
+	c.Auth.Config.ToolExcludes = []string{"code"}
+	if v := list(ws+"tools/builtin", 1); v[0]["id"] != "time" {
+		t.Fatal(v)
 	}
 }

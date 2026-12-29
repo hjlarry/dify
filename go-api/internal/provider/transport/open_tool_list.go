@@ -11,6 +11,17 @@ import (
 )
 
 func (a API) openBuiltinTools(r *http.Request, sc domain.Scope) ([]object, error) {
+	only := r.URL.Query().Get("provider")
+	rows, err := a.localCatalog(r, sc, only)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		row["plugin_unique_identifier"] = nil
+	}
+	if domain.IsBundled(only) {
+		return rows, nil
+	}
 	tools, err := a.Service.Daemon.ToolProviders(r.Context(), sc.Tenant)
 	if err != nil {
 		return nil, err
@@ -23,8 +34,10 @@ func (a API) openBuiltinTools(r *http.Request, sc domain.Scope) ([]object, error
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]object, 0, len(tools))
 	for _, p := range tools {
+		if !a.showBuiltin(p.ID.String()) {
+			continue
+		}
 		meta, _ := p.Declaration["identity"].(object)
 		_, ready := saved[p.ID]
 		rows = append(rows, object{"id": p.ID.String(), "name": p.ID.String(), "type": "builtin", "label": meta["label"],

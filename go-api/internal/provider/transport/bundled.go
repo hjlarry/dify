@@ -77,3 +77,43 @@ func (a API) bundledViews(filter domain.PluginList, includeTools bool) []object 
 	}
 	return rows
 }
+
+func (a API) localCatalog(r *http.Request, sc domain.Scope, only string) ([]object, error) {
+	views := a.bundledViews(domain.PluginList{}, true)
+	rows := make([]object, 0, len(views))
+	for _, view := range views {
+		if only != "" && view["id"] != only {
+			continue
+		}
+		if view["id"] == "audio" {
+			if err := a.audioParameters(r.Context(), sc, toolObjects(view["tools"])); err != nil {
+				return nil, err
+			}
+		}
+		rows = append(rows, view)
+	}
+	return rows, nil
+}
+
+func (a API) localTool(w http.ResponseWriter, r *http.Request, sc domain.Scope, p domain.ToolProvider, op string) error {
+	if r.Method != http.MethodGet {
+		return domain.ErrInvalid
+	}
+	switch op {
+	case "tools":
+		tools := toolList(p)
+		if p.ID.Name == "audio" {
+			if err := a.audioParameters(r.Context(), sc, tools); err != nil {
+				return err
+			}
+		}
+		return pluginReply(w, "", tools, nil)
+	case "schema/api-key", "schema/oauth2", "credentials":
+		return pluginReply(w, "", []any{}, nil)
+	case "credential/info":
+		return pluginReply(w, "", object{"supported_credential_types": []string{}, "is_oauth_custom_client_enabled": false, "credentials": []object{}}, nil)
+	case "info":
+		return identity.Reject(400, "invalid_param", "you have not added provider "+p.ID.Name)
+	}
+	return domain.ErrMissing
+}

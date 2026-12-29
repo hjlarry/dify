@@ -12,19 +12,23 @@ import (
 func (a API) openToolProvider(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 	ctx := r.Context()
 	name := r.PathValue("provider")
-	id, err := domain.ToolID(name)
-	if err != nil {
-		return domain.ErrMissing
-	}
-	p, err := a.Service.Daemon.ToolProvider(ctx, sc.Tenant, id)
-	if err != nil {
-		return err
+	p, local := domain.BundledProvider(name)
+	var rows []domain.ToolCredential
+	if !local {
+		id, err := domain.ToolID(name)
+		if err != nil {
+			return domain.ErrMissing
+		}
+		p, err = a.Service.Daemon.ToolProvider(ctx, sc.Tenant, id)
+		if err != nil {
+			return err
+		}
+		rows, err = a.Service.Store.ToolCredentials(ctx, sc, id, "")
+		if err != nil {
+			return err
+		}
 	}
 	lang, err := a.language(r, sc)
-	if err != nil {
-		return err
-	}
-	rows, err := a.Service.Store.ToolCredentials(ctx, sc, id, "")
 	if err != nil {
 		return err
 	}
@@ -74,6 +78,14 @@ func (a API) openToolCredential(w http.ResponseWriter, r *http.Request, sc domai
 		if !b.Valid(w) {
 			return nil
 		}
+	}
+	if domain.IsBundled(r.PathValue("provider")) {
+		if edit.Action == domain.Create {
+			oauthOnly(w)
+		} else {
+			noCredential(w)
+		}
+		return nil
 	}
 	id, err := domain.ToolID(r.PathValue("provider"))
 	if err != nil {

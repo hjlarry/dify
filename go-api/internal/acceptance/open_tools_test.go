@@ -35,6 +35,8 @@ func toolCatalogDaemon(t *testing.T) *mock.Daemon {
 		switch c.Path {
 		case "management/tool":
 			mock.Reply(w, row(c.Query.Get("provider")))
+		case "management/models":
+			mock.Reply(w, []object{})
 		case "management/tools":
 			mock.Reply(w, []object{row("public"), row("oauth"), row("demo")})
 		case "dispatch/tool/validate_credentials":
@@ -60,6 +62,13 @@ func TestOpenToolProvider(t *testing.T) {
 	public := d.json(read, "GET", base+"public", nil, 200)
 	if public["configured"] != true || len(public["credential_types"].([]any)) != 0 || len(public["hints"].([]any)) != 1 {
 		t.Fatal(public)
+	}
+	local := d.json(read, "GET", base+"time", nil, 200)
+	if local["configured"] != true || len(local["credential_types"].([]any)) != 0 || len(local["credential_form"].([]any)) != 0 || len(local["credentials"].([]any)) != 0 || local["default_credential"] != nil || local["hints"].([]any)[0].(object)["op"] != "get.tool" {
+		t.Fatal(local)
+	}
+	if got := d.json(token, "POST", base+"time/credentials", object{"credentials": object{"api_key": "x"}}, 400); got["code"] != "credential_oauth_only" {
+		t.Fatal(got)
 	}
 	oauth := d.json(read, "GET", base+"oauth", nil, 200)
 	if oauth["configured"] != false || oauth["credential_types"].([]any)[0] != "oauth2" || len(oauth["credential_form"].([]any)) != 0 {
@@ -119,8 +128,17 @@ func TestOpenToolList(t *testing.T) {
 		return d.json(read, "GET", base+"/tools"+query, nil, 200)
 	}
 	d.json(read, "GET", base+"/tools?provider_type=other", nil, 422)
-	first := list("?provider_type=builtin&limit=1")
-	if first["total"] != float64(3) || first["has_more"] != true || len(first["hints"].([]any)) != 1 || first["hints"].([]any)[0].(object)["input"].(object)["provider"] != mock.Provider {
+	times := list("?provider_type=builtin&provider=time")
+	if times["total"] != float64(5) || len(times["hints"].([]any)) != 0 {
+		t.Fatal(times)
+	}
+	clock := times["data"].([]any)[0].(object)
+	preset := clock["node_data"].(object)
+	if clock["name"] != "current_time" || clock["configured"] != true || preset["provider_id"] != "time" || preset["plugin_id"] != nil || preset["plugin_unique_identifier"] != nil || preset["tool_configurations"].(object)["timezone"].(object)["value"] != "UTC" {
+		t.Fatal(clock)
+	}
+	first := list("?provider_type=builtin&limit=1&page=4")
+	if first["total"] != float64(12) || first["has_more"] != true || len(first["hints"].([]any)) != 1 || first["hints"].([]any)[0].(object)["input"].(object)["provider"] != mock.Provider {
 		t.Fatal(first)
 	}
 	row := first["data"].([]any)[0].(object)
@@ -132,7 +150,7 @@ func TestOpenToolList(t *testing.T) {
 	if len(inputs) != 1 || inputs["q"].(object)["type"] != "constant" || inputs["q"].(object)["value"] != nil || len(config) != 1 || config["limit"].(object)["value"] != float64(3) || row["parameters"].([]any)[2].(object)["options"].([]any)[0] != "json" {
 		t.Fatal(row)
 	}
-	if last := list("?provider_type=builtin&limit=1&page=3"); last["has_more"] != false || len(last["hints"].([]any)) != 0 {
+	if last := list("?provider_type=builtin&limit=1&page=12"); last["has_more"] != false || len(last["hints"].([]any)) != 0 {
 		t.Fatal(last)
 	}
 	d.json(d.settingsToken(), "POST", base+"/tool-providers/"+mock.Provider+"/credentials", object{"credentials": object{"api_key": "opaque-key"}}, 201)
@@ -153,7 +171,7 @@ func TestOpenToolList(t *testing.T) {
 	pgtest.Exec(t, db, `INSERT INTO tool_workflow_providers(id,tenant_id,user_id,app_id,name,icon,label,description,version,parameter_configuration)
  VALUES($1,$2,$3,$4,'translate','{}','Translator','Translate','published','[{"name":"source","form":"llm","description":"Translate this"}]')`, flow, d.Tenant, d.Account, app)
 	all := list("")
-	if all["total"] != float64(6) {
+	if all["total"] != float64(15) {
 		t.Fatal(all["total"])
 	}
 	for kind, ref := range map[string][]string{"mcp": {server, "docs", "ask"}, "workflow": {flow, flow, "translate"}, "api": {api, api, "latest"}} {

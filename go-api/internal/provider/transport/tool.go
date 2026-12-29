@@ -21,6 +21,9 @@ func (a API) tool(w http.ResponseWriter, r *http.Request, sc domain.Scope) error
 	} else if before, ok := strings.CutSuffix(path, "/credential/info"); ok {
 		raw, op = before, "credential/info"
 	}
+	if p, ok := domain.BundledProvider(raw); ok {
+		return a.localTool(w, r, sc, p, op)
+	}
 	id, err := domain.ToolID(raw)
 	if err != nil {
 		return err
@@ -121,8 +124,14 @@ func (a API) builtinTools(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	if err != nil {
 		return err
 	}
-	out := make([]object, 0, len(list))
+	out, err := a.localCatalog(r, sc, "")
+	if err != nil {
+		return err
+	}
 	for _, p := range list {
+		if !a.showBuiltin(p.ID.String()) {
+			continue
+		}
 		out = append(out, a.builtinView(sc.Tenant, p, defaults[p.ID]))
 	}
 	return pluginReply(w, "", out, nil)

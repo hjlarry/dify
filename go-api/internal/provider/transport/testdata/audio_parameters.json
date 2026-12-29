@@ -1,0 +1,141 @@
+[
+  {
+    "auto_generate": null,
+    "default": null,
+    "form": "form",
+    "human_description": {
+      "en_US": "All available ASR models. You can config model in the Model Provider of Settings.",
+      "ja_JP": "All available ASR models. You can config model in the Model Provider of Settings.",
+      "pt_BR": "All available ASR models. You can config model in the Model Provider of Settings.",
+      "zh_Hans": "所有可用的 ASR 模型。你可以在设置中的模型供应商里配置。"
+    },
+    "input_schema": null,
+    "label": {
+      "en_US": "Model",
+      "ja_JP": "Model",
+      "pt_BR": "Model",
+      "zh_Hans": "Model"
+    },
+    "llm_description": null,
+    "max": null,
+    "min": null,
+    "multiple": false,
+    "name": "model",
+    "options": [
+      {
+        "icon": null,
+        "label": {
+          "en_US": "listen(example/test/test)",
+          "ja_JP": "listen(example/test/test)",
+          "pt_BR": "listen(example/test/test)",
+          "zh_Hans": "listen(example/test/test)"
+        },
+        "show_on": [],
+        "value": "example/test/test#listen"
+      }
+    ],
+    "placeholder": null,
+    "precision": null,
+    "required": true,
+    "scope": null,
+    "show_on": [],
+    "template": null,
+    "type": "select"
+  },
+  {
+    "auto_generate": null,
+    "default": null,
+    "form": "form",
+    "human_description": {
+      "en_US": "All available TTS models. You can config model in the Model Provider of Settings.",
+      "ja_JP": "All available TTS models. You can config model in the Model Provider of Settings.",
+      "pt_BR": "All available TTS models. You can config model in the Model Provider of Settings.",
+      "zh_Hans": "所有可用的 TTS 模型。你可以在设置中的模型供应商里配置。"
+    },
+    "input_schema": null,
+    "label": {
+      "en_US": "Model",
+      "ja_JP": "Model",
+      "pt_BR": "Model",
+      "zh_Hans": "Model"
+    },
+    "llm_description": null,
+    "max": null,
+    "min": null,
+    "multiple": false,
+    "name": "model",
+    "options": [
+      {
+        "icon": null,
+        "label": {
+          "en_US": "speak(example/test/test)",
+          "ja_JP": "speak(example/test/test)",
+          "pt_BR": "speak(example/test/test)",
+          "zh_Hans": "speak(example/test/test)"
+        },
+        "show_on": [],
+        "value": "example/test/test#speak"
+      }
+    ],
+    "placeholder": {
+      "en_US": "Select a model",
+      "ja_JP": "Select a model",
+      "pt_BR": "Select a model",
+      "zh_Hans": "选择模型"
+    },
+    "precision": null,
+    "required": true,
+    "scope": null,
+    "show_on": [],
+    "template": null,
+    "type": "select"
+  },
+  {
+    "auto_generate": null,
+    "default": null,
+    "form": "form",
+    "human_description": {
+      "en_US": "Select a voice for speak model",
+      "ja_JP": "Select a voice for speak model",
+      "pt_BR": "Select a voice for speak model",
+      "zh_Hans": "Select a voice for speak model"
+    },
+    "input_schema": null,
+    "label": {
+      "en_US": "Voice of speak(example/test/test)",
+      "ja_JP": "Voice of speak(example/test/test)",
+      "pt_BR": "Voice of speak(example/test/test)",
+      "zh_Hans": "Voice of speak(example/test/test)"
+    },
+    "llm_description": null,
+    "max": null,
+    "min": null,
+    "multiple": false,
+    "name": "voice#example/test/test#speak",
+    "options": [
+      {
+        "icon": null,
+        "label": {
+          "en_US": "Bob",
+          "ja_JP": "Bob",
+          "pt_BR": "Bob",
+          "zh_Hans": "Bob"
+        },
+        "show_on": [],
+        "value": "bob"
+      }
+    ],
+    "placeholder": {
+      "en_US": "Select a voice",
+      "ja_JP": "Select a voice",
+      "pt_BR": "Select a voice",
+      "zh_Hans": "Select a voice"
+    },
+    "precision": null,
+    "required": false,
+    "scope": null,
+    "show_on": [],
+    "template": null,
+    "type": "select"
+  }
+]
