@@ -58,9 +58,6 @@ GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
 GET	/console/api/agent/<uuid:agent_id>/log-exports/preview
-GET	/console/api/agent/<uuid:agent_id>/sandbox
-GET	/console/api/agent/<uuid:agent_id>/sandbox/files
-GET	/console/api/agent/<uuid:agent_id>/sandbox/files/read
 GET	/console/api/agent/<uuid:agent_id>/trace
 GET	/console/api/agent/<uuid:agent_id>/trace-capabilities
 GET	/console/api/agent/<uuid:agent_id>/trace-config
@@ -83,8 +80,6 @@ GET	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/preview
-GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files
-GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/read
 GET	/console/api/billing/invoices
 GET	/console/api/billing/subscription
 GET	/console/api/code-based-extension
@@ -295,7 +290,6 @@ POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url
-POST	/console/api/agent/<uuid:agent_id>/sandbox/files/download
 POST	/console/api/agent/<uuid:agent_id>/trace
 POST	/console/api/agent/<uuid:agent_id>/trace-config
 POST	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>/retry
@@ -313,7 +307,6 @@ POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/cancel
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/download-url
-POST	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/download
 POST	/console/api/apps/<uuid:app_id>/workflows/convert-type
 POST	/console/api/apps/workflows/online-users
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
