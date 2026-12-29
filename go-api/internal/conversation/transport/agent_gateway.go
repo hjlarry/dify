@@ -15,6 +15,7 @@ import (
 )
 
 func (a API) agentCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/agent/knowledge/prepare", httpserver.PluginInner(a.InnerKey, a.agentSpace))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/skills/{name}/inspect", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/manifest", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/prompt", httpserver.PluginInner(a.InnerKey, a.agentConfig))
@@ -28,10 +29,7 @@ func (a API) agentCallbacks(mux *http.ServeMux) {
 }
 
 func agentPayload(w http.ResponseWriter, r *http.Request, out any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20))
-	dec.DisallowUnknownFields()
-	dec.UseNumber()
-	if dec.Decode(out) != nil || dec.Decode(new(any)) != io.EOF {
+	if !decodeAgent(w, r, out, 64<<20) {
 		httpserver.WriteError(w, 400, "invalid_request", "Invalid request.")
 		return false
 	}
@@ -161,4 +159,11 @@ func (a API) agentTool(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpserver.WriteError(w, 500, "agent_tool_invoke_unexpected_error", "Unexpected tool invocation error.")
 	}
+}
+
+func decodeAgent(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.DisallowUnknownFields()
+	dec.UseNumber()
+	return dec.Decode(out) == nil && dec.Decode(new(any)) == io.EOF
 }

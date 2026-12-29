@@ -54,3 +54,25 @@ func (a API) agentKnowledge(w http.ResponseWriter, r *http.Request) {
 		"total_price": u.TotalPrice, "currency": u.Currency, "latency": u.Latency,
 	}})
 }
+
+func agentSpaceError(w http.ResponseWriter, err error) {
+	var rejection *identity.Rejection
+	if !errors.As(err, &rejection) {
+		rejection = knowledge.ErrSpaceDisabled
+	}
+	httpserver.WriteError(w, rejection.Status, rejection.Code, rejection.Message)
+}
+func (a API) agentSpace(w http.ResponseWriter, r *http.Request) {
+	var req domain.AgentSpaceRequest
+	if !decodeAgent(w, r, &req, 1<<20) {
+		agentSpaceError(w, knowledge.ErrSpaceRequest)
+		return
+	}
+	result, err := a.Service.PrepareAgentSpace(r.Context(), req)
+	if err != nil {
+		agentSpaceError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, 200, result)
+}

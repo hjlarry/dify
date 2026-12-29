@@ -69,6 +69,53 @@ func (q *Queries) AgentDatasetScope(ctx context.Context, arg AgentDatasetScopePa
 	return i, err
 }
 
+const agentKnowledgeExecution = `-- name: AgentKnowledgeExecution :one
+SELECT s.config_snapshot FROM apps a
+JOIN agents g ON g.tenant_id=a.tenant_id AND g.id=$1::text::uuid
+ AND g.status='active' AND g.agent_kind='dify_agent'
+JOIN agent_config_snapshots s ON s.agent_id=g.id AND s.tenant_id=g.tenant_id AND s.id=$2::text::uuid
+WHERE a.id=$3::text::uuid AND a.tenant_id=$4::text::uuid AND a.status='normal'
+ AND (($5::text='end-user' AND EXISTS (
+ SELECT 1 FROM end_users u WHERE u.id=$6::text::uuid AND u.tenant_id=a.tenant_id AND u.app_id=a.id))
+ OR ($5::text='account' AND EXISTS (
+ SELECT 1 FROM tenant_account_joins j JOIN accounts u ON j.account_id=u.id AND u.status='active'
+ WHERE j.tenant_id=a.tenant_id AND j.account_id=$6::text::uuid)))
+ AND (($7::text='' AND a.mode='agent' AND a.id IN (g.app_id,g.backing_app_id))
+ OR (a.mode IN ('advanced-chat','workflow') AND EXISTS (
+ SELECT 1 FROM workflow_agent_node_bindings b WHERE b.tenant_id=a.tenant_id AND b.app_id=a.id
+ AND b.workflow_id=nullif($7::text,'')::uuid AND b.node_id=$8::text
+ AND b.agent_id=g.id AND b.current_snapshot_id=s.id)))
+`
+
+type AgentKnowledgeExecutionParams struct {
+	Agent     string `json:"agent"`
+	Snapshot  string `json:"snapshot"`
+	App       string `json:"app"`
+	Tenant    string `json:"tenant"`
+	ActorRole string `json:"actor_role"`
+	Actor     string `json:"actor"`
+	Workflow  string `json:"workflow"`
+	Node      string `json:"node"`
+}
+
+// Reports can arrive after the last event. Recheck current binding and user
+// even then. Preparation additionally requires the active execution lease.
+func (q *Queries) AgentKnowledgeExecution(ctx context.Context, arg AgentKnowledgeExecutionParams) (string, error) {
+	row := q.db.QueryRow(ctx, agentKnowledgeExecution,
+		arg.Agent,
+		arg.Snapshot,
+		arg.App,
+		arg.Tenant,
+		arg.ActorRole,
+		arg.Actor,
+		arg.Workflow,
+		arg.Node,
+	)
+	var config_snapshot string
+	err := row.Scan(&config_snapshot)
+	return config_snapshot, err
+}
+
 const agentMessageCaller = `-- name: AgentMessageCaller :many
 SELECT l.task_id::text AS task,m.id::text AS message_id,b.id::text AS participant,s.config_snapshot
  FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id

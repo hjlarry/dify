@@ -65,3 +65,22 @@ FROM agents a LEFT JOIN agent_config_snapshots c
  ON c.tenant_id=a.tenant_id AND c.agent_id=a.id AND c.id=sqlc.arg(snapshot)::text::uuid
 WHERE a.id=sqlc.arg(agent)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
  AND a.status='active' AND a.agent_kind='dify_agent';
+
+-- name: AgentKnowledgeExecution :one
+-- Reports can arrive after the last event. Recheck current binding and user
+-- even then. Preparation additionally requires the active execution lease.
+SELECT s.config_snapshot FROM apps a
+JOIN agents g ON g.tenant_id=a.tenant_id AND g.id=sqlc.arg(agent)::text::uuid
+ AND g.status='active' AND g.agent_kind='dify_agent'
+JOIN agent_config_snapshots s ON s.agent_id=g.id AND s.tenant_id=g.tenant_id AND s.id=sqlc.arg(snapshot)::text::uuid
+WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal'
+ AND ((sqlc.arg(actor_role)::text='end-user' AND EXISTS (
+ SELECT 1 FROM end_users u WHERE u.id=sqlc.arg(actor)::text::uuid AND u.tenant_id=a.tenant_id AND u.app_id=a.id))
+ OR (sqlc.arg(actor_role)::text='account' AND EXISTS (
+ SELECT 1 FROM tenant_account_joins j JOIN accounts u ON j.account_id=u.id AND u.status='active'
+ WHERE j.tenant_id=a.tenant_id AND j.account_id=sqlc.arg(actor)::text::uuid)))
+ AND ((sqlc.arg(workflow)::text='' AND a.mode='agent' AND a.id IN (g.app_id,g.backing_app_id))
+ OR (a.mode IN ('advanced-chat','workflow') AND EXISTS (
+ SELECT 1 FROM workflow_agent_node_bindings b WHERE b.tenant_id=a.tenant_id AND b.app_id=a.id
+ AND b.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND b.node_id=sqlc.arg(node)::text
+ AND b.agent_id=g.id AND b.current_snapshot_id=s.id)));

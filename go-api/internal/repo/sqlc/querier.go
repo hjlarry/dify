@@ -52,6 +52,9 @@ type Querier interface {
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
 	AgentFileTenant(ctx context.Context, tenant string) (bool, error)
+	// Reports can arrive after the last event. Recheck current binding and user
+	// even then. Preparation additionally requires the active execution lease.
+	AgentKnowledgeExecution(ctx context.Context, arg AgentKnowledgeExecutionParams) (string, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
