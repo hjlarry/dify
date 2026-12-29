@@ -1,0 +1,110 @@
+package repo_test
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+)
+
+func TestKnowledgeSpaceGrantFence(t *testing.T) {
+	ctx := t.Context()
+	pool := pgtest.Open(t)
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, pool, query, args...) }
+	tenant, account, app, space, remote := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO tenants(id,name) VALUES($1,'tenant')`, tenant)
+	exec(`INSERT INTO accounts(id,name,email,status) VALUES($1,'owner','owner@example.org','active')`, account)
+	exec(`INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'owner')`, tenant, account)
+	exec(`INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Assistant','agent',true,true)`, app, tenant)
+	exec(`INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state)
+ VALUES ($1,$2,$3,'seed',$4,'active')`, space, tenant, account, remote)
+	exec(`INSERT INTO knowledge_fs_authorization_revisions(id,tenant_id,control_space_id,membership_epoch,space_acl_epoch,external_access_epoch,content_policy_revision,revoke_sequence)
+ VALUES (gen_random_uuid(),$1,$2,3,5,7,2,0)`, tenant, space)
+	exec(`INSERT INTO app_knowledge_fs_space_joins(id,tenant_id,control_space_id,app_id,join_type,status) VALUES(gen_random_uuid(),$1,$2,$3,'agent','active')`, tenant, space, app)
+	exec(`INSERT INTO knowledge_fs_external_access_policies(id,tenant_id,control_space_id,agent_enabled,workflow_enabled) VALUES(gen_random_uuid(),$1,$2,true,false)`, tenant, space)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := crypto.NewRS256Signer("test", pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &repo.Store{Pool: pool}
+	issuer := usecase.SpaceIssuer{Store: store, Key: signer, Issuer: "dify-control-plane", Audience: "knowledge-fs", TTL: 30, Preview: func(context.Context, domain.SpaceAccess, bool) (bool, error) { return true, nil }}
+	a := domain.SpaceAccess{SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: tenant, App: app, User: account, Role: "account"}, Channel: "agent"}, Control: space, Operation: "retrieveEvidence"}
+	check := func(allowed bool) domain.SpaceGrant {
+		t.Helper()
+		grant, err := issuer.Issue(ctx, a)
+		if allowed && (err != nil || grant.Space != remote || grant.Token == "") || !allowed && (err == nil || grant.Token != "") {
+			t.Fatal("incorrect issuance", allowed, err)
+		}
+		return grant
+	}
+	check(false)
+	exec(`INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,cutover_at,product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only)
+ VALUES (gen_random_uuid(),$1,'observing',now(),true,true,true,true)`, tenant)
+	first := check(true)
+	exec(`ALTER TABLE knowledge_fs_capability_issuance_audits ADD CONSTRAINT force_error CHECK(false) NOT VALID`)
+	check(false)
+	exec(`ALTER TABLE knowledge_fs_capability_issuance_audits DROP CONSTRAINT force_error`)
+	var recorded, audited int
+	if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM knowledge_fs_capability_issuance_reservations),
+ (SELECT count(*) FROM knowledge_fs_capability_issuance_audits WHERE length(jti_hash)=71 AND claims_summary->>'action'='queries.retrieval_test')`).Scan(&recorded, &audited); err != nil || recorded != 1 || audited != 1 {
+		t.Fatal(recorded, audited, err)
+	}
+	// A second connection cannot acquire the revocation lock during signing.
+	_, err = store.IssueSpace(ctx, a, func(rev domain.SpaceRevision) (domain.SpaceIssuance, error) {
+		if rev.Membership != 3 || rev.ACL != 5 || rev.External != 7 {
+			t.Error("wrong revision")
+		}
+		var id string
+		e := pool.QueryRow(ctx, `SELECT id::text FROM knowledge_fs_authorization_revisions WHERE tenant_id=$1 FOR UPDATE NOWAIT`, tenant).Scan(&id)
+		var pg *pgconn.PgError
+		if !errors.As(e, &pg) || pg.Code != "55P03" {
+			t.Error("unfenced revision", e)
+		}
+		return domain.SpaceIssuance{}, domain.ErrSpaceDisabled
+	})
+	if err == nil {
+		t.Fatal("failed signer")
+	}
+	exec(`UPDATE knowledge_fs_authorization_revisions SET space_acl_epoch=6 WHERE tenant_id=$1`, tenant)
+	if check(true).Fingerprint == first.Fingerprint {
+		t.Fatal("stale fingerprint")
+	}
+	job := uuid.NewString()
+	exec(`INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,new_control_space_id) VALUES($1,$2,$3)`, job, tenant, space)
+	exec(`INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,desired_enabled) VALUES(gen_random_uuid(),$1,$2,false)`, job, tenant)
+	check(false)
+	a.Operation = "statKnowledgeFs"
+	check(true)
+	a.Operation = "retrieveEvidence"
+	exec(`UPDATE knowledge_fs_upgrade_documents SET availability_reconciled_at=$1 WHERE job_id=$2`, time.Now(), job)
+	check(true)
+	exec(`UPDATE knowledge_fs_external_access_policies SET agent_enabled=false WHERE tenant_id=$1`, tenant)
+	check(false)
+	a.Channel = "interactive"
+	check(true)
+	exec(`UPDATE knowledge_fs_control_spaces SET owner_account_id=$1 WHERE id=$2`, uuid.NewString(), space)
+	check(false)
+	exec(`INSERT INTO knowledge_fs_control_space_permissions(id,tenant_id,control_space_id,account_id,role,status) VALUES(gen_random_uuid(),$1,$2,$3,'viewer','active')`, tenant, space, account)
+	check(false)
+	exec(`UPDATE knowledge_fs_control_spaces SET visibility='partial_members' WHERE id=$1`, space)
+	check(true)
+	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET rolled_back_at=now() WHERE tenant_id=$1`, tenant)
+	check(false)
+}

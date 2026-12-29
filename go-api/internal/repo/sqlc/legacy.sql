@@ -225,7 +225,7 @@ CREATE TABLE public.knowledge_fs_staged_uploads (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, upload_file_id uuid NOT NULL
 );
 CREATE TABLE public.knowledge_fs_upgrade_jobs (
-    id uuid PRIMARY KEY, tenant_id uuid NOT NULL
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, new_control_space_id uuid
 );
 CREATE TABLE public.knowledge_fs_upgrade_file_leases (
     id uuid PRIMARY KEY, job_id uuid NOT NULL, old_upload_file_id uuid NOT NULL,
@@ -241,4 +241,45 @@ CREATE TABLE public.tidb_auth_bindings (
     active boolean NOT NULL DEFAULT false,status varchar(255) NOT NULL DEFAULT 'CREATING',
     account varchar(255) NOT NULL,password varchar(255) NOT NULL,qdrant_endpoint varchar(512),
     created_at timestamp NOT NULL DEFAULT current_timestamp
+);
+
+-- Read-side projections of Dify's existing KnowledgeFS authorization data.
+-- api/models/knowledge_fs.py and api/models/knowledge_fs_cutover.py.
+CREATE TABLE public.knowledge_fs_upgrade_documents (
+    id uuid PRIMARY KEY, job_id uuid NOT NULL, tenant_id uuid NOT NULL,
+    desired_enabled boolean NOT NULL, availability_reconciled_at timestamp
+);
+CREATE TABLE public.knowledge_fs_workspace_cutover_ledgers (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL UNIQUE, phase varchar(32) NOT NULL,
+    cutover_at timestamp, rolled_back_at timestamp, product_routes_enabled boolean NOT NULL,
+    capability_v2_enabled boolean NOT NULL, integrated_mode_enabled boolean NOT NULL, legacy_acl_read_only boolean NOT NULL
+);
+CREATE TABLE public.knowledge_fs_authorization_revisions (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
+    membership_epoch bigint NOT NULL, space_acl_epoch bigint NOT NULL, external_access_epoch bigint NOT NULL,
+    content_policy_revision bigint NOT NULL, revoke_sequence bigint NOT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (tenant_id,control_space_id)
+);
+CREATE TABLE public.knowledge_fs_control_space_permissions (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
+    account_id uuid NOT NULL, role varchar(32) NOT NULL, status varchar(32) NOT NULL
+);
+CREATE TABLE public.knowledge_fs_external_access_policies (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
+    agent_enabled boolean NOT NULL, workflow_enabled boolean NOT NULL, UNIQUE(tenant_id,control_space_id)
+);
+CREATE TABLE public.app_knowledge_fs_space_joins (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL, app_id uuid NOT NULL,
+    join_type varchar(32) NOT NULL, status varchar(32) NOT NULL
+);
+CREATE TABLE public.knowledge_fs_capability_issuance_reservations (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL, grant_id uuid NOT NULL,
+    trace_id varchar(128) NOT NULL, subject varchar(255) NOT NULL, caller_kind varchar(32) NOT NULL,
+    request_summary json NOT NULL, status varchar(16) NOT NULL, issued_at timestamp, token_expires_at timestamp,
+    failed_at timestamp, failure_code varchar(128), cleanup_after timestamp, row_version bigint NOT NULL,
+    created_at timestamp NOT NULL, updated_at timestamp NOT NULL, UNIQUE(tenant_id,grant_id)
+);
+CREATE TABLE public.knowledge_fs_capability_issuance_audits (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid, trace_id varchar(128) NOT NULL,
+    jti_hash varchar(80) NOT NULL, claims_summary json NOT NULL, created_at timestamp NOT NULL, updated_at timestamp NOT NULL
 );

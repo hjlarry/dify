@@ -23,6 +23,7 @@ type Querier interface {
 	ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error)
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
 	ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error)
+	ActiveSpaceCutover(ctx context.Context, tenant string) (string, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
@@ -69,6 +70,7 @@ type Querier interface {
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
 	AttachConversationAgent(ctx context.Context, arg AttachConversationAgentParams) (int64, error)
+	AuditSpaceGrant(ctx context.Context, arg AuditSpaceGrantParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
@@ -260,6 +262,8 @@ type Querier interface {
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error)
+	IssuableAppSpace(ctx context.Context, arg IssuableAppSpaceParams) (string, error)
+	IssuablePreviewSpace(ctx context.Context, arg IssuablePreviewSpaceParams) (string, error)
 	KeywordSegments(ctx context.Context, arg KeywordSegmentsParams) ([]KeywordSegmentsRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
@@ -316,6 +320,7 @@ type Querier interface {
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
+	LockSpaceRevision(ctx context.Context, arg LockSpaceRevisionParams) (LockSpaceRevisionRow, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
 	LockTagPool(ctx context.Context, scope string) error
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
@@ -376,6 +381,7 @@ type Querier interface {
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
+	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
 	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
@@ -461,6 +467,7 @@ type Querier interface {
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
+	SpaceAvailabilityPending(ctx context.Context, arg SpaceAvailabilityPendingParams) (bool, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
