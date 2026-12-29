@@ -35,6 +35,12 @@ func (m Meter) fixed(ctx context.Context, model domain.Model, run func(func() er
 		creator = "unknown"
 	}
 	meta := map[string]string{"source": "llm.invoke", "provider": model.ID.String(), "model": model.Name, "created_by": creator, "app_type": app}
+	for key, value := range model.Metering {
+		switch key {
+		case "source", "agent_run_id", "invocation_id", "agent_mode", "call_index", "app_id", "agent_config_version_kind", "workflow_run_id", "node_execution_id", "trace_id":
+			meta[key] = value
+		}
+	}
 	if model.Type != "llm" {
 		meta["source"] = "model.invoke"
 		meta["model_type"] = model.Type

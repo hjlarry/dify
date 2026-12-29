@@ -27,6 +27,7 @@ type ServiceAuth interface {
 }
 
 type API struct {
+	InnerKey string
 	Service  *conversation.Service
 	Tokens   ServiceAuth
 	Apps     *apps.Service
@@ -55,6 +56,7 @@ type payload struct {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.agentCallbacks(mux)
 	a.conversationRoutes(mux)
 	mux.HandleFunc("GET /v1/messages", a.query(a.messages))
 	mux.HandleFunc("POST /v1/messages/{message}/feedbacks", a.withBody(a.feedback))

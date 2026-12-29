@@ -36,7 +36,11 @@ func main() {
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
 	workflowhttp.API{Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
-	chathttp.API{Service: b.Chats, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	innerKey := cfg.PluginInnerKey
+	if cfg.PluginDaemonKey == "" {
+		innerKey = ""
+	}
+	chathttp.API{Service: b.Chats, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

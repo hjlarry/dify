@@ -97,8 +97,9 @@ type Object = map[string]any
 type Model struct {
 	Dispatch
 	Name, Type         string
-	Cost               *Cost  `json:"-"`
-	AppType, CreatedBy string `json:"-"`
+	Cost               *Cost             `json:"-"`
+	AppType, CreatedBy string            `json:"-"`
+	Metering           map[string]string `json:"-"`
 }
 type LLMRequest struct {
 	Model

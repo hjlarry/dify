@@ -1,0 +1,129 @@
+package transport
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/platform/sse"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+)
+
+func (a API) agentCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/agent/llm/invoke", httpserver.PluginInner(a.InnerKey, a.agentModel))
+}
+
+func agentPayload(w http.ResponseWriter, r *http.Request, out any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20))
+	dec.DisallowUnknownFields()
+	dec.UseNumber()
+	if dec.Decode(out) != nil || dec.Decode(new(any)) != io.EOF {
+		httpserver.WriteError(w, 400, "invalid_request", "Invalid request.")
+		return false
+	}
+	return true
+}
+
+func agentError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrInvalid):
+		httpserver.WriteError(w, 400, "invalid_request", "Invalid request.")
+	case errors.Is(err, domain.ErrAgentApp):
+		httpserver.WriteError(w, 404, "app_not_found", domain.ErrAgentApp.Error())
+	case errors.Is(err, domain.ErrAgentTenant):
+		httpserver.WriteError(w, 403, "app_tenant_mismatch", domain.ErrAgentTenant.Error())
+	case errors.Is(err, run.ErrAgentBinding):
+		httpserver.WriteError(w, 403, "permission_denied", "Agent execution is unavailable.")
+	case errors.Is(err, commercial.ErrQuotaExceeded):
+		httpserver.WriteError(w, 429, "agent_llm_quota_exceeded", "Insufficient AI Credits.")
+	case errors.Is(err, provider.ErrMissing):
+		httpserver.WriteError(w, 404, "model_not_found", "Model not found.")
+	case errors.Is(err, run.ErrAgentRequest), errors.Is(err, provider.ErrInvalid), errors.Is(err, provider.ErrCredentials), errors.Is(err, provider.ErrCredentialMissing), errors.Is(err, provider.ErrPluginIdentity):
+		httpserver.WriteError(w, 400, "invalid_model_request", "Invalid model request.")
+	default:
+		httpserver.WriteError(w, 500, "internal_server_error", "Agent request failed.")
+	}
+}
+
+func agentStreamFailure(err error) fields {
+	code, kind, message := -500, "AgentLLMInvocationError", "Agent LLM invocation failed."
+	var plugin *provider.PluginError
+	switch {
+	case errors.Is(err, commercial.ErrQuotaExceeded):
+		code, kind, message = -429, "AgentLLMQuotaExceededError", "Insufficient hosted model quota remaining."
+	case errors.As(err, &plugin):
+		switch plugin.Kind {
+		case "InvokeRateLimitError", "InvokeAuthorizationError", "InvokeBadRequestError", "InvokeConnectionError", "InvokeServerUnavailableError":
+			kind = plugin.Kind
+		default:
+			if plugin.Status == 429 {
+				kind = "InvokeRateLimitError"
+			}
+		}
+	}
+	raw, _ := json.Marshal(map[string]string{"error_type": kind, "message": message})
+	return fields{"code": code, "message": string(raw), "data": nil}
+}
+
+func (a API) agentModel(w http.ResponseWriter, r *http.Request) {
+	var payload domain.AgentModelRequest
+	if !agentPayload(w, r, &payload) {
+		return
+	}
+	req, err := a.Service.PrepareAgentModel(r.Context(), payload)
+	if err != nil {
+		agentError(w, err)
+		return
+	}
+	stream, err := sse.NewWriter(w)
+	if err != nil {
+		agentError(w, err)
+		return
+	}
+	var writeErr error
+	err = a.Service.Workflows.Client.InvokeLLM(r.Context(), req, func(chunk provider.Chunk) error {
+		data, err := agentChunk(chunk)
+		if err != nil {
+			return err
+		}
+		writeErr = stream.WriteData(fields{"code": 0, "message": "", "data": data})
+		return writeErr
+	})
+	if err != nil && writeErr == nil && r.Context().Err() == nil {
+		_ = stream.WriteData(agentStreamFailure(err))
+	}
+}
+
+// The Agent consumes Graphon's LLMResultChunk. A plugin may report just
+// token counts, but the downstream usage schema requires every price field.
+func agentChunk(c provider.Chunk) (fields, error) {
+	d := c.Delta
+	delta := fields{"index": d.Index, "message": d.Message, "usage": nil, "finish_reason": nil}
+	if d.FinishReason != "" {
+		delta["finish_reason"] = d.FinishReason
+	}
+	if d.Usage != nil {
+		raw, err := json.Marshal(d.Usage)
+		if err != nil {
+			return nil, err
+		}
+		usage, err := provider.ReadUsage(raw)
+		if err != nil {
+			return nil, err
+		}
+		delta["usage"] = usage
+	}
+	data := fields{"model": c.Model, "system_fingerprint": nil, "delta": delta}
+	if c.Fingerprint != "" {
+		data["system_fingerprint"] = c.Fingerprint
+	}
+	if c.Structured != nil {
+		data["structured_output"] = c.Structured
+	}
+	return data, nil
+}

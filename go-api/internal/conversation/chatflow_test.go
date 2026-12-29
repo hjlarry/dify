@@ -75,7 +75,7 @@ func pluginHost(t *testing.T, graph string, handle func(http.ResponseWriter, moc
 	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
 	launcher := execution.NewLauncher(w.Worker(), 16)
 	t.Cleanup(func() { launcher.Close(5 * time.Second) })
-	transport.API{Service: s, Tokens: tokens, Launcher: launcher, Apps: &apps.Service{Auth: c.Auth}, Required: c.Required}.Register(c.Mux)
+	transport.API{Service: s, InnerKey: "test-inner", Tokens: tokens, Launcher: launcher, Apps: &apps.Service{Auth: c.Auth}, Required: c.Required}.Register(c.Mux)
 	c.Client.Timeout = 10 * time.Second
 	c.Start()
 	c.Login()

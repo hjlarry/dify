@@ -75,10 +75,14 @@ func TestHostedCreditDelivery(t *testing.T) {
 	if err != nil || seen != 2 || len(b.holds) != 1 || b.holds[0].Bucket != "paid" || b.holds[0].Amount != 3 || b.holds[0].Meta["app_type"] != "workflow" || len(b.commits) != 2 || b.commits[0].ReservationID != b.commits[1].ReservationID || b.commits[0].ActualAmount != 3 || b.released != 0 {
 		t.Fatal(err, seen, b)
 	}
+	req.Metering = map[string]string{"source": "agent_llm_gateway", "call_index": "2", "app_type": "forged", "private": "hidden"}
 	b.failures = 2
 	err = c.InvokeLLM(ctx, req, func(domain.Chunk) error { t.Error("unsettled output"); return nil })
 	if !errors.Is(err, domain.ErrSettlement) || b.released != 0 {
 		t.Fatal(err, b)
+	}
+	if meta := b.holds[1].Meta; meta["app_type"] != "workflow" || meta["source"] != "agent_llm_gateway" || meta["call_index"] != "2" || meta["private"] != "" {
+		t.Fatal(meta)
 	}
 	m.Cost = &domain.Cost{Bucket: "trial", Amount: 1}
 	m.Type = "rerank"
