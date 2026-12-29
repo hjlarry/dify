@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -48,9 +50,9 @@ func (c Console) memberRoles(w http.ResponseWriter, r *http.Request) {
 	respond(w, out, err)
 }
 
-func roleStrings(b *httpserver.OpenBody, key string) []string {
+func roleStrings(b *httpserver.OpenBody, key string, allowNull bool) []string {
 	raw, ok := b.Take(key, false)
-	if !ok || raw == nil {
+	if !ok || raw == nil && allowNull {
 		return []string{}
 	}
 	items, ok := raw.([]any)
@@ -76,10 +78,96 @@ func (c Console) replaceMemberRoles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ids := roleStrings(b, "role_ids")
+	ids := roleStrings(b, "role_ids", true)
 	if !b.ValidFields(w) {
 		return
 	}
 	out, err := c.Auth.ReplaceMemberRoles(r.Context(), sc, r.PathValue("member_id"), rbacLanguage(r), ids)
 	respond(w, out, err)
+}
+
+func (c Console) permissionCatalog(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sc, _ := domain.Console(r.Context())
+		out, err := c.Auth.Enterprise.PermissionCatalog(r.Context(), sc.ID, sc.AccountID, kind, rbacLanguage(r), c.Auth.Config.BillingEnabled)
+		respond(w, out, err)
+	}
+}
+
+func (c Console) roleMembers(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	id, err := uuid.Parse(r.PathValue("role_id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	b := httpserver.OpenQuery(r)
+	q := roleQuery(r, b)
+	if !b.ValidFields(w) {
+		return
+	}
+	out, err := c.Auth.Enterprise.RoleMembers(r.Context(), sc.ID, id.String(), q)
+	respond(w, out, err)
+}
+
+func (c Console) roleItem(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	sc, _ := domain.Console(ctx)
+	id := r.PathValue("role_id")
+	if id != "" {
+		v, err := uuid.Parse(id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		id = v.String()
+	}
+	if err := c.Auth.CheckRoleManagement(ctx, sc, r.Method != http.MethodGet); err != nil {
+		WriteError(w, err)
+		return
+	}
+	lang := rbacLanguage(r)
+	switch r.Method {
+	case http.MethodGet:
+		out, err := c.Auth.Enterprise.WorkspaceRole(ctx, sc.ID, sc.AccountID, id, lang, c.Auth.Config.BillingEnabled)
+		respond(w, out, err)
+	case http.MethodDelete:
+		err := c.Auth.DeleteRole(ctx, sc, id, lang)
+		respond(w, map[string]string{"result": "success"}, err)
+	default:
+		var out commercial.RBACRole
+		var err error
+		if r.Method == http.MethodPost && id != "" {
+			b, ok := httpserver.ReadOpenBody(w, r, "CopyRoleParam", bodyLimit)
+			if !ok {
+				return
+			}
+			copyMembers := b.BoolDefault("copy_member", true)
+			if !b.ValidFields(w) {
+				return
+			}
+			out, err = c.Auth.Enterprise.CopyRole(ctx, sc.ID, sc.AccountID, id, lang, copyMembers)
+		} else {
+			b, ok := httpserver.ReadOpenBody(w, r, "_RoleUpsertRequest", bodyLimit)
+			if !ok {
+				return
+			}
+			name := b.String("name", true, 0)
+			description := b.StringDefault("description", "", 0)
+			keys := roleStrings(b, "permission_keys", false)
+			if !b.ValidFields(w) {
+				return
+			}
+			out, err = c.Auth.SaveRole(ctx, sc, id, lang, commercial.RoleMutation{Name: *name, Description: description, Keys: keys})
+		}
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		status := 200
+		if r.Method == http.MethodPost {
+			status = 201
+		}
+		httpserver.WriteJSON(w, status, out)
+	}
 }

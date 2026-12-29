@@ -3,11 +3,16 @@ package transport_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -76,4 +81,92 @@ func TestBuiltinWorkspaceRoles(t *testing.T) {
 	f.expect("PUT", path(member), `{"role_ids":["admin"]}`, jar, 400)
 	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='normal' WHERE tenant_id=$1 AND account_id=$2", tenant, owner)
 	f.expect("PUT", path(member), `{"role_ids":["editor"]}`, jar, 403)
+}
+
+func TestEnterpriseRoleDirectory(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	who := payload(f.expect("GET", "/identity", "", jar, 200))
+	tenant, owner := who["tenant"].(string), who["account"].(string)
+	role, member, space := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, f.db, q, args...) }
+	exec("INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key) VALUES($1,$2,$3,'space')", space, tenant, owner)
+	exec("INSERT INTO knowledge_fs_authorization_revisions(tenant_id,control_space_id) VALUES($1,$2)", tenant, space)
+	exec("INSERT INTO accounts(id,email,name,status) VALUES($1,'member@example.org','Member','active')", member)
+	exec("INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", tenant, member)
+	var allow, fail atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Inner-Tenant-Id") != tenant {
+			t.Error("workspace not bound")
+		}
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/inner/api/rbac/check-access":
+			var req map[string]string
+			if json.NewDecoder(r.Body).Decode(&req) != nil || req["scene"] != "workspace_role_manage" && req["scene"] != "workspace_member_manage" {
+				t.Error(req)
+			}
+			fmt.Fprintf(w, `{"allowed":%t}`, allow.Load())
+		case "/inner/api/rbac/roles/item", "/inner/api/rbac/roles", "/inner/api/rbac/roles/copy":
+			if q.Get("language") != "ja" || r.Header.Get("X-Inner-Account-Id") != owner {
+				t.Error("role context")
+			}
+			if fail.Load() {
+				http.Error(w, "error", 503)
+				return
+			}
+			if r.Method == "DELETE" {
+				fmt.Fprint(w, `{}`)
+				return
+			}
+			fmt.Fprintf(w, `{"id":%q,"tenant_id":%q,"name":"Help","type":"workspace"}`, role, tenant)
+		case "/inner/api/rbac/roles/members":
+			if q.Get("role_id") != role || q.Get("results_per_page") != "5" {
+				t.Error(q)
+			}
+			fmt.Fprintf(w, `{"data":[{"account_id":%q,"account_name":"Member"}]}`, member)
+		case "/inner/api/rbac/members/rbac-roles":
+			if q.Get("account_id") != member {
+				t.Error(q)
+			}
+			fmt.Fprintf(w, `{"account_id":%q,"roles":[{"id":%q,"name":"Help","type":"workspace"}]}`, member, role)
+		case "/inner/api/rbac/role-permissions/catalog", "/inner/api/rbac/role-permissions/catalog/app", "/inner/api/rbac/role-permissions/catalog/dataset", "/inner/api/rbac/role-permissions/catalog/agent":
+			fmt.Fprint(w, `{"groups":[]}`)
+		default:
+			t.Error(r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	_, gateway, err := httpclient.New(config.Config{Edition: "COMMUNITY", RBACEnabled: true, EnterpriseRBACAPIURL: server.URL, EnterpriseAPISecret: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.auth.Config.RBACEnabled = true
+	f.auth.Enterprise = gateway
+	const base = "/console/api/workspaces/current/rbac/"
+	const lang = "?language=JA"
+	item := base + "roles/" + role
+	f.expect("POST", base+"roles"+lang, `{"name":"Help"}`, jar, 403)
+	allow.Store(true)
+	for _, suffix := range []string{"", "/app", "/dataset", "/agent"} {
+		f.expect("GET", base+"role-permissions/catalog"+suffix, "", jar, 200)
+	}
+	f.expect("GET", item+lang, "", jar, 200)
+	f.expect("GET", item+"/members?limit=5", "", jar, 200)
+	f.expect("POST", base+"roles"+lang, `{"name":"Help","permission_keys":[false]}`, jar, 422)
+	f.expect("POST", base+"roles"+lang, `{"name":"Help"}`, jar, 201)
+	f.expect("POST", item+"/copy"+lang, `{"copy_member":false}`, jar, 201)
+	fail.Store(true)
+	f.expect("PUT", item+lang, `{"name":"Failed"}`, jar, 503)
+	fail.Store(false)
+	f.expect("PUT", item+lang, `{"name":"Help"}`, jar, 200)
+	memberPath := base + "members/" + member + "/rbac-roles"
+	f.expect("GET", memberPath, "", jar, 200)
+	f.expect("PUT", memberPath, fmt.Sprintf(`{"role_ids":[%q]}`, role), jar, 200)
+	f.expect("DELETE", item+lang, "", jar, 200)
+	var epoch int
+	if err = f.db.QueryRow(t.Context(), "SELECT membership_epoch FROM knowledge_fs_authorization_revisions WHERE control_space_id=$1", space).Scan(&epoch); err != nil || epoch != 3 {
+		t.Fatal("expected only successful update, binding and deletion to invalidate", epoch, err)
+	}
 }

@@ -30,7 +30,6 @@ DELETE	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>
 DELETE	/console/api/workspaces/current/rbac/agents/<uuid:agent_id>/access-policies/<string:policy_id>/member-bindings
 DELETE	/console/api/workspaces/current/rbac/apps/<uuid:app_id>/access-policies/<string:policy_id>/member-bindings
 DELETE	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/access-policies/<string:policy_id>/member-bindings
-DELETE	/console/api/workspaces/current/rbac/roles/<uuid:role_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
@@ -291,12 +290,6 @@ GET	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/access-polic
 GET	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/user-access-policies
 GET	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/whitelist
 GET	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/whitelist_config
-GET	/console/api/workspaces/current/rbac/role-permissions/catalog
-GET	/console/api/workspaces/current/rbac/role-permissions/catalog/agent
-GET	/console/api/workspaces/current/rbac/role-permissions/catalog/app
-GET	/console/api/workspaces/current/rbac/role-permissions/catalog/dataset
-GET	/console/api/workspaces/current/rbac/roles/<uuid:role_id>
-GET	/console/api/workspaces/current/rbac/roles/<uuid:role_id>/members
 GET	/console/api/workspaces/current/rbac/workspace/agents/access-policies/<uuid:policy_id>/member-bindings
 GET	/console/api/workspaces/current/rbac/workspace/agents/access-policies/<uuid:policy_id>/role-bindings
 GET	/console/api/workspaces/current/rbac/workspace/agents/access-policy
@@ -568,8 +561,6 @@ POST	/console/api/workspaces/current/log-exports/results/<string:export_kind>/<u
 POST	/console/api/workspaces/current/network-access-groups
 POST	/console/api/workspaces/current/rbac/access-policies
 POST	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>/copy
-POST	/console/api/workspaces/current/rbac/roles
-POST	/console/api/workspaces/current/rbac/roles/<uuid:role_id>/copy
 POST	/console/api/workspaces/current/skills
 POST	/console/api/workspaces/current/skills/<string:skill_id>/assist/messages
 POST	/console/api/workspaces/current/skills/<string:skill_id>/duplicate
@@ -687,7 +678,6 @@ PUT	/console/api/workspaces/current/rbac/apps/<uuid:app_id>/users/<uuid:target_a
 PUT	/console/api/workspaces/current/rbac/apps/<uuid:app_id>/whitelist
 PUT	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/users/<uuid:target_account_id>/access-policies
 PUT	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/whitelist
-PUT	/console/api/workspaces/current/rbac/roles/<uuid:role_id>
 PUT	/console/api/workspaces/current/rbac/workspace/agents/access-policies/<uuid:policy_id>/bindings
 PUT	/console/api/workspaces/current/rbac/workspace/apps/access-policies/<uuid:policy_id>/bindings
 PUT	/console/api/workspaces/current/rbac/workspace/datasets/access-policies/<uuid:policy_id>/bindings

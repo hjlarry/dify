@@ -122,3 +122,33 @@ func (c *Console) ReplaceMemberRoles(ctx context.Context, sc domain.ConsoleSubje
 	}
 	return c.MemberRoles(ctx, sc, id, lang)
 }
+
+func (c *Console) CheckRoleManagement(ctx context.Context, sc domain.ConsoleSubject, write bool) error {
+	if !c.Config.RBACEnabled {
+		return commercial.ErrRBACUnavailable
+	}
+	if err := c.CheckMemberManager(ctx, sc, "workspace_role_manage"); err != nil {
+		return err
+	}
+	if write {
+		return c.CheckPaidWorkspace(ctx, sc.ID)
+	}
+	return nil
+}
+
+// Enterprise owns role definitions. Only a confirmed update or deletion
+// invalidates existing interactive grants. Propagate any local failure.
+func (c *Console) SaveRole(ctx context.Context, sc domain.ConsoleSubject, id, lang string, v commercial.RoleMutation) (commercial.RBACRole, error) {
+	out, err := c.Enterprise.SaveRole(ctx, sc.ID, sc.AccountID, id, lang, v)
+	if err == nil && id != "" {
+		err = c.Accounts.InvalidateRoles(ctx, sc.ID, "")
+	}
+	return out, err
+}
+
+func (c *Console) DeleteRole(ctx context.Context, sc domain.ConsoleSubject, id, lang string) error {
+	if err := c.Enterprise.DeleteRole(ctx, sc.ID, sc.AccountID, id, lang); err != nil {
+		return err
+	}
+	return c.Accounts.InvalidateRoles(ctx, sc.ID, "")
+}
