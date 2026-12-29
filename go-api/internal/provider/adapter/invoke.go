@@ -219,7 +219,10 @@ func (c *Client) EmbeddingTokens(ctx context.Context, m domain.Model, texts []st
 }
 
 func (c *Client) modelResult(ctx context.Context, m domain.Model, route string, data domain.Object, out *domain.Object) error {
-	call := func() error { return c.first(ctx, m.Dispatch, route, data, out) }
+	return c.meteredCall(ctx, m, func() error { return c.first(ctx, m.Dispatch, route, data, out) })
+}
+
+func (c *Client) meteredCall(ctx context.Context, m domain.Model, call func() error) error {
 	if m.Cost == nil {
 		return call()
 	}
