@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
 	"slices"
 	"strings"
@@ -19,7 +20,10 @@ type OpenBody struct {
 	problems []InvalidInput
 }
 
-func ReadOpenBody(w http.ResponseWriter, r *http.Request, model string, limit int64) (*OpenBody, bool) {
+func ReadOpenBody(w http.ResponseWriter, r *http.Request, model string, limit int64, fileFields ...string) (*OpenBody, bool) {
+	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media == "multipart/form-data" {
+		return readOpenMultipart(w, r, limit, fileFields)
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.UseNumber()
 	var value any
