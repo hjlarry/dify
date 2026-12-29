@@ -3,6 +3,7 @@ WITH matching AS MATERIALIZED (
  SELECT a.id,a.name,a.email,a.avatar,a.status,j.role,a.last_login_at,a.last_active_at,a.created_at
  FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
  WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND
+ (NOT sqlc.arg(operators)::boolean OR j.role='dataset_operator') AND
  (sqlc.arg(keyword)::text='' OR strpos(lower(a.name),lower(sqlc.arg(keyword)::text))>0
     OR strpos(lower(a.email),lower(sqlc.arg(keyword)::text))>0)
 ), requested AS (
@@ -29,4 +30,5 @@ SELECT json_build_object(
 SELECT a.id::text AS id,a.email FROM accounts a
 WHERE a.id=ANY(sqlc.arg(accounts)::text[]::uuid[])
  AND NOT EXISTS(SELECT 1 FROM tenant_account_joins j
- WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.account_id=a.id);
+ WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND
+ (NOT sqlc.arg(operators)::boolean OR j.role='dataset_operator') AND j.account_id=a.id);

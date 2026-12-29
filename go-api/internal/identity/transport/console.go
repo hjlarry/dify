@@ -39,6 +39,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+prefix+"system-features", c.systemFeatures)
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /console/api/workspaces/{workspace}/members/pending-invitations":         c.pendingInvitations,
+		"GET /console/api/workspaces/current/dataset-operators":                       c.datasetOperators,
 		"GET /console/api/workspaces/current/members":                                 c.members,
 		"GET /console/api/resource-access-tokens":                                     c.resourceTokens,
 		"POST /console/api/resource-access-tokens":                                    c.resourceTokens,

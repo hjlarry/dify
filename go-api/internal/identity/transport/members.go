@@ -1,12 +1,15 @@
 package transport
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (c Console) members(w http.ResponseWriter, r *http.Request) {
@@ -43,4 +46,33 @@ func (c Console) pendingInvitations(w http.ResponseWriter, r *http.Request) {
 	sc, _ := domain.Console(r.Context())
 	pending, err := c.Auth.PendingInvitations(r.Context(), sc, r.PathValue("workspace"))
 	respond(w, map[string]any{"invitations": pending}, err)
+}
+
+func (c Console) datasetOperators(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	members, err := c.Auth.Accounts.Members(r.Context(), sc.ID, strings.TrimRight(c.Auth.Config.ConsoleAPIURL, "/"), domain.MemberQuery{Operators: true})
+	for i := range members.Accounts {
+		members.Accounts[i].Roles = []commercial.MemberRole{}
+	}
+	respond(w, members, err)
+}
+
+// OpenAPI returns the legacy role of the membership. It does not need
+// enterprise role enrichment, last activity or private avatar URLs.
+func (o *OpenAPI) openMembers(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
+	page, ok := httpserver.ParseOpenPage(w, r, 20, true)
+	if !ok {
+		return
+	}
+	query := domain.MemberQuery{Page: int32(min(page.Page, math.MaxInt32)), Limit: int32(page.Limit)}
+	members, err := o.Auth.Accounts.Members(r.Context(), caller.Workspace.ID, "", query)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(members.Accounts))
+	for _, m := range members.Accounts {
+		out = append(out, map[string]any{"id": m.ID, "name": m.Name, "email": m.Email, "status": m.Status, "avatar": m.Avatar, "role": m.Role})
+	}
+	page.Write(w, "get.workspace.member", map[string]any{"workspace_id": caller.Workspace.ID}, *members.Total, out)
 }

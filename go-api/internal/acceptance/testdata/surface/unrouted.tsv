@@ -268,7 +268,6 @@ GET	/console/api/workflow-run-archives
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
 GET	/console/api/workspaces/current/agents/<string:agent_id>/skills
-GET	/console/api/workspaces/current/dataset-operators
 GET	/console/api/workspaces/current/network-access-groups
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip
@@ -365,7 +364,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:ls
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
-GET	/openapi/v1/workspaces/<string:workspace_id>/members
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/archive

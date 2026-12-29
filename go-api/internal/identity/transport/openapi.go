@@ -41,6 +41,7 @@ func NewOpenAPI(c Console) *OpenAPI {
 	o.Handle("describe.account", domain.OpenPolicy{Personal: true}, o.openAccount)
 	o.Handle("get.workspace", domain.OpenPolicy{Personal: true, Resource: true, Grant: true}, o.openWorkspaces)
 	o.Handle("describe.workspace", domain.OpenPolicy{Personal: true, Grant: true, Workspace: true}, o.openWorkspace)
+	o.Handle("get.workspace.member", domain.OpenPolicy{Grant: true, Workspace: true}, o.openMembers)
 	o.Handle("switch.workspace", domain.OpenPolicy{Grant: true, Workspace: true}, o.switchWorkspace)
 	return o
 }

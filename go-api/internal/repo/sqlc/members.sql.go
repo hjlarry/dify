@@ -13,12 +13,14 @@ const nonmemberEmails = `-- name: NonmemberEmails :many
 SELECT a.id::text AS id,a.email FROM accounts a
 WHERE a.id=ANY($1::text[]::uuid[])
  AND NOT EXISTS(SELECT 1 FROM tenant_account_joins j
- WHERE j.tenant_id=$2::text::uuid AND j.account_id=a.id)
+ WHERE j.tenant_id=$2::text::uuid AND
+ (NOT $3::boolean OR j.role='dataset_operator') AND j.account_id=a.id)
 `
 
 type NonmemberEmailsParams struct {
-	Accounts []string `json:"accounts"`
-	Tenant   string   `json:"tenant"`
+	Accounts  []string `json:"accounts"`
+	Tenant    string   `json:"tenant"`
+	Operators bool     `json:"operators"`
 }
 
 type NonmemberEmailsRow struct {
@@ -27,7 +29,7 @@ type NonmemberEmailsRow struct {
 }
 
 func (q *Queries) NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error) {
-	rows, err := q.db.Query(ctx, nonmemberEmails, arg.Accounts, arg.Tenant)
+	rows, err := q.db.Query(ctx, nonmemberEmails, arg.Accounts, arg.Tenant, arg.Operators)
 	if err != nil {
 		return nil, err
 	}
@@ -51,11 +53,12 @@ WITH matching AS MATERIALIZED (
  SELECT a.id,a.name,a.email,a.avatar,a.status,j.role,a.last_login_at,a.last_active_at,a.created_at
  FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
  WHERE j.tenant_id=$1::text::uuid AND
- ($3::text='' OR strpos(lower(a.name),lower($3::text))>0
-    OR strpos(lower(a.email),lower($3::text))>0)
+ (NOT $3::boolean OR j.role='dataset_operator') AND
+ ($4::text='' OR strpos(lower(a.name),lower($4::text))>0
+    OR strpos(lower(a.email),lower($4::text))>0)
 ), requested AS (
  SELECT m.id, m.name, m.email, m.avatar, m.status, m.role, m.last_login_at, m.last_active_at, m.created_at FROM matching m ORDER BY m.name,m.id
- LIMIT nullif($5::int,0) OFFSET $4::bigint
+ LIMIT nullif($6::int,0) OFFSET $5::bigint
 )
 SELECT json_build_object(
  'total',(SELECT count(*) FROM matching),
@@ -77,6 +80,7 @@ SELECT json_build_object(
 type WorkspaceMembersParams struct {
 	Tenant     string `json:"tenant"`
 	Api        string `json:"api"`
+	Operators  bool   `json:"operators"`
 	Keyword    string `json:"keyword"`
 	PageOffset int64  `json:"page_offset"`
 	PageLimit  int32  `json:"page_limit"`
@@ -86,6 +90,7 @@ func (q *Queries) WorkspaceMembers(ctx context.Context, arg WorkspaceMembersPara
 	row := q.db.QueryRow(ctx, workspaceMembers,
 		arg.Tenant,
 		arg.Api,
+		arg.Operators,
 		arg.Keyword,
 		arg.PageOffset,
 		arg.PageLimit,

@@ -4,6 +4,7 @@ import "github.com/langgenius/dify/go-api/internal/commercial"
 
 type MemberQuery struct {
 	Keyword, Language string
+	Operators         bool
 	Page, Limit       int32
 }
 
