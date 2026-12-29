@@ -53,6 +53,10 @@ func AgentFeatures(body map[string]any) (map[string]any, error) {
 			}
 		}
 	}
+	return fields, normalizeModeration(fields)
+}
+
+func normalizeModeration(fields map[string]any) error {
 	rule := obj(fields["sensitive_word_avoidance"])
 	if rule["enabled"] == false {
 		fields["sensitive_word_avoidance"] = map[string]any{"enabled": false}
@@ -66,8 +70,8 @@ func AgentFeatures(body map[string]any) (map[string]any, error) {
 		}
 		raw, err := json.Marshal(rule)
 		if err != nil || moderation.Validate(raw) != nil {
-			return nil, ErrInvalid
+			return ErrInvalid
 		}
 	}
-	return fields, nil
+	return nil
 }
