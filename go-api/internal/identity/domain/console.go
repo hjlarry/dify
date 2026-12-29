@@ -89,6 +89,7 @@ type AccountStore interface {
 	ChangeMemberRole(context.Context, MemberTarget, string, bool) error
 	RemoveMember(context.Context, MemberTarget, bool, func(context.Context) error) error
 	Members(ctx context.Context, tenant, api string, q MemberQuery) (MemberList, error)
+	PolicyProfiles(ctx context.Context, tenant string, ids []string) (map[string]Member, error)
 	WebStore
 	TokenStore
 	Initialize(context.Context, ConsoleSubject, string, string, string) error

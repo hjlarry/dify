@@ -1,0 +1,126 @@
+package transport
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+const accessPrefix = "/console/api/workspaces/current/rbac/"
+
+func (c Console) registerResourceAccess(mux *http.ServeMux) {
+	for _, kind := range []string{"app", "dataset", "agent"} {
+		workspace := accessPrefix + "workspace/" + kind + "s"
+		resource := accessPrefix + kind + "s/{resource_id}"
+		for _, path := range []string{workspace, resource} {
+			mux.HandleFunc("GET "+path+"/access-policy", c.withAccessTarget(kind, c.accessMatrix))
+			mux.HandleFunc("GET "+path+"/access-policies/{policy_id}/role-bindings", c.withAccessTarget(kind, c.policyRoles))
+			mux.HandleFunc("GET "+path+"/access-policies/{policy_id}/member-bindings", c.withAccessTarget(kind, c.policyMembers))
+		}
+		mux.HandleFunc("PUT "+workspace+"/access-policies/{policy_id}/bindings", c.withAccessTarget(kind, c.replaceBindings))
+		mux.HandleFunc("DELETE "+resource+"/access-policies/{policy_id}/member-bindings", c.withAccessTarget(kind, c.deletePolicyMembers))
+	}
+}
+
+type accessHandler func(http.ResponseWriter, *http.Request, commercial.AccessTarget)
+
+func (c Console) withAccessTarget(kind string, handle accessHandler) http.HandlerFunc {
+	return c.Required(func(w http.ResponseWriter, r *http.Request) {
+		for _, key := range []string{"resource_id", "policy_id", "target_account_id"} {
+			value := r.PathValue(key)
+			// Member bindings on a single resource use a string path parameter.
+			if value == "" || key == "policy_id" && r.PathValue("resource_id") != "" && strings.HasSuffix(r.Pattern, "/member-bindings") {
+				continue
+			}
+			id, err := uuid.Parse(value)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			r.SetPathValue(key, id.String())
+		}
+		sc, _ := domain.Console(r.Context())
+		if !c.Auth.Config.RBACEnabled {
+			WriteError(w, commercial.ErrRBACUnavailable)
+			return
+		}
+		if r.Method != http.MethodGet {
+			if err := c.Auth.CheckPaidWorkspace(r.Context(), sc.ID); err != nil {
+				WriteError(w, err)
+				return
+			}
+		}
+		handle(w, r, commercial.AccessTarget{Kind: kind, Resource: r.PathValue("resource_id"), Tenant: sc.ID, Actor: sc.AccountID, Language: rbacLanguage(r)})
+	})
+}
+
+func (c Console) accessMatrix(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	var q commercial.RoleQuery
+	if t.Resource == "" {
+		b := httpserver.OpenQuery(r)
+		q = roleQuery(r, b)
+		if !b.ValidFields(w) {
+			return
+		}
+	}
+	out, err := c.Auth.AccessMatrix(r.Context(), t, q)
+	if t.Resource == "" {
+		respond(w, out, err)
+		return
+	}
+	respond(w, map[string]any{t.Kind + "_id": t.Resource, "items": out.Items}, err)
+}
+func (c Console) policyRoles(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	out, err := c.Auth.Enterprise.PolicyRoles(r.Context(), t, r.PathValue("policy_id"))
+	respond(w, out, err)
+}
+func (c Console) policyMembers(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	out, err := c.Auth.Enterprise.PolicyMembers(r.Context(), t, r.PathValue("policy_id"))
+	respond(w, out, err)
+}
+func (c Console) replaceBindings(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	b, ok := httpserver.ReadOpenBody(w, r, "_ReplaceBindingsRequest", bodyLimit)
+	if !ok {
+		return
+	}
+	v := commercial.BindingReplacement{Roles: roleStrings(b, "role_ids", true), Accounts: roleStrings(b, "account_ids", true)}
+	if !b.ValidFields(w) {
+		return
+	}
+	out, err := c.Auth.Enterprise.ReplaceWorkspaceBindings(r.Context(), t, r.PathValue("policy_id"), v)
+	respond(w, out, err)
+}
+func (c Console) deletePolicyMembers(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	b, ok := httpserver.ReadOpenBody(w, r, "_DeleteMemberBindingsRequest", bodyLimit)
+	if !ok {
+		return
+	}
+	accounts := roleStrings(b, "account_ids", true)
+	if !b.ValidFields(w) {
+		return
+	}
+	err := c.Auth.Enterprise.RemoveResourceMembers(r.Context(), t, r.PathValue("policy_id"), accounts)
+	respond(w, map[string]string{"result": "success"}, err)
+}
+func (c Console) bindingLock(locked bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(r.PathValue("binding_id"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		ctx := r.Context()
+		sc, _ := domain.Console(ctx)
+		if err = c.Auth.CheckRoleManagement(ctx, sc, true); err != nil {
+			WriteError(w, err)
+			return
+		}
+		out, err := c.Auth.Enterprise.SetBindingLock(ctx, sc.ID, sc.AccountID, id.String(), locked, rbacLanguage(r))
+		respond(w, out, err)
+	}
+}

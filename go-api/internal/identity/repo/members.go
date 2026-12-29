@@ -36,3 +36,15 @@ func (s *Store) NonmemberEmails(ctx context.Context, tenant string, accounts []s
 	}
 	return out, nil
 }
+
+func (s *Store) PolicyProfiles(ctx context.Context, tenant string, ids []string) (map[string]domain.Member, error) {
+	rows, err := sqlc.New(s.pool).PolicyMemberProfiles(ctx, sqlc.PolicyMemberProfilesParams{Tenant: tenant, Accounts: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]domain.Member, len(rows))
+	for _, a := range rows {
+		out[a.ID] = domain.Member{ID: a.ID, Name: a.Name, Email: a.Email, Avatar: &a.Avatar}
+	}
+	return out, nil
+}

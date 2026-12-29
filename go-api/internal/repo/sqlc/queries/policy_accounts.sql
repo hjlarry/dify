@@ -1,0 +1,4 @@
+-- name: PolicyMemberProfiles :many
+SELECT a.id::text AS id, a.name, a.email, coalesce(a.avatar,'')::text AS avatar
+FROM tenant_account_joins j JOIN accounts a ON a.id = j.account_id
+WHERE j.tenant_id = sqlc.arg(tenant)::text::uuid AND a.id = ANY(sqlc.arg(accounts)::text[]::uuid[]);
