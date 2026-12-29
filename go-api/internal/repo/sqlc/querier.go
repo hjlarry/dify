@@ -168,6 +168,7 @@ type Querier interface {
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
+	CreateChildRuntimeApp(ctx context.Context, arg CreateChildRuntimeAppParams) (string, error)
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
@@ -325,6 +326,7 @@ type Querier interface {
 	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
+	LiveChildApp(ctx context.Context, arg LiveChildAppParams) (string, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockAgentCall(ctx context.Context, arg LockAgentCallParams) (AgentCall, error)
 	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
@@ -338,6 +340,7 @@ type Querier interface {
 	LockChatToolFiles(ctx context.Context, arg LockChatToolFilesParams) ([]string, error)
 	LockChatUploads(ctx context.Context, arg LockChatUploadsParams) ([]string, error)
 	LockChatVariable(ctx context.Context, arg LockChatVariableParams) (string, error)
+	LockChildAgent(ctx context.Context, arg LockChildAgentParams) (LockChildAgentRow, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)

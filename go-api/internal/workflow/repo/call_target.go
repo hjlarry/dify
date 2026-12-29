@@ -11,11 +11,15 @@ import (
 )
 
 func (s Runs) CallRelease(ctx context.Context, p domain.CallParent, target domain.CallTarget, pin string) (domain.CallRelease, error) {
+	return callRelease(ctx, sqlc.New(s.Pool), p, target, pin)
+}
+
+func callRelease(ctx context.Context, q *sqlc.Queries, p domain.CallParent, target domain.CallTarget, pin string) (domain.CallRelease, error) {
 	var empty domain.CallRelease
 	if !p.Valid() || target.Kind != "dify" || target.ID == p.Agent || !slices.Contains(p.Config.Targets, target) || pin != "" && uuid.Validate(pin) != nil {
 		return empty, domain.ErrCallUnavailable
 	}
-	row, err := sqlc.New(s.Pool).AgentCallRelease(ctx, sqlc.AgentCallReleaseParams{Tenant: p.Tenant, Agent: target.ID, Pin: pin})
+	row, err := q.AgentCallRelease(ctx, sqlc.AgentCallReleaseParams{Tenant: p.Tenant, Agent: target.ID, Pin: pin})
 	if err != nil {
 		return empty, noRow(err, domain.ErrCallUnavailable)
 	}
