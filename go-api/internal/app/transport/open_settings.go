@@ -12,8 +12,7 @@ func matchOpenMode(w http.ResponseWriter, actual, want string) bool {
 	if actual == want || want == "regular" && actual != "agent" {
 		return true
 	}
-	httpserver.WriteJSON(w, 422, domain.View{"code": "app_mode_mismatch", "status": 422,
-		"message": "This op does not serve apps of this mode.", "hint": "describe.console_app shows the app's mode."})
+	httpserver.OpenModeMismatch(w)
 	return false
 }
 

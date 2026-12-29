@@ -9,9 +9,9 @@ import (
 )
 
 type InvalidInput struct {
-	Type    string   `json:"type"`
-	Loc     []string `json:"loc"`
-	Message string   `json:"msg"`
+	Type    string `json:"type"`
+	Loc     []any  `json:"loc"`
+	Message string `json:"msg"`
 }
 
 func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
@@ -37,11 +37,11 @@ func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, str
 		n, err := strconv.Atoi(s)
 		switch {
 		case err != nil:
-			details = append(details, InvalidInput{"int_parsing", []string{k}, "Input should be a valid integer, unable to parse string as an integer"})
+			details = append(details, InvalidInput{"int_parsing", []any{k}, "Input should be a valid integer, unable to parse string as an integer"})
 		case n < 1:
-			details = append(details, InvalidInput{"greater_than_equal", []string{k}, "Input should be greater than or equal to 1"})
+			details = append(details, InvalidInput{"greater_than_equal", []any{k}, "Input should be greater than or equal to 1"})
 		case k == "limit" && n > 100:
-			details = append(details, InvalidInput{"less_than_equal", []string{k}, "Input should be less than or equal to 100"})
+			details = append(details, InvalidInput{"less_than_equal", []any{k}, "Input should be less than or equal to 100"})
 		default:
 			*value = n
 		}
@@ -50,7 +50,7 @@ func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, str
 	number("limit", &p.Limit)
 	for _, k := range slices.Sorted(maps.Keys(q)) {
 		if strict && k != "page" && k != "limit" && !slices.Contains(extra, k) {
-			details = append(details, InvalidInput{"extra_forbidden", []string{k}, "Extra inputs are not permitted"})
+			details = append(details, InvalidInput{"extra_forbidden", []any{k}, "Extra inputs are not permitted"})
 		}
 	}
 	if len(details) > 0 {

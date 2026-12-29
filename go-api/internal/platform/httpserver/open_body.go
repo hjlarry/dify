@@ -66,12 +66,16 @@ func ReadOpenBody(w http.ResponseWriter, r *http.Request, model string, limit in
 			return &OpenBody{}, true
 		}
 	}
-	ValidationFailed(w, InvalidInput{"model_type", []string{}, "Input should be a valid dictionary or instance of " + model})
+	ValidationFailed(w, InvalidInput{"model_type", []any{}, "Input should be a valid dictionary or instance of " + model})
 	return nil, false
 }
 
 func (b *OpenBody) Reject(name, kind, message string) {
-	b.problems = append(b.problems, InvalidInput{Type: kind, Loc: []string{name}, Message: message})
+	b.RejectAt([]any{name}, kind, message)
+}
+
+func (b *OpenBody) RejectAt(path []any, kind, message string) {
+	b.problems = append(b.problems, InvalidInput{Type: kind, Loc: path, Message: message})
 }
 
 func (b *OpenBody) Take(name string, required bool) (any, bool) {
@@ -153,4 +157,9 @@ func (b *OpenBody) String(name string, required bool, max int) *string {
 		b.Reject(name, "string_too_long", fmt.Sprintf("String should have at most %d characters", max))
 	}
 	return &s
+}
+
+func OpenModeMismatch(w http.ResponseWriter) {
+	WriteJSON(w, 422, map[string]any{"code": "app_mode_mismatch", "status": 422,
+		"message": "This op does not serve apps of this mode.", "hint": "describe.console_app shows the app's mode."})
 }

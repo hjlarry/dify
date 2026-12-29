@@ -61,11 +61,11 @@ func (a API) openApps(w http.ResponseWriter, r *http.Request, caller identity.Op
 		switch f.Mode {
 		case "chat", "agent-chat", "advanced-chat", "workflow":
 		default:
-			problems = append(problems, httpserver.InvalidInput{Type: "enum", Loc: []string{"mode"}, Message: "Input should be 'chat', 'advanced-chat', 'workflow' or 'agent-chat'"})
+			problems = append(problems, httpserver.InvalidInput{Type: "enum", Loc: []any{"mode"}, Message: "Input should be 'chat', 'advanced-chat', 'workflow' or 'agent-chat'"})
 		}
 	}
 	if utf8.RuneCountInString(f.Search) > 200 {
-		problems = append(problems, httpserver.InvalidInput{Type: "string_too_long", Loc: []string{"name"}, Message: "String should have at most 200 characters"})
+		problems = append(problems, httpserver.InvalidInput{Type: "string_too_long", Loc: []any{"name"}, Message: "String should have at most 200 characters"})
 	}
 	if len(problems) != 0 {
 		httpserver.ValidationFailed(w, problems...)

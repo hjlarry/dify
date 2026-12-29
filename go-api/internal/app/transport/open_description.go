@@ -33,11 +33,11 @@ func describeFields(w http.ResponseWriter, r *http.Request) (map[string]bool, bo
 		for i, s := range names {
 			names[i] = "'" + strings.NewReplacer("\\", "\\\\", "'", "\\'", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(s) + "'"
 		}
-		details = append(details, httpserver.InvalidInput{Type: "value_error", Loc: []string{"fields"}, Message: "Value error, unknown field(s): [" + strings.Join(names, ", ") + "]"})
+		details = append(details, httpserver.InvalidInput{Type: "value_error", Loc: []any{"fields"}, Message: "Value error, unknown field(s): [" + strings.Join(names, ", ") + "]"})
 	}
 	for _, name := range slices.Sorted(maps.Keys(q)) {
 		if name != "fields" {
-			details = append(details, httpserver.InvalidInput{Type: "extra_forbidden", Loc: []string{name}, Message: "Extra inputs are not permitted"})
+			details = append(details, httpserver.InvalidInput{Type: "extra_forbidden", Loc: []any{name}, Message: "Extra inputs are not permitted"})
 		}
 	}
 	if len(details) > 0 {
