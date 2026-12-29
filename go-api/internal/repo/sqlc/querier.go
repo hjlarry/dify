@@ -288,6 +288,7 @@ type Querier interface {
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
+	ForgetRetiredCallFile(ctx context.Context, arg ForgetRetiredCallFileParams) (int64, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
 	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
@@ -517,6 +518,9 @@ type Querier interface {
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error
+	// Terminal children cannot publish new artifacts. Exclude every delivered
+	// file, even if the delivery was consumed or the parent is already closed.
+	RetiredCallFiles(ctx context.Context, afterID string) ([]RetiredCallFilesRow, error)
 	RetrievalPrincipal(ctx context.Context, arg RetrievalPrincipalParams) (string, error)
 	// Only allow bindings that still belong to the selected, enabled segment.
 	// Direct generation supplies ids from the in-process retriever. Workflows
