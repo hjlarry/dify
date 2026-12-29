@@ -25,12 +25,15 @@ func GraphHash(raw []byte) (string, error) {
 	if graph == nil || dec.Decode(new(any)) != io.EOF {
 		return "", errors.New("graph must be a single object")
 	}
+	return contentHash(map[string]any{"graph": graph})
+}
+
+func contentHash(value map[string]any) (string, error) {
 	var text strings.Builder
-	text.WriteString(`{"graph": `)
-	if err := pyjson.SortedASCII(&text, graph); err != nil {
+	if err := pyjson.SortedASCII(&text, value); err != nil {
 		return "", err
 	}
-	text.WriteString("}None")
+	text.WriteString("None")
 	sum := sha256.Sum256([]byte(text.String()))
 	return hex.EncodeToString(sum[:]), nil
 }

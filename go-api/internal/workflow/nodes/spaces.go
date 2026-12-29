@@ -49,22 +49,9 @@ func (c *spaceConfig) validate(r engine.Reader) error {
 }
 
 func (c *spaceConfig) filters(ctx context.Context, rt RetrievalRuntime, query string) (*knowledge.AutomaticFilter, error) {
-	normalized := engine.Fields{}
-	for k, v := range c.Filters {
-		switch k {
-		case "created_after", "created_before", "custom_metadata", "document_types", "freshness_statuses", "node_kinds", "source_ids":
-			a, b, _ := strings.Cut(k, "_")
-			k = a + strings.ToUpper(b[:1]) + b[1:]
-		case "createdAfter", "createdBefore", "customMetadata", "documentTypes", "freshnessStatuses", "nodeKinds", "sourceIds", "entities", "languages", "tags":
-		default:
-			return nil, spaceError("Invalid knowledge retrieval filters")
-		}
-		if _, ok := normalized[k]; ok {
-			return nil, spaceError("Duplicate knowledge retrieval filter")
-		}
-		if v != nil {
-			normalized[k] = v
-		}
+	normalized, err := knowledge.SpaceFilters(c.Filters)
+	if err != nil {
+		return nil, spaceError(err.Error())
 	}
 	c.Filters = normalized
 	logic := "or"

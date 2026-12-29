@@ -1,6 +1,10 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"errors"
+	"strings"
+)
 
 // SpaceQuery references an external control space. The adapter resolves
 // the app's binding and issues a scoped capability before calling KnowledgeFS.
@@ -52,3 +56,28 @@ type RetrievalCapability struct {
 	Token                                   string `json:"-"`
 }
 type IssueRetrieval func(ctx context.Context, caller Caller, controlSpace string) (RetrievalCapability, error)
+
+// SpaceFilters converts stored workflow keys to KnowledgeFS request aliases.
+// The draft editor also includes the aliases when comparing saved graphs.
+func SpaceFilters(raw Object) (Object, error) {
+	normalized := Object{}
+	seen := map[string]bool{}
+	for key, value := range raw {
+		switch key {
+		case "created_after", "created_before", "custom_metadata", "document_types", "freshness_statuses", "node_kinds", "source_ids":
+			a, b, _ := strings.Cut(key, "_")
+			key = a + strings.ToUpper(b[:1]) + b[1:]
+		case "createdAfter", "createdBefore", "customMetadata", "documentTypes", "freshnessStatuses", "nodeKinds", "sourceIds", "entities", "languages", "tags":
+		default:
+			return nil, errors.New("Invalid knowledge retrieval filters")
+		}
+		if seen[key] {
+			return nil, errors.New("Duplicate knowledge retrieval filter")
+		}
+		seen[key] = true
+		if value != nil {
+			normalized[key] = value
+		}
+	}
+	return normalized, nil
+}
