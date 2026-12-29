@@ -236,3 +236,38 @@ func TestKnowledgeSpacePermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestEnterpriseMCPIdentity(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/inner/api/mcp/verify-token" || r.Header.Get("Enterprise-Api-Secret-Key") != "ee" || r.URL.RawQuery != "" {
+			t.Error("verify endpoint")
+		}
+		var in map[string]string
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in["app_id"] != "app" {
+			t.Error("missing app")
+		}
+		switch in["token"] {
+		case "valid":
+			fmt.Fprint(w, `{"email":"test@example.test"}`)
+		case "empty":
+			fmt.Fprint(w, `{}`)
+		default:
+			w.WriteHeader(401)
+			fmt.Fprint(w, `{"reason":"sensitive"}`)
+		}
+	}))
+	defer srv.Close()
+	_, enterprise, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL, EnterpriseAPISecret: "ee"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	email, err := enterprise.VerifyMCPIdentity(t.Context(), "valid", "app")
+	if err != nil || email != "test@example.test" {
+		t.Fatal(email, err)
+	}
+	for _, token := range []string{"empty", "bad", ""} {
+		if email, err := enterprise.VerifyMCPIdentity(t.Context(), token, "app"); email != "" || err == nil || strings.Contains(err.Error(), "sensitive") {
+			t.Fatal(email, err)
+		}
+	}
+}

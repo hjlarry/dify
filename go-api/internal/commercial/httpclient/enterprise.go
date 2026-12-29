@@ -253,3 +253,18 @@ func (e *enterpriseClient) AppDeletable(ctx context.Context, app string) (bool, 
 	}
 	return *out.Deletable, nil
 }
+
+// VerifyMCPIdentity is only called by a tools/call on the Enterprise edition.
+// Never forward a verifier's diagnostics (which may echo tokens) over RPC.
+func (e *enterpriseClient) VerifyMCPIdentity(ctx context.Context, token, app string) (string, error) {
+	if !e.enterprise || token == "" || app == "" {
+		return "", commercial.ErrMCPIdentity
+	}
+	var out struct {
+		Email string `json:"email"`
+	}
+	if err := e.main.request(ctx, "POST", "/mcp/verify-token", nil, nil, map[string]string{"token": token, "app_id": app}, &out); err != nil || strings.TrimSpace(out.Email) == "" {
+		return "", commercial.ErrMCPIdentity
+	}
+	return out.Email, nil
+}

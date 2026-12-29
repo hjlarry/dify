@@ -1,6 +1,11 @@
 package commercial
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+var ErrMCPIdentity = errors.New("forwarded identity verification failed")
 
 // TenantEntitlements represents workspace plan and feature limits resolved from dify-saas.
 type TenantEntitlements struct {
@@ -70,6 +75,7 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
@@ -108,6 +114,9 @@ func (CommunityPorts) CheckPermission(_ context.Context, _, _, _, _ string) (boo
 	return true, nil
 }
 
+func (CommunityPorts) VerifyMCPIdentity(context.Context, string, string) (string, error) {
+	return "", ErrMCPIdentity
+}
 func (CommunityPorts) WebAppAccessMode(context.Context, string) (string, error) { return "public", nil }
 func (CommunityPorts) CheckAppAccess(_ context.Context, _, _, _, _ string) (bool, error) {
 	return true, nil
