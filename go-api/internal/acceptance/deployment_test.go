@@ -82,6 +82,7 @@ func TestGoOnlyDeployment(t *testing.T) {
 	worker()
 	d.run("migrate", "-mode", "check")
 	d.run("worker", "-pauses", "import")
+	d.run("worker", "-cutover", "database")
 	stop = d.start("api")
 	if d.JSON("GET", "account/profile", nil, 200)["id"] != d.Account {
 		t.Fatal("lost owner session")

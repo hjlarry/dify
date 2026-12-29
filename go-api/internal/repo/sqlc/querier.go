@@ -220,6 +220,9 @@ type Querier interface {
 	CreateWebVisitor(ctx context.Context, arg CreateWebVisitorParams) (string, error)
 	CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
+	// Cross-tenant totals only, for the offline worker handoff. Only retained
+	// run types participate. Match the complete owner, not just the run UUID.
+	CutoverWork(ctx context.Context) (CutoverWorkRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
 	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)
 	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)

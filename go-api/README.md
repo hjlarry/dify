@@ -51,7 +51,10 @@ docker compose run --rm migrate -mode upgrade
 docker compose run --rm migrate -mode check
 docker compose run --rm --no-deps worker -pauses check
 docker compose run --rm --no-deps worker -pauses import
+docker compose run --rm --no-deps worker -cutover database
 ```
+
+   The database check uses only `DATABASE_URL` and one read-only snapshot. Run it after the pause import while all producers and consumers remain stopped. The command exits nonzero for retained scheduled, running or paused runs without Go ownership, mismatched job records, detached active pauses, live messages, active Agent calls, unfinished Go executions, uncertain effects and unowned trigger or document work. Reconcile those with the original delivery and upstream provider before proceeding. Never retry an uncertain effect blindly. The report also lists queued Go work and adopted pauses. These survive restart, so check the counts against the handoff and verify their outcomes after startup. Counts can overlap. A clean database report alone cannot account for broker deliveries or external work.
 
 5. Start the isolated stack with `docker compose up -d --no-build`. Verify readiness, log in with the existing account and exercise existing keys, files, workflows, indexes, pauses and jobs before and after a restart. The [populated upgrade fixture](internal/acceptance/web/README.md#upgrade-a-populated-copy) uses synthetic data for this rehearsal. Its private manifest is for disposable testing only.
 6. To roll back, close ingress, pause dispatch and stop both new services. Reconcile any newly accepted writes, queued jobs and external actions before restoring the original snapshot or switching back to the preserved original deployment. Verify the original consumers resume exactly once. A blind database restore loses writes since the backup and cannot undo external calls.

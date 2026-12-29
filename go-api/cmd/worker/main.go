@@ -20,11 +20,12 @@ import (
 	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
 )
 
+var cutover = flag.String("cutover", "", "check database ownership after pause import, then exit (database)")
 var pauses = flag.String("pauses", "", "check or import existing Python v1 pauses, then exit")
 
 func main() {
 	flag.Parse()
-	if flag.NArg() != 0 || (*pauses != "" && *pauses != "check" && *pauses != "import") {
+	if flag.NArg() != 0 || (*cutover != "" && (*cutover != "database" || *pauses != "")) || (*pauses != "" && *pauses != "check" && *pauses != "import") {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -40,6 +41,9 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if *cutover == "database" {
+		return checkDatabase(ctx, cfg.DatabaseURL, logger)
+	}
 	if cfg.DatabaseURL == "" || cfg.RedisURL == "" || cfg.SecretKey == "" {
 		return errors.New("DATABASE_URL, REDIS_URL and SECRET_KEY are required for the worker")
 	}

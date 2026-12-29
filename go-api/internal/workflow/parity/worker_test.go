@@ -38,6 +38,9 @@ func TestPythonPauseGoWorkerResume(t *testing.T) {
 		}
 		return cmd
 	}
+	if out, err := worker("-cutover", "database").CombinedOutput(); err == nil || !strings.Contains(string(out), `"legacy_paused":1`) {
+		t.Fatalf("unclaimed Python pause not reported: %v %s", err, out)
+	}
 	// A dry run must not consume the pause. The import can be repeated after
 	// losing the first process before any form submission has been received.
 	for i, mode := range []string{"check", "import", "import"} {
@@ -46,8 +49,14 @@ func TestPythonPauseGoWorkerResume(t *testing.T) {
 			t.Fatalf("%s: %v %s", mode, err, out)
 		}
 	}
+	if out, err := worker("-cutover", "database").CombinedOutput(); err != nil || !strings.Contains(string(out), `"go_paused":1`) {
+		t.Fatalf("adopted pause: %v %s", err, out)
+	}
 	if err := s.SubmitForm(ctx, o.Principal(), "debugger", token, "approve", engine.Fields{}); err != nil {
 		t.Fatal(err)
+	}
+	if out, err := worker("-cutover", "database").CombinedOutput(); err != nil || !strings.Contains(string(out), `"go_ready":1`) {
+		t.Fatalf("ready to resume: %v %s", err, out)
 	}
 	if err := s.SubmitForm(ctx, o.Principal(), "debugger", token, "approve", engine.Fields{}); err == nil {
 		t.Fatal("accepted duplicate submission")
