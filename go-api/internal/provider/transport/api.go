@@ -43,7 +43,10 @@ func failure(w http.ResponseWriter, err error) {
 }
 
 func (a API) handle(mux *http.ServeMux, method, path, scene string, fn action) {
-	mux.HandleFunc(method+" "+prefix+path, a.Required(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(method+" "+prefix+path, a.protected(scene, fn))
+}
+func (a API) protected(scene string, fn action) http.HandlerFunc {
+	return a.Required(func(w http.ResponseWriter, r *http.Request) {
 		sc, err := a.Service.Authorize(r.Context(), scene)
 		if err == nil {
 			err = fn(w, r, sc)
@@ -51,11 +54,12 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, fn action) {
 		if err != nil {
 			failure(w, err)
 		}
-	}))
+	})
 }
 
 func (a API) Register(mux *http.ServeMux) {
 	a.plugins(mux)
+	a.registerBundledIcons(mux)
 	mux.HandleFunc("GET /console/api/workspaces/{tenant}/model-providers/{iconPath...}", a.modelIcon)
 	mux.HandleFunc("GET "+prefix+"plugin/icon", a.pluginIcon)
 	a.handle(mux, "GET", "plugin/asset", "", a.pluginAsset)

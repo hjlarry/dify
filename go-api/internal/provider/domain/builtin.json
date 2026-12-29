@@ -1,0 +1,1179 @@
+{
+  "audio": {
+    "identity": {
+      "author": "hjlarry",
+      "description": {
+        "en_US": "A tool for tts and asr.",
+        "ja_JP": "A tool for tts and asr.",
+        "pt_BR": "A tool for tts and asr.",
+        "zh_Hans": "一个用于文本转语音和语音转文本的工具。"
+      },
+      "icon": "icon.svg",
+      "icon_dark": null,
+      "label": {
+        "en_US": "Audio",
+        "ja_JP": "Audio",
+        "pt_BR": "Audio",
+        "zh_Hans": "音频"
+      },
+      "name": "audio",
+      "tags": [
+        "utilities"
+      ]
+    },
+    "tools": [
+      {
+        "description": {
+          "human": {
+            "en_US": "Convert audio file to text.",
+            "ja_JP": "Convert audio file to text.",
+            "pt_BR": "Convert audio file to text.",
+            "zh_Hans": "将音频文件转换为文本。"
+          },
+          "llm": "Convert audio file to text."
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "hjlarry",
+          "icon": null,
+          "label": {
+            "en_US": "Speech To Text",
+            "ja_JP": "Speech To Text",
+            "pt_BR": "Speech To Text",
+            "zh_Hans": "语音转文本"
+          },
+          "name": "asr",
+          "provider": "audio"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "The audio file to be converted.",
+              "ja_JP": "The audio file to be converted.",
+              "pt_BR": "The audio file to be converted.",
+              "zh_Hans": "要转换的音频文件。"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Audio File",
+              "ja_JP": "Audio File",
+              "pt_BR": "Audio File",
+              "zh_Hans": "音频文件"
+            },
+            "llm_description": "The audio file to be converted.",
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "audio_file",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "file"
+          }
+        ]
+      },
+      {
+        "description": {
+          "human": {
+            "en_US": "Convert text to audio file.",
+            "ja_JP": "Convert text to audio file.",
+            "pt_BR": "Convert text to audio file.",
+            "zh_Hans": "将文本转换为音频文件。"
+          },
+          "llm": "Convert text to audio file."
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "hjlarry",
+          "icon": null,
+          "label": {
+            "en_US": "Text To Speech",
+            "ja_JP": "Text To Speech",
+            "pt_BR": "Text To Speech",
+            "zh_Hans": "文本转语音"
+          },
+          "name": "tts",
+          "provider": "audio"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "The text to be converted.",
+              "ja_JP": "The text to be converted.",
+              "pt_BR": "The text to be converted.",
+              "zh_Hans": "要转换的文本。"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Text",
+              "ja_JP": "Text",
+              "pt_BR": "Text",
+              "zh_Hans": "文本"
+            },
+            "llm_description": "The text to be converted.",
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "text",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          }
+        ]
+      }
+    ]
+  },
+  "code": {
+    "identity": {
+      "author": "Dify",
+      "description": {
+        "en_US": "Run a piece of code and get the result back.",
+        "ja_JP": "Run a piece of code and get the result back.",
+        "pt_BR": "Execute um trecho de código e obtenha o resultado de volta.",
+        "zh_Hans": "运行一段代码并返回结果。"
+      },
+      "icon": "icon.svg",
+      "icon_dark": null,
+      "label": {
+        "en_US": "Code Interpreter",
+        "ja_JP": "Code Interpreter",
+        "pt_BR": "Interpretador de Código",
+        "zh_Hans": "代码解释器"
+      },
+      "name": "code",
+      "tags": [
+        "productivity"
+      ]
+    },
+    "tools": [
+      {
+        "description": {
+          "human": {
+            "en_US": "Run code and get the result back. When you're using a lower quality model, please make sure there are some tips help LLM to understand how to write the code.",
+            "ja_JP": "Run code and get the result back. When you're using a lower quality model, please make sure there are some tips help LLM to understand how to write the code.",
+            "pt_BR": "Execute um trecho de código e obtenha o resultado de volta. quando você estiver usando um modelo de qualidade inferior, certifique-se de que existam algumas dicas para ajudar o LLM a entender como escrever o código.",
+            "zh_Hans": "运行一段代码并返回结果。当您使用较低质量的模型时，请确保有一些提示帮助 LLM 理解如何编写代码。"
+          },
+          "llm": "A tool for running code and getting the result back. Only native packages are allowed, network/IO operations are disabled. and you must use print() or console.log() to output the result or result will be empty."
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "Dify",
+          "icon": null,
+          "label": {
+            "en_US": "Code Interpreter",
+            "ja_JP": "Code Interpreter",
+            "pt_BR": "Interpretador de Código",
+            "zh_Hans": "代码解释器"
+          },
+          "name": "simple_code",
+          "provider": "code"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "The programming language of the code",
+              "ja_JP": "The programming language of the code",
+              "pt_BR": "A linguagem de programação do código",
+              "zh_Hans": "代码的编程语言"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Language",
+              "ja_JP": "Language",
+              "pt_BR": "Idioma",
+              "zh_Hans": "语言"
+            },
+            "llm_description": "language of the code, only \"python3\" and \"javascript\" are supported",
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "language",
+            "options": [
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Python3",
+                  "ja_JP": "Python3",
+                  "pt_BR": "Python3",
+                  "zh_Hans": "Python3"
+                },
+                "show_on": [],
+                "value": "python3"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "JavaScript",
+                  "ja_JP": "JavaScript",
+                  "pt_BR": "JavaScript",
+                  "zh_Hans": "JavaScript"
+                },
+                "show_on": [],
+                "value": "javascript"
+              }
+            ],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "The code to be executed",
+              "ja_JP": "The code to be executed",
+              "pt_BR": "O código a ser executado",
+              "zh_Hans": "要执行的代码"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Code",
+              "ja_JP": "Code",
+              "pt_BR": "Código",
+              "zh_Hans": "代码"
+            },
+            "llm_description": "code to be executed, only native packages are allowed, network/IO operations are disabled.",
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "code",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          }
+        ]
+      }
+    ]
+  },
+  "time": {
+    "identity": {
+      "author": "Dify",
+      "description": {
+        "en_US": "A tool for getting the current time.",
+        "ja_JP": "A tool for getting the current time.",
+        "pt_BR": "A tool for getting the current time.",
+        "zh_Hans": "一个用于获取当前时间的工具。"
+      },
+      "icon": "icon.svg",
+      "icon_dark": null,
+      "label": {
+        "en_US": "CurrentTime",
+        "ja_JP": "CurrentTime",
+        "pt_BR": "CurrentTime",
+        "zh_Hans": "时间"
+      },
+      "name": "time",
+      "tags": [
+        "utilities"
+      ]
+    },
+    "tools": [
+      {
+        "description": {
+          "human": {
+            "en_US": "A tool for getting the current time.",
+            "ja_JP": "A tool for getting the current time.",
+            "pt_BR": "A tool for getting the current time.",
+            "zh_Hans": "一个用于获取当前时间的工具。"
+          },
+          "llm": "A tool for getting the current time."
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "Dify",
+          "icon": null,
+          "label": {
+            "en_US": "Current Time",
+            "ja_JP": "Current Time",
+            "pt_BR": "Current Time",
+            "zh_Hans": "获取当前时间"
+          },
+          "name": "current_time",
+          "provider": "time"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": "%Y-%m-%d %H:%M:%S",
+            "form": "form",
+            "human_description": {
+              "en_US": "Time format in strftime standard.",
+              "ja_JP": "Time format in strftime standard.",
+              "pt_BR": "Time format in strftime standard.",
+              "zh_Hans": "strftime 标准的时间格式。"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Format",
+              "ja_JP": "Format",
+              "pt_BR": "Format",
+              "zh_Hans": "格式"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "format",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": false,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": "UTC",
+            "form": "form",
+            "human_description": {
+              "en_US": "Timezone",
+              "ja_JP": "Timezone",
+              "pt_BR": "Timezone",
+              "zh_Hans": "时区"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Timezone",
+              "ja_JP": "Timezone",
+              "pt_BR": "Timezone",
+              "zh_Hans": "时区"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "timezone",
+            "options": [
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "UTC",
+                  "ja_JP": "UTC",
+                  "pt_BR": "UTC",
+                  "zh_Hans": "UTC"
+                },
+                "show_on": [],
+                "value": "UTC"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "America/New_York",
+                  "ja_JP": "America/New_York",
+                  "pt_BR": "America/New_York",
+                  "zh_Hans": "美洲/纽约"
+                },
+                "show_on": [],
+                "value": "America/New_York"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "America/Los_Angeles",
+                  "ja_JP": "America/Los_Angeles",
+                  "pt_BR": "America/Los_Angeles",
+                  "zh_Hans": "美洲/洛杉矶"
+                },
+                "show_on": [],
+                "value": "America/Los_Angeles"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "America/Chicago",
+                  "ja_JP": "America/Chicago",
+                  "pt_BR": "America/Chicago",
+                  "zh_Hans": "美洲/芝加哥"
+                },
+                "show_on": [],
+                "value": "America/Chicago"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "America/Sao_Paulo",
+                  "ja_JP": "America/Sao_Paulo",
+                  "pt_BR": "América/São Paulo",
+                  "zh_Hans": "美洲/圣保罗"
+                },
+                "show_on": [],
+                "value": "America/Sao_Paulo"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Shanghai",
+                  "ja_JP": "Asia/Shanghai",
+                  "pt_BR": "Asia/Shanghai",
+                  "zh_Hans": "亚洲/上海"
+                },
+                "show_on": [],
+                "value": "Asia/Shanghai"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Ho_Chi_Minh",
+                  "ja_JP": "Asia/Ho_Chi_Minh",
+                  "pt_BR": "Ásia/Ho Chi Minh",
+                  "zh_Hans": "亚洲/胡志明市"
+                },
+                "show_on": [],
+                "value": "Asia/Ho_Chi_Minh"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Tokyo",
+                  "ja_JP": "Asia/Tokyo",
+                  "pt_BR": "Asia/Tokyo",
+                  "zh_Hans": "亚洲/东京"
+                },
+                "show_on": [],
+                "value": "Asia/Tokyo"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Dubai",
+                  "ja_JP": "Asia/Dubai",
+                  "pt_BR": "Asia/Dubai",
+                  "zh_Hans": "亚洲/迪拜"
+                },
+                "show_on": [],
+                "value": "Asia/Dubai"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Kolkata",
+                  "ja_JP": "Asia/Kolkata",
+                  "pt_BR": "Asia/Kolkata",
+                  "zh_Hans": "亚洲/加尔各答"
+                },
+                "show_on": [],
+                "value": "Asia/Kolkata"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Seoul",
+                  "ja_JP": "Asia/Seoul",
+                  "pt_BR": "Asia/Seoul",
+                  "zh_Hans": "亚洲/首尔"
+                },
+                "show_on": [],
+                "value": "Asia/Seoul"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Asia/Singapore",
+                  "ja_JP": "Asia/Singapore",
+                  "pt_BR": "Asia/Singapore",
+                  "zh_Hans": "亚洲/新加坡"
+                },
+                "show_on": [],
+                "value": "Asia/Singapore"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Europe/London",
+                  "ja_JP": "Europe/London",
+                  "pt_BR": "Europe/London",
+                  "zh_Hans": "欧洲/伦敦"
+                },
+                "show_on": [],
+                "value": "Europe/London"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Europe/Berlin",
+                  "ja_JP": "Europe/Berlin",
+                  "pt_BR": "Europe/Berlin",
+                  "zh_Hans": "欧洲/柏林"
+                },
+                "show_on": [],
+                "value": "Europe/Berlin"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Europe/Moscow",
+                  "ja_JP": "Europe/Moscow",
+                  "pt_BR": "Europe/Moscow",
+                  "zh_Hans": "欧洲/莫斯科"
+                },
+                "show_on": [],
+                "value": "Europe/Moscow"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Australia/Sydney",
+                  "ja_JP": "Australia/Sydney",
+                  "pt_BR": "Australia/Sydney",
+                  "zh_Hans": "澳大利亚/悉尼"
+                },
+                "show_on": [],
+                "value": "Australia/Sydney"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Pacific/Auckland",
+                  "ja_JP": "Pacific/Auckland",
+                  "pt_BR": "Pacific/Auckland",
+                  "zh_Hans": "太平洋/奥克兰"
+                },
+                "show_on": [],
+                "value": "Pacific/Auckland"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Africa/Cairo",
+                  "ja_JP": "Africa/Cairo",
+                  "pt_BR": "Africa/Cairo",
+                  "zh_Hans": "非洲/开罗"
+                },
+                "show_on": [],
+                "value": "Africa/Cairo"
+              }
+            ],
+            "placeholder": null,
+            "precision": null,
+            "required": false,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "select"
+          }
+        ]
+      },
+      {
+        "description": {
+          "human": {
+            "en_US": "A tool for localtime convert to timestamp",
+            "ja_JP": "A tool for localtime convert to timestamp",
+            "pt_BR": "A tool for localtime convert to timestamp",
+            "zh_Hans": "获取时间戳"
+          },
+          "llm": "A tool for localtime convert to timestamp"
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "zhuhao",
+          "icon": null,
+          "label": {
+            "en_US": "localtime to timestamp",
+            "ja_JP": "localtime to timestamp",
+            "pt_BR": "localtime to timestamp",
+            "zh_Hans": "获取时间戳"
+          },
+          "name": "localtime_to_timestamp",
+          "provider": "time"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "localtime, such as 2024-1-1 0:0:0",
+              "ja_JP": "localtime, such as 2024-1-1 0:0:0",
+              "pt_BR": "localtime, such as 2024-1-1 0:0:0",
+              "zh_Hans": "本地时间，比如 2024-1-1 0:0:0"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "localtime",
+              "ja_JP": "localtime",
+              "pt_BR": "localtime",
+              "zh_Hans": "本地时间"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "localtime",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": "Asia/Shanghai",
+            "form": "llm",
+            "human_description": {
+              "en_US": "Timezone, such as Asia/Shanghai",
+              "ja_JP": "Timezone, such as Asia/Shanghai",
+              "pt_BR": "Timezone, such as Asia/Shanghai",
+              "zh_Hans": "时区，比如 Asia/Shanghai"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Timezone",
+              "ja_JP": "Timezone",
+              "pt_BR": "Timezone",
+              "zh_Hans": "时区"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "timezone",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": false,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "description": {
+          "human": {
+            "en_US": "A tool for timestamp convert to localtime",
+            "ja_JP": "A tool for timestamp convert to localtime",
+            "pt_BR": "A tool for timestamp convert to localtime",
+            "zh_Hans": "时间戳转换"
+          },
+          "llm": "A tool for timestamp convert to localtime"
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "zhuhao",
+          "icon": null,
+          "label": {
+            "en_US": "Timestamp to localtime",
+            "ja_JP": "Timestamp to localtime",
+            "pt_BR": "Timestamp to localtime",
+            "zh_Hans": "时间戳转换"
+          },
+          "name": "timestamp_to_localtime",
+          "provider": "time"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "Timestamp",
+              "ja_JP": "Timestamp",
+              "pt_BR": "Timestamp",
+              "zh_Hans": "时间戳"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Timestamp",
+              "ja_JP": "Timestamp",
+              "pt_BR": "Timestamp",
+              "zh_Hans": "时间戳"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "timestamp",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "number"
+          },
+          {
+            "auto_generate": null,
+            "default": "Asia/Shanghai",
+            "form": "llm",
+            "human_description": {
+              "en_US": "Timezone, such as Asia/Shanghai",
+              "ja_JP": "Timezone, such as Asia/Shanghai",
+              "pt_BR": "Timezone, such as Asia/Shanghai",
+              "zh_Hans": "时区，比如 Asia/Shanghai"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Timezone",
+              "ja_JP": "Timezone",
+              "pt_BR": "Timezone",
+              "zh_Hans": "时区"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "timezone",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": false,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "description": {
+          "human": {
+            "en_US": "A tool to convert time to equivalent time zone",
+            "ja_JP": "A tool to convert time to equivalent time zone",
+            "pt_BR": "A tool to convert time to equivalent time zone",
+            "zh_Hans": "时区转换"
+          },
+          "llm": "A tool to convert time to equivalent time zone"
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "zhuhao",
+          "icon": null,
+          "label": {
+            "en_US": "convert time to equivalent time zone",
+            "ja_JP": "convert time to equivalent time zone",
+            "pt_BR": "convert time to equivalent time zone",
+            "zh_Hans": "时区转换"
+          },
+          "name": "timezone_conversion",
+          "provider": "time"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "current time, such as 2024-1-1 0:0:0",
+              "ja_JP": "current time, such as 2024-1-1 0:0:0",
+              "pt_BR": "current time, such as 2024-1-1 0:0:0",
+              "zh_Hans": "当前时间，比如 2024-1-1 0:0:0"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "current time",
+              "ja_JP": "current time",
+              "pt_BR": "current time",
+              "zh_Hans": "当前时间"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "current_time",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": "Asia/Shanghai",
+            "form": "llm",
+            "human_description": {
+              "en_US": "Current Timezone, such as Asia/Shanghai",
+              "ja_JP": "Current Timezone, such as Asia/Shanghai",
+              "pt_BR": "Current Timezone, such as Asia/Shanghai",
+              "zh_Hans": "当前时区，比如 Asia/Shanghai"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Current Timezone",
+              "ja_JP": "Current Timezone",
+              "pt_BR": "Current Timezone",
+              "zh_Hans": "当前时区"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "current_timezone",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": "Asia/Tokyo",
+            "form": "llm",
+            "human_description": {
+              "en_US": "Target Timezone, such as Asia/Tokyo",
+              "ja_JP": "Target Timezone, such as Asia/Tokyo",
+              "pt_BR": "Target Timezone, such as Asia/Tokyo",
+              "zh_Hans": "目标时区，比如 Asia/Tokyo"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Target Timezone",
+              "ja_JP": "Target Timezone",
+              "pt_BR": "Target Timezone",
+              "zh_Hans": "目标时区"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "target_timezone",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "description": {
+          "human": {
+            "en_US": "A tool for calculating the weekday of a given date.",
+            "ja_JP": "A tool for calculating the weekday of a given date.",
+            "pt_BR": "A tool for calculating the weekday of a given date.",
+            "zh_Hans": "计算指定日期为星期几的工具。"
+          },
+          "llm": "A tool for calculating the weekday of a given date by year, month and day."
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "Bowen Liang",
+          "icon": null,
+          "label": {
+            "en_US": "Weekday Calculator",
+            "ja_JP": "Weekday Calculator",
+            "pt_BR": "Weekday Calculator",
+            "zh_Hans": "星期几计算器"
+          },
+          "name": "weekday",
+          "provider": "time"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "Year",
+              "ja_JP": "Year",
+              "pt_BR": "Year",
+              "zh_Hans": "年"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Year",
+              "ja_JP": "Year",
+              "pt_BR": "Year",
+              "zh_Hans": "年"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "year",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "number"
+          },
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "Month",
+              "ja_JP": "Month",
+              "pt_BR": "Month",
+              "zh_Hans": "月"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Month",
+              "ja_JP": "Month",
+              "pt_BR": "Month",
+              "zh_Hans": "月"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "month",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "number"
+          },
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "day",
+              "ja_JP": "day",
+              "pt_BR": "day",
+              "zh_Hans": "日"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "day",
+              "ja_JP": "day",
+              "pt_BR": "day",
+              "zh_Hans": "日"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "day",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "number"
+          }
+        ]
+      }
+    ]
+  },
+  "webscraper": {
+    "identity": {
+      "author": "Dify",
+      "description": {
+        "en_US": "Web Scraper tool kit is used to scrape web",
+        "ja_JP": "Web Scraper tool kit is used to scrape web",
+        "pt_BR": "Web Scraper tool kit is used to scrape web",
+        "zh_Hans": "一个用于抓取网页的工具。"
+      },
+      "icon": "icon.svg",
+      "icon_dark": null,
+      "label": {
+        "en_US": "WebScraper",
+        "ja_JP": "WebScraper",
+        "pt_BR": "WebScraper",
+        "zh_Hans": "网页抓取"
+      },
+      "name": "webscraper",
+      "tags": [
+        "productivity"
+      ]
+    },
+    "tools": [
+      {
+        "description": {
+          "human": {
+            "en_US": "A tool for scraping webpages.",
+            "ja_JP": "A tool for scraping webpages.",
+            "pt_BR": "A tool for scraping webpages.",
+            "zh_Hans": "一个用于爬取网页的工具。"
+          },
+          "llm": "A tool for scraping webpages. Input should be a URL."
+        },
+        "has_runtime_parameters": false,
+        "identity": {
+          "author": "Dify",
+          "icon": null,
+          "label": {
+            "en_US": "Web Scraper",
+            "ja_JP": "Web Scraper",
+            "pt_BR": "Web Scraper",
+            "zh_Hans": "网页爬虫"
+          },
+          "name": "webscraper",
+          "provider": "webscraper"
+        },
+        "output_schema": {},
+        "parameters": [
+          {
+            "auto_generate": null,
+            "default": null,
+            "form": "llm",
+            "human_description": {
+              "en_US": "used for linking to webpages",
+              "ja_JP": "used for linking to webpages",
+              "pt_BR": "used for linking to webpages",
+              "zh_Hans": "用于链接到网页"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "URL",
+              "ja_JP": "URL",
+              "pt_BR": "URL",
+              "zh_Hans": "网页链接"
+            },
+            "llm_description": "url for scraping",
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "url",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": true,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.1000.0 Safari/537.36",
+            "form": "form",
+            "human_description": {
+              "en_US": "used for identifying the browser.",
+              "ja_JP": "used for identifying the browser.",
+              "pt_BR": "used for identifying the browser.",
+              "zh_Hans": "用于识别浏览器。"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "User Agent",
+              "ja_JP": "User Agent",
+              "pt_BR": "User Agent",
+              "zh_Hans": "User Agent"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "user_agent",
+            "options": [],
+            "placeholder": null,
+            "precision": null,
+            "required": false,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "string"
+          },
+          {
+            "auto_generate": null,
+            "default": "false",
+            "form": "form",
+            "human_description": {
+              "en_US": "If true, the crawler will only return the page summary content.",
+              "ja_JP": "If true, the crawler will only return the page summary content.",
+              "pt_BR": "If true, the crawler will only return the page summary content.",
+              "zh_Hans": "如果启用，爬虫将仅返回页面摘要内容。"
+            },
+            "input_schema": null,
+            "label": {
+              "en_US": "Whether to generate summary",
+              "ja_JP": "Whether to generate summary",
+              "pt_BR": "Whether to generate summary",
+              "zh_Hans": "是否生成摘要"
+            },
+            "llm_description": null,
+            "max": null,
+            "min": null,
+            "multiple": false,
+            "name": "generate_summary",
+            "options": [
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "Yes",
+                  "ja_JP": "Yes",
+                  "pt_BR": "Yes",
+                  "zh_Hans": "是"
+                },
+                "show_on": [],
+                "value": "true"
+              },
+              {
+                "icon": null,
+                "label": {
+                  "en_US": "No",
+                  "ja_JP": "No",
+                  "pt_BR": "No",
+                  "zh_Hans": "否"
+                },
+                "show_on": [],
+                "value": "false"
+              }
+            ],
+            "placeholder": null,
+            "precision": null,
+            "required": false,
+            "scope": null,
+            "show_on": [],
+            "template": null,
+            "type": "boolean"
+          }
+        ]
+      }
+    ]
+  }
+}

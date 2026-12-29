@@ -28,6 +28,23 @@ def declared_tasks(api: Path) -> set[tuple[str, str]]:
     return declarations
 
 
+def builtin_tools() -> dict[str, dict]:
+    """Project bundled declarations independently from tenant-installed plugins."""
+    from core.tools.tool_manager import ToolManager
+
+    providers = {}
+    for provider in ToolManager.list_hardcoded_providers():
+        identity = provider.entity.identity
+        if identity.name not in {"audio", "code", "time", "webscraper"}:
+            continue
+        tools = [tool.entity.model_dump(mode="json") for tool in provider.get_tools()]
+        providers[identity.name] = {
+            "identity": identity.model_dump(mode="json"),
+            "tools": sorted(tools, key=lambda t: t["identity"]["name"]),
+        }
+    return providers
+
+
 def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     from core.db.session_factory import configure_session_factory
     from sqlalchemy import create_engine
@@ -103,6 +120,15 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     module = types.ModuleType("app")
     module.app, module.celery = app, celery
     sys.modules["app"] = module
+    with app.test_request_context("/"):
+        declarations = builtin_tools()
+    provider = source.parents[2] / "provider"
+    if declarations != json.loads((provider / "domain/builtin.json").read_text()):
+        raise ValueError("Bundled provider declarations differ from 1.21.1")
+    for name in declarations:
+        icon = api / "core/tools/builtin_tool/providers" / name / "_assets/icon.svg"
+        if (provider / "transport/icons" / f"{name}.svg").read_bytes() != icon.read_bytes():
+            raise ValueError(f"Bundled provider icon changed: {name}")
     declared = declared_tasks(api)
     with app.app_context():
         celery.loader.import_default_modules()

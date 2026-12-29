@@ -9,7 +9,7 @@ done
 go test -count=1 -run '^TestReferenceInventory$' ./internal/acceptance
 ```
 
-The offline check creates an empty working directory, clears application configuration, rejects socket connections, loads the Flask registrations including metrics and optional docs, and registers tasks without running them. It compares the Celery registry with decorated functions under `tasks` and `schedule`, including lazy imports. Optional features are enabled for discovery only. The reference tool and its fixtures are never needed by the deployment.
+The offline check creates an empty working directory, clears application configuration, rejects socket connections, loads the Flask registrations including metrics and optional docs, and registers tasks without running them. It compares the Celery registry with decorated functions under `tasks` and `schedule`, including lazy imports. It also compares the four bundled providers, their nine tool declarations and the original SVG icons. The tool declarations are sorted by name to remove filesystem ordering differences. Optional features are enabled for discovery only. The reference tool and its fixtures are never needed by the deployment.
 
 Each tab-separated file in [testdata/surface](../testdata/surface/) contains one record per line, in sorted order.
 

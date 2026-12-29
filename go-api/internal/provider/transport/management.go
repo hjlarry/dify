@@ -20,9 +20,16 @@ func (a API) plugins(mux *http.ServeMux) {
 	for _, path := range []string{"list", "installed-ids", "permission/fetch", "readme"} {
 		a.handle(mux, "GET", "plugin/"+path, "", a.pluginList)
 	}
-	for _, category := range []string{"tool", "model", "extension", "agent-strategy", "datasource", "trigger"} {
-		a.handle(mux, "GET", "plugin/"+category+"/list", "", a.pluginList)
-	}
+	// ServeMux cannot rank {category}/list against tasks/{task}. Keep the
+	// literal tasks route more specific and admit only list here.
+	categoryList := a.protected("", a.pluginList)
+	mux.HandleFunc("GET "+prefix+"plugin/{category}/{op}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("op") != "list" {
+			http.NotFound(w, r)
+			return
+		}
+		categoryList(w, r)
+	})
 	a.handle(mux, "POST", "plugin/list/installations/ids", "", a.pluginList)
 	a.handle(mux, "POST", "plugin/list/latest-versions", "", a.pluginList)
 	a.handle(mux, "POST", "plugin/permission/change", "", a.pluginList)
@@ -124,11 +131,18 @@ func (a API) pluginList(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 		return err
 	}
 	if path != "list" {
-		filter.Category = strings.TrimSuffix(path, "/list")
+		filter.Category = r.PathValue("category")
+		if !domain.ValidCategory(filter.Category) {
+			return domain.ErrInvalid
+		}
 	}
 	out, err := a.Service.Daemon.Plugins(ctx, sc.Tenant, filter)
 	if filter.Category != "" {
-		return pluginReply(w, "", object{"plugins": out.List, "has_more": out.HasMore, "builtin_tools": []any{}}, err)
+		builtins := []object{}
+		if filter.Category == "tool" {
+			builtins = a.bundledViews(filter, false)
+		}
+		return pluginReply(w, "", object{"plugins": out.List, "has_more": out.HasMore, "builtin_tools": builtins}, err)
 	}
 	return pluginReply(w, "", object{"plugins": out.List, "total": out.Total}, err)
 }

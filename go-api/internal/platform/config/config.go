@@ -20,6 +20,8 @@ type Config struct {
 	WebhookBodyLimit                      int
 	WebFormRequests, WebFormWindowSeconds int
 	PluginDaemonURL                       string
+	ToolIncludes, ToolExcludes            []string
+	ToolIconCacheSeconds                  int
 	PluginRemoteHost                      string
 	PluginRemotePort                      int
 	PluginMaxPackageSize                  int
@@ -76,6 +78,9 @@ func LoadFromEnv() Config {
 		WebFormRequests:      envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS", 30),
 		WebFormWindowSeconds: envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_WINDOW_SECONDS", 60),
 		WebhookBodyLimit:     envIntOr("WEBHOOK_REQUEST_BODY_MAX_SIZE", 10<<20),
+		ToolIncludes:         envNames("POSITION_TOOL_INCLUDES"),
+		ToolExcludes:         envNames("POSITION_TOOL_EXCLUDES"),
+		ToolIconCacheSeconds: envIntOr("TOOL_ICON_CACHE_MAX_AGE", 3600),
 		PluginRemoteHost:     envOr("PLUGIN_REMOTE_INSTALL_HOST", "localhost"),
 		PluginRemotePort:     remotePort,
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
@@ -108,6 +113,10 @@ func LoadFromEnv() Config {
 		ScheduleMaxDispatch:  envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK", 0),
 		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
 	}
+}
+
+func envNames(key string) []string {
+	return strings.FieldsFunc(os.Getenv(key), func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })
 }
 
 func envOr(key, fallback string) string {
