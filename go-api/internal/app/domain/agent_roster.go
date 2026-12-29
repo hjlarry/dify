@@ -11,6 +11,7 @@ import (
 )
 
 type Roster interface {
+	AgentEditor
 	AgentApps(context.Context, Scope, Filter) (AgentPage, error)
 	InviteAgents(context.Context, Scope, Filter) (Page, error)
 	AgentReferences(context.Context, Scope, Filter, []string) (map[string]AgentReferences, error)

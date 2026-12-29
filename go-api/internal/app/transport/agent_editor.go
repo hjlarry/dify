@@ -1,0 +1,65 @@
+package transport
+
+import (
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+func (a API) agentEditor(mux *http.ServeMux) {
+	for _, method := range []string{"GET", "DELETE"} {
+		a.handle(mux, method, "/agent/{agent}/build-draft", "", false, a.buildDraft)
+	}
+	a.handle(mux, "POST", "/agent/{agent}/build-draft/checkout", "", false, a.buildDraft)
+	a.handle(mux, "POST", "/agent/{agent}/debug-conversation/refresh", "", false, a.refreshBuild)
+}
+
+func (a API) buildDraft(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	scene := "agent_edit"
+	if r.Method == "GET" {
+		scene = "agent_preview"
+	}
+	if err := a.Service.AgentAccess(r.Context(), sc, scene, true); err != nil {
+		return err
+	}
+	var out domain.AgentDraft
+	var err error
+	switch r.Method {
+	case "GET":
+		out, err = a.Service.Apps.BuildDraft(r.Context(), sc)
+	case "POST":
+		var input struct {
+			Force bool `json:"force"`
+		}
+		if !httpserver.DecodeJSON(w, r, &input, bodyLimit) {
+			return nil
+		}
+		out, err = a.Service.Apps.CheckoutBuild(r.Context(), sc, input.Force)
+	case "DELETE":
+		if err = a.Service.Apps.DiscardBuild(r.Context(), sc); err != nil {
+			return err
+		}
+		httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
+	return nil
+}
+
+func (a API) refreshBuild(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	if err := a.Service.AgentAccess(r.Context(), sc, "agent_test_and_run", true); err != nil {
+		return err
+	}
+	id, err := a.Service.Apps.RefreshBuild(r.Context(), sc)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"debug_conversation_id": id, "debug_conversation_has_messages": false, "debug_conversation_message_count": 0})
+	return nil
+}

@@ -1,6 +1,5 @@
 DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
-DELETE	/console/api/agent/<uuid:agent_id>/build-draft
 DELETE	/console/api/agent/<uuid:agent_id>/config/files/<string:name>
 DELETE	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>
 DELETE	/console/api/agent/<uuid:agent_id>/difyctl-pat
@@ -60,7 +59,6 @@ GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
-GET	/console/api/agent/<uuid:agent_id>/build-draft
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
 GET	/console/api/agent/<uuid:agent_id>/composer
@@ -377,7 +375,6 @@ POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
 POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/build-draft/apply
-POST	/console/api/agent/<uuid:agent_id>/build-draft/checkout
 POST	/console/api/agent/<uuid:agent_id>/chat-messages
 POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
 POST	/console/api/agent/<uuid:agent_id>/composer/validate
@@ -385,7 +382,6 @@ POST	/console/api/agent/<uuid:agent_id>/config/files
 POST	/console/api/agent/<uuid:agent_id>/config/files/batch
 POST	/console/api/agent/<uuid:agent_id>/config/skills/upload
 POST	/console/api/agent/<uuid:agent_id>/copy
-POST	/console/api/agent/<uuid:agent_id>/debug-conversation/refresh
 POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
 POST	/console/api/agent/<uuid:agent_id>/features
 POST	/console/api/agent/<uuid:agent_id>/feedbacks

@@ -318,6 +318,7 @@ type Querier interface {
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
 	DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) (int64, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
+	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
@@ -335,6 +336,7 @@ type Querier interface {
 	DraftEnvironment(ctx context.Context, arg DraftEnvironmentParams) (string, error)
 	DropAppWorkflowBindings(ctx context.Context, arg DropAppWorkflowBindingsParams) error
 	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
+	DropEditorBuild(ctx context.Context, arg DropEditorBuildParams) error
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
@@ -350,6 +352,7 @@ type Querier interface {
 	EditMCPConfiguration(ctx context.Context, arg EditMCPConfigurationParams) (int64, error)
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EditSkillVersion(ctx context.Context, arg EditSkillVersionParams) (int64, error)
+	EditorDraft(ctx context.Context, arg EditorDraftParams) (EditorDraftRow, error)
 	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
@@ -496,6 +499,7 @@ type Querier interface {
 	LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error)
 	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
 	LockAgentDraft(ctx context.Context, arg LockAgentDraftParams) (string, error)
+	LockAgentEditor(ctx context.Context, arg LockAgentEditorParams) (LockAgentEditorRow, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
 	LockAgentWorkspaces(ctx context.Context, arg LockAgentWorkspacesParams) error
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
@@ -503,6 +507,7 @@ type Querier interface {
 	// Agent for share, so the owner check in ArchiveAppAgents sees committed writes.
 	LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([]LockAppAgentsRow, error)
 	LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) ([]string, error)
+	LockBuildSandbox(ctx context.Context, arg LockBuildSandboxParams) (LockBuildSandboxRow, error)
 	// Serializes new launches with deletion without inverting the child
 	// dispatch lock order (parent, call, context, then conversation).
 	LockCallConversation(ctx context.Context, conversation string) error
@@ -762,6 +767,7 @@ type Querier interface {
 	// Workspaces can belong to a caller through a workflow tool run, a direct
 	// native context, or an arbitrarily deep child of the root Agent call.
 	RetireAppWorkspaces(ctx context.Context, arg RetireAppWorkspacesParams) error
+	RetireBuildSandbox(ctx context.Context, arg RetireBuildSandboxParams) (int64, error)
 	RetireConversationWorkspaces(ctx context.Context, arg RetireConversationWorkspacesParams) ([]string, error)
 	RetireEmptyAgentWorkspaces(ctx context.Context, arg RetireEmptyAgentWorkspacesParams) error
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
@@ -966,6 +972,7 @@ type Querier interface {
 	WorkspaceSkills(ctx context.Context, arg WorkspaceSkillsParams) ([]byte, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
+	WriteEditorDraft(ctx context.Context, arg WriteEditorDraftParams) (int64, error)
 	WriteSiteSettings(ctx context.Context, arg WriteSiteSettingsParams) ([]byte, error)
 }
 

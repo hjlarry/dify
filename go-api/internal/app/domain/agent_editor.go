@@ -1,0 +1,121 @@
+package domain
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+)
+
+var (
+	ErrAgentVersion = identity.Reject(404, "not_found", "Agent config version not found.")
+	ErrAgentChanged = identity.Reject(409, "conflict", "Agent config version changed. Please reload and try again.")
+	ErrBuildSandbox = identity.Reject(404, "agent_build_sandbox_not_found", "The retained Build Sandbox is no longer available.")
+)
+
+type AgentEditor interface {
+	BuildDraft(context.Context, Scope) (AgentDraft, error)
+	CheckoutBuild(context.Context, Scope, bool) (AgentDraft, error)
+	DiscardBuild(context.Context, Scope) error
+	RefreshBuild(context.Context, Scope) (string, error)
+}
+
+type AgentDraft struct {
+	Variant string          `json:"variant"`
+	Summary json.RawMessage `json:"draft"`
+	Soul    json.RawMessage `json:"agent_soul"`
+}
+
+var fileRefs = regexp.MustCompile(`dify-file-ref:[A-Za-z0-9_-]+={0,2}`)
+
+// AddedAgentUploads validates only new structured references. An unchanged
+// legacy attachment is allowed to survive edits to unrelated fields.
+func AddedAgentUploads(before, after string) ([]string, error) {
+	ids := map[string]bool{}
+	var walk func(any, bool)
+	walk = func(value any, newRef bool) {
+		add := func(v any) {
+			if id, ok := v.(string); ok && id != "" {
+				ids[id] = newRef
+			}
+		}
+		switch v := value.(type) {
+		case []any:
+			for _, child := range v {
+				walk(child, newRef)
+			}
+		case map[string]any:
+			if v["icon_type"] == "image" {
+				add(v["icon"])
+			}
+			switch v["file_kind"] {
+			case "upload_file":
+				add(v["file_id"])
+				return
+			case "tool_file":
+				return
+			}
+			switch v["transfer_method"] {
+			case "tool_file":
+				return
+			case "local_file", "remote_url", "datasource_file":
+				add(v["upload_file_id"])
+				add(v["real_file_id"])
+				if v["transfer_method"] == "datasource_file" {
+					add(v["datasource_file_id"])
+				}
+				for _, k := range []string{"reference", "related_id"} {
+					if ref, ok := v[k].(string); ok {
+						add((engine.File{Reference: ref}).RelatedID())
+					}
+				}
+			}
+			for _, child := range v {
+				walk(child, newRef)
+			}
+		case string:
+			for _, ref := range fileRefs.FindAllString(v, -1) {
+				if id := (engine.File{Reference: ref}).RelatedID(); id != ref {
+					add(id)
+				}
+			}
+		}
+	}
+	for i, src := range []string{after, before} {
+		if src == "" {
+			continue
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(src), &payload); err != nil || payload == nil {
+			return nil, ErrInvalid
+		}
+		walk(payload, i == 0)
+	}
+	out := []string{}
+	for id, added := range ids {
+		if !added {
+			continue
+		}
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return nil, ErrInvalid
+		}
+		out = append(out, parsed.String())
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+func MissingAgentFiles(files, owned []string) error {
+	if len(files) == len(owned) {
+		return nil
+	}
+	missing := slices.DeleteFunc(files, func(id string) bool { _, ok := slices.BinarySearch(owned, id); return ok })
+	return identity.Reject(400, "invalid_param", "Upload files no longer exist: ['"+strings.Join(missing, "', '")+"']")
+}
