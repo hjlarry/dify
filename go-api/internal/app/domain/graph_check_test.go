@@ -108,3 +108,32 @@ func TestLegacyNodeInputsRemainIntact(t *testing.T) {
 		t.Fatal("validation modified draft")
 	}
 }
+
+func TestAuthoringReferences(t *testing.T) {
+	issues := checkIssues(t, "advanced-chat", `{"nodes":[
+ {"id":"s","data":{"type":"start"}},
+ {"id":"render","data":{"type":"template-transform","template":"{{name}}","variables":[{"variable":"name","value_selector":["old","text"]}]}},
+ {"id":"reply","data":{"type":"answer","answer":"{{#z.text#}} {{#z.text#}} {{#a.text#}} {{#sys.query#}} {{#conversation.name#}} {{#env.value#}} {{#s.text#}}"}},
+ {"id":"l","data":{"type":"llm","model":{"provider":"p","name":"m","mode":"chat"},"prompt_template":[],"context":{"enabled":true,"variable_selector":["gone","items"]},"vision":{"enabled":true,"configs":{"variable_selector":["s","files"]}}}}
+ ]}`)
+	// Match Graphon's set of keys and report repeated templates once, in
+	// source order, independent of the Python process's randomized set order.
+	want := []string{"render.name reads node 'old', which is not in the graph", "reply.#z.text# reads node 'z', which is not in the graph", "reply.#a.text# reads node 'a', which is not in the graph", "l.#context# reads node 'gone', which is not in the graph"}
+	if len(issues) != len(want) {
+		t.Fatal(issues)
+	}
+	for i, issue := range issues {
+		if issue.Code != "reference_missing" || issue.NodeID == nil || issue.Message != want[i] || !reflect.DeepEqual(issue.Loc, dataLoc(*issue.NodeID)) {
+			t.Fatal(i, issue)
+		}
+	}
+	// An invalid schema skips reference extraction, and the authoring
+	// contract does not read End node output bindings as input selectors.
+	issues = checkIssues(t, "workflow", `{"nodes":[
+ {"id":"a","data":{"type":"code","variables":[{"variable":"p","value_selector":["absent","text"]}],"code_language":"python3","outputs":{}}},
+ {"id":"b","data":{"type":"end","outputs":[{"variable":"x","value_selector":["gone","text"]}]}}
+ ]}`)
+	if len(issues) != 1 || issues[0].Code != "node_data_invalid" {
+		t.Fatal(issues)
+	}
+}

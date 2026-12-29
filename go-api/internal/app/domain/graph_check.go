@@ -101,9 +101,15 @@ func CheckGraph(raw map[string]any, mode string) []GraphIssue {
 			issues = append(issues, graphIssue("mode_incompatible", id, fmt.Sprintf("A %s app can't hold a %s node", mode, typ), dataLoc(id, "type")...))
 		}
 	}
+	var missing []GraphIssue
 	for _, id := range g.order {
 		data := g.nodes[id]
-		issues = append(issues, nodeIssues(id, data)...)
+		problems := nodeIssues(id, data)
+		issues = append(issues, problems...)
+		if len(problems) == 0 {
+			missing = append(missing, g.referenceIssues(id)...)
+		}
+
 		start := text(data["start_node_id"])
 		if (data["type"] == "iteration" || data["type"] == "loop") && start != "" && g.nodes[start] == nil {
 			issues = append(issues, graphIssue("container_start_missing", id, "start_node_id "+graphLiteral(start)+" is not in the graph", dataLoc(id, "start_node_id")...))
@@ -111,7 +117,7 @@ func CheckGraph(raw map[string]any, mode string) []GraphIssue {
 	}
 	issues = append(issues, g.edgeIssues()...)
 	issues = append(issues, g.outputIssues()...)
-	return issues
+	return append(issues, missing...)
 }
 
 func (g Graph) edgeIssues() []GraphIssue {
