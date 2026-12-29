@@ -190,7 +190,9 @@ func (q *Queries) EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) 
 }
 
 const endExecution = `-- name: EndExecution :execrows
-UPDATE workflow_runs r SET status=$1::text,outputs=nullif($2::text,''),error=nullif($3::text,''),
+UPDATE workflow_runs r SET agent_calls_closed_at=CASE WHEN $1::text='paused' THEN agent_calls_closed_at
+ ELSE coalesce(agent_calls_closed_at,timezone('UTC',clock_timestamp())) END,
+ status=$1::text,outputs=nullif($2::text,''),error=nullif($3::text,''),
  elapsed_time=$4::float8,total_tokens=$5::int,total_steps=$6::int,exceptions_count=$7::int,
  finished_at=CASE WHEN $1::text='paused' THEN NULL ELSE $8::timestamp END
 WHERE r.id=$9::text::uuid AND r.tenant_id=$10::text::uuid AND r.app_id=$11::text::uuid

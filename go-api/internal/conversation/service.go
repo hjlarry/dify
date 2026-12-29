@@ -149,3 +149,13 @@ func (s *Service) FollowChatflow(ctx context.Context, t domain.Turn, emit usecas
 	}
 	return nil, emit("message_end", b)
 }
+
+func (s *Service) StopTask(ctx context.Context, c domain.Caller, task string) error {
+	if err := s.Store.StopTask(ctx, c, task); err != nil {
+		return err
+	}
+	if c.Mode == "agent" {
+		return s.Workflows.Runs.CloseAgentTask(ctx, c.Principal, task)
+	}
+	return nil
+}

@@ -89,6 +89,7 @@ FOR UPDATE OF j,r;
 
 -- name: SignalExecutionStop :execrows
 UPDATE workflow_runs r SET stop_requested_at=coalesce(stop_requested_at,clock_timestamp()),
+ agent_calls_closed_at=coalesce(agent_calls_closed_at,timezone('UTC',clock_timestamp())),
  status=CASE WHEN status='paused' THEN 'scheduled' ELSE status END
 WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid
 AND r.status IN ('scheduled','running','paused');

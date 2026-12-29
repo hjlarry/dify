@@ -21,6 +21,7 @@ type Querier interface {
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
 	ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error)
+	ActiveBranchCalls(ctx context.Context, arg ActiveBranchCallsParams) ([]string, error)
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
 	ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error)
 	ActiveSpaceCutover(ctx context.Context, tenant string) (string, error)
@@ -130,7 +131,11 @@ type Querier interface {
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
+	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
+	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
 	CloseExecutionJob(ctx context.Context, arg CloseExecutionJobParams) (int64, error)
+	CloseTaskCallParents(ctx context.Context, arg CloseTaskCallParentsParams) ([]AgentCallParentRun, error)
+	CloseWorkflowCallParents(ctx context.Context, arg CloseWorkflowCallParentsParams) ([]AgentCallParentRun, error)
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
@@ -355,6 +360,7 @@ type Querier interface {
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
+	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)

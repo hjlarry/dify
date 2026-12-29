@@ -331,8 +331,8 @@ func (a API) completionStop(w http.ResponseWriter, r *http.Request, c domain.Cal
 
 func (a API) stopDirect(w http.ResponseWriter, r *http.Request, c domain.Caller) {
 	task := r.PathValue("task")
-	if uuid.Validate(task) == nil {
-		if err := a.Service.Store.StopTask(r.Context(), c, task); err != nil {
+	if id, err := uuid.Parse(task); err == nil {
+		if err := a.Service.StopTask(r.Context(), c, id.String()); err != nil {
 			reject(w, err)
 			return
 		}

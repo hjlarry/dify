@@ -238,6 +238,9 @@ func (s Runs) signalStop(ctx context.Context, p domain.Principal, task string, e
 		if err = expectOne(q.SignalExecutionStop(ctx, sqlc.SignalExecutionStopParams{RunID: row.ID, Tenant: p.Tenant, App: p.App})); err != nil {
 			return err
 		}
+		if err = closeWorkflowCalls(ctx, q, p.Tenant, p.App, row.ID); err != nil {
+			return err
+		}
 		if row.PauseID != "" {
 			if err = q.ExpireRunForms(ctx, sqlc.ExpireRunFormsParams{RunID: row.ID, Tenant: p.Tenant, App: p.App}); err != nil {
 				return err

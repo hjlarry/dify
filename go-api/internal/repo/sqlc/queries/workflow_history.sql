@@ -75,7 +75,9 @@ UPDATE workflow_node_executions n SET status=sqlc.arg(status),finished_at=sqlc.a
 WHERE n.workflow_run_id=sqlc.arg(run_id)::text::uuid AND n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.status IN ('running','paused','pending');
 
 -- name: EndExecution :execrows
-UPDATE workflow_runs r SET status=sqlc.arg(status)::text,outputs=nullif(sqlc.arg(outputs)::text,''),error=nullif(sqlc.arg(failure)::text,''),
+UPDATE workflow_runs r SET agent_calls_closed_at=CASE WHEN sqlc.arg(status)::text='paused' THEN agent_calls_closed_at
+ ELSE coalesce(agent_calls_closed_at,timezone('UTC',clock_timestamp())) END,
+ status=sqlc.arg(status)::text,outputs=nullif(sqlc.arg(outputs)::text,''),error=nullif(sqlc.arg(failure)::text,''),
  elapsed_time=sqlc.arg(elapsed)::float8,total_tokens=sqlc.arg(tokens)::int,total_steps=sqlc.arg(steps)::int,exceptions_count=sqlc.arg(exceptions)::int,
  finished_at=CASE WHEN sqlc.arg(status)::text='paused' THEN NULL ELSE sqlc.arg(finished)::timestamp END
 WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid

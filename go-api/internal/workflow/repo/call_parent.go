@@ -116,3 +116,30 @@ func (s Runs) BindCallRun(ctx context.Context, launch, native string) (domain.Ca
 	}
 	return callParent(r)
 }
+
+// RegisterChildParent derives all inherited authority from a live dispatch.
+// Cross-app delegation changes only the app and agent, never the actor.
+func (s Runs) RegisterChildParent(ctx context.Context, d domain.CallPermit, app string, config domain.CallConfig) (domain.CallParent, error) {
+	var out domain.CallParent
+	err := s.withDispatch(ctx, d, func(q *sqlc.Queries, c lockedCall) error {
+		r := c.row
+		if !c.feedable(time.Now()) || r.Status != "running" && r.Status != "dispatching" {
+			return domain.ErrCallInactive
+		}
+		if r.TargetKind != "dify" || optionalValue(r.SnapshotID) != config.Snapshot {
+			return domain.ErrCallPin
+		}
+		p := domain.CallParent{
+			Principal: c.parent.Principal, ID: d.ID, Call: d.ID, Root: c.parent.Root,
+			Agent: r.TargetID.String(), Conversation: r.ContextID.String(), Surface: "agent_app", Deadline: c.deadline(), Config: config,
+		}
+		p.App = app
+		if !p.Valid() {
+			return domain.ErrCallUnavailable
+		}
+		var err error
+		out, err = registerCallParent(ctx, q, p)
+		return err
+	})
+	return out, err
+}
