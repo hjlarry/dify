@@ -68,6 +68,7 @@ func canEdit(r *http.Request) bool {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.exportResults(mux)
 	a.templates(mux)
 	a.transfers(mux)
 	a.workflows(mux)

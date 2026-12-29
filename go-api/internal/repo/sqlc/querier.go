@@ -290,6 +290,7 @@ type Querier interface {
 	ExpireImportReports(ctx context.Context) error
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
+	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)

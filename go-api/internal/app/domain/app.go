@@ -94,6 +94,7 @@ type Key struct {
 }
 
 type Store interface {
+	ExportResults
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
 	SharedSite(context.Context, identity.WebApp) (Site, error)
 	FormSite(ctx context.Context, tenant, app string) (Site, error)

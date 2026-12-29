@@ -1,0 +1,115 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+func privileged(ctx context.Context, sc domain.Scope) bool {
+	actor, ok := identity.Console(ctx)
+	return ok && actor.ID == sc.Tenant && actor.AccountID == sc.Account && (actor.Role == "owner" || actor.Role == "admin")
+}
+
+func (s *Service) checkExportPlan(ctx context.Context, sc domain.Scope) error {
+	if !s.Auth.Config.BillingEnabled {
+		return nil
+	}
+	if s.Auth.SaaS == nil {
+		return domain.ErrExportUnavailable
+	}
+	plans, err := s.Auth.SaaS.Plans(ctx, []string{sc.Tenant})
+	if err != nil {
+		return identity.Reject(503, "service_unavailable", "Billing entitlement is temporarily unavailable.")
+	}
+	if plans[sc.Tenant] != "professional" && plans[sc.Tenant] != "team" {
+		return domain.ErrExportPaid
+	}
+	return nil
+}
+
+func (s *Service) exportTarget(ctx context.Context, sc domain.Scope, kind, id string) (domain.ExportTarget, error) {
+	var target domain.ExportTarget
+	scene, resource := "app_log_and_annotation", "app"
+	switch kind {
+	case "workflow", "conversation":
+	case "agent":
+		scene, resource = "agent_log_manage", "agent"
+	default:
+		return target, identity.Reject(400, "invalid_param", "Invalid log export kind.")
+	}
+	if s.Auth.Config.RBACEnabled {
+		if s.Auth.Enterprise == nil {
+			return target, domain.ErrExportUnavailable
+		}
+		allowed, err := s.Auth.Enterprise.CheckAccess(ctx, sc.Tenant, sc.Account, scene, resource, id)
+		if err != nil {
+			return target, err
+		}
+		if !allowed {
+			return target, domain.ErrExportForbidden
+		}
+	}
+	return s.Apps.ExportTarget(ctx, sc, kind, id)
+}
+
+func (s *Service) ListExportResults(ctx context.Context, sc domain.Scope, offset int) (domain.ExportPage, error) {
+	empty := domain.ExportPage{Results: []domain.ExportResult{}}
+	if !privileged(ctx, sc) {
+		return empty, nil
+	}
+	page, err := s.Apps.ListExportResults(ctx, sc, offset)
+	if err != nil {
+		return empty, domain.ErrExportUnavailable
+	}
+	if !page.Active && page.Next == nil && len(page.Results) == 0 {
+		return empty, nil
+	}
+	if err = s.checkExportPlan(ctx, sc); errors.Is(err, domain.ErrExportPaid) {
+		return empty, nil
+	} else if err != nil {
+		return empty, err
+	}
+	names := map[[2]string]string{}
+	visible := []domain.ExportResult{}
+	for _, result := range page.Results {
+		key := [2]string{result.Kind, result.Target}
+		name, ok := names[key]
+		if !ok {
+			target, err := s.exportTarget(ctx, sc, result.Kind, result.Target)
+			if err != nil && !errors.Is(err, domain.ErrExportForbidden) && !errors.Is(err, domain.ErrMissing) {
+				return empty, err
+			}
+			name = target.Name
+			names[key] = name
+		}
+		if name != "" {
+			result.Name = name
+			visible = append(visible, result)
+		}
+	}
+	page.Results = visible
+	return page, nil
+}
+
+func (s *Service) AdmitExport(ctx context.Context, sc domain.Scope, kind, id string) (domain.ExportTarget, error) {
+	if !privileged(ctx, sc) {
+		return domain.ExportTarget{}, domain.ErrExportForbidden
+	}
+	if err := s.checkExportPlan(ctx, sc); err != nil {
+		return domain.ExportTarget{}, err
+	}
+	return s.exportTarget(ctx, sc, kind, id)
+}
+
+func (s *Service) DismissExport(ctx context.Context, sc domain.Scope, kind, id, task string) error {
+	if _, err := s.AdmitExport(ctx, sc, kind, id); err != nil {
+		return err
+	}
+	if err := s.Apps.DismissExport(ctx, sc, kind, id, task); err != nil {
+		return domain.ErrExportUnavailable
+	}
+	return nil
+}

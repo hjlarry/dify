@@ -70,6 +70,6 @@ func (s *Store) TakeWebRequest(ctx context.Context, key string, limit, window in
 	if s.Cache == nil {
 		return false, identity.ErrUnavailable
 	}
-	n, err := takeWebRequest.Run(ctx, s.Cache, []string{s.Prefix + key}, time.Now().Unix(), window, limit, uuid.NewString()).Int()
+	n, err := takeWebRequest.Run(ctx, s.Cache, []string{s.cacheKey(key)}, time.Now().Unix(), window, limit, uuid.NewString()).Int()
 	return n == 1, err
 }

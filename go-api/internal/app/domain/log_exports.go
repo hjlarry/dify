@@ -1,0 +1,39 @@
+package domain
+
+import (
+	"context"
+	"time"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+var (
+	ErrExportScope       = identity.Reject(400, "invalid_param", "Invalid log export result scope.")
+	ErrExportForbidden   = identity.Reject(403, "forbidden", "You don't have the permission to access the requested resource.")
+	ErrExportPaid        = identity.Reject(403, "paid_plan_required", "This feature requires a paid plan.")
+	ErrExportUnavailable = identity.Reject(503, "service_unavailable", "Log exports are temporarily unavailable.")
+)
+
+type ExportTarget struct{ App, Name, Mode string }
+type ExportResult struct {
+	Kind    string     `json:"kind"`
+	Target  string     `json:"app_id"`
+	Name    string     `json:"app_name"`
+	Task    string     `json:"task_id"`
+	Status  string     `json:"status"`
+	Expires time.Time  `json:"expires_at"`
+	Start   *time.Time `json:"start"`
+	End     *time.Time `json:"end"`
+}
+
+type ExportPage struct {
+	Results []ExportResult `json:"results"`
+	Active  bool           `json:"has_active"`
+	Next    *int           `json:"next_offset"`
+}
+
+type ExportResults interface {
+	ExportTarget(ctx context.Context, scope Scope, kind, target string) (ExportTarget, error)
+	ListExportResults(ctx context.Context, scope Scope, offset int) (ExportPage, error)
+	DismissExport(ctx context.Context, scope Scope, kind, target, task string) error
+}

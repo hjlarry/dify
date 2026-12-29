@@ -14,7 +14,10 @@ import (
 const importTTL = 10 * time.Minute
 
 func (s *Store) importKey(kind, id string) string {
-	key := kind + ":" + id
+	return s.cacheKey(kind + ":" + id)
+}
+
+func (s *Store) cacheKey(key string) string {
 	if s.Prefix != "" {
 		key = s.Prefix + ":" + key
 	}
