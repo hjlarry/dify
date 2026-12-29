@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -74,4 +75,56 @@ func TestStudioMembers(t *testing.T) {
 	}
 	server.Close()
 	f.expect("GET", path+"?keyword=upper", "", jar, 503)
+}
+
+func TestPendingInvitations(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	identity := payload(f.expect("GET", "/identity", "", jar, 200))
+	tenant, owner := identity["tenant"].(string), identity["account"].(string)
+	path := "/console/api/workspaces/" + tenant + "/members/pending-invitations"
+	f.expect("GET", path, "", nil, 401)
+	f.expect("GET", "/console/api/workspaces/"+uuid.NewString()+"/members/pending-invitations", "", jar, 403)
+	get := func() []any { return payload(f.expect("GET", path, "", jar, 200))["invitations"].([]any) }
+	if len(get()) != 0 {
+		t.Fatal("expected empty list")
+	}
+	key := "isolated:member_invite:"
+	expiry := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	add := func(token, role string, delay int, workspace string) string {
+		email := token + "@example.org"
+		id := uuid.NewString()
+		pgtest.Exec(t, f.db, `INSERT INTO accounts(id,email,name,status) VALUES ($1,$2,'Guest','pending')`, id, email)
+		if _, err := f.redis.ZAdd(key+"pending:"+tenant, float64(expiry.Unix()+int64(delay))+.125, token); err != nil {
+			t.Fatal(err)
+		}
+		f.redis.Set(key+"token:"+token, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":%q,"role":%q}`, id, workspace, email, role))
+		return id
+	}
+	add("earlier", "dataset_operator", -3, tenant)
+	add("latest", "editor", 0, tenant)
+	add("owner", "owner", 10, tenant)
+	add("expired", "admin", -7200, tenant)
+	add("other", "admin", 3, uuid.NewString())
+	blocked := add("blocked", "normal", 5, tenant)
+	f.redis.Set(key+"subject:"+tenant+":"+blocked+":state", "revoked")
+	add("used", "admin", 2, tenant)
+	f.redis.Set(key+"token:used:membership_used", "1")
+	joined := add("joined", "admin", 6, tenant)
+	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", tenant, joined)
+	changed := add("renamed", "normal", 7, tenant)
+	pgtest.Exec(t, f.db, "UPDATE accounts SET email='changed@example.org' WHERE id=$1", changed)
+	latest, _ := f.redis.Get(key + "token:latest")
+	f.redis.Set(key+"token:older", latest)
+	f.redis.ZAdd(key+"pending:"+tenant, float64(expiry.Unix()-1), "older")
+	rows := get()
+	if len(rows) != 2 {
+		t.Fatal(rows)
+	}
+	v := rows[0].(map[string]any)
+	if len(v) != 3 || v["email"] != "latest@example.org" || v["role"] != "editor" || v["expires_at"] != expiry.Add(125*time.Millisecond).Format(time.RFC3339Nano) || rows[1].(map[string]any)["role"] != "dataset_operator" {
+		t.Fatal(rows)
+	}
+	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='editor' WHERE tenant_id=$1 AND account_id=$2", tenant, owner)
+	f.expect("GET", path, "", jar, 403)
 }

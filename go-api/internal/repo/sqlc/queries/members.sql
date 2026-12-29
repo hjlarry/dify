@@ -24,3 +24,9 @@ SELECT json_build_object(
   'created_at',floor(extract(epoch FROM r.created_at))::bigint
  ) ORDER BY r.name,r.id) FROM requested r),'[]'::json)
 )::json AS page;
+
+-- name: NonmemberEmails :many
+SELECT a.id::text AS id,a.email FROM accounts a
+WHERE a.id=ANY(sqlc.arg(accounts)::text[]::uuid[])
+ AND NOT EXISTS(SELECT 1 FROM tenant_account_joins j
+ WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.account_id=a.id);

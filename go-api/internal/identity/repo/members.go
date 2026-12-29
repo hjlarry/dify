@@ -24,3 +24,15 @@ func (s *Store) Members(ctx context.Context, tenant, api string, q domain.Member
 	}
 	return out, nil
 }
+
+func (s *Store) NonmemberEmails(ctx context.Context, tenant string, accounts []string) (map[string]string, error) {
+	rows, err := sqlc.New(s.pool).NonmemberEmails(ctx, sqlc.NonmemberEmailsParams{Tenant: tenant, Accounts: accounts})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Email
+	}
+	return out, nil
+}

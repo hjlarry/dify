@@ -38,3 +38,9 @@ func (c Console) members(w http.ResponseWriter, r *http.Request) {
 	members, err := c.Auth.Members(r.Context(), sc, q)
 	respond(w, members, err)
 }
+
+func (c Console) pendingInvitations(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	pending, err := c.Auth.PendingInvitations(r.Context(), sc, r.PathValue("workspace"))
+	respond(w, map[string]any{"invitations": pending}, err)
+}

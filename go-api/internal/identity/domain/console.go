@@ -74,6 +74,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	NonmemberEmails(context.Context, string, []string) (map[string]string, error)
 	Members(ctx context.Context, tenant, api string, q MemberQuery) (MemberList, error)
 	WebStore
 	TokenStore
@@ -95,6 +96,7 @@ type AccountStore interface {
 }
 
 type Sessions interface {
+	PendingInvitations(context.Context, string) ([]PendingInvitation, error)
 	Invitation(context.Context, InviteLookup) (Invitation, error)
 	Claim(context.Context, Invitation) (Invitation, error)
 	FinishClaim(context.Context, Invitation, bool) error

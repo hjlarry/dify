@@ -9,6 +9,43 @@ import (
 	"context"
 )
 
+const nonmemberEmails = `-- name: NonmemberEmails :many
+SELECT a.id::text AS id,a.email FROM accounts a
+WHERE a.id=ANY($1::text[]::uuid[])
+ AND NOT EXISTS(SELECT 1 FROM tenant_account_joins j
+ WHERE j.tenant_id=$2::text::uuid AND j.account_id=a.id)
+`
+
+type NonmemberEmailsParams struct {
+	Accounts []string `json:"accounts"`
+	Tenant   string   `json:"tenant"`
+}
+
+type NonmemberEmailsRow struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+func (q *Queries) NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error) {
+	rows, err := q.db.Query(ctx, nonmemberEmails, arg.Accounts, arg.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NonmemberEmailsRow{}
+	for rows.Next() {
+		var i NonmemberEmailsRow
+		if err := rows.Scan(&i.ID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const workspaceMembers = `-- name: WorkspaceMembers :one
 WITH matching AS MATERIALIZED (
  SELECT a.id,a.name,a.email,a.avatar,a.status,j.role,a.last_login_at,a.last_active_at,a.created_at

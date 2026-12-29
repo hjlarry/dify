@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 var (
 	ErrInvite           = Reject(400, "invalid_or_expired_token", "The token is invalid or has expired.")
@@ -45,4 +48,11 @@ type Activation struct {
 	Name     string `json:"name"`
 	Language string `json:"interface_language"`
 	Zone     string `json:"timezone"`
+}
+
+type PendingInvitation struct {
+	AccountID string    `json:"-"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Expires   time.Time `json:"expires_at"`
 }
