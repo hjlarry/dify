@@ -19,3 +19,11 @@ func TestCompactSorted(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactASCII(t *testing.T) {
+	raw := json.RawMessage(`{"计量":[{"id":"项目😀","pages":1.0,"delta":1e-6}],"type":"a: b, c"}`)
+	got, err := CompactASCII(raw)
+	if err != nil || got != `{"type":"a: b, c","\u8ba1\u91cf":[{"delta":1e-06,"id":"\u9879\u76ee\ud83d\ude00","pages":1.0}]}` {
+		t.Fatal(got, err)
+	}
+}

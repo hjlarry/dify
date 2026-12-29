@@ -14,12 +14,22 @@ import (
 // SortedASCII appends json.dumps(value,sort_keys=True) for a decoded
 // JSON value. UseNumber preserves the distinction between 1 and 1.0.
 func SortedASCII(out *strings.Builder, value any) error {
-	return writeSorted(out, value, false)
+	return writeSorted(out, value, false, true)
 }
 
 // CompactSorted is the compact UTF-8 spelling used by Python idempotency
 // records. Normalize typed payloads to JSON before sorting their keys.
 func CompactSorted(value any) (string, error) {
+	return compactSorted(value, false)
+}
+
+// CompactASCII matches json.dumps(value, sort_keys=True, separators=(',', ':'))
+// with the default Unicode escaping used by the sandbox event ledger.
+func CompactASCII(value any) (string, error) {
+	return compactSorted(value, true)
+}
+
+func compactSorted(value any, ascii bool) (string, error) {
 	b, err := json.Marshal(value)
 	if err != nil {
 		return "", err
@@ -31,13 +41,13 @@ func CompactSorted(value any) (string, error) {
 		return "", err
 	}
 	var out strings.Builder
-	if err = writeSorted(&out, v, true); err != nil {
+	if err = writeSorted(&out, v, true, ascii); err != nil {
 		return "", err
 	}
 	return out.String(), nil
 }
 
-func writeSorted(out *strings.Builder, value any, compact bool) error {
+func writeSorted(out *strings.Builder, value any, compact, ascii bool) error {
 	comma, colon := ", ", ": "
 	if compact {
 		comma, colon = ",", ":"
@@ -49,9 +59,9 @@ func writeSorted(out *strings.Builder, value any, compact bool) error {
 			if i > 0 {
 				out.WriteString(comma)
 			}
-			quote(out, k, !compact)
+			quote(out, k, ascii)
 			out.WriteString(colon)
-			if err := writeSorted(out, v[k], compact); err != nil {
+			if err := writeSorted(out, v[k], compact, ascii); err != nil {
 				return err
 			}
 		}
@@ -62,7 +72,7 @@ func writeSorted(out *strings.Builder, value any, compact bool) error {
 			if i > 0 {
 				out.WriteString(comma)
 			}
-			if err := writeSorted(out, part, compact); err != nil {
+			if err := writeSorted(out, part, compact, ascii); err != nil {
 				return err
 			}
 		}
@@ -90,7 +100,7 @@ func writeSorted(out *strings.Builder, value any, compact bool) error {
 			}
 		}
 	case string:
-		quote(out, v, !compact)
+		quote(out, v, ascii)
 	case bool:
 		out.WriteString(strconv.FormatBool(v))
 	case nil:
