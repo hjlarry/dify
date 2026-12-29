@@ -57,6 +57,9 @@ type Querier interface {
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
 	AgentCallCapacity(ctx context.Context, arg AgentCallCapacityParams) (AgentCallCapacityRow, error)
 	AgentCallDispatchOwner(ctx context.Context, arg AgentCallDispatchOwnerParams) (AgentCallParentRun, error)
+	// A transfer cannot select a blob key. A ToolFile requires the producer's
+	// native run or an accepted delivery in this exact parent, even within a tenant.
+	AgentCallMaterials(ctx context.Context, arg AgentCallMaterialsParams) ([]AgentCallMaterialsRow, error)
 	AgentCallMessageByKey(ctx context.Context, arg AgentCallMessageByKeyParams) (AgentCallMessage, error)
 	AgentCallMessagePage(ctx context.Context, arg AgentCallMessagePageParams) ([]AgentCallMessage, error)
 	AgentCallProgressTail(ctx context.Context, arg AgentCallProgressTailParams) ([]AgentCallMessage, error)

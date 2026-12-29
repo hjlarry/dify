@@ -114,24 +114,29 @@ func (l UploadLimits) Prepare(in FileInput, knowledge bool) (Upload, error) {
 	if slices.Contains(l.Blocked, ext) {
 		return f, ErrBlocked
 	}
-	limit := l.File
+	limit := l.SizeLimit(FileKind(ext))
 	if knowledge {
 		if !l.Document(ext) {
 			return f, ErrType
 		}
 		limit = l.Knowledge
-	} else {
-		switch FileKind(ext) {
-		case "image":
-			limit = l.Image
-		case "audio":
-			limit = l.Audio
-		case "video":
-			limit = l.Video
-		}
 	}
 	if f.Size > int64(limit)<<20 {
 		return f, identity.Reject(413, "file_too_large", fmt.Sprintf("File size exceeded. The limit is %d MiB.", limit))
 	}
 	return f, nil
+}
+
+// SizeLimit returns the configured per-file limit in MiB.
+func (l UploadLimits) SizeLimit(kind string) int {
+	switch kind {
+	case "image":
+		return l.Image
+	case "audio":
+		return l.Audio
+	case "video":
+		return l.Video
+	default:
+		return l.File
+	}
 }
