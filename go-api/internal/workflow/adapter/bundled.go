@@ -33,6 +33,8 @@ func (t ToolProviders) bundled(ctx context.Context, spec nodes.ToolSpec, local p
 			return usage, err
 		}
 		switch spec.ID {
+		case "webscraper":
+			return t.webTool(ctx, webReaderClient, args, emit)
 		case "code":
 			language, _ := args["language"].(string)
 			code, _ := args["code"].(string)

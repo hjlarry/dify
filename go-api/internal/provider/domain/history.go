@@ -18,11 +18,15 @@ func tokenLimit(v any) int {
 	return int(n)
 }
 
+func ContextSize(schema Object) int {
+	props, _ := schema["model_properties"].(Object)
+	return tokenLimit(props["context_size"])
+}
+
 // HistoryBudget reserves the model's output parameter (which plugins can
 // rename via use_template) and the tokens consumed by the fixed prompt.
 func HistoryBudget(ctx context.Context, c TokenCounter, r LLMRequest, schema Object) (int, error) {
-	props, _ := schema["model_properties"].(Object)
-	size := tokenLimit(props["context_size"])
+	size := ContextSize(schema)
 	if size == 0 {
 		return 2000, nil
 	}
@@ -55,8 +59,7 @@ func outputLimit(schema, params Object) ([]string, int) {
 // FitOutput rechecks the complete prompt after memory and retrieval. Dify's
 // direct app runner keeps a minimum response allowance of 16 tokens.
 func FitOutput(ctx context.Context, c TokenCounter, r *LLMRequest, schema Object) error {
-	props, _ := schema["model_properties"].(Object)
-	size := tokenLimit(props["context_size"])
+	size := ContextSize(schema)
 	if size == 0 {
 		return nil
 	}
