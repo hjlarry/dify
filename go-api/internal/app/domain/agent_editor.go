@@ -66,7 +66,16 @@ type RosterSource struct {
 	Workflow, Binding, Kind, Agent, Version, Identity, Config string
 }
 
+var ErrAgentUnbound = identity.Reject(400, "agent_not_bound", "no agent is bound for this app/node")
+
+type ConfigSelection struct {
+	Node, Version string
+	Build, Write  bool
+}
+type ConfigVersion struct{ Agent, ID, Kind string }
+
 type AgentEditor interface {
+	SelectAgentConfig(context.Context, Scope, ConfigSelection) (ConfigVersion, error)
 	PrepareNodeRoster(context.Context, Scope, string, AgentComposer, Filter) (RosterSource, error)
 	SaveNodeRoster(context.Context, Scope, string, AgentComposer, Filter, RosterSource) (View, Scope, error)
 	CopyRosterToNode(context.Context, Scope, string, NodeCopy) (View, error)

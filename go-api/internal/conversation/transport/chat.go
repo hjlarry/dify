@@ -71,6 +71,7 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))
 	mux.HandleFunc("POST /v1/chat-messages/{task}/stop", a.withBody(a.stop))
 	if a.Required != nil && a.Apps != nil {
+		a.consoleConfigRoutes(mux)
 		mux.HandleFunc("POST /console/api/apps/{app}/advanced-chat/workflows/draft/run", a.Required(a.draft))
 	}
 }
