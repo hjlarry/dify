@@ -1,4 +1,4 @@
-package transport
+package usecase
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 
 // The two audio tools expose additional form controls from the active workspace
 // models. Plugin credentials and inactive installations stay off the wire.
-func (a API) audioParameters(ctx context.Context, sc domain.Scope, tools []object) error {
-	ws, err := a.Service.Workspace(ctx, sc)
+func (s *Service) AudioParameters(ctx context.Context, sc domain.Scope, tools []Object) error {
+	ws, err := s.Workspace(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -19,12 +19,12 @@ func (a API) audioParameters(ctx context.Context, sc domain.Scope, tools []objec
 		if name == "tts" {
 			typ = "tts"
 		}
-		var available []object
+		var available []Object
 		for _, p := range ws.Providers {
 			if !p.Supports(typ) {
 				continue
 			}
-			models, err := a.Service.Models(ctx, ws, p, typ)
+			models, err := s.Models(ctx, ws, p, typ)
 			if err != nil {
 				return err
 			}
@@ -39,30 +39,30 @@ func (a API) audioParameters(ctx context.Context, sc domain.Scope, tools []objec
 	return nil
 }
 
-func audioLabel(en, zh string) object {
+func audioLabel(en, zh string) Object {
 	if zh == "" {
 		zh = en
 	}
-	return object{"en_US": en, "zh_Hans": zh, "ja_JP": en, "pt_BR": en}
+	return Object{"en_US": en, "zh_Hans": zh, "ja_JP": en, "pt_BR": en}
 }
 
-func audioSelect(name string, label, description, placeholder object, required bool, options []object) object {
-	return object{"name": name, "label": label, "human_description": description, "placeholder": placeholder, "options": options, "required": required,
+func audioSelect(name string, label, description, placeholder Object, required bool, options []Object) Object {
+	return Object{"name": name, "label": label, "human_description": description, "placeholder": placeholder, "options": options, "required": required,
 		"type": "select", "form": "form", "multiple": false, "scope": nil, "auto_generate": nil, "template": nil, "default": nil, "min": nil,
 		"max": nil, "precision": nil, "show_on": []any{}, "llm_description": nil, "input_schema": nil}
 }
 
-func audioSelections(tool string, models []object) []any {
-	option := func(value, label string) object {
-		return object{"value": value, "label": audioLabel(label, ""), "icon": nil, "show_on": []any{}}
+func audioSelections(tool string, models []Object) []any {
+	option := func(value, label string) Object {
+		return Object{"value": value, "label": audioLabel(label, ""), "icon": nil, "show_on": []any{}}
 	}
 	kind := "ASR"
-	var placeholder object
+	var placeholder Object
 	if tool == "tts" {
 		kind = "TTS"
 		placeholder = audioLabel("Select a model", "选择模型")
 	}
-	choices := []object{}
+	choices := []Object{}
 	params := []any{nil}
 	for _, m := range models {
 		id, _ := m["provider"].(string)
@@ -73,9 +73,9 @@ func audioSelections(tool string, models []object) []any {
 		if tool != "tts" {
 			continue
 		}
-		props, _ := m["model_properties"].(object)
-		voices := []object{}
-		for _, voice := range toolObjects(props["voices"]) {
+		props, _ := m["model_properties"].(Object)
+		voices := []Object{}
+		for _, voice := range domain.ToolObjects(props["voices"]) {
 			value, _ := voice["mode"].(string)
 			name, _ := voice["name"].(string)
 			if name != "" && value != "" {

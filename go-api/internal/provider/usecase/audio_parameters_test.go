@@ -1,4 +1,4 @@
-package transport
+package usecase
 
 import (
 	"encoding/json"
@@ -13,13 +13,13 @@ func TestBundledAudioParameters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asr := audioSelections("asr", []object{{"provider": "example/test/test", "model": "listen"}})
-	tts := audioSelections("tts", []object{{"provider": "example/test/test", "model": "speak", "model_properties": object{"voices": []any{object{"name": "Bob", "mode": "bob"}}}}})
+	asr := audioSelections("asr", []Object{{"provider": "example/test/test", "model": "listen"}})
+	tts := audioSelections("tts", []Object{{"provider": "example/test/test", "model": "speak", "model_properties": Object{"voices": []any{Object{"name": "Bob", "mode": "bob"}}}}})
 	encoded, err := json.Marshal(append(asr, tts...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var want, got []object
+	var want, got []Object
 	if json.Unmarshal(raw, &want) != nil || json.Unmarshal(encoded, &got) != nil || !reflect.DeepEqual(want, got) {
 		t.Fatalf("mismatched audio options %s", encoded)
 	}

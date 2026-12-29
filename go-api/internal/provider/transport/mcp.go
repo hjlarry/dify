@@ -96,7 +96,7 @@ func mcpSettings(b *httpserver.OpenBody, open bool) usecase.MCPSettings {
 }
 
 func openMCPDetail(v object) object {
-	out := object{"tools": operationNames(toolObjects(v["tools"]), "name")}
+	out := object{"tools": operationNames(domain.ToolObjects(v["tools"]), "name")}
 	for _, key := range []string{"id", "name", "icon", "server_url", "server_identifier", "masked_headers", "authentication", "is_team_authorization", "is_dynamic_registration", "configuration", "identity_mode", "updated_at"} {
 		out[key] = v[key]
 	}

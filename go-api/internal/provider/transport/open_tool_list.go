@@ -49,20 +49,6 @@ func (a API) openBuiltinTools(r *http.Request, sc domain.Scope) ([]object, error
 
 // Plugin JSON arrays and stored provider definitions arrive in different
 // Go representations, but share the same public parameter schema.
-func toolObjects(raw any) []object {
-	if values, ok := raw.([]object); ok {
-		return values
-	}
-	values, _ := raw.([]any)
-	items := make([]object, 0, len(values))
-	for _, v := range values {
-		if o, ok := v.(object); ok {
-			items = append(items, o)
-		}
-	}
-	return items
-}
-
 func openToolRow(p, tool object, lang string) object {
 	name, _ := tool["name"].(string)
 	label, _ := localized(tool["label"], lang).(string)
@@ -71,10 +57,10 @@ func openToolRow(p, tool object, lang string) object {
 	server, _ := p["server_identifier"].(string)
 	params := []object{}
 	inputs, settings := object{}, object{}
-	for _, field := range toolObjects(tool["parameters"]) {
+	for _, field := range domain.ToolObjects(tool["parameters"]) {
 		key, _ := field["name"].(string)
 		options := []string{}
-		for _, opt := range toolObjects(field["options"]) {
+		for _, opt := range domain.ToolObjects(field["options"]) {
 			if value, ok := opt["value"].(string); ok {
 				options = append(options, value)
 			}
@@ -134,7 +120,7 @@ func (a API) openToolList(w http.ResponseWriter, r *http.Request, sc domain.Scop
 			if q.Has("provider") && p["id"] != q.Get("provider") {
 				continue
 			}
-			for _, tool := range toolObjects(p["tools"]) {
+			for _, tool := range domain.ToolObjects(p["tools"]) {
 				row := openToolRow(p, tool, lang)
 				if matches(q.Get("query"), row["name"], row["label"], row["provider"], row["provider_label"]) {
 					rows = append(rows, row)

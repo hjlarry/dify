@@ -86,7 +86,7 @@ func (a API) localCatalog(r *http.Request, sc domain.Scope, only string) ([]obje
 			continue
 		}
 		if view["id"] == "audio" {
-			if err := a.audioParameters(r.Context(), sc, toolObjects(view["tools"])); err != nil {
+			if err := a.Service.AudioParameters(r.Context(), sc, domain.ToolObjects(view["tools"])); err != nil {
 				return nil, err
 			}
 		}
@@ -103,7 +103,7 @@ func (a API) localTool(w http.ResponseWriter, r *http.Request, sc domain.Scope, 
 	case "tools":
 		tools := toolList(p)
 		if p.ID.Name == "audio" {
-			if err := a.audioParameters(r.Context(), sc, tools); err != nil {
+			if err := a.Service.AudioParameters(r.Context(), sc, tools); err != nil {
 				return err
 			}
 		}

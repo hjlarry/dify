@@ -59,8 +59,36 @@ func TestStoredToolCatalog(t *testing.T) {
 	}
 	const tools = `[{"name":"ask","title":"Question","inputSchema":{"type":"object","properties":{"count":{"type":["null","integer"]},"topic":{"anyOf":[{"type":"string"},{"type":"array"}]}},"required":["count"]},"outputSchema":{"type":"object"}}]`
 	const addMCP = `INSERT INTO tool_mcp_providers(id,tenant_id,user_id,name,server_identifier,server_url,server_url_hash,encrypted_headers,authed,tools,identity_mode) VALUES($1,$2,$3,'Server','docs',$4,'hash','bad',true,$5,'idp_token')`
-	pgtest.Exec(t, db, addMCP, uuid.NewString(), c.Tenant, c.Account, stored["url"], tools)
+	mcp := uuid.NewString()
+	pgtest.Exec(t, db, addMCP, mcp, c.Tenant, c.Account, stored["url"], tools)
 	pgtest.Exec(t, db, addMCP, uuid.NewString(), other, c.Account, "bad", tools)
+	sc := domain.Scope{Tenant: c.Tenant, Account: c.Account}
+	for _, tc := range []struct{ kind, id, name, param string }{
+		{"api", api, "lookup", "q"},
+		{"workflow", flow, "translate", "lang"},
+		{"mcp", mcp, "ask", "count"},
+		{"mcp", "docs", "ask", "count"},
+		{"builtin", "time", "current_time", "format"},
+	} {
+		declarations, err := s.AgentDeclarations(ctx, sc, tc.kind, tc.id)
+		if err != nil || len(declarations.Actions) == 0 {
+			t.Fatal(tc.kind, err)
+		}
+		tool := declarations.Actions[0]
+		if tool.Name != tc.name || len(tool.Parameters) == 0 || tool.Parameters[0].Name != tc.param || !tool.Parameters[0].Required && tc.kind != "builtin" {
+			t.Fatal(tc, tool)
+		}
+		if tc.kind == "mcp" && declarations.ID != "docs" {
+			t.Fatal(declarations.ID)
+		}
+		data, err := json.Marshal(declarations)
+		if err != nil || strings.Contains(string(data), secret) || strings.Contains(string(data), "private.test") {
+			t.Fatal("unexpected agent declaration")
+		}
+	}
+	if _, err := s.AgentDeclarations(ctx, domain.Scope{Tenant: other, Account: c.Account}, "api", api); err != domain.ErrMissing {
+		t.Fatal(err)
+	}
 	fetch := func(kind string, want int) []obj {
 		t.Helper()
 		raw := c.Do("GET", "/console/api/"+ws+"tools/"+kind, "", nil, 200)
@@ -83,6 +111,9 @@ func TestStoredToolCatalog(t *testing.T) {
 	}
 	pgtest.Exec(t, db, "UPDATE workflows SET tenant_id=$1 WHERE id=$2", other, revision)
 	fetch("workflow", 0)
+	if _, err := s.AgentDeclarations(ctx, sc, "workflow", flow); err != domain.ErrMissing {
+		t.Fatal(err)
+	}
 	m := fetch("mcp", 1)[0]
 	values := m["tools"].([]any)[0].(obj)["parameters"].([]any)
 	if m["server_url"] != "https://mcp.test/******" || m["identity_mode"] != "idp_token" || m["configuration"].(obj)["timeout"] != float64(30) || values[0].(obj)["type"] != "number" || values[0].(obj)["required"] != true || values[1].(obj)["input_schema"] == nil || m["original_headers"] != nil {

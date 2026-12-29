@@ -46,7 +46,7 @@ func (a API) openAPIList(w http.ResponseWriter, r *http.Request, sc domain.Scope
 	rows := make([]object, 0, end-start)
 	for _, p := range providers[start:end] {
 		rows = append(rows, object{"name": p["name"], "icon": p["icon"], "description": localized(p["description"], "en_US"),
-			"labels": p["labels"], "tools": operationNames(toolObjects(p["tools"]), "name")})
+			"labels": p["labels"], "tools": operationNames(domain.ToolObjects(p["tools"]), "name")})
 	}
 	page.Write(w, "get.api_tool_provider", object{"workspace_id": sc.Tenant}, len(providers), rows)
 	return nil
@@ -198,7 +198,7 @@ func (a API) customAPI(op string, open bool) action {
 		}
 		if open {
 			result["name"] = name
-			result["tools"] = operationNames(toolObjects(result["tools"]), "operation_id")
+			result["tools"] = operationNames(domain.ToolObjects(result["tools"]), "operation_id")
 		}
 		httpserver.WriteJSON(w, status, result)
 		return nil
