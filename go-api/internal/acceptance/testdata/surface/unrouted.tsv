@@ -733,7 +733,6 @@ POST	/mcp/knowledge/oauth/register
 POST	/mcp/knowledge/oauth/revoke
 POST	/mcp/knowledge/oauth/token
 POST	/openapi/v1/apps/<string:app_id>/versions/<string:version_id>:restore
-POST	/openapi/v1/apps/<string:app_id>:publish
 POST	/openapi/v1/mcp
 POST	/openapi/v1/mcp/knowledge
 POST	/openapi/v1/oauth/device/approve

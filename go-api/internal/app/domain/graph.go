@@ -195,6 +195,27 @@ func (g Graph) depth(limit int) error {
 	return nil
 }
 
+// EndUserPublishError carries the graph context used by both API surfaces.
+type EndUserPublishError struct {
+	Node    string
+	Trigger bool
+}
+
+func (e *EndUserPublishError) Error() string {
+	context := "workflow tools"
+	if e.Trigger {
+		context = "trigger workflows"
+	}
+	return "Node " + e.Node + ": EndUser credentials are not supported in " + context + "."
+}
+
+func (e *EndUserPublishError) Unwrap() error {
+	if e.Trigger {
+		return Invalid(e.Error())
+	}
+	return identity.Reject(400, "bad_request", e.Error())
+}
+
 type TriggerLimit struct{ Count int }
 
 func (e *TriggerLimit) Error() string {
@@ -234,10 +255,10 @@ func (g Graph) ValidatePublish(p PublishPolicy, environment Variables, tool bool
 			}
 			if d["credential_source"] == "end_user" {
 				if g.Triggers != 0 {
-					return Invalid("Node " + id + ": EndUser credentials are not supported in trigger workflows.")
+					return &EndUserPublishError{Node: id, Trigger: true}
 				}
 				if tool {
-					return identity.Reject(400, "bad_request", "Node "+id+": EndUser credentials are not supported in workflow tools.")
+					return &EndUserPublishError{Node: id}
 				}
 			}
 			if d["credential_source"] == "reuse_node" {

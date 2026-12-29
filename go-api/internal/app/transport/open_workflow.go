@@ -3,6 +3,7 @@ package transport
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 
@@ -99,5 +100,39 @@ func (a API) openVersions(w http.ResponseWriter, r *http.Request, scope domain.S
 		hints = append(hints, domain.View{"summary": "Next page", "op": "get.console_app.version", "input": next, "form": nil})
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"data": items, "hints": hints, "page": f.Page, "limit": f.Limit, "has_more": more})
+	return nil
+}
+
+func (a API) openPublish(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	body, ok := httpserver.ReadOpenBody(w, r, "PublishPayload", bodyLimit)
+	if !ok {
+		return nil
+	}
+	name := body.StringDefault("marked_name", "", 20)
+	comment := body.StringDefault("marked_comment", "", 100)
+	if !body.Valid(w) {
+		return nil
+	}
+	change, err := a.Service.Publish(r.Context(), scope, domain.Mark{Name: &name, Comment: &comment})
+	var credentials *domain.EndUserPublishError
+	var limit *domain.TriggerLimit
+	switch {
+	case errors.Is(err, domain.ErrNoDraft):
+		return identity.Reject(400, "bad_request", "No valid workflow found.")
+	case errors.As(err, &credentials):
+		code := "end_user_auth_in_workflow_tool"
+		hint := "Switch those tool nodes to workspace credentials, or stop exposing this app as a workflow tool."
+		if credentials.Trigger {
+			code = "end_user_auth_in_trigger_workflow"
+			hint = "Switch those tool nodes to workspace credentials, or drop the trigger before publishing."
+		}
+		httpserver.WriteJSON(w, 400, domain.View{"status": 400, "code": code, "message": credentials.Error(), "hint": hint})
+		return nil
+	case errors.As(err, &limit):
+		return identity.Reject(400, "bad_request", fmt.Sprintf("Trigger node count (%d) exceeds the limit (2) for your subscription plan. Please upgrade your plan or reduce the number of trigger nodes.", limit.Count))
+	case err != nil:
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"version_id": change.ID, "created_at": change.Created, "warning": change.Warning})
 	return nil
 }
