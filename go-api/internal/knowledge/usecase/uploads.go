@@ -16,6 +16,7 @@ import (
 )
 
 type Uploads interface {
+	WorkspaceLogo(context.Context, string) (domain.Upload, error)
 	SignedToolTenant(context.Context, string) (string, error)
 	ToolFile(context.Context, string, string) (domain.Upload, error)
 	ContentGrants(context.Context, string, []string, []string) ([]string, []string, error)

@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
+
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -76,4 +78,21 @@ func (s *Store) MessageUpload(ctx context.Context, tenant, app, id string) (doma
 		return domain.Upload{}, domain.ErrMessageFile
 	}
 	return domain.Upload{Tenant: tenant, ID: id, Name: r.Name, Size: int64(r.Size), Key: r.ObjectKey, Media: r.Media, Extension: r.Extension}, nil
+}
+
+func (s *Store) WorkspaceLogo(ctx context.Context, tenant string) (domain.Upload, error) {
+	if uuid.Validate(tenant) != nil || s.Pool == nil {
+		return domain.Upload{}, domain.ErrPreview
+	}
+	raw, err := sqlc.New(s.Pool).WorkspaceLogoConfig(ctx, tenant)
+	if err != nil {
+		return domain.Upload{}, missing(err, domain.ErrPreview)
+	}
+	var settings struct {
+		Logo string `json:"replace_webapp_logo"`
+	}
+	if json.Unmarshal([]byte(raw), &settings) != nil || settings.Logo == "" {
+		return domain.Upload{}, domain.ErrPreview
+	}
+	return s.Upload(ctx, tenant, settings.Logo)
 }

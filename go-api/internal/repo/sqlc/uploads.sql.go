@@ -300,3 +300,14 @@ func (q *Queries) UploadByTenant(ctx context.Context, arg UploadByTenantParams) 
 	)
 	return i, err
 }
+
+const workspaceLogoConfig = `-- name: WorkspaceLogoConfig :one
+SELECT coalesce(custom_config,'')::text FROM tenants WHERE id=$1::text::uuid AND status<>'archive'
+`
+
+func (q *Queries) WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error) {
+	row := q.db.QueryRow(ctx, workspaceLogoConfig, tenant)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/identity"
+	"github.com/langgenius/dify/go-api/internal/identity/transport"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
@@ -26,6 +27,7 @@ import (
 )
 
 type Console struct {
+	Web                  transport.Console
 	T                    testing.TB
 	Mux                  *http.ServeMux
 	Storage              *db.Connections
@@ -52,7 +54,7 @@ func New(t testing.TB, cfg config.Config) *Console {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Console{T: t, Mux: mux, Storage: storage, Auth: console.Auth, Required: console.Required, Client: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
+	return &Console{Web: console, T: t, Mux: mux, Storage: storage, Auth: console.Auth, Required: console.Required, Client: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
 }
 
 func (c *Console) Start() {

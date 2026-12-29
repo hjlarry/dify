@@ -617,6 +617,7 @@ type Querier interface {
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	SharedSite(ctx context.Context, arg SharedSiteParams) (SharedSiteRow, error)
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
@@ -673,6 +674,7 @@ type Querier interface {
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
 	UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error
+	UpgradeLegacyAgentMode(ctx context.Context, arg UpgradeLegacyAgentModeParams) (int64, error)
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
@@ -692,6 +694,7 @@ type Querier interface {
 	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
+	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
 }

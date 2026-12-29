@@ -18,6 +18,7 @@ import (
 
 func (a API) files(mux *http.ServeMux) {
 	const base = "/console/api/files/"
+	mux.HandleFunc("GET /files/workspaces/{tenant}/webapp-logo", a.logo)
 	for _, method := range []string{"GET", "POST"} {
 		a.handle(mux, method, base+"upload", "", false, a.upload)
 	}
@@ -197,4 +198,24 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, scope domain.Scope)
 	}
 	runes := []rune(text)
 	return respond(w, 200, object{"content": string(runes[:min(3000, len(runes))])}, nil)
+}
+
+func (a API) logo(w http.ResponseWriter, r *http.Request) {
+	f := a.Service.Files
+	u, err := f.Store.WorkspaceLogo(r.Context(), r.PathValue("tenant"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if domain.FileKind(u.Extension) != "image" {
+		writeError(w, domain.ErrType)
+		return
+	}
+	data, err := f.Bytes(r.Context(), u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	fileHeaders(w.Header(), u, false)
+	_, _ = w.Write(data)
 }

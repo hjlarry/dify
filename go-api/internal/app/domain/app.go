@@ -94,6 +94,7 @@ type Key struct {
 }
 
 type Store interface {
+	SharedSite(context.Context, identity.WebApp) (Site, error)
 	MCPServers
 	Triggers
 	Transfers

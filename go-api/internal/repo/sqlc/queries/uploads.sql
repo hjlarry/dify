@@ -61,3 +61,6 @@ SELECT CASE WHEN a.id IS NULL THEN 'denied'
 FROM ref
 LEFT JOIN apps a ON a.id=ref.app_id AND a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal'
 LEFT JOIN upload_files u ON u.id=sqlc.arg(file_id)::text::uuid AND u.tenant_id=a.tenant_id;
+
+-- name: WorkspaceLogoConfig :one
+SELECT coalesce(custom_config,'')::text FROM tenants WHERE id=sqlc.arg(tenant)::text::uuid AND status<>'archive';
