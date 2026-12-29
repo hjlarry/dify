@@ -93,3 +93,22 @@ func (s *Store) ChangeMemberRole(ctx context.Context, target domain.MemberTarget
 		return queueMemberRevokes(ctx, q, target.Tenant, spaces, affected, "workspace_role_changed")
 	})
 }
+
+// InvalidateRoles runs only after a successful enterprise mutation. A role
+// definition affects every member. A binding affects just the named account.
+func (s *Store) InvalidateRoles(ctx context.Context, tenant, member string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockInvitedWorkspace(ctx, tenant); err != nil {
+			return notFound(err, domain.ErrMembershipChanged)
+		}
+		spaces, err := advanceMembership(ctx, q, tenant)
+		if err != nil {
+			return err
+		}
+		if member != "" {
+			return queueMemberRevokes(ctx, q, tenant, spaces, []string{member}, "workspace_role_changed")
+		}
+		return queueMemberRevokes(ctx, q, tenant, spaces, nil, "workspace_rbac_role_changed")
+	})
+}

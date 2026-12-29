@@ -85,6 +85,7 @@ type AccountStore interface {
 	CountMembers(context.Context, string) (int64, error)
 	NonmemberEmails(context.Context, string, []string) (map[string]string, error)
 	MemberTarget(context.Context, string, string, string) (MemberTarget, error)
+	InvalidateRoles(context.Context, string, string) error
 	ChangeMemberRole(context.Context, MemberTarget, string, bool) error
 	RemoveMember(context.Context, MemberTarget, bool, func(context.Context) error) error
 	Members(ctx context.Context, tenant, api string, q MemberQuery) (MemberList, error)

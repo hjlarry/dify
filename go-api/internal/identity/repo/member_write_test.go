@@ -102,4 +102,18 @@ func TestMemberChange(t *testing.T) {
 	if err := s.ChangeMemberRole(ctx, target(), "editor", true); !errors.Is(err, domain.ErrMemberDenied) {
 		t.Fatal("owner downgrade", err)
 	}
+	if err := s.InvalidateRoles(ctx, tenant, member); err != nil {
+		t.Fatal("member-scoped invalidation", err)
+	}
+	if err := s.InvalidateRoles(ctx, tenant, ""); !errors.Is(err, domain.ErrUnavailable) {
+		t.Fatal("workspace ignored invalid grant", err)
+	}
+	exec("DELETE FROM knowledge_fs_capability_issuance_audits WHERE tenant_id=$1 AND claims_summary->>'grant_id'='ignored'", tenant)
+	// Two distinct member grants and the previous owner's grant must all be revoked.
+	if err := s.InvalidateRoles(ctx, tenant, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.QueryRow(ctx, `SELECT count(*),count(DISTINCT command_payload->>'grant_id') FROM knowledge_fs_lifecycle_outbox WHERE tenant_id=$1 AND command_payload->>'reason_code'='workspace_rbac_role_changed'`, tenant).Scan(&total, &seq); err != nil || total != 3 || seq != 3 {
+		t.Fatal("RBAC role invalidation", total, err)
+	}
 }
