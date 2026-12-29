@@ -74,3 +74,22 @@ func (s *Service) AgentStatistics(ctx context.Context, sc domain.Scope, source, 
 	}
 	return domain.AgentStatistics(source, rows), nil
 }
+
+func (s *Service) AgentLogSelection(ctx context.Context, sc domain.Scope, q domain.LogQuery) (domain.LogSelection, error) {
+	dates, err := s.monitorDates(ctx, sc, q.Start, q.End)
+	if err != nil {
+		return domain.LogSelection{}, err
+	}
+	identities, err := s.VisibleCallers(ctx, sc)
+	if err != nil {
+		return domain.LogSelection{}, err
+	}
+	visible, keys := map[string]domain.LogIdentity{}, map[string]string{}
+	for _, identity := range identities {
+		visible[identity.ID] = identity
+		keys[s.CallerSourceID(sc, identity.ID)] = identity.ID
+	}
+	f, err := q.Select(sc.App, dates, keys)
+	f.Visible = visible
+	return f, err
+}

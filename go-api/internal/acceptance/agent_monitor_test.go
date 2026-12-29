@@ -223,3 +223,71 @@ func TestLogIdentityOptions(t *testing.T) {
 	m.JSON("GET", "apps/"+m.app+"/workflow-app-logs/identity-options", nil, 404)
 	m.JSON("GET", "apps/"+m.flow+"/chat-conversations/identity-options", nil, 422)
 }
+
+func TestAgentMonitorLogs(t *testing.T) {
+	m := monitorSetup(t)
+	direct, _ := m.addMonitorHistory()
+	m.exec(`UPDATE messages SET updated_at=created_at WHERE app_id=$1`, m.app)
+	m.exec(`UPDATE conversations SET name='Agent Call context' WHERE id=$1`, m.conversation)
+	m.exec(`UPDATE agent_calls SET log_input='{"task":"check token=private\nsecond"}' WHERE id=$1`, m.message)
+	m.exec(`INSERT INTO message_feedbacks(app_id,conversation_id,message_id,from_source,rating) VALUES ($1,$2,$3,'admin','dislike')`, m.app, m.conversation, m.message)
+	m.exec(`INSERT INTO end_users(tenant_id,app_id,id,type,session_id) SELECT $1,app_id,from_end_user_id,'web_app','session-a' FROM conversations WHERE id=$2`, m.Tenant, direct)
+	list := func(query string, total float64) []any {
+		t.Helper()
+		page := m.get("logs?" + query)
+		if page["total"] != total {
+			t.Fatalf("%s total want %v got %v", query, total, page)
+		}
+		return page["data"].([]any)
+	}
+	rows := list("sort_by=created_at&sort_order=asc", 6)
+	first := rows[0].(object)
+	if first["id"] != m.conversation || first["is_sub_agent"] != true || first["caller_agent_name"] != "Assistant" || first["title"] != "check token=[redacted]" || first["user_rate"] != 1.0 || first["operation_rate"] != 0.0 || first["unread"] != true {
+		t.Fatal(first)
+	}
+	web := rows[1].(object)
+	if web["id"] != direct || web["end_user_session_id"] != "session-a" || web["message_count"] != 1.0 || web["is_sub_agent"] != false {
+		t.Fatal(web)
+	}
+	if rows[2].(object)["source"].(object)["id"] != "workflow:"+m.flow+":"+m.workflow+":release:1:node" {
+		t.Fatal(rows[2])
+	}
+	list("source=webapp", 2)
+	list("source=direct:"+m.app, 1)
+	list("source="+m.source, 1)
+	list("source=caller:"+m.caller, 0)
+	list("source=workflow:"+m.flow+":"+m.workflow+":release:1:node", 2)
+	list("source=debugger", 1)
+	list("sources%5B1%5D=dev&sources%5B0%5D=api&status=normal", 1)
+	list("sources=web&source=workflow", 5)
+	list("source=webapp:"+uuid.NewString(), 0)
+	list("keyword=Flow", 4)
+	list("keyword=%25", 0)
+	list("keyword=DEBUG", 0)
+	list("status=error", 0)
+	list("start=2026-01-02+00:00&end=2026-01-03+00:00", 2)
+	list("account_ids="+m.Account, 1)
+	list("end_user_ids%5B1%5D="+web["end_user_id"].(string), 5)
+	if page := m.get("logs?page=2&limit=1&sort_order=asc"); page["has_more"] != true || page["data"].([]any)[0].(object)["id"] != direct {
+		t.Fatal(page)
+	}
+	if items := list("page=20&limit=1", 6); len(items) != 0 {
+		t.Fatal(items)
+	}
+	m.exec(`UPDATE messages SET status='paused' WHERE conversation_id=$1 AND invoke_from='web-app'`, direct)
+	m.exec(`UPDATE workflow_node_executions SET status='exception' WHERE node_id='other' AND workflow_id=$1`, m.workflow)
+	list("statuses=paused&statuses=failed", 3)
+	list("status=success", 3)
+	m.exec(`UPDATE agents SET status='archived' WHERE id=$1`, m.caller)
+	hidden := list("account_ids="+m.Account, 1)[0].(object)
+	if hidden["caller_agent_name"] != nil || hidden["source"].(object)["app_name"] != "—" {
+		t.Fatal(hidden)
+	}
+	list("source="+m.source, 0)
+	for _, q := range []string{"page=0", "sort_order=first", "end_user_ids=bad", "limit=101"} {
+		m.JSON("GET", "agent/"+m.agent+"/logs?"+q, nil, 422)
+	}
+	for _, q := range []string{"source=other", "status=archived", "start=1"} {
+		m.JSON("GET", "agent/"+m.agent+"/logs?"+q, nil, 400)
+	}
+}

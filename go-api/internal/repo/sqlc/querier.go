@@ -112,6 +112,11 @@ type Querier interface {
 	// A delegated conversation belongs to this target only when its terminal
 	// message matches the recorded call in the same tenant and context.
 	AgentLogCallers(ctx context.Context, arg AgentLogCallersParams) ([]AgentLogCallersRow, error)
+	AgentLogHeaders(ctx context.Context, arg AgentLogHeadersParams) ([]AgentLogHeadersRow, error)
+	// A conversation can match several source selectors. Prefer the last one
+	// on the list; the message page instead merges all matching message IDs.
+	AgentLogIndex(ctx context.Context, arg AgentLogIndexParams) ([]AgentLogIndexRow, error)
+	AgentLogTaskTitles(ctx context.Context, arg AgentLogTaskTitlesParams) ([]AgentLogTaskTitlesRow, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
 	// Only a completed Agent node can publish its validated top-level files.

@@ -34,12 +34,8 @@ func (a API) logSources(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 		return err
 	}
 	for _, caller := range callers {
-		if caller.IconType != nil && *caller.IconType == "image" && caller.Icon != nil {
-			link, err := a.Files.URL(*caller.Icon, "image", false)
-			if err != nil {
-				return err
-			}
-			caller.Icon = &link
+		if err := a.signCallerIcon(&caller); err != nil {
+			return err
 		}
 		web = append(web, caller.Source(a.Service.CallerSourceID(sc, caller.ID), "webapp", sc.App))
 	}
@@ -56,5 +52,48 @@ func (a API) agentStatistics(w http.ResponseWriter, r *http.Request, sc domain.S
 		return err
 	}
 	httpserver.WriteJSON(w, 200, report)
+	return nil
+}
+
+func (a API) agentLogs(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	ctx := r.Context()
+	sc.Agent = r.PathValue("agent")
+	if err := a.Service.AgentAccess(ctx, sc, "agent_log_manage", true); err != nil {
+		return err
+	}
+	query, err := logQuery(r.URL.Query(), true)
+	if err != nil {
+		return err
+	}
+	sc.App, err = a.Service.Apps.AgentRuntimeApplication(ctx, sc.Tenant, sc.Agent)
+	if err != nil {
+		return err
+	}
+	f, err := a.Service.AgentLogSelection(ctx, sc, query)
+	if err != nil {
+		return err
+	}
+	for key, caller := range f.Visible {
+		if err := a.signCallerIcon(&caller); err != nil {
+			return err
+		}
+		f.Visible[key] = caller
+	}
+	page, err := a.Service.Apps.AgentLogs(ctx, sc, f)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, page)
+	return nil
+}
+
+func (a API) signCallerIcon(caller *domain.LogIdentity) error {
+	if caller.IconType != nil && *caller.IconType == "image" && caller.Icon != nil {
+		link, err := a.Files.URL(*caller.Icon, "image", false)
+		if err != nil {
+			return err
+		}
+		caller.Icon = &link
+	}
 	return nil
 }
