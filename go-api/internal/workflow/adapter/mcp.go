@@ -155,16 +155,8 @@ func (t ToolProviders) mcpBinding(ctx context.Context, spec nodes.ToolSpec) (nod
 	if err != nil {
 		return binding, err
 	}
-	timeout := func(sec, def float64) time.Duration {
-		if !(sec > 0 && sec <= 3600) {
-			sec = def
-		}
-		return time.Duration(sec * float64(time.Second))
-	}
-	connect, read := timeout(row.Timeout, 30), timeout(row.ReadTimeout, 300)
 	binding.Invoke = func(ctx context.Context, args engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
-		client := outbound.NewRequestClient(outbound.Timeouts{Total: connect + read, Connect: connect, Read: read, Write: connect})
-		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client := mcpClient(row)
 		defer client.CloseIdleConnections()
 		session := mcpSession{client: client, endpoint: endpoint, headers: headers.Clone()}
 		reply, err := session.call(ctx, spec.Name, args)
@@ -211,4 +203,36 @@ func mcpUsage(raw any, depth int) engine.Usage {
 		}
 	}
 	return engine.Usage{}
+}
+
+func mcpClient(row provider.MCPTool) *http.Client {
+	timeout := func(sec, def float64) time.Duration {
+		if !(sec > 0 && sec <= 3600) {
+			sec = def
+		}
+		return time.Duration(sec * float64(time.Second))
+	}
+	connect, read := timeout(row.Timeout, 30), timeout(row.ReadTimeout, 300)
+	client := outbound.NewRequestClient(outbound.Timeouts{Total: connect + read, Connect: connect, Read: read, Write: connect})
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client
+}
+
+// DiscoverMCP uses workspace authorization only. The identity of a future
+// workflow caller is unavailable during catalog discovery.
+func (t ToolProviders) DiscoverMCP(ctx context.Context, tenant string, row provider.MCPTool) ([]provider.Object, error) {
+	t.Builtin.Owner.Tenant = tenant
+	row.Mode = "off"
+	endpoint, headers, err := t.mcpTarget(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	client := mcpClient(row)
+	defer client.CloseIdleConnections()
+	session := mcpSession{client: client, endpoint: endpoint, headers: headers}
+	result, err := session.list(ctx)
+	if err != nil && session.authRequired {
+		return nil, &provider.MCPChallenge{Authenticate: session.authChallenge}
+	}
+	return result, err
 }

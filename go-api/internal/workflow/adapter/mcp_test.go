@@ -160,3 +160,80 @@ func TestMCPContent(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPDiscovery(t *testing.T) {
+	for _, mode := range []string{"ok", "repeat", "duplicate", "missing", "denied"} {
+		t.Run(mode, func(t *testing.T) {
+			endpoint, _ := url.Parse("https://catalog.example.net/mcp")
+			var finished, accepted bool
+			client := &http.Client{Transport: toolTransport(func(r *http.Request) (*http.Response, error) {
+				if r.Method == "DELETE" {
+					finished = true
+					return mcpReply(204, "", ""), nil
+				}
+				var req struct {
+					Method string
+					ID     int
+					Params engine.Fields
+				}
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Fatal(err)
+				}
+				if req.Method == "initialize" {
+					if mode == "denied" {
+						res := mcpReply(401, "", "")
+						res.Header.Set("WWW-Authenticate", "Bearer")
+						return res, nil
+					}
+					res := mcpReply(200, "application/json", `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}`)
+					res.Header.Set("Mcp-Session-Id", "test-session")
+					return res, nil
+				}
+				if r.Header.Get("Mcp-Session-Id") != "test-session" {
+					t.Error("session lost")
+				}
+				if req.Method == "notifications/initialized" {
+					accepted = true
+					return mcpReply(202, "", ""), nil
+				}
+				if !accepted || req.Method != "tools/list" {
+					t.Fatal("invalid initialization")
+				}
+				if req.ID == 2 {
+					if mode == "missing" {
+						return mcpReply(200, "application/json", `{"jsonrpc":"2.0","id":2,"result":{}}`), nil
+					}
+					return mcpReply(200, "application/json", `{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"first","inputSchema":{"type":"object"}}],"nextCursor":"two"}}`), nil
+				}
+				if req.Params["cursor"] != "two" || req.ID != 3 {
+					t.Error("missing second page")
+				}
+				name := "second"
+				if mode == "duplicate" {
+					name = "first"
+				}
+				next := ""
+				if mode == "repeat" {
+					next = `,"nextCursor":"two"`
+				}
+				return mcpReply(200, "application/json", `{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"`+name+`","inputSchema":{"type":"object"}}]`+next+`}}`), nil
+			})}
+			session := mcpSession{client: client, endpoint: endpoint, headers: http.Header{}}
+			data, err := session.list(t.Context())
+			if mode == "denied" {
+				if err == nil || session.authChallenge != "Bearer" {
+					t.Fatal("unauthorized server did not challenge")
+				}
+			} else if !finished {
+				t.Error("session not closed")
+			}
+			if mode != "ok" {
+				if err == nil || data != nil {
+					t.Fatal("failed discovery leaked partial results")
+				}
+			} else if err != nil || len(data) != 2 || data[0]["description"] != "" || data[1]["name"] != "second" {
+				t.Fatal(data, err)
+			}
+		})
+	}
+}

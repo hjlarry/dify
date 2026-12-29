@@ -25,10 +25,12 @@ const mcpBodyLimit = 32 << 20
 // Each invocation owns its session. The legacy SSE stream announces a POST
 // endpoint and carries replies. Streamable HTTP replies on the POST itself.
 type mcpSession struct {
-	client   *http.Client
-	endpoint *url.URL
-	headers  http.Header
-	stream   *sse.Reader
+	client        *http.Client
+	endpoint      *url.URL
+	headers       http.Header
+	stream        *sse.Reader
+	authRequired  bool
+	authChallenge string
 }
 
 func (s *mcpSession) request(ctx context.Context, method string, data []byte) (*http.Response, error) {
@@ -48,6 +50,10 @@ func (s *mcpSession) request(ctx context.Context, method string, data []byte) (*
 	res, err := s.client.Do(req)
 	if err != nil {
 		return nil, err
+	}
+	if method != http.MethodDelete {
+		s.authRequired = res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden
+		s.authChallenge = res.Header.Get("WWW-Authenticate")
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		res.Body.Close()
@@ -81,7 +87,7 @@ func (s *mcpSession) openStream(ctx context.Context) (io.Closer, error) {
 	return nil, provider.ErrProtocol
 }
 
-func (s *mcpSession) call(ctx context.Context, name string, args engine.Fields) (engine.Fields, error) {
+func (s *mcpSession) connected(ctx context.Context, fn func() (engine.Fields, error)) (engine.Fields, error) {
 	suffix := path.Base(s.endpoint.Path)
 	if suffix != "mcp" {
 		stream, err := s.openStream(ctx)
@@ -118,21 +124,27 @@ func (s *mcpSession) call(ctx context.Context, name string, args engine.Fields) 
 	if _, err = s.rpc(ctx, 0, "notifications/initialized", nil); err != nil {
 		return nil, toolRequestError(ctx, err, false)
 	}
-	clean := engine.Fields{}
-	for k, v := range args {
-		if str, ok := v.(string); v != nil && (!ok || strings.TrimSpace(str) != "") {
-			clean[k] = v
+	return fn()
+}
+
+func (s *mcpSession) call(ctx context.Context, name string, args engine.Fields) (engine.Fields, error) {
+	return s.connected(ctx, func() (engine.Fields, error) {
+		clean := engine.Fields{}
+		for k, v := range args {
+			if str, ok := v.(string); v != nil && (!ok || strings.TrimSpace(str) != "") {
+				clean[k] = v
+			}
 		}
-	}
-	result, err := s.rpc(ctx, 2, "tools/call", engine.Fields{"name": name, "arguments": clean})
-	if err != nil {
-		var status *engine.NodeError
-		if errors.As(err, &status) && !status.Uncertain {
-			return nil, status
+		result, err := s.rpc(ctx, 2, "tools/call", engine.Fields{"name": name, "arguments": clean})
+		if err != nil {
+			var status *engine.NodeError
+			if errors.As(err, &status) && !status.Uncertain {
+				return nil, status
+			}
+			return nil, toolRequestError(ctx, err, true)
 		}
-		return nil, toolRequestError(ctx, err, true)
-	}
-	return result, nil
+		return result, nil
+	})
 }
 
 func (s *mcpSession) rpc(ctx context.Context, id int, method string, params engine.Fields) (engine.Fields, error) {
@@ -226,4 +238,59 @@ func mcpEvent(reader *sse.Reader, want string) ([]byte, error) {
 			return f.Data, nil
 		}
 	}
+}
+
+// list runs tools/list on the negotiated session and follows cursors in
+// order. Reject partial catalogs so that a malformed page cannot erase a
+// previously working set of tools.
+func (s *mcpSession) list(ctx context.Context) ([]provider.Object, error) {
+	tools := []provider.Object{}
+	seen := map[string]bool{}
+	pages := map[string]bool{}
+	_, err := s.connected(ctx, func() (engine.Fields, error) {
+		params := engine.Fields{}
+		remaining := mcpBodyLimit
+		for page := 0; page < 100; page++ {
+			result, err := s.rpc(ctx, page+2, "tools/list", params)
+			if err != nil {
+				return nil, err
+			}
+			encoded, err := json.Marshal(result)
+			if err != nil || len(encoded) > remaining {
+				return nil, provider.ErrProtocol
+			}
+			remaining -= len(encoded)
+			entries, ok := result["tools"].([]any)
+			if !ok {
+				return nil, provider.ErrProtocol
+			}
+			for _, raw := range entries {
+				item, _ := raw.(engine.Fields)
+				name, _ := item["name"].(string)
+				schema, _ := item["inputSchema"].(engine.Fields)
+				if name == "" || seen[name] || schema["type"] != "object" {
+					return nil, provider.ErrProtocol
+				}
+				seen[name] = true
+				if item["description"] == nil {
+					item["description"] = ""
+				}
+				tools = append(tools, item)
+			}
+			if result["nextCursor"] == nil || result["nextCursor"] == "" {
+				return nil, nil
+			}
+			cursor, ok := result["nextCursor"].(string)
+			if !ok || pages[cursor] {
+				return nil, provider.ErrProtocol
+			}
+			pages[cursor] = true
+			params["cursor"] = cursor
+		}
+		return nil, provider.ErrProtocol
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tools, nil
 }
