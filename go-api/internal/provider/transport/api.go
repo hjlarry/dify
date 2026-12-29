@@ -64,6 +64,7 @@ func (a API) Register(mux *http.ServeMux) {
 	a.registerTriggerDrafts(mux)
 	a.registerOAuthClients(mux)
 	a.registerPublishedTools(mux)
+	a.registerMCP(mux)
 	a.registerAPITools(mux)
 	mux.HandleFunc("GET /console/api/workspaces/{tenant}/model-providers/{iconPath...}", a.modelIcon)
 	mux.HandleFunc("GET "+prefix+"plugin/icon", a.pluginIcon)

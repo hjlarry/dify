@@ -25,6 +25,9 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("create.trigger_provider.api_key_subscription", policy, a.openWorkspace("", a.openTrigger("api-key")))
 	handle("set.trigger_provider.subscription", policy, a.openWorkspace("", a.openTrigger("subscription")))
 	handle("delete.trigger_provider.subscription", policy, a.openWorkspace("", a.openTrigger("subscription")))
+	for _, op := range []string{"create", "set", "describe", "delete", "refresh"} {
+		handle(op+".mcp_provider", policy, a.openWorkspace("", a.mcp(op, true)))
+	}
 	handle("create.workflow_tool", policy, a.openWorkspace("tool_manage", a.publishedTool("create", true)))
 	handle("describe.workflow_tool", policy, a.openWorkspace("", a.publishedTool("get", true)))
 	handle("set.workflow_tool", policy, a.openWorkspace("tool_manage", a.publishedTool("update", true)))

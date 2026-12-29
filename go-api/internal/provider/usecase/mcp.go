@@ -61,7 +61,7 @@ func (s *Service) initMCP(ctx context.Context, sc domain.Scope, p *domain.Stored
 	if settings.Identity != "" {
 		p.MCP.Mode = settings.Identity
 	}
-	if p.MCP.Mode == "" || s.Auth.Config.Edition != "ENTERPRISE" {
+	if p.MCP.Mode == "" || settings.Identity != "" && s.Auth.Config.Edition != "ENTERPRISE" {
 		p.MCP.Mode = "off"
 	}
 	if p.MCP.Mode != "off" && p.MCP.Mode != "idp_token" {

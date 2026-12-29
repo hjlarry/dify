@@ -98,3 +98,33 @@ func TestMCPSettings(t *testing.T) {
 		t.Fatal("offline provider", err)
 	}
 }
+
+func TestMCPConsole(t *testing.T) {
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) { t.Error(call.Path); http.NotFound(w, r) })
+	calls := 0
+	c := serveConfigured(t, d, func(svc *usecase.Service) {
+		svc.DiscoverMCP = func(ctx context.Context, tenant string, row domain.MCPTool) ([]obj, error) {
+			calls++
+			return []obj{{"name": "find", "inputSchema": obj{"type": "object"}}}, nil
+		}
+	})
+	c.Login()
+	const path = ws + "tool-provider/mcp"
+	body := obj{"name": "Library", "icon_type": "emoji", "icon": "B", "server_identifier": "library", "server_url": "https://example.com/private", "configuration": obj{"timeout": "15.5"}, "authentication": obj{}, "identity_mode": "unknown"}
+	c.JSON("POST", path, body, 422)
+	body["identity_mode"] = "idp_token"
+	got := c.JSON("POST", path, body, 200)
+	id := got["id"].(string)
+	if len(got["tools"].([]any)) != 1 || got["identity_mode"] != "off" || got["configuration"].(obj)["timeout"] != 15.5 || got["configuration"].(obj)["sse_read_timeout"] != float64(300) {
+		t.Fatal("configuration")
+	}
+	body["provider_id"], body["name"], body["server_url"] = id, "Reference", domain.Hidden
+	if c.JSON("PUT", path, body, 200)["result"] != "success" || c.JSON("GET", path+"/tools/"+id, nil, 200)["name"] != "Reference" || calls != 1 {
+		t.Fatal("edit")
+	}
+	if c.JSON("GET", path+"/update/"+id, nil, 200)["tools"].([]any)[0].(obj)["name"] != "find" || calls != 2 {
+		t.Fatal("refresh")
+	}
+	c.JSON("DELETE", path, obj{"provider_id": id}, 200)
+	c.JSON("GET", path+"/tools/"+id, nil, 404)
+}

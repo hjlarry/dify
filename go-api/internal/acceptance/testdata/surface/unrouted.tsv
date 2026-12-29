@@ -34,14 +34,12 @@ DELETE	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/access-po
 DELETE	/console/api/workspaces/current/rbac/roles/<uuid:role_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
-DELETE	/console/api/workspaces/current/tool-provider/mcp
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
 DELETE	/openapi/v1/mcp/knowledge
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/bulk
@@ -326,8 +324,6 @@ GET	/console/api/workspaces/current/skills/<string:skill_id>/versions
 GET	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 GET	/console/api/workspaces/current/skills/tags
 GET	/console/api/workspaces/current/tool-labels
-GET	/console/api/workspaces/current/tool-provider/mcp/tools/<path:provider_id>
-GET	/console/api/workspaces/current/tool-provider/mcp/update/<path:provider_id>
 GET	/console/api/workspaces/current/tool-providers
 GET	/console/api/workspaces/custom-config
 GET	/db-pool-stat
@@ -378,7 +374,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:ls
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
-GET	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/members
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>
@@ -605,7 +600,6 @@ POST	/console/api/workspaces/current/skills/<string:skill_id>/publish
 POST	/console/api/workspaces/current/skills/<string:skill_id>/restore
 POST	/console/api/workspaces/current/skills/files/upload
 POST	/console/api/workspaces/current/skills/import
-POST	/console/api/workspaces/current/tool-provider/mcp
 POST	/console/api/workspaces/current/tool-provider/mcp/auth
 POST	/console/api/workspaces/custom-config
 POST	/console/api/workspaces/custom-config/webapp-logo/upload
@@ -669,8 +663,6 @@ POST	/openapi/v1/workspaces/<string:workspace_id>/datasets
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>:updateByText
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents:createByText
 POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:diff
-POST	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers
-POST	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>:refresh
 POST	/openapi/v1/workspaces/<string:workspace_id>/members
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>:publish
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/imports
@@ -729,9 +721,7 @@ PUT	/console/api/workspaces/current/rbac/workspace/agents/access-policies/<uuid:
 PUT	/console/api/workspaces/current/rbac/workspace/apps/access-policies/<uuid:policy_id>/bindings
 PUT	/console/api/workspaces/current/rbac/workspace/datasets/access-policies/<uuid:policy_id>/bindings
 PUT	/console/api/workspaces/current/skills/<string:skill_id>/files
-PUT	/console/api/workspaces/current/tool-provider/mcp
 PUT	/inner/api/agent-config/<string:agent_id>/note
 PUT	/inner/api/agent-config/<string:agent_id>/prompt
 PUT	/inner/api/knowledge-fs/storage/object
-PUT	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 PUT	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
