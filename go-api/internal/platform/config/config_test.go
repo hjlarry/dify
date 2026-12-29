@@ -78,3 +78,18 @@ func TestOpenAPIOptions(t *testing.T) {
 		t.Fatal("explicit bearer settings")
 	}
 }
+
+func TestRBACResourceDefaults(t *testing.T) {
+	const app = "RBAC_APP_AUTO_INCLUDE_WORKSPACE_MEMBERS"
+	const dataset = "RBAC_DATASET_AUTO_INCLUDE_WORKSPACE_MEMBERS"
+	t.Setenv(app, "")
+	t.Setenv(dataset, "")
+	if c := LoadFromEnv(); !c.RBACAppAutoInclude || c.RBACDatasetAutoInclude {
+		t.Fatal("unexpected auto-inclusion defaults")
+	}
+	t.Setenv(app, "false")
+	t.Setenv(dataset, "true")
+	if c := LoadFromEnv(); c.RBACAppAutoInclude || !c.RBACDatasetAutoInclude {
+		t.Fatal("environment ignored")
+	}
+}

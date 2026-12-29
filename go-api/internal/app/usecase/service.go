@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/commercial"
@@ -75,7 +76,21 @@ func (s *Service) Create(ctx context.Context, scope domain.Scope, m domain.Metad
 	if err != nil {
 		return "", err
 	}
-	return id, s.Auth.Enterprise.SyncCreator(ctx, scope.Tenant, scope.Account, "app", id)
+	if s.Auth.Config.RBACEnabled {
+		s.bindAppCreator(ctx, scope, id)
+		target := commercial.AccessTarget{Tenant: scope.Tenant, Actor: scope.Account, Kind: "app", Resource: id}
+		automatic := s.Auth.Config.RBACAppAutoInclude
+		if _, err = s.Auth.UpdateWhitelist(ctx, target, automatic); err != nil {
+			return id, err
+		}
+
+	}
+	if s.Auth.Config.BillingEnabled {
+		if err = s.Auth.Sessions.InvalidateBilling(ctx, scope.Tenant); err != nil {
+			return id, err
+		}
+	}
+	return id, nil
 }
 
 func (s *Service) Delete(ctx context.Context, scope domain.Scope) error {
@@ -143,4 +158,12 @@ func (s *Service) Detail(ctx context.Context, scope domain.Scope) (domain.View, 
 		return nil, domain.ErrMissing
 	}
 	return page.Data[0], nil
+}
+
+// The app has already committed. As in 1.21.1 a creator sync failure
+// should not ask the client to repeat a successful creation or DSL import.
+func (s *Service) bindAppCreator(ctx context.Context, scope domain.Scope, id string) {
+	if err := s.Auth.Enterprise.SyncCreator(ctx, scope.Tenant, scope.Account, "app", id); err != nil {
+		slog.WarnContext(ctx, "app creator access synchronization failed", "app_id", id)
+	}
 }

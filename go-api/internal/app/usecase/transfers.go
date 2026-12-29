@@ -205,10 +205,8 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	}
 	scope.App = id
 	result.AppID, result.Mode = &id, &mode
-	if created {
-		if err = s.Auth.Enterprise.SyncCreator(ctx, scope.Tenant, scope.Account, "app", id); err != nil {
-			return result, err
-		}
+	if created && s.Auth.Config.RBACEnabled && mode != "agent" {
+		s.bindAppCreator(ctx, scope, id)
 	}
 	if err = s.Apps.SaveDependencies(ctx, scope, doc.Dependencies); err != nil {
 		// The database commit is durable. Report a warning rather than telling

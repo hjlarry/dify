@@ -43,6 +43,8 @@ type Config struct {
 	BillingAPISecretKey                   string
 	EnterpriseEnabled                     bool
 	RBACEnabled                           bool
+	RBACAppAutoInclude                    bool
+	RBACDatasetAutoInclude                bool
 	DatasetOperators                      bool
 	EnterpriseAPIURL                      string
 	EnterpriseRBACAPIURL                  string
@@ -116,6 +118,9 @@ func LoadFromEnv() Config {
 		ScheduleBatch:        envIntOr("WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE", 100),
 		ScheduleMaxDispatch:  envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK", 0),
 		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
+
+		RBACAppAutoInclude:     envBool("RBAC_APP_AUTO_INCLUDE_WORKSPACE_MEMBERS", true),
+		RBACDatasetAutoInclude: envBool("RBAC_DATASET_AUTO_INCLUDE_WORKSPACE_MEMBERS", false),
 	}
 }
 
