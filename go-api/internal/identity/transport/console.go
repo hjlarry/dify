@@ -22,6 +22,7 @@ const prefix = "/console/api/"
 const bodyLimit = 1 << 20
 
 func (c Console) Register(mux *http.ServeMux) {
+	c.registerWeb(mux)
 	mux.HandleFunc("GET /v1/{$}", func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, map[string]string{"welcome": "Dify OpenAPI", "api_version": "v1", "server_version": "1.21.1"})
 	})
