@@ -82,7 +82,7 @@ func (w *webModels) tools() ToolProviders {
 	tools := localTools()
 	tools.Builtin.Owner.Role = "end-user"
 	tools.Builtin.Message = "message"
-	tools.Models, tools.Defaults, tools.Store = w, w, w
+	tools.Models, tools.Resolver, tools.Store = w, w, w
 	return tools
 }
 

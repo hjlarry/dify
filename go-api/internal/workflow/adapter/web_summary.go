@@ -64,7 +64,7 @@ func (t ToolProviders) summarize(ctx context.Context, content string) (string, e
 	if s.client == nil || s.logs == nil {
 		return "", s.usage, provider.ErrMissing
 	}
-	m, err := usecase.DefaultToolModel(ctx, t.Builtin.Owner, t.Builtin.Message, "llm", t.Defaults)
+	m, err := usecase.DefaultToolModel(ctx, t.Builtin.Owner, t.Builtin.Message, "llm", t.Resolver)
 	if err != nil {
 		return "", s.usage, err
 	}

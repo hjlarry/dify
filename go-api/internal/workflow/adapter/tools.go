@@ -19,7 +19,8 @@ import (
 // tenant. No destination, credential or credential schema comes from the DSL.
 type ToolProviders struct {
 	Sandbox     *Sandbox
-	Defaults    usecase.ModelResolver
+	Resolver    usecase.ModelResolver
+	Speech      provider.Speech
 	Models      nodes.ModelClient
 	Builtin     usecase.BuiltinTools
 	Store       provider.ToolStore

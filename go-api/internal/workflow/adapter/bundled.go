@@ -23,7 +23,11 @@ func (t ToolProviders) bundled(ctx context.Context, spec nodes.ToolSpec, local p
 	if err != nil {
 		return empty, err
 	}
-	binding, err := usecase.DeclaredTool(declaration, nil)
+	var dynamic []provider.Object
+	if spec.ID == "audio" {
+		dynamic = audioFields(spec)
+	}
+	binding, err := usecase.DeclaredTool(declaration, dynamic)
 	if err != nil {
 		return empty, err
 	}
@@ -33,6 +37,8 @@ func (t ToolProviders) bundled(ctx context.Context, spec nodes.ToolSpec, local p
 			return usage, err
 		}
 		switch spec.ID {
+		case "audio":
+			return usage, t.audio(ctx, spec.Name, args, emit)
 		case "webscraper":
 			return t.webTool(ctx, webReaderClient, args, emit)
 		case "code":
