@@ -21,7 +21,14 @@ type Variable struct {
 	Value       any      `json:"value"`
 	Selector    []string `json:"selector,omitempty"`
 }
+
+var (
+	ErrMaskedSecret  = Invalid("Masked secret must reference an existing secret.")
+	ErrNoEnvironment = identity.Reject(404, "env_variable_not_found", "The draft has no environment variable with this id.")
+)
+
 type PatchVariables struct {
+	Strict  bool       `json:"-"`
 	Upserts []Variable `json:"environment_variables"`
 	Deleted []string   `json:"deleted_environment_variable_ids"`
 }
@@ -219,9 +226,22 @@ func (vars Variables) Merge(patch PatchVariables, encrypt func(string) (string, 
 		current[v.ID] = v
 	}
 	for _, id := range patch.Deleted {
+		if _, ok := current[id]; !ok && patch.Strict {
+			return nil, ErrNoEnvironment
+		}
 		removed[id] = true
 	}
 	for _, v := range patch.Upserts {
+		if patch.Strict {
+			// Check both client placeholders against the locked draft. The
+			// legacy hidden sentinel always keeps the original secret type.
+			if v.Value == Mask && v.Type != "secret" {
+				return nil, identity.Reject(400, "secret_mask_not_secret", "The value is the masked secret placeholder, which only a secret value_type can keep.")
+			}
+			if v.Value == "[__HIDDEN__]" {
+				v.Type = "secret"
+			}
+		}
 		if err := v.Normalize("env"); err != nil {
 			return nil, err
 		}
@@ -230,7 +250,7 @@ func (vars Variables) Merge(patch PatchVariables, encrypt func(string) (string, 
 			if value == Mask || value == "[__HIDDEN__]" {
 				old, ok := current[v.ID]
 				if !ok || old.Type != "secret" {
-					return nil, Invalid("Masked secret must reference an existing secret.")
+					return nil, ErrMaskedSecret
 				}
 				v.Value = old.Value
 			} else {

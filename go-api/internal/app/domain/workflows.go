@@ -83,6 +83,7 @@ type DraftEdit struct {
 }
 
 type Workflows interface {
+	DraftEnvironment(context.Context, Scope) (Variables, error)
 	EditDraft(context.Context, Scope, DraftEdit) error
 	DebugConversation(context.Context, Scope) ([]View, error)
 	SaveDraft(context.Context, Scope, Draft) (Change, error)

@@ -42,7 +42,6 @@ DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
 DELETE	/openapi/v1/apps/<string:app_id>
-DELETE	/openapi/v1/apps/<string:app_id>/env/<string:env_id>
 DELETE	/openapi/v1/mcp/knowledge
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
@@ -388,7 +387,6 @@ GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
 GET	/openapi/v1/apps/<string:app_id>/dependencies:check
 GET	/openapi/v1/apps/<string:app_id>/dsl
-GET	/openapi/v1/apps/<string:app_id>/env
 GET	/openapi/v1/apps/<string:app_id>/release:check
 GET	/openapi/v1/apps/<string:app_id>/versions
 GET	/openapi/v1/mcp/knowledge
@@ -830,7 +828,6 @@ PUT	/console/api/workspaces/current/tool-provider/mcp
 PUT	/inner/api/agent-config/<string:agent_id>/note
 PUT	/inner/api/agent-config/<string:agent_id>/prompt
 PUT	/inner/api/knowledge-fs/storage/object
-PUT	/openapi/v1/apps/<string:app_id>/env/<string:env_id>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/default-models/<string:model_type>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>

@@ -84,6 +84,24 @@ func (q *Queries) DebugConversation(ctx context.Context, arg DebugConversationPa
 	return items, nil
 }
 
+const draftEnvironment = `-- name: DraftEnvironment :one
+SELECT w.environment_variables FROM workflows w
+WHERE w.tenant_id=$1::text::uuid AND w.app_id=$2::text::uuid AND w.version='draft'
+ORDER BY w.updated_at DESC,w.id DESC LIMIT 1
+`
+
+type DraftEnvironmentParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) DraftEnvironment(ctx context.Context, arg DraftEnvironmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, draftEnvironment, arg.Tenant, arg.App)
+	var environment_variables string
+	err := row.Scan(&environment_variables)
+	return environment_variables, err
+}
+
 const dropWorkflowBindings = `-- name: DropWorkflowBindings :exec
 DELETE FROM workflow_agent_node_bindings WHERE tenant_id=$1::text::uuid
 AND app_id=$2::text::uuid AND workflow_id=$3::text::uuid AND workflow_version=$4

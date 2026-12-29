@@ -87,16 +87,24 @@ func (s *Store) workflowDocument(ctx context.Context, q *sqlc.Queries, scope dom
 	if err != nil {
 		return nil, err
 	}
-	wd.Environment, err = domain.ParseVariables(w.EnvironmentVariables)
+	wd.Environment, err = s.readEnvironment(ctx, q, scope, w.EnvironmentVariables, secrets)
+	if err != nil {
+		return nil, err
+	}
+	return wd, nil
+}
+
+func (s *Store) readEnvironment(ctx context.Context, q *sqlc.Queries, scope domain.Scope, raw string, secrets bool) (domain.Variables, error) {
+	env, err := domain.ParseVariables(raw)
 	if err != nil {
 		return nil, err
 	}
 	var key *rsa.PrivateKey
-	for i, v := range wd.Environment {
+	for i, v := range env {
 		if v.Type != "secret" {
 			continue
 		}
-		wd.Environment[i].Value = ""
+		env[i].Value = ""
 		if !secrets {
 			continue
 		}
@@ -115,13 +123,13 @@ func (s *Store) workflowDocument(ctx context.Context, q *sqlc.Queries, scope dom
 			return nil, domain.Invalid("Invalid environment variable.")
 		}
 		if ciphertext != "" {
-			wd.Environment[i].Value, err = crypto.DecryptToken(ciphertext, key)
+			env[i].Value, err = crypto.DecryptToken(ciphertext, key)
 			if err != nil {
 				return nil, err
 			}
 		}
 	}
-	return wd, nil
+	return env, nil
 }
 
 func decodeObject(raw string, obj *map[string]any) error {

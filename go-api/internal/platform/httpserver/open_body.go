@@ -143,6 +143,16 @@ func (b *OpenBody) ValidFields(w http.ResponseWriter) bool {
 	return false
 }
 
+// StringDefault accepts an omitted field, but a present value must be a string.
+func (b *OpenBody) StringDefault(name, fallback string, max int) string {
+	if _, present := b.fields[name]; present {
+		if value := b.String(name, true, max); value != nil {
+			return *value
+		}
+	}
+	return fallback
+}
+
 func (b *OpenBody) String(name string, required bool, max int) *string {
 	raw, ok := b.Take(name, required)
 	if !ok || raw == nil && !required {

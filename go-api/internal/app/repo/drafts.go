@@ -325,3 +325,27 @@ func (s *Store) DebugConversation(ctx context.Context, scope domain.Scope) ([]do
 	})
 	return items, err
 }
+
+// An encrypted empty secret reads back as empty. Only the distinction between
+// empty and set leaves the repository, never the decrypted value.
+func (s *Store) DraftEnvironment(ctx context.Context, scope domain.Scope) (domain.Variables, error) {
+	q := sqlc.New(s.Pool)
+	raw, err := q.DraftEnvironment(ctx, sqlc.DraftEnvironmentParams{Tenant: scope.Tenant, App: scope.App})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNoDraft
+	}
+	if err != nil {
+		return nil, err
+	}
+	env, err := s.readEnvironment(ctx, q, scope, raw, true)
+	if err != nil {
+		return nil, err
+	}
+	public := env.Public()
+	for i, v := range env {
+		if v.Type == "secret" && v.Value == "" {
+			public[i].Value = ""
+		}
+	}
+	return public, nil
+}

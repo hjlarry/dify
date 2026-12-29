@@ -10,6 +10,8 @@ import (
 // The app, never a workspace_id query parameter or browser session, selects
 // the workspace. Bound keys already passed their live binding check.
 func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCaller, action domain.OpenAppAction, id string) error {
+	workspaceScope := action == domain.ManageApp || action == domain.AuthorApp
+	accountOnly := workspaceScope || action == domain.AccountApp
 	target, err := c.Accounts.OpenApp(ctx, id)
 	if caller.Resource != nil {
 		if err != nil {
@@ -18,7 +20,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 			}
 			return err
 		}
-		if action == domain.ManageApp || action == domain.AccountApp || caller.Resource.Workspace.ID != target.TenantID || target.TenantStatus != "normal" || !target.Enabled {
+		if accountOnly || caller.Resource.Workspace.ID != target.TenantID || target.TenantStatus != "normal" || !target.Enabled {
 			return domain.ErrOpenResource
 		}
 		caller.App = &target
@@ -35,7 +37,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		if action == domain.JobApp {
 			return nil
 		}
-		if action == domain.ManageApp || action == domain.AccountApp {
+		if accountOnly {
 			return domain.Reject(403, "forbidden", "unsupported_token_type")
 		}
 		mode, err := c.webPolicy(ctx, target.AppID)
@@ -67,7 +69,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		return domain.Reject(403, "forbidden", "workspace_not_granted")
 	}
 	if p := caller.Personal; p != nil {
-		if action == domain.ManageApp {
+		if workspaceScope {
 			if !p.AllowsWorkspace(w.ID) {
 				return domain.Reject(403, "forbidden", "Workspace is outside the PAT scope.")
 			}
@@ -79,7 +81,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		}
 	}
 	caller.Workspace = &w
-	if action == domain.ManageApp || action == domain.AccountApp || action == domain.JobApp {
+	if accountOnly || action == domain.JobApp {
 		return nil
 	} // The operation checks its own editor or administrator permission.
 	if action == domain.DescribeApp {

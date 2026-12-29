@@ -68,6 +68,7 @@ const (
 	RunApp
 	AccountApp // resource-scoped, authenticated account with operation-specific permissions
 	JobApp
+	AuthorApp // workspace-scoped draft and version operations require an enabled API
 	ManageApp
 )
 

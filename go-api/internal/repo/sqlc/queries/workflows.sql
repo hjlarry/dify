@@ -107,3 +107,8 @@ FROM workflow_draft_variables v JOIN apps a ON a.id=v.app_id
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
 AND v.user_id=sqlc.arg(account)::text::uuid AND v.node_id='conversation'
 ORDER BY v.created_at,v.id;
+
+-- name: DraftEnvironment :one
+SELECT w.environment_variables FROM workflows w
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.version='draft'
+ORDER BY w.updated_at DESC,w.id DESC LIMIT 1;
