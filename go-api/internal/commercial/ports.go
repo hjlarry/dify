@@ -83,6 +83,7 @@ type ExternalApp struct {
 type EnterprisePort interface {
 	RoleDirectory
 	PolicyDirectory
+	PolicyBindings
 	RoleBindings
 	RetainPluginVersion(ctx context.Context, tenant, identifier string) error
 	CheckCredentialPolicy(ctx context.Context, id, provider string, kind CredentialType) error
