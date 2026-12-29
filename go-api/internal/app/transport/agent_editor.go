@@ -22,6 +22,7 @@ func (a API) agentEditor(mux *http.ServeMux) {
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		a.handle(mux, method, "/agent/{agent}/build-draft", "", false, a.buildDraft)
 	}
+	a.handle(mux, "POST", "/agent/{agent}/build-draft/apply", "", false, a.applyBuild)
 	a.handle(mux, "POST", "/agent/{agent}/build-draft/checkout", "", false, a.buildDraft)
 	a.handle(mux, "POST", "/agent/{agent}/debug-conversation/refresh", "", false, a.refreshBuild)
 }
@@ -180,5 +181,18 @@ func (a API) publishAgent(w http.ResponseWriter, r *http.Request, sc domain.Scop
 		return err
 	}
 	httpserver.WriteJSON(w, 200, out)
+	return nil
+}
+
+func (a API) applyBuild(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	if err := a.Service.AgentAccess(r.Context(), sc, "agent_edit", true); err != nil {
+		return err
+	}
+	draft, err := a.Service.ApplyBuild(r.Context(), sc)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"result": "success", "draft": draft.Summary})
 	return nil
 }

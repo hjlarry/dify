@@ -32,6 +32,7 @@ type Plugins interface {
 }
 
 type Service struct {
+	AgentHomes                             domain.AgentHomes
 	ToolSandbox                            *adapter.Sandbox
 	Telemetry                              *telemetry.Provider
 	CallLimits                             usecase.CallLimits
@@ -525,6 +526,7 @@ func (s *Service) ConnectAgent(base, token string, idle time.Duration, reconnect
 	if err != nil {
 		return nil, err
 	}
+	s.AgentHomes = client
 	s.Runtime.Native.Backend = client
 	s.Runtime.Native.Sessions = s.AgentSessions(client)
 	return client.Close, nil

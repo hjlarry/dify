@@ -175,3 +175,49 @@ func TestAgentRosterBuildSave(t *testing.T) {
 	access.denied = true
 	put("{}", 403)
 }
+
+func TestAgentRosterBuildApplyPreview(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	owner := f.call("POST", "/agent", `{"name":"Builder"}`, 201)
+	agent, app := owner["id"].(string), owner["app_id"].(string)
+	sc := domain.Scope{Tenant: f.tenant, Account: f.account, Agent: agent}
+	path := "/agent/" + agent
+	personal := f.call("POST", path+"/build-draft/checkout", "{}", 200)["draft"].(map[string]any)["id"].(string)
+	attachBuild(t, f, agent, app, personal)
+	shared := f.call("GET", path+"/composer", "", 200)["draft"].(map[string]any)["id"].(string)
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, f.db, q, args...) }
+	var conversation string
+	if err := f.db.QueryRow(ctx, `UPDATE agent_debug_conversations SET draft_type='draft' WHERE agent_id=$1 RETURNING conversation_id::text`, agent).Scan(&conversation); err != nil {
+		t.Fatal(err)
+	}
+	ws, p := uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO agent_workspaces(id,tenant_id,app_id,owner_type,owner_id,owner_scope_key,backend_workspace_ref)
+ VALUES($1,$2,$3,'conversation',$4,'root','preview-ws')`, ws, f.tenant, app, conversation)
+	exec(`INSERT INTO agent_workspace_bindings(id,tenant_id,app_id,workspace_id,agent_id,agent_config_version_id,agent_config_version_kind,backend_binding_ref)
+ VALUES($1,$2,$3,$4,$5,$6,'draft','preview')`, p, f.tenant, app, ws, agent, personal)
+	exec(`UPDATE conversations SET agent_workspace_binding_id=$1 WHERE id=$2`, p, conversation)
+	src, err := f.store.PrepareBuildApply(ctx, sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.store.ApplyBuild(ctx, sc, src, domain.BuildHome{}); err != domain.ErrBuildSandbox {
+		t.Fatalf("wrong preview generation: %v", err)
+	}
+	exec(`UPDATE agent_workspace_bindings SET agent_config_version_id=$1 WHERE id=$2`, shared, p)
+	child := uuid.NewString()
+	exec(`UPDATE agent_config_drafts SET config_snapshot=$1 WHERE id=$2`, `{"call_agents":[{"agent_id":"`+child+`","kind":"dify"}],"allow_temporary_agents":true}`, shared)
+	if _, err = f.store.ApplyBuild(ctx, sc, src, domain.BuildHome{}); err != nil {
+		t.Fatal(err)
+	}
+	current := f.call("GET", path+"/composer", "", 200)["agent_soul"].(map[string]any)
+	if current["allow_temporary_agents"] != true || current["call_agents"].([]any)[0].(map[string]any)["agent_id"] != child {
+		t.Fatal(current)
+	}
+	var cleared bool
+	if err = f.db.QueryRow(ctx, `SELECT c.agent_workspace_binding_id IS NULL AND b.status='retired' AND w.status='retired'
+ FROM conversations c JOIN agent_workspace_bindings b ON b.app_id=c.app_id AND b.id=$1
+ JOIN agent_workspaces w ON w.id=b.workspace_id WHERE c.id=$2`, p, conversation).Scan(&cleared); err != nil || !cleared {
+		t.Fatal(err, cleared)
+	}
+}

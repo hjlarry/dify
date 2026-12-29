@@ -371,7 +371,6 @@ POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
 POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
-POST	/console/api/agent/<uuid:agent_id>/build-draft/apply
 POST	/console/api/agent/<uuid:agent_id>/chat-messages
 POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
 POST	/console/api/agent/<uuid:agent_id>/config/files

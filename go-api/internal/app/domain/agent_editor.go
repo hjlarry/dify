@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -25,7 +27,38 @@ type ReleaseSource struct {
 	App, Agent, Version, Draft, Home, Config string
 }
 
+type BuildSource struct {
+	App, Agent, Draft, Base, Home, Config, Binding, Workspace, Ref string
+}
+
+type BuildHome struct{ ID, Ref string }
+
+var ErrApplyCommit = errors.New("unknown Build apply commit outcome")
+
+// Apply the personal edit while preserving candidate management under
+// the shared Composer. Mentions cannot cross a concurrent prompt edit.
+func (b BuildSource) Apply(shared string) (string, error) {
+	personal, err := StoredComposer(b.Config)
+	if err != nil {
+		return "", err
+	}
+	current, err := StoredComposer(shared)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Equal(run.AgentMentionTokens(personal.Config.Prompt.System), run.AgentMentionTokens(current.Config.Prompt.System)) {
+		return "", ErrAgentChanged
+	}
+	for _, key := range []string{"call_agents", "allow_temporary_agents"} {
+		personal.Soul[key] = current.Soul[key]
+	}
+	raw, err := json.Marshal(personal.Soul)
+	return string(raw), err
+}
+
 type AgentEditor interface {
+	PrepareBuildApply(context.Context, Scope) (BuildSource, error)
+	ApplyBuild(context.Context, Scope, BuildSource, BuildHome) (AgentDraft, error)
 	PrepareAgentRelease(context.Context, Scope) (ReleaseSource, error)
 	PublishAgent(context.Context, Scope, ReleaseSource, *string) (View, error)
 	AgentVersions(context.Context, Scope, string) (View, error)

@@ -8,6 +8,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 type Service struct {
@@ -17,6 +18,7 @@ type Service struct {
 	Plugins    domain.PluginDependencies
 	Resources  WorkflowResources
 	AgentTools AgentDeclarations
+	AgentHomes run.AgentHomes
 	Templates  domain.Templates
 }
 

@@ -208,6 +208,7 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	ClearAgentPreview(ctx context.Context, arg ClearAgentPreviewParams) (int64, error)
 	ClearAgentSkills(ctx context.Context, arg ClearAgentSkillsParams) error
 	ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
@@ -437,6 +438,7 @@ type Querier interface {
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
+	InsertAgentHome(ctx context.Context, arg InsertAgentHomeParams) error
 	InsertAgentToolFile(ctx context.Context, arg InsertAgentToolFileParams) (int64, error)
 	InsertChatConversation(ctx context.Context, arg InsertChatConversationParams) (int64, error)
 	InsertChatFile(ctx context.Context, arg InsertChatFileParams) error
@@ -511,6 +513,7 @@ type Querier interface {
 	LockAgentDraft(ctx context.Context, arg LockAgentDraftParams) (string, error)
 	LockAgentEditor(ctx context.Context, arg LockAgentEditorParams) (LockAgentEditorRow, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
+	LockAgentPreviews(ctx context.Context, arg LockAgentPreviewsParams) ([]LockAgentPreviewsRow, error)
 	LockAgentWorkspaces(ctx context.Context, arg LockAgentWorkspacesParams) error
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
 	// Lock in a stable order before dropping any owners. New bindings lock the
@@ -565,6 +568,7 @@ type Querier interface {
 	LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (LockOwnedTaskRow, error)
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
+	LockPreviewWorkspace(ctx context.Context, arg LockPreviewWorkspaceParams) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)

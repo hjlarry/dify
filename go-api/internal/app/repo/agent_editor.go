@@ -118,14 +118,18 @@ func (e agentEditor) retire(ctx context.Context, d sqlc.EditorDraftRow, refresh 
 	if err != nil {
 		return err
 	}
-	n, err := e.q.RetireBuildSandbox(ctx, sqlc.RetireBuildSandboxParams{Tenant: e.sc.Tenant, Binding: d.Binding})
+	return e.retireBinding(ctx, d.Binding, b.Workspace)
+}
+
+func (e agentEditor) retireBinding(ctx context.Context, binding, workspace string) error {
+	n, err := e.q.RetireBuildSandbox(ctx, sqlc.RetireBuildSandboxParams{Tenant: e.sc.Tenant, Binding: binding})
 	if err != nil {
 		return err
 	}
 	if n != 1 {
 		return domain.ErrBuildSandbox
 	}
-	return e.q.RetireEmptyAgentWorkspaces(ctx, sqlc.RetireEmptyAgentWorkspacesParams{Tenant: e.sc.Tenant, Workspaces: []string{b.Workspace}})
+	return e.q.RetireEmptyAgentWorkspaces(ctx, sqlc.RetireEmptyAgentWorkspacesParams{Tenant: e.sc.Tenant, Workspaces: []string{workspace}})
 }
 
 func (s *Store) CheckoutBuild(ctx context.Context, sc domain.Scope, force bool) (domain.AgentDraft, error) {
