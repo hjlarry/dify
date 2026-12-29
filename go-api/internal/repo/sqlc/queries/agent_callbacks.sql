@@ -60,9 +60,14 @@ SELECT count(*) AS found,count(*) FILTER (WHERE tenant_id=sqlc.arg(tenant)::text
 FROM datasets WHERE id=ANY(sqlc.arg(datasets)::text[]::uuid[]);
 
 -- name: AgentConfigForRuntime :one
-SELECT coalesce(c.config_snapshot,'')::text AS config
+SELECT coalesce(c.config_snapshot,d.config_snapshot,'')::text AS config
 FROM agents a LEFT JOIN agent_config_snapshots c
- ON c.tenant_id=a.tenant_id AND c.agent_id=a.id AND c.id=sqlc.arg(snapshot)::text::uuid
+ ON c.tenant_id=a.tenant_id AND c.agent_id=a.id AND c.id=sqlc.arg(version)::text::uuid
+ AND sqlc.arg(kind)::text='snapshot'
+LEFT JOIN agent_config_drafts d
+ ON d.tenant_id=a.tenant_id AND d.agent_id=a.id AND d.id=sqlc.arg(version)::text::uuid
+ AND ((sqlc.arg(kind)::text='draft' AND d.draft_type='draft' AND d.account_id IS NULL)
+  OR (sqlc.arg(kind)::text='build_draft' AND d.draft_type='debug_build' AND d.account_id=nullif(sqlc.arg(owner_id)::text,'')::uuid))
 WHERE a.id=sqlc.arg(agent)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
  AND a.status='active' AND a.agent_kind='dify_agent';
 

@@ -100,10 +100,20 @@ type AgentSoul struct {
 }
 
 func ParseAgentSoul(raw string) (AgentSoul, error) {
+	soul, err := DecodeAgentConfig(raw)
+	if err != nil || soul.Model.Provider == "" || soul.Model.Model == "" || soul.Model.Plugin == "" {
+		return AgentSoul{}, ErrAgentRequest
+	}
+	return soul, nil
+}
+
+// DecodeAgentConfig permits editing a draft before a model is configured.
+// Runtime dispatch must use ParseAgentSoul, which also requires a model.
+func DecodeAgentConfig(raw string) (AgentSoul, error) {
 	var soul AgentSoul
 	d := json.NewDecoder(strings.NewReader(raw))
 	d.UseNumber()
-	if !json.Valid([]byte(raw)) || d.Decode(&soul) != nil || soul.Model.Provider == "" || soul.Model.Model == "" || soul.Model.Plugin == "" {
+	if !strings.HasPrefix(strings.TrimSpace(raw), "{") || !json.Valid([]byte(raw)) || d.Decode(&soul) != nil {
 		return AgentSoul{}, ErrAgentRequest
 	}
 	tools := soul.Tools.Dify[:0]

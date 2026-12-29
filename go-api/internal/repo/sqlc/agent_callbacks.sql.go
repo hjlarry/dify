@@ -27,21 +27,34 @@ func (q *Queries) AgentCallbackApp(ctx context.Context, arg AgentCallbackAppPara
 }
 
 const agentConfigForRuntime = `-- name: AgentConfigForRuntime :one
-SELECT coalesce(c.config_snapshot,'')::text AS config
+SELECT coalesce(c.config_snapshot,d.config_snapshot,'')::text AS config
 FROM agents a LEFT JOIN agent_config_snapshots c
  ON c.tenant_id=a.tenant_id AND c.agent_id=a.id AND c.id=$1::text::uuid
-WHERE a.id=$2::text::uuid AND a.tenant_id=$3::text::uuid
+ AND $2::text='snapshot'
+LEFT JOIN agent_config_drafts d
+ ON d.tenant_id=a.tenant_id AND d.agent_id=a.id AND d.id=$1::text::uuid
+ AND (($2::text='draft' AND d.draft_type='draft' AND d.account_id IS NULL)
+  OR ($2::text='build_draft' AND d.draft_type='debug_build' AND d.account_id=nullif($3::text,'')::uuid))
+WHERE a.id=$4::text::uuid AND a.tenant_id=$5::text::uuid
  AND a.status='active' AND a.agent_kind='dify_agent'
 `
 
 type AgentConfigForRuntimeParams struct {
-	Snapshot string `json:"snapshot"`
-	Agent    string `json:"agent"`
-	Tenant   string `json:"tenant"`
+	Version string `json:"version"`
+	Kind    string `json:"kind"`
+	OwnerID string `json:"owner_id"`
+	Agent   string `json:"agent"`
+	Tenant  string `json:"tenant"`
 }
 
 func (q *Queries) AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error) {
-	row := q.db.QueryRow(ctx, agentConfigForRuntime, arg.Snapshot, arg.Agent, arg.Tenant)
+	row := q.db.QueryRow(ctx, agentConfigForRuntime,
+		arg.Version,
+		arg.Kind,
+		arg.OwnerID,
+		arg.Agent,
+		arg.Tenant,
+	)
 	var config string
 	err := row.Scan(&config)
 	return config, err
