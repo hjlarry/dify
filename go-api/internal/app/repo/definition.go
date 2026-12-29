@@ -37,10 +37,26 @@ func (s *Store) SharedDefinition(ctx context.Context, app identity.WebApp) (doma
 	default:
 		return d, identity.ErrWebMissing
 	}
+	return decodeDefinition(r)
+}
+
+func (s *Store) ServiceDefinition(ctx context.Context, subject identity.ServiceSubject) (domain.WebDefinition, error) {
+	r, err := sqlc.New(s.Pool).SharedDefinition(ctx, sqlc.SharedDefinitionParams{Service: true, Tenant: subject.TenantID, App: subject.AppID, Workflow: subject.WorkflowID, ModelConfig: subject.ModelConfigID})
+	if err != nil {
+		return domain.WebDefinition{}, missing(err, identity.ErrAppMissing)
+	}
+	if r.Mode != subject.Mode {
+		return domain.WebDefinition{}, identity.ErrAppBroken
+	}
+	return decodeDefinition(r)
+}
+
+func decodeDefinition(r sqlc.SharedDefinitionRow) (domain.WebDefinition, error) {
+	var d domain.WebDefinition
 	d.Features, d.Agent, d.Model = r.Features, r.Agent, r.Model
 	if r.Graph != "" {
 		d.Graph = &domain.PublishedGraph{}
-		if err = json.Unmarshal([]byte(r.Graph), d.Graph); err != nil {
+		if err := json.Unmarshal([]byte(r.Graph), d.Graph); err != nil {
 			return d, err
 		}
 	}

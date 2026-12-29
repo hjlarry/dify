@@ -19,6 +19,14 @@ func (s *Service) SharedParameters(ctx context.Context, sub identity.WebSubject,
 	if err != nil {
 		return nil, err
 	}
+	out, err := publishedParameters(d, limits)
+	if err != nil {
+		return nil, err
+	}
+	return s.webParameters(ctx, sub, d, out)
+}
+
+func publishedParameters(d domain.WebDefinition, limits files.UploadLimits) (domain.View, error) {
 	fields, err := d.FeatureFields()
 	if err != nil {
 		return nil, identity.ErrAppBroken
@@ -33,6 +41,10 @@ func (s *Service) SharedParameters(ctx context.Context, sub identity.WebSubject,
 	out["system_parameters"] = domain.View{
 		"image_file_size_limit": limits.Image, "video_file_size_limit": limits.Video, "audio_file_size_limit": limits.Audio,
 		"file_size_limit": limits.File, "workflow_file_upload_limit": limits.Workflow}
+	return out, nil
+}
+
+func (s *Service) webParameters(ctx context.Context, sub identity.WebSubject, d domain.WebDefinition, out domain.View) (domain.View, error) {
 	cfg := s.Auth.Config
 	out["account_login_enabled"] = cfg.WebappAccountLogin
 	out["allow_anonymous_end_user_auth"] = cfg.AnonymousEndUserAuth
@@ -65,6 +77,10 @@ func (s *Service) SharedMeta(ctx context.Context, sub identity.WebSubject) (doma
 	if err != nil {
 		return nil, err
 	}
+	return s.toolIcons(ctx, sub.Tenant, d)
+}
+
+func (s *Service) toolIcons(ctx context.Context, tenant string, d domain.WebDefinition) (domain.View, error) {
 	tools, err := d.ToolSources()
 	if err != nil {
 		return nil, identity.ErrAppBroken
@@ -79,7 +95,7 @@ func (s *Service) SharedMeta(ctx context.Context, sub identity.WebSubject) (doma
 			ids = append(ids, id.String())
 		}
 	}
-	stored, err := s.Apps.ToolIcons(ctx, sub.Tenant, ids)
+	stored, err := s.Apps.ToolIcons(ctx, tenant, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -98,4 +114,36 @@ func (s *Service) SharedMeta(ctx context.Context, sub identity.WebSubject) (doma
 		}
 	}
 	return domain.View{"tool_icons": icons}, nil
+}
+
+func (s *Service) ServiceParameters(ctx context.Context, sub identity.ServiceSubject, limits files.UploadLimits) (domain.View, error) {
+	d, err := s.Apps.ServiceDefinition(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
+	switch sub.Mode {
+	case "advanced-chat", "workflow":
+		if d.Graph == nil {
+			return nil, identity.ErrAppBroken
+		}
+	case "chat", "agent-chat":
+		if len(d.Model) == 0 {
+			return nil, identity.ErrAppBroken
+		}
+	case "agent":
+		if d.Agent == "" {
+			return nil, identity.Reject(400, "agent_not_published", "Agent has not been published. Please publish the Agent before using the API.")
+		}
+	default:
+		return nil, identity.ErrAppBroken
+	}
+	return publishedParameters(d, limits)
+}
+
+func (s *Service) ServiceMeta(ctx context.Context, sub identity.ServiceSubject) (domain.View, error) {
+	d, err := s.Apps.ServiceDefinition(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
+	return s.toolIcons(ctx, sub.TenantID, d)
 }

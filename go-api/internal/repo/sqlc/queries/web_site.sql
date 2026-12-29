@@ -37,13 +37,16 @@ SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text 
   'retriever_resource',m.retriever_resource,
   'sensitive_word_avoidance',m.sensitive_word_avoidance,'file_upload',m.file_upload,
   'user_input_form',m.user_input_form,'agent_mode',m.agent_mode) END::json AS model
-FROM sites s JOIN apps a ON a.id=s.app_id
+FROM apps a
 LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workflow_id AND w.app_id=a.id
  AND w.tenant_id=a.tenant_id AND w.version<>'draft'
 LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
- AND s.id=sqlc.arg(site)::text::uuid AND s.code=sqlc.arg(code)::text
- AND a.enable_site AND a.status='normal' AND s.status='normal'
+ AND a.status='normal' AND (
+  (sqlc.arg(service)::boolean AND a.enable_api)
+  OR (NOT sqlc.arg(service)::boolean AND a.enable_site AND EXISTS(
+    SELECT 1 FROM sites s WHERE s.id=nullif(sqlc.arg(site)::text,'')::uuid AND s.app_id=a.id
+     AND s.code=sqlc.arg(code)::text AND s.status='normal')))
  AND coalesce(a.workflow_id::text,'')=sqlc.arg(workflow)::text
  AND coalesce(a.app_model_config_id::text,'')=sqlc.arg(model_config)::text;
 

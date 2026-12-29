@@ -34,6 +34,12 @@ func (a API) RegisterService(mux *http.ServeMux, tokens ServiceAuth) {
 			httpserver.WriteJSON(w, 200, data)
 		}))
 	}
+	read("parameters", func(r *http.Request, sub identity.ServiceSubject) (domain.View, error) {
+		return a.Service.ServiceParameters(r.Context(), sub, a.Files.Limits)
+	})
+	read("meta", func(r *http.Request, sub identity.ServiceSubject) (domain.View, error) {
+		return a.Service.ServiceMeta(r.Context(), sub)
+	})
 	read("info", func(r *http.Request, sub identity.ServiceSubject) (domain.View, error) {
 		return a.Service.Apps.PublicAppInfo(r.Context(), sub.TenantID, sub.AppID)
 	})

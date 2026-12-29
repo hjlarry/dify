@@ -67,20 +67,24 @@ SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text 
   'retriever_resource',m.retriever_resource,
   'sensitive_word_avoidance',m.sensitive_word_avoidance,'file_upload',m.file_upload,
   'user_input_form',m.user_input_form,'agent_mode',m.agent_mode) END::json AS model
-FROM sites s JOIN apps a ON a.id=s.app_id
+FROM apps a
 LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workflow_id AND w.app_id=a.id
  AND w.tenant_id=a.tenant_id AND w.version<>'draft'
 LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
- AND s.id=$3::text::uuid AND s.code=$4::text
- AND a.enable_site AND a.status='normal' AND s.status='normal'
- AND coalesce(a.workflow_id::text,'')=$5::text
- AND coalesce(a.app_model_config_id::text,'')=$6::text
+ AND a.status='normal' AND (
+  ($3::boolean AND a.enable_api)
+  OR (NOT $3::boolean AND a.enable_site AND EXISTS(
+    SELECT 1 FROM sites s WHERE s.id=nullif($4::text,'')::uuid AND s.app_id=a.id
+     AND s.code=$5::text AND s.status='normal')))
+ AND coalesce(a.workflow_id::text,'')=$6::text
+ AND coalesce(a.app_model_config_id::text,'')=$7::text
 `
 
 type SharedDefinitionParams struct {
 	Tenant      string `json:"tenant"`
 	App         string `json:"app"`
+	Service     bool   `json:"service"`
 	Site        string `json:"site"`
 	Code        string `json:"code"`
 	Workflow    string `json:"workflow"`
@@ -99,6 +103,7 @@ func (q *Queries) SharedDefinition(ctx context.Context, arg SharedDefinitionPara
 	row := q.db.QueryRow(ctx, sharedDefinition,
 		arg.Tenant,
 		arg.App,
+		arg.Service,
 		arg.Site,
 		arg.Code,
 		arg.Workflow,

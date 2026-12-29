@@ -502,9 +502,7 @@ GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/c
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/evidence
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
 GET	/v1/messages/<uuid:message_id>/suggested
-GET	/v1/meta
 GET	/v1/openapi.json
-GET	/v1/parameters
 GET	/v1/swagger-ui.html
 GET	/v1/workspaces/current/models/model-types/<string:model_type>
 PATCH	/api/connections/<uuid:connection_id>
