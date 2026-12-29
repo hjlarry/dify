@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
@@ -224,4 +225,31 @@ func (s *Store) DeleteVersion(ctx context.Context, scope domain.Scope, id string
 		}
 		return nil
 	})
+}
+
+// PublishedVersions reads just the version metadata. In particular this does
+// not decode old graph schemas or resolve deleted creator accounts.
+func (s *Store) PublishedVersions(ctx context.Context, scope domain.Scope, f domain.Selection) ([]domain.View, error) {
+	if f.Page < 1 || f.Limit < 1 || f.Limit > 100 {
+		return nil, domain.ErrInvalid
+	}
+	if f.Page-1 > math.MaxInt64/f.Limit {
+		return []domain.View{}, nil
+	}
+	rows, err := sqlc.New(s.Pool).PublishedVersions(ctx, sqlc.PublishedVersionsParams{
+		Tenant: scope.Tenant, App: scope.App, NamedOnly: f.NamedOnly, PageSize: int32(f.Limit + 1), PageOffset: int64(f.Page-1) * int64(f.Limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.View, 0, len(rows))
+	for _, row := range rows {
+		var creator any
+		if row.CreatedBy.Valid {
+			creator = row.CreatedBy.String()
+		}
+		out = append(out, domain.View{"id": row.ID.String(), "marked_name": row.MarkedName, "marked_comment": row.MarkedComment,
+			"created_by": creator, "created_at": row.CreatedAt.Time.Unix(), "current": row.IsCurrent})
+	}
+	return out, nil
 }

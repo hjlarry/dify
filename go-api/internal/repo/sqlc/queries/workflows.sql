@@ -112,3 +112,13 @@ ORDER BY v.created_at,v.id;
 SELECT w.environment_variables FROM workflows w
 WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.version='draft'
 ORDER BY w.updated_at DESC,w.id DESC LIMIT 1;
+
+-- name: PublishedVersions :many
+SELECT w.id, w.marked_name, w.marked_comment, w.created_by, w.created_at,
+       (a.workflow_id=w.id)::boolean AS is_current
+FROM workflows w JOIN apps a ON a.id=w.app_id AND a.tenant_id=w.tenant_id
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
+  AND a.workflow_id IS NOT NULL AND w.version<>'draft'
+  AND (NOT sqlc.arg(named_only)::boolean OR w.marked_name<>'')
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::bigint;

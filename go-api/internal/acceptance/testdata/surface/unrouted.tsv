@@ -388,7 +388,6 @@ GET	/openapi/v1/
 GET	/openapi/v1/apps/<string:app_id>/dependencies:check
 GET	/openapi/v1/apps/<string:app_id>/dsl
 GET	/openapi/v1/apps/<string:app_id>/release:check
-GET	/openapi/v1/apps/<string:app_id>/versions
 GET	/openapi/v1/mcp/knowledge
 GET	/openapi/v1/node-types
 GET	/openapi/v1/node-types/<string:node_type>

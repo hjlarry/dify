@@ -89,6 +89,7 @@ type Workflows interface {
 	SaveDraft(context.Context, Scope, Draft) (Change, error)
 	Publish(context.Context, Scope, Mark, PublishPolicy) (Change, error)
 	Restore(context.Context, Scope, string) (Change, error)
+	PublishedVersions(context.Context, Scope, Selection) ([]View, error)
 	Revisions(context.Context, Scope, Selection) ([]Revision, error)
 	MarkVersion(context.Context, Scope, string, Mark) error
 	DeleteVersion(context.Context, Scope, string) error

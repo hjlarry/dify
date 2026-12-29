@@ -415,6 +415,67 @@ func (q *Queries) PublishWorkflow(ctx context.Context, arg PublishWorkflowParams
 	return i, err
 }
 
+const publishedVersions = `-- name: PublishedVersions :many
+SELECT w.id, w.marked_name, w.marked_comment, w.created_by, w.created_at,
+       (a.workflow_id=w.id)::boolean AS is_current
+FROM workflows w JOIN apps a ON a.id=w.app_id AND a.tenant_id=w.tenant_id
+WHERE w.tenant_id=$1::text::uuid AND w.app_id=$2::text::uuid
+  AND a.workflow_id IS NOT NULL AND w.version<>'draft'
+  AND (NOT $3::boolean OR w.marked_name<>'')
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT $5::int OFFSET $4::bigint
+`
+
+type PublishedVersionsParams struct {
+	Tenant     string `json:"tenant"`
+	App        string `json:"app"`
+	NamedOnly  bool   `json:"named_only"`
+	PageOffset int64  `json:"page_offset"`
+	PageSize   int32  `json:"page_size"`
+}
+
+type PublishedVersionsRow struct {
+	ID            pgtype.UUID      `json:"id"`
+	MarkedName    string           `json:"marked_name"`
+	MarkedComment string           `json:"marked_comment"`
+	CreatedBy     pgtype.UUID      `json:"created_by"`
+	CreatedAt     pgtype.Timestamp `json:"created_at"`
+	IsCurrent     bool             `json:"is_current"`
+}
+
+func (q *Queries) PublishedVersions(ctx context.Context, arg PublishedVersionsParams) ([]PublishedVersionsRow, error) {
+	rows, err := q.db.Query(ctx, publishedVersions,
+		arg.Tenant,
+		arg.App,
+		arg.NamedOnly,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PublishedVersionsRow{}
+	for rows.Next() {
+		var i PublishedVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MarkedName,
+			&i.MarkedComment,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.IsCurrent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeWorkflow = `-- name: RemoveWorkflow :execrows
 DELETE FROM workflows w WHERE w.id=$1::text::uuid AND w.tenant_id=$2::text::uuid
 AND w.app_id=$3::text::uuid AND w.version<>'draft'

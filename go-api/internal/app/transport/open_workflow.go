@@ -3,6 +3,7 @@ package transport
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
@@ -77,5 +78,26 @@ func (a API) openEnvironment(w http.ResponseWriter, r *http.Request, scope domai
 		return err
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+	return nil
+}
+
+func (a API) openVersions(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	b := httpserver.OpenQuery(r)
+	f := domain.Selection{Page: b.QueryInt("page", 1, 1, math.MaxInt), Limit: b.QueryInt("limit", 20, 1, 100), NamedOnly: b.BoolDefault("named_only", false)}
+	if !b.ValidFields(w) {
+		return nil
+	}
+	items, err := a.Service.Apps.PublishedVersions(r.Context(), scope, f)
+	if err != nil {
+		return err
+	}
+	more := len(items) > f.Limit
+	hints := []domain.View{}
+	if more {
+		items = items[:f.Limit]
+		next := domain.View{"app_id": scope.App, "page": f.Page + 1, "limit": f.Limit, "named_only": f.NamedOnly}
+		hints = append(hints, domain.View{"summary": "Next page", "op": "get.console_app.version", "input": next, "form": nil})
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"data": items, "hints": hints, "page": f.Page, "limit": f.Limit, "has_more": more})
 	return nil
 }
