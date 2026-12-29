@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
@@ -100,6 +101,9 @@ func (s *Service) prepareTool(ctx context.Context, sc domain.Scope, p domain.Too
 	id := p.ID
 	d := domain.Dispatch{ID: id, Identifier: p.Identifier, Tenant: sc.Tenant, User: sc.Account, CredentialType: "unauthorized", Credentials: domain.Credentials{}}
 	if record.ID != "" {
+		if err = s.checkCredential(ctx, record.ID, id.String(), commercial.ToolCredential); err != nil {
+			return req, err
+		}
 		if record.NeedsRefresh() {
 			if record.Kind != "oauth2" {
 				return req, domain.ErrCredentials

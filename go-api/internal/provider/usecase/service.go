@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -217,6 +218,9 @@ func (s *Service) resolve(ctx context.Context, w Workspace, t domain.Target) (do
 	}
 	if selected.plain != nil {
 		return resolved(selected.plain), nil
+	}
+	if err = s.checkCredential(ctx, selected.credential.ID, p.ID.String(), commercial.ModelCredential); err != nil {
+		return domain.Model{}, err
 	}
 	fields, err := p.Fields(selected.modelKey)
 	if err != nil {

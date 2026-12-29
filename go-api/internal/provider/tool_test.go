@@ -11,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/provider"
@@ -121,6 +123,35 @@ func TestToolCredentialRuntime(t *testing.T) {
 		t.Fatal("unsealed storage", err)
 	}
 	allowed := []string{"api-key"}
+	denied := *svc
+	denied.Vault = nil
+	denied.Auth = &accounts.Console{Config: config.Config{Edition: "ENTERPRISE"}}
+	var checks []string
+	denied.Auth.Enterprise = mock.CredentialPolicy{Check: func(id, name string, kind commercial.CredentialType) error {
+		if name != mock.Provider || kind != commercial.ToolCredential {
+			t.Fatal("tool policy target", name, kind)
+		}
+		checks = append(checks, id)
+		return commercial.ErrCredentialDenied
+	}}
+	if err := denied.CheckToolPolicy(ctx, scope, mock.Provider, ""); !errors.Is(err, commercial.ErrCredentialDenied) {
+		t.Fatal(err)
+	}
+	if err := denied.CheckToolPolicy(ctx, domain.Scope{Tenant: uuid.NewString(), Account: scope.Account}, mock.Provider, second); !errors.Is(err, domain.ErrCredentialMissing) {
+		t.Fatal("foreign policy target", err)
+	}
+	if err := denied.CheckToolPolicy(ctx, scope, "langgenius/demo/public", ""); err != nil {
+		t.Fatal(err)
+	}
+	if req, err := denied.ResolveTool(ctx, scope, id, "lookup", ""); !errors.Is(err, commercial.ErrCredentialDenied) || req.Dispatch.Credentials != nil {
+		t.Fatal("tool policy bypass", err)
+	}
+	if req, check, err := denied.ResolveTestTool(ctx, scope, id, "lookup", first, allowed); !errors.Is(err, commercial.ErrCredentialDenied) || check != nil || req.Dispatch.Credentials != nil {
+		t.Fatal("test policy bypass", err)
+	}
+	if len(checks) != 3 || checks[0] != second || checks[1] != second || checks[2] != first {
+		t.Fatal("wrong credential policy order", checks)
+	}
 	tested, check, err := svc.ResolveTestTool(ctx, scope, id, "lookup", first, allowed)
 	if err != nil || check == nil || check.Status != "valid" || tested.Dispatch.CredentialID != first || tested.Dispatch.Credentials[key] != secret {
 		t.Fatal("explicit test selection", err)

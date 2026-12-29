@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
@@ -109,6 +110,34 @@ func TestProviderConfiguration(t *testing.T) {
 	}
 	if err := svc.SetDefaults(ctx, read(), []domain.Target{chat}); err != nil {
 		t.Fatal(err)
+	}
+	if err := svc.CheckModel(ctx, sc, chat); err != nil {
+		t.Fatal(err)
+	}
+	missing := chat
+	missing.Model = "absent"
+	if err := svc.CheckModel(ctx, sc, missing); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal("unknown model passed release check", err)
+	}
+	// The denied service has no vault. A decrypt before the policy check
+	// would fail the test, even if no plaintext were returned to the caller.
+	denied := svc
+	denied.Vault = nil
+	denied.Auth = &accounts.Console{}
+	denied.Auth.Config.Edition = "ENTERPRISE"
+	checks := 0
+	denied.Auth.Enterprise = mock.CredentialPolicy{Check: func(id, provider string, kind commercial.CredentialType) error {
+		checks++
+		if id != cid || provider != mock.Provider || kind != commercial.ModelCredential {
+			t.Fatal("model policy target", id, provider, kind)
+		}
+		return commercial.ErrCredentialDenied
+	}}
+	if err := denied.CheckModel(ctx, sc, chat); !errors.Is(err, commercial.ErrCredentialDenied) {
+		t.Fatal(err)
+	}
+	if out, err := denied.Resolve(ctx, sc, chat); !errors.Is(err, commercial.ErrCredentialDenied) || out.Credentials != nil || checks != 2 {
+		t.Fatal("policy not enforced on repeat", err, checks)
 	}
 	resolved, err := svc.Resolve(ctx, sc, domain.Target{Type: "llm"})
 	if err != nil || resolved.Name != "test-chat" || resolved.Credentials["api_key"] != secret || resolved.Credentials["endpoint"] != "updated" {
