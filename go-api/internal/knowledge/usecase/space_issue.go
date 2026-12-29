@@ -1,0 +1,119 @@
+package usecase
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
+)
+
+// The store rechecks the binding and locks the authorization revision. The
+// signed grant is returned only after the reservation and audit have committed.
+type SpaceAuthority interface {
+	IssueSpace(context.Context, domain.SpaceAccess, domain.SignSpace) (domain.SpaceGrant, error)
+}
+
+type SpaceIssuer struct {
+	Store            SpaceAuthority
+	Key              *crypto.RS256Signer
+	Issuer, Audience string
+	TTL              int
+	Preview          func(context.Context, domain.SpaceAccess, bool) (bool, error)
+}
+
+func (s SpaceIssuer) Issue(ctx context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
+	var empty domain.SpaceGrant
+	policy, err := a.Policy()
+	if err != nil {
+		return empty, err
+	}
+	if s.Store == nil || s.Key == nil || s.TTL < 1 || s.TTL > 60 || strings.TrimSpace(s.Issuer) == "" || strings.TrimSpace(s.Audience) == "" {
+		return empty, domain.ErrSpaceDisabled
+	}
+	if a.Channel == "interactive" {
+		if s.Preview == nil {
+			return empty, domain.ErrSpaceDenied
+		}
+		ok, err := s.Preview(ctx, a, policy.Query())
+		if err != nil {
+			return empty, domain.ErrSpaceDisabled
+		}
+		if !ok {
+			return empty, domain.ErrSpaceDenied
+		}
+	}
+	return s.Store.IssueSpace(ctx, a, func(v domain.SpaceRevision) (domain.SpaceIssuance, error) {
+		return s.sign(a, policy, v)
+	})
+}
+
+func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.SpaceRevision) (domain.SpaceIssuance, error) {
+	var issue domain.SpaceIssuance
+	if uuid.Validate(v.Space) != nil || min(v.Policy, v.ACL, v.Membership, v.External) < 0 {
+		return issue, domain.ErrSpaceDisabled
+	}
+	principal, subject, azp := a.App, "dify-app:"+a.App, "dify-"+a.Channel
+	if a.Channel == "interactive" {
+		principal, subject, azp = a.User, "dify-account:"+a.User, "dify-console"
+	}
+	trace := uuid.NewString()
+	grant := uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify-kfs-capability:"+a.Tenant+":"+a.Channel+":"+principal+":"+trace)).String()
+	var random [24]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return issue, err
+	}
+	jti := base64.RawURLEncoding.EncodeToString(random[:])
+	hash := sha256.Sum256([]byte(jti))
+	revision := domain.Object{"membership_epoch": v.Membership, "space_acl_epoch": v.ACL, "external_access_epoch": v.External, "credential_revision": nil}
+	resource := domain.Object{"type": "knowledge_space", "id": v.Space, "parent_id": nil}
+	if p.Document {
+		resource = domain.Object{"type": "document", "id": a.Resource, "parent_id": v.Space}
+	}
+	scopes := []string{}
+	now := time.Now().UTC().Truncate(time.Second)
+	expires := now.Add(time.Duration(s.TTL) * time.Second)
+	claims := domain.Object{
+		"iss": s.Issuer, "aud": s.Audience, "sub": subject, "actor": subject, "azp": azp, "namespace_id": a.Tenant,
+		"caller_kind": a.Channel, "cap_ver": 2, "jti": jti, "iat": now.Unix(), "nbf": now.Unix(), "exp": expires.Unix(),
+		"action": p.Action, "grant_id": grant, "authz_revision": revision, "content_scope_ids": scopes,
+		"content_policy_revision": v.Policy, "resource": resource, "control_space_id": a.Control, "trace_id": trace,
+	}
+	token, err := s.Key.Sign(claims)
+	if err != nil {
+		return issue, err
+	}
+	// Dify 1.21.1 fingerprints sorted Python JSON and keeps only the JTI
+	// digest, never the signed token or raw identifier, in audit storage.
+	snapshot, err := json.Marshal(domain.Object{"actor": subject, "caller_kind": a.Channel, "authz": revision, "content_policy_revision": v.Policy, "content_scope_ids": scopes})
+	if err != nil {
+		return issue, err
+	}
+	fingerprint := sha256.Sum256([]byte(pyjson.Format(snapshot, true)))
+	summary := domain.Object{
+		"action": p.Action, "actor": subject, "authz_revision": revision, "caller_kind": a.Channel, "content_policy_revision": v.Policy,
+		"content_scope_ids": scopes, "control_space_id": a.Control, "grant_id": grant, "namespace_id": a.Tenant, "operation_id": p.Operation,
+		"resource_id": resource["id"], "resource_parent_id": resource["parent_id"], "resource_type": resource["type"], "subject": subject, "trace_id": trace,
+	}
+	reservation, err := json.Marshal(summary)
+	if err != nil {
+		return issue, err
+	}
+	delete(summary, "trace_id")
+	summary["issued_at"], summary["expires_at"] = now, expires
+	audit, err := json.Marshal(summary)
+	if err != nil {
+		return issue, err
+	}
+	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Trace: trace, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
+		ID: grant, Subject: subject, Hash: "sha256:" + hex.EncodeToString(hash[:]), Issued: now, Expires: expires, Reservation: reservation, Audit: audit}, nil
+}
