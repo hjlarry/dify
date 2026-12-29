@@ -15,6 +15,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,10 +24,11 @@ import (
 var (
 	hybridPrefix = []byte("HYBRID:")
 
-	ErrInvalidPEM      = errors.New("crypto: invalid PEM key")
-	ErrInvalidPayload  = errors.New("crypto: invalid encrypted payload")
-	ErrInvalidJWT      = errors.New("crypto: invalid jwt")
-	ErrExpiredJWT      = errors.New("crypto: jwt expired")
+	ErrInvalidPEM     = errors.New("crypto: invalid PEM key")
+	ErrInvalidPayload = errors.New("crypto: invalid encrypted payload")
+	ErrInvalidJWT     = errors.New("crypto: invalid jwt")
+	ErrJWTSignature   = fmt.Errorf("%w: invalid signature", ErrInvalidJWT)
+	ErrExpiredJWT     = errors.New("crypto: jwt expired")
 )
 
 // ParseRSAPublicKeyPEM parses PKCS#1 or PKIX RSA public key PEM (matching PyCryptodome RSA.import_key).
@@ -208,8 +211,11 @@ func VerifyHS256JWT(token, secretKey string, now time.Time) (map[string]any, err
 	expectedSig := mac.Sum(nil)
 
 	gotSig, err := enc.DecodeString(parts[2])
-	if err != nil || subtle.ConstantTimeCompare(gotSig, expectedSig) != 1 {
+	if err != nil {
 		return nil, ErrInvalidJWT
+	}
+	if subtle.ConstantTimeCompare(gotSig, expectedSig) != 1 {
+		return nil, ErrJWTSignature
 	}
 
 	payloadBytes, err := enc.DecodeString(parts[1])
@@ -220,9 +226,40 @@ func VerifyHS256JWT(token, secretKey string, now time.Time) (map[string]any, err
 	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
 		return nil, ErrInvalidJWT
 	}
-	if expVal, ok := claims["exp"]; ok {
-		if expFloat, ok := expVal.(float64); ok && float64(now.Unix()) > expFloat {
-			return nil, ErrExpiredJWT
+	if claims == nil {
+		return nil, ErrInvalidJWT
+	}
+	// Anonymous passports historically have no expiry. For dated credentials,
+	// match PyJWT integer seconds including the exact expiration boundary.
+	for _, name := range []string{"iat", "nbf", "exp"} {
+		raw, ok := claims[name]
+		if !ok {
+			continue
+		}
+		var seconds float64
+		switch v := raw.(type) {
+		case float64:
+			seconds = math.Trunc(v)
+		case string:
+			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			if err != nil {
+				return nil, ErrInvalidJWT
+			}
+			seconds = float64(n)
+		default:
+			return nil, ErrInvalidJWT
+		}
+		if name == "exp" {
+			if seconds <= float64(now.Unix()) {
+				return nil, ErrExpiredJWT
+			}
+		} else if seconds > float64(now.Unix()) {
+			return nil, ErrInvalidJWT
+		}
+	}
+	if aud := claims["aud"]; aud != nil && aud != "" {
+		if list, ok := aud.([]any); !ok || len(list) != 0 {
+			return nil, ErrInvalidJWT
 		}
 	}
 	return claims, nil
