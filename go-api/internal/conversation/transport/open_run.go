@@ -59,20 +59,26 @@ func (a API) rejectOpenRun(w http.ResponseWriter, r *http.Request, req domain.Re
 }
 
 func (a API) openWorkflow(draft bool) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
+	op := "run.console_app.workflow"
+	if draft {
+		op = "test.console_app.workflow"
+	}
 	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
 		flows := a.Service.Workflows
-		uploads := openUploads{caller: c, service: flows.Knowledge}
-		req, ok := uploads.runRequest(w, r, "workflow", draft)
+		req, job, ok := a.openStart(w, r, c, "workflow", draft, op)
 		if !ok {
 			return
 		}
-		e, err := flows.Submit(r.Context(), workflow.Request{Target: run.Target{Principal: req.Principal, Workflow: req.Workflow, Draft: draft}, Origin: req.Origin, Session: req.Session, Inputs: req.Inputs, Files: req.Files})
+		e, err := flows.Submit(r.Context(), workflow.Request{Run: req.JobRun, Target: run.Target{Principal: req.Principal, Workflow: req.Workflow, Draft: draft}, Origin: req.Origin, Session: req.Session, Inputs: req.Inputs, Files: req.Files})
 		if err != nil {
+			job.discard(r)
 			a.rejectOpenRun(w, r, req, err)
 			return
 		}
 		auditOpenRun(r.Context(), req.Caller)
-		a.Launcher.Start(e.Owner.Run)
+		if a.launchOpen(w, r, job, req.App, e.Owner.Run, e.Task, "", "") {
+			return
+		}
 		sub := execution.Subscription{Reader: flows, Principal: req.Principal, ID: e.Owner.Run, Origin: req.Origin}
 		streamOpenRun(w, r, sub, 0, nil)
 	}
@@ -186,9 +192,21 @@ func (a API) openEvents(w http.ResponseWriter, r *http.Request, c identity.OpenC
 		return
 	}
 	sub := execution.Subscription{Reader: a.Service.Workflows, ID: id.String(), Principal: openActor(c).Principal, Origin: "openapi", ContinueOnPause: follow}
-	state, initial, err := sub.Snapshot(r.Context(), snapshot)
+	job, fresh := a.startJob(w, r, openActor(c), "get.run.event", sub.ID)
+	if !fresh {
+		if job != nil {
+			a.answerJob(w, r, job.OpenJob, c.App.AppID, job.deadline, false)
+		}
+		return
+	}
+	state, initial, err := sub.Snapshot(r.Context(), snapshot && job == nil)
 	if err != nil {
+		job.discard(r)
 		reject(w, err)
+		return
+	}
+	if job != nil {
+		a.answerJob(w, r, job.OpenJob, c.App.AppID, job.deadline, false)
 		return
 	}
 	sub.Chat = state.Chat

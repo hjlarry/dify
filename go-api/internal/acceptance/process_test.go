@@ -160,7 +160,7 @@ func (d *deployment) start(name string) func() {
 	return stop
 }
 
-func (d *deployment) service(key, method, path string, input any, want int) ([]byte, http.Header) {
+func (d *deployment) service(key, method, path string, input any, want int, headers ...map[string]string) ([]byte, http.Header) {
 	d.T.Helper()
 	var body io.Reader
 	if input != nil {
@@ -176,6 +176,11 @@ func (d *deployment) service(key, method, path string, input any, want int) ([]b
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
+	for _, values := range headers {
+		for k, v := range values {
+			req.Header.Set(k, v)
+		}
+	}
 	// Use a separate client so that Console cookies cannot grant Service API access.
 	c := &http.Client{Transport: d.Client.Transport, Timeout: d.Client.Timeout}
 	res, err := c.Do(req)

@@ -40,20 +40,15 @@ func (a API) openChat(mode string, draft bool) func(http.ResponseWriter, *http.R
 		op = "test.console_app.advanced_chat"
 	}
 	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
-		uploads := openUploads{caller: c, service: a.Service.Workflows.Knowledge}
-		req, ok := uploads.runRequest(w, r, mode, draft)
+		req, job, ok := a.openStart(w, r, c, mode, draft, op)
 		if !ok {
 			return
 		}
-		if mode == "chat" && r.Header.Get("X-Dify-Stream-Result") == "job" {
-			httpserver.WriteJSON(w, 422, fields{"code": "job_not_supported", "status": 422, "message": "Chat, agent and completion apps cannot run as a job.", "hint": "Call it without the job header to stream it."})
-			return
-		}
-		a.streamOpenChat(w, r, req, op)
+		a.streamOpenChat(w, r, req, op, job)
 	}
 }
 
-func (a API) streamOpenChat(w http.ResponseWriter, r *http.Request, req domain.Request, op string) {
+func (a API) streamOpenChat(w http.ResponseWriter, r *http.Request, req domain.Request, op string, job *jobStart) {
 	ctx := r.Context()
 	var writer *sse.Writer
 	emit := func(kind string, raw json.RawMessage) error {
@@ -83,13 +78,16 @@ func (a API) streamOpenChat(w http.ResponseWriter, r *http.Request, req domain.R
 	if req.Mode == "advanced-chat" {
 		turn, admission := a.Service.Chatflow(ctx, req)
 		if admission != nil {
+			job.discard(r)
 			a.rejectOpenRun(w, r, req, admission)
 			return
 		}
 		auditOpenRun(ctx, req.Caller)
-		a.Launcher.Start(turn.Run)
 		if req.AutoName && turn.Fresh && turn.Origin != "debugger" {
 			a.Service.AutoName(turn)
+		}
+		if a.launchOpen(w, r, job, req.App, turn.Run, turn.Task, turn.Message, turn.Conversation) {
+			return
 		}
 		_, err = a.Service.FollowChatflow(ctx, turn, emit)
 	} else {

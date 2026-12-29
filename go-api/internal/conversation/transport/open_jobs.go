@@ -3,8 +3,10 @@ package transport
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -112,4 +114,97 @@ func jobState(v conversation.JobView, app string) jobResponse {
 		result.Hints = append(result.Hints, fields{"op": "wait.job", "summary": summary, "input": fields{"app_id": app, "job_id": v.ID}})
 	}
 	return result
+}
+
+type jobStart struct {
+	*conversation.OpenJob
+	deadline time.Time
+}
+
+func (a API) startJob(w http.ResponseWriter, r *http.Request, c domain.Caller, op, follow string) (*jobStart, bool) {
+	if r.Header.Get("X-Dify-Stream-Result") != "job" {
+		return nil, true
+	}
+	var issues []httpserver.InvalidInput
+	const seconds = "X-Dify-Job-Wait-Seconds"
+	const idempotency = "Idempotency-Key"
+	wait := jobWaitSeconds(seconds, r.Header.Get(seconds), r.Header.Values(seconds) != nil, &issues)
+	key := r.Header.Get(idempotency)
+	if r.Header.Values(idempotency) != nil {
+		switch {
+		case key == "":
+			issues = append(issues, httpserver.InvalidInput{Type: "string_too_short", Loc: []any{idempotency}, Message: "String should have at least 1 character"})
+		case utf8.RuneCountInString(key) > 128:
+			issues = append(issues, httpserver.InvalidInput{Type: "string_too_long", Loc: []any{idempotency}, Message: "String should have at most 128 characters"})
+		}
+	}
+	if len(issues) > 0 {
+		httpserver.ValidationFailed(w, issues...)
+		return nil, false
+	}
+	if c.Mode != "workflow" && c.Mode != "advanced-chat" {
+		httpserver.WriteJSON(w, 422, fields{"code": "job_not_supported", "status": 422, "message": "Chat, agent and completion apps cannot run as a job.", "hint": "Call it without the job header to stream it."})
+		return nil, false
+	}
+	deadline := time.Now().Add(time.Duration(wait) * time.Second)
+	job, fresh, err := a.Service.BeginJob(r.Context(), c, op, key, follow)
+	if err != nil {
+		rejectOpenJob(w, err)
+		return nil, false
+	}
+	return &jobStart{OpenJob: job, deadline: deadline}, fresh
+}
+
+func (j *jobStart) discard(r *http.Request) {
+	if j != nil {
+		if err := j.Discard(r.Context()); err != nil {
+			slog.WarnContext(r.Context(), "failed to release rejected job", "run_id", j.RunID())
+		}
+	}
+}
+
+// Check the payload before claiming a job. A duplicate skips file writes
+// and admission. In either path free transfer capacity before any long wait.
+func (a API) openStart(w http.ResponseWriter, r *http.Request, c identity.OpenCaller, mode string, draft bool, op string) (domain.Request, *jobStart, bool) {
+	u := openUploads{caller: c, service: a.Service.Workflows.Knowledge}
+	defer u.close()
+	parsed, ok := u.runRequest(w, r, mode, draft)
+	if !ok {
+		return domain.Request{}, nil, false
+	}
+	req := parsed.Request
+	job, fresh := a.startJob(w, r, req.Caller, op, "")
+	if !fresh {
+		if job != nil {
+			u.close()
+			a.answerJob(w, r, job.OpenJob, req.App, job.deadline, false)
+		}
+		return domain.Request{}, nil, false
+	}
+	if job != nil {
+		req.JobRun = job.RunID()
+	}
+	if err := u.materialize(r.Context(), &req, parsed.variables, parsed.attachments); err != nil {
+		job.discard(r)
+		reject(w, err)
+		return domain.Request{}, nil, false
+	}
+	return req, job, true
+}
+
+// Admission has committed the run before this point. Always hand it to the
+// worker, even if recording a reply ID in Redis fails.
+func (a API) launchOpen(w http.ResponseWriter, r *http.Request, j *jobStart, app, id, task, message, conversationID string) bool {
+	if j == nil {
+		a.Launcher.Start(id)
+		return false
+	}
+	err := j.Attach(r.Context(), task, message, conversationID, id == "")
+	a.Launcher.Start(id)
+	if err != nil {
+		rejectOpenJob(w, err)
+		return true
+	}
+	a.answerJob(w, r, j.OpenJob, app, j.deadline, false)
+	return true
 }

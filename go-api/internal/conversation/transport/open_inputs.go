@@ -137,11 +137,16 @@ func openChatFields(b *httpserver.OpenBody, req *domain.Request) {
 	req.AutoName = b.BoolDefault("auto_generate_name", true)
 }
 
+type parsedOpenRun struct {
+	domain.Request
+	variables   fields
+	attachments []any
+}
+
 // Validate the complete model before exposing a mode mismatch or writing
 // any files. All identity fields come from the admitted app and its login.
-func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode string, draft bool) (domain.Request, bool) {
-	defer u.close()
-	req := domain.Request{Caller: openActor(u.caller), Inputs: fields{}}
+func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode string, draft bool) (parsedOpenRun, bool) {
+	req := parsedOpenRun{Request: domain.Request{Caller: openActor(u.caller), Inputs: fields{}}}
 	model := "WorkflowRunPayload"
 	switch mode {
 	case "advanced-chat":
@@ -175,7 +180,7 @@ func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode st
 		}
 	}
 	if mode != "workflow" {
-		openChatFields(b, &req)
+		openChatFields(b, &req.Request)
 	}
 	if raw, exists := b.Take("inputs", false); exists {
 		if values, valid := raw.(fields); valid {
@@ -208,9 +213,6 @@ func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode st
 		httpserver.WriteError(w, 400, "bad_request", fmt.Sprintf("Invalid workflow_id format: '%s'. ", req.Workflow))
 		return req, false
 	}
-	if err := u.materialize(r.Context(), &req, vars, attachments); err != nil {
-		reject(w, err)
-		return req, false
-	}
+	req.variables, req.attachments = vars, attachments
 	return req, true
 }
