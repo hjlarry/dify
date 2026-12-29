@@ -30,6 +30,14 @@ func TestCustomAPIToolStorage(t *testing.T) {
 	if err != nil || len(row.Labels) != 1 || row.API.Credentials != "sealed" {
 		t.Fatal(err)
 	}
+	ref := domain.ToolRef{Kind: "api", ID: row.ID}
+	for _, scope := range []domain.Scope{sc, other} {
+		icons, err := s.LogToolIcons(ctx, scope.Tenant, []domain.ToolRef{ref})
+		icon, ok := icons[ref]
+		if err != nil || ok != (scope == sc) || ok && icon.Value != row.Icon {
+			t.Fatal(err, icons)
+		}
+	}
 	p.Name = "renamed"
 	p.API.Credentials = "changed"
 	p.Labels = []string{"query", "query"}

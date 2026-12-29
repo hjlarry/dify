@@ -137,7 +137,14 @@ type StoredProvider struct {
 	UploadedIcon                               bool
 }
 
+type ToolRef struct{ Kind, ID string }
+type StoredIcon struct {
+	Value    string
+	Uploaded bool
+}
+
 type ToolStore interface {
+	LogToolIcons(context.Context, string, []ToolRef) (map[ToolRef]StoredIcon, error)
 	MCPConfiguration(context.Context, string, string) (StoredProvider, error)
 	SaveMCPConfiguration(context.Context, Scope, StoredProvider) (string, error)
 	SaveMCPAuthorization(context.Context, string, MCPTool) (int64, error)

@@ -38,6 +38,16 @@ func TestMCPConfiguration(t *testing.T) {
 	if err != nil || original.MCP.Server != row.MCP.Server || original.MCP.Revision <= 0 || original.MCP.Headers != "sealed" {
 		t.Fatal(err)
 	}
+	byID := domain.ToolRef{Kind: "mcp", ID: key}
+	alias := domain.ToolRef{Kind: "mcp", ID: "inventory"}
+	refs := []domain.ToolRef{byID, alias, {Kind: "api", ID: key}}
+	icons, err := s.LogToolIcons(ctx, sc.Tenant, refs)
+	if err != nil || len(icons) != 2 || icons[byID].Value != "{}" || icons[alias] != icons[byID] {
+		t.Fatal(err, icons)
+	}
+	if icons, err = s.LogToolIcons(ctx, other.Tenant, []domain.ToolRef{byID}); err != nil || len(icons) != 0 {
+		t.Fatal(err, icons)
+	}
 	next := original
 	next.Name = "Updated"
 	next.MCP.Authed = true

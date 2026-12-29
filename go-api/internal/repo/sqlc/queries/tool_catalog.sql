@@ -35,3 +35,15 @@ FROM tool_mcp_providers p
 LEFT JOIN accounts u ON u.id=p.user_id
 WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
 ORDER BY p.name,p.id;
+
+-- name: LogToolIcons :many
+SELECT 'api'::text AS kind,p.id::text AS id,''::text AS alias,p.icon,false::boolean AS uploaded
+FROM tool_api_providers p WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.id=ANY(sqlc.arg(ids)::text[]::uuid[])
+UNION ALL
+SELECT 'workflow',w.id::text,'',w.icon,false FROM tool_workflow_providers w
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.id=ANY(sqlc.arg(ids)::text[]::uuid[])
+UNION ALL
+SELECT 'mcp',m.id::text,m.server_identifier,coalesce(m.icon,''),
+ EXISTS(SELECT 1 FROM upload_files f WHERE f.tenant_id=m.tenant_id AND f.id::text=m.icon)
+FROM tool_mcp_providers m WHERE m.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND (m.id=ANY(sqlc.arg(ids)::text[]::uuid[]) OR m.server_identifier=ANY(sqlc.arg(aliases)::text[]));

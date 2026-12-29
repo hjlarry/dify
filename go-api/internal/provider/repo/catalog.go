@@ -3,6 +3,8 @@ package repo
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -47,6 +49,47 @@ func (s *Store) StoredProviders(ctx context.Context, tenant, kind string) ([]dom
 		}
 	default:
 		return nil, domain.ErrMissing
+	}
+	return out, nil
+}
+
+// LogToolIcons never loads credentials, executable workflows or MCP server URLs.
+func (s *Store) LogToolIcons(ctx context.Context, tenant string, refs []domain.ToolRef) (map[domain.ToolRef]domain.StoredIcon, error) {
+	args := sqlc.LogToolIconsParams{Tenant: tenant}
+	for _, ref := range refs {
+		if ref.Kind == "mcp" {
+			args.Aliases = append(args.Aliases, ref.ID)
+		}
+		if id, err := uuid.Parse(ref.ID); err == nil {
+			args.Ids = append(args.Ids, id.String())
+		}
+	}
+	rows, err := sqlc.New(s.Pool).LogToolIcons(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	icons := make(map[domain.ToolRef]domain.StoredIcon, len(rows))
+	for _, r := range rows {
+		key := domain.ToolRef{Kind: r.Kind, ID: r.ID}
+		icons[key] = domain.StoredIcon{Value: r.Icon, Uploaded: r.Uploaded}
+		if r.Alias == "" {
+			continue
+		}
+		// An exact provider ID takes precedence over a server alias.
+		key.ID = r.Alias
+		if _, exists := icons[key]; !exists {
+			icons[key] = domain.StoredIcon{Value: r.Icon, Uploaded: r.Uploaded}
+		}
+	}
+	out := map[domain.ToolRef]domain.StoredIcon{}
+	for _, ref := range refs {
+		key := ref
+		if id, err := uuid.Parse(ref.ID); err == nil {
+			key.ID = id.String()
+		}
+		if icon, ok := icons[key]; ok {
+			out[ref] = icon
+		}
 	}
 	return out, nil
 }

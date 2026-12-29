@@ -128,16 +128,88 @@ func (s *Service) mcpSettings(ctx context.Context, tenant string, p domain.Store
 		masked.Path, masked.RawPath = "/******", "/******"
 	}
 	if p.UploadedIcon {
-		cfg := s.Auth.Config
-		signed, err := (crypto.Preview{Secret: cfg.SecretKey}).URI("file", p.Icon, false, time.Now())
+		v["icon"], err = s.uploadedIcon(p.Icon)
 		if err != nil {
 			return err
 		}
-		v["icon"] = strings.TrimRight(cmp.Or(os.Getenv("FILES_URL"), cfg.ConsoleAPIURL), "/") + signed
 	}
 	v["plugin_id"], v["plugin_unique_identifier"] = "", ""
 	v["server_url"], v["updated_at"] = masked.String(), p.UpdatedAt
 	v["identity_mode"], v["is_dynamic_registration"] = p.MCP.Mode, true
 	v["configuration"] = Object{"timeout": p.MCP.Timeout, "sse_read_timeout": p.MCP.ReadTimeout}
 	return nil
+}
+
+func (s *Service) uploadedIcon(id string) (string, error) {
+	cfg := s.Auth.Config
+	signed, err := (crypto.Preview{Secret: cfg.SecretKey}).URI("file", id, false, time.Now())
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(cmp.Or(os.Getenv("FILES_URL"), cfg.ConsoleAPIURL), "/") + signed, nil
+}
+
+const workspacePath = "/console/api/workspaces/current/"
+
+func (s *Service) PluginIcon(tenant string, raw any) any {
+	name, ok := raw.(string)
+	if !ok || name == "" {
+		return raw
+	}
+	return strings.TrimRight(s.Auth.Config.ConsoleAPIURL, "/") + workspacePath + "plugin/icon?tenant_id=" + url.QueryEscape(tenant) + "&filename=" + url.QueryEscape(name)
+}
+
+// ToolLogIcons resolves each catalog at most once per page. An uninstalled
+// provider or an unavailable daemon must not hide the historical calls.
+func (s *Service) ToolLogIcons(ctx context.Context, tenant string, refs []domain.ToolRef) (map[domain.ToolRef]any, error) {
+	out := map[domain.ToolRef]any{}
+	plugins := map[domain.ID][]domain.ToolRef{}
+	var stored []domain.ToolRef
+	for _, ref := range refs {
+		if _, ok := out[ref]; ok || ref.ID == "" {
+			continue
+		}
+		out[ref] = toolIcon("")
+		switch ref.Kind {
+		case "api", "workflow", "mcp":
+			stored = append(stored, ref)
+		case "builtin", "plugin":
+			if ref.Kind == "builtin" && domain.IsBundled(ref.ID) {
+				out[ref] = strings.TrimRight(s.Auth.Config.ConsoleAPIURL, "/") + workspacePath + "tool-provider/builtin/" + ref.ID + "/icon"
+			} else if id, err := domain.ToolID(ref.ID); err == nil {
+				plugins[id] = append(plugins[id], ref)
+			}
+		default:
+			out[ref] = ""
+		}
+	}
+	if len(stored) > 0 {
+		icons, err := s.Store.LogToolIcons(ctx, tenant, stored)
+		if err != nil {
+			return nil, err
+		}
+		for ref, icon := range icons {
+			if icon.Uploaded {
+				if link, err := s.uploadedIcon(icon.Value); err == nil {
+					out[ref] = link
+				}
+			} else {
+				out[ref] = toolIcon(icon.Value)
+			}
+		}
+	}
+	if len(plugins) > 0 && s.Daemon != nil {
+		providers, err := s.Daemon.ToolProviders(ctx, tenant)
+		if err == nil {
+			for _, p := range providers {
+				ident, _ := p.Declaration["identity"].(Object)
+				for _, ref := range plugins[p.ID] {
+					if icon := s.PluginIcon(tenant, ident["icon"]); icon != nil && icon != "" {
+						out[ref] = icon
+					}
+				}
+			}
+		}
+	}
+	return out, ctx.Err()
 }

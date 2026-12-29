@@ -689,6 +689,7 @@ type Querier interface {
 	// of the selected call in the very same target context.
 	LogLinkOwner(ctx context.Context, arg LogLinkOwnerParams) (LogLinkOwnerRow, error)
 	LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) ([]LogTargetDisplayRow, error)
+	LogToolIcons(ctx context.Context, arg LogToolIconsParams) ([]LogToolIconsRow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPConfiguration(ctx context.Context, arg MCPConfigurationParams) (MCPConfigurationRow, error)

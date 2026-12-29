@@ -2,7 +2,6 @@ package transport
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -43,11 +42,7 @@ func (a API) agents(w http.ResponseWriter, r *http.Request, sc domain.Scope) err
 }
 
 func (a API) icon(tenant string, raw any) any {
-	name, ok := raw.(string)
-	if !ok || name == "" {
-		return raw
-	}
-	return strings.TrimRight(a.Service.Auth.Config.ConsoleAPIURL, "/") + prefix + "plugin/icon?tenant_id=" + url.QueryEscape(tenant) + "&filename=" + url.QueryEscape(name)
+	return a.Service.PluginIcon(tenant, raw)
 }
 
 func (a API) triggerView(tenant string, p domain.TriggerProvider) object {

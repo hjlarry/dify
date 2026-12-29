@@ -60,6 +60,59 @@ func (q *Queries) APIToolCatalog(ctx context.Context, tenant string) ([]APIToolC
 	return items, nil
 }
 
+const logToolIcons = `-- name: LogToolIcons :many
+SELECT 'api'::text AS kind,p.id::text AS id,''::text AS alias,p.icon,false::boolean AS uploaded
+FROM tool_api_providers p WHERE p.tenant_id=$1::text::uuid AND p.id=ANY($2::text[]::uuid[])
+UNION ALL
+SELECT 'workflow',w.id::text,'',w.icon,false FROM tool_workflow_providers w
+WHERE w.tenant_id=$1::text::uuid AND w.id=ANY($2::text[]::uuid[])
+UNION ALL
+SELECT 'mcp',m.id::text,m.server_identifier,coalesce(m.icon,''),
+ EXISTS(SELECT 1 FROM upload_files f WHERE f.tenant_id=m.tenant_id AND f.id::text=m.icon)
+FROM tool_mcp_providers m WHERE m.tenant_id=$1::text::uuid
+ AND (m.id=ANY($2::text[]::uuid[]) OR m.server_identifier=ANY($3::text[]))
+`
+
+type LogToolIconsParams struct {
+	Tenant  string   `json:"tenant"`
+	Ids     []string `json:"ids"`
+	Aliases []string `json:"aliases"`
+}
+
+type LogToolIconsRow struct {
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	Alias    string `json:"alias"`
+	Icon     string `json:"icon"`
+	Uploaded bool   `json:"uploaded"`
+}
+
+func (q *Queries) LogToolIcons(ctx context.Context, arg LogToolIconsParams) ([]LogToolIconsRow, error) {
+	rows, err := q.db.Query(ctx, logToolIcons, arg.Tenant, arg.Ids, arg.Aliases)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LogToolIconsRow{}
+	for rows.Next() {
+		var i LogToolIconsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Alias,
+			&i.Icon,
+			&i.Uploaded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mCPToolCatalog = `-- name: MCPToolCatalog :many
 SELECT p.id::text AS id,p.name,p.server_identifier,p.server_url,p.authed,p.tools,
        p.timeout,p.sse_read_timeout,p.identity_mode,
