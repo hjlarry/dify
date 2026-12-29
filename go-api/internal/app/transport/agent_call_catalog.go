@@ -12,6 +12,7 @@ import (
 )
 
 func (a API) callRoutes(mux *http.ServeMux, base, scene string) {
+	a.handle(mux, "GET", base+"/candidates", "", false, a.composerCandidates)
 	for suffix, action := range map[string]string{"": "list", "/references": "references", "/{kind}/{target}/card": "card"} {
 		a.handle(mux, "GET", base+"/call-agents"+suffix, scene, false, func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 			ctx := r.Context()
@@ -52,4 +53,19 @@ func (a API) callRoutes(mux *http.ServeMux, base, scene string) {
 			return nil
 		})
 	}
+}
+
+func (a API) composerCandidates(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	if sc.Agent != "" {
+		if err := a.Service.AgentAccess(r.Context(), sc, "agent_preview", false); err != nil {
+			return err
+		}
+	}
+	v, err := a.Service.ComposerCandidates(r.Context(), sc, r.PathValue("node"))
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, v)
+	return nil
 }

@@ -172,6 +172,11 @@ type Querier interface {
 	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
 	CallSupplementMaterials(ctx context.Context, arg CallSupplementMaterialsParams) ([][]byte, error)
 	CallTerminalAnchor(ctx context.Context, arg CallTerminalAnchorParams) (pgtype.Timestamp, error)
+	CandidateDraftVariables(ctx context.Context, arg CandidateDraftVariablesParams) ([]CandidateDraftVariablesRow, error)
+	// Candidate labels use the stored binding snapshot, even for a roster
+	// binding. Only the selected node needs a detached Soul.
+	CandidateNodeJobs(ctx context.Context, arg CandidateNodeJobsParams) ([]CandidateNodeJobsRow, error)
+	CandidateWorkflow(ctx context.Context, arg CandidateWorkflowParams) (CandidateWorkflowRow, error)
 	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
 	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)

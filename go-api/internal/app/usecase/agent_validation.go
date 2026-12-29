@@ -9,6 +9,7 @@ import (
 )
 
 type AgentDeclarations interface {
+	AgentToolCandidates(context.Context, string) ([]provider.Object, error)
 	AgentDeclarations(context.Context, provider.Scope, string, string) (provider.AgentCatalog, error)
 }
 
@@ -60,4 +61,21 @@ func (s *Service) ValidateComposer(ctx context.Context, sc domain.Scope, input m
 		return out, err
 	}
 	return s.checkAgentTools(ctx, sc, c), nil
+}
+
+func (s *Service) ComposerCandidates(ctx context.Context, sc domain.Scope, node string) (domain.View, error) {
+	source, err := s.Apps.ComposerChoices(ctx, sc, node)
+	if err != nil {
+		return nil, err
+	}
+	labels, err := s.Apps.ComposerDatasets(ctx, sc.Tenant, source.Composer.Datasets)
+	if err != nil {
+		return nil, err
+	}
+	var choices []provider.Object
+	if s.AgentTools != nil {
+		// The tool list is best effort, independent of locally stored candidates.
+		choices, _ = s.AgentTools.AgentToolCandidates(ctx, sc.Tenant)
+	}
+	return source.Response(labels, choices), nil
 }
