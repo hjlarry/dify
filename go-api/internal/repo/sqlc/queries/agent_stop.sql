@@ -33,3 +33,15 @@ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text:
  AND p.app_task_id=sqlc.arg(task)::text::uuid AND p.principal_kind=sqlc.arg(actor_role)::text
  AND p.principal_id=sqlc.arg(actor)::text::uuid AND p.surface='agent_app' AND p.root_run_id=p.id
  AND p.parent_call_id IS NULL RETURNING p.*;
+
+-- name: LockCallConversation :exec
+-- Serializes new launches with deletion without inverting the child
+-- dispatch lock order (parent, call, context, then conversation).
+SELECT pg_advisory_xact_lock(hashtextextended('agent-conversation:' || sqlc.arg(conversation)::text,0));
+
+-- name: CloseConversationCallParents :many
+UPDATE agent_call_parent_runs p SET closed_at=timezone('UTC',clock_timestamp())
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text::uuid
+ AND p.conversation_id=sqlc.arg(conversation)::text::uuid AND p.principal_kind=sqlc.arg(actor_role)::text
+ AND p.principal_id=sqlc.arg(actor)::text::uuid AND p.surface='agent_app' AND p.root_run_id=p.id
+ AND p.parent_call_id IS NULL AND p.closed_at IS NULL RETURNING p.*;

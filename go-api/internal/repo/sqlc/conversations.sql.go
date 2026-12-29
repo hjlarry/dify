@@ -213,26 +213,50 @@ func (q *Queries) RenameConversation(ctx context.Context, arg RenameConversation
 }
 
 const retireConversationWorkspaces = `-- name: RetireConversationWorkspaces :many
-WITH retired AS (
+WITH contexts AS (
+ SELECT x.id,x.target_kind,x.app_id FROM agent_call_contexts x
+ WHERE x.tenant_id=$2::text::uuid AND x.principal_kind=$3::text
+  AND x.principal_id=$4::text::uuid
+  AND ((x.surface='agent_app' AND x.app_id=$5::text::uuid AND x.conversation_id=$1::text::uuid)
+   OR EXISTS (
+    SELECT 1 FROM agent_calls c JOIN agent_call_parent_runs p ON p.id=c.root_run_id AND p.tenant_id=c.tenant_id
+    WHERE c.tenant_id=x.tenant_id AND c.context_id=x.id AND p.id=p.root_run_id
+     AND p.surface='agent_app' AND p.parent_call_id IS NULL AND p.app_id=$5::text::uuid
+     AND p.conversation_id=$1::text::uuid
+     AND p.principal_id=x.principal_id AND p.principal_kind=x.principal_kind))
+), retired AS (
  UPDATE agent_workspaces w SET status='retired',active_guard=NULL,retired_at=clock_timestamp(),updated_at=clock_timestamp()
- WHERE w.tenant_id=$1::text::uuid AND w.app_id=$2::text::uuid
-  AND w.owner_type='conversation' AND w.owner_id=$3::text::uuid AND w.status='active'
- RETURNING w.id
+ WHERE w.tenant_id=$2::text::uuid AND w.status='active'
+  AND ((w.app_id=$5::text::uuid AND w.owner_type='conversation' AND w.owner_id=$1::text::uuid)
+   OR EXISTS (SELECT 1 FROM contexts x WHERE x.id=w.owner_id AND (
+     (x.target_kind='temporary' AND w.owner_type='agent_call_context' AND w.app_id=x.app_id)
+     OR (x.target_kind='dify' AND w.owner_type='conversation'))))
+ RETURNING w.id,w.app_id,w.owner_id,w.owner_type
+), bindings AS (
+ UPDATE agent_workspace_bindings b SET status='retired',retired_at=clock_timestamp(),updated_at=clock_timestamp()
+ FROM retired r
+ WHERE b.tenant_id=$2::text::uuid AND b.app_id=r.app_id AND b.workspace_id=r.id AND b.status='active'
+ RETURNING b.id,r.owner_id,r.owner_type
 )
-UPDATE agent_workspace_bindings b SET status='retired',retired_at=clock_timestamp(),updated_at=clock_timestamp()
-FROM retired r
-WHERE b.tenant_id=$1::text::uuid AND b.app_id=$2::text::uuid AND b.workspace_id=r.id AND b.status='active'
-RETURNING b.id::text AS id
+SELECT b.id::text AS id FROM bindings b WHERE b.owner_type='conversation' AND b.owner_id=$1::text::uuid
 `
 
 type RetireConversationWorkspacesParams struct {
-	Tenant       string `json:"tenant"`
-	App          string `json:"app"`
 	Conversation string `json:"conversation"`
+	Tenant       string `json:"tenant"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+	App          string `json:"app"`
 }
 
 func (q *Queries) RetireConversationWorkspaces(ctx context.Context, arg RetireConversationWorkspacesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, retireConversationWorkspaces, arg.Tenant, arg.App, arg.Conversation)
+	rows, err := q.db.Query(ctx, retireConversationWorkspaces,
+		arg.Conversation,
+		arg.Tenant,
+		arg.ActorRole,
+		arg.Actor,
+		arg.App,
+	)
 	if err != nil {
 		return nil, err
 	}

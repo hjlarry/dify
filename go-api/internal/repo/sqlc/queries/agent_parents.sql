@@ -24,3 +24,12 @@ RETURNING p.*;
 
 -- name: BoundAgentCallRun :one
 SELECT p.* FROM agent_call_parent_runs p WHERE p.id=sqlc.arg(launch)::text::uuid AND p.native_run_id=sqlc.arg(native)::text::uuid;
+
+-- name: LockAgentCallMessage :one
+SELECT l.task_id::text FROM go_message_tasks l
+JOIN messages m ON m.id=l.message_id AND m.app_id=l.app_id
+JOIN conversations v ON v.id=m.conversation_id AND v.app_id=m.app_id
+WHERE l.tenant_id=sqlc.arg(tenant)::text::uuid AND l.app_id=sqlc.arg(app)::text::uuid
+ AND l.task_id=sqlc.arg(task)::text::uuid AND l.message_id=sqlc.arg(message_id)::text::uuid
+ AND NOT l.stopping AND l.expires_at>clock_timestamp() AND NOT v.is_deleted
+ AND v.id=sqlc.arg(conversation)::text::uuid FOR SHARE OF l;

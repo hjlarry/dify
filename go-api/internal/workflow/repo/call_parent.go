@@ -53,6 +53,14 @@ func (s Runs) RegisterCallParent(ctx context.Context, p domain.CallParent, timeo
 		q := sqlc.New(tx)
 		now := time.Now().UTC()
 		p.Deadline = now.Add(timeout)
+		if p.Surface == "agent_app" && p.Message != "" {
+			if err := q.LockCallConversation(ctx, p.Conversation); err != nil {
+				return err
+			}
+			if _, err := q.LockAgentCallMessage(ctx, sqlc.LockAgentCallMessageParams{Tenant: p.Tenant, App: p.App, Conversation: p.Conversation, Task: p.Task, MessageID: p.Message}); err != nil {
+				return noRow(err, domain.ErrCallInactive)
+			}
+		}
 		if p.WorkflowRun != "" {
 			row, err := q.LockAgentCallWorkflow(ctx, sqlc.LockAgentCallWorkflowParams{Tenant: p.Tenant, App: p.App, RunID: p.WorkflowRun})
 			if err != nil {

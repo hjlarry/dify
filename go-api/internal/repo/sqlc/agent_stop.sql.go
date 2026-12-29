@@ -126,6 +126,72 @@ func (q *Queries) CloseChildCallParents(ctx context.Context, arg CloseChildCallP
 	return items, nil
 }
 
+const closeConversationCallParents = `-- name: CloseConversationCallParents :many
+UPDATE agent_call_parent_runs p SET closed_at=timezone('UTC',clock_timestamp())
+WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
+ AND p.conversation_id=$3::text::uuid AND p.principal_kind=$4::text
+ AND p.principal_id=$5::text::uuid AND p.surface='agent_app' AND p.root_run_id=p.id
+ AND p.parent_call_id IS NULL AND p.closed_at IS NULL RETURNING p.id, p.tenant_id, p.app_id, p.root_run_id, p.parent_agent_id, p.principal_kind, p.principal_id, p.surface, p.deadline_at, p.conversation_id, p.workflow_run_id, p.parent_node_execution_id, p.parent_call_id, p.closed_at, p.config, p.native_run_id, p.app_task_id, p.source_message_id, p.trace_run_id, p.trace_invocation_id, p.trace_capture_agent, p.trace_capture_content, p.output_sealed_at
+`
+
+type CloseConversationCallParentsParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+}
+
+func (q *Queries) CloseConversationCallParents(ctx context.Context, arg CloseConversationCallParentsParams) ([]AgentCallParentRun, error) {
+	rows, err := q.db.Query(ctx, closeConversationCallParents,
+		arg.Tenant,
+		arg.App,
+		arg.Conversation,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentCallParentRun{}
+	for rows.Next() {
+		var i AgentCallParentRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.AppID,
+			&i.RootRunID,
+			&i.ParentAgentID,
+			&i.PrincipalKind,
+			&i.PrincipalID,
+			&i.Surface,
+			&i.DeadlineAt,
+			&i.ConversationID,
+			&i.WorkflowRunID,
+			&i.ParentNodeExecutionID,
+			&i.ParentCallID,
+			&i.ClosedAt,
+			&i.Config,
+			&i.NativeRunID,
+			&i.AppTaskID,
+			&i.SourceMessageID,
+			&i.TraceRunID,
+			&i.TraceInvocationID,
+			&i.TraceCaptureAgent,
+			&i.TraceCaptureContent,
+			&i.OutputSealedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeTaskCallParents = `-- name: CloseTaskCallParents :many
 UPDATE agent_call_parent_runs p SET closed_at=coalesce(closed_at,timezone('UTC',clock_timestamp()))
 WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
@@ -247,6 +313,17 @@ func (q *Queries) CloseWorkflowCallParents(ctx context.Context, arg CloseWorkflo
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCallConversation = `-- name: LockCallConversation :exec
+SELECT pg_advisory_xact_lock(hashtextextended('agent-conversation:' || $1::text,0))
+`
+
+// Serializes new launches with deletion without inverting the child
+// dispatch lock order (parent, call, context, then conversation).
+func (q *Queries) LockCallConversation(ctx context.Context, conversation string) error {
+	_, err := q.db.Exec(ctx, lockCallConversation, conversation)
+	return err
 }
 
 const markAgentCallStopping = `-- name: MarkAgentCallStopping :execrows

@@ -154,6 +154,7 @@ type Querier interface {
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
 	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
+	CloseConversationCallParents(ctx context.Context, arg CloseConversationCallParentsParams) ([]AgentCallParentRun, error)
 	CloseExecutionJob(ctx context.Context, arg CloseExecutionJobParams) (int64, error)
 	CloseTaskCallParents(ctx context.Context, arg CloseTaskCallParentsParams) ([]AgentCallParentRun, error)
 	CloseWorkflowCallParents(ctx context.Context, arg CloseWorkflowCallParentsParams) ([]AgentCallParentRun, error)
@@ -348,9 +349,13 @@ type Querier interface {
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockAgentCall(ctx context.Context, arg LockAgentCallParams) (AgentCall, error)
 	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
+	LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error)
 	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	// Serializes new launches with deletion without inverting the child
+	// dispatch lock order (parent, call, context, then conversation).
+	LockCallConversation(ctx context.Context, conversation string) error
 	LockCallPredecessor(ctx context.Context, arg LockCallPredecessorParams) (LockCallPredecessorRow, error)
 	LockCallRootWorkflow(ctx context.Context, arg LockCallRootWorkflowParams) (bool, error)
 	LockCallWorkspace(ctx context.Context, tenant string) (string, error)

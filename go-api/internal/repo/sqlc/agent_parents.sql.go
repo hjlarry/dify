@@ -93,6 +93,37 @@ func (q *Queries) BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunPa
 	return i, err
 }
 
+const lockAgentCallMessage = `-- name: LockAgentCallMessage :one
+SELECT l.task_id::text FROM go_message_tasks l
+JOIN messages m ON m.id=l.message_id AND m.app_id=l.app_id
+JOIN conversations v ON v.id=m.conversation_id AND v.app_id=m.app_id
+WHERE l.tenant_id=$1::text::uuid AND l.app_id=$2::text::uuid
+ AND l.task_id=$3::text::uuid AND l.message_id=$4::text::uuid
+ AND NOT l.stopping AND l.expires_at>clock_timestamp() AND NOT v.is_deleted
+ AND v.id=$5::text::uuid FOR SHARE OF l
+`
+
+type LockAgentCallMessageParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Task         string `json:"task"`
+	MessageID    string `json:"message_id"`
+	Conversation string `json:"conversation"`
+}
+
+func (q *Queries) LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockAgentCallMessage,
+		arg.Tenant,
+		arg.App,
+		arg.Task,
+		arg.MessageID,
+		arg.Conversation,
+	)
+	var l_task_id string
+	err := row.Scan(&l_task_id)
+	return l_task_id, err
+}
+
 const lockAgentCallWorkflow = `-- name: LockAgentCallWorkflow :one
 SELECT r.created_at, (r.stop_requested_at IS NULL AND r.agent_calls_closed_at IS NULL
  AND r.status IN ('scheduled','running','paused'))::boolean AS active

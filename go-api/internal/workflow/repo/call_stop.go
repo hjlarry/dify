@@ -154,3 +154,18 @@ func (s Runs) CloseAgentTask(ctx context.Context, a domain.Principal, task strin
 		return stopParentRows(ctx, q, rows, "app_stopped")
 	})
 }
+
+// CloseConversationCalls runs inside the conversation deletion transaction.
+// Lock before soft deletion so a pending temporary allocation cannot take
+// the conversation and the owning call in the reverse order.
+func (s Runs) CloseConversationCalls(ctx context.Context, tx pgx.Tx, a domain.Principal, id string) error {
+	q := sqlc.New(tx)
+	if err := q.LockCallConversation(ctx, id); err != nil {
+		return err
+	}
+	rows, err := q.CloseConversationCallParents(ctx, sqlc.CloseConversationCallParentsParams{Tenant: a.Tenant, App: a.App, ActorRole: a.StoredRole(), Actor: a.User, Conversation: id})
+	if err != nil {
+		return err
+	}
+	return stopParentRows(ctx, q, rows, "conversation_deleted")
+}

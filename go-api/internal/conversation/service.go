@@ -159,3 +159,7 @@ func (s *Service) StopTask(ctx context.Context, c domain.Caller, task string) er
 	}
 	return nil
 }
+
+func (s *Service) DeleteConversation(ctx context.Context, c domain.Caller, id string) error {
+	return s.Store.Delete(ctx, c, id, s.Workflows.Runs.CloseConversationCalls)
+}

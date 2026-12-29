@@ -101,7 +101,7 @@ func (a API) remove(w http.ResponseWriter, r *http.Request, c domain.Caller, _ p
 	if !chatMode(w, c) {
 		return
 	}
-	if err := a.Service.Store.Delete(r.Context(), c, r.PathValue("conversation")); err != nil {
+	if err := a.Service.DeleteConversation(r.Context(), c, r.PathValue("conversation")); err != nil {
 		conversationError(w, err)
 		return
 	}

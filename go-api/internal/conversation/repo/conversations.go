@@ -13,6 +13,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 func simple(row sqlc.ConversationPageRow) domain.Conversation {
@@ -79,17 +80,20 @@ func (s Store) Rename(ctx context.Context, c domain.Caller, id, name string, aut
 
 // Deleting a conversation owns its active workspace participants. An
 // inconsistent binding must never retire a different tenant's workspace.
-func (s Store) Delete(ctx context.Context, c domain.Caller, id string) error {
+func (s Store) Delete(ctx context.Context, c domain.Caller, id string, closeCalls func(context.Context, pgx.Tx, run.Principal, string) error) error {
 	if !c.Valid() || uuid.Validate(id) != nil {
 		return domain.ErrConversation
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if err := closeCalls(ctx, tx, c.Principal, id); err != nil {
+			return err
+		}
 		binding, err := q.DeleteOwnedConversation(ctx, sqlc.DeleteOwnedConversationParams{Tenant: c.Tenant, App: c.App, Actor: c.User, ActorRole: c.Role, Conversation: id})
 		if err != nil {
 			return noRow(err, domain.ErrConversation)
 		}
-		ids, err := q.RetireConversationWorkspaces(ctx, sqlc.RetireConversationWorkspacesParams{Tenant: c.Tenant, App: c.App, Conversation: id})
+		ids, err := q.RetireConversationWorkspaces(ctx, sqlc.RetireConversationWorkspacesParams{Tenant: c.Tenant, App: c.App, Conversation: id, Actor: c.User, ActorRole: c.StoredRole()})
 		if err != nil {
 			return err
 		}
