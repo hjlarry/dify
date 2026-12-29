@@ -215,6 +215,7 @@ type Querier interface {
 	CreateSourceCredential(ctx context.Context, arg CreateSourceCredentialParams) error
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error)
+	CreateWebVisitor(ctx context.Context, arg CreateWebVisitorParams) (string, error)
 	CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
@@ -430,6 +431,7 @@ type Querier interface {
 	LockTemporaryConversation(ctx context.Context, arg LockTemporaryConversationParams) (string, error)
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
+	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
@@ -674,6 +676,10 @@ type Querier interface {
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error
+	// A code may occur more than once on upgraded installations. A passport
+	// always supplies both the app id and code, and cannot drift to another app.
+	WebPublication(ctx context.Context, arg WebPublicationParams) (WebPublicationRow, error)
+	WebSessionUsed(ctx context.Context, session string) (bool, error)
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
