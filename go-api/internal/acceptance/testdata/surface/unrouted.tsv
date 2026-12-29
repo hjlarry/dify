@@ -745,7 +745,6 @@ POST	/openapi/v1/apps/<string:app_id>/draft/advanced-chat:run
 POST	/openapi/v1/apps/<string:app_id>/draft/workflow/nodes/<string:node_id>:run
 POST	/openapi/v1/apps/<string:app_id>/draft/workflow:run
 POST	/openapi/v1/apps/<string:app_id>/jobs/<string:job_id>:stop
-POST	/openapi/v1/apps/<string:app_id>/tasks/<string:task_id>:stop
 POST	/openapi/v1/apps/<string:app_id>/versions/<string:version_id>:restore
 POST	/openapi/v1/apps/<string:app_id>:publish
 POST	/openapi/v1/mcp

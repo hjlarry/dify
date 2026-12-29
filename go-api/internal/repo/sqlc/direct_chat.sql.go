@@ -285,31 +285,37 @@ func (q *Queries) RenewMessageTask(ctx context.Context, arg RenewMessageTaskPara
 	return stopping, err
 }
 
-const stopMessageTask = `-- name: StopMessageTask :exec
+const stopMessageTask = `-- name: StopMessageTask :execrows
 UPDATE go_message_tasks t SET stopping=true FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
 WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid AND t.task_id=$3::text::uuid
  AND t.message_id=m.id AND m.app_id=$2::text::uuid AND a.tenant_id=$1::text::uuid
- AND NOT c.is_deleted AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
-  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL))
- AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
-  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))
+ AND t.expires_at>clock_timestamp() AND m.invoke_from=$4::text
+ AND NOT c.is_deleted AND (($5::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$6::text::uuid AND c.from_account_id IS NULL)
+  OR ($5::text='account' AND c.from_source='console' AND c.from_account_id=$6::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($5::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$6::text::uuid AND m.from_account_id IS NULL)
+  OR ($5::text='account' AND m.from_source='console' AND m.from_account_id=$6::text::uuid AND m.from_end_user_id IS NULL))
 `
 
 type StopMessageTaskParams struct {
 	Tenant    string `json:"tenant"`
 	App       string `json:"app"`
 	Task      string `json:"task"`
+	Origin    string `json:"origin"`
 	ActorRole string `json:"actor_role"`
 	Actor     string `json:"actor"`
 }
 
-func (q *Queries) StopMessageTask(ctx context.Context, arg StopMessageTaskParams) error {
-	_, err := q.db.Exec(ctx, stopMessageTask,
+func (q *Queries) StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stopMessageTask,
 		arg.Tenant,
 		arg.App,
 		arg.Task,
+		arg.Origin,
 		arg.ActorRole,
 		arg.Actor,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

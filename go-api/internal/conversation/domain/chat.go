@@ -19,6 +19,7 @@ var (
 	ErrNoSource     = errors.New("The conversation has no message from which to generate a name.")
 	ErrCompleted    = errors.New("Conversation has ended.")
 	ErrMessage      = errors.New("Message Not Exists.")
+	ErrTask         = errors.New("Task not found")
 	ErrFirstMessage = errors.New("First Message Not Exists.")
 	ErrParent       = errors.New("Parent message not found.")
 	ErrChanged      = errors.New("Conversation has changed. Try again.")

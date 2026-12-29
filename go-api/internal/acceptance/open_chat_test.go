@@ -1,13 +1,19 @@
 package acceptance_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/platform/sse"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
 const openChatflowGraph = `{"nodes":[
@@ -102,5 +108,68 @@ func TestOpenChat(t *testing.T) {
 		}
 		send(pat, account, "again", "Lee again (2)")
 		send(key, visitor, "again", "Lee again (2)")
+	}
+}
+
+func TestOpenChatStop(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "dispatch/llm/invoke" {
+			mock.Send(w, mock.Delta(0, "first", "", nil))
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+				t.Error("model was not cancelled")
+			}
+			return
+		}
+		if !mock.Model(w, call) {
+			http.NotFound(w, r)
+		}
+	})
+	d := isolated(t, pgtest.Open(t), daemon)
+	d.start("api")
+	d.Login()
+	d.openModel()
+	app := d.openChatApp("chat")
+	_, pat := d.personal(app)
+	key := d.appResourceKey(app)
+	base := openPrefix + "/apps/" + app
+	req, err := http.NewRequestWithContext(t.Context(), "POST", d.URL+base+"/chat:run", bytes.NewBufferString(`{"query":"hi","inputs":{"name":"Lee"},"auto_generate_name":false}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Transport: d.Client.Transport, Timeout: d.Client.Timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	reader := sse.NewReader(resp.Body, 1<<20)
+	first, err := reader.Next()
+	var start object
+	if err != nil || json.Unmarshal(first.Data, &start) != nil || start["answer"] != "first" {
+		t.Fatal(resp.StatusCode, err, start)
+	}
+	stop := base + "/tasks/" + start["task_id"].(string) + ":stop"
+	d.json(pat, "POST", stop, object{}, 404)
+	d.json(key, "POST", base+"/tasks/bad:stop", object{}, 404)
+	if res := d.json(key, "POST", stop, object{}, 200); res["result"] != "success" {
+		t.Fatal(res)
+	}
+	end, err := reader.Next()
+	var last object
+	if err != nil || json.Unmarshal(end.Data, &last) != nil || last["event"] != "message_end" || last["hints"] == nil {
+		t.Fatal(err, last)
+	}
+	if _, err = reader.Next(); err != io.EOF {
+		t.Fatal(err)
+	}
+	if res := d.json(key, "POST", stop, object{}, 404); res["message"] != "Task not found" {
+		t.Fatal(res)
 	}
 }

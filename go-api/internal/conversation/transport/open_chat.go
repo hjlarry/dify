@@ -2,6 +2,7 @@ package transport
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
@@ -102,4 +103,20 @@ func (a API) streamOpenChat(w http.ResponseWriter, r *http.Request, req domain.R
 		return
 	}
 	_ = writer.WriteData(fields{"event": "error", "status": 500, "code": "internal_server_error", "message": "Chat stream interrupted."})
+}
+
+func (a API) openStopTask(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+	if c.App.Mode != "chat" && c.App.Mode != "agent-chat" {
+		httpserver.OpenModeMismatch(w)
+		return
+	}
+	err := a.Service.StopTask(r.Context(), openActor(c), r.PathValue("task_id"))
+	switch {
+	case errors.Is(err, domain.ErrTask), errors.Is(err, domain.ErrInvalid):
+		httpserver.WriteError(w, 404, "not_found", domain.ErrTask.Error())
+	case err != nil:
+		reject(w, err)
+	default:
+		httpserver.WriteJSON(w, 200, fields{"result": "success"})
+	}
 }

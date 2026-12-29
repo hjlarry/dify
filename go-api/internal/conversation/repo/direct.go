@@ -86,7 +86,11 @@ func (s Store) StopTask(ctx context.Context, c domain.Caller, task string) error
 	if !c.Valid() || uuid.Validate(task) != nil {
 		return domain.ErrInvalid
 	}
-	return sqlc.New(s.Pool).StopMessageTask(ctx, sqlc.StopMessageTaskParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, Task: task})
+	changed, err := sqlc.New(s.Pool).StopMessageTask(ctx, sqlc.StopMessageTaskParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, Task: task, Origin: c.Origin})
+	if err == nil && changed == 0 && c.Origin == "openapi" {
+		return domain.ErrTask
+	}
+	return err
 }
 
 func (s Store) TaskStopped(ctx context.Context, t domain.Turn, renew bool) (bool, error) {

@@ -28,10 +28,11 @@ INSERT INTO go_message_tasks(task_id,tenant_id,app_id,message_id,expires_at)
 VALUES(sqlc.arg(task)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,
  sqlc.arg(message_id)::text::uuid,clock_timestamp()+interval '1 minute');
 
--- name: StopMessageTask :exec
+-- name: StopMessageTask :execrows
 UPDATE go_message_tasks t SET stopping=true FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
 WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.app_id=sqlc.arg(app)::text::uuid AND t.task_id=sqlc.arg(task)::text::uuid
  AND t.message_id=m.id AND m.app_id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND t.expires_at>clock_timestamp() AND m.invoke_from=sqlc.arg(origin)::text
  AND NOT c.is_deleted AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
   OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL))
  AND ((sqlc.arg(actor_role)::text='end-user' AND m.from_source='api' AND m.from_end_user_id=sqlc.arg(actor)::text::uuid AND m.from_account_id IS NULL)

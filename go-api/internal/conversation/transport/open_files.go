@@ -27,6 +27,7 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("run.console_app.chat", policy, a.openChat("chat", false))
 	handle("run.console_app.advanced_chat", policy, a.openChat("advanced-chat", false))
 	handle("stop.run", policy, a.openStopRun)
+	handle("stop.task", policy, a.openStopTask)
 }
 
 // The request owns one transfer slot and one expanded byte budget, even

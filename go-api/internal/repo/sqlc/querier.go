@@ -715,7 +715,7 @@ type Querier interface {
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
 	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
-	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) error
+	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error)
 	StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error)
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)
 	StoreKeywordTable(ctx context.Context, arg StoreKeywordTableParams) error
