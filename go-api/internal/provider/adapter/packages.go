@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
@@ -57,42 +58,114 @@ func (p Packages) Download(ctx context.Context, id string, release *domain.Relea
 	return b, nil
 }
 
-func (p Packages) Latest(ctx context.Context, ids []string) ([]string, error) {
-	b, err := json.Marshal(domain.Object{"plugin_ids": ids})
+func (p Packages) marketplace(ctx context.Context, path string, body domain.Object, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	b, err := json.Marshal(body)
 	if err != nil {
-		return nil, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.MarketplaceURL, "/")+"/api/v1/plugins/batch", bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(p.MarketplaceURL, "/")+"/api/v1/plugins/"+path, bytes.NewReader(b))
 	if err != nil {
-		return nil, domain.ErrInvalid
+		return domain.ErrInvalid
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Dify-Version", "1.21.1")
 	res, err := p.HTTP.Do(req)
 	if err != nil {
-		return nil, domain.ErrDaemon
+		return domain.ErrDaemon
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, domain.ErrDaemon
+		return domain.ErrDaemon
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if err != nil {
-		return nil, domain.ErrDaemon
+		return domain.ErrDaemon
 	}
-	var out struct {
+	if len(raw) > maxBody || json.Unmarshal(raw, out) != nil {
+		return domain.ErrProtocol
+	}
+	return nil
+}
+
+type marketplaceRelease struct {
+	PluginID   string `json:"plugin_id"`
+	Version    string `json:"latest_version"`
+	Identifier string `json:"latest_package_identifier"`
+}
+
+func (p Packages) Latest(ctx context.Context, ids []string) ([]domain.PluginVersion, error) {
+	if len(ids) == 0 {
+		return []domain.PluginVersion{}, nil
+	}
+	var response struct {
 		Data struct {
 			Plugins []struct {
-				ID string `json:"latest_package_identifier"`
+				marketplaceRelease
+				Status           string `json:"status"`
+				DeprecatedReason string `json:"deprecated_reason"`
+				Alternative      string `json:"alternative_plugin_id"`
 			} `json:"plugins"`
 		} `json:"data"`
 	}
-	if len(raw) > maxBody || json.Unmarshal(raw, &out) != nil || out.Data.Plugins == nil {
+	if err := p.marketplace(ctx, "batch", domain.Object{"plugin_ids": ids}, &response); err != nil {
+		return nil, err
+	}
+	if response.Data.Plugins == nil {
 		return nil, domain.ErrProtocol
 	}
-	values := make([]string, 0, len(out.Data.Plugins))
-	for _, v := range out.Data.Plugins {
-		values = append(values, v.ID)
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
 	}
-	return values, nil
+	versions := make([]domain.PluginVersion, 0, len(response.Data.Plugins))
+	for _, v := range response.Data.Plugins {
+		if !want[v.PluginID] || v.Version == "" || !strings.HasPrefix(v.Identifier, v.PluginID+":"+v.Version+"@") || (v.Status != "active" && v.Status != "deleted") {
+			return nil, domain.ErrProtocol
+		}
+		delete(want, v.PluginID)
+		versions = append(versions, domain.PluginVersion{PluginID: v.PluginID, Version: v.Version, Identifier: v.Identifier, Status: v.Status, DeprecatedReason: v.DeprecatedReason, Alternative: v.Alternative})
+	}
+	return versions, nil
+}
+
+func (p Packages) Search(ctx context.Context, query, category string, page, limit int) (domain.MarketplacePage, error) {
+	var out domain.MarketplacePage
+	var response struct {
+		Data struct {
+			Plugins []struct {
+				marketplaceRelease
+				Category     string            `json:"category"`
+				Label        map[string]string `json:"label"`
+				Brief        map[string]string `json:"brief"`
+				Verification *struct {
+					Category *string `json:"authorized_category"`
+				} `json:"verification"`
+				InstallCount *int64 `json:"install_count"`
+			} `json:"plugins"`
+			Total *int `json:"total"`
+		} `json:"data"`
+	}
+	body := domain.Object{"page": page, "page_size": limit, "query": query, "category": category, "sort_by": "install_count", "sort_order": "DESC", "tags": []string{}, "exclude": []string{}, "type": "plugin"}
+	if err := p.marketplace(ctx, "search/advanced", body, &response); err != nil {
+		return out, err
+	}
+	data := response.Data
+	if data.Plugins == nil || data.Total == nil || *data.Total < 0 {
+		return out, domain.ErrProtocol
+	}
+	out.Total = *data.Total
+	out.Plugins = make([]domain.MarketplacePlugin, 0, len(data.Plugins))
+	for _, v := range data.Plugins {
+		if v.PluginID == "" || v.Identifier == "" || v.Version == "" || v.Category == "" || v.Label == nil || v.Brief == nil || v.InstallCount == nil || v.Verification != nil && v.Verification.Category == nil {
+			return domain.MarketplacePage{}, domain.ErrProtocol
+		}
+		hit := domain.MarketplacePlugin{PluginID: v.PluginID, Identifier: v.Identifier, Version: v.Version, Category: v.Category, Label: v.Label, Brief: v.Brief, InstallCount: *v.InstallCount}
+		if v.Verification != nil {
+			hit.AuthorizedCategory = v.Verification.Category
+		}
+		out.Plugins = append(out.Plugins, hit)
+	}
+	return out, nil
 }

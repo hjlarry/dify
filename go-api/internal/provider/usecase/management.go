@@ -10,7 +10,8 @@ import (
 )
 
 type PackageSource interface {
-	Latest(context.Context, []string) ([]string, error)
+	Latest(context.Context, []string) ([]domain.PluginVersion, error)
+	Search(ctx context.Context, query, category string, page, limit int) (domain.MarketplacePage, error)
 	Download(context.Context, string, *domain.Release, int) ([]byte, error)
 }
 

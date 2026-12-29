@@ -77,8 +77,8 @@ func (s *Service) LatestPlugins(ctx context.Context, ids []string) ([]domain.Obj
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range latest {
-		decl, err := declaration(ids, "marketplace", key, nil)
+	for _, plugin := range latest {
+		decl, err := declaration(ids, "marketplace", plugin.Identifier, nil)
 		if err != nil {
 			return nil, err
 		}
