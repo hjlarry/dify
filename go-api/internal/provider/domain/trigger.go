@@ -62,3 +62,29 @@ type TriggerDraft struct {
 func (d TriggerDraft) Owned(sc Scope, provider ID, id string) bool {
 	return id != "" && d.ID == id && d.Endpoint == id && d.Provider == provider.String() && d.Tenant == sc.Tenant && d.Owner == sc.Account
 }
+
+type TriggerPatch struct {
+	Name        *string     `json:"name"`
+	Parameters  Object      `json:"parameters"`
+	Properties  Credentials `json:"properties"`
+	Credentials Credentials `json:"credentials"`
+}
+
+func (p TriggerPatch) Empty() bool {
+	return p.Name == nil && p.Parameters == nil && p.Properties == nil && p.Credentials == nil
+}
+
+func (p TriggerPatch) Apply(draft *TriggerDraft) {
+	if p.Name != nil {
+		draft.Name = p.Name
+	}
+	if p.Parameters != nil {
+		draft.Parameters = p.Parameters
+	}
+	if p.Properties != nil {
+		draft.Properties = p.Properties
+	}
+	if p.Credentials != nil {
+		draft.Credentials = p.Credentials
+	}
+}

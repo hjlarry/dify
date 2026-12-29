@@ -1,8 +1,10 @@
 package repo_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,5 +98,54 @@ func TestTriggerDraftAccess(t *testing.T) {
 	server.FastForward(31 * time.Minute)
 	if d, err := s.TriggerDraft(ctx, sc, id, key); err != nil || d != nil {
 		t.Fatal(d, err)
+	}
+}
+
+func TestTriggerDraftLifecycle(t *testing.T) {
+	ctx := t.Context()
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { cache.Close() })
+	s := repo.Store{Cache: cache, Prefix: "unit"}
+	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
+	id, _ := domain.ParseID("org/trigger/example")
+	key := uuid.NewString()
+	d := domain.TriggerDraft{ID: key, Tenant: sc.Tenant, Owner: sc.Account, Endpoint: key, Provider: id.String(), Credentials: domain.Credentials{}, Parameters: domain.Object{}, Properties: domain.Credentials{}}
+	if err := s.CreateTriggerDraft(ctx, sc, id, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateTriggerDraft(ctx, sc, id, d); !errors.Is(err, domain.ErrCredentialChanged) {
+		t.Fatal(err)
+	}
+	server.FastForward(29 * time.Minute)
+	var wg sync.WaitGroup
+	name := "test"
+	for _, edit := range []domain.TriggerPatch{{Name: &name}, {Credentials: domain.Credentials{"key": "input"}}, {Parameters: domain.Object{"one": true}}} {
+		wg.Go(func() {
+			if err := s.EditTriggerDraft(ctx, sc, id, key, edit, false, nil); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	server.FastForward(2 * time.Minute)
+	check := func(ctx context.Context, draft domain.TriggerDraft) error {
+		if draft.Name == nil || *draft.Name != name || draft.Credentials["key"] != "input" || draft.Parameters["one"] != true {
+			return domain.ErrInvalid
+		}
+		return nil
+	}
+	failed := errors.New("rejected")
+	if err := s.EditTriggerDraft(ctx, sc, id, key, domain.TriggerPatch{}, true, func(context.Context, domain.TriggerDraft) error { return failed }); !errors.Is(err, failed) {
+		t.Fatal(err)
+	}
+	if err := s.EditTriggerDraft(ctx, sc, id, key, domain.TriggerPatch{}, true, check); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditTriggerDraft(ctx, sc, id, key, domain.TriggerPatch{}, false, check); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal(err)
+	}
+	if len(server.Keys()) != 0 {
+		t.Fatal(server.Keys())
 	}
 }

@@ -203,6 +203,8 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	CreateTriggerDraft(ctx context.Context, sc Scope, id ID, draft TriggerDraft) error
+	EditTriggerDraft(ctx context.Context, sc Scope, id ID, key string, patch TriggerPatch, consume bool, after func(context.Context, TriggerDraft) error) error
 	TriggerSubscriptions(ctx context.Context, sc Scope, provider ID, subscription string) ([]TriggerSubscription, error)
 	TriggerDraft(ctx context.Context, sc Scope, provider ID, id string) (*TriggerDraft, error)
 	RemovePluginCredentials(ctx context.Context, tenant, plugin string) error

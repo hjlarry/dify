@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -58,4 +60,83 @@ func (s *Store) TriggerDraft(ctx context.Context, sc domain.Scope, provider doma
 		return nil, domain.ErrMissing
 	}
 	return &draft, nil
+}
+
+const draftLifetime = 30 * time.Minute
+
+func (s *Store) CreateTriggerDraft(ctx context.Context, sc domain.Scope, id domain.ID, draft domain.TriggerDraft) error {
+	if uuid.Validate(sc.Tenant) != nil || uuid.Validate(sc.Account) != nil || uuid.Validate(draft.ID) != nil || id.Check("") != nil || !draft.Owned(sc, id, draft.ID) ||
+		draft.Parameters == nil || draft.Properties == nil || draft.Credentials == nil {
+		return domain.ErrInvalid
+	}
+	data, err := json.Marshal(draft)
+	if err != nil {
+		return err
+	}
+	stored, err := s.Cache.SetNX(ctx, s.triggerDraftKey(draft.ID), data, draftLifetime).Result()
+	if err == nil && !stored {
+		return domain.ErrCredentialChanged
+	}
+	return err
+}
+
+// Use the release builder lock across the read, save and optional verification.
+// A rejected edit remains available for correction. A successful build consumes
+// the exact snapshot used to register the subscription.
+func (s *Store) EditTriggerDraft(ctx context.Context, sc domain.Scope, id domain.ID, key string, patch domain.TriggerPatch, consume bool, after func(context.Context, domain.TriggerDraft) error) error {
+	if uuid.Validate(key) != nil || consume && after == nil {
+		return domain.ErrInvalid
+	}
+	var lease *db.Lease
+	for lease == nil {
+		var err error
+		lease, err = db.TryLease(ctx, s.Cache, s.key("trigger:subscription:builder:lock:"+key), 30*time.Second)
+		if err != nil {
+			return err
+		}
+		if lease == nil {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(25 * time.Millisecond):
+			}
+		}
+	}
+	defer lease.Release()
+	ctx = lease.Context
+	d, err := s.TriggerDraft(ctx, sc, id, key)
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		return domain.ErrMissing
+	}
+	patch.Apply(d)
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	if !lease.Renew() {
+		return domain.ErrCredentialChanged
+	}
+	dataKey := s.triggerDraftKey(key)
+	stored, err := s.Cache.SetXX(ctx, dataKey, raw, draftLifetime).Result()
+	if err != nil {
+		return err
+	}
+	if !stored {
+		return domain.ErrMissing
+	}
+	if after != nil {
+		if err = after(ctx, *d); err != nil {
+			return err
+		}
+	}
+	if consume {
+		if !lease.Renew() {
+			return domain.ErrCredentialChanged
+		}
+		return s.Cache.Del(ctx, dataKey).Err()
+	}
+	return nil
 }
