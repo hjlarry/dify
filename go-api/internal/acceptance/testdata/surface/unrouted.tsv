@@ -288,7 +288,6 @@ GET	/inner/api/knowledge-fs/storage/object
 GET	/inner/api/knowledge-fs/storage/object/metadata
 GET	/inner/api/knowledge-fs/storage/objects
 GET	/inner/api/openapi.json
-GET	/inner/api/skills/<string:skill_id>/pull
 GET	/inner/api/swagger-ui.html
 GET	/mcp/
 GET	/mcp/knowledge

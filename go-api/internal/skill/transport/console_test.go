@@ -27,6 +27,7 @@ func setup(t *testing.T) *consoletest.Console {
 	s := &repo.Store{Pool: c.Storage.PG, Objects: blob.Local{Root: t.TempDir()}, Limits: domain.Limits{Entries: 5000, Bytes: 8 << 20, Archive: 4 << 20}}
 	a := transport.API{Auth: c.Auth, Required: c.Required, Store: s, Uploads: knowledge.UploadLimits{File: 1, Image: 1, Audio: 1, Video: 1}}
 	a.Register(c.Mux)
+	a.RegisterInner(c.Mux, "test-runtime")
 	c.Start()
 	c.Login()
 	return c
