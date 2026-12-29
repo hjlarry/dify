@@ -25,11 +25,24 @@ func readSettingsChange(w http.ResponseWriter, r *http.Request, kind string, app
 			model = "ChatAppInfoPatch"
 		}
 	}
+	if kind == "webapp" {
+		switch app.Mode {
+		case "workflow":
+			model = "WorkflowWebAppPatch"
+		case "advanced-chat":
+			model = "AdvancedChatWebAppPatch"
+		default:
+			model = "ChatWebAppPatch"
+		}
+	}
 	body, ok := httpserver.ReadOpenBody(w, r, model, 1<<20)
 	if !ok {
 		return change, false
 	}
 	switch kind {
+	case "webapp":
+		change.SiteEnabled = body.Bool("enabled", false)
+		change.Site = openSitePatch(body, app.Mode)
 	case "service_api":
 		change.APIEnabled = body.Bool("enabled", true)
 	case "app_info":
@@ -112,4 +125,35 @@ func maxActivePatch(b *httpserver.OpenBody) *int32 {
 	}
 	value := int32(count)
 	return &value
+}
+
+func openSitePatch(b *httpserver.OpenBody, mode string) *domain.SitePatch {
+	p := domain.SitePatch{
+		Title: b.String("title", false, 255), Description: b.String("description", false, 0),
+		IconType: iconTypePatch(b), Icon: b.String("icon", false, 255), IconBackground: b.String("icon_background", false, 255),
+		DefaultLanguage: b.String("default_language", false, 255),
+	}
+	if p.DefaultLanguage != nil {
+		if language, ok := identity.SupportedLanguage(*p.DefaultLanguage); ok {
+			p.DefaultLanguage = &language
+		} else {
+			b.Reject("default_language", "value_error", "Value error, "+*p.DefaultLanguage+" is not a valid language.")
+		}
+	}
+	p.Copyright = b.String("copyright", false, 255)
+	p.Privacy = b.String("privacy_policy", false, 255)
+	p.Disclaimer = b.String("custom_disclaimer", false, 0)
+	if mode != "workflow" {
+		p.Theme = b.String("chat_color_theme", false, 255)
+		p.Inverted = b.Bool("chat_color_theme_inverted", false)
+		p.AnswerIcon = b.Bool("use_icon_as_answer_icon", false)
+		p.Placeholder = b.String("input_placeholder", false, 255)
+	}
+	if mode == "workflow" || mode == "advanced-chat" {
+		p.ShowSteps = b.Bool("show_workflow_steps", false)
+	}
+	if p == (domain.SitePatch{}) {
+		return nil
+	}
+	return &p
 }

@@ -19,15 +19,17 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	policy := identity.OpenPolicy{Personal: true, Grant: true, App: identity.ManageApp}
 	for _, mode := range []string{"workflow", "advanced-chat", "chat", "agent-chat", "agent"} {
 		suffix := strings.ReplaceAll(mode, "-", "_")
-		handle("set.app_info."+suffix, policy, a.openSetting("app_info", mode))
 		for _, kind := range []string{"app_info", "webapp"} {
 			handle("describe."+kind+"."+suffix, policy, a.openSetting(kind, mode))
+			handle("set."+kind+"."+suffix, policy, a.openSetting(kind, mode))
 		}
 	}
 	handle("describe.service_api", policy, a.openSetting("service_api", "regular"))
 	handle("describe.service_api.agent", policy, a.openSetting("service_api", "agent"))
 	handle("set.service_api", policy, a.openSetting("service_api", "regular"))
 	handle("set.service_api.agent", policy, a.openSetting("service_api", "agent"))
+	handle("reset.webapp", policy, a.openSetting("reset", "regular"))
+	handle("reset.webapp.agent", policy, a.openSetting("reset", "agent"))
 }
 
 func openTime(t time.Time) string {

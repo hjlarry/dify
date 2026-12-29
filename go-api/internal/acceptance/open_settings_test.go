@@ -1,6 +1,8 @@
 package acceptance_test
 
 import (
+	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -71,6 +73,32 @@ func TestOpenSettings(t *testing.T) {
 			(site["show_workflow_steps"] == true) != (mode == "workflow" || mode == "advanced-chat") {
 			t.Fatal(site)
 		}
+		page := path + "/webapp/" + mode
+		reset := path + "/webapp:reset"
+		if mode == "agent" {
+			reset = path + "/webapp/agent:reset"
+		}
+		update := object{"title": "新版", "default_language": "zh-Hans", "enabled": false}
+		if mode != "workflow" {
+			update["input_placeholder"] = "请输入"
+			update["chat_color_theme_inverted"] = "on"
+		}
+		if mode == "workflow" || mode == "advanced-chat" {
+			update["show_workflow_steps"] = false
+		}
+		changed := d.json(token, "PATCH", page, update, 200)
+		if changed["enabled"] != false || changed["title"] != "新版" || changed["default_language"] != "zh-Hans" || changed["show_workflow_steps"] == true ||
+			mode != "workflow" && changed["input_placeholder"] != "请输入" {
+			t.Fatal(changed)
+		}
+		d.json(token, "PATCH", page, object{"default_language": "invalid", "title": "bad"}, 422)
+		rotated := d.json(token, "POST", reset, nil, 200)
+		if len(rotated) != 3 || len(rotated["access_token"].(string)) != 16 {
+			t.Fatal(rotated)
+		}
+		if next := d.json(token, "GET", page, nil, 200); next["access_token"] != rotated["access_token"] || next["title"] != "新版" {
+			t.Fatal(next)
+		}
 		if mode == "agent" && (site["access_ready"] != false || api["api_rpm"] != float64(42) || api["access_ready"] != false) {
 			t.Fatal(site, api)
 		}
@@ -115,4 +143,40 @@ func TestOpenSettings(t *testing.T) {
 			}
 		}
 	}
+}
+
+func (d *deployment) guestPassport(code string, want int) {
+	d.T.Helper()
+	request, err := http.NewRequestWithContext(d.T.Context(), "GET", d.URL+"/api/passport?user_id=visitor", nil)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	request.Header.Set("X-App-Code", code)
+	client := &http.Client{Transport: d.Client.Transport, Timeout: d.Client.Timeout}
+	res, err := client.Do(request)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	defer res.Body.Close()
+	var data object
+	if err = json.NewDecoder(res.Body).Decode(&data); err != nil || res.StatusCode != want || (data["access_token"] != nil) != (want == 200) {
+		d.T.Fatal(res.StatusCode, err)
+	}
+}
+
+func TestOpenWebAppRotation(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	d.start("api")
+	d.Login()
+	app, key := d.publish(graphLLM)
+	admin := d.settingsToken()
+	base := openPrefix + "/apps/" + app + "/webapp"
+	old := d.json(admin, "GET", base+"/workflow", nil, 200)["access_token"].(string)
+	d.guestPassport(old, 200)
+	next := d.json(admin, "POST", base+":reset", nil, 200)["access_token"].(string)
+	d.guestPassport(old, 404)
+	d.guestPassport(next, 200)
+	d.json(admin, "PATCH", base+"/workflow", object{"enabled": false}, 200)
+	d.guestPassport(next, 404)
+	d.json(key, "GET", "/v1/parameters", nil, 200)
 }

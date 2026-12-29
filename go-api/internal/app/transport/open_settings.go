@@ -22,7 +22,7 @@ func (a API) openSetting(kind, mode string) func(http.ResponseWriter, *http.Requ
 		if !matchOpenMode(w, caller.App.Mode, mode) {
 			return
 		}
-		write := r.Method == http.MethodPatch
+		write := r.Method == http.MethodPatch || kind == "reset"
 		scope, err := a.Service.OpenSettingScope(r.Context(), caller, kind, write)
 		if err != nil {
 			fail(w, err)
@@ -30,9 +30,13 @@ func (a API) openSetting(kind, mode string) func(http.ResponseWriter, *http.Requ
 		}
 		var settings domain.OpenSettings
 		if write {
-			change, ok := readSettingsChange(w, r, kind, caller.App)
-			if !ok {
-				return
+			change := domain.SettingsChange{Mode: caller.App.Mode, AgentID: caller.App.AgentID, RotateSite: kind == "reset"}
+			if !change.RotateSite {
+				var ok bool
+				change, ok = readSettingsChange(w, r, kind, caller.App)
+				if !ok {
+					return
+				}
 			}
 			settings, err = a.Service.Apps.WriteSettings(r.Context(), scope, change)
 		} else {
@@ -69,6 +73,9 @@ func openSettingData(s domain.OpenSettings, kind, mode, api, web string) domain.
 			segment = "chat"
 		}
 		site["url"] = web + "/" + segment + "/" + code
+	}
+	if kind == "reset" {
+		return domain.View{"access_token": site["access_token"], "app_base_url": web, "url": site["url"]}
 	}
 	return site
 }

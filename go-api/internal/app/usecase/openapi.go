@@ -95,7 +95,10 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 		}
 	case "webapp":
 		agent = "agent_access_point_view"
-	case "service_api":
+		if write {
+			scene, agent, member = "app_release_and_version", "agent_access_point_manage", false
+		}
+	case "service_api", "reset":
 		scene, agent, member = "app_release_and_version", "agent_access_point_view", false
 		if write {
 			agent = "agent_access_point_manage"
