@@ -103,6 +103,8 @@ type Querier interface {
 	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
+	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
+	CallTerminalAnchor(ctx context.Context, arg CallTerminalAnchorParams) (pgtype.Timestamp, error)
 	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
 	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
@@ -141,6 +143,7 @@ type Querier interface {
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
+	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
 	ConsoleRunCounts(ctx context.Context, arg ConsoleRunCountsParams) ([]ConsoleRunCountsRow, error)
 	ConsoleRunCursor(ctx context.Context, arg ConsoleRunCursorParams) (pgtype.Timestamp, error)
@@ -266,6 +269,7 @@ type Querier interface {
 	GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) (int64, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
+	HasLiveAgentCalls(ctx context.Context, arg HasLiveAgentCallsParams) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
@@ -374,6 +378,7 @@ type Querier interface {
 	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
+	NestedCallOwner(ctx context.Context, arg NestedCallOwnerParams) (AgentCallParentRun, error)
 	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
 	NewAgentEndUser(ctx context.Context, arg NewAgentEndUserParams) (string, error)
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
@@ -391,9 +396,12 @@ type Querier interface {
 	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
 	OwnedMessageCursor(ctx context.Context, arg OwnedMessageCursorParams) (pgtype.Timestamp, error)
+	ParentInputGaps(ctx context.Context, arg ParentInputGapsParams) ([]ParentInputGapsRow, error)
 	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
+	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
+	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
@@ -486,6 +494,7 @@ type Querier interface {
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
 	SealAgentCallInput(ctx context.Context, arg SealAgentCallInputParams) (int64, error)
+	SealAgentCallOutput(ctx context.Context, arg SealAgentCallOutputParams) (int64, error)
 	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)
 	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
 	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)

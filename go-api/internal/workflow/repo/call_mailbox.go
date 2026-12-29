@@ -205,22 +205,8 @@ func (s Runs) ChildMailbox(ctx context.Context, r domain.ChildRequest) (domain.C
 		}
 		switch r.Action {
 		case "try_finalize":
-			if c.row.InputClosedSequence != nil {
-				return nil
-			}
-			last, err := q.LastAgentCallSupplement(ctx, sqlc.LastAgentCallSupplementParams{Tenant: p.Tenant, CallID: r.ID})
-			if err != nil {
-				return err
-			}
-			if r.After > last {
-				return domain.ErrCallCursor
-			}
-			if r.After < last {
-				v.State = "review"
-				return nil
-			}
-			v.State = "sealed"
-			return c.sealInput(ctx, q, 0)
+			v.State, err = c.finalizeInput(ctx, q, r.After)
+			return err
 		case "expire_input":
 			if r.Question <= 0 || c.row.InputClosedSequence != nil && *c.row.InputClosedSequence != r.Question {
 				return domain.ErrCallQuestion
@@ -248,4 +234,21 @@ func (s Runs) ChildMailbox(ctx context.Context, r domain.ChildRequest) (domain.C
 		return domain.ChildMailbox{}, err
 	}
 	return v, nil
+}
+
+func (c lockedCall) finalizeInput(ctx context.Context, q *sqlc.Queries, after int32) (string, error) {
+	if !c.feedable(time.Now()) || c.row.ExecutionRef == nil || c.row.InputClosedSequence != nil {
+		return "closed", nil
+	}
+	last, err := q.LastAgentCallSupplement(ctx, sqlc.LastAgentCallSupplementParams{Tenant: c.parent.Tenant, CallID: c.row.ID.String()})
+	if err != nil {
+		return "", err
+	}
+	if after > last {
+		return "", domain.ErrCallCursor
+	}
+	if after < last {
+		return "review", nil
+	}
+	return "sealed", c.sealInput(ctx, q, 0)
 }
