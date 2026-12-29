@@ -31,7 +31,7 @@ func (s *Service) limits() usecase.CallLimits {
 
 type callSelection struct {
 	release  domain.CallRelease
-	plan     engine.Fields
+	plan     *domain.TemporaryConfig
 	files    []engine.File
 	snapshot string
 }
@@ -67,7 +67,11 @@ func (s *Service) selectCall(ctx context.Context, p domain.CallParent, t domain.
 		if err != nil {
 			return v, err
 		}
-		v.plan, err = adapter.OpenTemporaryPlan(s.Providers.Auth.Config.SecretKey, p.Tenant, pin, capture)
+		data, err := adapter.OpenTemporaryPlan(s.Providers.Auth.Config.SecretKey, p.Tenant, pin, capture)
+		if err != nil {
+			return v, err
+		}
+		v.plan, err = domain.ParseTemporaryConfig(capture.Snapshot, data)
 		if err != nil {
 			return v, err
 		}

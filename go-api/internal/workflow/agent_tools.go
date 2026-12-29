@@ -157,7 +157,7 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 				label = op.Name
 			}
 			res.Labels[op.Name] = label
-			if soul.Temporary {
+			if soul.Temporary || session.Scope.Temporary {
 				res.Grants = append(res.Grants, tool.Grant(op))
 			}
 			if tool.Plugin {

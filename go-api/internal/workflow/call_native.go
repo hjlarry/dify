@@ -55,13 +55,20 @@ func (s *Service) PrepareCall(ctx context.Context, claimed domain.CallWork) (dom
 	}
 	req.Key = w.AdmissionKey()
 	req.Composition.Layers = append(req.Composition.Layers, domain.AgentLayer{Name: "agent_call_child", Config: engine.Fields{"call_id": w.ID, "dispatch_token": w.Token}})
-	req.Metadata["agent_call"] = engine.Fields{"call_id": w.ID, "context_id": w.Record.Context, "root_run_id": w.Parent.Root, "parent_run_id": w.Parent.ID, "snapshot_id": w.Record.Snapshot}
+	meta := engine.Fields{"call_id": w.ID, "context_id": w.Record.Context, "root_run_id": w.Parent.Root, "parent_run_id": w.Parent.ID, "snapshot_id": w.Record.Snapshot}
+	if v.plan != nil {
+		meta["target_kind"] = "temporary"
+	}
+	req.Metadata["agent_call"] = meta
 	if _, err = s.authorizeCall(ctx, w); err == nil {
 		var current domain.CallWork
 		current, err = s.Runs.ReadDispatch(ctx, w.CallPermit)
 		if err == nil && !current.SubmissionAllowed(time.Now()) {
 			err = domain.ErrCallInactive
 		}
+	}
+	if err == nil && v.plan != nil {
+		err = s.Runs.CheckTemporarySource(ctx, w.CallPermit)
 	}
 	if err != nil {
 		if req.Launch != nil {
@@ -78,11 +85,26 @@ func (s *Service) prepareNative(ctx context.Context, w domain.CallWork, v callSe
 	if !ok || s.Knowledge == nil {
 		return empty, domain.ErrAgentUnavailable
 	}
-	release, err := s.Runs.EnsureCallApp(ctx, w.CallPermit)
-	if err != nil {
-		return empty, err
+	var scope domain.AgentScope
+	var soul domain.AgentSoul
+	origin := w.ChildOrigin()
+	if v.plan != nil {
+		var err error
+		soul, err = v.plan.Soul()
+		if err != nil {
+			return empty, err
+		}
+		scope = w.TemporaryScope(v.plan.Snapshot)
+		origin = v.plan.Origin
+	} else {
+		release, err := s.Runs.EnsureCallApp(ctx, w.CallPermit)
+		if err != nil {
+			return empty, err
+		}
+		v.release = release
+		soul = release.Soul
+		scope = w.ChildScope(release.App)
 	}
-	scope := w.ChildScope(release.App)
 	sessions := usecase.AgentSessions{
 		AgentSessionStore: repo.AgentSessions{Pool: s.Runs.Pool, Child: &w.CallPermit},
 		Allocator:         allocator,
@@ -92,18 +114,17 @@ func (s *Service) prepareNative(ctx context.Context, w domain.CallWork, v callSe
 	if err != nil {
 		return empty, err
 	}
-	if session.Scope != scope || session.SnapshotID != v.snapshot || session.Agent != release.Agent || session.Config != release.Config {
+	if session.Scope != scope || session.SnapshotID != scope.AppVersion || session.Agent != scope.AppAgent || session.Config != v.release.Config {
 		return empty, domain.ErrCallPin
 	}
-	soul := release.Soul
-	if note := domain.OutputInstruction(w.Record.Format); note != "" {
+	if note := domain.OutputInstruction(w.Record.Format); v.plan == nil && note != "" {
 		base := strings.TrimSpace(soul.Prompt.System)
 		if base != "" {
 			base += "\n\n"
 		}
 		soul.Prompt.System = base + note
 	}
-	e := domain.Execution{Owner: scope.Owner, Origin: w.ChildOrigin(), Task: w.ID, Message: w.ID}
+	e := domain.Execution{Owner: scope.Owner, Origin: origin, Task: w.ID, Message: w.ID}
 	f := s.files(domain.Job{Execution: e})
 	f.Writer = nil
 	f.CallLookup = s.materialLookup(w, v.files)
@@ -112,6 +133,9 @@ func (s *Service) prepareNative(ctx context.Context, w domain.CallWork, v callSe
 	r.Resources, err = rt.Resources(ctx, engine.Invocation{}, session, soul)
 	if err != nil {
 		return empty, err
+	}
+	if v.plan != nil {
+		return r.BuildTemporary(ctx, rt.Models, w, v.plan, nodes.AppPrompt{Query: domain.CallTask(input), Files: v.files})
 	}
 	values, _ := input.(engine.Fields)
 	return r.BuildApp(ctx, rt.Models, nodes.AppPrompt{Query: domain.CallTask(input), Inputs: values, Files: v.files})
@@ -140,7 +164,11 @@ func (s *Service) materialLookup(w domain.CallWork, files []engine.File) func(co
 // CheckpointCall precedes terminal delivery. A usage observation is
 // best-effort and never justifies resubmitting an already observed run.
 func (s *Service) CheckpointCall(ctx context.Context, w domain.CallWork, event domain.AgentEvent) error {
-	if err := s.Runs.CheckpointChild(ctx, w.CallPermit, event); err != nil {
+	checkpoint := s.Runs.CheckpointChild
+	if w.Record.Target.Kind == "temporary" {
+		checkpoint = s.Runs.CheckpointTemporary
+	}
+	if err := checkpoint(ctx, w.CallPermit, event); err != nil {
 		return err
 	}
 	if err := s.Runs.RecordChildUsage(ctx, w.CallPermit, event); err != nil {
