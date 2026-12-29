@@ -170,9 +170,26 @@ func (h header) encode(display string) (string, error) {
 }
 
 func (s Skill) Markdown(body string) (string, error) {
+	return s.render(body, nil)
+}
+
+// Archives contain the current skill identity and the author's custom metadata.
+// Other draft-only frontmatter fields do not belong in the published package.
+func (s Skill) archiveMarkdown(text string) (string, error) {
+	h, err := parse(text)
+	if err != nil {
+		return "", err
+	}
+	return s.render(h.body, value(h.root, "metadata"))
+}
+
+func (s Skill) render(body string, meta *yaml.Node) (string, error) {
 	h := header{root: &yaml.Node{Kind: yaml.MappingNode}, body: strings.TrimLeft(body, " \n\r\t")}
 	put(h.root, "name", scalar(s.Name))
 	put(h.root, "description", scalar(s.Description))
+	if meta != nil && meta.Kind == yaml.MappingNode {
+		put(h.root, "metadata", meta)
+	}
 	return h.encode(s.Display)
 }
 
@@ -195,11 +212,15 @@ func (s *Skill) ResolveMetadata(text string) error {
 	if err != nil {
 		return err
 	}
+	return s.resolve(h)
+}
+
+func (s *Skill) resolve(h header) error {
 	name := str(h.root, "name")
 	if name == "" {
 		return fieldError("missing_skill_name", "SKILL.md frontmatter name is required", "name", h.line("name"))
 	}
-	name, err = Name(name)
+	name, err := Name(name)
 	if err != nil {
 		return fieldError("invalid_skill_name", err.Error(), "name", h.line("name"))
 	}
