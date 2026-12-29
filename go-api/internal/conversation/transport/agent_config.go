@@ -61,3 +61,37 @@ func (a API) agentConfigDownload(w http.ResponseWriter, r *http.Request) {
 	result, err := a.Service.ConfigDownload(r.Context(), c, req.Config.Kind, req.Config.Name)
 	configResponse(w, result, err)
 }
+
+func (a API) agentEditPrompt(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		domain.AgentConfigTarget
+		Prompt *string `json:"prompt"`
+	}
+	if !agentPayload(w, r, &body) {
+		return
+	}
+	if body.Prompt == nil || body.User == "" {
+		configResponse(w, nil, domain.ErrInvalid)
+		return
+	}
+	body.Agent = r.PathValue("agent")
+	c, err := a.Service.Store.EditAgentConfig(r.Context(), body.AgentConfigTarget, domain.AgentConfigEdit{Prompt: body.Prompt})
+	configResponse(w, fields{"prompt": c.Soul.Prompt.System}, err)
+}
+
+func (a API) agentEditNote(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		domain.AgentConfigTarget
+		Note *string `json:"note"`
+	}
+	if !agentPayload(w, r, &body) {
+		return
+	}
+	if body.Note == nil || body.User == "" {
+		configResponse(w, nil, domain.ErrInvalid)
+		return
+	}
+	body.Agent = r.PathValue("agent")
+	c, err := a.Service.Store.EditAgentConfig(r.Context(), body.AgentConfigTarget, domain.AgentConfigEdit{Note: body.Note})
+	configResponse(w, fields{"note": c.Soul.Note}, err)
+}

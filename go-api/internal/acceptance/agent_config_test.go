@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"strings"
 	"testing"
 )
 
@@ -59,4 +60,71 @@ func TestAgentConfigDraftOwner(t *testing.T) {
 	h.read("manifest", h.snapshot, "draft", h.Account, 404)
 	h.read("manifest", h.build, "snapshot", h.Account, 404)
 	h.read("manifest", h.shared, "draft", "", 200)
+}
+
+func (h configHost) target() object {
+	return object{"tenant_id": h.Tenant, "user_id": h.Account, "config_version_kind": "build_draft", "config_version_id": h.build}
+}
+
+func TestAgentConfigEdits(t *testing.T) {
+	const ref = "[\u00a7agent:96205cf3-593f-4d77-bd82-7935ad148973:output\u00a7]"
+	const other = "[\u00a7agent:unresolved:name\u00a7]"
+	h := agentConfigHost(t, `{"prompt":{"system_prompt":"`+ref+other+`","custom":9007199254740993},"env":{"variables":[{"key":"TOKEN","value":"private"}]},"tools":{"dify_tools":[{"enabled":false}]}}`)
+	body := h.target()
+	h.request("PUT", "prompt", body, 400)
+	body["prompt"] = nil
+	h.request("PUT", "prompt", body, 400)
+	for _, invalid := range []string{"", other, ref, other + ref, ref + other + other} {
+		body["prompt"] = invalid
+		if err := h.request("PUT", "prompt", body, 400); err["code"] != "builder_delegation_read_only" {
+			t.Fatal(err)
+		}
+	}
+	if r := h.read("prompt", h.build, "build_draft", h.Account, 200); r["prompt"] != ref+other {
+		t.Fatal(r)
+	}
+	body = h.target()
+	body["note"] = "hidden"
+	body["user_id"] = uuid.NewString()
+	h.request("PUT", "note", body, 404)
+	body["user_id"] = h.Account
+	for kind, id := range map[string]string{"snapshot": h.snapshot, "draft": h.shared} {
+		body["config_version_kind"], body["config_version_id"] = kind, id
+		if r := h.request("PUT", "note", body, 403); r["code"] != "config_not_writable" {
+			t.Fatal(r)
+		}
+	}
+	prompt := "你好\n" + ref + " text " + other + " [\u00a7agent:old:output\u00a7]"
+	t.Run("concurrent", func(t *testing.T) {
+		for key, value := range map[string]string{"prompt": prompt, "note": "Saved"} {
+			t.Run(key, func(t *testing.T) {
+				t.Parallel()
+				d, c := *h.deployment, *h.Console
+				c.T = t
+				d.Console = &c
+				host := h
+				host.deployment = &d
+				input := host.target()
+				input[key] = value
+				if result := host.request("PUT", key, input, 200); len(result) != 1 || result[key] != value {
+					t.Fatal(result)
+				}
+			})
+		}
+	})
+	if r := h.read("prompt", h.build, "build_draft", h.Account, 200); r["prompt"] != prompt {
+		t.Fatal(r)
+	}
+	if r := h.read("manifest", h.build, "build_draft", h.Account, 200); r["note"] != "Saved" {
+		t.Fatal(r)
+	}
+	var stored string
+	if err := h.Storage.PG.QueryRow(t.Context(), "SELECT config_snapshot FROM agent_config_drafts WHERE id=$1", h.build).Scan(&stored); err != nil || !strings.Contains(stored, "9007199254740993") || !strings.Contains(stored, `"enabled":false`) || !strings.Contains(stored, "private") {
+		t.Fatal("lost unrelated fields", err)
+	}
+	body = h.target()
+	body["note"] = ""
+	if r := h.request("PUT", "note", body, 200); r["note"] != "" {
+		t.Fatal(r)
+	}
 }

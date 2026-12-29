@@ -485,6 +485,7 @@ type Querier interface {
 	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
 	LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error)
 	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
+	LockAgentDraft(ctx context.Context, arg LockAgentDraftParams) (string, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
 	LockAgentWorkspaces(ctx context.Context, arg LockAgentWorkspacesParams) error
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
@@ -512,6 +513,7 @@ type Querier interface {
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
 	LockDueWorkflowSchedules(ctx context.Context, arg LockDueWorkflowSchedulesParams) ([]LockDueWorkflowSchedulesRow, error)
+	LockEditableAgent(ctx context.Context, arg LockEditableAgentParams) (string, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
@@ -796,6 +798,7 @@ type Querier interface {
 	SaveConversationAgent(ctx context.Context, arg SaveConversationAgentParams) (int64, error)
 	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveDebugValues(ctx context.Context, arg SaveDebugValuesParams) (int64, error)
+	SaveEditedAgentDraft(ctx context.Context, arg SaveEditedAgentDraftParams) (int64, error)
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveMCPAuthorization(ctx context.Context, arg SaveMCPAuthorizationParams) (int64, error)
