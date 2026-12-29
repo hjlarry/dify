@@ -213,15 +213,14 @@ func (a API) openEvents(w http.ResponseWriter, r *http.Request, c identity.OpenC
 	streamOpenRun(w, r, sub, state.Cursor, initial)
 }
 
-// Draft tests require editor rights even if the app is publicly accessible.
 // Check the app mode before parsing the body or accepting an upload.
-func (a API) openDraft(mode string, next func(http.ResponseWriter, *http.Request, identity.OpenCaller)) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
+func (a API) openGraph(mode, kind string, next func(http.ResponseWriter, *http.Request, identity.OpenCaller)) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
 	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
-		if c.App.Mode != mode {
+		if c.App.Mode != "workflow" && c.App.Mode != "advanced-chat" || mode != "" && c.App.Mode != mode {
 			httpserver.OpenModeMismatch(w)
 			return
 		}
-		if _, err := a.Apps.OpenSettingScope(r.Context(), c, "test", true); err != nil {
+		if _, err := a.Apps.OpenSettingScope(r.Context(), c, kind, kind == "test"); err != nil {
 			reject(w, err)
 			return
 		}

@@ -31,9 +31,13 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	policy.App = identity.JobApp
 	handle("wait.job", policy, a.openJob)
 	handle("stop.job", policy, a.openJob)
-	draft := identity.OpenPolicy{Personal: true, Grant: true, App: identity.TestApp, WriteGrant: true}
-	handle("test.console_app.workflow", draft, a.openDraft("workflow", a.openWorkflow(true)))
-	handle("test.console_app.advanced_chat", draft, a.openDraft("advanced-chat", a.openChat("advanced-chat", true)))
+	account := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AccountApp, WriteGrant: true}
+	handle("test.console_app.workflow", account, a.openGraph("workflow", "test", a.openWorkflow(true)))
+	handle("test.console_app.advanced_chat", account, a.openGraph("advanced-chat", "test", a.openChat("advanced-chat", true)))
+	handle("describe.run", account, a.openGraph("", "runs", a.openRunDetail(false)))
+	handle("get.run.node", account, a.openGraph("", "runs", a.openRunDetail(true)))
+	account.WriteGrant = false
+	handle("get.run", account, a.openGraph("", "runs", a.openRuns))
 }
 
 // The request owns one transfer slot and one expanded byte budget, even

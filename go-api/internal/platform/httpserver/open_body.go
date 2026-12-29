@@ -175,3 +175,24 @@ func OpenQuery(r *http.Request) *OpenBody {
 	}
 	return &OpenBody{fields: fields}
 }
+
+// QueryInt decodes an optional bounded integer without discarding validation
+// errors on the other fields in the query.
+func (b *OpenBody) QueryInt(name string, fallback, low, high int) int {
+	value := b.String(name, false, 0)
+	if value == nil {
+		return fallback
+	}
+	n, err := OpenInteger(*value)
+	switch {
+	case err != nil:
+		b.Reject(name, "int_parsing", "Input should be a valid integer, unable to parse string as an integer")
+	case n < low:
+		b.Reject(name, "greater_than_equal", fmt.Sprintf("Input should be greater than or equal to %d", low))
+	case n > high:
+		b.Reject(name, "less_than_equal", fmt.Sprintf("Input should be less than or equal to %d", high))
+	default:
+		return n
+	}
+	return fallback
+}

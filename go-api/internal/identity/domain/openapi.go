@@ -66,7 +66,7 @@ type OpenAppAction uint8
 const (
 	DescribeApp OpenAppAction = iota + 1
 	RunApp
-	TestApp
+	AccountApp // resource-scoped, authenticated account with operation-specific permissions
 	JobApp
 	ManageApp
 )

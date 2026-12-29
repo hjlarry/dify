@@ -89,6 +89,8 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 	}
 	scene, agent, member := "app_view_layout", "agent_preview", true
 	switch kind {
+	case "runs":
+		scene, agent, member = "app_create_and_management", "", true
 	case "test":
 		scene, agent, member = "app_test_and_run", "agent_test_and_run", false
 	case "app_info":
