@@ -41,7 +41,10 @@ func uploadPart(w http.ResponseWriter, r *http.Request, limit int64) (string, st
 		}
 		name := part.FileName()
 		if name == "" {
-			return "", "", nil, domain.Fail("filename_missing", "filename is required")
+			_, params, _ := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+			if _, file := params["filename"]; !file {
+				continue
+			}
 		}
 		typ, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
 		data, err := io.ReadAll(io.LimitReader(part, limit+1))
@@ -57,6 +60,9 @@ func (a API) upload(w http.ResponseWriter, r *http.Request, sc domain.Scope) err
 	name, typ, data, err := uploadPart(w, r, int64(max(l.Image, l.Video, l.Audio, l.File))<<20)
 	if err != nil {
 		return err
+	}
+	if name == "" {
+		return domain.Fail("filename_missing", "filename is required")
 	}
 	kind := knowledge.FileKind(strings.TrimPrefix(path.Ext(name), "."))
 	if int64(len(data)) > int64(l.SizeLimit(kind))<<20 {
