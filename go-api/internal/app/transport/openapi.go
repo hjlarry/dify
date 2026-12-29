@@ -20,6 +20,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	discover := identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true}
 	handle("get.node_type", discover, openNodeTypes)
 	handle("describe.node_type", discover, openNodeTypes)
+	imports := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true, WriteGrant: true}
+	handle("check.console_app.dsl", imports, a.workspaceDSL(a.openCheckDSL))
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
 	exportPolicy := author
 	exportPolicy.WriteGrant = true
