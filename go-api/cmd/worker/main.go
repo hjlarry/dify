@@ -62,11 +62,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
 	group.Go(func() error { return graphs.Run(work) })
+	events := triggerstore.Store{Pool: b.Storage.PG}
 	poller := triggers.Poller{
-		Dispatcher: triggers.Dispatcher{Store: triggerstore.Store{Pool: b.Storage.PG}, Workflows: b.Workflows},
+		Dispatcher: triggers.Dispatcher{Store: events, Workflows: b.Workflows},
 		Enabled:    cfg.SchedulePoller, Batch: cfg.ScheduleBatch, MaxPerTick: cfg.ScheduleMaxDispatch, Interval: cfg.SchedulePollInterval,
 	}
 	group.Go(func() error { return poller.Run(work, logger) })
+	pluginWorker := triggers.PluginWorker{Plugins: triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL},
+		Queue: events, Users: b.Tokens.Store, Admission: b.Workflows.Admission, Dispatcher: poller.Dispatcher, Timeout: cfg.PluginDaemonTimeout}
+	group.Go(func() error { return pluginWorker.Run(work, logger) })
 	if b.Workflows.Runtime.Native.Backend != nil {
 		group.Go(func() error { return b.Workflows.RunCallRetirement(work, logger) })
 		group.Go(func() error {

@@ -39,15 +39,16 @@ func main() {
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
 	debugEvents := triggerstore.DebugEvents{Redis: b.Storage.Redis, Prefix: cfg.RedisPrefix}
-	workflowhttp.API{Triggers: triggers.Debugger{Store: debugEvents}, Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	events := triggerstore.Store{Pool: b.Storage.PG}
+	plugins := triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL, Debug: debugEvents}
+	workflowhttp.API{Triggers: triggers.Debugger{Store: debugEvents, Plugins: plugins}, Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
 	innerKey := cfg.PluginInnerKey
 	if cfg.PluginDaemonKey == "" {
 		innerKey = ""
 	}
 	chathttp.API{Service: b.Chats, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
-	events := triggerstore.Store{Pool: b.Storage.PG}
 	triggerhttp.API{
-		Plugins:    triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL, Debug: debugEvents},
+		Plugins:    plugins,
 		Webhooks:   triggers.Webhooks{Debug: debugEvents, Store: events, Users: b.Tokens.Store, Files: b.Knowledge.Files, Dispatcher: triggers.Dispatcher{Store: events, Workflows: b.Workflows}},
 		TriggerURL: cfg.TriggerURL, WebhookBodyLimit: cfg.WebhookBodyLimit,
 	}.Register(mux)

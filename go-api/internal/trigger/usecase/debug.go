@@ -10,12 +10,14 @@ import (
 )
 
 type DebugStore interface {
+	PollPlugin(context.Context, run.Principal, string, string, string, string) (string, error)
 	PollWebhook(context.Context, run.Principal, string) (domain.Fields, error)
 	PollSchedule(context.Context, run.Principal, string, domain.Schedule, time.Time) (bool, error)
 }
 
 type Debugger struct {
-	Store DebugStore
+	Plugins Plugins
+	Store   DebugStore
 }
 
 func (d Debugger) PollTrigger(ctx context.Context, p run.Principal, graph string, ids []string, single bool) (string, domain.Fields, error) {
@@ -40,6 +42,19 @@ func (d Debugger) PollTrigger(ctx context.Context, p run.Principal, graph string
 		switch node.Kind() {
 		case domain.WebhookTrigger:
 			inputs, err = d.Store.PollWebhook(ctx, p, id)
+		case domain.PluginTrigger:
+			binding, parseErr := domain.ParseBinding(node.Data)
+			if parseErr != nil {
+				return "", nil, identity.Reject(400, "invalid_param", "Invalid plugin subscription")
+			}
+			var request string
+			request, err = d.Store.PollPlugin(ctx, p, id, binding.Provider, binding.Subscription, binding.Event)
+			if err == nil && request != "" {
+				inputs, err = d.pluginEvent(ctx, p.Tenant, request, binding)
+				if err != nil {
+					return "", nil, identity.Reject(400, "invalid_param", "Plugin trigger invocation failed.")
+				}
+			}
 		case domain.ScheduleTrigger:
 			if single {
 				return id, domain.Fields{}, nil
