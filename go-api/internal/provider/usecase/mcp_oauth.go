@@ -208,3 +208,37 @@ func (s *Service) FinishMCP(ctx context.Context, nonce, code string) error {
 	}
 	return s.exchangeMCP(ctx, state.Tenant, &p.MCP, domain.MCPGrant{Client: client, Code: code, Endpoint: state.Metadata.Token, Verifier: state.Verifier, Redirect: state.Redirect})
 }
+
+// RenewMCP is the noninteractive path for a rejected catalog request or
+// workflow call. A concurrent refresh can be reused, but a provider edit
+// must never redirect the pending operation to a different destination.
+func (s *Service) RenewMCP(ctx context.Context, tenant string, used domain.MCPTool, challenge string) (domain.MCPTool, error) {
+	var next domain.MCPTool
+	err := s.Store.WithMCPRefresh(ctx, tenant, used.ID, func(lease context.Context) error {
+		p, err := s.Store.MCPConfiguration(lease, tenant, used.ID)
+		if err != nil {
+			return err
+		}
+		row := p.MCP
+		if !used.Authed || !row.Authed || row.URL != used.URL || row.Headers != used.Headers || row.Mode != used.Mode || row.Tools != used.Tools {
+			return domain.ErrCredentialChanged
+		}
+		if row.Credentials == used.Credentials {
+			if _, err = s.mcpGrant(lease, domain.Scope{Tenant: tenant}, &row, challenge, false); err != nil {
+				return err
+			}
+		} else {
+			_, before, err := s.mcpValues(lease, tenant, used.Credentials)
+			if err != nil {
+				return err
+			}
+			values, after, err := s.mcpValues(lease, tenant, row.Credentials)
+			if err != nil || before.ID == "" || before != after || values["access_token"] == nil {
+				return domain.ErrCredentialChanged
+			}
+		}
+		next = row
+		return nil
+	})
+	return next, err
+}

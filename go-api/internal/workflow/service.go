@@ -388,7 +388,7 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 				return s.History(ctx, owner, j.Message, limit, files.Resolve)
 			}
 		}
-		bindings := adapter.ToolProviders{Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client, Source: s.toolSource(j, owner, current, tools)}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
+		bindings := adapter.ToolProviders{RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client, Source: s.toolSource(j, owner, current, tools)}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
 		rt.Tools.Resolve, rt.Tools.ResolveFile = bindings.Resolve, rt.TriggerFile
 		rt.Tools.Workflow = WorkflowCalls{Owner: owner, Tools: tools, Decrypt: s.decrypt, ResolveFile: files.Resolve,
 			Registry: func(child domain.RunOwner, p *engine.Plan) engine.Registry { return runtime(child, p).Registry() },
@@ -470,7 +470,7 @@ func (s *Service) MessageTools(e domain.Execution, writer adapter.FileWriter) (n
 
 func (s *Service) agentTools(e domain.Execution, f *adapter.Files) nodes.ToolRuntime {
 	o := e.Owner
-	tools := adapter.ToolProviders{Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
+	tools := adapter.ToolProviders{RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
 	resolve := func(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
 		if spec.Provider == "workflow" {
 			return s.messageWorkflow(ctx, e, f, spec)

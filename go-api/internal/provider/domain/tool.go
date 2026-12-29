@@ -141,6 +141,7 @@ type ToolStore interface {
 	MCPConfiguration(context.Context, string, string) (StoredProvider, error)
 	SaveMCPConfiguration(context.Context, Scope, StoredProvider) (string, error)
 	SaveMCPAuthorization(context.Context, string, MCPTool) (int64, error)
+	WithMCPRefresh(context.Context, string, string, func(context.Context) error) error
 	SaveMCPAttempt(context.Context, string, MCPAttempt) error
 	TakeMCPAttempt(context.Context, string) (MCPAttempt, error)
 	RemoveMCPConfiguration(context.Context, Scope, string) error

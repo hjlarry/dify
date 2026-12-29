@@ -155,7 +155,14 @@ func (s *Service) RefreshMCP(ctx context.Context, sc domain.Scope, id string) er
 		return identity.Reject(400, "bad_request", "Please auth the tool first")
 	}
 	if err = s.probeMCP(ctx, sc, &p, false); err != nil {
-		return errMCPConnect
+		var challenge *domain.MCPChallenge
+		if !errors.As(err, &challenge) {
+			return errMCPConnect
+		}
+		p.MCP, err = s.RenewMCP(ctx, sc.Tenant, p.MCP, challenge.Authenticate)
+		if err != nil || s.probeMCP(ctx, sc, &p, false) != nil {
+			return errMCPConnect
+		}
 	}
 	_, err = s.Store.SaveMCPConfiguration(ctx, sc, p)
 	return err

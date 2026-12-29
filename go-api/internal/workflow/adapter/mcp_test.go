@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -233,6 +234,88 @@ func TestMCPDiscovery(t *testing.T) {
 				}
 			} else if err != nil || len(data) != 2 || data[0]["description"] != "" || data[1]["name"] != "second" {
 				t.Fatal(data, err)
+			}
+		})
+	}
+}
+
+type mcpTestVault struct{ provider.Vault }
+
+func (mcpTestVault) Decrypt(ctx context.Context, tenant, raw string, keys []string) (provider.Credentials, error) {
+	return provider.ParseCredentials(raw)
+}
+
+func TestMCPAuthorizationRetry(t *testing.T) {
+	u, _ := url.Parse("https://example.org/mcp")
+	for _, mode := range []string{"renew", "denied", "ambiguous", "identity", "redirect", "network"} {
+		t.Run(mode, func(t *testing.T) {
+			grants, calls := 0, 0
+			row := provider.MCPTool{ID: "tools", URL: u.String(), Mode: "off", Authed: true}
+			if mode == "identity" {
+				row.Mode = "idp_token"
+			}
+			bindings := ToolProviders{Vault: mcpTestVault{}, RenewMCP: func(ctx context.Context, tenant string, used provider.MCPTool, challenge string) (provider.MCPTool, error) {
+				grants++
+				if used.ID != "tools" || challenge != "Bearer" {
+					t.Error("invalid retry")
+				}
+				used.Credentials = `{"access_token":"replacement"}`
+				if mode == "redirect" {
+					used.URL = "https://changed.example/mcp"
+				}
+				return used, nil
+			}}
+			client := &http.Client{Transport: toolTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Host != "example.org" {
+					t.Fatal("changed destination")
+				}
+				var msg struct{ Method string }
+				if json.NewDecoder(r.Body).Decode(&msg) != nil {
+					t.Fatal("request")
+				}
+				switch msg.Method {
+				case "initialize":
+					return mcpReply(200, "application/json", `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18"}}`), nil
+				case "notifications/initialized":
+					return mcpReply(202, "", ""), nil
+				case "tools/call":
+					calls++
+					if mode == "network" {
+						return nil, errors.New("connection closed")
+					}
+					if mode == "ambiguous" {
+						return mcpReply(502, "", ""), nil
+					}
+					if calls == 1 || mode == "denied" {
+						res := mcpReply(401, "", "")
+						res.Header.Set("WWW-Authenticate", "Bearer")
+						return res, nil
+					}
+					if r.Header.Get("Authorization") != "Bearer replacement" {
+						t.Fatal("missing new token")
+					}
+					return mcpReply(200, "application/json", `{"jsonrpc":"2.0","id":2,"result":{"content":[]}}`), nil
+				}
+				t.Fatal("unknown operation")
+				return nil, nil
+			})}
+			_, err := bindings.callMCP(t.Context(), client, row, u, http.Header{}, "read", nil)
+			if (err == nil) != (mode == "renew") {
+				t.Fatal("unexpected outcome", err)
+			}
+			switch mode {
+			case "network", "ambiguous", "identity":
+				if calls != 1 || grants != 0 {
+					t.Fatal("unsafe replay", calls, grants)
+				}
+			case "redirect":
+				if calls != 1 || grants != 1 {
+					t.Fatal("stale URL", calls, grants)
+				}
+			default:
+				if calls != 2 || grants != 1 {
+					t.Fatal("retry count", calls, grants)
+				}
 			}
 		})
 	}

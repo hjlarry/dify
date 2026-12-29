@@ -26,6 +26,7 @@ type ToolProviders struct {
 	Store       provider.ToolStore
 	Vault       provider.Vault
 	Files       nodes.FileLoader
+	RenewMCP    func(context.Context, string, provider.MCPTool, string) (provider.MCPTool, error)
 	MCPIdentity func(context.Context, domain.RunOwner, string) (string, error)
 }
 

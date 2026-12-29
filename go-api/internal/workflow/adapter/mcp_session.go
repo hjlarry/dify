@@ -47,6 +47,9 @@ func (s *mcpSession) request(ctx context.Context, method string, data []byte) (*
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if method != http.MethodDelete {
+		s.authRequired, s.authChallenge = false, ""
+	}
 	res, err := s.client.Do(req)
 	if err != nil {
 		return nil, err

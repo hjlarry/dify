@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -71,4 +73,29 @@ func (s *Store) TakeMCPAttempt(ctx context.Context, nonce string) (domain.MCPAtt
 		return domain.MCPAttempt{}, domain.ErrOAuthContext
 	}
 	return state, nil
+}
+
+// Serialise refreshes across API and worker processes. Some issuers
+// invalidate the previous refresh token as soon as the next one is issued.
+func (s *Store) WithMCPRefresh(ctx context.Context, tenant, id string, fn func(context.Context) error) error {
+	if s.Cache == nil || uuid.Validate(id) != nil || uuid.Validate(tenant) != nil {
+		return domain.ErrCredentials
+	}
+	leaseCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	for {
+		lock, err := db.TryLease(leaseCtx, s.Cache, s.key("mcp:refresh:"+tenant+":"+id), time.Minute)
+		if err != nil {
+			return err
+		}
+		if lock != nil {
+			defer lock.Release()
+			return fn(lock.Context)
+		}
+		select {
+		case <-leaseCtx.Done():
+			return leaseCtx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }

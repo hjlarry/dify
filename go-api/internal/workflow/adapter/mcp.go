@@ -79,7 +79,7 @@ func (t ToolProviders) mcpSecrets(ctx context.Context, raw string) (provider.Cre
 	return t.Vault.Decrypt(ctx, t.Builtin.Owner.Tenant, raw, keys)
 }
 
-func (t ToolProviders) mcpTarget(ctx context.Context, row provider.MCPTool) (*url.URL, http.Header, error) {
+func (t ToolProviders) mcpTarget(ctx context.Context, row provider.MCPTool, preferOAuth bool) (*url.URL, http.Header, error) {
 	// The URL is stored as one encrypted string. Credentials and headers
 	// encrypt individual top-level strings, leaving nested OAuth metadata intact.
 	b, _ := json.Marshal(map[string]string{"url": row.URL})
@@ -108,7 +108,7 @@ func (t ToolProviders) mcpTarget(ctx context.Context, row provider.MCPTool) (*ur
 		}
 		h.Set(k, str)
 	}
-	if len(h) == 0 {
+	if len(h) == 0 || preferOAuth {
 		credentials, err := t.mcpSecrets(ctx, row.Credentials)
 		if err != nil {
 			return nil, nil, err
@@ -151,15 +151,14 @@ func (t ToolProviders) mcpBinding(ctx context.Context, spec nodes.ToolSpec) (nod
 	if err != nil {
 		return binding, err
 	}
-	endpoint, headers, err := t.mcpTarget(ctx, row)
+	endpoint, headers, err := t.mcpTarget(ctx, row, false)
 	if err != nil {
 		return binding, err
 	}
 	binding.Invoke = func(ctx context.Context, args engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
 		client := mcpClient(row)
 		defer client.CloseIdleConnections()
-		session := mcpSession{client: client, endpoint: endpoint, headers: headers.Clone()}
-		reply, err := session.call(ctx, spec.Name, args)
+		reply, err := t.callMCP(ctx, client, row, endpoint, headers, spec.Name, args)
 		if err != nil {
 			return engine.Usage{}, err
 		}
@@ -223,7 +222,7 @@ func mcpClient(row provider.MCPTool) *http.Client {
 func (t ToolProviders) manageMCP(ctx context.Context, tenant string, row provider.MCPTool, check bool) ([]provider.Object, error) {
 	t.Builtin.Owner.Tenant = tenant
 	row.Mode = "off"
-	endpoint, headers, err := t.mcpTarget(ctx, row)
+	endpoint, headers, err := t.mcpTarget(ctx, row, !check)
 	if err != nil {
 		return nil, err
 	}
@@ -249,4 +248,24 @@ func (t ToolProviders) DiscoverMCP(ctx context.Context, tenant string, row provi
 func (t ToolProviders) CheckMCP(ctx context.Context, tenant string, row provider.MCPTool) error {
 	_, err := t.manageMCP(ctx, tenant, row, true)
 	return err
+}
+
+// A fresh session is safe after an explicit HTTP authorization rejection.
+// Never replay a tool after a timeout, ambiguous response or protocol error.
+func (t ToolProviders) callMCP(ctx context.Context, client *http.Client, row provider.MCPTool, endpoint *url.URL, headers http.Header, name string, args engine.Fields) (engine.Fields, error) {
+	session := mcpSession{client: client, endpoint: endpoint, headers: headers.Clone()}
+	reply, err := session.call(ctx, name, args)
+	if err == nil || ctx.Err() != nil || !session.authRequired || t.RenewMCP == nil || row.Mode == "idp_token" {
+		return reply, err
+	}
+	fresh, e := t.RenewMCP(ctx, t.Builtin.Owner.Tenant, row, session.authChallenge)
+	if e != nil {
+		return nil, provider.ErrCredentials
+	}
+	target, auth, e := t.mcpTarget(ctx, fresh, true)
+	if e != nil || target.String() != endpoint.String() {
+		return nil, provider.ErrCredentials
+	}
+	retry := mcpSession{client: client, endpoint: target, headers: auth}
+	return retry.call(ctx, name, args)
 }

@@ -137,12 +137,41 @@ func TestMCPAuthorization(t *testing.T) {
 	if err != nil || strings.Contains(saved.MCP.Credentials, "registration-secret") || strings.Contains(saved.MCP.Credentials, "next-refresh") || strings.Contains(saved.MCP.Credentials, "issued-secret") {
 		t.Fatal("plaintext provider credentials")
 	}
+	// Simultaneous workflow rejections share one rotating refresh token.
+	errs := make(chan error, 5)
+	for range cap(errs) {
+		go func() {
+			updated, err := s.RenewMCP(t.Context(), c.Tenant, saved.MCP, "Bearer")
+			if err == nil && updated.Credentials == saved.MCP.Credentials {
+				err = domain.ErrCredentialChanged
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if issuer.attempts.Load() != 2 {
+		t.Fatal("multiple token rotations")
+	}
+	var listings atomic.Int32
+	s.DiscoverMCP = func(ctx context.Context, tenant string, row domain.MCPTool) ([]obj, error) {
+		if listings.Add(1) == 1 {
+			return nil, &domain.MCPChallenge{Authenticate: "Bearer"}
+		}
+		return []obj{{"name": "read", "inputSchema": obj{"type": "object"}}}, nil
+	}
+	if len(c.JSON("GET", path+"/update/"+id, nil, 200)["tools"].([]any)) != 1 || listings.Load() != 2 || issuer.attempts.Load() != 3 {
+		t.Fatal("catalog retry")
+	}
 	c.JSON("POST", path+"/auth", auth, 200)
 	issuer.clientOnly.Store(true)
 	c.JSON("POST", path+"/auth", auth, 200)
 	ready.Store(true)
 	c.JSON("POST", path+"/auth", auth, 200)
-	if issuer.attempts.Load() != 3 {
+	if issuer.attempts.Load() != 5 {
 		t.Fatal("unexpected grant count", issuer.attempts.Load())
 	}
 
@@ -182,7 +211,7 @@ func TestMCPAuthorization(t *testing.T) {
 	nonce = start()
 	pgtest.Exec(t, c.Storage.PG, "DELETE FROM tenant_account_joins WHERE tenant_id=$1 AND account_id=$2", c.Tenant, c.Account)
 	finish(nonce, 403)
-	if issuer.attempts.Load() != 4 {
+	if issuer.attempts.Load() != 6 {
 		t.Fatal("consent after membership revocation")
 	}
 }
