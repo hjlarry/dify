@@ -61,13 +61,6 @@ GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
-GET	/console/api/agent/<uuid:agent_id>/config/files/<string:name>/download
-GET	/console/api/agent/<uuid:agent_id>/config/files/<string:name>/preview
-GET	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/download
-GET	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/files/content
-GET	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/files/download
-GET	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/files/preview
-GET	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/inspect
 GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
@@ -91,13 +84,6 @@ GET	/console/api/agent/<uuid:agent_id>/trace-config
 GET	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>
 GET	/console/api/all-workspaces
 GET	/console/api/app/prompt-templates
-GET	/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>/download
-GET	/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>/preview
-GET	/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/download
-GET	/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/content
-GET	/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/download
-GET	/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/preview
-GET	/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/inspect
 GET	/console/api/apps/<uuid:app_id>/agent/logs
 GET	/console/api/apps/<uuid:app_id>/chat-conversations
 GET	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
