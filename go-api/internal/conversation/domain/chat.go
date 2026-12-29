@@ -69,7 +69,7 @@ type Conversation struct {
 
 type Request struct {
 	Caller
-	ExpectedGraph, ExpectedModelConfig                         string
+	ExpectedGraph, ExpectedModelConfig, JobRun                 string
 	Conversation, Parent, Query, Workflow, Trace, TraceSession string
 	Inputs                                                     engine.Fields
 	Files                                                      []engine.Fields

@@ -21,6 +21,7 @@ import (
 
 type Service struct {
 	Store     repo.Store
+	Jobs      repo.OpenJobs
 	Workflows *workflow.Service
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -48,8 +49,8 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 		return domain.Turn{}, err
 	}
 	e, err := s.Workflows.Build(ctx, workflow.Request{
-		Target:        run.Target{Principal: r.Principal, Workflow: r.Workflow, Draft: r.Origin == "debugger"},
-		ExpectedGraph: r.ExpectedGraph, Origin: r.Origin, Session: r.Session, Conversation: t.Conversation, Message: t.Message, Task: t.Task, Round: t.Round,
+		Target: run.Target{Principal: r.Principal, Workflow: r.Workflow, Draft: r.Origin == "debugger"},
+		Run:    r.JobRun, ExpectedGraph: r.ExpectedGraph, Origin: r.Origin, Session: r.Session, Conversation: t.Conversation, Message: t.Message, Task: t.Task, Round: t.Round,
 		Inputs: r.Inputs, Files: r.Files, Query: t.Query, Trace: r.Trace, TraceSession: r.TraceSession,
 	})
 	if err != nil {

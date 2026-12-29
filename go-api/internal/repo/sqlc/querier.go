@@ -515,6 +515,10 @@ type Querier interface {
 	// workspace's last-modified order. Apply every visibility gate before the
 	// window count, so neither a page nor its total reveals a denied app.
 	OpenApps(ctx context.Context, arg OpenAppsParams) ([]OpenAppsRow, error)
+	// Moderation may answer a chatflow with a message but no workflow run.
+	OpenJobReply(ctx context.Context, arg OpenJobReplyParams) (OpenJobReplyRow, error)
+	// A resumed phase gets a fresh time limit. A pending pause has no running clock.
+	OpenJobStalled(ctx context.Context, arg OpenJobStalledParams) (bool, error)
 	OpenKeyApps(ctx context.Context, arg OpenKeyAppsParams) ([]OpenKeyAppsRow, error)
 	OpenKeyWorkspace(ctx context.Context, arg OpenKeyWorkspaceParams) (OpenKeyWorkspaceRow, error)
 	// OpenAPI account discovery preserves archived memberships. The Console
