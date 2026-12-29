@@ -41,3 +41,17 @@ func addSources(out *domain.DirectResult, r knowledge.Search, result knowledge.R
 		out.Sources = append(out.Sources, source)
 	}
 }
+
+func (s *Service) AgentKnowledge(ctx context.Context, r domain.AgentKnowledgeRequest) (knowledge.Result, error) {
+	q, err := r.Search()
+	if err != nil {
+		return knowledge.Result{}, err
+	}
+	if err = s.Store.AgentKnowledgeScope(ctx, q.Caller.Tenant, q.Caller.App, q.Datasets); err != nil {
+		return knowledge.Result{}, err
+	}
+	if s.Workflows.Knowledge == nil {
+		return knowledge.Result{}, knowledge.ErrRetrieval
+	}
+	return s.Workflows.Knowledge.Retrieve(ctx, q)
+}

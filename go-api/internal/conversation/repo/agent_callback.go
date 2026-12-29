@@ -55,3 +55,29 @@ func (s Store) AgentAccess(ctx context.Context, c domain.AgentCaller) (domain.Ag
 	a.Soul, err = run.ParseAgentSoul(config)
 	return a, err
 }
+
+// AgentKnowledgeScope distinguishes missing datasets from empty datasets.
+// Check every unique ID before issuing any search or recording usage.
+func (s Store) AgentKnowledgeScope(ctx context.Context, tenant, app string, ids []string) error {
+	q := sqlc.New(s.Pool)
+	a, err := q.AgentCallbackApp(ctx, app)
+	if err != nil {
+		return noRow(err, domain.ErrAgentApp)
+	}
+	if a.Tenant != tenant {
+		return domain.ErrAgentTenant
+	}
+	owners, err := q.AgentDatasetTenants(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if len(owners) != len(ids) {
+		return domain.ErrDatasetMissing
+	}
+	for _, owner := range owners {
+		if owner != tenant {
+			return domain.ErrDatasetTenant
+		}
+	}
+	return nil
+}

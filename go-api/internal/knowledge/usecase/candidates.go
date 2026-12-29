@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 
@@ -103,7 +104,7 @@ func (s *Service) externalCandidates(ctx context.Context, r domain.Search, k dom
 	}
 	records, err := s.External.Retrieve(ctx, target)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(domain.ErrExternalRetrieval, err)
 	}
 	rows := make([]candidate, 0, len(records))
 	for _, rec := range records {

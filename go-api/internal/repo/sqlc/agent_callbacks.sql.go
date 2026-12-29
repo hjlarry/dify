@@ -25,6 +25,30 @@ func (q *Queries) AgentCallbackApp(ctx context.Context, app string) (AgentCallba
 	return i, err
 }
 
+const agentDatasetTenants = `-- name: AgentDatasetTenants :many
+SELECT tenant_id::text AS tenant FROM datasets WHERE id=ANY($1::text[]::uuid[])
+`
+
+func (q *Queries) AgentDatasetTenants(ctx context.Context, datasets []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, agentDatasetTenants, datasets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tenant string
+		if err := rows.Scan(&tenant); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentMessageCaller = `-- name: AgentMessageCaller :many
 SELECT l.task_id::text AS task,m.id::text AS message_id,b.id::text AS participant,s.config_snapshot
  FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id

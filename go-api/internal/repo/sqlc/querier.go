@@ -47,6 +47,7 @@ type Querier interface {
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AgentCallbackApp(ctx context.Context, app string) (AgentCallbackAppRow, error)
+	AgentDatasetTenants(ctx context.Context, datasets []string) ([]string, error)
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
 	AgentFileTenant(ctx context.Context, tenant string) (bool, error)

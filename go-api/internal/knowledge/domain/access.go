@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrRetrievalRate = identity.Reject(403, "forbidden", "Sorry, you have reached the knowledge base request rate limit of your subscription.")
 	ErrMissing       = identity.Reject(404, "not_found", "Dataset not found")
 	ErrForbidden     = identity.Reject(403, "forbidden", "You do not have permission to access this dataset")
 	ErrScope         = identity.Reject(403, "forbidden", "The API key is not authorized to access this knowledge base.")

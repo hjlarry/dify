@@ -19,7 +19,7 @@ func (s *Service) CheckKnowledgeRate(ctx context.Context, tenant string) error {
 		return err
 	}
 	if count > limit {
-		return identity.Reject(403, "forbidden", "Sorry, you have reached the knowledge base request rate limit of your subscription.")
+		return domain.ErrRetrievalRate
 	}
 	return nil
 }

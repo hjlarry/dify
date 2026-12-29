@@ -15,6 +15,7 @@ import (
 )
 
 func (a API) agentCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/knowledge/retrieve", httpserver.PluginInner(a.InnerKey, a.agentKnowledge))
 	mux.HandleFunc("POST /inner/api/agent/files/upload-request", httpserver.PluginInner(a.InnerKey, a.uploadRequest))
 	mux.HandleFunc("POST /inner/api/agent/files/download-request", httpserver.PluginInner(a.InnerKey, a.downloadRequest))
 	mux.HandleFunc("POST /files/upload/for-plugin", a.pluginUpload)

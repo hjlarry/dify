@@ -9,6 +9,7 @@ import (
 
 type Object = map[string]any
 
+var ErrExternalRetrieval = errors.New("external knowledge retrieval failed")
 var ErrRetrieval = errors.New("knowledge retrieval is unavailable")
 
 // Caller is populated by the authenticated host, never by the graph.

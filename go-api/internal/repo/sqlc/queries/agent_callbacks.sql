@@ -53,3 +53,6 @@ WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.app_id=sqlc.arg(app)::text:
    OR (m.conversation_id IS NOT DISTINCT FROM nullif(sqlc.arg(conversation)::text,'')::uuid
        AND j.state='running' AND j.lease IS NOT NULL AND j.available_at>clock_timestamp()
        AND r.stop_requested_at IS NULL AND r.status='running'));
+
+-- name: AgentDatasetTenants :many
+SELECT tenant_id::text AS tenant FROM datasets WHERE id=ANY(sqlc.arg(datasets)::text[]::uuid[]);
