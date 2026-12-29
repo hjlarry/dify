@@ -39,3 +39,9 @@ func (w CallWork) ChildScope(app string) AgentScope {
 	o := RunOwner{Tenant: w.Parent.Tenant, App: app, Role: w.Parent.Role, User: w.Parent.User, Mode: "agent", Conversation: w.Record.Context}
 	return AgentScope{Owner: o, Message: w.ID, Task: w.ID, AppAgent: w.Record.Target.ID, AppVersion: w.Record.Snapshot}
 }
+
+func (w CallWork) TemporaryScope(snapshot string) AgentScope {
+	scope := w.ChildScope(w.Parent.App)
+	scope.AppAgent, scope.AppVersion, scope.Temporary = w.Parent.Agent, snapshot, true
+	return scope
+}

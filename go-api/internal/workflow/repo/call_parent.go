@@ -145,11 +145,15 @@ func (s Runs) RegisterChildParent(ctx context.Context, d domain.CallPermit, app 
 }
 
 func (s Runs) OriginalCallPlan(ctx context.Context, p domain.CallParent, pin string) (domain.TemporaryPlan, error) {
+	return originalCallPlan(ctx, sqlc.New(s.Pool), p, pin)
+}
+
+func originalCallPlan(ctx context.Context, q *sqlc.Queries, p domain.CallParent, pin string) (domain.TemporaryPlan, error) {
 	var empty domain.TemporaryPlan
 	if !p.Valid() || !p.Config.Temporary || !domain.CallUUID(pin) {
 		return empty, domain.ErrCallCapture
 	}
-	row, err := sqlc.New(s.Pool).OriginalCallPlan(ctx, sqlc.OriginalCallPlanParams{
+	row, err := q.OriginalCallPlan(ctx, sqlc.OriginalCallPlanParams{
 		Launch: p.ID, Tenant: p.Tenant, Root: p.Root, Pin: pin, App: p.App, Actor: p.User, ActorRole: p.StoredRole(), Agent: p.Agent,
 	})
 	if err != nil {

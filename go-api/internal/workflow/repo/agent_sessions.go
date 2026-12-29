@@ -52,7 +52,12 @@ func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, a
 func (a AgentSessions) bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, allocated *domain.AgentProvision) (s domain.AgentSession, target domain.AgentTarget, err error) {
 	o := scope.Owner
 	var caller sqlc.WorkflowAgentCallerRow
-	if a.Child != nil {
+	if scope.Temporary {
+		if a.Child == nil {
+			return s, target, domain.ErrAgentBinding
+		}
+		caller, err = temporaryCaller(ctx, q, *a.Child, scope)
+	} else if a.Child != nil {
 		caller, err = childCaller(ctx, q, *a.Child, scope, allocated != nil)
 	} else {
 		caller, err = agentCaller(ctx, q, scope)
@@ -71,6 +76,9 @@ func (a AgentSessions) bindAgent(ctx context.Context, q *sqlc.Queries, scope dom
 	}
 	if err := loadParticipant(ctx, q, &s, w, caller.ParticipantID); err != nil {
 		return s, target, err
+	}
+	if scope.Temporary && s.Participant != "" && allocated != nil {
+		return s, target, domain.ErrAgentConflict
 	}
 	if o.Mode == "agent" && s.SnapshotID != scope.AppVersion {
 		return s, target, domain.ErrAgentConflict
@@ -118,6 +126,9 @@ func (a AgentSessions) bindAgent(ctx context.Context, q *sqlc.Queries, scope dom
 			return s, target, err
 		}
 	}
+	if scope.Temporary {
+		return s, target, nil
+	}
 	if o.Mode == "agent" {
 		n, err := q.AttachConversationAgent(ctx, sqlc.AttachConversationAgentParams{Participant: s.Participant, App: o.App, Conversation: o.Conversation})
 		if err == nil && n != 1 {
@@ -143,7 +154,7 @@ func loadParticipant(ctx context.Context, q *sqlc.Queries, s *domain.AgentSessio
 	scope := s.Scope
 	o := scope.Owner
 	s.Workspace = w.WorkspaceID
-	if w.WorkspaceID != "" && (participant != "" || o.Mode != "agent" && scope.ToolInvocation == "" && (o.Conversation != "" || o.Run != "")) {
+	if w.WorkspaceID != "" && (scope.Temporary || participant != "" || o.Mode != "agent" && scope.ToolInvocation == "" && (o.Conversation != "" || o.Run != "")) {
 		participants, err := q.AgentSessionParticipants(ctx, sqlc.AgentSessionParticipantsParams{Tenant: o.Tenant, App: o.App, Agent: s.Agent, Workspace: w.WorkspaceID, Participant: participant})
 		if err != nil {
 			return err
@@ -168,6 +179,12 @@ func loadParticipant(ctx context.Context, q *sqlc.Queries, s *domain.AgentSessio
 	}
 	if participant != "" && s.Participant != participant || s.SnapshotID == "" {
 		return domain.ErrAgentBinding
+	}
+	if scope.Temporary {
+		if s.Home != "" || w.WorkspaceID != "" && s.Participant == "" {
+			return domain.ErrAgentBinding
+		}
+		return nil
 	}
 	config, err := q.AgentSessionConfig(ctx, sqlc.AgentSessionConfigParams{Tenant: o.Tenant, Agent: s.Agent, Snapshot: s.SnapshotID})
 	if err != nil {
@@ -208,6 +225,9 @@ func createAgentParticipant(ctx context.Context, q *sqlc.Queries, s *domain.Agen
 }
 
 func (a AgentSessions) Save(ctx context.Context, s domain.AgentSession, snapshot map[string]any) (domain.AgentSession, error) {
+	if s.Scope.Temporary || a.Child != nil {
+		return s, domain.ErrAgentBinding
+	}
 	if snapshot == nil {
 		return s, nil
 	}
