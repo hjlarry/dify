@@ -176,6 +176,16 @@ func (s *Store) Restore(ctx context.Context, scope domain.Scope, id string) (dom
 			}
 		}
 		change, err = changed(next)
+		if err != nil {
+			return err
+		}
+		// The import precondition belongs to this exact returned draft. A
+		// later read could accidentally acknowledge another editor's write.
+		doc, err := s.workflowDocument(ctx, q, scope, next, false)
+		if err != nil {
+			return err
+		}
+		change.DraftHash, err = doc.DraftHash()
 		return err
 	})
 	return change, err

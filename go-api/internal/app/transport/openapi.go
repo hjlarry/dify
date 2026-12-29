@@ -17,6 +17,7 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true, External: true}, a.openApps)
 	handle("describe.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true, App: identity.DescribeApp}, a.describeOpenApp)
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
+	handle("restore.console_app.version", author, a.workflowOp("release", a.openRestore))
 	handle("publish.console_app", author, a.workflowOp("release", a.openPublish))
 	handle("get.console_app.version", author, a.workflowOp("versions", a.openVersions))
 	handle("get.console_app.env", author, a.workflowOp("versions", a.openEnvironment))

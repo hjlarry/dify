@@ -7,6 +7,8 @@ import (
 	"math"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -26,6 +28,10 @@ func (a API) workflowOp(kind string, fn action) func(http.ResponseWriter, *http.
 		switch {
 		case err == nil:
 			return
+		case errors.Is(err, domain.ErrNoVersion):
+			httpserver.WriteError(w, 404, "version_not_found", "No version with this id exists for this app.")
+		case errors.Is(err, domain.ErrRestoreDraft):
+			httpserver.WriteError(w, 400, "version_not_restorable", "Only a published version can be restored.")
 		case errors.Is(err, domain.ErrNoDraft):
 			httpserver.WriteError(w, 404, "draft_not_found", "This app has no draft.")
 		case errors.Is(err, domain.ErrMaskedSecret):
@@ -134,5 +140,18 @@ func (a API) openPublish(w http.ResponseWriter, r *http.Request, scope domain.Sc
 		return err
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"version_id": change.ID, "created_at": change.Created, "warning": change.Warning})
+	return nil
+}
+
+func (a API) openRestore(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	id, err := uuid.Parse(r.PathValue("version_id"))
+	if err != nil {
+		return domain.ErrNoVersion
+	}
+	change, err := a.Service.Apps.Restore(r.Context(), scope, id.String())
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"result": "success", "draft_hash": change.DraftHash})
 	return nil
 }

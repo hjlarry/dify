@@ -105,3 +105,53 @@ func TestOpenPublish(t *testing.T) {
 	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1", d.Account)
 	d.json(pat, "POST", publish, object{}, 403)
 }
+
+func TestOpenRestore(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	app, _ := d.publish(graphLLM)
+	other, _ := d.publish(graphLLM)
+	base := openPrefix + "/apps/" + app
+	path := func(id string) string { return base + "/versions/" + id + ":restore" }
+	token := d.settingsToken()
+	current := func(id string) string {
+		t.Helper()
+		return d.json(token, "GET", openPrefix+"/apps/"+id+"/versions", nil, 200)["data"].([]any)[0].(object)["id"].(string)
+	}
+	first := current(app)
+	for _, id := range []string{"invalid", current(other)} {
+		if bad := d.json(token, "POST", path(id), nil, 404); bad["code"] != "version_not_found" {
+			t.Fatal(bad)
+		}
+	}
+	draftID := d.JSON("GET", "apps/"+app+"/workflows/draft", nil, 200)["id"].(string)
+	if bad := d.json(token, "POST", path(draftID), nil, 400); bad["code"] != "version_not_restorable" {
+		t.Fatal(bad)
+	}
+	d.json(d.openGrant("openapi:read", d.Tenant), "POST", path(first), nil, 403)
+	d.json(token, "PUT", base+"/env/x", object{"name": "KEY", "value_type": "secret", "value": "test-secret"}, 200)
+	version := d.json(token, "POST", base+":publish", object{"marked_name": "save"}, 200)["version_id"].(string)
+	d.json(token, "DELETE", base+"/env/x", nil, 200)
+	live := d.json(token, "POST", base+":publish", nil, 200)["version_id"].(string)
+	restore := func(id, want string) {
+		t.Helper()
+		result := d.json(token, "POST", path(id), nil, 200)
+		if len(result) != 2 || result["result"] != "success" || result["draft_hash"] != want || current(app) != live {
+			t.Fatal(result)
+		}
+	}
+	restore(version, "05df19588f2d0488904ad491e8d577c8391540102bb80abbb84ede854af2188c")
+	if row := d.json(token, "GET", base+"/env", nil, 200)["data"].([]any)[0].(object); row["id"] != "x" || row["value"] != "********************" {
+		t.Fatal("missing restored secret or unsafe value")
+	}
+	var same bool
+	if err := db.QueryRow(t.Context(), `SELECT a.environment_variables=b.environment_variables FROM workflows a, workflows b WHERE a.id=$1 AND b.id=$2`, draftID, version).Scan(&same); err != nil || !same {
+		t.Fatal("ciphertext not copied", err)
+	}
+	restore(first, "dc785bd9790ad20cb3975fcc77a0faa4ce1dd12e634b4b2d4e4c4a7d39f931c7")
+	if rows := d.json(token, "GET", base+"/env", nil, 200)["data"].([]any); len(rows) != 0 {
+		t.Fatal("stale environment after restore")
+	}
+}
