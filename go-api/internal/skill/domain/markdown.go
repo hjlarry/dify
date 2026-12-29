@@ -240,3 +240,27 @@ func (s *Skill) resolve(h header) error {
 	}
 	return nil
 }
+
+// PreviewMarkdown reconciles legacy archive metadata with its published
+// identity. Keep the actual download, other ZIP entries and matching text intact.
+func (b Binding) PreviewMarkdown(text string) string {
+	if !utf8.ValidString(text) || !frontmatter.MatchString(text) {
+		return text
+	}
+	h, err := parse(text)
+	if err != nil {
+		return text
+	}
+	name := str(h.root, "name")
+	if name == b.Name && str(h.root, "description") == b.Description && DisplayName(name, h.override()) == b.Display {
+		return text
+	}
+	put(h.root, "name", scalar(b.Name))
+	put(h.root, "description", scalar(b.Description))
+	h.body = "\n" + strings.TrimLeft(h.body, "\n\r")
+	result, err := h.encode(b.Display)
+	if err != nil {
+		return text
+	}
+	return result
+}

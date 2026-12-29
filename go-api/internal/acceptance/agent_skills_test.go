@@ -67,4 +67,11 @@ func TestAgentBoundSkill(t *testing.T) {
 	}
 	request("GET", inspect, nil, 409)
 	request("POST", "download-request", payload, 409)
+	pgtest.Exec(t, db, `UPDATE skill_versions SET manifest='{"name":"renamed","display_name":"更新","description":"Changed"}' WHERE skill_id=$1`, id)
+	legacy := request("GET", "skills/renamed/inspect"+q, nil, 200)
+	doc := legacy["skill_md"].(object)
+	text := doc["text"].(string)
+	if !strings.Contains(text, "name: renamed") || !strings.Contains(text, "description: Changed") || !strings.Contains(text, "display-name: 更新") || doc["size"] != float64(len(text)) {
+		t.Fatal(doc)
+	}
 }

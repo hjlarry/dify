@@ -73,3 +73,20 @@ func TestSkillFrontmatter(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishedSkillMarkdown(t *testing.T) {
+	b := Binding{Name: "my-skill", Description: "旧版本", Display: "My Skill"}
+	same := "---\nname: my-skill\ndescription: 旧版本\n---\nbody\n"
+	for _, text := range []string{same, "plain text", "---\n[bad\n---\n"} {
+		if b.PreviewMarkdown(text) != text {
+			t.Fatal(text)
+		}
+	}
+	b.Name, b.Display, b.Description = "renamed", "新名称", "操作说明"
+	changed := b.PreviewMarkdown("---\nname: old\ndescription: old\nmetadata:\n  license: MIT\nextra: preserved\n---\n\n\nbody\n")
+	for _, part := range []string{"name: renamed", "description: 操作说明", "display-name: 新名称", "license: MIT", "extra: preserved", "---\n\nbody\n"} {
+		if !strings.Contains(changed, part) {
+			t.Fatal(changed)
+		}
+	}
+}

@@ -13,6 +13,8 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	skill "github.com/langgenius/dify/go-api/internal/skill/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 var invalidArchive = identity.Reject(500, "skill_archive_invalid", "Stored config skill archive is invalid.")
@@ -29,7 +31,7 @@ func (s *Service) InspectSkill(ctx context.Context, c domain.AgentConfig, name s
 	if err != nil {
 		return nil, domain.MissingAsset("skill")
 	}
-	items, doc, err := inspectArchive(ctx, data)
+	items, doc, err := inspectArchive(ctx, data, a)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +42,7 @@ func (s *Service) InspectSkill(ctx context.Context, c domain.AgentConfig, name s
 
 // List the archive without extracting anything to disk. Only the root
 // SKILL.md is decompressed and its actual length is checked against the ZIP.
-func inspectArchive(ctx context.Context, data []byte) ([]object, object, error) {
+func inspectArchive(ctx context.Context, data []byte, a run.AgentAsset) ([]object, object, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil || len(reader.File) > 5000 {
 		return nil, nil, invalidArchive
@@ -78,7 +80,7 @@ func inspectArchive(ctx context.Context, data []byte) ([]object, object, error) 
 			paths[parent] = true
 		}
 		if name == "SKILL.md" && !dir {
-			doc, err = skillPreview(member)
+			doc, err = skillPreview(member, a)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -99,7 +101,7 @@ func inspectArchive(ctx context.Context, data []byte) ([]object, object, error) 
 	return files, doc, nil
 }
 
-func skillPreview(f *zip.File) (object, error) {
+func skillPreview(f *zip.File, a run.AgentAsset) (object, error) {
 	const maxDoc = 1 << 20
 	const preview = 64 << 10
 	if f.UncompressedSize64 > maxDoc {
@@ -113,6 +115,10 @@ func skillPreview(f *zip.File) (object, error) {
 	rd.Close()
 	if err != nil || len(raw) > maxDoc || uint64(len(raw)) != f.UncompressedSize64 {
 		return nil, invalidArchive
+	}
+	if a.WorkspaceSkillID != "" {
+		b := skill.Binding{Name: a.Name, Description: a.Description, Display: a.DisplayName}
+		raw = []byte(b.PreviewMarkdown(string(raw)))
 	}
 	sample := raw[:min(preview, len(raw))]
 	truncated := len(raw) > preview
