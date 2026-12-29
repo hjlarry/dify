@@ -55,7 +55,7 @@ func (r streamResponse) Flush() {
 }
 
 func (p *Provider) HTTP(next http.Handler) http.Handler {
-	if p == nil || !p.http {
+	if p == nil || p.tracer == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

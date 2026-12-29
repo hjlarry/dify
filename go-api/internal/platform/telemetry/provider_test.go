@@ -101,7 +101,7 @@ func TestTraceExport(t *testing.T) {
 				}
 			}
 			t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol)
-			p, err := New(t.Context(), FromEnv("dify-api"))
+			p, err := New(t.Context(), FromEnv("dify-api"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -144,14 +144,14 @@ func TestDisabledTracing(t *testing.T) {
 	traceEnv(t)
 	t.Setenv("ENABLE_OTEL", "false")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://example.invalid")
-	p, err := New(t.Context(), FromEnv("dify-api"))
+	p, err := New(t.Context(), FromEnv("dify-api"), nil)
 	if err != nil || p != nil {
 		t.Fatal(err)
 	}
 	p.Close()
 	t.Setenv("ENABLE_OTEL", "true")
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://credential@example.invalid?private")
-	if _, err := New(t.Context(), FromEnv("dify-api")); err != errConfig {
+	if _, err := New(t.Context(), FromEnv("dify-api"), nil); err != errConfig {
 		t.Fatal(err)
 	}
 }

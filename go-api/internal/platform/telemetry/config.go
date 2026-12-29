@@ -15,7 +15,7 @@ import (
 
 type Config struct {
 	Service, Version           string
-	Enabled                    bool
+	Enabled, Disabled          bool
 	Endpoint, Protocol, APIKey string
 	Sample                     float64
 	Capacity, Batch            int
@@ -51,7 +51,7 @@ func FromEnv(service string) Config {
 		c.Enabled, _ = strconv.ParseBool(v)
 	}
 	if disabled, _ := strconv.ParseBool(env("OTEL_SDK_DISABLED")); disabled {
-		c.Enabled = false
+		c.Enabled, c.Disabled = false, true
 	}
 	if c.Protocol == "grpc" {
 		c.Endpoint = cmp.Or(explicit, standard, env("OTLP_BASE_ENDPOINT"), "http://localhost:4317")

@@ -16,10 +16,9 @@ import (
 
 // Provider is process-local. A nil provider is a valid disabled recorder.
 type Provider struct {
-	tp       *sdk.TracerProvider
-	tracer   trace.Tracer
-	shutdown time.Duration
-	http     bool
+	tp, apps          *sdk.TracerProvider
+	tracer, appTracer trace.Tracer
+	shutdown          time.Duration
 }
 
 func deployment(ctx context.Context, c Config) (sdk.SpanExporter, error) {
@@ -59,20 +58,28 @@ func (e sanitized) ExportSpans(ctx context.Context, spans []sdk.ReadOnlySpan) er
 	return nil
 }
 
-func New(ctx context.Context, c Config) (*Provider, error) {
-	if !c.Enabled {
+func New(ctx context.Context, c Config, resolve Resolve) (*Provider, error) {
+	if c.Disabled || (!c.Enabled && resolve == nil) {
 		return nil, nil
 	}
 	if c.Capacity <= 0 || c.Batch <= 0 || c.Delay <= 0 || c.Timeout <= 0 {
 		return nil, errConfig
 	}
-	e, err := deployment(ctx, c)
-	if err != nil {
-		return nil, errConfig
-	}
+	p := &Provider{shutdown: c.Timeout}
 	r := resource.NewSchemaless(attribute.String("service.name", c.Service), attribute.String("service.version", c.Version))
-	tp := sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.ParentBased(sdk.TraceIDRatioBased(c.Sample))), sdk.WithSpanProcessor(processor(c, sanitized{e})))
-	return &Provider{tp: tp, tracer: tp.Tracer("dify.go-api"), shutdown: c.Timeout, http: true}, nil
+	if c.Enabled {
+		e, err := deployment(ctx, c)
+		if err != nil {
+			return nil, errConfig
+		}
+		p.tp = sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.ParentBased(sdk.TraceIDRatioBased(c.Sample))), sdk.WithSpanProcessor(processor(c, sanitized{e})))
+		p.tracer = p.tp.Tracer("dify.go-api")
+	}
+	if resolve != nil {
+		p.apps = sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.AlwaysSample()), sdk.WithSpanProcessor(processor(c, applicationExporter(resolve, c.Timeout))))
+		p.appTracer = p.apps.Tracer("dify.app")
+	}
+	return p, nil
 }
 
 func (p *Provider) Close() {
@@ -81,7 +88,12 @@ func (p *Provider) Close() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), p.shutdown)
 	defer cancel()
-	if err := p.tp.Shutdown(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		slog.Warn("OTLP shutdown incomplete")
+	for _, tp := range []*sdk.TracerProvider{p.tp, p.apps} {
+		if tp == nil {
+			continue
+		}
+		if err := tp.Shutdown(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("OTLP shutdown incomplete")
+		}
 	}
 }
