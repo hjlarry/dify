@@ -13,6 +13,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain/metering"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
@@ -60,7 +61,8 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		}
 		rt.Sandbox = b.sandbox
 	}
-	b.Workflows = &workflow.Service{ToolSandbox: b.sandbox, AgentShellEnabled: cfg.AgentShellEnabled, Runs: runs, Providers: b.Providers, Client: b.Daemon, Knowledge: b.Knowledge, Runtime: rt,
+	b.Workflows = &workflow.Service{Metering: metering.Scope{Enabled: cfg.AgentMeteringEnabled, Project: cfg.AgentMeteringProject, Start: cfg.AgentMeteringStart},
+		ToolSandbox: b.sandbox, AgentShellEnabled: cfg.AgentShellEnabled, Runs: runs, Providers: b.Providers, Client: b.Daemon, Knowledge: b.Knowledge, Runtime: rt,
 		ModerationLimits: moderation.Limits{Buffer: positive("MODERATION_BUFFER_SIZE", 300), Segment: positive("MODERATION_NON_STREAM_SEGMENT_SIZE", 2000)},
 		Admission:        usecase.Admission{Store: runs, Cloud: cfg.BillingEnabled, SaaS: b.Console.Auth.SaaS, MaxActive: positive("APP_MAX_ACTIVE_REQUESTS", 0)},
 		Cache:            engine.NewCache(workflow.Compiler(), 128), MaxSteps: positive("WORKFLOW_MAX_EXECUTION_STEPS", 500), MaxVariableSize: positive("MAX_VARIABLE_SIZE", 200*1024),

@@ -31,6 +31,9 @@ type Config struct {
 	PluginDaemonKey                       string
 	PluginInnerKey                        string
 	AgentShellEnabled                     bool
+	AgentMeteringEnabled                  bool
+	AgentMeteringProject                  string
+	AgentMeteringStart                    string
 	SpaceCapabilities                     bool
 	SpaceInsecureHTTP                     bool
 	PluginDaemonTimeout                   time.Duration
@@ -96,6 +99,9 @@ func LoadFromEnv() Config {
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
 		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),
+		AgentMeteringEnabled: envBool("AGENT_SANDBOX_METERING_ENABLED", false),
+		AgentMeteringProject: strings.TrimSpace(os.Getenv("AGENT_SANDBOX_METERING_PROJECT_ID")),
+		AgentMeteringStart:   os.Getenv("AGENT_SANDBOX_METERING_START_AT"),
 		SpaceCapabilities:    envBool("KNOWLEDGE_FS_CAPABILITY_V2_ENABLED", false),
 		SpaceInsecureHTTP:    envBool("KNOWLEDGE_FS_ALLOW_INSECURE_HTTP", false) || !strings.EqualFold(strings.TrimSpace(envOr("DEPLOY_ENV", "PRODUCTION")), "production"),
 		PluginDaemonTimeout:  time.Duration(envIntOr("PLUGIN_DAEMON_TIMEOUT", 600)) * time.Second,

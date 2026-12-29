@@ -15,6 +15,8 @@ import (
 )
 
 func (a API) agentCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("GET /inner/api/agent/sandbox-usage/state", httpserver.PluginInner(a.InnerKey, a.usageState))
+	mux.HandleFunc("POST /inner/api/agent/sandbox-usage/events", httpserver.PluginInner(a.InnerKey, a.usageEvents))
 	mux.HandleFunc("POST /inner/api/agent-call/temporary-skill-download", httpserver.PluginInner(a.InnerKey, a.temporarySkill))
 	mux.HandleFunc("POST /inner/api/agent-call/child-runtime", httpserver.PluginInner(a.InnerKey, a.agentChild))
 	mux.HandleFunc("POST /inner/api/agent-call/runtime", httpserver.PluginInner(a.InnerKey, a.agentCalls))
@@ -172,8 +174,21 @@ func (a API) agentTool(w http.ResponseWriter, r *http.Request) {
 }
 
 func decodeAgent(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
+	return readAgentBody(w, r, out, limit) == nil
+}
+func readAgentBody(w http.ResponseWriter, r *http.Request, out any, limit int64) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	dec.UseNumber()
-	return dec.Decode(out) == nil && dec.Decode(new(any)) == io.EOF
+	if err := dec.Decode(out); err != nil {
+		return err
+	}
+	err := dec.Decode(new(any))
+	if err == io.EOF {
+		return nil
+	}
+	if err == nil {
+		return domain.ErrInvalid
+	}
+	return err
 }

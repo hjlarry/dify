@@ -18,6 +18,7 @@ import (
 	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain/metering"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
@@ -32,6 +33,7 @@ type Plugins interface {
 }
 
 type Service struct {
+	Metering                               metering.Scope
 	AgentResources                         domain.AgentResources
 	AgentFiles                             domain.BindingFiles
 	ToolSandbox                            *adapter.Sandbox

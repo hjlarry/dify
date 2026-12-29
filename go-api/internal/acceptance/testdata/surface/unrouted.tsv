@@ -183,7 +183,6 @@ GET	/files/log-exports/<string:export_kind>/<uuid:task_id>
 GET	/files/openapi.json
 GET	/files/swagger-ui.html
 GET	/inner/api/
-GET	/inner/api/agent/sandbox-usage/state
 GET	/inner/api/enterprise/apps
 GET	/inner/api/enterprise/apps/<string:app_id>/dsl
 GET	/inner/api/enterprise/apps/<uuid:app_id>
@@ -389,7 +388,6 @@ POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
 POST	/files/appdeploy/upload
-POST	/inner/api/agent/sandbox-usage/events
 POST	/inner/api/agent/tracing/batches
 POST	/inner/api/billing/mail
 POST	/inner/api/datasource-credentials/default
