@@ -21,15 +21,18 @@ func (c *Console) RemoveMember(ctx context.Context, sc domain.ConsoleSubject, id
 		return err
 	}
 	return c.Sessions.WithInvitations(ctx, sc.ID, func(ctx context.Context) error {
-		return c.removeMember(ctx, sc, member.String())
+		return c.removeMember(ctx, sc, member.String(), false)
 	})
 }
 
-func (c *Console) removeMember(ctx context.Context, sc domain.ConsoleSubject, id string) error {
+func (c *Console) removeMember(ctx context.Context, sc domain.ConsoleSubject, id string, pending bool) error {
 	if sc.AccountID == id {
 		return domain.ErrMemberSelf
 	}
 	m, err := c.Accounts.MemberTarget(ctx, sc.ID, sc.AccountID, id)
+	if pending && (errors.Is(err, domain.ErrMemberMissing) || err == nil && m.Status != "pending") {
+		return domain.ErrPendingMissing
+	}
 	if errors.Is(err, domain.ErrMemberMissing) {
 		// Post-commit cleanup can be retried for a previously revoked membership.
 		// Do not treat unrelated accounts or a different tenant as a successful removal.

@@ -425,6 +425,9 @@ type Querier interface {
 	InteractiveSpaceGrants(ctx context.Context, arg InteractiveSpaceGrantsParams) ([]InteractiveSpaceGrantsRow, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
+	// Exact verified address first. Historical SSO accounts may have duplicate
+	// normalized addresses, so use the oldest such account as the fallback.
+	InviteAccount(ctx context.Context, arg InviteAccountParams) (InviteAccountRow, error)
 	IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error)
 	IssuableAppSpace(ctx context.Context, arg IssuableAppSpaceParams) (string, error)
 	IssuablePreviewSpace(ctx context.Context, arg IssuablePreviewSpaceParams) (string, error)

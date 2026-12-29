@@ -19,7 +19,7 @@ func memberTarget(ctx context.Context, q *sqlc.Queries, tenant, actor, member st
 		return domain.MemberTarget{}, notFound(err, domain.ErrMemberMissing)
 	}
 	return domain.MemberTarget{Tenant: tenant, Actor: actor, ActorRole: row.ActorRole, ActorJoin: row.ActorMembership,
-		Member: member, Role: row.Role, Join: row.Membership, Email: row.Email}, nil
+		Member: member, Role: row.Role, Join: row.Membership, Email: row.Email, Status: row.Status}, nil
 }
 
 func (s *Store) MemberTarget(ctx context.Context, tenant, actor, member string) (domain.MemberTarget, error) {

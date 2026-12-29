@@ -565,7 +565,6 @@ POST	/console/api/workflow-generate
 POST	/console/api/workflow-generate/stream
 POST	/console/api/workflow-generate/suggestions
 POST	/console/api/workflow-run-archives/downloads
-POST	/console/api/workspaces/<uuid:workspace_id>/members/pending-invitations/revoke
 POST	/console/api/workspaces/activate
 POST	/console/api/workspaces/current/log-exports/results/<string:export_kind>/<uuid:target_id>/<uuid:task_id>
 POST	/console/api/workspaces/current/members/<uuid:member_id>/owner-transfer

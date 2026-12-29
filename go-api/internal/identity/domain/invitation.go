@@ -56,3 +56,9 @@ type PendingInvitation struct {
 	Role      string    `json:"role"`
 	Expires   time.Time `json:"expires_at"`
 }
+
+var ErrPendingMissing = Reject(404, "pending_invitation_not_found", "No live invitation exists for this email in the workspace.")
+
+type InviteAccount struct {
+	ID, Email, Status, Language, Role string
+}

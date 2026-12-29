@@ -38,6 +38,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+prefix+"refresh-token", c.refresh)
 	mux.HandleFunc("GET "+prefix+"system-features", c.systemFeatures)
 	for pattern, handler := range map[string]http.HandlerFunc{
+		"POST /console/api/workspaces/{workspace}/members/pending-invitations/revoke": c.revokePending,
 		"GET /console/api/workspaces/{workspace}/members/pending-invitations":         c.pendingInvitations,
 		"GET /console/api/workspaces/current/dataset-operators":                       c.datasetOperators,
 		"DELETE /console/api/workspaces/current/members/{member_id}":                  c.removeMember,

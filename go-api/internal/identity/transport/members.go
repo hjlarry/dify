@@ -147,3 +147,24 @@ func (o *OpenAPI) openRemoveMember(w http.ResponseWriter, r *http.Request, calle
 	err := o.Auth.RemoveMember(r.Context(), sc, r.PathValue("member_id"))
 	respond(w, map[string]string{"result": "success"}, openMemberError(err))
 }
+
+func (c Console) revokePending(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	if r.PathValue("workspace") != sc.ID {
+		WriteError(w, domain.Reject(403, "forbidden", "Access denied."))
+		return
+	}
+	b, ok := httpserver.ReadOpenBody(w, r, "PendingInvitationRevokePayload", bodyLimit)
+	if !ok {
+		return
+	}
+	email := b.String("email", true, 255)
+	if email != nil && !validEmail(*email) {
+		b.Reject("email", "value_error", "value is not a valid email address")
+	}
+	if !b.ValidFields(w) {
+		return
+	}
+	err := c.Auth.RevokePending(r.Context(), sc, sc.ID, *email)
+	respond(w, map[string]string{"result": "success"}, err)
+}

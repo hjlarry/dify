@@ -34,7 +34,7 @@ WHERE a.id=ANY(sqlc.arg(accounts)::text[]::uuid[])
  (NOT sqlc.arg(operators)::boolean OR j.role='dataset_operator') AND j.account_id=a.id);
 
 -- name: MemberMutationTarget :one
-SELECT member.role,member.id::text AS membership,subject.email,actor.role AS actor_role,actor.id::text AS actor_membership
+SELECT member.role,member.id::text AS membership,subject.email,subject.status,actor.role AS actor_role,actor.id::text AS actor_membership
 FROM tenant_account_joins actor
 JOIN tenant_account_joins member ON member.tenant_id=actor.tenant_id
 JOIN accounts subject ON subject.id=member.account_id

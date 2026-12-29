@@ -41,7 +41,7 @@ var (
 // in-flight changes even when the member was assigned the same role.
 type MemberTarget struct {
 	Tenant, Actor, ActorRole, ActorJoin string
-	Member, Role, Join, Email           string
+	Member, Role, Join, Email, Status   string
 }
 
 func (m MemberTarget) CanChangeRole(role string, rbac bool) error {

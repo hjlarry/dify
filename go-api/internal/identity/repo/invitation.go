@@ -191,3 +191,11 @@ func (s *Store) Activate(ctx context.Context, i domain.Invitation, cmd domain.Ac
 	}
 	return nil
 }
+
+func (s *Store) InviteAccount(ctx context.Context, tenant, email string) (domain.InviteAccount, error) {
+	a, err := sqlc.New(s.pool).InviteAccount(ctx, sqlc.InviteAccountParams{Tenant: tenant, Email: email, Normalized: domain.NormalizedEmail(email)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.InviteAccount{}, nil
+	}
+	return domain.InviteAccount{ID: a.ID, Email: a.Email, Status: a.Status, Language: a.Language, Role: a.Role}, err
+}

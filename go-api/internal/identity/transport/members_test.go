@@ -125,6 +125,21 @@ func TestPendingInvitations(t *testing.T) {
 	if len(v) != 3 || v["email"] != "latest@example.org" || v["role"] != "editor" || v["expires_at"] != expiry.Add(125*time.Millisecond).Format(time.RFC3339Nano) || rows[1].(map[string]any)["role"] != "dataset_operator" {
 		t.Fatal(rows)
 	}
+	revoke := path + "/revoke"
+	f.auth.Config.InviteTTL = time.Hour
+	f.expect("POST", "/console/api/workspaces/"+uuid.NewString()+"/members/pending-invitations/revoke", `{"email":"latest@example.org"}`, jar, 403)
+	f.expect("POST", revoke, `{"email":"invalid"}`, jar, 422)
+	f.expect("POST", revoke, `{"email":"renamed@example.org"}`, jar, 404)
+	f.expect("POST", revoke, `{"email":"LATEST@example.org"}`, jar, 200)
+	if f.redis.Exists(key+"token:latest") || f.redis.Exists(key+"token:older") || len(get()) != 1 {
+		t.Fatal("duplicate invitation links survived revocation")
+	}
+	f.expect("POST", revoke, `{"email":"latest@example.org"}`, jar, 404)
+	f.expect("POST", revoke, `{"email":"joined@example.org"}`, jar, 200)
+	if _, err := f.auth.Accounts.MemberTarget(t.Context(), tenant, owner, joined); err == nil {
+		t.Fatal("pending membership retained")
+	}
 	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='editor' WHERE tenant_id=$1 AND account_id=$2", tenant, owner)
+	f.expect("POST", revoke, `{"email":"earlier@example.org"}`, jar, 403)
 	f.expect("GET", path, "", jar, 403)
 }

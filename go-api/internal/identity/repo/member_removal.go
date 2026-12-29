@@ -27,6 +27,13 @@ func (s *Store) RemoveMember(ctx context.Context, m domain.MemberTarget, rbac bo
 		if owner == "" || owner == m.Member {
 			return domain.ErrMembershipChanged
 		}
+		status, err := q.LockAccount(ctx, m.Member)
+		if err != nil {
+			return err
+		}
+		if status != m.Status {
+			return domain.ErrMembershipChanged
+		}
 		if err = q.TransferMemberApps(ctx, sqlc.TransferMemberAppsParams{Tenant: m.Tenant, Owner: owner, Member: m.Member}); err != nil {
 			return err
 		}

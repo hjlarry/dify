@@ -80,6 +80,7 @@ type AccountStore interface {
 	ActiveAccount(context.Context, string) error
 	PersonalCandidates(context.Context, ConsoleSubject, PersonalFilter) ([]PersonalResource, error)
 	AuthenticatePersonal(context.Context, string, func(string, string) bool) (PersonalGrant, error)
+	InviteAccount(context.Context, string, string) (InviteAccount, error)
 	NonmemberEmails(context.Context, string, []string) (map[string]string, error)
 	MemberTarget(context.Context, string, string, string) (MemberTarget, error)
 	ChangeMemberRole(context.Context, MemberTarget, string, bool) error

@@ -77,7 +77,7 @@ func (q *Queries) LockMemberMutation(ctx context.Context, arg LockMemberMutation
 }
 
 const memberMutationTarget = `-- name: MemberMutationTarget :one
-SELECT member.role,member.id::text AS membership,subject.email,actor.role AS actor_role,actor.id::text AS actor_membership
+SELECT member.role,member.id::text AS membership,subject.email,subject.status,actor.role AS actor_role,actor.id::text AS actor_membership
 FROM tenant_account_joins actor
 JOIN tenant_account_joins member ON member.tenant_id=actor.tenant_id
 JOIN accounts subject ON subject.id=member.account_id
@@ -97,6 +97,7 @@ type MemberMutationTargetRow struct {
 	Role            string `json:"role"`
 	Membership      string `json:"membership"`
 	Email           string `json:"email"`
+	Status          string `json:"status"`
 	ActorRole       string `json:"actor_role"`
 	ActorMembership string `json:"actor_membership"`
 }
@@ -108,6 +109,7 @@ func (q *Queries) MemberMutationTarget(ctx context.Context, arg MemberMutationTa
 		&i.Role,
 		&i.Membership,
 		&i.Email,
+		&i.Status,
 		&i.ActorRole,
 		&i.ActorMembership,
 	)

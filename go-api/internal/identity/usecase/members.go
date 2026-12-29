@@ -58,6 +58,10 @@ func (c *Console) PendingInvitations(ctx context.Context, sc domain.ConsoleSubje
 	if err := c.manageMembers(ctx, sc, tenant); err != nil {
 		return nil, err
 	}
+	return c.liveInvitations(ctx, tenant)
+}
+
+func (c *Console) liveInvitations(ctx context.Context, tenant string) ([]domain.PendingInvitation, error) {
 	pending, err := c.Sessions.PendingInvitations(ctx, tenant)
 	if err != nil || len(pending) == 0 {
 		return pending, err
@@ -77,4 +81,28 @@ func (c *Console) PendingInvitations(ctx context.Context, sc domain.ConsoleSubje
 		}
 	}
 	return out, nil
+}
+
+func (c *Console) RevokePending(ctx context.Context, sc domain.ConsoleSubject, tenant, email string) error {
+	if err := c.manageMembers(ctx, sc, tenant); err != nil {
+		return err
+	}
+	email = strings.ToLower(email)
+	return c.Sessions.WithInvitations(ctx, tenant, func(ctx context.Context) error {
+		account, err := c.Accounts.InviteAccount(ctx, tenant, email)
+		if err != nil {
+			return err
+		}
+		if account.Status == "pending" && account.Role != "" && account.Role != "owner" {
+			return c.removeMember(ctx, sc, account.ID, true)
+		}
+		pending, err := c.liveInvitations(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(pending, func(v domain.PendingInvitation) bool { return strings.EqualFold(v.Email, email) }) {
+			return domain.ErrPendingMissing
+		}
+		return c.Sessions.ReplaceInvitations(ctx, tenant, account.ID, email, "", c.Config.InviteTTL)
+	})
 }
