@@ -168,6 +168,10 @@ func (q *Queries) OpenApps(ctx context.Context, arg OpenAppsParams) ([]OpenAppsR
 
 const openSettings = `-- name: OpenSettings :one
 SELECT a.mode,a.enable_api,a.enable_site,a.api_rpm,a.api_rph,
+ (CASE WHEN a.mode='agent' THEN (
+    SELECT count(*) FROM api_tokens k WHERE k.type='app' AND k.app_id=a.id
+      AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id)
+ ) ELSE 0 END)::bigint AS api_key_count,
  json_build_object('name',a.name,'description',a.description,'icon_type',a.icon_type,'icon',a.icon,
   'icon_background',a.icon_background,'max_active_requests',a.max_active_requests,
   'use_icon_as_answer_icon',a.use_icon_as_answer_icon,'role',g.role)::json AS info,
@@ -203,6 +207,7 @@ type OpenSettingsRow struct {
 	EnableSite  bool   `json:"enable_site"`
 	ApiRpm      int32  `json:"api_rpm"`
 	ApiRph      int32  `json:"api_rph"`
+	ApiKeyCount int64  `json:"api_key_count"`
 	Info        []byte `json:"info"`
 	Site        []byte `json:"site"`
 	AccessReady bool   `json:"access_ready"`
@@ -217,6 +222,7 @@ func (q *Queries) OpenSettings(ctx context.Context, arg OpenSettingsParams) (Ope
 		&i.EnableSite,
 		&i.ApiRpm,
 		&i.ApiRph,
+		&i.ApiKeyCount,
 		&i.Info,
 		&i.Site,
 		&i.AccessReady,

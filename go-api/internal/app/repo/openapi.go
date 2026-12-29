@@ -87,7 +87,7 @@ func readSettings(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode
 	if err != nil {
 		return domain.OpenSettings{}, missing(err, domain.ErrMissing)
 	}
-	out := domain.OpenSettings{APIEnabled: row.EnableApi, SiteEnabled: row.EnableSite, Ready: row.AccessReady, RPM: row.ApiRpm, RPH: row.ApiRph}
+	out := domain.OpenSettings{APIEnabled: row.EnableApi, SiteEnabled: row.EnableSite, Ready: row.AccessReady, RPM: row.ApiRpm, RPH: row.ApiRph, KeyCount: row.ApiKeyCount}
 	if err = json.Unmarshal(row.Info, &out.Info); err != nil {
 		return domain.OpenSettings{}, err
 	}

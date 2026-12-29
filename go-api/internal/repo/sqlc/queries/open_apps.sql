@@ -42,6 +42,10 @@ WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uui
 
 -- name: OpenSettings :one
 SELECT a.mode,a.enable_api,a.enable_site,a.api_rpm,a.api_rph,
+ (CASE WHEN a.mode='agent' THEN (
+    SELECT count(*) FROM api_tokens k WHERE k.type='app' AND k.app_id=a.id
+      AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id)
+ ) ELSE 0 END)::bigint AS api_key_count,
  json_build_object('name',a.name,'description',a.description,'icon_type',a.icon_type,'icon',a.icon,
   'icon_background',a.icon_background,'max_active_requests',a.max_active_requests,
   'use_icon_as_answer_icon',a.use_icon_as_answer_icon,'role',g.role)::json AS info,

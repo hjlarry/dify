@@ -98,6 +98,8 @@ func (a API) Register(mux *http.ServeMux) {
 	for _, method := range []string{"POST", "DELETE"} {
 		a.handle(mux, method, "/apps/{app}/star", "", false, a.star)
 	}
+	a.handle(mux, "GET", "/agent/{agent}/api-access", "", false, a.agentAccess)
+	a.handle(mux, "POST", "/agent/{agent}/api-enable", "", false, a.agentAccess)
 	for _, path := range []string{"/apps/{app}/api-keys", "/agent/{agent}/api-keys"} {
 		for _, method := range []string{"POST", "GET"} {
 			a.handle(mux, method, path, "", false, a.keys)
@@ -310,25 +312,10 @@ func (a API) star(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 }
 
 func (a API) keys(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	agent := r.PathValue("agent")
-	if agent != "" {
-		if uuid.Validate(agent) != nil {
-			return domain.ErrMissing
-		}
-		id, err := a.Service.Apps.AgentApplication(r.Context(), s.Tenant, agent)
-		if err != nil {
-			return err
-		}
-		s.App = id
-	}
-	change, err := a.Service.ConsoleSetting(r.Context(), s, keyAction(r.Method), r.Method != "GET")
+	s, _, err := a.keyScope(r, s, keyAction(r.Method))
 	if err != nil {
 		return err
 	}
-	if agent != "" && change.AgentID != agent {
-		return domain.ErrMissing
-	}
-	s.Agent = change.AgentID
 	return a.serveKeys(w, r, s, false)
 }
 

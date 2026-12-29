@@ -103,8 +103,8 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 		if write {
 			scene, agent = "app_access_point_manage", "agent_access_point_manage"
 		}
-	case "keys", "delete_key", "service_api", "reset":
-		scene, agent, member = "app_release_and_version", "agent_access_point_view", false
+	case "agent_api", "keys", "delete_key", "service_api", "reset":
+		scene, agent, member = "app_release_and_version", "agent_access_point_view", kind == "agent_api" && !write
 		if write {
 			agent = "agent_access_point_manage"
 			if kind != "keys" && !s.Auth.Config.RBACEnabled && c.Workspace.Role != "owner" && c.Workspace.Role != "admin" {

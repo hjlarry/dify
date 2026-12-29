@@ -89,7 +89,6 @@ GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent
 GET	/console/api/agent/<uuid:agent_id>
-GET	/console/api/agent/<uuid:agent_id>/api-access
 GET	/console/api/agent/<uuid:agent_id>/build-draft
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
@@ -527,7 +526,6 @@ POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
 POST	/console/api/agent
-POST	/console/api/agent/<uuid:agent_id>/api-enable
 POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/build-draft/apply
 POST	/console/api/agent/<uuid:agent_id>/build-draft/checkout

@@ -1,8 +1,11 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -76,4 +79,65 @@ func validConsoleSite(p *domain.SitePatch) bool {
 		}
 	}
 	return true
+}
+
+func (a API) keyScope(r *http.Request, s domain.Scope, kind string) (domain.Scope, domain.SettingsChange, error) {
+	if raw := r.PathValue("agent"); raw != "" {
+		agent, err := uuid.Parse(raw)
+		if err != nil {
+			return s, domain.SettingsChange{}, domain.ErrMissing
+		}
+		s.Agent = agent.String()
+		s.App, err = a.Service.Apps.AgentApplication(r.Context(), s.Tenant, s.Agent)
+		if errors.Is(err, domain.ErrMissing) {
+			return s, domain.SettingsChange{}, identity.Reject(404, "not_found", "Agent not found.")
+		}
+		if err != nil {
+			return s, domain.SettingsChange{}, err
+		}
+	}
+	change, err := a.Service.ConsoleSetting(r.Context(), s, kind, r.Method != "GET")
+	if err != nil {
+		return s, domain.SettingsChange{}, err
+	}
+	if s.Agent != "" && change.AgentID != s.Agent {
+		return s, domain.SettingsChange{}, domain.ErrMissing
+	}
+	s.Agent = change.AgentID
+	return s, change, nil
+}
+
+func (a API) agentAccess(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	s, change, err := a.keyScope(r, s, "agent_api")
+	if err != nil {
+		return err
+	}
+	var state domain.OpenSettings
+	if r.Method == "POST" {
+		var in struct {
+			Enabled *bool `json:"enable_api"`
+		}
+		if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+			return nil
+		}
+		if in.Enabled == nil {
+			return domain.ErrInvalid
+		}
+		change.APIEnabled = in.Enabled
+		state, err = a.Service.Apps.WriteSettings(r.Context(), s, change)
+	} else {
+		state, err = a.Service.Apps.OpenSettings(r.Context(), s, "agent")
+	}
+	if err != nil {
+		return err
+	}
+	base, _ := a.appURLs(r)
+	httpserver.WriteJSON(w, 200, domain.View{
+		"enabled": state.APIEnabled && state.Ready, "access_ready": state.Ready, "streaming_only": true,
+		"service_api_base_url": base, "chat_endpoint": base + "/chat-messages", "stop_endpoint": base + "/chat-messages/{task_id}/stop",
+		"conversations_endpoint": base + "/conversations", "messages_endpoint": base + "/messages", "files_upload_endpoint": base + "/files/upload",
+		"parameters_endpoint": base + "/parameters", "info_endpoint": base + "/info", "meta_endpoint": base + "/meta",
+		"api_rpm": state.RPM, "api_rph": state.RPH, "api_key_count": state.KeyCount,
+	})
+	return nil
 }

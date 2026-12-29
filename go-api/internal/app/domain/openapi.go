@@ -28,6 +28,7 @@ type OpenSettings struct {
 	Info, Site, SiteResult         View
 	APIEnabled, SiteEnabled, Ready bool
 	RPM, RPH                       int32
+	KeyCount                       int64
 }
 
 type SettingsChange struct {

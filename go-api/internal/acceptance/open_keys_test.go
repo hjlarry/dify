@@ -78,12 +78,22 @@ func TestAgentAppKeys(t *testing.T) {
 	pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,name,description,app_id,scope,source,role,active_config_snapshot_id)
         VALUES($1,$2,'Agent','',$3,'roster','agent_app','helper',$4)`, agent, d.Tenant, app, snap)
 	console, open := "agent/"+agent+"/api-keys", openPrefix+"/apps/"+app+"/api-keys"
+	endpoint := "agent/" + agent + "/api-"
+	draft := d.JSON("GET", endpoint+"access", nil, 200)
+	if draft["enabled"] != false || draft["access_ready"] != false || draft["api_key_count"] != float64(0) || draft["streaming_only"] != true || draft["chat_endpoint"] != d.URL+"/v1/chat-messages" {
+		t.Fatal(draft)
+	}
+	d.JSON("POST", endpoint+"enable", object{"enable_api": true}, 409)
 	d.JSON("POST", console, object{}, 409)
 	d.json(pat, "POST", open, nil, 409)
 	pgtest.Exec(t, db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)
         VALUES(gen_random_uuid(),$1,$2,$3,1,'save_current_version')`, d.Tenant, agent, snap)
 	first := d.JSON("POST", console, object{}, 201)
 	id := first["id"].(string)
+	enabled := d.JSON("POST", endpoint+"enable", object{"enable_api": true}, 200)
+	if enabled["enabled"] != true || enabled["access_ready"] != true || enabled["api_key_count"] != float64(1) || enabled["stop_endpoint"] != d.URL+"/v1/chat-messages/{task_id}/stop" {
+		t.Fatal(enabled)
+	}
 	if keys := d.json(pat, "GET", open, nil, 200)["data"].([]any); len(keys) != 1 || keys[0].(object)["id"] != id {
 		t.Fatal("OpenAPI key mismatch")
 	}
@@ -99,4 +109,12 @@ func TestAgentAppKeys(t *testing.T) {
 	if keys := d.JSON("GET", console, nil, 200)["data"].([]any); len(keys) != 0 {
 		t.Fatal("deleted key still present")
 	}
+	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1 AND tenant_id=$2", d.Account, d.Tenant)
+	if status := d.JSON("GET", endpoint+"access", nil, 200); status["api_key_count"] != float64(0) || status["enabled"] != true {
+		t.Fatal(status)
+	}
+	d.JSON("POST", endpoint+"enable", object{"enable_api": false}, 403)
+	d.JSON("GET", console, nil, 403)
+	pgtest.Exec(t, db, "UPDATE agents SET status='archived' WHERE id=$1", agent)
+	d.JSON("GET", endpoint+"access", nil, 404)
 }
