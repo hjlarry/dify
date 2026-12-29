@@ -62,7 +62,13 @@ type NodeCopy struct {
 	Key     string `json:"idempotency_key"`
 }
 
+type RosterSource struct {
+	Workflow, Binding, Kind, Agent, Version, Identity, Config string
+}
+
 type AgentEditor interface {
+	PrepareNodeRoster(context.Context, Scope, string, AgentComposer, Filter) (RosterSource, error)
+	SaveNodeRoster(context.Context, Scope, string, AgentComposer, Filter, RosterSource) (View, Scope, error)
 	CopyRosterToNode(context.Context, Scope, string, NodeCopy) (View, error)
 	SaveNodeJob(context.Context, Scope, string, AgentComposer, Filter) (View, error)
 	SaveNodeVersion(context.Context, Scope, string, AgentComposer, Filter) (View, error)

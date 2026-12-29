@@ -14,6 +14,8 @@ func (a API) workflowComposerRoutes(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows/draft/nodes/{node}/agent-composer"
 	a.callRoutes(mux, path, "app_edit")
 	a.handle(mux, "GET", path, "", false, a.workflowComposer)
+	a.handle(mux, "PUT", path, "app_edit", false, a.saveWorkflowComposer)
+	a.handle(mux, "POST", path+"/save-to-roster", "app_edit", false, a.saveWorkflowComposer)
 	a.handle(mux, "POST", path+"/copy-from-roster", "app_edit", false, a.copyRosterToNode)
 	a.handle(mux, "POST", path+"/impact", "", false, a.composerImpact)
 	a.handle(mux, "POST", path+"/validate", "", false, a.validateComposer)
@@ -69,4 +71,18 @@ func (a API) copyRosterToNode(w http.ResponseWriter, r *http.Request, sc domain.
 	}
 	httpserver.WriteJSON(w, 200, out)
 	return nil
+}
+
+func (a API) saveWorkflowComposer(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	if r.Method == http.MethodPost {
+		if err := a.Service.AgentAccess(r.Context(), sc, "agent_create", true); err != nil {
+			return err
+		}
+	}
+	var input map[string]any
+	if !httpserver.DecodeJSON(w, r, &input, bodyLimit) {
+		return nil
+	}
+	out, err := a.Service.SaveWorkflowComposer(r.Context(), sc, r.PathValue("node"), input)
+	return a.writePublication(w, r, sc, out, err)
 }

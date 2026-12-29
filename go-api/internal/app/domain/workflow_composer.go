@@ -105,3 +105,30 @@ func (s NodeComposerState) Saved(op *CandidateOperation) View {
 	out["validation"] = s.Soul.Findings()
 	return out
 }
+
+func (c AgentComposer) RosterMetadata(identity string) (AgentMetadata, error) {
+	var m AgentMetadata
+	if c.Input["save_strategy"] == "save_to_roster" {
+		if err := json.Unmarshal([]byte(identity), &m); err != nil {
+			return m, ErrInvalid
+		}
+	} else {
+		m.Name = "Untitled Agent"
+	}
+	if name := text(c.Input["new_agent_name"]); name != "" {
+		m.Name = name
+	}
+	if desc, ok := c.Input["description"].(string); ok {
+		m.Description = desc
+	}
+	set := func(key string, field **string) {
+		if v, ok := c.Input[key].(string); ok {
+			*field = &v
+		}
+	}
+	set("role", &m.Role)
+	set("icon_type", &m.IconType)
+	set("icon", &m.Icon)
+	set("icon_background", &m.IconBackground)
+	return m, m.Validate()
+}

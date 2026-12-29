@@ -172,3 +172,47 @@ func TestWorkflowComposerDisplacedInline(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowComposerSaveRoster(t *testing.T) {
+	f := setup(t)
+	app, _, path := nodeEditor(t, f)
+	sc := domain.Scope{Tenant: f.tenant, Account: f.account, App: app}
+	vis := domain.Filter{Unrestricted: true}
+	f.call("PUT", path, composerBody(configuredAgent), 400)
+	f.call("PUT", path, `{"variant":"workflow","save_strategy":"save_to_roster"}`, 400)
+	initial := f.call("PUT", path, `{"variant":"workflow","save_strategy":"node_job_only","node_job":{"workflow_prompt":"keep"},"agent_soul":`+configuredAgent+`}`, 200)
+	id := initial["agent"].(map[string]any)["id"].(string)
+	promote := `{"variant":"workflow","save_strategy":"save_to_roster","new_agent_name":"Promoted","role":"lead","version_note":"ready"}`
+	req := nodeSaveRequest(t, promote)
+	src, err := f.store.PrepareNodeRoster(t.Context(), sc, "writer", req, vis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.call("PUT", path, `{"variant":"workflow","save_strategy":"save_as_new_version","soul_lock":{"locked":false},"agent_soul":`+configuredAgent+`}`, 200)
+	if _, _, err = f.store.SaveNodeRoster(t.Context(), sc, "writer", req, vis, src); !errors.Is(err, domain.ErrAgentChanged) {
+		t.Fatal(err)
+	}
+	saved := f.call("POST", path+"/save-to-roster", promote, 200)
+	current := saved["agent"].(map[string]any)
+	roster := current["id"].(string)
+	if current["role"] != "lead" || current["name"] != "Promoted" || saved["node_job"].(map[string]any)["workflow_prompt"] != "keep" || saved["validation"] == nil || saved["binding"].(map[string]any)["binding_type"] != "roster_agent" {
+		t.Fatal(saved)
+	}
+	var archived bool
+	if err = f.db.QueryRow(t.Context(), `SELECT status='archived' FROM agents WHERE id=$1`, id).Scan(&archived); err != nil || !archived {
+		t.Fatal(err, archived)
+	}
+	f.call("POST", path+"/save-to-roster", promote, 409)
+	view := f.call("GET", "/agent/"+roster+"/composer", "", 200)
+	if view["active_config_snapshot"].(map[string]any)["version"] != float64(2) || view["agent_soul"].(map[string]any)["model"] == nil {
+		t.Fatal(view)
+	}
+	fresh := f.call("PUT", path, `{"variant":"workflow","save_strategy":"save_as_new_agent","soul_lock":{"locked":false},"new_agent_name":"New agent","agent_soul":`+configuredAgent+`}`, 200)
+	if fresh["agent"].(map[string]any)["id"] == roster || fresh["agent"].(map[string]any)["name"] != "New agent" {
+		t.Fatal(fresh)
+	}
+	var count int
+	if err = f.db.QueryRow(t.Context(), `SELECT count(*) FROM apps WHERE tenant_id=$1 AND name='Promoted'`, f.tenant).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}
