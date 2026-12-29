@@ -1,0 +1,30 @@
+package domain
+
+import "time"
+
+type CallWork struct {
+	CallPermit
+	Record     CallRecord
+	Generation int32
+	Lease      time.Time
+	Inactive   bool
+}
+
+type CallDecision struct {
+	Snapshot     string
+	Denied       CallError
+	Slots        int
+	Lease, Retry time.Duration
+}
+
+func (w CallWork) Pin() string {
+	if w.Record.Target.Kind == "dify" && w.Record.Previous == "" {
+		return ""
+	}
+	return w.Record.Snapshot
+}
+
+func (w CallWork) SubmissionAllowed(now time.Time) bool {
+	r := w.Record
+	return !w.Inactive && w.Token != "" && r.Snapshot != "" && r.Execution == "" && r.Status == "dispatching" && r.Terminal.IsZero() && r.StopRequested.IsZero() && now.Before(r.Deadline) && (w.Lease.IsZero() || now.Before(w.Lease))
+}

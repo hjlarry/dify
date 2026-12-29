@@ -54,6 +54,7 @@ type Querier interface {
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
+	AgentCallCapacity(ctx context.Context, arg AgentCallCapacityParams) (AgentCallCapacityRow, error)
 	AgentCallDispatchOwner(ctx context.Context, arg AgentCallDispatchOwnerParams) (AgentCallParentRun, error)
 	AgentCallMessageByKey(ctx context.Context, arg AgentCallMessageByKeyParams) (AgentCallMessage, error)
 	AgentCallMessagePage(ctx context.Context, arg AgentCallMessagePageParams) ([]AgentCallMessage, error)
@@ -77,6 +78,7 @@ type Querier interface {
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
+	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)
 	AppFeedbacks(ctx context.Context, arg AppFeedbacksParams) ([]AppFeedbacksRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
@@ -190,6 +192,7 @@ type Querier interface {
 	DatasetViews(ctx context.Context, arg DatasetViewsParams) ([]DatasetViewsRow, error)
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DefaultSourceCredential(ctx context.Context, arg DefaultSourceCredentialParams) error
+	DeferAgentCall(ctx context.Context, arg DeferAgentCallParams) (int64, error)
 	DeleteAgentAnswerSegment(ctx context.Context, arg DeleteAgentAnswerSegmentParams) (int64, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
@@ -205,6 +208,7 @@ type Querier interface {
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
+	DispatchAgentCall(ctx context.Context, arg DispatchAgentCallParams) (AgentCall, error)
 	DocumentCleanupScope(ctx context.Context, arg DocumentCleanupScopeParams) ([]DocumentCleanupScopeRow, error)
 	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)
 	DocumentFiles(ctx context.Context, arg DocumentFilesParams) ([]DocumentFilesRow, error)
@@ -402,6 +406,7 @@ type Querier interface {
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
+	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
