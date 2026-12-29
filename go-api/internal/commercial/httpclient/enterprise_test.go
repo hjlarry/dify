@@ -25,6 +25,15 @@ func TestEnterprisePermissions(t *testing.T) {
 		}
 		q := r.URL.Query()
 		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/webapp/access-mode/id":
+			switch app := q.Get("appId"); app {
+			case "missing":
+				fmt.Fprint(w, `{}`)
+			case "unavailable":
+				w.WriteHeader(http.StatusServiceUnavailable)
+			default:
+				fmt.Fprintf(w, `{"accessMode":%q}`, app)
+			}
 		case "GET /inner/api/webapp/permission":
 			if q.Get("appId") != "a" {
 				t.Error("wrong app ID")
@@ -99,6 +108,13 @@ func TestEnterprisePermissions(t *testing.T) {
 	}
 	if err := p.SyncCreator(ctx, "t", "user", "app", "different"); err == nil || writes.Load() != 1 {
 		t.Fatal("foreign creator policy accepted")
+	}
+	for _, app := range []string{"public", "private", "private_all", "sso_verified", "unsupported", "missing", "unavailable", ""} {
+		mode, err := p.WebAppAccessMode(ctx, app)
+		bad := app == "unsupported" || app == "missing" || app == "unavailable" || app == ""
+		if bad && (err == nil || mode != "") || !bad && (err != nil || mode != app) {
+			t.Errorf("app mode %s: %q %v", app, mode, err)
+		}
 	}
 	for _, user := range []string{"user", "blocked", "malformed", "unavailable"} {
 		ok, err := p.CheckAppAccess(ctx, "t", "a", user, "account")

@@ -39,6 +39,26 @@ func (e *enterpriseClient) WorkspaceInfo(ctx context.Context, tenant string) (ma
 	return out, err
 }
 
+func (e *enterpriseClient) WebAppAccessMode(ctx context.Context, app string) (string, error) {
+	if !e.enterprise {
+		return "public", nil
+	}
+	if app == "" {
+		return "", errScope
+	}
+	var out struct {
+		Mode string `json:"accessMode"`
+	}
+	if err := e.main.request(ctx, "GET", "/webapp/access-mode/id", url.Values{"appId": {app}}, nil, nil, &out); err != nil {
+		return "", err
+	}
+	switch out.Mode {
+	case "public", "private", "private_all", "sso_verified":
+		return out.Mode, nil
+	}
+	return "", errResponse
+}
+
 func (e *enterpriseClient) CheckAppAccess(ctx context.Context, tenant, app, subject, kind string) (bool, error) {
 	if !e.enterprise {
 		return true, nil

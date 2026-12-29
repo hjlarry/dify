@@ -80,6 +80,7 @@ type EnterprisePort interface {
 	SyncCreator(ctx context.Context, tenantID, accountID, kind, id string) error
 	CheckAccess(ctx context.Context, tenantID, accountID, scene, kind, id string) (bool, error)
 	CheckPermission(ctx context.Context, tenantID, accountID, permissionKey, resourceID string) (bool, error)
+	WebAppAccessMode(ctx context.Context, appID string) (string, error)
 	CheckAppAccess(ctx context.Context, tenantID, appID, subjectID, subjectType string) (bool, error)
 }
 
@@ -107,6 +108,7 @@ func (CommunityPorts) CheckPermission(_ context.Context, _, _, _, _ string) (boo
 	return true, nil
 }
 
+func (CommunityPorts) WebAppAccessMode(context.Context, string) (string, error) { return "public", nil }
 func (CommunityPorts) CheckAppAccess(_ context.Context, _, _, _, _ string) (bool, error) {
 	return true, nil
 }
