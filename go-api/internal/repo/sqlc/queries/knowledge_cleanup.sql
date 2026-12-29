@@ -2,7 +2,9 @@
 SELECT u.id::text AS id,u.key AS object_key,u.storage_type
 FROM upload_files u
 WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid AND u.id=ANY(sqlc.arg(files)::text[]::uuid[])
- AND u.created_by_role='account'
+ AND ((sqlc.arg(app)::text='' AND u.created_by_role='account') OR
+ (u.created_by_role IN ('end_user','end-user') AND EXISTS(SELECT 1 FROM end_users e
+    WHERE e.tenant_id=u.tenant_id AND e.id=u.created_by AND e.app_id=nullif(sqlc.arg(app)::text,'')::uuid)))
 ORDER BY u.id FOR UPDATE;
 
 -- name: FileHistoryOverflow :one
@@ -14,7 +16,7 @@ SELECT (EXISTS(SELECT 1 FROM messages m JOIN apps a ON m.app_id=a.id
 -- name: UnboundUploads :many
 WITH candidates AS (
  SELECT u.id,u.tenant_id,u.key AS object_key FROM upload_files u WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid
- AND u.id=ANY(sqlc.arg(files)::text[]::uuid[]) AND u.created_by_role='account'
+ AND u.id=ANY(sqlc.arg(files)::text[]::uuid[])
 )
 SELECT c.id::text AS id FROM candidates c WHERE
  NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=c.tenant_id AND b.attachment_id=c.id)

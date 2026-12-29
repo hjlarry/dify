@@ -27,13 +27,16 @@ const lockCleanupUploads = `-- name: LockCleanupUploads :many
 SELECT u.id::text AS id,u.key AS object_key,u.storage_type
 FROM upload_files u
 WHERE u.tenant_id=$1::text::uuid AND u.id=ANY($2::text[]::uuid[])
- AND u.created_by_role='account'
+ AND (($3::text='' AND u.created_by_role='account') OR
+ (u.created_by_role IN ('end_user','end-user') AND EXISTS(SELECT 1 FROM end_users e
+    WHERE e.tenant_id=u.tenant_id AND e.id=u.created_by AND e.app_id=nullif($3::text,'')::uuid)))
 ORDER BY u.id FOR UPDATE
 `
 
 type LockCleanupUploadsParams struct {
 	Tenant string   `json:"tenant"`
 	Files  []string `json:"files"`
+	App    string   `json:"app"`
 }
 
 type LockCleanupUploadsRow struct {
@@ -43,7 +46,7 @@ type LockCleanupUploadsRow struct {
 }
 
 func (q *Queries) LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error) {
-	rows, err := q.db.Query(ctx, lockCleanupUploads, arg.Tenant, arg.Files)
+	rows, err := q.db.Query(ctx, lockCleanupUploads, arg.Tenant, arg.Files, arg.App)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +159,7 @@ func (q *Queries) StoreFileCleanup(ctx context.Context, arg StoreFileCleanupPara
 const unboundUploads = `-- name: UnboundUploads :many
 WITH candidates AS (
  SELECT u.id,u.tenant_id,u.key AS object_key FROM upload_files u WHERE u.tenant_id=$1::text::uuid
- AND u.id=ANY($2::text[]::uuid[]) AND u.created_by_role='account'
+ AND u.id=ANY($2::text[]::uuid[])
 )
 SELECT c.id::text AS id FROM candidates c WHERE
  NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=c.tenant_id AND b.attachment_id=c.id)

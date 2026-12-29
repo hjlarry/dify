@@ -9,6 +9,66 @@ import (
 	"context"
 )
 
+const acknowledgeAppUploads = `-- name: AcknowledgeAppUploads :execrows
+UPDATE go_app_deletions SET pending_uploads='{}'
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND lease=$3::text::uuid AND available_at>clock_timestamp() AND pending_uploads=$4::text[]
+`
+
+type AcknowledgeAppUploadsParams struct {
+	Tenant string   `json:"tenant"`
+	App    string   `json:"app"`
+	Lease  string   `json:"lease"`
+	Keys   []string `json:"keys"`
+}
+
+func (q *Queries) AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppUploadsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, acknowledgeAppUploads,
+		arg.Tenant,
+		arg.App,
+		arg.Lease,
+		arg.Keys,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const appUploadCandidates = `-- name: AppUploadCandidates :many
+SELECT u.id::text AS id FROM go_app_deletions d
+JOIN end_users e ON e.tenant_id=d.tenant_id AND e.app_id=d.app_id
+JOIN upload_files u ON u.tenant_id=d.tenant_id AND u.created_by=e.id
+WHERE d.tenant_id=$1::text::uuid AND d.app_id=$2::text::uuid
+ AND u.created_by_role IN ('end_user','end-user') AND (d.uploads_after IS NULL OR u.id>d.uploads_after)
+ORDER BY u.id LIMIT 100 FOR UPDATE OF u
+`
+
+type AppUploadCandidatesParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) AppUploadCandidates(ctx context.Context, arg AppUploadCandidatesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, appUploadCandidates, arg.Tenant, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimAppDeletion = `-- name: ClaimAppDeletion :one
 WITH picked AS (
  SELECT d.app_id,d.tenant_id FROM go_app_deletions d WHERE d.available_at<=clock_timestamp()
@@ -20,16 +80,14 @@ WITH picked AS (
 )
 UPDATE go_app_deletions d SET lease=gen_random_uuid(),attempt=d.attempt+1,available_at=clock_timestamp()+interval '2 minutes'
 FROM picked p WHERE d.tenant_id=p.tenant_id AND d.app_id=p.app_id
-RETURNING d.tenant_id::text AS tenant,d.app_id::text AS app,d.lease::text AS lease,d.attempt,
- coalesce(d.uploads_after::text,'')::text AS uploads_after
+RETURNING d.tenant_id::text AS tenant,d.app_id::text AS app,d.lease::text AS lease,d.attempt
 `
 
 type ClaimAppDeletionRow struct {
-	Tenant       string `json:"tenant"`
-	App          string `json:"app"`
-	Lease        string `json:"lease"`
-	Attempt      int32  `json:"attempt"`
-	UploadsAfter string `json:"uploads_after"`
+	Tenant  string `json:"tenant"`
+	App     string `json:"app"`
+	Lease   string `json:"lease"`
+	Attempt int32  `json:"attempt"`
 }
 
 // Do not reclaim a live app or race the workflow / chat workers as they stop.
@@ -41,13 +99,12 @@ func (q *Queries) ClaimAppDeletion(ctx context.Context) (ClaimAppDeletionRow, er
 		&i.App,
 		&i.Lease,
 		&i.Attempt,
-		&i.UploadsAfter,
 	)
 	return i, err
 }
 
 const lockAppDeletion = `-- name: LockAppDeletion :one
-SELECT d.app_id::text FROM go_app_deletions d
+SELECT d.pending_uploads FROM go_app_deletions d
 WHERE d.tenant_id=$1::text::uuid AND d.app_id=$2::text::uuid
  AND d.lease=$3::text::uuid AND d.available_at>clock_timestamp()
  AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.id=d.app_id) FOR UPDATE
@@ -59,23 +116,22 @@ type LockAppDeletionParams struct {
 	Lease  string `json:"lease"`
 }
 
-func (q *Queries) LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) (string, error) {
+func (q *Queries) LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) ([]string, error) {
 	row := q.db.QueryRow(ctx, lockAppDeletion, arg.Tenant, arg.App, arg.Lease)
-	var d_app_id string
-	err := row.Scan(&d_app_id)
-	return d_app_id, err
+	var pending_uploads []string
+	err := row.Scan(&pending_uploads)
+	return pending_uploads, err
 }
 
 const releaseAppDeletion = `-- name: ReleaseAppDeletion :execrows
 UPDATE go_app_deletions SET lease=NULL,available_at=clock_timestamp()+$1::int*interval '1 second',
- uploads_after=nullif($2::text,'')::uuid,attempt=CASE WHEN $1::int=0 THEN 0 ELSE attempt END
-WHERE tenant_id=$3::text::uuid AND app_id=$4::text::uuid
- AND lease=$5::text::uuid AND available_at>clock_timestamp()
+ attempt=CASE WHEN $1::int=0 THEN 0 ELSE attempt END
+WHERE tenant_id=$2::text::uuid AND app_id=$3::text::uuid
+ AND lease=$4::text::uuid AND available_at>clock_timestamp()
 `
 
 type ReleaseAppDeletionParams struct {
 	DelaySeconds int32  `json:"delay_seconds"`
-	AfterID      string `json:"after_id"`
 	Tenant       string `json:"tenant"`
 	App          string `json:"app"`
 	Lease        string `json:"lease"`
@@ -84,7 +140,6 @@ type ReleaseAppDeletionParams struct {
 func (q *Queries) ReleaseAppDeletion(ctx context.Context, arg ReleaseAppDeletionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, releaseAppDeletion,
 		arg.DelaySeconds,
-		arg.AfterID,
 		arg.Tenant,
 		arg.App,
 		arg.Lease,
@@ -119,4 +174,32 @@ type StageAppDeletionParams struct {
 func (q *Queries) StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error {
 	_, err := q.db.Exec(ctx, stageAppDeletion, arg.Tenant, arg.App)
 	return err
+}
+
+const stageAppUploads = `-- name: StageAppUploads :execrows
+UPDATE go_app_deletions SET uploads_after=$1::text::uuid, pending_uploads=$2::text[]
+WHERE tenant_id=$3::text::uuid AND app_id=$4::text::uuid
+ AND lease=$5::text::uuid AND available_at>clock_timestamp() AND cardinality(pending_uploads)=0
+`
+
+type StageAppUploadsParams struct {
+	AfterID string   `json:"after_id"`
+	Keys    []string `json:"keys"`
+	Tenant  string   `json:"tenant"`
+	App     string   `json:"app"`
+	Lease   string   `json:"lease"`
+}
+
+func (q *Queries) StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stageAppUploads,
+		arg.AfterID,
+		arg.Keys,
+		arg.Tenant,
+		arg.App,
+		arg.Lease,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

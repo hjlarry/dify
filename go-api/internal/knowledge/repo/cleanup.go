@@ -37,8 +37,8 @@ func referencedUpload(ref string) string {
 	return strings.ToLower(record.ID)
 }
 
-func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant string, ids []string) ([]string, error) {
-	rows, err := q.LockCleanupUploads(ctx, sqlc.LockCleanupUploadsParams{Tenant: tenant, Files: ids})
+func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant, app string, ids []string) ([]string, error) {
+	rows, err := q.LockCleanupUploads(ctx, sqlc.LockCleanupUploadsParams{Tenant: tenant, App: app, Files: ids})
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -46,7 +46,11 @@ func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant string, ids
 	if err != nil || overflow {
 		return nil, err
 	}
-	free, err := q.UnboundUploads(ctx, sqlc.UnboundUploadsParams{Tenant: tenant, Files: ids})
+	locked := make([]string, 0, len(rows))
+	for _, row := range rows {
+		locked = append(locked, row.ID)
+	}
+	free, err := q.UnboundUploads(ctx, sqlc.UnboundUploadsParams{Tenant: tenant, Files: locked})
 	if err != nil || len(free) == 0 {
 		return nil, err
 	}
@@ -138,7 +142,7 @@ func (s *Store) DetachUploads(ctx context.Context, j domain.Job) ([]string, erro
 		ids := j.IDs("files")
 		ids = slices.DeleteFunc(ids, func(id string) bool { return uuid.Validate(id) != nil })
 		if len(ids) > 0 {
-			paths, err = s.unowned(ctx, q, j.Tenant, ids)
+			paths, err = s.unowned(ctx, q, j.Tenant, "", ids)
 			if err != nil {
 				return err
 			}

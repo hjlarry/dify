@@ -60,12 +60,11 @@ func TestAppDeletionQueue(t *testing.T) {
 	if err := s.ReleaseDeletion(ctx, first, 0); !errors.Is(err, domain.ErrDeletionExpired) {
 		t.Fatal(err)
 	}
-	second.UploadsAfter = uuid.NewString()
 	if err := s.ReleaseDeletion(ctx, second, 0); err != nil {
 		t.Fatal(err)
 	}
 	third := take(true)
-	if third.UploadsAfter != second.UploadsAfter || third.Attempt != 1 {
+	if third.Attempt != 1 {
 		t.Fatal("lost progress")
 	}
 	if err := s.ReleaseDeletion(ctx, third, 60); err != nil {

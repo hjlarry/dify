@@ -25,17 +25,34 @@ WITH picked AS (
 )
 UPDATE go_app_deletions d SET lease=gen_random_uuid(),attempt=d.attempt+1,available_at=clock_timestamp()+interval '2 minutes'
 FROM picked p WHERE d.tenant_id=p.tenant_id AND d.app_id=p.app_id
-RETURNING d.tenant_id::text AS tenant,d.app_id::text AS app,d.lease::text AS lease,d.attempt,
- coalesce(d.uploads_after::text,'')::text AS uploads_after;
+RETURNING d.tenant_id::text AS tenant,d.app_id::text AS app,d.lease::text AS lease,d.attempt;
 
 -- name: LockAppDeletion :one
-SELECT d.app_id::text FROM go_app_deletions d
+SELECT d.pending_uploads FROM go_app_deletions d
 WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.app_id=sqlc.arg(app)::text::uuid
  AND d.lease=sqlc.arg(lease)::text::uuid AND d.available_at>clock_timestamp()
  AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.id=d.app_id) FOR UPDATE;
 
 -- name: ReleaseAppDeletion :execrows
 UPDATE go_app_deletions SET lease=NULL,available_at=clock_timestamp()+sqlc.arg(delay_seconds)::int*interval '1 second',
- uploads_after=nullif(sqlc.arg(after_id)::text,'')::uuid,attempt=CASE WHEN sqlc.arg(delay_seconds)::int=0 THEN 0 ELSE attempt END
+ attempt=CASE WHEN sqlc.arg(delay_seconds)::int=0 THEN 0 ELSE attempt END
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
  AND lease=sqlc.arg(lease)::text::uuid AND available_at>clock_timestamp();
+
+-- name: AppUploadCandidates :many
+SELECT u.id::text AS id FROM go_app_deletions d
+JOIN end_users e ON e.tenant_id=d.tenant_id AND e.app_id=d.app_id
+JOIN upload_files u ON u.tenant_id=d.tenant_id AND u.created_by=e.id
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.app_id=sqlc.arg(app)::text::uuid
+ AND u.created_by_role IN ('end_user','end-user') AND (d.uploads_after IS NULL OR u.id>d.uploads_after)
+ORDER BY u.id LIMIT 100 FOR UPDATE OF u;
+
+-- name: StageAppUploads :execrows
+UPDATE go_app_deletions SET uploads_after=sqlc.arg(after_id)::text::uuid, pending_uploads=sqlc.arg(keys)::text[]
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND lease=sqlc.arg(lease)::text::uuid AND available_at>clock_timestamp() AND cardinality(pending_uploads)=0;
+
+-- name: AcknowledgeAppUploads :execrows
+UPDATE go_app_deletions SET pending_uploads='{}'
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND lease=sqlc.arg(lease)::text::uuid AND available_at>clock_timestamp() AND pending_uploads=sqlc.arg(keys)::text[];

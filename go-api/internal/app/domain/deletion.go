@@ -8,8 +8,8 @@ import (
 var ErrDeletionExpired = errors.New("application cleanup lease expired")
 
 type Deletion struct {
-	Tenant, App, Lease, UploadsAfter string
-	Attempt                          int
+	Tenant, App, Lease string
+	Attempt            int
 }
 
 type Deletions interface {

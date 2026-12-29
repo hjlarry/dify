@@ -29,6 +29,7 @@ type Access interface {
 	EmbeddingStore
 	Segments
 	Jobs
+	CleanDeletionUploads(context.Context, app.Deletion) (bool, error)
 	Templates
 	GrantedTags(context.Context, domain.Scope) ([]app.Tag, error)
 	Metadata

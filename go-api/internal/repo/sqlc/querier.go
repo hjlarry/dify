@@ -21,6 +21,7 @@ type Querier interface {
 	AccountStatus(ctx context.Context, account string) (string, error)
 	AckAgentCallResult(ctx context.Context, arg AckAgentCallResultParams) (int64, error)
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
+	AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppUploadsParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
 	// The model gateway carries the run ID but never a dispatch token. A
@@ -109,6 +110,7 @@ type Querier interface {
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
 	AppTriggerList(ctx context.Context, arg AppTriggerListParams) ([]AppTrigger, error)
+	AppUploadCandidates(ctx context.Context, arg AppUploadCandidatesParams) ([]string, error)
 	AppendAgentCallMessage(ctx context.Context, arg AppendAgentCallMessageParams) (AgentCallMessage, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	// A binding to any exact historical or draft version retains an inline Agent.
@@ -445,7 +447,7 @@ type Querier interface {
 	// Lock in a stable order before dropping any owners. New bindings lock the
 	// Agent for share, so the owner check in ArchiveAppAgents sees committed writes.
 	LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([]LockAppAgentsRow, error)
-	LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) (string, error)
+	LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) ([]string, error)
 	// Serializes new launches with deletion without inverting the child
 	// dispatch lock order (parent, call, context, then conversation).
 	LockCallConversation(ctx context.Context, conversation string) error
@@ -756,6 +758,7 @@ type Querier interface {
 	SpaceAvailabilityPending(ctx context.Context, arg SpaceAvailabilityPendingParams) (bool, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
+	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error

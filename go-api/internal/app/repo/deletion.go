@@ -29,12 +29,12 @@ func (s *Store) ClaimDeletion(ctx context.Context) (domain.Deletion, error) {
 	if err != nil {
 		return domain.Deletion{}, err
 	}
-	return domain.Deletion{Tenant: r.Tenant, App: r.App, Lease: r.Lease, Attempt: int(r.Attempt), UploadsAfter: r.UploadsAfter}, nil
+	return domain.Deletion{Tenant: r.Tenant, App: r.App, Lease: r.Lease, Attempt: int(r.Attempt)}, nil
 }
 
 func (s *Store) ReleaseDeletion(ctx context.Context, job domain.Deletion, delaySeconds int) error {
 	n, err := sqlc.New(s.Pool).ReleaseAppDeletion(ctx, sqlc.ReleaseAppDeletionParams{Tenant: job.Tenant, App: job.App,
-		Lease: job.Lease, AfterID: job.UploadsAfter, DelaySeconds: int32(delaySeconds)})
+		Lease: job.Lease, DelaySeconds: int32(delaySeconds)})
 	if err != nil {
 		return err
 	}
