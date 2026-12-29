@@ -111,5 +111,19 @@ func (s *Service) CallContent(ctx context.Context, o domain.CallFileOwner, metho
 		return empty, domain.ErrCallFileDenied
 	}
 	m := matches[0]
+	if method == "tool_file" {
+		u, err := s.Knowledge.Files.Store.ToolFile(ctx, p.Tenant, id)
+		if err != nil || u.Key != m.Key {
+			return empty, domain.ErrCallFileDenied
+		}
+		return u, nil
+	}
 	return knowledge.Upload{ID: id, Tenant: p.Tenant, Key: m.Key, Name: m.Filename, Media: m.MIMEType, Size: m.Size, Extension: m.Extension, Storage: s.Knowledge.Files.Objects.Kind()}, nil
+}
+
+func (s *Service) ReopenCallFile(ctx context.Context, launch, native, child string, live bool) (domain.CallFileOwner, error) {
+	if !domain.CallUUID(launch) {
+		return domain.CallFileOwner{}, domain.ErrCallFileDenied
+	}
+	return s.callFileOwner(ctx, launch, native, child, "", live)
 }

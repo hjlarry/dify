@@ -1,8 +1,9 @@
 package domain
 
 import (
-	"encoding/json"
 	"errors"
+
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 var (
@@ -28,10 +29,10 @@ func (o FileOwner) ActorRole() string {
 
 type AgentUpload struct {
 	FileOwner
-	Filename  string          `json:"filename"`
-	MIME      string          `json:"mimetype"`
-	MaxSize   *int64          `json:"max_size"`
-	Authority json.RawMessage `json:"agent_call_authority"`
+	Filename  string             `json:"filename"`
+	MIME      string             `json:"mimetype"`
+	MaxSize   *int64             `json:"max_size"`
+	Authority *run.FileAuthority `json:"agent_call_authority"`
 }
 type FileMapping struct {
 	Method    string `json:"transfer_method"`
@@ -39,11 +40,11 @@ type FileMapping struct {
 	URL       string `json:"url"`
 }
 type AgentDownload struct {
-	Tenant    string          `json:"tenant_id"`
-	User      string          `json:"user_id"`
-	Role      string          `json:"user_from"`
-	Origin    string          `json:"invoke_from"`
-	File      FileMapping     `json:"file"`
-	Frontend  bool            `json:"for_frontend"`
-	Authority json.RawMessage `json:"agent_call_authority"`
+	Tenant    string             `json:"tenant_id"`
+	User      string             `json:"user_id"`
+	Role      string             `json:"user_from"`
+	Origin    string             `json:"invoke_from"`
+	File      FileMapping        `json:"file"`
+	Frontend  bool               `json:"for_frontend"`
+	Authority *run.FileAuthority `json:"agent_call_authority"`
 }

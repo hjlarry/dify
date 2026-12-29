@@ -11,7 +11,8 @@ import (
 )
 
 func (f Files) ToolBytes(ctx context.Context, u domain.Upload) ([]byte, error) {
-	if u.Tenant == "" || !strings.HasPrefix(u.Key, "tools/"+u.Tenant+"/") || path.Clean(u.Key) != u.Key {
+	scoped := u.AgentRun != "" && u.ID != "" && strings.HasPrefix(u.Key, "agent-call/"+u.Tenant+"/"+u.ID+"/")
+	if u.Tenant == "" || (!scoped && !strings.HasPrefix(u.Key, "tools/"+u.Tenant+"/")) || path.Clean(u.Key) != u.Key {
 		return nil, domain.ErrFile
 	}
 	limit := u.Size

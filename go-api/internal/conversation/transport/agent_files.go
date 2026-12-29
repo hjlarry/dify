@@ -39,7 +39,11 @@ func (a API) uploadRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	uri, err := a.Service.AgentUploadURI(r.Context(), req)
 	if err != nil {
-		agentFileError(w, err)
+		if req.Authority != nil {
+			callFileError(w, err)
+		} else {
+			agentFileError(w, err)
+		}
 		return
 	}
 	httpserver.WriteJSON(w, 200, fields{"upload_uri": uri})
@@ -52,7 +56,11 @@ func (a API) downloadRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := a.Service.AgentDownload(r.Context(), req)
 	if err != nil {
-		agentFileError(w, err)
+		if req.Authority != nil {
+			callFileError(w, err)
+		} else {
+			agentFileError(w, err)
+		}
 		return
 	}
 	httpserver.WriteJSON(w, 200, data)

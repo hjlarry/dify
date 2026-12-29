@@ -11,7 +11,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-func (s *Service) callObject(ctx context.Context, key string) error {
+func (s *Service) CheckCallObject(ctx context.Context, key string) error {
 	if s.Knowledge == nil || s.Knowledge.Files.Objects == nil {
 		return domain.ErrCallFileDenied
 	}
@@ -43,7 +43,7 @@ func (s *Service) PublishCallFile(ctx context.Context, p domain.CallParent, chil
 	if err != nil {
 		return empty, err
 	}
-	if err = s.callObject(ctx, key); err != nil {
+	if err = s.CheckCallObject(ctx, key); err != nil {
 		return empty, err
 	}
 	return s.Runs.PublishCallFile(ctx, p, child, id, key, slot)
@@ -69,7 +69,7 @@ func (s *Service) SupplementFiles(ctx context.Context, p domain.CallParent, refs
 		return available, true
 	}
 	for _, item := range items {
-		if s.callObject(ctx, item.Key) == nil {
+		if s.CheckCallObject(ctx, item.Key) == nil {
 			available = append(available, engine.Fields{"transfer_method": item.TransferMethod, "reference": item.Reference})
 		}
 	}

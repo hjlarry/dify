@@ -22,8 +22,8 @@ func (s *Service) AgentUploadURI(ctx context.Context, r domain.AgentUpload) (str
 	if r.MaxSize == nil || *r.MaxSize < 0 || r.Filename == "" || r.MIME == "" || r.Role != "" && r.Role != "account" && r.Role != "end-user" {
 		return "", domain.ErrInvalid
 	}
-	if x := r.Authority; len(x) > 0 && string(x) != "null" {
-		return "", domain.ErrFileAccess
+	if r.Authority != nil {
+		return s.callUploadURI(ctx, r)
 	}
 	o, err := s.Store.FileOwner(ctx, r.FileOwner, true)
 	if err != nil {
@@ -115,8 +115,11 @@ func (s *Service) AgentDownload(ctx context.Context, r domain.AgentDownload) (ob
 	default:
 		return nil, domain.ErrInvalid
 	}
-	if x := r.Authority; len(x) > 0 && string(x) != "null" {
-		return nil, domain.ErrFileAccess
+	if r.Authority != nil {
+		data, err := s.callDownloadURI(ctx, r)
+		if err != nil || data != nil {
+			return data, err
+		}
 	}
 	o, err := s.Store.FileOwner(ctx, domain.FileOwner{Tenant: r.Tenant, User: r.User, Role: r.Role}, false)
 	if errors.Is(err, domain.ErrFileUser) {

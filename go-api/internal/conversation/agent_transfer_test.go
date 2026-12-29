@@ -1,0 +1,98 @@
+package conversation_test
+
+import (
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func (c parentClient) uploadTicket(authority obj, session, name, media string, size int) string {
+	c.t.Helper()
+	req := obj{"tenant_id": c.owner.Tenant, "user_id": c.owner.User, "user_from": c.owner.Role, "conversation_id": session, "agent_call_authority": authority, "filename": name, "mimetype": media, "max_size": size}
+	uri := c.fileRequest("upload", req, 200)["upload_uri"].(string)
+	if !strings.HasPrefix(uri, "/files/agent-call/upload?ticket=") {
+		c.t.Fatal("wrong URI")
+	}
+	return uri
+}
+
+func (c parentClient) downloadTicket(authority obj, ref string, status int) obj {
+	c.t.Helper()
+	return c.fileRequest("download", obj{"tenant_id": c.owner.Tenant, "user_id": c.owner.User, "user_from": c.owner.Role, "invoke_from": "service-api", "agent_call_authority": authority, "file": obj{"transfer_method": "tool_file", "reference": ref}, "for_frontend": false}, status)
+}
+
+func (h *host) readTicket(uri, want string) {
+	h.t.Helper()
+	resp := h.request("GET", uri, nil, 200)
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil || string(data) != want || resp.Header.Get("Cache-Control") != "private, no-store" || resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
+		h.t.Fatal("unexpected attachment", err, resp.Header)
+	}
+}
+
+func TestAgentCallFileTransfers(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	h.connectAgent(nil)
+	c := h.temporaryClient(agentSoul)
+	parent := obj{"run_id": c.native, "capability": c.capability}
+	w, _, child := c.prepareChild(true)
+	c.bindChild(w, child)
+	const name = "结果.txt"
+	const mime = "text/plain"
+	upload := c.uploadTicket(child, w.Record.Context, name, mime, 6)
+	invalid := c.uploadTicket(child, w.Record.Context, "fake.png", "image/png", 1024)
+	h.sendFile(invalid, "fake.png", "image/png", "not an image", 415)
+	h.sendFile(upload, name, mime, "too big", 413)
+	h.sendFile(upload, name, "image/png", "abc", 403)
+	h.sendFile(upload, "other.txt", mime, "abc", 403)
+	h.sendFile(upload+"x", name, mime, "abc", 403)
+	if h.count("tool_files") != 0 {
+		t.Fatal("bad upload persisted")
+	}
+	receipt := h.sendFile(upload, name, mime, "原文", 201)
+	ref := receipt["reference"].(string)
+	if got := h.sendFile(upload, name, mime, "原文", 201); got["id"] != receipt["id"] {
+		t.Fatal("duplicate upload")
+	}
+	h.sendFile(upload, name, mime, "覆盖", 403)
+	if h.count("tool_files") != 1 {
+		t.Fatal("invalid retry persisted")
+	}
+	c.downloadTicket(nil, ref, 404)
+	c.downloadTicket(parent, ref, 403)
+	c.downloadTicket(obj{"run_id": child["run_id"], "call_id": w.ID, "dispatch_token": uuid.NewString()}, ref, 403)
+	download := c.downloadTicket(child, ref, 200)
+	uri := download["download_uri"].(string)
+	if download["allow_model_media"] != false || download["filename"] != name || download["size"] != float64(6) {
+		t.Fatal("metadata")
+	}
+	h.readTicket(uri, "原文")
+	h.request("GET", uri+"x", nil, 403).Body.Close()
+	h.request("GET", strings.Replace(upload, "/upload?", "/download?", 1), nil, 403).Body.Close()
+	parentUpload := c.uploadTicket(parent, c.owner.Conversation, name, mime, 6)
+	parentRef := h.sendFile(parentUpload, name, mime, "父级", 201)["reference"].(string)
+	if c.downloadTicket(parent, parentRef, 200)["allow_model_media"] != true {
+		t.Fatal("producer cannot use media")
+	}
+	c.downloadTicket(child, parentRef, 403)
+	reply := obj{"call_id": w.ID, "idempotency_key": "more", "input": "summary", "material_ids": []string{parentRef}, "proactive": true}
+	if got := c.op("supplement", reply); got["sequence"] != float64(1) {
+		t.Fatal(got)
+	}
+	h.readTicket(c.downloadTicket(child, parentRef, 200)["download_uri"].(string), "父级")
+	c.child(child, "publish_artifact", obj{"reference": ref}, 200)
+	delivered := c.downloadTicket(parent, ref, 200)
+	if delivered["allow_model_media"] != false {
+		t.Fatal("delivery became own model input")
+	}
+	if err := c.s.Workflows.Runs.StopCall(t.Context(), w.Parent, w.ID, "parent_stopped"); err != nil {
+		t.Fatal(err)
+	}
+	h.sendFile(upload, name, mime, "原文", 403)
+	h.request("GET", uri, nil, 403).Body.Close()
+	h.readTicket(delivered["download_uri"].(string), "原文")
+}
