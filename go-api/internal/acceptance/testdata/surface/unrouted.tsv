@@ -399,10 +399,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/skills
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/archive
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/versions
-GET	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers
-GET	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>
-GET	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions
-GET	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools/<string:workflow_tool_id>
 GET	/swaggerui/<path:filename>
 GET	/threads

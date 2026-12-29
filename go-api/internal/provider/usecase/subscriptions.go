@@ -17,14 +17,26 @@ func (s *Service) ListTriggerSubscriptions(ctx context.Context, sc domain.Scope,
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Object, 0, len(rows))
 	if len(rows) == 0 {
-		return out, nil
+		return []Object{}, nil
 	}
 	p, err := s.Daemon.TriggerProvider(ctx, sc.Tenant, id)
 	if err != nil {
 		return nil, err
 	}
+	return s.triggerSubscriptionViews(ctx, sc, p, rows)
+}
+
+func (s *Service) VisibleSubscriptions(ctx context.Context, sc domain.Scope, p domain.TriggerProvider) ([]Object, error) {
+	rows, err := s.Store.TriggerSubscriptions(ctx, sc, p.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	return s.triggerSubscriptionViews(ctx, sc, p, rows)
+}
+
+func (s *Service) triggerSubscriptionViews(ctx context.Context, sc domain.Scope, p domain.TriggerProvider, rows []domain.TriggerSubscription) ([]Object, error) {
+	out := make([]Object, 0, len(rows))
 	masked := func(kind, raw string) (domain.Credentials, error) {
 		clear, err := s.openTriggerFields(ctx, sc.Tenant, p, kind, raw)
 		if err != nil {
