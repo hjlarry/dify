@@ -62,6 +62,7 @@ type Service struct {
 	SegmentBatchLimit int
 	SegmentLimit      int
 	Files             Files
+	Transfers         *Transfers
 	External          domain.ExternalGateway
 	Tags              app.Tags
 	Auth              *accounts.Console

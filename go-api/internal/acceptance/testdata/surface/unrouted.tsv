@@ -406,7 +406,6 @@ GET	/openapi/v1/oauth/device/sso-complete
 GET	/openapi/v1/oauth/device/sso-initiate
 GET	/openapi/v1/openapi.json
 GET	/openapi/v1/swagger-ui.html
-GET	/openapi/v1/transfers/<string:transfer_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers
 GET	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets
@@ -767,8 +766,6 @@ POST	/openapi/v1/oauth/device/token
 POST	/openapi/v1/oauth/register
 POST	/openapi/v1/oauth/revoke
 POST	/openapi/v1/oauth/token
-POST	/openapi/v1/transfers
-POST	/openapi/v1/transfers/<string:transfer_id>
 POST	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers
 POST	/openapi/v1/workspaces/<string:workspace_id>/apps/advanced-chat
 POST	/openapi/v1/workspaces/<string:workspace_id>/apps/imports

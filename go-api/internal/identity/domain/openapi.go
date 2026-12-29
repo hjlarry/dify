@@ -51,6 +51,14 @@ type OpenCaller struct {
 	App            *OpenAppTarget
 }
 
+// TransferOwner follows the authenticated login across workspaces.
+func (c OpenCaller) TransferOwner() string {
+	if c.Account != "" {
+		return c.Account
+	}
+	return c.Token
+}
+
 func (c OpenCaller) External() bool { return c.OAuth != nil && c.Account == "" }
 
 type OpenAppAction uint8

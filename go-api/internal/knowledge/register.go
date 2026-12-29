@@ -48,6 +48,18 @@ func setting(key string, def int) int {
 	return n
 }
 
+func transferLimits() usecase.TransferLimits {
+	value := func(name string, fallback int) int32 {
+		n := setting(name, fallback)
+		if n <= 0 || n > 1<<31-1 {
+			return int32(fallback)
+		}
+		return int32(n)
+	}
+	return usecase.TransferLimits{TTL: value("FILE_TRANSFER_TTL_SECONDS", 1800), PerOwner: value("FILE_TRANSFER_MAX_PER_OWNER", 20),
+		Active: value("FILE_TRANSFER_MAX_ACTIVE", 2), Bytes: int64(value("FILE_TRANSFER_MAX_BYTES", 32<<20))}
+}
+
 func uploadLimits() domain.UploadLimits {
 	size := setting("UPLOAD_FILE_SIZE_LIMIT", 15)
 	l := domain.UploadLimits{
@@ -106,6 +118,9 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		ValidateSourceKey: crawl.ValidateSourceKey, Vault: deps.Vault, TokenCounter: deps.TokenCounter, Embedding: deps.Embedding,
 		SegmentBatchLimit: setting("DATASET_MAX_SEGMENTS_PER_REQUEST", 0), SegmentLimit: setting("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000),
 		External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files,
+	}
+	if !auth.Config.DisableOpenMCP {
+		s.Transfers = usecase.NewTransfers(store, deps.Objects, transferLimits())
 	}
 	if mux != nil {
 		transport.API{Service: s, Required: required, Remote: adapter.NewRemoteFiles()}.Register(mux)

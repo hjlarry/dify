@@ -83,6 +83,16 @@ func (b *OpenBody) Take(name string, required bool) (any, bool) {
 	return v, ok
 }
 
+// BoolDefault accepts a missing key but rejects an explicit null.
+func (b *OpenBody) BoolDefault(name string, fallback bool) bool {
+	if _, present := b.fields[name]; present {
+		if value := b.Bool(name, true); value != nil {
+			return *value
+		}
+	}
+	return fallback
+}
+
 func (b *OpenBody) Bool(name string, required bool) *bool {
 	raw, ok := b.Take(name, required)
 	if !ok || raw == nil && !required {
