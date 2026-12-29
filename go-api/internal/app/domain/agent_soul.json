@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "prompt": {
+    "system_prompt": ""
+  },
+  "tools": {
+    "dify_tools": [],
+    "cli_tools": []
+  },
+  "knowledge": {
+    "spaces": [],
+    "sets": []
+  },
+  "human": {
+    "contacts": [],
+    "tools": []
+  },
+  "env": {
+    "variables": [],
+    "secret_refs": []
+  },
+  "config_skills": [],
+  "config_files": [],
+  "config_note": "",
+  "sandbox": {
+    "provider": null,
+    "config": {
+      "image": null,
+      "working_dir": null,
+      "env": [],
+      "cpu": null
+    }
+  },
+  "memory": {
+    "scope": null,
+    "budget": null,
+    "artifacts": []
+  },
+  "model": null,
+  "app_features": {
+    "opening_statement": null,
+    "suggested_questions": null,
+    "suggested_questions_after_answer": null,
+    "speech_to_text": null,
+    "text_to_speech": null,
+    "retriever_resource": null,
+    "show_thoughts": null,
+    "sensitive_word_avoidance": null,
+    "file_upload": {
+      "enabled": true,
+      "allowed_file_extensions": [
+        "JPG",
+        "JPEG",
+        "PNG",
+        "GIF",
+        "WEBP",
+        "SVG"
+      ],
+      "allowed_file_types": [
+        "document",
+        "image",
+        "audio",
+        "video"
+      ],
+      "allowed_file_upload_methods": [
+        "local_file",
+        "remote_url"
+      ],
+      "image": {
+        "enabled": true
+      },
+      "number_limits": 3
+    }
+  },
+  "app_variables": [],
+  "misc_legacy": {
+    "opening_statement": null,
+    "suggested_questions": null,
+    "suggested_questions_after_answer": null,
+    "speech_to_text": null,
+    "text_to_speech": null,
+    "retriever_resource": null,
+    "show_thoughts": null,
+    "sensitive_word_avoidance": null,
+    "file_upload": {
+      "enabled": true,
+      "allowed_file_extensions": [
+        "JPG",
+        "JPEG",
+        "PNG",
+        "GIF",
+        "WEBP",
+        "SVG"
+      ],
+      "allowed_file_types": [
+        "document",
+        "image",
+        "audio",
+        "video"
+      ],
+      "allowed_file_upload_methods": [
+        "local_file",
+        "remote_url"
+      ],
+      "image": {
+        "enabled": true
+      },
+      "number_limits": 3
+    }
+  },
+  "call_agents": [],
+  "allow_temporary_agents": false
+}

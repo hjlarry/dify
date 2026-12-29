@@ -100,6 +100,7 @@ type Key struct {
 }
 
 type Store interface {
+	Roster
 	WriteSettings(ctx context.Context, scope Scope, change SettingsChange) (OpenSettings, error)
 	OpenSettings(ctx context.Context, scope Scope, mode string) (OpenSettings, error)
 	ExternalApps(context.Context, []commercial.ExternalApp) ([]OpenApp, error)

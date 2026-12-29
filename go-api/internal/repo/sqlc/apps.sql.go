@@ -49,7 +49,8 @@ func (q *Queries) ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) 
 const createApp = `-- name: CreateApp :one
 INSERT INTO apps(tenant_id,name,description,mode,icon_type,icon,icon_background,enable_site,enable_api,
                  created_by,updated_by,maintainer,use_icon_as_answer_icon,max_active_requests)
-VALUES($1::text::uuid,$2,$3,$4,$5,$6,$7,true,true,
+VALUES($1::text::uuid,$2,$3,$4::text,$5,$6,$7,
+       $4::text<>'agent',$4::text<>'agent',
        $8::text::uuid,$8::text::uuid,$8::text::uuid,
        $9,$10::integer)
 RETURNING id::text

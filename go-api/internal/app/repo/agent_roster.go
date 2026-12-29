@@ -1,0 +1,77 @@
+package repo
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+// The backing App and its first snapshot are private until publish. Version
+// one is an editing baseline and has no publish-visible revision.
+func (s *Store) CreateAgent(ctx context.Context, sc domain.Scope, m domain.AgentMetadata) (domain.Scope, error) {
+	if err := m.Validate(); err != nil {
+		return domain.Scope{}, err
+	}
+	m.Mode = "agent"
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		var err error
+		sc.App, err = create(ctx, q, sc, m.Metadata, nil)
+		if err != nil {
+			return err
+		}
+		if err = linkModel(ctx, q, sc, nil); err != nil {
+			return err
+		}
+		llm, err := q.WorkspaceDefaultLLM(ctx, sc.Tenant)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		config, hasModel, err := domain.InitialAgentSoul(llm.ProviderName, llm.ModelName)
+		if err != nil {
+			return err
+		}
+		sc.Agent, err = q.InitRosterAgent(ctx, sqlc.InitRosterAgentParams{Tenant: sc.Tenant, App: sc.App, Role: m.AgentRole(), VersionID: uuid.NewString(), RevisionID: uuid.NewString(), Config: config, HasModel: hasModel})
+		if err != nil {
+			return agentWriteError(err)
+		}
+		_, err = startBuildThread(ctx, q, sc)
+		return err
+	})
+	if err != nil {
+		return domain.Scope{}, err
+	}
+	return sc, nil
+}
+
+func startBuildThread(ctx context.Context, q *sqlc.Queries, sc domain.Scope) (string, error) {
+	id, err := q.StartAgentBuildThread(ctx, sqlc.StartAgentBuildThreadParams{Tenant: sc.Tenant, App: sc.App, Agent: sc.Agent, Account: sc.Account})
+	return id, missing(err, domain.ErrMissing)
+}
+
+// Lock the agent before checking its per-editor mapping. A soft-deleted
+// debug conversation is replaced without changing other editors' threads.
+func (s *Store) AgentBuild(ctx context.Context, sc domain.Scope) (domain.AgentBuild, error) {
+	var b domain.AgentBuild
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		owner, err := q.LockAgentBuildOwner(ctx, sqlc.LockAgentBuildOwnerParams{Tenant: sc.Tenant, Agent: sc.Agent, App: sc.App})
+		if err != nil {
+			return missing(err, domain.ErrMissing)
+		}
+		b.AppID, b.Role, b.Ready = owner.AppID, owner.Role, owner.Ready
+		thread, err := q.AgentBuildThread(ctx, sqlc.AgentBuildThreadParams{Tenant: sc.Tenant, Agent: sc.Agent, Account: sc.Account, App: sc.App})
+		if errors.Is(err, pgx.ErrNoRows) {
+			b.Conversation, err = startBuildThread(ctx, q, sc)
+			return err
+		}
+		b.Conversation, b.Messages = thread.Conversation, thread.Messages
+		return err
+	})
+	return b, err
+}

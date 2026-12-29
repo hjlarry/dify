@@ -73,6 +73,7 @@ type Querier interface {
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
+	AgentBuildThread(ctx context.Context, arg AgentBuildThreadParams) (AgentBuildThreadRow, error)
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
@@ -415,6 +416,7 @@ type Querier interface {
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
+	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
 	InsertAgentToolFile(ctx context.Context, arg InsertAgentToolFileParams) (int64, error)
@@ -481,6 +483,7 @@ type Querier interface {
 	LiveChildApp(ctx context.Context, arg LiveChildAppParams) (string, error)
 	LiveFileTransfer(ctx context.Context, transferID string) (LiveFileTransferRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
+	LockAgentBuildOwner(ctx context.Context, arg LockAgentBuildOwnerParams) (LockAgentBuildOwnerRow, error)
 	LockAgentCall(ctx context.Context, arg LockAgentCallParams) (AgentCall, error)
 	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
 	LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error)
@@ -861,6 +864,7 @@ type Querier interface {
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
+	StartAgentBuildThread(ctx context.Context, arg StartAgentBuildThreadParams) (string, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
 	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)

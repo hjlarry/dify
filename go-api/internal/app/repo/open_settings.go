@@ -108,6 +108,10 @@ func writeOpenInfo(ctx context.Context, q *sqlc.Queries, sc domain.Scope, c doma
 	err := q.SyncOpenAgentInfo(ctx, sqlc.SyncOpenAgentInfoParams{
 		Tenant: sc.Tenant, App: sc.App, Agent: c.AgentID, Account: sc.Account,
 		Name: p.Name, Description: p.Description, Role: c.Role, IconType: p.IconType, Icon: p.Icon, Background: p.IconBackground})
+	return agentWriteError(err)
+}
+
+func agentWriteError(err error) error {
 	var conflict *pgconn.PgError
 	if errors.As(err, &conflict) && conflict.Code == "23505" && conflict.ConstraintName == "agents_tenant_id_key" {
 		return domain.ErrAgentNameConflict
