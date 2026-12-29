@@ -32,7 +32,7 @@ func (d WebDefinition) FeatureFields() (View, error) {
 			}
 		}
 		normalizeImageUpload(obj(fields["file_upload"]))
-		form := []View{}
+		form := []any{}
 		for _, n := range d.Graph.Nodes {
 			if n.Type == "custom-note" || n.Data["type"] != "start" {
 				continue
@@ -43,7 +43,7 @@ func (d WebDefinition) FeatureFields() (View, error) {
 				if kind == "" {
 					return nil, ErrInvalid
 				}
-				form = append(form, View{kind: v})
+				form = append(form, map[string]any{kind: v})
 			}
 			break
 		}
@@ -110,7 +110,7 @@ func normalizeImageUpload(upload map[string]any) {
 // Only wire-contract fields may cross the site boundary. In particular
 // neither additional Agent Soul options nor graph node data are public.
 func PublicParameters(fields View) View {
-	out := View{"opening_statement": nil, "suggested_questions": []string{}, "user_input_form": []View{},
+	out := View{"opening_statement": nil, "suggested_questions": []string{}, "user_input_form": []any{},
 		"sensitive_word_avoidance": View{"enabled": false, "type": "", "configs": []any{}},
 		"file_upload":              View{"image": View{"enabled": false, "number_limits": 3, "detail": "high", "transfer_methods": []string{"remote_url", "local_file"}}}}
 	for _, k := range []string{"suggested_questions_after_answer", "retriever_resource", "show_thoughts"} {
