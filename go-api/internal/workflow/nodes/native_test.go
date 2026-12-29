@@ -15,6 +15,7 @@ import (
 )
 
 type nativeFixture struct {
+	skills           domain.WorkspaceSkills
 	job              string
 	launches, closed []string
 	acknowledged     []engine.Fields
@@ -56,7 +57,17 @@ func (f *nativeFixture) Cancel(ctx context.Context, id, reason string) error {
 func (f *nativeFixture) run(t *testing.T, ctx context.Context, config string) (engine.Result, []engine.Chunk, error) {
 	t.Helper()
 	_, rt, _ := nativeInput(t, false)
-	exec := nodes.NativeAgent(nodes.NativeRuntime{Calls: f, Owner: agentOwner(), Models: rt, Backend: f, Sessions: f, InvokeFrom: "debugger"})
+	runtime := nodes.NativeRuntime{Skills: f.skills, Calls: f, Owner: agentOwner(), Models: rt, Backend: f, Sessions: f, InvokeFrom: "debugger"}
+	if f.skills != nil {
+		runtime.Resources = func(_ context.Context, _ engine.Invocation, session domain.AgentSession, soul domain.AgentSoul) (nodes.NativeResources, error) {
+			var res nodes.NativeResources
+			res.Config, res.Warnings = nodes.NativeConfig(soul, session.Agent, session.SnapshotID)
+			shell, err := nodes.NativeShell(soul, "")
+			res.Shell = shell
+			return res, err
+		}
+	}
+	exec := nodes.NativeAgent(runtime)
 	in := engine.Invocation{ID: "exec", RunID: "run", Node: agentNode(t, `"version":"2","agent_node_kind":"dify_agent","agent_task":"untrusted","agent_session_generation":"graph"`+config), Variables: engine.NewPool()}
 	var chunks []engine.Chunk
 	out, err := exec(ctx, in, func(c engine.Chunk) error { chunks = append(chunks, c); return nil })
@@ -187,5 +198,40 @@ func (f *nativeFixture) CloseCalls(_ context.Context, l *domain.CallLaunch, save
 	f.closed = append(f.closed, l.Native)
 	if saved != nil {
 		f.acknowledged = append(f.acknowledged, saved)
+	}
+}
+
+type sessionSkills func(context.Context, domain.SkillSelection) ([]domain.AgentAsset, error)
+
+func (f sessionSkills) RuntimeSkills(ctx context.Context, sel domain.SkillSelection) ([]domain.AgentAsset, error) {
+	return f(ctx, sel)
+}
+
+func TestNativeAgentWorkspaceSkills(t *testing.T) {
+	f := nativeFixture{job: `{"workflow_prompt":"trusted task"}`}
+	lookups := 0
+	f.skills = sessionSkills(func(_ context.Context, sel domain.SkillSelection) ([]domain.AgentAsset, error) {
+		lookups++
+		if sel != (domain.SkillSelection{Tenant: agentOwner().Tenant, Agent: "pinned", Snapshot: "release"}) {
+			t.Fatalf("skill selection %#v", sel)
+		}
+		return []domain.AgentAsset{{WorkspaceSkillID: "private-binding-id", ID: "private-archive-id", Name: "book-flight", Description: "Reserve a flight"}}, nil
+	})
+	f.consume = func(_ context.Context, run, after string, yield func(domain.AgentEvent) error) error {
+		return yield(domain.AgentEvent{Run: run, Type: "run_succeeded", Data: engine.Fields{"output": "ok", "session_snapshot": agentState(run)}})
+	}
+	_, _, err := f.run(t, t.Context(), "")
+	if err != nil || lookups != 1 || len(f.requests) != 1 {
+		t.Fatal(err, lookups, len(f.requests))
+	}
+	raw, err := json.Marshal(f.requests[0])
+	if err != nil || !strings.Contains(string(raw), "Reserve a flight") || !strings.Contains(string(raw), "book-flight") || strings.Contains(string(raw), "private-binding-id") || strings.Contains(string(raw), "private-archive-id") {
+		t.Fatalf("skill metadata %s %v", raw, err)
+	}
+	f.skills = sessionSkills(func(context.Context, domain.SkillSelection) ([]domain.AgentAsset, error) {
+		return nil, errors.New("store offline")
+	})
+	if _, _, err = f.run(t, t.Context(), ""); err == nil || len(f.requests) != 1 {
+		t.Fatal("dispatched despite skill failure", err)
 	}
 }

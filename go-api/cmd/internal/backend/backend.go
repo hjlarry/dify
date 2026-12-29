@@ -27,6 +27,8 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider"
 	plugins "github.com/langgenius/dify/go-api/internal/provider/adapter"
 	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
+	skilldomain "github.com/langgenius/dify/go-api/internal/skill/domain"
+	skillrepo "github.com/langgenius/dify/go-api/internal/skill/repo"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	runtime "github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/migrations"
@@ -40,6 +42,7 @@ type Backend struct {
 	Providers  *models.Service
 	Daemon     *plugins.Client
 	Apps       *app.Service
+	Skills     *skillrepo.Store
 	Knowledge  *datasets.Service
 	Objects    blob.Store
 	Documents  document.Extractor
@@ -100,6 +103,8 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		RankClient: b.Daemon, SourcePlugins: b.Daemon, Generator: b.Daemon, Online: b.Daemon, Vault: b.Providers.Vault, TokenCounter: b.Daemon, Embedding: b.Daemon,
 		Models: b.Providers, Tags: b.Apps.Apps, Objects: b.Objects, Extractor: b.Documents,
 	})
+	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
+	b.Skills = &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}
 	if err = b.openWorkflow(cfg); err != nil {
 		b.Close()
 		return nil, err

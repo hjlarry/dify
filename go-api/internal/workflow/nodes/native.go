@@ -17,11 +17,16 @@ type NativeRuntime struct {
 	Owner             domain.RunOwner
 	InvokeFrom, Trace string
 	Sessions          domain.AgentSessions
+	Skills            domain.WorkspaceSkills
 	Backend           domain.AgentBackend
 	Models            ModelRuntime
 	Resources         func(context.Context, engine.Invocation, domain.AgentSession, domain.AgentSoul) (NativeResources, error)
 	File              NativeFile
 	OutputFiles       NativeOutputFiles
+}
+
+func (rt NativeRuntime) LoadSkills(ctx context.Context, session domain.AgentSession, soul *domain.AgentSoul) error {
+	return soul.LoadSkills(ctx, rt.Skills, domain.SkillSelection{Tenant: session.Scope.Owner.Tenant, Agent: session.Agent, Snapshot: session.SnapshotID}, false)
 }
 
 func nativeError(err error) error {
@@ -75,6 +80,9 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 		soul, err := domain.ParseAgentSoul(session.Config)
 		if err != nil {
 			return out, &engine.NodeError{Type: "agent_model_not_configured", Message: "Workflow Agent node requires Agent Soul model config."}
+		}
+		if err = rt.LoadSkills(ctx, session, &soul); err != nil {
+			return out, nativeError(err)
 		}
 		var job NativeJob
 		d := json.NewDecoder(strings.NewReader(session.Job))

@@ -129,6 +129,11 @@ func (s *Service) prepareNative(ctx context.Context, w domain.CallWork, v callSe
 	f.Writer = nil
 	f.CallLookup = s.materialLookup(w, v.files)
 	rt := s.messageAgent(e, s.agentTools(e, f))
+	if v.plan == nil {
+		if err = rt.LoadSkills(ctx, session, &soul); err != nil {
+			return empty, err
+		}
+	}
 	r := nodes.NativeRequest{Calls: rt.Calls, Child: &w.CallPermit, Session: session, Soul: soul, InvokeFrom: e.Origin}
 	r.Resources, err = rt.Resources(ctx, engine.Invocation{}, session, soul)
 	if err != nil {

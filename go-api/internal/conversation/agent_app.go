@@ -90,6 +90,9 @@ func (s *Service) generateAgent(ctx context.Context, r domain.Request, emit usec
 		if session.Scope != scope || session.Config != g.version.Config || session.Home != g.version.Home {
 			return run.ErrAgentBinding
 		}
+		if err = rt.LoadSkills(ctx, session, &g.soul); err != nil {
+			return err
+		}
 		req := nodes.NativeRequest{Calls: rt.Calls, Session: session, Soul: g.soul, InvokeFrom: g.Origin, Trace: g.traceSession}
 		if rt.Resources != nil {
 			req.Resources, err = rt.Resources(ctx, engine.Invocation{}, session, g.soul)

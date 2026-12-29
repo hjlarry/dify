@@ -79,6 +79,7 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 			return err
 		}
 	}
+	b.Workflows.Runtime.Native.Skills = b.Skills
 	forms := &usecase.Forms{Store: runs, Objects: b.Objects, Vault: b.Providers.Vault, WebURL: cfg.AppWebURL, Global: seconds("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 7*24*time.Hour)}
 	b.Workflows.Forms = forms
 	return nil

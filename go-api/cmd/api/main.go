@@ -20,8 +20,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	providerhttp "github.com/langgenius/dify/go-api/internal/provider/transport"
-	skilldomain "github.com/langgenius/dify/go-api/internal/skill/domain"
-	skillrepo "github.com/langgenius/dify/go-api/internal/skill/repo"
 	skillhttp "github.com/langgenius/dify/go-api/internal/skill/transport"
 	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
 	triggerhttp "github.com/langgenius/dify/go-api/internal/trigger/transport"
@@ -57,8 +55,7 @@ func main() {
 	defer launcher.Close(cfg.ShutdownTimeout)
 	studio := apphttp.API{Service: b.Apps, Files: b.Knowledge.Files, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
 	studio.Register(mux)
-	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
-	skills := skillhttp.API{Models: b.Providers, Client: b.Daemon, Transfers: b.Knowledge.Transfers, Store: &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}, Auth: b.Console.Auth, Required: b.Console.Required, Uploads: b.Knowledge.Files.Limits}
+	skills := skillhttp.API{Models: b.Providers, Client: b.Daemon, Transfers: b.Knowledge.Transfers, Store: b.Skills, Auth: b.Console.Auth, Required: b.Console.Required, Uploads: b.Knowledge.Files.Limits}
 	skills.Register(mux)
 	studio.RegisterService(mux, b.Tokens)
 	knowledge.RegisterAppFiles(mux, b.Knowledge.Files, b.Tokens, b.Console.WebRequired, b.Workflows)
