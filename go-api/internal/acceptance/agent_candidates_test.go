@@ -50,7 +50,7 @@ func TestAgentComposerCandidates(t *testing.T) {
  {"id":"target","data":{"type":"agent","version":"2","agent_node_kind":"dify_agent"}}],
  "edges":[{"source":"a","target":"b"},{"source":"b","target":"target"},{"source":"target","target":"b"},{"source":"c","target":"target"}]}`, d.Account)
 	exec(`INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,node_job_config,workflow_version)
- VALUES($1,$2,$3,'b','roster_agent',$4,'{"declared_outputs":[{"name":"result","type":"number"}],"output_routes":{"enabled":true}}','draft')`, d.Tenant, app, workflow, agent)
+ VALUES($1,$2,$3,'b','roster_agent',$4,'{"declared_outputs":[{"name":"result","type":"number"}],"output_routes":{"enabled":true,"routes":[{"id":"left","name":"A"},{"id":"right","name":"B"}]}}','draft')`, d.Tenant, app, workflow, agent)
 	variable := func(account, node, name string) {
 		exec(`INSERT INTO workflow_draft_variables(app_id,user_id,node_id,name,description,selector,value_type,value,visible,editable)
  VALUES($1,$2,$3,$4,'','[]','string','private value',true,false)`, app, account, node, name)

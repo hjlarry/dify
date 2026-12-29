@@ -144,7 +144,6 @@ GET	/console/api/apps/<uuid:app_id>/workflow/statistics/daily-conversations
 GET	/console/api/apps/<uuid:app_id>/workflow/statistics/daily-terminals
 GET	/console/api/apps/<uuid:app_id>/workflow/statistics/token-costs
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/call-agent-checklist
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs

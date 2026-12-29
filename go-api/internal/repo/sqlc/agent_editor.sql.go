@@ -128,7 +128,9 @@ func (q *Queries) EditorToolApps(ctx context.Context, arg EditorToolAppsParams) 
 }
 
 const lockAgentEditor = `-- name: LockAgentEditor :one
-SELECT g.scope,g.source,g.name,coalesce(g.created_by::text,'')::text AS creator,coalesce(g.backing_app_id::text,g.app_id::text,'')::text AS app,
+SELECT g.scope,g.source,g.name,coalesce(g.app_id::text,'')::text AS owner_app,coalesce(g.backing_app_id::text,'')::text AS backing,
+ coalesce(g.workflow_id::text,'')::text AS workflow,coalesce(g.workflow_node_id,'')::text AS node,
+ coalesce(g.created_by::text,'')::text AS creator,coalesce(g.backing_app_id::text,g.app_id::text,'')::text AS app,
  coalesce(g.active_config_snapshot_id::text,'')::text AS version_id,
  coalesce(g.updated_by::text,g.created_by::text,'')::text AS editor,
  coalesce(v.config_snapshot,'')::text AS config,coalesce(v.home_snapshot_id::text,'')::text AS home
@@ -148,6 +150,10 @@ type LockAgentEditorRow struct {
 	Scope     string `json:"scope"`
 	Source    string `json:"source"`
 	Name      string `json:"name"`
+	OwnerApp  string `json:"owner_app"`
+	Backing   string `json:"backing"`
+	Workflow  string `json:"workflow"`
+	Node      string `json:"node"`
 	Creator   string `json:"creator"`
 	App       string `json:"app"`
 	VersionID string `json:"version_id"`
@@ -163,6 +169,10 @@ func (q *Queries) LockAgentEditor(ctx context.Context, arg LockAgentEditorParams
 		&i.Scope,
 		&i.Source,
 		&i.Name,
+		&i.OwnerApp,
+		&i.Backing,
+		&i.Workflow,
+		&i.Node,
 		&i.Creator,
 		&i.App,
 		&i.VersionID,

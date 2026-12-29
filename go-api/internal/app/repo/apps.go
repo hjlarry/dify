@@ -90,7 +90,7 @@ func (s *Store) Create(ctx context.Context, scope domain.Scope, m domain.Metadat
 	return id, nil
 }
 
-func create(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.Metadata, model map[string]any) (string, error) {
+func createAppRecord(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.Metadata) (string, error) {
 	if m.IconType == nil {
 		emoji := "emoji"
 		m.IconType = &emoji
@@ -98,7 +98,11 @@ func create(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.M
 	if err := checkIcon(ctx, q, scope.Tenant, m.IconType, m.Icon); err != nil {
 		return "", err
 	}
-	id, err := q.CreateApp(ctx, sqlc.CreateAppParams{Tenant: scope.Tenant, Account: scope.Account, Name: m.Name, Mode: m.Mode, Description: m.Description, Icon: m.Icon, IconType: m.IconType, IconBackground: m.IconBackground, UseIconAsAnswerIcon: m.AnswerIcon, MaxActiveRequests: m.MaxActive})
+	return q.CreateApp(ctx, sqlc.CreateAppParams{Tenant: scope.Tenant, Account: scope.Account, Name: m.Name, Mode: m.Mode, Description: m.Description, Icon: m.Icon, IconType: m.IconType, IconBackground: m.IconBackground, UseIconAsAnswerIcon: m.AnswerIcon, MaxActiveRequests: m.MaxActive})
+}
+
+func create(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.Metadata, model map[string]any) (string, error) {
+	id, err := createAppRecord(ctx, q, scope, m)
 	if err != nil {
 		return "", err
 	}

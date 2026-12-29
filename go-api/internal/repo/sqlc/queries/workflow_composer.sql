@@ -11,3 +11,30 @@ WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid
  (b.binding_type='roster_agent' AND b.agent_id=(SELECT s.agent_id FROM agent_config_snapshots s
  WHERE s.tenant_id=b.tenant_id AND s.id=sqlc.arg(snapshot)::text::uuid)))
 ORDER BY b.app_id,b.workflow_id,b.node_id;
+
+-- name: LockComposerBinding :one
+SELECT b.id::text AS id,b.binding_type,coalesce(b.agent_id::text,'')::text AS agent,
+ coalesce(b.current_snapshot_id::text,'')::text AS snapshot,b.node_job_config
+FROM workflow_agent_node_bindings b WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND b.app_id=sqlc.arg(app)::text::uuid AND b.workflow_id=sqlc.arg(workflow)::text::uuid
+ AND b.node_id=sqlc.arg(node) AND b.workflow_version='draft'
+FOR UPDATE;
+
+-- name: ReadComposerRevision :one
+SELECT coalesce(r.revision::text,'0')::text AS revision,coalesce(r.managed,false)::boolean AS managed
+FROM (SELECT 1 AS item) seed LEFT JOIN composer_draft_revisions r
+ ON r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.scope=sqlc.arg(scope);
+
+-- name: NodeEditorVersion :one
+SELECT v.config_snapshot,coalesce(v.home_snapshot_id::text,'')::text AS home,
+ json_build_object('id',v.id,'version',v.version,'display_version',NULL,'snapshot_version',NULL,
+ 'summary',NULL,'version_note',v.version_note,'created_by',v.created_by,
+ 'created_at',floor(extract(epoch FROM v.created_at))::bigint)::text AS metadata
+FROM agent_config_snapshots v
+WHERE v.tenant_id=sqlc.arg(tenant)::text::uuid AND v.agent_id=sqlc.arg(agent)::text::uuid
+ AND v.id=sqlc.arg(snapshot)::text::uuid;
+
+-- name: AttachAgentRuntimeApp :execrows
+UPDATE agents SET backing_app_id=sqlc.arg(app)::text::uuid,updated_at=clock_timestamp()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(agent)::text::uuid
+ AND status='active' AND scope='workflow_only' AND backing_app_id IS NULL;

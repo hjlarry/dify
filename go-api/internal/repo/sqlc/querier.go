@@ -139,6 +139,7 @@ type Querier interface {
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
+	AttachAgentRuntimeApp(ctx context.Context, arg AttachAgentRuntimeAppParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
 	AttachConversationAgent(ctx context.Context, arg AttachConversationAgentParams) (int64, error)
@@ -546,6 +547,7 @@ type Querier interface {
 	LockChildCheckpoint(ctx context.Context, arg LockChildCheckpointParams) (LockChildCheckpointRow, error)
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
+	LockComposerBinding(ctx context.Context, arg LockComposerBindingParams) (LockComposerBindingRow, error)
 	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
@@ -638,6 +640,7 @@ type Querier interface {
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	// A roster binding follows the active version, whereas inline is pinned.
 	NodeComposerSource(ctx context.Context, arg NodeComposerSourceParams) (NodeComposerSourceRow, error)
+	NodeEditorVersion(ctx context.Context, arg NodeEditorVersionParams) (NodeEditorVersionRow, error)
 	NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([]NodeExecutionDetailsRow, error)
 	NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
@@ -725,6 +728,7 @@ type Querier interface {
 	QueueSpaceRevokes(ctx context.Context, arg QueueSpaceRevokesParams) (int64, error)
 	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
+	ReadComposerRevision(ctx context.Context, arg ReadComposerRevisionParams) (ReadComposerRevisionRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
 	ReadIndexSegments(ctx context.Context, arg ReadIndexSegmentsParams) ([]ReadIndexSegmentsRow, error)

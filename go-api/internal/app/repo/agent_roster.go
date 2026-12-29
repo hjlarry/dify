@@ -65,15 +65,19 @@ func (s *Store) AgentBuild(ctx context.Context, sc domain.Scope) (domain.AgentBu
 			return missing(err, domain.ErrMissing)
 		}
 		b.AppID, b.Role, b.Ready = owner.AppID, owner.Role, owner.Ready
-		thread, err := q.AgentBuildThread(ctx, sqlc.AgentBuildThreadParams{Tenant: sc.Tenant, Agent: sc.Agent, Account: sc.Account, App: sc.App})
-		if errors.Is(err, pgx.ErrNoRows) {
-			b.Conversation, err = startBuildThread(ctx, q, sc)
-			return err
-		}
-		b.Conversation, b.Messages = thread.Conversation, thread.Messages
-		return err
+		return ensureBuildThread(ctx, q, sc, &b)
 	})
 	return b, err
+}
+
+func ensureBuildThread(ctx context.Context, q *sqlc.Queries, sc domain.Scope, b *domain.AgentBuild) error {
+	thread, err := q.AgentBuildThread(ctx, sqlc.AgentBuildThreadParams{Tenant: sc.Tenant, Agent: sc.Agent, Account: sc.Account, App: sc.App})
+	if errors.Is(err, pgx.ErrNoRows) {
+		b.Conversation, err = startBuildThread(ctx, q, sc)
+		return err
+	}
+	b.Conversation, b.Messages = thread.Conversation, thread.Messages
+	return err
 }
 
 func (s *Store) AgentRuntimeApplication(ctx context.Context, tenant, agent string) (string, error) {

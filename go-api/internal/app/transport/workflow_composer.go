@@ -3,6 +3,8 @@ package transport
 import (
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
@@ -10,6 +12,7 @@ import (
 func (a API) workflowComposerRoutes(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows/draft/nodes/{node}/agent-composer"
 	a.callRoutes(mux, path, "app_edit")
+	a.handle(mux, "GET", path, "", false, a.workflowComposer)
 	a.handle(mux, "POST", path+"/impact", "", false, a.composerImpact)
 	a.handle(mux, "POST", path+"/validate", "", false, a.validateComposer)
 }
@@ -30,5 +33,22 @@ func (a API) composerImpact(w http.ResponseWriter, r *http.Request, sc domain.Sc
 		return err
 	}
 	httpserver.WriteJSON(w, 200, result)
+	return nil
+}
+
+func (a API) workflowComposer(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	snapshot := r.URL.Query().Get("snapshot_id")
+	if snapshot != "" {
+		id, err := uuid.Parse(snapshot)
+		if err != nil {
+			return domain.ErrAgentVersion
+		}
+		snapshot = id.String()
+	}
+	out, err := a.Service.Apps.WorkflowComposer(r.Context(), sc, r.PathValue("node"), snapshot)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
 	return nil
 }

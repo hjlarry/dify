@@ -49,3 +49,59 @@ func TestWorkflowComposerImpact(t *testing.T) {
 	f.call("POST", path+"/validate", empty, 404)
 	f.call("POST", path+"/impact", empty, 404)
 }
+
+func TestWorkflowComposerRead(t *testing.T) {
+	f := setup(t)
+	app, w, path := nodeEditor(t, f)
+	get := func(suffix string) map[string]any { t.Helper(); return f.call("GET", path+suffix, "", 200) }
+	unbound := get("")
+	if unbound["variant"] != "workflow" || unbound["agent"] != nil || unbound["binding"] != nil || unbound["soul_lock"].(map[string]any)["reason"] != "workflow_only_empty" || unbound["config_revision"] != "0" || unbound["debug_conversation_id"] != nil {
+		t.Fatal(unbound)
+	}
+	f.call("GET", path+"?snapshot_id="+uuid.NewString(), "", 404)
+	exec := func(s string, args ...any) { t.Helper(); pgtest.Exec(t, f.db, s, args...) }
+	agent, version := uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO agents(id,tenant_id,app_id,workflow_id,workflow_node_id,scope,source,name,role,description,active_config_snapshot_id)
+ VALUES($1,$2,$3,$4,'writer','workflow_only','workflow','Writer','worker','',$5)`, agent, f.tenant, app, w, version)
+	exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot) VALUES ($1,$2,$3,1,$4)`, version, f.tenant, agent,
+		`{"app_variables":[{"name":"input","type":"text"}],"config_files":[{"name":"older","file_kind":"upload_file","is_missing":true}]}`)
+	exec(`INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,current_snapshot_id,node_job_config,workflow_version)
+ VALUES($1,$2,$3,'writer','inline_agent',$4,$5,'{"output_routes":{"enabled":true,"routes":[{"id":"left","name":"A"},{"id":"right","name":"B"}]},"declared_outputs":[{"name":"facts","type":"array"}]}','draft')`, f.tenant, app, w, agent, version)
+	exec(`INSERT INTO agent_config_drafts(id,tenant_id,agent_id,draft_type,draft_owner_key,config_snapshot,base_snapshot_id)
+ VALUES(gen_random_uuid(),$1,$2,'draft','',$3,$4)`, f.tenant, agent, `{"config_files":[{"name":"newer","file_kind":"upload_file","is_missing":true}]}`, version)
+	first := get("")
+	second := get("?snapshot_id=" + version)
+	file := func(v map[string]any) any {
+		s := v["agent_soul"].(map[string]any)
+		if len(s["app_variables"].([]any)) != 0 {
+			t.Fatal(s)
+		}
+		return s["config_files"].([]any)[0].(map[string]any)["name"]
+	}
+	if file(first) != "newer" || file(second) != "older" || first["hidden_app_backed"] != true || first["debug_conversation_id"] == nil || first["debug_conversation_id"] != second["debug_conversation_id"] {
+		t.Fatal(first, second)
+	}
+	outputs := first["effective_declared_outputs"].([]any)
+	if len(outputs) != 3 || outputs[1].(map[string]any)["name"] != "switch" || outputs[0].(map[string]any)["required"] != false {
+		t.Fatal(outputs)
+	}
+	var hidden bool
+	if err := f.db.QueryRow(t.Context(), `SELECT NOT enable_site AND NOT enable_api AND mode='agent' AND app_model_config_id IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM sites WHERE app_id=apps.id) FROM apps WHERE id=$1`, first["backing_app_id"]).Scan(&hidden); err != nil || !hidden {
+		t.Fatal(err, hidden)
+	}
+	f.call("GET", "/apps/"+first["backing_app_id"].(string), "", 404)
+	roster := f.call("POST", "/agent", `{"name":"Main"}`, 201)["id"].(string)
+	exec(`UPDATE workflow_agent_node_bindings SET agent_id=$2,binding_type='roster_agent',current_snapshot_id=NULL WHERE workflow_id=$1`, w, roster)
+	if v := get(""); v["agent"] != nil || v["binding"] == nil {
+		t.Fatal(v)
+	}
+	root := "/agent/" + roster
+	saved := f.call("PUT", root+"/composer", composerBody(configuredAgent), 200)
+	current := f.call("POST", root+"/publish", "{}", 200)
+	active := get("")
+	if active["soul_lock"].(map[string]any)["locked"] != true || active["debug_conversation_id"] != nil || active["active_config_snapshot"].(map[string]any)["id"] != current["active_config_snapshot_id"] || active["config_revision"] != saved["config_revision"] {
+		t.Fatal(active)
+	}
+	f.call("GET", path+"?snapshot_id="+version, "", 404)
+}

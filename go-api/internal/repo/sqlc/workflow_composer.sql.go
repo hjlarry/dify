@@ -9,6 +9,26 @@ import (
 	"context"
 )
 
+const attachAgentRuntimeApp = `-- name: AttachAgentRuntimeApp :execrows
+UPDATE agents SET backing_app_id=$1::text::uuid,updated_at=clock_timestamp()
+WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
+ AND status='active' AND scope='workflow_only' AND backing_app_id IS NULL
+`
+
+type AttachAgentRuntimeAppParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+	Agent  string `json:"agent"`
+}
+
+func (q *Queries) AttachAgentRuntimeApp(ctx context.Context, arg AttachAgentRuntimeAppParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachAgentRuntimeApp, arg.App, arg.Tenant, arg.Agent)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const composerSnapshotImpact = `-- name: ComposerSnapshotImpact :many
 SELECT b.app_id::text AS app,b.workflow_id::text AS workflow,b.node_id
 FROM workflow_agent_node_bindings b
@@ -66,4 +86,98 @@ func (q *Queries) ComposerWorkflowApp(ctx context.Context, arg ComposerWorkflowA
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockComposerBinding = `-- name: LockComposerBinding :one
+SELECT b.id::text AS id,b.binding_type,coalesce(b.agent_id::text,'')::text AS agent,
+ coalesce(b.current_snapshot_id::text,'')::text AS snapshot,b.node_job_config
+FROM workflow_agent_node_bindings b WHERE b.tenant_id=$1::text::uuid
+ AND b.app_id=$2::text::uuid AND b.workflow_id=$3::text::uuid
+ AND b.node_id=$4 AND b.workflow_version='draft'
+FOR UPDATE
+`
+
+type LockComposerBindingParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	Workflow string `json:"workflow"`
+	Node     string `json:"node"`
+}
+
+type LockComposerBindingRow struct {
+	ID            string `json:"id"`
+	BindingType   string `json:"binding_type"`
+	Agent         string `json:"agent"`
+	Snapshot      string `json:"snapshot"`
+	NodeJobConfig string `json:"node_job_config"`
+}
+
+func (q *Queries) LockComposerBinding(ctx context.Context, arg LockComposerBindingParams) (LockComposerBindingRow, error) {
+	row := q.db.QueryRow(ctx, lockComposerBinding,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Node,
+	)
+	var i LockComposerBindingRow
+	err := row.Scan(
+		&i.ID,
+		&i.BindingType,
+		&i.Agent,
+		&i.Snapshot,
+		&i.NodeJobConfig,
+	)
+	return i, err
+}
+
+const nodeEditorVersion = `-- name: NodeEditorVersion :one
+SELECT v.config_snapshot,coalesce(v.home_snapshot_id::text,'')::text AS home,
+ json_build_object('id',v.id,'version',v.version,'display_version',NULL,'snapshot_version',NULL,
+ 'summary',NULL,'version_note',v.version_note,'created_by',v.created_by,
+ 'created_at',floor(extract(epoch FROM v.created_at))::bigint)::text AS metadata
+FROM agent_config_snapshots v
+WHERE v.tenant_id=$1::text::uuid AND v.agent_id=$2::text::uuid
+ AND v.id=$3::text::uuid
+`
+
+type NodeEditorVersionParams struct {
+	Tenant   string `json:"tenant"`
+	Agent    string `json:"agent"`
+	Snapshot string `json:"snapshot"`
+}
+
+type NodeEditorVersionRow struct {
+	ConfigSnapshot string `json:"config_snapshot"`
+	Home           string `json:"home"`
+	Metadata       string `json:"metadata"`
+}
+
+func (q *Queries) NodeEditorVersion(ctx context.Context, arg NodeEditorVersionParams) (NodeEditorVersionRow, error) {
+	row := q.db.QueryRow(ctx, nodeEditorVersion, arg.Tenant, arg.Agent, arg.Snapshot)
+	var i NodeEditorVersionRow
+	err := row.Scan(&i.ConfigSnapshot, &i.Home, &i.Metadata)
+	return i, err
+}
+
+const readComposerRevision = `-- name: ReadComposerRevision :one
+SELECT coalesce(r.revision::text,'0')::text AS revision,coalesce(r.managed,false)::boolean AS managed
+FROM (SELECT 1 AS item) seed LEFT JOIN composer_draft_revisions r
+ ON r.tenant_id=$1::text::uuid AND r.scope=$2
+`
+
+type ReadComposerRevisionParams struct {
+	Tenant string `json:"tenant"`
+	Scope  string `json:"scope"`
+}
+
+type ReadComposerRevisionRow struct {
+	Revision string `json:"revision"`
+	Managed  bool   `json:"managed"`
+}
+
+func (q *Queries) ReadComposerRevision(ctx context.Context, arg ReadComposerRevisionParams) (ReadComposerRevisionRow, error) {
+	row := q.db.QueryRow(ctx, readComposerRevision, arg.Tenant, arg.Scope)
+	var i ReadComposerRevisionRow
+	err := row.Scan(&i.Revision, &i.Managed)
+	return i, err
 }
