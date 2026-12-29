@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"encoding/json"
+	"time"
 	"unicode/utf8"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -40,9 +41,15 @@ func (m Mark) Validate() error {
 	return nil
 }
 
+type DraftVersion struct {
+	ID      string
+	Updated time.Time
+}
+
 type PublishPolicy struct {
-	MaxDepth int
-	Sandbox  bool
+	CheckedDraft *DraftVersion
+	MaxDepth     int
+	Sandbox      bool
 }
 type Selection struct {
 	Version, Creator string
@@ -84,6 +91,7 @@ type DraftEdit struct {
 }
 
 type ReleaseSnapshot struct {
+	Version                    DraftVersion
 	Mode                       string
 	Draft, Published           *WorkflowDocument
 	Tested, ServiceAPI, WebApp bool

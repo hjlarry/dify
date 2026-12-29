@@ -71,6 +71,11 @@ func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mar
 		if !draft.ID.Valid {
 			return domain.ErrNoDraft
 		}
+		// Enterprise policy calls run outside this transaction. Verify that the
+		// locked row is still the draft those checks authorized.
+		if checked := policy.CheckedDraft; checked != nil && (checked.ID != draft.ID.String() || !checked.Updated.Equal(draft.UpdatedAt.Time)) {
+			return domain.ErrDraftStale
+		}
 		graph, err := domain.InspectGraph([]byte(draft.Graph), true)
 		if err != nil {
 			return err
@@ -290,6 +295,7 @@ func (s *Store) ReleaseSnapshot(ctx context.Context, scope domain.Scope) (domain
 			out.Published = doc
 			continue
 		}
+		out.Version = domain.DraftVersion{ID: row.Workflow.ID.String(), Updated: row.Workflow.UpdatedAt.Time}
 		out.Draft, out.Mode, out.ServiceAPI, out.WebApp = doc, row.Mode, row.EnableApi, row.EnableSite
 		if row.TestedGraph != "" {
 			var tested map[string]any
