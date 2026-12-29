@@ -107,6 +107,7 @@ type Querier interface {
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
+	ClaimAgentInvestigation(ctx context.Context, lease string) (ClaimAgentInvestigationRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
@@ -368,6 +369,7 @@ type Querier interface {
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
+	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
@@ -460,6 +462,7 @@ type Querier interface {
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
+	SettleAgentInvestigation(ctx context.Context, arg SettleAgentInvestigationParams) (int64, error)
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
