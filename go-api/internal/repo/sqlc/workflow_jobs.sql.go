@@ -130,9 +130,9 @@ func (q *Queries) ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflow
 }
 
 const createScheduledRun = `-- name: CreateScheduledRun :execrows
-INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id)
+INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id,created_at)
 SELECT $1::text::uuid,w.tenant_id,w.app_id,w.id,w.type,$2,w.version,w.graph,$3::text,'scheduled',
-       $4,$5::text::uuid,$6::text::uuid
+       $4,$5::text::uuid,$6::text::uuid,statement_timestamp()
 FROM workflows w WHERE w.tenant_id=$7::text::uuid AND w.app_id=$8::text::uuid AND w.id=$9::text::uuid
  AND w.version=$10 AND w.graph=$11 AND w.features=$12
  AND w.environment_variables=$13 AND w.conversation_variables=$14

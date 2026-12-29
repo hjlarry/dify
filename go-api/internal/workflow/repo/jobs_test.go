@@ -26,6 +26,29 @@ func execution(t *testing.T, s repo.Runs) domain.Execution {
 	}
 	return domain.Execution{Owner: o, Session: "client-id", Definition: v, Task: uuid.NewString(), Origin: "service-api", Trigger: "app-run", Inputs: json.RawMessage(`{"n":42}`)}
 }
+
+// Release checks compare run creation and draft updates on the database clock.
+// Rounding to the legacy whole-second default can move a run across either edit.
+func TestRunCreationTime(t *testing.T) {
+	pool, ctx := pgtest.Open(t), t.Context()
+	api := repo.Runs{Pool: pool}
+	e := execution(t, api)
+	var before time.Time
+	if err := pool.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Schedule(ctx, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	var created, after time.Time
+	if err := pool.QueryRow(ctx, "SELECT created_at AT TIME ZONE 'UTC',clock_timestamp() FROM workflow_runs WHERE id=$1", e.Owner.Run).Scan(&created, &after); err != nil {
+		t.Fatal(err)
+	}
+	if created.Before(before) || created.After(after) {
+		t.Fatalf("run created at %v, outside [%v, %v]", created, before, after)
+	}
+}
+
 func TestExecutionLeasesAndOwnership(t *testing.T) {
 	pool, ctx := pgtest.Open(t), t.Context()
 	api, worker := repo.Runs{Pool: pool}, repo.Runs{Pool: pool}

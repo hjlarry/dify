@@ -28,9 +28,9 @@ SELECT count(*) FROM go_workflow_jobs j WHERE j.tenant_id=sqlc.arg(tenant)::text
 AND j.app_id=sqlc.arg(app)::text::uuid AND j.state IN ('ready','running');
 
 -- name: CreateScheduledRun :execrows
-INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id)
+INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id,created_at)
 SELECT sqlc.arg(run_id)::text::uuid,w.tenant_id,w.app_id,w.id,w.type,sqlc.arg(origin),w.version,w.graph,sqlc.arg(inputs)::text,'scheduled',
-       sqlc.arg(actor_role),sqlc.arg(actor)::text::uuid,sqlc.arg(task)::text::uuid
+       sqlc.arg(actor_role),sqlc.arg(actor)::text::uuid,sqlc.arg(task)::text::uuid,statement_timestamp()
 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.id=sqlc.arg(workflow)::text::uuid
  AND w.version=sqlc.arg(pinned_version) AND w.graph=sqlc.arg(graph) AND w.features=sqlc.arg(features)
  AND w.environment_variables=sqlc.arg(env) AND w.conversation_variables=sqlc.arg(variables)
