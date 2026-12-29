@@ -12,6 +12,7 @@ import (
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true}
+	handle("describe.model_provider", policy, a.openWorkspace("", a.openProvider))
 	handle("get.model", policy, a.openWorkspace("", a.openModels))
 	handle("describe.default_model", policy, a.openWorkspace("", a.openDefault))
 	handle("set.default_model", policy, a.openWorkspace("plugin_model_config", a.openDefault))
@@ -24,7 +25,10 @@ func (a API) openWorkspace(scene string, fn action) func(http.ResponseWriter, *h
 		if err == nil {
 			err = fn(w, r.WithContext(ctx), scope)
 		}
-		if err != nil {
+		if errors.Is(err, domain.ErrMissing) && r.PathValue("provider") != "" {
+			httpserver.WriteJSON(w, 404, object{"code": "provider_not_found", "message": fmt.Sprintf("Provider %s does not exist.", r.PathValue("provider")), "status": 404,
+				"hint": "Provider ids look like langgenius/openai/openai; get.plugin shows them under provides."})
+		} else if err != nil {
 			failure(w, err)
 		}
 	}

@@ -28,6 +28,8 @@ func TestOpenPathSuffixes(t *testing.T) {
 	}
 	paths.register(mux)
 	for _, tt := range []struct{ method, path, want string }{
+		{"GET", "model-providers/acme/demo/model/credentials", ""},
+		{"GET", "model-providers/acme/demo/model/models/extra", ""},
 		{"GET", "model-providers/acme/demo/model", "detail ws/acme/demo/model/"},
 		{"GET", "model-providers/demo/models/settings", "settings ws/demo/"},
 		{"GET", "model-providers/acme%2Fdemo%2Fmodel/models/settings", "settings ws/acme/demo/model/"},

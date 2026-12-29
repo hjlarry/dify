@@ -408,7 +408,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/marketplace/plugins
 GET	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/members
-GET	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>
 GET	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/settings
 GET	/openapi/v1/workspaces/<string:workspace_id>/plugin-tasks/<string:task_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/plugins

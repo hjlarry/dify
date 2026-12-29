@@ -38,7 +38,7 @@ func (w Workspace) Simple(p domain.Provider) Object {
 	return info
 }
 
-func (w Workspace) customTargets(id domain.ID) []domain.Target {
+func (w Workspace) CustomTargets(id domain.ID) []domain.Target {
 	keys := []domain.Target{}
 	seen := map[domain.Target]bool{}
 	for key := range w.Config.Custom {
@@ -75,7 +75,7 @@ func (w Workspace) List(typ string, summary bool) []Object {
 		current, ready := w.Config.Active(base)
 		customModels, unadded := []Object{}, []Object{}
 		hasCustom := false
-		for _, key := range w.customTargets(p.ID) {
+		for _, key := range w.CustomTargets(p.ID) {
 			if _, added := w.Config.Custom[key]; !added {
 				unadded = append(unadded, Object{"model": key.Model, "model_type": key.Type})
 				continue
@@ -149,7 +149,7 @@ func (w Workspace) Default(typ string) (domain.Target, bool) {
 				}
 			}
 		}
-		for _, key := range w.customTargets(p.ID) {
+		for _, key := range w.CustomTargets(p.ID) {
 			if key.Type == typ {
 				if _, ok := w.Config.Active(key); ok && w.Config.IsEnabled(key) {
 					return key, true
@@ -214,7 +214,7 @@ func (s *Service) Models(ctx context.Context, w Workspace, p domain.Provider, ty
 			add(key, m, "predefined-model")
 		}
 	}
-	for _, t := range w.customTargets(p.ID) {
+	for _, t := range w.CustomTargets(p.ID) {
 		if typ != "" && t.Type != typ {
 			continue
 		}

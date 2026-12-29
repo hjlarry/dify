@@ -26,6 +26,11 @@ func (paths openPaths) add(op openOperation, handler http.HandlerFunc) bool {
 		}
 		key := op.Method + " " + prefix + "{tail...}"
 		expr := "^(?P<" + id + ">[^/].*?)"
+		if id == "provider" {
+			// Only short names and publisher/plugin/provider IDs can identify
+			// providers. A bare detail route must not absorb management suffixes.
+			expr = "^(?P<provider>[^/]+|[^/]+/[^/]+/[^/]+)"
+		}
 		// These operations have at most one trailing resource ID and an
 		// optional literal action such as :activate.
 		if before, rest, ok := strings.Cut(suffix, "{"); ok {

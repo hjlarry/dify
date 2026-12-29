@@ -1,7 +1,9 @@
 package acceptance_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
@@ -98,5 +100,45 @@ func TestOpenModels(t *testing.T) {
 	}
 	if page := list("?page=2&limit=1"); page["has_more"] != false || len(page["hints"].([]any)) != 0 {
 		t.Fatal(page)
+	}
+}
+
+func TestOpenProviderDescription(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	token := d.openGrant("openapi:read", d.Tenant)
+	base := openPrefix + "/workspaces/" + d.Tenant + "/model-providers/"
+	if got := d.json(token, "GET", base+"other/demo/missing", nil, 404); got["code"] != "provider_not_found" {
+		t.Fatal(got)
+	}
+	for _, name := range []string{mock.Provider, "demo", "langgenius%2Fdemo%2Fdemo"} {
+		got := d.json(token, "GET", base+name, nil, 200)
+		form := got["credential_form"].([]any)
+		hints := got["hints"].([]any)
+		if got["configured"] != false || got["active_credential"] != nil || len(form) != 2 || got["provider"] != mock.Provider || len(hints) != 2 || hints[0].(object)["op"] != "create.model_provider.credential" {
+			t.Fatal(got)
+		}
+		field := form[0].(object)
+		if len(field) != 7 || field["label"] != "API key" || field["name"] != "api_key" || field["type"] != "secret-input" || field["required"] != true || field["options"] != nil || len(field["show_on"].([]any)) != 0 {
+			t.Fatal(field)
+		}
+	}
+	d.openModel()
+	pgtest.Exec(t, db, `INSERT INTO provider_credentials(tenant_id,provider_name,credential_name,encrypted_config,user_id,visibility) VALUES($1,$2,'other user','not-visible',gen_random_uuid(),'partial_members')`, d.Tenant, mock.Provider)
+	raw, _ := d.service(token, "GET", base+mock.Provider, nil, 200)
+	for _, secret := range []string{"encrypted_config", "not-visible", "other user", "open-test"} {
+		if strings.Contains(string(raw), secret) {
+			t.Fatal("credential data disclosed")
+		}
+	}
+	var got object
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	creds := got["credentials"].([]any)
+	if got["configured"] != true || len(creds) != 1 || len(creds[0].(object)) != 2 || creds[0].(object)["id"] != got["active_credential"].(object)["id"] || len(got["hints"].([]any)) != 1 {
+		t.Fatal(got)
 	}
 }
