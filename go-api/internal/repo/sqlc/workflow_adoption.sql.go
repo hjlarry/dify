@@ -93,15 +93,15 @@ func (q *Queries) InstallPausedExecution(ctx context.Context, arg InstallPausedE
 
 const legacyPauseIDs = `-- name: LegacyPauseIDs :many
 SELECT r.id::text AS id
-FROM workflow_runs r JOIN workflow_pauses p ON p.workflow_run_id=r.id AND p.workflow_id=r.workflow_id AND p.resumed_at IS NULL
-WHERE r.status='paused' AND r.type IN ('workflow','chat') AND r.stop_requested_at IS NULL
+FROM workflow_runs r
+WHERE r.status='paused' AND r.type IN ('workflow','chat')
  AND ($1::text='' OR r.id>nullif($1::text,'')::uuid)
  AND NOT EXISTS(SELECT 1 FROM go_workflow_jobs j WHERE j.run_id=r.id)
- AND EXISTS(SELECT 1 FROM workflow_pause_reasons pr JOIN human_input_forms f ON f.id::text=pr.form_id
-   WHERE pr.pause_id=p.id AND f.workflow_run_id=r.id AND f.form_kind='runtime')
 ORDER BY r.id LIMIT 100
 `
 
+// Scan all retained paused runs. Check ownership, backing state, stop
+// requests and forms during validation so broken rows cannot disappear.
 func (q *Queries) LegacyPauseIDs(ctx context.Context, cursorID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, legacyPauseIDs, cursorID)
 	if err != nil {

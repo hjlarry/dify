@@ -134,3 +134,37 @@ func checkResumedRun(t *testing.T, s *workflow.Service, o domain.RunOwner, task 
 		t.Fatal("duplicate output or step", text.String(), len(events["node_started"]))
 	}
 }
+
+func TestPythonPauseScanRejectsIncompleteRuns(t *testing.T) {
+	c, s, o, _, _ := preparePythonPause(t, "resume")
+	ctx, db := t.Context(), c.Storage.PG
+	// Indexing the scan by valid forms hid broken pauses from both CLI modes.
+	// Even a missing pause row must leave the run visible to the operator.
+	for _, tc := range []struct{ name, damage, restore string }{
+		{"stop in flight", "UPDATE workflow_runs SET stop_requested_at=now() WHERE id=$1", "UPDATE workflow_runs SET stop_requested_at=NULL WHERE id=$1"},
+		{"already resumed", "UPDATE workflow_pauses SET resumed_at=now() WHERE workflow_run_id=$1", "UPDATE workflow_pauses SET resumed_at=NULL WHERE workflow_run_id=$1"},
+		{"wrong workflow", "UPDATE workflow_pauses SET workflow_id=workflow_run_id WHERE workflow_run_id=$1", "UPDATE workflow_pauses SET workflow_id=(SELECT workflow_id FROM workflow_runs WHERE id=$1) WHERE workflow_run_id=$1"},
+		{"test delivery", "UPDATE human_input_forms SET form_kind='delivery_test' WHERE workflow_run_id=$1", "UPDATE human_input_forms SET form_kind='runtime' WHERE workflow_run_id=$1"},
+		{"missing pause", "DELETE FROM workflow_pauses WHERE workflow_run_id=$1", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pgtest.Exec(t, db, tc.damage, o.Run)
+			for _, apply := range []bool{false, true} {
+				n, err := s.ImportPauses(ctx, apply)
+				if n != 0 || err == nil || !strings.Contains(err.Error(), o.Run) {
+					t.Fatalf("apply=%t count=%d: %v", apply, n, err)
+				}
+			}
+			var jobs int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM go_workflow_jobs WHERE run_id=$1", o.Run).Scan(&jobs); err != nil || jobs != 0 {
+				t.Fatal(jobs, err)
+			}
+			if tc.restore != "" {
+				pgtest.Exec(t, db, tc.restore, o.Run)
+				if n, err := s.ImportPauses(ctx, false); err != nil || n != 1 {
+					t.Fatal(n, err)
+				}
+			}
+		})
+	}
+}
