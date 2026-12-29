@@ -170,3 +170,49 @@ func TestOpenSettingsAgentMetadata(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+func TestOpenSettingsSiteChanges(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	sc.App = uuid.NewString()
+	pgtest.Exec(t, s.Pool, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'A','chat',true,true)`, sc.App, sc.Tenant)
+	title := "New"
+	off, on := false, true
+	c := domain.SettingsChange{Mode: "chat", Site: &domain.SitePatch{Title: &title, Inverted: &on}, SiteEnabled: &off}
+	if _, err := s.WriteSettings(ctx, sc, c); !errors.Is(err, domain.ErrMissingSite) {
+		t.Fatal(err)
+	}
+	if r, err := s.OpenSettings(ctx, sc, c.Mode); err != nil || !r.SiteEnabled {
+		t.Fatal("partial update", r, err)
+	}
+	pgtest.Exec(t, s.Pool, `INSERT INTO sites(app_id,title,default_language,code,custom_disclaimer,customize_token_strategy)
+        VALUES($1,'Before','en-US','before','','not_allow')`, sc.App)
+	image, foreign := "image", uuid.NewString()
+	c.Site.IconType, c.Site.Icon = &image, &foreign
+	if _, err := s.WriteSettings(ctx, sc, c); !errors.Is(err, domain.ErrIcon) {
+		t.Fatal("accepted unknown upload", err)
+	}
+	c.Site.IconType, c.Site.Icon = nil, nil
+	r, err := s.WriteSettings(ctx, sc, c)
+	if err != nil || r.SiteEnabled || !r.APIEnabled || r.Site["chat_color_theme_inverted"] != true || r.Site["access_token"] != "before" ||
+		r.SiteResult["title"] != "New" || r.SiteResult["app_id"] != sc.App || r.SiteResult["access_token"] != "before" || len(r.SiteResult) != 17 {
+		t.Fatal(r, err)
+	}
+	c = domain.SettingsChange{Mode: "chat", RotateSite: true}
+	r, err = s.WriteSettings(ctx, sc, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := r.Site["access_token"].(string)
+	if len(code) != 16 || code != r.SiteResult["code"] || code != r.SiteResult["access_token"] || r.Site["title"] != "New" {
+		t.Fatal(r)
+	}
+	r, err = s.WriteSettings(ctx, sc, c)
+	if err != nil || r.Site["access_token"] == code {
+		t.Fatal(r, err)
+	}
+	sc.Tenant = uuid.NewString()
+	if _, err = s.WriteSettings(ctx, sc, c); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal(err)
+	}
+}

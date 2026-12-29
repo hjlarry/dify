@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrMissingSite       = identity.Reject(404, "not_found", "Site not found")
 	ErrAgentNameConflict = identity.Reject(409, "conflict", "Agent name already exists.")
 	ErrAgentNotPublished = identity.Reject(409, "agent_not_published", "Publish the Agent before enabling Web App or API access.")
 	ErrMissing           = identity.Reject(404, "not_found", "App not found.")

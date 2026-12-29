@@ -457,6 +457,7 @@ type Querier interface {
 	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
+	LockSiteSettings(ctx context.Context, arg LockSiteSettingsParams) (LockSiteSettingsRow, error)
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
 	LockSpaceRevision(ctx context.Context, arg LockSpaceRevisionParams) (LockSpaceRevisionRow, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
@@ -777,6 +778,7 @@ type Querier interface {
 	WorkspaceMembers(ctx context.Context, arg WorkspaceMembersParams) ([]byte, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
+	WriteSiteSettings(ctx context.Context, arg WriteSiteSettingsParams) ([]byte, error)
 }
 
 var _ Querier = (*Queries)(nil)

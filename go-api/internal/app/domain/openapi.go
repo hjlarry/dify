@@ -25,7 +25,7 @@ type OpenApp struct {
 // OpenSettings keeps the two access switches separate from publication.
 // Only agent apps require a publish-visible snapshot to advertise access.
 type OpenSettings struct {
-	Info, Site                     View
+	Info, Site, SiteResult         View
 	APIEnabled, SiteEnabled, Ready bool
 	RPM, RPH                       int32
 }
@@ -35,4 +35,7 @@ type SettingsChange struct {
 	APIEnabled    *bool
 	Info          *Patch
 	Role          *string
+	Site          *SitePatch
+	SiteEnabled   *bool
+	RotateSite    bool
 }

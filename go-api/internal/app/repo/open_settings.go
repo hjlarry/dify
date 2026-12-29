@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -32,22 +33,32 @@ func (s *Store) WriteSettings(ctx context.Context, sc domain.Scope, change domai
 		if err != nil {
 			return err
 		}
-		if enabled := change.APIEnabled; enabled != nil {
-			if *enabled && !current.Ready {
-				return domain.ErrAgentNotPublished
+		api, site := change.APIEnabled, change.SiteEnabled
+		if !current.Ready && (api != nil && *api || site != nil && *site) {
+			return domain.ErrAgentNotPublished
+		}
+		toggled := api != nil && *api != current.APIEnabled || site != nil && *site != current.SiteEnabled
+		if toggled {
+			err = q.UpdateApp(ctx, sqlc.UpdateAppParams{Tenant: sc.Tenant, App: sc.App, Account: sc.Account, EnableApi: api, EnableSite: site})
+			if err != nil {
+				return err
 			}
-			if *enabled != current.APIEnabled {
-				if err = q.UpdateApp(ctx, sqlc.UpdateAppParams{Tenant: sc.Tenant, App: sc.App, Account: sc.Account, EnableApi: enabled}); err != nil {
-					return err
-				}
-				current.APIEnabled = *enabled
+		}
+		var result domain.View
+		if change.Site != nil || change.RotateSite {
+			result, err = writeSite(ctx, q, sc, change)
+			if err != nil {
+				return err
 			}
 		}
 		if change.Info != nil {
 			if err = writeOpenInfo(ctx, q, sc, change, current.Info); err != nil {
 				return err
 			}
+		}
+		if toggled || result != nil || change.Info != nil {
 			current, err = readSettings(ctx, q, sc, a.Mode)
+			current.SiteResult = result
 			if err != nil {
 				return err
 			}
@@ -106,4 +117,63 @@ func writeOpenInfo(ctx context.Context, q *sqlc.Queries, sc domain.Scope, c doma
 		return domain.ErrAgentNameConflict
 	}
 	return err
+}
+
+func writeSite(ctx context.Context, q *sqlc.Queries, sc domain.Scope, c domain.SettingsChange) (domain.View, error) {
+	site, err := q.LockSiteSettings(ctx, sqlc.LockSiteSettingsParams{Tenant: sc.Tenant, App: sc.App})
+	if err != nil {
+		return nil, missing(err, domain.ErrMissingSite)
+	}
+	args := sqlc.WriteSiteSettingsParams{Tenant: sc.Tenant, App: sc.App, Site: site.Site, Account: sc.Account}
+	if p := c.Site; p != nil {
+		stored := domain.View{}
+		if site.Icon != nil {
+			stored["icon"] = *site.Icon
+		}
+		if site.IconType != nil {
+			stored["icon_type"] = *site.IconType
+		}
+		if err = verifyChangedIcon(ctx, q, sc.Tenant, stored, p.IconType, p.Icon); err != nil {
+			return nil, err
+		}
+		args.Title = p.Title
+		args.IconType = p.IconType
+		args.Icon = p.Icon
+		args.IconBackground = p.IconBackground
+		args.Description = p.Description
+		args.DefaultLanguage = p.DefaultLanguage
+		args.ChatColorTheme = p.Theme
+		args.ChatColorThemeInverted = p.Inverted
+		args.CustomizeDomain = p.CustomDomain
+		args.Copyright = p.Copyright
+		args.PrivacyPolicy = p.Privacy
+		args.InputPlaceholder = p.Placeholder
+		args.CustomDisclaimer = p.Disclaimer
+		args.CustomizeTokenStrategy = p.Strategy
+		args.PromptPublic = p.PromptPublic
+		args.ShowWorkflowSteps = p.ShowSteps
+		args.UseIconAsAnswerIcon = p.AnswerIcon
+	}
+	for range 3 {
+		if c.RotateSite {
+			token, err := code(16)
+			if err != nil {
+				return nil, err
+			}
+			args.NewCode = &token
+		}
+		row, err := q.WriteSiteSettings(ctx, args)
+		if c.RotateSite && errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, missing(err, domain.ErrMissingSite)
+		}
+		var result domain.View
+		if err = json.Unmarshal(row, &result); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	return nil, errors.New("site code collision")
 }
