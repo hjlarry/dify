@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -18,25 +19,92 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 	if err != nil {
 		return req, err
 	}
+	var record domain.ToolCredential
+	if len(p.Schema("api-key"))+len(p.Schema("oauth2")) > 0 {
+		record, err = s.toolCredential(ctx, sc, id, credential)
+		if err != nil {
+			return req, err
+		}
+	}
+	return s.prepareTool(ctx, sc, p, name, &record)
+}
+
+func (s *Service) toolCredential(ctx context.Context, sc domain.Scope, id domain.ID, credential string) (domain.ToolCredential, error) {
+	rows, err := s.Store.ToolCredentials(ctx, sc, id, credential)
+	if err != nil {
+		return domain.ToolCredential{}, err
+	}
+	if len(rows) == 0 || credential != "" && rows[0].ID != credential {
+		return domain.ToolCredential{}, domain.ErrCredentialMissing
+	}
+	return rows[0], nil
+}
+
+// ResolveTestTool checks one explicit, visible selection. It never substitutes
+// a workspace default, nor returns a runtime secret after a failed check.
+func (s *Service) ResolveTestTool(ctx context.Context, sc domain.Scope, id domain.ID, name, credential string, allowed []string) (domain.ToolRequest, *domain.CredentialCheck, error) {
+	var empty domain.ToolRequest
+	if uuid.Validate(credential) != nil {
+		return empty, nil, domain.ErrCredentialMissing
+	}
+	record, err := s.toolCredential(ctx, sc, id, credential)
+	if err != nil {
+		return empty, nil, err
+	}
+	kind := record.Kind
+	if !slices.Contains(allowed, kind) || kind != "api-key" && kind != "oauth2" {
+		return empty, nil, domain.ErrCredentialType
+	}
+	p, err := s.Daemon.ToolProvider(ctx, sc.Tenant, id)
+	if err != nil {
+		return empty, nil, err
+	}
+	if len(p.Schema(kind)) == 0 {
+		return empty, nil, domain.ErrCredentialType
+	}
+	req, err := s.prepareTool(ctx, sc, p, name, &record)
+	if err != nil {
+		return empty, nil, err
+	}
+	if record.ID != credential || record.Kind != kind {
+		return empty, nil, domain.ErrCredentialType
+	}
+	check, err := s.Daemon.CheckTool(ctx, req.Dispatch)
+	if err != nil {
+		return empty, nil, err
+	}
+	// Recheck visibility and compare the exact post-refresh ciphertext after
+	// the external operation, without holding a database lock across the call.
+	current, err := s.toolCredential(ctx, sc, id, credential)
+	if err != nil {
+		return empty, nil, err
+	}
+	if current.Kind != kind {
+		return empty, nil, domain.ErrCredentialType
+	}
+	if current.Sealed != record.Sealed {
+		return empty, nil, domain.ErrCredentialChanged
+	}
+	if check.Status != "valid" && check.Status != "unsupported" {
+		return empty, &check, domain.ErrValidation
+	}
+	return req, &check, nil
+}
+
+func (s *Service) prepareTool(ctx context.Context, sc domain.Scope, p domain.ToolProvider, name string, record *domain.ToolCredential) (domain.ToolRequest, error) {
+	var req domain.ToolRequest
 	declaration, err := p.Tool(name)
 	if err != nil {
 		return req, err
 	}
+	id := p.ID
 	d := domain.Dispatch{ID: id, Identifier: p.Identifier, Tenant: sc.Tenant, User: sc.Account, CredentialType: "unauthorized", Credentials: domain.Credentials{}}
-	if len(p.Schema("api-key"))+len(p.Schema("oauth2")) > 0 {
-		rows, err := s.Store.ToolCredentials(ctx, sc, id, credential)
-		if err != nil {
-			return req, err
-		}
-		if len(rows) == 0 {
-			return req, domain.ErrCredentialMissing
-		}
-		record := rows[0]
+	if record.ID != "" {
 		if record.NeedsRefresh() {
 			if record.Kind != "oauth2" {
 				return req, domain.ErrCredentials
 			}
-			record, err = s.Store.RefreshTool(ctx, sc, id, record.ID, func(ctx context.Context, r domain.ToolCredential) (string, int64, error) {
+			*record, err = s.Store.RefreshTool(ctx, sc, id, record.ID, func(ctx context.Context, r domain.ToolCredential) (string, int64, error) {
 				return s.refreshTool(ctx, sc, p, r)
 			})
 			if err != nil {

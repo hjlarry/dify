@@ -13,6 +13,7 @@ import (
 const Hidden = "[__HIDDEN__]"
 
 var (
+	ErrCredentialType    = errors.New("unsupported credential type for this tool")
 	ErrCredentials       = errors.New("provider credentials unavailable")
 	ErrInvalid           = identity.Reject(400, "invalid_param", "Invalid provider parameters.")
 	ErrMissing           = identity.Reject(404, "not_found", "Provider or model not found.")

@@ -1,6 +1,7 @@
 package provider_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -16,7 +17,19 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/provider/usecase"
 )
+
+type checkDaemon struct {
+	usecase.Daemon
+	duringCheck func()
+}
+
+func (d checkDaemon) CheckTool(ctx context.Context, req domain.Dispatch) (domain.CredentialCheck, error) {
+	result, err := d.Daemon.CheckTool(ctx, req)
+	d.duringCheck()
+	return result, err
+}
 
 func TestToolCredentialRuntime(t *testing.T) {
 	const path = ws + "tool-provider/builtin/" + mock.Provider + "/"
@@ -106,6 +119,52 @@ func TestToolCredentialRuntime(t *testing.T) {
 	var stored string
 	if err := c.Storage.PG.QueryRow(ctx, "SELECT encrypted_credentials FROM tool_builtin_providers WHERE id=$1", second).Scan(&stored); err != nil || strings.Contains(stored, secret) {
 		t.Fatal("unsealed storage", err)
+	}
+	allowed := []string{"api-key"}
+	tested, check, err := svc.ResolveTestTool(ctx, scope, id, "lookup", first, allowed)
+	if err != nil || check == nil || check.Status != "valid" || tested.Dispatch.CredentialID != first || tested.Dispatch.Credentials[key] != secret {
+		t.Fatal("explicit test selection", err)
+	}
+	beforeChecks := len(d.Calls())
+	for _, tc := range []struct {
+		scope domain.Scope
+		value string
+		kinds []string
+		want  error
+	}{
+		{scope, "", allowed, domain.ErrCredentialMissing},
+		{scope, uuid.NewString(), allowed, domain.ErrCredentialMissing},
+		{scope, first, []string{"oauth2"}, domain.ErrCredentialType},
+		{scope, first, nil, domain.ErrCredentialType},
+		{domain.Scope{Tenant: uuid.NewString(), Account: scope.Account}, first, allowed, domain.ErrCredentialMissing},
+	} {
+		req, check, err := svc.ResolveTestTool(ctx, tc.scope, id, "lookup", tc.value, tc.kinds)
+		if !errors.Is(err, tc.want) || check != nil || req.Dispatch.Credentials != nil {
+			t.Fatal("selection bypass", err)
+		}
+	}
+	if len(d.Calls()) != beforeChecks {
+		t.Fatal("called provider for missing or incompatible selection")
+	}
+	original := svc.Daemon
+	for _, tc := range []struct {
+		change string
+		want   error
+	}{
+		{"encrypted_credentials='replaced'", domain.ErrCredentialChanged},
+		{"credential_type='oauth2'", domain.ErrCredentialType},
+		{"visibility='partial_members',user_id=gen_random_uuid()", domain.ErrCredentialMissing},
+	} {
+		other := add(secret, 200)
+		svc.Daemon = checkDaemon{original, func() {
+			pgtest.Exec(t, c.Storage.PG, "UPDATE tool_builtin_providers SET "+tc.change+" WHERE id=$1", other)
+		}}
+		req, check, err := svc.ResolveTestTool(ctx, scope, id, "lookup", other, allowed)
+		if !errors.Is(err, tc.want) || check != nil || req.Dispatch.Credentials != nil {
+			t.Fatal("test selection changed during validation", err)
+		}
+		svc.Daemon = original
+		pgtest.Exec(t, c.Storage.PG, "DELETE FROM tool_builtin_providers WHERE id=$1", other)
 	}
 	req, err := svc.ResolveTool(ctx, scope, id, "lookup", "")
 	if err != nil {
