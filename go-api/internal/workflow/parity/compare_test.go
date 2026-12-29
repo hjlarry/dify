@@ -1,8 +1,10 @@
 package parity
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -80,35 +82,84 @@ func validateOrder(rows []record) error {
 	return nil
 }
 
-func group(rows []record) map[string][]record {
-	result := make(map[string][]record)
-	for _, r := range rows {
-		key := strings.Join([]string{r.str("frame_id"), r.str("node_id"), r.str("edge_id"), r.str("code"), r.str("node")}, "/")
-		result[key] = append(result[key], r)
-	}
-	return result
+type eventGroup struct{ frame, node, edge, code, call string }
+
+func groupOf(r record) eventGroup {
+	return eventGroup{r.str("frame_id"), r.str("node_id"), r.str("edge_id"), r.str("code"), r.str("node")}
 }
 
-func compareRecords(label string, want, got []record) error {
-	if len(want) != len(got) {
-		return fmt.Errorf("%s: expected %d records, got %d", label, len(want), len(got))
+// Keep diagnostics stable even when independent branches finish in a
+// different order. Report the first mismatch in reference order, including
+// missing, surplus and retried calls, without dumping an entire transcript.
+func divergence(label string, i, attempt int, want, got record) error {
+	point := want
+	if point == nil {
+		point = got
 	}
-	for i, r := range want {
-		if !reflect.DeepEqual(r, got[i]) {
-			return fmt.Errorf("%s[%d] %s attempt %v: expected %v, got %v", label, i, r.str("kind"), r["retry_index"], r, got[i])
+	group := groupOf(point)
+	node := cmp.Or(group.node, group.edge, group.call, group.code, "graph")
+	where := fmt.Sprintf("%s[%d] frame=%s node=%s attempt=%d", label, i, cmp.Or(group.frame, "root"), node, attempt)
+	if want == nil {
+		return fmt.Errorf("%s: unexpected %s", where, cmp.Or(got.str("kind"), "call"))
+	}
+	if got == nil {
+		return fmt.Errorf("%s: missing %s", where, cmp.Or(want.str("kind"), "call"))
+	}
+	keys := maps.Clone(want)
+	maps.Copy(keys, got)
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		a, okA := want[key]
+		b, okB := got[key]
+		if okA != okB || !reflect.DeepEqual(a, b) {
+			return fmt.Errorf("%s %s.%s: expected %.300v (present=%t), got %.300v (present=%t)", where, cmp.Or(want.str("kind"), "call"), key, a, okA, b, okB)
 		}
 	}
 	return nil
 }
 
-func compareGroups(label string, want, got []record) error {
-	if len(want) != len(got) {
-		return fmt.Errorf("%s: expected %d records, got %d", label, len(want), len(got))
+func compareRecords(label string, want, got []record) error {
+	for i, row := range want {
+		if i >= len(got) {
+			return divergence(label, i, 1, row, nil)
+		}
+		if !reflect.DeepEqual(row, got[i]) {
+			return divergence(label, i, 1, row, got[i])
+		}
 	}
-	actual := group(got)
-	for key, rows := range group(want) {
-		if err := compareRecords(label+" "+key, rows, actual[key]); err != nil {
-			return err
+	if len(got) > len(want) {
+		return divergence(label, len(want), 1, nil, got[len(want)])
+	}
+	return nil
+}
+
+func compareGroups(label string, want, got []record) error {
+	positions := map[eventGroup][]int{}
+	for i, row := range got {
+		key := groupOf(row)
+		positions[key] = append(positions[key], i)
+	}
+	attempts := map[eventGroup]int{}
+	used := make([]bool, len(got))
+	for i, row := range want {
+		key := groupOf(row)
+		attempt := attempts[key] + 1
+		indices := positions[key]
+		if len(indices) == 0 {
+			return divergence(label, i, attempt, row, nil)
+		}
+		index := indices[0]
+		positions[key] = indices[1:]
+		used[index] = true
+		if !reflect.DeepEqual(row, got[index]) {
+			return divergence(label, i, attempt, row, got[index])
+		}
+		if row.str("kind") == "NodeRunRetry" || label == "calls" {
+			attempts[key]++
+		}
+	}
+	for i, seen := range used {
+		if !seen {
+			return divergence(label, i, attempts[groupOf(got[i])]+1, nil, got[i])
 		}
 	}
 	return nil

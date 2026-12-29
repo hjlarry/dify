@@ -373,25 +373,31 @@ func TestGraphonSchedulerParity(t *testing.T) {
 // the abort command. Its result never becomes an event or a counted step.
 // Detect that discrepancy explicitly. Do not perform the extra side effect
 // or relax the comparison for any other workload.
+var abortBoundary = map[string]string{"step_limit": "after", "stop_active": "after", "time_limit": "service", "stop_retry": "service"}
+
 func TestGraphonAbortBoundary(t *testing.T) {
 	corpus := corpusFor(t)
-	for name, extra := range map[string]string{"step_limit": "after", "stop_active": "after", "time_limit": "service", "stop_retry": "service"} {
+	for name, extra := range abortBoundary {
 		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				c := corpus[name]
-				got := checkTrace(t, c)
-				calls := c.Expected.Calls
-				last := len(calls) - 1
-				if last < 0 || calls[last].str("code") != extra || len(got) != last {
-					t.Fatal("unexpected effects", got, calls)
-				}
-				if err := compareRecords("acknowledged attempts", calls[:last], got); err != nil {
-					t.Fatal(err)
-				}
-				if compareRecords("all calls", calls, got) == nil {
-					t.Fatal("replayed an unacknowledged call")
-				}
-			})
+			checkAbort(t, corpus[name], extra)
 		})
 	}
+}
+
+func checkAbort(t *testing.T, c scenario, extra string) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		got := checkTrace(t, c)
+		calls := c.Expected.Calls
+		last := len(calls) - 1
+		if last < 0 || calls[last].str("code") != extra || len(got) != last {
+			t.Fatal("unexpected effects", got, calls)
+		}
+		if err := compareRecords("acknowledged attempts", calls[:last], got); err != nil {
+			t.Fatal(err)
+		}
+		if compareRecords("all calls", calls, got) == nil {
+			t.Fatal("replayed an unacknowledged call")
+		}
+	})
 }

@@ -11,24 +11,7 @@ import (
 func TestGraphonCompilationParity(t *testing.T) {
 	for name, s := range corpusFor(t) {
 		t.Run(name, func(t *testing.T) {
-			p, err := workflow.CompileDSL(s.Case.Workflow, "")
-			reject := s.Expected.Rejection
-			if reject["stage"] == "graph_init" {
-				want := reject["message"]
-				// The Python schema library includes an input preview and a
-				// versioned documentation URL. Avoid echoing submitted values.
-				if reject["type"] == "ValidationError" {
-					want, _, _ = strings.Cut(want, " [type=")
-				}
-				if err == nil || err.Error() != want {
-					t.Fatalf("compile: got %v, want %s", err, want)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			checkFrames(t, p)
+			checkCompilation(t, s)
 		})
 	}
 }
@@ -45,4 +28,26 @@ func checkFrames(t *testing.T, p *engine.Plan) {
 			checkFrames(t, child)
 		}
 	}
+}
+
+func checkCompilation(t *testing.T, s scenario) {
+	t.Helper()
+	p, err := workflow.CompileDSL(s.Case.Workflow, "")
+	reject := s.Expected.Rejection
+	if reject["stage"] == "graph_init" {
+		want := reject["message"]
+		// The Python schema library includes an input preview and a
+		// versioned documentation URL. Avoid echoing submitted values.
+		if reject["type"] == "ValidationError" {
+			want, _, _ = strings.Cut(want, " [type=")
+		}
+		if err == nil || err.Error() != want {
+			t.Fatalf("compile: got %v, want %s", err, want)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFrames(t, p)
 }
