@@ -149,6 +149,52 @@ func (q *Queries) ChatVariables(ctx context.Context, arg ChatVariablesParams) ([
 	return items, nil
 }
 
+const consoleChatVariables = `-- name: ConsoleChatVariables :many
+SELECT v.id::text AS id,v.data,v.created_at,v.updated_at
+FROM workflow_conversation_variables v JOIN apps a ON a.id=v.app_id
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+ AND a.mode='advanced-chat' AND a.status='normal' AND v.conversation_id=$3::text::uuid
+ORDER BY v.created_at,v.id LIMIT 100
+`
+
+type ConsoleChatVariablesParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+}
+
+type ConsoleChatVariablesRow struct {
+	ID        string           `json:"id"`
+	Data      string           `json:"data"`
+	CreatedAt pgtype.Timestamp `json:"created_at"`
+	UpdatedAt pgtype.Timestamp `json:"updated_at"`
+}
+
+func (q *Queries) ConsoleChatVariables(ctx context.Context, arg ConsoleChatVariablesParams) ([]ConsoleChatVariablesRow, error) {
+	rows, err := q.db.Query(ctx, consoleChatVariables, arg.Tenant, arg.App, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ConsoleChatVariablesRow{}
+	for rows.Next() {
+		var i ConsoleChatVariablesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Data,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockChatVariable = `-- name: LockChatVariable :one
 SELECT v.data FROM workflow_conversation_variables v
 JOIN conversations c ON c.id=v.conversation_id AND c.app_id=v.app_id

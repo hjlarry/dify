@@ -32,3 +32,10 @@ FOR UPDATE OF c,v;
 UPDATE workflow_conversation_variables SET data=sqlc.arg(payload)::text,updated_at=CURRENT_TIMESTAMP
 WHERE app_id=sqlc.arg(app)::text::uuid AND conversation_id=sqlc.arg(conversation)::text::uuid AND id=sqlc.arg(variable)::text::uuid
 RETURNING id::text AS id,data,created_at,updated_at;
+
+-- name: ConsoleChatVariables :many
+SELECT v.id::text AS id,v.data,v.created_at,v.updated_at
+FROM workflow_conversation_variables v JOIN apps a ON a.id=v.app_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+ AND a.mode='advanced-chat' AND a.status='normal' AND v.conversation_id=sqlc.arg(conversation)::text::uuid
+ORDER BY v.created_at,v.id LIMIT 100;

@@ -13,6 +13,7 @@ import (
 )
 
 func (a API) consoleMessageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /console/api/apps/{app}/conversation-variables", a.Required(a.consoleVariables))
 	mux.HandleFunc("DELETE /console/api/apps/{app}/chat-conversations/{conversation}", a.Required(a.deleteConsoleConversation))
 	mux.HandleFunc("GET /console/api/apps/{app}/agent/logs", a.Required(a.legacyAgentLog))
 	mux.HandleFunc("POST /console/api/agent/{agent}/build-chat/finalize", a.Required(a.finalizeBuild))
@@ -206,4 +207,32 @@ func (a API) deleteConsoleConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.remove(w, r, c, payload{})
+}
+
+func (a API) consoleVariables(w http.ResponseWriter, r *http.Request) {
+	c, err := a.consoleCaller(r, "app_create_and_management", false)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	if c.Mode != "advanced-chat" {
+		reject(w, app.ErrConsoleApp)
+		return
+	}
+	q := r.URL.Query()
+	if !q.Has("conversation_id") {
+		httpserver.MissingFields(w, "conversation_id")
+		return
+	}
+	id := q.Get("conversation_id")
+	if uuid.Validate(id) != nil {
+		httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid conversation_id.")
+		return
+	}
+	rows, err := a.Service.Store.ConsoleVariables(r.Context(), c, id)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, fields{"page": 1, "limit": 100, "total": len(rows), "has_more": false, "data": rows})
 }

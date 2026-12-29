@@ -79,3 +79,21 @@ func (s Store) ChangeVariable(ctx context.Context, c domain.Caller, id, variable
 	})
 	return result, err
 }
+
+func (s Store) ConsoleVariables(ctx context.Context, c domain.Caller, conversation string) ([]domain.Variable, error) {
+	if !c.Valid() || c.Mode != "advanced-chat" || c.Role != "account" || c.Origin != "debugger" || uuid.Validate(conversation) != nil {
+		return nil, domain.ErrInvalid
+	}
+	rows, err := sqlc.New(s.Pool).ConsoleChatVariables(ctx, sqlc.ConsoleChatVariablesParams{Tenant: c.Tenant, App: c.App, Conversation: conversation})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Variable, len(rows))
+	for i, row := range rows {
+		out[i], err = publicVariable(sqlc.ChatVariablesRow(row))
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

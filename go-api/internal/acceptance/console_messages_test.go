@@ -289,3 +289,37 @@ func TestConsoleMessageDelete(t *testing.T) {
 		t.Fatal("missing deletion contract")
 	}
 }
+
+func TestConsoleMessageVariables(t *testing.T) {
+	m := monitorSetup(t)
+	root := "apps/" + m.app + "/conversation-variables"
+	m.JSON("GET", root, nil, 404)
+	m.exec(`UPDATE apps SET mode='advanced-chat' WHERE id=$1`, m.app)
+	m.JSON("GET", root, nil, 422)
+	m.JSON("GET", root+"?conversation_id=bad", nil, 422)
+	key := uuid.NewString()
+	m.exec(`INSERT INTO workflow_conversation_variables(id,app_id,conversation_id,data,created_at,updated_at) VALUES
+    ($1,$2,$3,'{"id":"original","name":"calls","value_type":"integer","value":8,"description":"Count"}','2026-01-01','2026-01-02'),
+    (gen_random_uuid(),$2,$3,'{"name":"data","value_type":"object","value":{"a":true,"b":null}}','2026-01-02','2026-01-03'),
+    (gen_random_uuid(),$4,$3,'{"name":"hidden","value_type":"string","value":"other"}','2025-01-01','2025-01-01')`, key, m.app, m.conversation, m.flow)
+	path := root + "?conversation_id="
+	get := func(id string) object { return m.JSON("GET", path+id, nil, 200) }
+	if page := get(uuid.NewString()); len(page["data"].([]any)) != 0 {
+		t.Fatal(page)
+	}
+	page := get(m.conversation)
+	if page["page"] != float64(1) || page["limit"] != float64(100) || page["total"] != float64(2) || page["has_more"] != false {
+		t.Fatal(page)
+	}
+	items := page["data"].([]any)
+	a, b := items[0].(object), items[1].(object)
+	if a["value_type"] != "number" || a["value"] != "8" || a["id"] != key || a["description"] != "Count" || a["created_at"] != float64(1767225600) || b["value"] != "{'a': True, 'b': None}" {
+		t.Fatal(items)
+	}
+	m.exec(`INSERT INTO workflow_conversation_variables(id,app_id,conversation_id,data,created_at)
+        SELECT gen_random_uuid(),$1,$2,'{"name":"tail","value_type":"string","value":"x"}','2026-03-01' FROM generate_series(1,101)`, m.app, m.conversation)
+	page = get(m.conversation)
+	if page["total"] != float64(100) || len(page["data"].([]any)) != 100 || page["has_more"] != false {
+		t.Fatal(page["total"])
+	}
+}

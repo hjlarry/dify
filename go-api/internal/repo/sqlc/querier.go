@@ -285,6 +285,7 @@ type Querier interface {
 	ConsistentLogSource(ctx context.Context, arg ConsistentLogSourceParams) (bool, error)
 	ConsoleAgentSandbox(ctx context.Context, arg ConsoleAgentSandboxParams) (ConsoleAgentSandboxRow, error)
 	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)
+	ConsoleChatVariables(ctx context.Context, arg ConsoleChatVariablesParams) ([]ConsoleChatVariablesRow, error)
 	ConsoleMCPServer(ctx context.Context, arg ConsoleMCPServerParams) (AppMcpServer, error)
 	ConsoleMessageFeedback(ctx context.Context, arg ConsoleMessageFeedbackParams) ([]ConsoleMessageFeedbackRow, error)
 	ConsoleMessageRows(ctx context.Context, arg ConsoleMessageRowsParams) ([]ConsoleMessageRowsRow, error)
