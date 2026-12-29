@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -92,4 +93,13 @@ func (s *Service) AgentLogSelection(ctx context.Context, sc domain.Scope, q doma
 	f, err := q.Select(sc.App, dates, keys)
 	f.Visible = visible
 	return f, err
+}
+
+func (s *Service) ChatLogDates(ctx context.Context, sc domain.Scope, start, end string) (domain.StatisticRange, error) {
+	dates, err := s.statisticDates(ctx, sc.Account, start, end)
+	if err == nil && !dates.End.IsZero() {
+		// The Console includes the full final minute. The database uses an exclusive bound.
+		dates.End = dates.End.Add(time.Minute)
+	}
+	return dates, err
 }

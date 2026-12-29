@@ -225,6 +225,9 @@ type Querier interface {
 	ChangeTriggerClient(ctx context.Context, arg ChangeTriggerClientParams) (int64, error)
 	ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error)
 	ChangeWorkspaceRole(ctx context.Context, arg ChangeWorkspaceRoleParams) (int64, error)
+	// Select IDs before aggregating messages. Keep a count on empty pages too.
+	ChatLogIndex(ctx context.Context, arg ChatLogIndexParams) ([]ChatLogIndexRow, error)
+	ChatLogRows(ctx context.Context, arg ChatLogRowsParams) ([]ChatLogRowsRow, error)
 	// Anchor the window at this invocation so delayed jobs cannot see later turns.
 	ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatMemoryRow, error)
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
@@ -703,6 +706,7 @@ type Querier interface {
 	MarkAgentLogRead(ctx context.Context, arg MarkAgentLogReadParams) (string, error)
 	MarkAgentRestore(ctx context.Context, arg MarkAgentRestoreParams) error
 	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
+	MarkChatLogRead(ctx context.Context, arg MarkChatLogReadParams) error
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)

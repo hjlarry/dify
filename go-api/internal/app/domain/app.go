@@ -101,6 +101,8 @@ type Key struct {
 }
 
 type Store interface {
+	ChatLogs(context.Context, Scope, ChatLogFilter) (Page, error)
+	ChatLog(context.Context, Scope, string, string) (View, error)
 	LogIdentities(ctx context.Context, scope Scope, surface, mode, keyword string) ([]View, error)
 	ConsoleMode(context.Context, Scope) (string, error)
 	Statistics(context.Context, Scope, string, StatisticRange) ([]StatisticDay, error)

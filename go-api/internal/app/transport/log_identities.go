@@ -60,7 +60,7 @@ func (a API) logIdentities(surface string) action {
 				return inputErr
 			}
 			mode, err = a.Service.Apps.ConsoleMode(ctx, sc)
-			if err == nil && mode != "chat" && mode != "advanced-chat" && mode != "agent-chat" && mode != "agent" {
+			if err == nil && !domain.ChatMode(mode) {
 				return domain.ErrConsoleApp
 			}
 		case "workflow":

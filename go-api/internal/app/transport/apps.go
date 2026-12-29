@@ -83,6 +83,8 @@ func (a API) Register(mux *http.ServeMux) {
 	a.exportResults(mux)
 	a.statistics(mux)
 	a.identitySearch(mux)
+	a.handle(mux, "GET", "/apps/{app}/chat-conversations", "app_view_layout", false, a.chatLog)
+	a.handle(mux, "GET", "/apps/{app}/chat-conversations/{conversation}", "app_view_layout", false, a.chatLog)
 	a.templates(mux)
 	a.transfers(mux)
 	a.workflows(mux)
