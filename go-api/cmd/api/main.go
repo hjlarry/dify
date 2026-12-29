@@ -37,6 +37,16 @@ func main() {
 		os.Exit(1)
 	}
 	defer b.Close()
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		check, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if b.Storage.Ping(check) != nil {
+			httpserver.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+			return
+		}
+		httpserver.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
 	apphttp.API{Service: b.Apps, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}.Register(mux)

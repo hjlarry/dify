@@ -1,8 +1,13 @@
 package acceptance_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"os/exec"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -15,10 +20,28 @@ const timerGraph = `{"nodes":[
 func TestGoOnlyDeployment(t *testing.T) {
 	pg := pgtest.Empty(t)
 	d := isolated(t, pg, modelDaemon(t))
+	for _, name := range []string{"api", "worker"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		cmd := exec.CommandContext(ctx, filepath.Join(d.dir, name))
+		cmd.Env, cmd.Dir = d.env, d.dir
+		out, err := cmd.CombinedOutput()
+		cancel()
+		if err == nil || !bytes.Contains(out, []byte("missing 1.21.1 schema")) {
+			t.Fatalf("%s failed to reject an unmigrated database: %v %s", name, err, out)
+		}
+	}
 	d.run("migrate", "-mode", "install")
 	d.run("migrate", "-mode", "check")
 	d.run("worker", "-pauses", "check")
 	stop := d.start("api")
+	d.Do("GET", "/readyz", "", nil, 200)
+	d.cache.SetError("ERR fixture unavailable")
+	d.Do("GET", "/healthz", "", nil, 200)
+	if data := d.Do("GET", "/readyz", "", nil, 503); bytes.Contains(data, []byte("fixture")) {
+		t.Fatal("leaked dependency failure")
+	}
+	d.cache.SetError("")
+	d.Do("GET", "/readyz", "", nil, 200)
 	d.Login()
 	publish := func(name string) string {
 		t.Helper()

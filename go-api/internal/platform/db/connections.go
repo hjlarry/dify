@@ -42,16 +42,24 @@ func Open(ctx context.Context, cfg config.Config) (*Connections, error) {
 	conn.Redis = redis.NewClient(cache)
 	check, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if conn.PG.Ping(check) != nil {
+	if err := conn.Ping(check); err != nil {
 		conn.Close()
-		return nil, errors.New("PostgreSQL unavailable")
-	}
-	if conn.Redis.Ping(check).Err() != nil {
-		conn.Close()
-		return nil, errors.New("Redis unavailable")
+		return nil, err
 	}
 	return conn, nil
 }
+
+// Ping checks both dependencies without exposing endpoint or credential details.
+func (c *Connections) Ping(ctx context.Context) error {
+	if c.PG == nil || c.PG.Ping(ctx) != nil {
+		return errors.New("PostgreSQL unavailable")
+	}
+	if c.Redis == nil || c.Redis.Ping(ctx).Err() != nil {
+		return errors.New("Redis unavailable")
+	}
+	return nil
+}
+
 func (c *Connections) Close() {
 	if c.Redis != nil {
 		_ = c.Redis.Close()

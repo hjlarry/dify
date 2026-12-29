@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/adapter"
 	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
@@ -27,6 +28,7 @@ import (
 	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	runtime "github.com/langgenius/dify/go-api/internal/workflow/adapter"
+	"github.com/langgenius/dify/go-api/migrations"
 )
 
 type Backend struct {
@@ -57,6 +59,17 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	b.Storage, err = db.Open(ctx, cfg)
 	if err != nil {
 		return nil, err
+	}
+	// An API without storage serves the stateless bootstrap endpoints only.
+	// Configured services must never adopt work on a partial or newer schema.
+	if b.Storage.PG != nil {
+		check, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err := migrations.Apply(check, b.Storage.PG, migrations.Check)
+		cancel()
+		if err != nil {
+			b.Storage.Close()
+			return nil, err
+		}
 	}
 	b.Console, b.Tokens = identity.Register(mux, cfg, b.Storage, saas, enterprise)
 	b.Providers, b.Daemon, err = provider.Register(mux, b.Storage, b.Console.Auth, b.Console.Required)

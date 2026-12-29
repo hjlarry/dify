@@ -31,8 +31,9 @@ type object = map[string]any
 // No developer .env, credentials, proxies or language runtimes are inherited.
 type deployment struct {
 	*consoletest.Console
-	dir string
-	env []string
+	cache *miniredis.Miniredis
+	dir   string
+	env   []string
 }
 
 func modelDaemon(t *testing.T) *mock.Daemon {
@@ -82,6 +83,7 @@ func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 	t.Cleanup(client.CloseIdleConnections)
 	return &deployment{
 		Console: &consoletest.Console{T: t, URL: url, Client: client, Storage: &db.Connections{PG: pg}},
+		cache:   redis,
 		dir:     dir,
 		env: []string{
 			"HOME=" + dir, "PATH=" + dir, "GO_API_ADDR=" + addr, "DATABASE_URL=" + pg.Config().ConnString(),

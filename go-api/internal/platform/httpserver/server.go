@@ -49,7 +49,7 @@ func WriteError(w http.ResponseWriter, status int, code, message string) {
 	})
 }
 
-// NewMux constructs the base HTTP router with health and readiness endpoints.
+// NewMux constructs the base HTTP router with storage-independent liveness endpoints.
 func NewMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
