@@ -18,3 +18,11 @@ Each tab-separated file in [testdata/surface](../testdata/surface/) contains one
 - `schedules.tsv` gives schedule name, task, default cadence, and JSON containing options and keyword arguments. Only Community has the heartbeat entry, so Cloud and Enterprise register 54 of 55 schedules.
 
 The snapshots include removed features and external services. Registration counts measure the reference surface only. A working replacement still needs successful requests, side-effect and access checks, worker execution and restart tests. To reproduce the snapshots in a separate checkout for comparison, append `--write` to the Community invocation.
+
+## Tracking missing handlers
+
+Run `go test -race -v -count=1 -run '^TestReferenceAdmissions$' ./internal/acceptance` with PostgreSQL tools on PATH. It starts a fresh Go API process on isolated storage, signs in an owner and checks that removed Console operations are unavailable even after authentication. The reference policy and explicit controller aliases distinguish removed features from retained methods sharing the same URL. Template browsing stays available through the external catalog. The old installation and recommendation tables stay unused.
+
+For retained routes it uses an anonymous request with a synthetic ID, never following redirects. The check distinguishes built-in 404 and 405 responses from application errors. [unrouted.tsv](../testdata/surface/unrouted.tsv) lists the remaining method and route pairs reaching the built-in fallback, including external integration boundaries. Remove a line when adding the corresponding handler and its functional tests. The test fails both for a newly missing route and for a stale entry.
+
+A wildcard handler, access denial or resource-specific 404 can pass this first check. Match counts are an upper bound. Review authenticated behavior, responses and effects separately. Any outstanding gaps block retirement.
