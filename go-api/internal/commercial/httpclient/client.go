@@ -65,7 +65,7 @@ func New(cfg config.Config) (commercial.SaaSPort, commercial.EnterprisePort, err
 		return nil, nil, errors.New("invalid DEPLOYMENT_EDITION")
 	}
 	if cfg.Edition == "ENTERPRISE" || cfg.RBACEnabled {
-		e := &enterpriseClient{rbacEnabled: cfg.RBACEnabled, enterprise: cfg.Edition == "ENTERPRISE"}
+		e := &enterpriseClient{datasetOperators: cfg.DatasetOperators, rbacEnabled: cfg.RBACEnabled, enterprise: cfg.Edition == "ENTERPRISE"}
 		var err error
 		if e.enterprise {
 			e.main, err = makeURL(cfg.EnterpriseAPIURL, "/inner/api", "Enterprise-Api-Secret-Key", cfg.EnterpriseAPISecret)

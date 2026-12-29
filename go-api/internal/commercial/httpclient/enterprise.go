@@ -18,6 +18,7 @@ import (
 type enterpriseClient struct {
 	main, rbac, manager     upstream
 	enterprise, rbacEnabled bool
+	datasetOperators        bool
 }
 
 var errScope = errors.New("invalid enterprise request scope")

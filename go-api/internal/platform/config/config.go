@@ -43,6 +43,7 @@ type Config struct {
 	BillingAPISecretKey                   string
 	EnterpriseEnabled                     bool
 	RBACEnabled                           bool
+	DatasetOperators                      bool
 	EnterpriseAPIURL                      string
 	EnterpriseRBACAPIURL                  string
 	EnterpriseAPISecret                   string
@@ -101,6 +102,7 @@ func LoadFromEnv() Config {
 		BillingAPISecretKey:  envOr("BILLING_API_SECRET_KEY", ""),
 		EnterpriseEnabled:    edition == "ENTERPRISE",
 		RBACEnabled:          envBool("RBAC_ENABLED", false),
+		DatasetOperators:     envBool("DATASET_OPERATOR_ENABLED", false),
 		EnterpriseAPIURL:     enterpriseURL,
 		EnterpriseRBACAPIURL: envOr("ENTERPRISE_RBAC_API_URL", enterpriseURL),
 		EnterpriseAPISecret:  envOr("ENTERPRISE_API_SECRET_KEY", ""),
