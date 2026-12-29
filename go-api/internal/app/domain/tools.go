@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 func toolIssue(id, field, message string) error {
@@ -111,6 +113,35 @@ func validateTool(id string, data map[string]any, complete bool) error {
 	return nil
 }
 
+// Compare local builtins before expanding plugin shorthand. A builtin named
+// time and a plugin exposing a tool provider called time are distinct.
+func sameToolProvider(data, other map[string]any) bool {
+	if text(data["provider_type"]) != text(other["provider_type"]) {
+		return false
+	}
+	a, b := text(data["provider_id"]), text(other["provider_id"])
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	if data["provider_type"] == "builtin" {
+		local := func(name string) bool {
+			return name == "audio" || name == "code" || name == "time" || name == "webscraper"
+		}
+		if local(a) || local(b) {
+			return false
+		}
+	}
+	left, err := provider.ToolID(a)
+	if err != nil {
+		return false
+	}
+	right, err := provider.ToolID(b)
+	return err == nil && left == right
+}
+
 func (g Graph) checkReuse(id string, data map[string]any) error {
 	target := text(data["reuse_node_id"])
 	other := g.nodes[target]
@@ -124,7 +155,7 @@ func (g Graph) checkReuse(id string, data map[string]any) error {
 		reason = "Reuse target '" + target + "' must be a tool node with valid authentication settings."
 	case other["credential_source"] == "reuse_node":
 		reason = "Reuse target '" + target + "' must configure authentication directly."
-	case text(other["provider_type"]) != text(data["provider_type"]) || text(other["provider_id"]) != text(data["provider_id"]):
+	case !sameToolProvider(data, other):
 		reason = "Reuse target '" + target + "' must use the same provider type, plugin, and provider."
 	default:
 		return nil

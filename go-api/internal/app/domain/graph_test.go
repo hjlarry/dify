@@ -108,3 +108,41 @@ func TestToolSources(t *testing.T) {
 		t.Fatal("selected a note")
 	}
 }
+
+func TestToolReuseAliases(t *testing.T) {
+	graph, err := InspectGraph([]byte(`{"nodes":[
+ {"id":"root","data":{"type":"tool","provider_type":"plugin","provider_id":"jina","tool_name":"search"}},
+ {"id":"reuse","data":{"type":"tool","provider_type":"plugin","provider_id":"langgenius/jina_tool/jina","tool_name":"read","credential_source":"reuse_node","reuse_node_id":"root"}}
+ ]}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := graph.ToolSources("")
+	if err != nil || len(sources) != 1 || sources[0].Node != "root" || sources[0].Provider != "jina" {
+		t.Fatal(sources, err)
+	}
+	root, reuse := graph.nodes["root"], graph.nodes["reuse"]
+	for _, tc := range []struct {
+		kind, left, right string
+		ok                bool
+	}{
+		{"plugin", "weather", "langgenius/weather/weather", true},
+		{"plugin", "weather", "other/weather/weather", false},
+		{"plugin", "weather", "langgenius/another/weather", false},
+		{"builtin", "time", "langgenius/time/time", false},
+		{"builtin", "time", "time", true},
+		{"plugin", "time", "langgenius/time/time", true},
+		{"plugin", "bad/id", "also/bad", false},
+	} {
+		root["provider_type"], reuse["provider_type"] = tc.kind, tc.kind
+		root["provider_id"], reuse["provider_id"] = tc.left, tc.right
+		if err := graph.ValidatePublish(PublishPolicy{}, nil, false); (err == nil) != tc.ok {
+			t.Fatal(tc, err)
+		}
+	}
+	root["provider_type"], reuse["provider_type"] = "builtin", "plugin"
+	root["provider_id"], reuse["provider_id"] = "jina", "jina"
+	if err := graph.ValidatePublish(PublishPolicy{}, nil, false); err == nil {
+		t.Fatal("cross-kind reuse")
+	}
+}
