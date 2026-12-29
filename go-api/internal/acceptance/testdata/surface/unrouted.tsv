@@ -25,7 +25,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/console/api/workflow-run-archives/<int:year>/<int:month>
-DELETE	/console/api/workspaces/current/endpoints/<string:id>
 DELETE	/console/api/workspaces/current/members/<uuid:member_id>
 DELETE	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 DELETE	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>
@@ -283,8 +282,6 @@ GET	/console/api/workflow-run-archives/downloads/<string:download_id>
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
 GET	/console/api/workspaces/current/agents/<string:agent_id>/skills
 GET	/console/api/workspaces/current/dataset-operators
-GET	/console/api/workspaces/current/endpoints/list
-GET	/console/api/workspaces/current/endpoints/list/plugin
 GET	/console/api/workspaces/current/network-access-groups
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip
@@ -467,7 +464,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/console/api/onboarding/step-by-step-tour/state
-PATCH	/console/api/workspaces/current/endpoints/<string:id>
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/files
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
@@ -613,12 +609,6 @@ POST	/console/api/workflow-generate/suggestions
 POST	/console/api/workflow-run-archives/downloads
 POST	/console/api/workspaces/<uuid:workspace_id>/members/pending-invitations/revoke
 POST	/console/api/workspaces/activate
-POST	/console/api/workspaces/current/endpoints
-POST	/console/api/workspaces/current/endpoints/create
-POST	/console/api/workspaces/current/endpoints/delete
-POST	/console/api/workspaces/current/endpoints/disable
-POST	/console/api/workspaces/current/endpoints/enable
-POST	/console/api/workspaces/current/endpoints/update
 POST	/console/api/workspaces/current/log-exports/results/<string:export_kind>/<uuid:target_id>/<uuid:task_id>
 POST	/console/api/workspaces/current/members/<uuid:member_id>/owner-transfer
 POST	/console/api/workspaces/current/members/invite-email

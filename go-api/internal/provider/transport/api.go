@@ -60,6 +60,7 @@ func (a API) protected(scene string, fn action) http.HandlerFunc {
 func (a API) Register(mux *http.ServeMux) {
 	a.plugins(mux)
 	a.registerBundledIcons(mux)
+	a.registerEndpoints(mux)
 	mux.HandleFunc("GET /console/api/workspaces/{tenant}/model-providers/{iconPath...}", a.modelIcon)
 	mux.HandleFunc("GET "+prefix+"plugin/icon", a.pluginIcon)
 	a.handle(mux, "GET", "plugin/asset", "", a.pluginAsset)

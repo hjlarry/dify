@@ -100,6 +100,8 @@ type InstallRequest struct {
 }
 
 type Manager interface {
+	Endpoints(ctx context.Context, tenant, plugin string, page, size int) ([]Endpoint, error)
+	ChangeEndpoint(ctx context.Context, sc Scope, edit EndpointChange) error
 	DebuggingKey(ctx context.Context, tenant string) (string, error)
 	Readme(ctx context.Context, tenant, identifier, language string) (string, error)
 	Asset(ctx context.Context, tenant, identifier, name string) ([]byte, error)

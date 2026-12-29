@@ -20,6 +20,7 @@ type Config struct {
 	WebhookBodyLimit                      int
 	WebFormRequests, WebFormWindowSeconds int
 	PluginDaemonURL                       string
+	EndpointURLTemplate                   string
 	ToolIncludes, ToolExcludes            []string
 	ToolIconCacheSeconds                  int
 	PluginRemoteHost                      string
@@ -84,6 +85,7 @@ func LoadFromEnv() Config {
 		PluginRemoteHost:     envOr("PLUGIN_REMOTE_INSTALL_HOST", "localhost"),
 		PluginRemotePort:     remotePort,
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
+		EndpointURLTemplate:  envOr("ENDPOINT_URL_TEMPLATE", "http://localhost:5002/e/{hook_id}"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
 		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),

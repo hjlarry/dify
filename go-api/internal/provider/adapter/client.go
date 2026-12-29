@@ -118,6 +118,9 @@ func classify(code int, message string) error {
 		Message string `json:"message"`
 	}
 	if json.Unmarshal([]byte(message), &payload) == nil {
+		if payload.Kind == "PluginDaemonInternalServerError" && strings.Contains(strings.ToLower(payload.Message), "record not found") {
+			kind = "RecordNotFound"
+		}
 		if payload.Kind == "PluginInvokeError" {
 			kind = payload.Kind
 			var cause struct {
