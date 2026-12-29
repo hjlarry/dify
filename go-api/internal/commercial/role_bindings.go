@@ -65,3 +65,13 @@ func (CommunityPorts) ReplaceRoles(context.Context, string, string, string, stri
 func (CommunityPorts) DeleteBindings(context.Context, string, string) error {
 	return ErrRBACUnavailable
 }
+
+type WorkspacePolicy struct {
+	Tenant        string `json:"workspaceId"`
+	AllowInvite   bool   `json:"allowMemberInvite"`
+	AllowTransfer bool   `json:"allowOwnerTransfer"`
+}
+
+func (CommunityPorts) WorkspacePolicy(_ context.Context, tenant string) (WorkspacePolicy, error) {
+	return WorkspacePolicy{Tenant: tenant, AllowInvite: true, AllowTransfer: true}, nil
+}

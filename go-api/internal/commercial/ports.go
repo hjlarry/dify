@@ -95,6 +95,7 @@ type EnterprisePort interface {
 	AppDeletable(ctx context.Context, appID string) (bool, error)
 	SystemInfo(ctx context.Context) (map[string]any, error)
 	WorkspaceInfo(ctx context.Context, tenantID string) (map[string]any, error)
+	WorkspacePolicy(context.Context, string) (WorkspacePolicy, error)
 	Permissions(ctx context.Context, tenantID, accountID string, resources Resources) (Permissions, error)
 	SyncCreator(ctx context.Context, tenantID, accountID, kind, id string) error
 	CheckAccess(ctx context.Context, tenantID, accountID, scene, kind, id string) (bool, error)

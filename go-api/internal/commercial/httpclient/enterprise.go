@@ -396,3 +396,22 @@ func (e *enterpriseClient) IssueMCPIdentity(ctx context.Context, principal comme
 	}
 	return out.Token, nil
 }
+
+func (e *enterpriseClient) WorkspacePolicy(ctx context.Context, tenant string) (commercial.WorkspacePolicy, error) {
+	if !e.enterprise {
+		return commercial.CommunityPorts{}.WorkspacePolicy(ctx, tenant)
+	}
+	if tenant == "" || strings.ContainsAny(tenant, "./") {
+		return commercial.WorkspacePolicy{}, errScope
+	}
+	var out struct {
+		Permission commercial.WorkspacePolicy `json:"permission"`
+	}
+	if err := e.main.request(ctx, "GET", "/workspaces/"+url.PathEscape(tenant)+"/permission", nil, nil, nil, &out); err != nil {
+		return commercial.WorkspacePolicy{}, err
+	}
+	if out.Permission.Tenant != tenant {
+		return commercial.WorkspacePolicy{}, errResponse
+	}
+	return out.Permission, nil
+}

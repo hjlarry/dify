@@ -82,3 +82,33 @@ func TestRoleBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWorkspacePolicy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.Header.Get("Enterprise-Api-Secret-Key") != "ee" {
+			t.Error("policy request")
+		}
+		switch r.URL.Path {
+		case "/inner/api/workspaces/a/permission":
+			fmt.Fprint(w, `{"permission":{"workspaceId":"a","allowOwnerTransfer":true}}`)
+		case "/inner/api/workspaces/b/permission":
+			fmt.Fprint(w, `{"permission":{"workspaceId":"a","allowMemberInvite":true}}`)
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	_, e, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL, EnterpriseAPISecret: "ee", EnterpriseEnabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.WorkspacePolicy(t.Context(), "a")
+	if err != nil || v.Tenant != "a" || v.AllowInvite || !v.AllowTransfer {
+		t.Fatal(v, err)
+	}
+	for _, tenant := range []string{"b", "", "../a"} {
+		if _, err = e.WorkspacePolicy(t.Context(), tenant); err == nil {
+			t.Fatal(tenant)
+		}
+	}
+}
