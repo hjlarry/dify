@@ -160,3 +160,11 @@ func checkTools(ctx context.Context, q *sqlc.Queries, tenant string, files []dom
 	}
 	return nil
 }
+
+func (s *Store) Attachment(ctx context.Context, sc domain.Scope, id string) ([]byte, error) {
+	b, err := s.content(ctx, sc.Tenant, id, false)
+	if errors.Is(err, missingPayload) {
+		return nil, &domain.Failure{Status: 404, Code: "skill_assistant_attachment_missing", Message: "Skill Builder attachment is missing"}
+	}
+	return b, err
+}
