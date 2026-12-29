@@ -29,9 +29,10 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	store := &repo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, Secret: cfg.SecretKey}
 	svc := &usecase.Service{
 		Auth: auth, Daemon: client,
-		Packages: adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL},
-		Store:    store,
-		Vault:    repo.Vault{Pool: storage.PG, Keys: crypto.LocalKeys{Root: cfg.StoragePath, Cache: storage.Redis, Prefix: cfg.RedisPrefix}},
+		FetchAPISchema: adapter.FetchAPISchema,
+		Packages:       adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL},
+		Store:          store,
+		Vault:          repo.Vault{Pool: storage.PG, Keys: crypto.LocalKeys{Root: cfg.StoragePath, Cache: storage.Redis, Prefix: cfg.RedisPrefix}},
 	}
 	if cfg.BillingEnabled {
 		svc.Hosting = hosting()

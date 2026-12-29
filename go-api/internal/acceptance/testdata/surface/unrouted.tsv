@@ -39,7 +39,6 @@ DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
 DELETE	/openapi/v1/mcp/knowledge
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
@@ -327,9 +326,6 @@ GET	/console/api/workspaces/current/skills/<string:skill_id>/versions
 GET	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 GET	/console/api/workspaces/current/skills/tags
 GET	/console/api/workspaces/current/tool-labels
-GET	/console/api/workspaces/current/tool-provider/api/get
-GET	/console/api/workspaces/current/tool-provider/api/remote
-GET	/console/api/workspaces/current/tool-provider/api/tools
 GET	/console/api/workspaces/current/tool-provider/mcp/tools/<path:provider_id>
 GET	/console/api/workspaces/current/tool-provider/mcp/update/<path:provider_id>
 GET	/console/api/workspaces/current/tool-providers
@@ -370,8 +366,6 @@ GET	/openapi/v1/oauth/device/sso-complete
 GET	/openapi/v1/oauth/device/sso-initiate
 GET	/openapi/v1/openapi.json
 GET	/openapi/v1/swagger-ui.html
-GET	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers
-GET	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/document-batches/<string:batch>
@@ -611,11 +605,7 @@ POST	/console/api/workspaces/current/skills/<string:skill_id>/publish
 POST	/console/api/workspaces/current/skills/<string:skill_id>/restore
 POST	/console/api/workspaces/current/skills/files/upload
 POST	/console/api/workspaces/current/skills/import
-POST	/console/api/workspaces/current/tool-provider/api/add
-POST	/console/api/workspaces/current/tool-provider/api/delete
-POST	/console/api/workspaces/current/tool-provider/api/schema
 POST	/console/api/workspaces/current/tool-provider/api/test/pre
-POST	/console/api/workspaces/current/tool-provider/api/update
 POST	/console/api/workspaces/current/tool-provider/mcp
 POST	/console/api/workspaces/current/tool-provider/mcp/auth
 POST	/console/api/workspaces/custom-config
@@ -676,7 +666,6 @@ POST	/openapi/v1/oauth/device/token
 POST	/openapi/v1/oauth/register
 POST	/openapi/v1/oauth/revoke
 POST	/openapi/v1/oauth/token
-POST	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>:updateByText
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents:createByText
@@ -745,6 +734,5 @@ PUT	/console/api/workspaces/current/tool-provider/mcp
 PUT	/inner/api/agent-config/<string:agent_id>/note
 PUT	/inner/api/agent-config/<string:agent_id>/prompt
 PUT	/inner/api/knowledge-fs/storage/object
-PUT	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 PUT	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy

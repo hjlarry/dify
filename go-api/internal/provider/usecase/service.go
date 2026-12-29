@@ -33,12 +33,13 @@ type Daemon interface {
 }
 
 type Service struct {
-	Auth     *accounts.Console
-	Store    domain.Store
-	Vault    domain.Vault
-	Daemon   Daemon
-	Packages PackageSource
-	Hosting  Hosting
+	FetchAPISchema func(context.Context, string) (string, error)
+	Auth           *accounts.Console
+	Store          domain.Store
+	Vault          domain.Vault
+	Daemon         Daemon
+	Packages       PackageSource
+	Hosting        Hosting
 }
 
 func (s *Service) Authorize(ctx context.Context, scene string) (domain.Scope, error) {
