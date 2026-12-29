@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -130,6 +131,13 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 			if res.Shell, err = nodes.NativeShell(soul, token); err != nil {
 				return res, err
 			}
+		}
+		if len(soul.Knowledge.Spaces) > 0 {
+			spaces, err := knowledge.AgentSpaces(soul.Knowledge.Spaces, soul.Knowledge.Sets)
+			if err != nil || res.Shell == nil {
+				return res, domain.ErrAgentBinding
+			}
+			res.KnowledgeFS = engine.Fields{"execution_context": "execution_context", "shell": "shell", "spaces": spaces}
 		}
 		res.Knowledge, err = nodes.NativeKnowledge(soul.Knowledge.Sets, in.Variables)
 		if err != nil {

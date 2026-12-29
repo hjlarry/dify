@@ -105,3 +105,29 @@ func TestAgentKnowledgeLayer(t *testing.T) {
 		t.Fatal(layer)
 	}
 }
+
+func nativeSpace(id string) string {
+	return strings.Replace(agentSoul, `"model":{`, `"knowledge":{"spaces":[{"id":"kb","control_space_id":"`+id+`","name":"Engineering","description":"Guide"}]},"model":{`, 1)
+}
+func TestAgentKnowledgeSpaceLayer(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	h.s.Workflows.AgentShellEnabled = true
+	id := uuid.NewString()
+	req := h.captureAgent(nativeSpace(id))
+	cfg := agentLayer(req, "knowledge_fs")
+	spaces := cfg["spaces"].([]any)
+	if len(spaces) != 1 || spaces[0].(obj)["control_space_id"] != id || cfg["shell"] != "shell" || cfg["execution_context"] != "execution_context" {
+		t.Fatal(cfg)
+	}
+	modes, _ := agentLayer(req, "llm")["supported_modalities"].([]any)
+	vision := false
+	for _, v := range modes {
+		if v == "vision" {
+			vision = true
+		}
+	}
+	if cfg["agent_supports_vision"] != vision {
+		t.Fatal("model vision support lost")
+	}
+}

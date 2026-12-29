@@ -79,10 +79,10 @@ func (r NativeRequest) Build(ctx context.Context, models ModelRuntime) (domain.A
 		key += ":retry-" + strconv.Itoa(r.Attempt)
 	}
 	req := domain.AgentRunRequest{Composition: domain.AgentComposition{Version: 2}, Key: key, Snapshot: s.Snapshot, ToolLimits: r.ToolLimits, Metadata: meta}
-	return r.compose(req, identity, model, nativePrompt("workflow_node_job_prompt", "user", r.Context.Job), user)
+	return r.compose(req, identity, model, vision, nativePrompt("workflow_node_job_prompt", "user", r.Context.Job), user)
 }
 
-func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Fields, model domain.AgentLayer, prompts ...domain.AgentLayer) (domain.AgentRunRequest, error) {
+func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Fields, model domain.AgentLayer, vision bool, prompts ...domain.AgentLayer) (domain.AgentRunRequest, error) {
 	layers := &req.Composition.Layers
 	add := func(name string, cfg engine.Fields) {
 		*layers = append(*layers, domain.AgentLayer{Name: name, Config: cfg})
@@ -126,7 +126,9 @@ func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Field
 		add("core_tools", res.Core)
 	}
 	if res.KnowledgeFS != nil {
-		add("knowledge_fs", res.KnowledgeFS)
+		kb := maps.Clone(res.KnowledgeFS)
+		kb["agent_supports_vision"] = vision
+		add("knowledge_fs", kb)
 	}
 	if res.Knowledge != nil {
 		add("knowledge", res.Knowledge)
