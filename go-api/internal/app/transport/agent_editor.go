@@ -8,7 +8,7 @@ import (
 )
 
 func (a API) agentEditor(mux *http.ServeMux) {
-	for _, method := range []string{"GET", "DELETE"} {
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		a.handle(mux, method, "/agent/{agent}/build-draft", "", false, a.buildDraft)
 	}
 	a.handle(mux, "POST", "/agent/{agent}/build-draft/checkout", "", false, a.buildDraft)
@@ -29,6 +29,12 @@ func (a API) buildDraft(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 	switch r.Method {
 	case "GET":
 		out, err = a.Service.Apps.BuildDraft(r.Context(), sc)
+	case "PUT":
+		var body map[string]any
+		if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+			return nil
+		}
+		out, err = a.Service.SaveBuild(r.Context(), sc, body)
 	case "POST":
 		var input struct {
 			Force bool `json:"force"`

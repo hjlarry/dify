@@ -1,6 +1,7 @@
 package transport_test
 
 import (
+	"context"
 	"sync"
 	"testing"
 
@@ -102,4 +103,75 @@ func TestAgentRosterBuildRefresh(t *testing.T) {
 	attachBuild(t, f, agent, app, id)
 	f.call("POST", path+"/checkout", `{"force":true}`, 200)
 	f.call("DELETE", path, "", 200)
+}
+
+func composerBody(soul string) string {
+	return `{"variant":"agent_app","save_strategy":"save_to_current_version","agent_soul":` + soul + `}`
+}
+
+type editorAccess struct {
+	rosterAccess
+	read, query bool
+}
+
+func (a *editorAccess) KnowledgeSpaceAccess(_ context.Context, tenant, account, id string, query bool) (bool, error) {
+	if query {
+		return a.query, nil
+	}
+	return a.read, nil
+}
+
+func TestAgentRosterBuildSave(t *testing.T) {
+	f := setup(t)
+	created := f.call("POST", "/agent", `{"name":"Builder"}`, 201)
+	agent := created["id"].(string)
+	path := "/agent/" + agent + "/build-draft"
+	put := func(soul string, want int) map[string]any { return f.call("PUT", path, composerBody(soul), want) }
+	f.call("PUT", path, `{"variant":"agent_app"}`, 422)
+	f.call("PUT", path, `{"variant":"workflow","save_strategy":"save_as_new_version","agent_soul":{}}`, 400)
+	put("null", 400)
+	put(`{"allow_temporary_agents":true}`, 400)
+	put(`{"prompt":{"system_prompt":"[\u00a7agent:other\u00a7]"}}`, 400)
+	tool := func(id string) string {
+		return `{"tools":{"dify_tools":[{"provider_type":"api","provider_id":"test","runtime_parameters":{"app":{"app_id":"` + id + `"}}}]}}`
+	}
+	put(tool(uuid.NewString()), 400)
+	f.call("GET", path, "", 404)
+	response := put(tool(created["app_id"].(string)), 200)
+	draft := response["draft"].(map[string]any)["id"].(string)
+	pgtest.Exec(t, f.db, `UPDATE agent_config_drafts SET config_snapshot='{"prompt":{"system_prompt":"stay"},"config_files":[{"file_kind":"tool_file","file_id":"old","name":"log.txt"}],"allow_temporary_agents":true}' WHERE id=$1`, draft)
+	saved := put(`{"config_note":"updated","tools":{"cli_tools":[{"name":"echo"}]}}`, 200)
+	soul := saved["agent_soul"].(map[string]any)
+	cli := soul["tools"].(map[string]any)["cli_tools"].([]any)[0].(map[string]any)
+	if saved["draft"].(map[string]any)["id"] != draft || soul["prompt"].(map[string]any)["system_prompt"] != "stay" || len(soul["config_files"].([]any)) != 1 || soul["allow_temporary_agents"] != true || len(cli["id"].(string)) != 12 {
+		t.Fatal(saved)
+	}
+	put(`{"config_files":[],"allow_temporary_agents":false}`, 400)
+	if after := f.call("GET", path, "", 200)["agent_soul"].(map[string]any); after["config_note"] != "updated" || len(after["config_files"].([]any)) != 1 {
+		t.Fatal(after)
+	}
+	if after := put(`{"config_files":[]}`, 200)["agent_soul"].(map[string]any); len(after["config_files"].([]any)) != 0 {
+		t.Fatal(after)
+	}
+	put(`{"knowledge":{"sets":[{"id":"local","name":"docs","datasets":[{"id":"8d796332-d7a7-41b0-a221-b8282b684385"}],"query":{"mode":"user_query"},"retrieval":{"mode":"multiple"}}]}}`, 200)
+	space := uuid.NewString()
+	knowledge := `{"knowledge":{"spaces":[{"id":"side","control_space_id":"` + space + `","name":"test"}]}}`
+	put(knowledge, 400)
+	pgtest.Exec(t, f.db, `INSERT INTO knowledge_fs_control_spaces(id,tenant_id,knowledge_space_id,knowledge_space_revision,owner_account_id,state,resource_version,provisioning_key)
+ VALUES($1,$2,$3,9,$4,'active',20,'space')`, space, f.tenant, uuid.NewString(), f.account)
+	access := &editorAccess{}
+	f.auth.Enterprise = access
+	f.auth.Config.RBACEnabled = true
+	access.read = true
+	put(knowledge, 400)
+	access.query = true
+	access.read = false
+	put(knowledge, 400)
+	access.read = true
+	put(knowledge, 200)
+	if access.scene != "agent_edit" || access.id != agent {
+		t.Fatal(access)
+	}
+	access.denied = true
+	put("{}", 403)
 }

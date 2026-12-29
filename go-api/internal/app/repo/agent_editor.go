@@ -193,3 +193,49 @@ func (s *Store) RefreshBuild(ctx context.Context, sc domain.Scope) (string, erro
 	})
 	return conversation, err
 }
+
+// Classic datasets may still be incomplete during editing. Selected Dify
+// applications and non-placeholder control spaces must be usable now.
+func (e agentEditor) checkResources(ctx context.Context, c domain.AgentComposer) error {
+	if len(c.ToolApps) > 0 {
+		apps, err := e.q.EditorToolApps(ctx, sqlc.EditorToolAppsParams{Tenant: e.sc.Tenant, Apps: c.ToolApps})
+		if err != nil {
+			return err
+		}
+		if len(apps) != len(c.ToolApps) {
+			return domain.ErrToolApplication
+		}
+	}
+	for _, id := range c.Spaces {
+		_, err := e.q.IssuablePreviewSpace(ctx, sqlc.IssuablePreviewSpaceParams{Tenant: e.sc.Tenant, Actor: e.sc.Account, Control: id})
+		if err != nil {
+			return missing(err, domain.ErrUnavailableSpace)
+		}
+	}
+	return nil
+}
+
+func (s *Store) SaveBuild(ctx context.Context, sc domain.Scope, c domain.AgentComposer) (domain.AgentDraft, error) {
+	var out domain.AgentDraft
+	err := s.editAgent(ctx, sc, func(e agentEditor) error {
+		if err := e.checkResources(ctx, c); err != nil {
+			return err
+		}
+		prev, err := e.ensureDraft(ctx, sc.Account)
+		if err != nil {
+			return err
+		}
+		next := prev
+		next.ConfigSnapshot, err = c.MergeDraft(prev.ConfigSnapshot, true)
+		if err != nil {
+			return err
+		}
+		if next.Base == "" {
+			next.Base = e.active.VersionID
+		}
+		stored, err := e.save(ctx, sc.Account, sc.Account, prev, next)
+		out = draftResponse(stored)
+		return err
+	})
+	return out, err
+}

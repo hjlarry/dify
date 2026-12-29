@@ -353,6 +353,7 @@ type Querier interface {
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EditSkillVersion(ctx context.Context, arg EditSkillVersionParams) (int64, error)
 	EditorDraft(ctx context.Context, arg EditorDraftParams) (EditorDraftRow, error)
+	EditorToolApps(ctx context.Context, arg EditorToolAppsParams) ([]string, error)
 	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error

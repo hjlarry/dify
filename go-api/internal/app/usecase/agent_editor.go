@@ -1,0 +1,41 @@
+package usecase
+
+import (
+	"context"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+)
+
+// Check both KnowledgeFS authoring permissions before opening the editor
+// transaction. The repository verifies local membership again at write time.
+func (s *Service) authorizeComposer(ctx context.Context, sc domain.Scope, c domain.AgentComposer) error {
+	if !s.Auth.Config.RBACEnabled {
+		return nil
+	}
+	for _, id := range c.Spaces {
+		for _, query := range []bool{false, true} {
+			ok, err := s.Auth.Enterprise.KnowledgeSpaceAccess(ctx, sc.Tenant, sc.Account, id, query)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return domain.ErrUnavailableSpace
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) SaveBuild(ctx context.Context, sc domain.Scope, input map[string]any) (domain.AgentDraft, error) {
+	c, err := domain.ParseAgentComposer(input, true)
+	if err != nil {
+		return domain.AgentDraft{}, err
+	}
+	if c.Soul == nil {
+		return domain.AgentDraft{}, domain.ComposerError("agent_soul is required")
+	}
+	if err = s.authorizeComposer(ctx, sc, c); err != nil {
+		return domain.AgentDraft{}, err
+	}
+	return s.Apps.SaveBuild(ctx, sc, c)
+}

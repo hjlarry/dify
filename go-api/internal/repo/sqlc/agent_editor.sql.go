@@ -97,6 +97,36 @@ func (q *Queries) EditorDraft(ctx context.Context, arg EditorDraftParams) (Edito
 	return i, err
 }
 
+const editorToolApps = `-- name: EditorToolApps :many
+SELECT id::text FROM apps WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
+ORDER BY id FOR SHARE
+`
+
+type EditorToolAppsParams struct {
+	Tenant string   `json:"tenant"`
+	Apps   []string `json:"apps"`
+}
+
+func (q *Queries) EditorToolApps(ctx context.Context, arg EditorToolAppsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, editorToolApps, arg.Tenant, arg.Apps)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAgentEditor = `-- name: LockAgentEditor :one
 SELECT g.scope,coalesce(g.backing_app_id::text,g.app_id::text,'')::text AS app,
  coalesce(g.active_config_snapshot_id::text,'')::text AS version_id,

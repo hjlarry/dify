@@ -577,7 +577,6 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/test
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/workflow-imports
 PUT	/api/connections/configuration
-PUT	/console/api/agent/<uuid:agent_id>/build-draft
 PUT	/console/api/agent/<uuid:agent_id>/composer
 PUT	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>

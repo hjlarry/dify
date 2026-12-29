@@ -61,3 +61,7 @@ FOR UPDATE OF w,b;
 -- name: RetireBuildSandbox :execrows
 UPDATE agent_workspace_bindings SET status='retired',retired_at=now(),updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(binding)::text::uuid AND status='active';
+
+-- name: EditorToolApps :many
+SELECT id::text FROM apps WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(apps)::text[]::uuid[])
+ORDER BY id FOR SHARE;
