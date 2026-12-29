@@ -20,6 +20,8 @@ var (
 )
 
 type AgentEditor interface {
+	CheckComposerApps(ctx context.Context, tenant string, ids []string) error
+	ComposerDatasets(ctx context.Context, tenant string, ids []string) (map[string]View, error)
 	AgentComposer(context.Context, Scope) (View, error)
 	SaveComposer(context.Context, Scope, AgentComposer, Filter) (View, error)
 	SaveBuild(context.Context, Scope, AgentComposer) (AgentDraft, error)

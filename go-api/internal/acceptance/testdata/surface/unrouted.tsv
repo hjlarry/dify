@@ -376,7 +376,6 @@ POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/build-draft/apply
 POST	/console/api/agent/<uuid:agent_id>/chat-messages
 POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
-POST	/console/api/agent/<uuid:agent_id>/composer/validate
 POST	/console/api/agent/<uuid:agent_id>/config/files
 POST	/console/api/agent/<uuid:agent_id>/config/files/batch
 POST	/console/api/agent/<uuid:agent_id>/config/skills/upload

@@ -51,3 +51,7 @@ INSERT INTO composer_candidate_operations (tenant_id,scope,account_id,operation_
  expected_revision,result_revision,applied,created_at)
 VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(scope),sqlc.arg(account)::text::uuid,sqlc.arg(digest),
  sqlc.arg(target)::text::uuid,'dify',sqlc.arg(expected),sqlc.arg(revision)::text::uuid,sqlc.arg(applied),clock_timestamp());
+
+-- name: ComposerDatasets :many
+SELECT id::text AS id,name,coalesce(description,'')::text AS description FROM datasets
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(ids)::text[]::uuid[]);

@@ -209,3 +209,41 @@ func (s *Store) SaveComposer(ctx context.Context, sc domain.Scope, c domain.Agen
 	})
 	return out, err
 }
+
+func checkComposerApps(ctx context.Context, q *sqlc.Queries, tenant string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	apps, err := q.EditorToolApps(ctx, sqlc.EditorToolAppsParams{Tenant: tenant, Apps: ids})
+	if err != nil {
+		return err
+	}
+	if len(apps) != len(ids) {
+		return domain.ErrToolApplication
+	}
+	return nil
+}
+
+func (s *Store) CheckComposerApps(ctx context.Context, tenant string, ids []string) error {
+	return checkComposerApps(ctx, sqlc.New(s.Pool), tenant, ids)
+}
+func (s *Store) ComposerDatasets(ctx context.Context, tenant string, ids []string) (map[string]domain.View, error) {
+	labels := map[string]domain.View{}
+	valid := []string{}
+	for _, v := range ids {
+		if id, err := uuid.Parse(v); err == nil {
+			valid = append(valid, id.String())
+		}
+	}
+	if len(valid) == 0 {
+		return labels, nil
+	}
+	rows, err := sqlc.New(s.Pool).ComposerDatasets(ctx, sqlc.ComposerDatasetsParams{Tenant: tenant, Ids: valid})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		labels[r.ID] = domain.View{"name": r.Name, "description": r.Description}
+	}
+	return labels, nil
+}

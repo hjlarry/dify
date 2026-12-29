@@ -153,6 +153,42 @@ func (q *Queries) ComposerCandidateReceipt(ctx context.Context, arg ComposerCand
 	return i, err
 }
 
+const composerDatasets = `-- name: ComposerDatasets :many
+SELECT id::text AS id,name,coalesce(description,'')::text AS description FROM datasets
+WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
+`
+
+type ComposerDatasetsParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+type ComposerDatasetsRow struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func (q *Queries) ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error) {
+	rows, err := q.db.Query(ctx, composerDatasets, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ComposerDatasetsRow{}
+	for rows.Next() {
+		var i ComposerDatasetsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Description); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveComposerReceipt = `-- name: SaveComposerReceipt :exec
 INSERT INTO composer_candidate_operations (tenant_id,scope,account_id,operation_digest,candidate_agent_id,candidate_kind,
  expected_revision,result_revision,applied,created_at)

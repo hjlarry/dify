@@ -1,0 +1,63 @@
+package usecase
+
+import (
+	"context"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+)
+
+type AgentDeclarations interface {
+	AgentDeclarations(context.Context, provider.Scope, string, string) (provider.AgentCatalog, error)
+}
+
+func (s *Service) validateDatasets(ctx context.Context, sc domain.Scope, c domain.AgentComposer) error {
+	if len(c.Datasets) == 0 {
+		return nil
+	}
+	labels, err := s.Apps.ComposerDatasets(ctx, sc.Tenant, c.Datasets)
+	if err != nil {
+		return err
+	}
+	var missing []string
+	for _, id := range c.Datasets {
+		if labels[id] == nil {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		return domain.ComposerError("knowledge_dataset_not_found: knowledge sets reference missing or out-of-scope datasets: " + strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func (s *Service) checkAgentTools(ctx context.Context, sc domain.Scope, c domain.AgentComposer) domain.ComposerValidation {
+	return c.CheckTools(func(kind, id string) (provider.AgentCatalog, error) {
+		if s.AgentTools == nil {
+			return provider.AgentCatalog{}, provider.ErrProtocol
+		}
+		return s.AgentTools.AgentDeclarations(ctx, provider.Scope{Tenant: sc.Tenant, Account: sc.Account}, kind, id)
+	})
+}
+
+func (s *Service) ValidateComposer(ctx context.Context, sc domain.Scope, input map[string]any) (domain.ComposerValidation, error) {
+	var out domain.ComposerValidation
+	c, err := domain.ParseAgentComposer(input, false)
+	if err != nil {
+		return out, err
+	}
+	if _, err = s.Apps.AgentComposer(ctx, sc); err != nil {
+		return out, err
+	}
+	if err = c.ValidatePublish(); err != nil {
+		return out, err
+	}
+	if err = s.Apps.CheckComposerApps(ctx, sc.Tenant, c.ToolApps); err != nil {
+		return out, err
+	}
+	if err = s.validateDatasets(ctx, sc, c); err != nil {
+		return out, err
+	}
+	return s.checkAgentTools(ctx, sc, c), nil
+}

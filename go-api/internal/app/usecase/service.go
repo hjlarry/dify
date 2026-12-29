@@ -11,12 +11,13 @@ import (
 )
 
 type Service struct {
-	Auth      *accounts.Console
-	Apps      domain.Store
-	Remote    domain.Downloader
-	Plugins   domain.PluginDependencies
-	Resources WorkflowResources
-	Templates domain.Templates
+	Auth       *accounts.Console
+	Apps       domain.Store
+	Remote     domain.Downloader
+	Plugins    domain.PluginDependencies
+	Resources  WorkflowResources
+	AgentTools AgentDeclarations
+	Templates  domain.Templates
 }
 
 // Authorize is called after authentication and before any request body is read.

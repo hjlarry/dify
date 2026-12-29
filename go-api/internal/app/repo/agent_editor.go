@@ -197,14 +197,8 @@ func (s *Store) RefreshBuild(ctx context.Context, sc domain.Scope) (string, erro
 // Classic datasets may still be incomplete during editing. Selected Dify
 // applications and non-placeholder control spaces must be usable now.
 func (e agentEditor) checkResources(ctx context.Context, c domain.AgentComposer) error {
-	if len(c.ToolApps) > 0 {
-		apps, err := e.q.EditorToolApps(ctx, sqlc.EditorToolAppsParams{Tenant: e.sc.Tenant, Apps: c.ToolApps})
-		if err != nil {
-			return err
-		}
-		if len(apps) != len(c.ToolApps) {
-			return domain.ErrToolApplication
-		}
+	if err := checkComposerApps(ctx, e.q, e.sc.Tenant, c.ToolApps); err != nil {
+		return err
 	}
 	for _, id := range c.Spaces {
 		_, err := e.q.IssuablePreviewSpace(ctx, sqlc.IssuablePreviewSpaceParams{Tenant: e.sc.Tenant, Actor: e.sc.Account, Control: id})

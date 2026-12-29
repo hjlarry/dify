@@ -225,6 +225,7 @@ type Querier interface {
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
+	ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error)
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
 	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)

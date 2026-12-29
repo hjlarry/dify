@@ -8,6 +8,7 @@ import (
 )
 
 func (a API) agentEditor(mux *http.ServeMux) {
+	a.handle(mux, "POST", "/agent/{agent}/composer/validate", "", false, a.validateComposer)
 	for _, method := range []string{"GET", "PUT"} {
 		a.handle(mux, method, "/agent/{agent}/composer", "", false, a.composer)
 	}
@@ -98,5 +99,22 @@ func (a API) composer(w http.ResponseWriter, r *http.Request, sc domain.Scope) e
 		return err
 	}
 	httpserver.WriteJSON(w, 200, out)
+	return nil
+}
+
+func (a API) validateComposer(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	if err := a.Service.AgentAccess(r.Context(), sc, "agent_preview", false); err != nil {
+		return err
+	}
+	var body map[string]any
+	if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+		return nil
+	}
+	report, err := a.Service.ValidateComposer(r.Context(), sc, body)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, report)
 	return nil
 }
