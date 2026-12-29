@@ -179,3 +179,44 @@ func TestAppVisibilityAndDeployment(t *testing.T) {
 		}
 	}
 }
+
+func TestKnowledgeSpacePermissions(t *testing.T) {
+	replies := map[string]string{
+		"read":    `{"data":[{"control_space_id":"read","permission_keys":["dataset_readonly"]}]}`,
+		"query":   `{"permissions":{"query":["dataset_retrieval_recall"]}}`,
+		"other":   `{"items":[{"resource_id":"foreign","permission_keys":["dataset_readonly"]}]}`,
+		"legacy":  `[{"resource_id":"legacy","permission_keys":["knowledge_space_query"]}]`,
+		"invalid": `{"data":[{"control_space_id":"invalid","permission_keys":"yes"}]}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string][]string
+		if r.Method != "POST" || r.URL.Path != "/inner/api/rbac/knowledge-fs/permission-keys/batch" || r.Header.Get("X-Inner-Tenant-Id") != "t" || r.Header.Get("X-Inner-Account-Id") != "user" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body["control_space_ids"]) != 1 {
+			t.Error("wrong permission request")
+			w.WriteHeader(400)
+			return
+		}
+		if data, ok := replies[body["control_space_ids"][0]]; ok {
+			fmt.Fprint(w, data)
+			return
+		}
+		w.WriteHeader(503)
+	}))
+	defer srv.Close()
+	_, p, err := httpclient.New(config.Config{Edition: "COMMUNITY", EnterpriseRBACAPIURL: srv.URL, EnterpriseAPISecret: "secret", RBACEnabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id              string
+		query, ok, fail bool
+	}{
+		{"read", false, true, false}, {"read", true, false, false}, {"other", false, false, false},
+		{"query", true, true, false}, {"query", false, false, false}, {"legacy", true, true, false},
+		{"invalid", true, false, true}, {"down", true, false, true},
+	} {
+		ok, err := p.KnowledgeSpaceAccess(t.Context(), "t", "user", tc.id, tc.query)
+		if ok != tc.ok || (err != nil) != tc.fail {
+			t.Error(tc, ok, err)
+		}
+	}
+}

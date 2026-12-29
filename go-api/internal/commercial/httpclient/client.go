@@ -135,7 +135,8 @@ func (u upstream) request(ctx context.Context, method, path string, query url.Va
 		}
 		return e
 	}
-	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, result) != nil {
+	_, allowList := result.(*json.RawMessage)
+	if len(raw) == 0 || raw[0] != '{' && !(allowList && raw[0] == '[') || json.Unmarshal(raw, result) != nil {
 		return errResponse
 	}
 	return nil

@@ -70,6 +70,7 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppDeletable(ctx context.Context, appID string) (bool, error)
@@ -199,4 +200,8 @@ func (CommunityPorts) KnowledgeRateLimit(context.Context, string) (int64, error)
 }
 func (CommunityPorts) VectorSpace(context.Context, string) (Quota, error) {
 	return Quota{Limit: -1}, nil
+}
+
+func (CommunityPorts) KnowledgeSpaceAccess(context.Context, string, string, string, bool) (bool, error) {
+	return true, nil
 }
