@@ -126,6 +126,10 @@ func TestAgentReplyDeliveries(t *testing.T) {
 		if len(items) != 1 {
 			t.Fatal("bad history length", len(items))
 		}
+		exchanges, ok := items[0]["agent_calls"].([]run.CallExchange)
+		if !ok || len(exchanges) != 1 || exchanges[0].ID != w.ID {
+			t.Fatal("missing temporary handoff", len(exchanges))
+		}
 		files := items[0]["message_files"].([]obj)
 		if len(files) != n {
 			t.Fatalf("got %d cards want %d", len(files), n)

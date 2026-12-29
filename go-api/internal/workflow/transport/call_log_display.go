@@ -54,14 +54,7 @@ func fileLink(o domain.CallLogOrigin, call, id string) string {
 
 func (a API) displayFiles(ctx context.Context, o domain.CallLogOrigin, d *domain.CallLogDetail) {
 	files := a.Service.Knowledge.Files
-	if icon := d.TargetIcon; icon != nil && icon.Type == "image" {
-		d.TargetIcon = nil
-		if owned, err := files.Store.Upload(ctx, o.Tenant, *icon.Icon); err == nil {
-			if src, err := files.URL(owned.ID, "image", false); err == nil {
-				d.TargetIcon = &domain.CallTargetIcon{Type: "image", URL: &src}
-			}
-		}
-	}
+	d.TargetIcon = a.Service.PublicCallIcon(ctx, o.Tenant, d.TargetIcon)
 	checked := map[string]string{}
 	for i := range d.Files {
 		file := &d.Files[i]

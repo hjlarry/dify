@@ -54,3 +54,22 @@ func (s *Service) CallUsage(ctx context.Context, origin domain.CallLogOrigin, re
 	view.Summary = &total
 	return view, nil
 }
+
+func (s *Service) PublicCallIcon(ctx context.Context, tenant string, icon *domain.CallTargetIcon) *domain.CallTargetIcon {
+	if icon == nil || icon.Type != "image" || icon.URL != nil {
+		return icon
+	}
+	if icon.Icon == nil {
+		return nil
+	}
+	files := s.Knowledge.Files
+	owned, err := files.Store.Upload(ctx, tenant, *icon.Icon)
+	if err != nil {
+		return nil
+	}
+	src, err := files.URL(owned.ID, "image", false)
+	if err != nil {
+		return nil
+	}
+	return &domain.CallTargetIcon{Type: "image", URL: &src}
+}

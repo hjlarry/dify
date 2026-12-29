@@ -41,22 +41,26 @@ type CallLogFile struct {
 	Download     string `json:"download_url,omitempty"`
 }
 
+type CallExchange struct {
+	CallLogSummary
+	StatusMessage string          `json:"status_message,omitempty"`
+	TargetName    string          `json:"target_name,omitempty"`
+	TargetIcon    *CallTargetIcon `json:"target_icon,omitempty"`
+	Gap           *CallInputGap   `json:"input_gap,omitempty"`
+	Input         any             `json:"input"`
+	Output        any             `json:"output"`
+	Messages      []CallLogEvent  `json:"messages"`
+	More          bool            `json:"has_more"`
+	Next          int32           `json:"next_sequence"`
+}
+
 type CallLogDetail struct {
 	PreviousOwner    *CallLinkOwner   `json:"-"`
 	PreviousLocation *CallLogLocation `json:"previous_location,omitempty"`
 	TraceOwner       *CallTraceLink   `json:"-"`
 	Trace            *CallTraceLink   `json:"third_party_trace,omitempty"`
-	CallLogSummary
-	StatusMessage   string           `json:"status_message,omitempty"`
+	CallExchange
 	ErrorMessage    string           `json:"error_message,omitempty"`
-	TargetName      string           `json:"target_name,omitempty"`
-	TargetIcon      *CallTargetIcon  `json:"target_icon,omitempty"`
-	Gap             *CallInputGap    `json:"input_gap,omitempty"`
-	Input           any              `json:"input"`
-	Output          any              `json:"output"`
-	Messages        []CallLogEvent   `json:"messages"`
-	More            bool             `json:"has_more"`
-	Next            int32            `json:"next_sequence"`
 	Files           []CallLogFile    `json:"files"`
 	TargetExecution *NativeLogTarget `json:"target_execution,omitempty"`
 	Usage           *CallUsage       `json:"usage"`

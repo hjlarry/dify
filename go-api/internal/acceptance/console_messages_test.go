@@ -112,3 +112,42 @@ func TestConsoleMessageHistory(t *testing.T) {
 		t.Fatal(page)
 	}
 }
+
+func TestConsoleMessageHandoffs(t *testing.T) {
+	f := callRunSetup(t)
+	f.messageParent()
+	path := "agent/" + f.agent + "/chat-messages?conversation_id=" + f.conversation
+	f.exec(`UPDATE messages SET message_metadata='{"agent_stop_requested":true}' WHERE id=$1`, f.message)
+	f.exec(`UPDATE agent_calls SET log_input='{"task":"do","password":"hidden"}',log_output='{"result":"ok"}' WHERE id=$1`, f.call)
+	f.exec(`INSERT INTO agent_call_messages(id,tenant_id,call_id,sequence,message_key,message_key_digest,fingerprint,kind,payload,log_payload,created_at)
+ SELECT gen_random_uuid(),$1,$2,n,'progress-'||n,n::text,'key','progress','{"text":"private"}','{"text":"shown"}',now() FROM generate_series(1,101) n`, f.Tenant, f.call)
+	read := func() object { t.Helper(); return f.JSON("GET", path, nil, 200)["data"].([]any)[0].(object) }
+	row := read()
+	if row["error"] != "A stop was requested for this Agent run." {
+		t.Fatal(row["error"])
+	}
+	entries := row["agent_calls"].([]any)
+	if len(entries) != 1 {
+		t.Fatal(len(entries))
+	}
+	exchange := entries[0].(object)
+	if exchange["call_id"] != f.call || exchange["last_sequence"] != float64(101) || exchange["next_sequence"] != float64(100) || exchange["has_more"] != true {
+		t.Fatal("history cursor")
+	}
+	for _, field := range []string{"files", "usage", "error_message", "previous_location", "target_execution", "third_party_trace", "internal_trace", "input_data"} {
+		if _, has := exchange[field]; has {
+			t.Fatalf("unexpected field %q", field)
+		}
+	}
+	events := exchange["messages"].([]any)
+	if len(events) != 100 || events[99].(object)["payload"].(object)["text"] != "shown" || exchange["input"].(object)["password"] != "[redacted]" {
+		t.Fatal("unfiltered exchange")
+	}
+	if _, ok := f.JSON("GET", "agent/"+f.agent+"/messages/"+f.message, nil, 200)["agent_calls"]; ok {
+		t.Fatal("single-message lookup crossed into history")
+	}
+	f.exec(`UPDATE agent_call_parent_runs SET principal_id=gen_random_uuid() WHERE conversation_id=$1`, f.conversation)
+	if _, has := read()["agent_calls"]; has {
+		t.Fatal("another actor's handoff")
+	}
+}

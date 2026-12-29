@@ -12,10 +12,27 @@ func (s *Service) ConsoleMessages(ctx context.Context, c domain.Caller, conversa
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, 0, len(rows))
+	if single == "" && c.Mode == "agent" {
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+	}
+	exchanges, err := s.directHandoffs(ctx, c, conversation, ids)
+	if err != nil {
+		return nil, err
+	}
+	var cards map[string][]object
+	if len(exchanges) > 0 {
+		cards, err = s.replyFiles(ctx, c, conversation, ids, false)
+		if err != nil {
+			return nil, err
+		}
+	}
 	data := make([]object, 0, len(rows))
 	for _, item := range rows {
 		r := item.Record
-		view, err := s.message(ctx, c, r.Conversation, item.Message, nil)
+		view, err := s.message(ctx, c, r.Conversation, item.Message, cards[r.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -40,6 +57,9 @@ func (s *Service) ConsoleMessages(ctx context.Context, c domain.Caller, conversa
 		view["feedbacks"] = feedbacks
 		if single != "" {
 			return view, nil
+		}
+		if c.Mode == "agent" {
+			applyHandoff(view, exchanges[r.ID], r.Status, r.Error, r.Metadata)
 		}
 		data = append(data, view)
 	}

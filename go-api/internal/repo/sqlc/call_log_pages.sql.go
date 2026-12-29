@@ -112,6 +112,152 @@ func (q *Queries) ConsistentLogSource(ctx context.Context, arg ConsistentLogSour
 	return consistent, err
 }
 
+const historyCallContents = `-- name: HistoryCallContents :many
+SELECT k.id::text AS id,k.log_input,k.log_output,k.input_data,k.output_data,k.terminal_message_sequence
+FROM agent_calls k WHERE k.tenant_id=$1::text::uuid AND k.root_run_id=k.parent_run_id
+ AND k.id=ANY($2::text[]::uuid[])
+`
+
+type HistoryCallContentsParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+type HistoryCallContentsRow struct {
+	ID                      string `json:"id"`
+	LogInput                []byte `json:"log_input"`
+	LogOutput               []byte `json:"log_output"`
+	InputData               []byte `json:"input_data"`
+	OutputData              []byte `json:"output_data"`
+	TerminalMessageSequence *int32 `json:"terminal_message_sequence"`
+}
+
+func (q *Queries) HistoryCallContents(ctx context.Context, arg HistoryCallContentsParams) ([]HistoryCallContentsRow, error) {
+	rows, err := q.db.Query(ctx, historyCallContents, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HistoryCallContentsRow{}
+	for rows.Next() {
+		var i HistoryCallContentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LogInput,
+			&i.LogOutput,
+			&i.InputData,
+			&i.OutputData,
+			&i.TerminalMessageSequence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const historyCallMessages = `-- name: HistoryCallMessages :many
+WITH ranked AS (
+ SELECT e.id,row_number() OVER (PARTITION BY e.call_id ORDER BY e.sequence) AS position,
+   (k.status='failed' AND e.sequence<=k.terminal_message_sequence
+     AND e.kind='progress' AND e.message_key LIKE 'native-progress:%') AS partial
+ FROM agent_call_messages e JOIN agent_calls k ON k.id=e.call_id AND k.tenant_id=e.tenant_id
+ WHERE e.tenant_id=$1::text::uuid AND e.call_id=ANY($2::text[]::uuid[])
+)
+SELECT m.id, m.tenant_id, m.call_id, m.sequence, m.message_key, m.message_key_digest, m.fingerprint, m.kind, m.payload, m.created_at, m.material_ids, m.log_payload, m.question_seen_at, m.question_sequence, m.unavailable FROM agent_call_messages m JOIN ranked r ON r.id=m.id
+WHERE r.position<=101 OR r.partial
+ORDER BY m.call_id,m.sequence
+`
+
+type HistoryCallMessagesParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+func (q *Queries) HistoryCallMessages(ctx context.Context, arg HistoryCallMessagesParams) ([]AgentCallMessage, error) {
+	rows, err := q.db.Query(ctx, historyCallMessages, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentCallMessage{}
+	for rows.Next() {
+		var i AgentCallMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CallID,
+			&i.Sequence,
+			&i.MessageKey,
+			&i.MessageKeyDigest,
+			&i.Fingerprint,
+			&i.Kind,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.MaterialIds,
+			&i.LogPayload,
+			&i.QuestionSeenAt,
+			&i.QuestionSequence,
+			&i.Unavailable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const historyMessageRoots = `-- name: HistoryMessageRoots :many
+SELECT p.id::text AS parent FROM agent_call_parent_runs p
+WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
+ AND p.conversation_id=$3::text::uuid
+ AND p.principal_kind=$4::text AND p.principal_id=$5::text::uuid
+ AND p.surface='agent_app' AND p.parent_call_id IS NULL AND p.root_run_id=p.id
+ AND p.id=ANY($6::text[]::uuid[])
+`
+
+type HistoryMessageRootsParams struct {
+	Tenant       string   `json:"tenant"`
+	App          string   `json:"app"`
+	Conversation string   `json:"conversation"`
+	Kind         string   `json:"kind"`
+	Actor        string   `json:"actor"`
+	Roots        []string `json:"roots"`
+}
+
+func (q *Queries) HistoryMessageRoots(ctx context.Context, arg HistoryMessageRootsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, historyMessageRoots,
+		arg.Tenant,
+		arg.App,
+		arg.Conversation,
+		arg.Kind,
+		arg.Actor,
+		arg.Roots,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var parent string
+		if err := rows.Scan(&parent); err != nil {
+			return nil, err
+		}
+		items = append(items, parent)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const logCallContents = `-- name: LogCallContents :one
 SELECT k.log_input,k.log_output,k.input_data,k.output_data,k.output_file_slots,k.terminal_message_sequence,k.execution_ref
 FROM agent_calls k WHERE k.tenant_id=$1::text::uuid AND k.id=$2::text::uuid
@@ -155,10 +301,10 @@ func (q *Queries) LogCallContents(ctx context.Context, arg LogCallContentsParams
 	return i, err
 }
 
-const logTargetDisplay = `-- name: LogTargetDisplay :one
-SELECT g.name,g.icon_type,g.icon,g.icon_background FROM agents g
+const logTargetDisplay = `-- name: LogTargetDisplay :many
+SELECT g.id::text AS agent,g.name,g.icon_type,g.icon,g.icon_background FROM agents g
 JOIN agent_config_snapshots s ON s.tenant_id=g.tenant_id AND s.agent_id=g.id AND s.id=g.active_config_snapshot_id
-WHERE g.tenant_id=$1::text::uuid AND g.id=$2::text::uuid
+WHERE g.tenant_id=$1::text::uuid AND g.id=ANY($2::text[]::uuid[])
  AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.status='active' AND g.archived_at IS NULL
  AND g.active_config_has_model
  AND (NOT (g.source='agent_app' OR (g.source='imported' AND g.app_id IS NOT NULL)) OR EXISTS(
@@ -167,27 +313,42 @@ WHERE g.tenant_id=$1::text::uuid AND g.id=$2::text::uuid
 `
 
 type LogTargetDisplayParams struct {
-	Tenant string `json:"tenant"`
-	Agent  string `json:"agent"`
+	Tenant string   `json:"tenant"`
+	Agents []string `json:"agents"`
 }
 
 type LogTargetDisplayRow struct {
+	Agent          string  `json:"agent"`
 	Name           string  `json:"name"`
 	IconType       *string `json:"icon_type"`
 	Icon           *string `json:"icon"`
 	IconBackground *string `json:"icon_background"`
 }
 
-func (q *Queries) LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) (LogTargetDisplayRow, error) {
-	row := q.db.QueryRow(ctx, logTargetDisplay, arg.Tenant, arg.Agent)
-	var i LogTargetDisplayRow
-	err := row.Scan(
-		&i.Name,
-		&i.IconType,
-		&i.Icon,
-		&i.IconBackground,
-	)
-	return i, err
+func (q *Queries) LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) ([]LogTargetDisplayRow, error) {
+	rows, err := q.db.Query(ctx, logTargetDisplay, arg.Tenant, arg.Agents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LogTargetDisplayRow{}
+	for rows.Next() {
+		var i LogTargetDisplayRow
+		if err := rows.Scan(
+			&i.Agent,
+			&i.Name,
+			&i.IconType,
+			&i.Icon,
+			&i.IconBackground,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nativeLogUsage = `-- name: NativeLogUsage :one
@@ -231,7 +392,7 @@ SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text A
  (nullif(k.log_output,'null'::jsonb) IS NOT NULL OR nullif(k.output_data,'null'::jsonb) IS NOT NULL)::boolean AS received,
  coalesce((SELECT max(m.sequence) FROM agent_call_messages m
   WHERE m.tenant_id=k.tenant_id AND m.call_id=k.id),0)::int AS last_sequence,
- (CASE WHEN k.target_kind='temporary' AND coalesce(k.task_name,'')='' THEN
+ (CASE WHEN $1::text<>'' AND k.target_kind='temporary' AND coalesce(k.task_name,'')='' THEN
    CASE WHEN k.previous_call_id IS NULL THEN k.log_input ELSE
    (SELECT initial.log_input FROM agent_calls initial
     JOIN agent_call_contexts x ON x.id=initial.context_id AND x.tenant_id=initial.tenant_id
@@ -249,7 +410,8 @@ SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text A
     LIMIT 1) END
  END)::jsonb AS original_input
 FROM agent_calls k JOIN agent_call_parent_runs p ON p.tenant_id=k.tenant_id AND p.root_run_id=k.root_run_id AND p.id=k.parent_run_id
-WHERE k.tenant_id=$1::text::uuid AND k.root_run_id=$2::text::uuid
+WHERE k.tenant_id=$2::text::uuid
+ AND k.root_run_id=coalesce(nullif($1::text,'')::uuid,k.parent_run_id)
  AND k.parent_run_id=ANY($3::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
  AND ($4::text='' OR k.id=nullif($4::text,'')::uuid)
  AND (NOT $5::boolean OR k.status NOT IN ('queued','dispatching','running'))
@@ -259,8 +421,8 @@ ORDER BY k.created_at,k.id LIMIT $7::int
 `
 
 type PageCallLogsParams struct {
-	Tenant     string   `json:"tenant"`
 	Root       string   `json:"root"`
+	Tenant     string   `json:"tenant"`
 	Parents    []string `json:"parents"`
 	Selected   string   `json:"selected"`
 	Historical bool     `json:"historical"`
@@ -296,8 +458,8 @@ type PageCallLogsRow struct {
 
 func (q *Queries) PageCallLogs(ctx context.Context, arg PageCallLogsParams) ([]PageCallLogsRow, error) {
 	rows, err := q.db.Query(ctx, pageCallLogs,
-		arg.Tenant,
 		arg.Root,
+		arg.Tenant,
 		arg.Parents,
 		arg.Selected,
 		arg.Historical,

@@ -15,7 +15,7 @@ SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text A
  (nullif(k.log_output,'null'::jsonb) IS NOT NULL OR nullif(k.output_data,'null'::jsonb) IS NOT NULL)::boolean AS received,
  coalesce((SELECT max(m.sequence) FROM agent_call_messages m
   WHERE m.tenant_id=k.tenant_id AND m.call_id=k.id),0)::int AS last_sequence,
- (CASE WHEN k.target_kind='temporary' AND coalesce(k.task_name,'')='' THEN
+ (CASE WHEN sqlc.arg(root)::text<>'' AND k.target_kind='temporary' AND coalesce(k.task_name,'')='' THEN
    CASE WHEN k.previous_call_id IS NULL THEN k.log_input ELSE
    (SELECT initial.log_input FROM agent_calls initial
     JOIN agent_call_contexts x ON x.id=initial.context_id AND x.tenant_id=initial.tenant_id
@@ -33,7 +33,8 @@ SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text A
     LIMIT 1) END
  END)::jsonb AS original_input
 FROM agent_calls k JOIN agent_call_parent_runs p ON p.tenant_id=k.tenant_id AND p.root_run_id=k.root_run_id AND p.id=k.parent_run_id
-WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.root_run_id=sqlc.arg(root)::text::uuid
+WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND k.root_run_id=coalesce(nullif(sqlc.arg(root)::text,'')::uuid,k.parent_run_id)
  AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
  AND (sqlc.arg(selected)::text='' OR k.id=nullif(sqlc.arg(selected)::text,'')::uuid)
  AND (NOT sqlc.arg(historical)::boolean OR k.status NOT IN ('queued','dispatching','running'))
@@ -46,10 +47,10 @@ SELECT k.log_input,k.log_output,k.input_data,k.output_data,k.output_file_slots,k
 FROM agent_calls k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.id=sqlc.arg(call_id)::text::uuid
  AND k.parent_run_id=sqlc.arg(parent)::text::uuid AND k.root_run_id=sqlc.arg(root)::text::uuid;
 
--- name: LogTargetDisplay :one
-SELECT g.name,g.icon_type,g.icon,g.icon_background FROM agents g
+-- name: LogTargetDisplay :many
+SELECT g.id::text AS agent,g.name,g.icon_type,g.icon,g.icon_background FROM agents g
 JOIN agent_config_snapshots s ON s.tenant_id=g.tenant_id AND s.agent_id=g.id AND s.id=g.active_config_snapshot_id
-WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=ANY(sqlc.arg(agents)::text[]::uuid[])
  AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.status='active' AND g.archived_at IS NULL
  AND g.active_config_has_model
  AND (NOT (g.source='agent_app' OR (g.source='imported' AND g.app_id IS NOT NULL)) OR EXISTS(
@@ -75,3 +76,28 @@ WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.root_run_id=sqlc.arg(root):
  AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
  AND (sqlc.arg(after_id)::text='' OR k.id>nullif(sqlc.arg(after_id)::text,'')::uuid)
 ORDER BY k.id LIMIT 100;
+
+-- name: HistoryMessageRoots :many
+SELECT p.id::text AS parent FROM agent_call_parent_runs p
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text::uuid
+ AND p.conversation_id=sqlc.arg(conversation)::text::uuid
+ AND p.principal_kind=sqlc.arg(kind)::text AND p.principal_id=sqlc.arg(actor)::text::uuid
+ AND p.surface='agent_app' AND p.parent_call_id IS NULL AND p.root_run_id=p.id
+ AND p.id=ANY(sqlc.arg(roots)::text[]::uuid[]);
+
+-- name: HistoryCallContents :many
+SELECT k.id::text AS id,k.log_input,k.log_output,k.input_data,k.output_data,k.terminal_message_sequence
+FROM agent_calls k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.root_run_id=k.parent_run_id
+ AND k.id=ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: HistoryCallMessages :many
+WITH ranked AS (
+ SELECT e.id,row_number() OVER (PARTITION BY e.call_id ORDER BY e.sequence) AS position,
+   (k.status='failed' AND e.sequence<=k.terminal_message_sequence
+     AND e.kind='progress' AND e.message_key LIKE 'native-progress:%') AS partial
+ FROM agent_call_messages e JOIN agent_calls k ON k.id=e.call_id AND k.tenant_id=e.tenant_id
+ WHERE e.tenant_id=sqlc.arg(tenant)::text::uuid AND e.call_id=ANY(sqlc.arg(ids)::text[]::uuid[])
+)
+SELECT m.* FROM agent_call_messages m JOIN ranked r ON r.id=m.id
+WHERE r.position<=101 OR r.partial
+ORDER BY m.call_id,m.sequence;

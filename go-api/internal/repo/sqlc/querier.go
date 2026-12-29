@@ -483,6 +483,9 @@ type Querier interface {
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	HasLiveAgentCalls(ctx context.Context, arg HasLiveAgentCallsParams) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
+	HistoryCallContents(ctx context.Context, arg HistoryCallContentsParams) ([]HistoryCallContentsRow, error)
+	HistoryCallMessages(ctx context.Context, arg HistoryCallMessagesParams) ([]AgentCallMessage, error)
+	HistoryMessageRoots(ctx context.Context, arg HistoryMessageRootsParams) ([]string, error)
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
@@ -656,7 +659,7 @@ type Querier interface {
 	// Verify either the origin of a completed native message or a continuation
 	// of the selected call in the very same target context.
 	LogLinkOwner(ctx context.Context, arg LogLinkOwnerParams) (LogLinkOwnerRow, error)
-	LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) (LogTargetDisplayRow, error)
+	LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) ([]LogTargetDisplayRow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPConfiguration(ctx context.Context, arg MCPConfigurationParams) (MCPConfigurationRow, error)

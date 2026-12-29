@@ -106,6 +106,10 @@ func (s *Service) Messages(ctx context.Context, c domain.Caller, id, cursor stri
 	for i, m := range rows {
 		ids[i] = m.ID
 	}
+	exchanges, err := s.directHandoffs(ctx, c, id, ids)
+	if err != nil {
+		return nil, err
+	}
 	cards, err := s.replyFiles(ctx, c, id, ids, false)
 	if err != nil {
 		return nil, err
@@ -115,6 +119,9 @@ func (s *Service) Messages(ctx context.Context, c domain.Caller, id, cursor stri
 		v, err := s.message(ctx, c, id, m, cards[m.ID])
 		if err != nil {
 			return nil, err
+		}
+		if c.Mode == "agent" {
+			applyHandoff(v, exchanges[m.ID], m.Status, m.Error, m.Metadata)
 		}
 		v["feedback"] = nil
 		if m.Feedback != "" {

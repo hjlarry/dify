@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -136,8 +135,8 @@ func callLogDetail(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin,
 	if err != nil {
 		return nil, err
 	}
-	detail := &domain.CallLogDetail{CallLogSummary: logSummary(r), Input: domain.PublicLogValue(content.LogInput, content.InputData),
-		Output: domain.PublicLogValue(content.LogOutput, content.OutputData), Next: filter.Sequence}
+	detail := &domain.CallLogDetail{CallExchange: domain.CallExchange{CallLogSummary: logSummary(r), Input: domain.PublicLogValue(content.LogInput, content.InputData),
+		Output: domain.PublicLogValue(content.LogOutput, content.OutputData), Next: filter.Sequence}}
 	detail.StatusMessage, detail.ErrorMessage = detail.Details.Messages()
 	detail.Gap = detail.Details.InputGap(content.OutputData)
 	detail.Usage, err = callUsage(ctx, q, o.Tenant, r.CallID, r.TargetKind, optionalValue(content.ExecutionRef))
@@ -145,13 +144,12 @@ func callLogDetail(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin,
 		return nil, err
 	}
 	if r.TargetKind == "dify" && r.Status != "not_executed" {
-		display, err := q.LogTargetDisplay(ctx, sqlc.LogTargetDisplayParams{Tenant: o.Tenant, Agent: r.Target})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		displays, err := q.LogTargetDisplay(ctx, sqlc.LogTargetDisplayParams{Tenant: o.Tenant, Agents: []string{r.Target}})
+		if err != nil {
 			return nil, err
 		}
-		if err == nil {
-			detail.TargetName = domain.CallLogValue(display.Name).(string)
-			detail.TargetIcon = logIcon(display)
+		if len(displays) > 0 {
+			applyDisplay(&detail.CallExchange, displays[0])
 		}
 	}
 	err = logEvents(ctx, q, o.Tenant, detail, filter, optionalValue(content.TerminalMessageSequence))
@@ -254,19 +252,10 @@ func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.Ca
 	repair := map[int32]int{}
 	var through int32
 	for i, r := range rows {
-		event := domain.CallLogEvent{Sequence: r.Sequence, Role: "subagent", Type: r.Kind, Created: callLogTime(r.CreatedAt)}
-		if r.Kind == "supplement" {
-			event.Role = "parent"
-		}
-		if r.Kind == "progress" && strings.HasPrefix(r.MessageKey, domain.ProgressPrefix) {
-			log, ok := domain.ReadProgressLog(r.LogPayload)
-			if !ok {
-				repair[r.Sequence] = i
-				through = r.Sequence
-			}
-			event.Payload = map[string]string{"text": log.Text}
-		} else {
-			event.Payload = domain.PublicLogValue(r.LogPayload, r.Payload)
+		event, repairNeeded := logEvent(r)
+		if repairNeeded {
+			repair[r.Sequence] = i
+			through = r.Sequence
 		}
 		d.Messages[i] = event
 		d.Next = r.Sequence
@@ -302,13 +291,7 @@ func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.Ca
 		}
 	}
 	if terminal > 0 {
-		output, hidden := partial.Result()
-		d.Output = output
-		for i, e := range d.Messages {
-			if hidden[e.Sequence] {
-				d.Messages[i].Payload = map[string]string{"text": "[redacted]"}
-			}
-		}
+		applyPartial(&d.CallExchange, partial)
 	}
 	return nil
 }
@@ -357,4 +340,14 @@ func (s Runs) LogBranch(ctx context.Context, o domain.CallLogOrigin) ([]domain.C
 		}
 	})
 	return calls, target, err
+}
+
+func applyPartial(d *domain.CallExchange, partial domain.PartialCallLog) {
+	output, hidden := partial.Result()
+	d.Output = output
+	for i, e := range d.Messages {
+		if hidden[e.Sequence] {
+			d.Messages[i].Payload = map[string]string{"text": "[redacted]"}
+		}
+	}
 }
