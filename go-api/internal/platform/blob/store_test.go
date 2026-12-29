@@ -88,6 +88,18 @@ func TestObjectStoreProtocol(t *testing.T) {
 				prefix = "objects/"
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("list-type") == "2" {
+					if r.URL.Query().Get("prefix") != prefix+"upload_files/" || r.URL.Query().Get("delimiter") != "/" {
+						t.Error(r.URL)
+					}
+					w.Header().Set("Content-Type", "application/xml")
+					if r.URL.Query().Get("continuation-token") == "" {
+						io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken><Contents><Key>`+prefix+`upload_files/a</Key></Contents></ListBucketResult>`)
+					} else {
+						io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`+prefix+`upload_files/b</Key></Contents><Contents><Key>other/no</Key></Contents><Contents><Key>`+prefix+`upload_files/a/nested</Key></Contents></ListBucketResult>`)
+					}
+					return
+				}
 				if r.URL.Path != "/docs/"+prefix+"upload_files/tenant/123.txt" || !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=local/") {
 					t.Error(r.Method, r.URL.Path)
 					w.WriteHeader(400)
@@ -143,6 +155,11 @@ func TestObjectStoreProtocol(t *testing.T) {
 				t.Fatal(err)
 			}
 			roundTrip(t, s)
+			var names []string
+			err = s.Visit(t.Context(), "upload_files", func(page []string) error { names = append(names, page...); return nil })
+			if err != nil || strings.Join(names, ",") != "a,b" {
+				t.Fatal(names, err)
+			}
 		})
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,7 @@ type TransferStore interface {
 	LiveTransfer(context.Context, string) (domain.Transfer, error)
 	ClaimTransfer(context.Context, domain.Transfer) (bool, error)
 	ReleaseTransfer(context.Context, domain.Transfer) error
+	ExistingTransfers(context.Context, []string) ([]string, error)
 	ExpiredTransfers(context.Context, int32) ([]string, error)
 	DeleteTransfer(context.Context, string) error
 }
@@ -243,9 +245,43 @@ func (s *Transfers) removeExpired(ctx context.Context, ids []string) error {
 }
 
 func (s *Transfers) Purge(ctx context.Context, batch int32) error {
-	ids, err := s.store.ExpiredTransfers(ctx, batch)
-	if err != nil {
-		return err
+	for batch > 0 {
+		ids, err := s.store.ExpiredTransfers(ctx, batch)
+		if err != nil {
+			return err
+		}
+		if err = s.removeExpired(ctx, ids); err != nil {
+			return err
+		}
+		if len(ids) < int(batch) {
+			break
+		}
 	}
-	return s.removeExpired(ctx, ids)
+	return nil
+}
+
+// Sweep catches a crash between publishing an object and checking a
+// concurrent eviction. Live and expired records are both left to Purge.
+func (s *Transfers) Sweep(ctx context.Context) error {
+	return s.objects.Visit(ctx, "file_transfers", func(names []string) error {
+		ids := slices.DeleteFunc(names, func(name string) bool {
+			id, err := uuid.Parse(name)
+			return err != nil || id.String() != name
+		})
+		if len(ids) == 0 {
+			return nil
+		}
+		stored, err := s.store.ExistingTransfers(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if !slices.Contains(stored, id) {
+				if err := s.objects.Remove(ctx, "file_transfers/"+id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }

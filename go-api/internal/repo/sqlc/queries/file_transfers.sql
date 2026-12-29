@@ -41,3 +41,6 @@ ORDER BY expires_at, id LIMIT sqlc.arg(batch_size)::int;
 
 -- name: DeleteExpiredFileTransfer :exec
 DELETE FROM file_transfers WHERE id = sqlc.arg(transfer_id)::text::uuid AND expires_at <= statement_timestamp();
+
+-- name: ExistingFileTransfers :many
+SELECT id::text AS transfer_id FROM file_transfers WHERE id=ANY(sqlc.arg(ids)::text[]::uuid[]);

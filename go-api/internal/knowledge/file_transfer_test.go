@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
@@ -179,5 +181,57 @@ func TestTransferInterruptedStorage(t *testing.T) {
 	transferError(t, err, "upload_not_found")
 	if _, err = files.Read(ctx, "file_transfers/"+ticket.ID, 100); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("orphan after eviction", err)
+	}
+}
+
+func TestTransferMaintenance(t *testing.T) {
+	ctx := t.Context()
+	store := &repo.Store{Pool: pgtest.Open(t)}
+	objects := blob.Local{Root: t.TempDir()}
+	s := usecase.NewTransfers(store, objects, usecase.TransferLimits{TTL: 600, PerOwner: 6, Active: 1, Bytes: 100})
+	var active usecase.TransferTicket
+	for range 4 {
+		var err error
+		active, err = s.Park(ctx, "a", domain.TransferFile{Data: []byte("x")})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	pgtest.Exec(t, store.Pool, `UPDATE file_transfers SET expires_at=now() WHERE id<>$1`, active.ID)
+	orphan := uuid.NewString()
+	keep := []string{"file_transfers/.upload-tmp", "upload_files/" + orphan, "file_transfers/other/" + orphan}
+	for _, key := range append(keep, "file_transfers/"+orphan) {
+		if err := objects.Create(ctx, key, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := objects.Read(ctx, "file_transfers/"+orphan, 10); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("missing row not swept", err)
+	}
+	for _, key := range keep {
+		if _, err := objects.Read(ctx, key, 10); err != nil {
+			t.Fatal(key, err)
+		}
+	}
+	expired, err := store.ExpiredTransfers(ctx, 10)
+	if err != nil || len(expired) != 3 {
+		t.Fatal(expired, err)
+	}
+	for _, id := range expired {
+		if _, err = objects.Read(ctx, "file_transfers/"+id, 10); err != nil {
+			t.Fatal("swept a transfer with a row", err)
+		}
+	}
+	if err = s.Purge(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	if old, err := store.ExpiredTransfers(ctx, 10); err != nil || len(old) != 0 {
+		t.Fatal(old, err)
+	}
+	if _, _, err = s.Download(ctx, active.ID, active.Token); err != nil {
+		t.Fatal("lost active transfer", err)
 	}
 }

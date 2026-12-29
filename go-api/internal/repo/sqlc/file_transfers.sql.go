@@ -51,6 +51,30 @@ func (q *Queries) DeleteExpiredFileTransfer(ctx context.Context, transferID stri
 	return err
 }
 
+const existingFileTransfers = `-- name: ExistingFileTransfers :many
+SELECT id::text AS transfer_id FROM file_transfers WHERE id=ANY($1::text[]::uuid[])
+`
+
+func (q *Queries) ExistingFileTransfers(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, existingFileTransfers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var transfer_id string
+		if err := rows.Scan(&transfer_id); err != nil {
+			return nil, err
+		}
+		items = append(items, transfer_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expiredFileTransfers = `-- name: ExpiredFileTransfers :many
 SELECT id::text AS transfer_id FROM file_transfers WHERE expires_at <= statement_timestamp()
 ORDER BY expires_at, id LIMIT $1::int

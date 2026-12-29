@@ -300,6 +300,7 @@ type Querier interface {
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
 	ExecutionPosition(ctx context.Context, arg ExecutionPositionParams) (ExecutionPositionRow, error)
 	ExecutionSnapshotNodes(ctx context.Context, arg ExecutionSnapshotNodesParams) ([]ExecutionSnapshotNodesRow, error)
+	ExistingFileTransfers(ctx context.Context, ids []string) ([]string, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error

@@ -146,6 +146,9 @@ func (w Worker) Run(ctx context.Context) error {
 		return err
 	}
 	var workers sync.WaitGroup
+	if w.Service.Transfers != nil {
+		workers.Go(func() { w.cleanTransfers(ctx) })
+	}
 	for range max(1, w.Parallelism) {
 		workers.Go(func() {
 			for ctx.Err() == nil {
@@ -179,6 +182,29 @@ func (w Worker) Run(ctx context.Context) error {
 			if err := w.Service.Store.ExpireReports(ctx); err != nil && w.Logger != nil {
 				w.Logger.Warn("could not expire knowledge import reports")
 			}
+		}
+	}
+}
+
+func (w Worker) cleanTransfers(ctx context.Context) {
+	purge := time.NewTicker(10 * time.Minute)
+	sweep := time.NewTicker(24 * time.Hour)
+	defer purge.Stop()
+	defer sweep.Stop()
+	report := func(err error) {
+		if err != nil && ctx.Err() == nil && w.Logger != nil {
+			w.Logger.Warn("could not clean temporary file transfers")
+		}
+	}
+	report(w.Service.Transfers.Purge(ctx, 100))
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-purge.C:
+			report(w.Service.Transfers.Purge(ctx, 100))
+		case <-sweep.C:
+			report(w.Service.Transfers.Sweep(ctx))
 		}
 	}
 }

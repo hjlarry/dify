@@ -128,3 +128,30 @@ func (s *cloud) Remove(ctx context.Context, key string) error {
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
 	return err
 }
+
+func (s *cloud) Visit(ctx context.Context, dir string, visit func([]string) error) error {
+	if err := validate(ctx, dir); err != nil {
+		return err
+	}
+	prefix := s.prefix + dir + "/"
+	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: &s.bucket, Prefix: &prefix, Delimiter: aws.String("/"), MaxKeys: aws.Int32(100)}, func(o *s3.ListObjectsV2PaginatorOptions) { o.StopOnDuplicateToken = true })
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return err
+		}
+		var names []string
+		for _, item := range page.Contents {
+			name, ok := strings.CutPrefix(aws.ToString(item.Key), prefix)
+			if ok && !strings.Contains(name, "/") && validate(ctx, name) == nil {
+				names = append(names, name)
+			}
+		}
+		if len(names) > 0 {
+			if err := visit(names); err != nil {
+				return err
+			}
+		}
+	}
+	return ctx.Err()
+}

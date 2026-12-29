@@ -133,6 +133,13 @@ func TestOpenTransfers(t *testing.T) {
 		t.Fatal(headers)
 	}
 	d.partsJSON("", download, 404, part)
+	pgtest.Exec(t, db, "UPDATE file_transfers SET expires_at=now() WHERE id=$1", outgoing)
+	worker := d.start("worker")
+	d.await("expired transfer cleanup", func() bool {
+		_, err := os.Stat(d.dir + "/storage/file_transfers/" + outgoing)
+		return os.IsNotExist(err)
+	})
+	worker()
 	stop()
 	d.env = append(d.env, "OPENAPI_MCP_ENABLED=false")
 	d.start("api")

@@ -67,3 +67,7 @@ func (s *Store) ExpiredTransfers(ctx context.Context, limit int32) ([]string, er
 func (s *Store) DeleteTransfer(ctx context.Context, id string) error {
 	return sqlc.New(s.Pool).DeleteExpiredFileTransfer(ctx, id)
 }
+
+func (s *Store) ExistingTransfers(ctx context.Context, ids []string) ([]string, error) {
+	return sqlc.New(s.Pool).ExistingFileTransfers(ctx, ids)
+}

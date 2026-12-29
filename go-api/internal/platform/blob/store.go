@@ -25,6 +25,8 @@ type Store interface {
 	Replace(ctx context.Context, key string, content []byte) error
 	Read(ctx context.Context, key string, limit int64) ([]byte, error)
 	Remove(ctx context.Context, key string) error
+	// Visit batches the names of immediate files under a directory, excluding subdirectories.
+	Visit(ctx context.Context, dir string, visit func([]string) error) error
 }
 
 func validate(ctx context.Context, key string) error {
@@ -157,4 +159,56 @@ func (l Local) Remove(ctx context.Context, key string) error {
 		return nil
 	}
 	return err
+}
+
+func (l Local) Visit(ctx context.Context, dir string, visit func([]string) error) error {
+	if err := validate(ctx, dir); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(l.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return ErrKey
+	}
+	f, err := root.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		entries, err := f.ReadDir(100)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var names []string
+		for _, entry := range entries {
+			if entry.Type().IsRegular() && validate(ctx, entry.Name()) == nil {
+				names = append(names, entry.Name())
+			}
+		}
+		if len(names) != 0 {
+			if err := visit(names); err != nil {
+				return err
+			}
+		}
+	}
 }
