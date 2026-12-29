@@ -79,6 +79,7 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 			}
 		}
 	}
+	binding.Plugin = &req.Dispatch
 	binding.Parameters = fields
 	binding.Declaration = maps.Clone(req.Declaration)
 	if binding.Declaration == nil {

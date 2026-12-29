@@ -28,6 +28,9 @@ func (p ToolParameter) cast(raw any) (any, error) {
 		}
 		return v.Diagnostic(), nil
 	case "number", "integer":
+		if n, ok := raw.(int); ok {
+			return int64(n), nil
+		}
 		n, ok := converted(engine.Number, raw, false)
 		if ok {
 			return n, nil

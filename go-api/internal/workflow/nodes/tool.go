@@ -31,7 +31,8 @@ type ToolParameter struct {
 }
 
 type ToolBinding struct {
-	Declaration engine.Fields `json:"-"`
+	Plugin      *provider.Dispatch `json:"-"`
+	Declaration engine.Fields      `json:"-"`
 	// A nil schema denotes a provider with dynamic parameters.
 	Parameters map[string]ToolParameter
 	Invoke     func(context.Context, engine.Fields, func(provider.ToolMessage) error) (engine.Usage, error)
