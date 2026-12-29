@@ -11,28 +11,28 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 )
 
-var unlockInvitations = redis.NewScript(`
-if redis.call("GET",KEYS[1]) ~= ARGV[1] then return 0 end
-return redis.call("DEL",KEYS[1])`)
-
 // Use the 1.21.1 admission key across replicas and across the cutover.
-// Limit the work to less than the lease, including any SQL commit.
-func (s *Sessions) WithInvitations(ctx context.Context, tenant string, action func(context.Context) error) (err error) {
+// Cancel slow batches on lease loss, and compare the owner before returning.
+func (s *Sessions) WithInvitations(ctx context.Context, tenant string, action func(context.Context) error) error {
 	if s.client == nil {
 		return domain.ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
-	defer cancel()
-	key, token := s.prefix+"workspace_member_invite:"+tenant, uuid.NewString()
+	key := s.prefix + "workspace_member_invite:" + tenant
 	for {
-		acquired, e := s.client.SetNX(ctx, key, token, time.Minute).Result()
-		if e != nil {
-			return e
+		lease, err := db.TryLease(ctx, s.client, key, time.Minute)
+		if err != nil {
+			return err
 		}
-		if acquired {
-			break
+		if lease != nil {
+			defer lease.Release()
+			err = action(lease.Context)
+			if !lease.Renew() {
+				return errors.Join(err, domain.ErrMembershipChanged)
+			}
+			return err
 		}
 		select {
 		case <-ctx.Done():
@@ -40,17 +40,6 @@ func (s *Sessions) WithInvitations(ctx context.Context, tenant string, action fu
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	defer func() {
-		done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-		defer cancel()
-		n, e := unlockInvitations.Run(done, s.client, []string{key}, token).Int()
-		if e != nil {
-			err = errors.Join(err, e)
-		} else if n != 1 {
-			err = errors.Join(err, domain.ErrMembershipChanged)
-		}
-	}()
-	return action(ctx)
 }
 
 func (s *Sessions) InvitationsRevoked(ctx context.Context, tenant, member string) (bool, error) {
