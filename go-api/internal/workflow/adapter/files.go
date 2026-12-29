@@ -28,10 +28,11 @@ type FileWriter interface {
 // Files is shared by an invocation and its subworkflows. Its grants come
 // exclusively from stored defaults and other host-authorized inputs.
 type Files struct {
-	Job     domain.Job
-	Storage datasets.Files
-	Writer  FileWriter
-	grants  sync.Map
+	Job        domain.Job
+	Storage    datasets.Files
+	Writer     FileWriter
+	CallLookup func(context.Context, string, string) (knowledge.Upload, error)
+	grants     sync.Map
 }
 
 func fileKind(extension, media string) string {
@@ -44,21 +45,7 @@ func fileKind(extension, media string) string {
 		return "document"
 	}
 	media, _, _ = mime.ParseMediaType(media)
-	head, _, _ := strings.Cut(media, "/")
-	switch head {
-	case "image", "video", "audio":
-		return head
-	case "text":
-		return "document"
-	}
-	switch media {
-	case "application/epub+zip", "application/msword", "application/pdf", "application/dps", "application/et", "application/kswps", "application/vnd.ms-excel", "application/vnd.ms-outlook", "application/vnd.ms-powerpoint", "application/vnd.oasis.opendocument.text", "message/rfc822":
-		return "document"
-	}
-	if strings.HasPrefix(media, "application/vnd.openxmlformats-officedocument") || strings.HasPrefix(media, "application/wps-office") {
-		return "document"
-	}
-	return "custom"
+	return domain.MaterialKind(media)
 }
 
 func field(ref engine.Fields, keys ...string) string {
@@ -74,6 +61,9 @@ func (f *Files) lookup(ctx context.Context, method, id string, author bool) (kno
 	o := f.Job.Owner
 	if !o.Principal().Valid() || uuid.Validate(id) != nil || f.Storage.Store == nil {
 		return knowledge.Upload{}, knowledge.ErrFile
+	}
+	if f.CallLookup != nil {
+		return f.CallLookup(ctx, method, id)
 	}
 	var u knowledge.Upload
 	var err error

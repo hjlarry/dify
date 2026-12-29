@@ -23,16 +23,17 @@ func (s *Service) registerCalls(ctx context.Context, r nodes.NativeRequest, plan
 	}
 	session := r.Session
 	var err error
+	var uploads []string
+	for _, f := range files {
+		if f.TransferMethod == "local_file" {
+			uploads = append(uploads, f.RelatedID())
+		}
+	}
 	if child := r.Child; child != nil {
 		p.ID, p.Tenant = child.ID, child.Parent.Tenant
-		p.Config, err = domain.NewCallConfig(session.SnapshotID, r.Soul, "", nil)
+		p.Config, err = domain.NewCallConfig(session.SnapshotID, r.Soul, "", uploads)
 	} else {
-		uploads := append([]string{}, r.Resources.Uploads...)
-		for _, f := range files {
-			if f.TransferMethod == "local_file" {
-				uploads = append(uploads, f.RelatedID())
-			}
-		}
+		uploads = append(uploads, r.Resources.Uploads...)
 		p, err = domain.NewCallParent(session, r.Soul, r.InvokeFrom, r.Attempt, uploads)
 	}
 	if err != nil {

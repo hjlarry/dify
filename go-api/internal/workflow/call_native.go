@@ -1,0 +1,137 @@
+package workflow
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+	"github.com/langgenius/dify/go-api/internal/workflow/repo"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
+)
+
+func (s *Service) DecideCall(ctx context.Context, w domain.CallWork) domain.CallDecision {
+	v, err := s.selectCall(ctx, w.Parent, w.Record.Target, w.Pin(), w.Record.Materials)
+	if err != nil {
+		var denied domain.CallError
+		if !errors.As(err, &denied) {
+			denied = domain.ErrCallPolicy
+		}
+		return domain.CallDecision{Denied: denied}
+	}
+	return domain.CallDecision{Snapshot: v.snapshot, Slots: s.limits().Slots(ctx, w.Parent.Tenant, s.Admission.Cloud, s.Admission.SaaS)}
+}
+
+func (s *Service) authorizeCall(ctx context.Context, w domain.CallWork) (callSelection, error) {
+	if !w.SubmissionAllowed(time.Now()) {
+		return callSelection{}, domain.ErrCallInactive
+	}
+	return s.selectCall(ctx, w.Parent, w.Record.Target, w.Record.Snapshot, w.Record.Materials)
+}
+
+func (s *Service) PrepareCall(ctx context.Context, claimed domain.CallWork) (domain.AgentRunRequest, error) {
+	var empty domain.AgentRunRequest
+	// All prompt and session data come from the current durable claim.
+	w, err := s.Runs.ReadDispatch(ctx, claimed.CallPermit)
+	if err != nil {
+		return empty, err
+	}
+	v, err := s.authorizeCall(ctx, w)
+	if err != nil {
+		return empty, err
+	}
+	input, err := w.InputValue()
+	if err != nil {
+		return empty, err
+	}
+	req, err := s.prepareNative(ctx, w, v, input)
+	if err != nil {
+		return empty, err
+	}
+	req.Key = w.AdmissionKey()
+	req.Composition.Layers = append(req.Composition.Layers, domain.AgentLayer{Name: "agent_call_child", Config: engine.Fields{"call_id": w.ID, "dispatch_token": w.Token}})
+	req.Metadata["agent_call"] = engine.Fields{"call_id": w.ID, "context_id": w.Record.Context, "root_run_id": w.Parent.Root, "parent_run_id": w.Parent.ID, "snapshot_id": w.Record.Snapshot}
+	if _, err = s.authorizeCall(ctx, w); err == nil {
+		var current domain.CallWork
+		current, err = s.Runs.ReadDispatch(ctx, w.CallPermit)
+		if err == nil && !current.SubmissionAllowed(time.Now()) {
+			err = domain.ErrCallInactive
+		}
+	}
+	if err != nil {
+		if req.Launch != nil {
+			s.CloseCalls(ctx, req.Launch, nil)
+		}
+		return empty, err
+	}
+	return req, nil
+}
+
+func (s *Service) prepareNative(ctx context.Context, w domain.CallWork, v callSelection, input any) (domain.AgentRunRequest, error) {
+	var empty domain.AgentRunRequest
+	allocator, ok := s.Runtime.Native.Backend.(domain.AgentAllocator)
+	if !ok || s.Knowledge == nil {
+		return empty, domain.ErrAgentUnavailable
+	}
+	release, err := s.Runs.EnsureCallApp(ctx, w.CallPermit)
+	if err != nil {
+		return empty, err
+	}
+	scope := w.ChildScope(release.App)
+	sessions := usecase.AgentSessions{
+		AgentSessionStore: repo.AgentSessions{Pool: s.Runs.Pool, Child: &w.CallPermit},
+		Allocator:         allocator,
+		Reauthorize:       func(ctx context.Context) error { _, err := s.authorizeCall(ctx, w); return err },
+	}
+	session, err := sessions.Open(ctx, scope)
+	if err != nil {
+		return empty, err
+	}
+	if session.Scope != scope || session.SnapshotID != v.snapshot || session.Agent != release.Agent || session.Config != release.Config {
+		return empty, domain.ErrCallPin
+	}
+	soul := release.Soul
+	if note := domain.OutputInstruction(w.Record.Format); note != "" {
+		base := strings.TrimSpace(soul.Prompt.System)
+		if base != "" {
+			base += "\n\n"
+		}
+		soul.Prompt.System = base + note
+	}
+	e := domain.Execution{Owner: scope.Owner, Origin: w.ChildOrigin(), Task: w.ID, Message: w.ID}
+	f := s.files(domain.Job{Execution: e})
+	f.Writer = nil
+	f.CallLookup = s.materialLookup(w, v.files)
+	rt := s.messageAgent(e, s.agentTools(e, f))
+	r := nodes.NativeRequest{Calls: rt.Calls, Child: &w.CallPermit, Session: session, Soul: soul, InvokeFrom: e.Origin}
+	r.Resources, err = rt.Resources(ctx, engine.Invocation{}, session, soul)
+	if err != nil {
+		return empty, err
+	}
+	values, _ := input.(engine.Fields)
+	return r.BuildApp(ctx, rt.Models, nodes.AppPrompt{Query: domain.CallTask(input), Inputs: values, Files: v.files})
+}
+
+// An application session's default file grants cannot be used to construct
+// a delegated prompt. Only explicitly selected and still-live files qualify.
+func (s *Service) materialLookup(w domain.CallWork, files []engine.File) func(context.Context, string, string) (knowledge.Upload, error) {
+	return func(ctx context.Context, method, id string) (knowledge.Upload, error) {
+		for _, f := range files {
+			if f.TransferMethod == method && f.RelatedID() == id {
+				if _, err := s.Runs.ReadDispatch(ctx, w.CallPermit); err != nil {
+					return knowledge.Upload{}, err
+				}
+				matches, err := s.Runs.CallMaterials(ctx, w.Parent, []string{id}, false)
+				if err != nil || len(matches) != 1 || matches[0].File != f {
+					return knowledge.Upload{}, domain.ErrMaterialScope
+				}
+				return knowledge.Upload{ID: id, Tenant: w.Parent.Tenant, Key: matches[0].Key, Name: f.Filename, Media: f.MIMEType, Size: f.Size, Extension: f.Extension, Storage: s.Knowledge.Files.Objects.Kind()}, nil
+			}
+		}
+		return knowledge.Upload{}, domain.ErrMaterialScope
+	}
+}

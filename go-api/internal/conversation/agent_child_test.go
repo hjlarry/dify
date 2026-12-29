@@ -27,11 +27,12 @@ func (c parentClient) claim(key string) (run.CallWork, obj) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	release, err := s.CallRelease(ctx, c.owner, w.Record.Target, "")
-	if err != nil {
-		c.t.Fatal(err)
+	decision := c.s.Workflows.DecideCall(ctx, w)
+	if decision.Snapshot == "" || decision.Denied != "" || decision.Slots < 1 {
+		c.t.Fatal(decision)
 	}
-	claimed, err := s.ClaimCall(ctx, w, run.CallDecision{Snapshot: release.Snapshot, Slots: 4, Lease: time.Minute, Retry: time.Second})
+	decision.Lease, decision.Retry = time.Minute, time.Second
+	claimed, err := s.ClaimCall(ctx, w, decision)
 	if err != nil || claimed.Token == "" {
 		c.t.Fatal(err)
 	}
@@ -173,5 +174,43 @@ func TestAgentCallChildFiles(t *testing.T) {
 	}
 	if got := c.child(owner, "try_finalize", obj{"after_sequence": 1}, 200); got["kind"] != "sealed" {
 		t.Fatal(got)
+	}
+}
+
+func TestPrepareAgentCall(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	c := h.parentClient()
+	c.connectAgent(nil)
+	ctx := t.Context()
+	wf := c.s.Workflows
+	w, _ := c.claim("prepare")
+	changed := w
+	changed.Record.Input = json.RawMessage(`"forged"`)
+	req, err := wf.PrepareCall(ctx, changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := agentLayer(req, "agent_call_child")
+	identity := agentLayer(req, "execution_context")
+	if req.Key != w.AdmissionKey() || agent["call_id"] != w.ID || agent["dispatch_token"] != w.Token ||
+		identity["app_id"] == w.Parent.App || identity["agent_id"] != c.target || identity["conversation_id"] != w.Record.Context ||
+		identity["user_id"] != w.Parent.User || req.Metadata["agent_call"].(obj)["parent_run_id"] != w.Parent.ID {
+		t.Fatal("wrong delegated execution context")
+	}
+	raw, _ := json.Marshal(req)
+	if !strings.Contains(string(raw), "single finite JSON number") || !strings.Contains(string(raw), "查资料") || strings.Contains(string(raw), c.capability) || strings.Contains(string(raw), w.Parent.Conversation) {
+		t.Fatal("wrong child prompt or inherited private state")
+	}
+	c.exec("UPDATE apps SET enable_api=false WHERE id=$1", w.Parent.App)
+	if _, err = wf.PrepareCall(ctx, w); err != run.ErrCallParentDenied {
+		t.Fatal("revoked parent", err)
+	}
+	c.exec("UPDATE apps SET enable_api=true WHERE id=$1", w.Parent.App)
+	if err = wf.Runs.StopCall(ctx, w.Parent, w.ID, "stop_requested"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = wf.PrepareCall(ctx, w); err != run.ErrCallInactive {
+		t.Fatal("stopped", err)
 	}
 }

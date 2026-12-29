@@ -469,10 +469,15 @@ func (s *Service) MessageAgent(e domain.Execution, writer adapter.FileWriter) (n
 	if err != nil {
 		return rt, err
 	}
+	return s.messageAgent(e, tools), nil
+}
+
+func (s *Service) messageAgent(e domain.Execution, tools nodes.ToolRuntime) nodes.NativeRuntime {
+	rt := s.Runtime.Native
 	rt.Owner, rt.InvokeFrom, rt.Trace = e.Owner, e.Origin, e.TraceSession
 	s.bindAgentResources(&rt, e, tools)
 	rt.Models = nodes.ModelRuntime{Client: s.Client, Files: tools.Files, Resolve: usecase.BindMessageModel(e.Owner, e.Message, s.Providers)}
-	return rt, nil
+	return rt
 }
 
 // ConnectAgent wires the same control-plane client into standalone and

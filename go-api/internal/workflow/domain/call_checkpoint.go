@@ -50,3 +50,28 @@ func CallTask(value any) string {
 	}
 	return strings.TrimSpace(pyjson.Format(out.Bytes(), false))
 }
+
+func (w CallWork) ChildOrigin() string {
+	if w.Parent.Role == "account" {
+		return "debugger"
+	}
+	return "service-api"
+}
+
+// The backend receives the original model-facing output instruction. The
+// terminal event is independently validated before it is offered to Parent.
+func OutputInstruction(format string) string {
+	const prefix = "Output format requirement: respond with ONLY "
+	switch format {
+	case "json_object":
+		return prefix + `a single valid JSON object (for example {"key": "value"}), with no prose or markdown fences.`
+	case "json_array":
+		return prefix + "a single valid JSON array (for example [...]), with no prose or markdown fences."
+	case "number":
+		return prefix + "a single finite JSON number (for example 42 or 3.14), with no surrounding text or units."
+	case "boolean":
+		return prefix + "true or false (valid JSON boolean), with no surrounding text."
+	default:
+		return ""
+	}
+}
