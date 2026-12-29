@@ -1,6 +1,7 @@
 package acceptance_test
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
@@ -42,5 +43,60 @@ func TestOpenModelDefault(t *testing.T) {
 	d.json(token, "PUT", path+"llm", payload, 403)
 	if got := d.json(token, "GET", path+"llm", nil, 200); got["provider"] != mock.Provider || got["model"] != "test-chat" {
 		t.Fatal(got)
+	}
+}
+
+func TestOpenModels(t *testing.T) {
+	db := pgtest.Open(t)
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		embed := object{"model": "vector", "model_type": "text-embedding", "label": object{"zh_Hans": "向量模型", "en_US": "Vector"}, "fetch_from": "predefined-model"}
+		old := object{"model": "retired", "model_type": "llm", "deprecated": true}
+		if !mock.Models(w, c, embed, old) {
+			t.Errorf("unexpected request %s", c.Path)
+		}
+	})
+	d := isolated(t, db, daemon)
+	d.start("api")
+	d.Login()
+	token := d.openGrant("openapi:read", d.Tenant)
+	path := openPrefix + "/workspaces/" + d.Tenant + "/models"
+	list := func(query string) object {
+		t.Helper()
+		return d.json(token, "GET", path+query, nil, 200)
+	}
+	d.json(token, "GET", path+"?model_type=embed", nil, 422)
+	d.json(token, "GET", path+"?other=y", nil, 422)
+	pgtest.Exec(t, db, "UPDATE accounts SET interface_language='zh-Hans' WHERE id=$1", d.Account)
+	first := list("?limit=1")
+	if first["total"] != float64(2) || first["has_more"] != true || len(first["hints"].([]any)) != 1 || first["hints"].([]any)[0].(object)["op"] != "describe.model_provider" {
+		t.Fatal(first)
+	}
+	row := first["data"].([]any)[0].(object)
+	if row["model"] != "test-chat" || row["status"] != "no-configure" || row["node_model"].(object)["mode"] != "chat" || row["node_model"].(object)["provider"] != mock.Provider {
+		t.Fatal(row)
+	}
+	second := list("?query=向量&model_type=text-embedding")
+	if second["total"] != float64(1) {
+		t.Fatal(second)
+	}
+	row = second["data"].([]any)[0].(object)
+	if row["node_model"] != nil || row["label"] != "向量模型" || len(row["features"].([]any)) != 0 {
+		t.Fatal(row)
+	}
+	if other := list("?provider=unknown"); other["total"] != float64(0) || len(other["hints"].([]any)) != 0 {
+		t.Fatal(other)
+	}
+	d.openModel()
+	active := list("?provider=" + mock.Provider + "&query=TeSt")
+	if active["data"].([]any)[0].(object)["status"] != "active" || len(active["hints"].([]any)) != 0 {
+		t.Fatal(active)
+	}
+	d.JSON("PATCH", current+"model-providers/"+mock.Provider+"/models/disable", object{"model": "test-chat", "model_type": "llm"}, 200)
+	disabled := list("?model_type=llm")
+	if disabled["data"].([]any)[0].(object)["status"] != "disabled" || len(disabled["hints"].([]any)) != 1 {
+		t.Fatal(disabled)
+	}
+	if page := list("?page=2&limit=1"); page["has_more"] != false || len(page["hints"].([]any)) != 0 {
+		t.Fatal(page)
 	}
 }

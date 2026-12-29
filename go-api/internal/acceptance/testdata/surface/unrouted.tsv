@@ -410,7 +410,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_
 GET	/openapi/v1/workspaces/<string:workspace_id>/members
 GET	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>
 GET	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/settings
-GET	/openapi/v1/workspaces/<string:workspace_id>/models
 GET	/openapi/v1/workspaces/<string:workspace_id>/plugin-tasks/<string:task_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/plugins
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills

@@ -12,6 +12,7 @@ import (
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true}
+	handle("get.model", policy, a.openWorkspace("", a.openModels))
 	handle("describe.default_model", policy, a.openWorkspace("", a.openDefault))
 	handle("set.default_model", policy, a.openWorkspace("plugin_model_config", a.openDefault))
 }
