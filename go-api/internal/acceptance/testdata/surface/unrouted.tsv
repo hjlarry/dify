@@ -25,7 +25,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/console/api/workflow-run-archives/<int:year>/<int:month>
-DELETE	/console/api/workspaces/current/members/<uuid:member_id>
 DELETE	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 DELETE	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>
 DELETE	/console/api/workspaces/current/rbac/agents/<uuid:agent_id>/access-policies/<string:policy_id>/member-bindings
@@ -38,7 +37,6 @@ DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
 DELETE	/openapi/v1/mcp/knowledge
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/bulk
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/jobs/<string:job_id>

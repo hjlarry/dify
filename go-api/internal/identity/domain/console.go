@@ -113,6 +113,7 @@ type Sessions interface {
 	InvitationsRevoked(context.Context, string, string) (bool, error)
 	ReplaceInvitations(ctx context.Context, tenant, member, email, keep string, ttl time.Duration) error
 	QueueMemberRemoval(context.Context, string, string) error
+	InvalidateBilling(context.Context, string) error
 	Invitation(context.Context, InviteLookup) (Invitation, error)
 	Claim(context.Context, Invitation) (Invitation, error)
 	FinishClaim(context.Context, Invitation, bool) error

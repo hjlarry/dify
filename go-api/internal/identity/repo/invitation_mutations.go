@@ -132,3 +132,7 @@ func (s *Sessions) QueueMemberRemoval(ctx context.Context, tenant, member string
 	}
 	return s.client.LPush(ctx, s.prefix+"enterprise:member:sync:queue", task).Err()
 }
+
+func (s *Sessions) InvalidateBilling(ctx context.Context, tenant string) error {
+	return s.client.Del(ctx, s.prefix+"tenant:"+tenant+":billing_info").Err()
+}

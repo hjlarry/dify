@@ -107,7 +107,7 @@ func openMemberError(err error) error {
 	if errors.Is(err, domain.ErrMemberMissing) {
 		return domain.Reject(404, "not_found", "member not found")
 	}
-	if errors.Is(err, domain.ErrMemberSelf) || errors.Is(err, domain.ErrMemberRoleAssigned) || errors.Is(err, domain.ErrMemberDenied) || errors.Is(err, domain.ErrMemberInvalidRole) {
+	if errors.Is(err, domain.ErrMemberSelf) || errors.Is(err, domain.ErrMemberRoleAssigned) || errors.Is(err, domain.ErrMemberDenied) || errors.Is(err, domain.ErrMemberRemoveDenied) || errors.Is(err, domain.ErrMemberInvalidRole) {
 		return domain.Reject(400, "bad_request", err.Error())
 	}
 	return err
@@ -124,5 +124,26 @@ func (o *OpenAPI) openSetMemberRole(w http.ResponseWriter, r *http.Request, call
 		return
 	}
 	err := o.Auth.ChangeMemberRole(r.Context(), sc, r.PathValue("member_id"), role)
+	respond(w, map[string]string{"result": "success"}, openMemberError(err))
+}
+
+func (c Console) removeMember(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	query := httpserver.OpenQuery(r)
+	query.BoolDefault("keep_as_platform_contact", false)
+	if !query.ValidFields(w) {
+		return
+	}
+	err := c.Auth.RemoveMember(r.Context(), sc, r.PathValue("member_id"))
+	respond(w, map[string]string{"result": "success", "tenant_id": sc.ID}, err)
+}
+
+func (o *OpenAPI) openRemoveMember(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
+	sc := domain.ConsoleSubject{AccountID: caller.Account, Workspace: *caller.Workspace}
+	if err := o.Auth.CheckMemberManager(r.Context(), sc, "workspace_member_manage"); err != nil {
+		WriteError(w, err)
+		return
+	}
+	err := o.Auth.RemoveMember(r.Context(), sc, r.PathValue("member_id"))
 	respond(w, map[string]string{"result": "success"}, openMemberError(err))
 }

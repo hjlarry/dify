@@ -1,8 +1,10 @@
 package acceptance_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -63,4 +65,35 @@ func TestOpenMembers(t *testing.T) {
 	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1 AND tenant_id=$2", d.Account, d.Tenant)
 	patch(write, id, admin, 403)
 	d.JSON("PUT", change, admin, 403)
+	d.json(write, "DELETE", path+"/"+id, nil, 403)
+	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='owner' WHERE account_id=$1 AND tenant_id=$2", d.Account, d.Tenant)
+	d.json(token, "DELETE", path+"/"+id, nil, 403)
+	d.json(write, "DELETE", path+"/"+other, nil, 404)
+	d.json(write, "DELETE", path+"/"+d.Account, nil, 400)
+	link := "member_invite:token:remove"
+	data, _ := json.Marshal(object{"account_id": id, "workspace_id": d.Tenant, "email": "operator@example.test", "role": "normal"})
+	if err := d.cache.Set(link, string(data)); err != nil {
+		t.Fatal(err)
+	}
+	d.cache.SetTTL(link, time.Hour)
+	if _, err := d.cache.ZAdd("member_invite:pending:"+d.Tenant, float64(time.Now().Unix()+3600), "remove"); err != nil {
+		t.Fatal(err)
+	}
+	consolePath := "workspaces/current/members/" + id
+	d.JSON("DELETE", consolePath+"?keep_as_platform_contact=invalid", nil, 422)
+	if got := d.json(write, "DELETE", path+"/"+id, nil, 200); got["result"] != "success" {
+		t.Fatal(got)
+	}
+	state, err := d.cache.Get("member_invite:subject:" + d.Tenant + ":" + id + ":state")
+	if err != nil || state != "revoked" || d.cache.Exists(link) {
+		t.Fatal(state, err)
+	}
+	d.json(write, "DELETE", path+"/"+id, nil, 200)
+	pgtest.Exec(t, db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", d.Tenant, id)
+	if got := d.JSON("DELETE", consolePath+"?keep_as_platform_contact=false", nil, 200); got["result"] != "success" || got["tenant_id"] != d.Tenant {
+		t.Fatal(got)
+	}
+	if got := d.json(token, "GET", path, nil, 200); got["total"] != float64(1) {
+		t.Fatal(got)
+	}
 }
