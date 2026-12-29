@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
@@ -388,7 +389,7 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 				return s.History(ctx, owner, j.Message, limit, files.Resolve)
 			}
 		}
-		bindings := adapter.ToolProviders{RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client, Source: s.toolSource(j, owner, current, tools)}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
+		bindings := adapter.ToolProviders{MCPIdentity: s.mcpIdentity, RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client, Source: s.toolSource(j, owner, current, tools)}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
 		rt.Tools.Resolve, rt.Tools.ResolveFile = bindings.Resolve, rt.TriggerFile
 		rt.Tools.Workflow = WorkflowCalls{Owner: owner, Tools: tools, Decrypt: s.decrypt, ResolveFile: files.Resolve,
 			Registry: func(child domain.RunOwner, p *engine.Plan) engine.Registry { return runtime(child, p).Registry() },
@@ -470,7 +471,7 @@ func (s *Service) MessageTools(e domain.Execution, writer adapter.FileWriter) (n
 
 func (s *Service) agentTools(e domain.Execution, f *adapter.Files) nodes.ToolRuntime {
 	o := e.Owner
-	tools := adapter.ToolProviders{RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
+	tools := adapter.ToolProviders{MCPIdentity: s.mcpIdentity, RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
 	resolve := func(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
 		if spec.Provider == "workflow" {
 			return s.messageWorkflow(ctx, e, f, spec)
@@ -527,4 +528,15 @@ func (s *Service) ConnectAgent(base, token string, idle time.Duration, reconnect
 	s.Runtime.Native.Backend = client
 	s.Runtime.Native.Sessions = s.AgentSessions(client)
 	return client.Close, nil
+}
+
+func (s *Service) mcpIdentity(ctx context.Context, owner domain.RunOwner, audience string) (string, error) {
+	auth := s.Providers.Auth
+	principal := owner.Principal()
+	if auth == nil || auth.Config.Edition != "ENTERPRISE" || auth.Enterprise == nil || !principal.Valid() {
+		return "", commercial.ErrMCPIdentity
+	}
+	return auth.Enterprise.IssueMCPIdentity(ctx, commercial.MCPPrincipal{
+		Tenant: principal.Tenant, User: principal.User, App: principal.App, Role: principal.StoredRole(), Audience: audience,
+	})
 }

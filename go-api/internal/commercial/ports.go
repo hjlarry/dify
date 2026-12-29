@@ -86,6 +86,7 @@ type EnterprisePort interface {
 	AppSSOChangedAt(ctx context.Context) (time.Time, error)
 	ExternalApps(ctx context.Context, page, limit int, mode, name string) ([]ExternalApp, int, error)
 	MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]MemberRole, error)
+	IssueMCPIdentity(context.Context, MCPPrincipal) (string, error)
 	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
@@ -136,6 +137,17 @@ func (CommunityPorts) ExternalApps(context.Context, int, int, string, string) ([
 	return nil, 0, ErrExternalLogin
 }
 
+type MCPPrincipal struct {
+	User     string `json:"user_id"`
+	Tenant   string `json:"tenant_id"`
+	App      string `json:"app_id"`
+	Audience string `json:"audience"`
+	Role     string `json:"user_type"`
+}
+
+func (CommunityPorts) IssueMCPIdentity(context.Context, MCPPrincipal) (string, error) {
+	return "", ErrMCPIdentity
+}
 func (CommunityPorts) VerifyMCPIdentity(context.Context, string, string) (string, error) {
 	return "", ErrMCPIdentity
 }

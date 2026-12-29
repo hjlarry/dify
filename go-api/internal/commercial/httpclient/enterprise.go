@@ -381,3 +381,17 @@ func (e *enterpriseClient) RetainPluginVersion(ctx context.Context, tenant, iden
 	body := map[string]string{"tenant_id": tenant, "plugin_unique_identifier": identifier}
 	return e.manager.request(ctx, "POST", "/pre-uninstall-plugin", nil, nil, body, &struct{}{})
 }
+
+func (e *enterpriseClient) IssueMCPIdentity(ctx context.Context, principal commercial.MCPPrincipal) (string, error) {
+	if !e.enterprise || principal.Tenant == "" || principal.User == "" || principal.Audience == "" || principal.Role != "account" && principal.Role != "end_user" {
+		return "", commercial.ErrMCPIdentity
+	}
+	var out struct {
+		Token   string   `json:"token"`
+		Expires *float64 `json:"expires_at"`
+	}
+	if err := e.main.request(ctx, "POST", "/mcp/issue-token", nil, nil, principal, &out); err != nil || strings.TrimSpace(out.Token) == "" || out.Expires == nil {
+		return "", commercial.ErrMCPIdentity
+	}
+	return out.Token, nil
+}
