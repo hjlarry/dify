@@ -1,0 +1,68 @@
+# Dify 1.21.1 Go backend
+
+Local acceptance stack for the existing Web client. The Go API serves HTTP and SSE. The Go worker consumes durable PostgreSQL work and polls schedules. Both execute workflow graphs in process. This is a migration candidate. Keep the original deployment available until the [retirement checks](spec/COMPATIBILITY.md#final-acceptance-s14) and outstanding route, job and pause reconciliation pass.
+
+## Start an isolated installation
+
+Run from `go-api/` in a clean checkout. Use Docker with Compose v2, OpenSSL, registry access and a free loopback port for each of Web and API. Give each test deployment a distinct Compose project name and empty volumes.
+
+```sh
+./deploy/local-env.sh
+docker compose config --quiet
+docker compose build api worker
+docker compose up -d --no-build
+docker compose ps -a
+curl -fsS http://127.0.0.1:5001/readyz
+```
+
+Open [the installer](http://127.0.0.1:3000/install), set up the owner, install a signed model plugin in Integrations and save default models. Use a model endpoint reachable from the plugin container. For automated testing on a disposable instance, see the [Web journeys](internal/acceptance/web/README.md). They assume a separate local model fixture.
+
+- The setup script creates a private `.env` from [.env.example](.env.example) with seven independent random keys. It refuses to overwrite an existing file. Keep it with the backups. Avoid printing resolved configuration. Use hex credentials for the two URL passwords.
+- Change `API_PORT` or `WEB_PORT` in `.env` before starting if necessary. The browser addresses, CORS origins and published ports use the same loopback host. Internal consumers use service DNS. Only API and Web publish ports.
+- The one-shot migration service should exit with status 0. `/health` and `/healthz` check the process. `/readyz` checks PostgreSQL and Redis. Inspect `docker compose logs migrate api worker plugin-daemon` if startup stalls. Confirm worker progress with an indexed test document or a scheduled workflow.
+- `docker compose restart api worker` keeps the original credentials, keys and storage. `docker compose down` preserves named volumes. Avoid `down -v` when retaining data.
+
+## Deployment boundaries
+
+The [Dockerfile](Dockerfile) has separate `api` and `worker` targets. The API image also contains `/app/migrate`. Both targets run as UID and GID 10001 with shared storage at `/app/storage`. The build pins both base images by digest and uses static binaries, embedded time zone data and paths stripped from the result. For an isolated builder with a Go module mirror, use `docker compose build --build-arg GOPROXY="$GOPROXY" api worker`. The builder must be able to reach the mirror. Use a URL without credentials. The build still verifies the Go modules. Test data, reference generators and the original backend are excluded from the runtime images.
+
+PostgreSQL 16 stores the application and daemon databases separately. Redis 7 handles transient state. Qdrant holds vector indexes. Keyword tables are stored in PostgreSQL. The Plugin Daemon owns its package store and Python plugin environments. The external sandbox is isolated on an internal network. The example is for local Community testing with signed package uploads. It does not expose a public webhook URL, external email, the separate Agent backend, KnowledgeFS, commercial services or internet access from sandbox jobs. Configure these dependencies for the corresponding journeys.
+
+For a native build, use Go 1.25.4 and build all three programs with
+
+```sh
+CGO_ENABLED=0 go build -mod=readonly -trimpath -tags=timetzdata -o ./bin/ ./cmd/api ./cmd/worker ./cmd/migrate
+```
+
+Provide service settings as environment variables, using the shared Go environment in [compose.yaml](compose.yaml) as a reference. Replace Compose hostnames with addresses reachable by each process. Set `GO_API_ADDR`, `OPENDAL_FS_ROOT` and the public URLs explicitly. Run `bin/migrate -mode install`, then `bin/migrate -mode check`, then `bin/api` and `bin/worker` in separate processes. Both validate the schema before accepting stateful work.
+
+## Rehearse an upgrade and rollback
+
+Use an **isolated copy**. Database compatibility alone does not establish a safe cutover. Read the [migration prerequisites](migrations/README.md) and the [Graphon cutover checks](spec/GRAPHON.md#g10-comparison-and-s14-cutover) first.
+
+1. Stop ingress and new scheduling at the chosen boundary. Capture the outstanding API requests, workers, scheduled deliveries, paused runs and broker contents. Drain the original producers and consumers. Account for unacknowledged jobs and in-flight provider calls before transferring ownership. Keep the old broker intact. The Go worker does not consume Celery messages.
+2. Take a consistent backup of the database, uploads, deployment and tenant private keys, plugin storage and database, external vector collections and runtime settings. Restore them to a private project under new service names or volumes. Use matching vector backend and keyword storage settings. Preserve the original secret and password pepper. Never attach both deployments to the same writable copy.
+3. For the sample topology, create a separate Compose project with `COMPOSE_PROJECT_NAME`, unique loopback ports, `MIGRATION_MODE=upgrade` and the restored credentials. Build the images, start only the dependencies needed for restoration and restore the application database as `dify`. Restore the plugin database as `dify_plugin` before starting the daemon. Ensure UID 10001 can read and write the copied objects. Verify the original revision is `2c85aed4013a`.
+4. With external ingress, API and workers still stopped, run the following one-shot commands. Review the pause count and resolve any incompatible pause before import. Import only after accounting for the original deliveries.
+
+```sh
+docker compose up -d postgres redis qdrant
+docker compose run --rm migrate -mode upgrade
+docker compose run --rm migrate -mode check
+docker compose run --rm --no-deps worker -pauses check
+docker compose run --rm --no-deps worker -pauses import
+```
+
+5. Start the isolated stack with `docker compose up -d --no-build`. Verify readiness, log in with the existing account and exercise existing keys, files, workflows, indexes, pauses and jobs before and after a restart. The [populated upgrade fixture](internal/acceptance/web/README.md#upgrade-a-populated-copy) uses synthetic data for this rehearsal. Its private manifest is for disposable testing only.
+6. To roll back, close ingress, pause dispatch and stop both new services. Reconcile any newly accepted writes, queued jobs and external actions before restoring the original snapshot or switching back to the preserved original deployment. Verify the original consumers resume exactly once. A blind database restore loses writes since the backup and cannot undo external calls.
+
+## Verification
+
+Run the commands below with PostgreSQL server tools, Redis and the prerequisites from [the engineering contract](AGENTS.md). They use disposable databases and local HTTP fixtures. The Web journeys and independent service checks are separate.
+
+```sh
+go test -race -count=1 ./internal/acceptance
+go test -count=1 ./cmd/worker/testdata/interop
+```
+
+The release gate remains `./harness/verify_slice.sh S14`. A green local deployment test alone does not authorize deleting the original entrypoints.
