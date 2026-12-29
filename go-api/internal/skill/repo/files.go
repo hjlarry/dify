@@ -168,3 +168,25 @@ func (s *Store) Attachment(ctx context.Context, sc domain.Scope, id string) ([]b
 	}
 	return b, err
 }
+
+func (s *Store) StageAgentArchive(ctx context.Context, scope domain.Scope, filename, name string, data []byte) (domain.StagedArchive, error) {
+	p, err := s.Limits.AgentArchive(data, filename, name)
+	if err != nil {
+		return domain.StagedArchive{}, err
+	}
+	u, err := s.stage(ctx, scope, p.Name+".zip", "application/zip", p.Data)
+	if err != nil {
+		return domain.StagedArchive{}, err
+	}
+	return domain.StagedArchive{ID: u.ID, Key: u.key, Name: p.Name, Description: p.Description, Hash: u.Hash, Size: u.Size}, nil
+}
+
+func (s *Store) DiscardAgentArchives(ctx context.Context, tenant string, archives []domain.StagedArchive) {
+	uploads := make([]Upload, 0, len(archives))
+	for _, archive := range archives {
+		if archive.Key != "" {
+			uploads = append(uploads, Upload{ID: archive.ID, key: archive.Key})
+		}
+	}
+	s.discard(ctx, tenant, uploads)
+}

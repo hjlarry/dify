@@ -132,6 +132,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	}
 	b.Workflows.Telemetry = b.Telemetry
 	b.Chats = conversation.New(b.Storage.PG, b.Workflows)
+	b.Chats.ConfigSkills = b.Skills
 	b.Chats.Jobs.Cache, b.Chats.Jobs.Prefix = b.Storage.Redis, cfg.RedisPrefix
 	b.Chats.Jobs.TTL = time.Duration(positive("RUN_JOB_TTL_SECONDS", 86400)) * time.Second
 	return b, nil

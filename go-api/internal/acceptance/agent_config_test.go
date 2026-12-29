@@ -1,7 +1,10 @@
 package acceptance_test
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -168,4 +171,92 @@ func TestAgentConfigEnv(t *testing.T) {
 	if u := h.request("PATCH", "env", body, 200)["env_keys"].([]any); len(u) != 7 || u[0] != "KEEP" {
 		t.Fatal(u)
 	}
+}
+
+func TestAgentConfigPush(t *testing.T) {
+	h := agentConfigHost(t, `{"config_note":"original","env":{"variables":[{"key":"OLD","value":"existing"}]}}`)
+	const skills = "workspaces/current/skills"
+	id := h.JSON("POST", skills, object{"name": "helper", "description": "Demo Skill"}, 201)["id"].(string)
+	h.JSON("POST", skills+"/"+id+"/publish", object{}, 200)
+	var file string
+	db := h.Storage.PG
+	if err := db.QueryRow(t.Context(), "SELECT archive_tool_file_id::text FROM skill_versions WHERE skill_id=$1", id).Scan(&file); err != nil {
+		t.Fatal(err)
+	}
+	upload := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO upload_files(id,tenant_id,storage_type,key,name,size,extension,created_by,created_by_role,mime_type,hash)
+ VALUES ($1,$2,'local','upload/key','note.txt',123,'txt',$3,'account','text/plain','content-hash')`, upload, h.Tenant, h.Account)
+	count := func(want int) {
+		t.Helper()
+		var rows int
+		if err := db.QueryRow(t.Context(), "SELECT count(*) FROM tool_files WHERE tenant_id=$1", h.Tenant).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		paths, err := filepath.Glob(filepath.Join(h.dir, "storage", "tools", h.Tenant, "*"))
+		if err != nil || len(paths) != want || rows != want {
+			t.Fatalf("tool files %d stored %d want %d %v", rows, len(paths), want, err)
+		}
+	}
+	count(1)
+	body := h.target()
+	source := object{"kind": "tool_file", "id": file}
+	useSkill := object{"name": "helper", "file_ref": source}
+	useUpload := object{"name": "guide.txt", "file_ref": object{"kind": "upload_file", "id": upload}}
+	body["files"] = []object{useUpload, {"name": "package.zip", "file_ref": source}}
+	body["skills"] = []object{useSkill}
+	body["env_text"] = "BAD"
+	body["note"] = "saved"
+	if result := h.request("POST", "push", body, 400); result["code"] != "invalid_env_file" {
+		t.Fatal(result)
+	}
+	count(1)
+	original := h.read("manifest", h.build, "build_draft", h.Account, 200)
+	if original["note"] != "original" || len(original["files"].(object)["items"].([]any)) != 0 || len(original["skills"].(object)["items"].([]any)) != 0 {
+		t.Fatal(original)
+	}
+	body["env_text"] = "OLD=\nNEW=value"
+	foreign := uuid.NewString()
+	pgtest.Exec(t, db, "UPDATE upload_files SET tenant_id=$2 WHERE id=$1", upload, foreign)
+	if r := h.request("POST", "push", body, 404); r["code"] != "source_not_found" {
+		t.Fatal(r)
+	}
+	count(1)
+	pgtest.Exec(t, db, "UPDATE upload_files SET tenant_id=$2 WHERE id=$1", upload, h.Tenant)
+	body["skills"] = []object{{"name": "bad", "file_ref": source}}
+	if r := h.request("POST", "push", body, 400); r["code"] != "skill_name_mismatch" {
+		t.Fatal(r)
+	}
+	body["skills"] = []object{{"name": "helper", "file_ref": useUpload["file_ref"]}}
+	if r := h.request("POST", "push", body, 400); r["code"] != "invalid_skill_file_ref" {
+		t.Fatal(r)
+	}
+	count(1)
+	body["skills"] = []object{useSkill, useSkill}
+	result := h.request("POST", "push", body, 200)
+	files := result["files"].(object)["items"].([]any)
+	items := result["skills"].(object)["items"].([]any)
+	if result["note"] != "saved" || result["env_keys"].([]any)[0] != "NEW" || len(files) != 2 || files[0].(object)["hash"] != "content-hash" || files[1].(object)["file_id"] != file || len(items) != 1 {
+		t.Fatal(result)
+	}
+	saved := items[0].(object)
+	if saved["name"] != "helper" || saved["file_id"] == file || saved["description"] != "Demo Skill" {
+		t.Fatal(saved)
+	}
+	count(2)
+	get := h.target()
+	get["config"] = object{"kind": "skill", "name": "helper"}
+	download := h.request("POST", "download-request", get, 200)
+	raw, _ := h.service("", "GET", strings.TrimPrefix(download["download_uri"].(string), h.URL), nil, 200)
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != saved["hash"] {
+		t.Fatal(saved)
+	}
+	body = h.target()
+	body["files"] = []object{{"name": "guide.txt"}}
+	body["skills"] = []object{{"name": "helper", "file_ref": nil}}
+	result = h.request("POST", "push", body, 200)
+	if len(result["files"].(object)["items"].([]any)) != 1 || len(result["skills"].(object)["items"].([]any)) != 0 {
+		t.Fatal(result)
+	}
+	h.request("POST", "download-request", get, 404)
+	count(2)
 }

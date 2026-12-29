@@ -39,6 +39,61 @@ func (q *Queries) LockAgentDraft(ctx context.Context, arg LockAgentDraftParams) 
 	return config_snapshot, err
 }
 
+const lockConfigSources = `-- name: LockConfigSources :many
+WITH uploads AS (
+ SELECT id,size,hash,mime_type FROM upload_files
+ WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
+ ORDER BY id FOR SHARE
+), tools AS (
+ SELECT id,size,mimetype FROM tool_files WHERE tenant_id=$1::text::uuid
+  AND agent_run_id IS NULL AND id=ANY($3::text[]::uuid[])
+ ORDER BY id FOR SHARE
+)
+SELECT 'upload_file'::text AS kind,id::text AS id,size,hash,mime_type FROM uploads
+UNION ALL
+SELECT 'tool_file'::text,id::text,size,NULL::text,mimetype FROM tools
+`
+
+type LockConfigSourcesParams struct {
+	Tenant    string   `json:"tenant"`
+	UploadIds []string `json:"upload_ids"`
+	ToolIds   []string `json:"tool_ids"`
+}
+
+type LockConfigSourcesRow struct {
+	Kind     string  `json:"kind"`
+	ID       string  `json:"id"`
+	Size     int32   `json:"size"`
+	Hash     *string `json:"hash"`
+	MimeType *string `json:"mime_type"`
+}
+
+func (q *Queries) LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error) {
+	rows, err := q.db.Query(ctx, lockConfigSources, arg.Tenant, arg.UploadIds, arg.ToolIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockConfigSourcesRow{}
+	for rows.Next() {
+		var i LockConfigSourcesRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Size,
+			&i.Hash,
+			&i.MimeType,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEditableAgent = `-- name: LockEditableAgent :one
 SELECT id::text FROM agents
 WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid

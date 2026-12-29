@@ -262,3 +262,10 @@ func agentField(root *yaml.Node, key string) string {
 	}
 	return ""
 }
+
+// StagedArchive stays internal until the owning Agent draft and its ToolFile
+// row are committed together. Never serialize its storage key.
+type StagedArchive struct {
+	ID, Key, Name, Description, Hash string `json:"-"`
+	Size                             int32  `json:"-"`
+}

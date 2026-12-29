@@ -507,6 +507,7 @@ type Querier interface {
 	LockChildCheckpoint(ctx context.Context, arg LockChildCheckpointParams) (LockChildCheckpointRow, error)
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
+	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)

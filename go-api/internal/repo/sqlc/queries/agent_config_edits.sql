@@ -16,3 +16,17 @@ FOR UPDATE;
 UPDATE agent_config_drafts SET config_snapshot=sqlc.arg(config)::text,updated_at=CURRENT_TIMESTAMP
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND agent_id=sqlc.arg(agent)::text::uuid
  AND id=sqlc.arg(version)::text::uuid;
+
+-- name: LockConfigSources :many
+WITH uploads AS (
+ SELECT id,size,hash,mime_type FROM upload_files
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(upload_ids)::text[]::uuid[])
+ ORDER BY id FOR SHARE
+), tools AS (
+ SELECT id,size,mimetype FROM tool_files WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+  AND agent_run_id IS NULL AND id=ANY(sqlc.arg(tool_ids)::text[]::uuid[])
+ ORDER BY id FOR SHARE
+)
+SELECT 'upload_file'::text AS kind,id::text AS id,size,hash,mime_type FROM uploads
+UNION ALL
+SELECT 'tool_file'::text,id::text,size,NULL::text,mimetype FROM tools;

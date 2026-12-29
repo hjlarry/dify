@@ -512,7 +512,6 @@ POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
 POST	/files/appdeploy/upload
-POST	/inner/api/agent-config/<string:agent_id>/push
 POST	/inner/api/agent/sandbox-usage/events
 POST	/inner/api/agent/tracing/batches
 POST	/inner/api/billing/mail

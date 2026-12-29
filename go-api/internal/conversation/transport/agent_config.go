@@ -112,3 +112,25 @@ func (a API) agentEditEnv(w http.ResponseWriter, r *http.Request) {
 	c, err := a.Service.Store.EditAgentConfig(r.Context(), body.AgentConfigTarget, domain.AgentConfigEdit{EnvText: body.EnvText})
 	configResponse(w, fields{"env_keys": c.Soul.ConfigKeys()}, err)
 }
+
+func (a API) agentPush(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		domain.AgentConfigTarget
+		domain.ConfigPush
+	}
+	if !agentPayload(w, r, &body) {
+		return
+	}
+	if body.User == "" {
+		configResponse(w, nil, domain.ErrInvalid)
+		return
+	}
+	body.Agent = r.PathValue("agent")
+	c, err := a.Service.PushAgentConfig(r.Context(), body.AgentConfigTarget, body.ConfigPush)
+	if err != nil {
+		configResponse(w, nil, err)
+		return
+	}
+	manifest, err := a.Service.ConfigManifest(r.Context(), c)
+	configResponse(w, manifest, err)
+}

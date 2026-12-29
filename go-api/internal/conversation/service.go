@@ -20,12 +20,13 @@ import (
 )
 
 type Service struct {
-	Store     repo.Store
-	Jobs      repo.OpenJobs
-	Workflows *workflow.Service
-	ctx       context.Context
-	cancel    context.CancelFunc
-	titles    errgroup.Group
+	ConfigSkills ConfigSkills
+	Store        repo.Store
+	Jobs         repo.OpenJobs
+	Workflows    *workflow.Service
+	ctx          context.Context
+	cancel       context.CancelFunc
+	titles       errgroup.Group
 }
 
 func New(pool *pgxpool.Pool, w *workflow.Service) *Service {
