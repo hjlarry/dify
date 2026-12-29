@@ -173,6 +173,7 @@ func nodeIssues(id string, data map[string]any) []GraphIssue {
 		return []GraphIssue{graphIssue("node_data_invalid", id, "Invalid node data", dataLoc(id)...)}
 	}
 	var issues []GraphIssue
+	var overLimit [][]any
 	var walk func(*jsonschema.ValidationError)
 	walk = func(v *jsonschema.ValidationError) {
 		if len(v.Causes) > 0 {
@@ -202,6 +203,9 @@ func nodeIssues(id string, data map[string]any) []GraphIssue {
 			add(nodeChoices(problem.Want, v.SchemaURL))
 		case *kind.Const:
 			add("Input should be " + graphLiteral(problem.Want))
+		case *kind.MaxItems:
+			overLimit = append(overLimit, dataLoc(id, path...))
+			add(fmt.Sprintf("List should have at most %d items after validation, not %d", problem.Want, problem.Got))
 		case *kind.MaxLength:
 			add(fmt.Sprintf("String should have at most %d characters", problem.Want))
 		case *kind.MinLength:
@@ -215,6 +219,9 @@ func nodeIssues(id string, data map[string]any) []GraphIssue {
 		}
 	}
 	walk(failure)
+	for _, prefix := range overLimit {
+		issues = slices.DeleteFunc(issues, func(i GraphIssue) bool { return len(i.Loc) > len(prefix) && slices.Equal(i.Loc[:len(prefix)], prefix) })
+	}
 	slices.SortStableFunc(issues, func(a, b GraphIssue) int {
 		if len(a.Loc) < 4 || len(b.Loc) < 4 {
 			return cmp.Compare(len(a.Loc), len(b.Loc))

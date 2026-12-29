@@ -137,3 +137,40 @@ func TestAuthoringReferences(t *testing.T) {
 		t.Fatal(issues)
 	}
 }
+
+func TestToolAuthDiagnostics(t *testing.T) {
+	const draft = `{"nodes":[
+ {"id":"root","data":{"type":"tool","provider_type":"plugin","provider_id":"jina","provider_name":"jina","tool_name":"query","tool_label":"Query","credential_source":"end_user","end_user_auth":{"allowed_credential_types":["oauth2"]}}},
+ {"id":"reuse","data":{"type":"tool","provider_type":"plugin","provider_id":"langgenius/jina_tool/jina","provider_name":"jina","tool_name":"read","tool_label":"Read","credential_source":"reuse_node","reuse_node_id":"root"}}
+ ]}`
+	g, err := InspectGraph([]byte(draft), false)
+	if err != nil {
+		t.Fatal("an incomplete draft is editable", err)
+	}
+	if g.ValidatePublish(PublishPolicy{}, nil, false) == nil {
+		t.Fatal("published without end user requirements")
+	}
+	issues := checkIssues(t, "workflow", draft)
+	if len(issues) != 3 || !reflect.DeepEqual(issues[0].Loc, dataLoc("root", "end_user_auth", "purpose")) ||
+		!reflect.DeepEqual(issues[1].Loc, dataLoc("root", "end_user_auth", "oauth_client_type")) || issues[2].Message != "Reuse target 'root' has incomplete authentication settings." {
+		t.Fatal(issues)
+	}
+	completed := strings.Replace(draft, `["oauth2"]`, `["oauth2"],"purpose":"Read","oauth_client_type":"default"`, 1)
+	if issues := checkIssues(t, "workflow", completed); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	for _, bad := range []string{`["api-key","api-key"]`, `["api-key","oauth2","bad"]`} {
+		issues = checkIssues(t, "workflow", strings.Replace(draft, `["oauth2"]`, bad, 1))
+		if len(issues) != 2 || !reflect.DeepEqual(issues[0].Loc, dataLoc("root", "end_user_auth", "allowed_credential_types")) || issues[1].Message != "Reuse target 'root' must be a tool node with valid authentication settings." {
+			t.Fatal(issues)
+		}
+	}
+	invalid := strings.Replace(completed, `"reuse_node_id":"root"`, `"reuse_node_id":"root","test_credential_id":"override"`, 1)
+	g, err = InspectGraph([]byte(invalid), false)
+	if err != nil || g.ValidatePublish(PublishPolicy{}, nil, false) == nil {
+		t.Fatal("reuse cannot override its test credential", err)
+	}
+	if issues = checkIssues(t, "workflow", invalid); len(issues) != 1 || !reflect.DeepEqual(issues[0].Loc, dataLoc("reuse", "test_credential_id")) {
+		t.Fatal(issues)
+	}
+}

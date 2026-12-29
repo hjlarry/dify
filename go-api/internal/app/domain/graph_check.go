@@ -117,7 +117,8 @@ func CheckGraph(raw map[string]any, mode string) []GraphIssue {
 	}
 	issues = append(issues, g.edgeIssues()...)
 	issues = append(issues, g.outputIssues()...)
-	return append(issues, missing...)
+	issues = append(issues, missing...)
+	return append(issues, g.toolIssues(issues)...)
 }
 
 func (g Graph) edgeIssues() []GraphIssue {
@@ -200,6 +201,60 @@ func (g Graph) outputIssues() []GraphIssue {
 		msg := "Output " + graphLiteral(name) + " is used by more than one End node output; output names must be unique"
 		for _, p := range places[name] {
 			issues = append(issues, graphIssue("output_name_duplicate", p.id, msg, dataLoc(p.id, "outputs", p.index, "variable")...))
+		}
+	}
+	return issues
+}
+
+// Schema errors take precedence at the same location. Report missing
+// configuration before resolving references to other tool nodes.
+func (g Graph) toolIssues(existing []GraphIssue) []GraphIssue {
+	type field struct{ id, name string }
+	seen := map[field]bool{}
+	for _, issue := range existing {
+		if issue.NodeID != nil && len(issue.Loc) >= 4 {
+			var names []string
+			for _, name := range issue.Loc[3:] {
+				names = append(names, graphString(name))
+			}
+			seen[field{*issue.NodeID, strings.Join(names, ".")}] = true
+		}
+	}
+	var issues []GraphIssue
+	add := func(id, key, message string) {
+		if seen[field{id, key}] {
+			return
+		}
+		loc := dataLoc(id)
+		for _, part := range strings.Split(key, ".") {
+			loc = append(loc, part)
+		}
+		issues = append(issues, graphIssue("node_data_invalid", id, message, loc...))
+	}
+	var reuse []string
+	for _, id := range g.order {
+		data := g.nodes[id]
+		if data["type"] != "tool" {
+			continue
+		}
+		if err := validateTool(id, data, false); err != nil {
+			methods, _ := obj(data["end_user_auth"])["allowed_credential_types"].([]any)
+			if len(methods) == 2 && text(methods[0]) != "" && text(methods[0]) == text(methods[1]) {
+				add(id, "end_user_auth.allowed_credential_types", "Value error, Authentication methods must not contain duplicates.")
+			}
+			continue
+		}
+		problems := toolConfiguration(data)
+		for _, p := range problems {
+			add(id, p.field, p.message)
+		}
+		if len(problems) == 0 && data["credential_source"] == "reuse_node" {
+			reuse = append(reuse, id)
+		}
+	}
+	for _, id := range reuse {
+		if msg := g.reuseProblem(id, g.nodes[id]); msg != "" {
+			add(id, "reuse_node_id", msg)
 		}
 	}
 	return issues

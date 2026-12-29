@@ -66,51 +66,74 @@ func validateTool(id string, data map[string]any, complete bool) error {
 			}
 		}
 	}
-	if !complete {
-		return nil
+	if complete {
+		if problems := toolConfiguration(data); len(problems) > 0 {
+			return toolIssue(id, problems[0].field, problems[0].message)
+		}
 	}
+	return nil
+}
+
+type toolProblem struct{ field, message string }
+
+// Incomplete tool authentication is allowed when editing. Publishing needs
+// all supplied fields to agree with the selected credential source.
+func toolConfiguration(data map[string]any) []toolProblem {
+	source := text(data["credential_source"])
+	if source == "" {
+		source = "workspace"
+	}
+	auth := obj(data["end_user_auth"])
+	var problems []toolProblem
+	add := func(field, message string) { problems = append(problems, toolProblem{field, message}) }
 	if source != "end_user" && auth != nil {
-		return toolIssue(id, "end_user_auth", "Only EndUser nodes can declare authentication settings.")
+		add("end_user_auth", "Only EndUser nodes can declare authentication settings.")
 	}
 	if source != "reuse_node" && data["reuse_node_id"] != nil {
-		return toolIssue(id, "reuse_node_id", "Only reuse nodes can reference another node.")
+		add("reuse_node_id", "Only reuse nodes can reference another node.")
 	}
 	if source == "workspace" {
-		return nil
+		return problems
 	}
 	if data["credential_id"] != nil {
-		return toolIssue(id, "credential_id", "Only workspace nodes can bind a production credential.")
+		add("credential_id", "Only workspace nodes can bind a production credential.")
 	}
 	if data["provider_type"] != "builtin" && data["provider_type"] != "plugin" {
-		return toolIssue(id, "provider_type", "EndUser authentication and reuse require a builtin or plugin tool provider.")
+		add("provider_type", "EndUser authentication and reuse require a builtin or plugin tool provider.")
 	}
 	for _, key := range []string{"provider_id", "tool_name"} {
 		if strings.TrimSpace(text(data[key])) == "" {
-			return toolIssue(id, key, "Field is required.")
+			add(key, "Field is required.")
 		}
 	}
 	if source == "reuse_node" {
 		if strings.TrimSpace(text(data["reuse_node_id"])) == "" {
-			return toolIssue(id, "reuse_node_id", "Field is required.")
+			add("reuse_node_id", "A reuse target is required.")
 		}
-		return nil
+		if data["test_credential_id"] != nil {
+			add("test_credential_id", "Reuse nodes inherit the target's test credential.")
+		}
+		return problems
 	}
 	if auth == nil {
-		return toolIssue(id, "end_user_auth", "EndUser authentication is required.")
+		add("end_user_auth", "EndUser authentication is required.")
+		return problems
 	}
+	methods, _ := auth["allowed_credential_types"].([]any)
 	if len(methods) == 0 {
-		return toolIssue(id, "end_user_auth.allowed_credential_types", "At least one authentication method is required.")
+		add("end_user_auth.allowed_credential_types", "At least one authentication method is required.")
 	}
 	if strings.TrimSpace(text(auth["purpose"])) == "" {
-		return toolIssue(id, "end_user_auth.purpose", "Field is required.")
+		add("end_user_auth.purpose", "Field is required.")
 	}
-	if methods["oauth2"] && auth["oauth_client_type"] == nil {
-		return toolIssue(id, "end_user_auth.oauth_client_type", "An OAuth client type is required.")
+	if slices.Contains(methods, "oauth2") {
+		if auth["oauth_client_type"] == nil {
+			add("end_user_auth.oauth_client_type", "An OAuth client type is required.")
+		}
+	} else if auth["oauth_client_type"] != nil {
+		add("end_user_auth.oauth_client_type", "Only OAuth authentication can select a client type.")
 	}
-	if !methods["oauth2"] && auth["oauth_client_type"] != nil {
-		return toolIssue(id, "end_user_auth.oauth_client_type", "Only OAuth authentication can select a client type.")
-	}
-	return nil
+	return problems
 }
 
 // Compare local builtins before expanding plugin shorthand. A builtin named
@@ -142,25 +165,32 @@ func sameToolProvider(data, other map[string]any) bool {
 	return err == nil && left == right
 }
 
-func (g Graph) checkReuse(id string, data map[string]any) error {
+func (g Graph) reuseProblem(id string, data map[string]any) string {
 	target := text(data["reuse_node_id"])
 	other := g.nodes[target]
-	var reason string
+	prefix := "Reuse target " + graphLiteral(target)
 	switch {
 	case target == id:
-		reason = "A node cannot reuse its own authentication."
+		return "A node cannot reuse its own authentication."
 	case other == nil:
-		reason = "Reuse target '" + target + "' does not exist."
-	case other["type"] != "tool":
-		reason = "Reuse target '" + target + "' must be a tool node with valid authentication settings."
+		return prefix + " does not exist."
+	case other["type"] != "tool" || validateTool(target, other, false) != nil:
+		return prefix + " must be a tool node with valid authentication settings."
 	case other["credential_source"] == "reuse_node":
-		reason = "Reuse target '" + target + "' must configure authentication directly."
+		return prefix + " must configure authentication directly."
+	case len(toolConfiguration(other)) > 0:
+		return prefix + " has incomplete authentication settings."
 	case !sameToolProvider(data, other):
-		reason = "Reuse target '" + target + "' must use the same provider type, plugin, and provider."
-	default:
-		return nil
+		return prefix + " must use the same provider type, plugin, and provider."
 	}
-	return toolIssue(id, "reuse_node_id", reason)
+	return ""
+}
+
+func (g Graph) checkReuse(id string, data map[string]any) error {
+	if reason := g.reuseProblem(id, data); reason != "" {
+		return toolIssue(id, "reuse_node_id", reason)
+	}
+	return nil
 }
 
 // ToolSource groups nodes that use the same explicit authentication source.
