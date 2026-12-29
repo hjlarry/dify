@@ -28,6 +28,7 @@ type Querier interface {
 	ActiveBranchCalls(ctx context.Context, arg ActiveBranchCallsParams) ([]string, error)
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
 	ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error)
+	ActiveMediaLaunch(ctx context.Context, arg ActiveMediaLaunchParams) ([]string, error)
 	ActiveSpaceCutover(ctx context.Context, tenant string) (string, error)
 	ActiveSpaceImageKey(ctx context.Context, arg ActiveSpaceImageKeyParams) (bool, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)

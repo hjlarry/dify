@@ -51,3 +51,11 @@ WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text:
  OR n.workflow_run_id=nullif(sqlc.arg(run_id)::text,'')::uuid)
  AND candidate.file_id=ANY(sqlc.arg(file_ids)::text[])
 ORDER BY candidate.file_id,n.finished_at DESC,n.id DESC;
+
+-- name: ActiveMediaLaunch :many
+SELECT p.id::text AS launch FROM agent_call_parent_runs p
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text::uuid
+ AND p.native_run_id=sqlc.arg(native)::text::uuid AND p.parent_call_id IS NULL
+ AND p.principal_id=sqlc.arg(actor)::text::uuid AND p.principal_kind=sqlc.arg(actor_role)
+ AND p.closed_at IS NULL
+LIMIT 2;

@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
@@ -31,12 +32,57 @@ func mediaMIME(value string) string {
 	return normalized
 }
 
+// ModelMedia is derived from the verified model callback. A file-delivery
+// grant is intentionally narrower than permission to relay bytes to a model.
+type ModelMedia struct {
+	Native, Agent, Snapshot, Execution string
+	Child                              *domain.ChildAccess
+}
+
+func (s *Service) mediaOwner(ctx context.Context, e domain.Execution, m ModelMedia, id string) (knowledge.Upload, func(string) (string, error), error) {
+	native, err := uuid.Parse(m.Native)
+	if err != nil || m.Child != nil {
+		return knowledge.Upload{}, nil, domain.ErrCallFileDenied
+	}
+	launch, err := s.Runs.MediaLaunch(ctx, e.Owner.Principal(), native.String())
+	if err != nil {
+		return knowledge.Upload{}, nil, err
+	}
+	o, err := s.ReopenCallFile(ctx, launch, native.String(), "", true)
+	if err != nil {
+		return knowledge.Upload{}, nil, err
+	}
+	p := o.Parent
+	if p.Agent != m.Agent || p.Config.Snapshot != m.Snapshot || p.Execution != m.Execution || p.WorkflowRun != e.Owner.Run ||
+		p.Surface == "agent_app" && (p.Conversation != e.Owner.Conversation || p.Message != e.Message || p.Task != e.Task) {
+		return knowledge.Upload{}, nil, domain.ErrCallFileDenied
+	}
+	u, err := s.CallContent(ctx, o, "tool_file", id)
+	if err != nil || u.AgentRun != o.Native {
+		return knowledge.Upload{}, nil, domain.ErrCallFileDenied
+	}
+	return u, s.callDownloadURI(o), nil
+}
+
 // ResolveAgentMedia operates on a detached callback payload. Ordinary prompt
 // messages and provider-specific content pass through without reinterpretation.
-func (s *Service) ResolveAgentMedia(ctx context.Context, e domain.Execution, child *domain.ChildAccess, messages []engine.Fields) error {
+func (s *Service) ResolveAgentMedia(ctx context.Context, e domain.Execution, m ModelMedia, messages []engine.Fields) error {
 	f := s.files(domain.Job{Execution: e})
-	if child != nil {
-		f.CallLookup = s.materialLookup(child.Work, child.Files)
+	if child := m.Child; child != nil {
+		materials := s.materialLookup(child.Work, child.Files)
+		f.CallLookup = func(ctx context.Context, method, id string) (knowledge.Upload, error) {
+			if method == "tool_file" {
+				u, err := f.Storage.Store.ToolFile(ctx, e.Owner.Tenant, id)
+				if err != nil || u.AgentRun != "" {
+					return knowledge.Upload{}, domain.ErrCallFileDenied
+				}
+			}
+			return materials(ctx, method, id)
+		}
+	} else {
+		f.RestoreTool = func(ctx context.Context, id string) (knowledge.Upload, func(string) (string, error), error) {
+			return s.mediaOwner(ctx, e, m, id)
+		}
 	}
 	media := nodes.PromptMedia{Loader: f}
 	for _, msg := range messages {

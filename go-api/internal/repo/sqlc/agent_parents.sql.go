@@ -11,6 +11,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeMediaLaunch = `-- name: ActiveMediaLaunch :many
+SELECT p.id::text AS launch FROM agent_call_parent_runs p
+WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
+ AND p.native_run_id=$3::text::uuid AND p.parent_call_id IS NULL
+ AND p.principal_id=$4::text::uuid AND p.principal_kind=$5
+ AND p.closed_at IS NULL
+LIMIT 2
+`
+
+type ActiveMediaLaunchParams struct {
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Native    string `json:"native"`
+	Actor     string `json:"actor"`
+	ActorRole string `json:"actor_role"`
+}
+
+func (q *Queries) ActiveMediaLaunch(ctx context.Context, arg ActiveMediaLaunchParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeMediaLaunch,
+		arg.Tenant,
+		arg.App,
+		arg.Native,
+		arg.Actor,
+		arg.ActorRole,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var launch string
+		if err := rows.Scan(&launch); err != nil {
+			return nil, err
+		}
+		items = append(items, launch)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentOutputPublications = `-- name: AgentOutputPublications :many
 SELECT DISTINCT ON (candidate.file_id) candidate.file_id::text AS file_id,p.id::text AS launch, p.native_run_id::text AS native
 FROM workflow_node_executions n

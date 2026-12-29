@@ -5,6 +5,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
@@ -37,7 +38,8 @@ func (s *Service) PrepareAgentModel(ctx context.Context, r domain.AgentModelRequ
 	if model.Tenant != o.Tenant || model.Type != target.Type || model.ID != id || model.Name != target.Model {
 		return req, provider.ErrPluginIdentity
 	}
-	if err = s.Workflows.ResolveAgentMedia(ctx, a.Execution, a.Child, t.Messages); err != nil {
+	media := workflow.ModelMedia{Native: c.AgentRun, Agent: c.Agent, Snapshot: c.Snapshot, Execution: c.Execution, Child: a.Child}
+	if err = s.Workflows.ResolveAgentMedia(ctx, a.Execution, media, t.Messages); err != nil {
 		return req, err
 	}
 	model.App, model.User, model.Conversation, model.Message = o.App, o.User, o.Conversation, a.Message

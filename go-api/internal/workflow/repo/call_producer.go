@@ -177,3 +177,14 @@ func (s Runs) OutputPublications(ctx context.Context, p domain.Principal, run, s
 	}
 	return out, nil
 }
+
+func (s Runs) MediaLaunch(ctx context.Context, p domain.Principal, native string) (string, error) {
+	if s.Pool == nil || !p.Valid() || !domain.CallUUID(native) {
+		return "", domain.ErrCallFileDenied
+	}
+	ids, err := sqlc.New(s.Pool).ActiveMediaLaunch(ctx, sqlc.ActiveMediaLaunchParams{Tenant: p.Tenant, App: p.App, Actor: p.User, ActorRole: p.StoredRole(), Native: native})
+	if err != nil || len(ids) != 1 {
+		return "", domain.ErrCallFileDenied
+	}
+	return ids[0], nil
+}
