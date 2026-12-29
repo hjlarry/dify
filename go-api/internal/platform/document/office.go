@@ -7,12 +7,19 @@ import (
 	"encoding/xml"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ledongthuc/pdf"
 	"github.com/xuri/excelize/v2"
 )
 
-func pdfText(ctx context.Context, data []byte) (text string, err error) {
+func pdfText(ctx context.Context, data []byte) (string, error) {
+	return extractPDF(ctx, data, 0, 0)
+}
+
+// Positive limits produce a plain-text excerpt with page separators. Full
+// document extraction keeps the original page concatenation and size caps.
+func extractPDF(ctx context.Context, data []byte, pageLimit, chars int) (text string, err error) {
 	// The PDF reader may panic on malformed indirect references before
 	// Page.GetPlainText gets an opportunity to return its own error.
 	defer func() {
@@ -33,6 +40,9 @@ func pdfText(ctx context.Context, data []byte) (text string, err error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
+		if pageLimit > 0 && number > pageLimit {
+			return strings.TrimSpace(b.String()) + "\n[TRUNCATED]", nil
+		}
 		page, err := r.Page(number).GetPlainText(nil)
 		if err != nil {
 			return "", ErrInvalid
@@ -40,7 +50,13 @@ func pdfText(ctx context.Context, data []byte) (text string, err error) {
 		if len(page) > maxOutput-b.Len() {
 			return "", ErrSize
 		}
+		if pageLimit > 0 && page != "" && b.Len() != 0 {
+			b.WriteString("\n\n")
+		}
 		b.WriteString(strings.TrimPrefix(page, "\n"))
+		if chars > 0 && b.Len() >= chars && utf8.RuneCountInString(b.String()) > chars {
+			return excerpt(b.String(), chars), nil
+		}
 	}
 	return b.String(), nil
 }
