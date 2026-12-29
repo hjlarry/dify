@@ -9,6 +9,111 @@ import (
 	"context"
 )
 
+const changeWorkspaceRole = `-- name: ChangeWorkspaceRole :execrows
+UPDATE tenant_account_joins SET role=$1, updated_at=CURRENT_TIMESTAMP
+WHERE tenant_id=$2::text::uuid AND account_id=$3::text::uuid
+ AND role=$4 AND id=$5::text::uuid
+`
+
+type ChangeWorkspaceRoleParams struct {
+	NewRole    string `json:"new_role"`
+	Tenant     string `json:"tenant"`
+	Account    string `json:"account"`
+	Previous   string `json:"previous"`
+	Membership string `json:"membership"`
+}
+
+func (q *Queries) ChangeWorkspaceRole(ctx context.Context, arg ChangeWorkspaceRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeWorkspaceRole,
+		arg.NewRole,
+		arg.Tenant,
+		arg.Account,
+		arg.Previous,
+		arg.Membership,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lockMemberMutation = `-- name: LockMemberMutation :many
+SELECT account_id::text AS account,role,id::text AS membership
+FROM tenant_account_joins
+WHERE tenant_id=$1::text::uuid AND
+ (account_id=ANY($2::text[]::uuid[]) OR role='owner')
+ORDER BY id FOR UPDATE
+`
+
+type LockMemberMutationParams struct {
+	Tenant   string   `json:"tenant"`
+	Accounts []string `json:"accounts"`
+}
+
+type LockMemberMutationRow struct {
+	Account    string `json:"account"`
+	Role       string `json:"role"`
+	Membership string `json:"membership"`
+}
+
+func (q *Queries) LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error) {
+	rows, err := q.db.Query(ctx, lockMemberMutation, arg.Tenant, arg.Accounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockMemberMutationRow{}
+	for rows.Next() {
+		var i LockMemberMutationRow
+		if err := rows.Scan(&i.Account, &i.Role, &i.Membership); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const memberMutationTarget = `-- name: MemberMutationTarget :one
+SELECT member.role,member.id::text AS membership,subject.email,actor.role AS actor_role,actor.id::text AS actor_membership
+FROM tenant_account_joins actor
+JOIN tenant_account_joins member ON member.tenant_id=actor.tenant_id
+JOIN accounts subject ON subject.id=member.account_id
+JOIN accounts operator ON operator.id=actor.account_id
+JOIN tenants t ON t.id=actor.tenant_id
+WHERE actor.tenant_id=$1::text::uuid AND actor.account_id=$2::text::uuid
+ AND member.account_id=$3::text::uuid AND operator.status='active' AND t.status='normal'
+`
+
+type MemberMutationTargetParams struct {
+	Tenant string `json:"tenant"`
+	Actor  string `json:"actor"`
+	Member string `json:"member"`
+}
+
+type MemberMutationTargetRow struct {
+	Role            string `json:"role"`
+	Membership      string `json:"membership"`
+	Email           string `json:"email"`
+	ActorRole       string `json:"actor_role"`
+	ActorMembership string `json:"actor_membership"`
+}
+
+func (q *Queries) MemberMutationTarget(ctx context.Context, arg MemberMutationTargetParams) (MemberMutationTargetRow, error) {
+	row := q.db.QueryRow(ctx, memberMutationTarget, arg.Tenant, arg.Actor, arg.Member)
+	var i MemberMutationTargetRow
+	err := row.Scan(
+		&i.Role,
+		&i.Membership,
+		&i.Email,
+		&i.ActorRole,
+		&i.ActorMembership,
+	)
+	return i, err
+}
+
 const nonmemberEmails = `-- name: NonmemberEmails :many
 SELECT a.id::text AS id,a.email FROM accounts a
 WHERE a.id=ANY($1::text[]::uuid[])

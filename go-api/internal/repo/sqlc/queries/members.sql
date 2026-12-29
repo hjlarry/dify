@@ -32,3 +32,25 @@ WHERE a.id=ANY(sqlc.arg(accounts)::text[]::uuid[])
  AND NOT EXISTS(SELECT 1 FROM tenant_account_joins j
  WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND
  (NOT sqlc.arg(operators)::boolean OR j.role='dataset_operator') AND j.account_id=a.id);
+
+-- name: MemberMutationTarget :one
+SELECT member.role,member.id::text AS membership,subject.email,actor.role AS actor_role,actor.id::text AS actor_membership
+FROM tenant_account_joins actor
+JOIN tenant_account_joins member ON member.tenant_id=actor.tenant_id
+JOIN accounts subject ON subject.id=member.account_id
+JOIN accounts operator ON operator.id=actor.account_id
+JOIN tenants t ON t.id=actor.tenant_id
+WHERE actor.tenant_id=sqlc.arg(tenant)::text::uuid AND actor.account_id=sqlc.arg(actor)::text::uuid
+ AND member.account_id=sqlc.arg(member)::text::uuid AND operator.status='active' AND t.status='normal';
+
+-- name: LockMemberMutation :many
+SELECT account_id::text AS account,role,id::text AS membership
+FROM tenant_account_joins
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND
+ (account_id=ANY(sqlc.arg(accounts)::text[]::uuid[]) OR role='owner')
+ORDER BY id FOR UPDATE;
+
+-- name: ChangeWorkspaceRole :execrows
+UPDATE tenant_account_joins SET role=sqlc.arg(new_role), updated_at=CURRENT_TIMESTAMP
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND account_id=sqlc.arg(account)::text::uuid
+ AND role=sqlc.arg(previous) AND id=sqlc.arg(membership)::text::uuid;

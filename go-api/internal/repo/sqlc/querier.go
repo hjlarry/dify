@@ -163,6 +163,7 @@ type Querier interface {
 	ChangeToolClient(ctx context.Context, arg ChangeToolClientParams) (int64, error)
 	ChangeTriggerClient(ctx context.Context, arg ChangeTriggerClientParams) (int64, error)
 	ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error)
+	ChangeWorkspaceRole(ctx context.Context, arg ChangeWorkspaceRoleParams) (int64, error)
 	// Anchor the window at this invocation so delayed jobs cannot see later turns.
 	ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatMemoryRow, error)
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
@@ -418,6 +419,7 @@ type Querier interface {
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
+	InteractiveSpaceGrants(ctx context.Context, arg InteractiveSpaceGrantsParams) ([]InteractiveSpaceGrantsRow, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error)
@@ -502,6 +504,7 @@ type Querier interface {
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
+	LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error)
 	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOAuthGrant(ctx context.Context, arg LockOAuthGrantParams) (string, error)
@@ -546,6 +549,7 @@ type Querier interface {
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
+	MemberMutationTarget(ctx context.Context, arg MemberMutationTargetParams) (MemberMutationTargetRow, error)
 	MessagePage(ctx context.Context, arg MessagePageParams) ([]MessagePageRow, error)
 	MessagePageFiles(ctx context.Context, arg MessagePageFilesParams) ([]MessagePageFilesRow, error)
 	MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error)
@@ -637,6 +641,7 @@ type Querier interface {
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
+	QueueMembershipRevokes(ctx context.Context, arg QueueMembershipRevokesParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
 	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
@@ -702,6 +707,7 @@ type Querier interface {
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
+	ReserveMembershipRevokes(ctx context.Context, arg ReserveMembershipRevokesParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)

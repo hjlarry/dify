@@ -1,0 +1,95 @@
+package repo
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+func memberTarget(ctx context.Context, q *sqlc.Queries, tenant, actor, member string) (domain.MemberTarget, error) {
+	if uuid.Validate(tenant) != nil || uuid.Validate(actor) != nil || uuid.Validate(member) != nil {
+		return domain.MemberTarget{}, domain.ErrMemberMissing
+	}
+	row, err := q.MemberMutationTarget(ctx, sqlc.MemberMutationTargetParams{Tenant: tenant, Actor: actor, Member: member})
+	if err != nil {
+		return domain.MemberTarget{}, notFound(err, domain.ErrMemberMissing)
+	}
+	return domain.MemberTarget{Tenant: tenant, Actor: actor, ActorRole: row.ActorRole, ActorJoin: row.ActorMembership,
+		Member: member, Role: row.Role, Join: row.Membership, Email: row.Email}, nil
+}
+
+func (s *Store) MemberTarget(ctx context.Context, tenant, actor, member string) (domain.MemberTarget, error) {
+	return memberTarget(ctx, sqlc.New(s.pool), tenant, actor, member)
+}
+
+func lockMemberChange(ctx context.Context, q *sqlc.Queries, target domain.MemberTarget) (string, error) {
+	if _, err := q.LockInvitedWorkspace(ctx, target.Tenant); err != nil {
+		return "", notFound(err, domain.ErrMemberMissing)
+	}
+	joins, err := q.LockMemberMutation(ctx, sqlc.LockMemberMutationParams{Tenant: target.Tenant, Accounts: []string{target.Actor, target.Member}})
+	if err != nil {
+		return "", err
+	}
+	current, err := memberTarget(ctx, q, target.Tenant, target.Actor, target.Member)
+	if err != nil {
+		return "", err
+	}
+	if current != target {
+		return "", domain.ErrMembershipChanged
+	}
+	owner := ""
+	for _, j := range joins {
+		if j.Role == "owner" {
+			if owner != "" {
+				return "", domain.ErrMembershipChanged
+			}
+			owner = j.Account
+		}
+	}
+	return owner, nil
+}
+
+func (s *Store) ChangeMemberRole(ctx context.Context, target domain.MemberTarget, role string, rbac bool) error {
+	if err := target.CanChangeRole(role, rbac); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		owner, err := lockMemberChange(ctx, q, target)
+		if err != nil {
+			return err
+		}
+		change := func(id, join, oldRole, newRole string) error {
+			n, err := q.ChangeWorkspaceRole(ctx, sqlc.ChangeWorkspaceRoleParams{Tenant: target.Tenant, Account: id, Membership: join, Previous: oldRole, NewRole: newRole})
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return domain.ErrMembershipChanged
+			}
+			return nil
+		}
+		affected := []string{target.Member}
+		if role == "owner" {
+			if owner != target.Actor {
+				return domain.ErrMembershipChanged
+			}
+			if err = change(owner, target.ActorJoin, "owner", "normal"); err != nil {
+				return err
+			}
+			affected = append(affected, owner)
+		}
+		if err = change(target.Member, target.Join, target.Role, role); err != nil {
+			return err
+		}
+		spaces, err := advanceMembership(ctx, q, target.Tenant)
+		if err != nil {
+			return err
+		}
+		return queueMemberRevokes(ctx, q, target.Tenant, spaces, affected, "workspace_role_changed")
+	})
+}

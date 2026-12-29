@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const advanceMembershipEpochs = `-- name: AdvanceMembershipEpochs :execrows
@@ -28,6 +30,64 @@ func (q *Queries) AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMember
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const interactiveSpaceGrants = `-- name: InteractiveSpaceGrants :many
+SELECT a.claims_summary AS summary,''::text AS reservation,coalesce(a.claims_summary->>'subject','')::text AS principal,
+  0::int AS priority,a.created_at,a.id::text AS audit_id
+FROM knowledge_fs_capability_issuance_audits a
+WHERE a.tenant_id=$1::text::uuid AND a.control_space_id=$2::text::uuid
+ AND a.claims_summary->>'caller_kind'='interactive'
+ AND (cardinality($3::text[])=0 OR a.claims_summary->>'subject'=ANY($3::text[]))
+UNION ALL
+SELECT r.request_summary,r.grant_id::text,r.subject,1::int,r.created_at,r.id::text
+FROM knowledge_fs_capability_issuance_reservations r
+WHERE r.tenant_id=$1::text::uuid AND r.control_space_id=$2::text::uuid
+ AND r.caller_kind='interactive'
+ AND (cardinality($3::text[])=0 OR r.subject=ANY($3::text[]))
+ORDER BY priority,created_at,audit_id
+`
+
+type InteractiveSpaceGrantsParams struct {
+	Tenant   string   `json:"tenant"`
+	Control  string   `json:"control"`
+	Subjects []string `json:"subjects"`
+}
+
+type InteractiveSpaceGrantsRow struct {
+	Summary     []byte           `json:"summary"`
+	Reservation string           `json:"reservation"`
+	Principal   string           `json:"principal"`
+	Priority    int32            `json:"priority"`
+	CreatedAt   pgtype.Timestamp `json:"created_at"`
+	AuditID     string           `json:"audit_id"`
+}
+
+func (q *Queries) InteractiveSpaceGrants(ctx context.Context, arg InteractiveSpaceGrantsParams) ([]InteractiveSpaceGrantsRow, error) {
+	rows, err := q.db.Query(ctx, interactiveSpaceGrants, arg.Tenant, arg.Control, arg.Subjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InteractiveSpaceGrantsRow{}
+	for rows.Next() {
+		var i InteractiveSpaceGrantsRow
+		if err := rows.Scan(
+			&i.Summary,
+			&i.Reservation,
+			&i.Principal,
+			&i.Priority,
+			&i.CreatedAt,
+			&i.AuditID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockMembershipSpaces = `-- name: LockMembershipSpaces :many
@@ -79,6 +139,56 @@ func (q *Queries) LockMembershipSpaces(ctx context.Context, arg LockMembershipSp
 		return nil, err
 	}
 	return items, nil
+}
+
+const queueMembershipRevokes = `-- name: QueueMembershipRevokes :execrows
+INSERT INTO knowledge_fs_lifecycle_outbox(tenant_id,control_space_id,operation_id,idempotency_key,operation,
+  command_payload,expected_control_space_version,expected_knowledge_space_revision)
+SELECT $1::text::uuid,$2::text::uuid,(entry.payload->>'event_id')::uuid,
+ entry.payload->>'idempotency_key','revoke',entry.payload,$3::bigint,$4::bigint
+FROM json_array_elements($5::json) AS entry(payload)
+`
+
+type QueueMembershipRevokesParams struct {
+	Tenant   string `json:"tenant"`
+	Control  string `json:"control"`
+	Version  int64  `json:"version"`
+	Revision int64  `json:"revision"`
+	Commands []byte `json:"commands"`
+}
+
+func (q *Queries) QueueMembershipRevokes(ctx context.Context, arg QueueMembershipRevokesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueMembershipRevokes,
+		arg.Tenant,
+		arg.Control,
+		arg.Version,
+		arg.Revision,
+		arg.Commands,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reserveMembershipRevokes = `-- name: ReserveMembershipRevokes :one
+UPDATE knowledge_fs_authorization_revisions
+SET revoke_sequence=revoke_sequence+$1::bigint,updated_at=CURRENT_TIMESTAMP
+WHERE tenant_id=$2::text::uuid AND control_space_id=$3::text::uuid
+RETURNING revoke_sequence
+`
+
+type ReserveMembershipRevokesParams struct {
+	Amount  int64  `json:"amount"`
+	Tenant  string `json:"tenant"`
+	Control string `json:"control"`
+}
+
+func (q *Queries) ReserveMembershipRevokes(ctx context.Context, arg ReserveMembershipRevokesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, reserveMembershipRevokes, arg.Amount, arg.Tenant, arg.Control)
+	var revoke_sequence int64
+	err := row.Scan(&revoke_sequence)
+	return revoke_sequence, err
 }
 
 const shareSpaceWorkspace = `-- name: ShareSpaceWorkspace :one

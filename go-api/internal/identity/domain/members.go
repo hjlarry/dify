@@ -27,3 +27,37 @@ type Member struct {
 	Roles      []commercial.MemberRole `json:"roles"`
 	Status     string                  `json:"status"`
 }
+
+var (
+	ErrMemberInvalidRole  = Reject(400, "invalid_role", "Invalid role.")
+	ErrMemberSelf         = Reject(400, "cannot_operate_self", "Cannot operate self.")
+	ErrMemberMissing      = Reject(404, "member_not_found", "Member not in tenant.")
+	ErrMemberRoleAssigned = Reject(400, "role_already_assigned", "The provided role is already assigned to the member.")
+	ErrMemberDenied       = Reject(403, "forbidden", "No permission to update member.")
+	ErrMembershipChanged  = Reject(409, "conflict", "Workspace membership changed during this operation.")
+)
+
+// Remember both join IDs. Leaving and rejoining a workspace invalidates
+// in-flight changes even when the member was assigned the same role.
+type MemberTarget struct {
+	Tenant, Actor, ActorRole, ActorJoin string
+	Member, Role, Join, Email           string
+}
+
+func (m MemberTarget) CanChangeRole(role string, rbac bool) error {
+	switch role {
+	case "owner", "admin", "editor", "normal", "dataset_operator":
+	default:
+		return ErrMemberInvalidRole
+	}
+	if m.Actor == m.Member {
+		return ErrMemberSelf
+	}
+	if m.Role == "owner" || (!rbac && m.ActorRole != "owner" && m.ActorRole != "admin") || role == "owner" && m.ActorRole != "owner" {
+		return ErrMemberDenied
+	}
+	if m.Role == role {
+		return ErrMemberRoleAssigned
+	}
+	return nil
+}

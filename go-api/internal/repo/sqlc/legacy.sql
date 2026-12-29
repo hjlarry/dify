@@ -910,3 +910,40 @@ ALTER TABLE ONLY public.end_user_connections
     ADD CONSTRAINT end_user_connection_scope_key UNIQUE (id, tenant_id, provider);
 ALTER TABLE ONLY public.end_user_connections
     ADD CONSTRAINT end_user_connections_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.knowledge_fs_lifecycle_outbox (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    control_space_id uuid NOT NULL,
+    operation_id uuid NOT NULL,
+    idempotency_key character varying(255) NOT NULL,
+    operation character varying(32) NOT NULL,
+    command_payload json NOT NULL,
+    expected_control_space_version bigint NOT NULL,
+    expected_knowledge_space_revision bigint,
+    command_schema_version integer DEFAULT 1 NOT NULL,
+    status character varying(32) DEFAULT 'pending'::character varying NOT NULL,
+    attempt_count integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp without time zone,
+    last_attempt_at timestamp without time zone,
+    lease_owner character varying(255),
+    lease_expires_at timestamp without time zone,
+    last_error_code character varying(255),
+    last_error_message text,
+    completed_at timestamp without time zone,
+    retain_until timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT knowledge_fs_lifecycle_outbox_kfs_lifecycle_outbox_atte_3525 CHECK ((attempt_count >= 0)),
+    CONSTRAINT knowledge_fs_lifecycle_outbox_kfs_lifecycle_outbox_expe_fcc8 CHECK ((expected_control_space_version >= 0)),
+    CONSTRAINT knowledge_fs_lifecycle_outbox_kfs_lifecycle_outbox_leas_0471 CHECK (((((status)::text = 'processing'::text) AND (lease_owner IS NOT NULL) AND (lease_expires_at IS NOT NULL)) OR (((status)::text <> 'processing'::text) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL)))),
+    CONSTRAINT knowledge_fs_lifecycle_outbox_kfs_lifecycle_outbox_sche_518f CHECK ((command_schema_version >= 1)),
+    CONSTRAINT knowledge_fs_lifecycle_outbox_kfs_lifecycle_outbox_stat_f761 CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'succeeded'::character varying, 'retry'::character varying, 'dead_letter'::character varying])::text[]))),
+    CONSTRAINT knowledge_fs_lifecycle_outbox_kfs_lifecycle_outbox_term_9f65 CHECK (((((status)::text = ANY ((ARRAY['succeeded'::character varying, 'dead_letter'::character varying])::text[])) AND (completed_at IS NOT NULL)) OR (((status)::text <> ALL ((ARRAY['succeeded'::character varying, 'dead_letter'::character varying])::text[])) AND (completed_at IS NULL))))
+);
+ALTER TABLE ONLY public.knowledge_fs_lifecycle_outbox
+    ADD CONSTRAINT kfs_lifecycle_outbox_idempotency_uq UNIQUE (tenant_id, idempotency_key);
+ALTER TABLE ONLY public.knowledge_fs_lifecycle_outbox
+    ADD CONSTRAINT kfs_lifecycle_outbox_operation_uq UNIQUE (tenant_id, operation_id);
+ALTER TABLE ONLY public.knowledge_fs_lifecycle_outbox
+    ADD CONSTRAINT kfs_lifecycle_outbox_pkey PRIMARY KEY (id);
