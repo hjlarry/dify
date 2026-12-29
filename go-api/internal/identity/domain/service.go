@@ -43,7 +43,8 @@ type ServiceKey struct {
 }
 
 type AppUsers interface {
-	AppUser(ctx context.Context, tenant, app, kind, session string) (ServiceSubject, error)
+	TriggerUser(ctx context.Context, tenant, app, session string) (ServiceSubject, error)
+	MCPUser(ctx context.Context, tenant, app, session, client string) (ServiceSubject, error)
 }
 
 type ServiceStore interface {

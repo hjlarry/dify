@@ -61,7 +61,7 @@ func (w PluginWorker) process(ctx context.Context, t domain.PluginTask, ttl int3
 		defer cancel()
 		return errors.Join(cause, w.Queue.FinishPlugin(settle, t, status, message))
 	}
-	user, err := w.Users.AppUser(ctx, t.Tenant, t.App, "trigger", t.Session)
+	user, err := w.Users.TriggerUser(ctx, t.Tenant, t.App, t.Session)
 	if err != nil {
 		if errors.Is(err, identity.ErrAppMissing) {
 			return finish("", "", nil)

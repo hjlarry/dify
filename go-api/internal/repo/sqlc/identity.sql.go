@@ -10,18 +10,20 @@ import (
 )
 
 const createAppSessionUser = `-- name: CreateAppSessionUser :one
-INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous)
-SELECT a.tenant_id,a.id,$1::text,$2::text,$2::text,$3::boolean
-FROM apps a WHERE a.tenant_id=$4::text::uuid AND a.id=$5::text::uuid AND a.status='normal'
+INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous,name)
+SELECT a.tenant_id,a.id,$1::text,$2::text,
+ CASE WHEN $1::text='mcp' THEN NULL ELSE $2::text END,$3::boolean,nullif($4::text,'')
+FROM apps a WHERE a.tenant_id=$5::text::uuid AND a.id=$6::text::uuid AND a.status='normal'
 RETURNING id::text
 `
 
 type CreateAppSessionUserParams struct {
-	Kind      string `json:"kind"`
-	Session   string `json:"session"`
-	Anonymous bool   `json:"anonymous"`
-	Tenant    string `json:"tenant"`
-	App       string `json:"app"`
+	Kind       string `json:"kind"`
+	Session    string `json:"session"`
+	Anonymous  bool   `json:"anonymous"`
+	ClientName string `json:"client_name"`
+	Tenant     string `json:"tenant"`
+	App        string `json:"app"`
 }
 
 func (q *Queries) CreateAppSessionUser(ctx context.Context, arg CreateAppSessionUserParams) (string, error) {
@@ -29,6 +31,7 @@ func (q *Queries) CreateAppSessionUser(ctx context.Context, arg CreateAppSession
 		arg.Kind,
 		arg.Session,
 		arg.Anonymous,
+		arg.ClientName,
 		arg.Tenant,
 		arg.App,
 	)
@@ -54,6 +57,7 @@ const findAppSessionUser = `-- name: FindAppSessionUser :one
 SELECT id::text, type FROM end_users
 WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
 AND session_id=$3::text AND account_id IS NULL AND type<>'app-deploy'
+AND ($4::text<>'mcp' OR type='mcp')
 AND EXISTS (SELECT 1 FROM apps a WHERE a.id=end_users.app_id AND a.tenant_id=end_users.tenant_id AND a.status='normal')
 ORDER BY (type=$4::text) DESC, created_at, id LIMIT 1 FOR UPDATE
 `

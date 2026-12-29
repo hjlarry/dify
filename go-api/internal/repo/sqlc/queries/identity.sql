@@ -47,6 +47,7 @@ SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(scope)::text, 0));
 SELECT id::text, type FROM end_users
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
 AND session_id=sqlc.arg(session)::text AND account_id IS NULL AND type<>'app-deploy'
+AND (sqlc.arg(kind)::text<>'mcp' OR type='mcp')
 AND EXISTS (SELECT 1 FROM apps a WHERE a.id=end_users.app_id AND a.tenant_id=end_users.tenant_id AND a.status='normal')
 ORDER BY (type=sqlc.arg(kind)::text) DESC, created_at, id LIMIT 1 FOR UPDATE;
 
@@ -56,8 +57,9 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uui
 AND id=sqlc.arg(end_user)::text::uuid AND account_id IS NULL AND type<>'app-deploy';
 
 -- name: CreateAppSessionUser :one
-INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous)
-SELECT a.tenant_id,a.id,sqlc.arg(kind)::text,sqlc.arg(session)::text,sqlc.arg(session)::text,sqlc.arg(anonymous)::boolean
+INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous,name)
+SELECT a.tenant_id,a.id,sqlc.arg(kind)::text,sqlc.arg(session)::text,
+ CASE WHEN sqlc.arg(kind)::text='mcp' THEN NULL ELSE sqlc.arg(session)::text END,sqlc.arg(anonymous)::boolean,nullif(sqlc.arg(client_name)::text,'')
 FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND a.status='normal'
 RETURNING id::text;
 

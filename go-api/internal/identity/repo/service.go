@@ -131,7 +131,7 @@ func (s *Store) Provision(ctx context.Context, key domain.ServiceKey, checked do
 		if sub.CredentialID != checked.CredentialID || sub.AppID != checked.AppID || sub.TenantID != checked.TenantID {
 			return domain.ErrAppScope
 		}
-		sub.EndUserID, err = appSessionUser(ctx, q, sub.TenantID, sub.AppID, "service-api", session)
+		sub.EndUserID, err = appSessionUser(ctx, q, sub.TenantID, sub.AppID, "service-api", session, "")
 		if err != nil {
 			return err
 		}
@@ -145,11 +145,24 @@ func (s *Store) Provision(ctx context.Context, key domain.ServiceKey, checked do
 	return result, err
 }
 
-// AppUser provisions an actor after the public endpoint has resolved its app.
-func (s *Store) AppUser(ctx context.Context, tenant, app, kind, session string) (domain.ServiceSubject, error) {
-	if kind != "trigger" && kind != "mcp" {
+func (s *Store) TriggerUser(ctx context.Context, tenant, app, session string) (domain.ServiceSubject, error) {
+	return s.appUser(ctx, tenant, app, "trigger", session, "")
+}
+
+// For shared MCP connections only initialize supplies a client name.
+// A call without initialization may look up an existing actor but never
+// turn a similarly named Service API session into an MCP actor.
+func (s *Store) MCPUser(ctx context.Context, tenant, app, session, client string) (domain.ServiceSubject, error) {
+	if session == "" {
 		return domain.ServiceSubject{}, domain.ErrAppScope
 	}
+	if _, err := domain.SessionID(client, false); err != nil {
+		return domain.ServiceSubject{}, err
+	}
+	return s.appUser(ctx, tenant, app, "mcp", session, client)
+}
+
+func (s *Store) appUser(ctx context.Context, tenant, app, kind, session, client string) (domain.ServiceSubject, error) {
 	if s.pool == nil {
 		return domain.ServiceSubject{}, domain.ErrUnavailable
 	}
@@ -163,7 +176,7 @@ func (s *Store) AppUser(ctx context.Context, tenant, app, kind, session string) 
 		if err := q.LockEndUser(ctx, tenant+":"+app+":"+session); err != nil {
 			return err
 		}
-		id, err := appSessionUser(ctx, q, tenant, app, kind, session)
+		id, err := appSessionUser(ctx, q, tenant, app, kind, session, client)
 		sub.EndUserID = id
 		return err
 	})
@@ -175,10 +188,13 @@ func (s *Store) AppUser(ctx context.Context, tenant, app, kind, session string) 
 
 // The caller holds the tenant/app/session advisory lock. The legacy API
 // prefers users of the requested type, then upgrades an older session in place.
-func appSessionUser(ctx context.Context, q *sqlc.Queries, tenant, app, kind, session string) (string, error) {
+func appSessionUser(ctx context.Context, q *sqlc.Queries, tenant, app, kind, session, client string) (string, error) {
 	found, err := q.FindAppSessionUser(ctx, sqlc.FindAppSessionUserParams{Tenant: tenant, App: app, Kind: kind, Session: session})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return q.CreateAppSessionUser(ctx, sqlc.CreateAppSessionUserParams{Tenant: tenant, App: app, Kind: kind, Session: session, Anonymous: session == "DEFAULT-USER"})
+		if kind == "mcp" && client == "" {
+			return "", nil
+		}
+		return q.CreateAppSessionUser(ctx, sqlc.CreateAppSessionUserParams{ClientName: client, Tenant: tenant, App: app, Kind: kind, Session: session, Anonymous: kind == "mcp" || session == "DEFAULT-USER"})
 	}
 	if err != nil {
 		return "", err

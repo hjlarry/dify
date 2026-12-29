@@ -42,7 +42,7 @@ func (s Webhooks) Execute(ctx context.Context, route domain.WebhookRoute, r doma
 	var user identity.ServiceSubject
 	if !route.Debug || len(r.Attachments) > 0 {
 		var err error
-		user, err = s.Users.AppUser(ctx, route.Tenant, route.App, "trigger", "")
+		user, err = s.Users.TriggerUser(ctx, route.Tenant, route.App, "")
 		if err != nil {
 			return err
 		}
