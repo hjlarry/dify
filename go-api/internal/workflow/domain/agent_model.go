@@ -91,8 +91,8 @@ type AgentSoul struct {
 		Provider string
 		Config   map[string]any
 	}
-	Skills        []map[string]any `json:"config_skills"`
-	Files         []map[string]any `json:"config_files"`
+	Skills        []AgentAsset     `json:"config_skills"`
+	Files         []AgentAsset     `json:"config_files"`
 	Note          string           `json:"config_note"`
 	Calls         []map[string]any `json:"call_agents"`
 	Temporary     bool             `json:"allow_temporary_agents"`
@@ -113,6 +113,9 @@ func ParseAgentSoul(raw string) (AgentSoul, error) {
 		}
 	}
 	soul.Tools.Dify = tools
+	if !validateAgentAssets(soul.Skills, true) || !validateAgentAssets(soul.Files, false) {
+		return AgentSoul{}, ErrAgentRequest
+	}
 	return soul, nil
 }
 

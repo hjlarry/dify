@@ -114,7 +114,9 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 		if err != nil {
 			return res, err
 		}
+		res.Mention = nodes.NativeMentions(soul)
 		if s.AgentShellEnabled {
+			res.Config, res.Warnings = nodes.NativeConfig(soul, session.Agent, session.SnapshotID)
 			token := ""
 			if session.EncryptedCLI != "" {
 				if s.Providers == nil || s.Providers.Vault == nil {

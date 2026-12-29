@@ -12,6 +12,7 @@ import (
 // NativeResources is produced by the host after resolving the snapshot's
 // tools and datasets. A graph cannot supply protocol layers directly.
 type NativeResources struct {
+	Warnings                                           []any
 	Labels                                             map[string]string
 	Icons                                              engine.Fields
 	Shell, Config, Tools, Core, Knowledge, KnowledgeFS engine.Fields
@@ -87,6 +88,10 @@ func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Field
 		*layers = append(*layers, domain.AgentLayer{Name: name, Config: cfg})
 	}
 	res := r.Resources
+	if meta, ok := req.Metadata["runtime_support"].(engine.Fields); ok && len(res.Warnings) > 0 {
+		list, _ := meta["unsupported_runtime_warnings"].([]any)
+		meta["unsupported_runtime_warnings"] = append(list, res.Warnings...)
+	}
 	if soul := expandNativePrompt(r.Soul.Prompt.System, res.Mention); soul != "" {
 		*layers = append(*layers, nativePrompt("agent_soul_prompt", "prefix", soul))
 	}
