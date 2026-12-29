@@ -24,6 +24,11 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 			handle("set."+kind+"."+suffix, policy, a.openSetting(kind, mode))
 		}
 	}
+	keyPolicy := policy
+	keyPolicy.WriteGrant = true
+	for _, name := range []string{"get.app_api_key", "create.app_api_key", "delete.app_api_key"} {
+		handle(name, keyPolicy, a.openAppKeys)
+	}
 	handle("describe.service_api", policy, a.openSetting("service_api", "regular"))
 	handle("describe.service_api.agent", policy, a.openSetting("service_api", "agent"))
 	handle("set.service_api", policy, a.openSetting("service_api", "regular"))
@@ -89,4 +94,28 @@ func (a API) openApps(w http.ResponseWriter, r *http.Request, caller identity.Op
 		}
 	}
 	page.Write(w, "get.console_app", params, total, rows)
+}
+
+func keyAction(method string) string {
+	if method == "DELETE" {
+		return "delete_key"
+	}
+	return "keys"
+}
+
+func openKeyRow(k domain.Key) domain.View {
+	return domain.View{"id": k.ID, "token": k.Token, "created_at": k.Created, "last_used_at": k.LastUsed}
+}
+
+func (a API) openAppKeys(w http.ResponseWriter, r *http.Request, caller identity.OpenCaller) {
+	scope, err := a.Service.OpenSettingScope(r.Context(), caller, keyAction(r.Method), r.Method != "GET")
+	if err == nil {
+		err = a.serveKeys(w, r, scope, true)
+	}
+	if err == domain.ErrKeyMissing {
+		err = identity.Reject(404, "not_found", "API key not found")
+	}
+	if err != nil {
+		fail(w, err)
+	}
 }

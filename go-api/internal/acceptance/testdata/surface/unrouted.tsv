@@ -1,7 +1,6 @@
 DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
 DELETE	/console/api/agent/<uuid:agent_id>
-DELETE	/console/api/agent/<uuid:agent_id>/api-keys/<uuid:api_key_id>
 DELETE	/console/api/agent/<uuid:agent_id>/build-draft
 DELETE	/console/api/agent/<uuid:agent_id>/config/files/<string:name>
 DELETE	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>
@@ -43,7 +42,6 @@ DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
 DELETE	/openapi/v1/apps/<string:app_id>
-DELETE	/openapi/v1/apps/<string:app_id>/api-keys/<string:api_key_id>
 DELETE	/openapi/v1/apps/<string:app_id>/env/<string:env_id>
 DELETE	/openapi/v1/mcp/knowledge
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
@@ -92,7 +90,6 @@ GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent
 GET	/console/api/agent/<uuid:agent_id>
 GET	/console/api/agent/<uuid:agent_id>/api-access
-GET	/console/api/agent/<uuid:agent_id>/api-keys
 GET	/console/api/agent/<uuid:agent_id>/build-draft
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
@@ -390,7 +387,6 @@ GET	/mcp/knowledge
 GET	/mcp/openapi.json
 GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
-GET	/openapi/v1/apps/<string:app_id>/api-keys
 GET	/openapi/v1/apps/<string:app_id>/dependencies:check
 GET	/openapi/v1/apps/<string:app_id>/dsl
 GET	/openapi/v1/apps/<string:app_id>/env
@@ -532,7 +528,6 @@ POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
 POST	/console/api/agent
 POST	/console/api/agent/<uuid:agent_id>/api-enable
-POST	/console/api/agent/<uuid:agent_id>/api-keys
 POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/build-draft/apply
 POST	/console/api/agent/<uuid:agent_id>/build-draft/checkout
@@ -751,7 +746,6 @@ POST	/mcp/knowledge/oauth/register
 POST	/mcp/knowledge/oauth/revoke
 POST	/mcp/knowledge/oauth/token
 POST	/openapi/v1/apps/<string:app_id>/advanced-chat:run
-POST	/openapi/v1/apps/<string:app_id>/api-keys
 POST	/openapi/v1/apps/<string:app_id>/chat:run
 POST	/openapi/v1/apps/<string:app_id>/draft/advanced-chat/nodes/<string:node_id>:run
 POST	/openapi/v1/apps/<string:app_id>/draft/advanced-chat:run

@@ -103,11 +103,11 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 		if write {
 			scene, agent = "app_access_point_manage", "agent_access_point_manage"
 		}
-	case "service_api", "reset":
+	case "keys", "delete_key", "service_api", "reset":
 		scene, agent, member = "app_release_and_version", "agent_access_point_view", false
 		if write {
 			agent = "agent_access_point_manage"
-			if !s.Auth.Config.RBACEnabled && c.Workspace.Role != "owner" && c.Workspace.Role != "admin" {
+			if kind != "keys" && !s.Auth.Config.RBACEnabled && c.Workspace.Role != "owner" && c.Workspace.Role != "admin" {
 				return sc, identity.Reject(403, "forbidden", "insufficient workspace role")
 			}
 		}
@@ -133,7 +133,7 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 		}
 		return sc, domain.ErrForbidden
 	}
-	return domain.Scope{Tenant: c.App.TenantID, App: c.App.AppID, Account: c.Account}, nil
+	return domain.Scope{Tenant: c.App.TenantID, App: c.App.AppID, Account: c.Account, Agent: c.App.AgentID}, nil
 }
 
 func (s *Service) ConsoleSetting(ctx context.Context, scope domain.Scope, kind string, write bool) (domain.SettingsChange, error) {

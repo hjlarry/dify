@@ -98,10 +98,12 @@ func (a API) Register(mux *http.ServeMux) {
 	for _, method := range []string{"POST", "DELETE"} {
 		a.handle(mux, method, "/apps/{app}/star", "", false, a.star)
 	}
-	for _, method := range []string{"POST", "GET"} {
-		a.handle(mux, method, "/apps/{app}/api-keys", "app_release_and_version", false, a.keys)
+	for _, path := range []string{"/apps/{app}/api-keys", "/agent/{agent}/api-keys"} {
+		for _, method := range []string{"POST", "GET"} {
+			a.handle(mux, method, path, "", false, a.keys)
+		}
+		a.handle(mux, "DELETE", path+"/{key}", "", false, a.keys)
 	}
-	a.handle(mux, "DELETE", "/apps/{app}/api-keys/{key}", "app_release_and_version", true, a.keys)
 }
 
 func integer(raw string, fallback, maximum int) (int, error) {
@@ -308,6 +310,29 @@ func (a API) star(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 }
 
 func (a API) keys(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	agent := r.PathValue("agent")
+	if agent != "" {
+		if uuid.Validate(agent) != nil {
+			return domain.ErrMissing
+		}
+		id, err := a.Service.Apps.AgentApplication(r.Context(), s.Tenant, agent)
+		if err != nil {
+			return err
+		}
+		s.App = id
+	}
+	change, err := a.Service.ConsoleSetting(r.Context(), s, keyAction(r.Method), r.Method != "GET")
+	if err != nil {
+		return err
+	}
+	if agent != "" && change.AgentID != agent {
+		return domain.ErrMissing
+	}
+	s.Agent = change.AgentID
+	return a.serveKeys(w, r, s, false)
+}
+
+func (a API) serveKeys(w http.ResponseWriter, r *http.Request, s domain.Scope, open bool) error {
 	w.Header().Set("Cache-Control", "no-store")
 	switch r.Method {
 	case "GET":
@@ -315,22 +340,42 @@ func (a API) keys(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 		if err != nil {
 			return err
 		}
-		httpserver.WriteJSON(w, 200, domain.View{"data": keys})
+		if open {
+			rows := make([]domain.View, len(keys))
+			for i, k := range keys {
+				rows[i] = openKeyRow(k)
+			}
+			httpserver.WriteJSON(w, 200, domain.View{"data": rows})
+		} else {
+			httpserver.WriteJSON(w, 200, domain.View{"data": keys})
+		}
 	case "POST":
 		key, err := a.Service.Apps.CreateKey(r.Context(), s)
 		if err != nil {
 			return err
 		}
-		httpserver.WriteJSON(w, 201, key)
+		if open {
+			httpserver.WriteJSON(w, 201, openKeyRow(key))
+		} else {
+			httpserver.WriteJSON(w, 201, key)
+		}
 	case "DELETE":
-		id := r.PathValue("key")
-		if uuid.Validate(id) != nil {
+		raw := r.PathValue("key")
+		if open {
+			raw = r.PathValue("api_key_id")
+		}
+		id, err := uuid.Parse(raw)
+		if err != nil {
 			return domain.ErrKeyMissing
 		}
-		if err := a.Service.Apps.DeleteKey(r.Context(), s, id); err != nil {
+		if err := a.Service.Apps.DeleteKey(r.Context(), s, id.String()); err != nil {
 			return err
 		}
-		w.WriteHeader(204)
+		if open {
+			httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+		} else {
+			w.WriteHeader(204)
+		}
 	}
 	return nil
 }

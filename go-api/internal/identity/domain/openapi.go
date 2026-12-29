@@ -67,6 +67,7 @@ var (
 )
 
 type OpenPolicy struct {
+	WriteGrant                                                   bool // Some read operations reveal credentials.
 	App                                                          OpenAppAction
 	Personal, Resource, Grant, Workspace, AppDiscovery, External bool
 }

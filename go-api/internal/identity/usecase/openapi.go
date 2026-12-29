@@ -235,7 +235,7 @@ func (c *Console) authorizeBearer(ctx context.Context, caller *domain.OpenCaller
 		if b.Grant != "" && !policy.Grant {
 			return domain.Reject(403, "forbidden", "insufficient_scope")
 		}
-		if !b.Allows(write) {
+		if !b.Allows(write || policy.WriteGrant) {
 			return domain.ErrGrantScope
 		}
 		if b.Status == "" {
