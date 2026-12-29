@@ -8,13 +8,13 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Store) InsertUpload(ctx context.Context, f domain.Upload) (domain.Upload, error) {
+func (s *Store) InsertUpload(ctx context.Context, app string, f domain.Upload) (domain.Upload, error) {
 	created, err := sqlc.New(s.Pool).CreateUpload(ctx, sqlc.CreateUploadParams{
-		Tenant: f.Tenant, Actor: f.Actor, Role: f.Role, FileID: f.ID, Storage: f.Storage, ObjectKey: f.Key, Name: f.Name, Media: f.Media, Extension: f.Extension,
+		Tenant: f.Tenant, OwnerApp: app, Actor: f.Actor, Role: f.Role, FileID: f.ID, Storage: f.Storage, ObjectKey: f.Key, Name: f.Name, Media: f.Media, Extension: f.Extension,
 		Size: int32(f.Size), Digest: f.Digest, Used: f.Used, SourceUrl: f.Source,
 	})
 	f.Created = created.Time
-	return f, err
+	return f, missing(err, domain.ErrForbidden)
 }
 func (s *Store) DiscardUpload(ctx context.Context, f domain.Upload) (bool, error) {
 	n, err := sqlc.New(s.Pool).DiscardNewUpload(ctx, sqlc.DiscardNewUploadParams{Tenant: f.Tenant, FileID: f.ID, Actor: f.Actor, ObjectKey: f.Key})
@@ -59,4 +59,21 @@ func (s *Store) ToolFile(ctx context.Context, tenant, id string) (domain.Upload,
 func (s *Store) ContentGrants(ctx context.Context, tenant string, uploads, tools []string) ([]string, []string, error) {
 	r, err := sqlc.New(s.Pool).ContentFileGrants(ctx, sqlc.ContentFileGrantsParams{Tenant: tenant, Uploads: list(uploads), Tools: list(tools)})
 	return r.Uploads, r.Tools, err
+}
+
+func (s *Store) MessageUpload(ctx context.Context, tenant, app, id string) (domain.Upload, error) {
+	if uuid.Validate(tenant) != nil || uuid.Validate(app) != nil || uuid.Validate(id) != nil {
+		return domain.Upload{}, domain.ErrMessageFile
+	}
+	r, err := sqlc.New(s.Pool).MessageUpload(ctx, sqlc.MessageUploadParams{Tenant: tenant, App: app, FileID: id})
+	if err != nil {
+		return domain.Upload{}, missing(err, domain.ErrMessageFile)
+	}
+	if r.Access == "denied" {
+		return domain.Upload{}, domain.ErrMessageFileDenied
+	}
+	if r.Access != "ok" {
+		return domain.Upload{}, domain.ErrMessageFile
+	}
+	return domain.Upload{Tenant: tenant, ID: id, Name: r.Name, Size: int64(r.Size), Key: r.ObjectKey, Media: r.Media, Extension: r.Extension}, nil
 }

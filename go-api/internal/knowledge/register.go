@@ -127,3 +127,12 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		"tidb_on_qdrant": adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: tidb}, TenantBinding: store.TiDBEndpoint, Replication: replicas, Timeout: time.Duration(setting("TIDB_ON_QDRANT_CLIENT_TIMEOUT", 20)) * time.Second},
 	}
 }
+
+// RegisterAppFiles shares the Console storage service with the two end-user
+// entry points. Each authenticates independently, before parsing multipart data.
+func RegisterAppFiles(mux *http.ServeMux, files usecase.Files, tokens transport.AppAuth, web func(http.HandlerFunc) http.HandlerFunc) {
+	a := transport.AppFiles{Files: files, Tokens: tokens}
+	mux.HandleFunc("POST /api/files/upload", web(a.WebUpload))
+	mux.HandleFunc("POST /v1/files/upload", a.ServiceUpload)
+	mux.HandleFunc("GET /v1/files/{file}/preview", tokens.Handler(false, func(r *http.Request) (string, error) { return r.URL.Query().Get("user"), nil }, a.MessagePreview))
+}

@@ -37,11 +37,15 @@ func (q *Queries) ContentFileGrants(ctx context.Context, arg ContentFileGrantsPa
 const createUpload = `-- name: CreateUpload :one
 INSERT INTO upload_files(id,tenant_id,storage_type,key,name,size,extension,mime_type,created_by_role,created_by,
      hash,used,used_by,used_at,source_url)
-VALUES($1::text::uuid,$2::text::uuid,$3,$4,
-     $5,$6,$7,nullif($8::text,''),$9,$10::text::uuid,
+SELECT $1::text::uuid,$2::text::uuid,$3,$4,
+     $5,$6,$7,nullif($8::text,''),$9::text,$10::text::uuid,
      nullif($11::text,''),$12::boolean,
      CASE WHEN $12::boolean THEN $10::text::uuid END,
-     CASE WHEN $12::boolean THEN now() END,$13)
+     CASE WHEN $12::boolean THEN now() END,$13::text
+WHERE $9::text='account' OR ($9::text='end_user' AND EXISTS (
+  SELECT 1 FROM apps a JOIN end_users e ON e.tenant_id=a.tenant_id AND e.app_id=a.id
+  WHERE a.tenant_id=$2::text::uuid AND a.id=nullif($14::text,'')::uuid
+    AND a.status='normal' AND e.id=$10::text::uuid))
 RETURNING created_at
 `
 
@@ -59,6 +63,7 @@ type CreateUploadParams struct {
 	Digest    string `json:"digest"`
 	Used      bool   `json:"used"`
 	SourceUrl string `json:"source_url"`
+	OwnerApp  string `json:"owner_app"`
 }
 
 func (q *Queries) CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error) {
@@ -76,6 +81,7 @@ func (q *Queries) CreateUpload(ctx context.Context, arg CreateUploadParams) (pgt
 		arg.Digest,
 		arg.Used,
 		arg.SourceUrl,
+		arg.OwnerApp,
 	)
 	var created_at pgtype.Timestamp
 	err := row.Scan(&created_at)
@@ -107,6 +113,55 @@ func (q *Queries) DiscardNewUpload(ctx context.Context, arg DiscardNewUploadPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const messageUpload = `-- name: MessageUpload :one
+WITH ref AS (
+ SELECT m.app_id FROM message_files f
+ LEFT JOIN messages m ON m.id=f.message_id
+ WHERE f.upload_file_id=$1::text::uuid
+ ORDER BY CASE WHEN m.app_id=$2::text::uuid THEN 0 ELSE 1 END,f.id LIMIT 1
+)
+SELECT CASE WHEN a.id IS NULL THEN 'denied'
+            WHEN u.id IS NOT NULL THEN 'ok'
+            WHEN EXISTS(SELECT 1 FROM upload_files WHERE id=$1::text::uuid) THEN 'denied'
+            ELSE 'missing' END::text AS access,
+ coalesce(u.key,'')::text AS object_key,coalesce(u.name,'')::text AS name,
+ coalesce(u.extension,'')::text AS extension,coalesce(u.mime_type,'')::text AS media,coalesce(u.size,0)::int AS size
+FROM ref
+LEFT JOIN apps a ON a.id=ref.app_id AND a.id=$2::text::uuid AND a.tenant_id=$3::text::uuid AND a.status='normal'
+LEFT JOIN upload_files u ON u.id=$1::text::uuid AND u.tenant_id=a.tenant_id
+`
+
+type MessageUploadParams struct {
+	FileID string `json:"file_id"`
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+type MessageUploadRow struct {
+	Access    string `json:"access"`
+	ObjectKey string `json:"object_key"`
+	Name      string `json:"name"`
+	Extension string `json:"extension"`
+	Media     string `json:"media"`
+	Size      int32  `json:"size"`
+}
+
+// Only release metadata for an upload referenced by this application's
+// messages. Keep an inaccessible reference distinct from an absent one.
+func (q *Queries) MessageUpload(ctx context.Context, arg MessageUploadParams) (MessageUploadRow, error) {
+	row := q.db.QueryRow(ctx, messageUpload, arg.FileID, arg.App, arg.Tenant)
+	var i MessageUploadRow
+	err := row.Scan(
+		&i.Access,
+		&i.ObjectKey,
+		&i.Name,
+		&i.Extension,
+		&i.Media,
+		&i.Size,
+	)
+	return i, err
 }
 
 const ownDocumentUpload = `-- name: OwnDocumentUpload :one

@@ -447,6 +447,9 @@ type Querier interface {
 	MessagePageFiles(ctx context.Context, arg MessagePageFilesParams) ([]MessagePageFilesRow, error)
 	MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error)
 	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
+	// Only release metadata for an upload referenced by this application's
+	// messages. Keep an inaccessible reference distinct from an absent one.
+	MessageUpload(ctx context.Context, arg MessageUploadParams) (MessageUploadRow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NestedCallDelivery(ctx context.Context, arg NestedCallDeliveryParams) (bool, error)

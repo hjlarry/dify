@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,27 +49,45 @@ func (a API) files(mux *http.ServeMux) {
 }
 
 func serveUpload(w http.ResponseWriter, r *http.Request, file domain.Upload, data []byte, download bool) {
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("Cache-Control", "private, no-store")
-	media, _, err := mime.ParseMediaType(file.Media)
-	if err != nil {
-		media = "application/octet-stream"
-	}
-	switch strings.ToLower(file.Extension) {
-	case "htm", "html", "xhtml", "xml":
-		download = true
-	}
-	switch media {
-	case "text/html", "application/xhtml+xml", "text/xml", "application/xml":
-		download = true
-	}
-	if download {
-		media = "application/octet-stream"
-		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(file.Name))
-	}
-	w.Header().Set("Content-Type", media)
+	fileHeaders(w.Header(), file, download)
 	http.ServeContent(w, r, file.Name, file.Created, bytes.NewReader(data))
+}
+
+// Missing or active content is only served as a download, except for SVG
+// previews with a script-free, sandboxed origin. Inspect both stored and
+// filename extensions because imported metadata need not agree.
+func fileHeaders(h http.Header, file domain.Upload, download bool) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	media, _, err := mime.ParseMediaType(file.Media)
+	active := err != nil || strings.HasSuffix(media, "+xml") || media == "text/html" || media == "text/xml" || media == "application/xml" || media == "text/xsl"
+	svg, zipped := media == "image/svg+xml", false
+	for _, ext := range []string{file.Extension, path.Ext(file.Name)} {
+		switch strings.TrimLeft(strings.ToLower(ext), ".") {
+		case "htm", "html", "xhtml", "xht", "xml", "xsl", "xslt":
+			active = true
+		case "svg":
+			svg, active = true, true
+		case "svgz":
+			zipped, active = true, true
+		}
+	}
+	if active && svg && !zipped && !download {
+		h.Set("Content-Disposition", "inline")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox")
+		media = "image/svg+xml"
+	} else if download || active {
+		media = "application/octet-stream"
+		disposition := "attachment"
+		if file.Name != "" {
+			disposition += "; filename*=UTF-8''" + strings.ReplaceAll(url.QueryEscape(file.Name), "+", "%20")
+		}
+		h.Set("Content-Disposition", disposition)
+		if active {
+			h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		}
+	}
+	h.Set("Content-Type", media)
 }
 
 func (a API) extensions(w http.ResponseWriter, _ *http.Request, _ domain.Scope) error {
@@ -83,6 +102,10 @@ func (a API) extensions(w http.ResponseWriter, _ *http.Request, _ domain.Scope) 
 // Stream the multipart body once. Read the original Content-Disposition
 // filename so a client-supplied path isn't silently converted to a base name.
 func multipartInput(w http.ResponseWriter, r *http.Request, limit int64) (*domain.FileInput, map[string]string, error) {
+	return readMultipart(w, r, limit, false)
+}
+
+func readMultipart(w http.ResponseWriter, r *http.Request, limit int64, requireMedia bool) (*domain.FileInput, map[string]string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit+maxBody+(1<<20))
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -133,6 +156,9 @@ func multipartInput(w http.ResponseWriter, r *http.Request, limit int64) (*domai
 			return nil, nil, domain.ErrTooLarge
 		}
 		media, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		if requireMedia && media == "" {
+			return nil, nil, domain.ErrType
+		}
 		input = &domain.FileInput{Name: filename, Media: cmp.Or(media, "application/octet-stream"), Data: data}
 	}
 	return input, fields, nil

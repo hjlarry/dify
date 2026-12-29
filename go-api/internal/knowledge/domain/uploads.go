@@ -12,15 +12,17 @@ import (
 )
 
 var (
-	ErrToolSignature = identity.Reject(403, "forbidden", "Invalid request.")
-	ErrFile          = identity.Reject(404, "not_found", "File not found")
-	ErrPreview       = identity.Reject(404, "not_found", "File not found or signature is invalid")
-	ErrType          = identity.Reject(415, "unsupported_file_type", "File type not allowed.")
-	ErrNoFile        = identity.Reject(400, "no_file_uploaded", "Please upload your file.")
-	ErrFileName      = identity.Reject(400, "filename_not_exists_error", "The specified filename does not exist.")
-	ErrTooMany       = identity.Reject(400, "too_many_files", "Only one file is allowed.")
-	ErrTooLarge      = identity.Reject(413, "file_too_large", "File size exceeded.")
-	ErrBlocked       = identity.Reject(400, "file_extension_blocked", "The file extension is blocked for security reasons.")
+	ErrMessageFile       = identity.Reject(404, "file_not_found", "The requested file was not found.")
+	ErrMessageFileDenied = identity.Reject(403, "file_access_denied", "Access to the requested file is denied.")
+	ErrToolSignature     = identity.Reject(403, "forbidden", "Invalid request.")
+	ErrFile              = identity.Reject(404, "not_found", "File not found")
+	ErrPreview           = identity.Reject(404, "not_found", "File not found or signature is invalid")
+	ErrType              = identity.Reject(415, "unsupported_file_type", "File type not allowed.")
+	ErrNoFile            = identity.Reject(400, "no_file_uploaded", "Please upload your file.")
+	ErrFileName          = identity.Reject(400, "filename_not_exists_error", "The specified filename does not exist.")
+	ErrTooMany           = identity.Reject(400, "too_many_files", "Only one file is allowed.")
+	ErrTooLarge          = identity.Reject(413, "file_too_large", "File size exceeded.")
+	ErrBlocked           = identity.Reject(400, "file_extension_blocked", "The file extension is blocked for security reasons.")
 )
 
 type Upload struct {

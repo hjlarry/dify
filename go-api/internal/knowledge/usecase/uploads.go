@@ -19,7 +19,8 @@ type Uploads interface {
 	SignedToolTenant(context.Context, string) (string, error)
 	ToolFile(context.Context, string, string) (domain.Upload, error)
 	ContentGrants(context.Context, string, []string, []string) ([]string, []string, error)
-	InsertUpload(context.Context, domain.Upload) (domain.Upload, error)
+	MessageUpload(context.Context, string, string, string) (domain.Upload, error)
+	InsertUpload(context.Context, string, domain.Upload) (domain.Upload, error)
 	DiscardUpload(context.Context, domain.Upload) (bool, error)
 	SignedTenant(context.Context, string) (string, error)
 	Upload(context.Context, string, string) (domain.Upload, error)
@@ -35,16 +36,32 @@ type Files struct {
 }
 
 func (f Files) Save(ctx context.Context, a domain.Scope, input domain.FileInput, knowledge bool) (domain.Upload, error) {
+	return f.save(ctx, a.Tenant, "", a.Account, "account", input, knowledge)
+}
+
+func (f Files) SaveVisitor(ctx context.Context, tenant, app, user string, input domain.FileInput, documentsOnly bool) (domain.Upload, error) {
+	if uuid.Validate(app) != nil || input.Text {
+		return domain.Upload{}, domain.ErrForbidden
+	}
+	// The WebApp's datasets source restricts the extension without granting
+	// the Console's higher dataset upload limit.
+	if documentsOnly {
+		f.Limits.Knowledge = f.Limits.File
+	}
+	return f.save(ctx, tenant, app, user, "end_user", input, documentsOnly)
+}
+
+func (f Files) save(ctx context.Context, tenant, app, actor, role string, input domain.FileInput, knowledge bool) (domain.Upload, error) {
 	u, err := f.Limits.Prepare(input, knowledge)
 	if err != nil {
 		return domain.Upload{}, err
 	}
-	if uuid.Validate(a.Tenant) != nil || uuid.Validate(a.Account) != nil {
+	if uuid.Validate(tenant) != nil || uuid.Validate(actor) != nil {
 		return domain.Upload{}, domain.ErrForbidden
 	}
-	u.ID, u.Tenant, u.Role, u.Actor = uuid.NewString(), a.Tenant, "account", a.Account
+	u.ID, u.Tenant, u.Role, u.Actor = uuid.NewString(), tenant, role, actor
 	u.Storage = f.Objects.Kind()
-	u.Key = "upload_files/" + a.Tenant + "/" + uuid.NewString() + "." + u.Extension
+	u.Key = "upload_files/" + tenant + "/" + uuid.NewString() + "." + u.Extension
 	if !input.Text {
 		sum := sha3.Sum256(input.Data)
 		u.Digest = hex.EncodeToString(sum[:])
@@ -52,7 +69,7 @@ func (f Files) Save(ctx context.Context, a domain.Scope, input domain.FileInput,
 	if err = f.Objects.Create(ctx, u.Key, input.Data); err != nil {
 		return domain.Upload{}, err
 	}
-	saved, err := f.Store.InsertUpload(ctx, u)
+	saved, err := f.Store.InsertUpload(ctx, app, u)
 	if err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
