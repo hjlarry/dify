@@ -40,7 +40,10 @@ type Config struct {
 	SaaSGRPCAddr         string // Phase 2 optional unified gRPC transport
 	EnterpriseGRPCAddr   string // Phase 2 optional unified gRPC transport
 	Edition              string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
-	ShutdownTimeout      time.Duration
+	SchedulePoller bool
+ SchedulePollInterval time.Duration
+ ScheduleBatch,ScheduleMaxDispatch int
+ ShutdownTimeout      time.Duration
 }
 
 // LoadFromEnv loads configuration from process environment variables with safe local defaults.
@@ -80,7 +83,11 @@ func LoadFromEnv() Config {
 		SaaSGRPCAddr:         envOr("SAAS_GRPC_ADDR", ""),
 		EnterpriseGRPCAddr:   envOr("ENTERPRISE_GRPC_ADDR", ""),
 		Edition:              edition,
-		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
+		SchedulePoller:envBool("ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK",true),
+  SchedulePollInterval:time.Duration(envIntOr("WORKFLOW_SCHEDULE_POLLER_INTERVAL",1))*time.Minute,
+  ScheduleBatch:envIntOr("WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE",100),
+  ScheduleMaxDispatch:envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK",0),
+  ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
 	}
 }
 

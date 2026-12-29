@@ -5,16 +5,19 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"golang.org/x/sync/errgroup"
 	"log/slog"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
+	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
 )
 
 var pauses = flag.String("pauses", "", "check or import existing Python v1 pauses, then exit")
@@ -59,6 +62,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
 	group.Go(func() error { return graphs.Run(work) })
+	poller := triggers.Poller{
+		Dispatcher: triggers.Dispatcher{Store: triggerstore.Store{Pool: b.Storage.PG}, Workflows: b.Workflows},
+		Enabled:    cfg.SchedulePoller, Batch: cfg.ScheduleBatch, MaxPerTick: cfg.ScheduleMaxDispatch, Interval: cfg.SchedulePollInterval,
+	}
+	group.Go(func() error { return poller.Run(work, logger) })
 	if b.Workflows.Runtime.Native.Backend != nil {
 		group.Go(func() error { return b.Workflows.RunCallRetirement(work, logger) })
 		group.Go(func() error {

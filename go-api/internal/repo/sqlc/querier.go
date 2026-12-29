@@ -43,6 +43,7 @@ type Querier interface {
 	AddModelCredential(ctx context.Context, arg AddModelCredentialParams) (string, error)
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
 	AddPauseForm(ctx context.Context, arg AddPauseFormParams) error
+	AddPendingTrigger(ctx context.Context, arg AddPendingTriggerParams) error
 	AddProcessRule(ctx context.Context, arg AddProcessRuleParams) (string, error)
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
@@ -56,6 +57,7 @@ type Querier interface {
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
+	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
@@ -384,6 +386,7 @@ type Querier interface {
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)
+	LockDueWorkflowSchedules(ctx context.Context, arg LockDueWorkflowSchedulesParams) ([]LockDueWorkflowSchedulesRow, error)
 	LockEndUser(ctx context.Context, scope string) error
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
@@ -479,6 +482,7 @@ type Querier interface {
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
+	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
@@ -496,9 +500,11 @@ type Querier interface {
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
 	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
+	RecoverPendingTriggers(ctx context.Context, batchSize int32) ([]RecoverPendingTriggersRow, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
+	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)

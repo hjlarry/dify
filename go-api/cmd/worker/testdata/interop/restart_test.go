@@ -163,6 +163,14 @@ func TestTwoProcesses(t *testing.T) {
 	// The first worker disappeared while owning a lease. Recover it without
 	// calling any private handler or re-enqueuing an import.
 	pgtest.Exec(t, pg, `UPDATE go_knowledge_jobs SET lease=gen_random_uuid(),attempt=1,available_at=now()-interval '1 minute' WHERE document_id=$1`, doc)
+	// The first process has polling disabled. Enabling it on restart must
+	// dispatch a missed schedule exactly once, without an API resubmission.
+	scheduled, published := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, pg, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,workflow_id) VALUES($1,$2,'Timer','workflow',false,false,$3)`, scheduled, c.Tenant, published)
+	const scheduleGraph = `{"nodes":[{"id":"tick","data":{"type":"trigger-schedule","mode":"cron","cron_expression":"@yearly"}},{"id":"e","data":{"type":"end","outputs":[{"variable":"owner","value_selector":["sys","user_id"]}]}}],"edges":[{"source":"tick","target":"e"}]}`
+	pgtest.Exec(t, pg, `INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'workflow','published',$5,'{}',now())`, published, c.Tenant, scheduled, c.Account, scheduleGraph)
+	pgtest.Exec(t, pg, `INSERT INTO app_triggers(tenant_id,app_id,node_id,trigger_type,title,status,updated_at) VALUES ($1,$2,'tick','trigger-schedule','timer','enabled',now())`, c.Tenant, scheduled)
+	pgtest.Exec(t, pg, `INSERT INTO workflow_schedule_plans(tenant_id,app_id,node_id,cron_expression,timezone,next_run_at) VALUES ($1,$2,'tick','@yearly','UTC',now()-interval '1 day')`, c.Tenant, scheduled)
 	for i, word := range []string{"database", "workflow"} {
 		if i > 0 {
 			post("/documents/"+doc+"/update-by-text", `{"name":"sample","text":"Dify workflow"}`)
@@ -177,7 +185,11 @@ func TestTwoProcesses(t *testing.T) {
 			}
 			pgtest.Exec(t, pg, "UPDATE go_workflow_jobs SET available_at=now()-interval '1 second' WHERE run_id=$1", invocation.Owner.Run)
 		}
-		end := start(t, dir, env, worker)
+		workerEnv := append([]string{}, env...)
+		if i == 0 {
+			workerEnv = append(workerEnv, "ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK=false")
+		}
+		end := start(t, dir, workerEnv, worker)
 		await(t, func() bool {
 			row, err := host.Workflows.Runs.Get(t.Context(), target.Principal, invocation.Owner.Run)
 			if err != nil {
@@ -197,6 +209,16 @@ func TestTwoProcesses(t *testing.T) {
 				t.Fatal(err)
 			}
 			return count == 0
+		})
+		await(t, func() bool {
+			var count, succeeded int
+			if err := pg.QueryRow(t.Context(), `SELECT count(*),count(*) FILTER (WHERE status='succeeded' AND outputs::jsonb->>'owner'=$2::text) FROM workflow_trigger_logs WHERE app_id=$1`, scheduled, c.Account).Scan(&count, &succeeded); err != nil {
+				t.Fatal(err)
+			}
+			if count > i {
+				t.Fatal("unexpected schedule dispatch", i, count)
+			}
+			return succeeded == i
 		})
 		end()
 		stop()

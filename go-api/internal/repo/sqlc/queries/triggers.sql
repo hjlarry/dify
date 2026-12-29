@@ -1,0 +1,50 @@
+-- name: LockDueWorkflowSchedules :many
+SELECT p.id::text AS id,p.tenant_id::text AS tenant,p.app_id::text AS app,p.node_id,p.cron_expression,p.timezone,
+       w.id::text AS workflow,owner.account_id::text AS actor
+FROM workflow_schedule_plans p
+JOIN apps a ON a.id=p.app_id AND a.tenant_id=p.tenant_id AND a.mode='workflow' AND a.status='normal'
+JOIN workflows w ON w.id=a.workflow_id AND w.tenant_id=a.tenant_id AND w.app_id=a.id AND w.version<>'draft'
+JOIN LATERAL (
+ SELECT m.account_id FROM tenant_account_joins m JOIN accounts u ON u.id=m.account_id AND u.status='active'
+ WHERE m.tenant_id=p.tenant_id AND m.role IN ('owner','admin')
+ ORDER BY (m.role='owner') DESC,m.id LIMIT 1
+) owner ON true
+WHERE p.next_run_at<=sqlc.arg(due)::timestamp
+AND EXISTS(SELECT 1 FROM app_triggers t WHERE t.app_id=p.app_id AND t.tenant_id=p.tenant_id
+ AND t.node_id=p.node_id AND t.trigger_type='trigger-schedule' AND t.status='enabled')
+ORDER BY p.next_run_at,p.id
+LIMIT sqlc.arg(batch_size) FOR UPDATE OF p SKIP LOCKED;
+
+-- name: AdvanceWorkflowSchedule :exec
+UPDATE workflow_schedule_plans SET next_run_at=sqlc.narg(next_at)::timestamp,updated_at=now()
+WHERE id=sqlc.arg(plan_id)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid;
+
+-- name: AddPendingTrigger :exec
+INSERT INTO workflow_trigger_logs(id,tenant_id,app_id,workflow_id,root_node_id,trigger_metadata,trigger_type,trigger_data,
+ inputs,status,queue_name,celery_task_id,retry_count,created_by_role,created_by,triggered_at)
+VALUES(sqlc.arg(log_id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(workflow)::text::uuid,
+       sqlc.arg(node_id)::text,sqlc.arg(metadata),sqlc.arg(kind),sqlc.arg(payload),sqlc.arg(inputs),'pending','go-trigger',
+       sqlc.arg(task)::text,0,sqlc.arg(actor_role),sqlc.arg(actor),now());
+
+-- name: RecoverPendingTriggers :many
+WITH old AS (
+ SELECT id FROM workflow_trigger_logs
+ WHERE status='pending' AND queue_name='go-trigger' AND workflow_run_id IS NULL
+ AND triggered_at < now() - interval '2 minutes'
+ ORDER BY triggered_at,id LIMIT sqlc.arg(batch_size) FOR UPDATE SKIP LOCKED
+)
+UPDATE workflow_trigger_logs l SET triggered_at=now(),retry_count=l.retry_count+1,celery_task_id=gen_random_uuid()::text
+FROM old WHERE l.id=old.id AND l.status='pending'
+RETURNING l.id::text AS log_id,l.celery_task_id::text AS task,l.tenant_id::text AS tenant,l.app_id::text AS app,
+ l.workflow_id::text AS workflow,l.trigger_type,l.root_node_id::text AS node_id,l.inputs,l.created_by_role,l.created_by,
+ coalesce((SELECT u.session_id FROM end_users u WHERE u.tenant_id=l.tenant_id AND u.app_id=l.app_id AND u.type='trigger'
+  AND u.id::text=l.created_by),'')::text AS actor_session;
+
+-- name: RejectPendingTrigger :execrows
+UPDATE workflow_trigger_logs SET status=sqlc.arg(status),error=sqlc.arg(failure)::text,finished_at=now()
+WHERE id=sqlc.arg(log_id)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+AND celery_task_id=sqlc.arg(task)::text AND status='pending' AND queue_name='go-trigger' AND workflow_run_id IS NULL;
+
+-- name: RateLimitAppTriggers :exec
+UPDATE app_triggers SET status='rate_limited',updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status='enabled';
