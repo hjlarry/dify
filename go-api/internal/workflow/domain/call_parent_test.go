@@ -58,3 +58,20 @@ func TestAgentCallLaunchIdentity(t *testing.T) {
 		t.Fatal("duplicate target")
 	}
 }
+
+func TestAgentCandidateAliases(t *testing.T) {
+	releases := []CallRelease{
+		{Agent: "00000000-0000-4000-8000-00000000aaaa", Name: "Docs"},
+		{Agent: "00000000-0000-4000-8000-00000001aaaa", Name: "docs"},
+		{Agent: "00000000-0000-4000-8000-00000002aaaa", Name: "Docs (dify 0000aaaa)"},
+	}
+	releases[0].Soul.Skills = []AgentAsset{{Name: "research", Description: "guide"}, {Name: "missing", Missing: true}}
+	layer, names := CallLayer("launch", false, releases)
+	if names[releases[0].Agent] != "Docs (dify 0000aaaa #2)" || names[releases[1].Agent] != "docs (dify 0001aaaa)" || names[releases[2].Agent] != releases[2].Name {
+		t.Fatal(names)
+	}
+	raw, _ := json.Marshal(layer.Config)
+	if !strings.Contains(string(raw), "config:research") || strings.Contains(string(raw), "missing") {
+		t.Fatal("skill projection")
+	}
+}

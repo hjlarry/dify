@@ -463,3 +463,13 @@ CREATE TABLE public.agent_call_execution_usage (
     currency VARCHAR(16),
     PRIMARY KEY (tenant_id, execution_id)
 );
+
+-- api/migrations/versions/2026_08_24_1052-a4f8d2c9e1b0_add_workspace_skill_management.py
+CREATE TABLE public.agent_skill_binding_snapshots (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, agent_id uuid NOT NULL, config_snapshot_id uuid NOT NULL,
+    skill_id uuid NOT NULL, priority integer NOT NULL, created_by uuid,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    UNIQUE(tenant_id,agent_id,config_snapshot_id,skill_id),
+    UNIQUE(tenant_id,agent_id,config_snapshot_id,priority)
+);
+CREATE INDEX agent_skill_binding_snapshots_agent_snapshot_idx ON public.agent_skill_binding_snapshots(tenant_id,agent_id,config_snapshot_id);
