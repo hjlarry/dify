@@ -2,6 +2,9 @@ package repo
 
 import (
 	"context"
+	"log/slog"
+	"time"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -57,14 +60,28 @@ func (s *Store) CreateKey(ctx context.Context, scope domain.Scope) (domain.Key, 
 }
 
 func (s *Store) DeleteKey(ctx context.Context, scope domain.Scope, id string) error {
-	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+	var token string
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
 		if app.Mode == "agent" {
 			return domain.ErrForbidden
 		}
-		n, err := q.DeleteAppKey(ctx, sqlc.DeleteAppKeyParams{Tenant: scope.Tenant, App: scope.App, KeyID: id})
-		if err == nil && n == 0 {
-			return domain.ErrKeyMissing
-		}
-		return err
+		var err error
+		token, err = q.DeleteAppKey(ctx, sqlc.DeleteAppKeyParams{Tenant: scope.Tenant, App: scope.App, KeyID: id})
+		return missing(err, domain.ErrKeyMissing)
 	})
+	if err != nil || s.Cache == nil {
+		return err
+	}
+	// Go authorizes from live rows. Evict the previous service's cache
+	// only after commit, including when the HTTP caller has disconnected.
+	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	key := "api_token:app:" + token
+	pipe := s.Cache.Pipeline()
+	pipe.Del(flush, s.cacheKey(key))
+	pipe.SRem(flush, s.cacheKey("tenant_tokens:"+scope.Tenant), key)
+	if _, err := pipe.Exec(flush); err != nil {
+		slog.WarnContext(ctx, "could not clear legacy app key cache after revocation", "app_id", scope.App, "key_id", id)
+	}
+	return nil
 }

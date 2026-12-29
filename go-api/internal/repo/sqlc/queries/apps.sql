@@ -106,10 +106,11 @@ SELECT a.tenant_id,a.id,'app',sqlc.arg(token) FROM apps a
 WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
 RETURNING id::text,type,token,created_at;
 
--- name: DeleteAppKey :execrows
+-- name: DeleteAppKey :one
 DELETE FROM api_tokens k USING apps a WHERE k.id=sqlc.arg(key_id)::text::uuid
 AND a.id=sqlc.arg(app)::text::uuid AND k.app_id=a.id AND a.tenant_id=sqlc.arg(tenant)::text::uuid
-AND k.type='app' AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id);
+AND k.type='app' AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id)
+RETURNING k.token;
 
 -- name: ConsoleAppMode :one
 SELECT a.mode FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid

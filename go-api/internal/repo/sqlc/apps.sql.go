@@ -210,10 +210,11 @@ func (q *Queries) DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
-const deleteAppKey = `-- name: DeleteAppKey :execrows
+const deleteAppKey = `-- name: DeleteAppKey :one
 DELETE FROM api_tokens k USING apps a WHERE k.id=$1::text::uuid
 AND a.id=$2::text::uuid AND k.app_id=a.id AND a.tenant_id=$3::text::uuid
 AND k.type='app' AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id)
+RETURNING k.token
 `
 
 type DeleteAppKeyParams struct {
@@ -222,12 +223,11 @@ type DeleteAppKeyParams struct {
 	Tenant string `json:"tenant"`
 }
 
-func (q *Queries) DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteAppKey, arg.KeyID, arg.App, arg.Tenant)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteAppKey, arg.KeyID, arg.App, arg.Tenant)
+	var token string
+	err := row.Scan(&token)
+	return token, err
 }
 
 const linkModelConfig = `-- name: LinkModelConfig :execrows

@@ -242,7 +242,7 @@ type Querier interface {
 	DeferAgentCall(ctx context.Context, arg DeferAgentCallParams) (int64, error)
 	DeleteAgentAnswerSegment(ctx context.Context, arg DeleteAgentAnswerSegmentParams) (int64, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
-	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
+	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (string, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteGrantRefreshTokens(ctx context.Context, grantID string) error
