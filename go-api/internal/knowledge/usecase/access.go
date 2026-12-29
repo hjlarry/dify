@@ -21,6 +21,7 @@ type Metadata interface {
 
 type Access interface {
 	SpaceAuthority
+	ActiveSpaceImageKey(context.Context, string, string) (bool, error)
 	SourceKeys
 	NotionBindings
 	SourceStore

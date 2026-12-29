@@ -82,3 +82,7 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 	}
 	return result, nil
 }
+
+func (s *Store) ActiveSpaceImageKey(ctx context.Context, tenant, key string) (bool, error) {
+	return sqlc.New(s.Pool).ActiveSpaceImageKey(ctx, sqlc.ActiveSpaceImageKeyParams{Tenant: tenant, Credential: key})
+}

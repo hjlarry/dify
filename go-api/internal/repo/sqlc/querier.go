@@ -24,6 +24,7 @@ type Querier interface {
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
 	ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error)
 	ActiveSpaceCutover(ctx context.Context, tenant string) (string, error)
+	ActiveSpaceImageKey(ctx context.Context, arg ActiveSpaceImageKeyParams) (bool, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
@@ -80,6 +81,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	b.Knowledge.Spaces = gateway
 	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
 	if mux != nil {
+		transport.API{Service: b.Knowledge}.RegisterQueryImages(mux, cfg.PluginInnerKey)
 		data, err := json.Marshal(map[string]any{"keys": signer.PublicKeys()})
 		if err != nil {
 			return err

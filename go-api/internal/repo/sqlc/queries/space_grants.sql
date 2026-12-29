@@ -55,3 +55,7 @@ INSERT INTO knowledge_fs_capability_issuance_audits
  (id,tenant_id,control_space_id,trace_id,jti_hash,claims_summary,created_at,updated_at)
 VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(control)::text::uuid,sqlc.arg(trace_id),
  sqlc.arg(jti_hash),sqlc.arg(summary)::json,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+
+-- name: ActiveSpaceImageKey :one
+SELECT EXISTS (SELECT 1 FROM api_tokens k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND k.id=sqlc.arg(credential)::text::uuid AND k.type='dataset') AS active;

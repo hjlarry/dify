@@ -25,6 +25,23 @@ func (q *Queries) ActiveSpaceCutover(ctx context.Context, tenant string) (string
 	return id, err
 }
 
+const activeSpaceImageKey = `-- name: ActiveSpaceImageKey :one
+SELECT EXISTS (SELECT 1 FROM api_tokens k WHERE k.tenant_id=$1::text::uuid
+ AND k.id=$2::text::uuid AND k.type='dataset') AS active
+`
+
+type ActiveSpaceImageKeyParams struct {
+	Tenant     string `json:"tenant"`
+	Credential string `json:"credential"`
+}
+
+func (q *Queries) ActiveSpaceImageKey(ctx context.Context, arg ActiveSpaceImageKeyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeSpaceImageKey, arg.Tenant, arg.Credential)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
 const auditSpaceGrant = `-- name: AuditSpaceGrant :execrows
 INSERT INTO knowledge_fs_capability_issuance_audits
  (id,tenant_id,control_space_id,trace_id,jti_hash,claims_summary,created_at,updated_at)

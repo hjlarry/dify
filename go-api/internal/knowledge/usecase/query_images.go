@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -117,4 +118,80 @@ func (f Files) AgentQueryImage(ctx context.Context, p domain.SpacePrincipal, id 
 		return domain.QueryImage{}, imageMissing
 	}
 	return f.GrantQueryImage(p.Caller, u, false, time.Now())
+}
+
+func (s *Service) LoadQueryImage(ctx context.Context, tenant, subject, id string, grant *string) (domain.QueryImage, []byte, error) {
+	var empty domain.QueryImage
+	if uuid.Validate(id) != nil || uuid.Validate(tenant) != nil {
+		return empty, nil, imageMissing
+	}
+	tool := false
+	var err error
+	if grant != nil {
+		tool, err = s.Files.verifyImageGrant(*grant, tenant, subject, id, time.Now())
+		if err != nil {
+			return empty, nil, err
+		}
+	}
+	var u domain.Upload
+	if tool {
+		u, err = s.Files.Store.ToolFile(ctx, tenant, id)
+	} else {
+		u, err = s.Files.Store.Upload(ctx, tenant, id)
+	}
+	if err != nil || u.Tenant != tenant || u.ID != id {
+		return empty, nil, imageMissing
+	}
+	if grant == nil {
+		actor := strings.TrimSpace(strings.TrimPrefix(subject, "dify-account:"))
+		role := "account"
+		if token, ok := strings.CutPrefix(actor, "dify-dataset-api-key:"); ok {
+			if uuid.Validate(token) != nil {
+				return empty, nil, imageMissing
+			}
+			active, err := s.Store.ActiveSpaceImageKey(ctx, tenant, token)
+			if err != nil || !active {
+				return empty, nil, imageMissing
+			}
+			actor, role = token, "dataset_api_key"
+		}
+		if actor == "" || actor != u.Actor || u.Role != role {
+			return empty, nil, imageMissing
+		}
+	}
+	image, err := queryMetadata(u)
+	if err != nil {
+		return empty, nil, err
+	}
+	var data []byte
+	if tool {
+		data, err = s.Files.ToolBytes(ctx, u)
+	} else {
+		data, err = s.Files.Bytes(ctx, u)
+	}
+	if err != nil || int64(len(data)) != u.Size {
+		return empty, nil, identity.Reject(400, "query_image_size_invalid", "Query image size does not match its metadata")
+	}
+	detected := detectQueryImage(data)
+	if detected == "" {
+		return empty, nil, identity.Reject(400, "query_image_content_unsupported", "Query image content is not supported")
+	}
+	if detected != image.Media {
+		return empty, nil, identity.Reject(400, "query_image_mime_mismatch", "Query image content does not match its MIME type")
+	}
+	return image, data, nil
+}
+func detectQueryImage(data []byte) string {
+	switch {
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+		return "image/png"
+	case bytes.HasPrefix(data, []byte("\xff\xd8\xff")):
+		return "image/jpeg"
+	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
+		return "image/gif"
+	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
+		return "image/webp"
+	default:
+		return ""
+	}
 }
