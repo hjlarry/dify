@@ -203,6 +203,8 @@ func TestWorkflowCallFiles(t *testing.T) {
 	f.publish()
 	f.JSON("GET", draft, nil, 404)
 	f.download(published)
+	f.exec(`UPDATE agent_calls SET target_kind='temporary' WHERE id=$1`, f.call)
+	f.download(published)
 	f.JSON("GET", strings.Replace(published, id, uuid.NewString(), 1), nil, 403)
 	f.exec(`UPDATE tool_files SET user_id=gen_random_uuid() WHERE id=$1`, id)
 	f.JSON("GET", published, nil, 403)
