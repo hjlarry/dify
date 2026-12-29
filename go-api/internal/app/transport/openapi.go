@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -13,6 +14,15 @@ import (
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true, External: true}, a.openApps)
+	handle("describe.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true, App: identity.DescribeApp}, a.describeOpenApp)
+}
+
+func openTime(t time.Time) string {
+	format := "2006-01-02T15:04:05"
+	if t.Nanosecond() != 0 {
+		format += ".000000"
+	}
+	return t.UTC().Format(format)
 }
 
 func (a API) openApps(w http.ResponseWriter, r *http.Request, caller identity.OpenCaller) {
@@ -50,12 +60,8 @@ func (a API) openApps(w http.ResponseWriter, r *http.Request, caller identity.Op
 	}
 	rows := make([]domain.View, len(apps))
 	for i, item := range apps {
-		format := "2006-01-02T15:04:05"
-		if item.UpdatedAt.Nanosecond() != 0 {
-			format += ".000000"
-		}
 		rows[i] = domain.View{"id": item.ID, "name": item.Name, "mode": item.Mode, "description": item.Description,
-			"updated_at": item.UpdatedAt.UTC().Format(format), "workspace_id": item.Tenant, "workspace_name": item.WorkspaceName}
+			"updated_at": openTime(item.UpdatedAt), "workspace_id": item.Tenant, "workspace_name": item.WorkspaceName}
 	}
 	params := map[string]any{}
 	for _, k := range []string{"mode", "name", "workspace_id"} {

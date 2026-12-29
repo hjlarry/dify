@@ -34,7 +34,7 @@ func TestOpenAppDiscovery(t *testing.T) {
 		t.Fatal("catalog excludes retired app types and must match its digest")
 	}
 	var catalog struct{ Ops map[string]json.RawMessage }
-	if err := json.Unmarshal(doc, &catalog); err != nil || catalog.Ops["get.console_app"] == nil {
+	if err := json.Unmarshal(doc, &catalog); err != nil || catalog.Ops["get.console_app"] == nil || catalog.Ops["describe.console_app"] == nil {
 		t.Fatal("app operations absent", err)
 	}
 	app, serviceKey := d.publish(graphLLM)
@@ -78,11 +78,43 @@ func TestOpenAppDiscovery(t *testing.T) {
 		t.Fatal(row)
 	}
 	d.json(scoped, "GET", path+"?workspace_id="+uuid.NewString(), nil, 403)
+	target := path + "/" + app
+	desc := d.json(key, "GET", target, nil, 200)
+	info := desc["info"].(object)
+	inputs := desc["input_schema"].(object)["properties"].(object)["inputs"].(object)
+	if len(desc) != 4 || info["id"] != app || info["mode"] != "workflow" || info["service_api_enabled"] != true || info["updated_at"] == nil ||
+		inputs["additionalProperties"] != false || len(inputs["required"].([]any)) != 0 || len(desc["hints"].([]any)) != 3 ||
+		desc["parameters"].(object)["system_parameters"].(object)["file_size_limit"] == nil {
+		t.Fatal(desc)
+	}
+	only := d.json(key, "GET", path+"/"+strings.ReplaceAll(app, "-", "")+"?fields=info&fields=parameters", nil, 200)
+	if len(only) != 4 || only["parameters"] != nil || only["input_schema"] != nil || only["info"].(object)["id"] != app {
+		t.Fatal(only)
+	}
+	bad := d.json(key, "GET", target+"?fields=secret,graph,secret&x=1", nil, 422)["details"].([]any)
+	if len(bad) != 2 || bad[0].(object)["msg"] != "Value error, unknown field(s): ['graph', 'secret']" || bad[1].(object)["type"] != "extra_forbidden" {
+		t.Fatal(bad)
+	}
+	d.json(key, "GET", path+"/bad", nil, 404)
+	d.json(key, "GET", path+"/"+uuid.NewString(), nil, 404)
+	d.json(key, "GET", path+"/"+second, nil, 403)
+	d.json(scoped, "GET", target, nil, 403)
+	chat := d.json(scoped, "GET", path+"/"+second, nil, 200)
+	if len(chat["hints"].([]any)) != 0 || chat["input_schema"].(object)["properties"].(object)["query"].(object)["minLength"] != float64(1) {
+		t.Fatal(chat)
+	}
 	stop()
 	d.start("api")
 	list(all, "", 2)
 	list(key, "", 1)
+	d.json(key, "GET", target+"?fields=input_schema", nil, 200)
 	d.JSON("DELETE", personalEndpoint+"/"+id, nil, 204)
 	d.json(key, "GET", path, nil, 401)
+	d.json(key, "GET", target, nil, 401)
 	list(all, "", 2)
+	draft := d.JSON("POST", "apps", object{"name": "Only a draft", "mode": "workflow"}, 201)["id"].(string)
+	unpublished := d.json(all, "GET", path+"/"+draft, nil, 200)
+	if len(unpublished["input_schema"].(object)["properties"].(object)) != 0 || len(unpublished["parameters"].(object)) != 5 {
+		t.Fatal(unpublished)
+	}
 }

@@ -49,6 +49,16 @@ func TestExternalSSOAppDiscovery(t *testing.T) {
 			default:
 				fmt.Fprint(w, `"2024-03-01T00:00:00Z"`)
 			}
+		case "/inner/api/webapp/access-mode/id":
+			switch r.URL.Query().Get("appId") {
+			case one:
+				fmt.Fprint(w, `{"accessMode":"sso_verified"}`)
+			case two:
+				fmt.Fprint(w, `{"accessMode":"private"}`)
+			default:
+				t.Error("policy queried for disabled app")
+				w.WriteHeader(500)
+			}
 		case "/inner/api/webapp/externally-accessible-apps":
 			calls.Add(1)
 			if mode.Load() == 3 {
@@ -71,6 +81,17 @@ func TestExternalSSOAppDiscovery(t *testing.T) {
 	rows := list["data"].([]any)
 	if list["total"] != float64(4) || len(rows) != 2 || rows[0].(object)["id"] != two || rows[1].(object)["id"] != one {
 		t.Fatal(list)
+	}
+	out := d.json(token, "GET", path+"/"+one+"?fields=info", nil, 200)
+	if len(out["hints"].([]any)) != 0 || out["info"].(object)["id"] != one {
+		t.Fatal(out)
+	}
+	if denied := d.json(token, "GET", path+"/"+two, nil, 403); denied["message"] != "subject_not_allowed_for_access_mode" {
+		t.Fatal(denied)
+	}
+	off := d.json(token, "GET", path+"/"+hidden, nil, 403)
+	if off["code"] != "service_api_disabled" || off["hints"].([]any)[0].(object)["op"] != "set.service_api" {
+		t.Fatal(off)
 	}
 	mode.Store(1)
 	d.json(token, "GET", path, nil, 401)

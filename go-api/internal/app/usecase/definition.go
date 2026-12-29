@@ -147,3 +147,17 @@ func (s *Service) ServiceMeta(ctx context.Context, sub identity.ServiceSubject) 
 	}
 	return s.toolIcons(ctx, sub.TenantID, d)
 }
+
+// OpenParameters returns nil for an unpublished app. OpenAPI discovery
+// describes the form, independent of the Agent Soul presentation on a site.
+func (s *Service) OpenParameters(ctx context.Context, app identity.OpenAppTarget, limits files.UploadLimits) (domain.View, error) {
+	d, err := s.Apps.ServiceDefinition(ctx, app.ServiceSubject)
+	if err != nil {
+		return nil, err
+	}
+	if d.Graph == nil && len(d.Model) == 0 {
+		return nil, nil
+	}
+	d.Agent = ""
+	return publishedParameters(d, limits)
+}
