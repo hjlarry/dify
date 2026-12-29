@@ -1,7 +1,10 @@
 package acceptance_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -70,4 +73,72 @@ func TestOpenSkills(t *testing.T) {
 		t.Fatal(e)
 	}
 	d.json("", "GET", base, nil, 401)
+}
+
+func TestOpenSkillImports(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	token := d.settingsToken()
+	base := openPrefix + "/workspaces/" + d.Tenant + "/skills"
+	endpoint := base + "/imports"
+	md := uploadPart{"files[SKILL.md]", "recipe.md", "---\nname: invoice\ndescription: Initial\n---\nBody\n"}
+	photo := uploadPart{"files[assets/a.bin]", "a.bin", "\xff\x00"}
+	d.partsJSON(d.openGrant("openapi:read", d.Tenant), endpoint, 403, md)
+	d.partsJSON(token, endpoint, 422, uploadPart{"draft_hash", "", "\"1\""}, md)
+	d.partsJSON(token, endpoint, 422, md, md)
+	d.partsJSON(token, endpoint, 400, photo)
+	if e := d.partsJSON(token, endpoint, 400, md, uploadPart{"files[skill.md]", "dup", "x"}); e["details"].([]any)[0].(object)["type"] != "case_clash" {
+		t.Fatal(e)
+	}
+	if e := d.partsJSON(token, endpoint, 400, md, uploadPart{"files[../a]", "x", "a"}); e["code"] != "skill_package_invalid" {
+		t.Fatal(e)
+	}
+	created := d.partsJSON(token, endpoint, 201, md, photo, uploadPart{"files[.DS_Store]", "ignored", "data"})
+	if created["file_count"] != float64(2) || created["hints"].([]any)[0].(object)["op"] != "publish.skill" {
+		t.Fatal(created)
+	}
+	id := created["id"].(string)
+	if e := d.partsJSON(token, endpoint, 409, md); e["code"] != "skill_name_conflict" || e["hints"].([]any)[0].(object)["op"] != "get.skill" {
+		t.Fatal(e)
+	}
+	target := uploadPart{"skill_id", "", strconv.Quote(id)}
+	if e := d.partsJSON(token, endpoint, 409, md, target, uploadPart{"draft_hash", "", "\"0\""}); e["code"] != "draft_changed" {
+		t.Fatal(e)
+	}
+	if e := d.partsJSON(token, endpoint, 400, uploadPart{md.field, md.name, strings.ReplaceAll(md.content, "invoice", "report")}, target); e["code"] != "skill_name_mismatch" {
+		t.Fatal(e)
+	}
+	md.content = strings.ReplaceAll(md.content, "Initial", "Revised")
+	replaced := d.partsJSON(token, endpoint, 200, target, md, uploadPart{"draft_hash", "", strconv.Quote(created["draft_hash"].(string))})
+	if replaced["id"] != id || replaced["file_count"] != float64(1) {
+		t.Fatal(replaced)
+	}
+	if row := d.json(token, "GET", base+"/"+id, nil, 200); row["description"] != "Revised" {
+		t.Fatal(row)
+	}
+	var archive bytes.Buffer
+	z := zip.NewWriter(&archive)
+	w, err := z.Create("folder/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.Write([]byte(strings.ReplaceAll(md.content, "invoice", "report"))); err != nil {
+		t.Fatal(err)
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ticket := d.json(token, "POST", openTransfers, object{"folder": true}, 201)
+	d.partsJSON("", strings.TrimPrefix(ticket["upload_url"].(string), d.URL), 200, uploadPart{"file", "folder.zip", archive.String()})
+	if got := d.json(token, "POST", endpoint, object{"files": ticket["id"]}, 201); got["name"] != "report" {
+		t.Fatal(got)
+	}
+	ticket = d.json(token, "POST", openTransfers, object{}, 201)
+	d.partsJSON("", strings.TrimPrefix(ticket["upload_url"].(string), d.URL), 200, uploadPart{"file", "x.md", strings.ReplaceAll(md.content, "invoice", "expenses")})
+	d.json(token, "POST", endpoint, object{"files": ticket["id"]}, 400)
+	if got := d.json(token, "POST", endpoint, object{"files": object{"SKILL.md": ticket["id"]}}, 201); got["name"] != "expenses" {
+		t.Fatal(got)
+	}
 }

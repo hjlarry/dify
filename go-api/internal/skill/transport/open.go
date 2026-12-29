@@ -16,6 +16,7 @@ import (
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Workspace: true, Grant: true, Skills: true}
+	handle("import.skill", policy, a.open("skill_edit", a.openImport))
 	handle("get.skill", policy, a.open("skill_view", a.openList))
 	handle("describe.skill", policy, a.open("skill_view", a.openDescribe))
 	handle("get.skill.version", policy, a.open("skill_view", a.openVersions))

@@ -11,16 +11,18 @@ import (
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/skill/domain"
 	"github.com/langgenius/dify/go-api/internal/skill/repo"
 )
 
 type API struct {
-	Uploads  knowledge.UploadLimits
-	Store    *repo.Store
-	Auth     *accounts.Console
-	Required func(http.HandlerFunc) http.HandlerFunc
+	Transfers *datasets.Transfers
+	Uploads   knowledge.UploadLimits
+	Store     *repo.Store
+	Auth      *accounts.Console
+	Required  func(http.HandlerFunc) http.HandlerFunc
 }
 
 const root = "/console/api/workspaces/current/skills"

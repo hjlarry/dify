@@ -58,7 +58,7 @@ func main() {
 	studio := apphttp.API{Service: b.Apps, Files: b.Knowledge.Files, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
 	studio.Register(mux)
 	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
-	skills := skillhttp.API{Store: &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}, Auth: b.Console.Auth, Required: b.Console.Required, Uploads: b.Knowledge.Files.Limits}
+	skills := skillhttp.API{Transfers: b.Knowledge.Transfers, Store: &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}, Auth: b.Console.Auth, Required: b.Console.Required, Uploads: b.Knowledge.Files.Limits}
 	skills.Register(mux)
 	studio.RegisterService(mux, b.Tokens)
 	knowledge.RegisterAppFiles(mux, b.Knowledge.Files, b.Tokens, b.Console.WebRequired, b.Workflows)
