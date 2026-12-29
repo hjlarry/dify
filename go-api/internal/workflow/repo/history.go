@@ -233,6 +233,11 @@ func endExecution(ctx context.Context, q *sqlc.Queries, j domain.Job, end domain
 		Elapsed: r.Elapsed, Tokens: int32(r.Tokens), Steps: int32(r.Steps), Exceptions: int32(r.Exceptions), Finished: finished})); err != nil {
 		return err
 	}
+	if j.Origin == "trigger" {
+		if err := q.ProjectTriggerRun(ctx, sqlc.ProjectTriggerRunParams{Tenant: o.Tenant, App: o.App, RunID: o.Run}); err != nil {
+			return err
+		}
+	}
 	if pause == "" {
 		if err := closeWorkflowCalls(ctx, q, o.Tenant, o.App, o.Run); err != nil {
 			return err

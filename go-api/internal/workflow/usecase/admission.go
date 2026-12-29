@@ -52,8 +52,24 @@ func (a Admission) requirePaid(ctx context.Context, tenant string, denied error)
 	return nil
 }
 
+var ErrTriggerQuota = errors.New("trigger event quota exceeded")
+
+func (a Admission) reserve(ctx context.Context, tenant, resource, request string) (string, error) {
+	r, err := a.SaaS.Reserve(ctx, commercial.QuotaRequest{TenantID: tenant, Resource: resource, RequestID: request, Amount: 1})
+	if err != nil {
+		return "", err
+	}
+	if !r.Allowed {
+		return "", commercial.ErrQuotaExceeded
+	}
+	if r.ReservationID == "" {
+		return "", commercial.ErrInvalidQuota
+	}
+	return r.ReservationID, nil
+}
+
 func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
-	if a.Store == nil || !e.Valid() || e.Reservation != "" {
+	if a.Store == nil || !e.Valid() || e.Reservation != "" || e.TriggerReservation != "" {
 		return domain.ErrRunConflict
 	}
 	if !a.Cloud {
@@ -62,18 +78,25 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 	if a.SaaS == nil {
 		return commercial.ErrInvalidQuota
 	}
-	q := commercial.QuotaRequest{TenantID: e.Owner.Tenant, Resource: commercial.Workflow, Amount: 1, RequestID: e.Owner.Run}
-	r, err := a.SaaS.Reserve(ctx, q)
+	var err error
+	if e.Origin == "trigger" {
+		e.TriggerReservation, err = a.reserve(ctx, e.Owner.Tenant, commercial.Trigger, e.Task)
+		if errors.Is(err, commercial.ErrQuotaExceeded) {
+			return errors.Join(ErrTriggerQuota, err)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	e.Reservation, err = a.reserve(ctx, e.Owner.Tenant, commercial.Workflow, e.Owner.Run)
 	if err != nil {
-		return err
+		if e.TriggerReservation == "" {
+			return err
+		}
+		settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return errors.Join(err, a.SaaS.Release(settle, triggerCharge(e)))
 	}
-	if !r.Allowed {
-		return commercial.ErrQuotaExceeded
-	}
-	if r.ReservationID == "" {
-		return commercial.ErrInvalidQuota
-	}
-	e.Reservation = r.ReservationID
 	err = a.Store.Schedule(ctx, e, a.MaxActive)
 	// The SQL commit may have succeeded even if the caller has disconnected.
 	// Never release the reservation until absence has been confirmed.
@@ -87,7 +110,11 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 		if exists {
 			return nil
 		}
-		return errors.Join(err, a.SaaS.Release(settle, charge(e)))
+		err = errors.Join(err, a.SaaS.Release(settle, charge(e)))
+		if e.TriggerReservation != "" {
+			err = errors.Join(err, a.SaaS.Release(settle, triggerCharge(e)))
+		}
+		return err
 	}
 	// The job is durable. If the acknowledgement is lost the worker retries
 	// the SAME reservation before executing any part of the graph.
@@ -99,6 +126,10 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 
 func charge(e domain.Execution) commercial.UsageReport {
 	return commercial.UsageReport{TenantID: e.Owner.Tenant, AppID: e.Owner.App, RunID: e.Owner.Run, Resource: commercial.Workflow, ReservationID: e.Reservation}
+}
+
+func triggerCharge(e domain.Execution) commercial.UsageReport {
+	return commercial.UsageReport{TenantID: e.Owner.Tenant, AppID: e.Owner.App, RunID: e.Task, Resource: commercial.Trigger, ReservationID: e.TriggerReservation}
 }
 
 func (a Admission) Confirm(ctx context.Context, j domain.Job) error {
@@ -113,6 +144,16 @@ func (a Admission) Confirm(ctx context.Context, j domain.Job) error {
 	}
 	if !a.Cloud || a.SaaS == nil || a.Store == nil {
 		return commercial.ErrInvalidQuota
+	}
+	if j.Origin == "trigger" {
+		if j.TriggerReservation == "" {
+			return commercial.ErrInvalidQuota
+		}
+		t := triggerCharge(j.Execution)
+		t.ActualAmount = 1
+		if err := a.SaaS.ReportUsage(ctx, t); err != nil {
+			return err
+		}
 	}
 	r := charge(j.Execution)
 	r.ActualAmount = 1

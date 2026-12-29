@@ -350,6 +350,8 @@ type Querier interface {
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
+	// Called with the application locked in the run admission transaction.
+	LinkTriggerRun(ctx context.Context, arg LinkTriggerRunParams) (int64, error)
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
 	ListProviderBindings(ctx context.Context, tenant string) ([]ListProviderBindingsRow, error)
 	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
@@ -461,6 +463,7 @@ type Querier interface {
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
+	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)

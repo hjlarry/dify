@@ -63,6 +63,7 @@ func (s *Service) ChatModeration(features string, o domain.RunOwner) (moderation
 }
 
 type Request struct {
+	TriggerLog                                        string
 	Target                                            domain.Target
 	Origin, Session, Entry, Trigger                   string
 	Inputs                                            engine.Fields
@@ -153,7 +154,7 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 			r.Trigger = "debugging"
 		}
 	}
-	e := domain.Execution{Owner: o, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
+	e := domain.Execution{Owner: o, TriggerLog: r.TriggerLog, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
 	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
 		return invalid, domain.ErrNoWorkflow
 	}
@@ -164,6 +165,9 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 	root, ok := plan.Node(plan.RootID())
 	if !ok {
 		return invalid, domain.ErrNoWorkflow
+	}
+	if e.Origin == "trigger" && (root.Type != "trigger-"+e.Trigger || root.ID != e.Entry) {
+		return invalid, domain.ErrTriggerEntry
 	}
 	f := s.files(domain.Job{Execution: e})
 	resolve := func(ctx context.Context, ref engine.Fields, author bool) (engine.File, error) {

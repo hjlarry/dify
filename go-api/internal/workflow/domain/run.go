@@ -52,6 +52,7 @@ type Target struct {
 // changes. Graph bytes live in workflow_runs, model credentials stay at
 // their providers, and nested tools are pinned before the first attempt.
 type Execution struct {
+	TriggerLog, TriggerReservation                 string `json:",omitempty"`
 	LegacyDigest                                   []byte `json:",omitempty"`
 	Owner                                          RunOwner
 	Task, Origin, Trigger, Session, Entry, Message string
@@ -80,11 +81,17 @@ func (e Execution) Valid() bool {
 	if e.DebugContainer && (e.Origin != "debugger" || e.Entry == "" || !json.Valid(e.Arguments)) {
 		return false
 	}
+	if e.Origin != "trigger" && (e.TriggerLog != "" || e.TriggerReservation != "") {
+		return false
+	}
 	switch e.Origin {
 	case "debugger":
 		return e.Trigger == "debugging" && o.Role == "account" && v.Version == "draft"
 	case "trigger":
-		return o.Role == "account" && v.Version != "draft" && (e.Trigger == "webhook" || e.Trigger == "schedule" || e.Trigger == "plugin")
+		if o.Mode != "workflow" || v.Version == "draft" || e.Entry == "" || uuid.Validate(e.TriggerLog) != nil && len(e.LegacyDigest) == 0 {
+			return false
+		}
+		return (e.Trigger == "schedule" && o.Role == "account") || ((e.Trigger == "plugin" || e.Trigger == "webhook") && o.Role == "end-user")
 	case "service-api", "web-app", "openapi", "explore":
 		return e.Trigger == "app-run" && v.Version != "draft"
 	}

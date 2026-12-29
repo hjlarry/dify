@@ -112,6 +112,11 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 				return err
 			}
 		}
+		if e.Origin == "trigger" {
+			if err = expectOne(q.LinkTriggerRun(ctx, sqlc.LinkTriggerRunParams{RunID: o.Run, LogID: e.TriggerLog, Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, NodeID: e.Entry, Kind: "trigger-" + e.Trigger, Actor: o.User, ActorRole: o.Principal().StoredRole(), Task: e.Task})); err != nil {
+				return err
+			}
+		}
 		if err = expectOne(q.CreateScheduledRun(ctx, sqlc.CreateScheduledRunParams{RunID: o.Run, Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Principal().StoredRole(),
 			Task: e.Task, Workflow: o.Workflow, Graph: v.Graph, PinnedVersion: v.Version, Env: v.Environment, Variables: v.Conversation, Features: v.Features, Origin: e.Trigger, Inputs: string(e.Inputs)})); err != nil {
 			return err
@@ -144,6 +149,11 @@ func (s Runs) Claim(ctx context.Context, id string, ttl time.Duration) (domain.J
 		bound, err := q.StartExecution(ctx, sqlc.StartExecutionParams{RunID: o.Run, Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, PinnedVersion: j.Definition.Version, Task: j.Task, ActorRole: o.Role, Actor: o.User})
 		if err != nil {
 			return noRow(err, domain.ErrRunConflict)
+		}
+		if j.Origin == "trigger" {
+			if err = q.ProjectTriggerRun(ctx, sqlc.ProjectTriggerRunParams{Tenant: o.Tenant, App: o.App, RunID: o.Run}); err != nil {
+				return err
+			}
 		}
 		j.Definition.Graph = bound.Graph
 		if !j.Valid() {
