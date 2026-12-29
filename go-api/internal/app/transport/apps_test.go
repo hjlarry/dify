@@ -68,7 +68,7 @@ func setup(t *testing.T) *fixture {
 	console, check := authhttp.Register(mux, cfg, &storage.Connections{PG: db, Redis: redisDB}, ports, ports)
 	auth := console.Auth
 	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath}
-	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote()}, Required: console.Required}.Register(mux)
+	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote(), Templates: adapter.NewTemplates(cfg.ConsoleWebURL)}, Required: console.Required}.Register(mux)
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())
 		httpserver.WriteJSON(w, 200, map[string]string{"id": sub.AppID, "workflow": sub.WorkflowID})
