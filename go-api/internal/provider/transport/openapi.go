@@ -21,6 +21,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 		handle("delete."+resource+".credential", policy, a.openWorkspace("credential_manage", a.openCredential(custom, domain.Remove)))
 	}
 	handle("delete.model", policy, a.openWorkspace("plugin_model_config", a.openCredential(true, domain.RemoveModel)))
+	handle("describe.model.settings", policy, a.openWorkspace("plugin_model_config", a.openSettings))
+	handle("set.model.settings", policy, a.openWorkspace("plugin_model_config", a.openSettings))
 	handle("get.model", policy, a.openWorkspace("", a.openModels))
 	handle("describe.default_model", policy, a.openWorkspace("", a.openDefault))
 	handle("set.default_model", policy, a.openWorkspace("plugin_model_config", a.openDefault))

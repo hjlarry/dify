@@ -116,3 +116,52 @@ func (a API) openModels(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 	httpserver.WriteJSON(w, 200, object{"page": page.Page, "limit": page.Limit, "data": rows[start:end], "total": len(rows), "has_more": end < len(rows), "hints": hints})
 	return nil
 }
+
+// New clients only manage the enabled flag. A 1.21.1 caller may also send
+// an empty disabled configuration, which must never enable a second selector.
+func (a API) openSettings(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	var body *httpserver.OpenBody
+	if r.Method == http.MethodPut {
+		var ok bool
+		body, ok = httpserver.ReadOpenBody(w, r, "ModelSettingsPutPayload", bodyLimit)
+		if !ok {
+			return nil
+		}
+	} else {
+		body = httpserver.OpenQuery(r)
+	}
+	var target domain.Target
+	modelRef(body, &target)
+	from, has := body.Take("config_from", true)
+	if has && from != "predefined-model" && from != "custom-model" {
+		body.Reject("config_from", "enum", "Input should be 'predefined-model' or 'custom-model'")
+	}
+	var enabled *bool
+	if r.Method == http.MethodPut {
+		enabled = body.Bool("enabled", true)
+		if raw, sent := body.Take("load_balancing", false); sent {
+			config, _ := raw.(object)
+			entries, ok := config["entries"].([]any)
+			if len(config) != 2 || config["enabled"] != false || !ok || len(entries) != 0 {
+				body.Reject("load_balancing", "extra_forbidden", "Only the model's enabled flag can be changed")
+			}
+		}
+	}
+	if !body.Valid(w) {
+		return nil
+	}
+	ws, p, err := a.modelWorkspace(r, sc)
+	if err != nil {
+		return err
+	}
+	target.Provider = p.ID
+	active := ws.Config.IsEnabled(target)
+	if enabled != nil {
+		if err := a.Service.Store.SetEnabled(r.Context(), sc, target, *enabled); err != nil {
+			return err
+		}
+		active = *enabled
+	}
+	httpserver.WriteJSON(w, 200, object{"model": target.Model, "model_type": target.Type, "config_from": from, "enabled": active})
+	return nil
+}

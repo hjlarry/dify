@@ -51,6 +51,19 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     reference = build_catalog(app)["ops"]
     # Excluded app types must also disappear from the CLI's filter schema.
     reference["get.console_app"]["input"]["properties"]["mode"]["anyOf"][0]["enum"].remove("completion")
+    # Settings share a route with a removed feature. Keep the enabled flag and
+    # the 1.21.1 model selector, without advertising credential distribution.
+    for op in ("describe.model.settings", "set.model.settings"):
+        item = reference[op]
+        item["summary"] = item["summary"].removesuffix(" and load-balancing entries")
+        item["input"]["properties"]["config_from"]["description"] = "Source of the model configuration"
+    settings = reference["set.model.settings"]
+    del settings["bind"]["load_balancing"]
+    del settings["input"]["properties"]["load_balancing"]
+    settings["input"]["required"].remove("load_balancing")
+    for example in settings["examples"]:
+        del example["input"]["load_balancing"]
+        example["title"] = "Enable a model"
     errors = [op for op, entry in shipped.items() if reference.get(op) != entry]
     if errors:
         raise RuntimeError(f"OpenAPI catalog drift: {errors}")

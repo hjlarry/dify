@@ -142,3 +142,48 @@ func TestOpenProviderDescription(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOpenModelSettings(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	d.openModel()
+	token := d.settingsToken()
+	read := d.openGrant("openapi:read", d.Tenant)
+	base := openPrefix + "/workspaces/" + d.Tenant
+	path := base + "/model-providers/" + mock.Provider + "/models/settings"
+	query := path + "?model=test-chat&model_type=llm&config_from=predefined-model"
+	check := func(want bool) {
+		t.Helper()
+		got := d.json(read, "GET", query, nil, 200)
+		if got["enabled"] != want || len(got) != 4 || got["model"] != "test-chat" {
+			t.Fatal(got)
+		}
+		status := d.json(token, "GET", base+"/models?model_type=llm", nil, 200)["data"].([]any)[0].(object)["status"]
+		if want && status != "active" || !want && status != "disabled" {
+			t.Fatal(status)
+		}
+	}
+	if b, _ := d.service(read, "GET", openPrefix+"/_catalog", nil, 200); strings.Contains(string(b), "load_balancing") || strings.Contains(string(b), "load-balancing") {
+		t.Fatal("unsupported setting advertised")
+	}
+	check(true)
+	payload := object{"model": "test-chat", "model_type": "llm", "config_from": "predefined-model", "enabled": false}
+	d.json(read, "PUT", path, payload, 403)
+	d.json(token, "GET", path+"?model=a&model_type=llm", nil, 422)
+	d.json(token, "PUT", path, payload, 200)
+	check(false)
+	payload["enabled"] = true
+	for _, bad := range []object{{"enabled": true, "entries": []any{}}, {"enabled": false, "entries": []object{{"credential_id": nil, "enabled": true}}}} {
+		payload["load_balancing"] = bad
+		d.json(token, "PUT", path, payload, 422)
+	}
+	check(false)
+	payload["load_balancing"] = object{"enabled": false, "entries": []any{}}
+	d.json(token, "PUT", path, payload, 200)
+	check(true)
+	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='editor' WHERE tenant_id=$1 AND account_id=$2", d.Tenant, d.Account)
+	d.json(token, "GET", query, nil, 403)
+	d.json(token, "PUT", path, payload, 403)
+}
