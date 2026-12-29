@@ -7,22 +7,18 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
-	"github.com/langgenius/dify/go-api/internal/knowledge"
 	data "github.com/langgenius/dify/go-api/internal/knowledge/domain"
-	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
-	"github.com/langgenius/dify/go-api/internal/provider"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
-	"github.com/langgenius/dify/go-api/internal/workflow/repo"
-	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
+	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
 
 func executionHost(t *testing.T) (*consoletest.Console, *workflow.Service) {
@@ -47,28 +43,12 @@ func executionHost(t *testing.T) (*consoletest.Console, *workflow.Service) {
 			http.NotFound(w, r)
 		}
 	})
-	c := consoletest.New(t, config.Config{PluginDaemonURL: d.URL, PluginDaemonKey: mock.Key, PluginDaemonTimeout: 5 * time.Second})
-	models, client, err := provider.Register(c.Mux, c.Storage, c.Auth, c.Required)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	datasets := knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, knowledge.Dependencies{Models: models, Vault: models.Vault, Embedding: client, TokenCounter: client, Generator: client, RankClient: client})
-	t.Cleanup(datasets.Close)
-	c.Start()
-	c.Login()
-	runs := repo.Runs{Pool: c.Storage.PG}
-	return c, &workflow.Service{Runs: runs, Admission: usecase.Admission{Store: runs}, Providers: models, Client: client, Knowledge: datasets, Cache: engine.NewCache(workflow.Compiler(), 16)}
+	return workflowtest.Host(t, d.URL, mock.Key)
 }
 
 func runRequest(t *testing.T, c *consoletest.Console, graph string) workflow.Request {
 	t.Helper()
-	app, user, id := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	pool := c.Storage.PG
-	pgtest.Exec(t, pool, `INSERT INTO apps(id,tenant_id,workflow_id,name,mode,enable_site,enable_api) VALUES ($1,$2,$3,'App','workflow',true,true)`, app, c.Tenant, id)
-	pgtest.Exec(t, pool, `INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'workflow','original',$5,'{}',now())`, id, c.Tenant, app, c.Account, graph)
-	pgtest.Exec(t, pool, `INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'service_api','visitor')`, user, c.Tenant, app)
-	return workflow.Request{Target: domain.Target{Principal: domain.Principal{Tenant: c.Tenant, User: user, App: app, Role: "end-user"}}, Session: "visitor", Origin: "service-api"}
+	return workflowtest.Request(t, c, graph)
 }
 
 func executeJob(t *testing.T, s *workflow.Service, e domain.Execution) domain.Run {

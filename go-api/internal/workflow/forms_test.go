@@ -3,19 +3,20 @@ package workflow_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
+	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
 
 const approvalGraph = `{"nodes":[
@@ -30,22 +31,9 @@ const approvalGraph = `{"nodes":[
 
 func readFrames(t *testing.T, s *workflow.Service, o domain.RunOwner) ([]string, map[string][]engine.Fields) {
 	t.Helper()
-	events, err := s.Runs.Events(t.Context(), o.Principal(), o.Run, 0, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kinds := []string{}
-	values := map[string][]engine.Fields{}
-	for _, event := range events {
-		var b struct{ Data engine.Fields }
-		if err = json.Unmarshal(event.Body, &b); err != nil {
-			t.Fatal(err)
-		}
-		kinds = append(kinds, event.Kind)
-		values[event.Kind] = append(values[event.Kind], b.Data)
-	}
-	return kinds, values
+	return workflowtest.ReadFrames(t, s, o)
 }
+
 func TestHumanInputResume(t *testing.T) {
 	ctx := t.Context()
 	c, s := executionHost(t)

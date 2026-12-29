@@ -1,38 +1,43 @@
-package workflow_test
+package parity
 
 import (
 	"encoding/json"
 	"errors"
-	"os"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
 
 // Preserve the real 0.10.0 graph, nested state, step accounting and stream
 // cursor. Only the fixture's placeholder owner ids become database UUIDs.
-func TestPythonPauseAdoption(t *testing.T) {
+func preparePythonPause(t *testing.T, name string) (*consoletest.Console, *workflow.Service, domain.RunOwner, string, string) {
+	t.Helper()
 	ctx := t.Context()
-	c, s := executionHost(t)
-	var fixture struct {
-		Case struct {
-			Workflow struct{ Graph json.RawMessage }
-		}
-		Expected struct {
-			Phases []struct{ Pause *struct{ Object string } }
-		}
-	}
-	data, err := os.ReadFile("parity/testdata/graphon/resume.json")
-	if err != nil || json.Unmarshal(data, &fixture) != nil {
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected replay of plugin operation %s", r.URL.Path)
+		w.WriteHeader(http.StatusConflict)
+	}))
+	t.Cleanup(daemon.Close)
+	c, s := workflowtest.Host(t, daemon.URL, "local-only")
+	fixture := corpusFor(t)[name]
+	var wf struct{ Graph json.RawMessage }
+	err := json.Unmarshal(fixture.Case.Workflow, &wf)
+	if err != nil {
 		t.Fatal(err)
 	}
-	graph := string(fixture.Case.Workflow.Graph)
-	req := runRequest(t, c, graph)
+	graph := string(wf.Graph)
+	req := workflowtest.Request(t, c, graph)
 	db := c.Storage.PG
 	o := domain.RunOwner{Tenant: c.Tenant, App: req.Target.App, Run: uuid.NewString(), User: c.Account, Role: "account", Mode: "workflow"}
 	if err = db.QueryRow(ctx, "SELECT workflow_id::text FROM apps WHERE id=$1", o.App).Scan(&o.Workflow); err != nil {
@@ -67,6 +72,13 @@ func TestPythonPauseAdoption(t *testing.T) {
 	if n, err := s.ImportPauses(ctx, false); err != nil || n != 1 {
 		t.Fatal("changed on check", n, err)
 	}
+	return c, s, o, task, token
+}
+
+func TestPythonPauseAdoption(t *testing.T) {
+	_, s, o, task, token := preparePythonPause(t, "legacy_resume")
+	ctx := t.Context()
+	var err error
 	imports := make(chan error, 6)
 	for range cap(imports) {
 		go func() { imports <- s.ImportPause(ctx, o.Run, true) }()
@@ -98,11 +110,17 @@ func TestPythonPauseAdoption(t *testing.T) {
 	if ok, err := fresh.Worker().RunOnce(ctx, o.Run); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
+	checkResumedRun(t, s, o, task)
+}
+
+func checkResumedRun(t *testing.T, s *workflow.Service, o domain.RunOwner, task string) {
+	t.Helper()
+	ctx := t.Context()
 	row, err := s.Runs.Get(ctx, o.Principal(), o.Run)
-	if err != nil || row.Status != "succeeded" || row.Task != task || row.Steps != 6 || row.Elapsed < 1.25 || !strings.Contains(string(row.Outputs), "opened tool result. done approve") {
+	if err != nil || row.Status != "succeeded" || row.Task != task || row.Owner != o || row.Version != "draft" || row.Steps != 6 || row.Elapsed < 1.25 || !strings.Contains(string(row.Outputs), "opened tool result. done approve") {
 		t.Fatal(row.Status, row.Error, row.Task, row.Steps, row.Elapsed, string(row.Outputs), err)
 	}
-	_, events := readFrames(t, s, o)
+	_, events := workflowtest.ReadFrames(t, s, o)
 	var text strings.Builder
 	for _, chunk := range events["text_chunk"] {
 		text.WriteString(chunk["text"].(string))
