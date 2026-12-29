@@ -38,7 +38,7 @@ type OpenCaller struct {
 }
 
 type OpenPolicy struct {
-	Personal, Resource, Grant, Workspace bool
+	Personal, Resource, Grant, Workspace, AppDiscovery bool
 }
 
 type BearerLimit struct{ RetryAfter int }

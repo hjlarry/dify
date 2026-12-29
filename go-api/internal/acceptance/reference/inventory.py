@@ -49,6 +49,8 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     source = Path(__file__).resolve().parents[2] / "identity/transport/openapi.json"
     shipped = json.loads(source.read_text())["ops"]
     reference = build_catalog(app)["ops"]
+    # Excluded app types must also disappear from the CLI's filter schema.
+    reference["get.console_app"]["input"]["properties"]["mode"]["anyOf"][0]["enum"].remove("completion")
     errors = [op for op, entry in shipped.items() if reference.get(op) != entry]
     if errors:
         raise RuntimeError(f"OpenAPI catalog drift: {errors}")

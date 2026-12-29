@@ -1,0 +1,88 @@
+package acceptance_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+)
+
+const openPrefix = "/openapi/v1"
+const personalEndpoint = "account/personal-access-tokens"
+
+func (d *deployment) personal(app string) (string, string) {
+	resources := object{"mode": "all"}
+	if app != "" {
+		resources = object{"mode": "selected", "resources": []object{{"resource_type": "app", "resource_id": app}}}
+	}
+	created := d.JSON("POST", personalEndpoint, object{"name": "Deployment test", "expiration": "never", "workspace_scope": object{"mode": "none"}, "resource_scope": resources}, 201)
+	return created["id"].(string), created["secret"].(string)
+}
+
+func TestOpenAppDiscovery(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	doc, header := d.service("", "GET", openPrefix+"/_catalog", nil, 200)
+	if bytes.Contains(doc, []byte(`"completion"`)) || header.Get("X-Dify-Catalog") != fmt.Sprintf("%x", sha256.Sum256(doc)) {
+		t.Fatal("catalog excludes retired app types and must match its digest")
+	}
+	var catalog struct{ Ops map[string]json.RawMessage }
+	if err := json.Unmarshal(doc, &catalog); err != nil || catalog.Ops["get.console_app"] == nil {
+		t.Fatal("app operations absent", err)
+	}
+	app, serviceKey := d.publish(graphLLM)
+	second := d.JSON("POST", "apps", object{"mode": "chat", "name": "Other"}, 201)["id"].(string)
+	id, key := d.personal(app)
+	_, all := d.personal("")
+	path := openPrefix + "/apps"
+	list := func(key, q string, total int) []any {
+		t.Helper()
+		out := d.json(key, "GET", path+q, nil, 200)
+		if out["total"] != float64(total) {
+			t.Fatalf("filter %s gave %v", q, out)
+		}
+		return out["data"].([]any)
+	}
+	d.json(serviceKey, "GET", path, nil, 401)
+	d.json(key, "GET", openPrefix+"/workspaces/"+d.Tenant, nil, 403)
+	d.json(key, "GET", path+"?workspace_id=", nil, 404)
+	d.json(key, "GET", path+"?workspace_id="+uuid.NewString(), nil, 404)
+	d.json(key, "GET", path+"?mode=completion", nil, 422)
+	d.json(key, "GET", path+"?name="+strings.Repeat("a", 201), nil, 422)
+	for _, q := range []string{"", "?workspace_id=" + d.Tenant, "?name=jourN", "?mode=workflow", "?mode=chat&name=" + app, "?other=1"} {
+		row := list(key, q, 1)[0].(object)
+		if row["id"] != app || row["mode"] != "workflow" || row["workspace_id"] != d.Tenant || row["workspace_name"] == "" || row["updated_at"] == nil {
+			t.Fatal(row)
+		}
+	}
+	list(key, "?name="+second, 0)
+	list(key, "?mode=chat", 0)
+	if page := d.json(key, "GET", path+"?workspace_id="+d.Tenant+"&name="+app+"&page=3", nil, 200); page["page"] != float64(1) || page["limit"] != float64(1) {
+		t.Fatal(page)
+	}
+	if len(list(key, "?page=3&name="+app, 1)) != 0 {
+		t.Fatal("unscoped ID search ignored its page")
+	}
+	if page := d.json(all, "GET", path+"?limit=1&workspace_id="+d.Tenant, nil, 200); page["total"] != float64(2) || page["hints"].([]any)[0].(object)["input"].(object)["workspace_id"] != d.Tenant {
+		t.Fatal(page)
+	}
+	scoped := d.JSON("POST", "resource-access-tokens", object{"name": "Bound", "resources": []object{{"type": "app", "id": second}}}, 201)["token"].(string)
+	if row := list(scoped, "", 1)[0].(object); row["id"] != second {
+		t.Fatal(row)
+	}
+	d.json(scoped, "GET", path+"?workspace_id="+uuid.NewString(), nil, 403)
+	stop()
+	d.start("api")
+	list(all, "", 2)
+	list(key, "", 1)
+	d.JSON("DELETE", personalEndpoint+"/"+id, nil, 204)
+	d.json(key, "GET", path, nil, 401)
+	list(all, "", 2)
+}

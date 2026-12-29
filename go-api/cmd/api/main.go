@@ -50,7 +50,8 @@ func main() {
 	})
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
-	apphttp.API{Service: b.Apps, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}.Register(mux)
+	studio := apphttp.API{Service: b.Apps, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
+	studio.Register(mux)
 	knowledge.RegisterAppFiles(mux, b.Knowledge.Files, b.Tokens, b.Console.WebRequired, b.Workflows)
 	apphttp.Share{Service: b.Apps, Auth: b.Console, Files: b.Knowledge.Files}.Register(mux)
 	debugEvents := triggerstore.DebugEvents{Redis: b.Storage.Redis, Prefix: cfg.RedisPrefix}
@@ -68,6 +69,7 @@ func main() {
 		TriggerURL: cfg.TriggerURL, WebhookBodyLimit: cfg.WebhookBodyLimit,
 	}.Register(mux)
 	open := identityhttp.NewOpenAPI(b.Console)
+	studio.RegisterOpenAPI(open.Handle)
 	open.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

@@ -18,11 +18,11 @@ func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
 	WriteJSON(w, 422, map[string]any{"code": "invalid_param", "message": "Request validation failed", "status": 422, "details": details})
 }
 
-// OpenPage is the shared /openapi/v1 list envelope. Extra fields must be
-// declared by the operation. Preserve the first value of duplicate keys.
+// OpenPage is the shared /openapi/v1 list envelope. Strict query models
+// reject extra fields. Duplicate keys retain their first value.
 type OpenPage struct{ Page, Limit int }
 
-func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, extra ...string) (OpenPage, bool) {
+func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, strict bool, extra ...string) (OpenPage, bool) {
 	p := OpenPage{1, defaultLimit}
 	q := r.URL.Query()
 	var details []InvalidInput
@@ -49,7 +49,7 @@ func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, ext
 	number("page", &p.Page)
 	number("limit", &p.Limit)
 	for _, k := range slices.Sorted(maps.Keys(q)) {
-		if k != "page" && k != "limit" && !slices.Contains(extra, k) {
+		if strict && k != "page" && k != "limit" && !slices.Contains(extra, k) {
 			details = append(details, InvalidInput{"extra_forbidden", []string{k}, "Extra inputs are not permitted"})
 		}
 	}

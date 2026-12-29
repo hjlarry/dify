@@ -141,13 +141,16 @@ func (c *Console) OpenWorkspaces(ctx context.Context, caller domain.OpenCaller) 
 	return ws, nil
 }
 
-func (c *Console) OpenWorkspace(ctx context.Context, caller domain.OpenCaller, tenant string) (domain.Workspace, error) {
+func (c *Console) openWorkspace(ctx context.Context, caller domain.OpenCaller, tenant string, discovery bool) (domain.Workspace, error) {
 	var empty domain.Workspace
 	w, err := c.Accounts.OpenWorkspace(ctx, caller.Account, tenant)
 	if err != nil {
 		return empty, err
 	}
-	if g := caller.Personal; g != nil {
+	if discovery && w.Status == "archive" {
+		return empty, domain.ErrOpenWorkspace
+	}
+	if g := caller.Personal; g != nil && !discovery {
 		if w.Status == "archive" {
 			return empty, domain.ErrOpenWorkspace
 		}
@@ -186,8 +189,8 @@ func (c *Console) AuthorizeOpen(ctx context.Context, caller *domain.OpenCaller, 
 		caller.Resource = &grant
 		return nil
 	}
-	if policy.Workspace {
-		w, err := c.OpenWorkspace(ctx, *caller, tenant)
+	if policy.Workspace || policy.AppDiscovery && tenant != "" {
+		w, err := c.openWorkspace(ctx, *caller, tenant, policy.AppDiscovery)
 		if err != nil {
 			return err
 		}

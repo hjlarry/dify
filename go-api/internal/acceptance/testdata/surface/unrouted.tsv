@@ -391,7 +391,6 @@ GET	/mcp/knowledge
 GET	/mcp/openapi.json
 GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
-GET	/openapi/v1/apps
 GET	/openapi/v1/apps/<string:app_id>
 GET	/openapi/v1/apps/<string:app_id>/api-keys
 GET	/openapi/v1/apps/<string:app_id>/app-info/advanced-chat

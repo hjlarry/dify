@@ -16,7 +16,7 @@ func utcISO(t time.Time) string {
 }
 
 func (o *OpenAPI) openSessions(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
-	page, ok := httpserver.ParseOpenPage(w, r, 100)
+	page, ok := httpserver.ParseOpenPage(w, r, 100, true)
 	if !ok {
 		return
 	}

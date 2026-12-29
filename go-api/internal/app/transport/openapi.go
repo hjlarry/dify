@@ -1,0 +1,67 @@
+package transport
+
+import (
+	"net/http"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
+	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true}, a.openApps)
+}
+
+func (a API) openApps(w http.ResponseWriter, r *http.Request, caller identity.OpenCaller) {
+	page, ok := httpserver.ParseOpenPage(w, r, 20, false)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	f := domain.OpenAppsFilter{Page: page.Page, Limit: page.Limit, Mode: q.Get("mode"), Search: q.Get("name")}
+	var problems []httpserver.InvalidInput
+	if q.Has("mode") {
+		switch f.Mode {
+		case "chat", "agent-chat", "advanced-chat", "workflow":
+		default:
+			problems = append(problems, httpserver.InvalidInput{Type: "enum", Loc: []string{"mode"}, Message: "Input should be 'chat', 'advanced-chat', 'workflow' or 'agent-chat'"})
+		}
+	}
+	if utf8.RuneCountInString(f.Search) > 200 {
+		problems = append(problems, httpserver.InvalidInput{Type: "string_too_long", Loc: []string{"name"}, Message: "String should have at most 200 characters"})
+	}
+	if len(problems) != 0 {
+		httpserver.ValidationFailed(w, problems...)
+		return
+	}
+	if id, err := uuid.Parse(f.Search); err == nil {
+		f.ExactID = id.String()
+	}
+	apps, total, err := a.Service.OpenApps(r.Context(), caller, f)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if f.ExactID != "" && len(apps) > 0 && (caller.Workspace != nil || caller.Resource != nil) {
+		page = httpserver.OpenPage{Page: 1, Limit: 1}
+	}
+	rows := make([]domain.View, len(apps))
+	for i, item := range apps {
+		format := "2006-01-02T15:04:05"
+		if item.UpdatedAt.Nanosecond() != 0 {
+			format += ".000000"
+		}
+		rows[i] = domain.View{"id": item.ID, "name": item.Name, "mode": item.Mode, "description": item.Description,
+			"updated_at": item.UpdatedAt.UTC().Format(format), "workspace_id": item.Tenant, "workspace_name": item.WorkspaceName}
+	}
+	params := map[string]any{}
+	for _, k := range []string{"mode", "name", "workspace_id"} {
+		if q.Has(k) {
+			params[k] = q.Get(k)
+		}
+	}
+	page.Write(w, "get.console_app", params, total, rows)
+}

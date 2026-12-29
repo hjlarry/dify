@@ -34,17 +34,7 @@ type OpenAPI struct {
 }
 
 func NewOpenAPI(c Console) *OpenAPI {
-	var buf bytes.Buffer
-	if err := json.Compact(&buf, catalogSource); err != nil {
-		panic(err)
-	}
-	digest := sha256.Sum256(buf.Bytes())
-	o := &OpenAPI{Console: c, document: buf.Bytes(), fingerprint: hex.EncodeToString(digest[:]), routes: map[string]http.HandlerFunc{}}
-	var catalog struct{ Ops map[string]openOperation }
-	if err := json.Unmarshal(o.document, &catalog); err != nil {
-		panic(err)
-	}
-	o.ops = catalog.Ops
+	o := &OpenAPI{Console: c, routes: map[string]http.HandlerFunc{}}
 	o.Handle("get.account.session", domain.OpenPolicy{}, o.openSessions)
 	o.Handle("delete.account.current_session", domain.OpenPolicy{}, o.revokeSession)
 	o.Handle("delete.account.session", domain.OpenPolicy{}, o.revokeSession)
@@ -69,6 +59,36 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 	if o.Auth.Config.DisableOpenAPI {
 		return
 	}
+	// Only publish handlers installed in this process. Encode maps with
+	// stable ordering and the same UTF-8 and separators as the source.
+	var catalog struct {
+		Ops map[string]json.RawMessage `json:"ops"`
+	}
+	if err := json.Unmarshal(catalogSource, &catalog); err != nil {
+		panic(err)
+	}
+	for name := range catalog.Ops {
+		if o.routes[name] == nil {
+			delete(catalog.Ops, name)
+		}
+	}
+	o.ops = make(map[string]openOperation, len(o.routes))
+	for name := range o.routes {
+		var def openOperation
+		if err := json.Unmarshal(catalog.Ops[name], &def); err != nil {
+			panic("missing OpenAPI definition " + name)
+		}
+		o.ops[name] = def
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(catalog); err != nil {
+		panic(err)
+	}
+	o.document = bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
+	digest := sha256.Sum256(o.document)
+	o.fingerprint = hex.EncodeToString(digest[:])
 	mux.HandleFunc("GET /openapi/v1/_health", func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, map[string]bool{"ok": true})
 	})
@@ -82,9 +102,6 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(o.document)
 	})
-	if len(o.ops) != len(o.routes) {
-		panic("OpenAPI catalog and handlers disagree")
-	}
 	for name, op := range o.ops {
 		if o.routes[name] == nil || !strings.HasPrefix(op.Path, "/openapi/v1/") {
 			panic("invalid OpenAPI operation " + name)
@@ -141,6 +158,10 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 		tenant := r.PathValue("workspace_id")
 		if tenant == "" {
 			tenant = r.URL.Query().Get("workspace_id")
+		}
+		if policy.AppDiscovery && tenant == "" && r.URL.Query().Has("workspace_id") {
+			WriteError(w, domain.ErrOpenWorkspace)
+			return
 		}
 		if err := o.Auth.AuthorizeOpen(r.Context(), &caller, policy, tenant, r.PathValue("app_id"), o.ops[name].Effect != "read"); err != nil {
 			if errors.Is(err, domain.ErrGrantScope) {
