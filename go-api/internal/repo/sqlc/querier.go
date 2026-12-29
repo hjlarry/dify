@@ -136,6 +136,7 @@ type Querier interface {
 	BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error)
 	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
+	BindStoredToolLabels(ctx context.Context, arg BindStoredToolLabelsParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
 	BindWorkflowPlugin(ctx context.Context, arg BindWorkflowPluginParams) error
 	BindWorkflowSchedule(ctx context.Context, arg BindWorkflowScheduleParams) error
@@ -192,6 +193,7 @@ type Querier interface {
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error
+	ClearStoredToolLabels(ctx context.Context, arg ClearStoredToolLabelsParams) error
 	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
 	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
 	CloseConversationCallParents(ctx context.Context, arg CloseConversationCallParentsParams) ([]AgentCallParentRun, error)
@@ -519,6 +521,7 @@ type Querier interface {
 	LockTemporaryConversation(ctx context.Context, arg LockTemporaryConversationParams) (string, error)
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
+	LockToolPublication(ctx context.Context, arg LockToolPublicationParams) (LockToolPublicationRow, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
 	LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error)
 	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
@@ -619,6 +622,7 @@ type Querier interface {
 	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
+	PublishWorkflowTool(ctx context.Context, arg PublishWorkflowToolParams) (string, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PublishedVersions(ctx context.Context, arg PublishedVersionsParams) ([]PublishedVersionsRow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
@@ -684,6 +688,7 @@ type Querier interface {
 	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
+	ReplaceWorkflowTool(ctx context.Context, arg ReplaceWorkflowToolParams) (int64, error)
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
@@ -813,6 +818,7 @@ type Querier interface {
 	ToolCredentials(ctx context.Context, arg ToolCredentialsParams) ([]ToolCredentialsRow, error)
 	ToolFileByTenant(ctx context.Context, arg ToolFileByTenantParams) (ToolFileByTenantRow, error)
 	ToolOAuthClient(ctx context.Context, arg ToolOAuthClientParams) (string, error)
+	ToolPublicationGraph(ctx context.Context, arg ToolPublicationGraphParams) (ToolPublicationGraphRow, error)
 	ToolSystemOAuthClient(ctx context.Context, arg ToolSystemOAuthClientParams) (string, error)
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
@@ -830,6 +836,7 @@ type Querier interface {
 	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)
+	UnpublishWorkflowTool(ctx context.Context, arg UnpublishWorkflowToolParams) (int64, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateAppMCP(ctx context.Context, arg UpdateAppMCPParams) (AppMcpServer, error)
@@ -861,7 +868,7 @@ type Querier interface {
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
-	WorkflowToolCatalog(ctx context.Context, tenant string) ([]WorkflowToolCatalogRow, error)
+	WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)

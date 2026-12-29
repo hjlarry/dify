@@ -10,7 +10,8 @@ ORDER BY p.created_at,p.id;
 
 -- name: WorkflowToolCatalog :many
 SELECT p.id::text AS id,p.name,p.label,p.description,p.icon,p.app_id::text AS app_id,
-       p.parameter_configuration,w.graph,w.features,coalesce(u.name,'')::text AS author,
+       p.parameter_configuration,w.graph,w.features,coalesce(p.privacy_policy,'')::text AS privacy,p.version,
+       coalesce(w.id=a.workflow_id AND p.version<>'',false)::boolean AS synced,coalesce(u.name,'')::text AS author,
        ARRAY(SELECT b.label_name FROM tool_label_bindings b
              WHERE b.tool_type='workflow' AND b.tool_id=p.id::text ORDER BY b.label_name)::text[] AS labels
 FROM tool_workflow_providers p
@@ -20,6 +21,8 @@ JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id AND
 LEFT JOIN accounts u ON u.id=p.user_id
 WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal'
   AND a.mode='workflow' AND w.version<>'draft'
+  AND (sqlc.arg(tool)::text='' OR p.id=nullif(sqlc.arg(tool)::text,'')::uuid)
+  AND (sqlc.arg(app)::text='' OR p.app_id=nullif(sqlc.arg(app)::text,'')::uuid)
 ORDER BY p.created_at,p.id;
 
 -- name: MCPToolCatalog :many

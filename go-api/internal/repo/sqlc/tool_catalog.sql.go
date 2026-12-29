@@ -124,7 +124,8 @@ func (q *Queries) MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolC
 
 const workflowToolCatalog = `-- name: WorkflowToolCatalog :many
 SELECT p.id::text AS id,p.name,p.label,p.description,p.icon,p.app_id::text AS app_id,
-       p.parameter_configuration,w.graph,w.features,coalesce(u.name,'')::text AS author,
+       p.parameter_configuration,w.graph,w.features,coalesce(p.privacy_policy,'')::text AS privacy,p.version,
+       coalesce(w.id=a.workflow_id AND p.version<>'',false)::boolean AS synced,coalesce(u.name,'')::text AS author,
        ARRAY(SELECT b.label_name FROM tool_label_bindings b
              WHERE b.tool_type='workflow' AND b.tool_id=p.id::text ORDER BY b.label_name)::text[] AS labels
 FROM tool_workflow_providers p
@@ -134,8 +135,16 @@ JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id AND
 LEFT JOIN accounts u ON u.id=p.user_id
 WHERE p.tenant_id=$1::text::uuid AND a.status='normal'
   AND a.mode='workflow' AND w.version<>'draft'
+  AND ($2::text='' OR p.id=nullif($2::text,'')::uuid)
+  AND ($3::text='' OR p.app_id=nullif($3::text,'')::uuid)
 ORDER BY p.created_at,p.id
 `
+
+type WorkflowToolCatalogParams struct {
+	Tenant string `json:"tenant"`
+	Tool   string `json:"tool"`
+	App    string `json:"app"`
+}
 
 type WorkflowToolCatalogRow struct {
 	ID                     string   `json:"id"`
@@ -147,12 +156,15 @@ type WorkflowToolCatalogRow struct {
 	ParameterConfiguration string   `json:"parameter_configuration"`
 	Graph                  string   `json:"graph"`
 	Features               string   `json:"features"`
+	Privacy                string   `json:"privacy"`
+	Version                string   `json:"version"`
+	Synced                 bool     `json:"synced"`
 	Author                 string   `json:"author"`
 	Labels                 []string `json:"labels"`
 }
 
-func (q *Queries) WorkflowToolCatalog(ctx context.Context, tenant string) ([]WorkflowToolCatalogRow, error) {
-	rows, err := q.db.Query(ctx, workflowToolCatalog, tenant)
+func (q *Queries) WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error) {
+	rows, err := q.db.Query(ctx, workflowToolCatalog, arg.Tenant, arg.Tool, arg.App)
 	if err != nil {
 		return nil, err
 	}
@@ -170,6 +182,9 @@ func (q *Queries) WorkflowToolCatalog(ctx context.Context, tenant string) ([]Wor
 			&i.ParameterConfiguration,
 			&i.Graph,
 			&i.Features,
+			&i.Privacy,
+			&i.Version,
+			&i.Synced,
 			&i.Author,
 			&i.Labels,
 		); err != nil {

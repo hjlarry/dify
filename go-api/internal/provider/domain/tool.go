@@ -104,6 +104,8 @@ type MCPTool struct {
 	URL, Credentials, Headers     string `json:"-"`
 }
 type WorkflowTool struct {
+	Privacy                                        string
+	Synced                                         bool
 	App, Workflow, Name, Parameters, Version, Kind string
 	Description                                    string `json:"-"`
 	Graph, Features, Environment                   string `json:"-"`
@@ -128,6 +130,9 @@ type StoredProvider struct {
 }
 
 type ToolStore interface {
+	PublishedTool(ctx context.Context, tenant, tool, app string) (StoredProvider, error)
+	PublishTool(ctx context.Context, sc Scope, record StoredProvider, check func(StoredProvider) error) (string, error)
+	UnpublishTool(ctx context.Context, sc Scope, tool string) error
 	StartToolModel(ctx context.Context, request LLMRequest, name string, tokens int) (string, error)
 	FinishToolModel(ctx context.Context, tenant, id string, result ModelResult) error
 	StoredProviders(context.Context, string, string) ([]StoredProvider, error)

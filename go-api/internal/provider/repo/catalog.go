@@ -23,7 +23,7 @@ func (s *Store) StoredProviders(ctx context.Context, tenant, kind string) ([]dom
 			})
 		}
 	case "workflow":
-		rows, err := q.WorkflowToolCatalog(ctx, tenant)
+		rows, err := q.WorkflowToolCatalog(ctx, sqlc.WorkflowToolCatalogParams{Tenant: tenant})
 		if err != nil {
 			return nil, err
 		}
@@ -32,10 +32,7 @@ func (s *Store) StoredProviders(ctx context.Context, tenant, kind string) ([]dom
 			if i > 0 && p.ID == rows[i-1].ID || i+1 < len(rows) && p.ID == rows[i+1].ID {
 				continue
 			}
-			out = append(out, domain.StoredProvider{
-				ID: p.ID, Author: p.Author, Name: p.Name, Label: p.Label, Description: p.Description, Icon: p.Icon, Labels: p.Labels,
-				Workflow: domain.WorkflowTool{App: p.AppID, Parameters: p.ParameterConfiguration, Graph: p.Graph, Features: p.Features},
-			})
+			out = append(out, publishedTool(p))
 		}
 	case "mcp":
 		rows, err := q.MCPToolCatalog(ctx, tenant)
