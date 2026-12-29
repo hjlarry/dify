@@ -757,6 +757,7 @@ type Querier interface {
 	SaveDebugValues(ctx context.Context, arg SaveDebugValuesParams) (int64, error)
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
+	SaveMCPAuthorization(ctx context.Context, arg SaveMCPAuthorizationParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	SaveToolClient(ctx context.Context, arg SaveToolClientParams) (int64, error)
 	SaveTriggerClient(ctx context.Context, arg SaveTriggerClientParams) (int64, error)

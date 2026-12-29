@@ -56,6 +56,18 @@ func TestMCPConfiguration(t *testing.T) {
 	if err != nil || after.MCP.Revision <= original.MCP.Revision {
 		t.Fatal(err)
 	}
+	after.MCP.Credentials = "sealed-token"
+	rev, err := s.SaveMCPAuthorization(ctx, sc.Tenant, after.MCP)
+	if err != nil || rev <= after.MCP.Revision {
+		t.Fatal("save token", err)
+	}
+	if _, err = s.SaveMCPAuthorization(ctx, sc.Tenant, after.MCP); !errors.Is(err, domain.ErrCredentialChanged) {
+		t.Fatal("stale authorization", err)
+	}
+	after.MCP.Revision = rev
+	if _, err = s.SaveMCPAuthorization(ctx, other.Tenant, after.MCP); !errors.Is(err, domain.ErrCredentialChanged) {
+		t.Fatal("foreign authorization", err)
+	}
 	after.UploadedIcon, after.Icon = true, uuid.NewString()
 	if _, err = s.SaveMCPConfiguration(ctx, sc, after); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)

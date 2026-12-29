@@ -199,3 +199,35 @@ func (q *Queries) RemoveMCPConfiguration(ctx context.Context, arg RemoveMCPConfi
 	}
 	return result.RowsAffected(), nil
 }
+
+const saveMCPAuthorization = `-- name: SaveMCPAuthorization :one
+UPDATE tool_mcp_providers SET encrypted_credentials=nullif($1::text,''),
+ authed=$2,tools=$3,
+ updated_at=greatest(clock_timestamp(),updated_at+interval '1 microsecond')
+WHERE tenant_id=$4::text::uuid AND id=$5::text::uuid
+ AND (extract(epoch FROM updated_at)*1000000)::bigint=$6::bigint
+RETURNING (extract(epoch FROM updated_at)*1000000)::bigint AS new_revision
+`
+
+type SaveMCPAuthorizationParams struct {
+	Credentials string `json:"credentials"`
+	Authed      bool   `json:"authed"`
+	Tools       string `json:"tools"`
+	Tenant      string `json:"tenant"`
+	Tool        string `json:"tool"`
+	Revision    int64  `json:"revision"`
+}
+
+func (q *Queries) SaveMCPAuthorization(ctx context.Context, arg SaveMCPAuthorizationParams) (int64, error) {
+	row := q.db.QueryRow(ctx, saveMCPAuthorization,
+		arg.Credentials,
+		arg.Authed,
+		arg.Tools,
+		arg.Tenant,
+		arg.Tool,
+		arg.Revision,
+	)
+	var new_revision int64
+	err := row.Scan(&new_revision)
+	return new_revision, err
+}

@@ -66,3 +66,51 @@ func TestOAuthAttemptAndToolGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPAttempt(t *testing.T) {
+	ctx := t.Context()
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { cache.Close() })
+	s := repo.Store{Cache: cache, Prefix: "test"}
+	state := domain.MCPAttempt{Tenant: uuid.NewString(), Actor: uuid.NewString(), Provider: uuid.NewString(), Verifier: "proof", Redirect: "/callback", Revision: 1}
+	state.Metadata.Token = "https://issuer.example.org/token"
+	const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if err := s.SaveMCPAttempt(ctx, key, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveMCPAttempt(ctx, key, state); !errors.Is(err, domain.ErrOAuthContext) {
+		t.Fatal("duplicate", err)
+	}
+	if server.TTL("test:oauth_state:"+key) != domain.OAuthTTL {
+		t.Fatal("expiry")
+	}
+	results := make(chan error, 14)
+	for range cap(results) {
+		go func() {
+			found, err := s.TakeMCPAttempt(ctx, key)
+			if err == nil && found != state {
+				err = errors.New("different state")
+			}
+			results <- err
+		}()
+	}
+	n := 0
+	for range cap(results) {
+		if err := <-results; err == nil {
+			n++
+		} else if !errors.Is(err, domain.ErrOAuthContext) {
+			t.Fatal(err)
+		}
+	}
+	if n != 1 {
+		t.Fatal("concurrent consumers", n)
+	}
+	if err := s.SaveMCPAttempt(ctx, key, state); err != nil {
+		t.Fatal(err)
+	}
+	server.FastForward(domain.OAuthTTL)
+	if _, err := s.TakeMCPAttempt(ctx, key); !errors.Is(err, domain.ErrOAuthContext) {
+		t.Fatal("expired attempt")
+	}
+}

@@ -29,3 +29,11 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(tool)::text::uuid
 
 -- name: RemoveMCPConfiguration :execrows
 DELETE FROM tool_mcp_providers WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(tool)::text::uuid;
+
+-- name: SaveMCPAuthorization :one
+UPDATE tool_mcp_providers SET encrypted_credentials=nullif(sqlc.arg(credentials)::text,''),
+ authed=sqlc.arg(authed),tools=sqlc.arg(tools),
+ updated_at=greatest(clock_timestamp(),updated_at+interval '1 microsecond')
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(tool)::text::uuid
+ AND (extract(epoch FROM updated_at)*1000000)::bigint=sqlc.arg(revision)::bigint
+RETURNING (extract(epoch FROM updated_at)*1000000)::bigint AS new_revision;
