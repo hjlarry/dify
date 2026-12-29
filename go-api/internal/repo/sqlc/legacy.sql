@@ -567,3 +567,62 @@ ALTER TABLE ONLY public.personal_access_token_workspaces
     ADD CONSTRAINT personal_access_token_workspace_unique UNIQUE (token_id, workspace_id);
 ALTER TABLE ONLY public.personal_access_token_workspaces
     ADD CONSTRAINT personal_access_token_workspaces_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.oauth_access_tokens (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    subject_email character varying(255) NOT NULL,
+    subject_issuer character varying(255),
+    account_id uuid,
+    client_id character varying(64) NOT NULL,
+    device_label character varying(255) NOT NULL,
+    prefix character varying(8) NOT NULL,
+    token_hash character varying(64),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    last_used_at timestamp with time zone,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    grant_id uuid
+);
+ALTER TABLE ONLY public.oauth_access_tokens
+    ADD CONSTRAINT oauth_access_tokens_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.oauth_access_tokens
+    ADD CONSTRAINT oauth_access_tokens_token_hash_key UNIQUE (token_hash);
+ALTER TABLE ONLY public.oauth_access_tokens
+    ADD CONSTRAINT fk_oauth_access_tokens_account_id FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX uq_oauth_active_per_device ON public.oauth_access_tokens USING btree (subject_email, subject_issuer, client_id, device_label) WHERE (revoked_at IS NULL);
+
+CREATE TABLE public.oauth_grants (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid,
+    account_id uuid NOT NULL,
+    resource character varying(255) NOT NULL,
+    kind character varying(16) NOT NULL,
+    name character varying(255) NOT NULL,
+    scope character varying(255) NOT NULL,
+    client_ref uuid,
+    expires_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    last_used_at timestamp with time zone,
+    token_hint character varying(8),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT oauth_grants_oauth_grant_kind_ck_check CHECK (((kind)::text = ANY ((ARRAY['oauth'::character varying, 'personal'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.oauth_grants
+    ADD CONSTRAINT oauth_grant_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.oauth_grants
+    ADD CONSTRAINT oauth_grant_account_fk FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE CASCADE;
+
+CREATE TABLE public.oauth_refresh_tokens (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    grant_id uuid NOT NULL,
+    token_hash character varying(64) NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    rotated_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.oauth_refresh_tokens
+    ADD CONSTRAINT oauth_refresh_token_hash_uq UNIQUE (token_hash);
+ALTER TABLE ONLY public.oauth_refresh_tokens
+    ADD CONSTRAINT oauth_refresh_token_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.oauth_refresh_tokens
+    ADD CONSTRAINT oauth_refresh_token_grant_fk FOREIGN KEY (grant_id) REFERENCES public.oauth_grants(id) ON DELETE CASCADE;

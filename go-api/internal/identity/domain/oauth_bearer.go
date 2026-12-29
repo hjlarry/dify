@@ -1,0 +1,55 @@
+package domain
+
+import (
+	"context"
+	"strings"
+	"time"
+)
+
+const OpenAPIResource = "/openapi/v1/mcp"
+
+type OAuthStore interface {
+	OAuthBearer(context.Context, OAuthCredential) (OAuthBearer, error)
+}
+
+// Only the digest enters persistent storage. A device token has no grant
+// and works solely for OpenAPI. Other tokens require a live grant from the
+// addressed resource, even if they have the same prefix as a device token.
+type OAuthCredential struct {
+	Digest      string
+	External    bool
+	Resource    string
+	AllowGrants bool
+}
+
+type OAuthBearer struct {
+	Token, Account, Status, Client, Email, Issuer string
+	CreatedAt, ExpiresAt                          time.Time
+	Grant, Tenant, Scope                          string
+}
+
+func (k OAuthCredential) Accepts(b OAuthBearer, prefix, resource string) bool {
+	if k.External {
+		if b.Account != "" || prefix != "dfoe_" {
+			return false
+		}
+	} else if b.Account == "" || (prefix != "dfoa_" && prefix != "dfok_") {
+		return false
+	}
+	if b.Grant == "" {
+		return k.Resource == OpenAPIResource
+	}
+	return !k.External && k.AllowGrants && resource != "" && resource == k.Resource
+}
+
+func (b OAuthBearer) Allows(write bool) bool {
+	if b.Grant == "" {
+		return true
+	}
+	for _, s := range strings.Fields(b.Scope) {
+		if s == "openapi:write" || !write && s == "openapi:read" {
+			return true
+		}
+	}
+	return false
+}

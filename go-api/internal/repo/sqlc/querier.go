@@ -299,6 +299,7 @@ type Querier interface {
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExpireImportReports(ctx context.Context) error
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
+	ExpireOAuthBearer(ctx context.Context, arg ExpireOAuthBearerParams) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
@@ -313,6 +314,9 @@ type Querier interface {
 	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
 	FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
+	// No positive cache for grant-bound logins. Every verification checks the
+	// current grant, resource audience and expiration together with its bearer.
+	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
@@ -697,6 +701,9 @@ type Querier interface {
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
+	TouchOAuthBearer(ctx context.Context, arg TouchOAuthBearerParams) (int64, error)
+	// Follow the same lock order as refresh and revocation: grant before bearer.
+	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
