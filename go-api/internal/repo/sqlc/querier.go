@@ -487,7 +487,13 @@ type Querier interface {
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
+	OpenKeyApps(ctx context.Context, arg OpenKeyAppsParams) ([]OpenKeyAppsRow, error)
+	OpenKeyWorkspace(ctx context.Context, arg OpenKeyWorkspaceParams) (OpenKeyWorkspaceRow, error)
+	// OpenAPI account discovery preserves archived memberships. The Console
+	// picker intentionally omits them.
+	OpenMemberships(ctx context.Context, account string) ([]OpenMembershipsRow, error)
 	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
+	OpenWorkspace(ctx context.Context, arg OpenWorkspaceParams) (OpenWorkspaceRow, error)
 	// App continuations may use another turn of the same conversation. A
 	// workflow continuation must belong to the same run and node execution.
 	OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error)
@@ -718,6 +724,7 @@ type Querier interface {
 	UpgradeLegacyAgentMode(ctx context.Context, arg UpgradeLegacyAgentModeParams) (int64, error)
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
+	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)

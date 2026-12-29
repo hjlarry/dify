@@ -75,6 +75,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 
 type AccountStore interface {
 	PersonalStore
+	OpenStore
 	ActiveAccount(context.Context, string) error
 	PersonalCandidates(context.Context, ConsoleSubject, PersonalFilter) ([]PersonalResource, error)
 	AuthenticatePersonal(context.Context, string, func(string, string) bool) (PersonalGrant, error)
