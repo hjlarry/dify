@@ -95,8 +95,14 @@ func (s *Service) Create(ctx context.Context, scope domain.Scope, m domain.Metad
 
 func (s *Service) Delete(ctx context.Context, scope domain.Scope) error {
 	if s.Auth.Config.Edition == "ENTERPRISE" {
-		if _, err := s.Detail(ctx, scope); err != nil {
+		if scope.Agent == "" {
+			if _, err := s.Detail(ctx, scope); err != nil {
+				return err
+			}
+		} else if app, err := s.Apps.AgentApplication(ctx, scope.Tenant, scope.Agent); err != nil {
 			return err
+		} else if app != scope.App {
+			return domain.ErrAgentMissing
 		}
 		ok, err := s.Auth.Enterprise.AppDeletable(ctx, scope.App)
 		if err != nil {

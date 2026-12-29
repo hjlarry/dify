@@ -1,6 +1,5 @@
 DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
-DELETE	/console/api/agent/<uuid:agent_id>
 DELETE	/console/api/agent/<uuid:agent_id>/build-draft
 DELETE	/console/api/agent/<uuid:agent_id>/config/files/<string:name>
 DELETE	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>
@@ -62,7 +61,6 @@ GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent
-GET	/console/api/agent/<uuid:agent_id>
 GET	/console/api/agent/<uuid:agent_id>/build-draft
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
@@ -94,7 +92,6 @@ GET	/console/api/agent/<uuid:agent_id>/logs/agent-calls/<uuid:source_call_id>
 GET	/console/api/agent/<uuid:agent_id>/logs/agent-calls/<uuid:source_call_id>/children/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/logs/identity-options
 GET	/console/api/agent/<uuid:agent_id>/messages/<uuid:message_id>
-GET	/console/api/agent/<uuid:agent_id>/referencing-workflows
 GET	/console/api/agent/<uuid:agent_id>/sandbox
 GET	/console/api/agent/<uuid:agent_id>/sandbox/files
 GET	/console/api/agent/<uuid:agent_id>/sandbox/files/read
@@ -105,7 +102,6 @@ GET	/console/api/agent/<uuid:agent_id>/trace-config
 GET	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>
 GET	/console/api/agent/<uuid:agent_id>/versions
 GET	/console/api/agent/<uuid:agent_id>/versions/<uuid:version_id>
-GET	/console/api/agent/invite-options
 GET	/console/api/all-workspaces
 GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/agent/config/files
@@ -380,7 +376,6 @@ POST	/console/api/account/change-email/validity
 POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
-POST	/console/api/agent
 POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/build-draft/apply
 POST	/console/api/agent/<uuid:agent_id>/build-draft/checkout
@@ -587,7 +582,6 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/test
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/workflow-imports
 PUT	/api/connections/configuration
-PUT	/console/api/agent/<uuid:agent_id>
 PUT	/console/api/agent/<uuid:agent_id>/build-draft
 PUT	/console/api/agent/<uuid:agent_id>/composer
 PUT	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>

@@ -48,3 +48,9 @@ SELECT sqlc.arg(tenant)::text::uuid,sqlc.arg(agent)::text::uuid,app_id,from_acco
 ON CONFLICT (tenant_id,agent_id,account_id,draft_type) DO UPDATE
  SET app_id=excluded.app_id,conversation_id=excluded.conversation_id,updated_at=now()
 RETURNING conversation_id::text AS conversation;
+
+-- name: AgentRuntimeApplication :one
+SELECT a.id::text AS app FROM agents g
+JOIN apps a ON a.id=coalesce(g.backing_app_id,g.app_id) AND a.tenant_id=g.tenant_id AND a.mode='agent' AND a.status='normal'
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid
+ AND g.agent_kind='dify_agent' AND g.status='active';

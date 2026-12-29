@@ -42,6 +42,25 @@ func (q *Queries) AgentBuildThread(ctx context.Context, arg AgentBuildThreadPara
 	return i, err
 }
 
+const agentRuntimeApplication = `-- name: AgentRuntimeApplication :one
+SELECT a.id::text AS app FROM agents g
+JOIN apps a ON a.id=coalesce(g.backing_app_id,g.app_id) AND a.tenant_id=g.tenant_id AND a.mode='agent' AND a.status='normal'
+WHERE g.tenant_id=$1::text::uuid AND g.id=$2::text::uuid
+ AND g.agent_kind='dify_agent' AND g.status='active'
+`
+
+type AgentRuntimeApplicationParams struct {
+	Tenant string `json:"tenant"`
+	Agent  string `json:"agent"`
+}
+
+func (q *Queries) AgentRuntimeApplication(ctx context.Context, arg AgentRuntimeApplicationParams) (string, error) {
+	row := q.db.QueryRow(ctx, agentRuntimeApplication, arg.Tenant, arg.Agent)
+	var app string
+	err := row.Scan(&app)
+	return app, err
+}
+
 const initRosterAgent = `-- name: InitRosterAgent :one
 WITH seeded AS (
  INSERT INTO agents(tenant_id,app_id,backing_app_id,name,description,role,icon_type,icon,icon_background,

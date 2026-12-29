@@ -106,6 +106,7 @@ type Querier interface {
 	// Only an acknowledged, successful direct child of the exact message may
 	// publish a card. Re-read this chain for downloads as well as history.
 	AgentReplyDeliveries(ctx context.Context, arg AgentReplyDeliveriesParams) ([]AgentReplyDeliveriesRow, error)
+	AgentRuntimeApplication(ctx context.Context, arg AgentRuntimeApplicationParams) (string, error)
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
@@ -444,6 +445,9 @@ type Querier interface {
 	// Exact verified address first. Historical SSO accounts may have duplicate
 	// normalized addresses, so use the oldest such account as the fallback.
 	InviteAccount(ctx context.Context, arg InviteAccountParams) (InviteAccountRow, error)
+	// Invitations require a configured model and a callable publication. An
+	// app-backed Agent's initial create_version alone is not a publication.
+	InviteAgents(ctx context.Context, arg InviteAgentsParams) (InviteAgentsRow, error)
 	IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error)
 	IssuableAppSpace(ctx context.Context, arg IssuableAppSpaceParams) (string, error)
 	IssuablePreviewSpace(ctx context.Context, arg IssuablePreviewSpaceParams) (string, error)
@@ -786,6 +790,10 @@ type Querier interface {
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RevokeSpaceMember(ctx context.Context, arg RevokeSpaceMemberParams) (int64, error)
 	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
+	// Draft and published workflow bindings count once per app. Ignore stale
+	// workflow releases. Direct Agent callers come only from an accessible
+	// caller's shared draft or published config, never its personal Build copy.
+	RosterReferences(ctx context.Context, arg RosterReferencesParams) ([]RosterReferencesRow, error)
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
 	// Snapshot membership is immutable. The bound skill itself always resolves

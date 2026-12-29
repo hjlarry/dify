@@ -15,49 +15,52 @@ const readApps = `-- name: ReadApps :many
 WITH page AS (
     SELECT a.id, a.tenant_id, a.name, a.mode, a.icon, a.icon_background, a.app_model_config_id, a.status, a.enable_site, a.enable_api, a.api_rpm, a.api_rph, a.is_demo, a.created_at, a.updated_at, a.is_public, a.is_universal, a.workflow_id, a.description, a.tracing, a.max_active_requests, a.icon_type, a.created_by, a.updated_by, a.use_icon_as_answer_icon, a.maintainer,count(*) OVER () AS total,(star.id IS NOT NULL) AS is_starred
     FROM apps a
-    LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=$3::text::uuid
-    WHERE a.tenant_id=$4::text::uuid AND NOT a.is_universal
-      AND ($5::text='' OR a.id=nullif($5::text,'')::uuid)
-      AND (a.mode=$6::text OR ($6::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
-      AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='roster' AND g.status='active'))
-      AND ($7::boolean OR a.maintainer=$3::text::uuid OR a.id::text=ANY($8::text[]))
-      AND (NOT $9::boolean OR a.created_by=$3::text::uuid)
-      AND (NOT $10::boolean OR star.id IS NOT NULL)
-      AND (NOT $11::boolean OR a.enable_api)
-      AND ($12::boolean IS NULL OR (a.mode IN ('advanced-chat','workflow') AND
-          $12::boolean=EXISTS (SELECT 1 FROM workflows w WHERE w.id=a.workflow_id AND w.tenant_id=a.tenant_id AND w.app_id=a.id)))
-      AND ($13::text='' OR strpos(lower(a.name),lower(left($13::text,30)))>0)
-      AND (coalesce(cardinality($14::text[]),0)=0 OR a.created_by::text=ANY($14::text[]))
+    LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=$4::text::uuid
+    WHERE a.tenant_id=$5::text::uuid AND NOT a.is_universal
+      AND ($6::text='' OR a.id=nullif($6::text,'')::uuid)
+      AND (a.mode=$7::text OR ($7::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
+      AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND coalesce(g.backing_app_id,g.app_id)=a.id AND g.status='active'
+          AND (($1::text='' AND g.scope='roster') OR g.id=nullif($1::text,'')::uuid)))
+      AND ($8::boolean OR a.maintainer=$4::text::uuid OR a.id::text=ANY($9::text[]))
+      AND (NOT $10::boolean OR a.created_by=$4::text::uuid)
+      AND (NOT $11::boolean OR star.id IS NOT NULL)
+      AND (NOT $12::boolean OR a.enable_api)
+      AND ($13::boolean IS NULL OR (a.mode IN ('advanced-chat','workflow') AND
+          $13::boolean=EXISTS (SELECT 1 FROM workflows w WHERE w.id=a.workflow_id AND w.tenant_id=a.tenant_id AND w.app_id=a.id)))
+      AND ($14::text='' OR strpos(lower(a.name),lower(left($14::text,30)))>0)
+      AND (coalesce(cardinality($15::text[]),0)=0 OR a.created_by::text=ANY($15::text[]))
       AND NOT EXISTS (
-          SELECT 1 FROM unnest($15::text[]) AS selected(tag) WHERE NOT EXISTS (
+          SELECT 1 FROM unnest($16::text[]) AS selected(tag) WHERE NOT EXISTS (
               SELECT 1 FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id AND t.type='app'
               WHERE b.tenant_id=a.tenant_id AND b.target_id=a.id AND b.tag_id::text=selected.tag))
-    ORDER BY CASE WHEN $2::text='earliest_created' THEN a.created_at END,
-        CASE WHEN $2::text='recently_created' THEN a.created_at END DESC,
+    ORDER BY CASE WHEN $3::text='earliest_created' THEN a.created_at END,
+        CASE WHEN $3::text='recently_created' THEN a.created_at END DESC,
         a.updated_at DESC, a.id DESC
-    LIMIT $17::integer OFFSET $16::integer
+    LIMIT $18::integer OFFSET $17::integer
 )
 SELECT p.total::bigint AS total,p.id::text AS id,p.name,p.description,p.mode,p.icon_type,p.icon,p.icon_background,p.is_starred::boolean AS is_starred,
        p.enable_api,p.enable_site,p.max_active_requests,p.use_icon_as_answer_icon,p.tracing,
        p.created_by,p.created_at,p.updated_by,p.updated_at,p.maintainer,u.name AS author,
-       (SELECT g.id FROM agents g WHERE g.tenant_id=p.tenant_id AND g.backing_app_id=p.id AND g.status='active' LIMIT 1) AS bound_agent_id,
+       (SELECT g.id FROM agents g WHERE g.tenant_id=p.tenant_id AND coalesce(g.backing_app_id,g.app_id)=p.id AND g.status='active' AND ($1::text='' OR g.id=nullif($1::text,'')::uuid) LIMIT 1) AS bound_agent_id,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,'type',t.type) ORDER BY t.created_at,t.id),'[]') FROM tags t
          JOIN tag_bindings b ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
-         WHERE b.target_id=p.id AND b.tenant_id=p.tenant_id AND t.type='app')::jsonb AS tags,
+         WHERE b.tenant_id=p.tenant_id AND (($1::text='' AND b.target_id=p.id AND t.type='app')
+           OR (b.target_id=nullif($1::text,'')::uuid AND t.type='agent')))::jsonb AS tags,
        (SELECT jsonb_build_object('id',w.id,'type',w.type,'kind',w.kind,'created_by',w.created_by,'updated_by',w.updated_by,
           'created_at',floor(extract(epoch from w.created_at)),'updated_at',floor(extract(epoch from w.updated_at)))
         FROM workflows w WHERE w.id=p.workflow_id AND w.tenant_id=p.tenant_id AND w.app_id=p.id)::jsonb AS workflow,
        (SELECT jsonb_build_object('type',d.type,'kind',d.kind,'triggers',d.graph::jsonb @? '$.nodes[*].data.type ? (@ like_regex "^trigger-")')
         FROM workflows d WHERE d.tenant_id=p.tenant_id AND d.app_id=p.id AND d.version='draft' ORDER BY d.updated_at DESC LIMIT 1)::jsonb AS draft,
        (SELECT to_jsonb(m) FROM app_model_configs m WHERE m.id=p.app_model_config_id AND m.app_id=p.id)::jsonb AS model_config,
-       (SELECT to_jsonb(s) FROM sites s WHERE s.app_id=p.id AND $1::boolean ORDER BY s.created_at LIMIT 1)::jsonb AS site
+       (SELECT to_jsonb(s) FROM sites s WHERE s.app_id=p.id AND $2::boolean ORDER BY s.created_at LIMIT 1)::jsonb AS site
 FROM page p LEFT JOIN accounts u ON u.id=p.created_by
-ORDER BY CASE WHEN $2::text='earliest_created' THEN p.created_at END,
-         CASE WHEN $2::text='recently_created' THEN p.created_at END DESC,
+ORDER BY CASE WHEN $3::text='earliest_created' THEN p.created_at END,
+         CASE WHEN $3::text='recently_created' THEN p.created_at END DESC,
          p.updated_at DESC,p.id DESC
 `
 
 type ReadAppsParams struct {
+	AgentID      string   `json:"agent_id"`
 	Detail       bool     `json:"detail"`
 	SortBy       string   `json:"sort_by"`
 	Account      string   `json:"account"`
@@ -108,6 +111,7 @@ type ReadAppsRow struct {
 
 func (q *Queries) ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error) {
 	rows, err := q.db.Query(ctx, readApps,
+		arg.AgentID,
 		arg.Detail,
 		arg.SortBy,
 		arg.Account,

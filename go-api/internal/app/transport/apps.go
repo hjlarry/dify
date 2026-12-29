@@ -70,6 +70,7 @@ func canEdit(r *http.Request) bool {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	a.roster(mux)
 	a.exportResults(mux)
 	a.templates(mux)
 	a.transfers(mux)
@@ -224,11 +225,7 @@ func (a API) writeDetail(w http.ResponseWriter, r *http.Request, s domain.Scope,
 	if err != nil {
 		return err
 	}
-	api, web := a.appURLs(r)
-	app["api_base_url"] = api
-	if site, _ := app["site"].(domain.View); site != nil {
-		site["app_base_url"] = web
-	}
+	a.setAppURLs(r, app)
 	if r.Method == "POST" && status == 200 {
 		for _, k := range []string{"api_base_url", "icon_type", "max_active_requests", "deleted_tools", "site", "bound_agent_id", "app_id"} {
 			delete(app, k)
@@ -268,16 +265,7 @@ func (a API) update(w http.ResponseWriter, r *http.Request, s domain.Scope) erro
 		if err := in.Validate(false); err != nil {
 			return err
 		}
-		if in.MaxActive == nil {
-			in.MaxActive = new(int32)
-		}
-		if in.Icon == nil {
-			in.Icon = new(string)
-		}
-		if in.IconBackground == nil {
-			in.IconBackground = new(string)
-		}
-		change = domain.Patch{Name: &in.Name, Description: &in.Description, UpdateIcon: true, IconType: in.IconType, Icon: in.Icon, IconBackground: in.IconBackground, MaxActive: in.MaxActive, AnswerIcon: &in.AnswerIcon}
+		change = fullPatch(in)
 	case strings.HasSuffix(r.URL.Path, "/name"):
 		if in.Name == "" || utf8.RuneCountInString(in.Name) > 255 {
 			return domain.ErrInvalid
@@ -370,4 +358,24 @@ func (a API) serveKeys(w http.ResponseWriter, r *http.Request, s domain.Scope, o
 		}
 	}
 	return nil
+}
+
+func (a API) setAppURLs(r *http.Request, app domain.View) {
+	api, web := a.appURLs(r)
+	app["api_base_url"] = api
+	if site, _ := app["site"].(domain.View); site != nil {
+		site["app_base_url"] = web
+	}
+}
+func fullPatch(in domain.Metadata) domain.Patch {
+	if in.MaxActive == nil {
+		in.MaxActive = new(int32)
+	}
+	if in.Icon == nil {
+		in.Icon = new(string)
+	}
+	if in.IconBackground == nil {
+		in.IconBackground = new(string)
+	}
+	return domain.Patch{Name: &in.Name, Description: &in.Description, UpdateIcon: true, IconType: in.IconType, Icon: in.Icon, IconBackground: in.IconBackground, MaxActive: in.MaxActive, AnswerIcon: &in.AnswerIcon}
 }

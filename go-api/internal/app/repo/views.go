@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Store) Read(ctx context.Context, scope domain.Scope, f domain.Filter) (domain.Page, error) {
-	args := sqlc.ReadAppsParams{Tenant: scope.Tenant, Account: scope.Account, App: scope.App, Detail: scope.App != "",
+	args := sqlc.ReadAppsParams{AgentID: scope.Agent, Tenant: scope.Tenant, Account: scope.Account, App: scope.App, Detail: scope.App != "",
 		Mode: f.Mode, SortBy: f.Sort, Unrestricted: f.Unrestricted, Permitted: f.Permitted, OnlyMine: f.OnlyMine, Search: f.Search,
 		Starred: f.Starred, ApiEnabled: f.APIEnabled, Published: f.Published, Creators: f.Creators, Tags: f.Tags, PageOffset: int32((f.Page - 1) * f.Limit), PageLimit: int32(f.Limit)}
 	q := sqlc.New(s.Pool)

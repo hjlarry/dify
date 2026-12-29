@@ -75,3 +75,8 @@ func (s *Store) AgentBuild(ctx context.Context, sc domain.Scope) (domain.AgentBu
 	})
 	return b, err
 }
+
+func (s *Store) AgentRuntimeApplication(ctx context.Context, tenant, agent string) (string, error) {
+	id, err := sqlc.New(s.Pool).AgentRuntimeApplication(ctx, sqlc.AgentRuntimeApplicationParams{Tenant: tenant, Agent: agent})
+	return id, missing(err, domain.ErrAgentMissing)
+}

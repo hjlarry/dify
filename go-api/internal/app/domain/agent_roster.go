@@ -11,6 +11,9 @@ import (
 )
 
 type Roster interface {
+	InviteAgents(context.Context, Scope, Filter) (Page, error)
+	AgentReferences(context.Context, Scope, Filter, []string) (map[string]AgentReferences, error)
+	AgentRuntimeApplication(ctx context.Context, tenant, agent string) (string, error)
 	CreateAgent(context.Context, Scope, AgentMetadata) (Scope, error)
 	AgentBuild(context.Context, Scope) (AgentBuild, error)
 }
@@ -60,4 +63,24 @@ func InitialAgentSoul(providerName, modelName string) (string, bool, error) {
 	}
 	raw, err := json.Marshal(config)
 	return string(raw), true, err
+}
+
+type AgentReferences struct {
+	Count     int64           `json:"-"`
+	Tags      json.RawMessage `json:"-"`
+	Calling   []View          `json:"agent_app_references"`
+	Published []View          `json:"data"`
+}
+
+func (r AgentReferences) Invite(doc View) {
+	doc["reference_count"], doc["tags"] = r.Count, r.Tags
+	doc["published_references"], doc["published_reference_count"] = r.Published, len(r.Published)
+	var nodes int
+	for _, w := range r.Published {
+		ids, _ := w["node_ids"].([]any)
+		nodes += len(ids)
+	}
+	doc["published_node_reference_count"] = nodes
+	existing, _ := doc["existing_node_ids"].([]any)
+	doc["is_in_current_workflow"], doc["in_current_workflow_count"] = len(existing) > 0, len(existing)
 }

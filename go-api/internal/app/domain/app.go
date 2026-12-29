@@ -13,6 +13,7 @@ var (
 	ErrMissingSite       = identity.Reject(404, "not_found", "Site not found")
 	ErrAccessDenied      = identity.Reject(403, "forbidden", "You may not read or change who opens this app.")
 	ErrPublicAccess      = identity.Reject(403, "webapp_public_access_disabled", "This server does not allow web apps with access_mode public.")
+	ErrAgentMissing      = identity.Reject(404, "not_found", "Agent not found.")
 	ErrAgentNameConflict = identity.Reject(409, "conflict", "Agent name already exists.")
 	ErrAgentNotPublished = identity.Reject(409, "agent_not_published", "Publish the Agent before enabling Web App or API access.")
 	ErrMissing           = identity.Reject(404, "not_found", "App not found.")
