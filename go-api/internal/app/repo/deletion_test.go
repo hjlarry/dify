@@ -236,3 +236,41 @@ func TestDeletedApplicationData(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletionOwnershipAndFinalization(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	app := uuid.NewString()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
+	exec(`INSERT INTO go_app_deletions(tenant_id,app_id) VALUES($1,$2)`, sc.Tenant, app)
+	exec(`INSERT INTO end_users(tenant_id,app_id,type,session_id) VALUES(gen_random_uuid(),$1,'api','other')`, app)
+	job, err := s.ClaimDeletion(ctx)
+	if err != nil || job.Lease == "" {
+		t.Fatal(job, err)
+	}
+	if owns, err := s.OwnsTraceFiles(ctx, job); err != nil || owns {
+		t.Fatal("cross-tenant proof", err)
+	}
+	exec(`INSERT INTO end_users(tenant_id,app_id,type,session_id) VALUES($1,$2,'api','same')`, sc.Tenant, app)
+	if owns, err := s.OwnsTraceFiles(ctx, job); err != nil || !owns {
+		t.Fatal("missing proof", err)
+	}
+	exec(`UPDATE go_app_deletions SET pending_uploads=ARRAY['pending'] WHERE app_id=$1`, app)
+	if done, err := s.FinishDeletion(ctx, job); !errors.Is(err, domain.ErrDeletionExpired) || done {
+		t.Fatal("finished with pending files", done, err)
+	}
+	if owns, err := s.OwnsTraceFiles(ctx, job); err != nil || !owns {
+		t.Fatal("lost end users", err)
+	}
+	exec(`UPDATE go_app_deletions SET pending_uploads='{}' WHERE app_id=$1`, app)
+	if done, err := s.FinishDeletion(ctx, job); err != nil || !done {
+		t.Fatal(done, err)
+	}
+	if _, err := s.OwnsTraceFiles(ctx, job); !errors.Is(err, domain.ErrDeletionExpired) {
+		t.Fatal("old task kept ownership", err)
+	}
+	var count int
+	if err := s.Pool.QueryRow(ctx, "SELECT count(*) FROM end_users WHERE app_id=$1", app).Scan(&count); err != nil || count != 1 {
+		t.Fatal("foreign end user", count, err)
+	}
+}

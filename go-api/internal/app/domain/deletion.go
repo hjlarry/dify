@@ -13,6 +13,8 @@ type Deletion struct {
 }
 
 type Deletions interface {
+	OwnsTraceFiles(context.Context, Deletion) (bool, error)
+	FinishDeletion(context.Context, Deletion) (bool, error)
 	CleanDeletionData(context.Context, Deletion) (bool, error)
 	CleanDeletionFiles(context.Context, Deletion, func(context.Context, string) error) (int, error)
 	ClaimDeletion(context.Context) (Deletion, error)

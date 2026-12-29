@@ -108,6 +108,9 @@ type Querier interface {
 	AppFeedbacks(ctx context.Context, arg AppFeedbacksParams) ([]AppFeedbacksRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
+	// Trace objects have no tenant in the prefix. Prove ownership before removing
+	// the workflows, runs and users that can identify the tenant.
+	AppOwnsTraceFiles(ctx context.Context, arg AppOwnsTraceFilesParams) (bool, error)
 	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
 	AppTriggerList(ctx context.Context, arg AppTriggerListParams) ([]AppTrigger, error)
 	AppUploadCandidates(ctx context.Context, arg AppUploadCandidatesParams) ([]string, error)
@@ -255,6 +258,7 @@ type Querier interface {
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppConversationBatch(ctx context.Context, arg DeleteAppConversationBatchParams) (int64, error)
 	DeleteAppDefinitionBatch(ctx context.Context, arg DeleteAppDefinitionBatchParams) (int64, error)
+	DeleteAppEndUserBatch(ctx context.Context, arg DeleteAppEndUserBatchParams) (int64, error)
 	// Captured ownership takes precedence over the fallback to a workflow run.
 	DeleteAppExecutionBatch(ctx context.Context, arg DeleteAppExecutionBatchParams) (int64, error)
 	DeleteAppFormBatch(ctx context.Context, arg DeleteAppFormBatchParams) (int64, error)
@@ -356,6 +360,7 @@ type Querier interface {
 	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
+	FinishAppDeletion(ctx context.Context, arg FinishAppDeletionParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)

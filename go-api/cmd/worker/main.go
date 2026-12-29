@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
@@ -70,6 +71,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	deletions := apps.DeletionWorker{Apps: b.Apps.Apps, Uploads: b.Knowledge.Store, Objects: b.Objects}
+	group.Go(func() error { return deletions.Run(work, logger) })
 	group.Go(func() error { return graphs.Run(work) })
 	events := triggerstore.Store{Pool: b.Storage.PG}
 	poller := triggers.Poller{

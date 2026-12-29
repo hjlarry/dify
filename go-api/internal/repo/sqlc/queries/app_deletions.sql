@@ -56,3 +56,25 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uui
 UPDATE go_app_deletions SET pending_uploads='{}'
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
  AND lease=sqlc.arg(lease)::text::uuid AND available_at>clock_timestamp() AND pending_uploads=sqlc.arg(keys)::text[];
+
+-- Trace objects have no tenant in the prefix. Prove ownership before removing
+-- the workflows, runs and users that can identify the tenant.
+-- name: AppOwnsTraceFiles :one
+SELECT (EXISTS(SELECT 1 FROM workflows w WHERE w.tenant_id=d.tenant_id AND w.app_id=d.app_id)
+ OR EXISTS(SELECT 1 FROM workflow_runs w WHERE w.tenant_id=d.tenant_id AND w.app_id=d.app_id)
+ OR EXISTS(SELECT 1 FROM end_users e WHERE e.tenant_id=d.tenant_id AND e.app_id=d.app_id))::boolean AS owns
+FROM go_app_deletions d
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.app_id=sqlc.arg(app)::text::uuid
+ AND d.lease=sqlc.arg(lease)::text::uuid AND d.available_at>clock_timestamp()
+ AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.id=d.app_id);
+
+-- name: DeleteAppEndUserBatch :execrows
+DELETE FROM end_users WHERE id IN (
+ SELECT e.id FROM end_users e JOIN go_app_deletions d ON d.tenant_id=e.tenant_id AND d.app_id=e.app_id
+ WHERE e.tenant_id=sqlc.arg(tenant)::text::uuid AND e.app_id=sqlc.arg(app)::text::uuid
+ AND cardinality(d.pending_uploads)=0 ORDER BY e.id LIMIT 500
+);
+
+-- name: FinishAppDeletion :execrows
+DELETE FROM go_app_deletions WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND lease=sqlc.arg(lease)::text::uuid AND available_at>clock_timestamp() AND cardinality(pending_uploads)=0;

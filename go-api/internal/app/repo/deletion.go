@@ -155,3 +155,37 @@ func (s *Store) CleanDeletionData(ctx context.Context, job domain.Deletion) (boo
 	})
 	return done && err == nil, err
 }
+
+func (s *Store) OwnsTraceFiles(ctx context.Context, job domain.Deletion) (bool, error) {
+	owns, err := sqlc.New(s.Pool).AppOwnsTraceFiles(ctx, sqlc.AppOwnsTraceFilesParams{Tenant: job.Tenant, App: job.App, Lease: job.Lease})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, domain.ErrDeletionExpired
+	}
+	return owns, err
+}
+
+// FinishDeletion drops the ownership records last. If a new upload appeared
+// after the previous scan, return to the upload phase before deleting users.
+func (s *Store) FinishDeletion(ctx context.Context, job domain.Deletion) (bool, error) {
+	done := false
+	err := s.withDeletion(ctx, job, func(q *sqlc.Queries) error {
+		more, err := q.AppUploadCandidates(ctx, sqlc.AppUploadCandidatesParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || len(more) > 0 {
+			return err
+		}
+		n, err := q.DeleteAppEndUserBatch(ctx, sqlc.DeleteAppEndUserBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.FinishAppDeletion(ctx, sqlc.FinishAppDeletionParams{Tenant: job.Tenant, App: job.App, Lease: job.Lease})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.ErrDeletionExpired
+		}
+		done = true
+		return nil
+	})
+	return done && err == nil, err
+}

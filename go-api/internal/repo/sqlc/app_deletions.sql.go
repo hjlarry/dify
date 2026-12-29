@@ -35,6 +35,31 @@ func (q *Queries) AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppU
 	return result.RowsAffected(), nil
 }
 
+const appOwnsTraceFiles = `-- name: AppOwnsTraceFiles :one
+SELECT (EXISTS(SELECT 1 FROM workflows w WHERE w.tenant_id=d.tenant_id AND w.app_id=d.app_id)
+ OR EXISTS(SELECT 1 FROM workflow_runs w WHERE w.tenant_id=d.tenant_id AND w.app_id=d.app_id)
+ OR EXISTS(SELECT 1 FROM end_users e WHERE e.tenant_id=d.tenant_id AND e.app_id=d.app_id))::boolean AS owns
+FROM go_app_deletions d
+WHERE d.tenant_id=$1::text::uuid AND d.app_id=$2::text::uuid
+ AND d.lease=$3::text::uuid AND d.available_at>clock_timestamp()
+ AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.id=d.app_id)
+`
+
+type AppOwnsTraceFilesParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Lease  string `json:"lease"`
+}
+
+// Trace objects have no tenant in the prefix. Prove ownership before removing
+// the workflows, runs and users that can identify the tenant.
+func (q *Queries) AppOwnsTraceFiles(ctx context.Context, arg AppOwnsTraceFilesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, appOwnsTraceFiles, arg.Tenant, arg.App, arg.Lease)
+	var owns bool
+	err := row.Scan(&owns)
+	return owns, err
+}
+
 const appUploadCandidates = `-- name: AppUploadCandidates :many
 SELECT u.id::text AS id FROM go_app_deletions d
 JOIN end_users e ON e.tenant_id=d.tenant_id AND e.app_id=d.app_id
@@ -101,6 +126,46 @@ func (q *Queries) ClaimAppDeletion(ctx context.Context) (ClaimAppDeletionRow, er
 		&i.Attempt,
 	)
 	return i, err
+}
+
+const deleteAppEndUserBatch = `-- name: DeleteAppEndUserBatch :execrows
+DELETE FROM end_users WHERE id IN (
+ SELECT e.id FROM end_users e JOIN go_app_deletions d ON d.tenant_id=e.tenant_id AND d.app_id=e.app_id
+ WHERE e.tenant_id=$1::text::uuid AND e.app_id=$2::text::uuid
+ AND cardinality(d.pending_uploads)=0 ORDER BY e.id LIMIT 500
+)
+`
+
+type DeleteAppEndUserBatchParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) DeleteAppEndUserBatch(ctx context.Context, arg DeleteAppEndUserBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAppEndUserBatch, arg.Tenant, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const finishAppDeletion = `-- name: FinishAppDeletion :execrows
+DELETE FROM go_app_deletions WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND lease=$3::text::uuid AND available_at>clock_timestamp() AND cardinality(pending_uploads)=0
+`
+
+type FinishAppDeletionParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Lease  string `json:"lease"`
+}
+
+func (q *Queries) FinishAppDeletion(ctx context.Context, arg FinishAppDeletionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishAppDeletion, arg.Tenant, arg.App, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const lockAppDeletion = `-- name: LockAppDeletion :one
