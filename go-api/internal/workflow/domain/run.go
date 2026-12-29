@@ -13,6 +13,7 @@ import (
 var (
 	ErrTriggerEntry = errors.New("This workflow uses a trigger entry and cannot be invoked through Web App, Service API, OpenAPI, or MCP.")
 	ErrNoRun        = errors.New("workflow run not found")
+	ErrNotStoppable = errors.New("workflow run cannot be stopped")
 	ErrNoWorkflow   = errors.New("workflow not found")
 	ErrRunConflict  = errors.New("workflow execution already exists or changed")
 	ErrActiveLimit  = errors.New("too many active workflow requests")

@@ -163,3 +163,15 @@ func OpenModeMismatch(w http.ResponseWriter) {
 	WriteJSON(w, 422, map[string]any{"code": "app_mode_mismatch", "status": 422,
 		"message": "This op does not serve apps of this mode.", "hint": "describe.console_app shows the app's mode."})
 }
+
+// OpenQuery takes the first value of each key, like the OpenAPI request
+// adapter. Call ValidFields for models that ignore extra query parameters.
+func OpenQuery(r *http.Request) *OpenBody {
+	fields := map[string]any{}
+	for key, values := range r.URL.Query() {
+		if len(values) > 0 {
+			fields[key] = values[0]
+		}
+	}
+	return &OpenBody{fields: fields}
+}

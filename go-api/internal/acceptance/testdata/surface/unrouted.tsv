@@ -394,7 +394,6 @@ GET	/openapi/v1/apps/<string:app_id>/jobs/<string:job_id>:wait
 GET	/openapi/v1/apps/<string:app_id>/release:check
 GET	/openapi/v1/apps/<string:app_id>/runs
 GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>
-GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>/events
 GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>/nodes
 GET	/openapi/v1/apps/<string:app_id>/versions
 GET	/openapi/v1/mcp/knowledge
@@ -750,7 +749,6 @@ POST	/openapi/v1/apps/<string:app_id>/draft/workflow/nodes/<string:node_id>:run
 POST	/openapi/v1/apps/<string:app_id>/draft/workflow:run
 POST	/openapi/v1/apps/<string:app_id>/human-input-forms/<string:form_token>:submit
 POST	/openapi/v1/apps/<string:app_id>/jobs/<string:job_id>:stop
-POST	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>:stop
 POST	/openapi/v1/apps/<string:app_id>/tasks/<string:task_id>:stop
 POST	/openapi/v1/apps/<string:app_id>/versions/<string:version_id>:restore
 POST	/openapi/v1/apps/<string:app_id>:publish

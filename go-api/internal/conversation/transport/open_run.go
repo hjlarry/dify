@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -129,4 +131,53 @@ func withOpenFormHints(raw json.RawMessage, app string) any {
 	}
 	event["hints"] = hints
 	return event
+}
+
+func missingRun(w http.ResponseWriter) {
+	httpserver.WriteError(w, 404, "run_not_found", "No run with this id exists for this app.")
+}
+
+func (a API) openStopRun(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+	if c.App.Mode != "workflow" && c.App.Mode != "advanced-chat" {
+		httpserver.OpenModeMismatch(w)
+		return
+	}
+	wake, err := a.Service.Workflows.Runs.SignalRunStop(r.Context(), openActor(c).Principal, r.PathValue("run_id"))
+	switch {
+	case errors.Is(err, run.ErrNoRun):
+		missingRun(w)
+	case errors.Is(err, run.ErrNotStoppable):
+		httpserver.WriteError(w, 409, "run_not_stoppable", "This run has already finished, or it started before runs recorded a stop id; stop it from the console.")
+	case err != nil:
+		reject(w, err)
+	default:
+		a.Launcher.Start(wake)
+		httpserver.WriteJSON(w, 200, fields{"result": "success"})
+	}
+}
+
+func (a API) openEvents(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+	q := httpserver.OpenQuery(r)
+	snapshot := q.BoolDefault("include_state_snapshot", false)
+	follow := q.BoolDefault("continue_on_pause", false)
+	if !q.ValidFields(w) {
+		return
+	}
+	if c.App.Mode != "workflow" && c.App.Mode != "advanced-chat" {
+		httpserver.WriteError(w, 422, "unprocessable_entity", "mode_not_supported_for_event_reconnect")
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("run_id"))
+	if err != nil {
+		missingRun(w)
+		return
+	}
+	sub := execution.Subscription{Reader: a.Service.Workflows, ID: id.String(), Principal: openActor(c).Principal, Origin: "openapi", ContinueOnPause: follow}
+	state, initial, err := sub.Snapshot(r.Context(), snapshot)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	sub.Chat = state.Chat
+	streamOpenRun(w, r, sub, state.Cursor, initial)
 }

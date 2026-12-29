@@ -219,7 +219,7 @@ func (s Runs) Stop(ctx context.Context, p domain.Principal, task string) error {
 // SignalStop returns a run id only if a suspended job needs a final worker
 // pass. An active job's lease holder observes the durable cancellation flag.
 func (s Runs) SignalStop(ctx context.Context, p domain.Principal, task string) (string, error) {
-	return s.signalStop(ctx, p, task, false)
+	return s.signalStop(ctx, p, task, "", false)
 }
 
 // SignalEditorStop requires the console app_test_and_run permission. The editor
@@ -228,10 +228,23 @@ func (s Runs) SignalEditorStop(ctx context.Context, p domain.Principal, task str
 	if p.Role != "account" {
 		return "", domain.ErrNoRun
 	}
-	return s.signalStop(ctx, p, task, true)
+	return s.signalStop(ctx, p, task, "", true)
 }
 
-func (s Runs) signalStop(ctx context.Context, p domain.Principal, task string, editor bool) (string, error) {
+// SignalRunStop distinguishes an unknown run from an owned run without a
+// stoppable task. The task row is rechecked under lock before any mutation.
+func (s Runs) SignalRunStop(ctx context.Context, p domain.Principal, id string) (string, error) {
+	r, err := s.Get(ctx, p, id)
+	if err != nil {
+		return "", err
+	}
+	if r.Terminal() || r.Finished != nil || r.Task == "" {
+		return "", domain.ErrNotStoppable
+	}
+	return s.signalStop(ctx, p, r.Task, r.Owner.Run, false)
+}
+
+func (s Runs) signalStop(ctx context.Context, p domain.Principal, task, expected string, editor bool) (string, error) {
 	if s.Pool == nil || !p.Valid() || uuid.Validate(task) != nil {
 		return "", domain.ErrNoRun
 	}
@@ -239,6 +252,9 @@ func (s Runs) signalStop(ctx context.Context, p domain.Principal, task string, e
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		row, err := q.LockOwnedTask(ctx, sqlc.LockOwnedTaskParams{AppEditor: editor, Tenant: p.Tenant, App: p.App, Task: task, Actor: p.User, ActorRole: p.Role})
+		if expected != "" && (errors.Is(err, pgx.ErrNoRows) || err == nil && (row.ID != expected || row.State == "finished")) {
+			return domain.ErrNotStoppable
+		}
 		if err != nil {
 			return noRow(err, domain.ErrNoRun)
 		}

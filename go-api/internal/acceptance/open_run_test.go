@@ -198,3 +198,59 @@ func TestOpenWorkflowPause(t *testing.T) {
 	d.pauseOpen(pat, app)
 	d.pauseOpen(d.appResourceKey(app), app)
 }
+
+func TestOpenRunControl(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	app, _ := d.publish(openApprovalGraph)
+	_, pat := d.personal(app)
+	read := d.openGrant("openapi:read", d.Tenant)
+	resource := d.appResourceKey(app)
+	other := d.appResourceKey(app)
+	accountRun, token := d.pauseOpen(pat, app)
+	visitorRun, _ := d.pauseOpen(resource, app)
+	stop()
+	d.start("api")
+	base := openPrefix + "/apps/" + app + "/runs/"
+	events := base + accountRun + "/events"
+	d.json(read, "GET", events, nil, 403)
+	d.json(resource, "GET", base+visitorRun+"/events", nil, 403)
+	if res := d.json(pat, "GET", base+visitorRun+"/events", nil, 404); res["code"] != "not_found" {
+		t.Fatal(res)
+	}
+	if res := d.json(pat, "GET", base+"bad/events", nil, 404); res["code"] != "run_not_found" {
+		t.Fatal(res)
+	}
+	if res := d.json(pat, "GET", events+"?continue_on_pause=wrong", nil, 422); res["code"] != "invalid_param" {
+		t.Fatal(res)
+	}
+	frames := d.stream(pat, "GET", events+"?include_state_snapshot=y&continue_on_pause=0", nil)
+	ask := frames[len(frames)-2]
+	if frames[0]["event"] != "workflow_started" || ask["event"] != "human_input_required" || frames[len(frames)-1]["event"] != "workflow_paused" || ask["data"].(object)["form_token"] != token || ask["hints"] == nil {
+		t.Fatal("missing restored pause state")
+	}
+	for _, tc := range []struct{ key, id string }{{pat, visitorRun}, {resource, accountRun}, {other, visitorRun}, {pat, "bad"}, {pat, uuid.NewString()}} {
+		if res := d.json(tc.key, "POST", base+tc.id+":stop", object{}, 404); res["code"] != "run_not_found" {
+			t.Fatal(res)
+		}
+	}
+	for _, tc := range []struct{ key, id string }{{pat, accountRun}, {resource, visitorRun}} {
+		url := base + tc.id + ":stop"
+		if res := d.json(tc.key, "POST", url, object{}, 200); res["result"] != "success" {
+			t.Fatal(res)
+		}
+		d.await("workflow cancelled", func() bool {
+			var status string
+			return db.QueryRow(t.Context(), "SELECT status FROM workflow_runs WHERE id=$1", tc.id).Scan(&status) == nil && status == "stopped"
+		})
+		if res := d.json(tc.key, "POST", url, object{}, 409); res["code"] != "run_not_stoppable" {
+			t.Fatal(res)
+		}
+	}
+	terminal := d.stream(pat, "GET", events, nil)
+	if len(terminal) != 1 || terminal[0]["event"] != "workflow_finished" || terminal[0]["task_id"] != accountRun || terminal[0]["data"].(object)["status"] != "stopped" {
+		t.Fatal(terminal)
+	}
+}
