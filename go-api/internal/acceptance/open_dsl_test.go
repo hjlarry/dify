@@ -71,3 +71,52 @@ func TestOpenDSLExport(t *testing.T) {
 		t.Fatal("missing draft must not yield a hash")
 	}
 }
+
+func TestOpenDependencies(t *testing.T) {
+	const market = "langgenius/first:1.2.3@abc"
+	const pkg = "local/upload:4.5.6@xyz"
+	db := pgtest.Open(t)
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if c.Path != "management/installation/missing" || len(c.Body["plugin_unique_identifiers"].([]any)) != 3 {
+			t.Errorf("unexpected dependency lookup %s", c.Path)
+		}
+		mock.Reply(w, []object{{"plugin_unique_identifier": market, "current_identifier": "langgenius/first:0.1.0@old"}, {"plugin_unique_identifier": pkg}})
+	})
+	d := isolated(t, db, daemon)
+	d.start("api")
+	d.Login()
+	app, _ := d.publish(graphLLM)
+	key := "app_check_dependencies:" + app
+	path := openPrefix + "/apps/" + app + "/dependencies:check"
+	grant := d.openGrant("openapi:read", d.Tenant)
+	got := d.json(grant, "GET", path, nil, 200)
+	if len(got["hints"].([]any)) != 0 || len(got["leaked_dependencies"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	raw, err := json.Marshal(object{"app_id": app, "dependencies": []object{
+		{"type": "marketplace", "value": object{"marketplace_plugin_unique_identifier": market}},
+		{"type": "package", "value": object{"plugin_unique_identifier": pkg}},
+		{"type": "marketplace", "value": object{"marketplace_plugin_unique_identifier": "test/installed:1.0.0@known"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.cache.Set(key, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	_, restricted := d.personal(app)
+	d.json(restricted, "GET", path, nil, 403)
+	got = d.json(grant, "GET", path, nil, 200)
+	if len(got["leaked_dependencies"].([]any)) != 2 || len(got["hints"].([]any)) != 1 {
+		t.Fatal(got)
+	}
+	hint := got["hints"].([]any)[0].(object)
+	input := hint["input"].(object)
+	ids := input["identifiers"].([]any)
+	if hint["op"] != "install.plugin" || input["workspace_id"] != d.Tenant || len(ids) != 1 || ids[0] != market {
+		t.Fatal(hint)
+	}
+	if len(daemon.Calls()) != 1 {
+		t.Fatal("unauthorized or duplicate lookup")
+	}
+}

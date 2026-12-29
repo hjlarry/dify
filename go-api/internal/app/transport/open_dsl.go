@@ -32,3 +32,27 @@ func (a API) openExport(w http.ResponseWriter, r *http.Request, scope domain.Sco
 	httpserver.WriteJSON(w, 200, domain.View{"data": string(data), "draft_hash": hash})
 	return nil
 }
+
+func (a API) openDependencies(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	list, err := a.Service.MissingDependencies(r.Context(), scope)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, dep := range list {
+		if dep["type"] != "marketplace" {
+			continue
+		}
+		value, _ := dep["value"].(map[string]any)
+		if id, _ := value["marketplace_plugin_unique_identifier"].(string); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	hints := []domain.View{}
+	if len(ids) > 0 {
+		hints = append(hints, domain.View{"summary": "Install the missing marketplace plugins", "op": "install.plugin",
+			"input": domain.View{"workspace_id": scope.Tenant, "identifiers": ids}, "form": nil})
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"leaked_dependencies": list, "hints": hints})
+	return nil
+}

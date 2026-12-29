@@ -19,6 +19,7 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
 	exportPolicy := author
 	exportPolicy.WriteGrant = true
+	handle("check.console_app.dependency", author, a.authorOp("dsl", a.openDependencies))
 	handle("export.console_app.dsl", exportPolicy, a.authorOp("dsl", a.openExport))
 	handle("restore.console_app.version", author, a.authorOp("release", a.openRestore))
 	handle("publish.console_app", author, a.authorOp("release", a.openPublish))

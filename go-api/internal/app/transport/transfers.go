@@ -155,15 +155,9 @@ func (a API) dependencies(w http.ResponseWriter, r *http.Request, s domain.Scope
 	if _, err := a.Service.Detail(r.Context(), s); err != nil {
 		return err
 	}
-	list, err := a.Service.Apps.Dependencies(r.Context(), s)
+	list, err := a.Service.MissingDependencies(r.Context(), s)
 	if err != nil {
 		return err
-	}
-	if len(list) > 0 {
-		list, err = a.Service.Plugins.MissingPlugins(r.Context(), s.Tenant, list)
-		if err != nil {
-			return err
-		}
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"leaked_dependencies": list})
 	return nil

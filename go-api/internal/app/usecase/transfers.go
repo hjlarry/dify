@@ -245,3 +245,14 @@ func validateDependencies(deps []map[string]any) error {
 	}
 	return nil
 }
+
+func (s *Service) MissingDependencies(ctx context.Context, scope domain.Scope) ([]map[string]any, error) {
+	list, err := s.Apps.Dependencies(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return []map[string]any{}, nil
+	}
+	return s.Plugins.MissingPlugins(ctx, scope.Tenant, list)
+}
