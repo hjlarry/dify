@@ -197,26 +197,31 @@ func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 	return nil
 }
 
-func (a API) writeDetail(w http.ResponseWriter, r *http.Request, s domain.Scope, status int) error {
-	app, err := a.Service.Detail(r.Context(), s)
-	if err != nil {
-		return err
-	}
+func (a API) appURLs(r *http.Request) (string, string) {
 	cfg := a.Service.Auth.Config
 	base := "http://" + r.Host
 	if r.TLS != nil {
 		base = "https://" + r.Host
 	}
-	api := strings.TrimRight(cfg.ServiceAPIURL, "/")
+	api, web := strings.TrimRight(cfg.ServiceAPIURL, "/"), cfg.AppWebURL
 	if api == "" {
 		api = base
 	}
-	app["api_base_url"] = strings.TrimSuffix(api, "/v1") + "/v1"
+	if web == "" {
+		web = base
+	}
+	return strings.TrimSuffix(api, "/v1") + "/v1", web
+}
+
+func (a API) writeDetail(w http.ResponseWriter, r *http.Request, s domain.Scope, status int) error {
+	app, err := a.Service.Detail(r.Context(), s)
+	if err != nil {
+		return err
+	}
+	api, web := a.appURLs(r)
+	app["api_base_url"] = api
 	if site, _ := app["site"].(domain.View); site != nil {
-		site["app_base_url"] = base
-		if cfg.AppWebURL != "" {
-			site["app_base_url"] = cfg.AppWebURL
-		}
+		site["app_base_url"] = web
 	}
 	if r.Method == "POST" && status == 200 {
 		for _, k := range []string{"api_base_url", "icon_type", "max_active_requests", "deleted_tools", "site", "bound_agent_id", "app_id"} {

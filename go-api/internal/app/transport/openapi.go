@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net/http"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -15,6 +16,15 @@ import (
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true, External: true}, a.openApps)
 	handle("describe.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true, App: identity.DescribeApp}, a.describeOpenApp)
+	policy := identity.OpenPolicy{Personal: true, Grant: true, App: identity.ManageApp}
+	for _, mode := range []string{"workflow", "advanced-chat", "chat", "agent-chat", "agent"} {
+		suffix := strings.ReplaceAll(mode, "-", "_")
+		for _, kind := range []string{"app_info", "webapp"} {
+			handle("describe."+kind+"."+suffix, policy, a.openSetting(kind, mode))
+		}
+	}
+	handle("describe.service_api", policy, a.openSetting("service_api", "regular"))
+	handle("describe.service_api.agent", policy, a.openSetting("service_api", "agent"))
 }
 
 func openTime(t time.Time) string {

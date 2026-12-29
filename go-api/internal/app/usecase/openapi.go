@@ -79,3 +79,36 @@ func (s *Service) OpenApps(ctx context.Context, caller identity.OpenCaller, f do
 	}
 	return s.Apps.OpenApps(ctx, f)
 }
+
+// OpenSettingScope checks the explicit operation's console permission.
+// Web access to a published app never grants administrative access.
+func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, kind string) (domain.Scope, error) {
+	var sc domain.Scope
+	if c.Account == "" || c.App == nil || c.Workspace == nil || c.App.TenantID != c.Workspace.ID {
+		return sc, domain.ErrForbidden
+	}
+	scene, agent, member := "app_view_layout", "agent_preview", true
+	switch kind {
+	case "app_info":
+	case "webapp":
+		agent = "agent_access_point_view"
+	case "service_api":
+		scene, agent, member = "app_release_and_version", "agent_access_point_view", false
+	default:
+		return sc, domain.ErrInvalid
+	}
+	if s.Auth.Config.RBACEnabled && c.App.Mode == "agent" && c.App.AgentID == "" {
+		return sc, identity.ErrOpenApp
+	}
+	allowed, err := s.Auth.OpenAppPermission(ctx, c, scene, agent, member)
+	if err != nil {
+		return sc, err
+	}
+	if !allowed {
+		if !s.Auth.Config.RBACEnabled {
+			return sc, identity.Reject(403, "forbidden", "insufficient workspace role")
+		}
+		return sc, domain.ErrForbidden
+	}
+	return domain.Scope{Tenant: c.App.TenantID, App: c.App.AppID, Account: c.Account}, nil
+}

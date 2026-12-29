@@ -1,0 +1,64 @@
+package acceptance_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+)
+
+func (d *deployment) settingsToken() string {
+	return d.JSON("POST", personalEndpoint, object{"name": "Console only", "expiration": "never", "workspace_scope": object{"mode": "all"}, "resource_scope": object{"mode": "none"}}, 201)["secret"].(string)
+}
+
+func TestOpenSettings(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.env = append(d.env, "APP_WEB_URL=http://public.example")
+	d.start("api")
+	d.Login()
+	token := d.settingsToken()
+	for _, mode := range []string{"workflow", "advanced-chat", "chat", "agent-chat", "agent"} {
+		id := uuid.NewString()
+		pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,use_icon_as_answer_icon,api_rpm)
+        VALUES($1,$2,'Settings',$3,true,false,true,42)`, id, d.Tenant, mode)
+		pgtest.Exec(t, db, `INSERT INTO sites(app_id,title,default_language,code,custom_disclaimer,customize_token_strategy)
+            VALUES($1,'Site','en-US','testcode','','not_allow')`, id)
+		path := openPrefix + "/apps/" + id
+		apiPath := path + "/service-api"
+		segment := "chat"
+		if mode == "workflow" || mode == "agent" {
+			segment = mode
+		}
+		if mode == "agent" {
+			apiPath += "/agent"
+		}
+		api := d.json(token, "GET", apiPath, nil, 200)
+		if api["enabled"] != false || !strings.HasSuffix(api["base_url"].(string), "/v1") {
+			t.Fatal(api)
+		}
+		detail := d.json(token, "GET", path+"/app-info/"+mode, nil, 200)
+		if detail["name"] != "Settings" || detail["mode"] != nil || (detail["use_icon_as_answer_icon"] == true) != (mode != "workflow") {
+			t.Fatal(detail)
+		}
+		site := d.json(token, "GET", path+"/webapp/"+mode, nil, 200)
+		if site["url"] != "http://public.example/"+segment+"/testcode" || site["access_token"] != "testcode" || site["enabled"] != (mode != "agent") ||
+			(site["show_workflow_steps"] == true) != (mode == "workflow" || mode == "advanced-chat") {
+			t.Fatal(site)
+		}
+		if mode == "agent" && (site["access_ready"] != false || api["api_rpm"] != float64(42) || api["access_ready"] != false) {
+			t.Fatal(site, api)
+		}
+		if mode == "workflow" {
+			if mismatch := d.json(token, "GET", path+"/webapp/chat", nil, 422); mismatch["code"] != "app_mode_mismatch" {
+				t.Fatal(mismatch)
+			}
+			d.json(token, "GET", path+"/service-api/agent", nil, 422)
+			_, resources := d.personal("")
+			d.json(resources, "GET", path+"/app-info/workflow", nil, 403)
+			d.json(resources, "GET", apiPath, nil, 403)
+		}
+	}
+}
