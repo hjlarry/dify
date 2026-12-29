@@ -65,6 +65,7 @@ type Querier interface {
 	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
+	AdvanceMemberSpaceACL(ctx context.Context, arg AdvanceMemberSpaceACLParams) (int64, error)
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
@@ -300,6 +301,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) (int64, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
@@ -341,6 +343,7 @@ type Querier interface {
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
+	EnsureOwnerPermission(ctx context.Context, arg EnsureOwnerPermissionParams) error
 	// Merge under the conflict lock so simultaneous exclusions never lose one another.
 	ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
@@ -749,6 +752,7 @@ type Querier interface {
 	RevokeOAuthGrantTokens(ctx context.Context, arg RevokeOAuthGrantTokensParams) error
 	RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
+	RevokeSpaceMember(ctx context.Context, arg RevokeSpaceMemberParams) (int64, error)
 	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
@@ -850,6 +854,9 @@ type Querier interface {
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
+	TransferMemberApps(ctx context.Context, arg TransferMemberAppsParams) error
+	TransferMemberDatasets(ctx context.Context, arg TransferMemberDatasetsParams) error
+	TransferMemberSpace(ctx context.Context, arg TransferMemberSpaceParams) (int64, error)
 	TriggerCallback(ctx context.Context, arg TriggerCallbackParams) (TriggerCallbackRow, error)
 	TrimTriggerCallbacks(ctx context.Context) error
 	TrimTriggerDeliveries(ctx context.Context) error

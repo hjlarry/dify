@@ -61,3 +61,15 @@ func (m MemberTarget) CanChangeRole(role string, rbac bool) error {
 	}
 	return nil
 }
+
+var ErrMemberRemoveDenied = Reject(403, "forbidden", "No permission to remove member.")
+
+func (m MemberTarget) CanRemove(rbac bool) error {
+	if m.Actor == m.Member {
+		return ErrMemberSelf
+	}
+	if m.Role == "owner" || (!rbac && m.ActorRole != "owner" && m.ActorRole != "admin") {
+		return ErrMemberRemoveDenied
+	}
+	return nil
+}

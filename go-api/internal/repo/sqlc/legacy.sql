@@ -262,7 +262,10 @@ CREATE TABLE public.knowledge_fs_authorization_revisions (
 );
 CREATE TABLE public.knowledge_fs_control_space_permissions (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
-    account_id uuid NOT NULL, role varchar(32) NOT NULL, status varchar(32) NOT NULL
+    account_id uuid NOT NULL, role varchar(32) NOT NULL, status varchar(32) NOT NULL DEFAULT 'active',
+    revision bigint NOT NULL DEFAULT 0, granted_by_account_id uuid, revoked_at timestamp,
+    revoked_by_account_id uuid, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(tenant_id,control_space_id,account_id)
 );
 CREATE TABLE public.knowledge_fs_external_access_policies (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
