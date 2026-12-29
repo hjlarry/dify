@@ -12,6 +12,10 @@ import (
 
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true}
+	handle("describe.tool_provider", policy, a.openWorkspace("", a.openToolProvider))
+	handle("create.tool_provider.credential", policy, a.openWorkspace("credential_create", a.openToolCredential))
+	handle("set.tool_provider.credential", policy, a.openWorkspace("credential_manage", a.openToolCredential))
+	handle("delete.tool_provider.credential", policy, a.openWorkspace("credential_manage", a.openToolCredential))
 	handle("describe.model_provider", policy, a.openWorkspace("", a.openProvider))
 	for _, resource := range []string{"model_provider", "model"} {
 		custom := resource == "model"

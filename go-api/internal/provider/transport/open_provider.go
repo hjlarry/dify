@@ -12,6 +12,10 @@ import (
 // implementation-specific fields are never part of an OpenAPI credential.
 func credentialForm(schema object, lang string) []object {
 	fields, _ := schema["credential_form_schemas"].([]any)
+	return credentialFields(fields, lang)
+}
+
+func credentialFields(fields []any, lang string) []object {
 	form := make([]object, 0, len(fields))
 	for _, v := range fields {
 		f, ok := v.(object)
@@ -33,7 +37,11 @@ func credentialForm(schema object, lang string) []object {
 				rules = append(rules, object{"variable": rule["variable"], "value": rule["value"]})
 			}
 		}
-		form = append(form, object{"name": f["variable"], "type": f["type"], "required": f["required"] == true, "options": options,
+		name, _ := f["variable"].(string)
+		if name == "" {
+			name, _ = f["name"].(string)
+		}
+		form = append(form, object{"name": name, "type": f["type"], "required": f["required"] == true, "options": options,
 			"label": localized(f["label"], lang), "placeholder": localized(f["placeholder"], lang), "show_on": rules})
 	}
 	return form

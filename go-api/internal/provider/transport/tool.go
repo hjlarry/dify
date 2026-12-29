@@ -100,12 +100,7 @@ func (a API) tool(w http.ResponseWriter, r *http.Request, sc domain.Scope) error
 	if op == "credentials" {
 		return pluginReply(w, "", rows, nil)
 	}
-	types := []string{}
-	for _, kind := range []string{"api-key", "oauth2"} {
-		if len(provider.Schema(kind)) != 0 {
-			types = append(types, kind)
-		}
-	}
+	types := toolCredentialTypes(provider)
 	if op == "info" {
 		var masked domain.Credentials
 		if len(rows) > 0 {
@@ -182,4 +177,14 @@ func toolList(p domain.ToolProvider) []object {
 		out = append(out, object{"name": id["name"], "author": id["author"], "label": id["label"], "description": human, "parameters": row["parameters"], "labels": append([]any{}, tags...), "output_schema": schema})
 	}
 	return out
+}
+
+func toolCredentialTypes(p domain.ToolProvider) []string {
+	types := []string{}
+	for _, kind := range []string{"api-key", "oauth2"} {
+		if len(p.Schema(kind)) > 0 {
+			types = append(types, kind)
+		}
+	}
+	return types
 }

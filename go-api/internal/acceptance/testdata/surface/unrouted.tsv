@@ -48,7 +48,6 @@ DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/plugins/<path:plugin_id>
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>/credentials/<string:credential_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools/<string:workflow_tool_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
@@ -411,7 +410,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/skills
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/archive
 GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/versions
-GET	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>
 GET	/openapi/v1/workspaces/<string:workspace_id>/tools
 GET	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers
 GET	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>
@@ -484,7 +482,6 @@ PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:
 PATCH	/inner/api/agent-config/<string:agent_id>/env
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
-PATCH	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>/credentials/<string:credential_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
@@ -738,7 +735,6 @@ POST	/openapi/v1/workspaces/<string:workspace_id>/members
 POST	/openapi/v1/workspaces/<string:workspace_id>/plugins:install
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>:publish
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/imports
-POST	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>/credentials
 POST	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/api-key-subscriptions
 POST	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions
 POST	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools
