@@ -21,6 +21,8 @@ func Excerpt(ctx context.Context, ext string, data []byte, chars, pages int) (st
 		}
 		text, err := extractPDF(ctx, data, pages, chars)
 		return strings.TrimSpace(text), err
+	case ".docx", ".pptx", ".xlsx":
+		return officeExcerpt(ctx, strings.ToLower(ext), data, chars)
 	case ".rtf":
 		return rtfText(ctx, data, chars)
 	default:
