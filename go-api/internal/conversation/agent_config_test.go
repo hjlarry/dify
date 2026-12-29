@@ -162,3 +162,48 @@ func TestAgentSkillInspection(t *testing.T) {
 		get(tc.status)
 	}
 }
+
+func TestTemporarySkillDownload(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	h.connectAgent(nil)
+	archive := h.skillZip("captured", "docs/ref")
+	updated := h.skillZip("new", "docs/changed")
+	c := h.temporaryClient(nativeAssets(uuid.NewString(), archive))
+	w, _, auth := c.prepareChild(true)
+	const endpoint = "agent-call/temporary-skill-download"
+	auth["name"] = "helper"
+	h.inner(endpoint, "test-inner", auth, 404)
+	c.bindChild(w, auth)
+	h.exec("UPDATE agent_config_snapshots SET config_snapshot=$2 WHERE id=$1", c.owner.Config.Snapshot, nativeAssets(uuid.NewString(), updated))
+	h.inner(endpoint, "wrong", auth, 404)
+	auth["archive_id"] = updated
+	h.inner(endpoint, "test-inner", auth, 400)
+	delete(auth, "archive_id")
+	auth["name"] = "other"
+	h.inner(endpoint, "test-inner", auth, 404)
+	auth["name"] = "../helper"
+	h.inner(endpoint, "test-inner", auth, 400)
+	auth["name"] = "helper"
+	auth["dispatch_token"] = uuid.NewString()
+	h.inner(endpoint, "test-inner", auth, 404)
+	auth["dispatch_token"] = w.Token
+	var receipt obj
+	if err := json.Unmarshal(h.inner(endpoint, "test-inner", auth, 200), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	uri := receipt["download_uri"].(string)
+	if receipt["filename"] != "helper.zip" || receipt["mime_type"] != "application/zip" || !strings.Contains(uri, archive) {
+		t.Fatal("wrong archive")
+	}
+	response := h.request("GET", uri, nil, 200)
+	defer response.Body.Close()
+	data, err := io.ReadAll(response.Body)
+	if err != nil || int(receipt["size"].(float64)) != len(data) {
+		t.Fatal(err)
+	}
+	if err := h.s.Workflows.Runs.StopCall(t.Context(), w.Parent, w.ID, "parent_stopped"); err != nil {
+		t.Fatal(err)
+	}
+	h.inner(endpoint, "test-inner", auth, 404)
+}

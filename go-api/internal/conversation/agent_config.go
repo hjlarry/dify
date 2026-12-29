@@ -58,3 +58,22 @@ func (s *Service) assetDownload(ctx context.Context, tenant, kind string, asset 
 	}
 	return object{"filename": name, "download_uri": uri, "size": u.Size, "mime_type": cmp.Or(u.Media, media)}, nil
 }
+
+// TemporarySkill serves a single captured archive. The sandbox cannot
+// select a configuration version, tenant or arbitrary storage record.
+func (s *Service) TemporarySkill(ctx context.Context, id run.ChildIdentity, name string) (object, error) {
+	owner, err := s.Workflows.OpenCallFile(ctx, run.FileAuthority{Call: id.ID, Token: id.Token, Native: id.Run}, true)
+	if err != nil {
+		return nil, err
+	}
+	child, err := s.Workflows.ChildAccess(ctx, owner.Parent.Tenant, owner.Parent.App, owner.Context, id)
+	if err != nil || child.Plan == nil {
+		return nil, domain.MissingAsset("skill")
+	}
+	for _, grant := range child.Plan.Skills {
+		if grant.Name == name {
+			return s.assetDownload(ctx, owner.Parent.Tenant, "skill", run.AgentAsset{Kind: "tool_file", ID: grant.ID, Name: name})
+		}
+	}
+	return nil, domain.MissingAsset("skill")
+}

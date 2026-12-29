@@ -12,10 +12,26 @@ import (
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
+type childAttempt struct {
+	ID    string `json:"call_id"`
+	Run   string `json:"run_id"`
+	Token string `json:"dispatch_token"`
+}
+
+func (op childAttempt) identity() (run.ChildIdentity, bool) {
+	var r run.ChildIdentity
+	for field, raw := range map[*string]string{&r.ID: op.ID, &r.Token: op.Token, &r.Run: op.Run} {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return r, false
+		}
+		*field = id.String()
+	}
+	return r, true
+}
+
 type childOperation struct {
-	ID        string  `json:"call_id"`
-	Run       string  `json:"run_id"`
-	Token     string  `json:"dispatch_token"`
+	childAttempt
 	Action    string  `json:"action"`
 	After     int32   `json:"after_sequence"`
 	Key       string  `json:"message_key"`
@@ -31,13 +47,11 @@ type childOperation struct {
 
 func (op childOperation) request() (run.ChildRequest, *run.FileSlot, bool) {
 	r := run.ChildRequest{Action: op.Action, After: op.After}
-	for field, raw := range map[*string]string{&r.ID: op.ID, &r.Token: op.Token, &r.Run: op.Run} {
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return r, nil, false
-		}
-		*field = id.String()
+	id, ok := op.identity()
+	if !ok {
+		return r, nil, false
 	}
+	r.ChildIdentity = id
 	if op.After < 0 || op.Sequence != nil && *op.Sequence <= 0 || utf8.RuneCountInString(op.Key) > 255 || utf8.RuneCountInString(op.Question) > 2048 ||
 		len(op.Artifacts) > 100 || utf8.RuneCountInString(op.Completed) > 4096 || op.Reference != nil && utf8.RuneCountInString(*op.Reference) > 512 {
 		return r, nil, false
@@ -145,4 +159,25 @@ func (a API) agentChild(w http.ResponseWriter, req *http.Request) {
 		out["messages"], out["next_sequence"], out["has_more"] = messages, box.Page.Cursor, box.Page.More
 	}
 	httpserver.WriteJSON(w, 200, out)
+}
+
+func (a API) temporarySkill(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		childAttempt
+		Name string `json:"name"`
+	}
+	if !agentPayload(w, r, &req) {
+		return
+	}
+	id, ok := req.identity()
+	if !ok || !run.ValidAssetName(req.Name, true) {
+		httpserver.WriteError(w, 400, "invalid_request", "Invalid temporary skill request.")
+		return
+	}
+	data, err := a.Service.TemporarySkill(r.Context(), id, req.Name)
+	if err != nil {
+		httpserver.WriteError(w, 404, "not_found", "Not found.")
+		return
+	}
+	httpserver.WriteJSON(w, 200, data)
 }
