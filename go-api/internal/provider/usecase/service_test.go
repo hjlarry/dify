@@ -64,6 +64,15 @@ func TestProviderConfiguration(t *testing.T) {
 	base := domain.Target{Provider: id}
 	chat := domain.Target{Provider: id, Model: "test-chat", Type: "llm"}
 	initial := read()
+	if mode, err := svc.LLMMode(ctx, sc, chat); err != nil || mode != "chat" {
+		t.Fatal(mode, err)
+	}
+	if _, err := svc.LLMMode(ctx, sc, domain.Target{Provider: id, Type: "llm", Model: "missing"}); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal(err)
+	}
+	if _, err := svc.LLMMode(ctx, sc, base); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
 	if len(initial.List("llm", false)) != 1 || len(initial.List("rerank", false)) != 0 || initial.DefaultView("llm") != nil {
 		t.Fatal("provider discovery")
 	}
@@ -156,6 +165,9 @@ func TestProviderConfiguration(t *testing.T) {
 	models, err := svc.Models(ctx, ws, ws.Providers[0], "llm")
 	if err != nil || len(models) != 2 || models[1]["model"] != "custom" || models[1]["fetch_from"] != "customizable-model" {
 		t.Fatal(models, err)
+	}
+	if mode, err := svc.LLMMode(ctx, sc, customized); err != nil || mode != "chat" {
+		t.Fatal(mode, err)
 	}
 	model, err := svc.Resolve(ctx, sc, customized)
 	if err != nil || model.Credentials["api_key"] != "custom secret" {

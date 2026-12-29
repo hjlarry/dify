@@ -221,18 +221,61 @@ func (s *Service) Models(ctx context.Context, w Workspace, p domain.Provider, ty
 		if _, exists := w.Config.Custom[t]; !exists {
 			continue
 		}
-		var m Object
-		if _, ok := w.Config.Active(t); ok && w.Config.IsEnabled(t) {
-			model, err := s.resolve(ctx, w, t)
-			if err != nil {
-				return nil, err
-			}
-			m, err = s.Daemon.Schema(ctx, model)
-			if err != nil {
-				return nil, err
-			}
+		m, err := s.customSchema(ctx, w, t)
+		if err != nil {
+			return nil, err
 		}
 		add(t, m, "customizable-model")
 	}
 	return result, nil
+}
+
+func (s *Service) customSchema(ctx context.Context, w Workspace, t domain.Target) (Object, error) {
+	if _, ok := w.Config.Active(t); !ok || !w.Config.IsEnabled(t) {
+		return nil, nil
+	}
+	model, err := s.resolve(ctx, w, t)
+	if err != nil {
+		return nil, err
+	}
+	return s.Daemon.Schema(ctx, model)
+}
+
+// LLMMode checks the model catalog used by the editor. Predefined models
+// can be configured before the user adds credentials. A custom model only
+// needs the schema of the selected model, never unrelated providers.
+func (s *Service) LLMMode(ctx context.Context, sc domain.Scope, t domain.Target) (string, error) {
+	if t.Type != "llm" || !t.Valid() {
+		return "", domain.ErrInvalid
+	}
+	w, err := s.workspace(ctx, sc, t)
+	if err != nil {
+		return "", err
+	}
+	p, err := w.Provider(t)
+	if err != nil {
+		return "", err
+	}
+	var schema Object
+	for _, item := range p.Models() {
+		if item["model_type"] == t.Type && item["model"] == t.Model && item["deprecated"] != true {
+			schema = item
+			break
+		}
+	}
+	if schema == nil {
+		if _, ok := w.Config.Custom[t]; !ok {
+			return "", domain.ErrMissing
+		}
+		schema, err = s.customSchema(ctx, w, t)
+		if err != nil {
+			return "", err
+		}
+		if schema["deprecated"] == true {
+			return "", domain.ErrMissing
+		}
+	}
+	props, _ := schema["model_properties"].(Object)
+	mode, _ := props["mode"].(string)
+	return cmp.Or(mode, "completion"), nil
 }
