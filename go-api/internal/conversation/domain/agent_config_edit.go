@@ -14,8 +14,9 @@ import (
 )
 
 type AgentConfigEdit struct {
-	Prompt *string `json:"prompt"`
-	Note   *string `json:"note"`
+	EnvText *string `json:"env_text"`
+	Prompt  *string `json:"prompt"`
+	Note    *string `json:"note"`
 }
 
 var agentReference = regexp.MustCompile(`\[\x{a7}agent:[^\x{a7}]*\x{a7}\]`)
@@ -54,6 +55,18 @@ func (e AgentConfigEdit) Apply(raw string) (string, run.AgentSoul, error) {
 	}
 	if e.Note != nil {
 		config["config_note"] = *e.Note
+	}
+	if e.EnvText != nil {
+		vars, err := applyEnv(soul.Env.Variables, *e.EnvText)
+		if err != nil {
+			return "", soul, err
+		}
+		env, _ := config["env"].(map[string]any)
+		if env == nil {
+			env = map[string]any{}
+			config["env"] = env
+		}
+		env["variables"] = vars
 	}
 	b, err := json.Marshal(config)
 	if err != nil {

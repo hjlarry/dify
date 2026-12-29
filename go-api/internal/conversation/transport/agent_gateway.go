@@ -22,6 +22,7 @@ func (a API) agentCallbacks(mux *http.ServeMux) {
 	mux.HandleFunc("POST /inner/api/agent/knowledge/prepare", httpserver.PluginInner(a.InnerKey, a.agentSpace))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/skills/{name}/inspect", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("PUT /inner/api/agent-config/{agent}/prompt", httpserver.PluginInner(a.InnerKey, a.agentEditPrompt))
+	mux.HandleFunc("PATCH /inner/api/agent-config/{agent}/env", httpserver.PluginInner(a.InnerKey, a.agentEditEnv))
 	mux.HandleFunc("PUT /inner/api/agent-config/{agent}/note", httpserver.PluginInner(a.InnerKey, a.agentEditNote))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/manifest", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/prompt", httpserver.PluginInner(a.InnerKey, a.agentConfig))

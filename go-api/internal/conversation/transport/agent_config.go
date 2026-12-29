@@ -95,3 +95,20 @@ func (a API) agentEditNote(w http.ResponseWriter, r *http.Request) {
 	c, err := a.Service.Store.EditAgentConfig(r.Context(), body.AgentConfigTarget, domain.AgentConfigEdit{Note: body.Note})
 	configResponse(w, fields{"note": c.Soul.Note}, err)
 }
+
+func (a API) agentEditEnv(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		domain.AgentConfigTarget
+		EnvText *string `json:"env_text"`
+	}
+	if !agentPayload(w, r, &body) {
+		return
+	}
+	if body.EnvText == nil || body.User == "" {
+		configResponse(w, nil, domain.ErrInvalid)
+		return
+	}
+	body.Agent = r.PathValue("agent")
+	c, err := a.Service.Store.EditAgentConfig(r.Context(), body.AgentConfigTarget, domain.AgentConfigEdit{EnvText: body.EnvText})
+	configResponse(w, fields{"env_keys": c.Soul.ConfigKeys()}, err)
+}

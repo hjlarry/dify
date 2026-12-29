@@ -366,7 +366,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/console/api/onboarding/step-by-step-tour/state
-PATCH	/inner/api/agent-config/<string:agent_id>/env
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>

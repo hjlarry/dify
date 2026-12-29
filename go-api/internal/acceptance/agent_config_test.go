@@ -2,10 +2,12 @@ package acceptance_test
 
 import (
 	"encoding/json"
-	"github.com/google/uuid"
-	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
 type configHost struct {
@@ -126,5 +128,44 @@ func TestAgentConfigEdits(t *testing.T) {
 	body["note"] = ""
 	if r := h.request("PUT", "note", body, 200); r["note"] != "" {
 		t.Fatal(r)
+	}
+}
+
+func TestAgentConfigEnv(t *testing.T) {
+	h := agentConfigHost(t, `{"env":{"variables":[{"key":"KEEP","value":"old"},{"name":"REMOVE","value":"gone"},{"variable":"UNTOUCHED","value":"original","extra":1}],"secret_refs":[{"key":"SPECIAL"}]}}`)
+	body := h.target()
+	for _, bad := range []string{"NEW=rollback\nMISSING", "=bad", "export 1KEY=bad", "D='abc", "KEY=\"attr\" tail"} {
+		body["env_text"] = bad
+		if result := h.request("PATCH", "env", body, 400); result["code"] != "invalid_env_file" {
+			t.Fatal(result)
+		}
+	}
+	body["env_text"] = "# comment\r\nexport KEEP=new-value # comment\nREMOVE=\nNEW='two words'\n中文=OK#1\nEMPTY=\"\"\nQUOTED=\"a\\nb\\t\\\"yes\\\"\" # end\nNOT_HOST=${HOME:-unset}\n"
+	out := h.request("PATCH", "env", body, 200)
+	raw, _ := json.Marshal(out)
+	if string(raw) != `{"env_keys":["KEEP","UNTOUCHED","NEW","中文","EMPTY","QUOTED","NOT_HOST"]}` {
+		t.Fatal(out)
+	}
+	var stored string
+	if err := h.Storage.PG.QueryRow(t.Context(), "SELECT config_snapshot FROM agent_config_drafts WHERE id=$1", h.build).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Env struct {
+			Variables []object
+			Secrets   []object `json:"secret_refs"`
+		}
+	}
+	if err := json.Unmarshal([]byte(stored), &cfg); err != nil || len(cfg.Env.Secrets) != 1 || len(cfg.Env.Variables) != 7 || cfg.Env.Variables[1]["extra"] != float64(1) {
+		t.Fatal(err, cfg)
+	}
+	for i, want := range []string{"new-value", "original", "two words", "OK#1", "", "a\nb\t\"yes\"", "unset"} {
+		if cfg.Env.Variables[i]["value"] != want {
+			t.Fatal(i, cfg.Env.Variables[i])
+		}
+	}
+	body["env_text"] = "KEEP=\nKEEP=last\nDROP=again\nDROP="
+	if u := h.request("PATCH", "env", body, 200)["env_keys"].([]any); len(u) != 7 || u[0] != "KEEP" {
+		t.Fatal(u)
 	}
 }
