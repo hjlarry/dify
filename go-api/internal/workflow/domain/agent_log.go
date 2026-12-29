@@ -23,7 +23,7 @@ func agentSecret(key string) bool {
 	if strings.HasSuffix(key, "authorization") || strings.HasSuffix(key, "cookie") || strings.HasSuffix(key, "cookies") {
 		return true
 	}
-	for _, part := range []string{"token", "password", "passwd", "secret", "credential", "apikey", "accesskey", "privatekey", "base64data", "backendbindingref", "sessionsnapshot", "agentcallauthority", "temporarycall"} {
+	for _, part := range []string{"token", "password", "passwd", "secret", "credential", "apikey", "accesskey", "privatekey", "base64data", "backendbindingref", "sessionsnapshot", "agentcallauthority", "temporarycall", "capability"} {
 		if strings.Contains(key, part) {
 			return true
 		}
