@@ -125,7 +125,7 @@ func envIntOr(key string, fallback int) int {
 
 type Console struct {
 	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
-	EndUserAuth, WebappAccountLogin, ReplaceLogo, Education                              bool
+	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
 	RedisPrefix, StoragePath, InitPassword                                               string
 	AccessTTL, RefreshTTL, LoginLockout                                                  time.Duration
@@ -143,9 +143,11 @@ func loadConsole(edition string) Console {
 		KnowledgeFS: envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)), FileScan: envBool("FILE_SCAN_ENABLED", false),
 		Collaboration: envBool("ENABLE_COLLABORATION_MODE", true), PointAndTalk: envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
 		Evaluation: envBool("ENABLE_EVALUATION", false), EndUserAuth: envBool("CONSOLE_END_USER_AUTH_ENABLED", false),
-		WebappAccountLogin: envBool("WEBAPP_ACCOUNT_PASSPORT_ENABLED", false), ReplaceLogo: envBool("CAN_REPLACE_LOGO", false),
-		Education:     envBool("EDUCATION_ENABLED", false),
-		ConsoleWebURL: os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
+		WebappAccountLogin:   envBool("WEBAPP_ACCOUNT_PASSPORT_ENABLED", edition == "CLOUD"),
+		AnonymousEndUserAuth: envBool("END_USER_AUTH_ALLOW_ANONYMOUS", edition == "COMMUNITY"),
+		ReplaceLogo:          envBool("CAN_REPLACE_LOGO", false),
+		Education:            envBool("EDUCATION_ENABLED", false),
+		ConsoleWebURL:        os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
 		AppWebURL: os.Getenv("APP_WEB_URL"), ServiceAPIURL: os.Getenv("SERVICE_API_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
 		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
 		StoragePath:   envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),

@@ -33,6 +33,7 @@ type Querier interface {
 	ActiveSpaceCutover(ctx context.Context, tenant string) (string, error)
 	ActiveSpaceImageKey(ctx context.Context, arg ActiveSpaceImageKeyParams) (bool, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	AddConnectionRevision(ctx context.Context, arg AddConnectionRevisionParams) error
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
 	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
@@ -299,6 +300,7 @@ type Querier interface {
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
+	FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
@@ -617,7 +619,9 @@ type Querier interface {
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	SharedDefinition(ctx context.Context, arg SharedDefinitionParams) (SharedDefinitionRow, error)
 	SharedSite(ctx context.Context, arg SharedSiteParams) (SharedSiteRow, error)
+	SharedToolIcons(ctx context.Context, arg SharedToolIconsParams) ([]SharedToolIconsRow, error)
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)

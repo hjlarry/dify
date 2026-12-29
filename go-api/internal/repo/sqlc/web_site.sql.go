@@ -9,6 +9,112 @@ import (
 	"context"
 )
 
+const addConnectionRevision = `-- name: AddConnectionRevision :exec
+INSERT INTO end_user_connection_revisions(id,tenant_id,app_id,fingerprint,snapshot)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4,$5)
+ON CONFLICT(tenant_id,app_id,fingerprint) DO NOTHING
+`
+
+type AddConnectionRevisionParams struct {
+	ID          string `json:"id"`
+	Tenant      string `json:"tenant"`
+	App         string `json:"app"`
+	Fingerprint string `json:"fingerprint"`
+	Snapshot    string `json:"snapshot"`
+}
+
+func (q *Queries) AddConnectionRevision(ctx context.Context, arg AddConnectionRevisionParams) error {
+	_, err := q.db.Exec(ctx, addConnectionRevision,
+		arg.ID,
+		arg.Tenant,
+		arg.App,
+		arg.Fingerprint,
+		arg.Snapshot,
+	)
+	return err
+}
+
+const findConnectionRevision = `-- name: FindConnectionRevision :one
+SELECT id::text FROM end_user_connection_revisions
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid AND fingerprint=$3
+`
+
+type FindConnectionRevisionParams struct {
+	Tenant      string `json:"tenant"`
+	App         string `json:"app"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+func (q *Queries) FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error) {
+	row := q.db.QueryRow(ctx, findConnectionRevision, arg.Tenant, arg.App, arg.Fingerprint)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const sharedDefinition = `-- name: SharedDefinition :one
+SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
+ coalesce((SELECT c.config_snapshot
+    FROM agents g JOIN agent_config_snapshots c ON c.id=g.active_config_snapshot_id AND c.agent_id=g.id AND c.tenant_id=g.tenant_id
+    JOIN agent_config_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.current_snapshot_id=c.id
+    WHERE a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.id AND g.scope='roster'
+     AND g.source IN ('agent_app','imported') AND g.status='active'
+     AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')
+    LIMIT 1),'')::text AS agent,
+ CASE WHEN m.id IS NULL THEN NULL ELSE json_build_object(
+  'opening_statement',m.opening_statement,'suggested_questions',m.suggested_questions,
+  'suggested_questions_after_answer',m.suggested_questions_after_answer,'speech_to_text',m.speech_to_text,
+  'text_to_speech',m.text_to_speech,'retriever_resource',m.retriever_resource,'more_like_this',m.more_like_this,
+  'sensitive_word_avoidance',m.sensitive_word_avoidance,'file_upload',m.file_upload,
+  'user_input_form',m.user_input_form,'agent_mode',m.agent_mode) END::json AS model
+FROM sites s JOIN apps a ON a.id=s.app_id
+LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workflow_id AND w.app_id=a.id
+ AND w.tenant_id=a.tenant_id AND w.version<>'draft'
+LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+ AND s.id=$3::text::uuid AND s.code=$4::text
+ AND a.enable_site AND a.status='normal' AND s.status='normal'
+ AND coalesce(a.workflow_id::text,'')=$5::text
+ AND coalesce(a.app_model_config_id::text,'')=$6::text
+`
+
+type SharedDefinitionParams struct {
+	Tenant      string `json:"tenant"`
+	App         string `json:"app"`
+	Site        string `json:"site"`
+	Code        string `json:"code"`
+	Workflow    string `json:"workflow"`
+	ModelConfig string `json:"model_config"`
+}
+
+type SharedDefinitionRow struct {
+	Mode     string `json:"mode"`
+	Graph    string `json:"graph"`
+	Features string `json:"features"`
+	Agent    string `json:"agent"`
+	Model    []byte `json:"model"`
+}
+
+func (q *Queries) SharedDefinition(ctx context.Context, arg SharedDefinitionParams) (SharedDefinitionRow, error) {
+	row := q.db.QueryRow(ctx, sharedDefinition,
+		arg.Tenant,
+		arg.App,
+		arg.Site,
+		arg.Code,
+		arg.Workflow,
+		arg.ModelConfig,
+	)
+	var i SharedDefinitionRow
+	err := row.Scan(
+		&i.Mode,
+		&i.Graph,
+		&i.Features,
+		&i.Agent,
+		&i.Model,
+	)
+	return i, err
+}
+
 const sharedSite = `-- name: SharedSite :one
 SELECT t.plan,coalesce(t.custom_config,'')::text AS custom_config,a.mode,
  coalesce(m.agent_mode,'')::text AS agent_mode,
@@ -59,6 +165,41 @@ func (q *Queries) SharedSite(ctx context.Context, arg SharedSiteParams) (SharedS
 		&i.Settings,
 	)
 	return i, err
+}
+
+const sharedToolIcons = `-- name: SharedToolIcons :many
+SELECT id::text,icon FROM tool_api_providers
+WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
+`
+
+type SharedToolIconsParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+type SharedToolIconsRow struct {
+	ID   string `json:"id"`
+	Icon string `json:"icon"`
+}
+
+func (q *Queries) SharedToolIcons(ctx context.Context, arg SharedToolIconsParams) ([]SharedToolIconsRow, error) {
+	rows, err := q.db.Query(ctx, sharedToolIcons, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SharedToolIconsRow{}
+	for rows.Next() {
+		var i SharedToolIconsRow
+		if err := rows.Scan(&i.ID, &i.Icon); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upgradeLegacyAgentMode = `-- name: UpgradeLegacyAgentMode :execrows

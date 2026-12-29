@@ -473,3 +473,15 @@ CREATE TABLE public.agent_skill_binding_snapshots (
     UNIQUE(tenant_id,agent_id,config_snapshot_id,priority)
 );
 CREATE INDEX agent_skill_binding_snapshots_agent_snapshot_idx ON public.agent_skill_binding_snapshots(tenant_id,agent_id,config_snapshot_id);
+
+-- Dify 1.21.1 migration 6ef794ace1e2. Revisions are shared with existing WebApps.
+CREATE TABLE public.end_user_connection_revisions (
+    id uuid PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    fingerprint varchar(64) NOT NULL,
+    snapshot text NOT NULL,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT end_user_connection_revision_content_key UNIQUE(tenant_id,app_id,fingerprint),
+    CONSTRAINT end_user_connection_revision_scope_key UNIQUE(id,tenant_id,app_id)
+);

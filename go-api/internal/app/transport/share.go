@@ -25,6 +25,12 @@ func (a Share) Register(mux *http.ServeMux) {
 	a.read(mux, "/api/site", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {
 		return a.Service.SharedSite(r.Context(), sub, a.Files)
 	})
+	a.read(mux, "/api/parameters", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {
+		return a.Service.SharedParameters(r.Context(), sub, a.Files.Limits)
+	})
+	a.read(mux, "/api/meta", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {
+		return a.Service.SharedMeta(r.Context(), sub)
+	})
 }
 
 func (a Share) read(mux *http.ServeMux, path string, load func(*http.Request, identity.WebSubject) (domain.View, error)) {

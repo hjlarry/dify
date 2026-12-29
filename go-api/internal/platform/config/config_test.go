@@ -41,3 +41,20 @@ func TestAgentShellEnabled(t *testing.T) {
 		}
 	}
 }
+
+func TestWebPassportDefaults(t *testing.T) {
+	for _, edition := range []string{"COMMUNITY", "ENTERPRISE", "CLOUD"} {
+		t.Setenv("WEBAPP_ACCOUNT_PASSPORT_ENABLED", "")
+		t.Setenv("END_USER_AUTH_ALLOW_ANONYMOUS", "")
+		c := loadConsole(edition)
+		if c.WebappAccountLogin != (edition == "CLOUD") || c.AnonymousEndUserAuth != (edition == "COMMUNITY") {
+			t.Fatal(edition)
+		}
+		t.Setenv("WEBAPP_ACCOUNT_PASSPORT_ENABLED", "true")
+		t.Setenv("END_USER_AUTH_ALLOW_ANONYMOUS", "false")
+		c = loadConsole(edition)
+		if !c.WebappAccountLogin || c.AnonymousEndUserAuth {
+			t.Fatal(edition)
+		}
+	}
+}

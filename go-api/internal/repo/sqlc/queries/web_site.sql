@@ -19,3 +19,41 @@ UPDATE apps SET mode='agent-chat'
 WHERE id=sqlc.arg(app)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
  AND app_model_config_id=sqlc.arg(model_config)::text::uuid AND mode='chat'
  AND status='normal' AND enable_site;
+
+-- name: SharedDefinition :one
+SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
+ coalesce((SELECT c.config_snapshot
+    FROM agents g JOIN agent_config_snapshots c ON c.id=g.active_config_snapshot_id AND c.agent_id=g.id AND c.tenant_id=g.tenant_id
+    JOIN agent_config_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.current_snapshot_id=c.id
+    WHERE a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.id AND g.scope='roster'
+     AND g.source IN ('agent_app','imported') AND g.status='active'
+     AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')
+    LIMIT 1),'')::text AS agent,
+ CASE WHEN m.id IS NULL THEN NULL ELSE json_build_object(
+  'opening_statement',m.opening_statement,'suggested_questions',m.suggested_questions,
+  'suggested_questions_after_answer',m.suggested_questions_after_answer,'speech_to_text',m.speech_to_text,
+  'text_to_speech',m.text_to_speech,'retriever_resource',m.retriever_resource,'more_like_this',m.more_like_this,
+  'sensitive_word_avoidance',m.sensitive_word_avoidance,'file_upload',m.file_upload,
+  'user_input_form',m.user_input_form,'agent_mode',m.agent_mode) END::json AS model
+FROM sites s JOIN apps a ON a.id=s.app_id
+LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workflow_id AND w.app_id=a.id
+ AND w.tenant_id=a.tenant_id AND w.version<>'draft'
+LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+ AND s.id=sqlc.arg(site)::text::uuid AND s.code=sqlc.arg(code)::text
+ AND a.enable_site AND a.status='normal' AND s.status='normal'
+ AND coalesce(a.workflow_id::text,'')=sqlc.arg(workflow)::text
+ AND coalesce(a.app_model_config_id::text,'')=sqlc.arg(model_config)::text;
+
+-- name: SharedToolIcons :many
+SELECT id::text,icon FROM tool_api_providers
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: FindConnectionRevision :one
+SELECT id::text FROM end_user_connection_revisions
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND fingerprint=sqlc.arg(fingerprint);
+
+-- name: AddConnectionRevision :exec
+INSERT INTO end_user_connection_revisions(id,tenant_id,app_id,fingerprint,snapshot)
+VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(fingerprint),sqlc.arg(snapshot))
+ON CONFLICT(tenant_id,app_id,fingerprint) DO NOTHING;
