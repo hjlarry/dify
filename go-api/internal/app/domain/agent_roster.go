@@ -22,6 +22,7 @@ type Roster interface {
 	InviteAgents(context.Context, Scope, Filter) (Page, error)
 	AgentReferences(context.Context, Scope, Filter, []string) (map[string]AgentReferences, error)
 	AgentRuntimeApplication(ctx context.Context, tenant, agent string) (string, error)
+	PrepareAgentDebug(context.Context, Scope, bool, string) (AgentDebug, error)
 	UpdateAgentFeatures(context.Context, Scope, map[string]any) error
 	CreateAgent(context.Context, Scope, AgentMetadata) (Scope, error)
 	CopyAgent(context.Context, Scope, AgentCopy) (Scope, error)

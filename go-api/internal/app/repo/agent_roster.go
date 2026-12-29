@@ -23,7 +23,7 @@ func (s *Store) CreateAgent(ctx context.Context, sc domain.Scope, m domain.Agent
 		if err := createRosterAgent(ctx, q, &sc, m, nil); err != nil {
 			return err
 		}
-		_, err := startBuildThread(ctx, q, sc)
+		_, err := startDebugThread(ctx, q, sc, "debug_build")
 		return err
 	})
 	if err != nil {
@@ -72,8 +72,8 @@ func createRosterAgent(ctx context.Context, q *sqlc.Queries, created *domain.Sco
 	return nil
 }
 
-func startBuildThread(ctx context.Context, q *sqlc.Queries, sc domain.Scope) (string, error) {
-	id, err := q.StartAgentBuildThread(ctx, sqlc.StartAgentBuildThreadParams{Tenant: sc.Tenant, App: sc.App, Agent: sc.Agent, Account: sc.Account})
+func startDebugThread(ctx context.Context, q *sqlc.Queries, sc domain.Scope, draftType string) (string, error) {
+	id, err := q.StartAgentDebugThread(ctx, sqlc.StartAgentDebugThreadParams{DraftType: draftType, Tenant: sc.Tenant, App: sc.App, Agent: sc.Agent, Account: sc.Account})
 	return id, missing(err, domain.ErrMissing)
 }
 
@@ -94,9 +94,9 @@ func (s *Store) AgentBuild(ctx context.Context, sc domain.Scope) (domain.AgentBu
 }
 
 func ensureBuildThread(ctx context.Context, q *sqlc.Queries, sc domain.Scope, b *domain.AgentBuild) error {
-	thread, err := q.AgentBuildThread(ctx, sqlc.AgentBuildThreadParams{Tenant: sc.Tenant, Agent: sc.Agent, Account: sc.Account, App: sc.App})
+	thread, err := q.AgentDebugThread(ctx, sqlc.AgentDebugThreadParams{DraftType: "debug_build", Tenant: sc.Tenant, Agent: sc.Agent, Account: sc.Account, App: sc.App})
 	if errors.Is(err, pgx.ErrNoRows) {
-		b.Conversation, err = startBuildThread(ctx, q, sc)
+		b.Conversation, err = startDebugThread(ctx, q, sc, "debug_build")
 		return err
 	}
 	b.Conversation, b.Messages = thread.Conversation, thread.Messages
@@ -110,11 +110,9 @@ func (s *Store) AgentRuntimeApplication(ctx context.Context, tenant, agent strin
 
 func (s *Store) UpdateAgentFeatures(ctx context.Context, sc domain.Scope, features map[string]any) error {
 	return s.editAgent(ctx, sc, func(e agentEditor) error {
-		app, err := e.q.AgentRuntimeApplication(ctx, sqlc.AgentRuntimeApplicationParams{Tenant: sc.Tenant, Agent: sc.Agent})
-		if err != nil {
-			return missing(err, domain.ErrAgentMissing)
+		if err := e.resolveRuntime(ctx); err != nil {
+			return err
 		}
-		sc.App = app
-		return linkModel(ctx, e.q, sc, features)
+		return linkModel(ctx, e.q, e.sc, features)
 	})
 }

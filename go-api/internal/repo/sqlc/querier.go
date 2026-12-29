@@ -79,7 +79,6 @@ type Querier interface {
 	// Publication counters retain all other filters. A separate selected CTE
 	// keeps both counts available on empty pages and out-of-range offsets.
 	AgentAppPage(ctx context.Context, arg AgentAppPageParams) (AgentAppPageRow, error)
-	AgentBuildThread(ctx context.Context, arg AgentBuildThreadParams) (AgentBuildThreadRow, error)
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
@@ -100,6 +99,7 @@ type Querier interface {
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
 	AgentCopyOrigin(ctx context.Context, arg AgentCopyOriginParams) (AgentCopyOriginRow, error)
 	AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error)
+	AgentDebugThread(ctx context.Context, arg AgentDebugThreadParams) (AgentDebugThreadRow, error)
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
 	AgentFileTenant(ctx context.Context, tenant string) (bool, error)
@@ -904,6 +904,7 @@ type Querier interface {
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RevokeSpaceMember(ctx context.Context, arg RevokeSpaceMemberParams) (int64, error)
 	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
+	RosterDebugAgent(ctx context.Context, arg RosterDebugAgentParams) (string, error)
 	// Draft and published workflow bindings count once per app. Ignore stale
 	// workflow releases. Direct Agent callers come only from an accessible
 	// caller's shared draft or published config, never its personal Build copy.
@@ -995,7 +996,7 @@ type Querier interface {
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
-	StartAgentBuildThread(ctx context.Context, arg StartAgentBuildThreadParams) (string, error)
+	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
 	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)

@@ -202,3 +202,13 @@ func MissingAgentFiles(files, owned []string) error {
 	missing := slices.DeleteFunc(files, func(id string) bool { _, ok := slices.BinarySearch(owned, id); return ok })
 	return identity.Reject(400, "invalid_param", "Upload files no longer exist: ['"+strings.Join(missing, "', '")+"']")
 }
+
+type AgentDebug struct {
+	ConfigVersion
+	App, Conversation string
+}
+
+var (
+	ErrDebugConversation  = identity.Reject(404, "not_found", "Conversation Not Exists.")
+	ErrPreviewUnavailable = identity.Reject(403, "agent_preview_unavailable", "Agent preview is not available in this edition.")
+)

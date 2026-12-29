@@ -110,3 +110,15 @@ func (s *Service) PublishAgent(ctx context.Context, sc domain.Scope, note *strin
 	}
 	return s.Apps.PublishAgent(ctx, sc, source, note)
 }
+
+func (s *Service) PrepareAgentDebug(ctx context.Context, sc domain.Scope, build bool, conversation string) (domain.AgentDebug, error) {
+	if sc.Agent != "" {
+		if err := s.AgentAccess(ctx, sc, "agent_test_and_run", true); err != nil {
+			return domain.AgentDebug{}, err
+		}
+	}
+	if !build && s.Auth.Config.Edition != "CLOUD" && s.Auth.Config.Edition != "ENTERPRISE" {
+		return domain.AgentDebug{}, domain.ErrPreviewUnavailable
+	}
+	return s.Apps.PrepareAgentDebug(ctx, sc, build, conversation)
+}

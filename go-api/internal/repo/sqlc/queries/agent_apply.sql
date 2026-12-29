@@ -6,7 +6,9 @@ VALUES(sqlc.arg(home)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(agent)::
 SELECT c.id::text AS conversation,c.app_id::text AS app,c.agent_workspace_binding_id::text AS binding
 FROM conversations c JOIN agent_debug_conversations d ON c.app_id=d.app_id AND c.id=d.conversation_id
 WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.agent_id=sqlc.arg(agent)::text::uuid
- AND d.draft_type='draft' AND c.is_deleted=false AND c.agent_workspace_binding_id IS NOT NULL
+ AND d.draft_type='draft' AND c.is_deleted=false
+ AND (sqlc.arg(editor)::text='' OR (d.account_id=nullif(sqlc.arg(editor)::text,'')::uuid AND c.app_id=nullif(sqlc.arg(runtime_app)::text,'')::uuid
+  AND c.from_source='console' AND c.from_account_id=d.account_id AND c.from_end_user_id IS NULL)) AND c.agent_workspace_binding_id IS NOT NULL
 ORDER BY c.id FOR UPDATE OF c;
 
 -- name: LockPreviewWorkspace :one

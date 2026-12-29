@@ -38,9 +38,9 @@ func (s *Store) PrepareBuildApply(ctx context.Context, sc domain.Scope) (domain.
 	return out, err
 }
 
-func (e agentEditor) retirePreviews(ctx context.Context, shared sqlc.EditorDraftRow) error {
+func (e agentEditor) retirePreviews(ctx context.Context, shared sqlc.EditorDraftRow, editor string) error {
 	sc, q := e.sc, e.q
-	rows, err := q.LockAgentPreviews(ctx, sqlc.LockAgentPreviewsParams{Tenant: sc.Tenant, Agent: sc.Agent})
+	rows, err := q.LockAgentPreviews(ctx, sqlc.LockAgentPreviewsParams{Tenant: sc.Tenant, Agent: sc.Agent, Editor: editor, RuntimeApp: sc.App})
 	if err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (s *Store) ApplyBuild(ctx context.Context, sc domain.Scope, expected domain
 		if err = e.checkResources(ctx, config); err != nil {
 			return err
 		}
-		if err = e.retirePreviews(ctx, shared); err != nil {
+		if err = e.retirePreviews(ctx, shared, ""); err != nil {
 			return err
 		}
 		if err = e.retireBinding(ctx, current.Binding, current.Workspace); err != nil {

@@ -192,7 +192,7 @@ func (s *Store) RefreshBuild(ctx context.Context, sc domain.Scope) (string, erro
 				return err
 			}
 		}
-		conversation, err = startBuildThread(ctx, e.q, e.sc)
+		conversation, err = startDebugThread(ctx, e.q, e.sc, "debug_build")
 		return err
 	})
 	return conversation, err

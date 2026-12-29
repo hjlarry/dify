@@ -52,17 +52,8 @@ func (s *Store) SelectAgentConfig(ctx context.Context, sc domain.Scope, in domai
 	}
 	if sc.Agent != "" {
 		err := s.editAgent(ctx, sc, func(e agentEditor) error {
-			if e.active.Scope == "workflow_only" && e.active.Backing == "" {
-				head, err := e.q.AgentComposerHead(ctx, sqlc.AgentComposerHeadParams{Tenant: sc.Tenant, Agent: sc.Agent})
-				if err != nil {
-					return err
-				}
-				if err = e.ensureRuntimeApp(ctx, head.IdentityDoc); err != nil {
-					return err
-				}
-			}
-			if _, err := e.q.AgentRuntimeApplication(ctx, sqlc.AgentRuntimeApplicationParams{Tenant: sc.Tenant, Agent: sc.Agent}); err != nil {
-				return missing(err, domain.ErrAgentMissing)
+			if err := e.resolveRuntime(ctx); err != nil {
+				return err
 			}
 			return selectVersion(e)
 		})

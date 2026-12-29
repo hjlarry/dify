@@ -9,35 +9,37 @@ import (
 	"context"
 )
 
-const agentBuildThread = `-- name: AgentBuildThread :one
+const agentDebugThread = `-- name: AgentDebugThread :one
 SELECT c.id::text AS conversation,
  (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id AND m.app_id=c.app_id) AS messages
 FROM agent_debug_conversations d JOIN conversations c ON c.id=d.conversation_id
 WHERE d.tenant_id=$1::text::uuid AND d.agent_id=$2::text::uuid
- AND d.account_id=$3::text::uuid AND d.draft_type='debug_build'
- AND c.app_id=$4::text::uuid AND c.from_source='console' AND c.from_account_id=d.account_id AND NOT c.is_deleted
+ AND d.account_id=$3::text::uuid AND d.draft_type=$4::text AND d.app_id=c.app_id
+ AND c.app_id=$5::text::uuid AND c.from_source='console' AND c.from_account_id=d.account_id AND c.from_end_user_id IS NULL AND c.mode='agent' AND NOT c.is_deleted
 `
 
-type AgentBuildThreadParams struct {
-	Tenant  string `json:"tenant"`
-	Agent   string `json:"agent"`
-	Account string `json:"account"`
-	App     string `json:"app"`
+type AgentDebugThreadParams struct {
+	Tenant    string `json:"tenant"`
+	Agent     string `json:"agent"`
+	Account   string `json:"account"`
+	DraftType string `json:"draft_type"`
+	App       string `json:"app"`
 }
 
-type AgentBuildThreadRow struct {
+type AgentDebugThreadRow struct {
 	Conversation string `json:"conversation"`
 	Messages     int64  `json:"messages"`
 }
 
-func (q *Queries) AgentBuildThread(ctx context.Context, arg AgentBuildThreadParams) (AgentBuildThreadRow, error) {
-	row := q.db.QueryRow(ctx, agentBuildThread,
+func (q *Queries) AgentDebugThread(ctx context.Context, arg AgentDebugThreadParams) (AgentDebugThreadRow, error) {
+	row := q.db.QueryRow(ctx, agentDebugThread,
 		arg.Tenant,
 		arg.Agent,
 		arg.Account,
+		arg.DraftType,
 		arg.App,
 	)
-	var i AgentBuildThreadRow
+	var i AgentDebugThreadRow
 	err := row.Scan(&i.Conversation, &i.Messages)
 	return i, err
 }
@@ -142,32 +144,53 @@ func (q *Queries) LockAgentBuildOwner(ctx context.Context, arg LockAgentBuildOwn
 	return i, err
 }
 
-const startAgentBuildThread = `-- name: StartAgentBuildThread :one
+const rosterDebugAgent = `-- name: RosterDebugAgent :one
+SELECT g.id::text AS agent FROM agents g
+WHERE g.tenant_id=$1::text::uuid AND g.app_id=$2::text::uuid
+ AND g.agent_kind='dify_agent' AND g.status='active' AND g.scope='roster' AND g.source IN ('agent_app','imported')
+ORDER BY g.created_at DESC,g.id DESC LIMIT 1
+`
+
+type RosterDebugAgentParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) RosterDebugAgent(ctx context.Context, arg RosterDebugAgentParams) (string, error) {
+	row := q.db.QueryRow(ctx, rosterDebugAgent, arg.Tenant, arg.App)
+	var agent string
+	err := row.Scan(&agent)
+	return agent, err
+}
+
+const startAgentDebugThread = `-- name: StartAgentDebugThread :one
 WITH created AS (
  INSERT INTO conversations(app_id,model_id,mode,name,inputs,introduction,system_instruction,system_instruction_tokens,status,invoke_from,from_source,from_account_id)
- SELECT a.id,'','agent','Agent Debugging Conversation','{}','','',0,'normal','debugger','console',$3::text::uuid
- FROM apps a WHERE a.id=$4::text::uuid AND a.tenant_id=$1::text::uuid
+ SELECT a.id,'','agent','Agent Debugging Conversation','{}','','',0,'normal','debugger','console',$4::text::uuid
+ FROM apps a WHERE a.id=$5::text::uuid AND a.tenant_id=$1::text::uuid
   AND a.mode='agent' AND a.status='normal'
  RETURNING id,app_id,from_account_id
 )
 INSERT INTO agent_debug_conversations(tenant_id,agent_id,app_id,account_id,draft_type,conversation_id)
-SELECT $1::text::uuid,$2::text::uuid,app_id,from_account_id,'debug_build',id FROM created
+SELECT $1::text::uuid,$2::text::uuid,app_id,from_account_id,$3::text,id FROM created
 ON CONFLICT (tenant_id,agent_id,account_id,draft_type) DO UPDATE
  SET app_id=excluded.app_id,conversation_id=excluded.conversation_id,updated_at=now()
 RETURNING conversation_id::text AS conversation
 `
 
-type StartAgentBuildThreadParams struct {
-	Tenant  string `json:"tenant"`
-	Agent   string `json:"agent"`
-	Account string `json:"account"`
-	App     string `json:"app"`
+type StartAgentDebugThreadParams struct {
+	Tenant    string `json:"tenant"`
+	Agent     string `json:"agent"`
+	DraftType string `json:"draft_type"`
+	Account   string `json:"account"`
+	App       string `json:"app"`
 }
 
-func (q *Queries) StartAgentBuildThread(ctx context.Context, arg StartAgentBuildThreadParams) (string, error) {
-	row := q.db.QueryRow(ctx, startAgentBuildThread,
+func (q *Queries) StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error) {
+	row := q.db.QueryRow(ctx, startAgentDebugThread,
 		arg.Tenant,
 		arg.Agent,
+		arg.DraftType,
 		arg.Account,
 		arg.App,
 	)

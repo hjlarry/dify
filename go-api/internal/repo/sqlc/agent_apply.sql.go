@@ -55,13 +55,17 @@ const lockAgentPreviews = `-- name: LockAgentPreviews :many
 SELECT c.id::text AS conversation,c.app_id::text AS app,c.agent_workspace_binding_id::text AS binding
 FROM conversations c JOIN agent_debug_conversations d ON c.app_id=d.app_id AND c.id=d.conversation_id
 WHERE d.tenant_id=$1::text::uuid AND d.agent_id=$2::text::uuid
- AND d.draft_type='draft' AND c.is_deleted=false AND c.agent_workspace_binding_id IS NOT NULL
+ AND d.draft_type='draft' AND c.is_deleted=false
+ AND ($3::text='' OR (d.account_id=nullif($3::text,'')::uuid AND c.app_id=nullif($4::text,'')::uuid
+  AND c.from_source='console' AND c.from_account_id=d.account_id AND c.from_end_user_id IS NULL)) AND c.agent_workspace_binding_id IS NOT NULL
 ORDER BY c.id FOR UPDATE OF c
 `
 
 type LockAgentPreviewsParams struct {
-	Tenant string `json:"tenant"`
-	Agent  string `json:"agent"`
+	Tenant     string `json:"tenant"`
+	Agent      string `json:"agent"`
+	Editor     string `json:"editor"`
+	RuntimeApp string `json:"runtime_app"`
 }
 
 type LockAgentPreviewsRow struct {
@@ -71,7 +75,12 @@ type LockAgentPreviewsRow struct {
 }
 
 func (q *Queries) LockAgentPreviews(ctx context.Context, arg LockAgentPreviewsParams) ([]LockAgentPreviewsRow, error) {
-	rows, err := q.db.Query(ctx, lockAgentPreviews, arg.Tenant, arg.Agent)
+	rows, err := q.db.Query(ctx, lockAgentPreviews,
+		arg.Tenant,
+		arg.Agent,
+		arg.Editor,
+		arg.RuntimeApp,
+	)
 	if err != nil {
 		return nil, err
 	}
