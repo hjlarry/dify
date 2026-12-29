@@ -38,3 +38,19 @@ ON CONFLICT (tenant_id,category) DO UPDATE SET
     include_plugins=CASE WHEN s.upgrade_mode='partial'
         THEN (s.include_plugins::jsonb - sqlc.arg(plugin)::text)::json ELSE s.include_plugins END,
     updated_at=CURRENT_TIMESTAMP;
+
+-- Match a literal plugin prefix. Underscores in plugin names are not wildcards.
+-- Model-specific credentials and the provider rows survive an uninstall.
+-- name: RemovePluginProviderCredentials :many
+WITH forgotten AS (
+    DELETE FROM tenant_preferred_model_providers
+    WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND starts_with(provider_name,sqlc.arg(prefix)::text)
+), removed AS (
+    DELETE FROM provider_credentials
+    WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND starts_with(provider_name,sqlc.arg(prefix)::text)
+    RETURNING id
+)
+UPDATE providers SET credential_id=NULL,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND starts_with(provider_name,sqlc.arg(prefix)::text)
+AND credential_id IN (SELECT id FROM removed)
+RETURNING id::text AS id;

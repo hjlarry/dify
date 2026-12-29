@@ -651,6 +651,9 @@ type Querier interface {
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
+	// Match a literal plugin prefix. Underscores in plugin names are not wildcards.
+	// Model-specific credentials and the provider rows survive an uninstall.
+	RemovePluginProviderCredentials(ctx context.Context, arg RemovePluginProviderCredentialsParams) ([]string, error)
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error

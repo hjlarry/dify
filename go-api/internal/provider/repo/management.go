@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -65,4 +66,30 @@ func (s *Store) ExcludePluginUpgrade(ctx context.Context, tenant, category, id s
 		return domain.ErrInvalid
 	}
 	return sqlc.New(s.Pool).ExcludePluginUpgrade(ctx, sqlc.ExcludePluginUpgradeParams{Tenant: tenant, Category: category, Plugin: id})
+}
+
+func (s *Store) RemovePluginCredentials(ctx context.Context, tenant, plugin string) error {
+	if !domain.ValidPluginID(plugin) {
+		return domain.ErrPluginIdentity
+	}
+	var bindings []string
+	err := s.write(ctx, domain.Scope{Tenant: tenant}, func(q *sqlc.Queries) error {
+		var err error
+		bindings, err = q.RemovePluginProviderCredentials(ctx, sqlc.RemovePluginProviderCredentialsParams{Tenant: tenant, Prefix: plugin + "/"})
+		return err
+	})
+	if err != nil || s.Cache == nil {
+		return err
+	}
+	pipe := s.Cache.Pipeline()
+	for _, id := range bindings {
+		pipe.Del(ctx, s.key("provider_credentials:v2:tenant_id:"+tenant+":id:"+id))
+	}
+	for _, source := range []string{"preferred_model_providers", "provider_credentials"} {
+		key := s.key("provider_configurations:tenant:" + tenant + ":source:" + source + ":version")
+		pipe.Incr(ctx, key)
+		pipe.Expire(ctx, key, 6*time.Minute)
+	}
+	_, _ = pipe.Exec(ctx)
+	return nil
 }

@@ -87,6 +87,48 @@ func (q *Queries) PluginPermissions(ctx context.Context, tenant string) (PluginP
 	return i, err
 }
 
+const removePluginProviderCredentials = `-- name: RemovePluginProviderCredentials :many
+WITH forgotten AS (
+    DELETE FROM tenant_preferred_model_providers
+    WHERE tenant_id=$1::text::uuid AND starts_with(provider_name,$2::text)
+), removed AS (
+    DELETE FROM provider_credentials
+    WHERE tenant_id=$1::text::uuid AND starts_with(provider_name,$2::text)
+    RETURNING id
+)
+UPDATE providers SET credential_id=NULL,updated_at=now()
+WHERE tenant_id=$1::text::uuid AND starts_with(provider_name,$2::text)
+AND credential_id IN (SELECT id FROM removed)
+RETURNING id::text AS id
+`
+
+type RemovePluginProviderCredentialsParams struct {
+	Tenant string `json:"tenant"`
+	Prefix string `json:"prefix"`
+}
+
+// Match a literal plugin prefix. Underscores in plugin names are not wildcards.
+// Model-specific credentials and the provider rows survive an uninstall.
+func (q *Queries) RemovePluginProviderCredentials(ctx context.Context, arg RemovePluginProviderCredentialsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, removePluginProviderCredentials, arg.Tenant, arg.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setPluginAutoUpgrade = `-- name: SetPluginAutoUpgrade :exec
 INSERT INTO tenant_plugin_auto_upgrade_strategies
     (tenant_id,category,strategy_setting,upgrade_time_of_day,upgrade_mode,exclude_plugins,include_plugins)
