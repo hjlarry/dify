@@ -90,6 +90,9 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 	scene, agent, member := "app_view_layout", "agent_preview", true
 	switch kind {
 	case "app_info":
+		if write {
+			scene, agent, member = "app_edit", "agent_edit", false
+		}
 	case "webapp":
 		agent = "agent_access_point_view"
 	case "service_api":

@@ -30,15 +30,11 @@ func (a API) openSetting(kind, mode string) func(http.ResponseWriter, *http.Requ
 		}
 		var settings domain.OpenSettings
 		if write {
-			body, ok := httpserver.ReadOpenBody(w, r, "ServiceApiPatch", 1<<20)
+			change, ok := readSettingsChange(w, r, kind, caller.App)
 			if !ok {
 				return
 			}
-			enabled := body.Bool("enabled", true)
-			if !body.Valid(w) {
-				return
-			}
-			settings, err = a.Service.Apps.WriteSettings(r.Context(), scope, domain.SettingsChange{Mode: caller.App.Mode, AgentID: caller.App.AgentID, APIEnabled: enabled})
+			settings, err = a.Service.Apps.WriteSettings(r.Context(), scope, change)
 		} else {
 			settings, err = a.Service.Apps.OpenSettings(r.Context(), scope, caller.App.Mode)
 		}

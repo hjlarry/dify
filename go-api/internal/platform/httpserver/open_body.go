@@ -3,11 +3,13 @@ package httpserver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // OpenBody consumes a strict OpenAPI object field by field. Report all
@@ -116,4 +118,20 @@ func (b *OpenBody) Valid(w http.ResponseWriter) bool {
 	}
 	ValidationFailed(w, b.problems...)
 	return false
+}
+
+func (b *OpenBody) String(name string, required bool, max int) *string {
+	raw, ok := b.Take(name, required)
+	if !ok || raw == nil && !required {
+		return nil
+	}
+	s, ok := raw.(string)
+	if !ok {
+		b.Reject(name, "string_type", "Input should be a valid string")
+		return nil
+	}
+	if max > 0 && utf8.RuneCountInString(s) > max {
+		b.Reject(name, "string_too_long", fmt.Sprintf("String should have at most %d characters", max))
+	}
+	return &s
 }

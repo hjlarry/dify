@@ -513,11 +513,6 @@ PATCH	/console/api/workspaces/current/skills/<string:skill_id>
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/files
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 PATCH	/inner/api/agent-config/<string:agent_id>/env
-PATCH	/openapi/v1/apps/<string:app_id>/app-info/advanced-chat
-PATCH	/openapi/v1/apps/<string:app_id>/app-info/agent
-PATCH	/openapi/v1/apps/<string:app_id>/app-info/agent-chat
-PATCH	/openapi/v1/apps/<string:app_id>/app-info/chat
-PATCH	/openapi/v1/apps/<string:app_id>/app-info/workflow
 PATCH	/openapi/v1/apps/<string:app_id>/webapp/advanced-chat
 PATCH	/openapi/v1/apps/<string:app_id>/webapp/agent
 PATCH	/openapi/v1/apps/<string:app_id>/webapp/agent-chat

@@ -19,6 +19,7 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	policy := identity.OpenPolicy{Personal: true, Grant: true, App: identity.ManageApp}
 	for _, mode := range []string{"workflow", "advanced-chat", "chat", "agent-chat", "agent"} {
 		suffix := strings.ReplaceAll(mode, "-", "_")
+		handle("set.app_info."+suffix, policy, a.openSetting("app_info", mode))
 		for _, kind := range []string{"app_info", "webapp"} {
 			handle("describe."+kind+"."+suffix, policy, a.openSetting(kind, mode))
 		}

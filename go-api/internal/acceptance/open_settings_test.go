@@ -43,6 +43,29 @@ func TestOpenSettings(t *testing.T) {
 		if detail["name"] != "Settings" || detail["mode"] != nil || (detail["use_icon_as_answer_icon"] == true) != (mode != "workflow") {
 			t.Fatal(detail)
 		}
+		edit := path + "/app-info/" + mode
+		input := object{"description": "说明", "icon_type": "link", "icon": "https://example.org/logo", "max_active_requests": "3.0"}
+		if mode != "workflow" {
+			input["use_icon_as_answer_icon"] = false
+		}
+		got := d.json(token, "PATCH", edit, input, 200)
+		if got["description"] != "说明" || got["icon_type"] != "link" || got["name"] != "Settings" || got["max_active_requests"] != float64(3) {
+			t.Fatal(got)
+		}
+		got = d.json(token, "PATCH", edit, object{"name": "Next", "description": nil, "max_active_requests": 0}, 200)
+		if got["description"] != "说明" || got["icon"] != input["icon"] || got["name"] != "Next" || got["max_active_requests"] != float64(0) {
+			t.Fatal(got)
+		}
+		bad := d.json(token, "PATCH", edit, object{"name": "", "icon_type": "bad", "max_active_requests": -1, "extra": "x"}, 422)
+		if len(bad["details"].([]any)) != 4 {
+			t.Fatal(bad)
+		}
+		if mode == "workflow" {
+			d.json(token, "PATCH", edit, object{"use_icon_as_answer_icon": true}, 422)
+			d.json(token, "PATCH", edit, object{"max_active_requests": 3.5}, 422)
+			d.json(token, "PATCH", edit, object{"description": strings.Repeat("例", 401)}, 422)
+			d.json(token, "PATCH", edit, object{"max_active_requests": "3.5"}, 422)
+		}
 		site := d.json(token, "GET", path+"/webapp/"+mode, nil, 200)
 		if site["url"] != "http://public.example/"+segment+"/testcode" || site["access_token"] != "testcode" || site["enabled"] != (mode != "agent") ||
 			(site["show_workflow_steps"] == true) != (mode == "workflow" || mode == "advanced-chat") {
