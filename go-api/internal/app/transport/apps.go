@@ -83,6 +83,7 @@ func (a API) Register(mux *http.ServeMux) {
 	a.exportResults(mux)
 	a.statistics(mux)
 	a.identitySearch(mux)
+	a.handle(mux, "POST", "/apps/{app}/model-config", "app_view_layout", false, a.modelConfig)
 	a.handle(mux, "GET", "/apps/{app}/chat-conversations", "app_view_layout", false, a.chatLog)
 	a.handle(mux, "GET", "/apps/{app}/chat-conversations/{conversation}", "app_view_layout", false, a.chatLog)
 	a.templates(mux)
@@ -401,4 +402,23 @@ func fullPatch(in domain.Metadata) domain.Patch {
 		in.IconBackground = new(string)
 	}
 	return domain.Patch{Name: &in.Name, Description: &in.Description, UpdateIcon: true, IconType: in.IconType, Icon: in.Icon, IconBackground: in.IconBackground, MaxActive: in.MaxActive, AnswerIcon: &in.AnswerIcon}
+}
+
+func (a API) modelConfig(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	if !canEdit(r) {
+		return domain.ErrForbidden
+	}
+	base, err := a.Service.Apps.ClassicRevision(r.Context(), sc)
+	if err != nil {
+		return err
+	}
+	var body map[string]any
+	if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+		return nil
+	}
+	if err = a.Service.SaveClassicModel(r.Context(), sc, base, body); err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+	return nil
 }

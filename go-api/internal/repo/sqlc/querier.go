@@ -254,6 +254,7 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	ClassicRevision(ctx context.Context, arg ClassicRevisionParams) (ClassicRevisionRow, error)
 	ClearAgentPreview(ctx context.Context, arg ClearAgentPreviewParams) (int64, error)
 	ClearAgentSkills(ctx context.Context, arg ClearAgentSkillsParams) error
 	ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error
@@ -620,6 +621,7 @@ type Querier interface {
 	LockChildAgent(ctx context.Context, arg LockChildAgentParams) (LockChildAgentRow, error)
 	LockChildCheckpoint(ctx context.Context, arg LockChildCheckpointParams) (LockChildCheckpointRow, error)
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)
+	LockClassicDatasets(ctx context.Context, arg LockClassicDatasetsParams) ([]string, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockComposerBinding(ctx context.Context, arg LockComposerBindingParams) (LockComposerBindingRow, error)
 	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
@@ -800,6 +802,7 @@ type Querier interface {
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
 	PrincipalSpaceGrants(ctx context.Context, arg PrincipalSpaceGrantsParams) ([]PrincipalSpaceGrantsRow, error)
 	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
+	PromoteClassicAgent(ctx context.Context, arg PromoteClassicAgentParams) (int64, error)
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
@@ -1058,6 +1061,7 @@ type Querier interface {
 	// newest branch, even when this request points to an older answer.
 	SuggestedQuestionsContext(ctx context.Context, arg SuggestedQuestionsContextParams) (SuggestedQuestionsContextRow, error)
 	SupersededIngest(ctx context.Context, arg SupersededIngestParams) (bool, error)
+	SyncClassicDatasets(ctx context.Context, arg SyncClassicDatasetsParams) error
 	SyncOpenAgentInfo(ctx context.Context, arg SyncOpenAgentInfoParams) error
 	TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error)
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)

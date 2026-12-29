@@ -101,6 +101,8 @@ type Key struct {
 }
 
 type Store interface {
+	ClassicRevision(context.Context, Scope) (ClassicRevision, error)
+	SaveClassicRevision(context.Context, Scope, ClassicRevision, ClassicModel) error
 	ChatLogs(context.Context, Scope, ChatLogFilter) (Page, error)
 	ChatLog(context.Context, Scope, string, string) (View, error)
 	LogIdentities(ctx context.Context, scope Scope, surface, mode, keyword string) ([]View, error)

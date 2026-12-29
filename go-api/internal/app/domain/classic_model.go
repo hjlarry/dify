@@ -291,3 +291,39 @@ func hasSelectDefault(v any) bool {
 	}
 	return v != nil && v != "" && v != false
 }
+
+type ClassicRevision struct {
+	ID, Mode string
+	Agent    map[string]any
+}
+
+func (r ClassicRevision) PromotesAgent() bool {
+	strategy := text(r.Agent["strategy"])
+	return r.Mode == "chat" && r.Agent["enabled"] == true && (strategy == "function_call" || strategy == "react")
+}
+
+// A legacy router validates dataset tools. The modern retrieval form
+// keeps absent dataset references editable but can only join local rows.
+func (c ClassicModel) DatasetReferences(mode string) (ids, required []string) {
+	agent := obj(c["agent_mode"])
+	strategy := text(agent["strategy"])
+	collect := func(items []any, strict bool) {
+		for _, item := range items {
+			data := obj(item)
+			if len(data) != 1 {
+				continue
+			}
+			id, err := uuid.Parse(text(obj(data["dataset"])["id"]))
+			if err != nil {
+				continue
+			}
+			ids = append(ids, id.String())
+			if strict {
+				required = append(required, id.String())
+			}
+		}
+	}
+	collect(entries(agent["tools"]), mode == "agent-chat" || strategy == "router" || strategy == "react_router")
+	collect(entries(obj(obj(c["dataset_configs"])["datasets"])["datasets"]), false)
+	return ids, required
+}
