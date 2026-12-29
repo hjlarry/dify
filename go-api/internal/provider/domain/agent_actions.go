@@ -21,8 +21,7 @@ type AgentParameter struct {
 	}
 }
 type AgentCondition struct {
-	Variable string
-	Value    any
+	Variable, Value string
 }
 
 func ToolObjects(raw any) []Object {
