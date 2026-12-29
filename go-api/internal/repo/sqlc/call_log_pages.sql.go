@@ -11,6 +11,78 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const callBranchUsage = `-- name: CallBranchUsage :many
+SELECT k.id::text AS call_id,k.target_kind,k.target_id::text AS target,k.status,k.execution_ref,
+ (u.call_id IS NOT NULL)::boolean AS reported,coalesce(u.total_tokens,0)::bigint AS total,
+ coalesce(u.cost::text,'')::text AS cost,coalesce(u.currency,'')::text AS currency,
+ (k.target_kind='dify' AND EXISTS(SELECT 1 FROM agent_call_parent_runs child
+   WHERE child.tenant_id=k.tenant_id AND child.id=k.id AND child.parent_call_id=k.id
+     AND child.root_run_id=k.root_run_id AND child.parent_agent_id=k.target_id))::boolean AS nested
+FROM agent_calls k LEFT JOIN agent_call_execution_usage u ON u.tenant_id=k.tenant_id AND u.call_id=k.id
+ AND u.execution_id=CASE WHEN replace(k.execution_ref,'-','') ~ '^[A-Fa-f0-9]{32}$'
+     THEN replace(k.execution_ref,'-','')::uuid END
+WHERE k.tenant_id=$1::text::uuid AND k.root_run_id=$2::text::uuid
+ AND k.parent_run_id=ANY($3::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND ($4::text='' OR k.id>nullif($4::text,'')::uuid)
+ORDER BY k.id LIMIT 100
+`
+
+type CallBranchUsageParams struct {
+	Tenant  string   `json:"tenant"`
+	Root    string   `json:"root"`
+	Parents []string `json:"parents"`
+	AfterID string   `json:"after_id"`
+}
+
+type CallBranchUsageRow struct {
+	CallID       string  `json:"call_id"`
+	TargetKind   string  `json:"target_kind"`
+	Target       string  `json:"target"`
+	Status       string  `json:"status"`
+	ExecutionRef *string `json:"execution_ref"`
+	Reported     bool    `json:"reported"`
+	Total        int64   `json:"total"`
+	Cost         string  `json:"cost"`
+	Currency     string  `json:"currency"`
+	Nested       bool    `json:"nested"`
+}
+
+func (q *Queries) CallBranchUsage(ctx context.Context, arg CallBranchUsageParams) ([]CallBranchUsageRow, error) {
+	rows, err := q.db.Query(ctx, callBranchUsage,
+		arg.Tenant,
+		arg.Root,
+		arg.Parents,
+		arg.AfterID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CallBranchUsageRow{}
+	for rows.Next() {
+		var i CallBranchUsageRow
+		if err := rows.Scan(
+			&i.CallID,
+			&i.TargetKind,
+			&i.Target,
+			&i.Status,
+			&i.ExecutionRef,
+			&i.Reported,
+			&i.Total,
+			&i.Cost,
+			&i.Currency,
+			&i.Nested,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const consistentLogSource = `-- name: ConsistentLogSource :one
 SELECT (count(*)=1)::boolean AS consistent FROM (
  SELECT DISTINCT p.parent_agent_id,p.principal_kind,p.principal_id,p.surface,p.conversation_id,

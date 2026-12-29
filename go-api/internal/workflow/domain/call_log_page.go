@@ -76,6 +76,7 @@ type CallTargetIcon struct {
 }
 
 type CallInspection struct {
+	Summary  *CallUsageSummary   `json:"usage_summary,omitempty"`
 	Page     *CallLogPage        `json:"page,omitempty"`
 	Detail   *CallLogDetail      `json:"detail,omitempty"`
 	Target   *NativeLogTarget    `json:"target_execution,omitempty"`

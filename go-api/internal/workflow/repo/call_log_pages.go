@@ -100,14 +100,8 @@ func (s Runs) InspectCalls(ctx context.Context, o domain.CallLogOrigin, filter d
 		if len(sel.parents) == 0 {
 			return nil
 		}
-		if len(sel.parents) > 1 {
-			ok, err := q.ConsistentLogSource(ctx, sqlc.ConsistentLogSourceParams{Tenant: o.Tenant, App: o.App, Root: sel.root, Parents: sel.parents})
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return domain.ErrNoRun
-			}
+		if err := sel.validate(ctx, q, o); err != nil {
+			return err
 		}
 		if filter.After != "" {
 			if _, err := sel.owner(ctx, q, o.Tenant, filter.After); err != nil {
@@ -301,4 +295,50 @@ func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.Ca
 		}
 	}
 	return nil
+}
+
+func (s Runs) LogBranch(ctx context.Context, o domain.CallLogOrigin) ([]domain.CallLogUsage, *domain.NativeLogTarget, error) {
+	var calls []domain.CallLogUsage
+	var target *domain.NativeLogTarget
+	err := s.callLogSnapshot(ctx, o.Principal, func(q *sqlc.Queries) error {
+		sel, err := selectLog(ctx, q, o)
+		if err != nil {
+			return err
+		}
+		if err = sel.validate(ctx, q, o); err != nil {
+			return err
+		}
+		target = sel.target
+		if target != nil {
+			target.Usage, err = callUsage(ctx, q, o.Tenant, target.Message, "dify", target.Execution)
+			if err != nil {
+				return err
+			}
+		}
+		if len(sel.parents) == 0 {
+			return nil
+		}
+		params := sqlc.CallBranchUsageParams{Tenant: o.Tenant, Root: sel.root, Parents: sel.parents}
+		for {
+			rows, err := q.CallBranchUsage(ctx, params)
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				fact := domain.CallLogUsage{ID: r.CallID, Reported: r.Reported, Total: r.Total, Cost: r.Cost, Currency: r.Currency, Status: r.Status}
+				if id, err := uuid.Parse(optionalValue(r.ExecutionRef)); err == nil {
+					fact.Execution = r.TargetKind + ":" + id.String()
+				}
+				if r.Nested {
+					fact.ChildAgent = r.Target
+				}
+				calls = append(calls, fact)
+			}
+			if len(rows) < 100 {
+				return nil
+			}
+			params.AfterID = rows[len(rows)-1].CallID
+		}
+	})
+	return calls, target, err
 }

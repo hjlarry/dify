@@ -113,3 +113,23 @@ func TestCallLogFilePositions(t *testing.T) {
 		t.Fatal("not origin-only")
 	}
 }
+
+func TestCallLogUsage(t *testing.T) {
+	empty := SummarizeCalls(nil)
+	if empty.Tokens != nil || empty.Costs == nil {
+		t.Fatal(empty)
+	}
+	calls := map[string]CallLogUsage{
+		"1": {Execution: "dify:1"},
+		"2": {Execution: "dify:1", Reported: true, Cost: "0.100000000000000001", Currency: "USD", Total: 2},
+		"3": {Execution: "dify:2", Reported: true, Cost: "0.200000000000000002", Currency: "USD", Total: 3},
+		"4": {Execution: "temporary:1", Reported: true, Cost: "1.250000000000000000", Currency: "CNY", Total: 5},
+		"5": {Status: "stop_unconfirmed"},
+		"6": {Status: "failed"},
+		"7": {Execution: "dify:4", Status: "outcome_unknown"},
+	}
+	total := SummarizeCalls(calls)
+	if total.Reported != 3 || total.Unknown != 1 || total.Unconfirmed != 1 || *total.Tokens != 10 || total.Costs["USD"] != "0.300000000000000003" || total.Costs["CNY"] != "1.250000000000000000" {
+		t.Fatal(total)
+	}
+}

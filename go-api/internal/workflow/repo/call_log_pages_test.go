@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
 )
@@ -54,6 +55,35 @@ func TestCallLogCheckpoint(t *testing.T) {
 	for _, private := range []string{"private", "confidential", w.Token, "input_data", "dispatch_token", "storage_key"} {
 		if strings.Contains(string(raw), private) {
 			t.Fatalf("leaked %q", private)
+		}
+	}
+	// Exercise paging and a nested handoff whose usage must disappear
+	// when the same reader can no longer open the child Agent.
+	pgtest.Exec(t, s.Pool, `INSERT INTO agent_call_parent_runs(id,tenant_id,app_id,root_run_id,parent_agent_id,principal_kind,principal_id,surface,deadline_at,conversation_id,parent_call_id,native_run_id)
+ SELECT k.id,k.tenant_id,m.app_id,k.root_run_id,k.target_id,p.principal_kind,p.principal_id,'agent_app',now(),k.context_id,k.id,k.execution_ref::uuid
+ FROM agent_calls k JOIN messages m ON m.id=k.id JOIN agent_call_parent_runs p ON p.id=k.parent_run_id WHERE k.id=$1`, w.ID)
+	pgtest.Exec(t, s.Pool, `INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at,execution_ref)
+ SELECT gen_random_uuid(),tenant_id,id,root_run_id,'temporary',gen_random_uuid(),n::text,'task','outcome_unknown','[]',now(),
+ CASE WHEN n<=101 THEN gen_random_uuid()::text END
+ FROM agent_call_parent_runs CROSS JOIN generate_series(1,102) n WHERE id=$1`, w.ID)
+	svc := workflow.Service{Runs: s}
+	for _, permitted := range []bool{true, false} {
+		lookups := 0
+		v, err := svc.CallUsage(ctx, origin, func(id string) (string, error) {
+			lookups++
+			if id != native.Agent {
+				t.Fatalf("unexpected child %s", id)
+			}
+			if permitted {
+				return app, nil
+			}
+			return "", nil
+		})
+		if err != nil || lookups != 1 || v.Summary.Reported != 1 || *v.Summary.Tokens != 7 {
+			t.Fatal(v, err, lookups)
+		}
+		if permitted && (v.Summary.Unknown != 101 || v.Summary.Unconfirmed != 1) || !permitted && (v.Summary.Unknown != 0 || v.Summary.Unconfirmed != 0) {
+			t.Fatal(permitted, v.Summary)
 		}
 	}
 	origin.Tenant = uuid.NewString()

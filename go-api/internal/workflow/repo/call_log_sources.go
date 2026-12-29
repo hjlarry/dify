@@ -148,3 +148,17 @@ func (s Runs) CallLogFile(ctx context.Context, o domain.CallLogOrigin, call, fil
 	}
 	return result, err
 }
+
+func (s logSelection) validate(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin) error {
+	if len(s.parents) <= 1 {
+		return nil
+	}
+	ok, err := q.ConsistentLogSource(ctx, sqlc.ConsistentLogSourceParams{Tenant: o.Tenant, App: o.App, Root: s.root, Parents: s.parents})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrNoRun
+	}
+	return nil
+}

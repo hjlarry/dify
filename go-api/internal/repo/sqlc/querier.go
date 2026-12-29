@@ -188,6 +188,7 @@ type Querier interface {
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
+	CallBranchUsage(ctx context.Context, arg CallBranchUsageParams) ([]CallBranchUsageRow, error)
 	CallCandidatePage(ctx context.Context, arg CallCandidatePageParams) ([]CallCandidatePageRow, error)
 	// An absent tool file is distinguishable from a denied file only for its owner.
 	CallLogDeliveries(ctx context.Context, arg CallLogDeliveriesParams) ([]CallLogDeliveriesRow, error)

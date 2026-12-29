@@ -60,3 +60,18 @@ WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::u
 SELECT u.prompt_tokens,u.completion_tokens,u.total_tokens,coalesce(u.cost::text,'')::text AS cost,u.currency
 FROM agent_call_execution_usage u WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid
  AND u.call_id=sqlc.arg(call_id)::text::uuid AND u.execution_id=sqlc.arg(execution)::text::uuid;
+
+-- name: CallBranchUsage :many
+SELECT k.id::text AS call_id,k.target_kind,k.target_id::text AS target,k.status,k.execution_ref,
+ (u.call_id IS NOT NULL)::boolean AS reported,coalesce(u.total_tokens,0)::bigint AS total,
+ coalesce(u.cost::text,'')::text AS cost,coalesce(u.currency,'')::text AS currency,
+ (k.target_kind='dify' AND EXISTS(SELECT 1 FROM agent_call_parent_runs child
+   WHERE child.tenant_id=k.tenant_id AND child.id=k.id AND child.parent_call_id=k.id
+     AND child.root_run_id=k.root_run_id AND child.parent_agent_id=k.target_id))::boolean AS nested
+FROM agent_calls k LEFT JOIN agent_call_execution_usage u ON u.tenant_id=k.tenant_id AND u.call_id=k.id
+ AND u.execution_id=CASE WHEN replace(k.execution_ref,'-','') ~ '^[A-Fa-f0-9]{32}$'
+     THEN replace(k.execution_ref,'-','')::uuid END
+WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.root_run_id=sqlc.arg(root)::text::uuid
+ AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND (sqlc.arg(after_id)::text='' OR k.id>nullif(sqlc.arg(after_id)::text,'')::uuid)
+ORDER BY k.id LIMIT 100;
