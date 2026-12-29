@@ -47,6 +47,9 @@ type Querier interface {
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AgentCallbackApp(ctx context.Context, app string) (AgentCallbackAppRow, error)
+	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
+	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
+	AgentFileTenant(ctx context.Context, tenant string) (bool, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
@@ -243,6 +246,7 @@ type Querier interface {
 	InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFileParams) (int64, error)
 	InsertDocumentSegment(ctx context.Context, arg InsertDocumentSegmentParams) error
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
+	InsertGrantedToolFile(ctx context.Context, arg InsertGrantedToolFileParams) (int64, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
@@ -323,6 +327,7 @@ type Querier interface {
 	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
+	NewAgentEndUser(ctx context.Context, arg NewAgentEndUserParams) (string, error)
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
 	NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error)
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
