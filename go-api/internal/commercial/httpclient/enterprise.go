@@ -16,7 +16,7 @@ import (
 )
 
 type enterpriseClient struct {
-	main, rbac              upstream
+	main, rbac, manager     upstream
 	enterprise, rbacEnabled bool
 }
 
@@ -342,4 +342,31 @@ func (e *enterpriseClient) ExternalApps(ctx context.Context, page, limit int, mo
 		}
 	}
 	return result.Data, result.Total, nil
+}
+
+func (e *enterpriseClient) CheckCredentialPolicy(ctx context.Context, id, provider string, kind commercial.CredentialType) error {
+	if !e.enterprise || id == "" {
+		return nil
+	}
+	if e.manager.client == nil {
+		return commercial.ErrCredentialCheck
+	}
+	if provider == "" || kind != commercial.ModelCredential && kind != commercial.ToolCredential {
+		return errScope
+	}
+	body := map[string]any{"dify_credential_id": id, "provider": provider, "credential_type": kind}
+	var out struct {
+		Result *bool `json:"result"`
+	}
+	err := e.manager.request(ctx, "POST", "/check-credential-policy-compliance", nil, nil, body, &out)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil || out.Result == nil {
+		return commercial.ErrCredentialCheck
+	}
+	if !*out.Result {
+		return commercial.ErrCredentialDenied
+	}
+	return nil
 }

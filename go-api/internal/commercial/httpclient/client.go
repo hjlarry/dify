@@ -73,6 +73,17 @@ func New(cfg config.Config) (commercial.SaaSPort, commercial.EnterprisePort, err
 				return nil, nil, err
 			}
 		}
+		if e.enterprise && (cfg.PluginManagerURL != "" || cfg.PluginManagerSecret != "") {
+			// Existing deployments may supply an ingress prefix. Preserve it verbatim.
+			suffix := ""
+			if u, parseErr := url.Parse(cfg.PluginManagerURL); parseErr == nil && strings.Trim(u.Path, "/") == "" {
+				suffix = "/v1/plugin-manager/inner"
+			}
+			e.manager, err = makeURL(cfg.PluginManagerURL, suffix, "Plugin-Manager-Inner-Api-Secret-Key", cfg.PluginManagerSecret)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
 		if cfg.RBACEnabled {
 			raw := cfg.EnterpriseRBACAPIURL
 			if raw == "" {

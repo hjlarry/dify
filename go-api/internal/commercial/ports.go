@@ -81,6 +81,7 @@ type ExternalApp struct {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	CheckCredentialPolicy(ctx context.Context, id, provider string, kind CredentialType) error
 	AppSSOChangedAt(ctx context.Context) (time.Time, error)
 	ExternalApps(ctx context.Context, page, limit int, mode, name string) ([]ExternalApp, int, error)
 	MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]MemberRole, error)
@@ -244,4 +245,21 @@ type MemberRole struct {
 
 func (CommunityPorts) MemberRoles(context.Context, string, string, []string, string) (map[string][]MemberRole, error) {
 	return nil, nil
+}
+
+// CredentialType uses the numeric values of PluginManagerInner.
+type CredentialType int
+
+const (
+	ModelCredential CredentialType = 0
+	ToolCredential  CredentialType = 1
+)
+
+var (
+	ErrCredentialDenied = errors.New("Credentials not available: Please use ENTERPRISE global credentials")
+	ErrCredentialCheck  = errors.New("credential policy check unavailable")
+)
+
+func (CommunityPorts) CheckCredentialPolicy(context.Context, string, string, CredentialType) error {
+	return nil
 }

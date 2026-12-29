@@ -41,6 +41,8 @@ type Config struct {
 	EnterpriseAPIURL                      string
 	EnterpriseRBACAPIURL                  string
 	EnterpriseAPISecret                   string
+	PluginManagerURL                      string
+	PluginManagerSecret                   string
 	SaaSGRPCAddr                          string // Phase 2 optional unified gRPC transport
 	EnterpriseGRPCAddr                    string // Phase 2 optional unified gRPC transport
 	Edition                               string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
@@ -90,6 +92,8 @@ func LoadFromEnv() Config {
 		EnterpriseAPIURL:     enterpriseURL,
 		EnterpriseRBACAPIURL: envOr("ENTERPRISE_RBAC_API_URL", enterpriseURL),
 		EnterpriseAPISecret:  envOr("ENTERPRISE_API_SECRET_KEY", ""),
+		PluginManagerURL:     envOr("ENTERPRISE_PLUGIN_MANAGER_API_URL", ""),
+		PluginManagerSecret:  envOr("ENTERPRISE_PLUGIN_MANAGER_API_SECRET_KEY", ""),
 		SaaSGRPCAddr:         envOr("SAAS_GRPC_ADDR", ""),
 		EnterpriseGRPCAddr:   envOr("ENTERPRISE_GRPC_ADDR", ""),
 		Edition:              edition,
