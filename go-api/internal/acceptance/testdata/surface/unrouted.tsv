@@ -1,6 +1,5 @@
 DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
-DELETE	/console/api/agent/<uuid:agent_id>/difyctl-pat
 DELETE	/console/api/agent/<uuid:agent_id>/trace-config
 DELETE	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
 DELETE	/console/api/apps/<uuid:app_id>/trace-config
@@ -54,7 +53,6 @@ GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
-GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
 GET	/console/api/agent/<uuid:agent_id>/log-exports/preview
@@ -285,7 +283,6 @@ POST	/console/api/account/change-email/validity
 POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
-POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url

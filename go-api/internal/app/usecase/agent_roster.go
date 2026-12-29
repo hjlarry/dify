@@ -171,3 +171,13 @@ func (s *Service) CopyAgent(ctx context.Context, sc domain.Scope, input domain.A
 	}
 	return s.AgentDetail(ctx, created)
 }
+
+func (s *Service) RotateAgentPAT(ctx context.Context, sc domain.Scope, enabled bool) (domain.AgentPATStatus, error) {
+	var issue domain.IssueAgentPAT
+	if enabled {
+		issue = func(name string) (identity.PersonalCreation, string, error) {
+			return s.Auth.PrepareAgentPAT(sc.Account, name)
+		}
+	}
+	return s.Apps.RotateAgentPAT(ctx, sc, issue)
+}

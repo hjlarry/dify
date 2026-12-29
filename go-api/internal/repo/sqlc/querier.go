@@ -82,6 +82,7 @@ type Querier interface {
 	// Publication counters retain all other filters. A separate selected CTE
 	// keeps both counts available on empty pages and out-of-range offsets.
 	AgentAppPage(ctx context.Context, arg AgentAppPageParams) (AgentAppPageRow, error)
+	AgentCLIStatus(ctx context.Context, arg AgentCLIStatusParams) (AgentCLIStatusRow, error)
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
@@ -179,6 +180,7 @@ type Querier interface {
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
+	BindAgentCLI(ctx context.Context, arg BindAgentCLIParams) (int64, error)
 	BindAgentCallRun(ctx context.Context, arg BindAgentCallRunParams) (AgentCallParentRun, error)
 	BindChildExecution(ctx context.Context, arg BindChildExecutionParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
@@ -581,6 +583,7 @@ type Querier interface {
 	LiveFileTransfer(ctx context.Context, transferID string) (LiveFileTransferRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockAgentBuildOwner(ctx context.Context, arg LockAgentBuildOwnerParams) (LockAgentBuildOwnerRow, error)
+	LockAgentCLI(ctx context.Context, arg LockAgentCLIParams) (LockAgentCLIRow, error)
 	LockAgentCall(ctx context.Context, arg LockAgentCallParams) (AgentCall, error)
 	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
 	LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error)

@@ -11,6 +11,8 @@ import (
 )
 
 type Roster interface {
+	AgentPAT(context.Context, Scope) (AgentPATStatus, error)
+	RotateAgentPAT(context.Context, Scope, IssueAgentPAT) (AgentPATStatus, error)
 	AgentLogMessages(context.Context, Scope, LogSelection, string) (Page, bool, error)
 	MarkAgentLogRead(context.Context, Scope, string) error
 	AgentLogs(context.Context, Scope, LogSelection) (Page, error)

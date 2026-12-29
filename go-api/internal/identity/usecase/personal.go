@@ -138,11 +138,10 @@ func (c *Console) CreatePersonal(ctx context.Context, account string, change dom
 	if err != nil {
 		return result, err
 	}
-	id, secret, digest, err := crypto.IssuePersonal(c.Config.SecretKey, account)
+	request, secret, err := c.issuePersonal(account, domain.PersonalCreation{Name: change.Name, Key: key, Fingerprint: fingerprint, Days: days, Scopes: *change.Scopes})
 	if err != nil {
 		return result, err
 	}
-	request := domain.PersonalCreation{ID: id, Name: change.Name, LastFour: secret[len(secret)-4:], Digest: digest, Key: key, Fingerprint: fingerprint, Days: days, Scopes: *change.Scopes}
 	detail, created, err := c.Accounts.CreatePersonal(ctx, account, request, visible)
 	if err != nil {
 		return result, err
@@ -189,4 +188,29 @@ func (c *Console) UpdatePersonal(ctx context.Context, account, token string, in 
 	details := []domain.PersonalDetails{row}
 	projectPersonal(details, visible)
 	return details[0], nil
+}
+
+// PrepareAgentPAT signs a token without persisting it. The Agent transaction
+// must insert and encrypt it together with the replacement of the old token.
+func (c *Console) PrepareAgentPAT(account, agent string) (domain.PersonalCreation, string, error) {
+	title := []rune("Agent: " + agent)
+	in := domain.PersonalCreation{Name: strings.TrimSpace(string(title[:min(255, len(title))])), Scopes: domain.PersonalScopes{ResourceMode: "none", WorkspaceMode: "none"}}
+	var err error
+	in.Fingerprint, err = in.Scopes.Fingerprint(in.Name, 0)
+	if err != nil {
+		return in, "", err
+	}
+	if c.Config.SecretKey == "" {
+		return in, "", domain.Reject(503, "service_unavailable", "Personal access token signing key is unavailable.")
+	}
+	return c.issuePersonal(account, in)
+}
+
+func (c *Console) issuePersonal(account string, in domain.PersonalCreation) (domain.PersonalCreation, string, error) {
+	id, secret, digest, err := crypto.IssuePersonal(c.Config.SecretKey, account)
+	if err != nil {
+		return in, "", err
+	}
+	in.ID, in.Digest, in.LastFour = id, digest, secret[len(secret)-4:]
+	return in, secret, nil
 }
