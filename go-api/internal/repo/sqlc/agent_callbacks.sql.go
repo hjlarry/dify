@@ -26,6 +26,27 @@ func (q *Queries) AgentCallbackApp(ctx context.Context, arg AgentCallbackAppPara
 	return mode, err
 }
 
+const agentConfigForRuntime = `-- name: AgentConfigForRuntime :one
+SELECT coalesce(c.config_snapshot,'')::text AS config
+FROM agents a LEFT JOIN agent_config_snapshots c
+ ON c.tenant_id=a.tenant_id AND c.agent_id=a.id AND c.id=$1::text::uuid
+WHERE a.id=$2::text::uuid AND a.tenant_id=$3::text::uuid
+ AND a.status='active' AND a.agent_kind='dify_agent'
+`
+
+type AgentConfigForRuntimeParams struct {
+	Snapshot string `json:"snapshot"`
+	Agent    string `json:"agent"`
+	Tenant   string `json:"tenant"`
+}
+
+func (q *Queries) AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error) {
+	row := q.db.QueryRow(ctx, agentConfigForRuntime, arg.Snapshot, arg.Agent, arg.Tenant)
+	var config string
+	err := row.Scan(&config)
+	return config, err
+}
+
 const agentDatasetScope = `-- name: AgentDatasetScope :one
 SELECT count(*) AS found,count(*) FILTER (WHERE tenant_id=$1::text::uuid) AS owned
 FROM datasets WHERE id=ANY($2::text[]::uuid[])

@@ -58,3 +58,10 @@ WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.app_id=sqlc.arg(app)::text:
 -- name: AgentDatasetScope :one
 SELECT count(*) AS found,count(*) FILTER (WHERE tenant_id=sqlc.arg(tenant)::text::uuid) AS owned
 FROM datasets WHERE id=ANY(sqlc.arg(datasets)::text[]::uuid[]);
+
+-- name: AgentConfigForRuntime :one
+SELECT coalesce(c.config_snapshot,'')::text AS config
+FROM agents a LEFT JOIN agent_config_snapshots c
+ ON c.tenant_id=a.tenant_id AND c.agent_id=a.id AND c.id=sqlc.arg(snapshot)::text::uuid
+WHERE a.id=sqlc.arg(agent)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND a.status='active' AND a.agent_kind='dify_agent';

@@ -1,0 +1,59 @@
+package transport
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+func configResponse(w http.ResponseWriter, payload any, err error) {
+	if err == nil {
+		httpserver.WriteJSON(w, 200, payload)
+		return
+	}
+	var rejection *identity.Rejection
+	if errors.As(err, &rejection) {
+		httpserver.WriteJSON(w, rejection.Status, fields{"code": rejection.Code, "message": rejection.Message})
+		return
+	}
+	agentError(w, err)
+}
+func (a API) agentConfig(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	target := domain.AgentConfigTarget{Agent: r.PathValue("agent"), Tenant: q.Get("tenant_id"), User: q.Get("user_id"), Version: q.Get("config_version_id"), Kind: q.Get("config_version_kind")}
+	c, err := a.Service.Store.AgentConfig(r.Context(), target)
+	if err != nil {
+		configResponse(w, nil, err)
+		return
+	}
+	switch r.Pattern {
+	case "GET /inner/api/agent-config/{agent}/prompt":
+		configResponse(w, fields{"prompt": c.Soul.Prompt.System}, nil)
+	default:
+		configResponse(w, c.Manifest(), nil)
+	}
+}
+
+func (a API) agentConfigDownload(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		domain.AgentConfigTarget
+		Config struct {
+			Kind string `json:"kind"`
+			Name string `json:"name"`
+		} `json:"config"`
+	}
+	if !agentPayload(w, r, &req) {
+		return
+	}
+	req.Agent = r.PathValue("agent")
+	c, err := a.Service.Store.AgentConfig(r.Context(), req.AgentConfigTarget)
+	if err != nil {
+		configResponse(w, nil, err)
+		return
+	}
+	result, err := a.Service.ConfigDownload(r.Context(), c, req.Config.Kind, req.Config.Name)
+	configResponse(w, result, err)
+}

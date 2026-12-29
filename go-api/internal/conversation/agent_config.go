@@ -1,0 +1,59 @@
+package conversation
+
+import (
+	"cmp"
+	"context"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+)
+
+func (s *Service) ConfigDownload(ctx context.Context, c domain.AgentConfig, kind, name string) (object, error) {
+	asset, err := c.Asset(kind, name)
+	if err != nil {
+		return nil, err
+	}
+	return s.assetDownload(ctx, c.Tenant, kind, asset)
+}
+func (s *Service) assetUpload(ctx context.Context, tenant, kind string, asset run.AgentAsset) (knowledge.Upload, error) {
+	store := s.Workflows.Knowledge.Files.Store
+	var u knowledge.Upload
+	var err error
+	switch asset.Kind {
+	case "tool_file":
+		u, err = store.ToolFile(ctx, tenant, asset.ID)
+	case "upload_file":
+		u, err = store.Upload(ctx, tenant, asset.ID)
+	default:
+		return u, domain.ErrInvalid
+	}
+	if err != nil || u.Tenant != tenant || u.AgentRun != "" {
+		return knowledge.Upload{}, domain.MissingAsset(kind)
+	}
+	return u, nil
+}
+
+func (s *Service) assetDownload(ctx context.Context, tenant, kind string, asset run.AgentAsset) (object, error) {
+	u, err := s.assetUpload(ctx, tenant, kind, asset)
+	if err != nil {
+		return nil, err
+	}
+	name, media := asset.Name, "application/octet-stream"
+	if kind == "skill" {
+		name += ".zip"
+		media = "application/zip"
+	}
+	preview := s.Workflows.Knowledge.Files.Preview
+	var uri string
+	if asset.Kind == "tool_file" {
+		uri, err = preview.ToolURI(u.ID, pluginExtension(name, u.Media), time.Now())
+	} else {
+		uri, err = preview.URI("file", u.ID, false, time.Now())
+	}
+	if err != nil {
+		return nil, domain.MissingAsset(kind)
+	}
+	return object{"filename": name, "download_uri": uri, "size": u.Size, "mime_type": cmp.Or(u.Media, media)}, nil
+}
