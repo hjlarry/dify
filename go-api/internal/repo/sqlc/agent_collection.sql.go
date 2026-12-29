@@ -182,7 +182,7 @@ func (q *Queries) ForgetRetiredWorkspace(ctx context.Context, arg ForgetRetiredW
 
 const leaseAgentResource = `-- name: LeaseAgentResource :one
 WITH next AS (
- SELECT j.tenant_id,j.kind,j.resource_id FROM go_agent_collection j WHERE j.available_at<=now()
+ SELECT j.tenant_id,j.kind,j.resource_id FROM go_agent_collection j WHERE j.kind IN ('workspace','home') AND j.available_at<=now()
  ORDER BY j.available_at,j.resource_id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 UPDATE go_agent_collection c SET lease=$1::text::uuid,available_at=now()+interval '5 minutes'

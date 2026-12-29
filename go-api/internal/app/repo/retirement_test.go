@@ -66,6 +66,7 @@ func TestAppAgentRetirement(t *testing.T) {
 	}
 	check(4, "SELECT count(*) FROM apps")
 	check(0, "SELECT count(*) FROM go_app_deletions")
+	check(0, "SELECT count(*) FROM go_agent_collection")
 	check(3, "SELECT count(*) FROM agents WHERE status='active'")
 	check(3, "SELECT count(*) FROM workflow_agent_node_bindings")
 	check(3, "SELECT count(*) FROM agent_workspaces WHERE status='active'")
@@ -85,6 +86,12 @@ func TestAppAgentRetirement(t *testing.T) {
 	if err := store.Remove(ctx, sc); !errors.Is(err, domain.ErrMissing) {
 		t.Fatal("wrong roster identity", err)
 	}
+	pat := uuid.NewString()
+	exec(`INSERT INTO personal_access_tokens(id,account_id,name,secret_digest,secret_last_four,resource_scope_mode,workspace_scope_mode,version)
+        VALUES($1,$2,'agent',repeat('a',64),'0000','all','all',1)`, pat, sc.Account)
+	exec("UPDATE agents SET difyctl_pat_id=$1 WHERE id=$2", pat, roster)
+	exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot)
+        VALUES(gen_random_uuid(),$1,$2,1,'{}')`, sc.Tenant, roster)
 	sc.Agent = roster
 	if err := store.Remove(ctx, sc); err != nil {
 		t.Fatal(err)
@@ -95,6 +102,39 @@ func TestAppAgentRetirement(t *testing.T) {
 	check(1, "SELECT count(*) FROM agent_workspace_bindings WHERE status='active' AND agent_id=$1", shared)
 	check(2, "SELECT count(*) FROM agent_home_snapshots WHERE status='retired' AND retired_at IS NOT NULL")
 	check(1, "SELECT count(*) FROM agent_skill_bindings WHERE agent_id=$1", shared)
+	check(2, "SELECT count(*) FROM go_agent_collection WHERE kind='agent'")
+	purge := func(want int64) {
+		t.Helper()
+		if n, err := store.PurgeArchivedAgents(ctx); err != nil || n != want {
+			t.Fatalf("purged %d, want %d: %v", n, want, err)
+		}
+	}
+	purge(0)
+	// Remote cleanup acknowledgements are independent. Neither one on its
+	// own allows local configuration or token removal.
+	exec("DELETE FROM agent_home_snapshots WHERE agent_id=$1", roster)
+	purge(0)
+	check(1, "SELECT count(*) FROM personal_access_tokens WHERE id=$1 AND revoked_at IS NULL", pat)
+	exec("DELETE FROM agent_workspace_bindings WHERE agent_id=$1 AND status='retired'", roster)
+	legacy := uuid.NewString()
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,status)
+        VALUES($1,$2,'history','','','roster','agent_app','archived')`, legacy, sc.Tenant)
+	exec(`CREATE FUNCTION reject_purge() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'retry'; END; $$;
+        CREATE TRIGGER reject_purge BEFORE DELETE ON agents FOR EACH ROW EXECUTE FUNCTION reject_purge()`)
+	if _, err := store.PurgeArchivedAgents(ctx); err == nil {
+		t.Fatal("purge should roll back")
+	}
+	check(1, "SELECT count(*) FROM personal_access_tokens WHERE id=$1 AND revoked_at IS NULL", pat)
+	check(1, "SELECT count(*) FROM agent_config_snapshots WHERE agent_id=$1", roster)
+	exec("DROP TRIGGER reject_purge ON agents")
+	purge(1)
+	purge(0)
+	check(1, "SELECT count(*) FROM go_agent_collection WHERE kind='agent' AND resource_id=$1", orphan)
+	check(1, "SELECT count(*) FROM personal_access_tokens WHERE id=$1 AND revoked_at IS NOT NULL", pat)
+	check(0, "SELECT count(*) FROM agent_config_snapshots WHERE agent_id=$1", roster)
+	check(0, "SELECT count(*) FROM agents WHERE id=$1", roster)
+	check(1, "SELECT count(*) FROM agents WHERE id=$1 AND status='archived'", legacy)
+	check(2, "SELECT count(*) FROM workflow_agent_node_bindings WHERE app_id=$1", other)
 	sc.App, sc.Agent = other, ""
 	if err := store.Remove(ctx, sc); err != nil {
 		t.Fatal(err)

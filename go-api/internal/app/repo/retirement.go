@@ -105,3 +105,7 @@ func archiveAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, ids []
 	}
 	return nil
 }
+
+func (s *Store) PurgeArchivedAgents(ctx context.Context) (int64, error) {
+	return sqlc.New(s.Pool).PurgeArchivedAgents(ctx)
+}

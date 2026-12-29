@@ -69,7 +69,15 @@ func (w DeletionWorker) clean(ctx context.Context, job domain.Deletion) (bool, e
 }
 
 func (w DeletionWorker) Run(ctx context.Context, logger *slog.Logger) error {
+	var nextPurge time.Time
 	for ctx.Err() == nil {
+		if !time.Now().Before(nextPurge) {
+			_, err := w.Apps.PurgeArchivedAgents(ctx)
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("archived Agent cleanup failed")
+			}
+			nextPurge = time.Now().Add(15 * time.Second)
+		}
 		job, err := w.Apps.ClaimDeletion(ctx)
 		if err != nil && ctx.Err() == nil {
 			logger.Error("application cleanup claim failed")

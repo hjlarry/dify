@@ -13,6 +13,7 @@ type Deletion struct {
 }
 
 type Deletions interface {
+	PurgeArchivedAgents(context.Context) (int64, error)
 	OwnsTraceFiles(context.Context, Deletion) (bool, error)
 	FinishDeletion(context.Context, Deletion) (bool, error)
 	CleanDeletionData(context.Context, Deletion) (bool, error)

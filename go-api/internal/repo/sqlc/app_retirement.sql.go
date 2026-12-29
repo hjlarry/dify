@@ -184,6 +184,44 @@ func (q *Queries) LockUnownedBackingApp(ctx context.Context, arg LockUnownedBack
 	return a_id, err
 }
 
+const purgeArchivedAgents = `-- name: PurgeArchivedAgents :execrows
+WITH eligible AS MATERIALIZED (
+ SELECT g.tenant_id,g.id,g.difyctl_pat_id
+ FROM go_agent_collection j JOIN agents g ON g.tenant_id=j.tenant_id AND g.id=j.resource_id
+ WHERE j.kind='agent' AND g.status='archived'
+  AND NOT EXISTS(SELECT 1 FROM agent_workspace_bindings b WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id)
+  AND NOT EXISTS(SELECT 1 FROM agent_home_snapshots h WHERE h.tenant_id=g.tenant_id AND h.agent_id=g.id)
+ ORDER BY g.tenant_id,g.id LIMIT 32 FOR UPDATE OF g,j SKIP LOCKED
+), revoked AS (
+ UPDATE personal_access_tokens p SET revoked_at=now() FROM eligible e
+ WHERE p.id=e.difyctl_pat_id AND p.revoked_at IS NULL
+), debug AS (
+ DELETE FROM agent_debug_conversations c USING eligible e WHERE c.tenant_id=e.tenant_id AND c.agent_id=e.id
+), revisions AS (
+ DELETE FROM agent_config_revisions r USING eligible e WHERE r.tenant_id=e.tenant_id AND r.agent_id=e.id
+), drafts AS (
+ DELETE FROM agent_config_drafts d USING eligible e WHERE d.tenant_id=e.tenant_id AND d.agent_id=e.id
+), snapshots AS (
+ DELETE FROM agent_config_snapshots s USING eligible e WHERE s.tenant_id=e.tenant_id AND s.agent_id=e.id
+), removed AS (
+ DELETE FROM agents g USING eligible e WHERE g.tenant_id=e.tenant_id AND g.id=e.id AND g.status='archived'
+ RETURNING g.tenant_id,g.id
+)
+DELETE FROM go_agent_collection j USING removed r
+WHERE j.kind='agent' AND j.tenant_id=r.tenant_id AND j.resource_id=r.id
+`
+
+// Only explicit retirement creates a purge request. A historical archive by
+// itself is not a request to delete anything. The remote cleanup worker
+// removes bindings and home rows only after the backend acknowledges them.
+func (q *Queries) PurgeArchivedAgents(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeArchivedAgents)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseAgentWorkspaceBindings = `-- name: ReleaseAgentWorkspaceBindings :many
 UPDATE agent_workspace_bindings SET status='retired',retired_at=now(),updated_at=now()
 WHERE tenant_id=$1::text::uuid AND agent_id::text=ANY($2::text[]) AND status='active'
@@ -217,7 +255,12 @@ func (q *Queries) ReleaseAgentWorkspaceBindings(ctx context.Context, arg Release
 }
 
 const releaseArchivedAgentBindings = `-- name: ReleaseArchivedAgentBindings :exec
-WITH unbind AS (
+WITH pending AS (
+ INSERT INTO go_agent_collection(tenant_id,kind,resource_id)
+ SELECT g.tenant_id,'agent',g.id FROM agents g
+ WHERE g.tenant_id=$1::text::uuid AND g.status='archived' AND g.id::text=ANY($2::text[])
+ ON CONFLICT DO NOTHING
+), unbind AS (
  DELETE FROM agent_skill_bindings WHERE tenant_id=$1::text::uuid AND agent_id::text=ANY($2::text[])
 ), untag AS (
  DELETE FROM tag_bindings b USING tags t WHERE b.tenant_id=$1::text::uuid AND t.tenant_id=b.tenant_id

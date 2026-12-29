@@ -800,6 +800,10 @@ type Querier interface {
 	PublishedCallExecution(ctx context.Context, arg PublishedCallExecutionParams) (string, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PublishedVersions(ctx context.Context, arg PublishedVersionsParams) ([]PublishedVersionsRow, error)
+	// Only explicit retirement creates a purge request. A historical archive by
+	// itself is not a request to delete anything. The remote cleanup worker
+	// removes bindings and home rows only after the backend acknowledges them.
+	PurgeArchivedAgents(ctx context.Context) (int64, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
