@@ -124,3 +124,23 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 	}
 	return domain.Scope{Tenant: c.App.TenantID, App: c.App.AppID, Account: c.Account}, nil
 }
+
+func (s *Service) ConsoleSetting(ctx context.Context, scope domain.Scope, kind string) (domain.SettingsChange, error) {
+	var empty domain.SettingsChange
+	sub, ok := identity.Console(ctx)
+	if !ok || sub.ID != scope.Tenant || sub.AccountID != scope.Account {
+		return empty, domain.ErrForbidden
+	}
+	app, err := s.Auth.Accounts.OpenApp(ctx, scope.App)
+	if err != nil {
+		return empty, err
+	}
+	if app.TenantID != scope.Tenant {
+		return empty, domain.ErrMissing
+	}
+	caller := identity.OpenCaller{Account: scope.Account, App: &app, Workspace: &sub.Workspace}
+	if _, err = s.OpenSettingScope(ctx, caller, kind, true); err != nil {
+		return empty, err
+	}
+	return domain.SettingsChange{Mode: app.Mode, AgentID: app.AgentID}, nil
+}

@@ -572,8 +572,6 @@ POST	/console/api/apps/<uuid:app_id>/convert-to-workflow
 POST	/console/api/apps/<uuid:app_id>/feedbacks
 POST	/console/api/apps/<uuid:app_id>/model-config
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
-POST	/console/api/apps/<uuid:app_id>/site
-POST	/console/api/apps/<uuid:app_id>/site/access-token-reset
 POST	/console/api/apps/<uuid:app_id>/trace
 POST	/console/api/apps/<uuid:app_id>/trace-config
 POST	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>/retry

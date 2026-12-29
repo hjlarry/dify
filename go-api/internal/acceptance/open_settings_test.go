@@ -180,3 +180,45 @@ func TestOpenWebAppRotation(t *testing.T) {
 	d.guestPassport(next, 404)
 	d.json(key, "GET", "/v1/parameters", nil, 200)
 }
+
+func TestConsoleSettings(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	d.start("api")
+	d.Login()
+	app, key := d.publish(graphLLM)
+	admin := d.settingsToken()
+	path := "apps/" + app
+	changed := d.JSON("POST", path+"/site", object{
+		"title": "集成", "customize_token_strategy": "allow", "default_language": "zh-Hans",
+		"show_workflow_steps": false, "prompt_public": true, "customize_domain": "example.org", "description": "Draft",
+	}, 200)
+	code := changed["access_token"].(string)
+	if len(changed) != 17 || changed["app_id"] != app || changed["code"] != code || changed["customize_domain"] != "example.org" ||
+		changed["prompt_public"] != true || changed["show_workflow_steps"] != false {
+		t.Fatal(changed)
+	}
+	d.JSON("POST", path+"/site", object{"default_language": "zz"}, 422)
+	d.JSON("POST", path+"/site", object{"customize_token_strategy": "zz"}, 422)
+	d.JSON("POST", path+"/site", object{"icon_type": "image", "icon": uuid.NewString()}, 400)
+	page := d.json(admin, "GET", openPrefix+"/"+path+"/webapp/workflow", nil, 200)
+	if page["access_token"] != code || page["title"] != "集成" || page["show_workflow_steps"] != false || page["default_language"] != "zh-Hans" {
+		t.Fatal(page)
+	}
+	d.guestPassport(code, 200)
+	reset := d.JSON("POST", path+"/site/access-token-reset", nil, 200)
+	next := reset["access_token"].(string)
+	if reset["title"] != "集成" || next == code || reset["code"] != next {
+		t.Fatal(reset)
+	}
+	d.guestPassport(code, 404)
+	d.guestPassport(next, 200)
+	d.JSON("POST", path+"/api-enable", object{"enable_api": false, "enable_site": false}, 200)
+	d.guestPassport(next, 200)
+	d.json(key, "GET", "/v1/parameters", nil, 403)
+	d.JSON("POST", path+"/api-enable", object{"enable_api": true}, 200)
+	d.JSON("POST", path+"/site-enable", object{"enable_site": false, "enable_api": false}, 200)
+	d.guestPassport(next, 404)
+	d.json(key, "GET", "/v1/parameters", nil, 200)
+	d.JSON("POST", path+"/site-enable", object{"enable_site": true}, 200)
+	d.guestPassport(next, 200)
+}

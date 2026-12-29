@@ -90,8 +90,8 @@ func (a API) Register(mux *http.ServeMux) {
 	for _, field := range []string{"name", "icon"} {
 		a.handle(mux, "POST", "/apps/{app}/"+field, "app_edit", false, a.update)
 	}
-	for _, field := range []string{"site-enable", "api-enable"} {
-		a.handle(mux, "POST", "/apps/{app}/"+field, "app_release_and_version", field == "api-enable", a.update)
+	for path, kind := range map[string]string{"site": "webapp", "site/access-token-reset": "reset", "site-enable": "webapp", "api-enable": "service_api"} {
+		a.handle(mux, "POST", "/apps/{app}/"+path, "", false, a.consoleSetting(path, kind))
 	}
 	for _, method := range []string{"POST", "DELETE"} {
 		a.handle(mux, method, "/apps/{app}/star", "", false, a.star)
@@ -252,11 +252,7 @@ func (a API) create(w http.ResponseWriter, r *http.Request, s domain.Scope) erro
 }
 
 func (a API) update(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	var in struct {
-		domain.Metadata
-		API  *bool `json:"enable_api"`
-		Site *bool `json:"enable_site"`
-	}
+	var in domain.Metadata
 	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
 		return nil
 	}
@@ -283,16 +279,6 @@ func (a API) update(w http.ResponseWriter, r *http.Request, s domain.Scope) erro
 		change.Name = &in.Name
 	case strings.HasSuffix(r.URL.Path, "/icon"):
 		change = domain.Patch{UpdateIcon: true, IconType: in.IconType, Icon: in.Icon, IconBackground: in.IconBackground}
-	case strings.HasSuffix(r.URL.Path, "/site-enable"):
-		if in.Site == nil {
-			return domain.ErrInvalid
-		}
-		change.EnabledSite = in.Site
-	case strings.HasSuffix(r.URL.Path, "/api-enable"):
-		if in.API == nil {
-			return domain.ErrInvalid
-		}
-		change.EnabledAPI = in.API
 	}
 	if err := a.Service.Apps.Update(r.Context(), s, change); err != nil {
 		return err

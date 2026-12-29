@@ -66,7 +66,7 @@ func ValidateIcon(kind, icon, background *string) error {
 type Patch struct {
 	Name, Description, IconType, Icon, IconBackground *string
 	UpdateIcon                                        bool
-	EnabledAPI, EnabledSite, AnswerIcon               *bool
+	AnswerIcon                                        *bool
 	MaxActive                                         *int32
 }
 

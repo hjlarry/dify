@@ -156,7 +156,7 @@ func (s *Store) Update(ctx context.Context, scope domain.Scope, m domain.Patch) 
 		}
 		return q.UpdateApp(ctx, sqlc.UpdateAppParams{Tenant: scope.Tenant, Account: scope.Account, App: scope.App,
 			Name: m.Name, Description: m.Description, UpdateIcon: m.UpdateIcon, IconType: m.IconType, Icon: m.Icon, IconBackground: m.IconBackground,
-			MaxActiveRequests: m.MaxActive, UseIconAsAnswerIcon: m.AnswerIcon, EnableApi: m.EnabledAPI, EnableSite: m.EnabledSite})
+			MaxActiveRequests: m.MaxActive, UseIconAsAnswerIcon: m.AnswerIcon})
 	})
 }
 
