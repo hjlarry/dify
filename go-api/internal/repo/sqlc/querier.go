@@ -90,6 +90,7 @@ type Querier interface {
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
 	BindAgentCallRun(ctx context.Context, arg BindAgentCallRunParams) (AgentCallParentRun, error)
+	BindChildExecution(ctx context.Context, arg BindChildExecutionParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error)
@@ -241,6 +242,7 @@ type Querier interface {
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
+	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
@@ -406,6 +408,8 @@ type Querier interface {
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
 	ReadRunPause(ctx context.Context, arg ReadRunPauseParams) (ReadRunPauseRow, error)
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
+	RecordCallCancelReceipt(ctx context.Context, arg RecordCallCancelReceiptParams) (int64, error)
+	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)
@@ -415,6 +419,7 @@ type Querier interface {
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
+	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
