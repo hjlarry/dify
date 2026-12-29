@@ -72,3 +72,44 @@ func (c *Client) InvokeAgent(ctx context.Context, r domain.AgentRequest, emit fu
 	}
 	return c.messages(ctx, d, "agent_strategy/invoke", body, emit)
 }
+
+func (r declarationRow) agent(tenant string) (domain.AgentProvider, error) {
+	p, err := r.catalog(tenant, "strategies")
+	if err != nil || r.Meta == nil {
+		return domain.AgentProvider{}, domain.ErrProtocol
+	}
+	return domain.AgentProvider{ToolProvider: p, Meta: r.Meta}, nil
+}
+
+func (c *Client) AgentProviders(ctx context.Context, tenant string) ([]domain.AgentProvider, error) {
+	var rows []declarationRow
+	if err := c.unary(ctx, request{method: "GET", tenant: tenant, path: "management/agent_strategies", query: url.Values{"page": {"1"}, "page_size": {"256"}}}, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]domain.AgentProvider, 0, len(rows))
+	seen := map[domain.ID]bool{}
+	for _, row := range rows {
+		p, err := row.agent(tenant)
+		if err != nil || seen[p.ID] {
+			return nil, domain.ErrProtocol
+		}
+		seen[p.ID] = true
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func (c *Client) AgentProvider(ctx context.Context, tenant string, id domain.ID) (domain.AgentProvider, error) {
+	var row declarationRow
+	if err := id.Check(""); err != nil {
+		return domain.AgentProvider{}, err
+	}
+	if err := c.unary(ctx, request{method: "GET", tenant: tenant, path: "management/agent_strategy", query: url.Values{"provider": {id.Name}, "plugin_id": {id.Plugin}}}, &row); err != nil {
+		return domain.AgentProvider{}, err
+	}
+	p, err := row.agent(tenant)
+	if err != nil || p.ID != id {
+		return domain.AgentProvider{}, domain.ErrProtocol
+	}
+	return p, nil
+}

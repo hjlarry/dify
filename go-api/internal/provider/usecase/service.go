@@ -19,6 +19,10 @@ type Daemon interface {
 	domain.Invoker
 	domain.Manager
 	domain.ToolCatalog
+	AgentProviders(context.Context, string) ([]domain.AgentProvider, error)
+	AgentProvider(context.Context, string, domain.ID) (domain.AgentProvider, error)
+	TriggerProviders(context.Context, string) ([]domain.TriggerProvider, error)
+	TriggerProvider(context.Context, string, domain.ID) (domain.TriggerProvider, error)
 }
 
 type Service struct {

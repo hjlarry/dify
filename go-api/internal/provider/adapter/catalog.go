@@ -57,6 +57,7 @@ func (c *Client) ModelInstallations(ctx context.Context, tenant string) ([]domai
 // Daemon installations for tools, datasources and triggers carry the same
 // identity. Check the tenant and binary before looking up any credentials.
 type declarationRow struct {
+	Meta        domain.Object `json:"meta"`
 	Tenant      string        `json:"tenant_id"`
 	Plugin      string        `json:"plugin_id"`
 	Provider    string        `json:"provider"`
@@ -71,4 +72,29 @@ func (r declarationRow) provider(tenant string) (domain.ToolProvider, error) {
 		return domain.ToolProvider{}, domain.ErrProtocol
 	}
 	return domain.ToolProvider{ID: id, Identifier: r.Identifier, Declaration: r.Declaration}, nil
+}
+
+func (r declarationRow) catalog(tenant, key string) (domain.ToolProvider, error) {
+	p, err := r.provider(tenant)
+	if err != nil || r.Tenant != tenant {
+		return domain.ToolProvider{}, domain.ErrProtocol
+	}
+	meta := p.Declaration["identity"].(domain.Object)
+	meta["name"] = p.ID.String()
+	list, ok := p.Declaration[key].([]any)
+	if !ok {
+		return domain.ToolProvider{}, domain.ErrProtocol
+	}
+	seen := map[string]bool{}
+	for _, raw := range list {
+		item, _ := raw.(domain.Object)
+		identity, _ := item["identity"].(domain.Object)
+		name, _ := identity["name"].(string)
+		if name == "" || seen[name] {
+			return domain.ToolProvider{}, domain.ErrProtocol
+		}
+		seen[name] = true
+		identity["provider"] = p.ID.String()
+	}
+	return p, nil
 }

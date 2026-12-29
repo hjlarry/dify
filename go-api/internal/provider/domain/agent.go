@@ -21,3 +21,10 @@ type AgentRequest struct {
 	Parameters                       Object            `json:"-"`
 	ToolCredentials                  map[string]string `json:"-"`
 }
+
+// AgentProvider is a tenant installation, separate from the selected
+// strategy and its invocation parameters.
+type AgentProvider struct {
+	ToolProvider
+	Meta Object
+}

@@ -8,28 +8,8 @@ import (
 )
 
 func (r declarationRow) trigger(tenant string) (domain.TriggerProvider, error) {
-	p, err := r.provider(tenant)
-	if err != nil || r.Tenant != tenant {
-		return domain.TriggerProvider{}, domain.ErrProtocol
-	}
-	meta := p.Declaration["identity"].(domain.Object)
-	meta["name"] = p.ID.String()
-	list, ok := p.Declaration["events"].([]any)
-	if !ok {
-		return domain.TriggerProvider{}, domain.ErrProtocol
-	}
-	seen := map[string]bool{}
-	for _, raw := range list {
-		item, _ := raw.(domain.Object)
-		identity, _ := item["identity"].(domain.Object)
-		name, _ := identity["name"].(string)
-		if name == "" || seen[name] {
-			return domain.TriggerProvider{}, domain.ErrProtocol
-		}
-		seen[name] = true
-		identity["provider"] = p.ID.String()
-	}
-	return domain.TriggerProvider(p), nil
+	p, err := r.catalog(tenant, "events")
+	return domain.TriggerProvider(p), err
 }
 
 func (c *Client) TriggerProvider(ctx context.Context, tenant string, id domain.ID) (domain.TriggerProvider, error) {
