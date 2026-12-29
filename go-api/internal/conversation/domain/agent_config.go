@@ -69,9 +69,6 @@ func (a AgentConfig) Manifest() map[string]any {
 func AssetItem(asset run.AgentAsset, skill bool) map[string]any {
 	m := asset.Metadata(skill)
 	m["id"], m["file_id"], m["is_missing"], m["hash"] = asset.Name, asset.ID, asset.Missing, asset.Hash
-	if asset.Missing {
-		m["file_id"] = nil
-	}
 	if skill && asset.WorkspaceSkillID != "" {
 		m["id"] = asset.WorkspaceSkillID
 		delete(m, "is_missing")

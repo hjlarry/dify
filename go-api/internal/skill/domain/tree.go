@@ -13,8 +13,8 @@ import (
 )
 
 type Limits struct {
-	Entries        int
-	Bytes, Archive int64
+	Entries                int
+	Bytes, Archive, Readme int64
 }
 
 func (l Limits) TooMany() error {

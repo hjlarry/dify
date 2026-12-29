@@ -103,7 +103,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		RankClient: b.Daemon, SourcePlugins: b.Daemon, Generator: b.Daemon, Online: b.Daemon, Vault: b.Providers.Vault, TokenCounter: b.Daemon, Embedding: b.Daemon,
 		Models: b.Providers, Tags: b.Apps.Apps, Objects: b.Objects, Extractor: b.Documents,
 	})
-	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
+	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Readme: cfg.SkillMaxReadme, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
 	b.Skills = &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}
 	if err = b.openWorkflow(cfg); err != nil {
 		b.Close()
