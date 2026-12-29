@@ -496,6 +496,10 @@ type Querier interface {
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
+	// The cross-workspace feed is ordered by membership workspace, then the
+	// workspace's last-modified order. Apply every visibility gate before the
+	// window count, so neither a page nor its total reveals a denied app.
+	OpenApps(ctx context.Context, arg OpenAppsParams) ([]OpenAppsRow, error)
 	OpenKeyApps(ctx context.Context, arg OpenKeyAppsParams) ([]OpenKeyAppsRow, error)
 	OpenKeyWorkspace(ctx context.Context, arg OpenKeyWorkspaceParams) (OpenKeyWorkspaceRow, error)
 	// OpenAPI account discovery preserves archived memberships. The Console

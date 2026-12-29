@@ -94,6 +94,7 @@ type Key struct {
 }
 
 type Store interface {
+	OpenApps(context.Context, OpenAppsFilter) ([]OpenApp, int, error)
 	ExportResults
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
 	SharedSite(context.Context, identity.WebApp) (Site, error)

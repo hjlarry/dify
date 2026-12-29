@@ -1,0 +1,21 @@
+-- The cross-workspace feed is ordered by membership workspace, then the
+-- workspace's last-modified order. Apply every visibility gate before the
+-- window count, so neither a page nor its total reveals a denied app.
+-- name: OpenApps :many
+SELECT count(*) OVER()::bigint AS total, a.id::text AS id, a.name, a.description, a.mode, a.updated_at,
+       t.id::text AS tenant, t.name AS workspace_name
+FROM jsonb_to_recordset(sqlc.arg(workspaces)::jsonb) AS w(tenant uuid, unrestricted boolean, allowed text[])
+JOIN tenants t ON t.id=w.tenant AND t.status<>'archive'
+JOIN apps a ON a.tenant_id=t.id
+WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','advanced-chat','workflow')
+ AND (sqlc.arg(account)::text='' OR EXISTS (
+    SELECT 1 FROM tenant_account_joins j JOIN accounts u ON u.id=j.account_id
+    WHERE j.tenant_id=t.id AND j.account_id=nullif(sqlc.arg(account)::text,'')::uuid AND u.status='active'))
+ AND (w.unrestricted OR a.id::text=ANY(w.allowed) OR a.maintainer=nullif(sqlc.arg(account)::text,'')::uuid)
+ AND (sqlc.arg(all_apps)::boolean OR a.id::text=ANY(sqlc.arg(bound)::text[]))
+ AND ((sqlc.arg(exact_id)::text<>'' AND a.id=nullif(sqlc.arg(exact_id)::text,'')::uuid)
+   OR (sqlc.arg(exact_id)::text='' AND NOT a.is_universal
+    AND (sqlc.arg(mode)::text='' OR a.mode=sqlc.arg(mode)::text)
+    AND (sqlc.arg(search)::text='' OR strpos(lower(a.name),lower(left(sqlc.arg(search)::text,30)))>0)))
+ORDER BY t.created_at,t.id,a.updated_at DESC,a.id
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::bigint;

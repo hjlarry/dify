@@ -1,0 +1,51 @@
+package repo
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+func (s *Store) OpenApps(ctx context.Context, f domain.OpenAppsFilter) ([]domain.OpenApp, int, error) {
+	if f.Page < 1 || f.Limit < 1 || f.Limit > 100 {
+		return nil, 0, domain.ErrInvalid
+	}
+	if len(f.Workspaces) == 0 || !f.AllApps && len(f.Bound) == 0 {
+		return []domain.OpenApp{}, 0, nil
+	}
+	spaces, err := json.Marshal(f.Workspaces)
+	if err != nil {
+		return nil, 0, err
+	}
+	args := sqlc.OpenAppsParams{Account: f.Account, Workspaces: spaces, AllApps: f.AllApps, Bound: f.Bound, Mode: f.Mode, Search: f.Search, ExactID: f.ExactID, PageSize: int32(f.Limit)}
+	if int64(f.Page-1) > math.MaxInt64/int64(f.Limit) {
+		args.StartAt = math.MaxInt64
+	} else {
+		args.StartAt = int64(f.Page-1) * int64(f.Limit)
+	}
+	q := sqlc.New(s.Pool)
+	rows, err := q.OpenApps(ctx, args)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(rows) == 0 && args.StartAt > 0 {
+		args.StartAt, args.PageSize = 0, 1
+		first, err := q.OpenApps(ctx, args)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(first) > 0 {
+			return []domain.OpenApp{}, int(first[0].Total), nil
+		}
+	}
+	apps := make([]domain.OpenApp, len(rows))
+	total := 0
+	for i, row := range rows {
+		total = int(row.Total)
+		apps[i] = domain.OpenApp{ID: row.ID, Name: row.Name, Description: row.Description, Mode: row.Mode, Tenant: row.Tenant, WorkspaceName: row.WorkspaceName, UpdatedAt: row.UpdatedAt.Time}
+	}
+	return apps, total, nil
+}
