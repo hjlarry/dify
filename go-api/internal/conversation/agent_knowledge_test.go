@@ -93,3 +93,15 @@ func TestAgentLegacyKnowledge(t *testing.T) {
 		t.Error("dataset scope")
 	}
 }
+
+func TestAgentKnowledgeLayer(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	id := h.indexText("Manual", "workflow")
+	req := h.captureAgent(nativeKnowledge(id))
+	layer := agentLayer(req, "knowledge")
+	set := layer["sets"].([]any)[0].(obj)
+	if layer["execution_context"] != "execution_context" || set["datasets"].([]any)[0].(obj)["id"] != id || set["retrieval"].(obj)["score_threshold"] != float64(0) || set["metadata_filtering"].(obj)["mode"] != "disabled" {
+		t.Fatal(layer)
+	}
+}

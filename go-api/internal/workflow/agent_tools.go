@@ -114,6 +114,10 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 		if err != nil {
 			return res, err
 		}
+		res.Knowledge, err = nodes.NativeKnowledge(soul.Knowledge.Sets, in.Variables)
+		if err != nil {
+			return res, err
+		}
 		res.Labels = map[string]string{}
 		var plugins, core []engine.Fields
 		for _, op := range ops {
