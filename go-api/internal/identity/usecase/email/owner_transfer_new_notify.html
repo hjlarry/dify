@@ -1,0 +1,6 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.subject }}</h1>
+      <p class="text">{{ .Copy.ownership }}</p>
+      <p class="text">{{ .Copy.permissions }}</p>
+      <p class="tips">{{ if .Branded }}{{ .Copy.branded_support }}{{ else }}{{ .Copy.support }}{{ end }}</p>
+{{ end }}

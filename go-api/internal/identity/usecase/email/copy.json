@@ -1,0 +1,781 @@
+{
+  "ar-TN": {
+    "invite_member": {
+      "subject": "انضم إلى مساحة عمل {application_title} الآن",
+      "logo_alt": "شعار Dify",
+      "greeting": "تحية طيبة، {to}،",
+      "invitation": "يدعوك {inviter_name} إلى الانضمام إلى مساحة عملنا على {application_title}، وهي منصة مصممة لتطوير تطبيقات نماذج اللغة الكبيرة (LLM). يمكنك على {application_title} استكشاف الأفكار والعمل مع فريقك على إنشاء تطبيقات الذكاء الاصطناعي وتشغيلها.",
+      "instructions": "انقر على الزر أدناه لتسجيل الدخول إلى {application_title} والانضمام إلى مساحة العمل.",
+      "button": "تسجيل الدخول",
+      "fallback": "إذا لم يعمل الزر، انسخ هذا الرابط والصقه في المتصفح:",
+      "signoff": "مع أطيب التحيات،",
+      "team": "فريق {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "تأكيد طلب نقل ملكية مساحة العمل",
+      "title": "تأكيد طلب نقل ملكية مساحة العمل",
+      "logo_alt": "شعار Dify",
+      "request": "تلقّينا طلبًا لنقل ملكية مساحة العمل «{WorkspaceName}».",
+      "instructions": "لتأكيد هذا الإجراء، استخدم رمز التحقق أدناه.",
+      "expiration": "تنتهي صلاحية هذا الرمز بعد 5 دقائق:",
+      "warning": "يُرجى الانتباه:",
+      "immediate": "يسري نقل الملكية فور تأكيده ولا يمكن التراجع عنه.",
+      "permissions": "بعد نقل الملكية، ستفقد صلاحيات المالك في مساحة العمل هذه. وسيصبح المستلم مالكها الجديد.",
+      "unexpected_request": "إذا لم تقدّم هذا الطلب، فتجاهل هذه الرسالة أو اتصل بالدعم فورًا."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "تم نقل ملكية مساحة العمل",
+      "logo_alt": "شعار Dify",
+      "ownership": "تم نقل ملكية مساحة العمل «{WorkspaceName}» بنجاح إلى {NewOwnerEmail}.",
+      "permissions": "لم تعد لديك صلاحيات المالك في مساحة العمل هذه.",
+      "support": "إذا لم تبدأ عملية النقل أو كان لديك أي استفسار بشأن هذا التغيير، فتواصل فورًا مع support@dify.ai.",
+      "branded_support": "إذا لم تبدأ عملية النقل أو كان لديك أي استفسار بشأن هذا التغيير، فتواصل مع فريق الدعم فورًا."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "أصبحت مالك مساحة العمل «{WorkspaceName}»",
+      "logo_alt": "شعار Dify",
+      "ownership": "تم تعيينك مالكًا جديدًا لمساحة العمل «{WorkspaceName}».",
+      "permissions": "بصفتك المالك الجديد، لديك الآن جميع صلاحيات إدارة مساحة العمل هذه.",
+      "support": "إذا كانت لديك أي أسئلة، فتواصل مع support@dify.ai.",
+      "branded_support": "إذا كانت لديك أي أسئلة، فتواصل مع فريق الدعم."
+    }
+  },
+  "de-DE": {
+    "invite_member": {
+      "subject": "Einladung zum Arbeitsbereich in {application_title}",
+      "logo_alt": "Dify-Logo",
+      "greeting": "Hallo {to},",
+      "invitation": "{inviter_name} lädt dich ein, unserem Arbeitsbereich in {application_title} beizutreten. Die Plattform wurde speziell für die Entwicklung von LLM-Anwendungen konzipiert. In {application_title} kannst du KI-Anwendungen erkunden und gemeinsam mit anderen entwickeln und betreiben.",
+      "instructions": "Klicke auf die Schaltfläche unten, um dich bei {application_title} anzumelden und dem Arbeitsbereich beizutreten.",
+      "button": "Jetzt anmelden",
+      "fallback": "Wenn die Schaltfläche nicht funktioniert, kopiere diesen Link und füge ihn in deinen Browser ein:",
+      "signoff": "Viele Grüße",
+      "team": "Das {application_title}-Team"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Bestätige die Übertragung des Arbeitsbereichs",
+      "title": "Bestätige die Übertragung des Arbeitsbereichs",
+      "logo_alt": "Dify-Logo",
+      "request": "Wir haben eine Anfrage erhalten, die Inhaberschaft deines Arbeitsbereichs „{WorkspaceName}“ zu übertragen.",
+      "instructions": "Verwende zur Bestätigung den folgenden Bestätigungscode.",
+      "expiration": "Dieser Code ist nur 5 Minuten lang gültig:",
+      "warning": "Bitte beachte:",
+      "immediate": "Die Übertragung wird mit der Bestätigung sofort wirksam und kann nicht rückgängig gemacht werden.",
+      "permissions": "Nach der Übertragung hast du keine Eigentümerrechte mehr für diesen Arbeitsbereich. Die Person, an die du den Arbeitsbereich überträgst, übernimmt die Eigentümerrolle.",
+      "unexpected_request": "Wenn du diese Änderung nicht angefordert hast, ignoriere diese E-Mail oder kontaktiere umgehend den Support."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Die Inhaberschaft des Arbeitsbereichs wurde übertragen",
+      "logo_alt": "Dify-Logo",
+      "ownership": "Du hast die Inhaberschaft des Arbeitsbereichs „{WorkspaceName}“ erfolgreich an {NewOwnerEmail} übertragen.",
+      "permissions": "Du hast keine Eigentümerrechte mehr für diesen Arbeitsbereich.",
+      "support": "Wenn du die Übertragung nicht veranlasst hast oder Bedenken hast, wende dich umgehend an support@dify.ai.",
+      "branded_support": "Wenn du die Übertragung nicht veranlasst hast oder Bedenken hast, wende dich umgehend an den Support."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Du hast die Inhaberschaft von {WorkspaceName} übernommen",
+      "logo_alt": "Dify-Logo",
+      "ownership": "Dir wurde die Inhaberschaft des Arbeitsbereichs „{WorkspaceName}“ übertragen.",
+      "permissions": "Damit hast du jetzt sämtliche Verwaltungsrechte für diesen Arbeitsbereich.",
+      "support": "Bei Fragen wende dich bitte an support@dify.ai.",
+      "branded_support": "Bei Fragen wende dich bitte an den Support."
+    }
+  },
+  "en-US": {
+    "invite_member": {
+      "subject": "Join {application_title} Workspace Now",
+      "logo_alt": "Dify Logo",
+      "greeting": "Dear {to},",
+      "invitation": "{inviter_name} is pleased to invite you to join our workspace on {application_title}, a platform specifically designed for LLM application development. On {application_title}, you can explore, create, and collaborate to build and operate AI applications.",
+      "instructions": "Click the button below to log in to {application_title} and join the workspace.",
+      "button": "Login Here",
+      "fallback": "If the button doesn't work, copy and paste this link into your browser:",
+      "signoff": "Best regards,",
+      "team": "{application_title} Team"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Verify Your Request to Transfer Workspace Ownership",
+      "title": "Verify Your Request to Transfer Workspace Ownership",
+      "logo_alt": "Dify Logo",
+      "request": "We received a request to transfer ownership of your workspace “{WorkspaceName}”.",
+      "instructions": "To confirm this action, please use the verification code below.",
+      "expiration": "This code will only be valid for the next 5 minutes:",
+      "warning": "Please note:",
+      "immediate": "The ownership transfer will take effect immediately once confirmed and cannot be undone.",
+      "permissions": "After the transfer, you will lose owner privileges for this workspace. The recipient will become the new owner.",
+      "unexpected_request": "If you didn’t make this request, please ignore this email or contact support immediately."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Workspace ownership has been transferred",
+      "logo_alt": "Dify Logo",
+      "ownership": "You have successfully transferred ownership of the workspace \"{WorkspaceName}\" to {NewOwnerEmail}.",
+      "permissions": "You no longer have owner privileges for this workspace.",
+      "support": "If you did not initiate this transfer or have concerns about this change, please contact support@dify.ai immediately.",
+      "branded_support": "If you did not initiate this transfer or have concerns about this change, please contact support immediately."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "You are now the owner of {WorkspaceName}",
+      "logo_alt": "Dify Logo",
+      "ownership": "You have been assigned as the new owner of the workspace \"{WorkspaceName}\".",
+      "permissions": "As the new owner, you now have full administrative privileges for this workspace.",
+      "support": "If you have any questions, please contact support@dify.ai.",
+      "branded_support": "If you have any questions, please contact support."
+    }
+  },
+  "es-ES": {
+    "invite_member": {
+      "subject": "Invitación a un espacio de trabajo de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "greeting": "Hola, {to}:",
+      "invitation": "{inviter_name} te invita a unirte a nuestro espacio de trabajo en {application_title}, una plataforma diseñada para desarrollar aplicaciones con LLM. En {application_title} puedes explorar, crear y colaborar con otras personas para desarrollar y gestionar aplicaciones de IA.",
+      "instructions": "Haz clic en el botón de abajo para iniciar sesión en {application_title} y unirte al espacio de trabajo.",
+      "button": "Iniciar sesión aquí",
+      "fallback": "Si el botón no funciona, copia este enlace y pégalo en tu navegador:",
+      "signoff": "Un saludo,",
+      "team": "El equipo de {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Confirma la transferencia de la propiedad de tu espacio de trabajo",
+      "title": "Confirma la transferencia de la propiedad de tu espacio de trabajo",
+      "logo_alt": "Logotipo de Dify",
+      "request": "Hemos recibido una solicitud para transferir la propiedad de tu espacio de trabajo «{WorkspaceName}».",
+      "instructions": "Para confirmar esta acción, usa el código de verificación que aparece a continuación.",
+      "expiration": "Este código solo es válido durante 5 minutos:",
+      "warning": "Ten en cuenta lo siguiente:",
+      "immediate": "La transferencia se hará efectiva de inmediato tras la confirmación y no se podrá deshacer.",
+      "permissions": "Tras la transferencia, dejarás de tener permisos de propietario en este espacio de trabajo. La persona a la que se lo transfieras pasará a ser su propietaria.",
+      "unexpected_request": "Si no has solicitado el cambio, ignora este correo o ponte en contacto con el equipo de soporte de inmediato."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Se ha transferido la propiedad del espacio de trabajo",
+      "logo_alt": "Logotipo de Dify",
+      "ownership": "Has transferido la propiedad del espacio de trabajo «{WorkspaceName}» a {NewOwnerEmail} correctamente.",
+      "permissions": "Ya no tienes permisos de propietario en este espacio de trabajo.",
+      "support": "Si no has iniciado la transferencia o te preocupa el cambio, escribe de inmediato a support@dify.ai.",
+      "branded_support": "Si no has iniciado la transferencia o te preocupa el cambio, ponte en contacto de inmediato con el equipo de soporte."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Ahora tienes la propiedad de {WorkspaceName}",
+      "logo_alt": "Logotipo de Dify",
+      "ownership": "Se te ha asignado la propiedad del espacio de trabajo «{WorkspaceName}».",
+      "permissions": "Ahora tienes todos los permisos de administración de este espacio de trabajo.",
+      "support": "Si tienes alguna pregunta, escribe a support@dify.ai.",
+      "branded_support": "Si tienes alguna pregunta, ponte en contacto con el equipo de soporte."
+    }
+  },
+  "fr-FR": {
+    "invite_member": {
+      "subject": "Invitation à rejoindre un espace de travail dans {application_title}",
+      "logo_alt": "Logo de Dify",
+      "greeting": "Bonjour {to},",
+      "invitation": "{inviter_name} vous invite à rejoindre notre espace de travail dans {application_title}, une plateforme conçue pour développer des applications basées sur des LLM. Dans {application_title}, vous pouvez explorer, créer et collaborer pour développer et exploiter des applications d’IA.",
+      "instructions": "Cliquez sur le bouton ci-dessous pour vous connecter à {application_title} et rejoindre l’espace de travail.",
+      "button": "Se connecter",
+      "fallback": "Si le bouton ne fonctionne pas, copiez ce lien et collez-le dans votre navigateur :",
+      "signoff": "Cordialement,",
+      "team": "L’équipe {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Confirmez le transfert de propriété de votre espace de travail",
+      "title": "Confirmez le transfert de propriété de votre espace de travail",
+      "logo_alt": "Logo de Dify",
+      "request": "Nous avons reçu une demande de transfert de la propriété de votre espace de travail « {WorkspaceName} ».",
+      "instructions": "Pour confirmer cette action, utilisez le code de vérification ci-dessous.",
+      "expiration": "Ce code n’est valable que pendant 5 minutes :",
+      "warning": "À noter :",
+      "immediate": "Le transfert prendra effet dès sa confirmation et sera irréversible.",
+      "permissions": "Après le transfert, vous n’aurez plus les droits liés au rôle de propriétaire de cet espace de travail. La personne destinataire en deviendra propriétaire.",
+      "unexpected_request": "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail ou contactez immédiatement l’assistance."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "La propriété de l’espace de travail a été transférée",
+      "logo_alt": "Logo de Dify",
+      "ownership": "Vous avez transféré la propriété de l’espace de travail « {WorkspaceName} » à {NewOwnerEmail}.",
+      "permissions": "Vous n’avez plus les droits liés au rôle de propriétaire de cet espace de travail.",
+      "support": "Si vous n’avez pas demandé ce transfert ou si ce changement vous préoccupe, écrivez immédiatement à support@dify.ai.",
+      "branded_support": "Si vous n’avez pas demandé ce transfert ou si ce changement vous préoccupe, contactez immédiatement l’assistance."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Vous êtes désormais propriétaire de {WorkspaceName}",
+      "logo_alt": "Logo de Dify",
+      "ownership": "La propriété de l’espace de travail « {WorkspaceName} » vous a été attribuée.",
+      "permissions": "Vous disposez désormais de tous les droits d’administration sur cet espace de travail.",
+      "support": "Pour toute question, écrivez à support@dify.ai.",
+      "branded_support": "Pour toute question, contactez l’assistance."
+    }
+  },
+  "id-ID": {
+    "invite_member": {
+      "subject": "Bergabunglah dengan ruang kerja di {application_title}",
+      "logo_alt": "Logo Dify",
+      "greeting": "Yth. {to},",
+      "invitation": "{inviter_name} mengundang Anda untuk bergabung dengan ruang kerja di {application_title}, platform yang dirancang khusus untuk mengembangkan aplikasi berbasis model bahasa besar (LLM). Di {application_title}, Anda dapat menjelajahi, membuat, dan mengoperasikan aplikasi AI bersama tim.",
+      "instructions": "Klik tombol di bawah untuk masuk ke {application_title} dan bergabung dengan ruang kerja.",
+      "button": "Masuk di sini",
+      "fallback": "Jika tombol tidak berfungsi, salin dan tempel tautan berikut ke peramban Anda:",
+      "signoff": "Salam,",
+      "team": "Tim {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Verifikasi permintaan pengalihan kepemilikan ruang kerja",
+      "title": "Verifikasi permintaan pengalihan kepemilikan ruang kerja",
+      "logo_alt": "Logo Dify",
+      "request": "Kami menerima permintaan untuk mengalihkan kepemilikan ruang kerja “{WorkspaceName}”.",
+      "instructions": "Untuk mengonfirmasi tindakan ini, gunakan kode verifikasi di bawah.",
+      "expiration": "Kode ini hanya berlaku selama 5 menit:",
+      "warning": "Perhatian:",
+      "immediate": "Pengalihan kepemilikan langsung berlaku setelah dikonfirmasi dan tidak dapat dibatalkan.",
+      "permissions": "Setelah pengalihan, Anda akan kehilangan hak sebagai pemilik ruang kerja ini. Penerima pengalihan akan menjadi pemilik baru.",
+      "unexpected_request": "Jika Anda tidak mengajukan permintaan ini, abaikan email ini atau segera hubungi tim dukungan."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Kepemilikan ruang kerja telah dialihkan",
+      "logo_alt": "Logo Dify",
+      "ownership": "Anda berhasil mengalihkan kepemilikan ruang kerja “{WorkspaceName}” kepada {NewOwnerEmail}.",
+      "permissions": "Anda tidak lagi memiliki hak sebagai pemilik ruang kerja ini.",
+      "support": "Jika Anda tidak memulai pengalihan ini atau memiliki kekhawatiran tentang perubahan ini, segera hubungi support@dify.ai.",
+      "branded_support": "Jika Anda tidak memulai pengalihan ini atau memiliki kekhawatiran tentang perubahan ini, segera hubungi tim dukungan."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Anda kini pemilik {WorkspaceName}",
+      "logo_alt": "Logo Dify",
+      "ownership": "Anda telah ditetapkan sebagai pemilik baru ruang kerja “{WorkspaceName}”.",
+      "permissions": "Sebagai pemilik baru, Anda kini memiliki hak administrasi penuh atas ruang kerja ini.",
+      "support": "Jika ada pertanyaan, silakan hubungi support@dify.ai.",
+      "branded_support": "Jika ada pertanyaan, silakan hubungi tim dukungan."
+    }
+  },
+  "it-IT": {
+    "invite_member": {
+      "subject": "Invito a entrare in uno spazio di lavoro su {application_title}",
+      "logo_alt": "Logo di Dify",
+      "greeting": "Ciao {to},",
+      "invitation": "{inviter_name} ti invita a entrare nel nostro spazio di lavoro su {application_title}, una piattaforma progettata per lo sviluppo di applicazioni basate su LLM. Su {application_title} puoi esplorare, creare e collaborare per sviluppare e gestire applicazioni di IA.",
+      "instructions": "Fai clic sul pulsante qui sotto per accedere a {application_title} ed entrare nello spazio di lavoro.",
+      "button": "Accedi qui",
+      "fallback": "Se il pulsante non funziona, copia questo link e incollalo nel browser:",
+      "signoff": "Cordiali saluti,",
+      "team": "Il team di {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Conferma il trasferimento della titolarità dello spazio di lavoro",
+      "title": "Conferma il trasferimento della titolarità dello spazio di lavoro",
+      "logo_alt": "Logo di Dify",
+      "request": "Abbiamo ricevuto una richiesta di trasferimento della titolarità del tuo spazio di lavoro «{WorkspaceName}».",
+      "instructions": "Per confermare questa operazione, usa il codice di verifica qui sotto.",
+      "expiration": "Questo codice è valido solo per 5 minuti:",
+      "warning": "Nota:",
+      "immediate": "Il trasferimento ha effetto immediato dopo la conferma e non può essere annullato.",
+      "permissions": "Dopo il trasferimento non avrai più i privilegi di proprietario per questo spazio di lavoro. La persona a cui lo trasferisci ne diventerà proprietaria.",
+      "unexpected_request": "Se non hai fatto questa richiesta, ignora questa email o contatta subito l’assistenza."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "La titolarità dello spazio di lavoro è stata trasferita",
+      "logo_alt": "Logo di Dify",
+      "ownership": "Hai trasferito con successo la titolarità dello spazio di lavoro «{WorkspaceName}» a {NewOwnerEmail}.",
+      "permissions": "Non hai più i privilegi di proprietario per questo spazio di lavoro.",
+      "support": "Se non hai avviato il trasferimento o hai dubbi su questa modifica, scrivi subito a support@dify.ai.",
+      "branded_support": "Se non hai avviato il trasferimento o hai dubbi su questa modifica, contatta subito l’assistenza."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Ora hai la titolarità di {WorkspaceName}",
+      "logo_alt": "Logo di Dify",
+      "ownership": "Ti è stata assegnata la titolarità dello spazio di lavoro «{WorkspaceName}».",
+      "permissions": "Ora disponi di tutti i privilegi di amministrazione per questo spazio di lavoro.",
+      "support": "Per qualsiasi domanda, scrivi a support@dify.ai.",
+      "branded_support": "Per qualsiasi domanda, contatta l’assistenza."
+    }
+  },
+  "ja-JP": {
+    "invite_member": {
+      "subject": "{application_title} のワークスペースへのご招待",
+      "logo_alt": "Dify のロゴ",
+      "greeting": "{to} 様",
+      "invitation": "{inviter_name} さんから、{application_title} のワークスペースへのご招待が届きました。{application_title} は、大規模言語モデル（LLM）を活用したアプリ開発のためのプラットフォームです。チームで AI アプリを作成し、運用まで進められます。",
+      "instructions": "下のボタンから {application_title} にログインし、ワークスペースにご参加ください。",
+      "button": "ログインする",
+      "fallback": "ボタンが機能しない場合は、以下のリンクをコピーしてブラウザで開いてください。",
+      "signoff": "よろしくお願いいたします。",
+      "team": "{application_title} チーム"
+    },
+    "owner_transfer_confirm": {
+      "subject": "ワークスペースの所有権移転の確認",
+      "title": "ワークスペース所有権移転のご確認",
+      "logo_alt": "Dify のロゴ",
+      "request": "ワークスペース「{WorkspaceName}」の所有権移転のリクエストを受け付けました。",
+      "instructions": "本人確認のため、以下の認証コードを入力してください。",
+      "expiration": "このコードの有効期限は 5 分です。",
+      "warning": "ご注意ください",
+      "immediate": "所有権の移転は、手続きの確定後すぐに反映され、取り消すことはできません。",
+      "permissions": "移転が完了すると、現在のオーナー権限は失われ、移転先のメンバーが新しいオーナーとなります。",
+      "unexpected_request": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。ご不安な場合は、すぐにサポートへお問い合わせください。"
+    },
+    "owner_transfer_old_notify": {
+      "subject": "ワークスペースの所有権が移転されました",
+      "logo_alt": "Dify のロゴ",
+      "ownership": "ワークスペース「{WorkspaceName}」の所有権が {NewOwnerEmail} に移転されました。",
+      "permissions": "移転に伴い、本ワークスペースのオーナー権限は解除されました。",
+      "support": "この移転にお心当たりがない場合や、ご不明な点がある場合は、すぐに support@dify.ai までお問い合わせください。",
+      "branded_support": "この移転にお心当たりがない場合や、ご不明な点がある場合は、すぐにサポートへお問い合わせください。"
+    },
+    "owner_transfer_new_notify": {
+      "subject": "「{WorkspaceName}」の新しいオーナーに設定されました",
+      "logo_alt": "Dify のロゴ",
+      "ownership": "ワークスペース「{WorkspaceName}」の新しいオーナーに設定されました。",
+      "permissions": "新しいオーナーとして、本ワークスペースのすべての管理権限をご利用いただけます。",
+      "support": "ご不明な点がございましたら、support@dify.ai までお問い合わせください。",
+      "branded_support": "ご不明な点がございましたら、サポートまでお問い合わせください。"
+    }
+  },
+  "ko-KR": {
+    "invite_member": {
+      "subject": "{application_title} 워크스페이스에 참여하세요",
+      "logo_alt": "Dify 로고",
+      "greeting": "{to} 님, 안녕하세요.",
+      "invitation": "{inviter_name} 님이 {application_title}의 워크스페이스에 초대했습니다. {application_title}은 대규모 언어 모델(LLM) 기반 앱 개발에 특화된 플랫폼으로, 팀과 함께 AI 앱을 탐색하고 만들고 운영할 수 있습니다.",
+      "instructions": "아래 버튼을 눌러 {application_title}에 로그인하고 워크스페이스에 참여하세요.",
+      "button": "로그인하기",
+      "fallback": "버튼이 작동하지 않으면 아래 링크를 복사해 브라우저 주소창에 붙여넣으세요.",
+      "signoff": "감사합니다.",
+      "team": "{application_title} 팀"
+    },
+    "owner_transfer_confirm": {
+      "subject": "워크스페이스 소유권 이전 요청을 확인하세요",
+      "title": "워크스페이스 소유권 이전 요청을 확인하세요",
+      "logo_alt": "Dify 로고",
+      "request": "“{WorkspaceName}” 워크스페이스의 소유권을 이전해 달라는 요청을 받았습니다.",
+      "instructions": "이 작업을 확인하려면 아래 인증 코드를 입력하세요.",
+      "expiration": "이 코드는 5분 동안만 유효합니다.",
+      "warning": "안내 사항",
+      "immediate": "소유권 이전은 확인하는 즉시 적용되며 취소할 수 없습니다.",
+      "permissions": "소유권을 이전하면 이 워크스페이스의 소유자 권한을 잃게 됩니다. 소유권을 이전받는 사람이 새 소유자가 됩니다.",
+      "unexpected_request": "이 요청을 하지 않으셨다면 이 이메일을 무시하거나 즉시 지원팀에 문의하세요."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "워크스페이스 소유권이 이전되었습니다",
+      "logo_alt": "Dify 로고",
+      "ownership": "“{WorkspaceName}” 워크스페이스의 소유권이 {NewOwnerEmail} 님에게 이전되었습니다.",
+      "permissions": "더 이상 이 워크스페이스의 소유자 권한이 없습니다.",
+      "support": "직접 이전을 요청하지 않으셨거나 변경에 문제가 있다면 즉시 support@dify.ai로 문의하세요.",
+      "branded_support": "직접 이전을 요청하지 않으셨거나 변경에 문제가 있다면 즉시 지원팀에 문의하세요."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "{WorkspaceName}의 새 소유자가 되셨습니다",
+      "logo_alt": "Dify 로고",
+      "ownership": "“{WorkspaceName}” 워크스페이스의 새 소유자로 지정되셨습니다.",
+      "permissions": "이제 이 워크스페이스에 대한 모든 관리 권한을 갖습니다.",
+      "support": "궁금한 점이 있으시면 support@dify.ai로 문의하세요.",
+      "branded_support": "궁금한 점이 있으시면 지원팀에 문의하세요."
+    }
+  },
+  "nl-NL": {
+    "invite_member": {
+      "subject": "Uitnodiging voor een werkruimte in {application_title}",
+      "logo_alt": "Dify-logo",
+      "greeting": "Hallo {to},",
+      "invitation": "{inviter_name} nodigt je uit voor onze werkruimte in {application_title}, een platform voor het ontwikkelen van apps met LLM’s. In {application_title} kun je AI-apps verkennen en samen bouwen en beheren.",
+      "instructions": "Klik op de knop hieronder om in te loggen bij {application_title} en deel te nemen aan de werkruimte.",
+      "button": "Nu inloggen",
+      "fallback": "Werkt de knop niet? Kopieer dan deze link en plak hem in je browser:",
+      "signoff": "Met vriendelijke groet,",
+      "team": "Het {application_title}-team"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Bevestig de overdracht van het eigendom van je werkruimte",
+      "title": "Bevestig de overdracht van het eigendom van je werkruimte",
+      "logo_alt": "Dify-logo",
+      "request": "We hebben een verzoek ontvangen om het eigendom van je werkruimte ‘{WorkspaceName}’ over te dragen.",
+      "instructions": "Gebruik de onderstaande verificatiecode om deze actie te bevestigen.",
+      "expiration": "Deze code blijft nog 5 minuten geldig:",
+      "warning": "Let op:",
+      "immediate": "De overdracht gaat direct na bevestiging in en kan niet ongedaan worden gemaakt.",
+      "permissions": "Na de overdracht heb je geen eigenaarsrechten meer voor deze werkruimte. De ontvanger wordt de nieuwe eigenaar.",
+      "unexpected_request": "Als je dit niet hebt aangevraagd, negeer deze e-mail dan of neem direct contact op met support."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Het eigendom van de werkruimte is overgedragen",
+      "logo_alt": "Dify-logo",
+      "ownership": "Je hebt het eigendom van werkruimte ‘{WorkspaceName}’ overgedragen aan {NewOwnerEmail}.",
+      "permissions": "Je hebt geen eigenaarsrechten meer voor deze werkruimte.",
+      "support": "Als je deze overdracht niet hebt aangevraagd of je zorgen maakt over de wijziging, mail dan meteen naar support@dify.ai.",
+      "branded_support": "Als je deze overdracht niet hebt aangevraagd of je zorgen maakt over de wijziging, neem dan meteen contact op met support."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Je bent nu de eigenaar van {WorkspaceName}",
+      "logo_alt": "Dify-logo",
+      "ownership": "Je bent als nieuwe eigenaar van werkruimte ‘{WorkspaceName}’ aangewezen.",
+      "permissions": "Je hebt nu alle beheerdersrechten voor deze werkruimte.",
+      "support": "Heb je vragen? Mail naar support@dify.ai.",
+      "branded_support": "Heb je vragen? Neem contact op met support."
+    }
+  },
+  "pl-PL": {
+    "invite_member": {
+      "subject": "Dołącz do obszaru roboczego w {application_title}",
+      "logo_alt": "Logo Dify",
+      "greeting": "Dzień dobry, {to}!",
+      "invitation": "{inviter_name} zaprasza Cię do naszego obszaru roboczego w {application_title}, na platformie do tworzenia aplikacji wykorzystujących duże modele językowe (LLM). W {application_title} możesz wraz z zespołem rozwijać pomysły, tworzyć i uruchamiać aplikacje AI.",
+      "instructions": "Kliknij poniższy przycisk, aby się zalogować do {application_title} i dołączyć do obszaru roboczego.",
+      "button": "Zaloguj się",
+      "fallback": "Jeśli przycisk nie działa, skopiuj ten link i wklej go w pasku adresu przeglądarki:",
+      "signoff": "Z pozdrowieniami,",
+      "team": "Zespół {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Potwierdź prośbę o przekazanie praw właściciela obszaru roboczego",
+      "title": "Potwierdź prośbę o przekazanie praw właściciela obszaru roboczego",
+      "logo_alt": "Logo Dify",
+      "request": "Otrzymaliśmy prośbę o przekazanie praw właściciela Twojego obszaru roboczego „{WorkspaceName}”.",
+      "instructions": "Aby potwierdzić tę czynność, użyj poniższego kodu weryfikacyjnego.",
+      "expiration": "Ten kod jest ważny przez 5 minut:",
+      "warning": "Pamiętaj:",
+      "immediate": "Przekazanie praw nastąpi natychmiast po potwierdzeniu. Nie można go cofnąć.",
+      "permissions": "Po przekazaniu stracisz uprawnienia właściciela tego obszaru roboczego. Wybrana osoba zostanie nowym właścicielem.",
+      "unexpected_request": "Jeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość lub niezwłocznie skontaktuj się z pomocą techniczną."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Prawa właściciela obszaru roboczego zostały przekazane",
+      "logo_alt": "Logo Dify",
+      "ownership": "Prawa właściciela obszaru roboczego „{WorkspaceName}” zostały pomyślnie przekazane użytkownikowi {NewOwnerEmail}.",
+      "permissions": "Nie masz już uprawnień właściciela tego obszaru roboczego.",
+      "support": "Jeśli ta zmiana nie pochodzi od Ciebie lub budzi Twoje wątpliwości, niezwłocznie napisz na adres support@dify.ai.",
+      "branded_support": "Jeśli ta zmiana nie pochodzi od Ciebie lub budzi Twoje wątpliwości, niezwłocznie skontaktuj się z pomocą techniczną."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Masz prawa właściciela obszaru roboczego „{WorkspaceName}”",
+      "logo_alt": "Logo Dify",
+      "ownership": "Przyznano Ci prawa właściciela obszaru roboczego „{WorkspaceName}”.",
+      "permissions": "Masz teraz pełne uprawnienia do zarządzania tym obszarem roboczym.",
+      "support": "W razie pytań napisz na adres support@dify.ai.",
+      "branded_support": "W razie pytań skontaktuj się z pomocą techniczną."
+    }
+  },
+  "pt-BR": {
+    "invite_member": {
+      "subject": "Convite para um espaço de trabalho no {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "greeting": "Olá, {to}!",
+      "invitation": "{inviter_name} convida você para participar do nosso espaço de trabalho no {application_title}, uma plataforma criada para o desenvolvimento de aplicativos com LLMs. No {application_title}, você pode explorar, criar e colaborar para desenvolver e operar aplicativos de IA.",
+      "instructions": "Clique no botão abaixo para entrar no {application_title} e participar do espaço de trabalho.",
+      "button": "Entrar agora",
+      "fallback": "Se o botão não funcionar, copie e cole este link no navegador:",
+      "signoff": "Atenciosamente,",
+      "team": "Equipe do {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Confirme a transferência de propriedade do seu espaço de trabalho",
+      "title": "Confirme a transferência de propriedade do seu espaço de trabalho",
+      "logo_alt": "Logotipo do Dify",
+      "request": "Recebemos uma solicitação de transferência de propriedade do seu espaço de trabalho “{WorkspaceName}”.",
+      "instructions": "Para confirmar essa ação, use o código de verificação abaixo.",
+      "expiration": "Este código só é válido pelos próximos 5 minutos:",
+      "warning": "Atenção:",
+      "immediate": "A transferência terá efeito imediato após a confirmação e não poderá ser desfeita.",
+      "permissions": "Após a transferência, você deixará de ter as permissões de proprietário deste espaço de trabalho. A pessoa que receber a transferência assumirá a propriedade.",
+      "unexpected_request": "Se você não fez essa solicitação, ignore este e-mail ou entre em contato com o suporte imediatamente."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "A propriedade do espaço de trabalho foi transferida",
+      "logo_alt": "Logotipo do Dify",
+      "ownership": "Você transferiu com sucesso a propriedade do espaço de trabalho “{WorkspaceName}” para {NewOwnerEmail}.",
+      "permissions": "Você não tem mais as permissões de proprietário deste espaço de trabalho.",
+      "support": "Se você não iniciou a transferência ou se algo nessa alteração preocupa você, escreva imediatamente para support@dify.ai.",
+      "branded_support": "Se você não iniciou a transferência ou se algo nessa alteração preocupa você, entre em contato com o suporte imediatamente."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Você assumiu a propriedade de {WorkspaceName}",
+      "logo_alt": "Logotipo do Dify",
+      "ownership": "A propriedade do espaço de trabalho “{WorkspaceName}” foi atribuída a você.",
+      "permissions": "Agora você tem todas as permissões administrativas deste espaço de trabalho.",
+      "support": "Se tiver alguma dúvida, escreva para support@dify.ai.",
+      "branded_support": "Se tiver alguma dúvida, entre em contato com o suporte."
+    }
+  },
+  "ro-RO": {
+    "invite_member": {
+      "subject": "Invitație într-un spațiu de lucru din {application_title}",
+      "logo_alt": "Sigla Dify",
+      "greeting": "Bună, {to}!",
+      "invitation": "{inviter_name} te invită să te alături spațiului nostru de lucru din {application_title}, o platformă dedicată dezvoltării de aplicații bazate pe LLM. În {application_title} poți explora, crea și colabora cu alte persoane pentru a dezvolta și opera aplicații de inteligență artificială.",
+      "instructions": "Apasă butonul de mai jos pentru a te autentifica în {application_title} și a te alătura spațiului de lucru.",
+      "button": "Autentifică-te aici",
+      "fallback": "Dacă butonul nu funcționează, copiază acest link și inserează-l în browser:",
+      "signoff": "Cu stimă,",
+      "team": "Echipa {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Confirmă transferul dreptului de proprietate asupra spațiului de lucru",
+      "title": "Confirmă transferul dreptului de proprietate asupra spațiului de lucru",
+      "logo_alt": "Sigla Dify",
+      "request": "Am primit o solicitare de transfer al dreptului de proprietate asupra spațiului tău de lucru „{WorkspaceName}”.",
+      "instructions": "Pentru a confirma acțiunea, folosește codul de verificare de mai jos.",
+      "expiration": "Acest cod este valabil doar 5 minute:",
+      "warning": "Reține:",
+      "immediate": "Transferul va intra în vigoare imediat după confirmare și nu poate fi anulat.",
+      "permissions": "După transfer, nu vei mai avea permisiuni de proprietar pentru acest spațiu de lucru. Persoana care primește spațiul de lucru va prelua rolul de proprietar.",
+      "unexpected_request": "Dacă nu ai făcut această solicitare, ignoră acest e-mail sau contactează imediat echipa de asistență."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Dreptul de proprietate asupra spațiului de lucru a fost transferat",
+      "logo_alt": "Sigla Dify",
+      "ownership": "Ai transferat cu succes dreptul de proprietate asupra spațiului de lucru „{WorkspaceName}” către {NewOwnerEmail}.",
+      "permissions": "Nu mai ai permisiuni de proprietar pentru acest spațiu de lucru.",
+      "support": "Dacă nu ai inițiat transferul sau ai nelămuriri, scrie imediat la support@dify.ai.",
+      "branded_support": "Dacă nu ai inițiat transferul sau ai nelămuriri, contactează imediat echipa de asistență."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Ai preluat dreptul de proprietate asupra spațiului {WorkspaceName}",
+      "logo_alt": "Sigla Dify",
+      "ownership": "Ți-a fost atribuit dreptul de proprietate asupra spațiului de lucru „{WorkspaceName}”.",
+      "permissions": "Acum ai toate drepturile de administrare pentru acest spațiu de lucru.",
+      "support": "Dacă ai întrebări, scrie la support@dify.ai.",
+      "branded_support": "Dacă ai întrebări, contactează echipa de asistență."
+    }
+  },
+  "ru-RU": {
+    "invite_member": {
+      "subject": "Присоединяйтесь к рабочему пространству в {application_title}",
+      "logo_alt": "Логотип Dify",
+      "greeting": "Здравствуйте, {to}!",
+      "invitation": "{inviter_name} приглашает вас в наше рабочее пространство в {application_title} — на платформе для разработки приложений на основе больших языковых моделей (LLM). В {application_title} можно экспериментировать, создавать и запускать ИИ-приложения вместе с командой.",
+      "instructions": "Нажмите кнопку ниже, чтобы войти в {application_title} и присоединиться к рабочему пространству.",
+      "button": "Войти",
+      "fallback": "Если кнопка не работает, скопируйте эту ссылку и вставьте её в адресную строку браузера:",
+      "signoff": "С уважением,",
+      "team": "Команда {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Подтвердите запрос на передачу прав владельца рабочего пространства",
+      "title": "Подтвердите запрос на передачу прав владельца рабочего пространства",
+      "logo_alt": "Логотип Dify",
+      "request": "Мы получили запрос на передачу прав владельца вашего рабочего пространства «{WorkspaceName}».",
+      "instructions": "Для подтверждения используйте код ниже.",
+      "expiration": "Код действует 5 минут:",
+      "warning": "Обратите внимание:",
+      "immediate": "Передача прав вступит в силу сразу после подтверждения. Отменить её нельзя.",
+      "permissions": "После передачи вы утратите права владельца этого рабочего пространства. Новым владельцем станет получатель.",
+      "unexpected_request": "Если вы не отправляли этот запрос, проигнорируйте письмо или сразу обратитесь в службу поддержки."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Права владельца рабочего пространства переданы",
+      "logo_alt": "Логотип Dify",
+      "ownership": "Права владельца рабочего пространства «{WorkspaceName}» успешно переданы пользователю {NewOwnerEmail}.",
+      "permissions": "У вас больше нет прав владельца этого рабочего пространства.",
+      "support": "Если вы не начинали передачу прав или у вас есть вопросы, сразу напишите на support@dify.ai.",
+      "branded_support": "Если вы не начинали передачу прав или у вас есть вопросы, сразу обратитесь в службу поддержки."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Теперь вы владелец рабочего пространства «{WorkspaceName}»",
+      "logo_alt": "Логотип Dify",
+      "ownership": "Вам переданы права владельца рабочего пространства «{WorkspaceName}».",
+      "permissions": "Как новый владелец, вы получили все права на управление этим рабочим пространством.",
+      "support": "Если у вас есть вопросы, напишите на support@dify.ai.",
+      "branded_support": "Если у вас есть вопросы, обратитесь в службу поддержки."
+    }
+  },
+  "th-TH": {
+    "invite_member": {
+      "subject": "เข้าร่วมเวิร์กสเปซบน {application_title}",
+      "logo_alt": "โลโก้ Dify",
+      "greeting": "เรียน {to}",
+      "invitation": "{inviter_name} ขอเชิญคุณเข้าร่วมเวิร์กสเปซบน {application_title} ซึ่งเป็นแพลตฟอร์มสำหรับพัฒนาแอปด้วยโมเดลภาษาขนาดใหญ่ (LLM) บน {application_title} คุณสามารถสำรวจ สร้าง และทำงานร่วมกับทีมเพื่อพัฒนาและดูแลแอป AI ได้",
+      "instructions": "คลิกปุ่มด้านล่างเพื่อเข้าสู่ระบบ {application_title} และเข้าร่วมเวิร์กสเปซ",
+      "button": "เข้าสู่ระบบที่นี่",
+      "fallback": "หากปุ่มใช้งานไม่ได้ ให้คัดลอกลิงก์ด้านล่างไปวางในเบราว์เซอร์:",
+      "signoff": "ขอแสดงความนับถือ",
+      "team": "ทีม {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "ยืนยันคำขอโอนสิทธิ์ความเป็นเจ้าของเวิร์กสเปซ",
+      "title": "ยืนยันคำขอโอนสิทธิ์ความเป็นเจ้าของเวิร์กสเปซ",
+      "logo_alt": "โลโก้ Dify",
+      "request": "เราได้รับคำขอโอนสิทธิ์ความเป็นเจ้าของเวิร์กสเปซ “{WorkspaceName}” ของคุณ",
+      "instructions": "โปรดใช้รหัสยืนยันด้านล่างเพื่อยืนยันการดำเนินการนี้",
+      "expiration": "รหัสนี้มีอายุเพียง 5 นาที:",
+      "warning": "โปรดทราบ:",
+      "immediate": "การโอนสิทธิ์จะมีผลทันทีหลังจากยืนยันและไม่สามารถยกเลิกได้",
+      "permissions": "หลังจากโอนสิทธิ์ คุณจะไม่มีสิทธิ์ของเจ้าของเวิร์กสเปซนี้อีกต่อไป ผู้รับโอนจะเป็นเจ้าของคนใหม่",
+      "unexpected_request": "หากไม่ได้ส่งคำขอนี้ โปรดละเว้นอีเมลนี้หรือติดต่อทีมช่วยเหลือทันที"
+    },
+    "owner_transfer_old_notify": {
+      "subject": "โอนสิทธิ์ความเป็นเจ้าของเวิร์กสเปซแล้ว",
+      "logo_alt": "โลโก้ Dify",
+      "ownership": "คุณโอนสิทธิ์ความเป็นเจ้าของเวิร์กสเปซ “{WorkspaceName}” ให้ {NewOwnerEmail} เรียบร้อยแล้ว",
+      "permissions": "คุณไม่มีสิทธิ์ของเจ้าของเวิร์กสเปซนี้อีกต่อไป",
+      "support": "หากไม่ได้เริ่มการโอนสิทธิ์นี้หรือมีข้อกังวลเกี่ยวกับการเปลี่ยนแปลง โปรดติดต่อ support@dify.ai ทันที",
+      "branded_support": "หากไม่ได้เริ่มการโอนสิทธิ์นี้หรือมีข้อกังวลเกี่ยวกับการเปลี่ยนแปลง โปรดติดต่อทีมช่วยเหลือทันที"
+    },
+    "owner_transfer_new_notify": {
+      "subject": "ตอนนี้คุณเป็นเจ้าของ {WorkspaceName}",
+      "logo_alt": "โลโก้ Dify",
+      "ownership": "คุณได้รับมอบหมายให้เป็นเจ้าของเวิร์กสเปซ “{WorkspaceName}” คนใหม่",
+      "permissions": "ในฐานะเจ้าของคนใหม่ คุณมีสิทธิ์ดูแลเวิร์กสเปซนี้ทั้งหมด",
+      "support": "หากมีคำถาม โปรดติดต่อ support@dify.ai",
+      "branded_support": "หากมีคำถาม โปรดติดต่อทีมช่วยเหลือ"
+    }
+  },
+  "tr-TR": {
+    "invite_member": {
+      "subject": "{application_title} çalışma alanına katılın",
+      "logo_alt": "Dify logosu",
+      "greeting": "Sayın {to},",
+      "invitation": "{inviter_name}, sizi {application_title} üzerindeki çalışma alanımıza davet ediyor. LLM uygulamaları geliştirmek için tasarlanan {application_title} platformunda yapay zekâ uygulamalarını keşfedebilir, geliştirebilir ve ekip olarak yönetebilirsiniz.",
+      "instructions": "{application_title} hesabınıza giriş yapmak ve çalışma alanına katılmak için aşağıdaki düğmeye tıklayın.",
+      "button": "Giriş yap",
+      "fallback": "Düğme çalışmazsa bu bağlantıyı kopyalayıp tarayıcınıza yapıştırın:",
+      "signoff": "Saygılarımızla,",
+      "team": "{application_title} ekibi"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Çalışma alanı sahipliğini devretme isteğinizi doğrulayın",
+      "title": "Çalışma alanı sahipliğini devretme isteğinizi doğrulayın",
+      "logo_alt": "Dify logosu",
+      "request": "“{WorkspaceName}” çalışma alanınızın sahipliğini devretme isteği aldık.",
+      "instructions": "İşlemi onaylamak için aşağıdaki doğrulama kodunu kullanın.",
+      "expiration": "Bu kod 5 dakika geçerlidir:",
+      "warning": "Lütfen dikkat:",
+      "immediate": "Sahiplik devri onaylanır onaylanmaz yürürlüğe girer ve geri alınamaz.",
+      "permissions": "Devir tamamlandığında bu çalışma alanındaki sahip yetkilerinizi kaybedersiniz. Devralan üye çalışma alanının yeni sahibi olur.",
+      "unexpected_request": "Bu isteği siz göndermediyseniz e-postayı yok sayın veya hemen destek ekibiyle iletişime geçin."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Çalışma alanı sahipliği devredildi",
+      "logo_alt": "Dify logosu",
+      "ownership": "“{WorkspaceName}” çalışma alanının sahipliğini {NewOwnerEmail} adresindeki kullanıcıya devrettiniz.",
+      "permissions": "Bu çalışma alanında artık sahip yetkileriniz yok.",
+      "support": "Bu devri siz başlatmadıysanız veya değişiklikle ilgili endişeniz varsa hemen support@dify.ai adresine yazın.",
+      "branded_support": "Bu devri siz başlatmadıysanız veya değişiklikle ilgili endişeniz varsa hemen destek ekibiyle iletişime geçin."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Artık “{WorkspaceName}” çalışma alanının sahibisiniz",
+      "logo_alt": "Dify logosu",
+      "ownership": "“{WorkspaceName}” çalışma alanının yeni sahibi olarak atandınız.",
+      "permissions": "Yeni sahip olarak bu çalışma alanında tüm yönetim yetkilerine sahipsiniz.",
+      "support": "Sorunuz varsa support@dify.ai adresine yazabilirsiniz.",
+      "branded_support": "Sorunuz varsa destek ekibiyle iletişime geçebilirsiniz."
+    }
+  },
+  "vi-VN": {
+    "invite_member": {
+      "subject": "Tham gia không gian làm việc trên {application_title}",
+      "logo_alt": "Biểu trưng Dify",
+      "greeting": "Xin chào {to},",
+      "invitation": "{inviter_name} mời bạn tham gia không gian làm việc trên {application_title}, nền tảng chuyên phát triển ứng dụng sử dụng mô hình ngôn ngữ lớn (LLM). Trên {application_title}, bạn có thể khám phá, xây dựng và vận hành các ứng dụng AI cùng nhóm.",
+      "instructions": "Nhấn nút bên dưới để đăng nhập vào {application_title} và tham gia không gian làm việc.",
+      "button": "Đăng nhập tại đây",
+      "fallback": "Nếu nút không hoạt động, hãy sao chép và dán liên kết dưới đây vào trình duyệt:",
+      "signoff": "Trân trọng,",
+      "team": "Nhóm {application_title}"
+    },
+    "owner_transfer_confirm": {
+      "subject": "Xác minh yêu cầu chuyển quyền sở hữu không gian làm việc",
+      "title": "Xác minh yêu cầu chuyển quyền sở hữu không gian làm việc",
+      "logo_alt": "Biểu trưng Dify",
+      "request": "Chúng tôi nhận được yêu cầu chuyển quyền sở hữu không gian làm việc “{WorkspaceName}” của bạn.",
+      "instructions": "Để xác nhận, vui lòng sử dụng mã xác minh bên dưới.",
+      "expiration": "Mã này chỉ có hiệu lực trong 5 phút tới:",
+      "warning": "Lưu ý:",
+      "immediate": "Việc chuyển quyền sở hữu có hiệu lực ngay sau khi xác nhận và không thể hoàn tác.",
+      "permissions": "Sau khi chuyển quyền sở hữu, bạn sẽ không còn quyền của chủ sở hữu đối với không gian làm việc này. Người nhận sẽ trở thành chủ sở hữu mới.",
+      "unexpected_request": "Nếu bạn không gửi yêu cầu này, hãy bỏ qua email hoặc liên hệ ngay với bộ phận hỗ trợ."
+    },
+    "owner_transfer_old_notify": {
+      "subject": "Quyền sở hữu không gian làm việc đã được chuyển",
+      "logo_alt": "Biểu trưng Dify",
+      "ownership": "Bạn đã chuyển thành công quyền sở hữu không gian làm việc “{WorkspaceName}” cho {NewOwnerEmail}.",
+      "permissions": "Bạn không còn quyền của chủ sở hữu đối với không gian làm việc này.",
+      "support": "Nếu bạn không thực hiện việc chuyển quyền hoặc có lo ngại về thay đổi này, hãy liên hệ ngay với support@dify.ai.",
+      "branded_support": "Nếu bạn không thực hiện việc chuyển quyền hoặc có lo ngại về thay đổi này, hãy liên hệ ngay với bộ phận hỗ trợ."
+    },
+    "owner_transfer_new_notify": {
+      "subject": "Bạn hiện là chủ sở hữu của {WorkspaceName}",
+      "logo_alt": "Biểu trưng Dify",
+      "ownership": "Bạn đã được chỉ định làm chủ sở hữu mới của không gian làm việc “{WorkspaceName}”.",
+      "permissions": "Với vai trò chủ sở hữu mới, bạn có toàn quyền quản trị không gian làm việc này.",
+      "support": "Nếu có câu hỏi, vui lòng liên hệ support@dify.ai.",
+      "branded_support": "Nếu có câu hỏi, vui lòng liên hệ bộ phận hỗ trợ."
+    }
+  },
+  "zh-Hans": {
+    "invite_member": {
+      "subject": "立即加入 {application_title} 工作空间",
+      "logo_alt": "Dify 标志",
+      "greeting": "尊敬的 {to}，",
+      "invitation": "{inviter_name} 现邀请您加入我们在 {application_title} 的工作空间，这是一个专为 LLM 应用开发而设计的平台。在 {application_title} 上，您可以探索、创造和合作，构建和运营 AI 应用。",
+      "instructions": "点击下方按钮即可登录 {application_title} 并加入工作空间。",
+      "button": "立即登录",
+      "fallback": "如果按钮无法使用，请将以下链接复制到浏览器打开：",
+      "signoff": "此致，",
+      "team": "{application_title} 团队"
+    },
+    "owner_transfer_confirm": {
+      "subject": "验证您转移工作空间所有权的请求",
+      "title": "验证您的工作空间所有权转移请求",
+      "logo_alt": "Dify 标志",
+      "request": "我们收到了将您的工作空间“{WorkspaceName}”的所有权转移的请求。",
+      "instructions": "为了确认此操作，请使用以下验证码。",
+      "expiration": "此验证码仅在 5 分钟内有效：",
+      "warning": "请注意：",
+      "immediate": "所有权转移一旦确认将立即生效且无法撤销。",
+      "permissions": "转移完成后，您将失去此工作空间的所有者权限，接收方将成为新的所有者。",
+      "unexpected_request": "如果您没有发起此请求，请忽略此邮件或立即联系支持团队。"
+    },
+    "owner_transfer_old_notify": {
+      "subject": "工作空间所有权已转移",
+      "logo_alt": "Dify 标志",
+      "ownership": "您已成功将工作空间“{WorkspaceName}”的所有权转移给 {NewOwnerEmail}。",
+      "permissions": "您不再拥有此工作空间的所有者权限。",
+      "support": "如果您没有发起此转移或对此变更有任何疑问，请立即联系 support@dify.ai。",
+      "branded_support": "如果您没有发起此转移或对此变更有任何疑问，请立即联系支持团队。"
+    },
+    "owner_transfer_new_notify": {
+      "subject": "您现在是 {WorkspaceName} 的所有者",
+      "logo_alt": "Dify 标志",
+      "ownership": "您已成为工作空间“{WorkspaceName}”的新所有者。",
+      "permissions": "作为新所有者，您现在对该工作空间拥有完全的管理权限。",
+      "support": "如果您有任何问题，请联系 support@dify.ai。",
+      "branded_support": "如果您有任何问题，请联系支持团队。"
+    }
+  },
+  "zh-Hant": {
+    "invite_member": {
+      "subject": "加入 {application_title} 工作區",
+      "logo_alt": "Dify 標誌",
+      "greeting": "{to} 您好：",
+      "invitation": "{inviter_name} 邀請您加入 {application_title} 的工作區。{application_title} 是專為大型語言模型（LLM）應用程式開發打造的平台，讓您探索、建立 AI 應用程式，並與團隊協作開發及營運。",
+      "instructions": "請點選下方按鈕，登入 {application_title} 並加入工作區。",
+      "button": "前往登入",
+      "fallback": "如果按鈕無法使用，請將下方連結複製並貼到瀏覽器：",
+      "signoff": "敬祝順心",
+      "team": "{application_title} 團隊"
+    },
+    "owner_transfer_confirm": {
+      "subject": "確認工作區擁有權移轉申請",
+      "title": "確認工作區擁有權移轉申請",
+      "logo_alt": "Dify 標誌",
+      "request": "我們收到移轉您的「{WorkspaceName}」工作區擁有權的申請。",
+      "instructions": "請輸入下方的驗證碼以確認這項操作。",
+      "expiration": "此驗證碼在接下來 5 分鐘內有效：",
+      "warning": "請注意：",
+      "immediate": "擁有權移轉在確認後會立即生效，且無法復原。",
+      "permissions": "移轉完成後，您將失去此工作區的擁有者權限。接收移轉的成員將成為新的擁有者。",
+      "unexpected_request": "如果您未提出這項申請，請忽略這封郵件或立即聯絡支援團隊。"
+    },
+    "owner_transfer_old_notify": {
+      "subject": "工作區擁有權已移轉",
+      "logo_alt": "Dify 標誌",
+      "ownership": "您已成功將「{WorkspaceName}」工作區的擁有權移轉給 {NewOwnerEmail}。",
+      "permissions": "您已失去此工作區的擁有者權限。",
+      "support": "如果您未發起這次移轉，或對此變更有任何疑慮，請立即聯絡 support@dify.ai。",
+      "branded_support": "如果您未發起這次移轉，或對此變更有任何疑慮，請立即聯絡支援團隊。"
+    },
+    "owner_transfer_new_notify": {
+      "subject": "您已成為「{WorkspaceName}」的擁有者",
+      "logo_alt": "Dify 標誌",
+      "ownership": "您已被指定為「{WorkspaceName}」工作區的新擁有者。",
+      "permissions": "身為新擁有者，您現在擁有此工作區的完整管理權限。",
+      "support": "如有任何問題，請聯絡 support@dify.ai。",
+      "branded_support": "如有任何問題，請聯絡支援團隊。"
+    }
+  }
+}

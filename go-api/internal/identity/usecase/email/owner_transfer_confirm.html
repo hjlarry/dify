@@ -1,0 +1,15 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.title }}</h1>
+      <p class="text">{{ .Copy.request }}</p>
+      <p class="text">{{ .Copy.instructions }}</p>
+      <p class="text">{{ .Copy.expiration }}</p>
+      <div class="code-box">
+        <span class="code" dir="ltr">{{ .Values.code }}</span>
+      </div>
+      <p class="section-title">{{ .Copy.warning }}</p>
+      <ul class="list">
+        <li>{{ .Copy.immediate }}</li>
+        <li>{{ .Copy.permissions }}</li>
+      </ul>
+      <p class="tips">{{ .Copy.unexpected_request }}</p>
+{{ end }}

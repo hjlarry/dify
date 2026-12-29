@@ -155,7 +155,7 @@ type Console struct {
 	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
-	RedisPrefix, StoragePath, InitPassword                                               string
+	RedisPrefix, StoragePath, InitPassword, EmailLocales                                 string
 	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                       time.Duration
 	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured                 bool
 	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace              bool
@@ -189,6 +189,7 @@ func loadConsole(edition string) Console {
 		ConsoleWebURL:        os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
 		AppWebURL: os.Getenv("APP_WEB_URL"), ServiceAPIURL: os.Getenv("SERVICE_API_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
 		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
+		EmailLocales:  os.Getenv("EMAIL_ENABLED_LOCALES"),
 		StoragePath:   envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
 		InitPassword:  os.Getenv("INIT_PASSWORD"),
 		AccessTTL:     time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,

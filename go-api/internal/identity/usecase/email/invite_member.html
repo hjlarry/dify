@@ -1,0 +1,17 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.subject }}</h1>
+      <p class="text">{{ .Copy.greeting }}</p>
+      <p class="text">{{ .Copy.invitation }}</p>
+      <p class="text">{{ .Copy.instructions }}</p>
+      <div class="action">
+        <a href="{{ .Values.url }}" class="button">{{ .Copy.button }}</a>
+        <p class="fallback">{{ .Copy.fallback }}</p>
+        <p class="fallback-url">
+          <a href="{{ .Values.url }}" dir="ltr" class="link">{{ .Values.url }}</a>
+        </p>
+      </div>
+      <div class="signoff">
+        <p class="text">{{ .Copy.signoff }}</p>
+        <p class="text">{{ .Copy.team }}</p>
+      </div>
+{{ end }}
