@@ -8,6 +8,97 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentCall struct {
+	ID                         pgtype.UUID      `json:"id"`
+	TenantID                   pgtype.UUID      `json:"tenant_id"`
+	ParentRunID                pgtype.UUID      `json:"parent_run_id"`
+	RootRunID                  pgtype.UUID      `json:"root_run_id"`
+	TargetKind                 string           `json:"target_kind"`
+	TargetID                   pgtype.UUID      `json:"target_id"`
+	IdempotencyDigest          string           `json:"idempotency_digest"`
+	RequestFingerprint         string           `json:"request_fingerprint"`
+	Status                     string           `json:"status"`
+	ContextID                  pgtype.UUID      `json:"context_id"`
+	ContextGeneration          *int32           `json:"context_generation"`
+	PreviousCallID             pgtype.UUID      `json:"previous_call_id"`
+	SnapshotID                 *string          `json:"snapshot_id"`
+	InputData                  []byte           `json:"input_data"`
+	MaterialIds                []byte           `json:"material_ids"`
+	DispatchToken              pgtype.UUID      `json:"dispatch_token"`
+	ExecutionRef               *string          `json:"execution_ref"`
+	StopRequestedAt            pgtype.Timestamp `json:"stop_requested_at"`
+	StopConfirmedAt            pgtype.Timestamp `json:"stop_confirmed_at"`
+	TerminalKey                *string          `json:"terminal_key"`
+	TerminalFingerprint        *string          `json:"terminal_fingerprint"`
+	TerminalReason             *string          `json:"terminal_reason"`
+	OutputData                 []byte           `json:"output_data"`
+	TerminalAt                 pgtype.Timestamp `json:"terminal_at"`
+	DeliveryToken              pgtype.UUID      `json:"delivery_token"`
+	DeliveryOfferedAt          pgtype.Timestamp `json:"delivery_offered_at"`
+	DeliveryConsumedAt         pgtype.Timestamp `json:"delivery_consumed_at"`
+	DeliveryCheckpoint         *string          `json:"delivery_checkpoint"`
+	CreatedAt                  pgtype.Timestamp `json:"created_at"`
+	OutputFormat               *string          `json:"output_format"`
+	DeadlineAt                 pgtype.Timestamp `json:"deadline_at"`
+	WaitEndedAt                pgtype.Timestamp `json:"wait_ended_at"`
+	WaitEndedReason            *string          `json:"wait_ended_reason"`
+	StopRequestedReason        *string          `json:"stop_requested_reason"`
+	StopConfirmedSource        *string          `json:"stop_confirmed_source"`
+	LastExecutionState         *string          `json:"last_execution_state"`
+	TerminalMessageSequence    *int32           `json:"terminal_message_sequence"`
+	DispatchLeaseUntil         pgtype.Timestamp `json:"dispatch_lease_until"`
+	CapacityParentCallID       pgtype.UUID      `json:"capacity_parent_call_id"`
+	NextPollAt                 pgtype.Timestamp `json:"next_poll_at"`
+	PollToken                  pgtype.UUID      `json:"poll_token"`
+	EventCursor                *string          `json:"event_cursor"`
+	CancelDispatchedAt         pgtype.Timestamp `json:"cancel_dispatched_at"`
+	ExternalSupplementSequence *int32           `json:"external_supplement_sequence"`
+	LogInput                   []byte           `json:"log_input"`
+	LogOutput                  []byte           `json:"log_output"`
+	TaskName                   *string          `json:"task_name"`
+	OutputFileSlots            []byte           `json:"output_file_slots"`
+	InputClosedSequence        *int32           `json:"input_closed_sequence"`
+	InputClosedAt              pgtype.Timestamp `json:"input_closed_at"`
+}
+
+type AgentCallContext struct {
+	ID                          pgtype.UUID `json:"id"`
+	TenantID                    pgtype.UUID `json:"tenant_id"`
+	AppID                       pgtype.UUID `json:"app_id"`
+	ParentAgentID               pgtype.UUID `json:"parent_agent_id"`
+	PrincipalKind               string      `json:"principal_kind"`
+	PrincipalID                 pgtype.UUID `json:"principal_id"`
+	Surface                     string      `json:"surface"`
+	TargetKind                  string      `json:"target_kind"`
+	TargetID                    pgtype.UUID `json:"target_id"`
+	ConversationID              pgtype.UUID `json:"conversation_id"`
+	WorkflowRunID               pgtype.UUID `json:"workflow_run_id"`
+	ParentNodeExecutionID       pgtype.UUID `json:"parent_node_execution_id"`
+	SnapshotID                  *string     `json:"snapshot_id"`
+	ActiveCallID                pgtype.UUID `json:"active_call_id"`
+	Generation                  int32       `json:"generation"`
+	LastCheckpointCallID        pgtype.UUID `json:"last_checkpoint_call_id"`
+	NativeCheckpointFingerprint *string     `json:"native_checkpoint_fingerprint"`
+}
+
+type AgentCallMessage struct {
+	ID               pgtype.UUID      `json:"id"`
+	TenantID         pgtype.UUID      `json:"tenant_id"`
+	CallID           pgtype.UUID      `json:"call_id"`
+	Sequence         int32            `json:"sequence"`
+	MessageKey       string           `json:"message_key"`
+	MessageKeyDigest string           `json:"message_key_digest"`
+	Fingerprint      string           `json:"fingerprint"`
+	Kind             string           `json:"kind"`
+	Payload          []byte           `json:"payload"`
+	CreatedAt        pgtype.Timestamp `json:"created_at"`
+	MaterialIds      []byte           `json:"material_ids"`
+	LogPayload       []byte           `json:"log_payload"`
+	QuestionSeenAt   pgtype.Timestamp `json:"question_seen_at"`
+	QuestionSequence *int32           `json:"question_sequence"`
+	Unavailable      bool             `json:"unavailable"`
+}
+
 type AgentCallParentRun struct {
 	ID                    pgtype.UUID      `json:"id"`
 	TenantID              pgtype.UUID      `json:"tenant_id"`

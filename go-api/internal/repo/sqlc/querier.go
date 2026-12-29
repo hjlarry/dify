@@ -52,6 +52,10 @@ type Querier interface {
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
+	AgentCallDispatchOwner(ctx context.Context, arg AgentCallDispatchOwnerParams) (AgentCallParentRun, error)
+	AgentCallMessageByKey(ctx context.Context, arg AgentCallMessageByKeyParams) (AgentCallMessage, error)
+	AgentCallMessagePage(ctx context.Context, arg AgentCallMessagePageParams) ([]AgentCallMessage, error)
+	AgentCallQuestions(ctx context.Context, arg AgentCallQuestionsParams) ([]AgentCallQuestionsRow, error)
 	AgentCallRelease(ctx context.Context, arg AgentCallReleaseParams) (AgentCallReleaseRow, error)
 	AgentCallReplay(ctx context.Context, arg AgentCallReplayParams) (AgentCallReplayRow, error)
 	AgentCallRootCount(ctx context.Context, arg AgentCallRootCountParams) (int64, error)
@@ -74,6 +78,7 @@ type Querier interface {
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
+	AppendAgentCallMessage(ctx context.Context, arg AppendAgentCallMessageParams) (AgentCallMessage, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
@@ -281,6 +286,7 @@ type Querier interface {
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
+	LastAgentCallSupplement(ctx context.Context, arg LastAgentCallSupplementParams) (int32, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
@@ -298,6 +304,8 @@ type Querier interface {
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
+	LockAgentCall(ctx context.Context, arg LockAgentCallParams) (AgentCall, error)
+	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
 	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
@@ -461,6 +469,7 @@ type Querier interface {
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
+	SealAgentCallInput(ctx context.Context, arg SealAgentCallInputParams) (int64, error)
 	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)
 	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
 	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)

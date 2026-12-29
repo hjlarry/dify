@@ -65,6 +65,10 @@ func lockCallRoot(ctx context.Context, q *sqlc.Queries, p domain.CallParent) err
 	if _, err := q.LockCallWorkspace(ctx, p.Tenant); err != nil {
 		return noRow(err, domain.ErrCallWorkspace)
 	}
+	return lockCallWorkflow(ctx, q, p)
+}
+
+func lockCallWorkflow(ctx context.Context, q *sqlc.Queries, p domain.CallParent) error {
 	if p.WorkflowRun == "" && p.Call == "" {
 		return nil
 	}
