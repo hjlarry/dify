@@ -95,3 +95,50 @@ func TestAgentCallParentBinding(t *testing.T) {
 		t.Fatal("closed workflow", err)
 	}
 }
+
+func TestAgentCallOriginalPlan(t *testing.T) {
+	s := repo.Runs{Pool: pgtest.Open(t)}
+	ctx := t.Context()
+	initial := testCallParent(t, s)
+	for _, app := range []bool{true, false} {
+		source := initial
+		if app {
+			source.Surface, source.Conversation, source.WorkflowRun, source.Execution = "agent_app", uuid.NewString(), "", ""
+		}
+		register := func(p domain.CallParent, name string) domain.CallParent {
+			t.Helper()
+			p.ID = uuid.NewString()
+			if app {
+				p.Root = p.ID
+			}
+			p.Config.Capture = &domain.TemporaryPlan{Kind: "snapshot", Snapshot: p.Config.Snapshot, Data: map[string]any{"sealed": name}}
+			got, err := s.RegisterCallParent(ctx, p, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		source = register(source, "original")
+		if err := s.CloseCallParent(ctx, source); err != nil {
+			t.Fatal(err)
+		}
+		next := register(source, "next")
+		old, err := s.OriginalCallPlan(ctx, next, source.ID)
+		if err != nil || old.Data["sealed"] != "original" {
+			t.Fatal("lost original plan", err)
+		}
+		if app {
+			next.Conversation = uuid.NewString()
+		} else {
+			next.Execution = uuid.NewString()
+		}
+		other := register(next, "other")
+		if _, err = s.OriginalCallPlan(ctx, other, source.ID); !errors.Is(err, domain.ErrCallCapture) {
+			t.Fatal("wrong continuation", err)
+		}
+		other.User = uuid.NewString()
+		if _, err = s.OriginalCallPlan(ctx, other, other.ID); !errors.Is(err, domain.ErrCallCapture) {
+			t.Fatal("wrong actor", err)
+		}
+	}
+}

@@ -77,3 +77,76 @@ func (q *Queries) AgentCallMaterials(ctx context.Context, arg AgentCallMaterials
 	}
 	return items, nil
 }
+
+const originalCallPlan = `-- name: OriginalCallPlan :one
+SELECT prior.id, prior.tenant_id, prior.app_id, prior.root_run_id, prior.parent_agent_id, prior.principal_kind, prior.principal_id, prior.surface, prior.deadline_at, prior.conversation_id, prior.workflow_run_id, prior.parent_node_execution_id, prior.parent_call_id, prior.closed_at, prior.config, prior.native_run_id, prior.app_task_id, prior.source_message_id, prior.trace_run_id, prior.trace_invocation_id, prior.trace_capture_agent, prior.trace_capture_content, prior.output_sealed_at FROM agent_call_parent_runs prior
+JOIN agent_call_parent_runs p ON p.id=$1::text::uuid
+ AND p.tenant_id=prior.tenant_id AND p.app_id=prior.app_id AND p.parent_agent_id=prior.parent_agent_id
+ AND p.principal_kind=prior.principal_kind AND p.principal_id=prior.principal_id AND p.surface=prior.surface
+ AND p.conversation_id IS NOT DISTINCT FROM prior.conversation_id
+ AND p.workflow_run_id IS NOT DISTINCT FROM prior.workflow_run_id
+ AND p.parent_node_execution_id IS NOT DISTINCT FROM prior.parent_node_execution_id
+WHERE prior.id=$2::text::uuid AND p.tenant_id=$3::text::uuid
+ AND p.root_run_id=$4::text::uuid AND p.principal_id=$5::text::uuid
+ AND p.principal_kind=$6::text AND p.app_id=$7::text::uuid
+ AND p.parent_agent_id=$8::text::uuid
+ AND (prior.parent_call_id IS NULL OR EXISTS(
+     SELECT 1 FROM agent_calls c JOIN agent_call_parent_runs a ON a.id=c.parent_run_id AND a.tenant_id=c.tenant_id
+     WHERE c.id=prior.parent_call_id AND c.target_kind='dify' AND c.target_id=prior.parent_agent_id
+      AND c.tenant_id=prior.tenant_id AND c.root_run_id=prior.root_run_id
+      AND c.context_id=prior.conversation_id AND c.snapshot_id=prior.config->>'configuration_id'
+      AND a.principal_id=prior.principal_id AND a.principal_kind=prior.principal_kind))
+`
+
+type OriginalCallPlanParams struct {
+	Launch    string `json:"launch"`
+	Pin       string `json:"pin"`
+	Tenant    string `json:"tenant"`
+	Root      string `json:"root"`
+	Actor     string `json:"actor"`
+	ActorRole string `json:"actor_role"`
+	App       string `json:"app"`
+	Agent     string `json:"agent"`
+}
+
+// App continuations may use another turn of the same conversation. A
+// workflow continuation must belong to the same run and node execution.
+func (q *Queries) OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error) {
+	row := q.db.QueryRow(ctx, originalCallPlan,
+		arg.Launch,
+		arg.Pin,
+		arg.Tenant,
+		arg.Root,
+		arg.Actor,
+		arg.ActorRole,
+		arg.App,
+		arg.Agent,
+	)
+	var i AgentCallParentRun
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AppID,
+		&i.RootRunID,
+		&i.ParentAgentID,
+		&i.PrincipalKind,
+		&i.PrincipalID,
+		&i.Surface,
+		&i.DeadlineAt,
+		&i.ConversationID,
+		&i.WorkflowRunID,
+		&i.ParentNodeExecutionID,
+		&i.ParentCallID,
+		&i.ClosedAt,
+		&i.Config,
+		&i.NativeRunID,
+		&i.AppTaskID,
+		&i.SourceMessageID,
+		&i.TraceRunID,
+		&i.TraceInvocationID,
+		&i.TraceCaptureAgent,
+		&i.TraceCaptureContent,
+		&i.OutputSealedAt,
+	)
+	return i, err
+}

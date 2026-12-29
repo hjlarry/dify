@@ -408,6 +408,9 @@ type Querier interface {
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
 	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
+	// App continuations may use another turn of the same conversation. A
+	// workflow continuation must belong to the same run and node execution.
+	OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error)
 	OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error)
 	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
