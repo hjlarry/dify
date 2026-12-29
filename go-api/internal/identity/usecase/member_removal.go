@@ -57,7 +57,7 @@ func (c *Console) removeMember(ctx context.Context, sc domain.ConsoleSubject, id
 	}
 	if err == nil {
 		if err = c.Accounts.RemoveMember(ctx, m, c.Config.RBACEnabled, func(ctx context.Context) error {
-			return c.Sessions.ReplaceInvitations(ctx, m.Tenant, m.Member, m.Email, "", c.Config.InviteTTL)
+			return c.Sessions.ReplaceInvitations(ctx, domain.Invitation{WorkspaceID: m.Tenant, AccountID: m.Member, Email: m.Email}, nil, c.Config.InviteTTL)
 		}); err != nil {
 			return err
 		}

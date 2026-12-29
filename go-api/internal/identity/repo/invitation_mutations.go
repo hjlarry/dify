@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,8 +53,15 @@ func (s *Sessions) InvitationsRevoked(ctx context.Context, tenant, member string
 
 // ReplaceInvitations runs under WithInvitations. Delete all indexed links for
 // this address or account. The two markers also cover pre-index invitations.
-func (s *Sessions) ReplaceInvitations(ctx context.Context, tenant, member, email, keep string, ttl time.Duration) error {
-	if ttl <= 0 || tenant == "" || email == "" {
+func (s *Sessions) ReplaceInvitations(ctx context.Context, next domain.Invitation, mail *domain.AccountMail, ttl time.Duration) error {
+	tenant, member, email, keep := next.WorkspaceID, next.AccountID, next.Email, next.Token
+	if keep != "" && (member == "" || next.Role == "" || len(keep) > 255) {
+		return domain.ErrInvite
+	}
+	if mail != nil && (keep == "" || mail.Invitation != keep || mail.To != email) {
+		return domain.ErrInvite
+	}
+	if ttl < time.Millisecond || tenant == "" || email == "" {
 		return domain.ErrUnavailable
 	}
 	base := s.prefix + "member_invite:"
@@ -89,6 +97,22 @@ func (s *Sessions) ReplaceInvitations(ctx context.Context, tenant, member, email
 		return ctx.Err()
 	}
 	_, err = s.client.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		if keep != "" {
+			data, e := json.Marshal(next)
+			if e != nil {
+				return e
+			}
+			now := time.Now()
+			p.Set(ctx, base+"token:"+keep, data, ttl)
+			p.ZRemRangeByScore(ctx, index, "-inf", strconv.FormatInt(now.Unix(), 10))
+			p.ZAdd(ctx, index, redis.Z{Member: keep, Score: float64(now.Add(ttl).UnixMicro()) / 1e6})
+			p.Expire(ctx, index, ttl)
+			if mail != nil {
+				if e = s.stageMail(ctx, p, *mail, ttl); e != nil {
+					return e
+				}
+			}
+		}
 		if member != "" {
 			subject := tenant + ":" + member
 			state := base + "subject:" + subject + ":state"

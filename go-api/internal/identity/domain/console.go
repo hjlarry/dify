@@ -115,7 +115,7 @@ type Sessions interface {
 	PendingInvitations(context.Context, string) ([]PendingInvitation, error)
 	WithInvitations(context.Context, string, func(context.Context) error) error
 	InvitationsRevoked(context.Context, string, string) (bool, error)
-	ReplaceInvitations(ctx context.Context, tenant, member, email, keep string, ttl time.Duration) error
+	ReplaceInvitations(context.Context, Invitation, *AccountMail, time.Duration) error
 	QueueMemberRemoval(context.Context, string, string) error
 	InvalidateBilling(context.Context, string) error
 	Invitation(context.Context, InviteLookup) (Invitation, error)

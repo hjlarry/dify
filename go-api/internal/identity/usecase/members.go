@@ -103,6 +103,6 @@ func (c *Console) RevokePending(ctx context.Context, sc domain.ConsoleSubject, t
 		if !slices.ContainsFunc(pending, func(v domain.PendingInvitation) bool { return strings.EqualFold(v.Email, email) }) {
 			return domain.ErrPendingMissing
 		}
-		return c.Sessions.ReplaceInvitations(ctx, tenant, account.ID, email, "", c.Config.InviteTTL)
+		return c.Sessions.ReplaceInvitations(ctx, domain.Invitation{WorkspaceID: tenant, AccountID: account.ID, Email: email}, nil, c.Config.InviteTTL)
 	})
 }

@@ -39,7 +39,8 @@ func TestWorkspaceInvitationAdmission(t *testing.T) {
 	issue("old", account, "old@example.org")
 	issue("same", uuid.NewString(), "A@EXAMPLE.ORG")
 	issue("unindexed", account, "a@example.org")
-	issue("active", account, "a@example.org")
+	next := domain.Invitation{WorkspaceID: tenant, AccountID: account, Email: "a@example.org", Role: "editor", Token: "active"}
+	mail := &domain.AccountMail{ID: uuid.NewString(), To: next.Email, Subject: "Welcome", HTML: "<p>Welcome</p>", Invitation: next.Token}
 	issue("other", uuid.NewString(), "other@example.org")
 	if err := s.WithInvitations(ctx, tenant, func(ctx context.Context) error {
 		if !r.Exists(lock) {
@@ -50,7 +51,7 @@ func TestWorkspaceInvitationAdmission(t *testing.T) {
 		if err := peer.WithInvitations(wait, tenant, func(context.Context) error { t.Fatal("concurrent admission"); return nil }); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(err)
 		}
-		return s.ReplaceInvitations(ctx, tenant, account, "a@example.org", "active", time.Hour)
+		return s.ReplaceInvitations(ctx, next, mail, time.Hour)
 	}); err != nil || r.Exists(lock) {
 		t.Fatal(err)
 	}
@@ -62,9 +63,24 @@ func TestWorkspaceInvitationAdmission(t *testing.T) {
 	if _, err := peer.Invitation(ctx, domain.InviteLookup{Token: "active"}); err != nil {
 		t.Fatal(err)
 	}
+	if queued, ok, err := peer.ClaimAccountMail(ctx); err != nil || !ok || queued.ID != mail.ID || queued.Invitation != "active" {
+		t.Fatal("delivery", err)
+	}
+	if list, err := s.PendingInvitations(ctx, tenant); err != nil || len(list) != 2 {
+		t.Fatal(list, err)
+	}
+	next.Token = "replacement"
+	mail.Invitation = next.Token
+	mail.ID = ""
+	if err := s.ReplaceInvitations(ctx, next, mail, time.Hour); !errors.Is(err, domain.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := s.Invitation(ctx, domain.InviteLookup{Token: "active"}); err != nil || r.Exists("env:member_invite:token:replacement") {
+		t.Fatal("failed delivery published a token or retired the old link", err)
+	}
 	r.FastForward(10 * time.Minute)
 	if err := peer.WithInvitations(ctx, tenant, func(ctx context.Context) error {
-		return peer.ReplaceInvitations(ctx, tenant, account, "a@example.org", "", 72*time.Hour)
+		return peer.ReplaceInvitations(ctx, domain.Invitation{WorkspaceID: tenant, AccountID: account, Email: next.Email}, nil, 72*time.Hour)
 	}); err != nil {
 		t.Fatal(err)
 	}
