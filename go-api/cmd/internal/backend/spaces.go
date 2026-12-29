@@ -1,0 +1,94 @@
+package backend
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+)
+
+func spaceOrigin(raw string, allowHTTP bool) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.EscapedPath() != "" && u.EscapedPath() != "/" {
+		return "", errors.New("invalid KNOWLEDGE_FS_BASE_URL origin")
+	}
+	host := strings.TrimSuffix(u.Hostname(), ".")
+	ip, _ := netip.ParseAddr(host)
+	if u.Scheme != "https" && !(u.Scheme == "http" && (allowHTTP || ip.IsLoopback() || strings.EqualFold(host, "localhost"))) {
+		return "", errors.New("KNOWLEDGE_FS_BASE_URL requires HTTPS")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
+	if !cfg.KnowledgeFS {
+		return nil
+	}
+	if !cfg.SpaceCapabilities {
+		return errors.New("KnowledgeFS requires capability v2")
+	}
+	base, err := spaceOrigin(os.Getenv("KNOWLEDGE_FS_BASE_URL"), cfg.SpaceInsecureHTTP)
+	if err != nil {
+		return err
+	}
+	option := func(name, def string) string { return cmp.Or(strings.TrimSpace(os.Getenv("KNOWLEDGE_FS_"+name)), def) }
+	const capPrefix = "CAPABILITY_V2_"
+	ttl, e1 := strconv.Atoi(option(capPrefix+"MAX_TTL_SECONDS", "60"))
+	maxAge, e2 := strconv.Atoi(option("JWKS_CACHE_MAX_AGE_SECONDS", "300"))
+	timeout, e3 := strconv.ParseFloat(option("RETRIEVAL_TEST_TIMEOUT_SECONDS", "75"), 64)
+	if e1 != nil || e2 != nil || e3 != nil || ttl < 1 || ttl > 60 || maxAge < 1 || maxAge > 86400 || !(timeout > 60 && timeout <= 120) {
+		return errors.New("invalid KnowledgeFS TTL, cache age or timeout")
+	}
+	signer, err := crypto.NewRS256Signer(option(capPrefix+"SIGNING_KID", ""), []byte(option(capPrefix+"PRIVATE_KEY_PEM", "")), option(capPrefix+"PREVIOUS_PUBLIC_JWKS", ""))
+	if err != nil {
+		return err
+	}
+	issuer := usecase.SpaceIssuer{Store: b.Knowledge.Store, Key: signer, Issuer: option(capPrefix+"ISSUER", "dify-control-plane"), Audience: option(capPrefix+"AUDIENCE", "knowledge-fs"), TTL: ttl,
+		Preview: func(ctx context.Context, a domain.SpaceAccess, query bool) (bool, error) {
+			return b.Console.Auth.Enterprise.KnowledgeSpaceAccess(ctx, a.Tenant, a.User, a.Control, query)
+		}}
+	gateway, err := usecase.NewSpaceGateway(base, issuer.Issue, nil)
+	if err != nil {
+		return err
+	}
+	issue := func(ctx context.Context, c domain.Caller, id string) (domain.RetrievalCapability, error) {
+		grant, err := issuer.Issue(ctx, domain.SpaceAccess{SpacePrincipal: domain.SpacePrincipal{Caller: c, Channel: "workflow"}, Control: id, Operation: "retrieveEvidence"})
+		if err != nil {
+			return domain.RetrievalCapability{}, err
+		}
+		return domain.RetrievalCapability{Tenant: grant.Tenant, App: grant.App, ControlSpace: grant.Control, Space: grant.Space, Trace: grant.Trace, Token: grant.Token}, nil
+	}
+	client, err := adapter.NewSpaceClient(base, time.Duration(timeout*float64(time.Second)), 4<<20, issue)
+	if err != nil {
+		return err
+	}
+	b.closeSpace = client.Close
+	b.Knowledge.Spaces = gateway
+	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
+	if mux != nil {
+		data, err := json.Marshal(map[string]any{"keys": signer.PublicKeys()})
+		if err != nil {
+			return err
+		}
+		mux.HandleFunc("GET /console/api/knowledge-fs/.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d, must-revalidate", maxAge))
+			_, _ = w.Write(data)
+		})
+	}
+	return nil
+}

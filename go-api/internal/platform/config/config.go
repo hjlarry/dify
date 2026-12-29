@@ -22,6 +22,8 @@ type Config struct {
 	PluginDaemonKey      string
 	PluginInnerKey       string
 	AgentShellEnabled    bool
+	SpaceCapabilities    bool
+	SpaceInsecureHTTP    bool
 	PluginDaemonTimeout  time.Duration
 	SandboxURL           string
 	SandboxAPIKey        string
@@ -47,7 +49,7 @@ func LoadFromEnv() Config {
 	billingURL := envOr("BILLING_API_URL", "")
 	enterpriseURL := envOr("ENTERPRISE_API_URL", "")
 	return Config{
-		Console:              loadConsole(),
+		Console:              loadConsole(edition),
 		HTTPAddr:             envOr("GO_API_ADDR", ":5001"),
 		DatabaseURL:          envOr("DATABASE_URL", ""),
 		RedisURL:             envOr("REDIS_URL", ""),
@@ -60,6 +62,8 @@ func LoadFromEnv() Config {
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
 		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),
+		SpaceCapabilities:    envBool("KNOWLEDGE_FS_CAPABILITY_V2_ENABLED", false),
+		SpaceInsecureHTTP:    envBool("KNOWLEDGE_FS_ALLOW_INSECURE_HTTP", false) || !strings.EqualFold(strings.TrimSpace(envOr("DEPLOY_ENV", "PRODUCTION")), "production"),
 		PluginDaemonTimeout:  time.Duration(envIntOr("PLUGIN_DAEMON_TIMEOUT", 600)) * time.Second,
 		SandboxURL:           envOr("CODE_EXECUTION_ENDPOINT", "http://127.0.0.1:8194"),
 		SandboxAPIKey:        envOr("CODE_EXECUTION_API_KEY", ""),
@@ -115,14 +119,14 @@ type Console struct {
 	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace              bool
 }
 
-func loadConsole() Console {
+func loadConsole(edition string) Console {
 	days, err := strconv.ParseFloat(os.Getenv("REFRESH_TOKEN_EXPIRE_DAYS"), 64)
 	if err != nil || !(days > 0) {
 		days = 30
 	}
 	return Console{
 		ExploreBanner: envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
-		KnowledgeFS: envBool("KNOWLEDGE_FS_ENABLED", false), FileScan: envBool("FILE_SCAN_ENABLED", false),
+		KnowledgeFS: envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)), FileScan: envBool("FILE_SCAN_ENABLED", false),
 		Collaboration: envBool("ENABLE_COLLABORATION_MODE", true), PointAndTalk: envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
 		Evaluation: envBool("ENABLE_EVALUATION", false), EndUserAuth: envBool("CONSOLE_END_USER_AUTH_ENABLED", false),
 		WebappAccountLogin: envBool("WEBAPP_ACCOUNT_PASSPORT_ENABLED", false), ReplaceLogo: envBool("CAN_REPLACE_LOGO", false),

@@ -42,6 +42,7 @@ type Backend struct {
 	Chats      *conversation.Service
 	sandbox    *runtime.Sandbox
 	closeAgent func()
+	closeSpace func()
 }
 
 // Open registers handlers only for an API process with an HTTP mux.
@@ -80,6 +81,10 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
+	if err = b.openSpaces(cfg, mux); err != nil {
+		b.Close()
+		return nil, err
+	}
 	b.Chats = conversation.New(chatstore.Store{Pool: b.Storage.PG}, b.Workflows)
 	return b, nil
 }
@@ -93,6 +98,9 @@ func (b *Backend) Close() {
 	}
 	if b.closeAgent != nil {
 		b.closeAgent()
+	}
+	if b.closeSpace != nil {
+		b.closeSpace()
 	}
 	if b.Knowledge != nil {
 		b.Knowledge.Close()
