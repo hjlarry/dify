@@ -8,6 +8,10 @@ import (
 
 // Quote appends a string as json.dumps with ensure_ascii=True.
 func Quote(out *strings.Builder, s string) {
+	quote(out, s, true)
+}
+
+func quote(out *strings.Builder, s string, ascii bool) {
 	const digits = "0123456789abcdef"
 	escape := func(r rune) {
 		out.WriteString(`\u`)
@@ -33,6 +37,8 @@ func Quote(out *strings.Builder, s string) {
 			out.WriteString(`\t`)
 		default:
 			switch {
+			case !ascii && r >= 32:
+				out.WriteRune(r)
 			case r >= 32 && r < 127:
 				out.WriteByte(byte(r))
 			case r <= 0xffff:

@@ -7,10 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"maps"
-	"math"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
@@ -31,68 +27,10 @@ func GraphHash(raw []byte) (string, error) {
 	}
 	var text strings.Builder
 	text.WriteString(`{"graph": `)
-	if err := canonical(&text, graph); err != nil {
+	if err := pyjson.SortedASCII(&text, graph); err != nil {
 		return "", err
 	}
 	text.WriteString("}None")
 	sum := sha256.Sum256([]byte(text.String()))
 	return hex.EncodeToString(sum[:]), nil
-}
-
-func canonical(out *strings.Builder, value any) error {
-	switch v := value.(type) {
-	case map[string]any:
-		out.WriteByte('{')
-		for i, k := range slices.Sorted(maps.Keys(v)) {
-			if i > 0 {
-				out.WriteString(", ")
-			}
-			pyjson.Quote(out, k)
-			out.WriteString(": ")
-			if err := canonical(out, v[k]); err != nil {
-				return err
-			}
-		}
-		out.WriteByte('}')
-	case []any:
-		out.WriteByte('[')
-		for i, part := range v {
-			if i > 0 {
-				out.WriteString(", ")
-			}
-			if err := canonical(out, part); err != nil {
-				return err
-			}
-		}
-		out.WriteByte(']')
-	case json.Number:
-		s := v.String()
-		if !strings.ContainsAny(s, ".Ee") {
-			if s == "-0" {
-				s = "0"
-			}
-			out.WriteString(s)
-			return nil
-		}
-		f, err := v.Float64()
-		if err != nil {
-			return err
-		}
-		if a := math.Abs(f); a >= 1e16 || a != 0 && a < 1e-4 {
-			out.WriteString(strconv.FormatFloat(f, 'e', -1, 64))
-		} else {
-			s = strconv.FormatFloat(f, 'f', -1, 64)
-			out.WriteString(s)
-			if !strings.Contains(s, ".") {
-				out.WriteString(".0")
-			}
-		}
-	case string:
-		pyjson.Quote(out, v)
-	case bool:
-		out.WriteString(strconv.FormatBool(v))
-	case nil:
-		out.WriteString("null")
-	}
-	return nil
 }
