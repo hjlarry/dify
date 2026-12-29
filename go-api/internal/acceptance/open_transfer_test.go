@@ -149,3 +149,55 @@ func TestOpenTransfers(t *testing.T) {
 		}
 	}
 }
+
+func (d *deployment) transferFile(key string, part uploadPart) string {
+	d.T.Helper()
+	ticket := d.json(key, "POST", openTransfers, object{}, 201)
+	path := strings.TrimPrefix(ticket["upload_url"].(string), d.URL)
+	received := d.partsJSON("", path, 200, part)
+	if received["id"] != ticket["id"] {
+		d.T.Fatal("wrong transfer id")
+	}
+	return ticket["id"].(string)
+}
+
+func TestOpenAppFile(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	d.start("api")
+	d.Login()
+	app, _ := d.publish(graphLLM)
+	_, key := d.personal(app)
+	path := openPrefix + "/apps/" + app + "/files"
+	resource := d.JSON("POST", "resource-access-tokens", object{"name": "Bound", "resources": []object{{"type": "app", "id": app}}}, 201)["token"].(string)
+	d.json(resource, "POST", path, object{}, 403)
+	d.json(d.settingsToken(), "POST", path, object{}, 403)
+	if res := d.json(key, "POST", path, object{}, 422); len(res["details"].([]any)) != 1 {
+		t.Fatal(res)
+	}
+	d.json(key, "POST", path, object{"file": nil}, 422)
+	d.partsJSON(key, path, 422, uploadPart{"file[]", "bad.txt", "data"})
+	d.partsJSON(key, path, 422, uploadPart{"file", "", "123"})
+	item := uploadPart{"file", "report.txt", "hello"}
+	id := d.transferFile(key, item)
+	foreign := d.transferFile(resource, item)
+	if err := d.json(key, "POST", path, object{"file": foreign}, 400); err["code"] != "upload_not_found" {
+		t.Fatal(err)
+	}
+	_, second := d.personal(app)
+	for _, response := range []object{
+		d.partsJSON(key, path, 201, item, uploadPart{"extra", "", "true"}),
+		d.json(second, "POST", path, object{"file": id}, 201),
+	} {
+		if response["created_by"] != d.Account || response["tenant_id"] != d.Tenant || response["size"] != float64(5) || response["name"] != "report.txt" || response["extension"] != "txt" {
+			t.Fatal(response)
+		}
+		preview := response["source_url"].(string)
+		if !strings.HasPrefix(preview, d.URL+"/files/"+response["id"].(string)+"/file-preview?") {
+			t.Fatal("missing signed preview")
+		}
+		body, _ := d.service("", "GET", strings.TrimPrefix(preview, d.URL), nil, 200)
+		if string(body) != "hello" {
+			t.Fatal("wrong uploaded content")
+		}
+	}
+}

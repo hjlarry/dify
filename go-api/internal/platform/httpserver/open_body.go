@@ -127,6 +127,11 @@ func (b *OpenBody) Valid(w http.ResponseWriter) bool {
 	for _, name := range slices.Sorted(maps.Keys(b.fields)) {
 		b.Reject(name, "extra_forbidden", "Extra inputs are not permitted")
 	}
+	return b.ValidFields(w)
+}
+
+// ValidFields checks a model that ignores undeclared fields.
+func (b *OpenBody) ValidFields(w http.ResponseWriter) bool {
 	if len(b.problems) == 0 {
 		return true
 	}

@@ -64,7 +64,8 @@ func main() {
 	if cfg.PluginDaemonKey == "" {
 		innerKey = ""
 	}
-	chathttp.API{WebRequired: b.Console.WebRequired, Service: b.Chats, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	chats := chathttp.API{WebRequired: b.Console.WebRequired, Service: b.Chats, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}
+	chats.Register(mux)
 	triggerhttp.API{
 		Plugins:    plugins,
 		Webhooks:   triggers.Webhooks{Debug: debugEvents, Store: events, Users: b.Tokens.Store, Files: b.Knowledge.Files, Dispatcher: triggers.Dispatcher{Store: events, Workflows: b.Workflows}},
@@ -72,6 +73,7 @@ func main() {
 	}.Register(mux)
 	open := identityhttp.NewOpenAPI(b.Console)
 	studio.RegisterOpenAPI(open.Handle)
+	chats.RegisterOpenAPI(open.Handle)
 	knowledgehttp.API{Service: b.Knowledge}.RegisterOpenAPI(mux, open.Handle)
 	open.Register(mux)
 	srv := &http.Server{
