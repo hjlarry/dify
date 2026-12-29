@@ -100,6 +100,8 @@ type APITool struct {
 	Credentials                                  string `json:"-"`
 }
 type MCPTool struct {
+	URLHash                       string
+	Revision                      int64
 	ID, Name, Server, Tools, Mode string
 	Authed                        bool
 	Timeout, ReadTimeout          float64
@@ -132,6 +134,9 @@ type StoredProvider struct {
 }
 
 type ToolStore interface {
+	MCPConfiguration(context.Context, string, string) (StoredProvider, error)
+	SaveMCPConfiguration(context.Context, Scope, StoredProvider) (string, error)
+	RemoveMCPConfiguration(context.Context, Scope, string) error
 	CustomAPI(ctx context.Context, tenant, name string) (StoredProvider, error)
 	SaveAPI(ctx context.Context, sc Scope, row StoredProvider, previous *StoredProvider) error
 	RemoveAPI(ctx context.Context, sc Scope, name string) error

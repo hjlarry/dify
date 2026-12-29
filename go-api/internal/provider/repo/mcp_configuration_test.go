@@ -1,0 +1,69 @@
+package repo_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/provider/repo"
+)
+
+func TestMCPConfiguration(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Open(t)
+	s := repo.Store{Pool: db}
+	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
+	other := domain.Scope{Tenant: uuid.NewString(), Account: sc.Account}
+	row := domain.StoredProvider{Name: "Inventory", Icon: "{}", MCP: domain.MCPTool{Server: "inventory", URL: "encrypted", URLHash: "digest", Headers: "sealed", Tools: "[]", Timeout: 30, ReadTimeout: 300, Mode: "off"}}
+	key, err := s.SaveMCPConfiguration(ctx, sc, row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SaveMCPConfiguration(ctx, sc, row); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, err = s.SaveMCPConfiguration(ctx, other, row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.MCPConfiguration(ctx, other.Tenant, key); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal(err)
+	}
+	if err = s.RemoveMCPConfiguration(ctx, other, key); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal(err)
+	}
+	original, err := s.MCPConfiguration(ctx, sc.Tenant, key)
+	if err != nil || original.MCP.Server != row.MCP.Server || original.MCP.Revision <= 0 || original.MCP.Headers != "sealed" {
+		t.Fatal(err)
+	}
+	next := original
+	next.Name = "Updated"
+	next.MCP.Authed = true
+	next.MCP.Tools = `[{"name":"read"}]`
+	if _, err = s.SaveMCPConfiguration(ctx, sc, next); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SaveMCPConfiguration(ctx, sc, original); !errors.Is(err, domain.ErrCredentialChanged) {
+		t.Fatal(err)
+	}
+	runtime, err := s.MCPTool(ctx, sc.Tenant, "inventory")
+	if err != nil || runtime.ID != key || !runtime.Authed || runtime.Name != "Updated" || runtime.Tools != next.MCP.Tools {
+		t.Fatal("runtime missed update", err)
+	}
+	after, err := s.MCPConfiguration(ctx, sc.Tenant, key)
+	if err != nil || after.MCP.Revision <= original.MCP.Revision {
+		t.Fatal(err)
+	}
+	after.UploadedIcon, after.Icon = true, uuid.NewString()
+	if _, err = s.SaveMCPConfiguration(ctx, sc, after); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if err = s.RemoveMCPConfiguration(ctx, sc, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.MCPTool(ctx, sc.Tenant, "inventory"); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal(err)
+	}
+}

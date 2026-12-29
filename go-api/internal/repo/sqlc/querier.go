@@ -41,6 +41,7 @@ type Querier interface {
 	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
 	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
 	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
+	AddMCPConfiguration(ctx context.Context, arg AddMCPConfigurationParams) (string, error)
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
 	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
@@ -327,6 +328,7 @@ type Querier interface {
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
+	EditMCPConfiguration(ctx context.Context, arg EditMCPConfigurationParams) (int64, error)
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
 	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
@@ -498,6 +500,7 @@ type Querier interface {
 	LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error)
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
+	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOAuthGrant(ctx context.Context, arg LockOAuthGrantParams) (string, error)
 	LockOAuthSession(ctx context.Context, arg LockOAuthSessionParams) (string, error)
@@ -532,6 +535,7 @@ type Querier interface {
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
+	MCPConfiguration(ctx context.Context, arg MCPConfigurationParams) (MCPConfigurationRow, error)
 	MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error)
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
@@ -670,6 +674,7 @@ type Querier interface {
 	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
+	RemoveMCPConfiguration(ctx context.Context, arg RemoveMCPConfigurationParams) (int64, error)
 	// Match a literal plugin prefix. Underscores in plugin names are not wildcards.
 	// Model-specific credentials and the provider rows survive an uninstall.
 	RemovePluginProviderCredentials(ctx context.Context, arg RemovePluginProviderCredentialsParams) ([]string, error)
