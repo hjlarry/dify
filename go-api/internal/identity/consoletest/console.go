@@ -67,10 +67,15 @@ func (c *Console) Start() {
 func (c *Console) Login() {
 	c.T.Helper()
 	c.JSON("POST", "setup", map[string]string{"name": "Owner", "email": "demo@example.test", "password": "Pass123456!", "language": "zh-Hans"}, 201)
-	c.JSON("POST", "login", map[string]string{"email": "demo@example.test", "password": base64.StdEncoding.EncodeToString([]byte("Pass123456!"))}, 200)
+	c.SignIn()
 	if err := c.Storage.PG.QueryRow(c.T.Context(), "SELECT tenant_id::text,account_id::text FROM tenant_account_joins WHERE current").Scan(&c.Tenant, &c.Account); err != nil {
 		c.T.Fatal(err)
 	}
+}
+
+func (c *Console) SignIn() {
+	c.T.Helper()
+	c.JSON("POST", "login", map[string]string{"email": "demo@example.test", "password": base64.StdEncoding.EncodeToString([]byte("Pass123456!"))}, 200)
 }
 
 func (c *Console) Do(method, path, media string, body io.Reader, want int) []byte {

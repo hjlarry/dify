@@ -1,0 +1,178 @@
+package acceptance_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+)
+
+type object = map[string]any
+
+// The deployment tests call production binaries with an explicit environment.
+// No developer .env, credentials, proxies or language runtimes are inherited.
+type deployment struct {
+	*consoletest.Console
+	dir string
+	env []string
+}
+
+func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
+	t.Helper()
+	dir := t.TempDir()
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", dir+string(os.PathSeparator), "./cmd/api", "./cmd/worker", "./cmd/migrate")
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %s %v", out, err)
+	}
+	redis := miniredis.RunT(t)
+	socket, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := socket.Addr().String()
+	if err = socket.Close(); err != nil {
+		t.Fatal(err)
+	}
+	url := "http://" + addr
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 6}}
+	t.Cleanup(client.CloseIdleConnections)
+	return &deployment{
+		Console: &consoletest.Console{T: t, URL: url, Client: client, Storage: &db.Connections{PG: pg}},
+		dir:     dir,
+		env: []string{
+			"HOME=" + dir, "PATH=" + dir, "GO_API_ADDR=" + addr, "DATABASE_URL=" + pg.Config().ConnString(),
+			"REDIS_URL=redis://" + redis.Addr() + "/0", "SECRET_KEY=" + uuid.NewString(),
+			"CONSOLE_API_URL=" + url, "CONSOLE_WEB_URL=" + url, "SERVICE_API_URL=" + url, "FILES_URL=" + url,
+			"OPENDAL_FS_ROOT=" + dir + "/storage", "STORAGE_LOCAL_PATH=" + dir + "/storage",
+			"ENABLE_EMAIL_PASSWORD_LOGIN=true", "ALLOW_REGISTER=true", "MARKETPLACE_ENABLED=false",
+			"KEYWORD_DATA_SOURCE_TYPE=database", "CELERY_WORKER_CONCURRENCY=2",
+			"PLUGIN_DAEMON_URL=" + daemon.URL, "PLUGIN_DAEMON_KEY=" + mock.Key,
+		},
+	}
+}
+
+func (d *deployment) run(name string, args ...string) {
+	d.T.Helper()
+	cmd := exec.CommandContext(d.T.Context(), filepath.Join(d.dir, name), args...)
+	cmd.Dir, cmd.Env = d.dir, d.env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		d.T.Fatalf("%s %v: %s %v", name, args, out, err)
+	}
+}
+
+func (d *deployment) start(name string) func() {
+	d.T.Helper()
+	cmd := exec.Command(filepath.Join(d.dir, name))
+	var output bytes.Buffer
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = d.dir, d.env, &output, &output
+	if err := cmd.Start(); err != nil {
+		d.T.Fatal(err)
+	}
+	done := make(chan struct{})
+	var exit error
+	go func() { exit = cmd.Wait(); close(done) }()
+	stop := sync.OnceFunc(func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-done:
+			if exit != nil {
+				d.T.Errorf("%s exit: %v %s", name, exit, output.String())
+			}
+		case <-time.After(15 * time.Second):
+			_ = cmd.Process.Kill()
+			<-done
+			d.T.Errorf("%s shutdown timeout", name)
+		}
+	})
+	d.T.Cleanup(stop)
+	if name == "api" {
+		ctx, cancel := context.WithTimeout(d.T.Context(), 15*time.Second)
+		defer cancel()
+		for {
+			req, err := http.NewRequestWithContext(ctx, "GET", d.URL+"/health", nil)
+			if err != nil {
+				d.T.Fatal(err)
+			}
+			resp, err := d.Client.Do(req)
+			if err == nil {
+				var health object
+				err = json.NewDecoder(resp.Body).Decode(&health)
+				resp.Body.Close()
+				if resp.StatusCode == 200 && err == nil && health["pid"] == "go-api" {
+					break
+				}
+			}
+			select {
+			case <-done:
+				d.T.Fatalf("%s startup: %v %s", name, exit, output.String())
+			case <-ctx.Done():
+				d.T.Fatal(ctx.Err())
+			case <-time.After(30 * time.Millisecond):
+			}
+		}
+	}
+	return stop
+}
+
+func (d *deployment) service(key, method, path string, input any, want int) ([]byte, http.Header) {
+	d.T.Helper()
+	var body io.Reader
+	if input != nil {
+		raw, err := json.Marshal(input)
+		if err != nil {
+			d.T.Fatal(err)
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(d.T.Context(), method, d.URL+path, body)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
+	// Use a separate client so that Console cookies cannot grant Service API access.
+	c := &http.Client{Transport: d.Client.Transport, Timeout: d.Client.Timeout}
+	res, err := c.Do(req)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != want {
+		d.T.Fatalf("%s %s: got %d, expected %d: %s %v", method, path, res.StatusCode, want, b, err)
+	}
+	return b, res.Header
+}
+
+func (d *deployment) json(key, method, path string, input any, want int) object {
+	d.T.Helper()
+	b, _ := d.service(key, method, path, input, want)
+	var doc object
+	if err := json.Unmarshal(b, &doc); err != nil {
+		d.T.Fatalf("%s: %v %s", path, err, b)
+	}
+	return doc
+}
