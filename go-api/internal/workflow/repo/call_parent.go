@@ -1,0 +1,118 @@
+package repo
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+)
+
+func callParent(r sqlc.AgentCallParentRun) (domain.CallParent, error) {
+	p := domain.CallParent{
+		ID: r.ID.String(), Root: r.RootRunID.String(), Agent: r.ParentAgentID.String(), Surface: r.Surface,
+		Principal:    domain.Principal{Tenant: r.TenantID.String(), App: r.AppID.String(), User: r.PrincipalID.String(), Role: strings.ReplaceAll(r.PrincipalKind, "_", "-")},
+		Conversation: r.ConversationID.String(), WorkflowRun: r.WorkflowRunID.String(), Execution: r.ParentNodeExecutionID.String(),
+		Call: r.ParentCallID.String(), Task: r.AppTaskID.String(), Message: r.SourceMessageID.String(), Deadline: r.DeadlineAt.Time,
+		Native: r.NativeRunID.String(), Closed: r.ClosedAt.Valid, Sealed: r.OutputSealedAt.Valid,
+	}
+	d := json.NewDecoder(bytes.NewReader(r.Config))
+	d.DisallowUnknownFields()
+	d.UseNumber()
+	if d.Decode(&p.Config) != nil || !p.Valid() {
+		return domain.CallParent{}, domain.ErrCallUnavailable
+	}
+	return p, nil
+}
+
+func lockParent(ctx context.Context, q *sqlc.Queries, id string) (domain.CallParent, error) {
+	r, err := q.LockAgentParent(ctx, id)
+	if err != nil {
+		return domain.CallParent{}, noRow(err, domain.ErrCallUnavailable)
+	}
+	return callParent(r)
+}
+
+// Store registration and replay checks under the same lock. Neither a
+// duplicate admission nor a race with a Workflow stop extends the deadline.
+func (s Runs) RegisterCallParent(ctx context.Context, p domain.CallParent, timeout time.Duration) (domain.CallParent, error) {
+	if !p.Valid() || p.Call != "" || timeout <= 0 {
+		return domain.CallParent{}, domain.ErrCallUnavailable
+	}
+	var result domain.CallParent
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		now := time.Now().UTC()
+		p.Deadline = now.Add(timeout)
+		if p.WorkflowRun != "" {
+			row, err := q.LockAgentCallWorkflow(ctx, sqlc.LockAgentCallWorkflowParams{Tenant: p.Tenant, App: p.App, RunID: p.WorkflowRun})
+			if err != nil {
+				return noRow(err, domain.ErrCallUnavailable)
+			}
+			if !row.Active {
+				return domain.ErrCallUnavailable
+			}
+			// A long human-input pause can exhaust the original execution window.
+			if original := row.CreatedAt.Time.Add(timeout); original.After(now) {
+				p.Deadline = original
+			}
+		}
+		var err error
+		result, err = registerCallParent(ctx, q, p)
+		return err
+	})
+	if err != nil {
+		return domain.CallParent{}, err
+	}
+	return result, nil
+}
+
+func registerCallParent(ctx context.Context, q *sqlc.Queries, p domain.CallParent) (domain.CallParent, error) {
+	config, err := json.Marshal(p.Config)
+	if err != nil {
+		return domain.CallParent{}, domain.ErrCallUnavailable
+	}
+	err = q.RegisterAgentParent(ctx, sqlc.RegisterAgentParentParams{Launch: p.ID, Tenant: p.Tenant, App: p.App, Root: p.Root, Agent: p.Agent, ActorRole: p.StoredRole(), Actor: p.User, Surface: p.Surface, Deadline: timestamp(p.Deadline),
+		Conversation: p.Conversation, Workflow: p.WorkflowRun, Execution: p.Execution, ParentCall: p.Call, Config: config, Task: p.Task, Message: p.Message})
+	if err != nil {
+		return domain.CallParent{}, err
+	}
+	got, err := lockParent(ctx, q, p.ID)
+	if err != nil {
+		return domain.CallParent{}, err
+	}
+	p.Native, p.Deadline = got.Native, got.Deadline
+	if !got.Deadline.After(time.Now()) || got.Closed || got.Sealed || !reflect.DeepEqual(p, got) {
+		return domain.CallParent{}, domain.ErrCallUnavailable
+	}
+	return got, nil
+}
+
+func (s Runs) BindCallRun(ctx context.Context, launch, native string) (domain.CallParent, error) {
+	id, err := uuid.Parse(native)
+	if err != nil || uuid.Validate(launch) != nil {
+		return domain.CallParent{}, domain.ErrCallUnavailable
+	}
+	q := sqlc.New(s.Pool)
+	r, err := q.BoundAgentCallRun(ctx, sqlc.BoundAgentCallRunParams{Launch: launch, Native: id.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		r, err = q.BindAgentCallRun(ctx, sqlc.BindAgentCallRunParams{Launch: launch, Native: id.String()})
+	}
+	if err != nil {
+		var pg *pgconn.PgError
+		if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pg) && pg.Code == "23505" {
+			return domain.CallParent{}, domain.ErrCallUnavailable
+		}
+		return domain.CallParent{}, err
+	}
+	return callParent(r)
+}

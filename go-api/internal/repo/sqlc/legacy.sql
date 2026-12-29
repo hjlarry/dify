@@ -283,3 +283,183 @@ CREATE TABLE public.knowledge_fs_capability_issuance_audits (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid, trace_id varchar(128) NOT NULL,
     jti_hash varchar(80) NOT NULL, claims_summary json NOT NULL, created_at timestamp NOT NULL, updated_at timestamp NOT NULL
 );
+
+-- api/migrations/versions/2026_12_25_0137-bcb16993f42e_add_agent_call_schema.py
+ALTER TABLE public.workflow_runs ADD COLUMN agent_calls_closed_at timestamp;
+CREATE TABLE public.agent_call_parent_runs (
+    id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    app_id UUID NOT NULL,
+    root_run_id UUID NOT NULL,
+    parent_agent_id UUID NOT NULL,
+    principal_kind VARCHAR(32) NOT NULL,
+    principal_id UUID NOT NULL,
+    surface VARCHAR(32) NOT NULL,
+    deadline_at timestamp NOT NULL,
+    conversation_id UUID,
+    workflow_run_id UUID,
+    parent_node_execution_id UUID,
+    parent_call_id UUID,
+    closed_at timestamp,
+    config JSONB,
+    native_run_id UUID,
+    app_task_id UUID,
+    source_message_id UUID,
+    trace_run_id UUID,
+    trace_invocation_id UUID,
+    trace_capture_agent BOOLEAN,
+    trace_capture_content BOOLEAN,
+    output_sealed_at timestamp,
+    CONSTRAINT agent_call_parent_runs_pkey PRIMARY KEY (id)
+);
+
+CREATE INDEX agent_call_parent_root_idx ON public.agent_call_parent_runs (tenant_id, root_run_id);
+
+CREATE INDEX agent_call_parent_ancestor_idx ON public.agent_call_parent_runs (tenant_id, parent_call_id);
+
+CREATE UNIQUE INDEX agent_call_parent_native_run_uq ON public.agent_call_parent_runs (native_run_id);
+
+CREATE INDEX agent_call_parent_app_task_idx ON public.agent_call_parent_runs (tenant_id, app_id, app_task_id);
+
+CREATE TABLE public.agent_call_contexts (
+    id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    app_id UUID NOT NULL,
+    parent_agent_id UUID NOT NULL,
+    principal_kind VARCHAR(32) NOT NULL,
+    principal_id UUID NOT NULL,
+    surface VARCHAR(32) NOT NULL,
+    target_kind VARCHAR(32) NOT NULL,
+    target_id UUID NOT NULL,
+    conversation_id UUID,
+    workflow_run_id UUID,
+    parent_node_execution_id UUID,
+    snapshot_id VARCHAR(255),
+    active_call_id UUID,
+    generation INTEGER NOT NULL,
+    last_checkpoint_call_id UUID,
+    native_checkpoint_fingerprint VARCHAR(64),
+    CONSTRAINT agent_call_contexts_pkey PRIMARY KEY (id)
+);
+
+CREATE INDEX agent_call_context_conversation_idx ON public.agent_call_contexts (tenant_id, app_id, conversation_id);
+
+CREATE INDEX agent_call_context_node_idx ON public.agent_call_contexts (tenant_id, workflow_run_id, parent_node_execution_id);
+
+CREATE TABLE public.agent_calls (
+    id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    parent_run_id UUID NOT NULL,
+    root_run_id UUID NOT NULL,
+    target_kind VARCHAR(32) NOT NULL,
+    target_id UUID NOT NULL,
+    idempotency_digest VARCHAR(64) NOT NULL,
+    request_fingerprint VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    context_id UUID,
+    context_generation INTEGER,
+    previous_call_id UUID,
+    snapshot_id VARCHAR(255),
+    input_data JSONB,
+    material_ids JSONB NOT NULL,
+    dispatch_token UUID,
+    execution_ref VARCHAR(255),
+    stop_requested_at timestamp,
+    stop_confirmed_at timestamp,
+    terminal_key VARCHAR(255),
+    terminal_fingerprint VARCHAR(64),
+    terminal_reason VARCHAR(96),
+    output_data JSONB,
+    terminal_at timestamp,
+    delivery_token UUID,
+    delivery_offered_at timestamp,
+    delivery_consumed_at timestamp,
+    delivery_checkpoint VARCHAR(255),
+    created_at timestamp NOT NULL,
+    output_format VARCHAR(32),
+    deadline_at timestamp,
+    wait_ended_at timestamp,
+    wait_ended_reason VARCHAR(96),
+    stop_requested_reason VARCHAR(96),
+    stop_confirmed_source VARCHAR(96),
+    last_execution_state VARCHAR(96),
+    terminal_message_sequence INTEGER,
+    dispatch_lease_until timestamp,
+    capacity_parent_call_id UUID,
+    next_poll_at timestamp,
+    poll_token UUID,
+    event_cursor VARCHAR(255),
+    cancel_dispatched_at timestamp,
+    external_supplement_sequence INTEGER,
+    log_input JSONB,
+    log_output JSONB,
+    task_name VARCHAR(64),
+    output_file_slots JSONB,
+    input_closed_sequence INTEGER,
+    input_closed_at timestamp,
+    CONSTRAINT agent_calls_pkey PRIMARY KEY (id),
+    CONSTRAINT agent_call_admission_key_uq UNIQUE (tenant_id, parent_run_id, idempotency_digest)
+);
+
+CREATE INDEX agent_call_parent_created_idx ON public.agent_calls (tenant_id, parent_run_id, created_at);
+
+CREATE INDEX agent_call_root_created_idx ON public.agent_calls (tenant_id, root_run_id, created_at);
+
+CREATE INDEX agent_call_context_created_idx ON public.agent_calls (tenant_id, context_id, created_at);
+
+CREATE INDEX agent_call_queue_order_idx ON public.agent_calls (tenant_id, status, created_at, id);
+
+CREATE INDEX agent_call_borrower_idx ON public.agent_calls (tenant_id, capacity_parent_call_id, dispatch_lease_until);
+
+CREATE INDEX agent_call_poll_due_idx ON public.agent_calls (target_kind, status, next_poll_at, id);
+
+CREATE INDEX agent_call_dispatch_due_idx ON public.agent_calls (target_kind, status, dispatch_lease_until, id);
+
+CREATE TABLE public.agent_call_messages (
+    id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    call_id UUID NOT NULL,
+    sequence INTEGER NOT NULL,
+    message_key VARCHAR(255) NOT NULL,
+    message_key_digest VARCHAR(64) NOT NULL,
+    fingerprint VARCHAR(64) NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    payload JSONB,
+    created_at timestamp NOT NULL,
+    material_ids JSONB,
+    log_payload JSONB,
+    question_seen_at timestamp,
+    question_sequence INTEGER,
+    unavailable BOOLEAN DEFAULT false NOT NULL,
+    CONSTRAINT agent_call_messages_pkey PRIMARY KEY (id),
+    CONSTRAINT agent_call_message_sequence_uq UNIQUE (tenant_id, call_id, sequence),
+    CONSTRAINT agent_call_message_key_uq UNIQUE (tenant_id, call_id, message_key_digest)
+);
+
+CREATE TABLE public.agent_call_files (
+    id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    call_id UUID NOT NULL,
+    file_id UUID NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(255) NOT NULL,
+    size INTEGER NOT NULL,
+    source_url VARCHAR(2048),
+    created_at timestamp NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT agent_call_file_owner_uq UNIQUE (tenant_id, call_id, file_id)
+);
+
+CREATE INDEX agent_call_file_lookup_idx ON public.agent_call_files (tenant_id, file_id);
+
+CREATE TABLE public.agent_call_execution_usage (
+    tenant_id UUID NOT NULL,
+    execution_id UUID NOT NULL,
+    call_id UUID NOT NULL,
+    prompt_tokens BIGINT NOT NULL,
+    completion_tokens BIGINT NOT NULL,
+    total_tokens BIGINT NOT NULL,
+    cost NUMERIC(38, 18),
+    currency VARCHAR(16),
+    PRIMARY KEY (tenant_id, execution_id)
+);

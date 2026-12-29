@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -22,13 +21,19 @@ type CallTarget struct {
 	ID   string `json:"id"`
 }
 
+type TemporaryPlan struct {
+	Snapshot string         `json:"configuration_id"`
+	Kind     string         `json:"configuration_kind"`
+	Data     map[string]any `json:"data"`
+}
+
 type CallConfig struct {
-	Snapshot  string          `json:"configuration_id"`
-	Targets   []CallTarget    `json:"configured_targets"`
-	Temporary bool            `json:"allow_temporary"`
-	Uploads   []string        `json:"granted_upload_ids"`
-	Entry     *string         `json:"entry_point"`
-	Capture   json.RawMessage `json:"temporary_configuration"`
+	Snapshot  string         `json:"configuration_id"`
+	Targets   []CallTarget   `json:"configured_targets"`
+	Temporary bool           `json:"allow_temporary"`
+	Uploads   []string       `json:"granted_upload_ids"`
+	Entry     *string        `json:"entry_point"`
+	Capture   *TemporaryPlan `json:"temporary_configuration"`
 }
 
 // CallParent belongs to one server-admitted message, node attempt or child
@@ -129,4 +134,48 @@ func VerifyCallCapability(secret, capability, native string) (string, string, er
 		return "", "", ErrCallUnavailable
 	}
 	return id, run.String(), nil
+}
+
+func (p CallParent) Valid() bool {
+	if !p.Principal.Valid() || uuid.Validate(p.ID) != nil || uuid.Validate(p.Root) != nil || uuid.Validate(p.Agent) != nil || uuid.Validate(p.Config.Snapshot) != nil || p.Config.Targets == nil {
+		return false
+	}
+	switch p.Surface {
+	case "agent_app":
+		if p.WorkflowRun != "" || p.Execution != "" || uuid.Validate(p.Conversation) != nil {
+			return false
+		}
+		if p.Call != "" {
+			if p.ID != p.Call || p.Task != "" || p.Message != "" {
+				return false
+			}
+		} else if p.ID != p.Root || p.Task != "" && uuid.Validate(p.Task) != nil || p.Message != "" && uuid.Validate(p.Message) != nil {
+			return false
+		}
+	case "workflow":
+		if p.Call != "" || p.Task != "" || p.Message != "" || p.Conversation != "" || uuid.Validate(p.Execution) != nil || p.Root != cmp.Or(p.WorkflowRun, p.Execution) {
+			return false
+		}
+	default:
+		return false
+	}
+	if v := p.Config.Entry; v != nil && *v != "service-api" && *v != "openapi" && *v != "web-app" && *v != "trigger" {
+		return false
+	}
+	if v := p.Config.Capture; v != nil && (v.Snapshot != p.Config.Snapshot || v.Kind == "" || v.Data == nil || !p.Config.Temporary) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, t := range p.Config.Targets {
+		if t.Kind != "dify" || uuid.Validate(t.ID) != nil || seen[t.ID] {
+			return false
+		}
+		seen[t.ID] = true
+	}
+	for _, id := range p.Config.Uploads {
+		if uuid.Validate(id) != nil {
+			return false
+		}
+	}
+	return true
 }

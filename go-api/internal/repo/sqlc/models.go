@@ -8,6 +8,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentCallParentRun struct {
+	ID                    pgtype.UUID      `json:"id"`
+	TenantID              pgtype.UUID      `json:"tenant_id"`
+	AppID                 pgtype.UUID      `json:"app_id"`
+	RootRunID             pgtype.UUID      `json:"root_run_id"`
+	ParentAgentID         pgtype.UUID      `json:"parent_agent_id"`
+	PrincipalKind         string           `json:"principal_kind"`
+	PrincipalID           pgtype.UUID      `json:"principal_id"`
+	Surface               string           `json:"surface"`
+	DeadlineAt            pgtype.Timestamp `json:"deadline_at"`
+	ConversationID        pgtype.UUID      `json:"conversation_id"`
+	WorkflowRunID         pgtype.UUID      `json:"workflow_run_id"`
+	ParentNodeExecutionID pgtype.UUID      `json:"parent_node_execution_id"`
+	ParentCallID          pgtype.UUID      `json:"parent_call_id"`
+	ClosedAt              pgtype.Timestamp `json:"closed_at"`
+	Config                []byte           `json:"config"`
+	NativeRunID           pgtype.UUID      `json:"native_run_id"`
+	AppTaskID             pgtype.UUID      `json:"app_task_id"`
+	SourceMessageID       pgtype.UUID      `json:"source_message_id"`
+	TraceRunID            pgtype.UUID      `json:"trace_run_id"`
+	TraceInvocationID     pgtype.UUID      `json:"trace_invocation_id"`
+	TraceCaptureAgent     *bool            `json:"trace_capture_agent"`
+	TraceCaptureContent   *bool            `json:"trace_capture_content"`
+	OutputSealedAt        pgtype.Timestamp `json:"output_sealed_at"`
+}
+
 type Workflow struct {
 	ID                    pgtype.UUID      `json:"id"`
 	TenantID              pgtype.UUID      `json:"tenant_id"`

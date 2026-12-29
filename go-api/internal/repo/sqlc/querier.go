@@ -77,12 +77,14 @@ type Querier interface {
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
+	BindAgentCallRun(ctx context.Context, arg BindAgentCallRunParams) (AgentCallParentRun, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error)
 	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
+	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
 	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
@@ -288,6 +290,8 @@ type Querier interface {
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
+	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
+	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
 	LockChatApp(ctx context.Context, arg LockChatAppParams) (LockChatAppRow, error)
 	LockChatToolFiles(ctx context.Context, arg LockChatToolFilesParams) ([]string, error)
@@ -390,6 +394,7 @@ type Querier interface {
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
+	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
