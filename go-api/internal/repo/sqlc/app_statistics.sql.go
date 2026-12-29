@@ -64,7 +64,6 @@ SELECT to_char(timezone($1::text,m.created_at AT TIME ZONE 'UTC'),'YYYY-MM-DD'):
    WHEN 'daily-end-users' THEN m.from_end_user_id END) FILTER (WHERE $2::text IN ('daily-conversations','daily-end-users')) AS unique_count,
  (sum(m.message_tokens)+sum(m.answer_tokens))::bigint AS tokens,
  coalesce(sum(m.total_price)::text,'')::text AS price,
- avg(m.provider_response_latency)::double precision AS latency,
  coalesce(sum(m.answer_tokens) / nullif(sum(m.provider_response_latency),0),0)::double precision AS tps
 FROM messages m
 WHERE m.app_id=$3::text::uuid AND m.invoke_from<>'debugger'
@@ -87,7 +86,6 @@ type DailyMessageStatisticsRow struct {
 	UniqueCount int64   `json:"unique_count"`
 	Tokens      int64   `json:"tokens"`
 	Price       string  `json:"price"`
-	Latency     float64 `json:"latency"`
 	Tps         float64 `json:"tps"`
 }
 
@@ -112,7 +110,6 @@ func (q *Queries) DailyMessageStatistics(ctx context.Context, arg DailyMessageSt
 			&i.UniqueCount,
 			&i.Tokens,
 			&i.Price,
-			&i.Latency,
 			&i.Tps,
 		); err != nil {
 			return nil, err

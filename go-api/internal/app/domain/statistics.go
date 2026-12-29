@@ -59,12 +59,6 @@ func CheckStatisticMode(metric, mode string) error {
 			return nil
 		}
 		supported = "{'workflow'}"
-	case "average-response-time":
-		// This read-only chart can only have data on historical deployments.
-		if mode == "completion" {
-			return nil
-		}
-		supported = "{'completion'}"
 	default:
 		return nil
 	}
@@ -75,7 +69,7 @@ type StatisticDay struct {
 	Day                          string
 	Count, Unique, Tokens, Likes int64
 	Price                        string
-	Latency, TPS                 float64
+	TPS                          float64
 }
 
 // Decimal token costs keep the scale of the database column, including
@@ -111,8 +105,6 @@ func (r StatisticDay) View(metric string) View {
 		item["rate"] = Rounded(float64(r.Likes)*1000/float64(r.Count), 2)
 	case "tokens-per-second":
 		item["tps"] = Rounded(r.TPS, 4)
-	case "average-response-time":
-		item["latency"] = Rounded(r.Latency*1000, 4)
 	case "workflow/daily-conversations":
 		item["runs"] = r.Count
 	case "workflow/token-costs":

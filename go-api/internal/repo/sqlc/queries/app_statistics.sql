@@ -4,7 +4,6 @@ SELECT to_char(timezone(sqlc.arg(zone)::text,m.created_at AT TIME ZONE 'UTC'),'Y
    WHEN 'daily-end-users' THEN m.from_end_user_id END) FILTER (WHERE sqlc.arg(metric)::text IN ('daily-conversations','daily-end-users')) AS unique_count,
  (sum(m.message_tokens)+sum(m.answer_tokens))::bigint AS tokens,
  coalesce(sum(m.total_price)::text,'')::text AS price,
- avg(m.provider_response_latency)::double precision AS latency,
  coalesce(sum(m.answer_tokens) / nullif(sum(m.provider_response_latency),0),0)::double precision AS tps
 FROM messages m
 WHERE m.app_id=sqlc.arg(app)::text::uuid AND m.invoke_from<>'debugger'

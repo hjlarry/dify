@@ -62,7 +62,9 @@ func excluded(r [4]string, rules []exclusion) string {
 		return "long_tail_ops_sdks_and_load_balancing"
 	case strings.Contains(handler, ".console.evaluation."):
 		return "evaluation_module"
-	case strings.Contains(handler, ".workspace.snippets."), strings.Contains(path, "/completion-conversations"), strings.HasSuffix(path, "/completion"), strings.HasSuffix(path, "/completion:run"):
+	// AverageResponseTimeStatistic admits only the retired Completion mode.
+	case handler == "controllers.console.app.statistic.AverageResponseTimeStatistic",
+		strings.Contains(handler, ".workspace.snippets."), strings.Contains(path, "/completion-conversations"), strings.HasSuffix(path, "/completion"), strings.HasSuffix(path, "/completion:run"):
 		return "dead_app_modes_and_snippets"
 	case strings.Contains(handler, ".app.audio."):
 		return "app_level_audio_toggles"

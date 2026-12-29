@@ -51,7 +51,7 @@ func (s *Store) Statistics(ctx context.Context, sc domain.Scope, metric string, 
 			return nil, err
 		}
 		for _, r := range rows {
-			days = append(days, domain.StatisticDay{Day: r.Day, Count: r.Messages, Unique: r.UniqueCount, Tokens: r.Tokens, Price: r.Price, Latency: r.Latency, TPS: r.Tps})
+			days = append(days, domain.StatisticDay{Day: r.Day, Count: r.Messages, Unique: r.UniqueCount, Tokens: r.Tokens, Price: r.Price, TPS: r.Tps})
 		}
 	}
 	return days, nil

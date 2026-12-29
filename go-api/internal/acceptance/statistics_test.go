@@ -77,7 +77,7 @@ func TestConsoleStatistics(t *testing.T) {
 	check(base+"daily-messages?start=2026-01-03+00:00&end=2026-01-03+00:00", nil)
 	check(flow+"token-costs?end=", object{"date": "2026-01-02", "token_count": 21.0})
 	for url, code := range map[string]int{
-		base + "average-response-time?start=bad":                                     404,
+
 		fmt.Sprintf("apps/%s/statistics/average-session-interactions?end=bad", wf):   404,
 		fmt.Sprintf("apps/%s/workflow/statistics/average-app-interactions", chat):    404,
 		fmt.Sprintf("apps/%s/statistics/daily-messages?start=bad", uuid.NewString()): 404,
@@ -89,7 +89,5 @@ func TestConsoleStatistics(t *testing.T) {
 			t.Fatal(url, v)
 		}
 	}
-	// Only the historical response-time chart admits this archived application mode.
-	exec(`UPDATE apps SET mode='completion' WHERE id=$1`, chat)
-	check(base+"average-response-time"+date, object{"date": "2026-01-02", "latency": 1333.3333})
+	d.Do("GET", "/console/api/"+base+"average-response-time", "", nil, 404)
 }

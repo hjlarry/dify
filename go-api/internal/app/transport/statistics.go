@@ -12,7 +12,7 @@ func (a API) statistics(mux *http.ServeMux) {
 		prefix  string
 		metrics []string
 	}{
-		{"", []string{"daily-messages", "daily-conversations", "daily-end-users", "token-costs", "average-session-interactions", "user-satisfaction-rate", "average-response-time", "tokens-per-second"}},
+		{"", []string{"daily-messages", "daily-conversations", "daily-end-users", "token-costs", "average-session-interactions", "user-satisfaction-rate", "tokens-per-second"}},
 		{"workflow/", []string{"daily-conversations", "daily-terminals", "token-costs", "average-app-interactions"}},
 	} {
 		for _, name := range group.metrics {
