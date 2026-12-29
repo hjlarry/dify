@@ -17,36 +17,45 @@ func (s *Store) CreateAgent(ctx context.Context, sc domain.Scope, m domain.Agent
 	if err := m.Validate(); err != nil {
 		return domain.Scope{}, err
 	}
-	m.Mode = "agent"
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		var err error
-		sc.App, err = create(ctx, q, sc, m.Metadata, nil)
-		if err != nil {
+		if err := createRosterAgent(ctx, q, &sc, m); err != nil {
 			return err
 		}
-		if err = linkModel(ctx, q, sc, nil); err != nil {
-			return err
-		}
-		llm, err := q.WorkspaceDefaultLLM(ctx, sc.Tenant)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		config, hasModel, err := domain.InitialAgentSoul(llm.ProviderName, llm.ModelName)
-		if err != nil {
-			return err
-		}
-		sc.Agent, err = q.InitRosterAgent(ctx, sqlc.InitRosterAgentParams{Tenant: sc.Tenant, App: sc.App, Role: m.AgentRole(), VersionID: uuid.NewString(), RevisionID: uuid.NewString(), Config: config, HasModel: hasModel})
-		if err != nil {
-			return agentWriteError(err)
-		}
-		_, err = startBuildThread(ctx, q, sc)
+		_, err := startBuildThread(ctx, q, sc)
 		return err
 	})
 	if err != nil {
 		return domain.Scope{}, err
 	}
 	return sc, nil
+}
+
+func createRosterAgent(ctx context.Context, q *sqlc.Queries, created *domain.Scope, m domain.AgentMetadata) error {
+	sc := *created
+	m.Mode = "agent"
+	var err error
+	sc.App, err = create(ctx, q, sc, m.Metadata, nil)
+	if err != nil {
+		return err
+	}
+	if err = linkModel(ctx, q, sc, nil); err != nil {
+		return err
+	}
+	llm, err := q.WorkspaceDefaultLLM(ctx, sc.Tenant)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	config, hasModel, err := domain.InitialAgentSoul(llm.ProviderName, llm.ModelName)
+	if err != nil {
+		return err
+	}
+	sc.Agent, err = q.InitRosterAgent(ctx, sqlc.InitRosterAgentParams{Tenant: sc.Tenant, App: sc.App, Role: m.AgentRole(), VersionID: uuid.NewString(), RevisionID: uuid.NewString(), Config: config, HasModel: hasModel})
+	if err != nil {
+		return agentWriteError(err)
+	}
+	*created = sc
+	return nil
 }
 
 func startBuildThread(ctx context.Context, q *sqlc.Queries, sc domain.Scope) (string, error) {

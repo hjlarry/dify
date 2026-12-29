@@ -53,15 +53,19 @@ func (s *Service) CreateAgent(ctx context.Context, sc domain.Scope, m domain.Age
 	if err != nil {
 		return domain.Scope{}, err
 	}
+	return created, s.agentCreated(ctx, created)
+}
+
+func (s *Service) agentCreated(ctx context.Context, created domain.Scope) error {
 	if s.Auth.Config.RBACEnabled {
 		if err := s.initAgentAccess(ctx, created); err != nil {
 			slog.WarnContext(ctx, "agent creator access synchronization failed", "agent_id", created.Agent)
 		}
 	}
 	if s.Auth.Config.BillingEnabled {
-		return created, s.Auth.Sessions.InvalidateBilling(ctx, sc.Tenant)
+		return s.Auth.Sessions.InvalidateBilling(ctx, created.Tenant)
 	}
-	return created, nil
+	return nil
 }
 
 func (s *Service) initAgentAccess(ctx context.Context, sc domain.Scope) error {
