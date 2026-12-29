@@ -645,6 +645,9 @@ type Querier interface {
 	ReleaseAppDeletion(ctx context.Context, arg ReleaseAppDeletionParams) (int64, error)
 	ReleaseArchivedAgentBindings(ctx context.Context, arg ReleaseArchivedAgentBindingsParams) error
 	ReleaseFileTransfer(ctx context.Context, arg ReleaseFileTransferParams) error
+	// Fetch both revisions, surface flags and the last draft test in one snapshot.
+	// Compare timestamps in PostgreSQL before converting to API epoch seconds.
+	ReleaseSnapshot(ctx context.Context, arg ReleaseSnapshotParams) ([]ReleaseSnapshotRow, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error

@@ -83,7 +83,14 @@ type DraftEdit struct {
 	Replace      bool
 }
 
+type ReleaseSnapshot struct {
+	Mode                       string
+	Draft, Published           *WorkflowDocument
+	Tested, ServiceAPI, WebApp bool
+}
+
 type Workflows interface {
+	ReleaseSnapshot(context.Context, Scope) (ReleaseSnapshot, error)
 	DraftEnvironment(context.Context, Scope) (Variables, error)
 	EditDraft(context.Context, Scope, DraftEdit) error
 	DebugConversation(context.Context, Scope) ([]View, error)

@@ -122,3 +122,20 @@ WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text:
   AND (NOT sqlc.arg(named_only)::boolean OR w.marked_name<>'')
 ORDER BY w.created_at DESC, w.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::bigint;
+
+-- Fetch both revisions, surface flags and the last draft test in one snapshot.
+-- Compare timestamps in PostgreSQL before converting to API epoch seconds.
+-- name: ReleaseSnapshot :many
+SELECT sqlc.embed(w),a.mode,a.enable_site,a.enable_api,
+ CASE WHEN w.version='draft' AND r.status='succeeded' AND r.created_at>=w.updated_at
+   THEN coalesce(r.graph,'') ELSE '' END::text AS tested_graph
+FROM apps a
+JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id
+LEFT JOIN LATERAL (
+ SELECT x.status,x.graph,x.created_at FROM workflow_runs x
+ WHERE x.tenant_id=a.tenant_id AND x.app_id=a.id AND x.triggered_from='debugging'
+ ORDER BY x.created_at DESC,x.id DESC LIMIT 1
+) r ON true
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+ AND a.mode IN ('advanced-chat','workflow') AND (w.version='draft' OR w.id=a.workflow_id)
+ORDER BY w.updated_at DESC,w.id DESC;

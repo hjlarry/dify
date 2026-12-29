@@ -476,6 +476,80 @@ func (q *Queries) PublishedVersions(ctx context.Context, arg PublishedVersionsPa
 	return items, nil
 }
 
+const releaseSnapshot = `-- name: ReleaseSnapshot :many
+SELECT w.id, w.tenant_id, w.app_id, w.type, w.version, w.graph, w.features, w.created_by, w.created_at, w.updated_by, w.updated_at, w.environment_variables, w.conversation_variables, w.marked_name, w.marked_comment, w.rag_pipeline_variables, w.kind, w.version_number,a.mode,a.enable_site,a.enable_api,
+ CASE WHEN w.version='draft' AND r.status='succeeded' AND r.created_at>=w.updated_at
+   THEN coalesce(r.graph,'') ELSE '' END::text AS tested_graph
+FROM apps a
+JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id
+LEFT JOIN LATERAL (
+ SELECT x.status,x.graph,x.created_at FROM workflow_runs x
+ WHERE x.tenant_id=a.tenant_id AND x.app_id=a.id AND x.triggered_from='debugging'
+ ORDER BY x.created_at DESC,x.id DESC LIMIT 1
+) r ON true
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+ AND a.mode IN ('advanced-chat','workflow') AND (w.version='draft' OR w.id=a.workflow_id)
+ORDER BY w.updated_at DESC,w.id DESC
+`
+
+type ReleaseSnapshotParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+type ReleaseSnapshotRow struct {
+	Workflow    Workflow `json:"workflow"`
+	Mode        string   `json:"mode"`
+	EnableSite  bool     `json:"enable_site"`
+	EnableApi   bool     `json:"enable_api"`
+	TestedGraph string   `json:"tested_graph"`
+}
+
+// Fetch both revisions, surface flags and the last draft test in one snapshot.
+// Compare timestamps in PostgreSQL before converting to API epoch seconds.
+func (q *Queries) ReleaseSnapshot(ctx context.Context, arg ReleaseSnapshotParams) ([]ReleaseSnapshotRow, error) {
+	rows, err := q.db.Query(ctx, releaseSnapshot, arg.Tenant, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReleaseSnapshotRow{}
+	for rows.Next() {
+		var i ReleaseSnapshotRow
+		if err := rows.Scan(
+			&i.Workflow.ID,
+			&i.Workflow.TenantID,
+			&i.Workflow.AppID,
+			&i.Workflow.Type,
+			&i.Workflow.Version,
+			&i.Workflow.Graph,
+			&i.Workflow.Features,
+			&i.Workflow.CreatedBy,
+			&i.Workflow.CreatedAt,
+			&i.Workflow.UpdatedBy,
+			&i.Workflow.UpdatedAt,
+			&i.Workflow.EnvironmentVariables,
+			&i.Workflow.ConversationVariables,
+			&i.Workflow.MarkedName,
+			&i.Workflow.MarkedComment,
+			&i.Workflow.RagPipelineVariables,
+			&i.Workflow.Kind,
+			&i.Workflow.VersionNumber,
+			&i.Mode,
+			&i.EnableSite,
+			&i.EnableApi,
+			&i.TestedGraph,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeWorkflow = `-- name: RemoveWorkflow :execrows
 DELETE FROM workflows w WHERE w.id=$1::text::uuid AND w.tenant_id=$2::text::uuid
 AND w.app_id=$3::text::uuid AND w.version<>'draft'

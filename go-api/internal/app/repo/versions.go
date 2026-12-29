@@ -269,3 +269,35 @@ func (s *Store) PublishedVersions(ctx context.Context, scope domain.Scope, f dom
 	}
 	return out, nil
 }
+
+func (s *Store) ReleaseSnapshot(ctx context.Context, scope domain.Scope) (domain.ReleaseSnapshot, error) {
+	q := sqlc.New(s.Pool)
+	rows, err := q.ReleaseSnapshot(ctx, sqlc.ReleaseSnapshotParams{Tenant: scope.Tenant, App: scope.App})
+	if err != nil {
+		return domain.ReleaseSnapshot{}, err
+	}
+	var out domain.ReleaseSnapshot
+	for _, row := range rows {
+		draft := row.Workflow.Version == "draft"
+		if draft && out.Draft != nil {
+			continue
+		}
+		doc, err := s.workflowDocument(ctx, q, scope, row.Workflow, false)
+		if err != nil {
+			return domain.ReleaseSnapshot{}, err
+		}
+		if !draft {
+			out.Published = doc
+			continue
+		}
+		out.Draft, out.Mode, out.ServiceAPI, out.WebApp = doc, row.Mode, row.EnableApi, row.EnableSite
+		if row.TestedGraph != "" {
+			var tested map[string]any
+			out.Tested = decodeObject(row.TestedGraph, &tested) == nil && tested != nil && doc.SameGraph(tested)
+		}
+	}
+	if out.Draft == nil {
+		return domain.ReleaseSnapshot{}, domain.ErrNoDraft
+	}
+	return out, nil
+}
