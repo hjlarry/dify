@@ -14,6 +14,16 @@ import (
 
 var openPartName = regexp.MustCompile(`^([^\[\]]+)(?:\[([^\[\]]+)\])?(\[\])?$`)
 
+func openTextPart(r io.Reader) (any, bool) {
+	dec := json.NewDecoder(r)
+	dec.UseNumber()
+	var value any
+	if dec.Decode(&value) != nil || dec.Decode(new(any)) != io.EOF {
+		return nil, false
+	}
+	return value, true
+}
+
 // Multipart has the same shape as a JSON model. Each text part carries one
 // JSON value. Only declared file fields may contain uploaded file headers.
 // The HTTP server removes any spooled files when the handler returns.
@@ -34,10 +44,8 @@ func readOpenMultipart(w http.ResponseWriter, r *http.Request, limit int64, file
 		if slices.Contains(fileFields, name) {
 			return invalid(name + ": takes file parts, not JSON text")
 		}
-		dec := json.NewDecoder(strings.NewReader(r.MultipartForm.Value[name][0]))
-		dec.UseNumber()
-		var v any
-		if dec.Decode(&v) != nil || dec.Decode(new(any)) != io.EOF {
+		v, ok := openTextPart(strings.NewReader(r.MultipartForm.Value[name][0]))
+		if !ok {
 			return invalid(name + ": part must be JSON text")
 		}
 		body[name] = v
