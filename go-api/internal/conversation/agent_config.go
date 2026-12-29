@@ -48,9 +48,10 @@ func (s *Service) assetDownload(ctx context.Context, tenant, kind string, asset 
 	preview := s.Workflows.Knowledge.Files.Preview
 	var uri string
 	if asset.Kind == "tool_file" {
-		uri, err = preview.ToolURI(u.ID, pluginExtension(name, u.Media), time.Now())
+		uri, err = preview.ToolURI(u.ID, pluginExtension(u.Name, u.Media), time.Now())
+		uri += "&as_attachment=true"
 	} else {
-		uri, err = preview.URI("file", u.ID, false, time.Now())
+		uri, err = preview.URI("file", u.ID, true, time.Now())
 	}
 	if err != nil {
 		return nil, domain.MissingAsset(kind)

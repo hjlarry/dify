@@ -30,6 +30,9 @@ func (a API) agentConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Pattern {
+	case "GET /inner/api/agent-config/{agent}/skills/{name}/inspect":
+		result, err := a.Service.InspectSkill(r.Context(), c, r.PathValue("name"))
+		configResponse(w, result, err)
 	case "GET /inner/api/agent-config/{agent}/prompt":
 		configResponse(w, fields{"prompt": c.Soul.Prompt.System}, nil)
 	default:

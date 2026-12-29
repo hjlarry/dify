@@ -1,6 +1,8 @@
 package conversation_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -113,4 +115,50 @@ func TestAgentConfigSnapshot(t *testing.T) {
 	cfg["name"] = "manual.txt"
 	cfg["file_id"] = id
 	h.inner(path, "test-inner", payload, 400)
+}
+
+func (h *host) skillZip(doc, extra string) string {
+	h.t.Helper()
+	var buffer bytes.Buffer
+	z := zip.NewWriter(&buffer)
+	for _, item := range []struct{ name, body string }{{"SKILL.md", doc}, {extra, "example"}} {
+		part, err := z.Create(item.name)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		if _, err = io.WriteString(part, item.body); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		h.t.Fatal(err)
+	}
+	uri := h.fileRequest("upload", obj{"tenant_id": h.c.Tenant, "user_id": h.c.Account, "user_from": "account", "filename": "stored.zip", "mimetype": "application/zip", "max_size": buffer.Len()}, 200)["upload_uri"].(string)
+	return h.sendFile(uri, "stored.zip", "application/zip", buffer.String(), 201)["id"].(string)
+}
+func TestAgentSkillInspection(t *testing.T) {
+	h := newHost(t, greeting)
+	doc := strings.Repeat("x", 66<<10)
+	skill := h.skillZip(doc, "docs/guide.txt")
+	_, c := h.callbackTurn(nativeAssets(h.configFile(), skill))
+	get := func(want int) obj { return h.configGet(c.Agent+"/skills/helper/inspect", c.Tenant, c.Snapshot, want) }
+	result := get(200)
+	entries := result["files"].([]any)
+	preview := result["skill_md"].(obj)
+	if len(entries) != 3 || entries[1].(obj)["type"] != "directory" || entries[1].(obj)["path"] != "docs" || entries[2].(obj)["path"] != "docs/guide.txt" || preview["truncated"] != true || preview["size"] != float64(len(doc)) || preview["text"] != doc[:64<<10] {
+		t.Fatal("incorrect listing or preview")
+	}
+	raw := h.inner("agent-config/"+c.Agent+"/download-request", "test-inner", obj{"tenant_id": c.Tenant, "config_version_id": c.Snapshot, "config_version_kind": "snapshot", "config": obj{"kind": "skill", "name": "helper"}}, 200)
+	var d obj
+	if json.Unmarshal(raw, &d) != nil || d["filename"] != "helper.zip" || !strings.Contains(d["download_uri"].(string), "as_attachment=true") {
+		t.Fatal("wrong download")
+	}
+	for _, tc := range []struct {
+		body, extra string
+		status      int
+	}{{"a", "../outside", 400}, {"\x00", "readme", 500}, {"a", "SKILL.md", 500}, {strings.Repeat("a", 1<<20+1), "notes", 500}} {
+		config := nativeAssets(uuid.NewString(), h.skillZip(tc.body, tc.extra))
+		h.exec(`UPDATE agent_config_snapshots SET config_snapshot=$2 WHERE id=$1`, c.Snapshot, config)
+		get(tc.status)
+	}
 }

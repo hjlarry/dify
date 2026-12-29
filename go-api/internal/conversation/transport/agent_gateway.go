@@ -15,6 +15,7 @@ import (
 )
 
 func (a API) agentCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("GET /inner/api/agent-config/{agent}/skills/{name}/inspect", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/manifest", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("GET /inner/api/agent-config/{agent}/prompt", httpserver.PluginInner(a.InnerKey, a.agentConfig))
 	mux.HandleFunc("POST /inner/api/agent-config/{agent}/download-request", httpserver.PluginInner(a.InnerKey, a.agentConfigDownload))
