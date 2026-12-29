@@ -111,16 +111,49 @@ type LLMRequest struct {
 	Stop       []string
 	Stream     bool
 }
+
+// A model plugin may attach optional reasoning text to a result, its
+// delta, or the assistant message. Some providers use non-text objects
+// under the same keys. Ignore those without breaking the content stream.
+type ReasoningFields struct {
+	Content   any `json:"reasoning_content,omitempty"`
+	Reasoning any `json:"reasoning,omitempty"`
+	Camel     any `json:"reasoningContent,omitempty"`
+}
+
+func (v ReasoningFields) TextValue() string {
+	for _, value := range []any{v.Content, v.Reasoning, v.Camel} {
+		if s, ok := value.(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
 type Chunk struct {
+	ReasoningFields
 	Model       string `json:"model"`
 	Fingerprint string `json:"system_fingerprint,omitempty"`
 	Delta       struct {
+		ReasoningFields
 		Index        *int   `json:"index"`
 		Message      Object `json:"message"`
 		Usage        Object `json:"usage,omitempty"`
 		FinishReason string `json:"finish_reason,omitempty"`
 	} `json:"delta"`
 	Structured Object `json:"structured_output,omitempty"`
+}
+
+func (c Chunk) ReasoningParts() []string {
+	msg := c.Delta.Message
+	values := ReasoningFields{Content: msg["reasoning_content"], Reasoning: msg["reasoning"], Camel: msg["reasoningContent"]}
+	var out []string
+	for _, v := range []ReasoningFields{c.ReasoningFields, c.Delta.ReasoningFields, values} {
+		if text := v.TextValue(); text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 func (c Chunk) Text() string {
