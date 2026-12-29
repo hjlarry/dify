@@ -833,6 +833,7 @@ type Querier interface {
 	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
+	VisibleTriggerSubscriptions(ctx context.Context, arg VisibleTriggerSubscriptionsParams) ([]VisibleTriggerSubscriptionsRow, error)
 	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error
 	// A code may occur more than once on upgraded installations. A passport

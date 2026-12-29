@@ -30,3 +30,35 @@ func (p TriggerProvider) Event(name string) (Object, bool) {
 	}
 	return nil, false
 }
+
+// TriggerSubscription is the persisted workspace record. Credentials and
+// webhook properties are still sealed when crossing the repository boundary.
+type TriggerSubscription struct {
+	ID, Tenant, Owner, Provider, Name, Endpoint string
+	Kind, Visibility                            string
+	Credentials, Properties                     string `json:"-"`
+	Parameters                                  Object
+	Expires, CredentialExpires                  int32
+	Workflows                                   int64
+}
+
+// TriggerDraft uses the release's short-lived Redis builder representation.
+// It is private to a single actor and must be masked before projection.
+type TriggerDraft struct {
+	ID                string      `json:"id"`
+	Tenant            string      `json:"tenant_id"`
+	Owner             string      `json:"user_id"`
+	Provider          string      `json:"provider_id"`
+	Endpoint          string      `json:"endpoint_id"`
+	Name              *string     `json:"name"`
+	Parameters        Object      `json:"parameters"`
+	Properties        Credentials `json:"properties"`
+	Credentials       Credentials `json:"credentials"`
+	Kind              string      `json:"credential_type"`
+	CredentialExpires *int32      `json:"credential_expires_at"`
+	Expires           int32       `json:"expires_at"`
+}
+
+func (d TriggerDraft) Owned(sc Scope, provider ID, id string) bool {
+	return id != "" && d.ID == id && d.Endpoint == id && d.Provider == provider.String() && d.Tenant == sc.Tenant && d.Owner == sc.Account
+}

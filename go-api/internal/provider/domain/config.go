@@ -203,6 +203,8 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	TriggerSubscriptions(ctx context.Context, sc Scope, provider ID, subscription string) ([]TriggerSubscription, error)
+	TriggerDraft(ctx context.Context, sc Scope, provider ID, id string) (*TriggerDraft, error)
 	RemovePluginCredentials(ctx context.Context, tenant, plugin string) error
 	InvalidatePluginCatalog(ctx context.Context, tenant string)
 	CachedPluginVersions(context.Context, []string) map[string]*PluginVersion
