@@ -14,7 +14,10 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
-type AgentSessions struct{ Pool *pgxpool.Pool }
+type AgentSessions struct {
+	Pool  *pgxpool.Pool
+	Child *domain.CallPermit
+}
 
 func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, allocated *domain.AgentProvision) (domain.AgentSession, domain.AgentTarget, error) {
 	o := scope.Owner
@@ -30,7 +33,7 @@ func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, a
 		return domain.AgentSession{}, domain.AgentTarget{}, err
 	}
 	defer tx.Rollback(ctx)
-	s, target, err := bindAgent(ctx, sqlc.New(tx), scope, allocated)
+	s, target, err := a.bindAgent(ctx, sqlc.New(tx), scope, allocated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = domain.ErrAgentBinding
 	}
@@ -46,9 +49,14 @@ func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, a
 	return s, target, nil
 }
 
-func bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, allocated *domain.AgentProvision) (s domain.AgentSession, target domain.AgentTarget, err error) {
+func (a AgentSessions) bindAgent(ctx context.Context, q *sqlc.Queries, scope domain.AgentScope, allocated *domain.AgentProvision) (s domain.AgentSession, target domain.AgentTarget, err error) {
 	o := scope.Owner
-	caller, err := agentCaller(ctx, q, scope)
+	var caller sqlc.WorkflowAgentCallerRow
+	if a.Child != nil {
+		caller, err = childCaller(ctx, q, *a.Child, scope, allocated != nil)
+	} else {
+		caller, err = agentCaller(ctx, q, scope)
+	}
 	if err != nil {
 		return s, target, err
 	}

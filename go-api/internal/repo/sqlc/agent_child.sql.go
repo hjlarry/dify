@@ -9,6 +9,37 @@ import (
 	"context"
 )
 
+const createChildConversation = `-- name: CreateChildConversation :execrows
+INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,from_account_id,from_end_user_id)
+VALUES($1::text::uuid,$2::text::uuid,'agent',$3::text,'{}','normal',
+ CASE WHEN $4::text='account' THEN 'console' ELSE 'api' END,
+ CASE WHEN $4::text='account' THEN $5::text::uuid END,
+ CASE WHEN $4::text='end-user' THEN $5::text::uuid END)
+ON CONFLICT (id) DO NOTHING
+`
+
+type CreateChildConversationParams struct {
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+	Title        string `json:"title"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+}
+
+func (q *Queries) CreateChildConversation(ctx context.Context, arg CreateChildConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createChildConversation,
+		arg.Conversation,
+		arg.App,
+		arg.Title,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createChildRuntimeApp = `-- name: CreateChildRuntimeApp :one
 WITH created AS (
  INSERT INTO apps(id,tenant_id,name,description,mode,icon_type,icon,icon_background,enable_site,enable_api,
@@ -78,5 +109,37 @@ func (q *Queries) LockChildAgent(ctx context.Context, arg LockChildAgentParams) 
 	row := q.db.QueryRow(ctx, lockChildAgent, arg.Tenant, arg.Agent)
 	var i LockChildAgentRow
 	err := row.Scan(&i.App, &i.IconType, &i.Icon)
+	return i, err
+}
+
+const lockChildConversation = `-- name: LockChildConversation :one
+SELECT coalesce(c.agent_workspace_binding_id::text,'')::text AS participant,
+ (c.app_id=$1::text::uuid AND c.mode='agent' AND NOT c.is_deleted AND c.status='normal'
+ AND (($2::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$3::text::uuid AND c.from_account_id IS NULL)
+  OR ($2::text='account' AND c.from_source='console' AND c.from_account_id=$3::text::uuid AND c.from_end_user_id IS NULL)))::boolean AS owned
+FROM conversations c WHERE c.id=$4::text::uuid FOR UPDATE
+`
+
+type LockChildConversationParams struct {
+	App          string `json:"app"`
+	ActorRole    string `json:"actor_role"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+}
+
+type LockChildConversationRow struct {
+	Participant string `json:"participant"`
+	Owned       bool   `json:"owned"`
+}
+
+func (q *Queries) LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error) {
+	row := q.db.QueryRow(ctx, lockChildConversation,
+		arg.App,
+		arg.ActorRole,
+		arg.Actor,
+		arg.Conversation,
+	)
+	var i LockChildConversationRow
+	err := row.Scan(&i.Participant, &i.Owned)
 	return i, err
 }

@@ -16,7 +16,8 @@ type AgentSessionStore interface {
 
 type AgentSessions struct {
 	AgentSessionStore
-	Allocator domain.AgentAllocator
+	Allocator   domain.AgentAllocator
+	Reauthorize func(context.Context) error
 }
 
 func (a AgentSessions) Open(ctx context.Context, scope domain.AgentScope) (domain.AgentSession, error) {
@@ -38,7 +39,12 @@ func (a AgentSessions) Open(ctx context.Context, scope domain.AgentScope) (domai
 	if err != nil {
 		return domain.AgentSession{}, err
 	}
-	session, _, err = a.BindAgent(ctx, scope, &domain.AgentProvision{Target: target, Request: req, Allocation: allocation})
+	if a.Reauthorize != nil {
+		err = a.Reauthorize(ctx)
+	}
+	if err == nil {
+		session, _, err = a.BindAgent(ctx, scope, &domain.AgentProvision{Target: target, Request: req, Allocation: allocation})
+	}
 	// An uncertain commit may already own these resources. Never tear them
 	// down until the database can authoritatively resolve the outcome.
 	if !errors.Is(err, domain.ErrAgentCommit) && (err != nil || session.Participant != req.Binding) {

@@ -2,7 +2,10 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -68,4 +71,49 @@ func (s Runs) EnsureCallApp(ctx context.Context, d domain.CallPermit) (domain.Ca
 		return domain.CallRelease{}, err
 	}
 	return release, nil
+}
+
+func childCaller(ctx context.Context, q *sqlc.Queries, d domain.CallPermit, scope domain.AgentScope, allocated bool) (sqlc.WorkflowAgentCallerRow, error) {
+	var caller sqlc.WorkflowAgentCallerRow
+	c, err := lockAgentCall(ctx, q, d.Parent, d.ID)
+	if err != nil {
+		return caller, err
+	}
+	if !c.row.DispatchToken.Valid || c.row.DispatchToken.String() != d.Token {
+		return caller, domain.ErrCallDispatch
+	}
+	release, err := c.liveChild(ctx, q, false)
+	if err != nil {
+		return caller, err
+	}
+	w, err := c.work()
+	if err != nil {
+		return caller, err
+	}
+	if scope != w.ChildScope(release.App) {
+		return caller, errChildContext
+	}
+	caller.AgentID, caller.SnapshotID = release.Agent, release.Snapshot
+	o := scope.Owner
+	conv, err := q.LockChildConversation(ctx, sqlc.LockChildConversationParams{App: o.App, Conversation: o.Conversation, ActorRole: o.Role, Actor: o.User})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if !allocated {
+			return caller, nil
+		}
+		n, err := q.CreateChildConversation(ctx, sqlc.CreateChildConversationParams{App: o.App, Conversation: o.Conversation, ActorRole: o.Role, Actor: o.User, Title: domain.CallTaskTitle(w.Record.Input)})
+		if err != nil {
+			return caller, err
+		}
+		if n != 1 {
+			return caller, errChildContext
+		}
+	case err != nil:
+		return caller, err
+	case allocated || !conv.Owned || conv.Participant == "":
+		return caller, errChildContext
+	default:
+		caller.ParticipantID = conv.Participant
+	}
+	return caller, nil
 }

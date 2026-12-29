@@ -53,3 +53,18 @@ func TestAgentCallLogPrivacy(t *testing.T) {
 		t.Fatal(label)
 	}
 }
+
+func TestCallTaskTitle(t *testing.T) {
+	for input, want := range map[string]string{
+		`{"task":"  查一下\n隐私","password":"do not show"}`: "查一下",
+		`{"text":"hidden"}`: "",
+		`"{\"task\":\"check token=test\",\"secret\":\"private\"}"`: "check token=[redacted]",
+		`"[1,2]"`:              "",
+		`"report\u2028second"`: "report",
+		`{"task":123}`:         "",
+	} {
+		if got := CallTaskTitle([]byte(input)); got != want {
+			t.Fatal(got, want)
+		}
+	}
+}

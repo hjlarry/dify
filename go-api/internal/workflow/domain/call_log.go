@@ -85,3 +85,35 @@ func temporaryTaskName(s string) string {
 	safe := []rune(callLogText(s, 0))
 	return strings.TrimSpace(string(safe[:min(64, len(safe))]))
 }
+
+var titleBreak = regexp.MustCompile("[\\n\\r\\v\\f\\x1c-\\x1e\\x{85}\\x{2028}\\x{2029}]")
+
+// The conversation list may show a redacted task title, never adjacent
+// structured fields or the caller's identity.
+func CallTaskTitle(input json.RawMessage) string {
+	var v any
+	if json.Unmarshal(input, &v) != nil {
+		return ""
+	}
+	if o, ok := v.(map[string]any); ok {
+		v = o["task"]
+	}
+	text, _ := v.(string)
+	text = strings.TrimSpace(strings.ReplaceAll(text, "\x00", ""))
+	if strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[") {
+		if len([]rune(text)) > 16384 {
+			return ""
+		}
+		if json.Unmarshal([]byte(text), &v) == nil {
+			o, _ := v.(map[string]any)
+			text, _ = o["task"].(string)
+			text = strings.TrimSpace(strings.ReplaceAll(text, "\x00", ""))
+		}
+	}
+	safe := strings.TrimSpace(callLogText(text, 0))
+	if loc := titleBreak.FindStringIndex(safe); loc != nil {
+		safe = strings.TrimSpace(safe[:loc[0]])
+	}
+	runes := []rune(safe)
+	return string(runes[:min(len(runes), 255)])
+}

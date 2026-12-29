@@ -24,3 +24,18 @@ FROM configured m WHERE g.id=sqlc.arg(agent)::text::uuid AND g.tenant_id=sqlc.ar
 -- name: LiveChildApp :one
 SELECT a.id::text FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
  AND a.mode='agent' AND a.status='normal' FOR SHARE;
+
+-- name: LockChildConversation :one
+SELECT coalesce(c.agent_workspace_binding_id::text,'')::text AS participant,
+ (c.app_id=sqlc.arg(app)::text::uuid AND c.mode='agent' AND NOT c.is_deleted AND c.status='normal'
+ AND ((sqlc.arg(actor_role)::text='end-user' AND c.from_source='api' AND c.from_end_user_id=sqlc.arg(actor)::text::uuid AND c.from_account_id IS NULL)
+  OR (sqlc.arg(actor_role)::text='account' AND c.from_source='console' AND c.from_account_id=sqlc.arg(actor)::text::uuid AND c.from_end_user_id IS NULL)))::boolean AS owned
+FROM conversations c WHERE c.id=sqlc.arg(conversation)::text::uuid FOR UPDATE;
+
+-- name: CreateChildConversation :execrows
+INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,from_account_id,from_end_user_id)
+VALUES(sqlc.arg(conversation)::text::uuid,sqlc.arg(app)::text::uuid,'agent',sqlc.arg(title)::text,'{}','normal',
+ CASE WHEN sqlc.arg(actor_role)::text='account' THEN 'console' ELSE 'api' END,
+ CASE WHEN sqlc.arg(actor_role)::text='account' THEN sqlc.arg(actor)::text::uuid END,
+ CASE WHEN sqlc.arg(actor_role)::text='end-user' THEN sqlc.arg(actor)::text::uuid END)
+ON CONFLICT (id) DO NOTHING;
