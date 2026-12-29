@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
 func (s *Sessions) accessQueue() deliveryQueue {
@@ -31,4 +32,12 @@ func (s *Sessions) SettleAccessSync(ctx context.Context, j domain.AccessSync, re
 		return domain.ErrUnavailable
 	}
 	return s.accessQueue().settle(ctx, j.ID, j.Lease, j, retry)
+}
+
+func (s *Store) AccessSyncPage(ctx context.Context, j domain.AccessSync, limit int32) ([]string, error) {
+	q := sqlc.New(s.pool)
+	if j.Resource != "" {
+		return q.AccessSyncMemberIDs(ctx, sqlc.AccessSyncMemberIDsParams{Kind: j.Kind, Tenant: j.Tenant, Resource: j.Resource, CursorID: j.After, PageSize: limit})
+	}
+	return q.AccessSyncResourceIDs(ctx, sqlc.AccessSyncResourceIDsParams{Kind: j.Kind, Tenant: j.Tenant, Member: j.Member, Membership: j.Join, CursorID: j.After, PageSize: limit})
 }

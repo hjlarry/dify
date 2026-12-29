@@ -22,6 +22,9 @@ func (c Console) registerResourceAccess(mux *http.ServeMux) {
 			mux.HandleFunc("GET "+path+"/access-policies/{policy_id}/role-bindings", c.withAccessTarget(kind, c.policyRoles))
 			mux.HandleFunc("GET "+path+"/access-policies/{policy_id}/member-bindings", c.withAccessTarget(kind, c.policyMembers))
 		}
+		mux.HandleFunc("GET "+resource+"/whitelist_config", c.withAccessTarget(kind, c.whitelistConfig))
+		mux.HandleFunc("GET "+resource+"/whitelist", c.withAccessTarget(kind, c.resourceWhitelist))
+		mux.HandleFunc("PUT "+resource+"/whitelist", c.withAccessTarget(kind, c.resourceWhitelist))
 		mux.HandleFunc("GET "+resource+"/user-access-policies", c.withAccessTarget(kind, c.policyUsers))
 		mux.HandleFunc("PUT "+resource+"/users/{target_account_id}/access-policies", c.withAccessTarget(kind, c.replaceUserPolicies))
 		mux.HandleFunc("PUT "+workspace+"/access-policies/{policy_id}/bindings", c.withAccessTarget(kind, c.replaceBindings))
@@ -148,4 +151,27 @@ func (c Console) replaceUserPolicies(w http.ResponseWriter, r *http.Request, t c
 	}
 	out, err := c.Auth.Enterprise.SaveUserPolicies(r.Context(), t, r.PathValue("target_account_id"), v)
 	respond(w, out, err)
+}
+
+func (c Console) whitelistConfig(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	v, err := c.Auth.Enterprise.ResourceWhitelist(r.Context(), t, nil)
+	respond(w, map[string]bool{"automatic_include_workspace_members": v.Automatic}, err)
+}
+func (c Console) resourceWhitelist(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	var v commercial.ResourceWhitelist
+	var err error
+	if r.Method == http.MethodGet {
+		v, err = c.Auth.Enterprise.ResourceWhitelist(r.Context(), t, nil)
+	} else {
+		b, ok := httpserver.ReadOpenBody(w, r, "_ResourceAccessScopeRequest", bodyLimit)
+		if !ok {
+			return
+		}
+		automatic := b.Bool("automatic_include_workspace_members", true)
+		if !b.ValidFields(w) {
+			return
+		}
+		v, err = c.Auth.UpdateWhitelist(r.Context(), t, *automatic)
+	}
+	respond(w, map[string][]string{"account_ids": v.Accounts}, err)
 }

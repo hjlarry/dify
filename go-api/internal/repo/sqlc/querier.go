@@ -16,6 +16,8 @@ type Querier interface {
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormParams) (int64, error)
 	AcceptTriggerCallback(ctx context.Context, arg AcceptTriggerCallbackParams) (int64, error)
+	AccessSyncMemberIDs(ctx context.Context, arg AccessSyncMemberIDsParams) ([]string, error)
+	AccessSyncResourceIDs(ctx context.Context, arg AccessSyncResourceIDsParams) ([]string, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)

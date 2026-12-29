@@ -71,6 +71,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	if cfg.RBACEnabled {
+		group.Go(func() error { return b.Console.Auth.RunAccessSync(work, logger) })
+	}
 	if b.Console.Auth.Mail != nil {
 		group.Go(func() error { return b.Console.Auth.RunAccountMail(work, logger) })
 	}
