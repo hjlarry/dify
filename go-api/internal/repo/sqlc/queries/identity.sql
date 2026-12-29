@@ -43,21 +43,22 @@ AND (last_used_at IS NULL OR last_used_at < now()-interval '1 minute');
 -- name: LockEndUser :exec
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(scope)::text, 0));
 
--- name: FindServiceUser :one
+-- name: FindAppSessionUser :one
 SELECT id::text, type FROM end_users
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
 AND session_id=sqlc.arg(session)::text AND account_id IS NULL AND type<>'app-deploy'
-ORDER BY (type='service-api') DESC, created_at, id LIMIT 1 FOR UPDATE;
+AND EXISTS (SELECT 1 FROM apps a WHERE a.id=end_users.app_id AND a.tenant_id=end_users.tenant_id AND a.status='normal')
+ORDER BY (type=sqlc.arg(kind)::text) DESC, created_at, id LIMIT 1 FOR UPDATE;
 
--- name: UpgradeServiceUser :exec
-UPDATE end_users SET type='service-api',updated_at=now()
+-- name: UpgradeAppSessionUser :exec
+UPDATE end_users SET type=sqlc.arg(kind)::text,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
 AND id=sqlc.arg(end_user)::text::uuid AND account_id IS NULL AND type<>'app-deploy';
 
--- name: CreateServiceUser :one
+-- name: CreateAppSessionUser :one
 INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous)
-VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,'service-api',
-sqlc.arg(session)::text,sqlc.arg(session)::text,sqlc.arg(anonymous))
+SELECT a.tenant_id,a.id,sqlc.arg(kind)::text,sqlc.arg(session)::text,sqlc.arg(session)::text,sqlc.arg(anonymous)::boolean
+FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND a.status='normal'
 RETURNING id::text;
 
 -- name: ServicePublication :one

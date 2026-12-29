@@ -9,26 +9,28 @@ import (
 	"context"
 )
 
-const createServiceUser = `-- name: CreateServiceUser :one
+const createAppSessionUser = `-- name: CreateAppSessionUser :one
 INSERT INTO end_users(tenant_id,app_id,type,session_id,external_user_id,is_anonymous)
-VALUES($1::text::uuid,$2::text::uuid,'service-api',
-$3::text,$3::text,$4)
+SELECT a.tenant_id,a.id,$1::text,$2::text,$2::text,$3::boolean
+FROM apps a WHERE a.tenant_id=$4::text::uuid AND a.id=$5::text::uuid AND a.status='normal'
 RETURNING id::text
 `
 
-type CreateServiceUserParams struct {
-	Tenant    string `json:"tenant"`
-	App       string `json:"app"`
+type CreateAppSessionUserParams struct {
+	Kind      string `json:"kind"`
 	Session   string `json:"session"`
 	Anonymous bool   `json:"anonymous"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
 }
 
-func (q *Queries) CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, createServiceUser,
-		arg.Tenant,
-		arg.App,
+func (q *Queries) CreateAppSessionUser(ctx context.Context, arg CreateAppSessionUserParams) (string, error) {
+	row := q.db.QueryRow(ctx, createAppSessionUser,
+		arg.Kind,
 		arg.Session,
 		arg.Anonymous,
+		arg.Tenant,
+		arg.App,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -48,27 +50,34 @@ func (q *Queries) FindAPIOwner(ctx context.Context, tenant string) (string, erro
 	return a_id, err
 }
 
-const findServiceUser = `-- name: FindServiceUser :one
+const findAppSessionUser = `-- name: FindAppSessionUser :one
 SELECT id::text, type FROM end_users
 WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
 AND session_id=$3::text AND account_id IS NULL AND type<>'app-deploy'
-ORDER BY (type='service-api') DESC, created_at, id LIMIT 1 FOR UPDATE
+AND EXISTS (SELECT 1 FROM apps a WHERE a.id=end_users.app_id AND a.tenant_id=end_users.tenant_id AND a.status='normal')
+ORDER BY (type=$4::text) DESC, created_at, id LIMIT 1 FOR UPDATE
 `
 
-type FindServiceUserParams struct {
+type FindAppSessionUserParams struct {
 	Tenant  string `json:"tenant"`
 	App     string `json:"app"`
 	Session string `json:"session"`
+	Kind    string `json:"kind"`
 }
 
-type FindServiceUserRow struct {
+type FindAppSessionUserRow struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
 }
 
-func (q *Queries) FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error) {
-	row := q.db.QueryRow(ctx, findServiceUser, arg.Tenant, arg.App, arg.Session)
-	var i FindServiceUserRow
+func (q *Queries) FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error) {
+	row := q.db.QueryRow(ctx, findAppSessionUser,
+		arg.Tenant,
+		arg.App,
+		arg.Session,
+		arg.Kind,
+	)
+	var i FindAppSessionUserRow
 	err := row.Scan(&i.ID, &i.Type)
 	return i, err
 }
@@ -251,19 +260,25 @@ func (q *Queries) TouchResourceKey(ctx context.Context, arg TouchResourceKeyPara
 	return err
 }
 
-const upgradeServiceUser = `-- name: UpgradeServiceUser :exec
-UPDATE end_users SET type='service-api',updated_at=now()
-WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
-AND id=$3::text::uuid AND account_id IS NULL AND type<>'app-deploy'
+const upgradeAppSessionUser = `-- name: UpgradeAppSessionUser :exec
+UPDATE end_users SET type=$1::text,updated_at=now()
+WHERE tenant_id=$2::text::uuid AND app_id=$3::text::uuid
+AND id=$4::text::uuid AND account_id IS NULL AND type<>'app-deploy'
 `
 
-type UpgradeServiceUserParams struct {
+type UpgradeAppSessionUserParams struct {
+	Kind    string `json:"kind"`
 	Tenant  string `json:"tenant"`
 	App     string `json:"app"`
 	EndUser string `json:"end_user"`
 }
 
-func (q *Queries) UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error {
-	_, err := q.db.Exec(ctx, upgradeServiceUser, arg.Tenant, arg.App, arg.EndUser)
+func (q *Queries) UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error {
+	_, err := q.db.Exec(ctx, upgradeAppSessionUser,
+		arg.Kind,
+		arg.Tenant,
+		arg.App,
+		arg.EndUser,
+	)
 	return err
 }

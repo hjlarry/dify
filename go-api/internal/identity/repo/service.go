@@ -131,16 +131,7 @@ func (s *Store) Provision(ctx context.Context, key domain.ServiceKey, checked do
 		if sub.CredentialID != checked.CredentialID || sub.AppID != checked.AppID || sub.TenantID != checked.TenantID {
 			return domain.ErrAppScope
 		}
-		found, err := q.FindServiceUser(ctx, sqlc.FindServiceUserParams{Tenant: sub.TenantID, App: sub.AppID, Session: session})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			sub.EndUserID, err = q.CreateServiceUser(ctx, sqlc.CreateServiceUserParams{Tenant: sub.TenantID, App: sub.AppID, Session: session, Anonymous: session == "DEFAULT-USER"})
-		case err == nil:
-			sub.EndUserID = found.ID
-			if found.Type != "service-api" {
-				err = q.UpgradeServiceUser(ctx, sqlc.UpgradeServiceUserParams{Tenant: sub.TenantID, App: sub.AppID, EndUser: found.ID})
-			}
-		}
+		sub.EndUserID, err = appSessionUser(ctx, q, sub.TenantID, sub.AppID, "service-api", session)
 		if err != nil {
 			return err
 		}
@@ -152,4 +143,48 @@ func (s *Store) Provision(ctx context.Context, key domain.ServiceKey, checked do
 		return nil
 	})
 	return result, err
+}
+
+// AppUser provisions an actor after the public endpoint has resolved its app.
+func (s *Store) AppUser(ctx context.Context, tenant, app, kind, session string) (domain.ServiceSubject, error) {
+	if kind != "trigger" && kind != "mcp" {
+		return domain.ServiceSubject{}, domain.ErrAppScope
+	}
+	if s.pool == nil {
+		return domain.ServiceSubject{}, domain.ErrUnavailable
+	}
+	session, err := domain.SessionID(session, false)
+	if err != nil {
+		return domain.ServiceSubject{}, err
+	}
+	sub := domain.ServiceSubject{TenantID: tenant, AppID: app, SessionID: session}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := q.LockEndUser(ctx, tenant+":"+app+":"+session); err != nil {
+			return err
+		}
+		id, err := appSessionUser(ctx, q, tenant, app, kind, session)
+		sub.EndUserID = id
+		return err
+	})
+	if err != nil {
+		return domain.ServiceSubject{}, notFound(err, domain.ErrAppMissing)
+	}
+	return sub, nil
+}
+
+// The caller holds the tenant/app/session advisory lock. The legacy API
+// prefers users of the requested type, then upgrades an older session in place.
+func appSessionUser(ctx context.Context, q *sqlc.Queries, tenant, app, kind, session string) (string, error) {
+	found, err := q.FindAppSessionUser(ctx, sqlc.FindAppSessionUserParams{Tenant: tenant, App: app, Kind: kind, Session: session})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return q.CreateAppSessionUser(ctx, sqlc.CreateAppSessionUserParams{Tenant: tenant, App: app, Kind: kind, Session: session, Anonymous: session == "DEFAULT-USER"})
+	}
+	if err != nil {
+		return "", err
+	}
+	if found.Type != kind {
+		err = q.UpgradeAppSessionUser(ctx, sqlc.UpgradeAppSessionUserParams{Tenant: tenant, App: app, EndUser: found.ID, Kind: kind})
+	}
+	return found.ID, err
 }

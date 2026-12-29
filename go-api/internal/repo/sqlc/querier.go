@@ -191,6 +191,7 @@ type Querier interface {
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
+	CreateAppSessionUser(ctx context.Context, arg CreateAppSessionUserParams) (string, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
 	CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error)
 	CreateChildConversation(ctx context.Context, arg CreateChildConversationParams) (int64, error)
@@ -201,7 +202,6 @@ type Querier interface {
 	CreateMessageTask(ctx context.Context, arg CreateMessageTaskParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error)
-	CreateServiceUser(ctx context.Context, arg CreateServiceUserParams) (string, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	CreateSourceCredential(ctx context.Context, arg CreateSourceCredentialParams) error
@@ -286,9 +286,9 @@ type Querier interface {
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
+	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
-	FindServiceUser(ctx context.Context, arg FindServiceUserParams) (FindServiceUserRow, error)
 	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
@@ -641,7 +641,7 @@ type Querier interface {
 	UpdateSourceCredential(ctx context.Context, arg UpdateSourceCredentialParams) error
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
-	UpgradeServiceUser(ctx context.Context, arg UpgradeServiceUserParams) error
+	UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)

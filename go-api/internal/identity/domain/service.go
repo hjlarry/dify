@@ -42,7 +42,12 @@ type ServiceKey struct {
 	Token, AppID string
 }
 
+type AppUsers interface {
+	AppUser(ctx context.Context, tenant, app, kind, session string) (ServiceSubject, error)
+}
+
 type ServiceStore interface {
+	AppUsers
 	Resolve(context.Context, ServiceKey, bool) (ServiceSubject, error)
 	Provision(context.Context, ServiceKey, ServiceSubject, string) (ServiceSubject, error)
 }
