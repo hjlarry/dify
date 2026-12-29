@@ -79,14 +79,18 @@ func (a API) debugRequest(r *http.Request, b debugPayload) (domain.Request, bool
 		sc.App, req.Conversation = target.App, target.Conversation
 		req.AgentDraft = domain.AgentConfigTarget{Tenant: sc.Tenant, User: sc.Account, Agent: target.Agent, Kind: target.Kind, Version: target.ID}
 	} else if len(b.Model) != 0 {
-		// The override belongs to this debug turn. Persist only supported chat
-		// settings, never arbitrary fields from the surrounding Console payload.
-		cfg := fields{"retriever_resource": fields{"enabled": true}}
-		for _, k := range []string{"model", "pre_prompt", "prompt_type", "user_input_form", "opening_statement", "suggested_questions", "suggested_questions_after_answer", "chat_prompt_config", "completion_prompt_config", "agent_mode", "file_upload", "dataset_configs", "sensitive_word_avoidance"} {
-			if v, ok := b.Model[k]; ok {
-				cfg[k] = v
-			}
+		base, err := a.Apps.Apps.ClassicRevision(ctx, sc)
+		if err != nil {
+			return req, false, err
 		}
+		if base.Mode != mode {
+			return req, false, domain.ErrChanged
+		}
+		cfg, err := a.Apps.PrepareClassicModel(ctx, sc, base, b.Model)
+		if err != nil {
+			return req, false, err
+		}
+		cfg["retriever_resource"] = fields{"enabled": true}
 		req.Override, err = json.Marshal(cfg)
 		if err != nil {
 			return req, false, domain.ErrInvalid

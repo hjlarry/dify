@@ -18,6 +18,7 @@ func classicForm() object {
 
 func TestClassicModelJourney(t *testing.T) {
 	const sample = "ab-secret-token-89"
+	const temporary = "debug-secret-key"
 	var rounds, tools atomic.Int32
 	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
 		data, _ := c.Body["data"].(object)
@@ -29,10 +30,10 @@ func TestClassicModelJourney(t *testing.T) {
 				"declaration": object{"identity": object{"name": "demo"}, "tools": []object{lookup}}})
 		case "dispatch/llm/invoke":
 			raw, _ := json.Marshal(data)
-			if bytes.Contains(raw, []byte(sample)) {
+			if bytes.Contains(raw, []byte(sample)) || bytes.Contains(raw, []byte(temporary)) {
 				t.Error("secret in model request")
 			}
-			if rounds.Add(1) == 1 {
+			if rounds.Add(1)%2 == 1 {
 				delta := mock.Delta(0, "search", "tool_calls", object{"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5})
 				delta["delta"].(object)["message"].(object)["tool_calls"] = []object{{"id": "call", "type": "function", "function": object{"name": "lookup", "arguments": `{"query":"go"}`}}}
 				mock.Send(w, delta)
@@ -41,7 +42,11 @@ func TestClassicModelJourney(t *testing.T) {
 			}
 		case "dispatch/tool/invoke":
 			params, _ := data["tool_parameters"].(object)
-			if params["key"] != sample || params["region"] != "cn" || params["query"] != "go" {
+			want := sample
+			if tools.Load() == 1 {
+				want = temporary
+			}
+			if params["key"] != want || params["region"] != "cn" || params["query"] != "go" {
 				t.Error("tool did not receive bound configuration")
 			}
 			tools.Add(1)
@@ -115,6 +120,31 @@ func TestClassicModelJourney(t *testing.T) {
 	raw, _ := d.service(key, "POST", "/v1/chat-messages", object{"inputs": object{}, "query": "look up go", "user": "visitor", "response_mode": "blocking", "auto_generate_name": false}, 200)
 	if bytes.Contains(raw, []byte(sample)) || bytes.Contains(raw, []byte(cipher)) || !bytes.Contains(raw, []byte("found")) || rounds.Load() != 2 || tools.Load() != 1 {
 		t.Fatalf("runtime roundtrip: %d model requests, %d tool calls", rounds.Load(), tools.Load())
+	}
+	params["key"] = temporary
+	debug := object{"inputs": object{}, "query": "preview", "response_mode": "blocking", "auto_generate_name": false, "model_config": body}
+	result := d.JSON("POST", root+"/chat-messages", debug, 200)
+	if tools.Load() != 2 || rounds.Load() != 4 || saved() != cipher {
+		t.Fatal("debug execution affected saved tools")
+	}
+	var isolated bool
+	err := db.QueryRow(t.Context(), `SELECT
+        strpos(c.override_model_configs,$2)=0 AND strpos(m.override_model_configs,$2)=0
+        AND (m.override_model_configs::jsonb#>>'{retriever_resource,enabled}')::boolean
+        AND length(m.override_model_configs::jsonb#>>'{agent_mode,tools,0,tool_parameters,key}')>64
+        FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=$1`, result["message_id"], temporary).Scan(&isolated)
+	if err != nil || !isolated {
+		t.Fatal(err, "plaintext or missing debugger config")
+	}
+	detail := d.JSON("GET", root+"/chat-conversations/"+result["conversation_id"].(string), nil, 200)
+	log, _ := json.Marshal(detail)
+	if bytes.Contains(log, []byte(temporary)) || !bytes.Contains(log, []byte("de"+strings.Repeat("*", len(temporary)-4)+"ey")) {
+		t.Fatal("debug detail is not masked")
+	}
+	params["key"] = visible["key"]
+	d.JSON("POST", root+"/chat-messages", debug, 200)
+	if tools.Load() != 3 || saved() != cipher {
+		t.Fatal("masked preview did not reuse saved credential")
 	}
 	params["key"] = "other-credential"
 	save(200)

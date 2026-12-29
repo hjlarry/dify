@@ -36,7 +36,12 @@ func TestConsoleDirectChat(t *testing.T) {
 	pin := h.legacy("chat", "published")
 	b := chatBody()
 	b["auto_generate_name"] = true
-	b["model_config"] = obj{"model": obj{"name": "test-chat", "provider": mock.Provider, "mode": "chat"}, "pre_prompt": "private debug", "unrelated": "ignored"}
+	b["model_config"] = obj{"model": obj{"name": "test-chat", "provider": mock.Provider, "mode": "chat"}}
+	h.c.JSON("POST", path, b, 422)
+	if len(calls) != 0 {
+		t.Fatal("malformed debugger form invoked model")
+	}
+	b["model_config"] = obj{"model": obj{"name": "test-chat", "provider": mock.Provider, "mode": "chat", "completion_params": obj{}}, "pre_prompt": "private debug", "unrelated": "ignored"}
 	got := h.c.JSON("POST", path, b, 200)
 	if got["answer"] != "hello world" {
 		t.Fatal(got)
