@@ -126,3 +126,40 @@ func TestApplicationAtomicCreationAndKeyLimits(t *testing.T) {
 	count("SELECT count(*) FROM app_stars", 0)
 	count("SELECT count(*) FROM api_tokens", 1)
 }
+
+func TestAtomicStarterDraft(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	for mode, token := range map[string]string{
+		"workflow":      "9a06ff1eced10cce1726f70efc8bbb08e7e61fc927fcfadadd4c69b4c5bca75f",
+		"advanced-chat": "fb317065e71e551a6d949e1132a3062ca1bc678003aed4a3f31894d5065f7bf7",
+	} {
+		draft, err := domain.StarterDraft(mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := domain.Metadata{Mode: mode, Name: "First"}
+		bad := *draft
+		bad.Graph = []byte("[]")
+		if _, err := s.Create(ctx, sc, app, &bad); err == nil {
+			t.Fatal("invalid starter was persisted")
+		}
+		target := sc
+		target.App, err = s.Create(ctx, sc, app, draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := s.Export(ctx, target, "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Reference tokens from services.workflow.graph_diff.draft_token.
+		if hash, err := doc.Workflow.DraftHash(); err != nil || hash != token {
+			t.Fatal(mode, hash, err)
+		}
+	}
+	var apps, sites, drafts int
+	if err := s.Pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM apps),(SELECT count(*) FROM sites),(SELECT count(*) FROM workflows)").Scan(&apps, &sites, &drafts); err != nil || apps != 2 || sites != 2 || drafts != 2 {
+		t.Fatal(apps, sites, drafts, err)
+	}
+}

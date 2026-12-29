@@ -64,14 +64,24 @@ func checkIcon(ctx context.Context, q *sqlc.Queries, tenant string, kind, icon *
 	return missing(err, domain.ErrIcon)
 }
 
-func (s *Store) Create(ctx context.Context, scope domain.Scope, m domain.Metadata, model map[string]any) (string, error) {
+func (s *Store) Create(ctx context.Context, scope domain.Scope, m domain.Metadata, initial *domain.Draft) (string, error) {
 	if err := m.Validate(true); err != nil {
 		return "", err
 	}
+	if initial != nil && !workflowApp(m.Mode) {
+		return "", domain.ErrInvalid
+	}
 	var id string
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
 		var err error
-		id, err = create(ctx, sqlc.New(tx), scope, m, model)
+		id, err = create(ctx, q, scope, m, nil)
+		if err != nil || initial == nil {
+			return err
+		}
+		// Keep the app, its site, and its first editable workflow in one commit.
+		scope.App = id
+		_, err = save(ctx, q, scope, m.Mode, sqlc.Workflow{}, *initial)
 		return err
 	})
 	if err != nil {

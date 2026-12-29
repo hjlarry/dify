@@ -1,0 +1,91 @@
+{
+  "nodes": [
+    {
+      "id": "start",
+      "type": "custom",
+      "data": {
+        "type": "start",
+        "title": "Start",
+        "variables": []
+      },
+      "position": {
+        "x": 80,
+        "y": 282
+      },
+      "targetPosition": "left",
+      "sourcePosition": "right"
+    },
+    {
+      "id": "llm",
+      "type": "custom",
+      "data": {
+        "type": "llm",
+        "title": "LLM",
+        "model": {
+          "provider": "",
+          "name": "",
+          "mode": "chat",
+          "completion_params": {}
+        },
+        "prompt_template": [
+          {
+            "role": "system",
+            "text": ""
+          }
+        ],
+        "context": {
+          "enabled": false,
+          "variable_selector": []
+        },
+        "vision": {
+          "enabled": false
+        },
+        "memory": {
+          "window": {
+            "enabled": false,
+            "size": 10
+          },
+          "query_prompt_template": "{{#sys.query#}}\n\n{{#sys.files#}}"
+        }
+      },
+      "position": {
+        "x": 380,
+        "y": 282
+      },
+      "targetPosition": "left",
+      "sourcePosition": "right"
+    },
+    {
+      "id": "answer",
+      "type": "custom",
+      "data": {
+        "type": "answer",
+        "title": "Answer",
+        "variables": [],
+        "answer": "{{#llm.text#}}"
+      },
+      "position": {
+        "x": 680,
+        "y": 282
+      },
+      "targetPosition": "left",
+      "sourcePosition": "right"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-llm",
+      "source": "start",
+      "sourceHandle": "source",
+      "target": "llm",
+      "targetHandle": "target"
+    },
+    {
+      "id": "llm-answer",
+      "source": "llm",
+      "sourceHandle": "source",
+      "target": "answer",
+      "targetHandle": "target"
+    }
+  ]
+}

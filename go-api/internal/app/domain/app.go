@@ -53,7 +53,7 @@ func (m Metadata) Validate(create bool) error {
 }
 
 func ValidateIcon(kind, icon, background *string) error {
-	if kind != nil && *kind != "image" && *kind != "emoji" {
+	if kind != nil && *kind != "image" && *kind != "emoji" && *kind != "link" {
 		return ErrInvalid
 	}
 	if icon != nil && (utf8.RuneCountInString(*icon) > 255 || kind != nil && *kind == "image" && *icon != "" && uuid.Validate(*icon) != nil) {
@@ -120,7 +120,7 @@ type Store interface {
 	Transfers
 	Tags
 	Workflows
-	Create(context.Context, Scope, Metadata, map[string]any) (string, error)
+	Create(context.Context, Scope, Metadata, *Draft) (string, error)
 	Update(context.Context, Scope, Patch) error
 	Remove(context.Context, Scope) error
 	Star(context.Context, Scope, bool) error

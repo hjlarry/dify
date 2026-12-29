@@ -64,14 +64,14 @@ func (s *Service) CheckCreation(ctx context.Context, tenant string) error {
 	return nil
 }
 
-func (s *Service) Create(ctx context.Context, scope domain.Scope, m domain.Metadata) (string, error) {
+func (s *Service) Create(ctx context.Context, scope domain.Scope, m domain.Metadata, initial *domain.Draft) (string, error) {
 	if err := m.Validate(true); err != nil {
 		return "", err
 	}
 	if err := s.CheckCreation(ctx, scope.Tenant); err != nil {
 		return "", err
 	}
-	id, err := s.Apps.Create(ctx, scope, m, nil)
+	id, err := s.Apps.Create(ctx, scope, m, initial)
 	if err != nil {
 		return "", err
 	}
