@@ -11,7 +11,7 @@ import (
 
 func (a API) consoleSetting(path, kind string) action {
 	return func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
-		change, err := a.Service.ConsoleSetting(r.Context(), sc, kind)
+		change, err := a.Service.ConsoleSetting(r.Context(), sc, kind, true)
 		if err != nil {
 			return err
 		}

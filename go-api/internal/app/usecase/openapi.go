@@ -98,6 +98,11 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 		if write {
 			scene, agent, member = "app_release_and_version", "agent_access_point_manage", false
 		}
+	case "access":
+		scene, agent, member = "app_access_point_view", "agent_access_point_view", false
+		if write {
+			scene, agent = "app_access_point_manage", "agent_access_point_manage"
+		}
 	case "service_api", "reset":
 		scene, agent, member = "app_release_and_version", "agent_access_point_view", false
 		if write {
@@ -114,9 +119,15 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 	}
 	allowed, err := s.Auth.OpenAppPermission(ctx, c, scene, agent, member)
 	if err != nil {
+		if kind == "access" {
+			return sc, commercial.ErrWebAppAccess
+		}
 		return sc, err
 	}
 	if !allowed {
+		if kind == "access" {
+			return sc, domain.ErrAccessDenied
+		}
 		if !s.Auth.Config.RBACEnabled {
 			return sc, identity.Reject(403, "forbidden", "insufficient workspace role")
 		}
@@ -125,7 +136,7 @@ func (s *Service) OpenSettingScope(ctx context.Context, c identity.OpenCaller, k
 	return domain.Scope{Tenant: c.App.TenantID, App: c.App.AppID, Account: c.Account}, nil
 }
 
-func (s *Service) ConsoleSetting(ctx context.Context, scope domain.Scope, kind string) (domain.SettingsChange, error) {
+func (s *Service) ConsoleSetting(ctx context.Context, scope domain.Scope, kind string, write bool) (domain.SettingsChange, error) {
 	var empty domain.SettingsChange
 	sub, ok := identity.Console(ctx)
 	if !ok || sub.ID != scope.Tenant || sub.AccountID != scope.Account {
@@ -139,8 +150,21 @@ func (s *Service) ConsoleSetting(ctx context.Context, scope domain.Scope, kind s
 		return empty, domain.ErrMissing
 	}
 	caller := identity.OpenCaller{Account: scope.Account, App: &app, Workspace: &sub.Workspace}
-	if _, err = s.OpenSettingScope(ctx, caller, kind, true); err != nil {
+	if _, err = s.OpenSettingScope(ctx, caller, kind, write); err != nil {
 		return empty, err
 	}
 	return domain.SettingsChange{Mode: app.Mode, AgentID: app.AgentID}, nil
+}
+
+func (s *Service) SetWebAccess(ctx context.Context, app string, change commercial.WebAccess) error {
+	if !change.Known() {
+		return domain.ErrInvalid
+	}
+	if change.Mode == "public" && !s.Auth.Config.PublicAccess {
+		return domain.ErrPublicAccess
+	}
+	if err := s.Auth.Enterprise.SetWebAppAccess(ctx, app, change); err != nil {
+		return commercial.ErrWebAppAccess
+	}
+	return nil
 }

@@ -103,3 +103,87 @@ func TestExternalSSOAppDiscovery(t *testing.T) {
 	mode.Store(3)
 	d.json(token, "GET", path, nil, 503)
 }
+
+func TestEnterpriseWebAccess(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	pat := d.settingsToken()
+	app, agent := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api)
+      VALUES($1,$3,'Workflow','workflow',false,false),($2,$3,'Agent','agent',false,false)`, app, agent, d.Tenant)
+	path := "apps/" + app + "/webapp-access"
+	open := openPrefix + "/" + path
+	if out := d.json(pat, "GET", open, nil, 403); out["code"] != "webapp_access_requires_ee" {
+		t.Fatal(out)
+	}
+	d.JSON("GET", path+"/subjects", nil, 404)
+	stop()
+	var writes atomic.Int32
+	var broken atomic.Bool
+	ee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Enterprise-Api-Secret-Key") != "isolated" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Error("enterprise credentials")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/info":
+			fmt.Fprint(w, `{"License":{"status":"active"}}`)
+		case "GET /inner/api/webapp/access-mode/id":
+			if broken.Load() {
+				w.WriteHeader(503)
+				return
+			}
+			fmt.Fprint(w, `{"accessMode":"private_all"}`)
+		case "GET /inner/api/webapp/subjects":
+			if r.URL.Query().Get("appId") != app || broken.Load() {
+				w.WriteHeader(503)
+				return
+			}
+			fmt.Fprint(w, `{"groups":[{"id":"a","name":"Ops","groupSize":3}],"members":[],"more":"hidden"}`)
+		case "POST /inner/api/webapp/access-mode":
+			var body object
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["appId"] != app && body["appId"] != agent || body["accessMode"] == "public" {
+				t.Error("bad request")
+			}
+			writes.Add(1)
+			fmt.Fprint(w, `{"message":"success"}`)
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer ee.Close()
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "WEBAPP_PUBLIC_ACCESS_ENABLED=false", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=isolated")
+	d.start("api")
+	for _, p := range []string{open, openPrefix + "/apps/" + agent + "/webapp-access/agent"} {
+		if get := d.json(pat, "GET", p, nil, 200); get["access_mode"] != "private_all" {
+			t.Fatal(get)
+		}
+		d.json(pat, "PUT", p, object{"access_mode": "private", "member_ids": []any{}}, 422)
+		d.json(pat, "PUT", p, object{"access_mode": "private"}, 400)
+		d.json(pat, "PUT", p, object{"access_mode": "public"}, 403)
+		d.json(pat, "PUT", p, object{"access_mode": "sso_verified"}, 200)
+	}
+	// Browser tokens are scoped to their issuing deployment edition.
+	d.JSON("GET", path+"/subjects", nil, 401)
+	d.SignIn()
+	if out := d.JSON("GET", path+"/subjects", nil, 200); len(out) != 2 || out["groups"].([]any)[0].(object)["size"] != float64(3) {
+		t.Fatal(out)
+	}
+	change := object{"access_mode": "private", "group_ids": []string{"a"}}
+	d.JSON("PUT", path, change, 200)
+	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='normal' WHERE tenant_id=$1 AND account_id=$2", d.Tenant, d.Account)
+	d.json(pat, "GET", open, nil, 403)
+	d.JSON("GET", path+"/subjects", nil, 403)
+	d.JSON("PUT", path, change, 403)
+	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='editor' WHERE tenant_id=$1 AND account_id=$2", d.Tenant, d.Account)
+	d.json(pat, "GET", open, nil, 200)
+	broken.Store(true)
+	d.json(pat, "GET", open, nil, 503)
+	d.JSON("PUT", path, change, 503)
+	d.JSON("GET", path+"/subjects", nil, 503)
+	if writes.Load() != 3 {
+		t.Fatal(writes.Load())
+	}
+}

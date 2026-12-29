@@ -173,7 +173,6 @@ GET	/console/api/apps/<uuid:app_id>/trace
 GET	/console/api/apps/<uuid:app_id>/trace-capabilities
 GET	/console/api/apps/<uuid:app_id>/trace-config
 GET	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>
-GET	/console/api/apps/<uuid:app_id>/webapp-access/subjects
 GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/agent-call-node-executions
 GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/node-executions/<uuid:node_execution_id>/agent-calls
@@ -403,8 +402,6 @@ GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>
 GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>/events
 GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>/nodes
 GET	/openapi/v1/apps/<string:app_id>/versions
-GET	/openapi/v1/apps/<string:app_id>/webapp-access
-GET	/openapi/v1/apps/<string:app_id>/webapp-access/agent
 GET	/openapi/v1/mcp/knowledge
 GET	/openapi/v1/node-types
 GET	/openapi/v1/node-types/<string:node_type>
@@ -834,7 +831,6 @@ PUT	/console/api/agent/<uuid:agent_id>/composer
 PUT	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/network-access-group
-PUT	/console/api/apps/<uuid:app_id>/webapp-access
 PUT	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
@@ -865,8 +861,6 @@ PUT	/inner/api/agent-config/<string:agent_id>/note
 PUT	/inner/api/agent-config/<string:agent_id>/prompt
 PUT	/inner/api/knowledge-fs/storage/object
 PUT	/openapi/v1/apps/<string:app_id>/env/<string:env_id>
-PUT	/openapi/v1/apps/<string:app_id>/webapp-access
-PUT	/openapi/v1/apps/<string:app_id>/webapp-access/agent
 PUT	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/default-models/<string:model_type>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>

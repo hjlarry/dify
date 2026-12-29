@@ -30,6 +30,10 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("set.service_api.agent", policy, a.openSetting("service_api", "agent"))
 	handle("reset.webapp", policy, a.openSetting("reset", "regular"))
 	handle("reset.webapp.agent", policy, a.openSetting("reset", "agent"))
+	for _, op := range []string{"describe.webapp_access", "set.webapp_access"} {
+		handle(op, policy, a.openWebAccess("regular"))
+		handle(op+".agent", policy, a.openWebAccess("agent"))
+	}
 }
 
 func openTime(t time.Time) string {

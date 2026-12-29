@@ -77,6 +77,8 @@ func (a API) Register(mux *http.ServeMux) {
 	a.triggers(mux)
 	a.mcp(mux)
 	a.tags(mux)
+	a.handle(mux, "GET", "/apps/{app}/webapp-access/subjects", "", false, a.consoleWebAccess)
+	a.handle(mux, "PUT", "/apps/{app}/webapp-access", "", false, a.consoleWebAccess)
 	mux.HandleFunc("GET "+prefix+"/app-dsl-version", func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, map[string]string{"app_dsl_version": dslVersion})
 	})
