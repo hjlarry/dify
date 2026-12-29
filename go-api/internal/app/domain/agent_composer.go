@@ -86,6 +86,7 @@ type AgentComposer struct {
 	Soul                       map[string]any
 	Config                     run.AgentSoul
 	Supplied                   map[string]bool
+	RequestedSession           *bool
 	ToolApps, Spaces, Datasets []string
 }
 
@@ -95,6 +96,9 @@ func entries(v any) []any { items, _ := v.([]any); return items }
 // without minting CLI IDs on dry runs, so validation has no side effects.
 func ParseAgentComposer(input map[string]any, save bool) (AgentComposer, error) {
 	c := AgentComposer{Input: input, Soul: obj(input["agent_soul"]), Supplied: map[string]bool{}}
+	if enabled, ok := obj(input["node_job"])["continue_agent_session"].(bool); ok {
+		c.RequestedSession = &enabled
+	}
 	for key := range c.Soul {
 		c.Supplied[key] = true
 	}

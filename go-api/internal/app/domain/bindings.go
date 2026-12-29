@@ -94,25 +94,17 @@ func (g Graph) AgentJob(id, previous string, ref AgentReference) (string, error)
 			return "", Invalid("Invalid saved Agent job.")
 		}
 	}
-	enabled, ok := job["continue_agent_session"].(bool)
-	if !ok {
-		return "", Invalid("Invalid saved Agent session policy.")
-	}
-	generation := text(job["session_generation"])
+	var requested *bool
 	if v, sent := data["continue_agent_session"]; sent {
 		mode, ok := v.(bool)
 		if !ok {
 			return "", Invalid("continue_agent_session must be a boolean.")
 		}
-		if mode != enabled {
-			generation = uuid.NewString()
-		}
-		enabled = mode
+		requested = &mode
 	}
-	if previous == "" {
-		generation = uuid.NewString()
+	if err := mergeAgentSession(job, job, previous != "", requested); err != nil {
+		return "", err
 	}
-	job["session_generation"], job["continue_agent_session"] = generation, enabled
 	if v, ok := data["agent_task"].(string); ok {
 		job["workflow_prompt"] = v
 		job["previous_node_output_refs"] = promptRefs(v)
@@ -155,12 +147,7 @@ func (g Graph) AgentJob(id, previous string, ref AgentReference) (string, error)
 		return "", err
 	}
 	job["output_routes"] = routes
-	data["continue_agent_session"], data["agent_session_generation"] = enabled, generation
-	if ref.Kind == "inline_agent" {
-		if b := obj(data["agent_binding"]); b != nil {
-			b["agent_id"], b["current_snapshot_id"] = ref.Agent, ref.Snapshot
-		}
-	}
+	applyAgentSession(data, job, ref)
 	raw, err := json.Marshal(job)
 	return string(raw), err
 }
@@ -176,4 +163,56 @@ func (g Graph) ValidateAgentRoutes(id string) error {
 		return Invalid("Output routes do not support the node-level default-value error strategy.")
 	}
 	return nil
+}
+
+// A generation is owned by the server. A stale browser cannot rewind a
+// session by sending the old generation with a new job or graph.
+func mergeAgentSession(next, previous map[string]any, existing bool, requested *bool) error {
+	enabled := true
+	if existing {
+		var ok bool
+		if enabled, ok = previous["continue_agent_session"].(bool); !ok {
+			return Invalid("Invalid saved Agent session policy.")
+		}
+	}
+	generation := text(previous["session_generation"])
+	if !existing || requested != nil && *requested != enabled {
+		generation = uuid.NewString()
+	}
+	if requested != nil {
+		enabled = *requested
+	}
+	next["continue_agent_session"], next["session_generation"] = enabled, generation
+	return nil
+}
+
+func applyAgentSession(data, job map[string]any, ref AgentReference) {
+	if data == nil {
+		return
+	}
+	data["continue_agent_session"], data["agent_session_generation"] = job["continue_agent_session"], job["session_generation"]
+	if b := obj(data["agent_binding"]); ref.Kind == "inline_agent" && b["binding_type"] == "inline_agent" {
+		b["agent_id"], b["current_snapshot_id"] = ref.Agent, ref.Snapshot
+	}
+}
+
+func (g Graph) ApplyNodeJob(id, previous string, c AgentComposer, ref AgentReference) (string, error) {
+	existing := previous != ""
+	if !existing {
+		previous = "{}"
+	}
+	before, err := StoredNodeJob(previous)
+	if err != nil {
+		return "", err
+	}
+	next := obj(c.Input["node_job"])
+	if next == nil {
+		next = before
+	}
+	if err = mergeAgentSession(next, before, existing, c.RequestedSession); err != nil {
+		return "", err
+	}
+	applyAgentSession(g.nodes[id], next, ref)
+	raw, err := json.Marshal(next)
+	return string(raw), err
 }
