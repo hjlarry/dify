@@ -37,6 +37,14 @@ type Service struct {
 }
 
 func (s *Service) Authorize(ctx context.Context, scene string) (domain.Scope, error) {
+	return s.authorize(ctx, scene, false)
+}
+
+func (s *Service) AuthorizeTriggerEditor(ctx context.Context, scene string) (domain.Scope, error) {
+	return s.authorize(ctx, scene, true)
+}
+
+func (s *Service) authorize(ctx context.Context, scene string, editor bool) (domain.Scope, error) {
 	actor, ok := identity.Console(ctx)
 	if !ok {
 		return domain.Scope{}, identity.ErrSession
@@ -46,7 +54,7 @@ func (s *Service) Authorize(ctx context.Context, scene string) (domain.Scope, er
 		return scope, nil
 	}
 	if !s.Auth.Config.RBACEnabled {
-		if actor.Role != "owner" && actor.Role != "admin" {
+		if actor.Role != "owner" && actor.Role != "admin" && !(editor && actor.Role == "editor") {
 			return scope, domain.ErrForbidden
 		}
 		return scope, nil
