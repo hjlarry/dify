@@ -108,7 +108,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		External: deps.External, Auth: auth, Store: store, Models: deps.Models, Tags: deps.Tags, Files: files,
 	}
 	if mux != nil {
-		transport.API{Service: s, Required: required}.Register(mux)
+		transport.API{Service: s, Required: required, Remote: adapter.NewRemoteFiles()}.Register(mux)
 	}
 	return s
 }
@@ -133,6 +133,8 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 func RegisterAppFiles(mux *http.ServeMux, files usecase.Files, tokens transport.AppAuth, web func(http.HandlerFunc) http.HandlerFunc, grants transport.FormUploads) {
 	a := transport.AppFiles{Files: files, Tokens: tokens, Remote: adapter.NewRemoteFiles()}
 	mux.HandleFunc("POST /api/files/upload", web(a.WebUpload))
+	mux.HandleFunc("GET /api/remote-files/{uri...}", web(a.WebRemote))
+	mux.HandleFunc("POST /api/remote-files/upload", web(a.WebRemote))
 	mux.HandleFunc("POST /api/human-input-forms/files", a.FormUpload(grants))
 	mux.HandleFunc("POST /v1/files/upload", a.ServiceUpload)
 	mux.HandleFunc("GET /v1/files/{file}/preview", tokens.Handler(false, func(r *http.Request) (string, error) { return r.URL.Query().Get("user"), nil }, a.MessagePreview))

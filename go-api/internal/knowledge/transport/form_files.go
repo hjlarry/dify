@@ -86,12 +86,8 @@ func (a AppFiles) FormUpload(grants FormUploads) http.HandlerFunc {
 			httpserver.WriteJSON(w, 201, u.Response())
 			return
 		}
-		url, err := a.Files.URL(u.ID, "file", false)
-		if err != nil {
+		if err = a.signedUpload(w, u); err != nil {
 			writeError(w, err)
-			return
 		}
-		httpserver.WriteJSON(w, 201, domain.Object{"id": u.ID, "name": u.Name, "size": u.Size, "extension": u.Extension,
-			"url": url, "mime_type": u.Media, "created_by": u.Actor, "created_at": u.Created.Unix()})
 	}
 }

@@ -109,3 +109,18 @@ func TestFileUploadAndPreview(t *testing.T) {
 		h.request("GET", uri, "", nil, true, 403)
 	}
 }
+
+func TestRemoteFileAdmission(t *testing.T) {
+	h := shareHost(t, `{"nodes":[],"edges":[]}`)
+	for _, client := range []func(string, string, any, int) obj{h.web, h.JSON} {
+		if x := client("GET", "remote-files/http%3A%2F%2F127.0.0.1%2Fa%3Fnumber%3D1&second=2", nil, 400); x["code"] != "remote_file_url_blocked" {
+			t.Fatal(x)
+		}
+		if x := client("POST", "remote-files/upload", obj{"url": "http://127.0.0.1/a"}, 400); x["code"] != "remote_file_url_blocked" {
+			t.Fatal(x)
+		}
+		client("POST", "remote-files/upload", obj{}, 422)
+	}
+	h.token = ""
+	h.web("POST", "remote-files/upload", obj{"url": "http://127.0.0.1/a"}, 401)
+}

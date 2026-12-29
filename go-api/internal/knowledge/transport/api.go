@@ -14,6 +14,7 @@ import (
 )
 
 type API struct {
+	Remote         RemoteFiles
 	scoped         *http.ServeMux
 	documentRoutes *http.ServeMux
 	Service        *usecase.Service
