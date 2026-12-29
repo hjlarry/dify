@@ -26,6 +26,9 @@ type Querier interface {
 	AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppUploadsParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateAgentPublication(ctx context.Context, arg ActivateAgentPublicationParams) (int64, error)
+	// Serialize deliveries across API processes by locking the project's
+	// immutable activation row. A rejected first batch rolls that row back too.
+	ActivateSandboxMetering(ctx context.Context, arg ActivateSandboxMeteringParams) error
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
 	// The model gateway carries the run ID but never a dispatch token. A
 	// continuing child must occupy the same generation of the context.
@@ -410,6 +413,7 @@ type Querier interface {
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
 	DropModelCredential(ctx context.Context, arg DropModelCredentialParams) (int64, error)
 	DropOtherDefaultModels(ctx context.Context, arg DropOtherDefaultModelsParams) error
+	DropPreActivationExecution(ctx context.Context, arg DropPreActivationExecutionParams) (int64, error)
 	DropProviderBinding(ctx context.Context, arg DropProviderBindingParams) error
 	DropProviderCredential(ctx context.Context, arg DropProviderCredentialParams) (int64, error)
 	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
@@ -438,6 +442,8 @@ type Querier interface {
 	EnsureOwnerPermission(ctx context.Context, arg EnsureOwnerPermissionParams) error
 	// Merge under the conflict lock so simultaneous exclusions never lose one another.
 	ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error
+	ExcludeSandboxEvents(ctx context.Context, arg ExcludeSandboxEventsParams) error
+	ExcludedSandboxExecution(ctx context.Context, arg ExcludedSandboxExecutionParams) (bool, error)
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
 	ExecutionCursor(ctx context.Context, arg ExecutionCursorParams) (ExecutionCursorRow, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
@@ -653,6 +659,8 @@ type Querier interface {
 	LockResultReceipt(ctx context.Context, arg LockResultReceiptParams) (LockResultReceiptRow, error)
 	LockRunConversation(ctx context.Context, arg LockRunConversationParams) (string, error)
 	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
+	LockSandboxExecution(ctx context.Context, arg LockSandboxExecutionParams) (LockSandboxExecutionRow, error)
+	LockSandboxUsageEvent(ctx context.Context, arg LockSandboxUsageEventParams) (LockSandboxUsageEventRow, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
 	LockSiteSettings(ctx context.Context, arg LockSiteSettingsParams) (LockSiteSettingsRow, error)
@@ -939,6 +947,7 @@ type Querier interface {
 	RuntimeAgentSkills(ctx context.Context, arg RuntimeAgentSkillsParams) ([]RuntimeAgentSkillsRow, error)
 	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)
 	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
+	SandboxMeteringState(ctx context.Context, project string) (SandboxMeteringStateRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveAgentThought(ctx context.Context, arg SaveAgentThoughtParams) (pgtype.Timestamp, error)
 	SaveAppSpaceBinding(ctx context.Context, arg SaveAppSpaceBindingParams) (int64, error)
@@ -954,6 +963,8 @@ type Querier interface {
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveMCPAuthorization(ctx context.Context, arg SaveMCPAuthorizationParams) (int64, error)
+	SaveSandboxExecution(ctx context.Context, arg SaveSandboxExecutionParams) (int64, error)
+	SaveSandboxUsageEvent(ctx context.Context, arg SaveSandboxUsageEventParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	SaveToolClient(ctx context.Context, arg SaveToolClientParams) (int64, error)
 	SaveTriggerClient(ctx context.Context, arg SaveTriggerClientParams) (int64, error)
@@ -1094,6 +1105,7 @@ type Querier interface {
 	UsedAgentNames(ctx context.Context, arg UsedAgentNamesParams) ([]string, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
+	VerifiedSandboxOwner(ctx context.Context, arg VerifiedSandboxOwnerParams) (VerifiedSandboxOwnerRow, error)
 	// The immutable sequence includes editing baselines and replacement saves.
 	// Apply visibility before numbering and apply the requested ID afterwards.
 	VisibleAgentVersions(ctx context.Context, arg VisibleAgentVersionsParams) ([]VisibleAgentVersionsRow, error)

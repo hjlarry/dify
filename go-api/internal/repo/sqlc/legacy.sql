@@ -1042,3 +1042,82 @@ CREATE TABLE public.composer_candidate_operations (
 );
 ALTER TABLE ONLY public.composer_candidate_operations
     ADD CONSTRAINT composer_candidate_operations_pkey PRIMARY KEY (tenant_id, scope, account_id, operation_digest);
+
+CREATE TABLE public.agent_sandbox_usage_events (
+    id uuid NOT NULL,
+    provider character varying(32) NOT NULL,
+    provider_project_id character varying(128) NOT NULL,
+    allocation_id uuid,
+    tenant_id uuid,
+    app_id uuid,
+    agent_id uuid,
+    binding_id uuid,
+    workspace_id uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    source character varying(32) NOT NULL,
+    source_event_id character varying(255) NOT NULL,
+    event_type character varying(96) NOT NULL,
+    sandbox_id character varying(128),
+    provider_execution_id character varying(128),
+    operation_id uuid,
+    lease_id uuid,
+    attempt integer,
+    purpose character varying(32),
+    correlation json NOT NULL,
+    occurred_at timestamp without time zone,
+    received_at timestamp without time zone NOT NULL,
+    payload json NOT NULL,
+    canonical_hash character varying(64) NOT NULL,
+    payload_versions json NOT NULL,
+    resolution json NOT NULL,
+    projection_status character varying(32) NOT NULL,
+    projection_error_code character varying(96),
+    processed_at timestamp without time zone,
+    CONSTRAINT agent_sandbox_usage_events_sandbox_usage_event_source_c_80e2 CHECK (((source)::text = ANY ((ARRAY['application'::character varying, 'provider'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.agent_sandbox_usage_events
+    ADD CONSTRAINT agent_sandbox_usage_events_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.agent_sandbox_usage_events
+    ADD CONSTRAINT sandbox_usage_event_unique UNIQUE (provider, provider_project_id, source, source_event_id);
+
+CREATE TABLE public.agent_sandbox_executions (
+    id uuid NOT NULL,
+    provider character varying(32) NOT NULL,
+    provider_project_id character varying(128) NOT NULL,
+    allocation_id uuid,
+    tenant_id uuid,
+    app_id uuid,
+    agent_id uuid,
+    binding_id uuid,
+    workspace_id uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    sandbox_id character varying(128) NOT NULL,
+    provider_execution_id character varying(128) NOT NULL,
+    attribution_status character varying(32) NOT NULL,
+    template_id character varying(128),
+    template_build_id character varying(128),
+    vcpu_count integer,
+    memory_mib bigint,
+    started_at timestamp without time zone,
+    started_at_source character varying(32),
+    started_at_precision_ms integer,
+    terminal_event_at timestamp without time zone,
+    metered_duration_ms bigint,
+    measurement_source character varying(32) NOT NULL,
+    state character varying(16) NOT NULL,
+    quality character varying(16) NOT NULL,
+    close_reason character varying(64),
+    terminal_event_id uuid,
+    last_reconciled_at timestamp without time zone,
+    revision integer NOT NULL,
+    CONSTRAINT agent_sandbox_executions_sandbox_duration_check_check CHECK (((metered_duration_ms IS NULL) OR (metered_duration_ms >= 0))),
+    CONSTRAINT agent_sandbox_executions_sandbox_memory_check_check CHECK (((memory_mib IS NULL) OR (memory_mib > 0))),
+    CONSTRAINT agent_sandbox_executions_sandbox_metered_check_check CHECK ((((quality)::text <> 'metered'::text) OR (((state)::text = 'closed'::text) AND ((measurement_source)::text = 'provider_execution'::text) AND (metered_duration_ms IS NOT NULL) AND (started_at IS NOT NULL) AND (vcpu_count IS NOT NULL) AND (memory_mib IS NOT NULL)))),
+    CONSTRAINT agent_sandbox_executions_sandbox_vcpu_check_check CHECK (((vcpu_count IS NULL) OR (vcpu_count > 0)))
+);
+ALTER TABLE ONLY public.agent_sandbox_executions
+    ADD CONSTRAINT agent_sandbox_executions_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.agent_sandbox_executions
+    ADD CONSTRAINT sandbox_execution_unique UNIQUE (provider, provider_project_id, provider_execution_id);

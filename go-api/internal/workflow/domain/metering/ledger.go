@@ -140,3 +140,17 @@ func (e *Entry) Reconcile(d Delivery, now time.Time) (Decision, error) {
 	}
 	return Decision{}, nil
 }
+
+type State struct {
+	Enabled                     bool
+	Project                     string
+	Start, Checkpoint, FullScan time.Time
+	Diagnostics                 Diagnostics
+}
+
+type Diagnostics struct {
+	Unresolved   int64 `json:"unresolved_events"`
+	Conflicts    int64 `json:"conflict_events"`
+	Open         int64 `json:"open_executions"`
+	Unattributed int64 `json:"unattributed_executions"`
+}
