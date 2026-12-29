@@ -164,6 +164,25 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 			return
 		}
 		if err := o.Auth.AuthorizeOpen(r.Context(), &caller, policy, tenant, r.PathValue("app_id"), o.ops[name].Effect != "read"); err != nil {
+			if errors.Is(err, domain.ErrOpenAPIDisabled) && caller.App != nil {
+				op := "set.service_api"
+				if caller.App.Mode == "agent" {
+					op += ".agent"
+				}
+				httpserver.WriteJSON(w, 403, map[string]any{
+					"status": 403, "code": domain.ErrOpenAPIDisabled.Code, "message": err.Error(),
+					"hint":  "A workspace admin can turn it on; hints holds the op.",
+					"hints": []any{map[string]any{"summary": "Turn the Service API on", "op": op, "input": map[string]any{"app_id": caller.App.AppID, "enabled": true}}},
+				})
+				return
+			}
+			if errors.Is(err, domain.ErrPrivateApp) {
+				httpserver.WriteJSON(w, 403, map[string]any{
+					"status": 403, "code": domain.ErrPrivateApp.Code, "message": err.Error(),
+					"hint": "An editor of the app can let this login in with set.webapp_access, or set.webapp_access.agent for an agent app.",
+				})
+				return
+			}
 			if errors.Is(err, domain.ErrGrantScope) {
 				base := strings.TrimRight(o.Auth.Config.ServiceAPIURL, "/")
 				if base == "" {

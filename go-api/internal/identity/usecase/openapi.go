@@ -178,10 +178,23 @@ func (c *Console) openWorkspace(ctx context.Context, caller domain.OpenCaller, t
 // Grant-backed sign-ins can act on the chosen workspace, but cannot
 // manage the underlying account or revoke other sessions.
 func (c *Console) AuthorizeOpen(ctx context.Context, caller *domain.OpenCaller, policy domain.OpenPolicy, tenant, app string, write bool) error {
+	if err := c.authorizeBearer(ctx, caller, policy, tenant, app, write); err != nil {
+		return err
+	}
+	if policy.App != 0 {
+		return c.authorizeOpenApp(ctx, caller, policy.App, app)
+	}
+	return nil
+}
+
+func (c *Console) authorizeBearer(ctx context.Context, caller *domain.OpenCaller, policy domain.OpenPolicy, tenant, app string, write bool) error {
 	if caller.Personal != nil && !policy.Personal {
 		return domain.Reject(403, "forbidden", "personal_access_token_not_supported")
 	}
 	if caller.Key != nil {
+		if !policy.Resource {
+			return domain.Reject(403, "forbidden", "unsupported_token_type")
+		}
 		grant, err := c.Accounts.AuthorizeKey(ctx, *caller.Key, tenant, app)
 		if err != nil {
 			return err

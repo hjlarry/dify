@@ -47,11 +47,27 @@ type OpenCaller struct {
 	Resource       *OpenResourceGrant
 	OAuth          *OAuthBearer
 	Workspace      *Workspace
+	App            *OpenAppTarget
 }
 
 func (c OpenCaller) External() bool { return c.OAuth != nil && c.Account == "" }
 
+type OpenAppAction uint8
+
+const (
+	DescribeApp OpenAppAction = iota + 1
+	RunApp
+	ManageApp
+)
+
+var (
+	ErrOpenAPIDisabled  = Reject(403, "service_api_disabled", "This app's Service API is turned off.")
+	ErrPrivateApp       = Reject(403, "private_app_access_denied", "Neither this login's workspace permissions nor the app's web access let it use this app.")
+	ErrAppAccessUnknown = Reject(503, "unknown", "Your access to the app could not be checked. Please try again later.")
+)
+
 type OpenPolicy struct {
+	App                                                          OpenAppAction
 	Personal, Resource, Grant, Workspace, AppDiscovery, External bool
 }
 
