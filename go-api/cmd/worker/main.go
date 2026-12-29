@@ -20,12 +20,14 @@ import (
 	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
 )
 
-var cutover = flag.String("cutover", "", "check database ownership after pause import, then exit (database)")
+var cutover = flag.String("cutover", "", "check database ownership or original Redis broker, then exit (database or redis)")
 var pauses = flag.String("pauses", "", "check or import existing Python v1 pauses, then exit")
 
 func main() {
 	flag.Parse()
-	if flag.NArg() != 0 || (*cutover != "" && (*cutover != "database" || *pauses != "")) || (*pauses != "" && *pauses != "check" && *pauses != "import") {
+	invalidAudit := *cutover != "" && *cutover != "database" && *cutover != "redis"
+	invalidPause := *pauses != "" && *pauses != "check" && *pauses != "import"
+	if flag.NArg() != 0 || invalidAudit || invalidPause || (*cutover != "" && *pauses != "") {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -41,7 +43,10 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	if *cutover == "database" {
+	switch *cutover {
+	case "redis":
+		return checkBroker(ctx, os.Getenv("CELERY_BROKER_URL"), cfg.RedisPrefix, logger)
+	case "database":
 		return checkDatabase(ctx, cfg.DatabaseURL, logger)
 	}
 	if cfg.DatabaseURL == "" || cfg.RedisURL == "" || cfg.SecretKey == "" {

@@ -41,6 +41,16 @@ Provide service settings as environment variables, using the shared Go environme
 Use an **isolated copy**. Database compatibility alone does not establish a safe cutover. Read the [migration prerequisites](migrations/README.md) and the [Graphon cutover checks](spec/GRAPHON.md#g10-comparison-and-s14-cutover) first.
 
 1. Stop ingress and new scheduling at the chosen boundary. Capture the outstanding API requests, workers, scheduled deliveries, paused runs and broker contents. Drain the original producers and consumers. Account for unacknowledged jobs and in-flight provider calls before transferring ownership. Keep the old broker intact. The Go worker does not consume Celery messages.
+
+   For an isolated standalone Redis copy, export the original `CELERY_BROKER_URL`, `REDIS_KEY_PREFIX` and any queue overrides in the shell. Run the check before importing pauses.
+
+   ```sh
+   docker compose run --rm --no-deps \
+     -e CELERY_BROKER_URL -e REDIS_KEY_PREFIX -e CELERY_WORKER_QUEUES -e CELERY_QUEUES -e OPS_TRACE_QUEUE \
+     worker -cutover redis
+   ```
+
+   Confirm the broker database and prefix independently. The command reads the four default Kombu priority list sizes and both unacknowledged delivery indexes in one Redis transaction. It checks retained defaults across editions plus the configured queue names. Include any additional queues from the old fleet in `CELERY_WORKER_QUEUES`. It exits nonzero on outstanding deliveries, a missing binding namespace or a read failure. Never add the old broker credentials to the long-running Go services. For a different transport, custom priority steps or Sentinel, reconcile with that broker's own tooling. In all cases account separately for tasks already acknowledged by old workers and in-progress external operations.
 2. Take a consistent backup of the database, uploads, deployment and tenant private keys, plugin storage and database, external vector collections and runtime settings. Restore them to a private project under new service names or volumes. Use matching vector backend and keyword storage settings. Preserve the original secret and password pepper. Never attach both deployments to the same writable copy.
 3. For the sample topology, create a separate Compose project with `COMPOSE_PROJECT_NAME`, unique loopback ports, `MIGRATION_MODE=upgrade` and the restored credentials. Build the images, start only the dependencies needed for restoration and restore the application database as `dify`. Restore the plugin database as `dify_plugin` before starting the daemon. Ensure UID 10001 can read and write the copied objects. Verify the original revision is `2c85aed4013a`.
 4. With external ingress, API and workers still stopped, run the following one-shot commands. Review the pause count and resolve any incompatible pause before import. Import only after accounting for the original deliveries.
