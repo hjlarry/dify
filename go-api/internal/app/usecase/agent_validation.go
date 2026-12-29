@@ -48,7 +48,12 @@ func (s *Service) ValidateComposer(ctx context.Context, sc domain.Scope, input m
 	if err != nil {
 		return out, err
 	}
-	if _, err = s.Apps.AgentComposer(ctx, sc); err != nil {
+	if sc.Agent == "" {
+		err = s.Apps.RequireComposerWorkflow(ctx, sc)
+	} else {
+		_, err = s.Apps.AgentComposer(ctx, sc)
+	}
+	if err != nil {
 		return out, err
 	}
 	if err = c.ValidatePublish(); err != nil {

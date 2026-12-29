@@ -237,6 +237,9 @@ type Querier interface {
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
 	ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error)
+	// Both explicitly frozen nodes and floating roster references are affected.
+	ComposerSnapshotImpact(ctx context.Context, arg ComposerSnapshotImpactParams) ([]ComposerSnapshotImpactRow, error)
+	ComposerWorkflowApp(ctx context.Context, arg ComposerWorkflowAppParams) (string, error)
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
 	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)

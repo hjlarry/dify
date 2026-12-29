@@ -12,7 +12,7 @@ import (
 
 func (a API) agentEditor(mux *http.ServeMux) {
 	a.callRoutes(mux, "/agent/{agent}/composer", "")
-	a.callRoutes(mux, "/apps/{app}/workflows/draft/nodes/{node}/agent-composer", "app_edit")
+	a.workflowComposerRoutes(mux)
 	a.handle(mux, "POST", "/agent/{agent}/publish", "", false, a.publishAgent)
 	a.handle(mux, "GET", "/agent/{agent}/versions", "", false, a.agentVersions)
 	a.handle(mux, "GET", "/agent/{agent}/versions/{version}", "", false, a.agentVersions)
@@ -114,8 +114,10 @@ func (a API) composer(w http.ResponseWriter, r *http.Request, sc domain.Scope) e
 
 func (a API) validateComposer(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 	sc.Agent = r.PathValue("agent")
-	if err := a.Service.AgentAccess(r.Context(), sc, "agent_preview", false); err != nil {
-		return err
+	if sc.Agent != "" {
+		if err := a.Service.AgentAccess(r.Context(), sc, "agent_preview", false); err != nil {
+			return err
+		}
 	}
 	var body map[string]any
 	if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {

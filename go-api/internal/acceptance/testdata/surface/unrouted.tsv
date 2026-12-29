@@ -402,9 +402,7 @@ POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/downloa
 POST	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/download
 POST	/console/api/apps/<uuid:app_id>/workflows/convert-type
 POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/copy-from-roster
-POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/impact
 POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/save-to-roster
-POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/validate
 POST	/console/api/apps/workflows/online-users
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>

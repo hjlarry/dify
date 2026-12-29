@@ -57,6 +57,8 @@ func (b BuildSource) Apply(shared string) (string, error) {
 }
 
 type AgentEditor interface {
+	RequireComposerWorkflow(context.Context, Scope) error
+	WorkflowAgentImpact(context.Context, Scope, string) (View, error)
 	ComposerChoices(context.Context, Scope, string) (ComposerCandidates, error)
 	AgentCallSource(context.Context, Scope, string) (CallSource, error)
 	CallCandidatePage(context.Context, string, string, Filter) (View, error)
