@@ -182,13 +182,7 @@ func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode st
 	if mode != "workflow" {
 		openChatFields(b, &req.Request)
 	}
-	if raw, exists := b.Take("inputs", false); exists {
-		if values, valid := raw.(fields); valid {
-			req.Inputs = values
-		} else {
-			b.Reject("inputs", "dict_type", "Input should be a valid dictionary")
-		}
-	}
+	req.Inputs = openInputMap(b)
 	vars := openFileVariables(b, rawFiles)
 	attachments := openAttachments(b, rawAttach)
 	if tenant := b.String("workspace_id", false, 0); tenant != nil && *tenant != "" && uuid.Validate(*tenant) != nil {
@@ -215,4 +209,14 @@ func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode st
 	}
 	req.variables, req.attachments = vars, attachments
 	return req, true
+}
+
+func openInputMap(b *httpserver.OpenBody) fields {
+	if raw, exists := b.Take("inputs", false); exists {
+		if values, valid := raw.(fields); valid {
+			return values
+		}
+		b.Reject("inputs", "dict_type", "Input should be a valid dictionary")
+	}
+	return fields{}
 }

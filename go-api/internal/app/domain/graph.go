@@ -284,3 +284,8 @@ func ValidateFeatures(raw []byte) error {
 	}
 	return nil
 }
+
+func (g Graph) NodeType(id string) (string, bool) {
+	node, ok := g.nodes[id]
+	return text(node["type"]), ok
+}

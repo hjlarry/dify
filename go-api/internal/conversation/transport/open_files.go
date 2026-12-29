@@ -36,6 +36,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("test.console_app.advanced_chat", account, a.openGraph("advanced-chat", "test", a.openChat("advanced-chat", true)))
 	handle("describe.run", account, a.openGraph("", "runs", a.openRunDetail(false)))
 	handle("get.run.node", account, a.openGraph("", "runs", a.openRunDetail(true)))
+	handle("test.node.workflow", account, a.openGraph("workflow", "test", a.openNode))
+	handle("test.node.advanced_chat", account, a.openGraph("advanced-chat", "test", a.openNode))
 	account.WriteGrant = false
 	handle("get.run", account, a.openGraph("", "runs", a.openRuns))
 }
