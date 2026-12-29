@@ -12,11 +12,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/text/cases"
 
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/skill/domain"
 )
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool    *pgxpool.Pool
+	Objects blob.Store
+	Limits  domain.Limits
+}
 
 func (s *Store) List(ctx context.Context, sc domain.Scope, query domain.Query) (domain.List, error) {
 	tags, err := domain.Tags(query.Tags)
@@ -150,6 +155,10 @@ func saveFiles(ctx context.Context, q *sqlc.Queries, id string, files []domain.F
 	if err := q.ClearSkillFiles(ctx, id); err != nil || len(files) == 0 {
 		return err
 	}
+	return insertFiles(ctx, q, id, files)
+}
+
+func insertFiles(ctx context.Context, q *sqlc.Queries, id string, files []domain.File) error {
 	for i := range files {
 		key := uuid.NewString()
 		files[i].ID = &key

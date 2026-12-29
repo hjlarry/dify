@@ -58,7 +58,14 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(skill)::text::uuid;
 INSERT INTO skill_draft_files(id,skill_id,path,kind,storage,mime_type,content_text,tool_file_id,size,hash)
 SELECT f.id,sqlc.arg(skill)::text::uuid,f.path,f.kind,f.storage,f.mime_type,f.content,f.tool_file_id,f.size,f.hash
 FROM jsonb_to_recordset(sqlc.arg(files)::jsonb)
- AS f(id uuid,path text,kind text,storage text,mime_type text,content text,tool_file_id uuid,size bigint,hash text);
+ AS f(id uuid,path text,kind text,storage text,mime_type text,content text,tool_file_id uuid,size bigint,hash text)
+ON CONFLICT (skill_id,path) DO UPDATE SET kind=EXCLUDED.kind,storage=EXCLUDED.storage,
+ mime_type=EXCLUDED.mime_type,content_text=EXCLUDED.content_text,tool_file_id=EXCLUDED.tool_file_id,
+ size=EXCLUDED.size,hash=EXCLUDED.hash,updated_at=clock_timestamp() AT TIME ZONE 'UTC'
+WHERE (skill_draft_files.kind,skill_draft_files.storage,skill_draft_files.mime_type,skill_draft_files.content_text,
+       skill_draft_files.tool_file_id,skill_draft_files.size,skill_draft_files.hash)
+ IS DISTINCT FROM (EXCLUDED.kind,EXCLUDED.storage,EXCLUDED.mime_type,EXCLUDED.content_text,
+                   EXCLUDED.tool_file_id,EXCLUDED.size,EXCLUDED.hash);
 
 -- name: UpdateSkillMarkdown :exec
 UPDATE skill_draft_files SET content_text=sqlc.arg(content)::text,hash=sqlc.arg(digest)::text,
@@ -77,3 +84,20 @@ GROUP BY t.id,t.name ORDER BY usage_count DESC,lower(t.name),t.id;
 -- name: ClearSkillTags :exec
 DELETE FROM tag_bindings b USING tags t WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid
 AND b.target_id=sqlc.arg(skill)::text::uuid AND b.tag_id=t.id AND b.tenant_id=t.tenant_id AND t.type='skill';
+
+-- name: PruneSkillFiles :exec
+DELETE FROM skill_draft_files WHERE skill_id=sqlc.arg(skill)::text::uuid AND path<>ALL(sqlc.arg(remaining)::text[]);
+
+-- name: SkillBlob :one
+SELECT file_key, size, mimetype, name FROM tool_files
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(file_id)::text::uuid;
+
+-- name: SkillToolSizes :many
+SELECT id::text AS id,size FROM tool_files
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(ids)::text[]::uuid[])
+ORDER BY id FOR SHARE;
+
+-- name: StoreSkillBlob :exec
+INSERT INTO tool_files(id,tenant_id,user_id,file_key,name,mimetype,size)
+VALUES(sqlc.arg(file_id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(account)::text::uuid,
+ sqlc.arg(storage_key),sqlc.arg(name),sqlc.arg(mimetype),sqlc.arg(size));

@@ -647,6 +647,7 @@ type Querier interface {
 	PruneAppTriggers(ctx context.Context, arg PruneAppTriggersParams) error
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
+	PruneSkillFiles(ctx context.Context, arg PruneSkillFilesParams) error
 	PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (PublicAppInfoRow, error)
 	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
@@ -824,9 +825,11 @@ type Querier interface {
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
+	SkillBlob(ctx context.Context, arg SkillBlobParams) (SkillBlobRow, error)
 	SkillFiles(ctx context.Context, arg SkillFilesParams) ([]byte, error)
 	SkillNames(ctx context.Context, arg SkillNamesParams) ([]string, error)
 	SkillTagCounts(ctx context.Context, tenant string) ([]SkillTagCountsRow, error)
+	SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
@@ -847,6 +850,7 @@ type Querier interface {
 	StoreKeywordTable(ctx context.Context, arg StoreKeywordTableParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	StoreSegmentKeywords(ctx context.Context, arg StoreSegmentKeywordsParams) error
+	StoreSkillBlob(ctx context.Context, arg StoreSkillBlobParams) error
 	SupersededIngest(ctx context.Context, arg SupersededIngestParams) (bool, error)
 	SyncOpenAgentInfo(ctx context.Context, arg SyncOpenAgentInfoParams) error
 	TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error)

@@ -69,6 +69,13 @@ INSERT INTO skill_draft_files(id,skill_id,path,kind,storage,mime_type,content_te
 SELECT f.id,$1::text::uuid,f.path,f.kind,f.storage,f.mime_type,f.content,f.tool_file_id,f.size,f.hash
 FROM jsonb_to_recordset($2::jsonb)
  AS f(id uuid,path text,kind text,storage text,mime_type text,content text,tool_file_id uuid,size bigint,hash text)
+ON CONFLICT (skill_id,path) DO UPDATE SET kind=EXCLUDED.kind,storage=EXCLUDED.storage,
+ mime_type=EXCLUDED.mime_type,content_text=EXCLUDED.content_text,tool_file_id=EXCLUDED.tool_file_id,
+ size=EXCLUDED.size,hash=EXCLUDED.hash,updated_at=clock_timestamp() AT TIME ZONE 'UTC'
+WHERE (skill_draft_files.kind,skill_draft_files.storage,skill_draft_files.mime_type,skill_draft_files.content_text,
+       skill_draft_files.tool_file_id,skill_draft_files.size,skill_draft_files.hash)
+ IS DISTINCT FROM (EXCLUDED.kind,EXCLUDED.storage,EXCLUDED.mime_type,EXCLUDED.content_text,
+                   EXCLUDED.tool_file_id,EXCLUDED.size,EXCLUDED.hash)
 `
 
 type InsertSkillFilesParams struct {
@@ -95,6 +102,49 @@ func (q *Queries) LockSkill(ctx context.Context, arg LockSkillParams) (string, e
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const pruneSkillFiles = `-- name: PruneSkillFiles :exec
+DELETE FROM skill_draft_files WHERE skill_id=$1::text::uuid AND path<>ALL($2::text[])
+`
+
+type PruneSkillFilesParams struct {
+	Skill     string   `json:"skill"`
+	Remaining []string `json:"remaining"`
+}
+
+func (q *Queries) PruneSkillFiles(ctx context.Context, arg PruneSkillFilesParams) error {
+	_, err := q.db.Exec(ctx, pruneSkillFiles, arg.Skill, arg.Remaining)
+	return err
+}
+
+const skillBlob = `-- name: SkillBlob :one
+SELECT file_key, size, mimetype, name FROM tool_files
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+`
+
+type SkillBlobParams struct {
+	Tenant string `json:"tenant"`
+	FileID string `json:"file_id"`
+}
+
+type SkillBlobRow struct {
+	FileKey  string `json:"file_key"`
+	Size     int32  `json:"size"`
+	Mimetype string `json:"mimetype"`
+	Name     string `json:"name"`
+}
+
+func (q *Queries) SkillBlob(ctx context.Context, arg SkillBlobParams) (SkillBlobRow, error) {
+	row := q.db.QueryRow(ctx, skillBlob, arg.Tenant, arg.FileID)
+	var i SkillBlobRow
+	err := row.Scan(
+		&i.FileKey,
+		&i.Size,
+		&i.Mimetype,
+		&i.Name,
+	)
+	return i, err
 }
 
 const skillFiles = `-- name: SkillFiles :one
@@ -177,6 +227,71 @@ func (q *Queries) SkillTagCounts(ctx context.Context, tenant string) ([]SkillTag
 		return nil, err
 	}
 	return items, nil
+}
+
+const skillToolSizes = `-- name: SkillToolSizes :many
+SELECT id::text AS id,size FROM tool_files
+WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
+ORDER BY id FOR SHARE
+`
+
+type SkillToolSizesParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+type SkillToolSizesRow struct {
+	ID   string `json:"id"`
+	Size int32  `json:"size"`
+}
+
+func (q *Queries) SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error) {
+	rows, err := q.db.Query(ctx, skillToolSizes, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SkillToolSizesRow{}
+	for rows.Next() {
+		var i SkillToolSizesRow
+		if err := rows.Scan(&i.ID, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const storeSkillBlob = `-- name: StoreSkillBlob :exec
+INSERT INTO tool_files(id,tenant_id,user_id,file_key,name,mimetype,size)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4,$5,$6,$7)
+`
+
+type StoreSkillBlobParams struct {
+	FileID     string `json:"file_id"`
+	Tenant     string `json:"tenant"`
+	Account    string `json:"account"`
+	StorageKey string `json:"storage_key"`
+	Name       string `json:"name"`
+	Mimetype   string `json:"mimetype"`
+	Size       int32  `json:"size"`
+}
+
+func (q *Queries) StoreSkillBlob(ctx context.Context, arg StoreSkillBlobParams) error {
+	_, err := q.db.Exec(ctx, storeSkillBlob,
+		arg.FileID,
+		arg.Tenant,
+		arg.Account,
+		arg.StorageKey,
+		arg.Name,
+		arg.Mimetype,
+		arg.Size,
+	)
+	return err
 }
 
 const updateSkill = `-- name: UpdateSkill :execrows
