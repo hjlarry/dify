@@ -14,6 +14,7 @@ type Querier interface {
 	APIToolProvider(ctx context.Context, arg APIToolProviderParams) (APIToolProviderRow, error)
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormParams) (int64, error)
+	AcceptTriggerCallback(ctx context.Context, arg AcceptTriggerCallbackParams) (int64, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
@@ -54,6 +55,7 @@ type Querier interface {
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
+	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
@@ -159,6 +161,7 @@ type Querier interface {
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
+	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
@@ -269,6 +272,7 @@ type Querier interface {
 	EndExpiredCallWait(ctx context.Context, arg EndExpiredCallWaitParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
+	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
 	ExecutionCursor(ctx context.Context, arg ExecutionCursorParams) (ExecutionCursorRow, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
@@ -422,6 +426,7 @@ type Querier interface {
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
+	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
@@ -465,6 +470,7 @@ type Querier interface {
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
+	PluginTriggerGraph(ctx context.Context, arg PluginTriggerGraphParams) (string, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
 	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
@@ -513,6 +519,7 @@ type Querier interface {
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
+	RemoveTriggerDelivery(ctx context.Context, arg RemoveTriggerDeliveryParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameConversation(ctx context.Context, arg RenameConversationParams) (RenameConversationRow, error)
 	RenameDocument(ctx context.Context, arg RenameDocumentParams) (RenameDocumentRow, error)
@@ -606,6 +613,7 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
+	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) error
 	StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error)
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)
@@ -629,6 +637,9 @@ type Querier interface {
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	TriggerCallback(ctx context.Context, arg TriggerCallbackParams) (TriggerCallbackRow, error)
+	TrimTriggerCallbacks(ctx context.Context) error
+	TrimTriggerDeliveries(ctx context.Context) error
 	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)

@@ -18,7 +18,10 @@ import (
 type Store struct{ Pool *pgxpool.Pool }
 
 func pending(ctx context.Context, q *sqlc.Queries, d domain.Delivery) (domain.Delivery, error) {
-	d.Log, d.Task = uuid.NewString(), uuid.NewString()
+	if d.Log == "" {
+		d.Log = uuid.NewString()
+	}
+	d.Task = uuid.NewString()
 	if d.Inputs == nil {
 		d.Inputs = map[string]any{}
 	}
@@ -107,7 +110,7 @@ func (s Store) Interrupted(ctx context.Context, limit int) ([]domain.Delivery, e
 	}
 	var jobs []domain.Delivery
 	for _, r := range rows {
-		d := domain.Delivery{Log: r.LogID, Task: r.Task, Tenant: r.Tenant, App: r.App, Workflow: r.Workflow, Node: r.NodeID, Kind: r.TriggerType, Role: r.CreatedByRole, Actor: r.CreatedBy, Session: r.ActorSession}
+		d := domain.Delivery{Log: r.LogID, Task: r.Task, Reservation: r.Reservation, Tenant: r.Tenant, App: r.App, Workflow: r.Workflow, Node: r.NodeID, Kind: r.TriggerType, Role: r.CreatedByRole, Actor: r.CreatedBy, Session: r.ActorSession}
 		inputs, err := domain.DecodeFields([]byte(r.Inputs))
 		if err != nil {
 			if err := s.Reject(ctx, d, "failed", "Invalid stored trigger inputs.", false); err != nil {

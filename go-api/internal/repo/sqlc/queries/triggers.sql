@@ -37,6 +37,7 @@ UPDATE workflow_trigger_logs l SET triggered_at=now(),retry_count=l.retry_count+
 FROM old WHERE l.id=old.id AND l.status='pending'
 RETURNING l.id::text AS log_id,l.celery_task_id::text AS task,l.tenant_id::text AS tenant,l.app_id::text AS app,
  l.workflow_id::text AS workflow,l.trigger_type,l.root_node_id::text AS node_id,l.inputs,l.created_by_role,l.created_by,
+ coalesce((SELECT d.reservation FROM go_trigger_deliveries d WHERE d.id=l.id AND d.state='admitting'),'')::text AS reservation,
  coalesce((SELECT u.session_id FROM end_users u WHERE u.tenant_id=l.tenant_id AND u.app_id=l.app_id AND u.type='trigger'
   AND u.id::text=l.created_by),'')::text AS actor_session;
 
