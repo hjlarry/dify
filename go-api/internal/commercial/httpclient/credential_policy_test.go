@@ -95,3 +95,33 @@ func TestCredentialPolicyContract(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPluginRetentionContract(t *testing.T) {
+	const id = "vendor/demo:1.0.0@abc"
+	manager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/v1/plugin-manager/inner/pre-uninstall-plugin" || r.Header.Get("Plugin-Manager-Inner-Api-Secret-Key") != "manager" || r.Header.Get("Enterprise-Api-Secret-Key") != "" {
+			t.Error("wrong plugin manager request", r.URL.Path)
+		}
+		var in map[string]string
+		if json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 2 || in["tenant_id"] == "" || in["plugin_unique_identifier"] != id {
+			t.Error(in)
+		}
+		if in["tenant_id"] == "offline" {
+			w.WriteHeader(503)
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer manager.Close()
+	cfg := config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: manager.URL, EnterpriseAPISecret: "ee", PluginManagerURL: manager.URL, PluginManagerSecret: "manager"}
+	_, ee, err := httpclient.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ee.RetainPluginVersion(t.Context(), "tenant", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := ee.RetainPluginVersion(t.Context(), "offline", id); err == nil {
+		t.Fatal("missed upstream failure")
+	}
+}

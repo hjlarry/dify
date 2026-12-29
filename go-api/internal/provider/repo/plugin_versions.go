@@ -52,3 +52,15 @@ func (s *Store) CachePluginVersions(ctx context.Context, versions []domain.Plugi
 	}
 	_, _ = pipe.Exec(ctx)
 }
+
+// Keep both the legacy unversioned key and readers using a generation counter
+// coherent while a workspace still has rolling workers on the previous binary.
+func (s *Store) InvalidatePluginCatalog(ctx context.Context, tenant string) {
+	if s.Cache == nil {
+		return
+	}
+	pipe := s.Cache.Pipeline()
+	pipe.Del(ctx, s.key("plugin_model_providers:tenant_id:"+tenant))
+	pipe.Incr(ctx, s.key("plugin_model_providers_generation:tenant_id:"+tenant))
+	_, _ = pipe.Exec(ctx)
+}

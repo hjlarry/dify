@@ -3,7 +3,9 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
+	"time"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -212,10 +214,19 @@ func (s *Service) Install(ctx context.Context, sc domain.Scope, source string, u
 		}
 		req.Metas = append(req.Metas, meta)
 	}
+	var result domain.Object
 	if upgrade {
-		return s.Daemon.Upgrade(ctx, sc.Tenant, in.Original, req)
+		s.retainPluginVersion(ctx, sc.Tenant, in.Original)
+		result, err = s.Daemon.Upgrade(ctx, sc.Tenant, in.Original, req)
+	} else {
+		result, err = s.Daemon.Install(ctx, sc.Tenant, req)
 	}
-	return s.Daemon.Install(ctx, sc.Tenant, req)
+	if err == nil {
+		settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		s.Store.InvalidatePluginCatalog(settle, sc.Tenant)
+	}
+	return result, err
 }
 
 // LatestVersions keeps the installed catalog usable if optional marketplace
@@ -244,4 +255,15 @@ func (s *Service) LatestVersions(ctx context.Context, ids []string) map[string]*
 	}
 	s.Store.CachePluginVersions(ctx, latest)
 	return versions
+}
+
+// Enterprise tracks runtimes even when the last workspace drops a version.
+// This notification must finish before the daemon removes its reference.
+// A manager outage does not change the daemon operation's outcome.
+func (s *Service) retainPluginVersion(ctx context.Context, tenant, identifier string) {
+	if s.Auth.Config.Edition == "ENTERPRISE" {
+		if err := s.Auth.Enterprise.RetainPluginVersion(ctx, tenant, identifier); err != nil {
+			slog.WarnContext(ctx, "enterprise plugin retention failed", "tenant_id", tenant)
+		}
+	}
 }

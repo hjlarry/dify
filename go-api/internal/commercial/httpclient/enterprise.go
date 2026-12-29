@@ -370,3 +370,14 @@ func (e *enterpriseClient) CheckCredentialPolicy(ctx context.Context, id, provid
 	}
 	return nil
 }
+
+func (e *enterpriseClient) RetainPluginVersion(ctx context.Context, tenant, identifier string) error {
+	if !e.enterprise {
+		return nil
+	}
+	if e.manager.client == nil || tenant == "" || identifier == "" {
+		return errScope
+	}
+	body := map[string]string{"tenant_id": tenant, "plugin_unique_identifier": identifier}
+	return e.manager.request(ctx, "POST", "/pre-uninstall-plugin", nil, nil, body, &struct{}{})
+}

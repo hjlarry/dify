@@ -203,6 +203,7 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	InvalidatePluginCatalog(ctx context.Context, tenant string)
 	CachedPluginVersions(context.Context, []string) map[string]*PluginVersion
 	CachePluginVersions(context.Context, []PluginVersion)
 	PluginAutoUpgrade(context.Context, string, string) (UpgradeSettings, error)

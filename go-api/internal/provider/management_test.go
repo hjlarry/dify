@@ -210,3 +210,68 @@ func TestPluginInstallation(t *testing.T) {
 	c.JSON("POST", base+"install/pkg", body, 200)
 	c.JSON("GET", base+"tasks/"+uuid.NewString()+"-bad", nil, 400)
 }
+
+type retentionProbe struct {
+	commercial.EnterprisePort
+	called             atomic.Int32
+	tenant, identifier string
+}
+
+func (p *retentionProbe) RetainPluginVersion(_ context.Context, tenant, identifier string) error {
+	if tenant == p.tenant && identifier == p.identifier {
+		p.called.Add(1)
+	}
+	return errors.New("manager unavailable")
+}
+
+func TestPluginUpgradeRetention(t *testing.T) {
+	const old = "vendor/demo:1.0.0@0123456789abcdef0123456789abcdef"
+	const next = "vendor/demo:2.0.0@0123456789abcdef0123456789abcdef"
+	probe := &retentionProbe{identifier: old}
+	var refused atomic.Bool
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/fetch/manifest":
+			mock.Reply(w, obj{"name": "demo"})
+		case "management/decode/from_identifier":
+			mock.Reply(w, obj{"unique_identifier": next, "manifest": obj{"name": "demo"}})
+		case "management/install/upgrade":
+			if probe.called.Load() == 0 || c.Body["original_plugin_unique_identifier"] != old || c.Body["new_plugin_unique_identifier"] != next {
+				t.Error("upgrade before retention", c.Body)
+			}
+			if refused.Load() {
+				w.WriteHeader(500)
+				return
+			}
+			mock.Reply(w, obj{"all_installed": true, "task_id": ""})
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := serve(t, daemon)
+	c.Auth.Config.Edition = "ENTERPRISE"
+	c.Login()
+	probe.tenant, probe.EnterprisePort = c.Tenant, c.Auth.Enterprise
+	c.Auth.Enterprise = probe
+	c.Auth.Config.Marketplace = true
+	generation := "plugin_model_providers_generation:tenant_id:" + c.Tenant
+	catalog := "plugin_model_providers:tenant_id:" + c.Tenant
+	cache := c.Storage.Redis
+	ctx := t.Context()
+	if err := cache.Set(ctx, catalog, "outdated", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	path := ws + "plugin/upgrade/marketplace"
+	body := obj{"original_plugin_unique_identifier": old, "new_plugin_unique_identifier": next}
+	refused.Store(true)
+	c.JSON("POST", path, body, 502)
+	if cache.Exists(ctx, generation).Val() != 0 || cache.Exists(ctx, catalog).Val() != 1 || probe.called.Load() != 1 {
+		t.Fatal("refused upgrade changed catalog or missed retention")
+	}
+	refused.Store(false)
+	c.JSON("POST", path, body, 200)
+	if cache.Get(ctx, generation).Val() != "1" || cache.Exists(ctx, catalog).Val() != 0 || probe.called.Load() != 2 {
+		t.Fatal("successful upgrade did not invalidate catalog or missed retention")
+	}
+}
