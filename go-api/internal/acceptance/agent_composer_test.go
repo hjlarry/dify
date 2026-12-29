@@ -100,3 +100,48 @@ func TestAgentComposerValidation(t *testing.T) {
 		t.Fatal(after)
 	}
 }
+
+func TestAgentComposerPublication(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	create := func(name string) string {
+		t.Helper()
+		id := d.JSON("POST", "agent", object{"name": name}, 201)["id"].(string)
+		d.JSON("PUT", "agent/"+id+"/composer", agentEditorSave(object{"model": object{"model_provider": "provider", "model": "chat", "plugin_id": "plugin"}}), 200)
+		return "agent/" + id
+	}
+	child, parent := create("Callee"), create("Owner")
+	childID := strings.TrimPrefix(child, "agent/")
+	pub := d.JSON("POST", child+"/publish", object{"version_note": "first version"}, 200)
+	if pub["publication_kind"] != "first" || pub["active_config_snapshot"].(object)["version_note"] != "first version" {
+		t.Fatal(pub)
+	}
+	read := d.JSON("GET", parent+"/composer", nil, 200)
+	saved := d.JSON("PUT", parent+"/composer", object{"variant": "agent_app", "save_strategy": "add_call_agent", "candidate_agent_id": childID,
+		"candidate_kind": "dify", "expected_config_revision": read["config_revision"], "idempotency_key": "bind-child"}, 200)
+	setModel := func(value bool) {
+		pgtest.Exec(t, db, "UPDATE agents SET active_config_has_model=$2 WHERE id=$1", childID, value)
+	}
+	setModel(false)
+	rejected := d.JSON("POST", parent+"/publish", object{}, 400)
+	details := rejected["details"].(object)
+	item := details["findings"].([]any)[0].(object)
+	if details["retryable"] != false || item["reason"] != "unpublished" || item["reference"].(object)["id"] != childID || item["fix"].(object)["kind"] != "agent_config" {
+		t.Fatal(rejected)
+	}
+	if versions := d.JSON("GET", parent+"/versions", nil, 200); len(versions["data"].([]any)) != 0 {
+		t.Fatal(versions)
+	}
+	setModel(true)
+	good := d.JSON("POST", parent+"/publish", object{"version_note": "parent v1"}, 200)
+	id := good["active_config_snapshot_id"].(string)
+	v := d.JSON("GET", parent+"/versions/"+id, nil, 200)
+	if v["display_version"] != float64(1) || v["snapshot_version"] != float64(2) || v["config_snapshot"].(object)["call_agents"].([]any)[0].(object)["agent_id"] != childID {
+		t.Fatal(v)
+	}
+	if current := d.JSON("GET", parent+"/composer", nil, 200); current["config_revision"] != saved["config_revision"] || current["draft"].(object)["base_snapshot_id"] != id {
+		t.Fatal(current)
+	}
+}

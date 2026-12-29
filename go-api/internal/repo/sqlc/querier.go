@@ -25,6 +25,7 @@ type Querier interface {
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppUploadsParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
+	ActivateAgentPublication(ctx context.Context, arg ActivateAgentPublicationParams) (int64, error)
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
 	// The model gateway carries the run ID but never a dispatch token. A
 	// continuing child must occupy the same generation of the context.
@@ -364,6 +365,7 @@ type Querier interface {
 	EditorToolApps(ctx context.Context, arg EditorToolAppsParams) ([]string, error)
 	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
+	EnablePublishedAgentApp(ctx context.Context, arg EnablePublishedAgentAppParams) (int64, error)
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
 	EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int64, error)
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
@@ -689,6 +691,11 @@ type Querier interface {
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PruneSkillFiles(ctx context.Context, arg PruneSkillFilesParams) error
 	PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (PublicAppInfoRow, error)
+	// Classify all direct references in a single snapshot. A missing tenant
+	// target is a confirmed deletion, distinct from a failed catalog read.
+	PublicationTargets(ctx context.Context, arg PublicationTargetsParams) ([]PublicationTargetsRow, error)
+	// All writes below hold the parent Agent and shared draft locks.
+	PublishAgentVersion(ctx context.Context, arg PublishAgentVersionParams) (PublishAgentVersionRow, error)
 	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
@@ -713,6 +720,7 @@ type Querier interface {
 	ReadToolClient(ctx context.Context, arg ReadToolClientParams) (ReadToolClientRow, error)
 	ReadTriggerClient(ctx context.Context, arg ReadTriggerClientParams) (ReadTriggerClientRow, error)
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
+	RecordAgentPublication(ctx context.Context, arg RecordAgentPublicationParams) (int64, error)
 	RecordCallCancelReceipt(ctx context.Context, arg RecordCallCancelReceiptParams) (int64, error)
 	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
@@ -888,6 +896,7 @@ type Querier interface {
 	SkillTagCounts(ctx context.Context, tenant string) ([]SkillTagCountsRow, error)
 	SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error)
 	SkillVersions(ctx context.Context, arg SkillVersionsParams) ([]SkillVersionsRow, error)
+	SnapshotAgentSkills(ctx context.Context, arg SnapshotAgentSkillsParams) error
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)

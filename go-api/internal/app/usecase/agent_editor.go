@@ -78,3 +78,35 @@ func (s *Service) RestoreAgentVersion(ctx context.Context, sc domain.Scope, id s
 	}
 	return s.Apps.RestoreAgentVersion(ctx, sc, id)
 }
+
+// PublishAgent does network-backed validation before reacquiring the draft
+// lock. A changed source cannot consume validation performed on an older edit.
+func (s *Service) PublishAgent(ctx context.Context, sc domain.Scope, note *string) (domain.View, error) {
+	source, err := s.Apps.PrepareAgentRelease(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	c, err := domain.StoredComposer(source.Config)
+	if err != nil {
+		return nil, err
+	}
+	if err = c.ValidatePublish(); err != nil {
+		return nil, err
+	}
+	if c.Soul["model"] == nil {
+		return nil, identity.Reject(400, "agent_model_not_configured", "Agent App requires the Agent Soul model to be configured.")
+	}
+	if err = s.validateDatasets(ctx, sc, c); err != nil {
+		return nil, err
+	}
+	if err = s.Apps.CheckComposerApps(ctx, sc.Tenant, c.ToolApps); err != nil {
+		return nil, err
+	}
+	if err = s.checkAgentTools(ctx, sc, c).RequireValid(); err != nil {
+		return nil, err
+	}
+	if err = s.authorizeComposer(ctx, sc, c); err != nil {
+		return nil, err
+	}
+	return s.Apps.PublishAgent(ctx, sc, source, note)
+}

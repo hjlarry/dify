@@ -384,7 +384,6 @@ POST	/console/api/agent/<uuid:agent_id>/feedbacks
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url
-POST	/console/api/agent/<uuid:agent_id>/publish
 POST	/console/api/agent/<uuid:agent_id>/sandbox/files/download
 POST	/console/api/agent/<uuid:agent_id>/trace
 POST	/console/api/agent/<uuid:agent_id>/trace-config

@@ -1,0 +1,50 @@
+-- name: PublicationTargets :many
+-- Classify all direct references in a single snapshot. A missing tenant
+-- target is a confirmed deletion, distinct from a failed catalog read.
+SELECT g.id::text AS id,g.name,
+ (CASE WHEN g.scope<>'roster' OR g.agent_kind<>'dify_agent' THEN 'check_incomplete'
+ WHEN g.status<>'active' THEN 'deleted'
+ WHEN NOT g.active_config_has_model OR v.id IS NULL THEN 'unpublished'
+ WHEN (g.source='agent_app' OR (g.source='imported' AND g.app_id IS NOT NULL)) AND NOT EXISTS(
+ SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
+ AND r.current_snapshot_id=v.id
+ AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version'))
+ THEN 'unpublished' ELSE '' END)::text AS reason,coalesce(v.config_snapshot,'')::text AS config
+FROM agents g LEFT JOIN agent_config_snapshots v
+ ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=ANY(sqlc.arg(targets)::text[]::uuid[]);
+
+-- All writes below hold the parent Agent and shared draft locks.
+-- name: PublishAgentVersion :one
+INSERT INTO agent_config_snapshots AS v (tenant_id,agent_id,version,config_snapshot,summary,version_note,home_snapshot_id,created_by)
+SELECT g.tenant_id,g.id,1+coalesce((SELECT max(b.version) FROM agent_config_snapshots b
+ WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),sqlc.arg(config)::text,nullif(g.description,''),sqlc.narg(note)::text,
+ nullif(sqlc.arg(home)::text,'')::uuid,sqlc.arg(actor)::text::uuid
+FROM agents g WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid
+RETURNING v.id::text AS id,json_build_object('id',v.id,'version',v.version,'version_note',v.version_note,
+ 'created_by',v.created_by,'created_at',floor(extract(epoch FROM v.created_at))::bigint)::text AS doc;
+
+-- name: RecordAgentPublication :execrows
+INSERT INTO agent_config_revisions(tenant_id,agent_id,previous_snapshot_id,current_snapshot_id,revision,operation,version_note,created_by)
+SELECT g.tenant_id,g.id,g.active_config_snapshot_id,v.id,
+ 1+coalesce((SELECT max(b.revision) FROM agent_config_revisions b WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),
+ 'publish_draft',v.version_note,v.created_by
+FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=sqlc.arg(version_id)::text::uuid
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid;
+
+-- name: SnapshotAgentSkills :exec
+INSERT INTO agent_skill_binding_snapshots(id,tenant_id,agent_id,config_snapshot_id,skill_id,priority,created_by)
+SELECT gen_random_uuid(),b.tenant_id,b.agent_id,sqlc.arg(version_id)::text::uuid,b.skill_id,b.priority,sqlc.arg(actor)::text::uuid
+FROM agent_skill_bindings b WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.agent_id=sqlc.arg(agent)::text::uuid
+ORDER BY b.priority,b.created_at,b.id;
+
+-- name: ActivateAgentPublication :execrows
+UPDATE agents SET active_config_snapshot_id=sqlc.arg(version_id)::text::uuid,
+ active_config_has_model=true,active_config_is_published=true,updated_by=sqlc.arg(actor)::text::uuid,
+ updated_at=clock_timestamp() AT TIME ZONE 'UTC'
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(agent)::text::uuid;
+
+-- name: EnablePublishedAgentApp :execrows
+UPDATE apps SET enable_site=true,enable_api=true,updated_by=sqlc.arg(actor)::text::uuid,
+ updated_at=clock_timestamp() AT TIME ZONE 'UTC'
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid;

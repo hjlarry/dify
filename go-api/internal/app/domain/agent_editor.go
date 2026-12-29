@@ -19,7 +19,15 @@ var (
 	ErrBuildSandbox = identity.Reject(404, "agent_build_sandbox_not_found", "The retained Build Sandbox is no longer available.")
 )
 
+// ReleaseSource is a detached read. The write must compare every field
+// again after acquiring the Agent and shared draft locks.
+type ReleaseSource struct {
+	App, Agent, Version, Draft, Home, Config string
+}
+
 type AgentEditor interface {
+	PrepareAgentRelease(context.Context, Scope) (ReleaseSource, error)
+	PublishAgent(context.Context, Scope, ReleaseSource, *string) (View, error)
 	AgentVersions(context.Context, Scope, string) (View, error)
 	RestoreAgentVersion(context.Context, Scope, string) (View, error)
 	CheckComposerApps(ctx context.Context, tenant string, ids []string) error

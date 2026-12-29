@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -10,6 +11,7 @@ import (
 )
 
 func (a API) agentEditor(mux *http.ServeMux) {
+	a.handle(mux, "POST", "/agent/{agent}/publish", "", false, a.publishAgent)
 	a.handle(mux, "GET", "/agent/{agent}/versions", "", false, a.agentVersions)
 	a.handle(mux, "GET", "/agent/{agent}/versions/{version}", "", false, a.agentVersions)
 	a.handle(mux, "POST", "/agent/{agent}/versions/{version}/restore", "", false, a.agentVersions)
@@ -144,6 +146,35 @@ func (a API) agentVersions(w http.ResponseWriter, r *http.Request, sc domain.Sco
 		out, err = a.Service.RestoreAgentVersion(ctx, sc, id)
 	} else {
 		out, err = a.Service.Apps.AgentVersions(ctx, sc, id)
+	}
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
+	return nil
+}
+
+func (a API) publishAgent(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	ctx := r.Context()
+	if err := a.Service.AgentAccess(ctx, sc, "agent_release_and_version", true); err != nil {
+		return err
+	}
+	var in struct {
+		Note *string `json:"version_note"`
+	}
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return nil
+	}
+	out, err := a.Service.PublishAgent(ctx, sc, in.Note)
+	var report *domain.CallReport
+	if errors.As(err, &report) {
+		var f domain.Filter
+		_, visibilityErr := a.Service.AgentVisibility(ctx, sc, &f)
+		editable := visibilityErr == nil && a.Service.AgentAccess(ctx, sc, "agent_edit", true) == nil
+		status, body := report.Response(f, editable)
+		httpserver.WriteJSON(w, status, body)
+		return nil
 	}
 	if err != nil {
 		return err
