@@ -1,0 +1,120 @@
+package usecase
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+var (
+	imageMissing = identity.Reject(404, "query_image_not_found", "Query image was not found")
+	invalidGrant = identity.Reject(400, "query_image_grant_invalid", "Workflow query image grant is invalid")
+)
+
+// The grant keys are ordered to match Dify's compact sorted JSON. The
+// backing kind is authoritative even if two tables share the same UUID.
+type imageGrant struct {
+	Expires int64  `json:"exp"`
+	ID      string `json:"fileId"`
+	Kind    string `json:"fileKind"`
+	Subject string `json:"subjectId"`
+	Tenant  string `json:"tenantId"`
+	Version int    `json:"v"`
+}
+
+func (f Files) imageSignature(encoded string) string {
+	mac := hmac.New(sha256.New, []byte(f.Preview.Secret))
+	mac.Write([]byte("knowledge-fs-workflow-query-image-v1." + encoded))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (f Files) verifyImageGrant(value, tenant, subject, id string, now time.Time) (bool, error) {
+	if f.Preview.Secret == "" || len(value) > 2048 || subject == "" {
+		return false, invalidGrant
+	}
+	payload, sig, ok := strings.Cut(value, ".")
+	if !ok || !hmac.Equal([]byte(sig), []byte(f.imageSignature(payload))) {
+		return false, invalidGrant
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	var g imageGrant
+	if err != nil || json.Unmarshal(raw, &g) != nil || g.Version != 1 || g.ID != id || g.Tenant != tenant || g.Subject != subject || g.Kind != "tool_file" && g.Kind != "upload_file" {
+		return false, invalidGrant
+	}
+	if g.Expires <= now.Unix() {
+		return false, identity.Reject(400, "query_image_grant_expired", "Workflow query image grant has expired")
+	}
+	return g.Kind == "tool_file", nil
+}
+
+func queryMetadata(u domain.Upload) (domain.QueryImage, error) {
+	if u.AgentRun != "" || uuid.Validate(u.ID) != nil {
+		return domain.QueryImage{}, imageMissing
+	}
+	media, _, _ := strings.Cut(u.Media, ";")
+	media = strings.ToLower(strings.TrimSpace(media))
+	switch media {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+	default:
+		return domain.QueryImage{}, identity.Reject(400, "query_image_mime_unsupported", "Query image MIME type is not supported")
+	}
+	if u.Size < 1 {
+		return domain.QueryImage{}, identity.Reject(400, "query_image_empty", "Query image is empty")
+	}
+	if u.Size > 10<<20 {
+		return domain.QueryImage{}, identity.Reject(413, "query_image_too_large", "Query image exceeds max bytes 10485760")
+	}
+	return domain.QueryImage{Upload: u.ID, Size: u.Size, Media: media}, nil
+}
+
+// GrantQueryImage accepts only records already resolved in the actor's
+// file access scope. Never sign the file metadata supplied by a graph.
+func (f Files) GrantQueryImage(c domain.Caller, u domain.Upload, tool bool, now time.Time) (domain.QueryImage, error) {
+	if !c.Valid() || c.Tenant != u.Tenant || uuid.Validate(c.Tenant) != nil || uuid.Validate(c.App) != nil || f.Preview.Secret == "" {
+		return domain.QueryImage{}, invalidGrant
+	}
+	image, err := queryMetadata(u)
+	if err != nil {
+		return domain.QueryImage{}, err
+	}
+	g := imageGrant{Expires: now.Unix() + 300, ID: u.ID, Kind: "upload_file", Subject: "dify-app:" + c.App, Tenant: c.Tenant, Version: 1}
+	if tool {
+		g.Kind = "tool_file"
+	}
+	b, err := json.Marshal(g)
+	if err != nil {
+		return domain.QueryImage{}, invalidGrant
+	}
+	payload := base64.RawURLEncoding.EncodeToString(b)
+	image.Grant = payload + "." + f.imageSignature(payload)
+	return image, nil
+}
+
+func (f Files) AgentQueryImage(ctx context.Context, p domain.SpacePrincipal, id string) (domain.QueryImage, error) {
+	if !p.Valid() || uuid.Validate(id) != nil {
+		return domain.QueryImage{}, imageMissing
+	}
+	u, err := f.Store.Upload(ctx, p.Tenant, id)
+	if err != nil || u.ID != id || u.Tenant != p.Tenant {
+		return domain.QueryImage{}, imageMissing
+	}
+	if p.Channel == "interactive" {
+		if u.Actor != p.User || u.Role != "account" {
+			return domain.QueryImage{}, imageMissing
+		}
+		return queryMetadata(u)
+	}
+	if p.Role == "end-user" && (u.Actor != p.User || strings.ReplaceAll(u.Role, "_", "-") != "end-user") {
+		return domain.QueryImage{}, imageMissing
+	}
+	return f.GrantQueryImage(p.Caller, u, false, time.Now())
+}

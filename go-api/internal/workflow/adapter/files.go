@@ -288,3 +288,22 @@ func (f *Files) URL(ctx context.Context, item engine.File) (string, error) {
 	current, err := f.stored(item.TransferMethod, item.ID, u)
 	return current.URL, err
 }
+
+// QueryImage uses the same access grants as regular file reads, including
+// defaults pinned to this execution. Remote URLs without storage are ineligible.
+func (f *Files) QueryImage(ctx context.Context, c knowledge.Caller, item engine.File) (knowledge.QueryImage, error) {
+	o := f.Job.Owner
+	if c.Tenant != o.Tenant || c.User != o.User || c.Role != o.Role || item.Type != "image" || item.Reference == "" {
+		return knowledge.QueryImage{}, knowledge.ErrFile
+	}
+	switch item.TransferMethod {
+	case "local_file", "remote_url", "datasource_file", "tool_file":
+	default:
+		return knowledge.QueryImage{}, knowledge.ErrFile
+	}
+	u, err := f.lookup(ctx, item.TransferMethod, item.RelatedID(), false)
+	if err != nil {
+		return knowledge.QueryImage{}, err
+	}
+	return f.Storage.GrantQueryImage(c, u, item.TransferMethod == "tool_file", time.Now())
+}

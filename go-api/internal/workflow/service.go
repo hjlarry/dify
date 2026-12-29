@@ -362,6 +362,9 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 		}.Resolve
 		if s.Knowledge != nil {
 			rt.Retrieval.Legacy = s.Knowledge.Retrieve
+			if rt.Retrieval.Space != nil {
+				rt.Retrieval.Image = files.QueryImage
+			}
 			if owner.Run != "" {
 				attachments := s.files(j)
 				rt.Models.AttachmentFiles = attachments

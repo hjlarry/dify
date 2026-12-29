@@ -61,7 +61,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 		Preview: func(ctx context.Context, a domain.SpaceAccess, query bool) (bool, error) {
 			return b.Console.Auth.Enterprise.KnowledgeSpaceAccess(ctx, a.Tenant, a.User, a.Control, query)
 		}}
-	gateway, err := usecase.NewSpaceGateway(base, issuer.Issue, nil)
+	gateway, err := usecase.NewSpaceGateway(base, issuer.Issue, b.Knowledge.Files.AgentQueryImage)
 	if err != nil {
 		return err
 	}
