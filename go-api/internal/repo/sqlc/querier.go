@@ -47,11 +47,14 @@ type Querier interface {
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
+	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
 	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
 	AgentCallRelease(ctx context.Context, arg AgentCallReleaseParams) (AgentCallReleaseRow, error)
+	AgentCallReplay(ctx context.Context, arg AgentCallReplayParams) (AgentCallReplayRow, error)
+	AgentCallRootCount(ctx context.Context, arg AgentCallRootCountParams) (int64, error)
 	AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error)
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
 	AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error)
@@ -212,6 +215,7 @@ type Querier interface {
 	EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int64, error)
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
+	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
 	ExecutionCursor(ctx context.Context, arg ExecutionCursorParams) (ExecutionCursorRow, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
@@ -297,6 +301,9 @@ type Querier interface {
 	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	LockCallPredecessor(ctx context.Context, arg LockCallPredecessorParams) (LockCallPredecessorRow, error)
+	LockCallRootWorkflow(ctx context.Context, arg LockCallRootWorkflowParams) (bool, error)
+	LockCallWorkspace(ctx context.Context, tenant string) (string, error)
 	LockChatApp(ctx context.Context, arg LockChatAppParams) (LockChatAppRow, error)
 	LockChatToolFiles(ctx context.Context, arg LockChatToolFilesParams) ([]string, error)
 	LockChatUploads(ctx context.Context, arg LockChatUploadsParams) ([]string, error)
@@ -347,6 +354,7 @@ type Querier interface {
 	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
+	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
 	NewAgentEndUser(ctx context.Context, arg NewAgentEndUserParams) (string, error)
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
 	NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error)
