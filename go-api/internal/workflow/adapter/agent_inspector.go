@@ -128,3 +128,27 @@ func agentFailure(status int, raw []byte) *domain.AgentBackendFailure {
 	}
 	return failure
 }
+
+// Only the Agent service holds provider credentials. A failed request is
+// retried at the next scheduled scan, never within this collection attempt.
+func (a *AgentBackend) CollectSandboxUsage(ctx context.Context, project string) error {
+	if project == "" || a.token == "" {
+		return domain.ErrAgentRequest
+	}
+	ctx, cancel := context.WithTimeout(ctx, 260*time.Second)
+	defer cancel()
+	res, err := a.send(ctx, "/internal/e2b/usage/collect", map[string]string{"project_id": project}, "application/json")
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return domain.ErrAgentUnavailable
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, 65537))
+	var result map[string]any
+	if err != nil || len(data) > 65536 || json.Unmarshal(data, &result) != nil || result["completed"] != true {
+		return domain.ErrAgentUnavailable
+	}
+	return nil
+}

@@ -35,7 +35,7 @@ type Plugins interface {
 type Service struct {
 	Metering                               metering.Scope
 	AgentResources                         domain.AgentResources
-	AgentFiles                             domain.BindingFiles
+	AgentInspector                         domain.AgentInspector
 	ToolSandbox                            *adapter.Sandbox
 	Telemetry                              *telemetry.Provider
 	CallLimits                             usecase.CallLimits
@@ -542,7 +542,7 @@ func (s *Service) ConnectAgent(base, token string, idle, download time.Duration,
 		return nil, err
 	}
 	inspector := client.Inspector(download)
-	s.AgentFiles = inspector
+	s.AgentInspector = inspector
 	s.AgentResources = client
 	s.Runtime.Native.Backend = client
 	s.Runtime.Native.Sessions = s.AgentSessions(client)

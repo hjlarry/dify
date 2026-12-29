@@ -34,6 +34,7 @@ type Config struct {
 	AgentMeteringEnabled                  bool
 	AgentMeteringProject                  string
 	AgentMeteringStart                    string
+	MeteringInterval                      time.Duration
 	SpaceCapabilities                     bool
 	SpaceInsecureHTTP                     bool
 	PluginDaemonTimeout                   time.Duration
@@ -102,6 +103,7 @@ func LoadFromEnv() Config {
 		AgentMeteringEnabled: envBool("AGENT_SANDBOX_METERING_ENABLED", false),
 		AgentMeteringProject: strings.TrimSpace(os.Getenv("AGENT_SANDBOX_METERING_PROJECT_ID")),
 		AgentMeteringStart:   os.Getenv("AGENT_SANDBOX_METERING_START_AT"),
+		MeteringInterval:     meteringInterval(),
 		SpaceCapabilities:    envBool("KNOWLEDGE_FS_CAPABILITY_V2_ENABLED", false),
 		SpaceInsecureHTTP:    envBool("KNOWLEDGE_FS_ALLOW_INSECURE_HTTP", false) || !strings.EqualFold(strings.TrimSpace(envOr("DEPLOY_ENV", "PRODUCTION")), "production"),
 		PluginDaemonTimeout:  time.Duration(envIntOr("PLUGIN_DAEMON_TIMEOUT", 600)) * time.Second,
@@ -156,6 +158,14 @@ func envBool(key string, fallback bool) bool {
 		}
 	}
 	return fallback
+}
+
+func meteringInterval() time.Duration {
+	n, err := strconv.ParseInt(strings.TrimSpace(envOr("AGENT_SANDBOX_METERING_INTERVAL_SECONDS", "60")), 10, 32)
+	if err != nil || n < 1 {
+		return 0
+	}
+	return time.Duration(n) * time.Second
 }
 
 func envIntOr(key string, fallback int) int {

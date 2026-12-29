@@ -22,10 +22,10 @@ func (s *Service) InspectSandbox(ctx context.Context, caller domain.SandboxCalle
 	if op == "info" {
 		return object{"workspace_cwd": "."}, nil
 	}
-	if s.Workflows == nil || s.Workflows.AgentFiles == nil {
+	if s.Workflows == nil || s.Workflows.AgentInspector == nil {
 		return nil, ErrNoInspector
 	}
-	backend := s.Workflows.AgentFiles
+	backend := s.Workflows.AgentInspector
 	switch op {
 	case "list":
 		return backend.ListBindingFiles(ctx, binding.Ref, path)

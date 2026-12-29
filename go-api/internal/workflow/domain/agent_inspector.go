@@ -2,9 +2,10 @@ package domain
 
 import "context"
 
-// BindingFiles reads one previously authorized Agent workspace. A download
-// yields a ToolFile reference. The caller must resolve it within its tenant.
-type BindingFiles interface {
+// AgentInspector handles authenticated control-plane requests outside an
+// Agent run. A download yields a ToolFile reference scoped to the tenant.
+type AgentInspector interface {
+	CollectSandboxUsage(ctx context.Context, project string) error
 	ListBindingFiles(ctx context.Context, ref, path string) (BindingList, error)
 	ReadBindingFile(ctx context.Context, ref, path string) (BindingRead, error)
 	DownloadBindingFile(ctx context.Context, ref, path string, identity map[string]any) (string, error)

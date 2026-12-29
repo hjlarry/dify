@@ -99,3 +99,20 @@ func TestAgentBindingFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAgentScanResponse(t *testing.T) {
+	for _, body := range []string{`{"completed":false}`, `{"completed":"true"}`, `{"completed":1}`, `{"private":"detail"}`, `{"completed":true}{}`} {
+		client := testAgent(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }, 0)
+		inspector := client.Inspector(time.Minute)
+		err := inspector.CollectSandboxUsage(t.Context(), "proj")
+		inspector.Close()
+		if !errors.Is(err, domain.ErrAgentUnavailable) {
+			t.Fatal(body, err)
+		}
+	}
+	client := testAgent(t, func(w http.ResponseWriter, _ *http.Request) { t.Error("unexpected scan") }, 0)
+	client.token = ""
+	if err := client.CollectSandboxUsage(t.Context(), "proj"); !errors.Is(err, domain.ErrAgentRequest) {
+		t.Fatal(err)
+	}
+}

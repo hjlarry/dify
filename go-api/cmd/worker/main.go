@@ -89,6 +89,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	pluginWorker := triggers.PluginWorker{Plugins: triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL},
 		Queue: events, Users: b.Tokens.Store, Admission: b.Workflows.Admission, Dispatcher: poller.Dispatcher, Timeout: cfg.PluginDaemonTimeout}
 	group.Go(func() error { return pluginWorker.Run(work, logger) })
+	if cfg.AgentMeteringEnabled {
+		group.Go(func() error {
+			return b.Workflows.RunSandboxMetering(work, b.Storage.Redis, cfg.RedisPrefix, cfg.MeteringInterval, logger)
+		})
+	}
 	if b.Workflows.Runtime.Native.Backend != nil {
 		group.Go(func() error { return b.Workflows.RunCallRetirement(work, logger) })
 		group.Go(func() error { return b.Workflows.RunAgentCollection(work, logger) })

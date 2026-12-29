@@ -2,8 +2,12 @@ package acceptance_test
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -82,4 +86,74 @@ func TestSandboxMeteringAPI(t *testing.T) {
 	stop = d.start("api")
 	call(state, nil, 503, "sandbox_metering_start_not_configured")
 	stop()
+}
+
+func TestSandboxMeteringWorkers(t *testing.T) {
+	pg := pgtest.Open(t)
+	d := isolated(t, pg, modelDaemon(t))
+	var scans, active atomic.Int32
+	var reported atomic.Bool
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if active.Add(1) != 1 {
+			t.Error("overlapping collector requests")
+		}
+		defer active.Add(-1)
+		var b object
+		if r.Method != "POST" || r.URL.Path != "/internal/e2b/usage/collect" || r.Header.Get("Authorization") != "Bearer collector" ||
+			json.NewDecoder(r.Body).Decode(&b) != nil || len(b) != 1 || b["project_id"] != "proj" {
+			t.Error(r.URL, b)
+			w.WriteHeader(400)
+			return
+		}
+		if scans.Add(1) == 1 {
+			// Hold the first scan past the next tick in both worker processes.
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(1500 * time.Millisecond):
+			}
+			_ = json.NewEncoder(w).Encode(object{"completed": false})
+			return
+		}
+		const event = `{"project_id":"proj","events":[{"id":"tick","type":"collector_checkpoint","source":"application",
+            "payload":{"window_start":"2026-05-01T00:00:00Z","window_end":"2026-05-02T00:00:00Z",
+            "scan_started_at":"2026-05-02T01:00:00Z","completed":true,"mode":"full","pages":1,"events":0}}]}`
+		req, err := http.NewRequestWithContext(r.Context(), "POST", d.URL+"/inner/api/agent/sandbox-usage/events", strings.NewReader(event))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Inner-Api-Key", "inner-test")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Error(res.Status)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(object{"completed": true, "extra": "ignored"})
+		reported.Store(true)
+	}))
+	defer collector.Close()
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=inner-test", "AGENT_SANDBOX_METERING_ENABLED=true", "AGENT_SANDBOX_METERING_PROJECT_ID=proj",
+		"AGENT_SANDBOX_METERING_START_AT=2026-05-01T00:00:00Z", "AGENT_SANDBOX_METERING_INTERVAL_SECONDS=1", "AGENT_BACKEND_BASE_URL="+collector.URL,
+		"AGENT_BACKEND_API_TOKEN=collector")
+	stopAPI := d.start("api")
+	stopA, stopB := d.start("worker"), d.start("worker")
+	d.await("collection retry and committed checkpoint", reported.Load)
+	stopA()
+	stopB()
+	if scans.Load() != 2 {
+		t.Fatal("unexpected scan count", scans.Load())
+	}
+	data, _ := d.service("", "GET", "/inner/api/agent/sandbox-usage/state?project_id=proj", nil, 200, map[string]string{"X-Inner-Api-Key": "inner-test"})
+	var state object
+	if json.Unmarshal(data, &state) != nil || state["full_scan_at"] != "2026-05-02T00:00:00Z" || state["checkpoint_at"] != state["full_scan_at"] {
+		t.Fatal(string(data))
+	}
+	stopAPI()
 }

@@ -93,3 +93,12 @@ func TestRBACResourceDefaults(t *testing.T) {
 		t.Fatal("environment ignored")
 	}
 }
+
+func TestMeteringInterval(t *testing.T) {
+	for raw, seconds := range map[string]float64{"": 60, "1": 1, "0": 0, "-1": 0, "invalid": 0, "1.5": 0, " 45 ": 45, "999999999999999999999": 0} {
+		t.Setenv("AGENT_SANDBOX_METERING_INTERVAL_SECONDS", raw)
+		if got := LoadFromEnv().MeteringInterval.Seconds(); got != seconds {
+			t.Fatal(raw, got)
+		}
+	}
+}
