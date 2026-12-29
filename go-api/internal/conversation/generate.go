@@ -9,6 +9,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
@@ -88,6 +89,7 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	}
 	start := time.Now()
 	result := domain.DirectResult{Usage: provider.EmptyUsage()}
+	ctx, span := s.Workflows.Telemetry.Start(ctx, "chat.generate", telemetry.Operation{Scope: telemetry.Scope{Tenant: t.Tenant, App: t.App}, Mode: t.Mode, Origin: t.Origin, Message: t.Message, Conversation: t.Conversation, Trace: t.Trace})
 	err := s.supervise(ctx, *t, &result, emit, generate)
 	if result.Agent == nil || result.Usage.Latency <= 0 {
 		result.Usage.Latency = time.Since(start).Seconds()
@@ -100,6 +102,16 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	reply, commitErr := s.Store.FinishDirect(finish, *t, result)
+	status := "succeeded"
+	switch {
+	case commitErr != nil:
+		status = "failed"
+	case errors.Is(err, run.ErrStopped):
+		status = "stopped"
+	case err != nil || reply.Status == "error":
+		status = "failed"
+	}
+	span.End(telemetry.Outcome{Status: status, Input: result.Usage.Prompt, Output: result.Usage.Completion, Total: result.Usage.Total})
 	if result.Launch != nil {
 		var saved map[string]any
 		if x := result.Agent; commitErr == nil && x != nil && x.Saved {

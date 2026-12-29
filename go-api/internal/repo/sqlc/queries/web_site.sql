@@ -33,8 +33,8 @@ SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text 
     LIMIT 1),'')::text AS agent,
  CASE WHEN m.id IS NULL THEN NULL ELSE json_build_object(
   'opening_statement',m.opening_statement,'suggested_questions',m.suggested_questions,
-  'suggested_questions_after_answer',m.suggested_questions_after_answer,'speech_to_text',m.speech_to_text,
-  'text_to_speech',m.text_to_speech,'retriever_resource',m.retriever_resource,'more_like_this',m.more_like_this,
+  'suggested_questions_after_answer',m.suggested_questions_after_answer,
+  'retriever_resource',m.retriever_resource,
   'sensitive_word_avoidance',m.sensitive_word_avoidance,'file_upload',m.file_upload,
   'user_input_form',m.user_input_form,'agent_mode',m.agent_mode) END::json AS model
 FROM sites s JOIN apps a ON a.id=s.app_id

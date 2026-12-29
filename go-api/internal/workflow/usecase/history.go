@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -20,15 +22,17 @@ type lineage struct{ iteration, loop, workflow, execution string }
 // History belongs to one dispatcher. Both sinks are called synchronously on
 // its event loop. Only Visible receives chunks eligible for the response.
 type History struct {
-	output   *chatOutput
-	Forms    *RunForms
-	Job      domain.Job
-	Position domain.Position
-	Store    EventStore
-	active   map[string]domain.NodeRecord
-	frames   map[string]lineage
-	previous map[[2]string]string
-	children map[string]int
+	tracer    *telemetry.Provider
+	operation telemetry.Operation
+	output    *chatOutput
+	Forms     *RunForms
+	Job       domain.Job
+	Position  domain.Position
+	Store     EventStore
+	active    map[string]domain.NodeRecord
+	frames    map[string]lineage
+	previous  map[[2]string]string
+	children  map[string]int
 }
 
 func NewHistory(s EventStore, j domain.Job, pos domain.Position) *History {
@@ -131,7 +135,19 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 	if c.Start == nil && c.Finish == nil && len(c.Events) == 0 && len(c.Variables) == 0 {
 		return nil
 	}
-	return h.Store.Record(ctx, h.Job, c)
+	if err = h.Store.Record(ctx, h.Job, c); err != nil {
+		return err
+	}
+	if n := c.Finish; h.tracer != nil && n != nil && n.Trigger != "workflow-tool" {
+		// A nested tool belongs to its own app. Its internal node identifiers do
+		// not belong in the caller's export.
+		op := h.operation
+		op.Node, op.NodeType, op.Started = n.Node, n.Type, n.Created
+		_, span := h.tracer.Start(ctx, "workflow.node", op)
+		u := e.Result.Usage
+		span.End(telemetry.Outcome{Status: n.Status, Input: u.Prompt, Output: u.Completion, Total: u.Total, Finished: n.Finished})
+	}
+	return nil
 }
 
 func needsFence(typ string) bool {

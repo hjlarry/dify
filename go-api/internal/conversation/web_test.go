@@ -1,11 +1,15 @@
 package conversation_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
@@ -66,4 +70,27 @@ func TestWebChatDirectAndAgent(t *testing.T) {
 			t.Fatal(events)
 		}
 	})
+}
+
+func TestApplicationTraceAfterDirectChat(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	h.legacy("chat", "你好 {{name}}")
+	h.openWeb()
+	var seen []telemetry.Scope
+	provider, err := telemetry.New(t.Context(), telemetry.Config{
+		Service: "dify-api", Delay: time.Minute, Timeout: 3 * time.Second, Capacity: 32, Batch: 16,
+	}, func(_ context.Context, key telemetry.Scope) (telemetry.Destination, error) {
+		seen = append(seen, key)
+		return telemetry.Destination{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.s.Workflows.Telemetry = provider
+	reply := h.json("POST", "/api/chat-messages", chatBody(), 200)
+	provider.Close()
+	if reply["answer"] != "hello world" || len(seen) != 1 || seen[0].Tenant != h.c.Tenant || seen[0].App != h.req.App {
+		t.Fatal(seen)
+	}
 }

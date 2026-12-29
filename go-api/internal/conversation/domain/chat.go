@@ -78,6 +78,7 @@ type Request struct {
 // message. Model selection and the original conversation's inputs may differ.
 type Turn struct {
 	Caller
+	Trace                                                 string
 	Conversation, Message, Task, Run, Parent, Query       string
 	Fresh                                                 bool
 	Preset                                                string
@@ -112,7 +113,7 @@ func NewTurn(r Request) (Turn, error) {
 	if id != "" && uuid.Validate(id) != nil || parent != "" && uuid.Validate(parent) != nil {
 		return Turn{}, ErrInvalid
 	}
-	return Turn{Caller: r.Caller, Conversation: id, Message: uuid.NewString(), Task: uuid.NewString(), Parent: parent,
+	return Turn{Caller: r.Caller, Trace: r.Trace, Conversation: id, Message: uuid.NewString(), Task: uuid.NewString(), Parent: parent,
 		Query: strings.ReplaceAll(r.Query, "\x00", ""), Round: 1, Fresh: id == ""}, nil
 }
 

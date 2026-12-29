@@ -52,6 +52,7 @@ type Target struct {
 // changes. Graph bytes live in workflow_runs, model credentials stay at
 // their providers, and nested tools are pinned before the first attempt.
 type Execution struct {
+	TraceParent                                    string `json:",omitempty"`
 	TriggerLog, TriggerReservation                 string `json:",omitempty"`
 	LegacyDigest                                   []byte `json:",omitempty"`
 	Owner                                          RunOwner

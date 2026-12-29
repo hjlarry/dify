@@ -95,6 +95,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	if err != nil {
 		slog.Warn("OTLP tracing disabled", "reason", err)
 	}
+	b.Workflows.Telemetry = b.Telemetry
 	b.Chats = conversation.New(b.Storage.PG, b.Workflows)
 	return b, nil
 }

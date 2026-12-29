@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -31,6 +32,7 @@ type Program struct {
 }
 
 type Worker struct {
+	Telemetry    *telemetry.Provider
 	Store        JobStore
 	Admission    Admission
 	Vault        provider.Vault
@@ -88,10 +90,19 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 	if lostOwner {
 		pos.Created = time.Now().UTC()
 	}
+	ctx = telemetry.Parent(ctx, j.TraceParent)
+	owner := j.Owner
+	op := telemetry.Operation{Scope: telemetry.Scope{Tenant: owner.Tenant, App: owner.App}, Mode: owner.Mode, Origin: j.Origin, Workflow: owner.Workflow, Run: owner.Run, Conversation: owner.Conversation, Message: j.Message, Trace: j.Trace}
+	ctx, span := w.Telemetry.Start(ctx, "workflow.run", op)
+	state := "error"
 	d := &delivery{job: j, store: w.Store, vault: w.Vault}
 	h := NewHistory(d, j, pos)
+	h.tracer, h.operation = w.Telemetry, op
 	out := engine.Outcome{Steps: j.Prior.Steps, Elapsed: time.Duration(j.Prior.Elapsed * float64(time.Second)), Exceptions: j.Prior.Exceptions}
 	out.Usage.Total = int64(j.Prior.Tokens)
+	defer func() {
+		span.End(telemetry.Outcome{Status: state, Input: out.Usage.Prompt, Output: out.Usage.Completion, Total: out.Usage.Total})
+	}()
 	// Terminal writes use the process context, not the engine context that
 	// can already be cancelled by a stop request or an execution timeout.
 	finish := func(stopped bool) error {
@@ -113,6 +124,7 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 			end.Changes = d.pending
 		}
 		if err = w.Store.Finish(parent, j, end); err == nil {
+			state = end.Run.Status
 			w.Forms.release(parent, j)
 		}
 		return err
@@ -227,6 +239,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		}
 		end.Changes = d.pending
 		err = w.Forms.Pause(ctx, j, prog, out, end)
+		if err == nil {
+			state = end.Run.Status
+		}
 		if errors.Is(err, domain.ErrStopped) || errors.Is(context.Cause(ctx), domain.ErrStopped) {
 			return finish(true)
 		}

@@ -31,7 +31,7 @@ func TestSharedParametersAndIcons(t *testing.T) {
  VALUES($1,$2,'name',$3,'{}','openapi','[]',$4,'','PRIVATE','')`
 	pgtest.Exec(t, db, insert, tool, h.Tenant, h.Account, `{"content":"🐼"}`)
 	pgtest.Exec(t, db, insert, hidden, uuid.NewString(), h.Account, `{"content":"PRIVATE"}`)
-	pgtest.Exec(t, db, `UPDATE workflows SET features='{"opening_statement":"Hello","model":"PRIVATE","show_thoughts":null,"file_upload":{"image":{"enabled":true,"number_limits":"6"}}}' WHERE app_id=$1`, h.app)
+	pgtest.Exec(t, db, `UPDATE workflows SET features='{"opening_statement":"Hello","model":"PRIVATE","show_thoughts":null,"speech_to_text":{"enabled":true},"text_to_speech":{"enabled":true},"file_upload":{"image":{"enabled":true,"number_limits":"6"}}}' WHERE app_id=$1`, h.app)
 	pgtest.Exec(t, db, `INSERT INTO workflows(tenant_id,app_id,created_by,type,version,graph,features,updated_at)
  VALUES($1,$2,$3,'workflow','draft','{}','{"opening_statement":"PRIVATE"}',now())`, h.Tenant, h.app, h.Account)
 	parameters := func() obj { return h.web("GET", "parameters", nil, 200) }
@@ -39,7 +39,8 @@ func TestSharedParametersAndIcons(t *testing.T) {
 	id := uuid.NewString()
 	pgtest.Exec(t, db, `INSERT INTO end_user_connection_revisions(id,tenant_id,app_id,fingerprint,snapshot) VALUES($1,$2,$3,$4,$5)`, id, h.Tenant, h.app, fmt.Sprintf("%x", sha256.Sum256([]byte(contract))), contract)
 	p := parameters()
-	if len(p) != 19 || p["connection_revision"] != id || p["requires_end_user_connections"] != false || len(p["connection_requirements"].([]any)) != 0 ||
+	if len(p) != 18 || p["speech_to_text"].(obj)["enabled"] != false || p["text_to_speech"].(obj)["enabled"] != false ||
+		p["connection_revision"] != id || p["requires_end_user_connections"] != false || len(p["connection_requirements"].([]any)) != 0 ||
 		p["opening_statement"] != "Hello" || p["console_web_url"] != "https://example.com/console" || p["allow_anonymous_end_user_auth"] != true ||
 		p["show_thoughts"].(obj)["enabled"] != false || p["system_parameters"].(obj)["file_size_limit"] != float64(h.w.Knowledge.Files.Limits.File) ||
 		p["user_input_form"].([]any)[0].(obj)["paragraph"].(obj)["label"] != "问题" {

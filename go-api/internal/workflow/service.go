@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
@@ -28,6 +30,7 @@ type Plugins interface {
 }
 
 type Service struct {
+	Telemetry                              *telemetry.Provider
 	CallLimits                             usecase.CallLimits
 	AgentShellEnabled                      bool
 	ModerationLimits                       moderation.Limits
@@ -169,7 +172,7 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 			r.Trigger = "debugging"
 		}
 	}
-	e := domain.Execution{Owner: o, TriggerLog: r.TriggerLog, TriggerReservation: r.TriggerReservation, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
+	e := domain.Execution{TraceParent: telemetry.TraceParent(ctx), Owner: o, TriggerLog: r.TriggerLog, TriggerReservation: r.TriggerReservation, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
 	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
 		return invalid, domain.ErrNoWorkflow
 	}
@@ -259,7 +262,7 @@ func (s *Service) FormService() *usecase.Forms {
 }
 
 func (s *Service) Worker() usecase.Worker {
-	return usecase.Worker{Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.FormService()}
+	return usecase.Worker{Telemetry: s.Telemetry, Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.FormService()}
 }
 
 // Prepare also runs on an independent worker. The job pins its own root

@@ -113,7 +113,7 @@ func PublicParameters(fields View) View {
 	out := View{"opening_statement": nil, "suggested_questions": []string{}, "user_input_form": []View{},
 		"sensitive_word_avoidance": View{"enabled": false, "type": "", "configs": []any{}},
 		"file_upload":              View{"image": View{"enabled": false, "number_limits": 3, "detail": "high", "transfer_methods": []string{"remote_url", "local_file"}}}}
-	for _, k := range []string{"suggested_questions_after_answer", "speech_to_text", "text_to_speech", "retriever_resource", "show_thoughts", "more_like_this"} {
+	for _, k := range []string{"suggested_questions_after_answer", "retriever_resource", "show_thoughts"} {
 		out[k] = View{"enabled": false}
 	}
 	for k := range out {
@@ -121,7 +121,9 @@ func PublicParameters(fields View) View {
 			out[k] = fields[k]
 		}
 	}
-	out["annotation_reply"] = View{"enabled": false}
+	for _, k := range []string{"annotation_reply", "speech_to_text", "text_to_speech"} {
+		out[k] = View{"enabled": false}
+	}
 	return out
 }
 
