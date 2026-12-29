@@ -511,3 +511,59 @@ CREATE TABLE public.tenant_plugin_auto_upgrade_strategies (
     CONSTRAINT tenant_plugin_auto_upgrade_strategy_pkey PRIMARY KEY (id),
     CONSTRAINT unique_tenant_plugin_auto_upgrade_strategy UNIQUE (tenant_id,category)
 );
+
+CREATE TABLE public.personal_access_tokens (
+    id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    name character varying(255) NOT NULL,
+    secret_digest character varying(64) NOT NULL,
+    secret_last_four character varying(4) NOT NULL,
+    expires_at timestamp without time zone,
+    revoked_at timestamp without time zone,
+    last_used_at timestamp without time zone,
+    resource_scope_mode character varying(16) NOT NULL,
+    workspace_scope_mode character varying(16) NOT NULL,
+    creation_key character varying(128),
+    creation_fingerprint character varying(64),
+    version integer NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT personal_access_tokens_pat_resource_scope_mode_check CHECK (((resource_scope_mode)::text = ANY ((ARRAY['all'::character varying, 'selected'::character varying, 'none'::character varying])::text[]))),
+    CONSTRAINT personal_access_tokens_pat_version_check CHECK ((version >= 1)),
+    CONSTRAINT personal_access_tokens_pat_workspace_scope_mode_check CHECK (((workspace_scope_mode)::text = ANY ((ARRAY['all'::character varying, 'selected'::character varying, 'none'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.personal_access_tokens
+    ADD CONSTRAINT personal_access_token_creation_unique UNIQUE (account_id, creation_key);
+ALTER TABLE ONLY public.personal_access_tokens
+    ADD CONSTRAINT personal_access_tokens_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX personal_access_token_digest_idx ON public.personal_access_tokens USING btree (secret_digest);
+
+CREATE TABLE public.personal_access_token_resources (
+    id uuid NOT NULL,
+    token_id uuid NOT NULL,
+    resource_id uuid NOT NULL,
+    resource_type character varying(16) NOT NULL,
+    workspace_id uuid NOT NULL,
+    display_name_snapshot text NOT NULL,
+    workspace_name_snapshot character varying(255) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT personal_access_token_resources_pat_resource_type_check CHECK (((resource_type)::text = ANY ((ARRAY['app'::character varying, 'dataset'::character varying, 'app_deployment'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.personal_access_token_resources
+    ADD CONSTRAINT personal_access_token_resource_unique UNIQUE (token_id, resource_type, resource_id);
+ALTER TABLE ONLY public.personal_access_token_resources
+    ADD CONSTRAINT personal_access_token_resources_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.personal_access_token_workspaces (
+    id uuid NOT NULL,
+    token_id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    display_name_snapshot character varying(255) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.personal_access_token_workspaces
+    ADD CONSTRAINT personal_access_token_workspace_unique UNIQUE (token_id, workspace_id);
+ALTER TABLE ONLY public.personal_access_token_workspaces
+    ADD CONSTRAINT personal_access_token_workspaces_pkey PRIMARY KEY (id);

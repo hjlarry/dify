@@ -186,5 +186,4 @@ type PersonalStore interface {
 	RevokePersonal(context.Context, string, string) error
 	PersonalWorkspaces(context.Context, string, string, int, int) ([]PersonalWorkspace, error)
 	PersonalResources(context.Context, string, string, string, int, int) ([]PersonalResource, error)
-	AuthenticatePersonal(context.Context, string, func(string, string) bool) (PersonalGrant, error)
 }

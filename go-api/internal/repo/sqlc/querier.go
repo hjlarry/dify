@@ -428,6 +428,7 @@ type Querier interface {
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (LockOwnedTaskRow, error)
+	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
@@ -497,6 +498,7 @@ type Querier interface {
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
+	PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsParams) ([]PersonalGrantRowsRow, error)
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
@@ -675,6 +677,7 @@ type Querier interface {
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
+	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
 	TriggerCallback(ctx context.Context, arg TriggerCallbackParams) (TriggerCallbackRow, error)
