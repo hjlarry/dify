@@ -119,3 +119,82 @@ func TestOpenLicensePrecedesBearer(t *testing.T) {
 	cfg.DisableBearer = false
 	f.request("GET", "/account", "", "", 401)
 }
+
+func TestOpenSessionOwnership(t *testing.T) {
+	f := openTest(t)
+	const path = "/account/sessions"
+	me := f.oauth(f.owner, "dfoa_", "", "")
+	second := f.oauth(f.owner, "dfok_", "", "")
+	expired := f.oauth(f.owner, "dfoa_", "", "")
+	pgtest.Exec(t, f.db, "UPDATE oauth_access_tokens SET expires_at=now() WHERE id=$1", expired.id)
+	pgtest.Exec(t, f.db, "UPDATE oauth_access_tokens SET created_at='2025-03-03 10:00:00.230000+08' WHERE id=$1", second.id)
+	outside := uuid.NewString()
+	pgtest.Exec(t, f.db, "INSERT INTO accounts(id,name,email,status) VALUES($1,'Outside','outside@example.org','active')", outside)
+	foreign := f.oauth(outside, "dfoa_", "", "")
+	pat := f.pat("all", "all")
+	for _, key := range []string{pat, f.oauth(f.owner, "dfoa_", "openapi:write", "").secret} {
+		f.request("GET", path, key, "", 403)
+		f.request("DELETE", path+"/self", key, "", 403)
+		f.request("DELETE", path+"/"+second.id, key, "", 403)
+	}
+	list := f.request("GET", path, me.secret, "", 200)
+	data := payload(list)
+	if data["total"] != float64(3) || data["limit"] != float64(100) || strings.Contains(list.Body.String(), me.digest) || strings.Contains(list.Body.String(), me.secret) || strings.Contains(list.Body.String(), foreign.id) {
+		t.Fatal("unexpected session visibility")
+	}
+	page := payload(f.request("GET", path+"?page=3&limit=1", me.secret, "", 200))
+	row := page["data"].([]any)[0].(map[string]any)
+	if row["id"] != second.id || row["prefix"] != "dfok_" || row["last_used_at"] != nil || row["created_at"] != "2025-03-03T02:00:00.230000Z" || row["device_label"] != "Local" || len(row) != 7 {
+		t.Fatal(row)
+	}
+	f.request("GET", path+"?limit=0", me.secret, "", 422)
+	for _, id := range []string{foreign.id, "bad", uuid.NewString()} {
+		if data := payload(f.request("DELETE", path+"/"+id, me.secret, "", 404)); data["message"] != "session not found" {
+			t.Fatal(data)
+		}
+	}
+	bucket := "isolated:auth:token:" + second.digest
+	if err := f.redis.Set(bucket, "cached"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if result := payload(f.request("DELETE", path+"/"+second.id, me.secret, "", 200)); result["status"] != "revoked" {
+			t.Fatal(result)
+		}
+	}
+	if f.redis.Exists(bucket) {
+		t.Fatal("device cache retained")
+	}
+	f.request("GET", path, second.secret, "", 401)
+	f.request("GET", path, foreign.secret, "", 200)
+	f.request("DELETE", path+"/self", me.secret, "", 200)
+	f.request("GET", path, me.secret, "", 401)
+	f.request("GET", path, foreign.secret, "", 200)
+}
+
+func TestOpenSessionGrantRollback(t *testing.T) {
+	f := openTest(t)
+	me := f.oauth(f.owner, "dfoa_", "", "")
+	connection := f.oauth(f.owner, "dfoa_", "openapi:read", f.tenant)
+	path := "/account/sessions/" + connection.id
+	pgtest.Exec(t, f.db, `INSERT INTO oauth_refresh_tokens(id,grant_id,token_hash,expires_at) VALUES(gen_random_uuid(),$1,'refresh',now()+interval '1 day')`, connection.grant)
+	check := func(live bool) {
+		t.Helper()
+		var grant, token, refresh bool
+		err := f.db.QueryRow(t.Context(), `SELECT g.revoked_at IS NULL,k.revoked_at IS NULL AND k.token_hash IS NOT NULL,
+ EXISTS(SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id=g.id)
+ FROM oauth_grants g JOIN oauth_access_tokens k ON k.grant_id=g.id WHERE k.id=$1`, connection.id).Scan(&grant, &token, &refresh)
+		if err != nil || grant != live || token != live || refresh != live {
+			t.Fatal(grant, token, refresh, err)
+		}
+	}
+	pgtest.Exec(t, f.db, "ALTER TABLE oauth_access_tokens ADD CONSTRAINT require_live CHECK (revoked_at IS NULL)")
+	f.request("DELETE", path, me.secret, "", 503)
+	check(true)
+	f.request("GET", "/workspaces", connection.secret, "", 200)
+	pgtest.Exec(t, f.db, "ALTER TABLE oauth_access_tokens DROP CONSTRAINT require_live")
+	f.request("DELETE", path, me.secret, "", 200)
+	check(false)
+	f.request("GET", "/workspaces", connection.secret, "", 401)
+	f.request("GET", "/workspaces", me.secret, "", 200)
+}

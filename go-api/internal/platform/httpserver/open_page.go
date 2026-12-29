@@ -22,8 +22,8 @@ func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
 // declared by the operation. Preserve the first value of duplicate keys.
 type OpenPage struct{ Page, Limit int }
 
-func ParseOpenPage(w http.ResponseWriter, r *http.Request, extra ...string) (OpenPage, bool) {
-	p := OpenPage{1, 20}
+func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, extra ...string) (OpenPage, bool) {
+	p := OpenPage{1, defaultLimit}
 	q := r.URL.Query()
 	var details []InvalidInput
 	number := func(k string, value *int) {

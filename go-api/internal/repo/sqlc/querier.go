@@ -198,6 +198,7 @@ type Querier interface {
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
+	CountOAuthSessions(ctx context.Context, account string) (int64, error)
 	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
@@ -244,6 +245,7 @@ type Querier interface {
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
+	DeleteGrantRefreshTokens(ctx context.Context, grantID string) error
 	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
 	DeletePersonalResource(ctx context.Context, arg DeletePersonalResourceParams) error
 	DeletePersonalWorkspace(ctx context.Context, arg DeletePersonalWorkspaceParams) error
@@ -391,6 +393,7 @@ type Querier interface {
 	// Called with the application locked in the run admission transaction.
 	LinkTriggerRun(ctx context.Context, arg LinkTriggerRunParams) (int64, error)
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
+	ListOAuthSessions(ctx context.Context, arg ListOAuthSessionsParams) ([]ListOAuthSessionsRow, error)
 	ListProviderBindings(ctx context.Context, tenant string) ([]ListProviderBindingsRow, error)
 	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
@@ -436,6 +439,8 @@ type Querier interface {
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
+	LockOAuthGrant(ctx context.Context, arg LockOAuthGrantParams) (string, error)
+	LockOAuthSession(ctx context.Context, arg LockOAuthSessionParams) (string, error)
 	LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (LockOwnedTaskRow, error)
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
@@ -618,6 +623,9 @@ type Querier interface {
 	// A key losing its *last* binding would become a tenant-wide credential.
 	// Revoke it under the workspace lock before the binding is cascaded away.
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
+	RevokeOAuthDevice(ctx context.Context, arg RevokeOAuthDeviceParams) error
+	RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantParams) error
+	RevokeOAuthGrantTokens(ctx context.Context, arg RevokeOAuthGrantTokensParams) error
 	RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
@@ -647,6 +655,7 @@ type Querier interface {
 	SegmentViews(ctx context.Context, arg SegmentViewsParams) ([]SegmentViewsRow, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
+	SessionGrantID(ctx context.Context, arg SessionGrantIDParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
 	SetDatasetAPI(ctx context.Context, arg SetDatasetAPIParams) error

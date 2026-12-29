@@ -42,8 +42,6 @@ DELETE	/console/api/workspaces/current/trigger-provider/<path:provider>/oauth/cl
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
-DELETE	/openapi/v1/account/sessions/<string:session_id>
-DELETE	/openapi/v1/account/sessions/self
 DELETE	/openapi/v1/apps/<string:app_id>
 DELETE	/openapi/v1/apps/<string:app_id>/api-keys/<string:api_key_id>
 DELETE	/openapi/v1/apps/<string:app_id>/env/<string:env_id>
@@ -393,7 +391,6 @@ GET	/mcp/knowledge
 GET	/mcp/openapi.json
 GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
-GET	/openapi/v1/account/sessions
 GET	/openapi/v1/apps
 GET	/openapi/v1/apps/<string:app_id>
 GET	/openapi/v1/apps/<string:app_id>/api-keys

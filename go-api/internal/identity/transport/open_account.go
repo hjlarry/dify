@@ -35,7 +35,7 @@ func (o *OpenAPI) openAccount(w http.ResponseWriter, r *http.Request, caller dom
 }
 
 func (o *OpenAPI) openWorkspaces(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
-	page, ok := httpserver.ParseOpenPage(w, r)
+	page, ok := httpserver.ParseOpenPage(w, r, 20)
 	if !ok {
 		return
 	}

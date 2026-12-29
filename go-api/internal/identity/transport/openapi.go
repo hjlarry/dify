@@ -45,6 +45,9 @@ func NewOpenAPI(c Console) *OpenAPI {
 		panic(err)
 	}
 	o.ops = catalog.Ops
+	o.Handle("get.account.session", domain.OpenPolicy{}, o.openSessions)
+	o.Handle("delete.account.current_session", domain.OpenPolicy{}, o.revokeSession)
+	o.Handle("delete.account.session", domain.OpenPolicy{}, o.revokeSession)
 	o.Handle("describe.account", domain.OpenPolicy{Personal: true}, o.openAccount)
 	o.Handle("get.workspace", domain.OpenPolicy{Personal: true, Resource: true, Grant: true}, o.openWorkspaces)
 	o.Handle("describe.workspace", domain.OpenPolicy{Personal: true, Grant: true, Workspace: true}, o.openWorkspace)

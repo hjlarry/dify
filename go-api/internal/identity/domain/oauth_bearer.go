@@ -8,7 +8,17 @@ import (
 
 const OpenAPIResource = "/openapi/v1/mcp"
 
+var ErrOpenSession = Reject(404, "not_found", "session not found")
+
+type OAuthSession struct {
+	ID, Prefix, Client, Device string
+	CreatedAt, ExpiresAt       time.Time
+	LastUsedAt                 *time.Time
+}
+
 type OAuthStore interface {
+	OAuthSessions(ctx context.Context, account string, page, limit int) ([]OAuthSession, int, error)
+	RevokeOAuthSession(ctx context.Context, account, token string) (string, error)
 	OAuthBearer(context.Context, OAuthCredential) (OAuthBearer, error)
 }
 
