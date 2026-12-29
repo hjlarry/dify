@@ -95,3 +95,23 @@ func (s *Store) AuthorizeKey(ctx context.Context, key domain.OpenKey, workspace,
 	}
 	return g, nil
 }
+
+func (s *Store) OpenApp(ctx context.Context, app string) (domain.OpenAppTarget, error) {
+	id, err := uuid.Parse(app)
+	if err != nil {
+		return domain.OpenAppTarget{}, domain.ErrOpenApp
+	}
+	r, err := sqlc.New(s.pool).OpenAppTarget(ctx, id.String())
+	if err != nil {
+		return domain.OpenAppTarget{}, notFound(err, domain.ErrOpenApp)
+	}
+	target := domain.OpenAppTarget{
+		ServiceSubject: domain.ServiceSubject{AppID: r.AppID, TenantID: r.TenantID, Name: r.Name, Mode: r.Mode,
+			WorkflowID: r.WorkflowID, ModelConfigID: r.ModelConfigID, MaxActiveRequests: r.MaxActiveRequests},
+		AgentID: r.AgentID, Maintainer: r.OwnerID, Description: r.Description, TenantStatus: r.TenantStatus, Enabled: r.EnableApi,
+	}
+	if r.UpdatedAt.Valid {
+		target.UpdatedAt = &r.UpdatedAt.Time
+	}
+	return target, nil
+}

@@ -11,6 +11,61 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const openAppTarget = `-- name: OpenAppTarget :one
+SELECT a.id::text AS app_id, a.tenant_id::text AS tenant_id, a.mode, a.name,
+       coalesce(a.description,'')::text AS description, a.updated_at, a.enable_api, a.max_active_requests,
+       coalesce(t.status,'')::text AS tenant_status,
+       coalesce(a.workflow_id::text,'')::text AS workflow_id,
+       coalesce(a.app_model_config_id::text,'')::text AS model_config_id,
+       coalesce(g.id::text,'')::text AS agent_id,
+       coalesce(CASE WHEN g.id IS NULL THEN a.maintainer::text WHEN g.status='active' THEN g.created_by::text END,'')::text AS owner_id
+FROM apps a LEFT JOIN tenants t ON t.id=a.tenant_id
+LEFT JOIN agents g ON a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.id
+  AND g.scope='roster' AND g.source IN ('agent_app','imported')
+WHERE a.id=$1::text::uuid AND a.status='normal'
+AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
+AND a.mode IN ('workflow','advanced-chat','agent-chat','chat','agent')
+`
+
+type OpenAppTargetRow struct {
+	AppID             string           `json:"app_id"`
+	TenantID          string           `json:"tenant_id"`
+	Mode              string           `json:"mode"`
+	Name              string           `json:"name"`
+	Description       string           `json:"description"`
+	UpdatedAt         pgtype.Timestamp `json:"updated_at"`
+	EnableApi         bool             `json:"enable_api"`
+	MaxActiveRequests *int32           `json:"max_active_requests"`
+	TenantStatus      string           `json:"tenant_status"`
+	WorkflowID        string           `json:"workflow_id"`
+	ModelConfigID     string           `json:"model_config_id"`
+	AgentID           string           `json:"agent_id"`
+	OwnerID           string           `json:"owner_id"`
+}
+
+// Load runtime and permission coordinates together, even for an app with
+// its Service API switched off. A workspace admin may need to enable it.
+func (q *Queries) OpenAppTarget(ctx context.Context, app string) (OpenAppTargetRow, error) {
+	row := q.db.QueryRow(ctx, openAppTarget, app)
+	var i OpenAppTargetRow
+	err := row.Scan(
+		&i.AppID,
+		&i.TenantID,
+		&i.Mode,
+		&i.Name,
+		&i.Description,
+		&i.UpdatedAt,
+		&i.EnableApi,
+		&i.MaxActiveRequests,
+		&i.TenantStatus,
+		&i.WorkflowID,
+		&i.ModelConfigID,
+		&i.AgentID,
+		&i.OwnerID,
+	)
+	return i, err
+}
+
 const openKeyApps = `-- name: OpenKeyApps :many
 SELECT a.id::text AS id, (a.status='normal' AND a.enable_api)::boolean AS enabled
 FROM resource_access_tokens_relation r JOIN resource_access_tokens k ON k.id=r.token_id

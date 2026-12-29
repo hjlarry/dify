@@ -1,10 +1,14 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 var (
 	ErrGrantScope     = Reject(403, "forbidden", "insufficient_scope")
 	ErrBearerInvalid  = Reject(401, "unauthorized", "invalid bearer")
+	ErrOpenApp        = Reject(404, "not_found", "app not found")
 	ErrOpenKeyInvalid = Reject(401, "unauthorized", "invalid_bearer")
 	ErrOpenWorkspace  = Reject(404, "not_found", "workspace not found")
 	ErrOpenResource   = Reject(403, "forbidden", "resource_not_authorized")
@@ -19,7 +23,15 @@ type OpenResourceGrant struct {
 	Apps      []string
 }
 
+type OpenAppTarget struct {
+	ServiceSubject
+	AgentID, Maintainer, Description, TenantStatus string
+	UpdatedAt                                      *time.Time
+	Enabled                                        bool
+}
+
 type OpenStore interface {
+	OpenApp(ctx context.Context, app string) (OpenAppTarget, error)
 	OpenMemberships(ctx context.Context, account string) ([]Workspace, error)
 	OpenWorkspace(ctx context.Context, account, tenant string) (Workspace, error)
 	OpenKey(ctx context.Context, secret string) (OpenKey, error)

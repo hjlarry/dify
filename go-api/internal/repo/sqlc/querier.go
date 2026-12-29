@@ -499,6 +499,9 @@ type Querier interface {
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
+	// Load runtime and permission coordinates together, even for an app with
+	// its Service API switched off. A workspace admin may need to enable it.
+	OpenAppTarget(ctx context.Context, app string) (OpenAppTargetRow, error)
 	// The cross-workspace feed is ordered by membership workspace, then the
 	// workspace's last-modified order. Apply every visibility gate before the
 	// window count, so neither a page nor its total reveals a denied app.

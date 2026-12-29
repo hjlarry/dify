@@ -88,3 +88,39 @@ func TestOpenKeyAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestOpenAppTarget(t *testing.T) {
+	db := pgtest.Open(t)
+	s := New(db, t.TempDir())
+	ctx := t.Context()
+	tenant, app, maintainer, actor, agent, flow := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO tenants(id,name) VALUES($1,'Workspace')`, tenant)
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,maintainer,workflow_id,updated_at)
+        VALUES($1,$2,'One','workflow',false,false,$3,$4,'2026-05-11 15:42:31.03')`, app, tenant, maintainer, flow)
+	check := func(owner, bound string) {
+		t.Helper()
+		x, err := s.OpenApp(ctx, app)
+		if err != nil || x.Enabled || x.AppID != app || x.TenantID != tenant || x.TenantStatus != "normal" || x.WorkflowID != flow ||
+			x.Maintainer != owner || x.AgentID != bound || x.UpdatedAt == nil || x.UpdatedAt.Nanosecond() != 30000000 {
+			t.Fatal(x, err)
+		}
+	}
+	check(maintainer, "")
+	pgtest.Exec(t, db, `UPDATE apps SET mode='agent' WHERE id=$1`, app)
+	pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,name,description,role,scope,source,app_id,created_by)
+        VALUES($1,$2,'Bound','','','roster','agent_app',$3,$4)`, agent, tenant, app, actor)
+	check(actor, agent)
+	pgtest.Exec(t, db, `UPDATE agents SET status='archived' WHERE id=$1`, agent)
+	check("", agent)
+	pgtest.Exec(t, db, `UPDATE agents SET scope='workflow_only',backing_app_id=app_id,app_id=NULL WHERE id=$1`, agent)
+	for _, id := range []string{app, "bad", uuid.NewString()} {
+		if _, err := s.OpenApp(ctx, id); !errors.Is(err, domain.ErrOpenApp) {
+			t.Fatal(id, err)
+		}
+	}
+	pgtest.Exec(t, db, `DELETE FROM agents WHERE id=$1`, agent)
+	pgtest.Exec(t, db, `UPDATE apps SET status='disabled' WHERE id=$1`, app)
+	if _, err := s.OpenApp(ctx, app); !errors.Is(err, domain.ErrOpenApp) {
+		t.Fatal(err)
+	}
+}
