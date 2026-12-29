@@ -2,8 +2,6 @@ package adapter
 
 import (
 	"context"
-
-	"errors"
 	"io"
 	"mime"
 	"net/http"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
@@ -270,20 +269,9 @@ func (f *Files) Store(ctx context.Context, name, media string, data []byte) (eng
 	if err != nil {
 		return engine.File{}, err
 	}
-	if err = f.Storage.Objects.Create(ctx, u.Key, data); err != nil {
-		return engine.File{}, err
-	}
-	if err = f.Writer.CreateToolFile(ctx, f.Job, u); err != nil {
-		clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		// A lost acknowledgement must not leave a committed row with a missing object.
-		existing, readErr := f.Storage.Store.ToolFile(clean, o.Tenant, u.ID)
-		if readErr == nil && existing.Key == u.Key {
-			return item, nil
-		}
-		if errors.Is(readErr, knowledge.ErrFile) {
-			err = errors.Join(err, f.Storage.Objects.Remove(clean, u.Key))
-		}
+	if err = f.Storage.PersistTool(ctx, u, data, func(ctx context.Context, v knowledge.Upload) error {
+		return f.Writer.CreateToolFile(ctx, f.Job, v)
+	}); err != nil {
 		return engine.File{}, err
 	}
 	return item, nil

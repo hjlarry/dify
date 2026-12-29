@@ -118,3 +118,27 @@ func (f Files) Extract(ctx context.Context, u domain.Upload) (string, error) {
 	}
 	return f.Extractor.Extract(ctx, "."+u.Extension, u.Media, b)
 }
+
+// PersistTool writes the bytes first. Only remove them if the owner's
+// transaction definitely did not commit, including on lost acknowledgements.
+func (f Files) PersistTool(ctx context.Context, u domain.Upload, data []byte, write func(context.Context, domain.Upload) error) error {
+	if f.Objects == nil || f.Store == nil || write == nil || uuid.Validate(u.ID) != nil || uuid.Validate(u.Tenant) != nil || u.Size != int64(len(data)) || u.Key != "tools/"+u.Tenant+"/"+u.ID+"."+u.Extension || strings.ContainsAny(u.Extension, "/\\") {
+		return domain.ErrFile
+	}
+	if err := f.Objects.Create(ctx, u.Key, data); err != nil {
+		return err
+	}
+	if err := write(ctx, u); err != nil {
+		clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		existing, readErr := f.Store.ToolFile(clean, u.Tenant, u.ID)
+		if readErr == nil && existing.Key == u.Key {
+			return nil
+		}
+		if errors.Is(readErr, domain.ErrFile) {
+			err = errors.Join(err, f.Objects.Remove(clean, u.Key))
+		}
+		return err
+	}
+	return nil
+}

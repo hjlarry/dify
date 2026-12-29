@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"encoding/json"
+	"errors"
+)
 
 var (
 	ErrFileTenant = errors.New("tenant not found")
@@ -21,4 +24,26 @@ func (o FileOwner) ActorRole() string {
 		return "end-user"
 	}
 	return o.Role
+}
+
+type AgentUpload struct {
+	FileOwner
+	Filename  string          `json:"filename"`
+	MIME      string          `json:"mimetype"`
+	MaxSize   *int64          `json:"max_size"`
+	Authority json.RawMessage `json:"agent_call_authority"`
+}
+type FileMapping struct {
+	Method    string `json:"transfer_method"`
+	Reference string `json:"reference"`
+	URL       string `json:"url"`
+}
+type AgentDownload struct {
+	Tenant    string          `json:"tenant_id"`
+	User      string          `json:"user_id"`
+	Role      string          `json:"user_from"`
+	Origin    string          `json:"invoke_from"`
+	File      FileMapping     `json:"file"`
+	Frontend  bool            `json:"for_frontend"`
+	Authority json.RawMessage `json:"agent_call_authority"`
 }

@@ -1,7 +1,14 @@
 package conversation_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -74,5 +81,106 @@ func TestAgentFileOwner(t *testing.T) {
 	file.ID = uuid.NewString()
 	if err := h.s.Store.SaveGrantedFile(ctx, account, file); !errors.Is(err, domain.ErrFileGrant) || h.count("tool_files") != 1 {
 		t.Fatal(err)
+	}
+}
+
+func (h *host) fileRequest(action string, body obj, status int) obj {
+	h.t.Helper()
+	data := h.inner("agent/files/"+action+"-request", "test-inner", body, status)
+	var result obj
+	if err := json.Unmarshal(data, &result); err != nil {
+		h.t.Fatal(err)
+	}
+	return result
+}
+
+func (h *host) sendFile(uri, name, media, content string, status int) obj {
+	h.t.Helper()
+	var buffer bytes.Buffer
+	wc := multipart.NewWriter(&buffer)
+	part, err := wc.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="file"; filename="` + name + `"`}, "Content-Type": {media}})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err = io.WriteString(part, content); err != nil {
+		h.t.Fatal(err)
+	}
+	if err = wc.Close(); err != nil {
+		h.t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(h.t.Context(), "POST", h.c.URL+uri, &buffer)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", wc.FormDataContentType())
+	resp, err := h.c.Client.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var result obj
+	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil || resp.StatusCode != status {
+		h.t.Fatal(err, resp.StatusCode, result)
+	}
+	return result
+}
+
+func TestAgentFileTransfers(t *testing.T) {
+	h := newHost(t, greeting)
+	turn, c := h.callbackTurn(agentSoul)
+	const name = "计划&报告.txt"
+	request := obj{"tenant_id": c.Tenant, "user_id": c.User, "user_from": c.Role, "conversation_id": turn.Conversation, "filename": name, "mimetype": "text/plain", "max_size": 6}
+	uri := h.fileRequest("upload", request, 200)["upload_uri"].(string)
+	if !strings.HasPrefix(uri, "/files/upload/for-plugin?") || strings.Contains(uri, name) {
+		t.Fatal("bad upload ticket")
+	}
+	h.sendFile(uri, name, "text/plain", "too big", 413)
+	h.sendFile(uri, "different.txt", "text/plain", "hi", 403)
+	h.sendFile(uri, name, "image/jpeg", "hi", 403)
+	h.sendFile(strings.Replace(uri, "max_size=6", "max_size=60", 1), name, "text/plain", "hi", 403)
+	h.sendFile(strings.Replace(uri, c.User, h.c.Account, 1), name, "text/plain", "hi", 403)
+	if h.count("tool_files") != 0 {
+		t.Fatal("stored rejected content")
+	}
+	created := h.sendFile(uri, name, "text/plain", "原文", 201)
+	if created["user_id"] != turn.User || created["tenant_id"] != turn.Tenant || created["size"] != float64(6) || created["extension"] != ".txt" || created["conversation_id"] != turn.Conversation || h.count("tool_files") != 1 {
+		t.Fatal(created)
+	}
+	mapping := obj{"transfer_method": "tool_file", "reference": created["reference"]}
+	download := obj{"tenant_id": c.Tenant, "user_id": c.User, "user_from": c.Role, "invoke_from": c.Origin, "file": mapping, "for_frontend": false}
+	result := h.fileRequest("download", download, 200)
+	link := result["download_uri"].(string)
+	if !strings.HasPrefix(link, "/files/tools/"+created["id"].(string)+".txt?") || result["filename"] != name || result["mime_type"] != "text/plain" || result["size"] != float64(6) {
+		t.Fatal(result)
+	}
+	resp := h.request("GET", link, nil, 200)
+	b, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || string(b) != "原文" {
+		t.Fatal(err, string(b))
+	}
+	mapping["reference"] = created["id"]
+	h.fileRequest("download", download, 400)
+	mapping["reference"] = created["reference"]
+	other := uuid.NewString()
+	h.exec(`INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'service-api','other')`, other, c.Tenant, c.App)
+	download["user_id"] = other
+	if denied := h.fileRequest("download", download, 404); denied["code"] != "file_not_accessible" {
+		t.Fatal(denied)
+	}
+	download["user_id"] = c.User
+	h.exec("UPDATE tool_files SET agent_run_id=$1 WHERE id=$2", uuid.NewString(), created["id"])
+	h.fileRequest("download", download, 404)
+	h.request("GET", link, nil, 404).Body.Close()
+	request["user_id"], request["user_from"], request["conversation_id"] = h.c.Account, "account", nil
+	account := h.fileRequest("upload", request, 200)["upload_uri"].(string)
+	h.exec("DELETE FROM tenant_account_joins WHERE account_id=$1 AND tenant_id=$2", h.c.Account, c.Tenant)
+	h.sendFile(account, name, "text/plain", "hi", 403)
+	if rejected := h.fileRequest("upload", request, 404); rejected["code"] != "user_not_found" {
+		t.Fatal(rejected)
+	}
+	request["tenant_id"] = uuid.NewString()
+	if rejected := h.fileRequest("upload", request, 404); rejected["code"] != "tenant_not_found" {
+		t.Fatal(rejected)
 	}
 }

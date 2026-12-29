@@ -2,11 +2,12 @@ package usecase
 
 import (
 	"context"
-	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"path"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
 func (f Files) ToolBytes(ctx context.Context, u domain.Upload) ([]byte, error) {
@@ -36,6 +37,9 @@ func (f Files) SignedTool(ctx context.Context, name, stamp, nonce, signature str
 	u, err := f.Store.ToolFile(ctx, tenant, id)
 	if err != nil {
 		return domain.Upload{}, nil, err
+	}
+	if u.AgentRun != "" {
+		return domain.Upload{}, nil, domain.ErrFile
 	}
 	u.Extension = extension
 	data, err := f.ToolBytes(ctx, u)
