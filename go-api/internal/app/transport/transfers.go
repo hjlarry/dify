@@ -77,15 +77,18 @@ func writeImport(w http.ResponseWriter, result domain.ImportResult, err error) e
 	if err != nil {
 		return err
 	}
-	status := 200
+	httpserver.WriteJSON(w, importStatus(result), result)
+	return nil
+}
+
+func importStatus(result domain.ImportResult) int {
 	switch result.Status {
 	case "failed":
-		status = 400
+		return 400
 	case "pending":
-		status = 202
+		return 202
 	}
-	httpserver.WriteJSON(w, status, result)
-	return nil
+	return 200
 }
 
 func (a API) importApp(w http.ResponseWriter, r *http.Request, s domain.Scope) error {

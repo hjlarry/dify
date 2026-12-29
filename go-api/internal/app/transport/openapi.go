@@ -22,6 +22,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("describe.node_type", discover, openNodeTypes)
 	imports := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true, WriteGrant: true}
 	handle("check.console_app.dsl", imports, a.workspaceDSL(a.openCheckDSL))
+	handle("import.console_app.dsl", imports, a.workspaceDSL(a.openImportDSL))
+	handle("confirm.console_app.dsl_import", imports, a.workspaceDSL(a.openConfirmDSL))
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
 	exportPolicy := author
 	exportPolicy.WriteGrant = true

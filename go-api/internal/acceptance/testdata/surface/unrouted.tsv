@@ -738,8 +738,6 @@ POST	/openapi/v1/oauth/revoke
 POST	/openapi/v1/oauth/token
 POST	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers
 POST	/openapi/v1/workspaces/<string:workspace_id>/apps/advanced-chat
-POST	/openapi/v1/workspaces/<string:workspace_id>/apps/imports
-POST	/openapi/v1/workspaces/<string:workspace_id>/apps/imports/<string:import_id>:confirm
 POST	/openapi/v1/workspaces/<string:workspace_id>/apps/workflow
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>:updateByText
