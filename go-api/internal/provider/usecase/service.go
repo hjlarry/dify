@@ -26,6 +26,7 @@ type Daemon interface {
 	domain.Invoker
 	domain.Manager
 	domain.ToolCatalog
+	ToolParameters(context.Context, domain.ToolRequest) ([]domain.Object, error)
 	AgentProviders(context.Context, string) ([]domain.AgentProvider, error)
 	AgentProvider(context.Context, string, domain.ID) (domain.AgentProvider, error)
 	TriggerProviders(context.Context, string) ([]domain.TriggerProvider, error)

@@ -20,11 +20,16 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 	if err != nil {
 		return req, err
 	}
+	return s.resolveDeclaredTool(ctx, sc, p, name, credential)
+}
+
+func (s *Service) resolveDeclaredTool(ctx context.Context, sc domain.Scope, p domain.ToolProvider, name, credential string) (domain.ToolRequest, error) {
 	var record domain.ToolCredential
 	if len(p.Schema("api-key"))+len(p.Schema("oauth2")) > 0 {
-		record, err = s.toolCredential(ctx, sc, id, credential)
+		var err error
+		record, err = s.toolCredential(ctx, sc, p.ID, credential)
 		if err != nil {
-			return req, err
+			return domain.ToolRequest{}, err
 		}
 	}
 	return s.prepareTool(ctx, sc, p, name, &record)
