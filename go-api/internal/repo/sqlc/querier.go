@@ -232,6 +232,7 @@ type Querier interface {
 	CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error)
 	CreateChildConversation(ctx context.Context, arg CreateChildConversationParams) (int64, error)
 	CreateChildRuntimeApp(ctx context.Context, arg CreateChildRuntimeAppParams) (string, error)
+	CreateCustomAPITool(ctx context.Context, arg CreateCustomAPIToolParams) (string, error)
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
@@ -246,6 +247,7 @@ type Querier interface {
 	CreateWebVisitor(ctx context.Context, arg CreateWebVisitorParams) (string, error)
 	CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
+	CustomAPITool(ctx context.Context, arg CustomAPIToolParams) (CustomAPIToolRow, error)
 	// Cross-tenant totals only, for the offline worker handoff. Only retained
 	// run types participate. Match the complete owner, not just the run UUID.
 	CutoverWork(ctx context.Context) (CutoverWorkRow, error)
@@ -665,6 +667,7 @@ type Querier interface {
 	// Compare timestamps in PostgreSQL before converting to API epoch seconds.
 	ReleaseSnapshot(ctx context.Context, arg ReleaseSnapshotParams) ([]ReleaseSnapshotRow, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
+	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
 	// Match a literal plugin prefix. Underscores in plugin names are not wildcards.
@@ -840,6 +843,7 @@ type Querier interface {
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateAppMCP(ctx context.Context, arg UpdateAppMCPParams) (AppMcpServer, error)
+	UpdateCustomAPITool(ctx context.Context, arg UpdateCustomAPIToolParams) (int64, error)
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
 	UpdateExternalTemplate(ctx context.Context, arg UpdateExternalTemplateParams) (int64, error)
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)

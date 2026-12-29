@@ -85,13 +85,16 @@ func (s *Store) PublishTool(ctx context.Context, sc domain.Scope, r domain.Store
 		return replaceToolLabels(ctx, q, "workflow", key, r.Labels)
 	})
 	if err != nil {
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "22001") {
-			return "", domain.ErrInvalid
-		}
-		return "", err
+		return "", storedToolError(err)
 	}
 	return key, nil
+}
+func storedToolError(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "22001") {
+		return domain.ErrInvalid
+	}
+	return err
 }
 
 func (s *Store) UnpublishTool(ctx context.Context, sc domain.Scope, tool string) error {

@@ -94,6 +94,8 @@ type ToolCredential struct {
 }
 
 type APITool struct {
+	Privacy                                      *string
+	Disclaimer                                   string
 	Name, Schema, SchemaType, Tools, Description string
 	Credentials                                  string `json:"-"`
 }
@@ -130,6 +132,9 @@ type StoredProvider struct {
 }
 
 type ToolStore interface {
+	CustomAPI(ctx context.Context, tenant, name string) (StoredProvider, error)
+	SaveAPI(ctx context.Context, sc Scope, row StoredProvider, previous *StoredProvider) error
+	RemoveAPI(ctx context.Context, sc Scope, name string) error
 	PublishedTool(ctx context.Context, tenant, tool, app string) (StoredProvider, error)
 	PublishTool(ctx context.Context, sc Scope, record StoredProvider, check func(StoredProvider) error) (string, error)
 	UnpublishTool(ctx context.Context, sc Scope, tool string) error
