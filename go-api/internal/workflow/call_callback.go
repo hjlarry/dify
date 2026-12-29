@@ -7,11 +7,22 @@ import (
 )
 
 func (s *Service) ChildAccess(ctx context.Context, tenant, app, conversation string, id domain.ChildIdentity) (*domain.ChildAccess, error) {
-	w, participant, err := s.Runs.ChildCallback(ctx, tenant, app, conversation, id)
+	if id.Run == "" {
+		return nil, domain.ErrCallUnavailable
+	}
+	return s.ChildContext(ctx, tenant, app, conversation, id, false)
+}
+
+func (s *Service) ChildContext(ctx context.Context, tenant, app, conversation string, id domain.ChildIdentity, report bool) (*domain.ChildAccess, error) {
+	w, participant, err := s.Runs.ChildCallback(ctx, tenant, app, conversation, id, report)
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.selectCall(ctx, w.Parent, w.Record.Target, w.Record.Snapshot, w.Record.Materials)
+	refs := w.Record.Materials
+	if report {
+		refs = nil
+	}
+	v, err := s.selectCall(ctx, w.Parent, w.Record.Target, w.Record.Snapshot, refs)
 	if err != nil {
 		return nil, err
 	}

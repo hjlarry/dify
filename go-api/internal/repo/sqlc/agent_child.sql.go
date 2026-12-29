@@ -11,21 +11,24 @@ import (
 
 const activeAgentChild = `-- name: ActiveAgentChild :one
 SELECT c.id::text AS id FROM agent_call_contexts x
-JOIN agent_calls c ON c.tenant_id=x.tenant_id AND c.id=x.active_call_id
- AND c.context_id=x.id AND c.context_generation=x.generation
+JOIN agent_calls c ON c.tenant_id=x.tenant_id AND c.context_id=x.id
 WHERE x.tenant_id=$1::text::uuid AND x.id=$2::text::uuid
- AND c.status='running' AND c.execution_ref IS NOT NULL AND c.terminal_at IS NULL
+ AND c.execution_ref IS NOT NULL AND (
+ (c.id=x.active_call_id AND c.context_generation=x.generation AND c.status='running' AND c.terminal_at IS NULL)
+ OR ($3::boolean AND c.terminal_at IS NOT NULL))
+ORDER BY c.context_generation DESC LIMIT 1
 `
 
 type ActiveAgentChildParams struct {
 	Tenant    string `json:"tenant"`
 	ContextID string `json:"context_id"`
+	Report    bool   `json:"report"`
 }
 
 // The model gateway carries the run ID but never a dispatch token. A
 // continuing child must occupy the same generation of the context.
 func (q *Queries) ActiveAgentChild(ctx context.Context, arg ActiveAgentChildParams) (string, error) {
-	row := q.db.QueryRow(ctx, activeAgentChild, arg.Tenant, arg.ContextID)
+	row := q.db.QueryRow(ctx, activeAgentChild, arg.Tenant, arg.ContextID, arg.Report)
 	var id string
 	err := row.Scan(&id)
 	return id, err

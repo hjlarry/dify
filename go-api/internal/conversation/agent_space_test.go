@@ -11,15 +11,19 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 const prepareSpacePath = "agent/knowledge/prepare"
 const controlSpace = "38c4c395-c286-4c8e-983a-7281319f36bb"
 
 func (h *host) spaceGateway(base string) chan knowledge.SpaceAccess {
+	return h.spaceGatewayFor(base, h.req.App)
+}
+func (h *host) spaceGatewayFor(base, app string) chan knowledge.SpaceAccess {
 	issued := make(chan knowledge.SpaceAccess, 20)
 	g, err := datasets.NewSpaceGateway(base, func(_ context.Context, a knowledge.SpaceAccess) (knowledge.SpaceGrant, error) {
-		if a.Control != controlSpace || a.App != h.req.App || a.Tenant != h.c.Tenant {
+		if a.Control != controlSpace || a.App != app || a.Tenant != h.c.Tenant {
 			return knowledge.SpaceGrant{}, knowledge.ErrSpaceDenied
 		}
 		issued <- a
@@ -108,6 +112,78 @@ func TestAgentSpaceAuthorization(t *testing.T) {
 			}
 			if call(403)["code"] != "KNOWLEDGE_CONTEXT_INVALID" || len(issued) != 0 {
 				t.Fatal("invalid execution issued a capability")
+			}
+		})
+	}
+}
+
+func TestAgentChildSpaces(t *testing.T) {
+	for _, kind := range []string{"dify", "temporary"} {
+		t.Run(kind, func(t *testing.T) {
+			h := newHost(t, greeting)
+			h.credentials()
+			h.connectAgent(nil)
+			h.s.Workflows.AgentShellEnabled = true
+			var c parentClient
+			var output any = 1
+			temporary := kind == "temporary"
+			if temporary {
+				c = h.temporaryClient(nativeSpace(controlSpace))
+				output = true
+			} else {
+				c = h.parentClient()
+				h.exec("UPDATE agent_config_snapshots SET config_snapshot=$2 WHERE agent_id=$1", c.target, nativeSpace(controlSpace))
+			}
+			w, conf, auth := c.prepareChild(temporary)
+			issued := h.spaceGatewayFor("https://example.org", conf.App)
+			payload := spaceBody(conf.AgentCaller)
+			payload["execution_context"] = conf
+			payload["command"] = obj{"command_id": uuid.NewString(), "command": "spaces"}
+			call := func(status int) { t.Helper(); h.inner(prepareSpacePath, "test-inner", payload, status) }
+			call(403)
+			c.bindChild(w, auth)
+			if temporary {
+				bad := conf
+				bad.Temporary = nil
+				payload["execution_context"] = bad
+				call(403)
+				bad.Temporary = &domain.TemporaryContext{ID: w.ID, Token: uuid.NewString()}
+				payload["execution_context"] = bad
+				call(403)
+				payload["execution_context"] = conf
+			}
+			call(200)
+			if len(issued) != 1 {
+				t.Fatal("expected one grant")
+			}
+			grant := <-issued
+			if grant.App != conf.App || grant.Channel != "agent" || grant.User != c.owner.User || grant.SourceApp != c.owner.App {
+				t.Fatal("actor not scoped to original user")
+			}
+			payload["bindings"].([]obj)[0]["name"] = "new"
+			call(409)
+			payload["bindings"].([]obj)[0]["name"] = "Engineering"
+			if err := h.s.Workflows.Runs.FinishCall(t.Context(), w.CallPermit, run.CallTerminal{Key: "native:1", Status: "succeeded", Output: output}); err != nil {
+				t.Fatal(err)
+			}
+			call(403)
+			delete(payload, "command")
+			payload["investigation_id"], payload["query"], payload["answer"], payload["status"] = uuid.NewString(), "why?", "answer", "completed"
+			payload["attempts"] = []obj{{"command_id": uuid.NewString(), "control_space_id": controlSpace, "command": "search", "started_at_ms": 0, "elapsed_ms": 10, "outcome": "evidence", "evidence": controlSpace, "authorization_fingerprint": strings.Repeat("a", 64)}}
+			h.inner(investigationPath, "test-inner", payload, 202)
+			if h.count("go_agent_investigations WHERE position('dispatch_token' in convert_from(payload,'UTF8'))>0") != 0 {
+				t.Fatal("dispatch token persisted")
+			}
+			sent := false
+			h.s.Workflows.Knowledge.SendInvestigation = func(ctx context.Context, g knowledge.SpaceGrant, report knowledge.SpaceReport) error {
+				sent = true
+				if g.SourceApp != c.owner.App || g.App != conf.App || report.Answer != "answer" {
+					t.Error("wrong report owner")
+				}
+				return nil
+			}
+			if found, err := h.s.RunInvestigation(t.Context()); err != nil || !found || !sent || h.count("go_agent_investigations WHERE state='sent'") != 1 {
+				t.Fatal("missing report", found, sent, err)
 			}
 		})
 	}

@@ -16,6 +16,11 @@ func (s *Service) childAccess(ctx context.Context, c domain.AgentCaller, id run.
 	if err != nil {
 		return a, run.ErrAgentBinding
 	}
+	return matchChild(c, child)
+}
+
+func matchChild(c domain.AgentCaller, child *run.ChildAccess) (domain.AgentAccess, error) {
+	var a domain.AgentAccess
 	w, o := child.Work, child.Scope.Owner
 	expected := domain.AgentCaller{Tenant: o.Tenant, User: o.User, Role: o.Role, App: o.App, Conversation: o.Conversation, Agent: child.Scope.AppAgent, Origin: w.ChildOrigin(), Snapshot: child.Scope.AppVersion}
 	if v := child.Plan; v != nil {

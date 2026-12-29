@@ -23,7 +23,11 @@ func (s Store) QueueInvestigations(ctx context.Context, jobs []domain.Investigat
 		q := sqlc.New(tx)
 		for _, job := range jobs {
 			c := job.Context
-			if !job.Report.Valid(job.Control) || !c.Valid() {
+			validOwner := c.Valid()
+			if job.Child != "" {
+				validOwner = uuid.Validate(job.Child) == nil && c.Owner("").Principal().Valid() && uuid.Validate(c.Conversation) == nil
+			}
+			if !job.Report.Valid(job.Control) || c.Temporary != nil || !validOwner {
 				return knowledge.ErrInvalidReport
 			}
 			data, err := json.Marshal(job)

@@ -18,14 +18,18 @@ func (s *Service) QueueInvestigation(ctx context.Context, r domain.AgentInvestig
 	if err != nil {
 		return err
 	}
-	if _, err = s.agentSpaceScope(ctx, r.AgentSpaceScope, false); err != nil {
+	_, receipt, err := s.agentSpaceScope(ctx, r.AgentSpaceScope, false, "")
+	if err != nil {
 		return err
+	}
+	for i := range jobs {
+		jobs[i].Child = receipt
 	}
 	return s.Store.QueueInvestigations(ctx, jobs)
 }
 
 func (s *Service) deliverInvestigation(ctx context.Context, j domain.InvestigationJob) error {
-	p, err := s.agentSpaceScope(ctx, j.AgentSpaceScope, false)
+	p, _, err := s.agentSpaceScope(ctx, j.AgentSpaceScope, false, j.Child)
 	if err != nil {
 		return err
 	}

@@ -12,22 +12,24 @@ import (
 
 // ChildCallback resolves a trusted runtime callback against the current
 // generation. Model requests omit both the call ID and the dispatch token.
-func (s Runs) ChildCallback(ctx context.Context, tenant, app, conversation string, child domain.ChildIdentity) (domain.CallWork, string, error) {
+func (s Runs) ChildCallback(ctx context.Context, tenant, app, conversation string, child domain.ChildIdentity, report bool) (domain.CallWork, string, error) {
 	var empty domain.CallWork
-	native, err := uuid.Parse(child.Run)
-	if err != nil || !domain.CallUUID(tenant) || !domain.CallUUID(app) || !domain.CallUUID(conversation) {
+	if !domain.CallUUID(tenant) || !domain.CallUUID(app) || !domain.CallUUID(conversation) {
 		return empty, "", domain.ErrCallUnavailable
 	}
-	child.Run = native.String()
 	q := sqlc.New(s.Pool)
-	id, err := q.ActiveAgentChild(ctx, sqlc.ActiveAgentChildParams{Tenant: tenant, ContextID: conversation})
-	if err != nil {
-		return empty, "", noRow(err, domain.ErrCallUnavailable)
-	}
-	if child.ID != "" || child.Token != "" {
-		if !child.Valid() || id != child.ID {
+	id := child.ID
+	if id == "" {
+		if child.Token != "" {
 			return empty, "", domain.ErrCallUnavailable
 		}
+		var err error
+		id, err = q.ActiveAgentChild(ctx, sqlc.ActiveAgentChildParams{Tenant: tenant, ContextID: conversation, Report: report})
+		if err != nil {
+			return empty, "", noRow(err, domain.ErrCallUnavailable)
+		}
+	} else if !domain.CallUUID(id) || child.Token == "" && !report {
+		return empty, "", domain.ErrCallUnavailable
 	}
 	row, err := q.AgentWorkOwner(ctx, id)
 	if err != nil {
@@ -40,16 +42,26 @@ func (s Runs) ChildCallback(ctx context.Context, tenant, app, conversation strin
 	var w domain.CallWork
 	var participant string
 	err = s.withCall(ctx, p, id, func(q *sqlc.Queries, c lockedCall) error {
-		if !c.feedable(time.Now()) || c.row.Status != "running" || c.row.ContextID.String() != conversation || p.Tenant != tenant {
+		active := c.feedable(time.Now()) && c.row.Status == "running"
+		if !active && !(report && c.row.TerminalAt.Valid) || c.row.ContextID.String() != conversation || p.Tenant != tenant {
 			return domain.ErrCallInactive
 		}
-		if child.ID == "" {
+		// KnowledgeFS supplies a context without a native ID. For reports
+		// a stored receipt may replace the original private dispatch token.
+		if child.Token == "" {
 			child.ID, child.Token = id, c.row.DispatchToken.String()
 		}
+		if child.Run == "" {
+			child.Run = optionalValue(c.row.ExecutionRef)
+		}
+		native, err := uuid.Parse(child.Run)
+		if err != nil {
+			return domain.ErrCallUnavailable
+		}
+		child.Run = native.String()
 		if state, err := c.authorizeChild(child); err != nil || state != "" {
 			return domain.ErrCallUnavailable
 		}
-		var err error
 		w, err = c.work()
 		if err != nil {
 			return err

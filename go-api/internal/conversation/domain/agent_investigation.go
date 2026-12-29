@@ -19,6 +19,7 @@ type AgentInvestigation struct {
 }
 
 type InvestigationJob struct {
+	Child string `json:"agent_call_id,omitempty"`
 	AgentSpaceScope
 	Control string                `json:"control"`
 	Report  knowledge.SpaceReport `json:"report"`
