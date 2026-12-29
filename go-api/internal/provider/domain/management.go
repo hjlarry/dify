@@ -98,6 +98,7 @@ type InstallRequest struct {
 }
 
 type Manager interface {
+	Asset(ctx context.Context, tenant, identifier, name string) ([]byte, error)
 	Plugins(context.Context, string, PluginList) (Plugins, error)
 	Installed(context.Context, string, string) ([]string, error)
 	ByPluginIDs(context.Context, string, []string) ([]Object, error)

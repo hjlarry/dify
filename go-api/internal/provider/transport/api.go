@@ -56,6 +56,9 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, fn action) {
 
 func (a API) Register(mux *http.ServeMux) {
 	a.plugins(mux)
+	mux.HandleFunc("GET /console/api/workspaces/{tenant}/model-providers/{iconPath...}", a.modelIcon)
+	mux.HandleFunc("GET "+prefix+"plugin/icon", a.pluginIcon)
+	a.handle(mux, "GET", "plugin/asset", "", a.pluginAsset)
 	a.handle(mux, "GET", "tools/builtin", "", a.builtinTools)
 	for _, kind := range []string{"api", "workflow", "mcp"} {
 		a.handle(mux, "GET", "tools/"+kind, "", func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
