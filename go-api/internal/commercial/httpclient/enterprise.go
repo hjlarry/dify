@@ -179,6 +179,10 @@ func (e *enterpriseClient) CheckAccess(ctx context.Context, tenant, account, sce
 	return *out.Allowed, nil
 }
 
+func (e *enterpriseClient) AgentWhitelist(ctx context.Context, tenant, account string) (commercial.Whitelist, error) {
+	return e.whitelist(ctx, tenant, account, "agents")
+}
+
 func (e *enterpriseClient) AppWhitelist(ctx context.Context, tenant, account string) (commercial.Whitelist, error) {
 	return e.whitelist(ctx, tenant, account, "apps")
 }

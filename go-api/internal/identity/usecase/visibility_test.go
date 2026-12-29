@@ -36,3 +36,20 @@ func TestPersonalSelectionUsesResourceVisibility(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentVisibility(t *testing.T) {
+	p := commercial.ResourcePermissions{Default: []string{"agent.acl.edit", "app.acl.preview"}, Overrides: []commercial.Override{
+		{ResourceID: "a", PermissionSet: commercial.PermissionSet{Keys: []string{"agent.acl.preview"}}},
+		{ResourceID: "b", PermissionSet: commercial.PermissionSet{Keys: []string{"agent.acl.monitor"}}},
+	}}
+	anyMember := commercial.Whitelist{Unrestricted: true}
+	if v := visibility("agent", p, nil, anyMember); v.All || !slices.Equal(v.IDs, []string{"a"}) {
+		t.Fatal(v)
+	}
+	if !visibility("agent", p, []string{"agent.acl.preview"}, anyMember).All {
+		t.Fatal("missing default visibility")
+	}
+	if v := visibility("agent", p, []string{"agent.acl.preview"}, commercial.Whitelist{IDs: []string{"b"}}); v.All || !slices.Equal(v.IDs, []string{"b"}) {
+		t.Fatal(v)
+	}
+}

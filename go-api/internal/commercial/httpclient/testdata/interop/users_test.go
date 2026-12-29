@@ -52,6 +52,12 @@ func TestWhitelists(t *testing.T) {
 					t.Fatal("batch", err)
 				}
 			}
+			if kind == "agent" {
+				visible, err := e.AgentWhitelist(ctx, tenant, member)
+				if err != nil || (!visible.Unrestricted && !slices.Contains(visible.IDs, target.Resource)) {
+					t.Fatal("agent visibility after inclusion", visible, err)
+				}
+			}
 			list, err = e.ResourceWhitelist(ctx, target, nil)
 			if err != nil || !slices.Contains(list.Accounts, member) {
 				t.Fatal("member list", list, err)

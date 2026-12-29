@@ -152,6 +152,11 @@ func TestAppVisibilityAndDeployment(t *testing.T) {
 				t.Error("missing dataset principal")
 			}
 			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["space"]}`)
+		case "GET /inner/api/rbac/agents/whitelist/resources":
+			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
+				t.Error("missing Agent principal")
+			}
+			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["agent-id"]}`)
 		case "GET /inner/api/rbac/apps/whitelist/resources":
 			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
 				t.Error("missing principal")
@@ -183,6 +188,9 @@ func TestAppVisibilityAndDeployment(t *testing.T) {
 	datasets, err := ee.DatasetWhitelist(t.Context(), "tenant", "actor")
 	if err != nil || datasets.Unrestricted || !reflect.DeepEqual(datasets.IDs, []string{"space"}) {
 		t.Fatal(datasets, err)
+	}
+	if agents, err := ee.AgentWhitelist(t.Context(), "tenant", "actor"); err != nil || agents.Unrestricted || !reflect.DeepEqual(agents.IDs, []string{"agent-id"}) {
+		t.Fatal(agents, err)
 	}
 	list, err := ee.AppWhitelist(t.Context(), "tenant", "actor")
 	if err != nil || list.Unrestricted || !reflect.DeepEqual(list.IDs, []string{"visible"}) {

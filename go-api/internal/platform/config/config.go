@@ -47,6 +47,7 @@ type Config struct {
 	SkillMaxBytes                         int64
 	SkillMaxReadme                        int64
 	RBACAppAutoInclude                    bool
+	RBACAgentAutoInclude                  bool
 	RBACDatasetAutoInclude                bool
 	DatasetOperators                      bool
 	EnterpriseAPIURL                      string
@@ -126,6 +127,7 @@ func LoadFromEnv() Config {
 		SkillMaxBytes:          int64(envIntOr("SKILL_PACKAGE_MAX_UNCOMPRESSED_BYTES", 200<<20)),
 		SkillMaxReadme:         int64(envIntOr("SKILL_PACKAGE_MAX_SKILL_MD_BYTES", 1<<20)),
 		RBACAppAutoInclude:     envBool("RBAC_APP_AUTO_INCLUDE_WORKSPACE_MEMBERS", true),
+		RBACAgentAutoInclude:   envBool("RBAC_AGENT_AUTO_INCLUDE_WORKSPACE_MEMBERS", true),
 		RBACDatasetAutoInclude: envBool("RBAC_DATASET_AUTO_INCLUDE_WORKSPACE_MEMBERS", false),
 	}
 }

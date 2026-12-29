@@ -95,6 +95,7 @@ type EnterprisePort interface {
 	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
+	AgentWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppDeletable(ctx context.Context, appID string) (bool, error)
 	SystemInfo(ctx context.Context) (map[string]any, error)
@@ -177,6 +178,9 @@ func (CommunityPorts) DatasetWhitelist(context.Context, string, string) (Whiteli
 	return Whitelist{Unrestricted: true}, nil
 }
 
+func (CommunityPorts) AgentWhitelist(context.Context, string, string) (Whitelist, error) {
+	return Whitelist{Unrestricted: true}, nil
+}
 func (CommunityPorts) AppWhitelist(context.Context, string, string) (Whitelist, error) {
 	return Whitelist{Unrestricted: true}, nil
 }

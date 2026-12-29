@@ -126,6 +126,9 @@ func visibility(kind string, p commercial.ResourcePermissions, workspace []strin
 		return domain.Visibility{IDs: list.IDs}
 	}
 	preview := func(keys []string) bool {
+		if kind == "agent" {
+			return slices.Contains(keys, "agent.acl.preview")
+		}
 		return slices.Contains(keys, kind+".acl.preview") || slices.Contains(keys, kind+".preview") || slices.Contains(keys, kind+".full_access")
 	}
 	v := domain.Visibility{All: preview(p.Default) || preview(workspace)}
@@ -155,4 +158,15 @@ func (c *Console) VisibleDatasets(ctx context.Context, s domain.ConsoleSubject, 
 		return domain.Visibility{}, err
 	}
 	return visibility("dataset", p.Dataset, p.Workspace.Keys, list), nil
+}
+
+func (c *Console) VisibleAgents(ctx context.Context, s domain.ConsoleSubject, p commercial.Permissions) (domain.Visibility, error) {
+	if !c.Config.RBACEnabled {
+		return domain.Visibility{All: true}, nil
+	}
+	list, err := c.Enterprise.AgentWhitelist(ctx, s.ID, s.AccountID)
+	if err != nil {
+		return domain.Visibility{}, err
+	}
+	return visibility("agent", p.Agent, p.Workspace.Keys, list), nil
 }
