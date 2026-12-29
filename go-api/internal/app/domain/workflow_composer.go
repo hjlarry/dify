@@ -85,3 +85,23 @@ func (s NodeComposerState) Response() View {
 	}
 	return out
 }
+
+func (c AgentComposer) NodeBinding() AgentReference {
+	b := obj(c.Input["binding"])
+	return AgentReference{Kind: text(b["binding_type"]), Agent: text(b["agent_id"]), Snapshot: text(b["current_snapshot_id"])}
+}
+
+func (c AgentComposer) VersionNote() *string {
+	if note, ok := c.Input["version_note"].(string); ok {
+		return &note
+	}
+	return nil
+}
+
+func (s NodeComposerState) Saved(op *CandidateOperation) View {
+	s.Operation = op
+	out := s.Response()
+	s.Soul.Input["node_job"] = s.Job
+	out["validation"] = s.Soul.Findings()
+	return out
+}

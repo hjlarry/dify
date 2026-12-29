@@ -285,6 +285,7 @@ type Querier interface {
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
 	CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error)
 	CreateWebVisitor(ctx context.Context, arg CreateWebVisitorParams) (string, error)
+	CreateWorkflowAgent(ctx context.Context, arg CreateWorkflowAgentParams) (string, error)
 	CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	CustomAPITool(ctx context.Context, arg CustomAPIToolParams) (CustomAPIToolRow, error)

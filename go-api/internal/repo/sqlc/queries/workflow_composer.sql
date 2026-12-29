@@ -38,3 +38,13 @@ WHERE v.tenant_id=sqlc.arg(tenant)::text::uuid AND v.agent_id=sqlc.arg(agent)::t
 UPDATE agents SET backing_app_id=sqlc.arg(app)::text::uuid,updated_at=clock_timestamp()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(agent)::text::uuid
  AND status='active' AND scope='workflow_only' AND backing_app_id IS NULL;
+
+-- name: CreateWorkflowAgent :one
+INSERT INTO agents(tenant_id,app_id,workflow_id,workflow_node_id,name,description,role,
+ icon_type,icon,icon_background,agent_kind,scope,source,status,created_by,updated_by)
+SELECT w.tenant_id,w.app_id,w.id,sqlc.arg(node),sqlc.arg(name),sqlc.arg(description),sqlc.arg(role),
+ sqlc.narg(icon_type)::text,sqlc.narg(icon)::text,sqlc.narg(background)::text,
+ 'dify_agent','workflow_only','workflow','active',sqlc.arg(actor)::text::uuid,sqlc.arg(actor)::text::uuid
+FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
+ AND w.id=sqlc.arg(workflow)::text::uuid AND w.version='draft'
+RETURNING id::text;

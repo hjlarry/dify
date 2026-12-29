@@ -25,7 +25,7 @@ FOR SHARE OF a,c;
 INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,
      agent_id,current_snapshot_id,node_job_config,created_by,updated_by)
 SELECT w.tenant_id,w.app_id,w.id,w.version,sqlc.arg(node),sqlc.arg(kind),
-       sqlc.arg(agent)::text::uuid,sqlc.arg(snapshot)::text::uuid,sqlc.arg(job),sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid
+       sqlc.arg(agent)::text::uuid,nullif(sqlc.arg(snapshot)::text,'')::uuid,sqlc.arg(job),sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid
 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
  AND w.id=sqlc.arg(workflow)::text::uuid AND w.version='draft'
 ON CONFLICT (tenant_id,workflow_id,workflow_version,node_id) DO UPDATE SET

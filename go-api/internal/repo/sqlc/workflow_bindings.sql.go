@@ -74,7 +74,7 @@ const putDraftBinding = `-- name: PutDraftBinding :execrows
 INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,
      agent_id,current_snapshot_id,node_job_config,created_by,updated_by)
 SELECT w.tenant_id,w.app_id,w.id,w.version,$1,$2,
-       $3::text::uuid,$4::text::uuid,$5,$6::text::uuid,$6::text::uuid
+       $3::text::uuid,nullif($4::text,'')::uuid,$5,$6::text::uuid,$6::text::uuid
 FROM workflows w WHERE w.tenant_id=$7::text::uuid AND w.app_id=$8::text::uuid
  AND w.id=$9::text::uuid AND w.version='draft'
 ON CONFLICT (tenant_id,workflow_id,workflow_version,node_id) DO UPDATE SET
