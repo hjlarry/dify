@@ -1,6 +1,8 @@
 package transport_test
 
 import (
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -127,5 +129,130 @@ func TestPersonalTokenDetailsAndRevoke(t *testing.T) {
 	f.expect("GET", base+"/"+token, "", jar, 404)
 	if payload(f.expect("GET", base, "", jar, 200))["total"] != float64(1) {
 		t.Fatal("revoked token still listed")
+	}
+}
+
+func TestPersonalGrantMutations(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	a := payload(f.expect("GET", "/identity", "", jar, 200))
+	owner, tenant := a["account"].(string), a["tenant"].(string)
+	id := uuid.NewString()
+	pgtest.Exec(t, f.db, "INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Both','workflow',true,false)", id, tenant)
+	pgtest.Exec(t, f.db, "INSERT INTO datasets(id,tenant_id,name,created_by,maintainer,permission) VALUES($1,$2,'Knowledge',$3,$3,'only_me')", id, tenant, owner)
+	const base = personalPath + "s"
+	body := fmt.Sprintf(`{"name":"  Automation  ","expiration":"never","resource_scope":{"mode":"selected","resources":[
+ {"resource_type":"app","resource_id":%[1]q},{"resource_type":"dataset","resource_id":%[1]q},{"resource_type":"app","resource_id":%[1]q}]},
+ "workspace_scope":{"mode":"selected","workspace_ids":[%[2]q,%[2]q]}}`, id, tenant)
+	created := payload(f.expect("POST", base, body, jar, 201))
+	secret, ok := created["secret"].(string)
+	if !ok || created["name"] != "Automation" || created["expires_at"] != nil || created["last_used_at"] != nil || created["workspace_count"] != float64(1) || created["resource_count"] != float64(2) || !strings.HasSuffix(secret, created["secret_last_four"].(string)) {
+		t.Fatal("invalid metadata")
+	}
+	detail := base + "/" + created["id"].(string)
+	grant, err := f.auth.PersonalGrant(t.Context(), secret)
+	if err != nil || !grant.AllowsResource("app", id) || !grant.AllowsResource("dataset", id) || !grant.AllowsWorkspace(tenant) {
+		t.Fatal(grant, err)
+	}
+	f.expect("PATCH", detail, fmt.Sprintf(`{"name":"Denied","version":1,"resource_scope":{"mode":"none"},"workspace_scope":{"mode":"selected","workspace_ids":[%q]}}`, uuid.NewString()), jar, 403)
+	old := payload(f.expect("GET", detail, "", jar, 200))
+	if len(old["resources"].([]any)) != 2 || old["token"].(map[string]any)["version"] != float64(1) {
+		t.Fatal("partially persisted edit")
+	}
+	changed := payload(f.expect("PATCH", detail, `{"name":"New","version":1,"resource_scope":{"mode":"none"},"workspace_scope":{"mode":"none"}}`, jar, 200))
+	if changed["token"].(map[string]any)["version"] != float64(2) || len(changed["workspaces"].([]any)) != 0 || len(changed["resources"].([]any)) != 0 {
+		t.Fatal(changed)
+	}
+	grant, err = f.auth.PersonalGrant(t.Context(), secret)
+	if err != nil || grant.AllowsResource("app", id) || grant.AllowsWorkspace(tenant) {
+		t.Fatal(grant, err)
+	}
+	f.expect("PATCH", detail, `{"name":"Old","version":1}`, jar, 409)
+	pgtest.Exec(t, f.db, "UPDATE personal_access_tokens SET expires_at=now() WHERE id=$1", created["id"])
+	f.expect("PATCH", detail, `{"name":"Expired","version":2}`, jar, 403)
+	f.expect("POST", base, `{"name":"bad","resource_scope":null}`, jar, 422)
+	f.expect("POST", base, `{"name":"bad","workspace_scope":{"mode":"selected"}}`, jar, 400)
+	f.expect("POST", base, `{"name":"bad","workspace_scope":{"mode":null}}`, jar, 422)
+	f.expect("POST", base, `{"name":"bad","version":1}`, jar, 422)
+	f.expect("POST", base, strings.ReplaceAll(body, id, uuid.NewString()), jar, 403)
+	if payload(f.expect("GET", base, "", jar, 200))["total"] != float64(1) {
+		t.Fatal("invalid token persisted")
+	}
+}
+
+func TestConcurrentPersonalTokenWrites(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	const base = personalPath + "s"
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "https://studio.example.org"+base, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "retry-1")
+		for name, value := range jar {
+			req.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+		req.Header.Set("X-CSRF-Token", jar[f.auth.Config.CookieName("csrf_token")])
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, req)
+		return w
+	}
+	const body = `{"name":"Build 🗝"}`
+	out := make(chan *httptest.ResponseRecorder, 8)
+	for range 8 {
+		go func() { out <- post(body) }()
+	}
+	var secret, id string
+	for range 8 {
+		response := <-out
+		if response.Code != 201 || response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal(response.Code)
+		}
+		result := payload(response)
+		if result["expires_at"] == nil || result["resource_scope_mode"] != "all" || result["workspace_scope_mode"] != "all" {
+			t.Fatal("invalid creation defaults")
+		}
+		if id == "" {
+			id = result["id"].(string)
+		}
+		if id != result["id"] {
+			t.Fatal("duplicate token creation")
+		}
+		if result["secret"] != nil {
+			if secret != "" {
+				t.Fatal("secret exposed twice")
+			}
+			secret = result["secret"].(string)
+		}
+	}
+	if secret == "" {
+		t.Fatal("missing creation secret")
+	}
+	if r := post(`{"name":"Other"}`); r.Code != 409 {
+		t.Fatal("conflicting body", r.Code)
+	}
+	path := base + "/" + id
+	for _, name := range []string{"left", "right"} {
+		go func() { out <- f.send("PATCH", path, fmt.Sprintf(`{"version":1,"name":%q}`, name), jar, true) }()
+	}
+	codes := map[int]int{}
+	for range 2 {
+		codes[(<-out).Code]++
+	}
+	if codes[200] != 1 || codes[409] != 1 {
+		t.Fatal(codes)
+	}
+	again := post(body)
+	if again.Code != 201 || strings.Contains(again.Body.String(), secret) || payload(again)["version"] != float64(2) || payload(again)["secret"] != nil {
+		t.Fatal("unsafe or stale replay")
+	}
+	if _, err := f.auth.PersonalGrant(t.Context(), secret); err != nil {
+		t.Fatal("edit rotated secret", err)
+	}
+	f.expect("DELETE", path, "", jar, 204)
+	if r := post(body); r.Code != 409 {
+		t.Fatal("replay recreated revoked grant")
+	}
+	if _, err := f.auth.PersonalGrant(t.Context(), secret); err == nil {
+		t.Fatal("revoked secret still accepted")
 	}
 }

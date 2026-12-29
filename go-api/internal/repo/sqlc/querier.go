@@ -47,6 +47,8 @@ type Querier interface {
 	AddModelSetting(ctx context.Context, arg AddModelSettingParams) error
 	AddPauseForm(ctx context.Context, arg AddPauseFormParams) error
 	AddPendingTrigger(ctx context.Context, arg AddPendingTriggerParams) error
+	AddPersonalResource(ctx context.Context, arg AddPersonalResourceParams) (int64, error)
+	AddPersonalWorkspace(ctx context.Context, arg AddPersonalWorkspaceParams) (int64, error)
 	AddProcessRule(ctx context.Context, arg AddProcessRuleParams) (string, error)
 	AddProviderBinding(ctx context.Context, arg AddProviderBindingParams) error
 	AddProviderCredential(ctx context.Context, arg AddProviderCredentialParams) (string, error)
@@ -243,6 +245,8 @@ type Querier interface {
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
+	DeletePersonalResource(ctx context.Context, arg DeletePersonalResourceParams) error
+	DeletePersonalWorkspace(ctx context.Context, arg DeletePersonalWorkspaceParams) error
 	DeleteSourceCredential(ctx context.Context, arg DeleteSourceCredentialParams) error
 	DeleteSourceKeyBinding(ctx context.Context, arg DeleteSourceKeyBindingParams) error
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)
@@ -345,6 +349,7 @@ type Querier interface {
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertGrantedToolFile(ctx context.Context, arg InsertGrantedToolFileParams) (int64, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
+	InsertPersonalToken(ctx context.Context, arg InsertPersonalTokenParams) (int64, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
@@ -429,6 +434,7 @@ type Querier interface {
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (LockOwnedTaskRow, error)
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
+	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
@@ -498,6 +504,7 @@ type Querier interface {
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
+	PersonalCreationByKey(ctx context.Context, arg PersonalCreationByKeyParams) (PersonalCreationByKeyRow, error)
 	PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsParams) ([]PersonalGrantRowsRow, error)
 	// A candidate is authorized against the membership of its own workspace.
 	// Re-check the role used for the permission snapshot before returning rows.
@@ -701,6 +708,7 @@ type Querier interface {
 	UpdateExternalTemplate(ctx context.Context, arg UpdateExternalTemplateParams) (int64, error)
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)
 	UpdateNotionBinding(ctx context.Context, arg UpdateNotionBindingParams) (int64, error)
+	UpdatePersonalToken(ctx context.Context, arg UpdatePersonalTokenParams) (int64, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
 	UpdateSourceCredential(ctx context.Context, arg UpdateSourceCredentialParams) error

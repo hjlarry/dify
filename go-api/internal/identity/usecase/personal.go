@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
@@ -82,4 +84,109 @@ func projectPersonal(details []domain.PersonalDetails, visible []domain.Personal
 			d.Token.Status = "access_issue"
 		}
 	}
+}
+
+func (c *Console) visiblePersonal(ctx context.Context, account string, refs []domain.PersonalRef) ([]domain.PersonalResource, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(refs))
+	for i, r := range refs {
+		ids[i] = r.ID
+	}
+	return c.PersonalResources(ctx, account, domain.PersonalFilter{Wanted: ids, Limit: 2 * len(ids)})
+}
+
+type CreatedPersonal struct {
+	domain.PersonalToken
+	Secret *string `json:"secret"`
+}
+
+func (c *Console) CreatePersonal(ctx context.Context, account string, change domain.PersonalChange, days int, key *string) (CreatedPersonal, error) {
+	var result CreatedPersonal
+	if change.Scopes == nil || days != 0 && days != 30 && days != 90 && days != 180 && days != 365 {
+		return result, domain.Reject(400, "bad_request", "Unsupported expiration or scope.")
+	}
+	if key != nil && (strings.TrimSpace(*key) == "" || utf8.RuneCountInString(*key) > 128 || strings.ContainsRune(*key, 0)) {
+		return result, domain.Reject(400, "bad_request", "Idempotency-Key must contain between 1 and 128 characters.")
+	}
+	if err := change.Normalize(); err != nil {
+		return result, err
+	}
+	fingerprint, err := change.Scopes.Fingerprint(change.Name, days)
+	if err != nil {
+		return result, err
+	}
+	existing := func() (CreatedPersonal, error) {
+		if key == nil {
+			return CreatedPersonal{}, nil
+		}
+		id, err := c.Accounts.PersonalCreationByKey(ctx, account, *key, fingerprint)
+		if err != nil || id == "" {
+			return CreatedPersonal{}, err
+		}
+		rows, _, err := c.PersonalPage(ctx, account, id, 1, 1)
+		if err != nil {
+			return CreatedPersonal{}, err
+		}
+		return CreatedPersonal{PersonalToken: rows[0].Token}, nil
+	}
+	if prev, err := existing(); err != nil || prev.ID != "" {
+		return prev, err
+	}
+	visible, err := c.visiblePersonal(ctx, account, change.Scopes.Resources)
+	if err != nil {
+		return result, err
+	}
+	id, secret, digest, err := crypto.IssuePersonal(c.Config.SecretKey, account)
+	if err != nil {
+		return result, err
+	}
+	request := domain.PersonalCreation{ID: id, Name: change.Name, LastFour: secret[len(secret)-4:], Digest: digest, Key: key, Fingerprint: fingerprint, Days: days, Scopes: *change.Scopes}
+	detail, created, err := c.Accounts.CreatePersonal(ctx, account, request, visible)
+	if err != nil {
+		return result, err
+	}
+	if !created {
+		prev, err := existing()
+		if err == nil && prev.ID == "" {
+			return result, domain.ErrPersonalReplay
+		}
+		return prev, err
+	}
+	result.PersonalToken = detail.Token
+	result.ResourceCount = len(detail.Resources)
+	result.WorkspaceCount = len(detail.Workspaces)
+	result.Secret = &secret
+	return result, nil
+}
+
+func (c *Console) UpdatePersonal(ctx context.Context, account, token string, in domain.PersonalChange) (domain.PersonalDetails, error) {
+	var empty domain.PersonalDetails
+	if err := in.Normalize(); err != nil {
+		return empty, err
+	}
+	var refs []domain.PersonalRef
+	if in.Scopes != nil {
+		refs = in.Scopes.Resources
+	} else {
+		before, _, err := c.Accounts.PersonalPage(ctx, account, token, 1, 1)
+		if err != nil {
+			return empty, err
+		}
+		for _, r := range before[0].Resources {
+			refs = append(refs, r.PersonalRef)
+		}
+	}
+	visible, err := c.visiblePersonal(ctx, account, refs)
+	if err != nil {
+		return empty, err
+	}
+	row, err := c.Accounts.UpdatePersonal(ctx, account, token, in, visible)
+	if err != nil {
+		return empty, err
+	}
+	details := []domain.PersonalDetails{row}
+	projectPersonal(details, visible)
+	return details[0], nil
 }

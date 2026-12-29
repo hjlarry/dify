@@ -188,6 +188,9 @@ type PersonalFilter struct {
 }
 
 type PersonalStore interface {
+	PersonalCreationByKey(ctx context.Context, account, key, fingerprint string) (string, error)
+	CreatePersonal(ctx context.Context, account string, in PersonalCreation, visible []PersonalResource) (PersonalDetails, bool, error)
+	UpdatePersonal(ctx context.Context, account, token string, in PersonalChange, visible []PersonalResource) (PersonalDetails, error)
 	PersonalPage(context.Context, string, string, int, int) ([]PersonalDetails, int64, error)
 	RevokePersonal(context.Context, string, string) error
 }

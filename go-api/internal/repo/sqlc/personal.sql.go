@@ -11,6 +11,164 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addPersonalResource = `-- name: AddPersonalResource :execrows
+INSERT INTO personal_access_token_resources (id,token_id,resource_id,resource_type,workspace_id,display_name_snapshot,workspace_name_snapshot)
+SELECT $1::text::uuid,t.id,$2::text::uuid,$3::text,w.id,
+ CASE $3::text WHEN 'app' THEN a.name WHEN 'dataset' THEN d.name ELSE $4::text END,
+ CASE WHEN $3::text='app_deployment' THEN w.name ELSE '' END
+FROM personal_access_tokens t JOIN tenant_account_joins j ON t.account_id=j.account_id
+JOIN tenants w ON j.tenant_id=w.id AND w.status='normal'
+LEFT JOIN apps a ON a.tenant_id=w.id AND a.status='normal' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')
+ AND a.id=coalesce($5::text::uuid,$2::text::uuid) AND NOT a.is_universal
+LEFT JOIN datasets d ON d.tenant_id=w.id AND d.id=$2::text::uuid AND coalesce(d.runtime_mode,'general')='general'
+WHERE t.account_id=$6::text::uuid AND t.id=$7::text::uuid AND t.revoked_at IS NULL
+ AND w.id=$8::text::uuid AND (
+ ($3::text='app' AND a.id=$2::text::uuid)
+ OR ($3::text='dataset' AND d.id IS NOT NULL)
+ OR ($3::text='app_deployment' AND a.id=$5::text::uuid AND j.current))
+FOR SHARE OF w,j
+`
+
+type AddPersonalResourceParams struct {
+	ID          string  `json:"id"`
+	Resource    string  `json:"resource"`
+	Kind        string  `json:"kind"`
+	DisplayName string  `json:"display_name"`
+	ParentApp   *string `json:"parent_app"`
+	Account     string  `json:"account"`
+	Token       string  `json:"token"`
+	Tenant      string  `json:"tenant"`
+}
+
+func (q *Queries) AddPersonalResource(ctx context.Context, arg AddPersonalResourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addPersonalResource,
+		arg.ID,
+		arg.Resource,
+		arg.Kind,
+		arg.DisplayName,
+		arg.ParentApp,
+		arg.Account,
+		arg.Token,
+		arg.Tenant,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const addPersonalWorkspace = `-- name: AddPersonalWorkspace :execrows
+INSERT INTO personal_access_token_workspaces (id,token_id,workspace_id,display_name_snapshot)
+SELECT $1::text::uuid,t.id,w.id,w.name
+FROM personal_access_tokens t JOIN tenant_account_joins j ON t.account_id=j.account_id
+JOIN tenants w ON j.tenant_id=w.id AND w.status='normal'
+WHERE t.account_id=$2::text::uuid AND t.id=$3::text::uuid AND t.revoked_at IS NULL
+ AND w.id=$4::text::uuid FOR SHARE OF w,j
+`
+
+type AddPersonalWorkspaceParams struct {
+	ID      string `json:"id"`
+	Account string `json:"account"`
+	Token   string `json:"token"`
+	Tenant  string `json:"tenant"`
+}
+
+func (q *Queries) AddPersonalWorkspace(ctx context.Context, arg AddPersonalWorkspaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addPersonalWorkspace,
+		arg.ID,
+		arg.Account,
+		arg.Token,
+		arg.Tenant,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePersonalResource = `-- name: DeletePersonalResource :exec
+DELETE FROM personal_access_token_resources r USING personal_access_tokens t
+WHERE r.token_id=t.id AND t.account_id=$1::text::uuid AND t.id=$2::text::uuid
+ AND r.resource_id=$3::text::uuid AND r.resource_type=$4
+`
+
+type DeletePersonalResourceParams struct {
+	Account  string `json:"account"`
+	Token    string `json:"token"`
+	Resource string `json:"resource"`
+	Kind     string `json:"kind"`
+}
+
+func (q *Queries) DeletePersonalResource(ctx context.Context, arg DeletePersonalResourceParams) error {
+	_, err := q.db.Exec(ctx, deletePersonalResource,
+		arg.Account,
+		arg.Token,
+		arg.Resource,
+		arg.Kind,
+	)
+	return err
+}
+
+const deletePersonalWorkspace = `-- name: DeletePersonalWorkspace :exec
+DELETE FROM personal_access_token_workspaces w USING personal_access_tokens t
+WHERE w.token_id=t.id AND t.account_id=$1::text::uuid AND t.id=$2::text::uuid
+ AND w.workspace_id=$3::text::uuid
+`
+
+type DeletePersonalWorkspaceParams struct {
+	Account string `json:"account"`
+	Token   string `json:"token"`
+	Tenant  string `json:"tenant"`
+}
+
+func (q *Queries) DeletePersonalWorkspace(ctx context.Context, arg DeletePersonalWorkspaceParams) error {
+	_, err := q.db.Exec(ctx, deletePersonalWorkspace, arg.Account, arg.Token, arg.Tenant)
+	return err
+}
+
+const insertPersonalToken = `-- name: InsertPersonalToken :execrows
+INSERT INTO personal_access_tokens (id,account_id,name,secret_digest,secret_last_four,expires_at,
+ resource_scope_mode,workspace_scope_mode,creation_key,creation_fingerprint,version,created_at,updated_at)
+SELECT $1::text::uuid,a.id,$2,$3,$4,
+ CASE WHEN $5::int>0 THEN timezone('UTC',now())+make_interval(days=>$5::int) END,
+ $6,$7,$8::text,$9::text,1,
+ timezone('UTC',now()),timezone('UTC',now())
+FROM accounts a WHERE a.id=$10::text::uuid AND a.status='active'
+ON CONFLICT (account_id,creation_key) DO NOTHING
+`
+
+type InsertPersonalTokenParams struct {
+	Token         string  `json:"token"`
+	DisplayName   string  `json:"display_name"`
+	Digest        string  `json:"digest"`
+	Suffix        string  `json:"suffix"`
+	Days          int32   `json:"days"`
+	ResourceMode  string  `json:"resource_mode"`
+	WorkspaceMode string  `json:"workspace_mode"`
+	RetryKey      *string `json:"retry_key"`
+	Fingerprint   string  `json:"fingerprint"`
+	Account       string  `json:"account"`
+}
+
+func (q *Queries) InsertPersonalToken(ctx context.Context, arg InsertPersonalTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertPersonalToken,
+		arg.Token,
+		arg.DisplayName,
+		arg.Digest,
+		arg.Suffix,
+		arg.Days,
+		arg.ResourceMode,
+		arg.WorkspaceMode,
+		arg.RetryKey,
+		arg.Fingerprint,
+		arg.Account,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockPersonalCredential = `-- name: LockPersonalCredential :one
 SELECT t.account_id::text AS account,t.secret_digest,t.resource_scope_mode,t.workspace_scope_mode
 FROM personal_access_tokens t JOIN accounts a ON a.id=t.account_id
@@ -35,6 +193,53 @@ func (q *Queries) LockPersonalCredential(ctx context.Context, token string) (Loc
 		&i.ResourceScopeMode,
 		&i.WorkspaceScopeMode,
 	)
+	return i, err
+}
+
+const lockPersonalEdit = `-- name: LockPersonalEdit :one
+SELECT t.version,(t.expires_at IS NOT NULL AND t.expires_at<=timezone('UTC',clock_timestamp()))::boolean AS expired
+FROM personal_access_tokens t WHERE t.account_id=$1::text::uuid AND t.id=$2::text::uuid
+ AND t.revoked_at IS NULL FOR UPDATE
+`
+
+type LockPersonalEditParams struct {
+	Account string `json:"account"`
+	Token   string `json:"token"`
+}
+
+type LockPersonalEditRow struct {
+	Version int32 `json:"version"`
+	Expired bool  `json:"expired"`
+}
+
+func (q *Queries) LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error) {
+	row := q.db.QueryRow(ctx, lockPersonalEdit, arg.Account, arg.Token)
+	var i LockPersonalEditRow
+	err := row.Scan(&i.Version, &i.Expired)
+	return i, err
+}
+
+const personalCreationByKey = `-- name: PersonalCreationByKey :one
+SELECT id::text AS id,(revoked_at IS NULL AND coalesce(creation_fingerprint,'')=$1::text)::boolean AS matches
+FROM personal_access_tokens
+WHERE account_id=$2::text::uuid AND creation_key=$3::text
+`
+
+type PersonalCreationByKeyParams struct {
+	Fingerprint string `json:"fingerprint"`
+	Account     string `json:"account"`
+	RetryKey    string `json:"retry_key"`
+}
+
+type PersonalCreationByKeyRow struct {
+	ID      string `json:"id"`
+	Matches bool   `json:"matches"`
+}
+
+func (q *Queries) PersonalCreationByKey(ctx context.Context, arg PersonalCreationByKeyParams) (PersonalCreationByKeyRow, error) {
+	row := q.db.QueryRow(ctx, personalCreationByKey, arg.Fingerprint, arg.Account, arg.RetryKey)
+	var i PersonalCreationByKeyRow
+	err := row.Scan(&i.ID, &i.Matches)
 	return i, err
 }
 
@@ -385,6 +590,39 @@ type TouchPersonalCredentialParams struct {
 
 func (q *Queries) TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error) {
 	result, err := q.db.Exec(ctx, touchPersonalCredential, arg.Token, arg.Account)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updatePersonalToken = `-- name: UpdatePersonalToken :execrows
+UPDATE personal_access_tokens SET name=$1,
+ resource_scope_mode=coalesce(nullif($2::text,''),resource_scope_mode),
+ workspace_scope_mode=coalesce(nullif($3::text,''),workspace_scope_mode),
+ updated_at=timezone('UTC',now()),version=version+1
+WHERE account_id=$4::text::uuid AND id=$5::text::uuid AND revoked_at IS NULL
+ AND version=$6
+`
+
+type UpdatePersonalTokenParams struct {
+	DisplayName     string `json:"display_name"`
+	ResourceMode    string `json:"resource_mode"`
+	WorkspaceMode   string `json:"workspace_mode"`
+	Account         string `json:"account"`
+	Token           string `json:"token"`
+	OriginalVersion int32  `json:"original_version"`
+}
+
+func (q *Queries) UpdatePersonalToken(ctx context.Context, arg UpdatePersonalTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updatePersonalToken,
+		arg.DisplayName,
+		arg.ResourceMode,
+		arg.WorkspaceMode,
+		arg.Account,
+		arg.Token,
+		arg.OriginalVersion,
+	)
 	if err != nil {
 		return 0, err
 	}

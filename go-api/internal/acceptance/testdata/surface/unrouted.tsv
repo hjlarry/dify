@@ -520,7 +520,6 @@ GET	/v1/site
 GET	/v1/swagger-ui.html
 GET	/v1/workspaces/current/models/model-types/<string:model_type>
 PATCH	/api/connections/<uuid:connection_id>
-PATCH	/console/api/account/personal-access-tokens/<uuid:token_id>
 PATCH	/console/api/agent/<uuid:agent_id>/trace-config
 PATCH	/console/api/apps/<uuid:app_id>/trace-config
 PATCH	/console/api/knowledge-fs/agent-access/grants/<string:grant_id>
@@ -573,7 +572,6 @@ POST	/console/api/account/change-email/validity
 POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
-POST	/console/api/account/personal-access-tokens
 POST	/console/api/agent
 POST	/console/api/agent/<uuid:agent_id>/api-enable
 POST	/console/api/agent/<uuid:agent_id>/api-keys

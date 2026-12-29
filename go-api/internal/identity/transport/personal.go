@@ -14,7 +14,7 @@ import (
 const personalPath = prefix + "account/personal-access-token"
 
 func (c Console) registerPersonal(mux *http.ServeMux) {
-	for _, op := range []string{"GET " + personalPath + "s", "GET " + personalPath + "s/{tokenID}", "DELETE " + personalPath + "s/{tokenID}"} {
+	for _, op := range []string{"POST " + personalPath + "s", "PATCH " + personalPath + "s/{tokenID}", "GET " + personalPath + "s", "GET " + personalPath + "s/{tokenID}", "DELETE " + personalPath + "s/{tokenID}"} {
 		mux.HandleFunc(op, c.personal(c.personalTokens))
 	}
 	mux.HandleFunc("GET "+personalPath+"-resources", c.personal(c.personalCandidates))
@@ -96,6 +96,10 @@ func (c Console) personalTokens(w http.ResponseWriter, r *http.Request, account 
 		id = parsed.String()
 	}
 	ctx := r.Context()
+	if r.Method == "POST" || r.Method == "PATCH" {
+		c.writePersonal(w, r, account, id)
+		return
+	}
 	if r.Method == "DELETE" {
 		if err := c.Auth.Accounts.RevokePersonal(ctx, account, id); err != nil {
 			WriteError(w, err)

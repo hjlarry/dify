@@ -83,3 +83,66 @@ ORDER BY r.created_at,r.id;
 -- name: RevokePersonalToken :execrows
 UPDATE personal_access_tokens SET revoked_at=coalesce(revoked_at,timezone('UTC',now()))
 WHERE id=sqlc.arg(token)::text::uuid AND account_id=sqlc.arg(account)::text::uuid;
+
+-- name: PersonalCreationByKey :one
+SELECT id::text AS id,(revoked_at IS NULL AND coalesce(creation_fingerprint,'')=sqlc.arg(fingerprint)::text)::boolean AS matches
+FROM personal_access_tokens
+WHERE account_id=sqlc.arg(account)::text::uuid AND creation_key=sqlc.arg(retry_key)::text;
+
+-- name: InsertPersonalToken :execrows
+INSERT INTO personal_access_tokens (id,account_id,name,secret_digest,secret_last_four,expires_at,
+ resource_scope_mode,workspace_scope_mode,creation_key,creation_fingerprint,version,created_at,updated_at)
+SELECT sqlc.arg(token)::text::uuid,a.id,sqlc.arg(display_name),sqlc.arg(digest),sqlc.arg(suffix),
+ CASE WHEN sqlc.arg(days)::int>0 THEN timezone('UTC',now())+make_interval(days=>sqlc.arg(days)::int) END,
+ sqlc.arg(resource_mode),sqlc.arg(workspace_mode),sqlc.narg(retry_key)::text,sqlc.arg(fingerprint)::text,1,
+ timezone('UTC',now()),timezone('UTC',now())
+FROM accounts a WHERE a.id=sqlc.arg(account)::text::uuid AND a.status='active'
+ON CONFLICT (account_id,creation_key) DO NOTHING;
+
+-- name: LockPersonalEdit :one
+SELECT t.version,(t.expires_at IS NOT NULL AND t.expires_at<=timezone('UTC',clock_timestamp()))::boolean AS expired
+FROM personal_access_tokens t WHERE t.account_id=sqlc.arg(account)::text::uuid AND t.id=sqlc.arg(token)::text::uuid
+ AND t.revoked_at IS NULL FOR UPDATE;
+
+-- name: UpdatePersonalToken :execrows
+UPDATE personal_access_tokens SET name=sqlc.arg(display_name),
+ resource_scope_mode=coalesce(nullif(sqlc.arg(resource_mode)::text,''),resource_scope_mode),
+ workspace_scope_mode=coalesce(nullif(sqlc.arg(workspace_mode)::text,''),workspace_scope_mode),
+ updated_at=timezone('UTC',now()),version=version+1
+WHERE account_id=sqlc.arg(account)::text::uuid AND id=sqlc.arg(token)::text::uuid AND revoked_at IS NULL
+ AND version=sqlc.arg(original_version);
+
+-- name: DeletePersonalResource :exec
+DELETE FROM personal_access_token_resources r USING personal_access_tokens t
+WHERE r.token_id=t.id AND t.account_id=sqlc.arg(account)::text::uuid AND t.id=sqlc.arg(token)::text::uuid
+ AND r.resource_id=sqlc.arg(resource)::text::uuid AND r.resource_type=sqlc.arg(kind);
+
+-- name: DeletePersonalWorkspace :exec
+DELETE FROM personal_access_token_workspaces w USING personal_access_tokens t
+WHERE w.token_id=t.id AND t.account_id=sqlc.arg(account)::text::uuid AND t.id=sqlc.arg(token)::text::uuid
+ AND w.workspace_id=sqlc.arg(tenant)::text::uuid;
+
+-- name: AddPersonalWorkspace :execrows
+INSERT INTO personal_access_token_workspaces (id,token_id,workspace_id,display_name_snapshot)
+SELECT sqlc.arg(id)::text::uuid,t.id,w.id,w.name
+FROM personal_access_tokens t JOIN tenant_account_joins j ON t.account_id=j.account_id
+JOIN tenants w ON j.tenant_id=w.id AND w.status='normal'
+WHERE t.account_id=sqlc.arg(account)::text::uuid AND t.id=sqlc.arg(token)::text::uuid AND t.revoked_at IS NULL
+ AND w.id=sqlc.arg(tenant)::text::uuid FOR SHARE OF w,j;
+
+-- name: AddPersonalResource :execrows
+INSERT INTO personal_access_token_resources (id,token_id,resource_id,resource_type,workspace_id,display_name_snapshot,workspace_name_snapshot)
+SELECT sqlc.arg(id)::text::uuid,t.id,sqlc.arg(resource)::text::uuid,sqlc.arg(kind)::text,w.id,
+ CASE sqlc.arg(kind)::text WHEN 'app' THEN a.name WHEN 'dataset' THEN d.name ELSE sqlc.arg(display_name)::text END,
+ CASE WHEN sqlc.arg(kind)::text='app_deployment' THEN w.name ELSE '' END
+FROM personal_access_tokens t JOIN tenant_account_joins j ON t.account_id=j.account_id
+JOIN tenants w ON j.tenant_id=w.id AND w.status='normal'
+LEFT JOIN apps a ON a.tenant_id=w.id AND a.status='normal' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')
+ AND a.id=coalesce(sqlc.narg(parent_app)::text::uuid,sqlc.arg(resource)::text::uuid) AND NOT a.is_universal
+LEFT JOIN datasets d ON d.tenant_id=w.id AND d.id=sqlc.arg(resource)::text::uuid AND coalesce(d.runtime_mode,'general')='general'
+WHERE t.account_id=sqlc.arg(account)::text::uuid AND t.id=sqlc.arg(token)::text::uuid AND t.revoked_at IS NULL
+ AND w.id=sqlc.arg(tenant)::text::uuid AND (
+ (sqlc.arg(kind)::text='app' AND a.id=sqlc.arg(resource)::text::uuid)
+ OR (sqlc.arg(kind)::text='dataset' AND d.id IS NOT NULL)
+ OR (sqlc.arg(kind)::text='app_deployment' AND a.id=sqlc.narg(parent_app)::text::uuid AND j.current))
+FOR SHARE OF w,j;
