@@ -400,7 +400,6 @@ POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/cancel
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/download-url
 POST	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/download
 POST	/console/api/apps/<uuid:app_id>/workflows/convert-type
-POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/copy-from-roster
 POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/save-to-roster
 POST	/console/api/apps/workflows/online-users
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades

@@ -56,7 +56,14 @@ func (b BuildSource) Apply(shared string) (string, error) {
 	return string(raw), err
 }
 
+type NodeCopy struct {
+	Source  string `json:"source_agent_id"`
+	Version string `json:"source_snapshot_id"`
+	Key     string `json:"idempotency_key"`
+}
+
 type AgentEditor interface {
+	CopyRosterToNode(context.Context, Scope, string, NodeCopy) (View, error)
 	SaveNodeJob(context.Context, Scope, string, AgentComposer, Filter) (View, error)
 	SaveNodeVersion(context.Context, Scope, string, AgentComposer, Filter) (View, error)
 	WorkflowComposer(ctx context.Context, sc Scope, node, snapshot string) (View, error)

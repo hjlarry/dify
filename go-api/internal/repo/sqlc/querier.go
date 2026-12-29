@@ -119,6 +119,8 @@ type Querier interface {
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
 	AgentSkillConfig(ctx context.Context, arg AgentSkillConfigParams) (string, error)
+	// Missing historical rows on older installations fall back to the live list.
+	AgentSkillCopySource(ctx context.Context, arg AgentSkillCopySourceParams) ([]string, error)
 	AgentVersionHistory(ctx context.Context, arg AgentVersionHistoryParams) (string, error)
 	AgentVersionOwner(ctx context.Context, arg AgentVersionOwnerParams) (string, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)

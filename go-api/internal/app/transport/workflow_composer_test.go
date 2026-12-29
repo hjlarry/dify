@@ -105,3 +105,50 @@ func TestWorkflowComposerRead(t *testing.T) {
 	}
 	f.call("GET", path+"?snapshot_id="+version, "", 404)
 }
+
+func TestWorkflowComposerCopy(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	for _, legacy := range []bool{false, true} {
+		app, w, path := nodeEditor(t, f)
+		source := f.call("POST", "/agent", `{"name":"`+w+`","role":"writer"}`, 201)["id"].(string)
+		root := "/agent/" + source
+		f.call("PUT", root+"/composer", composerBody(configuredAgent), 200)
+		skill := uuid.NewString()
+		bind := func(id string) {
+			t.Helper()
+			pgtest.Exec(t, f.db, `INSERT INTO agent_skill_bindings(id,tenant_id,agent_id,skill_id,priority) VALUES(gen_random_uuid(),$1,$2,$3,1)`, f.tenant, source, id)
+		}
+		if !legacy {
+			bind(skill)
+		}
+		version := f.call("POST", root+"/publish", "{}", 200)["active_config_snapshot_id"].(string)
+		if legacy {
+			bind(skill)
+		} else {
+			pgtest.Exec(t, f.db, `DELETE FROM agent_skill_bindings WHERE agent_id=$1`, source)
+			bind(uuid.NewString())
+		}
+		path += "/copy-from-roster"
+		pgtest.Exec(t, f.db, `INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,node_job_config,workflow_version)
+ VALUES($1,$2,$3,'writer','roster_agent',$4,'{"workflow_prompt":"keep"}','draft')`, f.tenant, app, w, source)
+		f.call("POST", path, `{"source_agent_id":"`+uuid.NewString()+`"}`, 400)
+		copy := func(version string, status int) map[string]any {
+			t.Helper()
+			return f.call("POST", path, `{"source_agent_id":"`+source+`","source_snapshot_id":"`+version+`","idempotency_key":"click"}`, status)
+		}
+		copy(uuid.NewString(), 409)
+		first := copy(version, 200)
+		second := copy(version, 200)
+		inline := first["agent"].(map[string]any)
+		id := inline["id"].(string)
+		if id == source || inline["name"] != w || inline["role"] != "writer" || second["agent"].(map[string]any)["id"] != id || first["config_revision"] != second["config_revision"] || first["hidden_app_backed"] != true || first["node_job"].(map[string]any)["workflow_prompt"] != "keep" {
+			t.Fatal(first, second)
+		}
+		f.call("POST", path, `{"source_agent_id":"`+source+`"}`, 400)
+		var found string
+		if err := f.db.QueryRow(ctx, `SELECT s.skill_id::text FROM agent_skill_binding_snapshots s JOIN agent_skill_bindings b USING (tenant_id,agent_id,skill_id) WHERE s.agent_id=$1 AND s.priority=0 AND b.priority=0 AND s.config_snapshot_id=$2`, id, first["active_config_snapshot"].(map[string]any)["id"]).Scan(&found); err != nil || found != skill {
+			t.Fatal(found, err)
+		}
+	}
+}

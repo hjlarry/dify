@@ -52,3 +52,18 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(agent)::text::uuid;
 UPDATE apps SET enable_site=true,enable_api=true,updated_by=sqlc.arg(actor)::text::uuid,
  updated_at=clock_timestamp() AT TIME ZONE 'UTC'
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid;
+
+-- name: AgentSkillCopySource :many
+-- Missing historical rows on older installations fall back to the live list.
+WITH frozen AS (
+ SELECT skill_id,priority,created_at,id FROM agent_skill_binding_snapshots
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND agent_id=sqlc.arg(agent)::text::uuid
+ AND config_snapshot_id=nullif(sqlc.arg(version_id)::text,'')::uuid
+), selected AS (
+ SELECT * FROM frozen
+ UNION ALL
+ SELECT skill_id,priority,created_at,id FROM agent_skill_bindings
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND agent_id=sqlc.arg(agent)::text::uuid
+ AND NOT EXISTS (SELECT 1 FROM frozen)
+)
+SELECT skill_id::text AS skill FROM selected ORDER BY priority,created_at,id;

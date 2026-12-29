@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -13,6 +14,7 @@ func (a API) workflowComposerRoutes(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows/draft/nodes/{node}/agent-composer"
 	a.callRoutes(mux, path, "app_edit")
 	a.handle(mux, "GET", path, "", false, a.workflowComposer)
+	a.handle(mux, "POST", path+"/copy-from-roster", "app_edit", false, a.copyRosterToNode)
 	a.handle(mux, "POST", path+"/impact", "", false, a.composerImpact)
 	a.handle(mux, "POST", path+"/validate", "", false, a.validateComposer)
 }
@@ -46,6 +48,22 @@ func (a API) workflowComposer(w http.ResponseWriter, r *http.Request, sc domain.
 		snapshot = id.String()
 	}
 	out, err := a.Service.Apps.WorkflowComposer(r.Context(), sc, r.PathValue("node"), snapshot)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
+	return nil
+}
+
+func (a API) copyRosterToNode(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	var in domain.NodeCopy
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return nil
+	}
+	if in.Source == "" || utf8.RuneCountInString(in.Source) > 255 || utf8.RuneCountInString(in.Version) > 255 || utf8.RuneCountInString(in.Key) > 255 {
+		return domain.ErrInvalid
+	}
+	out, err := a.Service.Apps.CopyRosterToNode(r.Context(), sc, r.PathValue("node"), in)
 	if err != nil {
 		return err
 	}

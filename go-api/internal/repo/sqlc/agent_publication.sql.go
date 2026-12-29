@@ -38,6 +38,48 @@ func (q *Queries) ActivateAgentPublication(ctx context.Context, arg ActivateAgen
 	return result.RowsAffected(), nil
 }
 
+const agentSkillCopySource = `-- name: AgentSkillCopySource :many
+WITH frozen AS (
+ SELECT skill_id,priority,created_at,id FROM agent_skill_binding_snapshots
+ WHERE tenant_id=$1::text::uuid AND agent_id=$2::text::uuid
+ AND config_snapshot_id=nullif($3::text,'')::uuid
+), selected AS (
+ SELECT skill_id, priority, created_at, id FROM frozen
+ UNION ALL
+ SELECT skill_id,priority,created_at,id FROM agent_skill_bindings
+ WHERE tenant_id=$1::text::uuid AND agent_id=$2::text::uuid
+ AND NOT EXISTS (SELECT 1 FROM frozen)
+)
+SELECT skill_id::text AS skill FROM selected ORDER BY priority,created_at,id
+`
+
+type AgentSkillCopySourceParams struct {
+	Tenant    string `json:"tenant"`
+	Agent     string `json:"agent"`
+	VersionID string `json:"version_id"`
+}
+
+// Missing historical rows on older installations fall back to the live list.
+func (q *Queries) AgentSkillCopySource(ctx context.Context, arg AgentSkillCopySourceParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, agentSkillCopySource, arg.Tenant, arg.Agent, arg.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var skill string
+		if err := rows.Scan(&skill); err != nil {
+			return nil, err
+		}
+		items = append(items, skill)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createComposerVersion = `-- name: CreateComposerVersion :one
 INSERT INTO agent_config_snapshots AS v (tenant_id,agent_id,version,config_snapshot,summary,version_note,home_snapshot_id,created_by)
 SELECT g.tenant_id,g.id,1+coalesce((SELECT max(b.version) FROM agent_config_snapshots b
