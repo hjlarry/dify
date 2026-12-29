@@ -26,6 +26,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
@@ -93,6 +94,8 @@ func TestTwoProcesses(t *testing.T) {
 	addr := listener.Addr().String()
 	listener.Close()
 	env := []string{"GO_API_ADDR=" + addr, "SECRET_KEY=" + uuid.NewString(), "DATABASE_URL=" + pg.Config().ConnString(), "REDIS_URL=unix://" + socket + "?db=0", "STORAGE_LOCAL_PATH=" + dir + "/storage", "KEYWORD_DATA_SOURCE_TYPE=file", "CELERY_WORKER_CONCURRENCY=2"}
+	daemon := callbackDaemon(t)
+	env = append(env, "PLUGIN_DAEMON_URL="+daemon.URL, "PLUGIN_DAEMON_KEY="+mock.Key)
 	api := filepath.Join(dir, "api")
 	worker := filepath.Join(dir, "worker")
 	c := &consoletest.Console{T: t, URL: "http://" + addr, Storage: &db.Connections{PG: pg}}
@@ -171,6 +174,10 @@ func TestTwoProcesses(t *testing.T) {
 	pgtest.Exec(t, pg, `INSERT INTO workflows(id,tenant_id,app_id,created_by,type,version,graph,features,updated_at) VALUES ($1,$2,$3,$4,'workflow','published',$5,'{}',now())`, published, c.Tenant, scheduled, c.Account, scheduleGraph)
 	pgtest.Exec(t, pg, `INSERT INTO app_triggers(tenant_id,app_id,node_id,trigger_type,title,status,updated_at) VALUES ($1,$2,'tick','trigger-schedule','timer','enabled',now())`, c.Tenant, scheduled)
 	pgtest.Exec(t, pg, `INSERT INTO workflow_schedule_plans(tenant_id,app_id,node_id,cron_expression,timezone,next_run_at) VALUES ($1,$2,'tick','@yearly','UTC',now()-interval '1 day')`, c.Tenant, scheduled)
+	check := submitCallbacks(t, c, daemon)
+	// Acknowledge callbacks while no worker is running, then discard all API memory.
+	stop()
+	stop = open()
 	for i, word := range []string{"database", "workflow"} {
 		if i > 0 {
 			post("/documents/"+doc+"/update-by-text", `{"name":"sample","text":"Dify workflow"}`)
@@ -220,6 +227,7 @@ func TestTwoProcesses(t *testing.T) {
 			}
 			return succeeded == i
 		})
+		check()
 		end()
 		stop()
 		stop = open()
