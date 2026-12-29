@@ -40,11 +40,11 @@ type DirectConfig struct {
 			Detail  string
 		}
 	} `json:"file_upload"`
-	Sources      struct{ Enabled bool } `json:"retriever_resource"`
-	DatasetQuery string                 `json:"dataset_query_variable"`
-	Datasets     json.RawMessage        `json:"dataset_configs"`
-	Agent        json.RawMessage        `json:"agent_mode"`
-	Moderation   json.RawMessage        `json:"sensitive_word_avoidance"`
+	Sources struct{ Enabled bool } `json:"retriever_resource"`
+
+	Datasets   json.RawMessage `json:"dataset_configs"`
+	Agent      json.RawMessage `json:"agent_mode"`
+	Moderation json.RawMessage `json:"sensitive_word_avoidance"`
 }
 
 type Direct struct {

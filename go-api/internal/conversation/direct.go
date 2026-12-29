@@ -12,7 +12,7 @@ import (
 
 func (s *Service) PrepareDirect(ctx context.Context, r domain.Request) (domain.Direct, error) {
 	var d domain.Direct
-	if r.Mode != "chat" && r.Mode != "completion" && r.Mode != "agent-chat" || r.Mode == "completion" && r.Conversation != "" {
+	if r.Mode != "chat" && r.Mode != "agent-chat" {
 		return d, domain.ErrInvalid
 	}
 	t, prev, err := s.Store.Prepare(ctx, r)

@@ -20,9 +20,6 @@ func (s *Service) retrieve(ctx context.Context, g *generation, out *domain.Direc
 	if s.Workflows.Knowledge == nil {
 		return nil, knowledge.ErrRetrieval
 	}
-	if g.Mode == "completion" && g.Config.DatasetQuery != "" {
-		g.Query = r.Query
-	}
 	result, err := s.Workflows.Knowledge.Retrieve(ctx, r)
 	if err != nil {
 		return nil, err

@@ -75,9 +75,6 @@ func (d Direct) Search(modelMode string) (knowledge.Search, error) {
 		return r, nil
 	}
 	r.Caller, r.Mode, r.Query, r.RetrieverFrom = d.KnowledgeCaller(), c.Mode, d.Query, d.Source()
-	if d.Mode == "completion" && d.Config.DatasetQuery != "" {
-		r.Query, _ = d.Values[d.Config.DatasetQuery].(string)
-	}
 	if r.Mode == "single" {
 		r.Model = &knowledge.Model{Provider: d.Provider, Name: d.Model, Mode: modelMode, Parameters: d.Parameters}
 	} else {

@@ -43,9 +43,7 @@ func ReplyFrame(t domain.Turn, m run.Reply, end run.StreamEvent, stream bool) (O
 		return nil, err
 	}
 	out := Object{"task_id": t.Task, "message_id": m.ID, "id": m.ID, "created_at": m.Created.Unix(), "metadata": meta}
-	if t.Mode != "completion" {
-		out["conversation_id"] = m.Conversation
-	}
+	out["conversation_id"] = m.Conversation
 	if stream {
 		out["event"] = "message_end"
 		out["files"] = []any{}

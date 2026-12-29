@@ -105,16 +105,12 @@ func (d Direct) Compose(mode string, context *string, history []provider.Object)
 			template += c.Instructions + "\n"
 		}
 		if mode == "completion" {
-			if d.Mode != "completion" {
-				if history != nil {
-					template += memoryTemplate
-					args["#histories#"] = historyText(history, "Human", "Assistant")
-				}
-				template += chatQuery
-				req.Stop = []string{"\nHuman:", "</histories>"}
-			} else {
-				template += "{{#query#}}"
+			if history != nil {
+				template += memoryTemplate
+				args["#histories#"] = historyText(history, "Human", "Assistant")
 			}
+			template += chatQuery
+			req.Stop = []string{"\nHuman:", "</histories>"}
 			args["#query#"] = d.Query
 			add("user", Prompt(template, args))
 			return req, nil

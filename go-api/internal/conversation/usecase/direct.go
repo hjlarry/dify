@@ -63,9 +63,7 @@ func Send(emit Emit, frame Object) error {
 
 func Frame(t domain.Turn, kind string, extra Object) Object {
 	frame := Object{"event": kind, "task_id": t.Task, "id": t.Message, "message_id": t.Message, "created_at": t.Created.Unix()}
-	if t.Mode != "completion" {
-		frame["conversation_id"] = t.Conversation
-	}
+	frame["conversation_id"] = t.Conversation
 	maps.Copy(frame, extra)
 	return frame
 }

@@ -62,8 +62,6 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/messages/{message}/feedbacks", a.withBody(a.feedback))
 	mux.HandleFunc("GET /v1/app/feedbacks", a.Tokens.Handler(false, nil, a.feedbacks))
 	mux.HandleFunc("POST /v1/chat-messages", a.withBody(a.chat))
-	mux.HandleFunc("POST /v1/completion-messages", a.withBody(a.completion))
-	mux.HandleFunc("POST /v1/completion-messages/{task}/stop", a.withBody(a.completionStop))
 	mux.HandleFunc("POST /v1/chat-messages/{task}/stop", a.withBody(a.stop))
 	if a.Required != nil && a.Apps != nil {
 		mux.HandleFunc("POST /console/api/apps/{app}/advanced-chat/workflows/draft/run", a.Required(a.draft))
@@ -139,23 +137,6 @@ func (a API) chat(w http.ResponseWriter, r *http.Request, c domain.Caller, b pay
 	if !chatMode(w, c) {
 		return
 	}
-	a.submit(w, r, c, b)
-}
-
-func (a API) completion(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
-	if c.Mode != "completion" {
-		reject(w, domain.ErrConfig)
-		return
-	}
-	if b.Query == nil {
-		b.Query = new(string)
-	}
-	b.Workflow, b.Conversation, b.Parent = "", "", ""
-	b.AutoName = new(bool)
-	a.submit(w, r, c, b)
-}
-
-func (a API) submit(w http.ResponseWriter, r *http.Request, c domain.Caller, b payload) {
 	var missing []string
 	if b.Inputs == nil {
 		missing = append(missing, "inputs")
@@ -319,14 +300,6 @@ func (a API) direct(w http.ResponseWriter, r *http.Request, req domain.Request, 
 	if !stream {
 		httpserver.WriteJSON(w, 200, result)
 	}
-}
-
-func (a API) completionStop(w http.ResponseWriter, r *http.Request, c domain.Caller, _ payload) {
-	if c.Mode != "completion" {
-		reject(w, domain.ErrConfig)
-		return
-	}
-	a.stopDirect(w, r, c)
 }
 
 func (a API) stopDirect(w http.ResponseWriter, r *http.Request, c domain.Caller) {

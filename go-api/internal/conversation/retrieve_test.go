@@ -62,10 +62,8 @@ func TestLegacyRetrieval(t *testing.T) {
 		}
 	}
 	check()
-	config = h.legacy("completion", "依据资料")
-	h.exec(`UPDATE app_model_configs SET dataset_configs=$2,dataset_query_variable='name' WHERE id=$1`, config, string(settings))
-	b["inputs"], b["query"] = obj{"name": "workflow"}, "ignore"
-	reply = h.json("POST", completionPath, b, 200)
+	h.exec(`UPDATE app_model_configs SET retriever_resource='{"enabled":false}' WHERE id=$1`, config)
+	reply = h.json("POST", chatPath, b, 200)
 	if got := reply["metadata"].(obj)["retriever_resources"].([]any); len(got) != 0 {
 		t.Fatal(got)
 	}

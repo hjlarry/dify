@@ -51,7 +51,7 @@ func (s *Service) bind(ctx context.Context, d domain.Direct) (generation, error)
 }
 
 func (s *Service) memory(ctx context.Context, g generation, media *nodes.PromptMedia, req provider.LLMRequest) ([]provider.Object, error) {
-	if g.Fresh || g.Mode == "completion" {
+	if g.Fresh {
 		return nil, nil
 	}
 	if g.mode == "chat" && g.Query != "" && len(req.Messages) > 0 {

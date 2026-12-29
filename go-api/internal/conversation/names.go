@@ -13,7 +13,7 @@ import (
 // Titles are best-effort. The admission transaction and model invocation
 // never overlap. A concurrent manual edit wins over a late model response.
 func (s *Service) AutoName(t domain.Turn) {
-	if t.Mode == "completion" || s.ctx == nil {
+	if s.ctx == nil {
 		return
 	}
 	s.titles.TryGo(func() error {

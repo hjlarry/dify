@@ -12,8 +12,6 @@ import (
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
-const completionPath = "/v1/completion-messages"
-
 func TestLegacyChatStreamParity(t *testing.T) {
 	requests := make(chan obj, 4)
 	h := pluginHost(t, greeting, func(w http.ResponseWriter, c mock.Call) bool {
@@ -28,7 +26,6 @@ func TestLegacyChatStreamParity(t *testing.T) {
 		t.Fatal(v)
 	}
 	h.credentials()
-	h.json("POST", completionPath, b, 400)
 	h.json("POST", chatPath, obj{"user": "visitor", "inputs": obj{}, "query": "required"}, 400)
 	if h.count("messages") != 0 {
 		t.Fatal("invalid request created message")
@@ -78,28 +75,12 @@ func TestLegacyChatStreamParity(t *testing.T) {
 	}
 }
 
-func TestCompletionHTTP(t *testing.T) {
+func TestRetiredModeCannotChat(t *testing.T) {
 	h := newHost(t, greeting)
-	h.legacy("completion", "请称呼我 {{name}}")
-	h.credentials()
-	b := chatBody()
-	h.json("POST", chatPath, b, 400)
-	delete(b, "query")
-	got := h.json("POST", completionPath, b, 200)
-	if got["answer"] != "hello world" || got["mode"] != "completion" || got["conversation_id"] != nil {
+	h.exec("UPDATE apps SET mode='completion' WHERE id=$1", h.req.App)
+	if got := h.json("POST", chatPath, chatBody(), 400); got["code"] != "not_chat_app" || h.count("messages") != 0 {
 		t.Fatal(got)
 	}
-	b["response_mode"] = "streaming"
-	events := h.stream(completionPath, b)
-	if len(events) != 3 || events[0]["event"] != "message" || events[2]["event"] != "message_end" {
-		t.Fatal(events)
-	}
-	for _, event := range events {
-		if _, exists := event["conversation_id"]; exists {
-			t.Fatal(event)
-		}
-	}
-	h.json("POST", completionPath+"/"+got["task_id"].(string)+"/stop", obj{"user": "visitor"}, 200)
 }
 
 // The plugin deliberately withholds the next token until the client is

@@ -36,7 +36,7 @@ func (c Caller) Valid() bool {
 		return false
 	}
 	switch c.Mode {
-	case "advanced-chat", "chat", "agent-chat", "agent", "completion":
+	case "advanced-chat", "chat", "agent-chat", "agent":
 	default:
 		return false
 	}
@@ -100,7 +100,7 @@ func (t Turn) Name() string {
 }
 
 func NewTurn(r Request) (Turn, error) {
-	if !r.Caller.Valid() || r.Mode != "completion" && r.Query == "" {
+	if !r.Caller.Valid() || r.Query == "" {
 		return Turn{}, ErrInvalid
 	}
 	parent := r.Parent

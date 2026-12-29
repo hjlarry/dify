@@ -30,7 +30,7 @@ func TestLegacyPrompts(t *testing.T) {
 		Messages         []provider.Object
 		Stop             []string
 	}
-	if err = json.Unmarshal(raw, &cases); err != nil || len(cases) != 8 {
+	if err = json.Unmarshal(raw, &cases); err != nil || len(cases) != 4 {
 		t.Fatal(err, len(cases))
 	}
 	for _, tt := range cases {
