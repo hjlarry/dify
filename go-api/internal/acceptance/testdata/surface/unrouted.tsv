@@ -841,7 +841,6 @@ POST	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>
 POST	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/api-key-subscriptions
 POST	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions
 POST	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools
-POST	/openapi/v1/workspaces/<string:workspace_id>:switch
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-jobs/<string:job_id>/retry
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/reindex

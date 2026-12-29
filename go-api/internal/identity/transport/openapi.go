@@ -23,7 +23,10 @@ const catalogHeader = "X-Dify-Catalog"
 //go:embed openapi.json
 var catalogSource []byte
 
+type openOperation struct{ Method, Path, Effect string }
+
 type OpenAPI struct {
+	ops map[string]openOperation
 	Console
 	document    []byte
 	fingerprint string
@@ -37,9 +40,15 @@ func NewOpenAPI(c Console) *OpenAPI {
 	}
 	digest := sha256.Sum256(buf.Bytes())
 	o := &OpenAPI{Console: c, document: buf.Bytes(), fingerprint: hex.EncodeToString(digest[:]), routes: map[string]http.HandlerFunc{}}
+	var catalog struct{ Ops map[string]openOperation }
+	if err := json.Unmarshal(o.document, &catalog); err != nil {
+		panic(err)
+	}
+	o.ops = catalog.Ops
 	o.Handle("describe.account", domain.OpenPolicy{Personal: true}, o.openAccount)
-	o.Handle("get.workspace", domain.OpenPolicy{Personal: true, Resource: true}, o.openWorkspaces)
-	o.Handle("describe.workspace", domain.OpenPolicy{Personal: true}, o.openWorkspace)
+	o.Handle("get.workspace", domain.OpenPolicy{Personal: true, Resource: true, Grant: true}, o.openWorkspaces)
+	o.Handle("describe.workspace", domain.OpenPolicy{Personal: true, Grant: true, Workspace: true}, o.openWorkspace)
+	o.Handle("switch.workspace", domain.OpenPolicy{Grant: true, Workspace: true}, o.switchWorkspace)
 	return o
 }
 
@@ -70,20 +79,31 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(o.document)
 	})
-	var catalog struct {
-		Ops map[string]struct{ Method, Path string }
-	}
-	if err := json.Unmarshal(o.document, &catalog); err != nil {
-		panic(err)
-	}
-	if len(catalog.Ops) != len(o.routes) {
+	if len(o.ops) != len(o.routes) {
 		panic("OpenAPI catalog and handlers disagree")
 	}
-	for name, op := range catalog.Ops {
+	for name, op := range o.ops {
 		if o.routes[name] == nil || !strings.HasPrefix(op.Path, "/openapi/v1/") {
 			panic("invalid OpenAPI operation " + name)
 		}
-		mux.HandleFunc(op.Method+" "+op.Path, o.routes[name])
+		path, handler := op.Path, o.routes[name]
+		// net/http matches a wildcard only as a whole segment. Strip
+		// literal action suffixes before authorizing their resource IDs.
+		if base, action, ok := strings.Cut(path, "}:"); ok {
+			path = base + "}"
+			param := base[strings.LastIndex(base, "{")+1:]
+			next := handler
+			handler = func(w http.ResponseWriter, r *http.Request) {
+				id, ok := strings.CutSuffix(r.PathValue(param), ":"+action)
+				if !ok || id == "" {
+					http.NotFound(w, r)
+					return
+				}
+				r.SetPathValue(param, id)
+				next(w, r)
+			}
+		}
+		mux.HandleFunc(op.Method+" "+path, handler)
 	}
 }
 
@@ -107,7 +127,7 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 			}
 			return
 		}
-		if caller.Key != nil && !policy.Resource {
+		if caller.Key != nil && !policy.Resource || caller.OAuth != nil && caller.Account == "" {
 			httpserver.WriteError(w, 403, "forbidden", "unsupported_token_type")
 			return
 		}
@@ -115,21 +135,23 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 			httpserver.WriteJSON(w, 412, map[string]any{"code": "catalog_stale", "message": "The request was built from a catalog that is not this server's current catalog.", "status": 412, "hint": "GET /openapi/v1/_catalog, rebuild the request from it, and send its sha256 in X-Dify-Catalog."})
 			return
 		}
-		if caller.Personal != nil && !policy.Personal {
-			httpserver.WriteError(w, 403, "forbidden", "personal_access_token_not_supported")
-			return
+		tenant := r.PathValue("workspace_id")
+		if tenant == "" {
+			tenant = r.URL.Query().Get("workspace_id")
 		}
-		if caller.Key != nil {
-			tenant := r.PathValue("workspace_id")
-			if tenant == "" {
-				tenant = r.URL.Query().Get("workspace_id")
+		if err := o.Auth.AuthorizeOpen(r.Context(), &caller, policy, tenant, r.PathValue("app_id"), o.ops[name].Effect != "read"); err != nil {
+			if errors.Is(err, domain.ErrGrantScope) {
+				base := strings.TrimRight(o.Auth.Config.ServiceAPIURL, "/")
+				if base == "" {
+					base = "http://" + r.Host
+					if r.TLS != nil {
+						base = "https://" + r.Host
+					}
+				}
+				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+base+`/.well-known/oauth-protected-resource`+domain.OpenAPIResource+`", scope="openapi:write", error="insufficient_scope"`)
 			}
-			grant, err := o.Auth.Accounts.AuthorizeKey(r.Context(), *caller.Key, tenant, r.PathValue("app_id"))
-			if err != nil {
-				WriteError(w, err)
-				return
-			}
-			caller.Resource = &grant
+			WriteError(w, err)
+			return
 		}
 		next(w, r, caller)
 	}

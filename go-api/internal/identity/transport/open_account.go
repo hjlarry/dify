@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -52,10 +53,19 @@ func (o *OpenAPI) openWorkspaces(w http.ResponseWriter, r *http.Request, caller 
 }
 
 func (o *OpenAPI) openWorkspace(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
-	s, err := o.Auth.OpenWorkspace(r.Context(), caller, r.PathValue("workspace_id"))
+	s := caller.Workspace
+	httpserver.WriteJSON(w, 200, openMembership{ID: s.ID, Name: s.Name, Role: s.Role, Status: s.Status, CreatedAt: time.Unix(s.CreatedAt, 0).UTC().Format("2006-01-02T15:04:05")})
+}
+
+func (o *OpenAPI) switchWorkspace(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
+	s, err := o.Auth.Accounts.Switch(r.Context(), caller.Account, caller.Workspace.ID)
 	if err != nil {
+		if errors.Is(err, domain.ErrNotLinked) {
+			err = domain.ErrOpenWorkspace
+		}
 		WriteError(w, err)
 		return
 	}
-	httpserver.WriteJSON(w, 200, openMembership{ID: s.ID, Name: s.Name, Role: s.Role, Status: s.Status, CreatedAt: time.Unix(s.CreatedAt, 0).UTC().Format("2006-01-02T15:04:05")})
+	caller.Workspace = &s
+	o.openWorkspace(w, r, caller)
 }

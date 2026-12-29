@@ -127,7 +127,7 @@ func envIntOr(key string, fallback int) int {
 }
 
 type Console struct {
-	DisableOpenAPI, DisableBearer                                                        bool
+	DisableOpenAPI, DisableBearer, DisableOpenMCP                                        bool
 	OpenAPIPerMinute                                                                     int
 	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                           string
 	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
@@ -150,6 +150,7 @@ func loadConsole(edition string) Console {
 	}
 	return Console{
 		DisableOpenAPI:   !envBool("OPENAPI_ENABLED", true),
+		DisableOpenMCP:   !envBool("OPENAPI_MCP_ENABLED", true),
 		DisableBearer:    !envBool("ENABLE_OAUTH_BEARER", true),
 		OpenAPIPerMinute: perMinute,
 		ExploreBanner:    envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),

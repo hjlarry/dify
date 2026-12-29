@@ -3,6 +3,7 @@ package domain
 import "context"
 
 var (
+	ErrGrantScope     = Reject(403, "forbidden", "insufficient_scope")
 	ErrBearerInvalid  = Reject(401, "unauthorized", "invalid bearer")
 	ErrOpenKeyInvalid = Reject(401, "unauthorized", "invalid_bearer")
 	ErrOpenWorkspace  = Reject(404, "not_found", "workspace not found")
@@ -32,10 +33,12 @@ type OpenCaller struct {
 	Personal       *PersonalGrant
 	Key            *OpenKey
 	Resource       *OpenResourceGrant
+	OAuth          *OAuthBearer
+	Workspace      *Workspace
 }
 
 type OpenPolicy struct {
-	Personal, Resource bool
+	Personal, Resource, Grant, Workspace bool
 }
 
 type BearerLimit struct{ RetryAfter int }

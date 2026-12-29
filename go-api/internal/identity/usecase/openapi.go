@@ -34,9 +34,10 @@ func (c *Console) OpenBearer(ctx context.Context, token string) (domain.OpenCall
 	if !pat && !key && !strings.HasPrefix(token, "dfoa_") && !strings.HasPrefix(token, "dfok_") && !strings.HasPrefix(token, "dfoe_") {
 		return empty, domain.ErrBearerInvalid
 	}
+	hash := sha256.Sum256([]byte(token))
+	digest := hex.EncodeToString(hash[:])
 	if limit := c.Config.OpenAPIPerMinute; limit > 0 {
-		digest := sha256.Sum256([]byte(token))
-		delay, err := c.Sessions.Reserve(ctx, "token_id:token:"+hex.EncodeToString(digest[:]), limit, time.Minute)
+		delay, err := c.Sessions.Reserve(ctx, "token_id:token:"+digest, limit, time.Minute)
 		if err != nil {
 			return empty, err
 		}
@@ -61,7 +62,11 @@ func (c *Console) OpenBearer(ctx context.Context, token string) (domain.OpenCall
 		}
 		return domain.OpenCaller{Token: k.Token, Key: &k}, nil
 	default:
-		return empty, domain.ErrBearerInvalid
+		b, err := c.Accounts.OAuthBearer(ctx, domain.OAuthCredential{Digest: digest, External: strings.HasPrefix(token, "dfoe_"), Resource: domain.OpenAPIResource, AllowGrants: !c.Config.DisableOpenMCP})
+		if err != nil {
+			return empty, err
+		}
+		return domain.OpenCaller{Token: b.Token, Account: b.Account, OAuth: &b}, nil
 	}
 }
 
@@ -125,6 +130,14 @@ func (c *Console) OpenWorkspaces(ctx context.Context, caller domain.OpenCaller) 
 		}
 		ws = visible
 	}
+	if g := caller.OAuth; g != nil && g.Tenant != "" {
+		for _, w := range ws {
+			if w.ID == g.Tenant {
+				return []domain.Workspace{w}, nil
+			}
+		}
+		return []domain.Workspace{}, nil
+	}
 	return ws, nil
 }
 
@@ -145,8 +158,57 @@ func (c *Console) OpenWorkspace(ctx context.Context, caller domain.OpenCaller, t
 			return empty, domain.Reject(403, "forbidden", "Current workspace membership is unavailable.")
 		}
 	}
+	if g := caller.OAuth; g != nil && g.Tenant != "" {
+		if w.Status == "archive" {
+			return empty, domain.ErrOpenWorkspace
+		}
+		if w.ID != g.Tenant {
+			return empty, domain.Reject(403, "forbidden", "workspace_not_granted")
+		}
+	}
 	if w.Role == "" {
 		return empty, domain.ErrOpenWorkspace
 	}
 	return w, nil
+}
+
+// Grant-backed sign-ins can act on the chosen workspace, but cannot
+// manage the underlying account or revoke other sessions.
+func (c *Console) AuthorizeOpen(ctx context.Context, caller *domain.OpenCaller, policy domain.OpenPolicy, tenant, app string, write bool) error {
+	if caller.Personal != nil && !policy.Personal {
+		return domain.Reject(403, "forbidden", "personal_access_token_not_supported")
+	}
+	if caller.Key != nil {
+		grant, err := c.Accounts.AuthorizeKey(ctx, *caller.Key, tenant, app)
+		if err != nil {
+			return err
+		}
+		caller.Resource = &grant
+		return nil
+	}
+	if policy.Workspace {
+		w, err := c.OpenWorkspace(ctx, *caller, tenant)
+		if err != nil {
+			return err
+		}
+		if write && w.Status != "normal" {
+			return domain.ErrOpenWorkspace
+		}
+		caller.Workspace = &w
+	}
+	if b := caller.OAuth; b != nil {
+		if b.Grant != "" && !policy.Grant {
+			return domain.Reject(403, "forbidden", "insufficient_scope")
+		}
+		if !b.Allows(write) {
+			return domain.ErrGrantScope
+		}
+		if b.Status == "" {
+			return domain.Reject(401, "unauthorized", "account not found")
+		}
+		if b.Status != "active" {
+			return domain.Reject(401, "unauthorized", "account is not active")
+		}
+	}
+	return nil
 }
