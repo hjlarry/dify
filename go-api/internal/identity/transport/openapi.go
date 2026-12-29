@@ -102,11 +102,15 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(o.document)
 	})
+	paths := openPaths{}
 	for name, op := range o.ops {
 		if o.routes[name] == nil || !strings.HasPrefix(op.Path, "/openapi/v1/") {
 			panic("invalid OpenAPI operation " + name)
 		}
 		path, handler := op.Path, o.routes[name]
+		if paths.add(op, handler) {
+			continue
+		}
 		// net/http matches a wildcard only as a whole segment. Strip
 		// literal action suffixes before authorizing their resource IDs.
 		if base, action, ok := strings.Cut(path, "}:"); ok {
@@ -125,6 +129,7 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		}
 		mux.HandleFunc(op.Method+" "+path, handler)
 	}
+	paths.register(mux)
 }
 
 func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.ResponseWriter, *http.Request, domain.OpenCaller)) {
