@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,55 @@ func TestMemberInvitationJourney(t *testing.T) {
 	outcome := d.JSON("POST", console, object{"emails": []string{email}, "role": "normal"}, 201)["invitation_results"].([]any)
 	if outcome[0].(object)["status"] != "already_member" {
 		t.Fatal(outcome)
+	}
+	transfer := "workspaces/current/members/"
+	send, verify, finish := transfer+"send-owner-transfer-confirm-email", transfer+"owner-transfer-check", transfer+id+"/owner-transfer"
+	getMail := func() message {
+		t.Helper()
+		select {
+		case m := <-delivered:
+			return m
+		case <-time.After(12 * time.Second):
+			t.Fatal("no owner transfer notification")
+			return message{}
+		}
+	}
+	challenge := d.JSON("POST", send, object{"language": "en-US"}, 200)["data"].(string)
+	if uuid.Validate(challenge) != nil {
+		t.Fatal("malformed challenge")
+	}
+	d.JSON("POST", send, object{}, 429)
+	received := getMail()
+	found := regexp.MustCompile(`class="code" dir="ltr">([0-9]{6})<`).FindStringSubmatch(received.HTML)
+	if len(found) != 2 || len(received.To) != 1 || received.To[0] != "demo@example.test" {
+		t.Fatal("owner transfer challenge not localized or addressed correctly")
+	}
+	d.JSON("POST", finish, object{"token": challenge}, 400)
+	d.JSON("POST", verify, object{"token": challenge, "code": "invalid"}, 400)
+	checked := d.JSON("POST", verify, object{"token": challenge, "code": found[1]}, 200)
+	if checked["email"] != "demo@example.test" || checked["is_valid"] != true || checked["token"] == challenge {
+		t.Fatal("verification did not rotate token")
+	}
+	d.JSON("POST", verify, object{"token": challenge, "code": found[1]}, 400)
+	proof := object{"token": checked["token"]}
+	d.JSON("POST", transfer+d.Account+"/owner-transfer", proof, 400)
+	d.JSON("POST", finish, proof, 200)
+	d.JSON("POST", finish, proof, 400)
+	d.JSON("POST", send, object{}, 400)
+	var owner, prior string
+	if err := db.QueryRow(t.Context(), `SELECT max(role) FILTER(WHERE account_id=$2),max(role) FILTER(WHERE account_id=$3)
+ FROM tenant_account_joins WHERE tenant_id=$1`, d.Tenant, id, d.Account).Scan(&owner, &prior); err != nil || owner != "owner" || prior != "normal" {
+		t.Fatal(err, owner, prior)
+	}
+	recipients := map[string]string{}
+	for range 2 {
+		notice := getMail()
+		if len(notice.To) != 1 {
+			t.Fatal("recipient count")
+		}
+		recipients[notice.To[0]] = notice.HTML
+	}
+	if !strings.Contains(recipients[email], `lang="zh-Hans"`) || !strings.Contains(recipients["demo@example.test"], "guest.name") {
+		t.Fatal("missing ownership notices")
 	}
 }

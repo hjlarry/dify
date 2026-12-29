@@ -12,6 +12,8 @@ type AccountMail struct {
 	To         string `json:"to"`
 	Subject    string `json:"subject"`
 	HTML       string `json:"html"`
+	Token      string `json:"token,omitempty"`
+	TokenType  string `json:"token_type,omitempty"`
 	Invitation string `json:"invitation,omitempty"`
 	Attempts   int    `json:"attempts"`
 	Lease      int64  `json:"-"`

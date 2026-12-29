@@ -43,6 +43,15 @@ func (c *Console) RunAccountMail(ctx context.Context, logger *slog.Logger) error
 }
 
 func (c *Console) deliverAccountMail(ctx context.Context, item domain.AccountMail) error {
+	if item.Token != "" {
+		t, err := c.Sessions.ReadEmailToken(ctx, item.TokenType, item.Token)
+		if errors.Is(err, domain.ErrInvite) || err == nil && t.Email != item.To {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if item.Invitation != "" {
 		invitation, err := c.Invitation(ctx, domain.InviteLookup{Token: item.Invitation, Email: item.To})
 		if errors.Is(err, domain.ErrInvite) || err == nil && invitation.MembershipUsed {
