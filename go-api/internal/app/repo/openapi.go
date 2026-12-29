@@ -77,3 +77,30 @@ func (s *Store) PublicAppInfo(ctx context.Context, tenant, app string) (domain.V
 	}
 	return domain.View{"name": r.Name, "mode": r.Mode, "description": r.Description, "tags": r.Tags, "author_name": r.AuthorName}, nil
 }
+
+func (s *Store) OpenSettings(ctx context.Context, scope domain.Scope, mode string) (domain.OpenSettings, error) {
+	row, err := sqlc.New(s.Pool).OpenSettings(ctx, sqlc.OpenSettingsParams{Tenant: scope.Tenant, App: scope.App, Mode: mode})
+	if err != nil {
+		return domain.OpenSettings{}, missing(err, domain.ErrMissing)
+	}
+	out := domain.OpenSettings{APIEnabled: row.EnableApi, SiteEnabled: row.EnableSite, Ready: row.AccessReady, RPM: row.ApiRpm, RPH: row.ApiRph}
+	if err = json.Unmarshal(row.Info, &out.Info); err != nil {
+		return domain.OpenSettings{}, err
+	}
+	if err = json.Unmarshal(row.Site, &out.Site); err != nil {
+		return domain.OpenSettings{}, err
+	}
+	if row.Mode != "agent" {
+		delete(out.Info, "role")
+	}
+	if row.Mode == "workflow" {
+		delete(out.Info, "use_icon_as_answer_icon")
+		for _, k := range []string{"chat_color_theme", "chat_color_theme_inverted", "use_icon_as_answer_icon", "input_placeholder"} {
+			delete(out.Site, k)
+		}
+	}
+	if row.Mode != "workflow" && row.Mode != "advanced-chat" {
+		delete(out.Site, "show_workflow_steps")
+	}
+	return out, nil
+}

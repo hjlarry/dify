@@ -39,3 +39,27 @@ SELECT a.name,a.description,a.mode,u.name AS author_name,
 FROM apps a LEFT JOIN accounts u ON u.id=a.created_by
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
  AND a.enable_api AND a.status='normal';
+
+-- name: OpenSettings :one
+SELECT a.mode,a.enable_api,a.enable_site,a.api_rpm,a.api_rph,
+ json_build_object('name',a.name,'description',a.description,'icon_type',a.icon_type,'icon',a.icon,
+  'icon_background',a.icon_background,'max_active_requests',a.max_active_requests,
+  'use_icon_as_answer_icon',a.use_icon_as_answer_icon,'role',g.role)::json AS info,
+ json_build_object('title',s.title,'description',s.description,'icon_type',s.icon_type,'icon',s.icon,
+  'icon_background',s.icon_background,'default_language',s.default_language,'copyright',s.copyright,
+  'privacy_policy',s.privacy_policy,'custom_disclaimer',s.custom_disclaimer,'access_token',s.code,
+  'show_workflow_steps',coalesce(s.show_workflow_steps,false),'chat_color_theme',s.chat_color_theme,
+  'chat_color_theme_inverted',coalesce(s.chat_color_theme_inverted,false),
+  'use_icon_as_answer_icon',coalesce(s.use_icon_as_answer_icon,false),'input_placeholder',s.input_placeholder)::json AS site,
+ (a.mode<>'agent' OR EXISTS(
+   SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
+   AND r.current_snapshot_id=g.active_config_snapshot_id
+   AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')
+ ))::boolean AS access_ready
+FROM apps a LEFT JOIN sites s ON s.app_id=a.id
+LEFT JOIN agents g ON a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.id
+ AND g.scope='roster' AND g.source IN ('agent_app','imported') AND g.status='active'
+WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND a.mode=sqlc.arg(mode)::text AND a.status='normal'
+ AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
+ORDER BY s.created_at,s.id LIMIT 1;

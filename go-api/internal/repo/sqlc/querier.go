@@ -512,6 +512,7 @@ type Querier interface {
 	// picker intentionally omits them.
 	OpenMemberships(ctx context.Context, account string) ([]OpenMembershipsRow, error)
 	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
+	OpenSettings(ctx context.Context, arg OpenSettingsParams) (OpenSettingsRow, error)
 	OpenWorkspace(ctx context.Context, arg OpenWorkspaceParams) (OpenWorkspaceRow, error)
 	// App continuations may use another turn of the same conversation. A
 	// workflow continuation must belong to the same run and node execution.

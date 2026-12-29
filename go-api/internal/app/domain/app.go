@@ -95,6 +95,7 @@ type Key struct {
 }
 
 type Store interface {
+	OpenSettings(ctx context.Context, scope Scope, mode string) (OpenSettings, error)
 	ExternalApps(context.Context, []commercial.ExternalApp) ([]OpenApp, error)
 	OpenApps(context.Context, OpenAppsFilter) ([]OpenApp, int, error)
 	ExportResults

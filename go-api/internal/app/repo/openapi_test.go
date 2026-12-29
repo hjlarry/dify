@@ -62,3 +62,36 @@ func TestOpenAppsVisibilityBeforePagination(t *testing.T) {
 	pgtest.Exec(t, db, "UPDATE tenants SET status='archive' WHERE id=$1", older)
 	check(0)
 }
+
+func TestOpenSettingsPublishVisibility(t *testing.T) {
+	s, sc := fixture(t)
+	db := s.Pool
+	sc.App = uuid.NewString()
+	agent, snap := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,api_rpm,api_rph)
+        VALUES($1,$2,'Example','agent',true,true,4,22)`, sc.App, sc.Tenant)
+	pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,name,description,app_id,scope,source,role,active_config_snapshot_id)
+        VALUES($1,$2,'Example','',$3,'roster','agent_app','helper',$4)`, agent, sc.Tenant, sc.App, snap)
+	check := func(ready bool) {
+		t.Helper()
+		r, err := s.OpenSettings(t.Context(), sc, "agent")
+		if err != nil || r.Ready != ready || !r.APIEnabled || !r.SiteEnabled || r.RPM != 4 || r.RPH != 22 || r.Info["role"] != "helper" ||
+			r.Site["access_token"] != nil || r.Site["use_icon_as_answer_icon"] != false || r.Site["show_workflow_steps"] != nil {
+			t.Fatal(r, err)
+		}
+	}
+	check(false)
+	pgtest.Exec(t, db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)
+        VALUES(gen_random_uuid(),$1,$2,$3,1,'publish_draft')`, sc.Tenant, agent, uuid.NewString())
+	check(false)
+	pgtest.Exec(t, db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)
+        VALUES(gen_random_uuid(),$1,$2,$3,2,'save_new_version')`, sc.Tenant, agent, snap)
+	check(true)
+	if _, err := s.OpenSettings(t.Context(), sc, "workflow"); err == nil {
+		t.Fatal("mode not checked")
+	}
+	sc.Tenant = uuid.NewString()
+	if _, err := s.OpenSettings(t.Context(), sc, "agent"); err == nil {
+		t.Fatal("workspace not checked")
+	}
+}
