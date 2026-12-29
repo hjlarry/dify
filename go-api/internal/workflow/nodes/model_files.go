@@ -64,6 +64,15 @@ func (m *PromptMedia) Content(ctx context.Context, text string, files []engine.F
 	return append(parts, engine.Fields{"type": "text", "data": text}), nil
 }
 
+// Part renders one managed attachment without injecting an extra text part.
+func (m *PromptMedia) Part(ctx context.Context, file engine.File, detail string) (any, error) {
+	parts, err := m.parts(ctx, []engine.File{file}, detail, nil)
+	if err != nil {
+		return nil, err
+	}
+	return parts[0], nil
+}
+
 func (m *PromptMedia) parts(ctx context.Context, files []engine.File, detail string, supports func(string) bool) ([]any, error) {
 	var parts []any
 	if detail == "" {
