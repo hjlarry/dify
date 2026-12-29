@@ -71,3 +71,10 @@ type TokenStore interface {
 	SaveToken(ctx context.Context, s ConsoleSubject, id string, change TokenChange) ([]TokenRow, error)
 	RevokeToken(ctx context.Context, s ConsoleSubject, id, relation string) error
 }
+
+// Visibility is the list-level decision shared by Console browsing and
+// personal token selection. Legacy per-dataset permissions still apply.
+type Visibility struct {
+	All, IncludeOwn bool
+	IDs             []string
+}

@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"slices"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/commercial"
@@ -94,10 +93,6 @@ func (s *Service) Delete(ctx context.Context, scope domain.Scope) error {
 	return s.Apps.Remove(ctx, scope)
 }
 
-func preview(keys []string) bool {
-	return slices.Contains(keys, "app.acl.preview") || slices.Contains(keys, "app.preview") || slices.Contains(keys, "app.full_access")
-}
-
 func (s *Service) Read(ctx context.Context, scope domain.Scope, f domain.Filter) (domain.Page, error) {
 	sub, ok := identity.Console(ctx)
 	if !ok || sub.ID != scope.Tenant || sub.AccountID != scope.Account {
@@ -107,21 +102,11 @@ func (s *Service) Read(ctx context.Context, scope domain.Scope, f domain.Filter)
 	if err != nil {
 		return domain.Page{}, err
 	}
-	filter, err := s.Auth.Enterprise.AppWhitelist(ctx, scope.Tenant, scope.Account)
+	visible, err := s.Auth.VisibleApps(ctx, sub, perms)
 	if err != nil {
 		return domain.Page{}, err
 	}
-	f.Permitted = nil
-	f.Unrestricted = filter.Unrestricted && (preview(perms.App.Default) || preview(perms.Workspace.Keys))
-	if !filter.Unrestricted {
-		f.Permitted = filter.IDs
-	} else if !f.Unrestricted {
-		for _, grant := range perms.App.Overrides {
-			if preview(grant.Keys) {
-				f.Permitted = append(f.Permitted, grant.ResourceID)
-			}
-		}
-	}
+	f.Permitted, f.Unrestricted = visible.IDs, visible.All
 	page, err := s.Apps.Read(ctx, scope, f)
 	if err != nil {
 		return page, err

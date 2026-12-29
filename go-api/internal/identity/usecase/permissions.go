@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
@@ -116,4 +117,42 @@ func (c *Console) Permissions(ctx context.Context, s domain.ConsoleSubject, targ
 		return commercial.ResourcePermissions{Default: strings.Fields(raw), Overrides: []commercial.Override{}}
 	}
 	return commercial.Permissions{Workspace: commercial.PermissionSet{Keys: strings.Fields(keys.workspace)}, App: resource(keys.app), Dataset: resource(keys.dataset), Agent: resource(keys.agent)}, nil
+}
+
+// Resource lists and personal token selection must use the same preview
+// rules. An explicit Enterprise whitelist takes precedence over role defaults.
+func visibility(kind string, p commercial.ResourcePermissions, workspace []string, list commercial.Whitelist) domain.Visibility {
+	if !list.Unrestricted {
+		return domain.Visibility{IDs: list.IDs}
+	}
+	preview := func(keys []string) bool {
+		return slices.Contains(keys, kind+".acl.preview") || slices.Contains(keys, kind+".preview") || slices.Contains(keys, kind+".full_access")
+	}
+	v := domain.Visibility{All: preview(p.Default) || preview(workspace)}
+	if kind == "dataset" {
+		v.IncludeOwn = slices.Contains(workspace, "dataset.create_and_management")
+	}
+	if !v.All {
+		for _, o := range p.Overrides {
+			if preview(o.Keys) {
+				v.IDs = append(v.IDs, o.ResourceID)
+			}
+		}
+	}
+	return v
+}
+
+func (c *Console) VisibleApps(ctx context.Context, s domain.ConsoleSubject, p commercial.Permissions) (domain.Visibility, error) {
+	list, err := c.Enterprise.AppWhitelist(ctx, s.ID, s.AccountID)
+	if err != nil {
+		return domain.Visibility{}, err
+	}
+	return visibility("app", p.App, p.Workspace.Keys, list), nil
+}
+func (c *Console) VisibleDatasets(ctx context.Context, s domain.ConsoleSubject, p commercial.Permissions) (domain.Visibility, error) {
+	list, err := c.Enterprise.DatasetWhitelist(ctx, s.ID, s.AccountID)
+	if err != nil {
+		return domain.Visibility{}, err
+	}
+	return visibility("dataset", p.Dataset, p.Workspace.Keys, list), nil
 }

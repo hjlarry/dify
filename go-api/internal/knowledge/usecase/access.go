@@ -2,14 +2,13 @@ package usecase
 
 import (
 	"context"
-	app "github.com/langgenius/dify/go-api/internal/app/domain"
-	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
-	"slices"
 
+	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 type Metadata interface {
@@ -84,10 +83,6 @@ func legacyRole(role, scene string, admin bool) bool {
 	return false
 }
 
-func preview(keys []string) bool {
-	return slices.Contains(keys, "dataset.acl.preview") || slices.Contains(keys, "dataset.preview") || slices.Contains(keys, "dataset.full_access")
-}
-
 func (s *Service) Console(ctx context.Context, dataset, scene string, admin bool) (domain.Scope, error) {
 	sub, ok := identity.Console(ctx)
 	if !ok {
@@ -135,20 +130,10 @@ func (s *Service) Visibility(ctx context.Context, a *domain.Scope, list bool) er
 	if !list || !a.RBAC {
 		return nil
 	}
-	scope, err := s.Auth.Enterprise.DatasetWhitelist(ctx, a.Tenant, a.Account)
+	v, err := s.Auth.VisibleDatasets(ctx, sub, p)
 	if err != nil {
 		return err
 	}
-	if !scope.Unrestricted {
-		a.Grants = scope.IDs
-		return nil
-	}
-	a.Preview = preview(p.Dataset.Default) || preview(p.Workspace.Keys)
-	a.IncludeOwn = slices.Contains(p.Workspace.Keys, "dataset.create_and_management")
-	for _, grant := range p.Dataset.Overrides {
-		if preview(grant.Keys) {
-			a.Grants = append(a.Grants, grant.ResourceID)
-		}
-	}
+	a.Preview, a.IncludeOwn, a.Grants = v.All, v.IncludeOwn, v.IDs
 	return nil
 }
