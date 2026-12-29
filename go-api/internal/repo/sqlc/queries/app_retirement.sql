@@ -89,3 +89,9 @@ WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.status='active' AND EXISTS 
  SELECT 1 FROM agent_workspace_bindings b WHERE b.workspace_id=w.id AND b.tenant_id=w.tenant_id
  AND b.agent_id::text=ANY(sqlc.arg(agents)::text[]) AND b.status='active')
 ORDER BY w.id FOR UPDATE;
+
+-- name: LockDisplacedInlineAgents :many
+SELECT id::text AS agent_id FROM agents
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND scope='workflow_only' AND status='active' AND id=ANY(sqlc.arg(agents)::text[]::uuid[])
+ORDER BY id FOR UPDATE;

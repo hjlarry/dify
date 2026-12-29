@@ -32,18 +32,18 @@ func resolveAgent(ctx context.Context, q *sqlc.Queries, s domain.Scope, draft, i
 }
 
 func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.Workflow, g domain.Graph, update bool) error {
-	if update {
-		keep := append([]string{}, g.Native...)
-		if err := q.PruneDraftBindings(ctx, sqlc.PruneDraftBindingsParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Nodes: keep}); err != nil {
-			return err
-		}
-	}
-	if len(g.Native) == 0 {
+	if !update && len(g.Native) == 0 {
 		return nil
 	}
 	existing, err := readBindings(ctx, q, s, *w)
 	if err != nil {
 		return err
+	}
+	if update {
+		keep := append([]string{}, g.Native...)
+		if err := q.PruneDraftBindings(ctx, sqlc.PruneDraftBindingsParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Nodes: keep}); err != nil {
+			return err
+		}
 	}
 	for _, id := range g.Native {
 		ref, err := g.AgentReference(id)
@@ -59,6 +59,7 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 		}
 		same := found && prior.BindingType == ref.Kind && prior.AgentID == ref.Agent
 		if same && ref.Kind == "inline_agent" {
+			delete(existing, id)
 			// Canvas autosaves may echo a stale snapshot after the Agent editor has
 			// advanced its own binding. Only the Agent editor can move that pointer.
 			ref.Snapshot = prior.SnapshotID
@@ -85,6 +86,18 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 		if n != 1 {
 			return domain.ErrDraftStale
 		}
+	}
+	var displaced []string
+	for _, old := range existing {
+		if old.BindingType == "inline_agent" && old.AgentID != "" {
+			displaced = append(displaced, old.AgentID)
+		}
+	}
+	if err = retireDisplaced(ctx, q, s, displaced); err != nil {
+		return err
+	}
+	if len(g.Native) == 0 {
+		return nil
 	}
 	w.Graph, err = g.GraphJSON()
 	if err != nil {

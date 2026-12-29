@@ -40,6 +40,23 @@ func retireAppAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, mode
 	if err := q.RetireAppWorkspaces(ctx, sqlc.RetireAppWorkspacesParams{Tenant: sc.Tenant, App: sc.App}); err != nil {
 		return err
 	}
+	return archiveAgents(ctx, q, sc, ids)
+}
+
+// Keep a displaced node alive if any published workflow version still pins
+// it. Lock only the inline Agents affected by this edit before checking owners.
+func retireDisplaced(ctx context.Context, q *sqlc.Queries, sc domain.Scope, agents []string) error {
+	if len(agents) == 0 {
+		return nil
+	}
+	ids, err := q.LockDisplacedInlineAgents(ctx, sqlc.LockDisplacedInlineAgentsParams{Tenant: sc.Tenant, App: sc.App, Agents: agents})
+	if err != nil {
+		return err
+	}
+	return archiveAgents(ctx, q, sc, ids)
+}
+
+func archiveAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}

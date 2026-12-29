@@ -556,6 +556,7 @@ type Querier interface {
 	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
+	LockDisplacedInlineAgents(ctx context.Context, arg LockDisplacedInlineAgentsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
 	LockDraft(ctx context.Context, arg LockDraftParams) (Workflow, error)

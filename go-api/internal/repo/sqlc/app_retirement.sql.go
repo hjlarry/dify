@@ -131,6 +131,39 @@ func (q *Queries) LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([
 	return items, nil
 }
 
+const lockDisplacedInlineAgents = `-- name: LockDisplacedInlineAgents :many
+SELECT id::text AS agent_id FROM agents
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND scope='workflow_only' AND status='active' AND id=ANY($3::text[]::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+type LockDisplacedInlineAgentsParams struct {
+	Tenant string   `json:"tenant"`
+	App    string   `json:"app"`
+	Agents []string `json:"agents"`
+}
+
+func (q *Queries) LockDisplacedInlineAgents(ctx context.Context, arg LockDisplacedInlineAgentsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockDisplacedInlineAgents, arg.Tenant, arg.App, arg.Agents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var agent_id string
+		if err := rows.Scan(&agent_id); err != nil {
+			return nil, err
+		}
+		items = append(items, agent_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUnownedBackingApp = `-- name: LockUnownedBackingApp :one
 SELECT a.id::text FROM apps a
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid AND a.mode='agent'

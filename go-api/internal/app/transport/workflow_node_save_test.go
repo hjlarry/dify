@@ -143,3 +143,32 @@ func TestWorkflowComposerSaveVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWorkflowComposerDisplacedInline(t *testing.T) {
+	f := setup(t)
+	for _, retained := range []bool{true, false} {
+		app, w, path := nodeEditor(t, f)
+		sc := domain.Scope{Tenant: f.tenant, Account: f.account, App: app}
+		create := nodeSaveRequest(t, `{"variant":"workflow","save_strategy":"node_job_only","agent_soul":{}}`)
+		if _, err := f.store.SaveNodeJob(t.Context(), sc, "writer", create, domain.Filter{Unrestricted: true}); err != nil {
+			t.Fatal(err)
+		}
+		state := f.call("GET", path, "", 200)
+		agent := state["agent"].(map[string]any)["id"].(string)
+		backing := state["backing_app_id"].(string)
+		if retained {
+			pgtest.Exec(t, f.db, `WITH live AS (
+ INSERT INTO workflows(id,tenant_id,app_id,type,version,graph,features,created_by,updated_at)
+ SELECT gen_random_uuid(),tenant_id,app_id,type,'historic',graph,features,created_by,now() FROM workflows WHERE id=$1 RETURNING *)
+ INSERT INTO workflow_agent_node_bindings(id,tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,agent_id,current_snapshot_id,node_job_config)
+ SELECT gen_random_uuid(),b.tenant_id,b.app_id,l.id,l.version,b.node_id,b.binding_type,b.agent_id,b.current_snapshot_id,b.node_job_config FROM workflow_agent_node_bindings b CROSS JOIN live l WHERE b.workflow_id=$1`, w)
+		}
+		draft := "/apps/" + app + "/workflows/draft"
+		hash := f.call("GET", draft, "", 200)["hash"].(string)
+		f.call("POST", draft, `{"graph":`+draftGraph+`,"features":{},"hash":"`+hash+`"}`, 200)
+		var active, runtime, draftRef bool
+		if err := f.db.QueryRow(t.Context(), `SELECT g.status='active',exists(SELECT 1 FROM apps WHERE id=$2),exists(SELECT 1 FROM workflow_agent_node_bindings WHERE agent_id=g.id AND workflow_version='draft') FROM agents g WHERE id=$1`, agent, backing).Scan(&active, &runtime, &draftRef); err != nil || active != retained || runtime != retained || draftRef {
+			t.Fatal(retained, active, runtime, draftRef, err)
+		}
+	}
+}
