@@ -307,10 +307,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:ls
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
-GET	/openapi/v1/workspaces/<string:workspace_id>/skills
-GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>
-GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/archive
-GET	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>/versions
 GET	/swaggerui/<path:filename>
 GET	/threads
 GET	/v1/end-users/<uuid:end_user_id>
@@ -570,7 +566,6 @@ POST	/openapi/v1/oauth/register
 POST	/openapi/v1/oauth/revoke
 POST	/openapi/v1/oauth/token
 POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:diff
-POST	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>:publish
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/imports
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-jobs/<string:job_id>/retry

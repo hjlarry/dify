@@ -79,6 +79,7 @@ var (
 )
 
 type OpenPolicy struct {
+	Skills                                                       bool // Requires the workspace skills feature before membership checks.
 	WriteGrant                                                   bool // Some read operations reveal credentials.
 	App                                                          OpenAppAction
 	Personal, Resource, Grant, Workspace, AppDiscovery, External bool

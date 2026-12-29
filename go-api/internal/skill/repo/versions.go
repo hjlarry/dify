@@ -258,3 +258,29 @@ func (s *Store) Restore(ctx context.Context, sc domain.Scope, id, vid string) (d
 	p.Display = d.Display
 	return s.storePackage(ctx, sc, p, prior)
 }
+
+// Describe returns only public metadata and the matching release, without
+// loading potentially large draft bodies or any object-store data.
+func (s *Store) Describe(ctx context.Context, sc domain.Scope, id string) (domain.Skill, *domain.Version, error) {
+	var meta domain.Skill
+	var latest *domain.Version
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		var err error
+		meta, err = info(ctx, q, sc.Tenant, id)
+		if err != nil || meta.Published == nil {
+			return err
+		}
+		row, err := versionRow(ctx, q, sc, id, *meta.Published)
+		if errors.Is(err, domain.ErrVersion) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		v := version(row)
+		latest = &v
+		return nil
+	})
+	return meta, latest, err
+}

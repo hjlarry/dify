@@ -164,6 +164,10 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 			httpserver.WriteJSON(w, 412, map[string]any{"code": "catalog_stale", "message": "The request was built from a catalog that is not this server's current catalog.", "status": 412, "hint": "GET /openapi/v1/_catalog, rebuild the request from it, and send its sha256 in X-Dify-Catalog."})
 			return
 		}
+		if policy.Skills && !o.Auth.Config.Skill {
+			httpserver.WriteJSON(w, 503, map[string]any{"status": 503, "code": "skills_disabled", "message": "Skills are turned off on this server.", "hint": "Ask an admin to turn on Skills."})
+			return
+		}
 		tenant := r.PathValue("workspace_id")
 		if tenant == "" {
 			tenant = r.URL.Query().Get("workspace_id")

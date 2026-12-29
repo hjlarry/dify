@@ -81,6 +81,7 @@ func main() {
 	}.Register(mux)
 	open := identityhttp.NewOpenAPI(b.Console)
 	studio.RegisterOpenAPI(open.Handle)
+	skills.RegisterOpenAPI(open.Handle)
 	providerhttp.API{Service: b.Providers}.RegisterOpenAPI(open.Handle)
 	chats.RegisterOpenAPI(open.Handle)
 	knowledgehttp.API{Service: b.Knowledge}.RegisterOpenAPI(mux, open.Handle)
