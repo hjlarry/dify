@@ -44,6 +44,7 @@ type Access interface {
 
 type Service struct {
 	Spaces            *SpaceGateway
+	SendInvestigation domain.SendInvestigation
 	Rank              domain.Rerank
 	Vectors           map[string]domain.VectorStore
 	VectorThresholds  string

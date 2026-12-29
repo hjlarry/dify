@@ -3,7 +3,6 @@ package adapter
 import (
 	"bytes"
 	"context"
-
 	"encoding/json"
 	"io"
 	"net/http"
@@ -89,15 +88,45 @@ func (c *SpaceClient) Retrieve(ctx context.Context, q domain.SpaceQuery) (domain
 		return result, domain.ErrRetrieval
 	}
 	endpoint := c.endpoint + "/knowledge-spaces/" + url.PathEscape(cap.Space) + "/retrieval-tests"
+	data, _, err := c.post(ctx, endpoint, cap.Token, cap.Trace, grants, b, c.limit)
+	if err != nil {
+		return result, err
+	}
+	return decodeEvidence(data)
+}
+
+func (c *SpaceClient) CaptureInvestigation(ctx context.Context, g domain.SpaceGrant, r domain.SpaceReport) error {
+	if !g.ValidFor(g.SpaceAccess) || g.Operation != "captureAgentKnowledgeInvestigation" || !r.Valid(g.Control) {
+		return domain.ErrInvestigationRejected
+	}
+	b, err := json.Marshal(r)
+	if err != nil || len(b) > 4<<20 {
+		return domain.ErrInvestigationRejected
+	}
+	endpoint := c.endpoint + "/knowledge-spaces/" + url.PathEscape(g.Space) + "/agent-investigations"
+	data, status, err := c.post(ctx, endpoint, g.Token, g.Trace, "", b, 64<<10)
+	if err != nil {
+		if status >= 300 && status < 500 && status != http.StatusTooManyRequests {
+			return domain.ErrInvestigationRejected
+		}
+		return err
+	}
+	if !json.Valid(data) {
+		return domain.ErrRetrieval
+	}
+	return nil
+}
+
+func (c *SpaceClient) post(ctx context.Context, endpoint, token, trace, grants string, b []byte, limit int64) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
 	if err != nil {
-		return result, domain.ErrRetrieval
+		return nil, 0, domain.ErrRetrieval
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Encoding", "identity")
-	req.Header.Set("Authorization", "Bearer "+cap.Token)
-	req.Header.Set("X-Trace-Id", cap.Trace)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Trace-Id", trace)
 	req.Header.Set("X-KnowledgeFS-Error-Contract", "2")
 	if grants != "" {
 		req.Header.Set(domain.ImageGrantHeader, grants)
@@ -105,19 +134,19 @@ func (c *SpaceClient) Retrieve(ctx context.Context, q domain.SpaceQuery) (domain
 	res, err := c.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return result, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		return result, domain.ErrRetrieval
+		return nil, 0, domain.ErrRetrieval
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.ContentLength > c.limit {
-		return result, domain.ErrRetrieval
+	if res.StatusCode != http.StatusOK || res.ContentLength > limit {
+		return nil, res.StatusCode, domain.ErrRetrieval
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, c.limit+1))
-	if err != nil || int64(len(data)) > c.limit {
-		return result, domain.ErrRetrieval
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		return nil, res.StatusCode, domain.ErrRetrieval
 	}
-	return decodeEvidence(data)
+	return data, res.StatusCode, nil
 }
 
 // The product API accepts both snake_case and camelCase field spellings.

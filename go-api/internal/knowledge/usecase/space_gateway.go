@@ -174,3 +174,24 @@ func (g *SpaceGateway) remote(ctx context.Context, p domain.SpacePrincipal, b do
 	}
 	return out, nil
 }
+
+// CaptureInvestigation reconstructs the capability on each delivery. A
+// previous report's evidence must never cross an authorization revision.
+func (s *Service) CaptureInvestigation(ctx context.Context, p domain.SpacePrincipal, control string, report domain.SpaceReport) error {
+	if s.SendInvestigation == nil {
+		return domain.ErrSpaceDisabled
+	}
+	if !report.Valid(control) {
+		return domain.ErrInvalidReport
+	}
+	g, err := s.Spaces.grant(ctx, domain.SpaceAccess{SpacePrincipal: p, Control: control, Operation: "captureAgentKnowledgeInvestigation"})
+	if err != nil {
+		return err
+	}
+	for _, a := range report.Attempts {
+		if a.Outcome != "error" && (a.Fingerprint == nil || *a.Fingerprint != g.Fingerprint) {
+			return domain.ErrReportRevoked
+		}
+	}
+	return s.SendInvestigation(ctx, g, report)
+}

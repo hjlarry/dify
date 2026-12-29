@@ -79,6 +79,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	}
 	b.closeSpace = client.Close
 	b.Knowledge.Spaces = gateway
+	b.Knowledge.SendInvestigation = client.CaptureInvestigation
 	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
 	if mux != nil {
 		transport.API{Service: b.Knowledge}.RegisterQueryImages(mux, cfg.PluginInnerKey)
