@@ -262,15 +262,23 @@ func (c *Console) verify(token, sub string) map[string]any {
 	return claims
 }
 
-func (c *Console) Authenticate(ctx context.Context, access, header, cookie string, csrfRequired bool) (domain.ConsoleSubject, error) {
-	var empty domain.ConsoleSubject
+func (c *Console) verifiedAccount(access, header, cookie string, csrfRequired bool) (string, error) {
 	claims := c.verify(access, passport)
 	id, ok := claims["user_id"].(string)
 	if !ok || uuid.Validate(id) != nil || claims["iss"] != c.Config.Edition {
-		return empty, domain.ErrSession
+		return "", domain.ErrSession
 	}
 	if csrfRequired && (!hmac.Equal([]byte(header), []byte(cookie)) || c.verify(cookie, id) == nil) {
-		return empty, domain.ErrCSRF
+		return "", domain.ErrCSRF
+	}
+	return id, nil
+}
+
+func (c *Console) Authenticate(ctx context.Context, access, header, cookie string, csrfRequired bool) (domain.ConsoleSubject, error) {
+	var empty domain.ConsoleSubject
+	id, err := c.verifiedAccount(access, header, cookie, csrfRequired)
+	if err != nil {
+		return empty, err
 	}
 	sub, err := c.Accounts.Identity(ctx, id)
 	if errors.Is(err, domain.ErrNoWorkspace) || errors.Is(err, domain.ErrBanned) {

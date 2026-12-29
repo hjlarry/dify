@@ -74,6 +74,8 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	ActiveAccount(context.Context, string) error
+	PersonalCandidates(context.Context, ConsoleSubject, PersonalFilter) ([]PersonalResource, error)
 	AuthenticatePersonal(context.Context, string, func(string, string) bool) (PersonalGrant, error)
 	NonmemberEmails(context.Context, string, []string) (map[string]string, error)
 	Members(ctx context.Context, tenant, api string, q MemberQuery) (MemberList, error)

@@ -178,12 +178,18 @@ type PersonalDetails struct {
 	Workspaces []PersonalWorkspace `json:"workspaces"`
 }
 
+type PersonalFilter struct {
+	Kind, Keyword  string
+	Limit          int
+	Wanted         []string
+	RBAC           bool
+	Apps, Datasets Visibility
+}
+
 type PersonalStore interface {
 	PersonalPage(context.Context, string, int, int) ([]PersonalToken, int64, error)
 	PersonalDetails(context.Context, string, string) (PersonalDetails, error)
 	CreatePersonal(context.Context, string, PersonalCreation) (PersonalToken, bool, error)
 	UpdatePersonal(context.Context, string, string, PersonalChange) (PersonalDetails, error)
 	RevokePersonal(context.Context, string, string) error
-	PersonalWorkspaces(context.Context, string, string, int, int) ([]PersonalWorkspace, error)
-	PersonalResources(context.Context, string, string, string, int, int) ([]PersonalResource, error)
 }

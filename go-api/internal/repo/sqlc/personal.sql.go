@@ -79,6 +79,99 @@ func (q *Queries) PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsPa
 	return items, nil
 }
 
+const personalResourceCandidates = `-- name: PersonalResourceCandidates :many
+WITH member AS (
+ SELECT t.id,t.name,j.role,j.account_id FROM tenants t
+ JOIN tenant_account_joins j ON j.tenant_id=t.id AND j.account_id=$4::text::uuid
+ WHERE t.id=$5::text::uuid AND j.role=$6::text AND t.status='normal'
+), candidates AS (
+ SELECT a.id,a.name,'app'::text AS kind,m.name AS workspace FROM member m JOIN apps a ON a.tenant_id=m.id
+ WHERE $7::text IN ('','app') AND NOT a.is_universal AND a.status='normal'
+  AND a.mode IN ('advanced-chat','chat','agent-chat','workflow')
+  AND ($8::boolean OR a.maintainer=m.account_id OR a.id::text=ANY($9::text[]))
+ UNION ALL
+ SELECT d.id,d.name,'dataset'::text,m.name FROM member m JOIN datasets d ON d.tenant_id=m.id
+ WHERE $7::text IN ('','dataset') AND coalesce(d.runtime_mode,'general')='general'
+  AND CASE WHEN $10::boolean THEN
+    $11::boolean OR d.id::text=ANY($12::text[])
+    OR ($13::boolean AND d.maintainer=m.account_id)
+   ELSE (m.role<>'dataset_operator' AND
+     (d.permission='all_team_members' OR (d.permission='only_me' AND d.maintainer=m.account_id)))
+    OR ((m.role='dataset_operator' OR d.permission='partial_members') AND EXISTS(
+      SELECT 1 FROM dataset_permissions p WHERE p.tenant_id=d.tenant_id AND p.dataset_id=d.id
+       AND p.account_id=m.account_id AND p.has_permission))
+   END
+)
+SELECT c.id::text AS id,c.name,c.kind,c.workspace FROM candidates c
+WHERE ($1::text='' OR strpos(lower(c.name),lower($1::text))>0)
+ AND (cardinality($2::text[])=0 OR c.id::text=ANY($2::text[]))
+ORDER BY c.name COLLATE "C",c.kind,c.id LIMIT $3::bigint
+`
+
+type PersonalResourceCandidatesParams struct {
+	Keyword     string   `json:"keyword"`
+	Wanted      []string `json:"wanted"`
+	PageSize    int64    `json:"page_size"`
+	Account     string   `json:"account"`
+	Tenant      string   `json:"tenant"`
+	MemberRole  string   `json:"member_role"`
+	KindFilter  string   `json:"kind_filter"`
+	AllApps     bool     `json:"all_apps"`
+	AppIds      []string `json:"app_ids"`
+	Rbac        bool     `json:"rbac"`
+	AllDatasets bool     `json:"all_datasets"`
+	DatasetIds  []string `json:"dataset_ids"`
+	OwnDatasets bool     `json:"own_datasets"`
+}
+
+type PersonalResourceCandidatesRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Workspace string `json:"workspace"`
+}
+
+// A candidate is authorized against the membership of its own workspace.
+// Re-check the role used for the permission snapshot before returning rows.
+func (q *Queries) PersonalResourceCandidates(ctx context.Context, arg PersonalResourceCandidatesParams) ([]PersonalResourceCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, personalResourceCandidates,
+		arg.Keyword,
+		arg.Wanted,
+		arg.PageSize,
+		arg.Account,
+		arg.Tenant,
+		arg.MemberRole,
+		arg.KindFilter,
+		arg.AllApps,
+		arg.AppIds,
+		arg.Rbac,
+		arg.AllDatasets,
+		arg.DatasetIds,
+		arg.OwnDatasets,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonalResourceCandidatesRow{}
+	for rows.Next() {
+		var i PersonalResourceCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Workspace,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchPersonalCredential = `-- name: TouchPersonalCredential :execrows
 UPDATE personal_access_tokens SET last_used_at=greatest(last_used_at,timezone('UTC',clock_timestamp()))
 WHERE id=$1::text::uuid AND account_id=$2::text::uuid

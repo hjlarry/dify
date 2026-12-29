@@ -499,6 +499,9 @@ type Querier interface {
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
 	PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsParams) ([]PersonalGrantRowsRow, error)
+	// A candidate is authorized against the membership of its own workspace.
+	// Re-check the role used for the permission snapshot before returning rows.
+	PersonalResourceCandidates(ctx context.Context, arg PersonalResourceCandidatesParams) ([]PersonalResourceCandidatesRow, error)
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
