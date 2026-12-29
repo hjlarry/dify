@@ -29,7 +29,7 @@ func TestWorkflowAgentReleaseLifecycle(t *testing.T) {
        VALUES($1,$2,'Helper','','','roster','agent_app',$3)`, agent, s.Tenant, snap1)
 	for i, id := range []string{snap1, snap2} {
 		exec(`INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot)
-        VALUES($1,$2,$3,$4,'{"model":{"name":"chat","provider":"test"}}')`, id, s.Tenant, agent, i+1)
+        VALUES($1,$2,$3,$4,'{"model":{"plugin_id":"langgenius/test","model_provider":"test","model":"chat"}}')`, id, s.Tenant, agent, i+1)
 	}
 	release := func(n int, snapshot string) {
 		exec(`INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)

@@ -34,5 +34,10 @@ func (s *Service) Publish(ctx context.Context, scope domain.Scope, mark domain.M
 			return domain.Change{}, errors.New("invalid subscription depth")
 		}
 	}
+	checks, err := s.workflowToolChecks(ctx, scope)
+	if err != nil {
+		return domain.Change{}, err
+	}
+	policy.AgentTools = checks
 	return s.Apps.Publish(ctx, scope, mark, policy)
 }

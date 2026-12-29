@@ -113,7 +113,7 @@ func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mar
 		if w.Kind != nil && *w.Kind == "evaluation" {
 			return domain.ErrForbidden
 		}
-		if err := copyBindings(ctx, q, scope, draft, w); err != nil {
+		if err := copyBindings(ctx, q, scope, draft, w, policy.AgentTools); err != nil {
 			return err
 		}
 		if app.Mode == "workflow" {
@@ -168,7 +168,7 @@ func (s *Store) Restore(ctx context.Context, scope domain.Scope, id string) (dom
 		if err := dropBindings(ctx, q, scope, next); err != nil {
 			return err
 		}
-		if err := copyBindings(ctx, q, scope, source, next); err != nil {
+		if err := copyBindings(ctx, q, scope, source, next, nil); err != nil {
 			return err
 		}
 		if app.Mode == "workflow" {

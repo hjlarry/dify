@@ -130,3 +130,19 @@ func TestComposerAutomaticFiltering(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowAgentMentionAssets(t *testing.T) {
+	c, err := parseComposer(t, `{"prompt":{"system_prompt":"[\u00a7skill:writing:Writer\u00a7][\u00a7file:guide:Guide\u00a7][\u00a7skill:checking:Reviewer\u00a7]"},"config_files":[{"name":"guide","file_id":"15c06a08-7dc0-4f3c-9f35-b86dc8bb286a","file_kind":"upload_file"}]}`, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	work := func() ([]string, error) { calls++; return []string{"writing", "checking"}, nil }
+	if err = c.CheckMentionAssets("writer", work); err != nil || calls != 1 {
+		t.Fatal(err, calls)
+	}
+	missing := func() ([]string, error) { return []string{"writing"}, nil }
+	if err = c.CheckMentionAssets("writer", missing); err == nil || !strings.Contains(err.Error(), "skill_ref_dangling: skill 'Reviewer'") || strings.Contains(err.Error(), "file_ref_dangling") {
+		t.Fatal(err)
+	}
+}

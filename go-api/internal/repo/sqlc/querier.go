@@ -1017,6 +1017,9 @@ type Querier interface {
 	WebSessionUsed(ctx context.Context, session string) (bool, error)
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
+	// Plan external tool checks before acquiring the publication locks. The
+	// transaction must find checks for every selected tool-bearing snapshot.
+	WorkflowAgentConfigurations(ctx context.Context, arg WorkflowAgentConfigurationsParams) ([]WorkflowAgentConfigurationsRow, error)
 	// Keep the owners stable through publication, including an Agent referenced
 	// by several nodes. Use the same ordering across different workflows.
 	WorkflowCallOwners(ctx context.Context, arg WorkflowCallOwnersParams) ([]WorkflowCallOwnersRow, error)

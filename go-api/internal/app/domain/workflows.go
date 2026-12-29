@@ -48,6 +48,7 @@ type DraftVersion struct {
 }
 
 type PublishPolicy struct {
+	AgentTools   map[string][]AgentToolIssue
 	CheckedDraft *DraftVersion
 	MaxDepth     int
 	Sandbox      bool

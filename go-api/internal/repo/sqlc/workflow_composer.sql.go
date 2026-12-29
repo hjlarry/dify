@@ -226,6 +226,52 @@ func (q *Queries) ReadComposerRevision(ctx context.Context, arg ReadComposerRevi
 	return i, err
 }
 
+const workflowAgentConfigurations = `-- name: WorkflowAgentConfigurations :many
+SELECT DISTINCT ON (v.id) v.id::text AS version_id,v.config_snapshot
+FROM workflows w JOIN workflow_agent_node_bindings b ON b.tenant_id=w.tenant_id
+ AND b.app_id=w.app_id AND b.workflow_id=w.id AND b.workflow_version=w.version
+JOIN agents g ON g.tenant_id=b.tenant_id AND g.id=b.agent_id
+JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id
+ AND v.id=CASE WHEN b.binding_type='roster_agent' THEN g.active_config_snapshot_id ELSE b.current_snapshot_id END
+WHERE w.tenant_id=$1::text::uuid AND w.app_id=$2::text::uuid
+ AND w.version='draft' AND g.status='active' AND g.agent_kind='dify_agent'
+ AND ((b.binding_type='roster_agent' AND g.scope='roster')
+ OR (b.binding_type='inline_agent' AND g.scope='workflow_only' AND g.app_id=w.app_id AND g.workflow_id=w.id AND g.workflow_node_id=b.node_id))
+ORDER BY v.id
+`
+
+type WorkflowAgentConfigurationsParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+type WorkflowAgentConfigurationsRow struct {
+	VersionID      string `json:"version_id"`
+	ConfigSnapshot string `json:"config_snapshot"`
+}
+
+// Plan external tool checks before acquiring the publication locks. The
+// transaction must find checks for every selected tool-bearing snapshot.
+func (q *Queries) WorkflowAgentConfigurations(ctx context.Context, arg WorkflowAgentConfigurationsParams) ([]WorkflowAgentConfigurationsRow, error) {
+	rows, err := q.db.Query(ctx, workflowAgentConfigurations, arg.Tenant, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkflowAgentConfigurationsRow{}
+	for rows.Next() {
+		var i WorkflowAgentConfigurationsRow
+		if err := rows.Scan(&i.VersionID, &i.ConfigSnapshot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const workflowCallOwners = `-- name: WorkflowCallOwners :many
 SELECT g.id::text AS id,g.status,g.name,coalesce(g.updated_by::text,g.created_by::text,'')::text AS maintainer
 FROM agents g

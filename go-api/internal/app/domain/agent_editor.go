@@ -77,6 +77,7 @@ type ConfigVersion struct{ Agent, ID, Kind string }
 var ErrChecklistDraft = identity.Reject(404, "not_found", "No workflow draft found.")
 
 type AgentEditor interface {
+	WorkflowAgentConfigurations(context.Context, Scope) (map[string]AgentComposer, error)
 	WorkflowCallChecklist(context.Context, Scope) (CallChecklist, error)
 	SelectAgentConfig(context.Context, Scope, ConfigSelection) (ConfigVersion, error)
 	PrepareNodeRoster(context.Context, Scope, string, AgentComposer, Filter) (RosterSource, error)

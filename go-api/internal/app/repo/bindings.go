@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -113,7 +112,7 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 	return nil
 }
 
-func copyBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, src, dst sqlc.Workflow) error {
+func copyBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, src, dst sqlc.Workflow, checks map[string][]domain.AgentToolIssue) error {
 	graph, err := domain.InspectGraph([]byte(src.Graph), true)
 	if err != nil || len(graph.Native) == 0 {
 		return err
@@ -144,11 +143,33 @@ func copyBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, src, dst
 				if err := graph.ValidateAgentRoutes(id); err != nil {
 					return err
 				}
-				var soul struct {
-					Model map[string]any `json:"model"`
+				c, err := domain.StoredComposer(active.ConfigSnapshot)
+				if err != nil {
+					return err
 				}
-				if json.Unmarshal([]byte(active.ConfigSnapshot), &soul) != nil || len(soul.Model) == 0 {
-					return domain.Invalid("Workflow Agent node " + id + " requires Agent Soul model config.")
+				job, err := domain.StoredNodeJob(b.NodeJobConfig)
+				if err != nil {
+					return err
+				}
+				c.Input["node_job"] = job
+				if err = c.CheckNodePublication(id, active.SnapshotID, checks); err != nil {
+					return err
+				}
+				if err = checkComposerApps(ctx, q, s.Tenant, c.ToolApps); err != nil {
+					return err
+				}
+				if err = c.CheckMentionAssets(id, func() ([]string, error) {
+					rows, err := q.RuntimeAgentSkills(ctx, sqlc.RuntimeAgentSkillsParams{Tenant: s.Tenant, Agent: b.AgentID, Snapshot: active.SnapshotID})
+					if err != nil {
+						return nil, err
+					}
+					names := make([]string, 0, len(rows))
+					for _, r := range rows {
+						names = append(names, r.Name)
+					}
+					return names, nil
+				}); err != nil {
+					return err
 				}
 				ref.Snapshot = active.SnapshotID
 			}

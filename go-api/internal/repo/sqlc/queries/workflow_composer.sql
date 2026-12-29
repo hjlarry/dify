@@ -57,3 +57,18 @@ FROM agents g
 WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=ANY(sqlc.arg(ids)::text[]::uuid[])
  AND g.agent_kind='dify_agent'
 ORDER BY g.id FOR SHARE;
+
+-- name: WorkflowAgentConfigurations :many
+-- Plan external tool checks before acquiring the publication locks. The
+-- transaction must find checks for every selected tool-bearing snapshot.
+SELECT DISTINCT ON (v.id) v.id::text AS version_id,v.config_snapshot
+FROM workflows w JOIN workflow_agent_node_bindings b ON b.tenant_id=w.tenant_id
+ AND b.app_id=w.app_id AND b.workflow_id=w.id AND b.workflow_version=w.version
+JOIN agents g ON g.tenant_id=b.tenant_id AND g.id=b.agent_id
+JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id
+ AND v.id=CASE WHEN b.binding_type='roster_agent' THEN g.active_config_snapshot_id ELSE b.current_snapshot_id END
+WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
+ AND w.version='draft' AND g.status='active' AND g.agent_kind='dify_agent'
+ AND ((b.binding_type='roster_agent' AND g.scope='roster')
+ OR (b.binding_type='inline_agent' AND g.scope='workflow_only' AND g.app_id=w.app_id AND g.workflow_id=w.id AND g.workflow_node_id=b.node_id))
+ORDER BY v.id;

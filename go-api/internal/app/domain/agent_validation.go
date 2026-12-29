@@ -117,3 +117,71 @@ func validateMentions(prompt string, contacts []any, job bool) error {
 	}
 	return nil
 }
+
+// CheckNodePublication applies snapshot-specific checks. A missing entry
+// differs from a successful lookup with no findings.
+func (c AgentComposer) CheckNodePublication(node, version string, checks map[string][]AgentToolIssue) error {
+	if c.Soul["model"] == nil {
+		return Invalid("Workflow Agent node " + node + " requires Agent Soul model config.")
+	}
+	if err := c.ValidatePublish(); err != nil {
+		return err
+	}
+	if len(c.Config.Tools.Dify) == 0 {
+		return nil
+	}
+	issues, ok := checks[version]
+	if !ok {
+		return Invalid("Agent tools changed during validation. Retry publication.")
+	}
+	for _, issue := range issues {
+		if issue.Severity != "error" {
+			continue
+		}
+		tool := "provider"
+		if issue.Tool != nil && *issue.Tool != "" {
+			tool = *issue.Tool
+		}
+		return Invalid(fmt.Sprintf("Agent node %s: %s (%s). %s", node, issue.Code, tool, issue.Remediation))
+	}
+	return nil
+}
+
+func (c AgentComposer) CheckMentionAssets(node string, workspaceSkills func() ([]string, error)) error {
+	mentions, _ := run.PromptMentions(c.Config.Prompt.System)
+	if len(mentions) == 0 {
+		return nil
+	}
+	files, skills := map[string]bool{}, map[string]bool{}
+	for _, a := range c.Config.Files {
+		files[a.Name] = !a.Missing
+	}
+	for _, a := range c.Config.Skills {
+		skills[a.Name] = !a.Missing
+	}
+	loaded := false
+	var missing []string
+	for _, m := range mentions {
+		if m.Kind == "skill" && !skills[m.ID] && !loaded {
+			names, err := workspaceSkills()
+			if err != nil {
+				return err
+			}
+			for _, name := range names {
+				skills[name] = true
+			}
+			loaded = true
+		}
+		if m.Kind == "file" && !files[m.ID] || m.Kind == "skill" && !skills[m.ID] {
+			label := m.Label
+			if label == "" {
+				label = m.ID
+			}
+			missing = append(missing, fmt.Sprintf("%s_ref_dangling: %s '%s' is not configured.", m.Kind, m.Kind, label))
+		}
+	}
+	if len(missing) > 0 {
+		return Invalid("Workflow Agent node " + node + " has invalid Agent Soul config refs: " + strings.Join(missing, "; "))
+	}
+	return nil
+}

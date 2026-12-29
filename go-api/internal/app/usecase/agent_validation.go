@@ -34,12 +34,16 @@ func (s *Service) validateDatasets(ctx context.Context, sc domain.Scope, c domai
 }
 
 func (s *Service) checkAgentTools(ctx context.Context, sc domain.Scope, c domain.AgentComposer) domain.ComposerValidation {
-	return c.CheckTools(func(kind, id string) (provider.AgentCatalog, error) {
+	return c.CheckTools(s.toolLookup(ctx, sc))
+}
+
+func (s *Service) toolLookup(ctx context.Context, sc domain.Scope) func(string, string) (provider.AgentCatalog, error) {
+	return func(kind, id string) (provider.AgentCatalog, error) {
 		if s.AgentTools == nil {
 			return provider.AgentCatalog{}, provider.ErrProtocol
 		}
 		return s.AgentTools.AgentDeclarations(ctx, provider.Scope{Tenant: sc.Tenant, Account: sc.Account}, kind, id)
-	})
+	}
 }
 
 func (s *Service) ValidateComposer(ctx context.Context, sc domain.Scope, input map[string]any) (domain.ComposerValidation, error) {
@@ -83,4 +87,34 @@ func (s *Service) ComposerCandidates(ctx context.Context, sc domain.Scope, node 
 		choices, _ = s.AgentTools.AgentToolCandidates(ctx, sc.Tenant)
 	}
 	return source.Response(labels, choices), nil
+}
+
+func (s *Service) workflowToolChecks(ctx context.Context, sc domain.Scope) (map[string][]domain.AgentToolIssue, error) {
+	sources, err := s.Apps.WorkflowAgentConfigurations(ctx, sc)
+	if err != nil || len(sources) == 0 {
+		return nil, err
+	}
+	type declaration struct {
+		catalog provider.AgentCatalog
+		err     error
+	}
+	cache := map[[2]string]declaration{}
+	lookup := s.toolLookup(ctx, sc)
+	checks := map[string][]domain.AgentToolIssue{}
+	for version, c := range sources {
+		if err = s.Apps.CheckComposerApps(ctx, sc.Tenant, c.ToolApps); err != nil {
+			return nil, err
+		}
+		result := c.CheckTools(func(kind, id string) (provider.AgentCatalog, error) {
+			key := [2]string{kind, id}
+			entry, ok := cache[key]
+			if !ok {
+				entry.catalog, entry.err = lookup(kind, id)
+				cache[key] = entry
+			}
+			return entry.catalog, entry.err
+		})
+		checks[version] = result.Issues
+	}
+	return checks, nil
 }

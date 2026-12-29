@@ -49,7 +49,7 @@ func TestWorkflowCallChecklist(t *testing.T) {
 		t.Fatal(out)
 	}
 	exec("UPDATE agents SET status='active' WHERE id=$1", callee)
-	exec("UPDATE agent_config_snapshots SET config_snapshot='bad' WHERE id=$1", snapshot)
+	exec(`UPDATE agent_config_snapshots SET config_snapshot='{"model":{"name":"chat","provider":"test"}}' WHERE id=$1`, snapshot)
 	if got := checks("incomplete")[0].(map[string]any); got["fix"].(map[string]any)["kind"] != "retry" {
 		t.Fatal(got)
 	}

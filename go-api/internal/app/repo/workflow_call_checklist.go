@@ -135,3 +135,19 @@ func workflowCalls(ctx context.Context, q *sqlc.Queries, sc domain.Scope, w sqlc
 	}
 	return out
 }
+
+func (s *Store) WorkflowAgentConfigurations(ctx context.Context, sc domain.Scope) (map[string]domain.AgentComposer, error) {
+	rows, err := sqlc.New(s.Pool).WorkflowAgentConfigurations(ctx, sqlc.WorkflowAgentConfigurationsParams{Tenant: sc.Tenant, App: sc.App})
+	if err != nil {
+		return nil, err
+	}
+	configs := map[string]domain.AgentComposer{}
+	for _, row := range rows {
+		c, err := domain.StoredComposer(row.ConfigSnapshot)
+		// A malformed source is reported with its node by the locked call check.
+		if err == nil && len(c.Config.Tools.Dify) > 0 {
+			configs[row.VersionID] = c
+		}
+	}
+	return configs, nil
+}
