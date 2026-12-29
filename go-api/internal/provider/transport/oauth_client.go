@@ -9,6 +9,11 @@ import (
 
 func (a API) registerOAuthClients(mux *http.ServeMux) {
 	for _, path := range []string{"{provider}", "{author}/{plugin}/{provider}"} {
+		oauth := "/console/api/oauth/plugin/" + path
+		mux.HandleFunc("GET "+oauth+"/tool/authorization-url", a.protected("credential_manage", a.startOAuth(false)))
+		mux.HandleFunc("GET "+oauth+"/tool/callback", a.finishOAuth(false))
+		mux.HandleFunc("GET "+oauth+"/trigger/callback", a.finishOAuth(true))
+		a.handle(mux, "GET", "trigger-provider/"+path+"/subscriptions/oauth/authorize", "", a.startOAuth(true))
 		tool := "tool-provider/builtin/" + path + "/oauth/"
 		trigger := "trigger-provider/" + path + "/oauth/client"
 		for _, method := range []string{"GET", "POST", "DELETE"} {

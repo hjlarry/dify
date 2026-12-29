@@ -264,9 +264,6 @@ GET	/console/api/mcp/oauth/callback
 GET	/console/api/notification
 GET	/console/api/oauth/authorize/<provider>
 GET	/console/api/oauth/login/<provider>
-GET	/console/api/oauth/plugin/<path:provider>/tool/authorization-url
-GET	/console/api/oauth/plugin/<path:provider>/tool/callback
-GET	/console/api/oauth/plugin/<path:provider>/trigger/callback
 GET	/console/api/onboarding/step-by-step-tour/state
 GET	/console/api/openapi.json
 GET	/console/api/ping

@@ -14,6 +14,8 @@ import (
 )
 
 type Daemon interface {
+	AuthorizationURL(context.Context, domain.Dispatch, string, domain.Credentials) (string, error)
+	ExchangeOAuth(context.Context, domain.Dispatch, string, domain.Credentials, string) (domain.OAuthGrant, error)
 	Subscribe(ctx context.Context, d domain.Dispatch, endpoint string, params domain.Object) (domain.TriggerRegistration, error)
 	Unsubscribe(ctx context.Context, d domain.Dispatch, sub domain.TriggerRegistration) error
 	ValidateTrigger(context.Context, domain.Dispatch) error

@@ -11,6 +11,7 @@ import (
 
 type oauthMetadata struct {
 	identifier string
+	provider   domain.ToolProvider
 	schema     []any
 	secrets    []string
 }
@@ -37,7 +38,7 @@ func (s *Service) clientMetadata(ctx context.Context, sc domain.Scope, key domai
 	if err != nil {
 		return oauthMetadata{}, err
 	}
-	return oauthMetadata{identifier: p.Identifier, schema: append([]any{}, p.Schema("client")...), secrets: domain.Secrets(fields)}, nil
+	return oauthMetadata{provider: p, identifier: p.Identifier, schema: append([]any{}, p.Schema("client")...), secrets: domain.Secrets(fields)}, nil
 }
 
 func (s *Service) clientValues(ctx context.Context, sc domain.Scope, key domain.OAuthProvider, snap domain.OAuthClientSnapshot, meta oauthMetadata) (domain.Credentials, error) {
