@@ -30,6 +30,7 @@ type PluginListener interface {
 }
 
 type Plugins struct {
+	Drafts     provider.TriggerValidationStore
 	Store      Subscriptions
 	Client     TriggerClient
 	Vault      provider.Vault
@@ -159,4 +160,25 @@ func (s Plugins) Accept(ctx context.Context, c domain.Callback) error {
 		}
 	}
 	return nil
+}
+
+// ValidateDraft relays only the challenge response. Events on a temporary
+// endpoint are never admitted to the delivery queue or a debug session.
+func (s Plugins) ValidateDraft(ctx context.Context, target provider.TriggerValidation, raw []byte) ([]byte, error) {
+	id, err := provider.ParseID(target.Provider)
+	if err != nil || id.String() != target.Provider {
+		return nil, domain.ErrProvider
+	}
+	p, err := s.Client.TriggerProvider(ctx, target.Tenant, id)
+	if err != nil || p.ID != id || p.Identifier == "" || p.ID.Check(p.Identifier) != nil {
+		return nil, domain.ErrProvider
+	}
+	result, err := s.Client.Trigger(ctx, provider.TriggerRequest{
+		Dispatch:     provider.Dispatch{Tenant: target.Tenant, ID: id, Identifier: p.Identifier, CredentialType: "unauthorized", Credentials: provider.Credentials{}},
+		Subscription: provider.Object{"endpoint": target.Endpoint, "parameters": provider.Object{}, "properties": target.Properties, "expires_at": target.Expires}, RawHTTP: raw})
+	if err != nil {
+		return nil, err
+	}
+	wire, _ := result["response"].(string)
+	return hex.DecodeString(wire)
 }

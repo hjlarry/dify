@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/trigger/domain"
 )
 
@@ -25,6 +26,13 @@ func (a API) plugin(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	sub, err := a.Plugins.Store.Endpoint(ctx, endpoint)
+	var draft *provider.TriggerValidation
+	if errors.Is(err, domain.ErrEndpoint) && a.Plugins.Drafts != nil {
+		draft, err = a.Plugins.Drafts.TriggerValidation(ctx, endpoint)
+		if err == nil && draft == nil {
+			err = domain.ErrEndpoint
+		}
+	}
 	if err != nil {
 		pluginError(w, err)
 		return
@@ -37,6 +45,10 @@ func (a API) plugin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		pluginError(w, domain.ErrPluginResponse)
+		return
+	}
+	if draft != nil {
+		a.validateDraft(w, r, *draft, raw)
 		return
 	}
 	callback, reply, err := a.Plugins.Dispatch(ctx, sub, raw)
@@ -53,6 +65,10 @@ func (a API) plugin(w http.ResponseWriter, r *http.Request) {
 		pluginError(w, err)
 		return
 	}
+	writePluginReply(w, r, res, body)
+}
+
+func writePluginReply(w http.ResponseWriter, r *http.Request, res *http.Response, body []byte) {
 	// Go supplies message framing. Preserve repeated application headers.
 	for _, line := range res.Header.Values("Connection") {
 		for _, name := range strings.Split(line, ",") {

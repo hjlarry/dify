@@ -199,3 +199,26 @@ type TriggerRegistration struct {
 	Properties Credentials `json:"properties"`
 	Expires    int32       `json:"expires_at"`
 }
+
+// A temporary webhook is a validation capability only. The callback must
+// never receive the draft's credentials, account or constructor parameters.
+type TriggerValidation struct {
+	Endpoint   string `json:"endpoint_id"`
+	Tenant     string `json:"tenant_id"`
+	Provider   string `json:"provider_id"`
+	Properties Object `json:"properties"`
+	Expires    int32  `json:"expires_at"`
+}
+
+type TriggerLog struct {
+	ID       string `json:"id"`
+	Endpoint string `json:"endpoint"`
+	Request  Object `json:"request"`
+	Response Object `json:"response"`
+	Created  string `json:"created_at"`
+}
+
+type TriggerValidationStore interface {
+	TriggerValidation(context.Context, string) (*TriggerValidation, error)
+	AppendTriggerLog(context.Context, TriggerLog) error
+}

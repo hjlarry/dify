@@ -93,6 +93,10 @@ func (a API) readTriggerDraft(w http.ResponseWriter, r *http.Request, sc domain.
 	if err != nil {
 		return err
 	}
+	if key, ok := strings.CutPrefix(key, "logs/"); ok {
+		logs, err := a.Service.Store.TriggerLogs(ctx, sc, id, key)
+		return pluginReply(w, "logs", logs, err)
+	}
 	if strings.Contains(key, "/") {
 		return domain.ErrMissing
 	}

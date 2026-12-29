@@ -203,6 +203,8 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	TriggerValidationStore
+	TriggerLogs(ctx context.Context, sc Scope, id ID, key string) ([]TriggerLog, error)
 	CreateTriggerSubscription(ctx context.Context, sc Scope, sub TriggerSubscription) error
 	EditTriggerSubscription(ctx context.Context, sc Scope, id ID, key string, remove bool, mutate TriggerMutation) error
 	CreateTriggerDraft(ctx context.Context, sc Scope, id ID, draft TriggerDraft) error

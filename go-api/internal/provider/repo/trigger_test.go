@@ -149,3 +149,43 @@ func TestTriggerDraftLifecycle(t *testing.T) {
 		t.Fatal(server.Keys())
 	}
 }
+
+func TestTriggerValidationLogConcurrency(t *testing.T) {
+	ctx := t.Context()
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { cache.Close() })
+	s := repo.Store{Cache: cache, Prefix: "unit"}
+	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
+	id, _ := domain.ParseID("org/test/demo")
+	key := uuid.NewString()
+	d := domain.TriggerDraft{ID: key, Endpoint: key, Owner: sc.Account, Tenant: sc.Tenant, Provider: id.String(), Parameters: domain.Object{}, Properties: domain.Credentials{}, Credentials: domain.Credentials{}}
+	if err := s.CreateTriggerDraft(ctx, sc, id, d); err != nil {
+		t.Fatal(err)
+	}
+	server.FastForward(28 * time.Minute)
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			if err := s.AppendTriggerLog(ctx, domain.TriggerLog{ID: uuid.NewString(), Endpoint: key}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	logs, err := s.TriggerLogs(ctx, sc, id, key)
+	if err != nil || len(logs) != 10 {
+		t.Fatal(len(logs), err)
+	}
+	seen := map[string]bool{}
+	for _, log := range logs {
+		if seen[log.ID] || log.Endpoint != key {
+			t.Fatal(log)
+		}
+		seen[log.ID] = true
+	}
+	server.FastForward(3 * time.Minute)
+	if _, err := s.TriggerLogs(ctx, sc, id, key); !errors.Is(err, domain.ErrSubscriptionNotFound) {
+		t.Fatal(err)
+	}
+}

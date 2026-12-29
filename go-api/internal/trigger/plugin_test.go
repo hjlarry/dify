@@ -146,3 +146,65 @@ func TestPluginEndpoint(t *testing.T) {
 		t.Fatal("dispatched with unreadable credentials")
 	}
 }
+
+func TestTriggerValidationCallback(t *testing.T) {
+	var fail atomic.Bool
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/trigger":
+			mock.Reply(w, triggerDeclaration(c))
+		case "dispatch/trigger/dispatch_event":
+			data := c.Body["data"].(obj)
+			sub := data["subscription"].(obj)
+			if data["credential_type"] != "unauthorized" || len(data["credentials"].(obj)) != 0 || c.Body["user_id"] != nil || c.Identifier != testPlugin || len(sub["parameters"].(obj)) != 0 || sub["properties"].(obj)["key"] != "verification" || uuid.Validate(sub["endpoint"].(string)) != nil {
+				t.Error("validation sent a runtime credential or mismatched endpoint")
+			}
+			if fail.Load() {
+				_ = json.NewEncoder(w).Encode(obj{"code": -500, "message": "private"})
+				return
+			}
+			mock.Send(w, callbackResult("incident"))
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	h := hooksAt(t, daemon.URL, mock.Key)
+	const base = "workspaces/current/trigger-provider/org/alerts/alerts/subscriptions/builder/"
+	first := h.JSON("POST", base+"create", obj{"credential_type": "api-key"}, 200)["subscription_builder"].(obj)
+	id := first["id"].(string)
+	h.JSON("POST", base+"update/"+id, obj{"credentials": obj{"token": "private"}, "properties": obj{"key": "verification"}, "parameters": obj{"hidden": "skip"}}, 200)
+	logs := func() []any { return h.JSON("GET", base+"logs/"+id, nil, 200)["logs"].([]any) }
+	if len(logs()) != 0 {
+		t.Fatal("stale verification logs")
+	}
+	for i := range 11 {
+		body := strings.Repeat("x", i+1)
+		w := h.call(t, "POST", "plugin/"+id+"?q=1", "text/plain", body, 202, false)
+		if w.Body.String() != "ok\x00" || len(w.Header().Values("Set-Cookie")) != 2 {
+			t.Fatal("bad validation reply")
+		}
+	}
+	fail.Store(true)
+	w := h.call(t, "GET", "plugin/"+id, "", "", 500, false)
+	if w.Body.String() != "An internal error has occurred." {
+		t.Fatal("provider error leaked")
+	}
+	entries := logs()
+	if len(entries) != 10 {
+		t.Fatal(len(entries))
+	}
+	firstLog := entries[0].(obj)
+	input := firstLog["request"].(obj)
+	if firstLog["endpoint"] != id || input["data"] != "xxx" || input["method"] != "POST" || !strings.HasSuffix(input["url"].(string), id+"?q=1") || input["headers"].(obj)["X-Trace"] != "native" || firstLog["response"].(obj)["status_code"] != float64(202) || entries[9].(obj)["response"].(obj)["status_code"] != float64(500) {
+		t.Fatal(entries)
+	}
+	var n int
+	if err := h.Storage.PG.QueryRow(t.Context(), "SELECT count(*) FROM go_trigger_callbacks").Scan(&n); err != nil || n != 0 {
+		t.Fatal("validation reached workflow", n, err)
+	}
+	h.JSON("GET", strings.Replace(base, "org/alerts/alerts", "org/other/other", 1)+"logs/"+id, nil, 404)
+	h.Storage.Redis.Del(t.Context(), "trigger:subscription:builder:"+id)
+	h.call(t, "GET", "plugin/"+id, "", "", 404, false)
+	h.JSON("GET", base+"logs/"+id, nil, 404)
+}
