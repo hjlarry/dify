@@ -257,3 +257,86 @@ func TestWorkflowCallAgentFiles(t *testing.T) {
 	f.exec(`UPDATE agent_call_parent_runs SET native_run_id=gen_random_uuid() WHERE id=$1`, f.message)
 	f.JSON("GET", native, nil, 404)
 }
+
+func TestWorkflowCallInspection(t *testing.T) {
+	f := callRunSetup(t)
+	id := f.delivery()
+	draft := "apps/" + f.flow + "/workflows/draft/nodes/n/last-run/" + f.execution + "/agent-calls"
+	const other = "22222222-2222-4222-8222-222222222222"
+	f.exec(`INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at,log_input)
+ SELECT $1,tenant_id,parent_run_id,root_run_id,'temporary',target_id,'b','b','running','[]',created_at,'{"task":"Title\nrest"}' FROM agent_calls WHERE id=$2`, other, f.call)
+	f.exec(`UPDATE agent_calls SET output_file_slots=jsonb_build_array(jsonb_build_object('file_id',$2::text,'variable_name','invoice','variable_type','file','variable_index',0)),
+ status='failed',terminal_reason='native_model_provider_timeout',terminal_message_sequence=3,
+ log_input='{"task":"public","password":"hidden"}',input_data='{"task":"private"}' WHERE id=$1`, f.call, id)
+	f.exec(`UPDATE agent_call_files SET source_url='https://example.test/private/document' WHERE file_id=$1`, id)
+	f.exec(`INSERT INTO agent_call_messages(id,tenant_id,call_id,sequence,message_key,message_key_digest,fingerprint,kind,payload,log_payload,created_at)
+ VALUES(gen_random_uuid(),$1,$2,1,'supp','a','a','supplement','{"ticket":"secret"}',NULL,now()),
+ (gen_random_uuid(),$1,$2,2,'native-progress:a','b','b','progress',NULL,'{"text":"Bearer a"}',now()),
+ (gen_random_uuid(),$1,$2,3,'native-progress:b','c','c','progress',NULL,'{"text":"bc123"}',now())`, f.Tenant, f.call)
+	first := f.JSON("GET", draft, nil, 200)["page"].(object)
+	if len(first["items"].([]any)) != 1 || first["next_call_id"] != nil {
+		t.Fatal(first)
+	}
+	first = f.JSON("GET", draft+"?limit=1&historical=0", nil, 200)["page"].(object)
+	if first["next_call_id"] != f.call {
+		t.Fatal(first)
+	}
+	second := f.JSON("GET", draft+"?historical=false&after_call_id="+f.call, nil, 200)["page"].(object)
+	if row := second["items"].([]any)[0].(object); row["call_id"] != other || row["task_title"] != "Title" || row["reply_state"] != "pending" {
+		t.Fatal(row)
+	}
+	for _, bad := range []string{"after_sequence=2147483648", "limit=101", "after_call_id=bad", "historical=x", "other=yes", "view=usage_summary&call_id=" + f.call} {
+		f.JSON("GET", draft+"?"+bad, nil, 400)
+	}
+	f.JSON("GET", draft+"?after_call_id="+f.message, nil, 404)
+	f.JSON("GET", draft+"?call_id="+f.message, nil, 404)
+	detailURL := draft + "?call_id=" + f.call + "&limit=2"
+	detail := f.JSON("GET", detailURL, nil, 200)["detail"].(object)
+	if detail["last_sequence"] != float64(3) || detail["has_more"] != true || detail["next_sequence"] != float64(2) || detail["input"].(object)["password"] != "[redacted]" || detail["input"].(object)["task"] != "public" || detail["output"].(object)["text"] != "Bearer [redacted]" || detail["error_message"] != detail["status_message"] {
+		t.Fatal(detail)
+	}
+	events := detail["messages"].([]any)
+	if len(events) != 2 || events[0].(object)["role"] != "parent" || events[0].(object)["payload"].(object)["ticket"] != "[redacted]" || events[1].(object)["payload"].(object)["text"] != "[redacted]" {
+		t.Fatal(events)
+	}
+	more := f.JSON("GET", detailURL+"&after_sequence=2", nil, 200)["detail"].(object)
+	if more["has_more"] != false || more["next_sequence"] != float64(3) || more["messages"].([]any)[0].(object)["payload"].(object)["text"] != "[redacted]" {
+		t.Fatal(more)
+	}
+	file := detail["files"].([]any)[0].(object)
+	if file["availability"] != "available" || file["variable_name"] != "invoice" || file["source_url"] != "https://example.test" || file["download_url"] != "/console/api/"+draft+"/"+f.call+"/files/"+id {
+		t.Fatal(file)
+	}
+	f.download(strings.TrimPrefix(file["download_url"].(string), "/console/api/"))
+	f.exec(`UPDATE tool_files SET user_id=gen_random_uuid() WHERE id=$1`, id)
+	denied := f.JSON("GET", detailURL, nil, 200)["detail"].(object)["files"].([]any)[0].(object)
+	if denied["availability"] != "permission_denied" || denied["source_url"] != nil || denied["download_url"] != nil {
+		t.Fatal(denied)
+	}
+	f.publish()
+	published := "apps/" + f.flow + "/workflow-app-logs/" + f.run + "/node-executions/" + f.execution + "/agent-calls"
+	if got := f.JSON("GET", published, nil, 200); got["workflow"].(object)["run_id"] != f.run || got["page"] == nil {
+		t.Fatal(got)
+	}
+	if usage := f.JSON("GET", published+"?view=usage_summary", nil, 200)["usage_summary"].(object); usage["reported_executions"] != float64(0) || usage["native_tokens"] != nil {
+		t.Fatal(usage)
+	}
+	f.JSON("GET", draft, nil, 404)
+}
+
+func TestWorkflowCallAgentInspection(t *testing.T) {
+	f := callRunSetup(t)
+	msg := f.messageParent()
+	if got := f.JSON("GET", msg, nil, 200); len(got["page"].(object)["items"].([]any)) != 1 {
+		t.Fatal(got)
+	}
+	native := f.nativeParent()
+	page := f.JSON("GET", native, nil, 200)
+	if page["target_execution"].(object)["conversation_id"] != f.conversation || len(page["page"].(object)["items"].([]any)) != 1 {
+		t.Fatal(page)
+	}
+	f.JSON("GET", msg+"?call_id="+f.call, nil, 404)
+	f.JSON("GET", strings.Replace(native, "/agent-calls/", "/bad/", 1), nil, 404)
+	f.exec(`UPDATE messages SET message_metadata='{}' WHERE id=$1`, f.message)
+	f.JSON("GET", native, nil, 404)
+}

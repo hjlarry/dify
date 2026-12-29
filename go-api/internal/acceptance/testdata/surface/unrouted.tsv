@@ -61,8 +61,6 @@ GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
 GET	/console/api/agent/<uuid:agent_id>/log-exports/preview
-GET	/console/api/agent/<uuid:agent_id>/logs/<uuid:conversation_id>/messages/<uuid:message_id>/agent-calls
-GET	/console/api/agent/<uuid:agent_id>/logs/agent-calls/<uuid:source_call_id>
 GET	/console/api/agent/<uuid:agent_id>/messages/<uuid:message_id>
 GET	/console/api/agent/<uuid:agent_id>/sandbox
 GET	/console/api/agent/<uuid:agent_id>/sandbox/files
@@ -89,13 +87,11 @@ GET	/console/api/apps/<uuid:app_id>/trace
 GET	/console/api/apps/<uuid:app_id>/trace-capabilities
 GET	/console/api/apps/<uuid:app_id>/trace-config
 GET	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>
-GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/node-executions/<uuid:node_execution_id>/agent-calls
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/preview
 GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files
 GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/read
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls
 GET	/console/api/billing/invoices
 GET	/console/api/billing/subscription
 GET	/console/api/code-based-extension

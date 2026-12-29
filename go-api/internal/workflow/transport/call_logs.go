@@ -24,6 +24,13 @@ const (
 )
 
 func (a API) callLogRoutes(mux *http.ServeMux) {
+	a.console(mux, "GET", publishedCalls+"/node-executions/{execution}/agent-calls", "app_log_and_annotation", a.readCallLogs)
+	a.console(mux, "GET", draftCalls, "app_view_layout", a.readCallLogs)
+	a.agentLog(mux, messageCalls, a.readCallLogs)
+	// ServeMux cannot order /logs/agent-calls/{source} against
+	// /logs/{conversation}/messages. Leave the fixed messages suffix
+	// to the more specific handler and narrow this fallback below.
+	a.agentLog(mux, "/logs/{category}/{source}", a.readCallLogs)
 	const delivery = "/{call}/files/{file}"
 	a.console(mux, "GET", publishedCalls+"/agent-calls"+delivery, "app_log_and_annotation", a.callLogFile)
 	a.console(mux, "GET", draftCalls+delivery, "app_view_layout", a.callLogFile)
@@ -33,6 +40,10 @@ func (a API) callLogRoutes(mux *http.ServeMux) {
 
 func (a API) agentLog(mux *http.ServeMux, path string, action consoleAction) {
 	mux.HandleFunc("GET /console/api/agent/{agent}"+path, a.Required(func(w http.ResponseWriter, r *http.Request) {
+		if category := r.PathValue("category"); category != "" && category != "agent-calls" {
+			reject(w, domain.ErrNoRun)
+			return
+		}
 		sc, err := a.Apps.Authorize(r.Context(), "", "", false)
 		if err != nil {
 			reject(w, err)

@@ -162,3 +162,20 @@ func (s logSelection) validate(ctx context.Context, q *sqlc.Queries, o domain.Ca
 	}
 	return nil
 }
+
+func (s Runs) NativeLog(ctx context.Context, o domain.CallLogOrigin) (*domain.NativeLogTarget, error) {
+	var target *domain.NativeLogTarget
+	err := s.callLogSnapshot(ctx, o.Principal, func(q *sqlc.Queries) error {
+		sel, err := selectLog(ctx, q, o)
+		if err != nil {
+			return err
+		}
+		target = sel.target
+		if target == nil {
+			return domain.ErrNoRun
+		}
+		target.Usage, err = callUsage(ctx, q, o.Tenant, target.Message, "dify", target.Execution)
+		return err
+	})
+	return target, err
+}
