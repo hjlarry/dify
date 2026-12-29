@@ -99,3 +99,26 @@ func (s *Store) changeMCP(ctx context.Context, scope domain.Scope, change func(*
 		return result, err
 	}
 }
+
+func (s *Store) ResolveMCP(ctx context.Context, code string) (domain.MCPIdentity, error) {
+	var id domain.MCPIdentity
+	if s.Pool == nil || code == "" || utf8.RuneCountInString(code) > 255 {
+		return id, domain.ErrServerMissing
+	}
+	row, err := sqlc.New(s.Pool).ResolveMCPCode(ctx, code)
+	if err != nil {
+		return id, missing(err, domain.ErrServerMissing)
+	}
+	return domain.MCPIdentity{Code: code, Tenant: row.Tenant, App: row.App, Server: row.Server}, nil
+}
+
+// Repeat the complete lookup after parsing so rotation, deactivation or
+// replacement during a slow request cannot change the resolved identity.
+func (s *Store) MCPPublication(ctx context.Context, id domain.MCPIdentity) (domain.Publication, error) {
+	row, err := sqlc.New(s.Pool).MCPPublication(ctx, sqlc.MCPPublicationParams{Code: id.Code, Server: id.Server, Tenant: id.Tenant, App: id.App})
+	if err != nil {
+		return domain.Publication{}, missing(err, domain.ErrServerMissing)
+	}
+	return domain.Publication{MCPIdentity: id, Mode: row.Mode, Name: row.Name, Description: row.Description, Parameters: row.Parameters,
+		Workflow: row.Workflow, Graph: row.Graph, ModelConfig: row.ModelConfig, Form: row.Form}, nil
+}

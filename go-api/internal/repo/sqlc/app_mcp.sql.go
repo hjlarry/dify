@@ -77,6 +77,79 @@ func (q *Queries) CreateAppMCP(ctx context.Context, arg CreateAppMCPParams) (App
 	return i, err
 }
 
+const mCPPublication = `-- name: MCPPublication :one
+SELECT a.mode,a.name,s.description,s.parameters,coalesce(w.id::text,'')::text AS workflow,
+ coalesce(w.graph,'')::text AS graph,coalesce(m.id::text,'')::text AS model_config,coalesce(m.user_input_form,'[]')::text AS form
+FROM app_mcp_servers s JOIN apps a ON a.tenant_id=s.tenant_id AND a.id=s.app_id
+LEFT JOIN workflows w ON w.id=a.workflow_id AND w.tenant_id=a.tenant_id AND w.app_id=a.id AND w.version<>'draft'
+ AND coalesce(w.kind,'standard') IN ('','standard')
+LEFT JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id
+WHERE s.id=$1::text::uuid AND s.tenant_id=$2::text::uuid AND s.app_id=$3::text::uuid
+ AND s.server_code=$4::text AND s.status='active' AND a.status='normal'
+ AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
+ AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+`
+
+type MCPPublicationParams struct {
+	Server string `json:"server"`
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Code   string `json:"code"`
+}
+
+type MCPPublicationRow struct {
+	Mode        string `json:"mode"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Parameters  string `json:"parameters"`
+	Workflow    string `json:"workflow"`
+	Graph       string `json:"graph"`
+	ModelConfig string `json:"model_config"`
+	Form        string `json:"form"`
+}
+
+func (q *Queries) MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error) {
+	row := q.db.QueryRow(ctx, mCPPublication,
+		arg.Server,
+		arg.Tenant,
+		arg.App,
+		arg.Code,
+	)
+	var i MCPPublicationRow
+	err := row.Scan(
+		&i.Mode,
+		&i.Name,
+		&i.Description,
+		&i.Parameters,
+		&i.Workflow,
+		&i.Graph,
+		&i.ModelConfig,
+		&i.Form,
+	)
+	return i, err
+}
+
+const resolveMCPCode = `-- name: ResolveMCPCode :one
+SELECT s.id::text AS server,s.app_id::text AS app,s.tenant_id::text AS tenant
+FROM app_mcp_servers s JOIN apps a ON a.tenant_id=s.tenant_id AND a.id=s.app_id
+WHERE s.server_code=$1::text AND s.status='active' AND a.status='normal'
+ AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
+ AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+`
+
+type ResolveMCPCodeRow struct {
+	Server string `json:"server"`
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) ResolveMCPCode(ctx context.Context, code string) (ResolveMCPCodeRow, error) {
+	row := q.db.QueryRow(ctx, resolveMCPCode, code)
+	var i ResolveMCPCodeRow
+	err := row.Scan(&i.Server, &i.App, &i.Tenant)
+	return i, err
+}
+
 const rotateAppMCP = `-- name: RotateAppMCP :one
 UPDATE app_mcp_servers SET server_code=$1::text,updated_at=now()
 WHERE tenant_id=$2::text::uuid AND app_id=$3::text::uuid

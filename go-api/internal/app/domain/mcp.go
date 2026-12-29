@@ -13,6 +13,8 @@ var (
 )
 
 type MCPServers interface {
+	ResolveMCP(context.Context, string) (MCPIdentity, error)
+	MCPPublication(context.Context, MCPIdentity) (Publication, error)
 	MCPServer(context.Context, Scope) (*MCPServer, error)
 	SaveMCP(context.Context, Scope, ServerUpdate) (MCPServer, error)
 	RefreshMCP(context.Context, Scope) (MCPServer, error)
@@ -32,4 +34,14 @@ type MCPServer struct {
 type ServerUpdate struct {
 	ID, Description, Status string
 	Parameters              map[string]any
+}
+
+type MCPIdentity struct {
+	Code, Server, Tenant, App string
+}
+
+type Publication struct {
+	MCPIdentity
+	Mode, Name, Description, Parameters string
+	Workflow, Graph, ModelConfig, Form  string
 }

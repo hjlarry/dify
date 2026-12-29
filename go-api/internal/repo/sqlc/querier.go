@@ -434,6 +434,7 @@ type Querier interface {
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
+	MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
@@ -542,6 +543,7 @@ type Querier interface {
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
+	ResolveMCPCode(ctx context.Context, code string) (ResolveMCPCodeRow, error)
 	ResolveWebhookRoute(ctx context.Context, arg ResolveWebhookRouteParams) (ResolveWebhookRouteRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
