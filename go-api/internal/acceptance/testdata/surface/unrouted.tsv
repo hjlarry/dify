@@ -389,7 +389,6 @@ GET	/openapi/v1/
 GET	/openapi/v1/apps/<string:app_id>/dependencies:check
 GET	/openapi/v1/apps/<string:app_id>/dsl
 GET	/openapi/v1/apps/<string:app_id>/env
-GET	/openapi/v1/apps/<string:app_id>/jobs/<string:job_id>:wait
 GET	/openapi/v1/apps/<string:app_id>/release:check
 GET	/openapi/v1/apps/<string:app_id>/runs
 GET	/openapi/v1/apps/<string:app_id>/runs/<string:run_id>
@@ -741,7 +740,6 @@ POST	/mcp/knowledge/oauth/revoke
 POST	/mcp/knowledge/oauth/token
 POST	/openapi/v1/apps/<string:app_id>/draft/advanced-chat/nodes/<string:node_id>:run
 POST	/openapi/v1/apps/<string:app_id>/draft/workflow/nodes/<string:node_id>:run
-POST	/openapi/v1/apps/<string:app_id>/jobs/<string:job_id>:stop
 POST	/openapi/v1/apps/<string:app_id>/versions/<string:version_id>:restore
 POST	/openapi/v1/apps/<string:app_id>:publish
 POST	/openapi/v1/mcp

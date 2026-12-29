@@ -22,6 +22,16 @@ func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
 // reject extra fields. Duplicate keys retain their first value.
 type OpenPage struct{ Page, Limit int }
 
+// OpenInteger accepts the integer strings and decimal zero suffixes used
+// by OpenAPI query and header validation.
+func OpenInteger(value string) (int, error) {
+	s := strings.TrimSpace(value)
+	if i, frac, ok := strings.Cut(s, "."); ok && len(frac) > 0 && strings.Trim(frac, "0") == "" {
+		s = i
+	}
+	return strconv.Atoi(s)
+}
+
 func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, strict bool, extra ...string) (OpenPage, bool) {
 	p := OpenPage{1, defaultLimit}
 	q := r.URL.Query()
@@ -30,11 +40,7 @@ func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, str
 		if !q.Has(k) {
 			return
 		}
-		s := strings.TrimSpace(q.Get(k))
-		if i, frac, ok := strings.Cut(s, "."); ok && len(frac) > 0 && strings.Trim(frac, "0") == "" {
-			s = i
-		}
-		n, err := strconv.Atoi(s)
+		n, err := OpenInteger(q.Get(k))
 		switch {
 		case err != nil:
 			details = append(details, InvalidInput{"int_parsing", []any{k}, "Input should be a valid integer, unable to parse string as an integer"})

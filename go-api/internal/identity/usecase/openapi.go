@@ -185,7 +185,7 @@ func (c *Console) AuthorizeOpen(ctx context.Context, caller *domain.OpenCaller, 
 		if err := c.authorizeOpenApp(ctx, caller, policy.App, app); err != nil {
 			return err
 		}
-		if policy.App == domain.RunApp && caller.Account == "" {
+		if (policy.App == domain.RunApp || policy.App == domain.JobApp) && caller.Account == "" {
 			return c.mountOpenEndUser(ctx, caller)
 		}
 	}

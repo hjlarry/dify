@@ -28,6 +28,9 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("run.console_app.advanced_chat", policy, a.openChat("advanced-chat", false))
 	handle("stop.run", policy, a.openStopRun)
 	handle("stop.task", policy, a.openStopTask)
+	policy.App = identity.JobApp
+	handle("wait.job", policy, a.openJob)
+	handle("stop.job", policy, a.openJob)
 	draft := identity.OpenPolicy{Personal: true, Grant: true, App: identity.TestApp, WriteGrant: true}
 	handle("test.console_app.workflow", draft, a.openDraft("workflow", a.openWorkflow(true)))
 	handle("test.console_app.advanced_chat", draft, a.openDraft("advanced-chat", a.openChat("advanced-chat", true)))

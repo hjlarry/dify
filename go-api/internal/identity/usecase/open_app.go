@@ -32,6 +32,9 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		return domain.ErrOpenAPIDisabled
 	}
 	if caller.External() {
+		if action == domain.JobApp {
+			return nil
+		}
 		if action == domain.ManageApp || action == domain.TestApp {
 			return domain.Reject(403, "forbidden", "unsupported_token_type")
 		}
@@ -76,7 +79,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		}
 	}
 	caller.Workspace = &w
-	if action == domain.ManageApp || action == domain.TestApp {
+	if action == domain.ManageApp || action == domain.TestApp || action == domain.JobApp {
 		return nil
 	} // The operation checks its own editor or administrator permission.
 	if action == domain.DescribeApp {

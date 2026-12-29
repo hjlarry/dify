@@ -67,6 +67,7 @@ const (
 	DescribeApp OpenAppAction = iota + 1
 	RunApp
 	TestApp
+	JobApp
 	ManageApp
 )
 
