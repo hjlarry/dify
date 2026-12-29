@@ -1,0 +1,170 @@
+"""Reproduce the 1.21.1 HTTP and Celery inventory offline in the pinned API environment."""
+
+import argparse
+import ast
+import contextlib
+import importlib
+import json
+import os
+import re
+import sys
+import tempfile
+import tomllib
+import types
+from pathlib import Path
+
+
+def declared_tasks(api: Path) -> set[tuple[str, str]]:
+    declarations = set()
+    for root in ("tasks", "schedule"):
+        for path in (api / root).rglob("*.py"):
+            module = ".".join(path.relative_to(api).with_suffix("").parts)
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    for dec in node.decorator_list:
+                        decorator = dec.func if isinstance(dec, ast.Call) else dec
+                        if ast.unparse(decorator).split(".")[-1] in {"task", "shared_task"}:
+                            declarations.add((module, node.name))
+    return declarations
+
+
+def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
+    from core.db.session_factory import configure_session_factory
+    from sqlalchemy import create_engine
+
+    configure_session_factory(create_engine("sqlite://"))
+    from configs import dify_config
+    from dify_app import DifyApp
+    from extensions import ext_app_metrics, ext_blueprints, ext_celery, ext_fastopenapi
+
+    app = DifyApp("reference")
+    app.testing = True
+    ext_app_metrics.init_app(app)
+    ext_blueprints.init_app(app)
+    ext_fastopenapi.init_app(app)
+    routes = []
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint == "static":
+            continue
+        view = app.view_functions[rule.endpoint]
+        handler = getattr(view, "view_class", view)
+        for method in rule.methods - {"OPTIONS", "HEAD"}:
+            routes.append((method, rule.rule, f"{handler.__module__}.{handler.__name__}", rule.endpoint))
+
+    # Enumerate opt-in work too. Never start a broker, worker or beat process.
+    switches = set(re.findall(r"dify_config\.(ENABLE_[A-Z_]+)", (api / "extensions/ext_celery.py").read_text()))
+    switches.update(
+        {
+            "WORKFLOW_LOG_CLEANUP_ENABLED",
+            "OPS_AGENT_TRACE_ENABLED",
+            "AGENT_SANDBOX_METERING_ENABLED",
+            "MARKETPLACE_ENABLED",
+            "EXTERNAL_AGENTS_ENABLED",
+            "KNOWLEDGE_FS_BACKGROUND_WORKER_ENABLED",
+            "KNOWLEDGE_FS_LIFECYCLE_WORKER_ENABLED",
+            "KNOWLEDGE_FS_CAPABILITY_V2_ENABLED",
+            "KNOWLEDGE_FS_INTEGRATED_PROVISION_READY",
+            "KNOWLEDGE_FS_LEGACY_ACL_FREEZE_READY",
+        }
+    )
+    for name in switches:
+        if isinstance(getattr(dify_config, name, None), bool):
+            setattr(dify_config, name, True)
+    dify_config.AGENT_BACKEND_BASE_URL = "http://127.0.0.1:1"
+    dify_config.AGENT_BACKEND_USE_FAKE = False
+    dify_config.DISABLE_TELEMETRY = dify_config.CI = dify_config.DO_NOT_TRACK = False
+    celery = ext_celery.init_app(app)
+    # Lazy task imports from 'app' must use this offline registration context.
+    module = types.ModuleType("app")
+    module.app, module.celery = app, celery
+    sys.modules["app"] = module
+    declared = declared_tasks(api)
+    with app.app_context():
+        celery.loader.import_default_modules()
+        for name in sorted({m for m, _ in declared}):
+            importlib.import_module(name)
+        tasks = [
+            (name, t.run.__module__, t.run.__name__, getattr(t, "queue", None) or "-")
+            for name, t in celery.tasks.items()
+            if not name.startswith("celery.")
+        ]
+        registered = {(m, fn) for _, m, fn, _ in tasks}
+        if registered != declared:
+            raise ValueError(f"Task registration mismatch: {sorted(registered ^ declared)}")
+        schedules = [
+            (
+                key,
+                entry["task"],
+                str(entry["schedule"]),
+                json.dumps({k: v for k, v in entry.items() if k not in {"task", "schedule"}}, sort_keys=True),
+            )
+            for key, entry in celery.conf.beat_schedule.items()
+        ]
+    return {"routes": routes, "tasks": tasks, "schedules": schedules}
+
+
+def offline(event, args):
+    if event == "socket.connect":
+        raise RuntimeError("Network access during inventory")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("api", type=Path)
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--edition", default="COMMUNITY", choices=("COMMUNITY", "CLOUD", "ENTERPRISE"))
+    args = parser.parse_args()
+    if args.write and args.edition != "COMMUNITY":
+        parser.error("Use the full community catalog as the reference")
+    api = args.api.resolve()
+    output = Path(__file__).resolve().parents[1] / "testdata/surface"
+    if tomllib.loads((api / "pyproject.toml").read_text())["project"]["version"] != "1.21.1":
+        parser.error("Expected a Dify 1.21.1 checkout")
+    sys.path.insert(0, str(api))
+    sys.addaudithook(offline)
+    with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp):
+        os.environ.clear()
+        os.environ.update(
+            HOME=temp,
+            FLASK_SKIP_DOTENV="1",
+            DISABLE_TELEMETRY="true",
+            DEPLOYMENT_EDITION=args.edition,
+            DB_HOST="127.0.0.1",
+            DB_PORT="1",
+            REDIS_HOST="127.0.0.1",
+            REDIS_PORT="1",
+            CELERY_BROKER_URL="redis://127.0.0.1:1/10",
+            CELERY_BROKER_VISIBILITY_TIMEOUT="172800",
+            OPENAPI_ENABLED="true",
+            OPENAPI_MCP_ENABLED="true",
+            SWAGGER_UI_ENABLED="true",
+            HUMAN_INPUT_IM_EVENT_TRANSPORT_MODE="WEBHOOK",
+            RBAC_ENABLED="true",
+            SECRET_KEY="offline-only",
+        )
+        items = catalog(api)
+    for name, rows in items.items():
+        path = output / f"{name}.tsv"
+        actual = ["\t".join(row) for row in sorted(rows)]
+        if args.write:
+            output.mkdir(exist_ok=True, parents=True)
+            path.write_text("\n".join(actual) + "\n")
+        expected = path.read_text().splitlines()
+        if name == "tasks" and args.edition == "CLOUD":
+            # The three async workflow tasks use plan-specific queues in Cloud.
+            queues = {
+                f"tasks.async_workflow_tasks.execute_workflow_{plan}": f"workflow_{plan}"
+                for plan in ("professional", "team", "sandbox")
+            }
+            for i, row in enumerate(expected):
+                if queue := queues.get(row.partition("\t")[0]):
+                    expected[i] = row.rsplit("\t", 1)[0] + "\t" + queue
+        if name == "schedules" and args.edition != "COMMUNITY":
+            expected = [row for row in expected if not row.startswith("community_telemetry_heartbeat\t")]
+        if actual != expected:
+            raise ValueError(f"{name} mismatch: {sorted(set(actual) ^ set(expected))[:5]}")
+        print(f"{args.edition}: {len(rows)} {name}")
+
+
+if __name__ == "__main__":
+    main()

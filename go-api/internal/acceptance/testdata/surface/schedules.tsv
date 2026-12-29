@@ -1,0 +1,55 @@
+batch_update_api_token_last_used	schedule.update_api_token_last_used_task.batch_update_api_token_last_used	0:30:00	{}
+check_upgradable_plugin_task	schedule.check_upgradable_plugin_task.check_upgradable_plugin_task	<crontab: */15 * * * * (m/h/dM/MY/d)>	{}
+clean_embedding_cache_task	schedule.clean_embedding_cache_task.clean_embedding_cache_task	<crontab: 0 2 */1 * * (m/h/dM/MY/d)>	{}
+clean_file_transfers_task	schedule.clean_file_transfers_task.clean_file_transfers_task	0:10:00	{}
+clean_messages	schedule.clean_messages.clean_messages	<crontab: 0 4 */1 * * (m/h/dM/MY/d)>	{}
+clean_oauth_access_tokens_task	schedule.clean_oauth_access_tokens_task.clean_oauth_access_tokens_task	<crontab: 0 5 */1 * * (m/h/dM/MY/d)>	{}
+clean_unused_datasets_task	schedule.clean_unused_datasets_task.clean_unused_datasets_task	<crontab: 0 3 */1 * * (m/h/dM/MY/d)>	{}
+clean_workflow_runlogs_precise	schedule.clean_workflow_runlogs_precise.clean_workflow_runlogs_precise	<crontab: 0 2 * * * (m/h/dM/MY/d)>	{}
+clean_workflow_runs_task	schedule.clean_workflow_runs_task.clean_workflow_runs_task	<crontab: 0 0 * * * (m/h/dM/MY/d)>	{}
+cleanup-retired-agent-call-files	tasks.native_agent_call_task.cleanup_retired_agent_call_files	0:01:00	{"options": {"expires": 55, "queue": "conversation"}}
+collect_agent_sandbox_usage	schedule.collect_agent_sandbox_usage.collect_agent_sandbox_usage	0:01:00	{"options": {"expires": 60}}
+community_telemetry_heartbeat	community_telemetry.send_heartbeat	0:30:00	{}
+conversation_cleanup_sweeper	tasks.delete_conversation_task.sweep_deleted_conversations	0:05:00	{}
+create_tidb_serverless_task	schedule.create_tidb_serverless_task.create_tidb_serverless_task	<crontab: 0 * * * * (m/h/dM/MY/d)>	{}
+datasets-queue-monitor	schedule.queue_monitor_task.queue_monitor_task	0:30:00	{}
+evaluation-run-reconciler	tasks.evaluation_task.reconcile_stale_evaluation_runs	0:01:00	{}
+external-agent-call-recovery	tasks.external_agent_call_task.recover_external_agent_calls	0:00:05	{"options": {"expires": 30, "queue": "conversation"}}
+external_agent_commands	tasks.external_agent_task.drain_external_commands	0:00:01	{"options": {"expires": 30, "queue": "external_agents"}}
+external_agent_maintenance	tasks.external_agent_task.maintain_external_agents	0:01:00	{"options": {"expires": 60, "queue": "external_agents"}}
+guest_connection_cleanup	tasks.guest_connection_cleanup_task.cleanup_guest_connections	1:00:00	{"options": {"expires": 3600}}
+human_input_form_timeout	human_input_form_timeout.check_and_resume	0:01:00	{}
+knowledge_fs_background_deletion.dispatch	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "deletion.dispatch"}, "options": {"expires": 30, "queue": "knowledge_fs_dispatch"}}
+knowledge_fs_background_deletion.execute	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "deletion.execute"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_document.dispatch	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "document.dispatch"}, "options": {"expires": 30, "queue": "knowledge_fs_dispatch"}}
+knowledge_fs_background_document.reconcile	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "document.reconcile"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_document.semantic	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "document.semantic"}, "options": {"expires": 30, "queue": "knowledge_fs_document"}}
+knowledge_fs_background_fts.backfill	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "fts.backfill"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_legacy.bootstrap	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "legacy.bootstrap"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_page-index.repair	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "page-index.repair"}, "options": {"expires": 30, "queue": "knowledge_fs_document"}}
+knowledge_fs_background_page-index.upgrade	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "page-index.upgrade"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_profile.backfill	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "profile.backfill"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_profile.migrate	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "profile.migrate"}, "options": {"expires": 30, "queue": "knowledge_fs_document"}}
+knowledge_fs_background_profile.rebuild	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "profile.rebuild"}, "options": {"expires": 30, "queue": "knowledge_fs_document"}}
+knowledge_fs_background_quality.replay	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "quality.replay"}, "options": {"expires": 30, "queue": "knowledge_fs_research"}}
+knowledge_fs_background_research.execute	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "research.execute"}, "options": {"expires": 30, "queue": "knowledge_fs_research"}}
+knowledge_fs_background_source.execute	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "source.execute"}, "options": {"expires": 30, "queue": "knowledge_fs_source"}}
+knowledge_fs_background_source.legacy-sync	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "source.legacy-sync"}, "options": {"expires": 30, "queue": "knowledge_fs_source"}}
+knowledge_fs_background_source.preview	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "source.preview"}, "options": {"expires": 30, "queue": "knowledge_fs_source"}}
+knowledge_fs_background_source.schedule	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "source.schedule"}, "options": {"expires": 30, "queue": "knowledge_fs_dispatch"}}
+knowledge_fs_background_tidy.scan	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "tidy.scan"}, "options": {"expires": 30, "queue": "knowledge_fs_research"}}
+knowledge_fs_background_upload.cleanup	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "upload.cleanup"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_background_vector.cleanup	tasks.knowledge_fs_background_tasks.execute_operation	0:00:05	{"kwargs": {"operation": "vector.cleanup"}, "options": {"expires": 30, "queue": "knowledge_fs_maintenance"}}
+knowledge_fs_lifecycle_worker	tasks.knowledge_fs_lifecycle_tasks.run_knowledge_fs_lifecycle_worker	0:00:15	{}
+knowledge_fs_staged_upload_cleanup	tasks.knowledge_fs_lifecycle_tasks.cleanup_knowledge_fs_staged_uploads	0:00:15	{}
+knowledge_fs_upgrade_file_cleanup	tasks.knowledge_fs_upgrade_tasks.cleanup_deferred_knowledge_fs_upgrade_files	0:00:15	{}
+knowledge_fs_upgrade_recovery	tasks.knowledge_fs_upgrade_tasks.recover_stalled_knowledge_fs_upgrades	0:01:00	{"options": {"expires": 60}}
+log-export-queue-recovery	tasks.log_export_tasks.recover_log_export_queues	0:05:00	{"options": {"expires": 240}}
+mail_clean_document_notify_task	schedule.mail_clean_document_notify_task.mail_clean_document_notify_task	<crontab: 0 10 * * 1 (m/h/dM/MY/d)>	{}
+native-agent-call-recovery	tasks.native_agent_call_task.recover_native_agent_calls	0:00:05	{"options": {"expires": 30, "queue": "conversation"}}
+reconcile_application_traces	tasks.application_trace_task.reconcile_application_traces	0:00:30	{"options": {"expires": 25}}
+sweep_file_transfers_task	schedule.clean_file_transfers_task.sweep_file_transfers_task	1 day, 0:00:00	{}
+sweep_trace_payloads	tasks.trace_delivery_task.sweep_trace_payloads	<crontab: 30 3 * * * (m/h/dM/MY/d)>	{}
+trigger_provider_refresh	schedule.trigger_provider_refresh_task.trigger_provider_refresh	0:01:00	{}
+update_tidb_serverless_status_task	schedule.update_tidb_serverless_status_task.update_tidb_serverless_status_task	0:10:00	{}
+workflow_schedule_task	schedule.workflow_schedule_task.poll_workflow_schedules	0:01:00	{}
