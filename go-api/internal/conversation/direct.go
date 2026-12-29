@@ -26,6 +26,9 @@ func (s *Service) PrepareDirect(ctx context.Context, r domain.Request) (domain.D
 	if err != nil {
 		return d, err
 	}
+	if r.ExpectedModelConfig != "" && config != r.ExpectedModelConfig {
+		return d, domain.ErrChanged
+	}
 	t.ModelConfig = config
 	if len(r.Override) > 0 {
 		if r.Origin != "debugger" {

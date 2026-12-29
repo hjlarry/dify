@@ -12,6 +12,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	apphttp "github.com/langgenius/dify/go-api/internal/app/transport"
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	chathttp "github.com/langgenius/dify/go-api/internal/conversation/transport"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -35,9 +36,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer b.Close()
-	apphttp.API{Service: b.Apps, Required: b.Console.Required}.Register(mux)
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
+	apphttp.API{Service: b.Apps, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}.Register(mux)
 	debugEvents := triggerstore.DebugEvents{Redis: b.Storage.Redis, Prefix: cfg.RedisPrefix}
 	events := triggerstore.Store{Pool: b.Storage.PG}
 	plugins := triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL, Debug: debugEvents}

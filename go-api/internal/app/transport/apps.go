@@ -22,6 +22,7 @@ const (
 )
 
 type API struct {
+	MCP      usecase.MCP
 	Service  *usecase.Service
 	Required func(http.HandlerFunc) http.HandlerFunc
 }

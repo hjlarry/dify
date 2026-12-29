@@ -12,7 +12,6 @@ import (
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
 	"github.com/langgenius/dify/go-api/internal/conversation"
-	chatstore "github.com/langgenius/dify/go-api/internal/conversation/repo"
 	"github.com/langgenius/dify/go-api/internal/identity"
 	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
@@ -85,7 +84,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
-	b.Chats = conversation.New(chatstore.Store{Pool: b.Storage.PG}, b.Workflows)
+	b.Chats = conversation.New(b.Storage.PG, b.Workflows)
 	return b, nil
 }
 

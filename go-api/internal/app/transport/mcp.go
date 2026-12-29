@@ -8,6 +8,7 @@ import (
 )
 
 func (a API) mcp(mux *http.ServeMux) {
+	mux.HandleFunc("POST /mcp/server/{server_code}/mcp", a.mcpRequest)
 	const path = "/apps/{app}/server"
 	a.handle(mux, "GET", path, a.layoutScene(), false, a.server)
 	a.handle(mux, "POST", path, "app_edit", false, a.saveServer)

@@ -68,7 +68,7 @@ func pluginHost(t *testing.T, graph string, handle func(http.ResponseWriter, moc
 	w := &workflow.Service{Providers: models, Client: client, Knowledge: datasets, Cache: engine.NewCache(workflow.Compiler(), 16)}
 	w.Runs.Pool = c.Storage.PG
 	w.Admission.Store = w.Runs
-	s := conversation.New(repo.Store{Pool: c.Storage.PG}, w)
+	s := conversation.New(c.Storage.PG, w)
 	t.Cleanup(s.Close)
 	h := &host{t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
 

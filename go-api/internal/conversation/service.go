@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
@@ -26,9 +27,9 @@ type Service struct {
 	titles    errgroup.Group
 }
 
-func New(store repo.Store, w *workflow.Service) *Service {
+func New(pool *pgxpool.Pool, w *workflow.Service) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{Store: store, Workflows: w, ctx: ctx, cancel: cancel}
+	s := &Service{Store: repo.Store{Pool: pool}, Workflows: w, ctx: ctx, cancel: cancel}
 	s.titles.SetLimit(8)
 	return s
 }
@@ -47,8 +48,8 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 		return domain.Turn{}, err
 	}
 	e, err := s.Workflows.Build(ctx, workflow.Request{
-		Target: run.Target{Principal: r.Principal, Workflow: r.Workflow, Draft: r.Origin == "debugger"},
-		Origin: r.Origin, Session: r.Session, Conversation: t.Conversation, Message: t.Message, Task: t.Task, Round: t.Round,
+		Target:        run.Target{Principal: r.Principal, Workflow: r.Workflow, Draft: r.Origin == "debugger"},
+		ExpectedGraph: r.ExpectedGraph, Origin: r.Origin, Session: r.Session, Conversation: t.Conversation, Message: t.Message, Task: t.Task, Round: t.Round,
 		Inputs: r.Inputs, Files: r.Files, Query: t.Query, Trace: r.Trace, TraceSession: r.TraceSession,
 	})
 	if err != nil {

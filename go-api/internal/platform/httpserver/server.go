@@ -25,10 +25,15 @@ func WriteJSON(w http.ResponseWriter, status int, payload any) {
 // WriteAccessError mirrors controllers/common/access_response.py. Public
 // admission failures have a byte-level contract separate from ordinary JSON.
 func WriteAccessError(w http.ResponseWriter, status int, code, message string) {
+	WriteAccessJSON(w, status, ErrorResponse{Code: code, Message: message, Status: status})
+}
+
+// WriteAccessJSON preserves the public error wire contract for different protocols.
+func WriteAccessJSON(w http.ResponseWriter, status int, payload any) {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(ErrorResponse{Code: code, Message: message, Status: status})
+	_ = enc.Encode(payload)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

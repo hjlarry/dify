@@ -174,6 +174,17 @@ func (s Subscription) Follow(ctx context.Context, after int64, initial []domain.
 	}
 }
 
+// Wait shares the blocking result contract between the Service API and MCP.
+// It follows the persisted stream, including a possible human input pause.
+func (s Subscription) Wait(ctx context.Context, e domain.Execution) (engine.Fields, error) {
+	var terminal domain.StreamEvent
+	s.Idle = 24 * time.Hour
+	if err := s.Follow(ctx, 0, nil, func(event domain.StreamEvent) error { terminal = event; return nil }); err != nil {
+		return nil, err
+	}
+	return Blocking(domain.Run{Owner: e.Owner, Task: e.Task}, terminal)
+}
+
 func Blocking(r domain.Run, terminal domain.StreamEvent) (engine.Fields, error) {
 	var frame struct{ Data engine.Fields }
 	decoder := json.NewDecoder(bytes.NewReader(terminal.Body))

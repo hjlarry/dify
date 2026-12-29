@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -151,14 +150,7 @@ func (a API) respond(w http.ResponseWriter, r *http.Request, e domain.Execution,
 		writeStream(w, r, sub, 0, nil)
 		return
 	}
-	var terminal domain.StreamEvent
-	sub.Idle = 24 * time.Hour
-	err := sub.Follow(r.Context(), 0, nil, func(event domain.StreamEvent) error { terminal = event; return nil })
-	if err != nil {
-		reject(w, err)
-		return
-	}
-	result, err := usecase.Blocking(domain.Run{Owner: e.Owner, Task: e.Task}, terminal)
+	result, err := sub.Wait(r.Context(), e)
 	if err != nil {
 		reject(w, err)
 		return
