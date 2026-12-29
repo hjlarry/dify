@@ -90,7 +90,9 @@ func DirectEnd(t domain.Turn, reply run.Reply, files []Object, err error, emit E
 		}
 		frame := Frame(t, "error", Object{"status": failure.Status, "code": failure.Code, "message": failure.Message})
 		delete(frame, "id")
-		delete(frame, "task_id")
+		if t.Mode != "agent" || t.Origin != "debugger" {
+			delete(frame, "task_id")
+		}
 		return nil, Send(emit, frame)
 	}
 	frame, err := ReplyFrame(t, reply, run.StreamEvent{}, emit != nil)

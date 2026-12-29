@@ -4,8 +4,6 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/langgenius/dify/go-api/internal/app/apptest"
-	"github.com/langgenius/dify/go-api/internal/identity"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
@@ -25,8 +23,6 @@ func TestLegacyMCPInvocation(t *testing.T) {
 			h.credentials()
 		}
 		c := h.c
-		_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
-		apptest.Register(c, h.s.Workflows, tokens.Store)
 		app := h.req.App
 		d := c.JSON("POST", "apps/"+app+"/server", obj{"parameters": obj{"name": "称呼"}}, 201)
 		path := "/mcp/server/" + d["server_code"].(string) + "/mcp"

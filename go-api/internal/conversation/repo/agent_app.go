@@ -89,3 +89,18 @@ func settleAgent(ctx context.Context, q *sqlc.Queries, t domain.Turn, x *domain.
 	x.Saved = err == nil
 	return err
 }
+
+// AgentDebugVersion resolves only the generation selected by the editor.
+// The session allocator verifies the same mapping again under its lock.
+func (s Store) AgentDebugVersion(ctx context.Context, t domain.Turn, d domain.AgentConfigTarget) (domain.AgentVersion, error) {
+	var v domain.AgentVersion
+	if !t.Caller.Valid() || t.Mode != "agent" || t.Origin != "debugger" || t.Fresh || uuid.Validate(t.Conversation) != nil ||
+		d.Validate() != nil || d.Tenant != t.Tenant || d.User != t.User || d.Kind == "snapshot" {
+		return v, domain.ErrInvalid
+	}
+	row, err := sqlc.New(s.Pool).LockDebugAgentGeneration(ctx, sqlc.LockDebugAgentGenerationParams{Tenant: t.Tenant, App: t.App, Agent: d.Agent, Actor: t.User, Conversation: t.Conversation, VersionKind: d.Kind, Snapshot: d.Version})
+	if err != nil {
+		return v, noRow(err, domain.ErrConfigVersion)
+	}
+	return domain.AgentVersion{Agent: d.Agent, Snapshot: d.Version, DraftKind: d.Kind, Home: row.HomeID, Config: row.ConfigSnapshot}, nil
+}

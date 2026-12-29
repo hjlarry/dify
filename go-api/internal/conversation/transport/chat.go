@@ -147,33 +147,15 @@ func (a API) chat(w http.ResponseWriter, r *http.Request, c domain.Caller, b pay
 	if !chatMode(w, c) {
 		return
 	}
-	var missing []string
-	if b.Inputs == nil {
-		missing = append(missing, "inputs")
-	}
-	if b.Query == nil {
-		missing = append(missing, "query")
-	}
-	if len(missing) > 0 {
-		httpserver.MissingFields(w, missing...)
+	if !validMessage(w, b) {
 		return
 	}
-	if b.Mode != nil && *b.Mode != "streaming" && *b.Mode != "blocking" {
-		httpserver.WriteError(w, 422, "unprocessable_entity", `[{"type": "literal_error", "loc": ["response_mode"], "msg": "Input should be 'blocking' or 'streaming'"}]`)
+	stream, err := responseStream(c.Mode, b)
+	if err != nil {
+		reject(w, err)
 		return
 	}
-	stream := c.Origin == "debugger" || b.Mode != nil && *b.Mode == "streaming"
-	if c.Mode == "agent" {
-		if b.Mode != nil && *b.Mode == "blocking" {
-			httpserver.WriteError(w, 400, "bad_request", "Agent App only supports streaming response mode.")
-			return
-		}
-		stream = true
-	}
-	if strings.TrimSpace(b.Conversation) != "" && uuid.Validate(strings.TrimSpace(b.Conversation)) != nil {
-		httpserver.WriteError(w, 422, "unprocessable_entity", `[{"type": "value_error", "loc": ["conversation_id"], "msg": "Invalid conversation_id format"}]`)
-		return
-	}
+	stream = stream || c.Origin == "debugger"
 	if c.Mode == "advanced-chat" && b.Workflow != "" && uuid.Validate(b.Workflow) != nil {
 		httpserver.WriteError(w, 400, "bad_request", fmt.Sprintf("Invalid workflow_id format: '%s'. ", b.Workflow))
 		return
@@ -186,6 +168,39 @@ func (a API) chat(w http.ResponseWriter, r *http.Request, c domain.Caller, b pay
 	req := domain.Request{Caller: c, Query: *b.Query, Inputs: b.Inputs, Files: b.Files, Workflow: b.Workflow, Conversation: b.Conversation, Parent: b.Parent, Trace: trace, TraceSession: session,
 		AutoName: b.AutoName == nil || *b.AutoName}
 	a.generate(w, r, req, stream)
+}
+
+func responseStream(mode string, b payload) (bool, error) {
+	if mode == "agent" {
+		if b.Mode != nil && *b.Mode == "blocking" {
+			return false, identity.Reject(400, "bad_request", "Agent App only supports streaming response mode.")
+		}
+		return true, nil
+	}
+	return b.Mode != nil && *b.Mode == "streaming", nil
+}
+
+func validMessage(w http.ResponseWriter, b payload) bool {
+	var missing []string
+	if b.Inputs == nil {
+		missing = append(missing, "inputs")
+	}
+	if b.Query == nil {
+		missing = append(missing, "query")
+	}
+	if len(missing) > 0 {
+		httpserver.MissingFields(w, missing...)
+		return false
+	}
+	if b.Mode != nil && *b.Mode != "streaming" && *b.Mode != "blocking" {
+		httpserver.WriteError(w, 422, "unprocessable_entity", `[{"type": "literal_error", "loc": ["response_mode"], "msg": "Input should be 'blocking' or 'streaming'"}]`)
+		return false
+	}
+	if strings.TrimSpace(b.Conversation) != "" && uuid.Validate(strings.TrimSpace(b.Conversation)) != nil {
+		httpserver.WriteError(w, 422, "unprocessable_entity", `[{"type": "value_error", "loc": ["conversation_id"], "msg": "Invalid conversation_id format"}]`)
+		return false
+	}
+	return true
 }
 
 func (a API) generate(w http.ResponseWriter, r *http.Request, req domain.Request, stream bool) {
@@ -289,14 +304,30 @@ func reject(w http.ResponseWriter, err error) {
 // HTTP status. Once the generation starts, its terminal error is an SSE event.
 func (a API) direct(w http.ResponseWriter, r *http.Request, req domain.Request, stream bool) {
 	var writer *sse.Writer
+	var pending int
 	var emit usecase.Emit
 	if stream {
 		emit = func(kind string, b json.RawMessage) error {
 			if writer == nil {
+				if req.Mode == "agent" && req.Origin == "debugger" {
+					switch kind {
+					case "ping":
+						pending++
+						return nil
+					case "error":
+						writeAgentDebugError(w, b, req)
+						return nil
+					}
+				}
 				var err error
 				writer, err = sse.NewWriter(w)
 				if err != nil {
 					return err
+				}
+				for range pending {
+					if err = writer.WritePing(); err != nil {
+						return err
+					}
 				}
 			}
 			if kind == "ping" {

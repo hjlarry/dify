@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
+	"github.com/langgenius/dify/go-api/internal/app/apptest"
 	"github.com/langgenius/dify/go-api/internal/conversation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
@@ -27,7 +27,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
-	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 type obj = map[string]any
@@ -68,14 +67,11 @@ func pluginHost(t *testing.T, graph string, handle func(http.ResponseWriter, moc
 	w := &workflow.Service{Providers: models, Client: client, Knowledge: datasets, Cache: engine.NewCache(workflow.Compiler(), 16)}
 	w.Runs.Pool = c.Storage.PG
 	w.Admission.Store = w.Runs
-	s := conversation.New(c.Storage.PG, w)
-	t.Cleanup(s.Close)
+	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
+	s, launcher, apps := apptest.Register(c, w, tokens.Store)
 	h := &host{t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
 
-	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
-	launcher := execution.NewLauncher(w.Worker(), 16)
-	t.Cleanup(func() { launcher.Close(5 * time.Second) })
-	transport.API{Service: s, WebRequired: c.Web.WebRequired, InnerKey: "test-inner", Tokens: tokens, Launcher: launcher, Apps: &apps.Service{Auth: c.Auth}, Required: c.Required}.Register(c.Mux)
+	transport.API{Service: s, WebRequired: c.Web.WebRequired, InnerKey: "test-inner", Tokens: tokens, Launcher: launcher, Apps: apps, Required: c.Required}.Register(c.Mux)
 	c.Client.Timeout = 10 * time.Second
 	c.Start()
 	c.Login()

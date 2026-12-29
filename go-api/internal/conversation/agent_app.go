@@ -32,7 +32,11 @@ func (s *Service) prepareAgent(ctx context.Context, r domain.Request) (agentGene
 	if err != nil {
 		return g, err
 	}
-	g.version, err = s.Store.AgentVersion(ctx, t)
+	if r.Origin == "debugger" {
+		g.version, err = s.Store.AgentDebugVersion(ctx, t, r.AgentDraft)
+	} else {
+		g.version, err = s.Store.AgentVersion(ctx, t)
+	}
 	if err != nil {
 		return g, usecase.DirectFailure(err)
 	}
