@@ -61,6 +61,7 @@ type Querier interface {
 	AddRunPause(ctx context.Context, arg AddRunPauseParams) error
 	AddSegmentAttachment(ctx context.Context, arg AddSegmentAttachmentParams) (int64, error)
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
+	AddSkillVersion(ctx context.Context, arg AddSkillVersionParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AddTriggerSubscription(ctx context.Context, arg AddTriggerSubscriptionParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
@@ -338,6 +339,7 @@ type Querier interface {
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditMCPConfiguration(ctx context.Context, arg EditMCPConfigurationParams) (int64, error)
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
+	EditSkillVersion(ctx context.Context, arg EditSkillVersionParams) (int64, error)
 	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
@@ -448,6 +450,7 @@ type Querier interface {
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LastAgentCallSupplement(ctx context.Context, arg LastAgentCallSupplementParams) (int32, error)
+	LastSkillVersion(ctx context.Context, skill string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
@@ -581,6 +584,7 @@ type Querier interface {
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
 	NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error)
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
+	NextSkillVersion(ctx context.Context, skill string) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
 	NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([]NodeExecutionDetailsRow, error)
 	NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error)
@@ -705,6 +709,7 @@ type Querier interface {
 	RemovePluginProviderCredentials(ctx context.Context, arg RemovePluginProviderCredentialsParams) ([]string, error)
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
+	RemoveSkillVersion(ctx context.Context, arg RemoveSkillVersionParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
 	RemoveToolClient(ctx context.Context, arg RemoveToolClientParams) (string, error)
 	RemoveTriggerBindings(ctx context.Context, arg RemoveTriggerBindingsParams) error
@@ -830,6 +835,7 @@ type Querier interface {
 	SkillNames(ctx context.Context, arg SkillNamesParams) ([]string, error)
 	SkillTagCounts(ctx context.Context, tenant string) ([]SkillTagCountsRow, error)
 	SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error)
+	SkillVersions(ctx context.Context, arg SkillVersionsParams) ([]SkillVersionsRow, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
