@@ -9,6 +9,37 @@ import (
 	"context"
 )
 
+const insertInviteAccount = `-- name: InsertInviteAccount :execrows
+INSERT INTO accounts(id,email,normalized_email,name,interface_language,timezone,interface_theme,status,initialized_at)
+VALUES($1::text::uuid,$2,$3::text,$4,
+       $5::text,$6::text,'light','pending',CURRENT_TIMESTAMP)
+ON CONFLICT DO NOTHING
+`
+
+type InsertInviteAccountParams struct {
+	Account    string `json:"account"`
+	Email      string `json:"email"`
+	Normalized string `json:"normalized"`
+	Name       string `json:"name"`
+	Language   string `json:"language"`
+	Zone       string `json:"zone"`
+}
+
+func (q *Queries) InsertInviteAccount(ctx context.Context, arg InsertInviteAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertInviteAccount,
+		arg.Account,
+		arg.Email,
+		arg.Normalized,
+		arg.Name,
+		arg.Language,
+		arg.Zone,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const inviteAccount = `-- name: InviteAccount :one
 SELECT a.id::text AS id,a.email,a.status,coalesce(a.interface_language,'')::text AS language,coalesce(j.role,'')::text AS role
 FROM accounts a
@@ -44,5 +75,30 @@ func (q *Queries) InviteAccount(ctx context.Context, arg InviteAccountParams) (I
 		&i.Language,
 		&i.Role,
 	)
+	return i, err
+}
+
+const lockInviter = `-- name: LockInviter :one
+SELECT j.role, a.name AS inviter, t.name AS workspace
+FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id JOIN tenants t ON t.id=j.tenant_id
+WHERE j.tenant_id=$1::text::uuid AND j.account_id=$2::text::uuid AND a.status='active'
+FOR UPDATE OF j
+`
+
+type LockInviterParams struct {
+	Tenant string `json:"tenant"`
+	Actor  string `json:"actor"`
+}
+
+type LockInviterRow struct {
+	Role      string `json:"role"`
+	Inviter   string `json:"inviter"`
+	Workspace string `json:"workspace"`
+}
+
+func (q *Queries) LockInviter(ctx context.Context, arg LockInviterParams) (LockInviterRow, error) {
+	row := q.db.QueryRow(ctx, lockInviter, arg.Tenant, arg.Actor)
+	var i LockInviterRow
+	err := row.Scan(&i.Role, &i.Inviter, &i.Workspace)
 	return i, err
 }

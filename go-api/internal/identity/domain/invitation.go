@@ -62,3 +62,16 @@ var ErrPendingMissing = Reject(404, "pending_invitation_not_found", "No live inv
 type InviteAccount struct {
 	ID, Email, Status, Language, Role string
 }
+
+var ErrAlreadyMember = Reject(400, "bad_request", "Account already in tenant.")
+
+type PrepareInvitation struct {
+	Email, Language string
+	Account         InviteAccount
+	RBAC            bool
+}
+
+type PreparedInvitation struct {
+	Recipient          InviteAccount
+	Inviter, Workspace string
+}

@@ -415,6 +415,7 @@ type Querier interface {
 	InsertDocumentSegment(ctx context.Context, arg InsertDocumentSegmentParams) error
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertGrantedToolFile(ctx context.Context, arg InsertGrantedToolFileParams) (int64, error)
+	InsertInviteAccount(ctx context.Context, arg InsertInviteAccountParams) (int64, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertPersonalToken(ctx context.Context, arg InsertPersonalTokenParams) (int64, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
@@ -504,6 +505,7 @@ type Querier interface {
 	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
+	LockInviter(ctx context.Context, arg LockInviterParams) (LockInviterRow, error)
 	LockKnowledgeCollection(ctx context.Context, scope string) error
 	LockKnowledgeDataset(ctx context.Context, arg LockKnowledgeDatasetParams) (string, error)
 	LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error)
