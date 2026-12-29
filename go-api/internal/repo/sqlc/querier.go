@@ -383,6 +383,7 @@ type Querier interface {
 	DocumentSummaryStatus(ctx context.Context, arg DocumentSummaryStatusParams) ([]DocumentSummaryStatusRow, error)
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
 	DraftBuilder(ctx context.Context, arg DraftBuilderParams) (DraftBuilderRow, error)
+	DraftCallWorkflow(ctx context.Context, arg DraftCallWorkflowParams) (string, error)
 	DraftEnvironment(ctx context.Context, arg DraftEnvironmentParams) (string, error)
 	DropAppWorkflowBindings(ctx context.Context, arg DropAppWorkflowBindingsParams) error
 	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
@@ -1038,6 +1039,9 @@ type Querier interface {
 	// Apply visibility before numbering and apply the requested ID afterwards.
 	VisibleAgentVersions(ctx context.Context, arg VisibleAgentVersionsParams) ([]VisibleAgentVersionsRow, error)
 	VisibleTriggerSubscriptions(ctx context.Context, arg VisibleTriggerSubscriptionsParams) ([]VisibleTriggerSubscriptionsRow, error)
+	// A Chatflow run is a log source only if exactly one non-debug turn proves
+	// ownership. Deleting the workflow version need not delete its conversations.
+	VisibleWorkflowCallRun(ctx context.Context, arg VisibleWorkflowCallRunParams) (VisibleWorkflowCallRunRow, error)
 	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error
 	// A code may occur more than once on upgraded installations. A passport
@@ -1049,6 +1053,7 @@ type Querier interface {
 	// Plan external tool checks before acquiring the publication locks. The
 	// transaction must find checks for every selected tool-bearing snapshot.
 	WorkflowAgentConfigurations(ctx context.Context, arg WorkflowAgentConfigurationsParams) ([]WorkflowAgentConfigurationsRow, error)
+	WorkflowCallNodes(ctx context.Context, arg WorkflowCallNodesParams) ([]WorkflowCallNodesRow, error)
 	// Keep the owners stable through publication, including an Agent referenced
 	// by several nodes. Use the same ordering across different workflows.
 	WorkflowCallOwners(ctx context.Context, arg WorkflowCallOwnersParams) ([]WorkflowCallOwnersRow, error)
@@ -1060,6 +1065,7 @@ type Querier interface {
 	// An unavailable Agent falls back to inference from the persisted outputs.
 	WorkflowOutputHeader(ctx context.Context, arg WorkflowOutputHeaderParams) (WorkflowOutputHeaderRow, error)
 	WorkflowOutputRecords(ctx context.Context, arg WorkflowOutputRecordsParams) ([]WorkflowOutputRecordsRow, error)
+	WorkflowPreviewCalls(ctx context.Context, arg WorkflowPreviewCallsParams) ([]WorkflowPreviewCallsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
