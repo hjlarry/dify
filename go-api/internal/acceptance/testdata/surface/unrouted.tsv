@@ -293,7 +293,6 @@ POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url
 POST	/console/api/agent/<uuid:agent_id>/trace
 POST	/console/api/agent/<uuid:agent_id>/trace-config
 POST	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>/retry
-POST	/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/conversations/workspaces/retire
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/cancel
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/download-url

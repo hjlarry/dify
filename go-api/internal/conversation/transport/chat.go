@@ -76,6 +76,7 @@ func (a API) Register(mux *http.ServeMux) {
 		a.consoleMessageRoutes(mux)
 		a.sandboxRoutes(mux)
 		mux.HandleFunc("POST /console/api/apps/{app}/advanced-chat/workflows/draft/run", a.Required(a.draft))
+		mux.HandleFunc("POST /console/api/apps/{app}/advanced-chat/workflows/draft/conversations/workspaces/retire", a.Required(a.retireDraftWorkspaces))
 	}
 }
 
@@ -116,20 +117,40 @@ func legacyChatMode(w http.ResponseWriter, c domain.Caller) bool {
 	return false
 }
 
-func (a API) draft(w http.ResponseWriter, r *http.Request) {
+func (a API) draftCaller(w http.ResponseWriter, r *http.Request) (domain.Caller, bool) {
 	id := r.PathValue("app")
 	if uuid.Validate(id) != nil {
 		httpserver.WriteError(w, 404, "not_found", "App not found")
-		return
+		return domain.Caller{}, false
 	}
 	scope, err := a.Apps.Authorize(r.Context(), id, "app_test_and_run", false)
 	if err != nil {
 		reject(w, err)
-		return
+		return domain.Caller{}, false
 	}
-	mode, err := a.Service.Workflows.Runs.AppMode(r.Context(), scope.Tenant, id)
+	mode, err := a.Apps.Apps.ConsoleMode(r.Context(), scope)
 	if err != nil || mode != "advanced-chat" {
 		httpserver.WriteError(w, 404, "not_found", "App not found")
+		return domain.Caller{}, false
+	}
+	return domain.Caller{Principal: run.Principal{Tenant: scope.Tenant, App: id, User: scope.Account, Role: "account"}, Session: scope.Account, Mode: mode, Origin: "debugger"}, true
+}
+
+func (a API) retireDraftWorkspaces(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.draftCaller(w, r)
+	if !ok {
+		return
+	}
+	if err := a.Service.Store.RetireChatflowDebug(r.Context(), c); err != nil {
+		reject(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a API) draft(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.draftCaller(w, r)
+	if !ok {
 		return
 	}
 	var b payload
@@ -140,7 +161,6 @@ func (a API) draft(w http.ResponseWriter, r *http.Request) {
 	if b.Inputs == nil {
 		b.Inputs = fields{}
 	}
-	c := domain.Caller{Principal: run.Principal{Tenant: scope.Tenant, App: id, User: scope.Account, Role: "account"}, Session: scope.Account, Mode: mode, Origin: "debugger"}
 	a.chat(w, r, c, b)
 }
 

@@ -93,7 +93,7 @@ func (s Store) Delete(ctx context.Context, c domain.Caller, id string, closeCall
 		if err != nil {
 			return noRow(err, domain.ErrConversation)
 		}
-		ids, err := q.RetireConversationWorkspaces(ctx, sqlc.RetireConversationWorkspacesParams{Tenant: c.Tenant, App: c.App, Conversation: id, Actor: c.User, ActorRole: c.StoredRole()})
+		ids, err := q.RetireConversationWorkspaces(ctx, sqlc.RetireConversationWorkspacesParams{Tenant: c.Tenant, App: c.App, ConversationIds: []string{id}, Actor: c.User, ActorRole: c.StoredRole()})
 		if err != nil {
 			return err
 		}
@@ -102,4 +102,20 @@ func (s Store) Delete(ctx context.Context, c domain.Caller, id string, closeCall
 		}
 		return nil
 	})
+}
+
+func retireDebugWorkspaces(ctx context.Context, q *sqlc.Queries, c domain.Caller, current string) error {
+	if !c.Valid() || c.Origin != "debugger" || c.Mode != "advanced-chat" {
+		return domain.ErrInvalid
+	}
+	ids, err := q.LockChatflowDebugConversations(ctx, sqlc.LockChatflowDebugConversationsParams{Tenant: c.Tenant, App: c.App, Account: c.User, CurrentID: current})
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	_, err = q.RetireConversationWorkspaces(ctx, sqlc.RetireConversationWorkspacesParams{Tenant: c.Tenant, App: c.App, ConversationIds: ids, Actor: c.User, ActorRole: c.StoredRole()})
+	return err
+}
+
+func (s Store) RetireChatflowDebug(ctx context.Context, c domain.Caller) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return retireDebugWorkspaces(ctx, sqlc.New(tx), c, "") })
 }

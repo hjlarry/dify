@@ -593,6 +593,7 @@ type Querier interface {
 	LockChatToolFiles(ctx context.Context, arg LockChatToolFilesParams) ([]string, error)
 	LockChatUploads(ctx context.Context, arg LockChatUploadsParams) ([]string, error)
 	LockChatVariable(ctx context.Context, arg LockChatVariableParams) (string, error)
+	LockChatflowDebugConversations(ctx context.Context, arg LockChatflowDebugConversationsParams) ([]string, error)
 	LockChildAgent(ctx context.Context, arg LockChildAgentParams) (LockChildAgentRow, error)
 	LockChildCheckpoint(ctx context.Context, arg LockChildCheckpointParams) (LockChildCheckpointRow, error)
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)

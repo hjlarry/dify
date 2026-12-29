@@ -180,6 +180,14 @@ func Begin(ctx context.Context, q *sqlc.Queries, t *domain.Turn) error {
 	if n != 1 {
 		return domain.ErrConversation
 	}
+	// A new debug conversation supersedes the editor's previous workspaces.
+	// Keep retirement in the message transaction so a rejected run cannot
+	// discard the previous sandbox.
+	if t.Fresh && t.Mode == "advanced-chat" && t.Origin == "debugger" {
+		if err = retireDebugWorkspaces(ctx, q, t.Caller, t.Conversation); err != nil {
+			return err
+		}
+	}
 	if !t.Fresh {
 		round, err := dialogue(ctx, q, t)
 		if err != nil {
