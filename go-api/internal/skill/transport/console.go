@@ -10,12 +10,14 @@ import (
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/skill/domain"
 	"github.com/langgenius/dify/go-api/internal/skill/repo"
 )
 
 type API struct {
+	Uploads  knowledge.UploadLimits
 	Store    *repo.Store
 	Auth     *accounts.Console
 	Required func(http.HandlerFunc) http.HandlerFunc
@@ -24,6 +26,10 @@ type API struct {
 const root = "/console/api/workspaces/current/skills"
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+root+"/files/upload", a.editor(a.upload))
+	mux.HandleFunc("POST "+root+"/{skill_id}/files/check", a.editor(a.check))
+	mux.HandleFunc("PUT "+root+"/{skill_id}/files", a.editor(a.files))
+	mux.HandleFunc("PATCH "+root+"/{skill_id}/files", a.editor(a.files))
 	mux.HandleFunc("GET "+root, a.console("skill_view", a.list))
 	mux.HandleFunc("GET "+root+"/tags", a.console("", a.tags))
 	mux.HandleFunc("GET "+root+"/{skill_id}", a.console("skill_view", a.detail))
