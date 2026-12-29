@@ -90,7 +90,7 @@ func (s *Service) generateAgent(ctx context.Context, r domain.Request, emit usec
 		if session.Scope != scope || session.Config != g.version.Config || session.Home != g.version.Home {
 			return run.ErrAgentBinding
 		}
-		req := nodes.NativeRequest{Session: session, Soul: g.soul, InvokeFrom: g.Origin, Trace: g.traceSession}
+		req := nodes.NativeRequest{Calls: rt.Calls, Session: session, Soul: g.soul, InvokeFrom: g.Origin, Trace: g.traceSession}
 		if rt.Resources != nil {
 			req.Resources, err = rt.Resources(ctx, engine.Invocation{}, session, g.soul)
 			if err != nil {
@@ -101,11 +101,12 @@ func (s *Service) generateAgent(ctx context.Context, r domain.Request, emit usec
 		if err != nil {
 			return err
 		}
+		out.Launch = request.Launch
 		history, err := s.Store.Thoughts(ctx, g.Turn, []string{g.Message})
 		if err != nil {
 			return err
 		}
-		started, err := rt.Backend.Create(ctx, request)
+		started, err := rt.Create(ctx, request)
 		if err != nil {
 			return err
 		}

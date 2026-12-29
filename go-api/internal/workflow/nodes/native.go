@@ -12,6 +12,7 @@ import (
 )
 
 type NativeRuntime struct {
+	Calls             CallRuntime
 	Standalone        bool
 	Owner             domain.RunOwner
 	InvokeFrom, Trace string
@@ -88,7 +89,7 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 		if err != nil {
 			return out, nativeError(err)
 		}
-		request := NativeRequest{Session: session, Soul: soul, Mode: job.Mode, InvokeFrom: rt.InvokeFrom, Trace: rt.Trace, Context: input, Output: output}
+		request := NativeRequest{Calls: rt.Calls, Session: session, Soul: soul, Mode: job.Mode, InvokeFrom: rt.InvokeFrom, Trace: rt.Trace, Context: input, Output: output}
 		activity := nativeActivity{in: in}
 		if output == nil && in.Node.Data()["error_strategy"] != "default-value" {
 			activity.emit = emit
@@ -118,16 +119,12 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 				log["input_text_truncations"] = input.Truncations
 			}
 			out.Metadata["agent_log"] = log
-			run, err := rt.Backend.Create(ctx, req)
-			if err != nil {
-				return out, nativeError(err)
-			}
 			activity.labels, activity.icons = request.Resources.Labels, request.Resources.Icons
-			terminal, err := rt.consume(ctx, &request, run, &activity, log, &out)
+			terminal, run, err := rt.execute(ctx, req, &request, &activity, log, &out)
 			if err != nil {
 				return out, nativeError(err)
 			}
-			check := nativeCheck{session: request.Session, run: run.ID, resolve: rt.File}
+			check := nativeCheck{session: request.Session, run: run, resolve: rt.File}
 			message, err := check.apply(ctx, job, terminal.Data["output"], request.Attempt, log, &out)
 			if err != nil {
 				return out, nativeError(err)

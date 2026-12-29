@@ -80,6 +80,15 @@ func (s Runs) CloseCallParent(ctx context.Context, p domain.CallParent) error {
 		if err := lockCallWorkflow(ctx, q, p); err != nil && !errors.Is(err, domain.ErrCallInactive) {
 			return err
 		}
+		// A callback can bind a native ID while the create response is lost.
+		// Only cleanup accepts the original pre-bind registration.
+		if p.Native == "" {
+			bound, err := lockParent(ctx, q, p.ID)
+			if err != nil {
+				return err
+			}
+			p.Native = bound.Native
+		}
 		current, err := lockCallOwner(ctx, q, p)
 		if err != nil {
 			return err

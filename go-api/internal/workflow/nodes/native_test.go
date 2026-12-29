@@ -15,16 +15,18 @@ import (
 )
 
 type nativeFixture struct {
-	job       string
-	requests  []domain.AgentRunRequest
-	states    []engine.Fields
-	consume   func(context.Context, string, string, func(domain.AgentEvent) error) error
-	cancelled string
-	failSave  bool
+	job              string
+	launches, closed []string
+	acknowledged     []engine.Fields
+	requests         []domain.AgentRunRequest
+	states           []engine.Fields
+	consume          func(context.Context, string, string, func(domain.AgentEvent) error) error
+	cancelled        string
+	failSave         bool
 }
 
 func (f *nativeFixture) Open(_ context.Context, scope domain.AgentScope) (domain.AgentSession, error) {
-	return domain.AgentSession{Scope: scope, Binding: "binding", Agent: "pinned", Participant: "participant", SnapshotID: "release", Job: f.job, Config: nativeSoul, BackendRef: "workspace-secret"}, nil
+	return domain.AgentSession{Scope: scope, Binding: "binding", Agent: "pinned", Participant: "participant", SnapshotID: "release", Job: f.job, Config: strings.Replace(nativeSoul, "{", `{"call_agents":[{"kind":"dify","agent_id":"target"}],`, 1), BackendRef: "workspace-secret"}, nil
 }
 func (f *nativeFixture) Save(ctx context.Context, s domain.AgentSession, state engine.Fields) (domain.AgentSession, error) {
 	if ctx.Err() != nil {
@@ -54,7 +56,7 @@ func (f *nativeFixture) Cancel(ctx context.Context, id, reason string) error {
 func (f *nativeFixture) run(t *testing.T, ctx context.Context, config string) (engine.Result, []engine.Chunk, error) {
 	t.Helper()
 	_, rt, _ := nativeInput(t, false)
-	exec := nodes.NativeAgent(nodes.NativeRuntime{Owner: agentOwner(), Models: rt, Backend: f, Sessions: f, InvokeFrom: "debugger"})
+	exec := nodes.NativeAgent(nodes.NativeRuntime{Calls: f, Owner: agentOwner(), Models: rt, Backend: f, Sessions: f, InvokeFrom: "debugger"})
 	in := engine.Invocation{ID: "exec", RunID: "run", Node: agentNode(t, `"version":"2","agent_node_kind":"dify_agent","agent_task":"untrusted","agent_session_generation":"graph"`+config), Variables: engine.NewPool()}
 	var chunks []engine.Chunk
 	out, err := exec(ctx, in, func(c engine.Chunk) error { chunks = append(chunks, c); return nil })
@@ -85,6 +87,9 @@ func TestNativeAgentOutputRetry(t *testing.T) {
 	if err != nil || len(chunks) != 0 || len(f.requests) != 2 || len(f.states) != 2 || out.Handle != "yes" || out.Outputs["answer"] != 42 || out.Usage.Total != 10 {
 		t.Fatal(err, chunks, out)
 	}
+	if strings.Join(f.launches, ",") != "attempt-0,attempt-1" || strings.Join(f.closed, ",") != "backend-1,backend-2" || len(f.acknowledged) != 2 {
+		t.Fatal("attempt isolation failed")
+	}
 	a, b := f.requests[0], f.requests[1]
 	raw, _ := json.Marshal(b)
 	if a.Key != "run:exec" || b.Key != "run:exec:retry-1" || a.Snapshot != nil || b.Snapshot == nil || len(a.ToolLimits) > 0 || b.ToolLimits[digest].Used != 1 || !strings.Contains(string(raw), "expected number, got str") || !strings.Contains(string(raw), "trusted task") || strings.Contains(string(raw), "untrusted") {
@@ -95,7 +100,7 @@ func TestNativeAgentOutputRetry(t *testing.T) {
 		t.Fatal(out)
 	}
 	data, _ := json.Marshal([]any{out.Inputs, out.Metadata})
-	for _, secret := range []string{"workspace-secret", "private-backend", "fixture-private", "do not expose"} {
+	for _, secret := range []string{"private-capability", "workspace-secret", "private-backend", "fixture-private", "do not expose"} {
 		if strings.Contains(string(data), secret) {
 			t.Error("leaked private material")
 		}
@@ -137,6 +142,9 @@ func TestNativeAgentStreamLifecycle(t *testing.T) {
 			if len(chunks) < 2 || chunks[0].Text != "你" || chunks[1].Text != "好" || len(f.requests) != 1 {
 				t.Fatal(chunks, f.requests)
 			}
+			if len(f.closed) != 1 || f.closed[0] != "backend-1" || len(f.acknowledged) != len(f.states) {
+				t.Fatal("receipt differed from saved snapshots", f.closed, len(f.acknowledged), len(f.states))
+			}
 			var nodeErr *engine.NodeError
 			switch mode {
 			case "success", "save-conflict":
@@ -162,5 +170,22 @@ func TestNativeAgentStreamLifecycle(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func (f *nativeFixture) LaunchCalls(_ context.Context, r nodes.NativeRequest, _ *domain.TemporaryPlan, _ []engine.File) (*domain.CallLaunch, domain.AgentLayer, map[string]string, error) {
+	id := fmt.Sprintf("attempt-%d", r.Attempt)
+	f.launches = append(f.launches, id)
+	layer, names := domain.CallLayer("private-capability", false, nil)
+	return &domain.CallLaunch{Parent: domain.CallParent{ID: id}}, layer, names, nil
+}
+func (f *nativeFixture) BindCalls(_ context.Context, l *domain.CallLaunch, id string) error {
+	l.Native = id
+	return nil
+}
+func (f *nativeFixture) CloseCalls(_ context.Context, l *domain.CallLaunch, saved engine.Fields) {
+	f.closed = append(f.closed, l.Native)
+	if saved != nil {
+		f.acknowledged = append(f.acknowledged, saved)
 	}
 }

@@ -12,6 +12,7 @@ import (
 // NativeResources is produced by the host after resolving the snapshot's
 // tools and datasets. A graph cannot supply protocol layers directly.
 type NativeResources struct {
+	Uploads                                            []string
 	Grants                                             []engine.Fields `json:"-"`
 	Warnings                                           []any
 	Labels                                             map[string]string
@@ -22,6 +23,9 @@ type NativeResources struct {
 }
 
 type NativeRequest struct {
+	Calls                   CallRuntime
+	Child                   *domain.CallPermit
+	saved                   engine.Fields
 	Session                 domain.AgentSession
 	Soul                    domain.AgentSoul
 	Mode, InvokeFrom, Trace string
@@ -80,10 +84,10 @@ func (r NativeRequest) Build(ctx context.Context, models ModelRuntime) (domain.A
 		key += ":retry-" + strconv.Itoa(r.Attempt)
 	}
 	req := domain.AgentRunRequest{Composition: domain.AgentComposition{Version: 2}, Key: key, Snapshot: s.Snapshot, ToolLimits: r.ToolLimits, Metadata: meta}
-	return r.compose(req, identity, model, vision, nativePrompt("workflow_node_job_prompt", "user", r.Context.Job), user)
+	return r.compose(ctx, req, identity, model, vision, r.Context.Images, nativePrompt("workflow_node_job_prompt", "user", r.Context.Job), user)
 }
 
-func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Fields, model domain.AgentLayer, vision bool, prompts ...domain.AgentLayer) (domain.AgentRunRequest, error) {
+func (r NativeRequest) compose(ctx context.Context, req domain.AgentRunRequest, identity engine.Fields, model domain.AgentLayer, vision bool, files []engine.File, prompts ...domain.AgentLayer) (domain.AgentRunRequest, error) {
 	layers := &req.Composition.Layers
 	add := func(name string, cfg engine.Fields) {
 		*layers = append(*layers, domain.AgentLayer{Name: name, Config: cfg})
@@ -93,10 +97,7 @@ func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Field
 		list, _ := meta["unsupported_runtime_warnings"].([]any)
 		meta["unsupported_runtime_warnings"] = append(list, res.Warnings...)
 	}
-	if soul := expandNativePrompt(r.Soul.Prompt.System, res.Mention); soul != "" {
-		*layers = append(*layers, nativePrompt("agent_soul_prompt", "prefix", soul))
-	}
-	*layers = append(*layers, prompts...)
+
 	add("execution_context", identity)
 	var shell any
 	if res.Shell != nil {
@@ -112,9 +113,29 @@ func (r NativeRequest) compose(req domain.AgentRunRequest, identity engine.Field
 	if len(r.Soul.Tools.Dify) > 0 && res.Tools == nil && res.Core == nil ||
 		len(r.Soul.Knowledge.Sets) > 0 && res.Knowledge == nil || len(r.Soul.Knowledge.Spaces) > 0 && res.KnowledgeFS == nil ||
 		(len(r.Soul.Files) > 0 || len(r.Soul.Skills) > 0 || r.Soul.Note != "") && res.Config == nil ||
-		(len(r.Soul.Calls) > 0 || r.Soul.Temporary) && res.Delegation == nil {
+		(len(r.Soul.Calls) > 0 || r.Soul.Temporary) && res.Delegation == nil && r.Calls == nil {
 		return domain.AgentRunRequest{}, domain.ErrAgentBinding
 	}
+	if (len(r.Soul.Calls) > 0 || r.Soul.Temporary) && res.Delegation == nil {
+		var plan *domain.TemporaryPlan
+		if r.Soul.Temporary {
+			capture, err := r.Capture(identity, model, vision)
+			if err != nil {
+				return domain.AgentRunRequest{}, err
+			}
+			plan = &capture
+		}
+		launch, layer, names, err := r.Calls.LaunchCalls(ctx, r, plan, files)
+		if err != nil {
+			return domain.AgentRunRequest{}, err
+		}
+		req.Launch, res.Delegation = launch, &layer
+		res.Mention = callMentions(res.Mention, names)
+	}
+	if soul := expandNativePrompt(r.Soul.Prompt.System, res.Mention); soul != "" {
+		prompts = append([]domain.AgentLayer{nativePrompt("agent_soul_prompt", "prefix", soul)}, prompts...)
+	}
+	*layers = append(prompts, *layers...)
 	add("history", nil)
 	*layers = append(*layers, model)
 	add("read_media", engine.Fields{"execution_context": "execution_context", "llm": "llm", "shell": shell})

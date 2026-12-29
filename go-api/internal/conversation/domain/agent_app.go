@@ -71,8 +71,8 @@ func AgentFeatures(s run.AgentSoul, legacy []byte) ([]byte, error) {
 // AgentSettlement is private terminal state. The message lease is the only
 // authority to apply it after the caller has requested a stop.
 type AgentSettlement struct {
-	Session              run.AgentSession
-	State                engine.Fields
-	Pending              []Thought
-	Requested, Cancelled bool
+	Session                     run.AgentSession
+	State                       engine.Fields
+	Pending                     []Thought
+	Requested, Cancelled, Saved bool
 }

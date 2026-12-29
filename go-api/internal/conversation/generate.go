@@ -100,6 +100,13 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	reply, commitErr := s.Store.FinishDirect(finish, *t, result)
+	if result.Launch != nil {
+		var saved map[string]any
+		if x := result.Agent; commitErr == nil && x != nil && x.Saved {
+			saved = x.State
+		}
+		s.Workflows.CloseCalls(ctx, result.Launch, saved)
+	}
 	if commitErr != nil {
 		err = commitErr
 	} else if reply.Status == "normal" {

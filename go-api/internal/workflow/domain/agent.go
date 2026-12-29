@@ -26,6 +26,7 @@ type AgentComposition struct {
 // AgentRunRequest is sent only to the deployment's configured service. Do
 // not include the private composition or session state in workflow logs.
 type AgentRunRequest struct {
+	Launch      *CallLaunch      `json:"-"`
 	Composition AgentComposition `json:"composition"`
 	Key         string           `json:"idempotency_key"`
 	Metadata    map[string]any   `json:"metadata,omitempty"`

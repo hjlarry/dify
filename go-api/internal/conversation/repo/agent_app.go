@@ -86,5 +86,6 @@ func settleAgent(ctx context.Context, q *sqlc.Queries, t domain.Turn, x *domain.
 	if err == nil && n != 1 {
 		return run.ErrAgentConflict
 	}
+	x.Saved = err == nil
 	return err
 }

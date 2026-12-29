@@ -179,3 +179,10 @@ func (p CallParent) Valid() bool {
 	}
 	return true
 }
+
+// CallLaunch is private host state. Native retains the original spelling
+// from the runner for matching receipts in the session snapshot.
+type CallLaunch struct {
+	Parent CallParent
+	Native string
+}

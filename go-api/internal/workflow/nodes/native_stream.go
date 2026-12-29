@@ -168,6 +168,7 @@ func (rt NativeRuntime) record(ctx context.Context, request *NativeRequest, e do
 			request.Session.Snapshot = state
 		} else {
 			request.Session = session
+			request.saved = state
 		}
 	}
 	if raw, ok := e.Data["usage"].(engine.Fields); ok {

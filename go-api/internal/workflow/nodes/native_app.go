@@ -118,5 +118,5 @@ func (r NativeRequest) BuildApp(ctx context.Context, models ModelRuntime, p AppP
 	meta := engine.Fields{"tenant_id": o.Tenant, "app_id": o.App, "conversation_id": o.Conversation, "agent_id": s.Agent, "agent_config_snapshot_id": s.SnapshotID}
 	req := domain.AgentRunRequest{Composition: domain.AgentComposition{Version: 2}, Key: scope.Message, Snapshot: s.Snapshot, Metadata: meta}
 	identity := engine.Fields{"tenant_id": o.Tenant, "user_id": o.User, "user_from": o.Role, "app_id": o.App, "conversation_id": o.Conversation, "agent_id": s.Agent, "agent_config_version_id": s.SnapshotID, "agent_config_version_kind": "snapshot", "agent_mode": "agent_app", "invoke_from": r.InvokeFrom, "trace_id": optionalAgentString(r.Trace)}
-	return r.compose(req, identity, model, vision, user)
+	return r.compose(ctx, req, identity, model, vision, p.Files, user)
 }

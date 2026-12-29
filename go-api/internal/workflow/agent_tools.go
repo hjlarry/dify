@@ -95,6 +95,7 @@ func (s *Service) PrepareNativeTool(ctx context.Context, o domain.RunOwner, rt n
 }
 
 func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution, tools nodes.ToolRuntime) {
+	rt.Calls = s
 	if rt.File == nil {
 		rt.File = func(ctx context.Context, session domain.AgentSession, run string, ref engine.Fields) (engine.File, error) {
 			if run == "" || session.Scope.Owner.Principal() != e.Owner.Principal() || tools.ResolveFile == nil {
@@ -116,6 +117,7 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 			return res, err
 		}
 		res.Mention = nodes.NativeMentions(soul)
+		res.Uploads = e.DefaultUploads
 		if s.AgentShellEnabled {
 			res.Config, res.Warnings = nodes.NativeConfig(soul, session.Agent, session.SnapshotID)
 			token := ""
