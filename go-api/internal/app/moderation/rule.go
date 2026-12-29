@@ -21,6 +21,7 @@ type Rule struct {
 	input, output string
 	keywords      []string
 	check         Check
+	external      bool
 	limits        Limits
 }
 type phase struct {
@@ -35,6 +36,34 @@ func (p phase) valid() bool {
 // Parse requires a valid backend and explicit switches for both phases when
 // a rule is active. An inactive rule deliberately ignores old editor state.
 func Parse(raw json.RawMessage, limits Limits, check Check) (Rule, error) {
+	rule, err := parseConfig(raw)
+	if err != nil {
+		return Rule{}, err
+	}
+	if rule.external {
+		if check == nil {
+			return Rule{}, ErrUnavailable
+		}
+		rule.check = check
+	}
+	if limits.Buffer <= 0 {
+		limits.Buffer = 300
+	}
+	if limits.Segment <= 0 {
+		limits.Segment = 2000
+	}
+	rule.limits = limits
+	return rule, nil
+}
+
+// Validate checks settings while saving an editor form. The provider
+// client is bound only when an execution starts.
+func Validate(raw json.RawMessage) error {
+	_, err := parseConfig(raw)
+	return err
+}
+
+func parseConfig(raw json.RawMessage) (Rule, error) {
 	var rule Rule
 	var header struct {
 		Enabled bool
@@ -72,10 +101,7 @@ func Parse(raw json.RawMessage, limits Limits, check Check) (Rule, error) {
 			return Rule{}, ErrUnavailable
 		}
 	case "openai_moderation":
-		if check == nil {
-			return rule, ErrUnavailable
-		}
-		rule.check = check
+		rule.external = true
 	default:
 		return rule, ErrUnavailable
 	}
@@ -85,13 +111,6 @@ func Parse(raw json.RawMessage, limits Limits, check Check) (Rule, error) {
 	if *cfg.Output.Enabled {
 		rule.output = cfg.Output.Preset
 	}
-	if limits.Buffer <= 0 {
-		limits.Buffer = 300
-	}
-	if limits.Segment <= 0 {
-		limits.Segment = 2000
-	}
-	rule.limits = limits
 	return rule, nil
 }
 

@@ -295,7 +295,6 @@ POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/chat-messages
 POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
 POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
-POST	/console/api/agent/<uuid:agent_id>/features
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url

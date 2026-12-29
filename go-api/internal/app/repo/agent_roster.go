@@ -107,3 +107,14 @@ func (s *Store) AgentRuntimeApplication(ctx context.Context, tenant, agent strin
 	id, err := sqlc.New(s.Pool).AgentRuntimeApplication(ctx, sqlc.AgentRuntimeApplicationParams{Tenant: tenant, Agent: agent})
 	return id, missing(err, domain.ErrAgentMissing)
 }
+
+func (s *Store) UpdateAgentFeatures(ctx context.Context, sc domain.Scope, features map[string]any) error {
+	return s.editAgent(ctx, sc, func(e agentEditor) error {
+		app, err := e.q.AgentRuntimeApplication(ctx, sqlc.AgentRuntimeApplicationParams{Tenant: sc.Tenant, Agent: sc.Agent})
+		if err != nil {
+			return missing(err, domain.ErrAgentMissing)
+		}
+		sc.App = app
+		return linkModel(ctx, e.q, sc, features)
+	})
+}

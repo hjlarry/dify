@@ -13,6 +13,7 @@ import (
 func (a API) agentEditor(mux *http.ServeMux) {
 	a.callRoutes(mux, "/agent/{agent}/composer", "")
 	a.workflowComposerRoutes(mux)
+	a.handle(mux, "POST", "/agent/{agent}/features", "", false, a.agentFeatures)
 	a.handle(mux, "POST", "/agent/{agent}/publish", "", false, a.publishAgent)
 	a.handle(mux, "GET", "/agent/{agent}/versions", "", false, a.agentVersions)
 	a.handle(mux, "GET", "/agent/{agent}/versions/{version}", "", false, a.agentVersions)
@@ -204,5 +205,25 @@ func (a API) applyBuild(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 		return err
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"result": "success", "draft": draft.Summary})
+	return nil
+}
+
+func (a API) agentFeatures(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	if err := a.Service.AgentAccess(r.Context(), sc, "agent_edit", true); err != nil {
+		return err
+	}
+	var body map[string]any
+	if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+		return nil
+	}
+	fields, err := domain.AgentFeatures(body)
+	if err != nil {
+		return err
+	}
+	if err = a.Service.Apps.UpdateAgentFeatures(r.Context(), sc, fields); err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
 	return nil
 }
