@@ -398,7 +398,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/document-batches/<string:batch>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
-GET	/openapi/v1/workspaces/<string:workspace_id>/default-models/<string:model_type>
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-bases
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:cat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:find
@@ -815,7 +814,6 @@ PUT	/inner/api/agent-config/<string:agent_id>/note
 PUT	/inner/api/agent-config/<string:agent_id>/prompt
 PUT	/inner/api/knowledge-fs/storage/object
 PUT	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
-PUT	/openapi/v1/workspaces/<string:workspace_id>/default-models/<string:model_type>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 PUT	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/settings
 PUT	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools/<string:workflow_tool_id>

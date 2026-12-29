@@ -19,6 +19,7 @@ import (
 	knowledgehttp "github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	providerhttp "github.com/langgenius/dify/go-api/internal/provider/transport"
 	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
 	triggerhttp "github.com/langgenius/dify/go-api/internal/trigger/transport"
 	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
@@ -73,6 +74,7 @@ func main() {
 	}.Register(mux)
 	open := identityhttp.NewOpenAPI(b.Console)
 	studio.RegisterOpenAPI(open.Handle)
+	providerhttp.API{Service: b.Providers}.RegisterOpenAPI(open.Handle)
 	chats.RegisterOpenAPI(open.Handle)
 	knowledgehttp.API{Service: b.Knowledge}.RegisterOpenAPI(mux, open.Handle)
 	open.Register(mux)

@@ -250,17 +250,31 @@ func (s *Service) Resolve(ctx context.Context, scope domain.Scope, t domain.Targ
 	return s.resolve(ctx, w, t)
 }
 
+func (w Workspace) checkDefault(t domain.Target) error {
+	p, err := w.Provider(t)
+	if err != nil {
+		return err
+	}
+	if !w.hasModel(p, t) {
+		return domain.ErrMissing
+	}
+	if _, err := w.pick(t); err != nil {
+		return domain.ErrInvalid
+	}
+	return nil
+}
+
+func (s *Service) SetDefault(ctx context.Context, w Workspace, t domain.Target) error {
+	if err := w.checkDefault(t); err != nil {
+		return err
+	}
+	return s.Store.SetDefault(ctx, w.Scope, t)
+}
+
 func (s *Service) SetDefaults(ctx context.Context, w Workspace, targets []domain.Target) error {
 	for _, t := range targets {
-		p, err := w.Provider(t)
-		if err != nil {
+		if err := w.checkDefault(t); err != nil {
 			return err
-		}
-		if !w.hasModel(p, t) {
-			return domain.ErrMissing
-		}
-		if _, err := w.pick(t); err != nil {
-			return domain.ErrInvalid
 		}
 	}
 	return s.Store.ReplaceDefaults(ctx, w.Scope, targets)
