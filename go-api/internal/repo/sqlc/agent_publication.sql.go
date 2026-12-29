@@ -11,13 +11,14 @@ import (
 
 const activateAgentPublication = `-- name: ActivateAgentPublication :execrows
 UPDATE agents SET active_config_snapshot_id=$1::text::uuid,
- active_config_has_model=true,active_config_is_published=true,updated_by=$2::text::uuid,
+ active_config_has_model=$2::boolean,active_config_is_published=true,updated_by=$3::text::uuid,
  updated_at=clock_timestamp() AT TIME ZONE 'UTC'
-WHERE tenant_id=$3::text::uuid AND id=$4::text::uuid
+WHERE tenant_id=$4::text::uuid AND id=$5::text::uuid
 `
 
 type ActivateAgentPublicationParams struct {
 	VersionID string `json:"version_id"`
+	HasModel  bool   `json:"has_model"`
 	Actor     string `json:"actor"`
 	Tenant    string `json:"tenant"`
 	Agent     string `json:"agent"`
@@ -26,6 +27,7 @@ type ActivateAgentPublicationParams struct {
 func (q *Queries) ActivateAgentPublication(ctx context.Context, arg ActivateAgentPublicationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, activateAgentPublication,
 		arg.VersionID,
+		arg.HasModel,
 		arg.Actor,
 		arg.Tenant,
 		arg.Agent,
@@ -34,6 +36,47 @@ func (q *Queries) ActivateAgentPublication(ctx context.Context, arg ActivateAgen
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const createComposerVersion = `-- name: CreateComposerVersion :one
+INSERT INTO agent_config_snapshots AS v (tenant_id,agent_id,version,config_snapshot,summary,version_note,home_snapshot_id,created_by)
+SELECT g.tenant_id,g.id,1+coalesce((SELECT max(b.version) FROM agent_config_snapshots b
+ WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),$1::text,CASE WHEN $2::boolean THEN nullif(g.description,'') END,$3::text,
+ nullif($4::text,'')::uuid,$5::text::uuid
+FROM agents g WHERE g.tenant_id=$6::text::uuid AND g.id=$7::text::uuid
+RETURNING v.id::text AS id,json_build_object('id',v.id,'version',v.version,'version_note',v.version_note,
+ 'created_by',v.created_by,'created_at',floor(extract(epoch FROM v.created_at))::bigint)::text AS doc
+`
+
+type CreateComposerVersionParams struct {
+	Config      string  `json:"config"`
+	WithSummary bool    `json:"with_summary"`
+	Note        *string `json:"note"`
+	Home        string  `json:"home"`
+	Actor       string  `json:"actor"`
+	Tenant      string  `json:"tenant"`
+	Agent       string  `json:"agent"`
+}
+
+type CreateComposerVersionRow struct {
+	ID  string `json:"id"`
+	Doc string `json:"doc"`
+}
+
+// Snapshot allocation is serialized by the parent Agent lock.
+func (q *Queries) CreateComposerVersion(ctx context.Context, arg CreateComposerVersionParams) (CreateComposerVersionRow, error) {
+	row := q.db.QueryRow(ctx, createComposerVersion,
+		arg.Config,
+		arg.WithSummary,
+		arg.Note,
+		arg.Home,
+		arg.Actor,
+		arg.Tenant,
+		arg.Agent,
+	)
+	var i CreateComposerVersionRow
+	err := row.Scan(&i.ID, &i.Doc)
+	return i, err
 }
 
 const enablePublishedAgentApp = `-- name: EnablePublishedAgentApp :execrows
@@ -123,62 +166,31 @@ func (q *Queries) PublicationTargets(ctx context.Context, arg PublicationTargets
 	return items, nil
 }
 
-const publishAgentVersion = `-- name: PublishAgentVersion :one
-INSERT INTO agent_config_snapshots AS v (tenant_id,agent_id,version,config_snapshot,summary,version_note,home_snapshot_id,created_by)
-SELECT g.tenant_id,g.id,1+coalesce((SELECT max(b.version) FROM agent_config_snapshots b
- WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),$1::text,nullif(g.description,''),$2::text,
- nullif($3::text,'')::uuid,$4::text::uuid
-FROM agents g WHERE g.tenant_id=$5::text::uuid AND g.id=$6::text::uuid
-RETURNING v.id::text AS id,json_build_object('id',v.id,'version',v.version,'version_note',v.version_note,
- 'created_by',v.created_by,'created_at',floor(extract(epoch FROM v.created_at))::bigint)::text AS doc
-`
-
-type PublishAgentVersionParams struct {
-	Config string  `json:"config"`
-	Note   *string `json:"note"`
-	Home   string  `json:"home"`
-	Actor  string  `json:"actor"`
-	Tenant string  `json:"tenant"`
-	Agent  string  `json:"agent"`
-}
-
-type PublishAgentVersionRow struct {
-	ID  string `json:"id"`
-	Doc string `json:"doc"`
-}
-
-// All writes below hold the parent Agent and shared draft locks.
-func (q *Queries) PublishAgentVersion(ctx context.Context, arg PublishAgentVersionParams) (PublishAgentVersionRow, error) {
-	row := q.db.QueryRow(ctx, publishAgentVersion,
-		arg.Config,
-		arg.Note,
-		arg.Home,
-		arg.Actor,
-		arg.Tenant,
-		arg.Agent,
-	)
-	var i PublishAgentVersionRow
-	err := row.Scan(&i.ID, &i.Doc)
-	return i, err
-}
-
 const recordAgentPublication = `-- name: RecordAgentPublication :execrows
 INSERT INTO agent_config_revisions(tenant_id,agent_id,previous_snapshot_id,current_snapshot_id,revision,operation,version_note,created_by)
-SELECT g.tenant_id,g.id,g.active_config_snapshot_id,v.id,
+SELECT g.tenant_id,g.id,nullif($1::text,'')::uuid,v.id,
  1+coalesce((SELECT max(b.revision) FROM agent_config_revisions b WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),
- 'publish_draft',v.version_note,v.created_by
-FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=$1::text::uuid
-WHERE g.tenant_id=$2::text::uuid AND g.id=$3::text::uuid
+ $2::text,v.version_note,v.created_by
+FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=$3::text::uuid
+WHERE g.tenant_id=$4::text::uuid AND g.id=$5::text::uuid
 `
 
 type RecordAgentPublicationParams struct {
+	Previous  string `json:"previous"`
+	Operation string `json:"operation"`
 	VersionID string `json:"version_id"`
 	Tenant    string `json:"tenant"`
 	Agent     string `json:"agent"`
 }
 
 func (q *Queries) RecordAgentPublication(ctx context.Context, arg RecordAgentPublicationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, recordAgentPublication, arg.VersionID, arg.Tenant, arg.Agent)
+	result, err := q.db.Exec(ctx, recordAgentPublication,
+		arg.Previous,
+		arg.Operation,
+		arg.VersionID,
+		arg.Tenant,
+		arg.Agent,
+	)
 	if err != nil {
 		return 0, err
 	}

@@ -100,22 +100,40 @@ func requireAgentWrite(n int64, err error) error {
 	return nil
 }
 
+type versionWrite struct {
+	Previous, Before, Config, Home, Operation string
+	Note                                      *string
+	HasModel, WithSummary                     bool
+}
+
+// Snapshot data and revision history are immutable. Even a save to the
+// current visible version allocates a distinct snapshot for pinned runs.
+func (e agentEditor) writeVersion(ctx context.Context, in versionWrite) (sqlc.CreateComposerVersionRow, error) {
+	sc, q := e.sc, e.q
+	var v sqlc.CreateComposerVersionRow
+	if err := lockAddedAgentFiles(ctx, q, sc.Tenant, in.Before, in.Config); err != nil {
+		return v, err
+	}
+	v, err := q.CreateComposerVersion(ctx, sqlc.CreateComposerVersionParams{Tenant: sc.Tenant, Agent: sc.Agent, Actor: sc.Account,
+		Config: in.Config, Home: in.Home, Note: in.Note, WithSummary: in.WithSummary})
+	if err != nil {
+		return v, err
+	}
+	if err = requireAgentWrite(q.RecordAgentPublication(ctx, sqlc.RecordAgentPublicationParams{Tenant: sc.Tenant, Agent: sc.Agent, VersionID: v.ID, Previous: in.Previous, Operation: in.Operation})); err != nil {
+		return v, err
+	}
+	err = requireAgentWrite(q.ActivateAgentPublication(ctx, sqlc.ActivateAgentPublicationParams{Tenant: sc.Tenant, Agent: sc.Agent, VersionID: v.ID, Actor: sc.Account, HasModel: in.HasModel}))
+	return v, err
+}
+
 func (e agentEditor) publish(ctx context.Context, d sqlc.EditorDraftRow, config string, note *string, ready bool, app string) (domain.View, error) {
 	sc, q := e.sc, e.q
-	if err := lockAddedAgentFiles(ctx, q, sc.Tenant, e.active.Config, config); err != nil {
-		return nil, err
-	}
-	v, err := q.PublishAgentVersion(ctx, sqlc.PublishAgentVersionParams{Tenant: sc.Tenant, Agent: sc.Agent, Actor: sc.Account, Config: config, Home: d.Home, Note: note})
+	v, err := e.writeVersion(ctx, versionWrite{Previous: e.active.VersionID, Before: e.active.Config, Config: config, Home: d.Home,
+		Operation: "publish_draft", Note: note, HasModel: true, WithSummary: true})
 	if err != nil {
 		return nil, err
 	}
-	if err = requireAgentWrite(q.RecordAgentPublication(ctx, sqlc.RecordAgentPublicationParams{Tenant: sc.Tenant, Agent: sc.Agent, VersionID: v.ID})); err != nil {
-		return nil, err
-	}
 	if err = q.SnapshotAgentSkills(ctx, sqlc.SnapshotAgentSkillsParams{Tenant: sc.Tenant, Agent: sc.Agent, VersionID: v.ID, Actor: sc.Account}); err != nil {
-		return nil, err
-	}
-	if err = requireAgentWrite(q.ActivateAgentPublication(ctx, sqlc.ActivateAgentPublicationParams{Tenant: sc.Tenant, Agent: sc.Agent, VersionID: v.ID, Actor: sc.Account})); err != nil {
 		return nil, err
 	}
 	next := d

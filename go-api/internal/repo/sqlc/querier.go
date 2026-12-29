@@ -270,6 +270,8 @@ type Querier interface {
 	CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error)
 	CreateChildConversation(ctx context.Context, arg CreateChildConversationParams) (int64, error)
 	CreateChildRuntimeApp(ctx context.Context, arg CreateChildRuntimeAppParams) (string, error)
+	// Snapshot allocation is serialized by the parent Agent lock.
+	CreateComposerVersion(ctx context.Context, arg CreateComposerVersionParams) (CreateComposerVersionRow, error)
 	CreateCustomAPITool(ctx context.Context, arg CreateCustomAPIToolParams) (string, error)
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
@@ -712,8 +714,6 @@ type Querier interface {
 	// Classify all direct references in a single snapshot. A missing tenant
 	// target is a confirmed deletion, distinct from a failed catalog read.
 	PublicationTargets(ctx context.Context, arg PublicationTargetsParams) ([]PublicationTargetsRow, error)
-	// All writes below hold the parent Agent and shared draft locks.
-	PublishAgentVersion(ctx context.Context, arg PublishAgentVersionParams) (PublishAgentVersionRow, error)
 	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)

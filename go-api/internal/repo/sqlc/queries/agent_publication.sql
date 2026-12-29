@@ -18,11 +18,11 @@ FROM agents g LEFT JOIN agent_config_snapshots v
  ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
 WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=ANY(sqlc.arg(targets)::text[]::uuid[]);
 
--- All writes below hold the parent Agent and shared draft locks.
--- name: PublishAgentVersion :one
+-- Snapshot allocation is serialized by the parent Agent lock.
+-- name: CreateComposerVersion :one
 INSERT INTO agent_config_snapshots AS v (tenant_id,agent_id,version,config_snapshot,summary,version_note,home_snapshot_id,created_by)
 SELECT g.tenant_id,g.id,1+coalesce((SELECT max(b.version) FROM agent_config_snapshots b
- WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),sqlc.arg(config)::text,nullif(g.description,''),sqlc.narg(note)::text,
+ WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),sqlc.arg(config)::text,CASE WHEN sqlc.arg(with_summary)::boolean THEN nullif(g.description,'') END,sqlc.narg(note)::text,
  nullif(sqlc.arg(home)::text,'')::uuid,sqlc.arg(actor)::text::uuid
 FROM agents g WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid
 RETURNING v.id::text AS id,json_build_object('id',v.id,'version',v.version,'version_note',v.version_note,
@@ -30,9 +30,9 @@ RETURNING v.id::text AS id,json_build_object('id',v.id,'version',v.version,'vers
 
 -- name: RecordAgentPublication :execrows
 INSERT INTO agent_config_revisions(tenant_id,agent_id,previous_snapshot_id,current_snapshot_id,revision,operation,version_note,created_by)
-SELECT g.tenant_id,g.id,g.active_config_snapshot_id,v.id,
+SELECT g.tenant_id,g.id,nullif(sqlc.arg(previous)::text,'')::uuid,v.id,
  1+coalesce((SELECT max(b.revision) FROM agent_config_revisions b WHERE b.tenant_id=g.tenant_id AND b.agent_id=g.id),0),
- 'publish_draft',v.version_note,v.created_by
+ sqlc.arg(operation)::text,v.version_note,v.created_by
 FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=sqlc.arg(version_id)::text::uuid
 WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid;
 
@@ -44,7 +44,7 @@ ORDER BY b.priority,b.created_at,b.id;
 
 -- name: ActivateAgentPublication :execrows
 UPDATE agents SET active_config_snapshot_id=sqlc.arg(version_id)::text::uuid,
- active_config_has_model=true,active_config_is_published=true,updated_by=sqlc.arg(actor)::text::uuid,
+ active_config_has_model=sqlc.arg(has_model)::boolean,active_config_is_published=true,updated_by=sqlc.arg(actor)::text::uuid,
  updated_at=clock_timestamp() AT TIME ZONE 'UTC'
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(agent)::text::uuid;
 
