@@ -20,6 +20,7 @@ func (a API) RegisterOpenAPI(mux *http.ServeMux, handle func(string, identity.Op
 	if a.Service.Auth.Config.DisableOpenAPI {
 		return
 	}
+	a.registerOpenKnowledge(handle)
 	handle("prepare.upload", identity.OpenPolicy{Personal: true, Grant: true, Resource: true, External: true}, a.prepareTransfer)
 	for _, method := range []string{"GET", "POST"} {
 		mux.HandleFunc(method+" /openapi/v1/transfers/{transfer_id}", a.transferBytes)

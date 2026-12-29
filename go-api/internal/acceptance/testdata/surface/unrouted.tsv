@@ -38,7 +38,6 @@ DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
 DELETE	/openapi/v1/mcp/knowledge
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
@@ -361,12 +360,9 @@ GET	/openapi/v1/oauth/device/sso-complete
 GET	/openapi/v1/oauth/device/sso-initiate
 GET	/openapi/v1/openapi.json
 GET	/openapi/v1/swagger-ui.html
-GET	/openapi/v1/workspaces/<string:workspace_id>/datasets
-GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/document-batches/<string:batch>
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents
 GET	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-bases
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:cat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:find
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:grep
@@ -441,7 +437,6 @@ PATCH	/console/api/workspaces/current/skills/<string:skill_id>
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/files
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 PATCH	/inner/api/agent-config/<string:agent_id>/env
-PATCH	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
@@ -657,7 +652,6 @@ POST	/openapi/v1/oauth/device/token
 POST	/openapi/v1/oauth/register
 POST	/openapi/v1/oauth/revoke
 POST	/openapi/v1/oauth/token
-POST	/openapi/v1/workspaces/<string:workspace_id>/datasets
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>:updateByText
 POST	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents:createByText
 POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:diff
