@@ -156,7 +156,7 @@ type Console struct {
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
 	RedisPrefix, StoragePath, InitPassword                                               string
-	AccessTTL, RefreshTTL, LoginLockout                                                  time.Duration
+	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                       time.Duration
 	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured                 bool
 	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace              bool
 }
@@ -193,6 +193,7 @@ func loadConsole(edition string) Console {
 		InitPassword:  os.Getenv("INIT_PASSWORD"),
 		AccessTTL:     time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,
 		RefreshTTL:    time.Duration(days * float64(24*time.Hour)),
+		InviteTTL:     time.Duration(envIntOr("INVITE_EXPIRY_HOURS", 72)) * time.Hour,
 		LoginLockout:  time.Duration(envIntOr("LOGIN_LOCKOUT_DURATION", 86400)) * time.Second,
 		PasswordLogin: envBool("ENABLE_EMAIL_PASSWORD_LOGIN", true), CodeLogin: envBool("ENABLE_EMAIL_CODE_LOGIN", false),
 		SocialLogin: envBool("ENABLE_SOCIAL_OAUTH_LOGIN", false), AllowRegister: envBool("ALLOW_REGISTER", false),

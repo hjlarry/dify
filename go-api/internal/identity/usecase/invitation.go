@@ -103,6 +103,12 @@ func (c *Console) Activate(ctx context.Context, cmd domain.Activation, actor str
 		}
 		cmd.Language = language
 	}
+	return c.Sessions.WithInvitations(ctx, i.WorkspaceID, func(ctx context.Context) error {
+		return c.acceptLink(ctx, i, cmd)
+	})
+}
+
+func (c *Console) acceptLink(ctx context.Context, i domain.Invitation, cmd domain.Activation) (err error) {
 	i, err = c.Sessions.Claim(ctx, i)
 	if err != nil {
 		return err

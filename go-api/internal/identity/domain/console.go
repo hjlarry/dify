@@ -109,6 +109,10 @@ type Sessions interface {
 	// Reserve returns zero on admission, or the delay in seconds before a slot reopens.
 	Reserve(context.Context, string, int, time.Duration) (int, error)
 	PendingInvitations(context.Context, string) ([]PendingInvitation, error)
+	WithInvitations(context.Context, string, func(context.Context) error) error
+	InvitationsRevoked(context.Context, string, string) (bool, error)
+	ReplaceInvitations(ctx context.Context, tenant, member, email, keep string, ttl time.Duration) error
+	QueueMemberRemoval(context.Context, string, string) error
 	Invitation(context.Context, InviteLookup) (Invitation, error)
 	Claim(context.Context, Invitation) (Invitation, error)
 	FinishClaim(context.Context, Invitation, bool) error
