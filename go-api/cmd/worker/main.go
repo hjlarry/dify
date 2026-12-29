@@ -59,6 +59,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
 	group.Go(func() error { return graphs.Run(work) })
+	if b.Workflows.Runtime.Native.Backend != nil {
+		group.Go(func() error {
+			calls, err := b.Workflows.CallWorker()
+			if err != nil {
+				return err
+			}
+			return calls.Run(work, worker.Parallelism, logger)
+		})
+	}
 	if b.Knowledge.Spaces != nil {
 		group.Go(func() error { return b.Chats.RunInvestigations(work, logger) })
 	}

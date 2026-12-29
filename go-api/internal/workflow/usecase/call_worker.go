@@ -3,12 +3,15 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 type CallQueue interface {
+	DueCalls(context.Context, time.Duration) ([]string, error)
 	InspectCall(context.Context, string) (domain.CallWork, error)
 	ClaimCall(context.Context, domain.CallWork, domain.CallDecision) (domain.CallWork, error)
 	ReadDispatch(context.Context, domain.CallPermit) (domain.CallWork, error)
@@ -82,11 +85,15 @@ func (w CallWorker) submit(ctx context.Context, work domain.CallWork) error {
 	}
 	// Preparation can allocate a workspace or read attachments. Recheck the
 	// claim and stop intent after that I/O, before the only create operation.
-	if _, err = w.Queue.ReadDispatch(ctx, d); err != nil {
+	current, err := w.Queue.ReadDispatch(ctx, d)
+	if err != nil {
 		if errors.Is(err, domain.ErrCallInactive) {
 			return w.Queue.RejectCall(ctx, d, "parent_not_active")
 		}
 		return err
+	}
+	if current.Record.Execution != "" {
+		return w.observe(ctx, d)
 	}
 	run, err := w.Backend.Create(ctx, req)
 	if err != nil || run.ID == "" {
@@ -230,4 +237,60 @@ func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error
 	}
 	delay = time.Second
 	return cancelDue()
+}
+
+// Run keeps a bounded set of active calls. A slow allocation must not delay
+// observation of other runs when worker slots remain. Database leases fence
+// other worker processes; the local set only avoids redundant polls here.
+func (w CallWorker) Run(ctx context.Context, parallelism int, logger *slog.Logger) error {
+	if w.Runtime == nil || w.Queue == nil || w.Backend == nil || w.Lease <= 0 || w.Retry <= 0 {
+		return domain.ErrAgentUnavailable
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	capacity := max(1, parallelism)
+	active := map[string]bool{}
+	done := make(chan string, capacity)
+	var jobs sync.WaitGroup
+	defer jobs.Wait()
+	tick := time.NewTimer(0)
+	defer tick.Stop()
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case id := <-done:
+			delete(active, id)
+		case <-tick.C:
+			tick.Reset(250 * time.Millisecond)
+			if len(active) >= capacity {
+				continue
+			}
+			ids, err := w.Queue.DueCalls(ctx, w.Lease)
+			if err != nil {
+				if ctx.Err() == nil {
+					logger.Warn("Agent call queue unavailable")
+					tick.Reset(time.Second)
+				}
+				continue
+			}
+			for _, id := range ids {
+				if len(active) >= capacity || ctx.Err() != nil {
+					break
+				}
+				if active[id] {
+					continue
+				}
+				active[id] = true
+				jobs.Go(func() {
+					defer func() { done <- id }()
+					if err := w.RunOnce(ctx, id); err != nil && ctx.Err() == nil {
+						logger.Warn("Agent call processing failed", "call", id)
+					}
+				})
+			}
+		}
+	}
+	return ctx.Err()
 }
