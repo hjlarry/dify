@@ -102,7 +102,7 @@ func documentViews(ctx context.Context, q *sqlc.Queries, a domain.Scope, ids []s
 		return nil, domain.ErrDocument
 	}
 	var latest object
-	if detail != "" && detail != "only" {
+	if !a.OpenAPI && detail != "" && detail != "only" {
 		if latest, err = latestRule(ctx, q, a); err != nil {
 			return nil, err
 		}
@@ -144,6 +144,16 @@ func documentViews(ctx context.Context, q *sqlc.Queries, a domain.Scope, ids []s
 			"tokens": r.Tokens, "indexing_status": r.IndexingStatus, "error": r.Error, "enabled": r.Enabled, "disabled_at": timestamp(r.DisabledAt), "disabled_by": nullable(r.DisabledBy),
 			"archived": r.Archived, "display_status": nullable(status), "hit_count": r.Hits, "doc_form": r.DocForm, "doc_metadata": metadata,
 			"summary_index_status": nil, "need_summary": value(r.NeedSummary)}
+		if a.OpenAPI {
+			row["doc_language"] = r.DocLanguage
+			row["updated_at"], row["completed_at"] = timestamp(r.UpdatedAt), timestamp(r.CompletedAt)
+			if rule != nil {
+				rule["dataset_id"], rule["id"] = a.Dataset, r.RuleID
+				row["document_process_rule"] = rule
+			}
+			out[i] = row
+			continue
+		}
 		if r.Summarizing {
 			row["summary_index_status"] = "SUMMARIZING"
 		}
@@ -219,6 +229,11 @@ func (s *Store) Progress(ctx context.Context, a domain.Scope, id, batch string) 
 	}
 	out := make([]object, 0, len(rows))
 	for _, r := range rows {
+		if a.OpenAPI {
+			out = append(out, object{"id": r.ID, "display_status": domain.DisplayStatus(r.IndexingStatus, value(r.IsPaused), r.Enabled, r.Archived), "error": nullable(value(r.Error)),
+				"total_segments": r.Total, "completed_segments": r.Completed})
+			continue
+		}
 		status := r.IndexingStatus
 		if (id != "" || batch != "") && value(r.IsPaused) {
 			status = "paused"

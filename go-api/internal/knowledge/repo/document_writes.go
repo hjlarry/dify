@@ -253,7 +253,7 @@ func (s *Store) Import(ctx context.Context, a domain.Scope, d domain.DocumentWri
 		}
 		item := sqlc.ImportDocumentParams{Tenant: a.Tenant, Dataset: a.Dataset, Actor: a.Account, Position: position, RuleID: rule,
 			Origin: "web", Batch: batch, Form: d.Form, Language: &d.Language, Summary: summary}
-		if a.Service() {
+		if a.Service() || a.OpenAPI {
 			item.Origin = "api"
 		}
 		if len(d.Sources) == 0 {

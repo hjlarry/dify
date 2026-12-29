@@ -94,7 +94,10 @@ func (s *Service) Import(ctx context.Context, a domain.Scope, d domain.DocumentW
 		}
 		return nil, err
 	}
-	if a.Service() {
+	if a.Service() || a.OpenAPI {
+		if len(batch.Documents) == 0 {
+			return nil, domain.ErrDocument
+		}
 		return domain.Object{"document": batch.Documents[0], "batch": batch.Batch}, nil
 	}
 	if a.Dataset == "" && a.RBAC {

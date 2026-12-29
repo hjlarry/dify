@@ -131,7 +131,7 @@ func (q *Queries) DocumentPage(ctx context.Context, arg DocumentPageParams) (Doc
 }
 
 const documentProgress = `-- name: DocumentProgress :many
-SELECT d.id::text AS id,d.indexing_status,d.is_paused,d.processing_started_at,d.parsing_completed_at,d.cleaning_completed_at,
+SELECT d.id::text AS id,d.indexing_status,d.is_paused,d.enabled,d.archived,d.processing_started_at,d.parsing_completed_at,d.cleaning_completed_at,
        d.splitting_completed_at,d.completed_at,d.paused_at,d.error,d.stopped_at,
        count(s.id)::bigint AS total,count(s.completed_at)::bigint AS completed
 FROM documents d LEFT JOIN document_segments s ON s.tenant_id=d.tenant_id AND s.dataset_id=d.dataset_id AND s.document_id=d.id AND s.status<>'re_segment'
@@ -152,6 +152,8 @@ type DocumentProgressRow struct {
 	ID                   string           `json:"id"`
 	IndexingStatus       string           `json:"indexing_status"`
 	IsPaused             *bool            `json:"is_paused"`
+	Enabled              bool             `json:"enabled"`
+	Archived             bool             `json:"archived"`
 	ProcessingStartedAt  pgtype.Timestamp `json:"processing_started_at"`
 	ParsingCompletedAt   pgtype.Timestamp `json:"parsing_completed_at"`
 	CleaningCompletedAt  pgtype.Timestamp `json:"cleaning_completed_at"`
@@ -182,6 +184,8 @@ func (q *Queries) DocumentProgress(ctx context.Context, arg DocumentProgressPara
 			&i.ID,
 			&i.IndexingStatus,
 			&i.IsPaused,
+			&i.Enabled,
+			&i.Archived,
 			&i.ProcessingStartedAt,
 			&i.ParsingCompletedAt,
 			&i.CleaningCompletedAt,

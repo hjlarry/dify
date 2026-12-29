@@ -64,3 +64,70 @@ func TestOpenDatasets(t *testing.T) {
 	d.json(read, "GET", item, nil, 404)
 	d.json(token, "DELETE", path+"/"+second["id"].(string), nil, 200)
 }
+
+func TestOpenDatasetDocuments(t *testing.T) {
+	pg := pgtest.Open(t)
+	d := isolated(t, pg, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	token := d.settingsToken()
+	read := d.openGrant("openapi:read", d.Tenant)
+	datasets := openPrefix + "/workspaces/" + d.Tenant + "/datasets"
+	ds := d.json(token, "POST", datasets, object{"name": "Manuals"}, 201)["id"].(string)
+	base := datasets + "/" + ds
+	path := base + "/documents"
+	payload := object{"name": "Boats", "text": "Canal locks are closed.", "doc_language": "English", "process_rule": object{"mode": "automatic"}}
+	d.json(token, "POST", path+":createByText", payload, 400)
+	payload["indexing_technique"] = "economy"
+	d.json(read, "POST", path+":createByText", payload, 403)
+	d.json(token, "POST", path+":createByText", object{"name": "Empty", "text": ""}, 422)
+	created := d.json(token, "POST", path+":createByText", payload, 200)
+	doc := created["document"].(object)
+	id := doc["id"].(string)
+	batch := base + "/document-batches/" + created["batch"].(string)
+	if len(created) != 2 || len(doc) != 14 || doc["name"] != "Boats" || doc["doc_language"] != "English" || doc["dataset_id"] != ds || doc["display_status"] != "queuing" || doc["document_process_rule"].(object)["dataset_id"] != ds || doc["updated_at"] == nil {
+		t.Fatal(created)
+	}
+	var source, creator string
+	if err := pg.QueryRow(t.Context(), "SELECT created_from,created_by::text FROM documents WHERE id=$1", id).Scan(&source, &creator); err != nil || source != "api" || creator != d.Account {
+		t.Fatal("document owner", err)
+	}
+	url := path + "/" + id
+	d.json(token, "POST", url+":updateByText", object{"text": "missing name"}, 422)
+	d.json(token, "POST", url+":updateByText", object{}, 422)
+	d.json(read, "GET", path+"?invalid=1", nil, 422)
+	page := d.json(read, "GET", path+"?query=Boat", nil, 200)
+	if page["total"] != float64(1) || page["data"].([]any)[0].(object)["id"] != id {
+		t.Fatal(page)
+	}
+	if v := d.json(read, "GET", batch, nil, 200); v["display_status"] != "queuing" || len(v["documents"].([]any)[0].(object)) != 5 || v["error"] != nil {
+		t.Fatal(v)
+	}
+	d.json(read, "GET", batch+"-unknown", nil, 404)
+	d.start("worker")
+	wait := func(name string) {
+		t.Helper()
+		d.await("OpenAPI document indexing", func() bool {
+			v := d.json(read, "GET", batch, nil, 200)
+			if v["display_status"] == "error" {
+				t.Fatal(v)
+			}
+			return v["display_status"] == "available"
+		})
+		v := d.json(read, "GET", url, nil, 200)
+		if v["completed_at"] == nil || v["display_status"] != "available" || v["name"] != name || v["document_process_rule"].(object)["mode"] != "automatic" {
+			t.Fatal(v)
+		}
+	}
+	wait("Boats")
+	updated := d.json(token, "POST", url+":updateByText", object{"name": "Locks", "text": "Canal locks are open."}, 200)
+	if len(updated) != 1 || updated["document"].(object)["id"] != id {
+		t.Fatal(updated)
+	}
+	wait("Locks")
+	d.json(read, "DELETE", url, nil, 403)
+	if d.json(token, "DELETE", url, nil, 200)["result"] != "success" {
+		t.Fatal("delete")
+	}
+	d.json(read, "GET", url, nil, 404)
+}

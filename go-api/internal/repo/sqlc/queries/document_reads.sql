@@ -54,7 +54,7 @@ SELECT r.mode,coalesce(r.rules,'')::text AS rules FROM dataset_process_rules r J
 WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.id=sqlc.arg(dataset)::text::uuid ORDER BY r.created_at DESC,r.id DESC LIMIT 1;
 
 -- name: DocumentProgress :many
-SELECT d.id::text AS id,d.indexing_status,d.is_paused,d.processing_started_at,d.parsing_completed_at,d.cleaning_completed_at,
+SELECT d.id::text AS id,d.indexing_status,d.is_paused,d.enabled,d.archived,d.processing_started_at,d.parsing_completed_at,d.cleaning_completed_at,
        d.splitting_completed_at,d.completed_at,d.paused_at,d.error,d.stopped_at,
        count(s.id)::bigint AS total,count(s.completed_at)::bigint AS completed
 FROM documents d LEFT JOIN document_segments s ON s.tenant_id=d.tenant_id AND s.dataset_id=d.dataset_id AND s.document_id=d.id AND s.status<>'re_segment'

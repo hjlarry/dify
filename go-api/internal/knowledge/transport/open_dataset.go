@@ -18,6 +18,12 @@ func (a API) registerOpenKnowledge(handle func(string, identity.OpenPolicy, func
 	handle("create.dataset", policy, a.openKnowledge("dataset_create_and_management", a.saveOpenDataset))
 	handle("set.dataset", policy, a.openKnowledge("dataset_edit", a.saveOpenDataset))
 	handle("delete.dataset", policy, a.openKnowledge("dataset_delete", a.deleteOpenDataset))
+	handle("get.dataset_document", policy, a.openKnowledge("dataset_readonly", a.openDocuments))
+	handle("describe.dataset_document", policy, a.openKnowledge("dataset_readonly", a.openDocument))
+	handle("get.dataset_document.indexing_status", policy, a.openKnowledge("dataset_readonly", a.openBatch))
+	handle("create.dataset_document", policy, a.openKnowledge("dataset_use", a.openDocumentText))
+	handle("set.dataset_document", policy, a.openKnowledge("dataset_use", a.openDocumentText))
+	handle("delete.dataset_document", policy, a.openKnowledge("dataset_delete_file", a.deleteOpenDocument))
 }
 
 func (a API) openKnowledge(scene string, fn action) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
@@ -29,6 +35,7 @@ func (a API) openKnowledge(scene string, fn action) func(http.ResponseWriter, *h
 			return
 		}
 		sc, err := a.Service.Console(ctx, id, scene, false)
+		sc.OpenAPI = true
 		if err == nil && r.Method != "GET" {
 			// OpenAPI document writes require an editing role even for a
 			// workspace member with ordinary dataset-use permission.
