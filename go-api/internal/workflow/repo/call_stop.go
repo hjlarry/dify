@@ -3,6 +3,8 @@ package repo
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -10,68 +12,96 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
-// Child admission locks its immediate parent. Close that parent before
-// enumerating the next level, even if the owning call is already terminal.
-func stopBranch(ctx context.Context, q *sqlc.Queries, c lockedCall, reason string, seen map[string]bool) error {
-	p, id := c.parent, c.row.ID.String()
-	if seen[id] {
-		return domain.ErrCallUnavailable
-	}
-	seen[id] = true
-	if !c.row.TerminalAt.Valid {
-		if err := expectOne(q.MarkAgentCallStopping(ctx, sqlc.MarkAgentCallStoppingParams{Tenant: p.Tenant, Launch: p.ID, CallID: id, Reason: reason})); err != nil {
-			return err
-		}
-		if c.row.Status == "queued" {
-			if err := c.notExecuted(ctx, q, "stop_requested"); err != nil {
-				return err
+// stopTree closes each child parent before enumerating its calls. Return
+// the nonterminal range in breadth-first order while the rows are locked.
+func stopTree(ctx context.Context, q *sqlc.Queries, frontier []lockedCall, reason string) ([]string, error) {
+	affected := []string{}
+	seen := map[string]bool{}
+	for len(frontier) > 0 {
+		var children []sqlc.AgentCallParentRun
+		for _, c := range frontier {
+			p, id := c.parent, c.row.ID.String()
+			if seen[id] {
+				continue
 			}
+			seen[id] = true
+			if !c.row.TerminalAt.Valid {
+				if err := expectOne(q.MarkAgentCallStopping(ctx, sqlc.MarkAgentCallStoppingParams{Tenant: p.Tenant, Launch: p.ID, CallID: id, Reason: reason})); err != nil {
+					return nil, err
+				}
+				if c.row.Status == "queued" {
+					if err := c.notExecuted(ctx, q, "stop_requested"); err != nil {
+						return nil, err
+					}
+				}
+				affected = append(affected, id)
+			}
+			rows, err := q.CloseChildCallParents(ctx, sqlc.CloseChildCallParentsParams{Tenant: p.Tenant, Root: p.Root, Actor: p.User, ActorRole: p.StoredRole(), CallID: id})
+			if err != nil {
+				return nil, err
+			}
+			children = append(children, rows...)
+		}
+		var err error
+		frontier, err = branchCalls(ctx, q, children)
+		if err != nil {
+			return nil, err
 		}
 	}
-	rows, err := q.CloseChildCallParents(ctx, sqlc.CloseChildCallParentsParams{Tenant: p.Tenant, Root: p.Root, Actor: p.User, ActorRole: p.StoredRole(), CallID: id})
+	return affected, nil
+}
+
+func branchCalls(ctx context.Context, q *sqlc.Queries, rows []sqlc.AgentCallParentRun) ([]lockedCall, error) {
+	slices.SortFunc(rows, func(a, b sqlc.AgentCallParentRun) int { return strings.Compare(a.ID.String(), b.ID.String()) })
+	var calls []lockedCall
+	for _, row := range rows {
+		p, err := callParent(row)
+		if err != nil {
+			return nil, err
+		}
+		ids, err := q.ActiveBranchCalls(ctx, sqlc.ActiveBranchCallsParams{Tenant: p.Tenant, Root: p.Root, Launch: p.ID})
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			c, err := lockAgentCall(ctx, q, p, id)
+			if err != nil {
+				return nil, err
+			}
+			calls = append(calls, c)
+		}
+	}
+	return calls, nil
+}
+
+func stopParentRows(ctx context.Context, q *sqlc.Queries, rows []sqlc.AgentCallParentRun, reason string) error {
+	calls, err := branchCalls(ctx, q, rows)
 	if err != nil {
 		return err
 	}
-	return stopParentRows(ctx, q, rows, reason, seen)
+	_, err = stopTree(ctx, q, calls, reason)
+	return err
 }
 
-func stopParentRows(ctx context.Context, q *sqlc.Queries, rows []sqlc.AgentCallParentRun, reason string, seen map[string]bool) error {
-	for _, r := range rows {
-		p, err := callParent(r)
-		if err != nil {
-			return err
-		}
-		if err = stopOwnedCalls(ctx, q, p, reason, seen); err != nil {
-			return err
-		}
+func (s Runs) RequestCallStop(ctx context.Context, p domain.CallParent, id, reason string) ([]string, error) {
+	if !domain.CallText(reason, 96) {
+		return nil, domain.ErrCallText
 	}
-	return nil
-}
-
-func stopOwnedCalls(ctx context.Context, q *sqlc.Queries, p domain.CallParent, reason string, seen map[string]bool) error {
-	ids, err := q.ActiveBranchCalls(ctx, sqlc.ActiveBranchCallsParams{Tenant: p.Tenant, Root: p.Root, Launch: p.ID})
-	if err != nil {
+	var ids []string
+	err := s.withCall(ctx, p, id, func(q *sqlc.Queries, c lockedCall) error {
+		var err error
+		ids, err = stopTree(ctx, q, []lockedCall{c}, reason)
 		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	for _, id := range ids {
-		c, err := lockAgentCall(ctx, q, p, id)
-		if err != nil {
-			return err
-		}
-		if err = stopBranch(ctx, q, c, reason, seen); err != nil {
-			return err
-		}
-	}
-	return nil
+	return ids, nil
 }
 
 func (s Runs) StopCall(ctx context.Context, p domain.CallParent, id, reason string) error {
-	if !domain.CallText(reason, 96) {
-		return domain.ErrCallText
-	}
-	return s.withCall(ctx, p, id, func(q *sqlc.Queries, c lockedCall) error {
-		return stopBranch(ctx, q, c, reason, map[string]bool{})
-	})
+	_, err := s.RequestCallStop(ctx, p, id, reason)
+	return err
 }
 
 func (s Runs) CloseCallParent(ctx context.Context, p domain.CallParent) error {
@@ -80,23 +110,26 @@ func (s Runs) CloseCallParent(ctx context.Context, p domain.CallParent) error {
 		if err := lockCallWorkflow(ctx, q, p); err != nil && !errors.Is(err, domain.ErrCallInactive) {
 			return err
 		}
+		row, err := q.LockAgentParent(ctx, p.ID)
+		if err != nil {
+			return noRow(err, domain.ErrCallUnavailable)
+		}
+		current, err := callParent(row)
+		if err != nil {
+			return err
+		}
 		// A callback can bind a native ID while the create response is lost.
 		// Only cleanup accepts the original pre-bind registration.
 		if p.Native == "" {
-			bound, err := lockParent(ctx, q, p.ID)
-			if err != nil {
-				return err
-			}
-			p.Native = bound.Native
+			p.Native = current.Native
 		}
-		current, err := lockCallOwner(ctx, q, p)
-		if err != nil {
-			return err
+		if !sameCallOwner(p, current) {
+			return domain.ErrCallUnavailable
 		}
 		if err = expectOne(q.CloseCallParent(ctx, sqlc.CloseCallParentParams{Tenant: p.Tenant, Root: p.Root, Launch: p.ID})); err != nil {
 			return err
 		}
-		return stopOwnedCalls(ctx, q, current, "parent_closed", map[string]bool{})
+		return stopParentRows(ctx, q, []sqlc.AgentCallParentRun{row}, "parent_closed")
 	})
 }
 
@@ -105,7 +138,7 @@ func closeWorkflowCalls(ctx context.Context, q *sqlc.Queries, tenant, app, run s
 	if err != nil {
 		return err
 	}
-	return stopParentRows(ctx, q, rows, "workflow_ended", map[string]bool{})
+	return stopParentRows(ctx, q, rows, "workflow_ended")
 }
 
 func (s Runs) CloseAgentTask(ctx context.Context, a domain.Principal, task string) error {
@@ -118,6 +151,6 @@ func (s Runs) CloseAgentTask(ctx context.Context, a domain.Principal, task strin
 		if err != nil {
 			return err
 		}
-		return stopParentRows(ctx, q, rows, "app_stopped", map[string]bool{})
+		return stopParentRows(ctx, q, rows, "app_stopped")
 	})
 }

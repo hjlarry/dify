@@ -85,13 +85,17 @@ func lockCallWorkflow(ctx context.Context, q *sqlc.Queries, p domain.CallParent)
 	return nil
 }
 
+func sameCallOwner(p, current domain.CallParent) bool {
+	p.Closed, p.Sealed, p.Deadline = current.Closed, current.Sealed, current.Deadline
+	return reflect.DeepEqual(p, current)
+}
+
 func lockCallOwner(ctx context.Context, q *sqlc.Queries, p domain.CallParent) (domain.CallParent, error) {
 	current, err := lockParent(ctx, q, p.ID)
 	if err != nil {
 		return domain.CallParent{}, err
 	}
-	p.Closed, p.Sealed, p.Deadline = current.Closed, current.Sealed, current.Deadline
-	if !reflect.DeepEqual(p, current) {
+	if !sameCallOwner(p, current) {
 		return domain.CallParent{}, domain.ErrCallUnavailable
 	}
 	return current, nil

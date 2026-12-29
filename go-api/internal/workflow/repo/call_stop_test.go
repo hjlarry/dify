@@ -60,8 +60,9 @@ func TestAgentCallSubtreeStop(t *testing.T) {
 	if stopErr != nil || admitErr != nil && !errors.Is(admitErr, domain.ErrCallInactive) {
 		t.Fatal(stopErr, admitErr)
 	}
-	if err = s.StopCall(ctx, p, a.ID, "stop_requested"); err != nil {
-		t.Fatal(err)
+	ids, err := s.RequestCallStop(ctx, p, a.ID, "stop_requested")
+	if err != nil || len(ids) != 2 || ids[0] != a.ID || ids[1] != grandchild.ID {
+		t.Fatal("stop intent included completed calls or unrelated branches", ids, err)
 	}
 	query := func(owner domain.CallParent, id string) domain.CallRecord {
 		t.Helper()
