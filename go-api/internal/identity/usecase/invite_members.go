@@ -150,6 +150,9 @@ func (c *Console) inviteOne(ctx context.Context, sc domain.ConsoleSubject, plan 
 		if _, err = c.Enterprise.ReplaceRoles(ctx, sc.ID, sc.AccountID, a.ID, "", []string{role}); err != nil {
 			return result, err
 		}
+		if err = c.membershipJoined(ctx, sc.ID, sc.AccountID, a.ID); err != nil {
+			return result, err
+		}
 		if a.Status != "pending" {
 			result.Status = "success"
 			return result, nil

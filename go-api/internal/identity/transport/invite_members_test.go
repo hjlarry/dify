@@ -3,6 +3,7 @@ package transport_test
 import (
 	"context"
 	"errors"
+	"net/url"
 	"testing"
 	"time"
 
@@ -58,13 +59,37 @@ func TestEnterpriseInvitations(t *testing.T) {
 	if err != nil || len(results) != 1 || results[0].URL == nil || p.assignments[results[0].Account] != "custom" {
 		t.Fatal(results, err)
 	}
+	if _, queued, err := f.auth.Sessions.ClaimAccessSync(ctx); err != nil || queued {
+		t.Fatal("pending access", err)
+	}
+	link, err := url.Parse(*results[0].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := domain.Activation{InviteLookup: domain.InviteLookup{Token: link.Query().Get("token")}, Name: "Pending", Zone: "Asia/Shanghai", Language: "zh-Hans"}
+	if err = f.auth.Activate(ctx, cmd, ""); err != nil {
+		t.Fatal("activation", err)
+	}
+	claim := func(id string) domain.AccessSync {
+		t.Helper()
+		j, ok, err := f.auth.Sessions.ClaimAccessSync(ctx)
+		if err != nil || !ok || j.Member != id || j.Actor != sc.AccountID || j.Tenant != sc.ID || j.Join == "" {
+			t.Fatal(j, err)
+		}
+		if err = f.auth.Sessions.SettleAccessSync(ctx, j, 0); err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	claim(results[0].Account)
 	active := uuid.NewString()
 	pgtest.Exec(t, f.db, "INSERT INTO accounts(id,email,name,status) VALUES($1,'active@example.org','Active','active')", active)
 	results, err = f.auth.InviteMembers(ctx, sc, []string{"active@example.org"}, "admin", "", true)
 	if err != nil || len(results) != 1 || results[0].URL != nil || results[0].Account != active || p.assignments[active] != "admin-id" {
 		t.Fatal(results, err)
 	}
-	if got, err := f.auth.Accounts.MemberTarget(ctx, sc.ID, sc.AccountID, active); err != nil || got.Role != "normal" {
+	job := claim(active)
+	if got, err := f.auth.Accounts.MemberTarget(ctx, sc.ID, sc.AccountID, active); err != nil || got.Role != "normal" || got.Join != job.Join {
 		t.Fatal(got, err)
 	}
 }

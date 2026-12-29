@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -119,5 +120,64 @@ func TestResourceWhitelists(t *testing.T) {
 	}
 	if len(seen["agent"]) != 0 {
 		t.Fatal("disabled inclusion")
+	}
+}
+
+func TestJoinedResourceSync(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	who := payload(f.expect("GET", "/identity", "", jar, 200))
+	tenant, owner := who["tenant"].(string), who["account"].(string)
+	member, stale, active := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	resource, private := uuid.NewString(), uuid.NewString()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, f.db, q, args...) }
+	exec("INSERT INTO accounts(id,email,name,status) VALUES($1,'guest@example.org','New','active')", member)
+	exec("INSERT INTO tenant_account_joins(id,tenant_id,account_id,role) VALUES($1,$2,$3,'editor')", active, tenant, member)
+	exec("INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'App','chat',true,true),($3,$2,'Private','chat',true,true)", resource, tenant, private)
+	exec("INSERT INTO datasets(id,tenant_id,name,created_by) VALUES($1,$2,'Docs',$3)", resource, tenant, owner)
+	exec("INSERT INTO agents(id,tenant_id,name,description,scope,source,role) VALUES($1,$2,'Agent','','workspace','local','agent')", resource, tenant)
+	seen := map[string]int{}
+	withResourceRBAC(t, f, tenant, owner, func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/inner/api/rbac/")
+		if path == "whitelist/configs" {
+			var query struct{ Resources []commercial.WhitelistConfig }
+			if json.NewDecoder(r.Body).Decode(&query) != nil {
+				t.Error("configs")
+				return
+			}
+			for i, item := range query.Resources {
+				query.Resources[i].Automatic = item.Resource == resource
+			}
+			json.NewEncoder(w).Encode(commercial.WhitelistConfigs{Data: query.Resources})
+			return
+		}
+		kind, action, _ := strings.Cut(path, "s/")
+		var req struct{ Data []map[string]any }
+		if action != "whitelist/members/batch" || json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Data) != 1 {
+			t.Error(path, req)
+			http.Error(w, "body", 400)
+			return
+		}
+		batch := req.Data[0]
+		if batch[kind+"_id"] != resource || batch["policy_id"] != "default" || fmt.Sprint(batch["account_ids"]) != "["+member+"]" {
+			t.Error(batch)
+		}
+		seen[kind]++
+		fmt.Fprint(w, `{}`)
+	})
+	for _, join := range []string{stale, active} {
+		j := domain.AccessSync{ID: uuid.NewString(), Tenant: tenant, Actor: owner, Member: member, Kind: "app", Join: join}
+		if err := f.auth.Sessions.QueueAccessSync(t.Context(), j); err != nil {
+			t.Fatal(err)
+		}
+		drainAccessSync(t, f)
+		if join == stale && len(seen) != 0 {
+			t.Fatal("job from an earlier membership", seen)
+		}
+	}
+	for _, kind := range []string{"app", "dataset", "agent"} {
+		if seen[kind] != 1 {
+			t.Fatal(seen)
+		}
 	}
 }

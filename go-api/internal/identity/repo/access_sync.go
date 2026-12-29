@@ -41,3 +41,15 @@ func (s *Store) AccessSyncPage(ctx context.Context, j domain.AccessSync, limit i
 	}
 	return q.AccessSyncResourceIDs(ctx, sqlc.AccessSyncResourceIDsParams{Kind: j.Kind, Tenant: j.Tenant, Member: j.Member, Membership: j.Join, CursorID: j.After, PageSize: limit})
 }
+
+func (s *Store) MembershipForSync(ctx context.Context, tenant, operator, member string) (domain.MemberTarget, error) {
+	q := sqlc.New(s.pool)
+	if operator == "" {
+		var err error
+		operator, err = q.FindAPIOwner(ctx, tenant)
+		if err != nil {
+			return domain.MemberTarget{}, notFound(err, domain.ErrMemberMissing)
+		}
+	}
+	return memberTarget(ctx, q, tenant, operator, member)
+}

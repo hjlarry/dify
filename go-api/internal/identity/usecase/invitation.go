@@ -118,7 +118,10 @@ func (c *Console) acceptLink(ctx context.Context, i domain.Invitation, cmd domai
 	if current.AccountID != i.AccountID || current.WorkspaceID != i.WorkspaceID || current.SetupRequired() != i.SetupRequired() || current.Role != i.Role {
 		return domain.ErrInvite
 	}
-	return c.Accounts.Activate(ctx, current, cmd, limit)
+	if err = c.Accounts.Activate(ctx, current, cmd, limit); err != nil {
+		return err
+	}
+	return c.membershipJoined(ctx, current.WorkspaceID, "", current.AccountID)
 }
 
 func (c *Console) checkEmailFreeze(ctx context.Context, email string) error {

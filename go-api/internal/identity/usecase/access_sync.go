@@ -130,3 +130,22 @@ func (c *Console) processAccessSync(ctx context.Context) (bool, error) {
 	defer cancel()
 	return true, errors.Join(err, c.Sessions.SettleAccessSync(done, j, delay))
 }
+
+func (c *Console) membershipJoined(ctx context.Context, tenant, operator, member string) error {
+	var billingErr error
+	if c.Config.BillingEnabled || c.Config.Edition == "CLOUD" {
+		billingErr = c.Sessions.InvalidateBilling(ctx, tenant)
+	}
+	if !c.Config.RBACEnabled {
+		return billingErr
+	}
+	target, err := c.Accounts.MembershipForSync(ctx, tenant, operator, member)
+	if err != nil {
+		return errors.Join(billingErr, err)
+	}
+	if target.Role == "owner" || target.Status == "pending" {
+		return billingErr
+	}
+	job := domain.AccessSync{ID: uuid.NewString(), Tenant: tenant, Actor: target.Actor, Kind: "app", Member: member, Join: target.Join}
+	return errors.Join(billingErr, c.Sessions.QueueAccessSync(ctx, job))
+}
