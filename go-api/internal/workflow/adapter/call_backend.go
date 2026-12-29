@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -86,10 +87,44 @@ func (a *AgentBackend) CallEvents(ctx context.Context, run, cursor string) (doma
 		if err != nil {
 			return page, err
 		}
+		if e.Terminal() {
+			e.Fingerprint = terminalFingerprint(data)
+		}
 		events[i] = e
 	}
 	if response.Next == "" {
 		response.Next = cursor
 	}
 	return domain.AgentEventPage{Events: events, Next: response.Next}, nil
+}
+
+// The backend emits Pydantic's ordered terminal representation. Exclude
+// created_at exactly as the Python checkpoint writer does. In particular,
+// preserve nested object order and number spelling in the session snapshot.
+func terminalFingerprint(raw json.RawMessage) string {
+	var event map[string]json.RawMessage
+	if json.Unmarshal(raw, &event) != nil {
+		return ""
+	}
+	var body bytes.Buffer
+	body.WriteByte('{')
+	for _, key := range []string{"id", "run_id", "type", "data", "tool_call_limits"} {
+		value := event[key]
+		if key == "tool_call_limits" && (len(value) == 0 || string(value) == "{}") {
+			continue
+		}
+		if body.Len() > 1 {
+			body.WriteByte(',')
+		}
+		body.WriteString(`"` + key + `":`)
+		if len(value) == 0 {
+			value = json.RawMessage("null")
+		}
+		if json.Compact(&body, value) != nil {
+			return ""
+		}
+	}
+	body.WriteByte('}')
+	hash := sha256.Sum256(body.Bytes())
+	return hex.EncodeToString(hash[:])
 }

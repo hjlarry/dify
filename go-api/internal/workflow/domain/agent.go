@@ -38,12 +38,14 @@ type AgentRun struct {
 }
 
 type AgentEvent struct {
-	ID         string          `json:"id"`
-	Run        string          `json:"run_id"`
-	Type       string          `json:"type"`
-	Delta      string          `json:"agent_message_delta"`
-	Data       map[string]any  `json:"data"`
-	ToolLimits AgentToolLimits `json:"tool_call_limits"`
+	// Fingerprint is the private terminal identity for a paged child run.
+	Fingerprint string          `json:"-"`
+	ID          string          `json:"id"`
+	Run         string          `json:"run_id"`
+	Type        string          `json:"type"`
+	Delta       string          `json:"agent_message_delta"`
+	Data        map[string]any  `json:"data"`
+	ToolLimits  AgentToolLimits `json:"tool_call_limits"`
 }
 
 func (e AgentEvent) Terminal() bool {

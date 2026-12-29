@@ -63,3 +63,16 @@ func TestCallBackendIsolation(t *testing.T) {
 		}
 	}
 }
+func TestNativeTerminalFingerprint(t *testing.T) {
+	const prefix = `{"id":"1-0","run_id":"123456781234123412341234567890ab","created_at":"2025-12-01T00:00:00Z",`
+	// SHA-256 of dify-agent's model_dump_json(exclude={"created_at"}).
+	for _, tc := range []struct{ event, want string }{
+		{`"type":"run_succeeded","data":{"output":{"b":"汉字<>","a":10},"session_snapshot":{"schema_version":2,"layers":{}},"usage":null}}`, "87a36ba81aa1a6ef7c9467eececfa32875e22db4c235d4aa20daed7de851143b"},
+		{`"type":"run_failed","data":{"error":"err","error_type":null,"reason":null,"session_snapshot":null,"usage":null}}`, "ebf37e31cede97f3af490361ac36d542c662a64d20be3e7b4ec0c5b5d1ee2798"},
+		{`"type":"run_cancelled","data":{"reason":null,"message":null,"session_snapshot":null,"usage":null}}`, "2dc3018b0504a6377da72b0ee741bea1dda373f4ffe3e06d4fb8b67ead909a39"},
+	} {
+		if got := terminalFingerprint([]byte(prefix + tc.event)); got != tc.want {
+			t.Fatal(got, tc.want)
+		}
+	}
+}
