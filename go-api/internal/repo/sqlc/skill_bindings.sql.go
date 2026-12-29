@@ -141,6 +141,83 @@ func (q *Queries) MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDra
 	return id, err
 }
 
+const runtimeAgentSkills = `-- name: RuntimeAgentSkills :many
+WITH owner AS (
+ SELECT id,tenant_id,active_config_snapshot_id FROM agents
+ WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+), selected AS (
+ SELECT b.tenant_id,b.skill_id,b.priority FROM agent_skill_bindings b
+ JOIN owner o ON o.tenant_id=b.tenant_id AND o.id=b.agent_id
+ WHERE $3::boolean
+ UNION ALL
+ SELECT b.tenant_id,b.skill_id,b.priority FROM agent_skill_binding_snapshots b
+ JOIN owner o ON o.tenant_id=b.tenant_id AND o.id=b.agent_id
+ WHERE NOT $3::boolean
+ AND b.config_snapshot_id=coalesce(nullif($4::text,'')::uuid,o.active_config_snapshot_id)
+)
+SELECT s.id::text AS skill_id,s.name,s.display_name,s.description,
+ v.manifest,v.archive_size,v.hash_code,f.id::text AS archive_id
+FROM selected b
+JOIN skills s ON s.id=b.skill_id AND s.tenant_id=b.tenant_id
+JOIN skill_versions v ON v.id=s.latest_published_version_id AND v.skill_id=s.id
+JOIN tool_files f ON f.id=v.archive_tool_file_id AND f.tenant_id=b.tenant_id
+ORDER BY s.name,b.priority
+`
+
+type RuntimeAgentSkillsParams struct {
+	Tenant   string `json:"tenant"`
+	Agent    string `json:"agent"`
+	Draft    bool   `json:"draft"`
+	Snapshot string `json:"snapshot"`
+}
+
+type RuntimeAgentSkillsRow struct {
+	SkillID     string `json:"skill_id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Description string `json:"description"`
+	Manifest    string `json:"manifest"`
+	ArchiveSize int64  `json:"archive_size"`
+	HashCode    string `json:"hash_code"`
+	ArchiveID   string `json:"archive_id"`
+}
+
+// Snapshot membership is immutable. The bound skill itself always resolves
+// to its most recent published content, even for a Build draft.
+func (q *Queries) RuntimeAgentSkills(ctx context.Context, arg RuntimeAgentSkillsParams) ([]RuntimeAgentSkillsRow, error) {
+	rows, err := q.db.Query(ctx, runtimeAgentSkills,
+		arg.Tenant,
+		arg.Agent,
+		arg.Draft,
+		arg.Snapshot,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RuntimeAgentSkillsRow{}
+	for rows.Next() {
+		var i RuntimeAgentSkillsRow
+		if err := rows.Scan(
+			&i.SkillID,
+			&i.Name,
+			&i.DisplayName,
+			&i.Description,
+			&i.Manifest,
+			&i.ArchiveSize,
+			&i.HashCode,
+			&i.ArchiveID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const selectedSkills = `-- name: SelectedSkills :many
 SELECT s.name, (b.id IS NOT NULL)::boolean AS bound
 FROM skills s LEFT JOIN agent_skill_bindings b ON b.skill_id=s.id AND b.tenant_id=s.tenant_id

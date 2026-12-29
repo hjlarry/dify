@@ -25,16 +25,8 @@ func (s *Store) Bindings(ctx context.Context, sc domain.Scope, agent string) (do
 			return out, err
 		}
 		if row.Manifest != nil {
-			var m domain.Manifest
-			if json.Unmarshal([]byte(*row.Manifest), &m) == nil && m.Name != "" {
-				b.Name, b.Display, b.Description = m.Name, domain.DisplayName(m.Name, m.Display), m.Description
-			} else if data, e := s.content(ctx, sc.Tenant, row.ArchiveID, true); e == nil {
-				b.ReadLegacy(data, s.Limits)
-			} else {
-				var missing *domain.Failure
-				if !errors.As(e, &missing) {
-					return out, e
-				}
+			if err = s.publishedIdentity(ctx, sc.Tenant, row.ArchiveID, *row.Manifest, &b); err != nil {
+				return out, err
 			}
 		}
 		out.Data = append(out.Data, b)
@@ -155,4 +147,39 @@ func (s *Store) References(ctx context.Context, sc domain.Scope, id string) ([]d
 	sort.SliceStable(agents, func(i, j int) bool { return agents[i].Display < agents[j].Display })
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].Display < nodes[j].Display })
 	return append(agents, nodes...), nil
+}
+
+func (s *Store) publishedIdentity(ctx context.Context, tenant, id, manifest string, b *domain.Binding) error {
+	var m domain.Manifest
+	if json.Unmarshal([]byte(manifest), &m) == nil && m.Name != "" {
+		b.Name, b.Display, b.Description = m.Name, domain.DisplayName(m.Name, m.Display), m.Description
+		return nil
+	}
+	data, err := s.content(ctx, tenant, id, true)
+	if err != nil {
+		var missing *domain.Failure
+		if errors.As(err, &missing) {
+			return nil
+		}
+		return err
+	}
+	b.ReadLegacy(data, s.Limits)
+	return nil
+}
+
+func (s *Store) RuntimeSkills(ctx context.Context, sel workflow.SkillSelection) ([]workflow.AgentAsset, error) {
+	rows, err := sqlc.New(s.Pool).RuntimeAgentSkills(ctx, sqlc.RuntimeAgentSkillsParams{Tenant: sel.Tenant, Agent: sel.Agent, Draft: sel.Draft, Snapshot: sel.Snapshot})
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]workflow.AgentAsset, 0, len(rows))
+	for _, row := range rows {
+		b := domain.Binding{Name: row.Name, Display: row.DisplayName, Description: row.Description}
+		if err = s.publishedIdentity(ctx, sel.Tenant, row.ArchiveID, row.Manifest, &b); err != nil {
+			return nil, err
+		}
+		media := "application/zip"
+		assets = append(assets, workflow.AgentAsset{WorkspaceSkillID: row.SkillID, DisplayName: b.Display, Name: b.Name, Description: b.Description, Kind: "tool_file", ID: row.ArchiveID, Media: &media, Size: &row.ArchiveSize, Hash: &row.HashCode})
+	}
+	return assets, nil
 }

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -9,14 +10,16 @@ import (
 // AgentAsset references an immutable snapshot attachment. The Agent runtime
 // requests content by name, never by a file ID supplied by the model.
 type AgentAsset struct {
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Kind        string  `json:"file_kind"`
-	ID          string  `json:"file_id"`
-	Missing     bool    `json:"is_missing"`
-	Size        *int64  `json:"size"`
-	Hash        *string `json:"hash"`
-	Media       *string `json:"mime_type"`
+	WorkspaceSkillID string  `json:"-"`
+	DisplayName      string  `json:"-"`
+	Name             string  `json:"name"`
+	Description      string  `json:"description"`
+	Kind             string  `json:"file_kind"`
+	ID               string  `json:"file_id"`
+	Missing          bool    `json:"is_missing"`
+	Size             *int64  `json:"size"`
+	Hash             *string `json:"hash"`
+	Media            *string `json:"mime_type"`
 }
 
 var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -71,4 +74,39 @@ func (s AgentSoul) ConfigKeys() []string {
 		}
 	}
 	return keys
+}
+
+type SkillSelection struct {
+	Tenant, Agent, Snapshot string
+	Draft                   bool
+}
+
+type WorkspaceSkills interface {
+	RuntimeSkills(context.Context, SkillSelection) ([]AgentAsset, error)
+}
+
+// LoadSkills appends unseen workspace releases after attached config assets.
+// A missing local file is excluded from the runtime but remains a placeholder
+// in the editable manifest. Internal archive identifiers stay off the wire.
+func (s *AgentSoul) LoadSkills(ctx context.Context, reader WorkspaceSkills, selection SkillSelection, manifest bool) error {
+	if reader == nil {
+		return nil
+	}
+	extra, err := reader.RuntimeSkills(ctx, selection)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, f := range s.Skills {
+		if !f.Missing || manifest {
+			seen[f.Name] = true
+		}
+	}
+	for _, skill := range extra {
+		if !seen[skill.Name] {
+			seen[skill.Name] = true
+			s.Skills = append(s.Skills, skill)
+		}
+	}
+	return nil
 }

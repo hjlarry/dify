@@ -782,6 +782,9 @@ type Querier interface {
 	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
+	// Snapshot membership is immutable. The bound skill itself always resolves
+	// to its most recent published content, even for a Build draft.
+	RuntimeAgentSkills(ctx context.Context, arg RuntimeAgentSkillsParams) ([]RuntimeAgentSkillsRow, error)
 	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)
 	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)

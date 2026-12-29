@@ -65,3 +65,27 @@ LEFT JOIN LATERAL (
 ) n ON true
 WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.skill_id=sqlc.arg(skill)::text::uuid
 ORDER BY a.name,a.id;
+
+-- name: RuntimeAgentSkills :many
+-- Snapshot membership is immutable. The bound skill itself always resolves
+-- to its most recent published content, even for a Build draft.
+WITH owner AS (
+ SELECT id,tenant_id,active_config_snapshot_id FROM agents
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(agent)::text::uuid
+), selected AS (
+ SELECT b.tenant_id,b.skill_id,b.priority FROM agent_skill_bindings b
+ JOIN owner o ON o.tenant_id=b.tenant_id AND o.id=b.agent_id
+ WHERE sqlc.arg(draft)::boolean
+ UNION ALL
+ SELECT b.tenant_id,b.skill_id,b.priority FROM agent_skill_binding_snapshots b
+ JOIN owner o ON o.tenant_id=b.tenant_id AND o.id=b.agent_id
+ WHERE NOT sqlc.arg(draft)::boolean
+ AND b.config_snapshot_id=coalesce(nullif(sqlc.arg(snapshot)::text,'')::uuid,o.active_config_snapshot_id)
+)
+SELECT s.id::text AS skill_id,s.name,s.display_name,s.description,
+ v.manifest,v.archive_size,v.hash_code,f.id::text AS archive_id
+FROM selected b
+JOIN skills s ON s.id=b.skill_id AND s.tenant_id=b.tenant_id
+JOIN skill_versions v ON v.id=s.latest_published_version_id AND v.skill_id=s.id
+JOIN tool_files f ON f.id=v.archive_tool_file_id AND f.tenant_id=b.tenant_id
+ORDER BY s.name,b.priority;
