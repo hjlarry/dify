@@ -518,8 +518,6 @@ PATCH	/openapi/v1/apps/<string:app_id>/app-info/agent
 PATCH	/openapi/v1/apps/<string:app_id>/app-info/agent-chat
 PATCH	/openapi/v1/apps/<string:app_id>/app-info/chat
 PATCH	/openapi/v1/apps/<string:app_id>/app-info/workflow
-PATCH	/openapi/v1/apps/<string:app_id>/service-api
-PATCH	/openapi/v1/apps/<string:app_id>/service-api/agent
 PATCH	/openapi/v1/apps/<string:app_id>/webapp/advanced-chat
 PATCH	/openapi/v1/apps/<string:app_id>/webapp/agent
 PATCH	/openapi/v1/apps/<string:app_id>/webapp/agent-chat

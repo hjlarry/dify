@@ -51,6 +51,22 @@ func TestOpenSettings(t *testing.T) {
 		if mode == "agent" && (site["access_ready"] != false || api["api_rpm"] != float64(42) || api["access_ready"] != false) {
 			t.Fatal(site, api)
 		}
+		if mode == "agent" {
+			if denied := d.json(token, "PATCH", apiPath, object{"enabled": true}, 409); denied["code"] != "agent_not_published" {
+				t.Fatal(denied)
+			}
+		} else {
+			if enabled := d.json(token, "PATCH", apiPath, object{"enabled": "yes"}, 200); enabled["enabled"] != true {
+				t.Fatal(enabled)
+			}
+			if get := d.json(token, "GET", apiPath, nil, 200); get["enabled"] != true {
+				t.Fatal(get)
+			}
+			d.json(token, "GET", path, nil, 403)
+			if off := d.json(token, "PATCH", apiPath, object{"enabled": 0}, 200); off["enabled"] != false {
+				t.Fatal(off)
+			}
+		}
 		if mode == "workflow" {
 			if mismatch := d.json(token, "GET", path+"/webapp/chat", nil, 422); mismatch["code"] != "app_mode_mismatch" {
 				t.Fatal(mismatch)
@@ -59,6 +75,21 @@ func TestOpenSettings(t *testing.T) {
 			_, resources := d.personal("")
 			d.json(resources, "GET", path+"/app-info/workflow", nil, 403)
 			d.json(resources, "GET", apiPath, nil, 403)
+			d.json(resources, "PATCH", apiPath, object{"enabled": true}, 403)
+			for _, tc := range []struct {
+				value   object
+				problem string
+			}{
+				{object{}, "missing"}, {object{"enabled": nil}, "bool_type"}, {object{"enabled": 2}, "bool_parsing"}, {object{"enabled": true, "x": 1}, "extra_forbidden"},
+			} {
+				out := d.json(token, "PATCH", apiPath, tc.value, 422)
+				if out["details"].([]any)[0].(object)["type"] != tc.problem {
+					t.Fatal(out)
+				}
+			}
+			if get := d.json(token, "GET", apiPath, nil, 200); get["enabled"] != false {
+				t.Fatal(get)
+			}
 		}
 	}
 }

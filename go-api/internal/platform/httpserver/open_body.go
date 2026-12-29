@@ -1,0 +1,119 @@
+package httpserver
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+)
+
+// OpenBody consumes a strict OpenAPI object field by field. Report all
+// validation errors in model order, then reject unconsumed keys.
+type OpenBody struct {
+	fields   map[string]any
+	problems []InvalidInput
+}
+
+func ReadOpenBody(w http.ResponseWriter, r *http.Request, model string, limit int64) (*OpenBody, bool) {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.UseNumber()
+	var value any
+	err := dec.Decode(&value)
+	if err == nil {
+		if trailing := dec.Decode(new(any)); trailing != io.EOF {
+			err = trailing
+			value = nil
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		WriteError(w, 413, "request_entity_too_large", "Request body too large.")
+		return nil, false
+	}
+	// The original OpenAPI JSON reader treats empty or invalid JSON as
+	// an empty object, so missing required fields still get a 422.
+	if err != nil {
+		value = nil
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		return &OpenBody{fields: v}, true
+	case []any:
+		if len(v) == 0 {
+			return &OpenBody{}, true
+		}
+	case nil:
+		return &OpenBody{}, true
+	case string:
+		if v == "" {
+			return &OpenBody{}, true
+		}
+	case bool:
+		if !v {
+			return &OpenBody{}, true
+		}
+	case json.Number:
+		if n, err := v.Float64(); err == nil && n == 0 {
+			return &OpenBody{}, true
+		}
+	}
+	ValidationFailed(w, InvalidInput{"model_type", []string{}, "Input should be a valid dictionary or instance of " + model})
+	return nil, false
+}
+
+func (b *OpenBody) Reject(name, kind, message string) {
+	b.problems = append(b.problems, InvalidInput{Type: kind, Loc: []string{name}, Message: message})
+}
+
+func (b *OpenBody) Take(name string, required bool) (any, bool) {
+	v, ok := b.fields[name]
+	delete(b.fields, name)
+	if !ok && required {
+		b.Reject(name, "missing", "Field required")
+	}
+	return v, ok
+}
+
+func (b *OpenBody) Bool(name string, required bool) *bool {
+	raw, ok := b.Take(name, required)
+	if !ok || raw == nil && !required {
+		return nil
+	}
+	var result bool
+	switch v := raw.(type) {
+	case bool:
+		return &v
+	case string:
+		switch strings.ToLower(v) {
+		case "1", "on", "t", "true", "y", "yes":
+			result = true
+			return &result
+		case "0", "off", "f", "false", "n", "no":
+			return &result
+		}
+	case json.Number:
+		if n, err := v.Float64(); err == nil && (n == 1 || n == 0) {
+			result = n == 1
+			return &result
+		}
+	default:
+		b.Reject(name, "bool_type", "Input should be a valid boolean")
+		return nil
+	}
+	b.Reject(name, "bool_parsing", "Input should be a valid boolean, unable to interpret input")
+	return nil
+}
+
+func (b *OpenBody) Valid(w http.ResponseWriter) bool {
+	for _, name := range slices.Sorted(maps.Keys(b.fields)) {
+		b.Reject(name, "extra_forbidden", "Extra inputs are not permitted")
+	}
+	if len(b.problems) == 0 {
+		return true
+	}
+	ValidationFailed(w, b.problems...)
+	return false
+}

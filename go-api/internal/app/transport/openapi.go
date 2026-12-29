@@ -25,6 +25,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	}
 	handle("describe.service_api", policy, a.openSetting("service_api", "regular"))
 	handle("describe.service_api.agent", policy, a.openSetting("service_api", "agent"))
+	handle("set.service_api", policy, a.openSetting("service_api", "regular"))
+	handle("set.service_api.agent", policy, a.openSetting("service_api", "agent"))
 }
 
 func openTime(t time.Time) string {

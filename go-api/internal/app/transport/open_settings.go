@@ -22,12 +22,26 @@ func (a API) openSetting(kind, mode string) func(http.ResponseWriter, *http.Requ
 		if !matchOpenMode(w, caller.App.Mode, mode) {
 			return
 		}
-		scope, err := a.Service.OpenSettingScope(r.Context(), caller, kind)
+		write := r.Method == http.MethodPatch
+		scope, err := a.Service.OpenSettingScope(r.Context(), caller, kind, write)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		settings, err := a.Service.Apps.OpenSettings(r.Context(), scope, caller.App.Mode)
+		var settings domain.OpenSettings
+		if write {
+			body, ok := httpserver.ReadOpenBody(w, r, "ServiceApiPatch", 1<<20)
+			if !ok {
+				return
+			}
+			enabled := body.Bool("enabled", true)
+			if !body.Valid(w) {
+				return
+			}
+			settings, err = a.Service.Apps.WriteSettings(r.Context(), scope, domain.SettingsChange{Mode: caller.App.Mode, AgentID: caller.App.AgentID, APIEnabled: enabled})
+		} else {
+			settings, err = a.Service.Apps.OpenSettings(r.Context(), scope, caller.App.Mode)
+		}
 		if err != nil {
 			fail(w, err)
 			return
