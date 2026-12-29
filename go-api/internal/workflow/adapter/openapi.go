@@ -309,3 +309,20 @@ func (c apiCall) bodySchema() (string, apiSchema, error) {
 	}
 	return media, schema, nil
 }
+
+// PreviewAPI reuses the workflow encoder, outbound checks and response limits.
+// Preview has no run owner, so it cannot load stored workflow files.
+func PreviewAPI(ctx context.Context, operations, tool string, creds provider.Credentials, parameters provider.Object) (string, error) {
+	binding, err := apiBinding(operations, tool, creds, nil)
+	if err != nil {
+		return "", err
+	}
+	var text string
+	_, err = binding.Invoke(ctx, parameters, func(message provider.ToolMessage) error {
+		if message.Type == "text" {
+			text, _ = message.Message["text"].(string)
+		}
+		return nil
+	})
+	return text, err
+}

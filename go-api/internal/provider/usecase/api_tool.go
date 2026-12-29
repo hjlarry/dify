@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -121,4 +122,69 @@ func (s *Service) CustomAPI(ctx context.Context, sc domain.Scope, name string, t
 	result["privacy_policy"], result["custom_disclaimer"] = p.API.Privacy, p.API.Disclaimer
 	result["credentials"] = creds.MaskTool([]string{"api_key_value"})
 	return result, nil
+}
+
+func (s *Service) TestAPI(ctx context.Context, sc domain.Scope, name, tool, raw, env string, creds domain.Credentials, params Object) (Object, error) {
+	parsed, err := s.ParseAPI(ctx, raw, env)
+	if err != nil {
+		return nil, err
+	}
+	var op Object
+	for _, row := range parsed.Operations {
+		if row["operation_id"] == tool {
+			op = row
+			break
+		}
+	}
+	if op == nil {
+		return nil, domain.ErrInvalid
+	}
+	if name != "" {
+		stored, err := s.Store.CustomAPI(ctx, sc.Tenant, name)
+		if err != nil && !errors.Is(err, domain.ErrMissing) {
+			return nil, err
+		}
+		if err == nil {
+			clear, err := s.apiFields(ctx, sc.Tenant, stored)
+			if err != nil {
+				return nil, err
+			}
+			if supplied, ok := creds["api_key_value"].(string); ok && supplied != "" && clear.MaskTool([]string{"api_key_value"})["api_key_value"] == supplied {
+				// A masked client value may only be sent to the operation saved by this workspace.
+				var allowed []Object
+				if json.Unmarshal([]byte(stored.API.Tools), &allowed) != nil {
+					return nil, domain.ErrInvalid
+				}
+				match := false
+				for _, old := range allowed {
+					if old["operation_id"] == tool && old["server_url"] == op["server_url"] && old["method"] == op["method"] {
+						match = true
+						break
+					}
+				}
+				if !match {
+					return Object{"error": "Re-enter the API key to test a different destination."}, nil
+				}
+				creds["api_key_value"] = clear["api_key_value"]
+			}
+		}
+	}
+	if s.PreviewAPI == nil {
+		return nil, domain.ErrInvalid
+	}
+	encoded, err := json.Marshal([]Object{op})
+	if err != nil {
+		return nil, domain.ErrInvalid
+	}
+	text, err := s.PreviewAPI(ctx, string(encoded), tool, creds, params)
+	if err != nil {
+		return Object{"error": "API tool request failed."}, nil
+	}
+	if text == "" {
+		text = "empty response"
+	}
+	if secret, _ := creds["api_key_value"].(string); secret != "" {
+		text = strings.ReplaceAll(text, secret, domain.Hidden)
+	}
+	return Object{"result": text}, nil
 }

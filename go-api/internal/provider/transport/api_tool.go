@@ -12,12 +12,12 @@ import (
 )
 
 func (a API) registerAPITools(mux *http.ServeMux) {
-	for _, op := range []string{"add", "update", "delete", "get", "tools", "schema", "remote"} {
+	for _, op := range []string{"add", "update", "delete", "get", "tools", "schema", "remote", "test/pre"} {
 		method, scene := "POST", "tool_manage"
 		switch op {
 		case "get", "tools", "remote":
 			method, scene = "GET", ""
-		case "schema":
+		case "schema", "test/pre":
 			scene = ""
 		}
 		a.handle(mux, method, "tool-provider/api/"+op, scene, a.customAPI(op, false))
@@ -105,6 +105,32 @@ func (a API) customAPI(op string, open bool) action {
 		}
 		status := http.StatusOK
 		switch op {
+		case "test/pre":
+			b, ok := httpserver.ReadOpenBody(w, r, "ApiToolTestPayload", bodyLimit)
+			if !ok {
+				return nil
+			}
+			provider := b.String("provider_name", false, 0)
+			if provider != nil {
+				name = *provider
+			}
+			credentials := credentialValues(b)
+			tool := toolString(b, "tool_name")
+			raw := apiDocument(b)
+			values, present := b.Take("parameters", true)
+			params, ok := values.(object)
+			if present && !ok {
+				b.Reject("parameters", "dict_type", "Input should be a valid dictionary")
+			}
+			if !b.ValidFields(w) {
+				return nil
+			}
+			out, err := a.Service.TestAPI(ctx, sc, name, tool, raw, env, credentials, params)
+			if err != nil {
+				return err
+			}
+			httpserver.WriteJSON(w, status, out)
+			return nil
 		case "remote":
 			target := r.URL.Query().Get("url")
 			u, err := url.Parse(target)

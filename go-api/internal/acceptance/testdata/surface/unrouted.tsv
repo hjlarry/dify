@@ -605,7 +605,6 @@ POST	/console/api/workspaces/current/skills/<string:skill_id>/publish
 POST	/console/api/workspaces/current/skills/<string:skill_id>/restore
 POST	/console/api/workspaces/current/skills/files/upload
 POST	/console/api/workspaces/current/skills/import
-POST	/console/api/workspaces/current/tool-provider/api/test/pre
 POST	/console/api/workspaces/current/tool-provider/mcp
 POST	/console/api/workspaces/current/tool-provider/mcp/auth
 POST	/console/api/workspaces/custom-config

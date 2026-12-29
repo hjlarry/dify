@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/provider/usecase"
 )
@@ -50,6 +51,24 @@ func TestCustomAPIManagement(t *testing.T) {
 	if json.Unmarshal(list, &tools) != nil || len(tools) != 1 || tools[0]["name"] != "lookup" || strings.Contains(string(list), secret) {
 		t.Fatal("tool list")
 	}
+	calls := 0
+	s.PreviewAPI = func(ctx context.Context, ops, name string, creds domain.Credentials, params obj) (string, error) {
+		calls++
+		if name != "lookup" || creds["api_key_value"] != secret || params["term"] != "books" || !strings.Contains(ops, "api.example.net") {
+			t.Error("incorrect preview input")
+		}
+		return "response " + secret, nil
+	}
+	preview := obj{"schema": lookupDoc, "schema_type": "openapi", "credentials": credentials, "provider_name": "lookup", "tool_name": "lookup", "parameters": obj{"term": "books"}}
+	if got := c.JSON("POST", base+"test/pre", preview, 200); got["result"] != "response [__HIDDEN__]" {
+		t.Fatal("credential echo not redacted")
+	}
+	preview["schema"] = strings.Replace(lookupDoc, "api.example.net", "other.example.net", 1)
+	if got := c.JSON("POST", base+"test/pre", preview, 200); got["error"] == nil || calls != 1 {
+		t.Fatal("sent saved credential to a different API")
+	}
+	preview["tool_name"] = "other"
+	c.JSON("POST", base+"test/pre", preview, 400)
 	body["original_provider"], body["provider"], body["credentials"] = "lookup", "newName", credentials
 	c.JSON("POST", base+"update", body, 200)
 	saved, err := s.Store.CustomAPI(t.Context(), c.Tenant, "newName")
