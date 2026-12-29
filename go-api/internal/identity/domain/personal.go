@@ -154,6 +154,7 @@ type PersonalToken struct {
 }
 
 type PersonalResource struct {
+	Current bool `json:"-"`
 	PersonalRef
 	Tenant      string             `json:"workspace_id"`
 	Name        string             `json:"display_name"`
@@ -187,9 +188,6 @@ type PersonalFilter struct {
 }
 
 type PersonalStore interface {
-	PersonalPage(context.Context, string, int, int) ([]PersonalToken, int64, error)
-	PersonalDetails(context.Context, string, string) (PersonalDetails, error)
-	CreatePersonal(context.Context, string, PersonalCreation) (PersonalToken, bool, error)
-	UpdatePersonal(context.Context, string, string, PersonalChange) (PersonalDetails, error)
+	PersonalPage(context.Context, string, string, int, int) ([]PersonalDetails, int64, error)
 	RevokePersonal(context.Context, string, string) error
 }

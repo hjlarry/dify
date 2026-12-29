@@ -1,6 +1,5 @@
 DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
-DELETE	/console/api/account/personal-access-tokens/<uuid:token_id>
 DELETE	/console/api/agent/<uuid:agent_id>
 DELETE	/console/api/agent/<uuid:agent_id>/api-keys/<uuid:api_key_id>
 DELETE	/console/api/agent/<uuid:agent_id>/build-draft
@@ -91,8 +90,6 @@ GET	/console/api/account/education/verify
 GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
-GET	/console/api/account/personal-access-tokens
-GET	/console/api/account/personal-access-tokens/<uuid:token_id>
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent
 GET	/console/api/agent/<uuid:agent_id>

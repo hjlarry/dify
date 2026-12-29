@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const lockPersonalCredential = `-- name: LockPersonalCredential :one
@@ -170,6 +172,204 @@ func (q *Queries) PersonalResourceCandidates(ctx context.Context, arg PersonalRe
 		return nil, err
 	}
 	return items, nil
+}
+
+const personalResourceSnapshots = `-- name: PersonalResourceSnapshots :many
+SELECT r.token_id::text AS token,r.resource_id::text AS resource,r.workspace_id::text AS tenant,r.resource_type,
+ r.display_name_snapshot,r.workspace_name_snapshot,coalesce(w.name,r.workspace_name_snapshot)::text AS workspace,
+ (j.account_id IS NOT NULL AND w.status='normal')::boolean AS member, coalesce(j.current,false)::boolean AS active
+FROM personal_access_token_resources r JOIN personal_access_tokens t ON t.id=r.token_id
+LEFT JOIN tenants w ON w.id=r.workspace_id
+LEFT JOIN tenant_account_joins j ON j.account_id=t.account_id AND j.tenant_id=r.workspace_id
+WHERE t.account_id=$1::text::uuid AND t.revoked_at IS NULL AND r.token_id=ANY($2::text[]::uuid[])
+ORDER BY r.created_at,r.id
+`
+
+type PersonalResourceSnapshotsParams struct {
+	Account string   `json:"account"`
+	Tokens  []string `json:"tokens"`
+}
+
+type PersonalResourceSnapshotsRow struct {
+	Token                 string `json:"token"`
+	Resource              string `json:"resource"`
+	Tenant                string `json:"tenant"`
+	ResourceType          string `json:"resource_type"`
+	DisplayNameSnapshot   string `json:"display_name_snapshot"`
+	WorkspaceNameSnapshot string `json:"workspace_name_snapshot"`
+	Workspace             string `json:"workspace"`
+	Member                bool   `json:"member"`
+	Active                bool   `json:"active"`
+}
+
+func (q *Queries) PersonalResourceSnapshots(ctx context.Context, arg PersonalResourceSnapshotsParams) ([]PersonalResourceSnapshotsRow, error) {
+	rows, err := q.db.Query(ctx, personalResourceSnapshots, arg.Account, arg.Tokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonalResourceSnapshotsRow{}
+	for rows.Next() {
+		var i PersonalResourceSnapshotsRow
+		if err := rows.Scan(
+			&i.Token,
+			&i.Resource,
+			&i.Tenant,
+			&i.ResourceType,
+			&i.DisplayNameSnapshot,
+			&i.WorkspaceNameSnapshot,
+			&i.Workspace,
+			&i.Member,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const personalTokenCount = `-- name: PersonalTokenCount :one
+SELECT count(*) FROM personal_access_tokens WHERE account_id=$1::text::uuid AND revoked_at IS NULL
+`
+
+func (q *Queries) PersonalTokenCount(ctx context.Context, account string) (int64, error) {
+	row := q.db.QueryRow(ctx, personalTokenCount, account)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const personalTokenPage = `-- name: PersonalTokenPage :many
+SELECT t.id::text AS id,t.name,t.secret_last_four,t.created_at,t.expires_at,t.last_used_at,t.resource_scope_mode,t.workspace_scope_mode,t.version,
+ (t.expires_at IS NOT NULL AND t.expires_at<=timezone('UTC',now()))::boolean AS expired
+FROM personal_access_tokens t WHERE t.account_id=$1::text::uuid AND t.revoked_at IS NULL
+ AND ($2::text='' OR t.id=nullif($2::text,'')::uuid)
+ORDER BY t.created_at DESC,t.id DESC LIMIT $4::int OFFSET $3::bigint
+`
+
+type PersonalTokenPageParams struct {
+	Account  string `json:"account"`
+	Token    string `json:"token"`
+	StartAt  int64  `json:"start_at"`
+	PageSize int32  `json:"page_size"`
+}
+
+type PersonalTokenPageRow struct {
+	ID                 string           `json:"id"`
+	Name               string           `json:"name"`
+	SecretLastFour     string           `json:"secret_last_four"`
+	CreatedAt          pgtype.Timestamp `json:"created_at"`
+	ExpiresAt          pgtype.Timestamp `json:"expires_at"`
+	LastUsedAt         pgtype.Timestamp `json:"last_used_at"`
+	ResourceScopeMode  string           `json:"resource_scope_mode"`
+	WorkspaceScopeMode string           `json:"workspace_scope_mode"`
+	Version            int32            `json:"version"`
+	Expired            bool             `json:"expired"`
+}
+
+func (q *Queries) PersonalTokenPage(ctx context.Context, arg PersonalTokenPageParams) ([]PersonalTokenPageRow, error) {
+	rows, err := q.db.Query(ctx, personalTokenPage,
+		arg.Account,
+		arg.Token,
+		arg.StartAt,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonalTokenPageRow{}
+	for rows.Next() {
+		var i PersonalTokenPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.SecretLastFour,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.ResourceScopeMode,
+			&i.WorkspaceScopeMode,
+			&i.Version,
+			&i.Expired,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const personalWorkspaceSnapshots = `-- name: PersonalWorkspaceSnapshots :many
+SELECT r.token_id::text AS token,r.workspace_id::text AS tenant,
+ CASE WHEN j.account_id IS NULL THEN r.display_name_snapshot ELSE w.name END::text AS workspace,coalesce(j.role,'')::text AS member_role
+FROM personal_access_token_workspaces r JOIN personal_access_tokens t ON t.id=r.token_id
+LEFT JOIN tenants w ON w.id=r.workspace_id AND w.status='normal'
+LEFT JOIN tenant_account_joins j ON j.account_id=t.account_id AND j.tenant_id=w.id
+WHERE t.account_id=$1::text::uuid AND t.revoked_at IS NULL AND r.token_id=ANY($2::text[]::uuid[])
+ORDER BY r.created_at,r.id
+`
+
+type PersonalWorkspaceSnapshotsParams struct {
+	Account string   `json:"account"`
+	Tokens  []string `json:"tokens"`
+}
+
+type PersonalWorkspaceSnapshotsRow struct {
+	Token      string `json:"token"`
+	Tenant     string `json:"tenant"`
+	Workspace  string `json:"workspace"`
+	MemberRole string `json:"member_role"`
+}
+
+func (q *Queries) PersonalWorkspaceSnapshots(ctx context.Context, arg PersonalWorkspaceSnapshotsParams) ([]PersonalWorkspaceSnapshotsRow, error) {
+	rows, err := q.db.Query(ctx, personalWorkspaceSnapshots, arg.Account, arg.Tokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonalWorkspaceSnapshotsRow{}
+	for rows.Next() {
+		var i PersonalWorkspaceSnapshotsRow
+		if err := rows.Scan(
+			&i.Token,
+			&i.Tenant,
+			&i.Workspace,
+			&i.MemberRole,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokePersonalToken = `-- name: RevokePersonalToken :execrows
+UPDATE personal_access_tokens SET revoked_at=coalesce(revoked_at,timezone('UTC',now()))
+WHERE id=$1::text::uuid AND account_id=$2::text::uuid
+`
+
+type RevokePersonalTokenParams struct {
+	Token   string `json:"token"`
+	Account string `json:"account"`
+}
+
+func (q *Queries) RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokePersonalToken, arg.Token, arg.Account)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchPersonalCredential = `-- name: TouchPersonalCredential :execrows

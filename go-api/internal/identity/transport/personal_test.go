@@ -2,6 +2,7 @@ package transport_test
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -74,4 +75,57 @@ func TestPersonalCandidates(t *testing.T) {
 	list(workspaces, 0)
 	pgtest.Exec(t, f.db, "UPDATE accounts SET status='banned' WHERE id=$1", owner)
 	f.expect("GET", workspaces, "", jar, 401)
+}
+
+func TestPersonalTokenDetailsAndRevoke(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	a := payload(f.expect("GET", "/identity", "", jar, 200))
+	owner, tenant := a["account"].(string), a["tenant"].(string)
+	app, token, other, expired := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, f.db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES ($1,$2,'Current','workflow',true,false)`, app, tenant)
+	pgtest.Exec(t, f.db, `INSERT INTO personal_access_tokens(id,account_id,name,secret_digest,secret_last_four,resource_scope_mode,workspace_scope_mode,version,expires_at) VALUES
+ ($1,$2,'First','never-expose','test','selected','selected',1,NULL),
+ ($3,gen_random_uuid(),'Other','outside','test','all','all',1,NULL),
+ ($4,$2,'Expired','old-digest','test','all','none',2,now())`, token, owner, other, expired)
+	pgtest.Exec(t, f.db, `INSERT INTO personal_access_token_resources(id,token_id,resource_type,resource_id,workspace_id,workspace_name_snapshot,display_name_snapshot)
+ VALUES(gen_random_uuid(),$1,'app',$2,$3,'Before','Original')`, token, app, tenant)
+	pgtest.Exec(t, f.db, `INSERT INTO personal_access_token_workspaces(id,token_id,workspace_id,display_name_snapshot)
+ VALUES(gen_random_uuid(),$1,$2,'Before')`, token, tenant)
+	const base = personalPath + "s"
+	get := func(id string) map[string]any {
+		t.Helper()
+		r := f.expect("GET", base+"/"+id, "", jar, 200)
+		if strings.Contains(r.Body.String(), "never-expose") || strings.Contains(r.Body.String(), "secret_digest") || r.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("unexpected secret or cache policy")
+		}
+		return payload(r)
+	}
+	list := payload(f.expect("GET", base+"?limit=1", "", jar, 200))
+	if list["total"] != float64(2) || list["has_more"] != true {
+		t.Fatal(list)
+	}
+	f.expect("GET", base+"/"+other, "", jar, 404)
+	f.expect("DELETE", base+"/"+other, "", jar, 404)
+	view := get(token)
+	if view["resources"].([]any)[0].(map[string]any)["display_name"] != "Current" || view["token"].(map[string]any)["status"] != "active" || view["workspaces"].([]any)[0].(map[string]any)["role"] != "owner" {
+		t.Fatal(view)
+	}
+	if get(expired)["token"].(map[string]any)["status"] != "expired" {
+		t.Fatal("lost expiration")
+	}
+	pgtest.Exec(t, f.db, "DELETE FROM tenant_account_joins WHERE account_id=$1", owner)
+	pgtest.Exec(t, f.db, "UPDATE apps SET name='Private' WHERE id=$1", app)
+	view = get(token)
+	meta := view["token"].(map[string]any)
+	if meta["status"] != "access_issue" || meta["unavailable_count"] != float64(2) || view["resources"].([]any)[0].(map[string]any)["display_name"] != "Original" || view["workspaces"].([]any)[0].(map[string]any)["role"] != nil {
+		t.Fatal(view)
+	}
+	for range 2 {
+		f.expect("DELETE", base+"/"+token, "", jar, 204)
+	}
+	f.expect("GET", base+"/"+token, "", jar, 404)
+	if payload(f.expect("GET", base, "", jar, 200))["total"] != float64(1) {
+		t.Fatal("revoked token still listed")
+	}
 }

@@ -502,6 +502,10 @@ type Querier interface {
 	// A candidate is authorized against the membership of its own workspace.
 	// Re-check the role used for the permission snapshot before returning rows.
 	PersonalResourceCandidates(ctx context.Context, arg PersonalResourceCandidatesParams) ([]PersonalResourceCandidatesRow, error)
+	PersonalResourceSnapshots(ctx context.Context, arg PersonalResourceSnapshotsParams) ([]PersonalResourceSnapshotsRow, error)
+	PersonalTokenCount(ctx context.Context, account string) (int64, error)
+	PersonalTokenPage(ctx context.Context, arg PersonalTokenPageParams) ([]PersonalTokenPageRow, error)
+	PersonalWorkspaceSnapshots(ctx context.Context, arg PersonalWorkspaceSnapshotsParams) ([]PersonalWorkspaceSnapshotsRow, error)
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
@@ -597,6 +601,7 @@ type Querier interface {
 	// A key losing its *last* binding would become a tenant-wide credential.
 	// Revoke it under the workspace lock before the binding is cascaded away.
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
+	RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)

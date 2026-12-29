@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
@@ -12,6 +14,9 @@ import (
 const personalPath = prefix + "account/personal-access-token"
 
 func (c Console) registerPersonal(mux *http.ServeMux) {
+	for _, op := range []string{"GET " + personalPath + "s", "GET " + personalPath + "s/{tokenID}", "DELETE " + personalPath + "s/{tokenID}"} {
+		mux.HandleFunc(op, c.personal(c.personalTokens))
+	}
 	mux.HandleFunc("GET "+personalPath+"-resources", c.personal(c.personalCandidates))
 	mux.HandleFunc("GET "+personalPath+"-workspaces", c.personal(c.personalCandidates))
 }
@@ -78,4 +83,48 @@ func (c Console) personalCandidates(w http.ResponseWriter, r *http.Request, acco
 	}
 	rows, err := c.Auth.PersonalResources(r.Context(), account, domain.PersonalFilter{Kind: kind, Keyword: keyword, Limit: cursor + limit + 1})
 	personalPage(w, rows, cursor, limit, err)
+}
+
+func (c Console) personalTokens(w http.ResponseWriter, r *http.Request, account string) {
+	id := r.PathValue("tokenID")
+	if id != "" {
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			WriteError(w, domain.ErrPersonalMissing)
+			return
+		}
+		id = parsed.String()
+	}
+	ctx := r.Context()
+	if r.Method == "DELETE" {
+		if err := c.Auth.Accounts.RevokePersonal(ctx, account, id); err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	page, limit := 1, 1
+	if id == "" {
+		var ok bool
+		page, limit, ok = personalPagination(r, "page", 1)
+		if !ok {
+			invalid(w, "Invalid pagination.")
+			return
+		}
+	}
+	rows, total, err := c.Auth.PersonalPage(ctx, account, id, page, limit)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if id != "" {
+		httpserver.WriteJSON(w, 200, rows[0])
+		return
+	}
+	items := make([]domain.PersonalToken, len(rows))
+	for i, row := range rows {
+		items[i] = row.Token
+	}
+	httpserver.WriteJSON(w, 200, map[string]any{"data": items, "page": page, "limit": limit, "total": total, "has_more": int64(page)*int64(limit) < total})
 }

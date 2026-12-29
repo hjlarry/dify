@@ -50,3 +50,36 @@ SELECT c.id::text AS id,c.name,c.kind,c.workspace FROM candidates c
 WHERE (sqlc.arg(keyword)::text='' OR strpos(lower(c.name),lower(sqlc.arg(keyword)::text))>0)
  AND (cardinality(sqlc.arg(wanted)::text[])=0 OR c.id::text=ANY(sqlc.arg(wanted)::text[]))
 ORDER BY c.name COLLATE "C",c.kind,c.id LIMIT sqlc.arg(page_size)::bigint;
+
+-- name: PersonalTokenCount :one
+SELECT count(*) FROM personal_access_tokens WHERE account_id=sqlc.arg(account)::text::uuid AND revoked_at IS NULL;
+
+-- name: PersonalTokenPage :many
+SELECT t.id::text AS id,t.name,t.secret_last_four,t.created_at,t.expires_at,t.last_used_at,t.resource_scope_mode,t.workspace_scope_mode,t.version,
+ (t.expires_at IS NOT NULL AND t.expires_at<=timezone('UTC',now()))::boolean AS expired
+FROM personal_access_tokens t WHERE t.account_id=sqlc.arg(account)::text::uuid AND t.revoked_at IS NULL
+ AND (sqlc.arg(token)::text='' OR t.id=nullif(sqlc.arg(token)::text,'')::uuid)
+ORDER BY t.created_at DESC,t.id DESC LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::bigint;
+
+-- name: PersonalResourceSnapshots :many
+SELECT r.token_id::text AS token,r.resource_id::text AS resource,r.workspace_id::text AS tenant,r.resource_type,
+ r.display_name_snapshot,r.workspace_name_snapshot,coalesce(w.name,r.workspace_name_snapshot)::text AS workspace,
+ (j.account_id IS NOT NULL AND w.status='normal')::boolean AS member, coalesce(j.current,false)::boolean AS active
+FROM personal_access_token_resources r JOIN personal_access_tokens t ON t.id=r.token_id
+LEFT JOIN tenants w ON w.id=r.workspace_id
+LEFT JOIN tenant_account_joins j ON j.account_id=t.account_id AND j.tenant_id=r.workspace_id
+WHERE t.account_id=sqlc.arg(account)::text::uuid AND t.revoked_at IS NULL AND r.token_id=ANY(sqlc.arg(tokens)::text[]::uuid[])
+ORDER BY r.created_at,r.id;
+
+-- name: PersonalWorkspaceSnapshots :many
+SELECT r.token_id::text AS token,r.workspace_id::text AS tenant,
+ CASE WHEN j.account_id IS NULL THEN r.display_name_snapshot ELSE w.name END::text AS workspace,coalesce(j.role,'')::text AS member_role
+FROM personal_access_token_workspaces r JOIN personal_access_tokens t ON t.id=r.token_id
+LEFT JOIN tenants w ON w.id=r.workspace_id AND w.status='normal'
+LEFT JOIN tenant_account_joins j ON j.account_id=t.account_id AND j.tenant_id=w.id
+WHERE t.account_id=sqlc.arg(account)::text::uuid AND t.revoked_at IS NULL AND r.token_id=ANY(sqlc.arg(tokens)::text[]::uuid[])
+ORDER BY r.created_at,r.id;
+
+-- name: RevokePersonalToken :execrows
+UPDATE personal_access_tokens SET revoked_at=coalesce(revoked_at,timezone('UTC',now()))
+WHERE id=sqlc.arg(token)::text::uuid AND account_id=sqlc.arg(account)::text::uuid;
