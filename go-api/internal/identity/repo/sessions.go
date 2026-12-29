@@ -128,11 +128,21 @@ return 0
 `)
 
 func (s *Sessions) Reserve(ctx context.Context, bucket string, limit int, window time.Duration) (int, error) {
+	if limit > 0 && bucket == "" {
+		return 0, domain.ErrUnavailable
+	}
+	return s.reserveKey(ctx, "rl:"+bucket, limit, window)
+}
+
+func (s *Sessions) reserveKey(ctx context.Context, bucket string, limit int, window time.Duration) (int, error) {
 	if limit <= 0 {
 		return 0, nil
+	}
+	if s.client == nil {
+		return 0, domain.ErrUnavailable
 	}
 	if window < time.Second || bucket == "" {
 		return 0, domain.ErrUnavailable
 	}
-	return reserve.Run(ctx, s.client, []string{s.prefix + "rl:" + bucket}, time.Now().Unix(), int64(window/time.Second), limit, uuid.NewString()).Int()
+	return reserve.Run(ctx, s.client, []string{s.prefix + bucket}, time.Now().Unix(), int64(window/time.Second), limit, uuid.NewString()).Int()
 }

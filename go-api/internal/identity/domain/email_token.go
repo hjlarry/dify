@@ -1,0 +1,40 @@
+package domain
+
+import (
+	"context"
+	"time"
+)
+
+var (
+	ErrSendIP         = Reject(429, "email_send_ip_limit", "Too many emails have been sent from this IP address recently. Please try again later.")
+	ErrEmailCode      = Reject(400, "email_code_error", "Email code is invalid or expired.")
+	ErrEmailMismatch  = Reject(400, "invalid_email", "The email address is not valid.")
+	ErrOwnerRequired  = Reject(400, "not_owner", "You are not the owner of the workspace.")
+	ErrOwnerSelf      = Reject(400, "cannot_transfer_owner_to_self", "You cannot transfer ownership to yourself.")
+	ErrOwnerNotMember = Reject(400, "member_not_in_tenant", "The member is not in the workspace.")
+	ErrTransferRate   = Reject(429, "owner_transfer_rate_limit_exceeded", "Too many owner transfer emails have been sent. Please try again in 1 minutes.")
+	ErrTransferLocked = Reject(429, "owner_transfer_limit", "Too many failed owner transfer attempts. Please try again in 24 hours.")
+)
+
+// Keep the legacy account_id nullable. Old verified owner transfer tokens
+// have a null account_id. Newly issued tokens carry an explicit subject and scope.
+type EmailToken struct {
+	Token     string  `json:"-"`
+	Snapshot  string  `json:"-"`
+	Type      string  `json:"token_type"`
+	Account   *string `json:"account_id"`
+	Email     string  `json:"email"`
+	Code      string  `json:"code"`
+	Subject   string  `json:"subject,omitempty"`
+	Workspace string  `json:"workspace_id,omitempty"`
+}
+
+type EmailTokens interface {
+	EmailIPLimited(context.Context, string, int) (bool, error)
+	ReserveEmail(context.Context, string, string, int, time.Duration) (int, error)
+	EmailFailures(context.Context, string, string) (int, error)
+	RecordEmailFailure(context.Context, string, string, time.Duration) error
+	CreateEmailToken(context.Context, EmailToken, time.Duration, *AccountMail) error
+	ReadEmailToken(context.Context, string, string) (EmailToken, error)
+	ExchangeEmailToken(context.Context, EmailToken, *EmailToken, time.Duration, string) error
+}

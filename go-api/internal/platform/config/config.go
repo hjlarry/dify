@@ -156,6 +156,8 @@ type Console struct {
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
 	RedisPrefix, StoragePath, InitPassword, EmailLocales                                 string
+	TransferTTL, TransferLockout                                                         time.Duration
+	EmailIPLimit                                                                         int
 	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                       time.Duration
 	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured                 bool
 	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace              bool
@@ -188,15 +190,18 @@ func loadConsole(edition string) Console {
 		OpenAPIOrigins:       os.Getenv("OPENAPI_CORS_ALLOW_ORIGINS"),
 		ConsoleWebURL:        os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
 		AppWebURL: os.Getenv("APP_WEB_URL"), ServiceAPIURL: os.Getenv("SERVICE_API_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
-		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
-		EmailLocales:  os.Getenv("EMAIL_ENABLED_LOCALES"),
-		StoragePath:   envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
-		InitPassword:  os.Getenv("INIT_PASSWORD"),
-		AccessTTL:     time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,
-		RefreshTTL:    time.Duration(days * float64(24*time.Hour)),
-		InviteTTL:     time.Duration(envIntOr("INVITE_EXPIRY_HOURS", 72)) * time.Hour,
-		LoginLockout:  time.Duration(envIntOr("LOGIN_LOCKOUT_DURATION", 86400)) * time.Second,
-		PasswordLogin: envBool("ENABLE_EMAIL_PASSWORD_LOGIN", true), CodeLogin: envBool("ENABLE_EMAIL_CODE_LOGIN", false),
+		RedisPrefix:     strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
+		EmailLocales:    os.Getenv("EMAIL_ENABLED_LOCALES"),
+		StoragePath:     envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
+		InitPassword:    os.Getenv("INIT_PASSWORD"),
+		AccessTTL:       time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,
+		RefreshTTL:      time.Duration(days * float64(24*time.Hour)),
+		EmailIPLimit:    envIntOr("EMAIL_SEND_IP_LIMIT_PER_MINUTE", 50),
+		TransferTTL:     time.Duration(envIntOr("OWNER_TRANSFER_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
+		TransferLockout: time.Duration(envIntOr("OWNER_TRANSFER_LOCKOUT_DURATION", 86400)) * time.Second,
+		InviteTTL:       time.Duration(envIntOr("INVITE_EXPIRY_HOURS", 72)) * time.Hour,
+		LoginLockout:    time.Duration(envIntOr("LOGIN_LOCKOUT_DURATION", 86400)) * time.Second,
+		PasswordLogin:   envBool("ENABLE_EMAIL_PASSWORD_LOGIN", true), CodeLogin: envBool("ENABLE_EMAIL_CODE_LOGIN", false),
 		SocialLogin: envBool("ENABLE_SOCIAL_OAUTH_LOGIN", false), AllowRegister: envBool("ALLOW_REGISTER", false),
 		MailConfigured: os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
 		LearnApp: envBool("ENABLE_LEARN_APP", true), Marketplace: envBool("MARKETPLACE_ENABLED", true),
