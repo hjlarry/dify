@@ -71,3 +71,30 @@ func TestDraftTreeStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSkillAtomicEdits(t *testing.T) {
+	ctx := t.Context()
+	s, sc, _ := packageStore(t)
+	d, err := s.Create(ctx, sc, domain.Create{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := "---\nname: helper\ndescription: Describe\n---\nBody"
+	content := "---\nname: secondary\n---\nDetails"
+	edits := []domain.Change{{Op: "upsert_text", Path: "SKILL.md", Content: &readme}, {Op: "upsert_text", Path: "references/guide.md", Content: &content}}
+	if _, err = s.ApplyPlan(ctx, sc, d, append(edits, domain.Change{Op: "mkdir", Path: "references/guide.md"})); err == nil {
+		t.Fatal("conflicting operation committed")
+	}
+	current, err := s.Draft(ctx, sc, d.ID)
+	if err != nil || current.Name != d.Name || len(current.Files) != 1 {
+		t.Fatal(current, err)
+	}
+	out, err := s.ApplyPlan(ctx, sc, d, edits)
+	if err != nil || out.Name != "helper" || len(out.Files) != 3 || *out.Files[2].Content != "Details" || *out.Files[0].ID != *d.Files[0].ID {
+		t.Fatal(out, err)
+	}
+	var conflict *domain.Failure
+	if _, err = s.ApplyPlan(ctx, sc, d, edits); !errors.As(err, &conflict) || conflict.Status != 409 {
+		t.Fatal(err)
+	}
+}
