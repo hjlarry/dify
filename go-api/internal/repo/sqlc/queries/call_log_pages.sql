@@ -1,0 +1,62 @@
+-- name: ConsistentLogSource :one
+SELECT (count(*)=1)::boolean AS consistent FROM (
+ SELECT DISTINCT p.parent_agent_id,p.principal_kind,p.principal_id,p.surface,p.conversation_id,
+                 p.workflow_run_id,p.parent_node_execution_id,p.parent_call_id
+ FROM agent_call_parent_runs p
+ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text::uuid
+   AND p.root_run_id=sqlc.arg(root)::text::uuid AND p.id=ANY(sqlc.arg(parents)::text[]::uuid[])
+) sources;
+
+-- name: PageCallLogs :many
+SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text AS target,k.target_kind,
+ k.context_id,k.previous_call_id,k.created_at,k.status,k.terminal_reason,k.last_execution_state,k.wait_ended_reason,
+ k.stop_requested_reason,k.stop_confirmed_source,k.deadline_at,k.wait_ended_at,k.stop_requested_at,k.cancel_dispatched_at,
+ k.stop_confirmed_at,k.terminal_at,k.task_name,
+ (nullif(k.log_output,'null'::jsonb) IS NOT NULL OR nullif(k.output_data,'null'::jsonb) IS NOT NULL)::boolean AS received,
+ coalesce((SELECT max(m.sequence) FROM agent_call_messages m
+  WHERE m.tenant_id=k.tenant_id AND m.call_id=k.id),0)::int AS last_sequence,
+ (CASE WHEN k.target_kind='temporary' AND coalesce(k.task_name,'')='' THEN
+   CASE WHEN k.previous_call_id IS NULL THEN k.log_input ELSE
+   (SELECT initial.log_input FROM agent_calls initial
+    JOIN agent_call_contexts x ON x.id=initial.context_id AND x.tenant_id=initial.tenant_id
+     AND x.target_id=initial.target_id AND x.target_kind=initial.target_kind AND x.snapshot_id=initial.snapshot_id
+    JOIN agent_call_parent_runs first_parent ON first_parent.id=initial.parent_run_id AND first_parent.tenant_id=initial.tenant_id
+     AND first_parent.root_run_id=initial.root_run_id
+    WHERE initial.tenant_id=k.tenant_id AND initial.target_id=k.target_id AND initial.target_kind=k.target_kind
+     AND initial.context_id=k.context_id AND initial.context_generation=1 AND initial.previous_call_id IS NULL
+     AND initial.task_name IS NULL AND initial.parent_run_id::text=k.snapshot_id
+     AND (x.app_id,x.parent_agent_id,x.principal_kind,x.principal_id,x.surface,x.conversation_id,x.workflow_run_id,x.parent_node_execution_id)
+       IS NOT DISTINCT FROM (p.app_id,p.parent_agent_id,p.principal_kind,p.principal_id,p.surface,p.conversation_id,p.workflow_run_id,p.parent_node_execution_id)
+     AND (first_parent.app_id,first_parent.parent_agent_id,first_parent.principal_kind,first_parent.principal_id,first_parent.surface,
+          first_parent.conversation_id,first_parent.workflow_run_id,first_parent.parent_node_execution_id)
+       IS NOT DISTINCT FROM (p.app_id,p.parent_agent_id,p.principal_kind,p.principal_id,p.surface,p.conversation_id,p.workflow_run_id,p.parent_node_execution_id)
+    LIMIT 1) END
+ END)::jsonb AS original_input
+FROM agent_calls k JOIN agent_call_parent_runs p ON p.tenant_id=k.tenant_id AND p.root_run_id=k.root_run_id AND p.id=k.parent_run_id
+WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.root_run_id=sqlc.arg(root)::text::uuid
+ AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND (sqlc.arg(selected)::text='' OR k.id=nullif(sqlc.arg(selected)::text,'')::uuid)
+ AND (NOT sqlc.arg(historical)::boolean OR k.status NOT IN ('queued','dispatching','running'))
+ AND (sqlc.arg(after_id)::text='' OR (k.created_at,k.id)>
+     (SELECT a.created_at,a.id FROM agent_calls a WHERE a.id=nullif(sqlc.arg(after_id)::text,'')::uuid AND a.tenant_id=k.tenant_id))
+ORDER BY k.created_at,k.id LIMIT sqlc.arg(fetch_count)::int;
+
+-- name: LogCallContents :one
+SELECT k.log_input,k.log_output,k.input_data,k.output_data,k.output_file_slots,k.terminal_message_sequence,k.execution_ref
+FROM agent_calls k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.id=sqlc.arg(call_id)::text::uuid
+ AND k.parent_run_id=sqlc.arg(parent)::text::uuid AND k.root_run_id=sqlc.arg(root)::text::uuid;
+
+-- name: LogTargetDisplay :one
+SELECT g.name,g.icon_type,g.icon,g.icon_background FROM agents g
+JOIN agent_config_snapshots s ON s.tenant_id=g.tenant_id AND s.agent_id=g.id AND s.id=g.active_config_snapshot_id
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid
+ AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.status='active' AND g.archived_at IS NULL
+ AND g.active_config_has_model
+ AND (NOT (g.source='agent_app' OR (g.source='imported' AND g.app_id IS NOT NULL)) OR EXISTS(
+   SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.current_snapshot_id=s.id
+   AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')));
+
+-- name: NativeLogUsage :one
+SELECT u.prompt_tokens,u.completion_tokens,u.total_tokens,coalesce(u.cost::text,'')::text AS cost,u.currency
+FROM agent_call_execution_usage u WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND u.call_id=sqlc.arg(call_id)::text::uuid AND u.execution_id=sqlc.arg(execution)::text::uuid;

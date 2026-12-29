@@ -13,12 +13,12 @@ type CallLogOrigin struct {
 }
 
 type NativeLogTarget struct {
-	Agent        string `json:"agent_id"`
-	Conversation string `json:"conversation_id"`
-	Message      string `json:"message_id"`
-	Execution    string `json:"execution_id"`
-	Status       string `json:"status"`
-	Usage        any    `json:"usage"`
+	Agent        string     `json:"agent_id"`
+	Conversation string     `json:"conversation_id"`
+	Message      string     `json:"message_id"`
+	Execution    string     `json:"execution_id"`
+	Status       string     `json:"status"`
+	Usage        *CallUsage `json:"usage"`
 }
 
 type LogDelivery struct {

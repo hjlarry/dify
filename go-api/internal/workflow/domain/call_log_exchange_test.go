@@ -93,3 +93,23 @@ func TestCallLogPartial(t *testing.T) {
 		t.Fatal("progress budget")
 	}
 }
+
+func TestCallLogFilePositions(t *testing.T) {
+	raw := []byte(`[
+ {"file_id":"b","variable_name":"docs","variable_type":"array[file]","variable_index":1},
+ {"file_id":"b","variable_name":"cover","variable_type":"file","variable_index":0},
+ {"file_id":"a","variable_name":"docs","variable_type":"array[file]","variable_index":0},
+ {"file_id":"a","variable_name":"invalid","variable_type":"file","variable_index":1}]`)
+	files := OrderedCallFiles([]CallLogFile{{ID: "b"}, {ID: "unused"}, {ID: "a"}}, raw)
+	if len(files) != 4 || files[0].ID != "a" || files[1].ID != "b" || files[2].Variable != "cover" || files[3].ID != "unused" || files[3].Kind != "" {
+		t.Fatal(files)
+	}
+	for _, url := range []string{"https://a.test/doc?token=x", "https://a.test/docs#1", "http://a.test/x", "https://a:p@a.test/x", "https://a.test/hidden path", "https://a.test/[redacted]"} {
+		if CallLogURL(url, true) != "" {
+			t.Fatal(url)
+		}
+	}
+	if CallLogURL("https://a.test/some/path", true) != "https://a.test" {
+		t.Fatal("not origin-only")
+	}
+}

@@ -266,6 +266,7 @@ type Querier interface {
 	ComposerWorkflowApp(ctx context.Context, arg ComposerWorkflowAppParams) (string, error)
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
+	ConsistentLogSource(ctx context.Context, arg ConsistentLogSourceParams) (bool, error)
 	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)
 	ConsoleMCPServer(ctx context.Context, arg ConsoleMCPServerParams) (AppMcpServer, error)
 	ConsoleRunCounts(ctx context.Context, arg ConsoleRunCountsParams) ([]ConsoleRunCountsRow, error)
@@ -642,6 +643,8 @@ type Querier interface {
 	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
+	LogCallContents(ctx context.Context, arg LogCallContentsParams) (LogCallContentsRow, error)
+	LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) (LogTargetDisplayRow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPConfiguration(ctx context.Context, arg MCPConfigurationParams) (MCPConfigurationRow, error)
@@ -670,6 +673,7 @@ type Querier interface {
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NativeCallLogTarget(ctx context.Context, arg NativeCallLogTargetParams) (NativeCallLogTargetRow, error)
+	NativeLogUsage(ctx context.Context, arg NativeLogUsageParams) (NativeLogUsageRow, error)
 	NestedCallDelivery(ctx context.Context, arg NestedCallDeliveryParams) (bool, error)
 	NestedCallOwner(ctx context.Context, arg NestedCallOwnerParams) (AgentCallParentRun, error)
 	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
@@ -715,6 +719,7 @@ type Querier interface {
 	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
 	OwnedMessageCursor(ctx context.Context, arg OwnedMessageCursorParams) (pgtype.Timestamp, error)
+	PageCallLogs(ctx context.Context, arg PageCallLogsParams) ([]PageCallLogsRow, error)
 	ParentInputGaps(ctx context.Context, arg ParentInputGapsParams) ([]ParentInputGapsRow, error)
 	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
