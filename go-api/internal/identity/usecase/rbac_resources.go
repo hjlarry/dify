@@ -61,3 +61,32 @@ func (c *Console) fillPolicyAccounts(ctx context.Context, tenant string, account
 	}
 	return nil
 }
+
+// The maintainer moves to the front only when already on this page.
+func (c *Console) PolicyUsers(ctx context.Context, t commercial.AccessTarget, q commercial.RoleQuery) (commercial.PolicyUsers, error) {
+	out, err := c.Enterprise.PolicyUsers(ctx, t, q)
+	if err != nil {
+		return commercial.PolicyUsers{}, err
+	}
+	if t.Kind != "agent" && len(out.Data) > 1 {
+		id, err := c.Accounts.PolicyMaintainer(ctx, t.Tenant, t.Kind, t.Resource)
+		if err != nil {
+			return commercial.PolicyUsers{}, err
+		}
+		for i, item := range out.Data {
+			if id != "" && strings.TrimSpace(item.Account.ID) == id {
+				copy(out.Data[1:i+1], out.Data[:i])
+				out.Data[0] = item
+				break
+			}
+		}
+	}
+	accounts := make([]*commercial.PolicyAccount, len(out.Data))
+	for i := range out.Data {
+		accounts[i] = &out.Data[i].Account
+	}
+	if err = c.fillPolicyAccounts(ctx, t.Tenant, accounts); err != nil {
+		return commercial.PolicyUsers{}, err
+	}
+	return out, nil
+}

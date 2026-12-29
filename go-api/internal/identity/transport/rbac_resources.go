@@ -22,6 +22,8 @@ func (c Console) registerResourceAccess(mux *http.ServeMux) {
 			mux.HandleFunc("GET "+path+"/access-policies/{policy_id}/role-bindings", c.withAccessTarget(kind, c.policyRoles))
 			mux.HandleFunc("GET "+path+"/access-policies/{policy_id}/member-bindings", c.withAccessTarget(kind, c.policyMembers))
 		}
+		mux.HandleFunc("GET "+resource+"/user-access-policies", c.withAccessTarget(kind, c.policyUsers))
+		mux.HandleFunc("PUT "+resource+"/users/{target_account_id}/access-policies", c.withAccessTarget(kind, c.replaceUserPolicies))
 		mux.HandleFunc("PUT "+workspace+"/access-policies/{policy_id}/bindings", c.withAccessTarget(kind, c.replaceBindings))
 		mux.HandleFunc("DELETE "+resource+"/access-policies/{policy_id}/member-bindings", c.withAccessTarget(kind, c.deletePolicyMembers))
 	}
@@ -123,4 +125,27 @@ func (c Console) bindingLock(locked bool) http.HandlerFunc {
 		out, err := c.Auth.Enterprise.SetBindingLock(ctx, sc.ID, sc.AccountID, id.String(), locked, rbacLanguage(r))
 		respond(w, out, err)
 	}
+}
+
+func (c Console) policyUsers(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	b := httpserver.OpenQuery(r)
+	q := roleQuery(r, b)
+	if !b.ValidFields(w) {
+		return
+	}
+	out, err := c.Auth.PolicyUsers(r.Context(), t, q)
+	respond(w, out, err)
+}
+
+func (c Console) replaceUserPolicies(w http.ResponseWriter, r *http.Request, t commercial.AccessTarget) {
+	b, ok := httpserver.ReadOpenBody(w, r, "ReplaceUserAccessPolicies", bodyLimit)
+	if !ok {
+		return
+	}
+	v := commercial.PolicyUserUpdate{Policies: optionalRoleStrings(b, "access_policy_ids", true), Accounts: optionalRoleStrings(b, "account_ids", false)}
+	if !b.ValidFields(w) {
+		return
+	}
+	out, err := c.Auth.Enterprise.SaveUserPolicies(r.Context(), t, r.PathValue("target_account_id"), v)
+	respond(w, out, err)
 }

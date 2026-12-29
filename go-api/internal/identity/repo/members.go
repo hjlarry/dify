@@ -48,3 +48,7 @@ func (s *Store) PolicyProfiles(ctx context.Context, tenant string, ids []string)
 	}
 	return out, nil
 }
+
+func (s *Store) PolicyMaintainer(ctx context.Context, tenant, kind, id string) (string, error) {
+	return sqlc.New(s.pool).PolicyResourceMaintainer(ctx, sqlc.PolicyResourceMaintainerParams{Tenant: tenant, Kind: kind, Resource: id})
+}

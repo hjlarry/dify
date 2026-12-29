@@ -51,3 +51,23 @@ func (q *Queries) PolicyMemberProfiles(ctx context.Context, arg PolicyMemberProf
 	}
 	return items, nil
 }
+
+const policyResourceMaintainer = `-- name: PolicyResourceMaintainer :one
+SELECT coalesce(CASE $1::text
+ WHEN 'app' THEN (SELECT maintainer FROM apps WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid)
+ WHEN 'dataset' THEN (SELECT maintainer FROM datasets WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid)
+END::text, '')::text AS maintainer
+`
+
+type PolicyResourceMaintainerParams struct {
+	Kind     string `json:"kind"`
+	Tenant   string `json:"tenant"`
+	Resource string `json:"resource"`
+}
+
+func (q *Queries) PolicyResourceMaintainer(ctx context.Context, arg PolicyResourceMaintainerParams) (string, error) {
+	row := q.db.QueryRow(ctx, policyResourceMaintainer, arg.Kind, arg.Tenant, arg.Resource)
+	var maintainer string
+	err := row.Scan(&maintainer)
+	return maintainer, err
+}

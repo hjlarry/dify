@@ -51,8 +51,19 @@ func (c Console) memberRoles(w http.ResponseWriter, r *http.Request) {
 }
 
 func roleStrings(b *httpserver.OpenBody, key string, allowNull bool) []string {
+	ids := optionalRoleStrings(b, key, allowNull)
+	if ids == nil {
+		return []string{}
+	}
+	return ids
+}
+
+func optionalRoleStrings(b *httpserver.OpenBody, key string, allowNull bool) []string {
 	raw, ok := b.Take(key, false)
-	if !ok || raw == nil && allowNull {
+	if !ok {
+		return nil
+	}
+	if raw == nil && allowNull {
 		return []string{}
 	}
 	items, ok := raw.([]any)

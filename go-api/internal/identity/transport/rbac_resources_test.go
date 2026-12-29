@@ -120,3 +120,49 @@ func TestResourceAccess(t *testing.T) {
 		f.expect("PUT", accessBase+"access-policy-bindings/"+binding+"/"+action, "", jar, 200)
 	}
 }
+
+func TestResourcePolicyUsers(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	who := payload(f.expect("GET", "/identity", "", jar, 200))
+	tenant, owner := who["tenant"].(string), who["account"].(string)
+	member, resource := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, f.db, "INSERT INTO accounts(id,email,name,status) VALUES($1,'user@example.org','User','active')", member)
+	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'editor')", tenant, member)
+	pgtest.Exec(t, f.db, "INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,maintainer) VALUES($1,$2,'App','chat',true,true,$3)", resource, tenant, member)
+	pgtest.Exec(t, f.db, "INSERT INTO datasets(id,tenant_id,name,created_by,maintainer) VALUES($1,$2,'Dataset',$3,$3)", resource, tenant, member)
+	withResourceRBAC(t, f, tenant, owner, func(w http.ResponseWriter, r *http.Request) {
+		kind, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/inner/api/rbac/"), "s/")
+		q := r.URL.Query()
+		if q.Get(kind+"_id") != resource {
+			t.Error(q)
+		}
+		if r.Method == "GET" {
+			if q.Get("page_number") != "2" || q.Get("results_per_page") != "3" {
+				t.Error(q)
+			}
+			fmt.Fprintf(w, `{"data":[{"account":{"account_id":%q}},{"account":{"account_id":%q}}],"pagination":{"total_count":7}}`, owner, member)
+			return
+		}
+		var data map[string][]string
+		if q.Get("account_id") != member || json.NewDecoder(r.Body).Decode(&data) != nil || data["access_policy_ids"] == nil || (data["account_ids"] == nil) != (kind == "dataset") {
+			t.Error(q, data)
+		}
+		fmt.Fprint(w, `{}`)
+	})
+	for _, kind := range []string{"app", "dataset", "agent"} {
+		base := accessBase + kind + "s/" + resource
+		res := f.expect("GET", base+"/user-access-policies?page_number=2&limit=3", "", jar, 200)
+		var users commercial.PolicyUsers
+		want := 0
+		if kind == "agent" {
+			want = 1
+		}
+		if json.Unmarshal(res.Body.Bytes(), &users) != nil || len(users.Data) != 2 || users.Data[want].Account.Email != "user@example.org" || users.Pagination == nil || users.Pagination.Total != 7 {
+			t.Fatal(users)
+		}
+		path := base + "/users/" + member + "/access-policies"
+		f.expect("PUT", path, `{"account_ids":null}`, jar, 422)
+		f.expect("PUT", path, `{"access_policy_ids":null}`, jar, 200)
+	}
+}
