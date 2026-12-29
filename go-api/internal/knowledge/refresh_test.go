@@ -158,3 +158,29 @@ func TestRejectObsoleteIndex(t *testing.T) {
 	c.expectText(key, ds, "current", "current")
 	c.expectText(key, ds, "original", "")
 }
+
+func TestIndexCompletionPreservesSegmentEditTime(t *testing.T) {
+	c := setup(t)
+	key := c.key()
+	ds := c.economy(key, "edit times")
+	doc := c.createText(key, ds, "guide", "penguin colony", nil)
+	c.ingest()
+	// Simulate an upload whose embeddings finish in a later second. Web
+	// uses updated_at > created_at to decide whether to show "Edited".
+	pgtest.Exec(t, c.Storage.PG, `UPDATE document_segments SET created_at=now()-interval '1 hour',updated_at=now()-interval '1 hour' WHERE document_id=$1`, doc)
+	c.refresh()
+	path := "/" + ds + "/documents/" + doc + "/segments"
+	read := func() object {
+		return c.call(key, "GET", path, nil, 200)["data"].([]any)[0].(object)
+	}
+	initial := read()
+	if initial["created_at"] != initial["updated_at"] || initial["updated_by"] != nil || initial["status"] != "completed" {
+		t.Fatal("index completion marked a new segment as edited")
+	}
+	c.call(key, "POST", path+"/"+initial["id"].(string), object{"segment": object{"content": "walrus expedition"}}, 200)
+	c.refresh()
+	edited := read()
+	if edited["updated_by"] != c.Account || edited["created_at"] != initial["created_at"] || edited["updated_at"].(float64) <= edited["created_at"].(float64) {
+		t.Fatal("an actual edit must advance the segment edit time")
+	}
+}

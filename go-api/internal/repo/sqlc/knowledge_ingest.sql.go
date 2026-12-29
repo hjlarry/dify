@@ -11,7 +11,7 @@ import (
 
 const completeIndexSegments = `-- name: CompleteIndexSegments :one
 WITH indexed AS (
- UPDATE document_segments SET status='completed',completed_at=clock_timestamp(),error=NULL,updated_at=clock_timestamp()
+ UPDATE document_segments SET status='completed',completed_at=clock_timestamp(),error=NULL
  WHERE tenant_id=$3::text::uuid AND dataset_id=$4::text::uuid AND document_id=$5::text::uuid AND status IN ('indexing','waiting')
 )
 UPDATE documents d SET indexing_status='completed',error=NULL,completed_at=clock_timestamp(),updated_at=clock_timestamp(),
