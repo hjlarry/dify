@@ -203,6 +203,9 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	PluginAutoUpgrade(context.Context, string, string) (UpgradeSettings, error)
+	SavePluginAutoUpgrade(context.Context, string, string, UpgradeSettings) error
+	ExcludePluginUpgrade(context.Context, string, string, string) error
 	ToolStore
 	Permissions(context.Context, string) (PluginPermissions, error)
 	SavePermissions(context.Context, string, PluginPermissions) error

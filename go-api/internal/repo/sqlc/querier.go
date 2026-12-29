@@ -282,6 +282,8 @@ type Querier interface {
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
+	// Merge under the conflict lock so simultaneous exclusions never lose one another.
+	ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
 	ExecutionCursor(ctx context.Context, arg ExecutionCursorParams) (ExecutionCursorRow, error)
 	ExecutionDefinition(ctx context.Context, arg ExecutionDefinitionParams) (ExecutionDefinitionRow, error)
@@ -492,6 +494,7 @@ type Querier interface {
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
+	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PluginTriggerGraph(ctx context.Context, arg PluginTriggerGraphParams) (string, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
@@ -619,6 +622,7 @@ type Querier interface {
 	SetDocumentPaused(ctx context.Context, arg SetDocumentPausedParams) error
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
+	SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)

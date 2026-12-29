@@ -9,6 +9,67 @@ import (
 	"context"
 )
 
+const excludePluginUpgrade = `-- name: ExcludePluginUpgrade :exec
+INSERT INTO tenant_plugin_auto_upgrade_strategies AS s
+    (tenant_id,category,strategy_setting,upgrade_time_of_day,upgrade_mode,exclude_plugins,include_plugins)
+VALUES($1::text::uuid,$2,'fix_only',0,'exclude',
+       json_build_array($3::text),'[]')
+ON CONFLICT (tenant_id,category) DO UPDATE SET
+    upgrade_mode=CASE WHEN s.upgrade_mode='all' THEN 'exclude' ELSE s.upgrade_mode END,
+    exclude_plugins=CASE
+      WHEN s.upgrade_mode='all' THEN EXCLUDED.exclude_plugins
+      WHEN s.upgrade_mode='exclude' AND NOT jsonb_exists(s.exclude_plugins::jsonb,$3::text)
+        THEN (s.exclude_plugins::jsonb || EXCLUDED.exclude_plugins::jsonb)::json
+      ELSE s.exclude_plugins END,
+    include_plugins=CASE WHEN s.upgrade_mode='partial'
+        THEN (s.include_plugins::jsonb - $3::text)::json ELSE s.include_plugins END,
+    updated_at=CURRENT_TIMESTAMP
+`
+
+type ExcludePluginUpgradeParams struct {
+	Tenant   string `json:"tenant"`
+	Category string `json:"category"`
+	Plugin   string `json:"plugin"`
+}
+
+// Merge under the conflict lock so simultaneous exclusions never lose one another.
+func (q *Queries) ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error {
+	_, err := q.db.Exec(ctx, excludePluginUpgrade, arg.Tenant, arg.Category, arg.Plugin)
+	return err
+}
+
+const pluginAutoUpgrade = `-- name: PluginAutoUpgrade :one
+SELECT strategy_setting,upgrade_time_of_day,upgrade_mode,exclude_plugins,include_plugins
+FROM tenant_plugin_auto_upgrade_strategies
+WHERE tenant_id=$1::text::uuid AND category=$2
+`
+
+type PluginAutoUpgradeParams struct {
+	Tenant   string `json:"tenant"`
+	Category string `json:"category"`
+}
+
+type PluginAutoUpgradeRow struct {
+	StrategySetting  string `json:"strategy_setting"`
+	UpgradeTimeOfDay int32  `json:"upgrade_time_of_day"`
+	UpgradeMode      string `json:"upgrade_mode"`
+	ExcludePlugins   []byte `json:"exclude_plugins"`
+	IncludePlugins   []byte `json:"include_plugins"`
+}
+
+func (q *Queries) PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error) {
+	row := q.db.QueryRow(ctx, pluginAutoUpgrade, arg.Tenant, arg.Category)
+	var i PluginAutoUpgradeRow
+	err := row.Scan(
+		&i.StrategySetting,
+		&i.UpgradeTimeOfDay,
+		&i.UpgradeMode,
+		&i.ExcludePlugins,
+		&i.IncludePlugins,
+	)
+	return i, err
+}
+
 const pluginPermissions = `-- name: PluginPermissions :one
 SELECT install_permission, debug_permission FROM account_plugin_permissions
 WHERE tenant_id = $1::text::uuid
@@ -24,6 +85,40 @@ func (q *Queries) PluginPermissions(ctx context.Context, tenant string) (PluginP
 	var i PluginPermissionsRow
 	err := row.Scan(&i.InstallPermission, &i.DebugPermission)
 	return i, err
+}
+
+const setPluginAutoUpgrade = `-- name: SetPluginAutoUpgrade :exec
+INSERT INTO tenant_plugin_auto_upgrade_strategies
+    (tenant_id,category,strategy_setting,upgrade_time_of_day,upgrade_mode,exclude_plugins,include_plugins)
+VALUES($1::text::uuid,$2,$3,
+       $4,$5,$6,$7)
+ON CONFLICT (tenant_id,category) DO UPDATE SET strategy_setting=EXCLUDED.strategy_setting,
+    upgrade_time_of_day=EXCLUDED.upgrade_time_of_day,upgrade_mode=EXCLUDED.upgrade_mode,
+    exclude_plugins=EXCLUDED.exclude_plugins,include_plugins=EXCLUDED.include_plugins,
+    updated_at=CURRENT_TIMESTAMP
+`
+
+type SetPluginAutoUpgradeParams struct {
+	Tenant           string `json:"tenant"`
+	Category         string `json:"category"`
+	StrategySetting  string `json:"strategy_setting"`
+	UpgradeTimeOfDay int32  `json:"upgrade_time_of_day"`
+	UpgradeMode      string `json:"upgrade_mode"`
+	ExcludePlugins   []byte `json:"exclude_plugins"`
+	IncludePlugins   []byte `json:"include_plugins"`
+}
+
+func (q *Queries) SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error {
+	_, err := q.db.Exec(ctx, setPluginAutoUpgrade,
+		arg.Tenant,
+		arg.Category,
+		arg.StrategySetting,
+		arg.UpgradeTimeOfDay,
+		arg.UpgradeMode,
+		arg.ExcludePlugins,
+		arg.IncludePlugins,
+	)
+	return err
 }
 
 const storePluginPermissions = `-- name: StorePluginPermissions :exec

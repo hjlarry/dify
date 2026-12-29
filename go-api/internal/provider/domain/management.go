@@ -2,6 +2,8 @@ package domain
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"regexp"
 	"strings"
 )
@@ -111,4 +113,26 @@ type Manager interface {
 	Tasks(ctx context.Context, tenant string, page, size int) ([]Object, error)
 	Task(ctx context.Context, tenant, id string) (Object, error)
 	DeleteTask(ctx context.Context, tenant, id, identifier string) (bool, error)
+}
+
+type UpgradeSettings struct {
+	Setting string   `json:"strategy_setting"`
+	Time    int32    `json:"upgrade_time_of_day"`
+	Mode    string   `json:"upgrade_mode"`
+	Exclude []string `json:"exclude_plugins"`
+	Include []string `json:"include_plugins"`
+}
+
+// Missing rows present a disabled policy and a stable tenant slot. A read
+// must not opt workspaces into automatic upgrades.
+func AbsentUpgrade(tenant string) UpgradeSettings {
+	digest := sha256.Sum256([]byte(tenant))
+	slot := binary.BigEndian.Uint64(digest[:8]) % 96
+	return UpgradeSettings{Setting: "disabled", Time: int32(slot) * 900, Mode: "exclude", Exclude: []string{}, Include: []string{}}
+}
+func (u UpgradeSettings) Valid() bool {
+	if u.Setting != "latest" && u.Setting != "disabled" && u.Setting != "fix_only" || u.Mode != "exclude" && u.Mode != "all" && u.Mode != "partial" {
+		return false
+	}
+	return u.Exclude != nil && u.Include != nil
 }

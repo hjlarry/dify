@@ -495,3 +495,19 @@ CREATE TABLE public.tool_label_bindings (
     CONSTRAINT tool_label_bind_pkey PRIMARY KEY (id),
     CONSTRAINT unique_tool_label_bind UNIQUE (tool_id, label_name)
 );
+
+-- api/migrations/versions/{8bcc02c9bd07,f6a7b8c9d012}
+CREATE TABLE public.tenant_plugin_auto_upgrade_strategies (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    tenant_id uuid NOT NULL,
+    strategy_setting varchar(16) DEFAULT 'fix_only' NOT NULL,
+    upgrade_time_of_day integer NOT NULL,
+    upgrade_mode varchar(16) DEFAULT 'exclude' NOT NULL,
+    exclude_plugins json NOT NULL,
+    include_plugins json NOT NULL,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    category varchar(32) DEFAULT 'tool' NOT NULL,
+    CONSTRAINT tenant_plugin_auto_upgrade_strategy_pkey PRIMARY KEY (id),
+    CONSTRAINT unique_tenant_plugin_auto_upgrade_strategy UNIQUE (tenant_id,category)
+);

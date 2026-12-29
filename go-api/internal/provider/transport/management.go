@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -13,6 +14,9 @@ import (
 )
 
 func (a API) plugins(mux *http.ServeMux) {
+	a.handle(mux, "GET", "plugin/auto-upgrade/fetch", "", a.upgradeSettings)
+	a.handle(mux, "POST", "plugin/auto-upgrade/change", "plugin_preferences", a.upgradeSettings)
+	a.handle(mux, "POST", "plugin/auto-upgrade/exclude", "", a.excludeUpgrade)
 	for _, path := range []string{"list", "installed-ids", "permission/fetch"} {
 		a.handle(mux, "GET", "plugin/"+path, "", a.pluginList)
 	}
@@ -196,4 +200,45 @@ func (a API) pluginAction(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	}
 	ok, err := a.Service.Daemon.DeleteTask(ctx, sc.Tenant, id, r.PathValue("identifier"))
 	return pluginReply(w, "success", ok, err)
+}
+
+func (a API) upgradeSettings(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	if r.Method == "GET" {
+		category := r.URL.Query().Get("category")
+		if !domain.ValidCategory(category) {
+			return domain.ErrInvalid
+		}
+		policy, err := a.Service.Store.PluginAutoUpgrade(r.Context(), sc.Tenant, category)
+		return pluginReply(w, "", object{"category": category, "auto_upgrade": policy}, err)
+	}
+	var in struct {
+		Category string          `json:"category"`
+		Policy   json.RawMessage `json:"auto_upgrade"`
+	}
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return nil
+	}
+	policy := &domain.UpgradeSettings{Setting: "fix_only", Mode: "exclude", Exclude: []string{}, Include: []string{}}
+	if json.Unmarshal(in.Policy, &policy) != nil || policy == nil {
+		return domain.ErrInvalid
+	}
+	err := a.Service.Store.SavePluginAutoUpgrade(r.Context(), sc.Tenant, in.Category, *policy)
+	return pluginReply(w, "success", true, err)
+}
+
+func (a API) excludeUpgrade(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	if a.Service.Auth.Config.RBACEnabled {
+		if _, err := a.Service.Authorize(r.Context(), "plugin_preferences"); err != nil {
+			return err
+		}
+	}
+	var in struct {
+		Category string `json:"category"`
+		ID       string `json:"plugin_id"`
+	}
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return nil
+	}
+	err := a.Service.Store.ExcludePluginUpgrade(r.Context(), sc.Tenant, in.Category, in.ID)
+	return pluginReply(w, "success", true, err)
 }
