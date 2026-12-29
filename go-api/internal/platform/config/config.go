@@ -10,39 +10,40 @@ import (
 // Config holds runtime configuration for go-api and go-worker.
 type Config struct {
 	Console
-	HTTPAddr             string
-	TrustedProxyCIDRs    string
-	DatabaseURL          string
-	RedisURL             string
-	SecretKey            string
-	PasswordPepper       string
-	TriggerURL           string
-	WebhookBodyLimit     int
-	PluginDaemonURL      string
-	PluginMaxPackageSize int
-	PluginMaxBundleSize  int
-	MarketplaceAPIURL    string
-	PluginDaemonKey      string
-	PluginInnerKey       string
-	AgentShellEnabled    bool
-	SpaceCapabilities    bool
-	SpaceInsecureHTTP    bool
-	PluginDaemonTimeout  time.Duration
-	SandboxURL           string
-	SandboxAPIKey        string
-	EncryptDatasetIDs    bool
-	BillingEnabled       bool
-	BillingAPIURL        string
-	BillingQuotaAPIURL   string
-	BillingAPISecretKey  string
-	EnterpriseEnabled    bool
-	RBACEnabled          bool
-	EnterpriseAPIURL     string
-	EnterpriseRBACAPIURL string
-	EnterpriseAPISecret  string
-	SaaSGRPCAddr         string // Phase 2 optional unified gRPC transport
-	EnterpriseGRPCAddr   string // Phase 2 optional unified gRPC transport
-	Edition              string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
+	HTTPAddr                              string
+	TrustedProxyCIDRs                     string
+	DatabaseURL                           string
+	RedisURL                              string
+	SecretKey                             string
+	PasswordPepper                        string
+	TriggerURL                            string
+	WebhookBodyLimit                      int
+	WebFormRequests, WebFormWindowSeconds int
+	PluginDaemonURL                       string
+	PluginMaxPackageSize                  int
+	PluginMaxBundleSize                   int
+	MarketplaceAPIURL                     string
+	PluginDaemonKey                       string
+	PluginInnerKey                        string
+	AgentShellEnabled                     bool
+	SpaceCapabilities                     bool
+	SpaceInsecureHTTP                     bool
+	PluginDaemonTimeout                   time.Duration
+	SandboxURL                            string
+	SandboxAPIKey                         string
+	EncryptDatasetIDs                     bool
+	BillingEnabled                        bool
+	BillingAPIURL                         string
+	BillingQuotaAPIURL                    string
+	BillingAPISecretKey                   string
+	EnterpriseEnabled                     bool
+	RBACEnabled                           bool
+	EnterpriseAPIURL                      string
+	EnterpriseRBACAPIURL                  string
+	EnterpriseAPISecret                   string
+	SaaSGRPCAddr                          string // Phase 2 optional unified gRPC transport
+	EnterpriseGRPCAddr                    string // Phase 2 optional unified gRPC transport
+	Edition                               string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
 
 	SchedulePoller                     bool
 	SchedulePollInterval               time.Duration
@@ -67,6 +68,8 @@ func LoadFromEnv() Config {
 		PluginMaxPackageSize: envIntOr("PLUGIN_MAX_PACKAGE_SIZE", 15<<20),
 		MarketplaceAPIURL:    envOr("MARKETPLACE_API_URL", "https://marketplace.dify.ai"),
 		TriggerURL:           envOr("TRIGGER_URL", "http://localhost:5001"),
+		WebFormRequests:      envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS", 30),
+		WebFormWindowSeconds: envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_WINDOW_SECONDS", 60),
 		WebhookBodyLimit:     envIntOr("WEBHOOK_REQUEST_BODY_MAX_SIZE", 10<<20),
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),

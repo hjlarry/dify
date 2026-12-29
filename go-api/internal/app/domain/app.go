@@ -95,6 +95,8 @@ type Key struct {
 
 type Store interface {
 	SharedSite(context.Context, identity.WebApp) (Site, error)
+	FormSite(ctx context.Context, tenant, app string) (Site, error)
+	TakeWebRequest(ctx context.Context, key string, limit, window int) (bool, error)
 	SharedDefinition(context.Context, identity.WebApp) (WebDefinition, error)
 	ToolIcons(ctx context.Context, tenant string, ids []string) (map[string]any, error)
 	ConnectionRevision(ctx context.Context, tenant, app, snapshot string) (string, error)

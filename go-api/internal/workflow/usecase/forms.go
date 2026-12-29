@@ -306,3 +306,32 @@ func (s Forms) Submit(ctx context.Context, p domain.Principal, origin, token, ac
 	}
 	return f, s.Store.SubmitForm(ctx, sub, s.Timeout())
 }
+
+// ActiveLink authenticates the recipient directly, even in a browser without
+// a WebApp passport. Console-only previews require their account middleware.
+func (s Forms) ActiveLink(ctx context.Context, token string) (domain.FormRecord, domain.Recipient, error) {
+	f, r, err := s.Store.FormByToken(ctx, token)
+	if err != nil {
+		return f, r, err
+	}
+	switch r.Kind {
+	case "standalone_web_app", "email_member", "email_external", "backstage":
+	default:
+		return domain.FormRecord{}, domain.Recipient{}, domain.ErrNoForm
+	}
+	return f, r, f.Active(time.Now(), s.Timeout())
+}
+
+func (s Forms) SubmitLink(ctx context.Context, token, action string, data engine.Fields) (domain.FormRecord, error) {
+	f, r, err := s.ActiveLink(ctx, token)
+	if err != nil {
+		return f, err
+	}
+	body, err := nodes.NormalizeSubmission(ctx, f.Definition, action, data, false, nil)
+	if err != nil {
+		return f, err
+	}
+	// Only the recipient is known. A bearer link never attributes the action
+	// to the initiating user or to the account that designed this form.
+	return f, s.Store.SubmitForm(ctx, domain.Submission{Tenant: f.Tenant, App: f.App, Run: f.Run, Form: f.ID, Recipient: r.ID, Action: action, Token: token, Data: body}, s.Timeout())
+}

@@ -116,7 +116,7 @@ func (q *Queries) SharedDefinition(ctx context.Context, arg SharedDefinitionPara
 }
 
 const sharedSite = `-- name: SharedSite :one
-SELECT t.plan,coalesce(t.custom_config,'')::text AS custom_config,a.mode,
+SELECT a.enable_site,t.plan,coalesce(t.custom_config,'')::text AS custom_config,a.mode,
  coalesce(m.agent_mode,'')::text AS agent_mode,
  json_build_object('title',s.title,'chat_color_theme',s.chat_color_theme,
    'chat_color_theme_inverted',s.chat_color_theme_inverted,'icon_type',s.icon_type,'icon',s.icon,
@@ -127,20 +127,24 @@ SELECT t.plan,coalesce(t.custom_config,'')::text AS custom_config,a.mode,
 FROM sites s JOIN apps a ON a.id=s.app_id JOIN tenants t ON t.id=a.tenant_id
 LEFT JOIN app_model_configs m ON a.mode='chat' AND m.id=a.app_model_config_id AND m.app_id=a.id
 WHERE t.status<>'archive' AND t.id=$1::text::uuid AND a.id=$2::text::uuid
- AND s.id=$3::text::uuid AND s.code=$4::text
- AND a.enable_site AND a.status='normal' AND s.status='normal'
- AND coalesce(a.app_model_config_id::text,'')=$5::text
+ AND ($3::boolean OR (
+  s.id=nullif($4::text,'')::uuid AND s.code=$5::text
+  AND a.enable_site AND a.status='normal' AND s.status='normal'
+  AND coalesce(a.app_model_config_id::text,'')=$6::text))
+ORDER BY s.created_at,s.id LIMIT 1
 `
 
 type SharedSiteParams struct {
 	Tenant      string `json:"tenant"`
 	App         string `json:"app"`
+	FormLink    bool   `json:"form_link"`
 	Site        string `json:"site"`
 	Code        string `json:"code"`
 	ModelConfig string `json:"model_config"`
 }
 
 type SharedSiteRow struct {
+	EnableSite   bool   `json:"enable_site"`
 	Plan         string `json:"plan"`
 	CustomConfig string `json:"custom_config"`
 	Mode         string `json:"mode"`
@@ -152,12 +156,14 @@ func (q *Queries) SharedSite(ctx context.Context, arg SharedSiteParams) (SharedS
 	row := q.db.QueryRow(ctx, sharedSite,
 		arg.Tenant,
 		arg.App,
+		arg.FormLink,
 		arg.Site,
 		arg.Code,
 		arg.ModelConfig,
 	)
 	var i SharedSiteRow
 	err := row.Scan(
+		&i.EnableSite,
 		&i.Plan,
 		&i.CustomConfig,
 		&i.Mode,

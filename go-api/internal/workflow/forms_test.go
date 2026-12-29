@@ -19,15 +19,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
 
-const approvalGraph = `{"nodes":[
- {"id":"s","data":{"type":"start","variables":[{"variable":"text","type":"text-input","required":true}]}},
- {"id":"r","data":{"type":"human-input","title":"审核","form_content":"{{#s.text#}} {{#$output.note#}}",
- "delivery_methods":[{"type":"webapp"},{"type":"email","config":{"subject":"审核","body":"{{#s.text#}} {{#url#}}","debug_mode":true,"recipients":{"items":[{"type":"external","email":"a@example.org"},{"type":"external","email":"a@example.org"}]}}}],
- "inputs":[{"type":"paragraph","output_variable_name":"note","default":{"type":"variable","selector":["s","text"]}}],
- "user_actions":[{"id":"ok","title":"批准"}]}},
- {"id":"e","data":{"type":"end","outputs":[{"variable":"answer","value_selector":["r","__rendered_content"]}]}},
- {"id":"expired","data":{"type":"end","outputs":[{"variable":"state","value_selector":["r","__action_id"]}]}}
- ],"edges":[{"source":"s","target":"r"},{"source":"r","sourceHandle":"ok","target":"e"},{"source":"r","sourceHandle":"__timeout","target":"expired"}]}`
+const approvalGraph = workflowtest.ApprovalGraph
 
 func readFrames(t *testing.T, s *workflow.Service, o domain.RunOwner) ([]string, map[string][]engine.Fields) {
 	t.Helper()

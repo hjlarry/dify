@@ -1,6 +1,7 @@
 package domain
 
 type Site struct {
+	Enabled    bool
 	Settings   View
 	Plan, Mode string
 	Custom     struct {

@@ -34,8 +34,8 @@ func shareHost(t *testing.T, graph string) *shared {
 	t.Helper()
 	c, w := workflowtest.Host(t, "http://127.0.0.1:1", "testing")
 	console, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
-	chats, launch := apptest.Register(c, w, tokens.Store)
-	workflowtest.RegisterWeb(c, w, launch)
+	chats, launch, svc := apptest.Register(c, w, tokens.Store)
+	workflowtest.RegisterWeb(c, w, launch, svc)
 	conversationtest.RegisterWeb(c, chats, launch)
 	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired)
 	h := &shared{Console: c, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}
