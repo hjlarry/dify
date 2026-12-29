@@ -107,7 +107,7 @@ func (s *Service) mergeMCPClient(ctx context.Context, tenant, raw string, auth *
 		}
 		id, _ = previous["client_id"].(string)
 	}
-	info := Object{"client_id": id, "client_name": "Dify", "is_dynamic_registration": false}
+	client := domain.MCPClient{ID: id}
 	if auth.Secret != nil {
 		secret := *auth.Secret
 		if secret != "" && secret == mask["client_secret"] {
@@ -116,7 +116,16 @@ func (s *Service) mergeMCPClient(ctx context.Context, tenant, raw string, auth *
 			}
 			secret, _ = previous["client_secret"].(string)
 		}
-		info["encrypted_client_secret"], err = s.sealMCPString(ctx, tenant, secret)
+		client.Secret = secret
+	}
+	return s.sealMCPClient(ctx, tenant, client, false)
+}
+
+func (s *Service) sealMCPClient(ctx context.Context, tenant string, client domain.MCPClient, dynamic bool) (string, error) {
+	info := Object{"client_id": client.ID, "client_name": "Dify", "is_dynamic_registration": dynamic}
+	if client.Secret != "" {
+		var err error
+		info["encrypted_client_secret"], err = s.sealMCPString(ctx, tenant, client.Secret)
 		if err != nil {
 			return "", err
 		}

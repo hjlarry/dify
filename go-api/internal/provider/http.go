@@ -29,6 +29,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	store := &repo.Store{Pool: storage.PG, Cache: storage.Redis, Prefix: cfg.RedisPrefix, Secret: cfg.SecretKey}
 	svc := &usecase.Service{
 		Auth: auth, Daemon: client,
+		MCPOAuth:       adapter.NewMCPOAuth(),
 		FetchAPISchema: adapter.FetchAPISchema,
 		Packages:       adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL},
 		Store:          store,

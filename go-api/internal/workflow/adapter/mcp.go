@@ -218,9 +218,9 @@ func mcpClient(row provider.MCPTool) *http.Client {
 	return client
 }
 
-// DiscoverMCP uses workspace authorization only. The identity of a future
+// manageMCP uses workspace authorization only. The identity of a future
 // workflow caller is unavailable during catalog discovery.
-func (t ToolProviders) DiscoverMCP(ctx context.Context, tenant string, row provider.MCPTool) ([]provider.Object, error) {
+func (t ToolProviders) manageMCP(ctx context.Context, tenant string, row provider.MCPTool, check bool) ([]provider.Object, error) {
 	t.Builtin.Owner.Tenant = tenant
 	row.Mode = "off"
 	endpoint, headers, err := t.mcpTarget(ctx, row)
@@ -230,9 +230,23 @@ func (t ToolProviders) DiscoverMCP(ctx context.Context, tenant string, row provi
 	client := mcpClient(row)
 	defer client.CloseIdleConnections()
 	session := mcpSession{client: client, endpoint: endpoint, headers: headers}
-	result, err := session.list(ctx)
+	var result []provider.Object
+	if check {
+		_, err = session.connected(ctx, func() (engine.Fields, error) { return nil, nil })
+	} else {
+		result, err = session.list(ctx)
+	}
 	if err != nil && session.authRequired {
 		return nil, &provider.MCPChallenge{Authenticate: session.authChallenge}
 	}
 	return result, err
+}
+
+func (t ToolProviders) DiscoverMCP(ctx context.Context, tenant string, row provider.MCPTool) ([]provider.Object, error) {
+	return t.manageMCP(ctx, tenant, row, false)
+}
+
+func (t ToolProviders) CheckMCP(ctx context.Context, tenant string, row provider.MCPTool) error {
+	_, err := t.manageMCP(ctx, tenant, row, true)
+	return err
 }

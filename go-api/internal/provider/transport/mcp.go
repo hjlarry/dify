@@ -15,6 +15,8 @@ import (
 func (a API) registerMCP(mux *http.ServeMux) {
 	const path = "tool-provider/mcp"
 	a.handle(mux, "POST", path, "", a.mcp("create", false))
+	a.handle(mux, "POST", path+"/auth", "", a.mcpAuth)
+	mux.HandleFunc("GET /console/api/mcp/oauth/callback", a.mcpCallback)
 	a.handle(mux, "PUT", path, "", a.mcp("set", false))
 	a.handle(mux, "DELETE", path, "", a.mcp("delete", false))
 	a.handle(mux, "GET", path+"/tools/{provider_id...}", "", a.mcp("describe", false))
@@ -162,4 +164,35 @@ func (a API) mcp(op string, open bool) action {
 		httpserver.WriteJSON(w, status, v)
 		return nil
 	}
+}
+
+func (a API) mcpAuth(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	body, ok := httpserver.ReadOpenBody(w, r, "MCPAuthPayload", bodyLimit)
+	if !ok {
+		return nil
+	}
+	id := toolString(body, "provider_id")
+	code := body.String("authorization_code", false, 0)
+	if !body.ValidFields(w) {
+		return nil
+	}
+	out, err := a.Service.AuthorizeMCP(r.Context(), sc, id, code != nil)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
+	return nil
+}
+
+func (a API) mcpCallback(w http.ResponseWriter, r *http.Request) {
+	b := httpserver.OpenQuery(r)
+	nonce, code := toolString(b, "state"), toolString(b, "code")
+	if !b.ValidFields(w) {
+		return
+	}
+	if err := a.Service.FinishMCP(r.Context(), nonce, code); err != nil {
+		failure(w, err)
+		return
+	}
+	http.Redirect(w, r, strings.TrimRight(a.Service.Auth.Config.ConsoleWebURL, "/")+"/oauth-callback", http.StatusFound)
 }
