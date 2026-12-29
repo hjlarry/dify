@@ -15,6 +15,7 @@ import (
 
 func (a API) runRoutes(mux *http.ServeMux) {
 	a.inspectorRoutes(mux)
+	a.callLogRoutes(mux)
 	a.console(mux, "GET", "/workflow-runs/{run_id}/agent-call-statuses", "app_test_and_run", a.previewCallStatuses)
 	a.console(mux, "GET", "/workflow-app-logs/{run_id}/agent-call-node-executions", "app_log_and_annotation", a.workflowCallNodes)
 	const permission = "app_create_and_management"

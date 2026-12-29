@@ -189,6 +189,8 @@ type Querier interface {
 	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
 	CallCandidatePage(ctx context.Context, arg CallCandidatePageParams) ([]CallCandidatePageRow, error)
+	// An absent tool file is distinguishable from a denied file only for its owner.
+	CallLogDeliveries(ctx context.Context, arg CallLogDeliveriesParams) ([]CallLogDeliveriesRow, error)
 	CallProducerKey(ctx context.Context, arg CallProducerKeyParams) (string, error)
 	CallProgressHistory(ctx context.Context, arg CallProgressHistoryParams) ([]CallProgressHistoryRow, error)
 	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
@@ -370,6 +372,7 @@ type Querier interface {
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
+	DirectLogCallOwner(ctx context.Context, arg DirectLogCallOwnerParams) (string, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
 	DisconnectWorkspaceClient(ctx context.Context, arg DisconnectWorkspaceClientParams) (int64, error)
@@ -383,6 +386,7 @@ type Querier interface {
 	DocumentSummaryStatus(ctx context.Context, arg DocumentSummaryStatusParams) ([]DocumentSummaryStatusRow, error)
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
 	DraftBuilder(ctx context.Context, arg DraftBuilderParams) (DraftBuilderRow, error)
+	DraftCallExecution(ctx context.Context, arg DraftCallExecutionParams) (DraftCallExecutionRow, error)
 	DraftCallWorkflow(ctx context.Context, arg DraftCallWorkflowParams) (string, error)
 	DraftEnvironment(ctx context.Context, arg DraftEnvironmentParams) (string, error)
 	DropAppWorkflowBindings(ctx context.Context, arg DropAppWorkflowBindingsParams) error
@@ -655,6 +659,7 @@ type Querier interface {
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
 	MemberMutationTarget(ctx context.Context, arg MemberMutationTargetParams) (MemberMutationTargetRow, error)
+	MessageCallLogRoot(ctx context.Context, arg MessageCallLogRootParams) (string, error)
 	MessagePage(ctx context.Context, arg MessagePageParams) ([]MessagePageRow, error)
 	MessagePageFiles(ctx context.Context, arg MessagePageFilesParams) ([]MessagePageFilesRow, error)
 	MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error)
@@ -664,6 +669,7 @@ type Querier interface {
 	MessageUpload(ctx context.Context, arg MessageUploadParams) (MessageUploadRow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
+	NativeCallLogTarget(ctx context.Context, arg NativeCallLogTargetParams) (NativeCallLogTargetRow, error)
 	NestedCallDelivery(ctx context.Context, arg NestedCallDeliveryParams) (bool, error)
 	NestedCallOwner(ctx context.Context, arg NestedCallOwnerParams) (AgentCallParentRun, error)
 	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
@@ -751,6 +757,7 @@ type Querier interface {
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PublishWorkflowTool(ctx context.Context, arg PublishWorkflowToolParams) (string, error)
+	PublishedCallExecution(ctx context.Context, arg PublishedCallExecutionParams) (string, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PublishedVersions(ctx context.Context, arg PublishedVersionsParams) ([]PublishedVersionsRow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
@@ -1058,6 +1065,7 @@ type Querier interface {
 	// by several nodes. Use the same ordering across different workflows.
 	WorkflowCallOwners(ctx context.Context, arg WorkflowCallOwnersParams) ([]WorkflowCallOwnersRow, error)
 	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
+	WorkflowLogParents(ctx context.Context, arg WorkflowLogParentsParams) ([]string, error)
 	// Node notifications contain identifiers only. The app viewer must never
 	// receive private chunks or tool payloads from someone else's run stream.
 	WorkflowOutputChanges(ctx context.Context, arg WorkflowOutputChangesParams) ([]WorkflowOutputChangesRow, error)
