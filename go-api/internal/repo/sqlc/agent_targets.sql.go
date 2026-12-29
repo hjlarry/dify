@@ -17,17 +17,18 @@ WITH RECURSIVE lineage AS (
  AND p.app_id=$1::text::uuid AND p.root_run_id=$6::text::uuid
  AND p.principal_id=$7::text::uuid AND p.principal_kind=$8
  AND p.parent_agent_id=$2::text::uuid AND p.surface=$3
- AND p.closed_at IS NULL AND p.deadline_at>timezone('UTC',clock_timestamp())
+ AND ($9::boolean OR (p.closed_at IS NULL AND p.deadline_at>timezone('UTC',clock_timestamp())))
  UNION
  SELECT a.id,a.app_id,a.parent_call_id,a.parent_agent_id,a.conversation_id,a.config->>'configuration_id',a.config->>'entry_point',a.tenant_id,a.root_run_id,a.principal_id,a.principal_kind
  FROM lineage l JOIN agent_calls c ON c.id=l.parent_call_id AND c.tenant_id=l.tenant_id AND c.root_run_id=l.root_run_id
  AND c.target_id=l.parent_agent_id AND c.target_kind='dify' AND c.snapshot_id=l.snapshot
  AND c.context_id=l.conversation_id AND c.dispatch_token IS NOT NULL
- AND (c.id=l.id OR c.execution_ref=l.id::text) AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL
- AND c.status IN ('dispatching','running','outcome_unknown')
+ AND (c.id=l.id OR c.execution_ref=l.id::text)
+ AND (($9::boolean AND c.execution_ref IS NOT NULL) OR (c.terminal_at IS NULL AND c.stop_requested_at IS NULL
+  AND c.status IN ('dispatching','running','outcome_unknown')))
  JOIN agent_call_parent_runs a ON a.id=c.parent_run_id AND a.tenant_id=c.tenant_id AND a.root_run_id=l.root_run_id
  AND a.principal_id=l.principal_id AND a.principal_kind=l.principal_kind
- AND a.closed_at IS NULL AND a.deadline_at>timezone('UTC',clock_timestamp())
+ AND ($9::boolean OR (a.closed_at IS NULL AND a.deadline_at>timezone('UTC',clock_timestamp())))
 )
 SELECT root.app_id::text AS root_app, coalesce(root.entry,'')::text AS entry,
  origin.enable_api,origin.enable_site,coalesce(u.account_id::text,'')::text AS linked,
@@ -47,14 +48,15 @@ WHERE root.parent_call_id IS NULL
 `
 
 type AgentCallActorParams struct {
-	App       string `json:"app"`
-	Agent     string `json:"agent"`
-	Surface   string `json:"surface"`
-	Launch    string `json:"launch"`
-	Tenant    string `json:"tenant"`
-	Root      string `json:"root"`
-	Actor     string `json:"actor"`
-	ActorRole string `json:"actor_role"`
+	App        string `json:"app"`
+	Agent      string `json:"agent"`
+	Surface    string `json:"surface"`
+	Launch     string `json:"launch"`
+	Tenant     string `json:"tenant"`
+	Root       string `json:"root"`
+	Actor      string `json:"actor"`
+	ActorRole  string `json:"actor_role"`
+	Historical bool   `json:"historical"`
 }
 
 type AgentCallActorRow struct {
@@ -80,6 +82,7 @@ func (q *Queries) AgentCallActor(ctx context.Context, arg AgentCallActorParams) 
 		arg.Root,
 		arg.Actor,
 		arg.ActorRole,
+		arg.Historical,
 	)
 	var i AgentCallActorRow
 	err := row.Scan(

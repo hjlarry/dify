@@ -67,3 +67,31 @@ func (s Runs) PublishCallFile(ctx context.Context, p domain.CallParent, child do
 	})
 	return out, err
 }
+
+func (s Runs) ReplyDeliveries(ctx context.Context, p domain.Principal, conversation string, messages []string) ([]domain.ReplyDelivery, error) {
+	if len(messages) == 0 {
+		return nil, nil
+	}
+	if !p.Valid() || !domain.CallUUID(conversation) || len(messages) > 100 {
+		return nil, domain.ErrCallFileDenied
+	}
+	roots := make([]string, len(messages))
+	for i, id := range messages {
+		if !domain.CallUUID(id) {
+			return nil, domain.ErrCallFileDenied
+		}
+		roots[i] = domain.AgentMessageLaunch(p.App, id)
+	}
+	rows, err := sqlc.New(s.Pool).AgentReplyDeliveries(ctx, sqlc.AgentReplyDeliveriesParams{Tenant: p.Tenant, App: p.App, Actor: p.User, ActorRole: p.StoredRole(), Conversation: conversation, Launches: roots})
+	if err != nil {
+		return nil, err
+	}
+	var files []domain.ReplyDelivery
+	for _, r := range rows {
+		if r.Launch != domain.AgentMessageLaunch(p.App, r.MessageID) {
+			continue
+		}
+		files = append(files, domain.ReplyDelivery{Launch: r.Launch, Native: r.Native, Message: r.MessageID, ID: r.FileID, Name: r.Name, Media: r.MimeType, Size: r.Size, Key: r.FileKey})
+	}
+	return files, nil
+}

@@ -84,7 +84,7 @@ func Delta(t domain.Turn, emit Emit, text string) error {
 	return Send(emit, Frame(t, kind, fields))
 }
 
-func DirectEnd(t domain.Turn, reply run.Reply, err error, emit Emit) (Object, error) {
+func DirectEnd(t domain.Turn, reply run.Reply, files []Object, err error, emit Emit) (Object, error) {
 	if err != nil {
 		failure := DirectFailure(err)
 		if emit == nil {
@@ -98,6 +98,9 @@ func DirectEnd(t domain.Turn, reply run.Reply, err error, emit Emit) (Object, er
 	frame, err := ReplyFrame(t, reply, run.StreamEvent{}, emit != nil)
 	if err != nil {
 		return nil, err
+	}
+	if emit != nil && len(files) > 0 {
+		frame["files"] = files
 	}
 	return frame, Send(emit, frame)
 }

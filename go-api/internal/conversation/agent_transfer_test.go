@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 func (c parentClient) uploadTicket(authority obj, session, name, media string, size int) string {
@@ -95,4 +97,67 @@ func TestAgentCallFileTransfers(t *testing.T) {
 	h.sendFile(upload, name, mime, "原文", 403)
 	h.request("GET", uri, nil, 403).Body.Close()
 	h.readTicket(delivered["download_uri"].(string), "原文")
+}
+
+func TestAgentReplyDeliveries(t *testing.T) {
+	h := newHost(t, greeting)
+	ctx := t.Context()
+	h.credentials()
+	h.connectAgent(nil)
+	h.req.Origin, h.req.Role, h.req.User, h.req.Session = "explore", "account", h.c.Account, ""
+	c := h.temporaryClient(agentSoul)
+	w, _, auth := c.prepareChild(true)
+	c.bindChild(w, auth)
+	const name = "随附.txt"
+	upload := c.uploadTicket(auth, w.Record.Context, name, "text/plain", 10)
+	f := h.sendFile(upload, name, "text/plain", "document", 201)
+	c.child(auth, "publish_artifact", obj{"reference": f["reference"]}, 200)
+	if err := h.s.Workflows.Runs.FinishCall(ctx, w.CallPermit, run.CallTerminal{Key: "native:1", Status: "succeeded", Output: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.exec("UPDATE messages SET status='normal',error=NULL WHERE id=$1", c.owner.Message)
+	cards := func(n int) []obj {
+		t.Helper()
+		page, err := h.s.Messages(ctx, h.req.Caller, c.owner.Conversation, "", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := page["data"].([]obj)
+		if len(items) != 1 {
+			t.Fatal("bad history length", len(items))
+		}
+		files := items[0]["message_files"].([]obj)
+		if len(files) != n {
+			t.Fatalf("got %d cards want %d", len(files), n)
+		}
+		return files
+	}
+	cards(0)
+	offer := c.op("wait", obj{"call_id": w.ID})
+	if offer["delivery_token"] == nil {
+		t.Fatal(offer)
+	}
+	cards(0)
+	saved := obj{"layers": obj{"agent_call": obj{"run_id": c.native, "receipts": []obj{{"call_id": w.ID, "delivery_token": offer["delivery_token"]}}}}}
+	if err := h.s.Workflows.Runs.AckCallSnapshot(ctx, w.Parent, c.native, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Workflows.Runs.CloseCallParent(ctx, w.Parent); err != nil {
+		t.Fatal(err)
+	}
+	item := cards(1)[0]
+	if item["id"] != f["id"] || item["belongs_to"] != "assistant" || item["filename"] != name || item["upload_file_id"] != nil || item["type"] != "document" {
+		t.Fatal("wrong history card")
+	}
+	url := strings.TrimPrefix(item["url"].(string), h.s.Workflows.Knowledge.Files.BaseURL)
+	if !strings.HasPrefix(url, "/files/agent-call/download?ticket=reply.") {
+		t.Fatal("unscoped download")
+	}
+	h.readTicket(url, "document")
+	h.exec("UPDATE messages SET error='generation failed' WHERE id=$1", c.owner.Message)
+	cards(0)
+	h.request("GET", url, nil, 403).Body.Close()
+	h.exec("UPDATE messages SET error=NULL WHERE id=$1", c.owner.Message)
+	h.exec("UPDATE conversations SET is_deleted=true WHERE id=$1", c.owner.Conversation)
+	h.request("GET", url, nil, 403).Body.Close()
 }

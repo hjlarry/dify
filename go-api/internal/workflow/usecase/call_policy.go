@@ -10,7 +10,7 @@ import (
 )
 
 type CallAccess interface {
-	CallActor(context.Context, domain.CallParent) (domain.CallActor, error)
+	CallActor(context.Context, domain.CallParent, bool) (domain.CallActor, error)
 	CallRelease(context.Context, domain.CallParent, domain.CallTarget, string) (domain.CallRelease, error)
 }
 
@@ -18,6 +18,9 @@ type CallPolicy struct {
 	Store      CallAccess
 	Enterprise commercial.EnterprisePort
 	RBAC       bool
+	// Historical is only for rechecking previously saved receipts. It
+	// never grants the ability to submit a call or write a file.
+	Historical bool
 }
 
 func (a CallPolicy) account(ctx context.Context, p domain.CallParent, member, kind, id, creator string) (bool, error) {
@@ -63,7 +66,7 @@ func (a CallPolicy) endUser(ctx context.Context, p domain.CallParent, v domain.C
 }
 
 func (a CallPolicy) Parent(ctx context.Context, p domain.CallParent) (domain.CallActor, error) {
-	v, err := a.Store.CallActor(ctx, p)
+	v, err := a.Store.CallActor(ctx, p, a.Historical)
 	if errors.Is(err, domain.ErrCallParentDenied) {
 		return domain.CallActor{}, domain.ErrCallParentDenied
 	}

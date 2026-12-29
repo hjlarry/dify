@@ -75,3 +75,27 @@ SELECT EXISTS(SELECT 1 FROM agent_call_parent_runs p
  WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.root_run_id=sqlc.arg(root)::text::uuid
  AND p.parent_call_id=sqlc.arg(child)::text::uuid AND p.native_run_id=sqlc.arg(native)::text::uuid
  AND f.file_id=sqlc.arg(file_id)::text::uuid);
+
+-- name: AgentReplyDeliveries :many
+-- Only an acknowledged, successful direct child of the exact message may
+-- publish a card. Re-read this chain for downloads as well as history.
+SELECT p.id::text AS launch,p.native_run_id::text AS native,m.id::text AS message_id,
+ f.file_id::text AS file_id,f.name,f.mime_type,f.size,t.file_key
+FROM agent_call_parent_runs p
+JOIN messages m ON m.id=p.source_message_id AND m.app_id=p.app_id AND m.conversation_id=p.conversation_id
+JOIN conversations v ON v.id=m.conversation_id AND v.app_id=p.app_id
+JOIN agent_calls c ON c.parent_run_id=p.id AND c.root_run_id=p.id AND c.tenant_id=p.tenant_id
+JOIN agent_call_files f ON f.call_id=c.id AND f.tenant_id=p.tenant_id
+JOIN tool_files t ON t.id=f.file_id AND t.tenant_id=p.tenant_id AND t.user_id=p.principal_id
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text::uuid
+ AND p.id=ANY(sqlc.arg(launches)::text[]::uuid[]) AND p.root_run_id=p.id AND p.parent_call_id IS NULL
+ AND p.conversation_id=sqlc.arg(conversation)::text::uuid AND p.surface='agent_app' AND p.native_run_id IS NOT NULL
+ AND p.principal_kind=sqlc.arg(actor_role)::text AND p.principal_id=sqlc.arg(actor)::text::uuid
+ AND NOT v.is_deleted AND m.status='normal' AND m.error IS NULL
+ AND ((p.principal_kind='account' AND m.from_account_id=p.principal_id AND v.from_account_id=p.principal_id
+       AND m.from_end_user_id IS NULL AND v.from_end_user_id IS NULL)
+   OR (p.principal_kind='end_user' AND m.from_end_user_id=p.principal_id AND v.from_end_user_id=p.principal_id
+       AND m.from_account_id IS NULL AND v.from_account_id IS NULL))
+ AND c.target_kind IN ('dify','temporary') AND c.status='succeeded' AND c.delivery_consumed_at IS NOT NULL
+ AND t.agent_run_id IS NOT NULL AND replace(t.agent_run_id::text,'-','')=replace(c.execution_ref,'-','')
+ORDER BY f.created_at,f.id;

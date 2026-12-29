@@ -38,8 +38,11 @@ type callSelection struct {
 }
 
 func (s *Service) selectCall(ctx context.Context, p domain.CallParent, t domain.CallTarget, pin string, refs []string) (callSelection, error) {
+	return s.selectCallWithPolicy(ctx, s.callPolicy(), p, t, pin, refs)
+}
+
+func (s *Service) selectCallWithPolicy(ctx context.Context, policy usecase.CallPolicy, p domain.CallParent, t domain.CallTarget, pin string, refs []string) (callSelection, error) {
 	var v callSelection
-	policy := s.callPolicy()
 	actor, err := policy.Parent(ctx, p)
 	if err != nil {
 		return v, err

@@ -81,6 +81,9 @@ type Querier interface {
 	AgentKnowledgeExecution(ctx context.Context, arg AgentKnowledgeExecutionParams) (string, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
+	// Only an acknowledged, successful direct child of the exact message may
+	// publish a card. Re-read this chain for downloads as well as history.
+	AgentReplyDeliveries(ctx context.Context, arg AgentReplyDeliveriesParams) ([]AgentReplyDeliveriesRow, error)
 	AgentSessionConfig(ctx context.Context, arg AgentSessionConfigParams) (AgentSessionConfigRow, error)
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)

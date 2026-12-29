@@ -115,7 +115,15 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return usecase.DirectEnd(*t, reply, err, emit)
+	var cards []object
+	if err == nil && emit != nil && result.Launch != nil {
+		files, e := s.replyFiles(ctx, t.Caller, t.Conversation, []string{t.Message}, true)
+		if e != nil {
+			return nil, e
+		}
+		cards = files[t.Message]
+	}
+	return usecase.DirectEnd(*t, reply, cards, err, emit)
 }
 
 func (s *Service) supervise(parent context.Context, t domain.Turn, result *domain.DirectResult, emit usecase.Emit, runModel respond) error {

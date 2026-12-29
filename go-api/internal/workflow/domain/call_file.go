@@ -72,3 +72,8 @@ type CallFileOwner struct {
 func (o CallFileOwner) Valid() bool {
 	return o.Parent.Valid() && CallUUID(o.Native) && (o.Child == "" && o.Parent.Native == o.Native && o.Parent.Call == "" || CallUUID(o.Child) && CallUUID(o.Context))
 }
+
+type ReplyDelivery struct {
+	Launch, Native, Message, ID, Name, Media, Key string
+	Size                                          int32
+}

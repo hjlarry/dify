@@ -116,9 +116,17 @@ func (s *Service) Messages(ctx context.Context, c domain.Caller, id, cursor stri
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, len(rows))
+	for i, m := range rows {
+		ids[i] = m.ID
+	}
+	cards, err := s.replyFiles(ctx, c, id, ids, false)
+	if err != nil {
+		return nil, err
+	}
 	data := make([]object, 0, len(rows))
 	for _, m := range rows {
-		v, err := s.message(ctx, c, id, m)
+		v, err := s.message(ctx, c, id, m, cards[m.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -127,7 +135,7 @@ func (s *Service) Messages(ctx context.Context, c domain.Caller, id, cursor stri
 	return object{"limit": limit, "has_more": more, "data": data}, nil
 }
 
-func (s *Service) message(ctx context.Context, c domain.Caller, id string, m repo.Message) (object, error) {
+func (s *Service) message(ctx context.Context, c domain.Caller, id string, m repo.Message, cards []object) (object, error) {
 	inputs, err := s.Inputs(ctx, c, id, json.RawMessage(m.Inputs))
 	if err != nil {
 		return nil, err
@@ -156,7 +164,7 @@ func (s *Service) message(ctx context.Context, c domain.Caller, id string, m rep
 	fs := s.Workflows.Knowledge.Files
 	answer := fs.Preview.RenewMessageLinks(m.Answer, fs.BaseURL, time.Now())
 	result := object{"id": m.ID, "conversation_id": id, "parent_message_id": optional(m.ParentID), "inputs": inputs, "query": m.Query, "answer": answer,
-		"feedback": feedback, "retriever_resources": resources, "created_at": m.CreatedAt.Time.Unix(), "agent_thoughts": thoughts, "message_files": attachments,
+		"feedback": feedback, "retriever_resources": resources, "created_at": m.CreatedAt.Time.Unix(), "agent_thoughts": thoughts, "message_files": append(attachments, cards...),
 		"message_tokens": m.MessageTokens, "answer_tokens": m.AnswerTokens, "total_tokens": int64(m.MessageTokens) + int64(m.AnswerTokens),
 		"provider_response_latency": m.ProviderResponseLatency, "total_price": optional(m.TotalPrice), "currency": m.Currency, "status": m.Status, "error": m.Error, "extra_contents": []any{}}
 	if c.Origin != "service-api" {

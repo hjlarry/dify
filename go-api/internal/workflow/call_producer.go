@@ -53,7 +53,9 @@ func (s *Service) callFileOwner(ctx context.Context, launch, native, child, toke
 	if err != nil {
 		return domain.CallFileOwner{}, err
 	}
-	if _, err = s.callPolicy().Parent(ctx, o.Parent); err != nil {
+	policy := s.callPolicy()
+	policy.Historical = !live
+	if _, err = policy.Parent(ctx, o.Parent); err != nil {
 		return domain.CallFileOwner{}, domain.ErrCallFileDenied
 	}
 	return o, nil

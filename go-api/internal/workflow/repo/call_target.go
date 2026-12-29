@@ -30,11 +30,11 @@ func callRelease(ctx context.Context, q *sqlc.Queries, p domain.CallParent, targ
 	return domain.CallRelease{Agent: target.ID, App: row.App, Creator: row.Creator, Name: row.Name, Snapshot: row.VersionID, Summary: row.Summary, Home: row.Home, Config: row.ConfigSnapshot, Soul: soul, SkillIDs: row.Skills}, nil
 }
 
-func (s Runs) CallActor(ctx context.Context, p domain.CallParent) (domain.CallActor, error) {
+func (s Runs) CallActor(ctx context.Context, p domain.CallParent, historical bool) (domain.CallActor, error) {
 	if !p.Valid() {
 		return domain.CallActor{}, domain.ErrCallParentDenied
 	}
-	r, err := sqlc.New(s.Pool).AgentCallActor(ctx, sqlc.AgentCallActorParams{App: p.App, Agent: p.Agent, Surface: p.Surface, Launch: p.ID, Tenant: p.Tenant, Root: p.Root, Actor: p.User, ActorRole: p.StoredRole()})
+	r, err := sqlc.New(s.Pool).AgentCallActor(ctx, sqlc.AgentCallActorParams{Historical: historical, App: p.App, Agent: p.Agent, Surface: p.Surface, Launch: p.ID, Tenant: p.Tenant, Root: p.Root, Actor: p.User, ActorRole: p.StoredRole()})
 	if err != nil {
 		return domain.CallActor{}, noRow(err, domain.ErrCallParentDenied)
 	}

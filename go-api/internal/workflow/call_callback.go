@@ -22,7 +22,9 @@ func (s *Service) ChildContext(ctx context.Context, tenant, app, conversation st
 	if report {
 		refs = nil
 	}
-	v, err := s.selectCall(ctx, w.Parent, w.Record.Target, w.Record.Snapshot, refs)
+	policy := s.callPolicy()
+	policy.Historical = report
+	v, err := s.selectCallWithPolicy(ctx, policy, w.Parent, w.Record.Target, w.Record.Snapshot, refs)
 	if err != nil {
 		return nil, err
 	}

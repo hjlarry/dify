@@ -80,6 +80,87 @@ func (q *Queries) AgentCallMaterials(ctx context.Context, arg AgentCallMaterials
 	return items, nil
 }
 
+const agentReplyDeliveries = `-- name: AgentReplyDeliveries :many
+SELECT p.id::text AS launch,p.native_run_id::text AS native,m.id::text AS message_id,
+ f.file_id::text AS file_id,f.name,f.mime_type,f.size,t.file_key
+FROM agent_call_parent_runs p
+JOIN messages m ON m.id=p.source_message_id AND m.app_id=p.app_id AND m.conversation_id=p.conversation_id
+JOIN conversations v ON v.id=m.conversation_id AND v.app_id=p.app_id
+JOIN agent_calls c ON c.parent_run_id=p.id AND c.root_run_id=p.id AND c.tenant_id=p.tenant_id
+JOIN agent_call_files f ON f.call_id=c.id AND f.tenant_id=p.tenant_id
+JOIN tool_files t ON t.id=f.file_id AND t.tenant_id=p.tenant_id AND t.user_id=p.principal_id
+WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
+ AND p.id=ANY($3::text[]::uuid[]) AND p.root_run_id=p.id AND p.parent_call_id IS NULL
+ AND p.conversation_id=$4::text::uuid AND p.surface='agent_app' AND p.native_run_id IS NOT NULL
+ AND p.principal_kind=$5::text AND p.principal_id=$6::text::uuid
+ AND NOT v.is_deleted AND m.status='normal' AND m.error IS NULL
+ AND ((p.principal_kind='account' AND m.from_account_id=p.principal_id AND v.from_account_id=p.principal_id
+       AND m.from_end_user_id IS NULL AND v.from_end_user_id IS NULL)
+   OR (p.principal_kind='end_user' AND m.from_end_user_id=p.principal_id AND v.from_end_user_id=p.principal_id
+       AND m.from_account_id IS NULL AND v.from_account_id IS NULL))
+ AND c.target_kind IN ('dify','temporary') AND c.status='succeeded' AND c.delivery_consumed_at IS NOT NULL
+ AND t.agent_run_id IS NOT NULL AND replace(t.agent_run_id::text,'-','')=replace(c.execution_ref,'-','')
+ORDER BY f.created_at,f.id
+`
+
+type AgentReplyDeliveriesParams struct {
+	Tenant       string   `json:"tenant"`
+	App          string   `json:"app"`
+	Launches     []string `json:"launches"`
+	Conversation string   `json:"conversation"`
+	ActorRole    string   `json:"actor_role"`
+	Actor        string   `json:"actor"`
+}
+
+type AgentReplyDeliveriesRow struct {
+	Launch    string `json:"launch"`
+	Native    string `json:"native"`
+	MessageID string `json:"message_id"`
+	FileID    string `json:"file_id"`
+	Name      string `json:"name"`
+	MimeType  string `json:"mime_type"`
+	Size      int32  `json:"size"`
+	FileKey   string `json:"file_key"`
+}
+
+// Only an acknowledged, successful direct child of the exact message may
+// publish a card. Re-read this chain for downloads as well as history.
+func (q *Queries) AgentReplyDeliveries(ctx context.Context, arg AgentReplyDeliveriesParams) ([]AgentReplyDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, agentReplyDeliveries,
+		arg.Tenant,
+		arg.App,
+		arg.Launches,
+		arg.Conversation,
+		arg.ActorRole,
+		arg.Actor,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentReplyDeliveriesRow{}
+	for rows.Next() {
+		var i AgentReplyDeliveriesRow
+		if err := rows.Scan(
+			&i.Launch,
+			&i.Native,
+			&i.MessageID,
+			&i.FileID,
+			&i.Name,
+			&i.MimeType,
+			&i.Size,
+			&i.FileKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const callProducerKey = `-- name: CallProducerKey :one
 SELECT file_key::text FROM tool_files
 WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid AND agent_run_id=$3::text::uuid

@@ -91,6 +91,9 @@ func (s *Service) storeCallUpload(ctx context.Context, o run.CallFileOwner, f kn
 }
 
 func (s *Service) DownloadCallFile(ctx context.Context, ticket string) (string, []byte, error) {
+	if reply, ok := strings.CutPrefix(ticket, "reply."); ok {
+		return s.downloadReply(ctx, reply)
+	}
 	c, o, err := s.openTicket(ctx, "download", ticket)
 	if err != nil {
 		return "", nil, err

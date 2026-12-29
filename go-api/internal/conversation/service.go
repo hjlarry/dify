@@ -93,7 +93,7 @@ func (s *Service) FollowChatflow(ctx context.Context, t domain.Turn, emit usecas
 		if err := usecase.Delta(t, emit, t.Preset); err != nil {
 			return nil, err
 		}
-		return usecase.DirectEnd(t, run.Reply{ID: t.Message, Conversation: t.Conversation, Answer: t.Preset, Created: t.Created}, nil, emit)
+		return usecase.DirectEnd(t, run.Reply{ID: t.Message, Conversation: t.Conversation, Answer: t.Preset, Created: t.Created}, nil, nil, emit)
 	}
 	sub := execution.Subscription{Reader: s.Workflows.Runs, Principal: t.Principal, ID: t.Run, Origin: t.Origin}
 	if emit != nil {

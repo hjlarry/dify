@@ -167,6 +167,9 @@ func TestAgentChildSpaces(t *testing.T) {
 				t.Fatal(err)
 			}
 			call(403)
+			if err := h.s.Workflows.Runs.CloseCallParent(t.Context(), w.Parent); err != nil {
+				t.Fatal(err)
+			}
 			delete(payload, "command")
 			payload["investigation_id"], payload["query"], payload["answer"], payload["status"] = uuid.NewString(), "why?", "answer", "completed"
 			payload["attempts"] = []obj{{"command_id": uuid.NewString(), "control_space_id": controlSpace, "command": "search", "started_at_ms": 0, "elapsed_ms": 10, "outcome": "evidence", "evidence": controlSpace, "authorization_fingerprint": strings.Repeat("a", 64)}}

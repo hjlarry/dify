@@ -51,6 +51,8 @@ func launchID(parts ...string) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify:agent-call:"+strings.Join(parts, ":"))).String()
 }
 
+func AgentMessageLaunch(app, message string) string { return launchID("app", app, message) }
+
 func NewCallParent(s AgentSession, soul AgentSoul, origin string, attempt int, uploads []string) (CallParent, error) {
 	o := s.Scope.Owner
 	p := CallParent{Principal: o.Principal(), Agent: s.Agent}
@@ -62,7 +64,7 @@ func NewCallParent(s AgentSession, soul AgentSoul, origin string, attempt int, u
 			return CallParent{}, ErrAgentBinding
 		}
 		p.Surface, p.Conversation, p.Message, p.Task = "agent_app", o.Conversation, s.Scope.Message, s.Scope.Task
-		p.ID = launchID("app", o.App, p.Message)
+		p.ID = AgentMessageLaunch(o.App, p.Message)
 		p.Root = p.ID
 	} else {
 		if o.Mode != "advanced-chat" && o.Mode != "workflow" || uuid.Validate(s.Scope.Execution) != nil || uuid.Validate(o.Workflow) != nil || s.Scope.Node == "" {
