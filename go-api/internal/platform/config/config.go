@@ -11,6 +11,7 @@ import (
 type Config struct {
 	Console
 	HTTPAddr             string
+	TrustedProxyCIDRs    string
 	DatabaseURL          string
 	RedisURL             string
 	SecretKey            string
@@ -57,6 +58,7 @@ func LoadFromEnv() Config {
 	return Config{
 		Console:              loadConsole(edition),
 		HTTPAddr:             envOr("GO_API_ADDR", ":5001"),
+		TrustedProxyCIDRs:    os.Getenv("NETWORK_ACCESS_TRUSTED_PROXY_CIDRS"),
 		DatabaseURL:          envOr("DATABASE_URL", ""),
 		RedisURL:             envOr("REDIS_URL", ""),
 		SecretKey:            envOr("SECRET_KEY", ""),
