@@ -3,7 +3,6 @@ package httpclient
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -178,48 +177,6 @@ func (e *enterpriseClient) CheckAccess(ctx context.Context, tenant, account, sce
 		return false, errResponse
 	}
 	return *out.Allowed, nil
-}
-
-// SyncCreator must append only the policies for the authenticated creator.
-// Replacing a whitelist here would revoke other members' access.
-func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, account, kind, id string) error {
-	if !e.rbacEnabled {
-		return nil
-	}
-	if tenant == "" || account == "" || id == "" || !resourceKind(kind) {
-		return errScope
-	}
-	headers := inner(tenant, account)
-	key := kind + "_id"
-	params := url.Values{"resource_type": {kind}, key: {id}}
-	var out struct {
-		Data []struct {
-			Tenant  string `json:"tenant_id"`
-			Account string `json:"account_id"`
-			Kind    string `json:"resource_type"`
-			ID      string `json:"resource_id"`
-			Policy  string `json:"access_policy_id"`
-		} `json:"data"`
-	}
-	err := e.rbac.request(ctx, "PUT", "/rbac/access-policies/creator-member-bindings", params, headers, nil, &out)
-	if err != nil {
-		return err
-	}
-	policies := map[string]bool{}
-	for _, b := range out.Data {
-		if b.Tenant == tenant && b.Account == account && b.Kind == kind && b.ID == id && b.Policy != "" {
-			policies[b.Policy] = true
-		}
-	}
-	if len(policies) == 0 {
-		return errors.New("missing creator policy binding")
-	}
-	entries := make([]map[string]any, 0, len(policies))
-	for _, policy := range slices.Sorted(maps.Keys(policies)) {
-		entries = append(entries, map[string]any{key: id, "account_ids": []string{account}, "policy_id": policy})
-	}
-	var result map[string]any
-	return e.rbac.request(ctx, "POST", "/rbac/"+kind+"s/whitelist/members/batch", nil, headers, map[string]any{"data": entries}, &result)
 }
 
 func (e *enterpriseClient) AppWhitelist(ctx context.Context, tenant, account string) (commercial.Whitelist, error) {

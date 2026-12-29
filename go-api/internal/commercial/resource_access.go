@@ -43,7 +43,6 @@ type ResourceAccess interface {
 	ResourceWhitelist(ctx context.Context, target AccessTarget, automatic *bool) (ResourceWhitelist, error)
 	WhitelistConfigs(ctx context.Context, tenant string, actor string, kind string, ids []string) (WhitelistConfigs, error)
 	AppendWhitelist(ctx context.Context, tenant string, actor string, kind string, entries []WhitelistEntry) error
-	BindCreator(ctx context.Context, target AccessTarget) error
 }
 
 func (CommunityPorts) PolicyUsers(context.Context, AccessTarget, RoleQuery) (PolicyUsers, error) {
@@ -61,4 +60,3 @@ func (CommunityPorts) WhitelistConfigs(context.Context, string, string, string, 
 func (CommunityPorts) AppendWhitelist(context.Context, string, string, string, []WhitelistEntry) error {
 	return ErrRBACUnavailable
 }
-func (CommunityPorts) BindCreator(context.Context, AccessTarget) error { return ErrRBACUnavailable }

@@ -122,7 +122,12 @@ func (e *enterpriseClient) AppendWhitelist(ctx context.Context, tenant, actor, k
 	return e.rbac.request(ctx, "POST", "/rbac/"+kind+"s/whitelist/members/batch", nil, inner(tenant, actor), map[string]any{"data": data}, &struct{}{})
 }
 
-func (e *enterpriseClient) BindCreator(ctx context.Context, t commercial.AccessTarget) error {
+// SyncCreator appends only the matching policies returned for the authenticated creator.
+func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, actor, kind, id string) error {
+	if !e.rbacEnabled {
+		return nil
+	}
+	t := commercial.AccessTarget{Tenant: tenant, Actor: actor, Kind: kind, Resource: id}
 	if t.Resource == "" || !resourceKind(t.Kind) {
 		return errScope
 	}

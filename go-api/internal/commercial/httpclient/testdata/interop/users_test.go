@@ -31,7 +31,7 @@ func TestWhitelists(t *testing.T) {
 	for _, kind := range []string{"app", "dataset", "agent"} {
 		t.Run(kind, func(t *testing.T) {
 			target := commercial.AccessTarget{Tenant: tenant, Actor: actor, Kind: kind, Resource: uuid.NewString()}
-			if err := e.BindCreator(ctx, target); err != nil {
+			if err := e.SyncCreator(ctx, tenant, actor, kind, target.Resource); err != nil {
 				t.Fatal("creator", err)
 			}
 			list, err := e.ResourceWhitelist(ctx, target, nil)
