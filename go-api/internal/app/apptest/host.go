@@ -20,7 +20,7 @@ func Register(c *consoletest.Console, w *workflow.Service, users identity.AppUse
 	c.T.Cleanup(chats.Close)
 	launch := execution.NewLauncher(w.Worker(), 4)
 	c.T.Cleanup(func() { launch.Close(5 * time.Second) })
-	svc := &usecase.Service{Auth: c.Auth, Apps: &repo.Store{Pool: c.Storage.PG, Cache: c.Storage.Redis, StoragePath: c.Auth.Config.StoragePath}, Plugins: w.Providers}
+	svc := &usecase.Service{Auth: c.Auth, Apps: &repo.Store{Pool: c.Storage.PG, Cache: c.Storage.Redis, StoragePath: c.Auth.Config.StoragePath}, Plugins: w.Providers, Resources: w.Providers}
 	transport.Share{Service: svc, Auth: c.Web, Files: w.Knowledge.Files}.Register(c.Mux)
 	transport.API{Service: svc, Required: c.Required, MCP: usecase.MCP{Users: users, Chats: chats, Launcher: launch}}.Register(c.Mux)
 	return chats, launch, svc

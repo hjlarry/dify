@@ -14,6 +14,7 @@ type Service struct {
 	Apps      domain.Store
 	Remote    domain.Downloader
 	Plugins   domain.PluginDependencies
+	Resources WorkflowResources
 	Templates domain.Templates
 }
 
