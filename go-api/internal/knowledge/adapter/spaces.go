@@ -3,7 +3,7 @@ package adapter
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
+
 	"encoding/json"
 	"io"
 	"net/http"
@@ -15,8 +15,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
-
-const imageGrants = "X-Knowledge-FS-Query-Image-Grants"
 
 // SpaceClient accepts only the deployment's KNOWLEDGE_FS_BASE_URL. The
 // workflow never controls a URL or supplies a bearer token. Keep capability
@@ -60,26 +58,11 @@ func spacePayload(q domain.SpaceQuery) ([]byte, string, error) {
 	}
 	var grants string
 	if len(q.Images) > 0 {
-		images := make([]domain.Object, len(q.Images))
-		auth := make([]string, len(q.Images))
-		seen := map[string]bool{}
-		for i, img := range q.Images {
-			if img.Upload == "" || seen[img.Upload] || img.Grant == "" || len(img.Grant) > 2048 {
-				return nil, "", domain.ErrRetrieval
-			}
-			seen[img.Upload] = true
-			images[i] = domain.Object{"uploadFileId": img.Upload}
-			auth[i] = img.Grant
-		}
-		body["queryImages"] = images
-		envelope, err := json.Marshal(domain.Object{"g": auth, "v": 1})
+		images, header, err := domain.SpaceImages(q.Images, false)
 		if err != nil {
-			return nil, "", domain.ErrRetrieval
+			return nil, "", err
 		}
-		grants = base64.RawURLEncoding.EncodeToString(envelope)
-		if len(grants) > 6<<10 {
-			return nil, "", domain.ErrRetrieval
-		}
+		body["queryImages"], grants = images, header
 	}
 	b, err := json.Marshal(body)
 	if err != nil || len(b) > 64<<10 {
@@ -117,7 +100,7 @@ func (c *SpaceClient) Retrieve(ctx context.Context, q domain.SpaceQuery) (domain
 	req.Header.Set("X-Trace-Id", cap.Trace)
 	req.Header.Set("X-KnowledgeFS-Error-Contract", "2")
 	if grants != "" {
-		req.Header.Set(imageGrants, grants)
+		req.Header.Set(domain.ImageGrantHeader, grants)
 	}
 	res, err := c.client.Do(req)
 	if err != nil {

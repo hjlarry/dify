@@ -1,0 +1,79 @@
+package domain
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"strings"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+var (
+	ErrSpaceDisabled = identity.Reject(503, "KNOWLEDGE_UNAVAILABLE", "KnowledgeFS capability is unavailable.")
+	ErrSpaceDenied   = identity.Reject(403, "KNOWLEDGE_ACCESS_DENIED", "Knowledge access is unavailable or revoked.")
+	ErrSpaceRequest  = identity.Reject(400, "KNOWLEDGE_INVALID_REQUEST", "Invalid knowledge command or execution context.")
+	ErrSpaceConfig   = identity.Reject(409, "KNOWLEDGE_CONFIG_CHANGED", "Knowledge bindings changed. Start a new Agent turn.")
+	ErrSpaceContext  = identity.Reject(403, "KNOWLEDGE_CONTEXT_INVALID", "A valid Agent execution context is required.")
+)
+
+type SpacePrincipal struct {
+	Caller
+	Channel string
+}
+
+func (p SpacePrincipal) Valid() bool {
+	return p.Caller.Valid() && (p.Channel == "interactive" && p.Role == "account" || p.Channel == "agent" || p.Channel == "workflow")
+}
+
+type SpaceAccess struct {
+	SpacePrincipal
+	Control, Operation, Resource string
+}
+type SpaceGrant struct {
+	SpaceAccess
+	Space, Trace, Fingerprint string
+	Token                     string `json:"-"`
+}
+
+func (g SpaceGrant) ValidFor(a SpaceAccess) bool {
+	return g.SpaceAccess == a && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")
+}
+
+type IssueSpace func(context.Context, SpaceAccess) (SpaceGrant, error)
+type SpaceImage func(context.Context, SpacePrincipal, string) (QueryImage, error)
+
+const ImageGrantHeader = "X-Knowledge-FS-Query-Image-Grants"
+
+// Query image grants belong exclusively to the internal transport header.
+// A workspace preview uses authenticated uploads without app image grants.
+func SpaceImages(list []QueryImage, preview bool) ([]Object, string, error) {
+	images := make([]Object, len(list))
+	grants := make([]string, len(list))
+	seen := map[string]bool{}
+	var total int64
+	for i, img := range list {
+		if img.Upload == "" || seen[img.Upload] || len(img.Grant) > 2048 || preview != (img.Grant == "") || img.Size < 0 || img.Size > 10<<20 {
+			return nil, "", ErrRetrieval
+		}
+		total += img.Size
+		if total > 32<<20 {
+			return nil, "", identity.Reject(400, "QUERY_IMAGE_TOTAL_TOO_LARGE", "Query images exceed the aggregate byte budget.")
+		}
+		seen[img.Upload] = true
+		images[i] = Object{"uploadFileId": img.Upload}
+		grants[i] = img.Grant
+	}
+	if len(list) > 4 {
+		return nil, "", ErrRetrieval
+	}
+	if preview || len(list) == 0 {
+		return images, "", nil
+	}
+	raw, err := json.Marshal(Object{"g": grants, "v": 1})
+	encoded := base64.RawURLEncoding.EncodeToString(raw)
+	if err != nil || len(encoded) > 6<<10 {
+		return nil, "", ErrRetrieval
+	}
+	return images, encoded, nil
+}
