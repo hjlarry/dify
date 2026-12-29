@@ -36,7 +36,7 @@ export async function submit(page, method, suffix, act, status = 200) {
     act(),
   ])
   assert.equal(res.status(), status, method + ' ' + suffix + ' returned ' + res.status())
-  return res.json()
+  return status === 204 ? null : res.json()
 }
 
 export async function withBrowser(fn, install = false) {

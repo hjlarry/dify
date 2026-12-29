@@ -54,3 +54,21 @@ node internal/acceptance/web/upgrade.mjs "$SCRATCH/fixture.json"
 ```
 
 Repeat after restarting both Go processes. The check signs in, verifies the workspace and original application key, runs the workflow, checks Web logs and both Available rows, retrieves both documents with the original dataset key and matches the original segment ID. No reference process runs during these checks. This simulates a stopped indexer with waiting rows. A live cutover also needs reconciliation of the old broker and external side effects.
+
+## Legacy knowledge
+
+Run after the model setup or after the upgrade check. Use a disposable Qdrant server on loopback. Start both Go processes with the same `VECTOR_STORE=qdrant`, `QDRANT_URL`, `QDRANT_API_KEY` and `KEYWORD_DATA_SOURCE_TYPE=database`. The Web form reads the vector store settings even for keyword indexing. The local vector run used Qdrant 1.8.3, the signed plugin and the Ollama fixture above.
+
+```sh
+node internal/acceptance/web/knowledge.mjs economy
+node internal/acceptance/web/knowledge.mjs high_quality
+```
+
+Each invocation uploads a fresh TXT file from Web, previews the chunk and waits for the worker to index it. Console requests publish a retrieval workflow and issue scoped keys. A separate client checks both Service API and workflow citations without any Console cookies. Web then edits the chunk in place, including the explicit keyword tags in economy mode. The test verifies the changed text, the same segment ID and the absence of the old match. It deletes the document through Web and verifies that both searches return no results. It revokes the dataset key and leaves the test app, empty dataset and run history in the disposable workspace for inspection. The Go test also covers document replacement with a new segment ID across worker restarts.
+
+```sh
+go test -race -count=1 ./internal/acceptance -run '^TestLegacyKnowledgeJourney$'
+go test -race -count=1 ./internal/knowledge/... -run '^Test(KnowledgeFSProtocol|KnowledgeSpaceGrantFence|SpacePlans|AgentSpaceIssuance)$'
+```
+
+The KnowledgeFS checks use a separate HTTP test server and real PostgreSQL authorization state. They do not start an external KnowledgeFS installation.
