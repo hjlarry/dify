@@ -431,7 +431,6 @@ PATCH	/console/api/workspaces/current/skills/<string:skill_id>
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/files
 PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 PATCH	/inner/api/agent-config/<string:agent_id>/env
-PATCH	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
@@ -688,7 +687,6 @@ PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/members
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/tags
 PUT	/console/api/workspaces/current/agents/<string:agent_id>/skills
-PUT	/console/api/workspaces/current/members/<uuid:member_id>/update-role
 PUT	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 PUT	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>
 PUT	/console/api/workspaces/current/rbac/access-policy-bindings/<uuid:binding_id>/lock

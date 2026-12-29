@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"errors"
 	"math"
 	"net/http"
 	"strconv"
@@ -75,4 +76,53 @@ func (o *OpenAPI) openMembers(w http.ResponseWriter, r *http.Request, caller dom
 		out = append(out, map[string]any{"id": m.ID, "name": m.Name, "email": m.Email, "status": m.Status, "avatar": m.Avatar, "role": m.Role})
 	}
 	page.Write(w, "get.workspace.member", map[string]any{"workspace_id": caller.Workspace.ID}, *members.Total, out)
+}
+
+func memberRole(w http.ResponseWriter, r *http.Request, open bool) (string, bool) {
+	b, ok := httpserver.ReadOpenBody(w, r, "MemberRoleUpdatePayload", bodyLimit)
+	if !ok {
+		return "", false
+	}
+	role := b.String("role", true, 0)
+	if open && role != nil && *role != "normal" && *role != "admin" {
+		b.Reject("role", "literal_error", "Input should be 'normal' or 'admin'")
+	}
+	if open && !b.Valid(w) || !open && !b.ValidFields(w) {
+		return "", false
+	}
+	return *role, true
+}
+
+func (c Console) setMemberRole(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	role, ok := memberRole(w, r, false)
+	if !ok {
+		return
+	}
+	err := c.Auth.ChangeMemberRole(r.Context(), sc, r.PathValue("member_id"), role)
+	respond(w, map[string]string{"result": "success"}, err)
+}
+
+func openMemberError(err error) error {
+	if errors.Is(err, domain.ErrMemberMissing) {
+		return domain.Reject(404, "not_found", "member not found")
+	}
+	if errors.Is(err, domain.ErrMemberSelf) || errors.Is(err, domain.ErrMemberRoleAssigned) || errors.Is(err, domain.ErrMemberDenied) || errors.Is(err, domain.ErrMemberInvalidRole) {
+		return domain.Reject(400, "bad_request", err.Error())
+	}
+	return err
+}
+
+func (o *OpenAPI) openSetMemberRole(w http.ResponseWriter, r *http.Request, caller domain.OpenCaller) {
+	sc := domain.ConsoleSubject{AccountID: caller.Account, Workspace: *caller.Workspace}
+	if err := o.Auth.CheckMemberManager(r.Context(), sc, "workspace_role_manage"); err != nil {
+		WriteError(w, err)
+		return
+	}
+	role, ok := memberRole(w, r, true)
+	if !ok {
+		return
+	}
+	err := o.Auth.ChangeMemberRole(r.Context(), sc, r.PathValue("member_id"), role)
+	respond(w, map[string]string{"result": "success"}, openMemberError(err))
 }

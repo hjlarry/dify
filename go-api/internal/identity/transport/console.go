@@ -40,6 +40,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /console/api/workspaces/{workspace}/members/pending-invitations":         c.pendingInvitations,
 		"GET /console/api/workspaces/current/dataset-operators":                       c.datasetOperators,
+		"PUT /console/api/workspaces/current/members/{member_id}/update-role":         c.setMemberRole,
 		"GET /console/api/workspaces/current/members":                                 c.members,
 		"GET /console/api/resource-access-tokens":                                     c.resourceTokens,
 		"POST /console/api/resource-access-tokens":                                    c.resourceTokens,
