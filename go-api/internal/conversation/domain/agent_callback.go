@@ -17,6 +17,7 @@ var (
 // AgentCaller contains the execution identity shared by model and tool callbacks.
 // Neither the execution lease nor a credential selector can be supplied by the client.
 type AgentCaller struct {
+	Kind         string `json:"agent_config_version_kind,omitempty"`
 	Tenant       string `json:"tenant_id"`
 	User         string `json:"user_id"`
 	Role         string `json:"user_from"`
@@ -45,7 +46,18 @@ func (c AgentCaller) Mode() string {
 	return "workflow_run"
 }
 
+func (c AgentCaller) Draft() bool {
+	return c.Kind == "draft" || c.Kind == "build_draft"
+}
+
 func (c AgentCaller) Valid() bool {
+	if c.Draft() {
+		if c.Workflow != "" || c.Role != "account" || c.Origin != "debugger" {
+			return false
+		}
+	} else if c.Kind != "" && c.Kind != "snapshot" {
+		return false
+	}
 	p := c.Owner("").Principal()
 	if !p.Valid() || uuid.Validate(c.Agent) != nil || uuid.Validate(c.Snapshot) != nil || strings.ContainsRune(c.Node, 0) {
 		return false

@@ -28,6 +28,9 @@ func matchChild(c domain.AgentCaller, child *run.ChildAccess) (domain.AgentAcces
 		expected.Workflow, expected.Run = v.Workflow, w.Parent.WorkflowRun
 		expected.Node, expected.Execution = v.Node, w.Parent.Execution
 	}
+	if child.Plan == nil && c.Kind == "snapshot" {
+		expected.Kind = c.Kind
+	}
 	if expected != c {
 		return a, run.ErrAgentBinding
 	}
@@ -38,7 +41,7 @@ func matchChild(c domain.AgentCaller, child *run.ChildAccess) (domain.AgentAcces
 func (s *Service) modelAccess(ctx context.Context, c domain.AgentModelCaller) (domain.AgentAccess, error) {
 	if c.Snapshot != "" {
 		a, err := s.Store.AgentAccess(ctx, c.AgentCaller)
-		if !errors.Is(err, run.ErrAgentBinding) || c.Workflow != "" {
+		if !errors.Is(err, run.ErrAgentBinding) || c.Workflow != "" || c.Draft() {
 			return a, err
 		}
 	}

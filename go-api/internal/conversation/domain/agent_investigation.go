@@ -56,7 +56,7 @@ func (r AgentInvestigation) Split() ([]InvestigationJob, error) {
 		grouped[a.Control] = append(grouped[a.Control], a)
 	}
 	scope := r.AgentSpaceScope
-	scope.Context = AgentContext{AgentCaller: r.Context.AgentCaller, Kind: r.Context.Kind, ModeName: r.Context.ModeName}
+	scope.Context = AgentContext{AgentCaller: r.Context.AgentCaller, ModeName: r.Context.ModeName}
 	var jobs []InvestigationJob
 	for _, control := range slices.Sorted(maps.Keys(grouped)) {
 		report := knowledge.SpaceReport{ID: uuid.NewSHA1(id, []byte(control)).String(), Query: *r.Query, Answer: r.Answer, Status: r.Status, Attempts: grouped[control]}

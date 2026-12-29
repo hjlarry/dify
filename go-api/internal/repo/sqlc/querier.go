@@ -99,6 +99,9 @@ type Querier interface {
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
 	AgentCopyOrigin(ctx context.Context, arg AgentCopyOriginParams) (AgentCopyOriginRow, error)
 	AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error)
+	// Model and tool calls require one live message. Late KnowledgeFS reports
+	// still need the current debug mapping, owner, generation and active sandbox.
+	AgentDebugCaller(ctx context.Context, arg AgentDebugCallerParams) ([]AgentDebugCallerRow, error)
 	AgentDebugThread(ctx context.Context, arg AgentDebugThreadParams) (AgentDebugThreadRow, error)
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)

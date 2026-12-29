@@ -113,3 +113,76 @@ func TestAgentDebugAllocationRace(t *testing.T) {
 		t.Fatal(err, allocator.destroyed.Load())
 	}
 }
+
+func (h *host) debugCallback(build bool, config string) (domain.Turn, domain.AgentCaller) {
+	h.t.Helper()
+	conversation, v := h.debugAgent(build, config)
+	turn := h.agentTurn(conversation)
+	ctx := h.t.Context()
+	if err := h.s.Store.AdmitDirect(ctx, &turn, 2); err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := h.s.Workflows.AgentSessions(&allocating{}).Open(ctx, v.Scope(turn)); err != nil {
+		h.t.Fatal(err)
+	}
+	return turn, domain.AgentCaller{App: turn.App, Tenant: turn.Tenant, Role: turn.Role, User: turn.User, Origin: turn.Origin, Conversation: turn.Conversation, Agent: v.Agent, Snapshot: v.Snapshot, Kind: v.DraftKind}
+}
+
+func TestAgentDebugCallbacks(t *testing.T) {
+	for _, kind := range []string{"draft", "build_draft"} {
+		t.Run(kind, func(t *testing.T) {
+			h := toolHost(t, lookupMedia)
+			turn, caller := h.debugCallback(kind == "build_draft", nativeTools("builtin"))
+			invoke := func(c domain.AgentCaller, status int) {
+				t.Helper()
+				h.inner(modelPath, "test-inner", agentModelRequest(c), status)
+			}
+			invoke(caller, 200)
+			wrong := caller
+			wrong.Snapshot = uuid.NewString()
+			invoke(wrong, 403)
+			wrong = caller
+			wrong.User = uuid.NewString()
+			invoke(wrong, 403)
+			wrong = caller
+			wrong.Kind = "snapshot"
+			invoke(wrong, 403)
+			wrong = caller
+			if kind == "draft" {
+				wrong.Kind = "build_draft"
+			} else {
+				wrong.Kind = "draft"
+			}
+			invoke(wrong, 403)
+			tool := obj{"provider_type": "builtin", "provider_id": "demo", "tool_name": "lookup", "runtime_parameters": obj{"fixed": "server"}, "tool_parameters": obj{"query": "ok"}}
+			h.inner(agentToolPath, "test-inner", obj{"caller": caller, "tool": tool}, 200)
+			if err := h.s.StopTask(t.Context(), turn.Caller, turn.Task); err != nil {
+				t.Fatal(err)
+			}
+			invoke(caller, 403)
+		})
+	}
+}
+
+func TestAgentDebugSpaces(t *testing.T) {
+	h := newHost(t, greeting)
+	turn, c := h.debugCallback(true, nativeSpace(controlSpace))
+	issued := h.spaceGateway("https://example.org/api")
+	payload := spaceBody(c)
+	payload["command"] = obj{"command_id": uuid.NewString(), "command": "spaces"}
+	h.inner(prepareSpacePath, "test-inner", payload, 200)
+	if len(issued) != 1 {
+		t.Fatal("grant count", len(issued))
+	}
+	ctx := t.Context()
+	if err := h.s.StopTask(ctx, turn.Caller, turn.Task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.Store.AgentSpaceOwner(ctx, c); err != nil {
+		t.Fatal("late report", err)
+	}
+	h.exec("UPDATE agent_debug_conversations SET conversation_id=gen_random_uuid() WHERE agent_id=$1", c.Agent)
+	if _, err := h.s.Store.AgentSpaceOwner(ctx, c); err == nil {
+		t.Fatal("stale report")
+	}
+}

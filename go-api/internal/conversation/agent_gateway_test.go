@@ -51,7 +51,10 @@ const modelPath = "agent/llm/invoke"
 
 func agentModelRequest(c domain.AgentCaller) domain.AgentModelRequest {
 	var r domain.AgentModelRequest
-	r.Caller = domain.AgentModelCaller{AgentCaller: c, ModeName: c.Mode(), Kind: "snapshot", Invocation: "run-1:1", AgentRun: "run-1", Index: 1, Trace: "trace"}
+	if c.Kind == "" {
+		c.Kind = "snapshot"
+	}
+	r.Caller = domain.AgentModelCaller{AgentCaller: c, ModeName: c.Mode(), Invocation: "run-1:1", AgentRun: "run-1", Index: 1, Trace: "trace"}
 	r.Target.Provider, r.Target.Model = mock.Provider, "test-chat"
 	r.Target.Messages = []obj{{"role": "assistant", "content": "你好", "opaque": obj{"trace": "retained"}}}
 	r.Target.Parameters = obj{"temperature": 0.3}

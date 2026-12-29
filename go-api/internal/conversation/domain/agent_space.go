@@ -15,7 +15,6 @@ type TemporaryContext struct {
 type AgentContext struct {
 	AgentCaller
 	ModeName  string            `json:"agent_mode"`
-	Kind      string            `json:"agent_config_version_kind"`
 	Trace     string            `json:"trace_id"`
 	Tracing   json.RawMessage   `json:"tracing"`
 	Authority json.RawMessage   `json:"agent_call_authority"`
@@ -35,7 +34,7 @@ type AgentSpaceRequest struct {
 
 func (s AgentSpaceScope) Principal(temporary bool) (knowledge.SpacePrincipal, error) {
 	c := s.Context
-	valid := c.Valid() && c.Mode() == c.ModeName && c.Kind == "snapshot" && c.Temporary == nil
+	valid := c.Valid() && c.Mode() == c.ModeName && (c.Kind == "snapshot" || c.Draft()) && c.Temporary == nil
 	if temporary {
 		valid = c.Snapshot == "" && c.Kind == "" && c.Owner("").Principal().Valid() && c.Conversation != ""
 	}

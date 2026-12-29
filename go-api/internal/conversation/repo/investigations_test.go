@@ -18,11 +18,11 @@ func TestInvestigationQueue(t *testing.T) {
 	ctx := t.Context()
 	pool := pgtest.Open(t)
 	s := repo.Store{Pool: pool}
-	owner := domain.AgentCaller{Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString(), Role: "end-user", Agent: uuid.NewString(), Snapshot: uuid.NewString(), Conversation: uuid.NewString(), Origin: "service-api"}
+	owner := domain.AgentCaller{Kind: "snapshot", Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString(), Role: "end-user", Agent: uuid.NewString(), Snapshot: uuid.NewString(), Conversation: uuid.NewString(), Origin: "service-api"}
 	control := uuid.NewString()
 	at := int64(1)
 	job := domain.InvestigationJob{Control: control, AgentSpaceScope: domain.AgentSpaceScope{
-		Context:  domain.AgentContext{AgentCaller: owner, Kind: "snapshot", ModeName: "agent_app"},
+		Context:  domain.AgentContext{AgentCaller: owner, ModeName: "agent_app"},
 		Bindings: []knowledge.SpaceBinding{{ID: "docs", Name: "Docs", Control: control}}},
 		Report: knowledge.SpaceReport{ID: uuid.NewString(), Query: "private", Status: "completed", Attempts: []knowledge.SpaceAttempt{{Command: "search", Control: control, ID: uuid.NewString(), Started: &at, Elapsed: &at, Outcome: "empty"}}}}
 	enqueue := func() {

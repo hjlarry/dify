@@ -82,6 +82,99 @@ func (q *Queries) AgentDatasetScope(ctx context.Context, arg AgentDatasetScopePa
 	return i, err
 }
 
+const agentDebugCaller = `-- name: AgentDebugCaller :many
+WITH live AS (
+ SELECT l.task_id,m.id,m.conversation_id
+ FROM go_message_tasks l JOIN messages m ON m.id=l.message_id AND m.app_id=l.app_id
+ WHERE $8::boolean AND l.tenant_id=$3::text::uuid
+ AND m.app_id=$5::text::uuid AND m.conversation_id=$7::text::uuid
+ AND m.from_source='console' AND m.from_account_id=$6::text::uuid AND m.from_end_user_id IS NULL
+ AND m.invoke_from='debugger' AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ LIMIT 2
+)
+SELECT coalesce(l.task_id::text,'')::text AS task,coalesce(l.id::text,'')::text AS message_id,
+ b.id::text AS participant,d.config_snapshot
+FROM agent_debug_conversations x JOIN conversations c ON c.id=x.conversation_id AND c.app_id=x.app_id
+JOIN apps a ON a.id=x.app_id AND a.tenant_id=x.tenant_id AND a.mode='agent' AND a.status='normal'
+JOIN agents g ON g.tenant_id=x.tenant_id AND g.id=x.agent_id AND g.status='active' AND g.agent_kind='dify_agent'
+ AND a.id=coalesce(g.backing_app_id,g.app_id)
+JOIN agent_config_drafts d ON d.tenant_id=x.tenant_id AND d.agent_id=x.agent_id AND d.draft_type=x.draft_type
+ AND d.id=$1::text::uuid
+JOIN agent_workspace_bindings b ON b.tenant_id=x.tenant_id AND b.app_id=x.app_id AND b.agent_id=x.agent_id
+ AND b.agent_config_version_kind=$2::text AND b.agent_config_version_id=d.id AND b.status='active'
+ AND b.base_home_snapshot_id IS NOT DISTINCT FROM d.home_snapshot_id
+ AND b.id=CASE WHEN d.draft_type='debug_build' THEN d.agent_workspace_binding_id ELSE c.agent_workspace_binding_id END
+JOIN agent_workspaces w ON w.id=b.workspace_id AND w.tenant_id=x.tenant_id AND w.app_id=x.app_id
+ AND w.owner_scope_key='root' AND w.status='active' AND w.active_guard=1
+JOIN tenant_account_joins j ON j.tenant_id=x.tenant_id AND j.account_id=x.account_id
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
+LEFT JOIN live l ON l.conversation_id=x.conversation_id
+WHERE x.tenant_id=$3::text::uuid AND x.agent_id=$4::text::uuid
+ AND x.app_id=$5::text::uuid AND x.account_id=$6::text::uuid
+ AND x.conversation_id=$7::text::uuid AND c.mode='agent' AND NOT c.is_deleted
+ AND c.from_source='console' AND c.from_account_id=x.account_id AND c.from_end_user_id IS NULL
+ AND (($2::text='draft' AND d.draft_type='draft' AND d.account_id IS NULL AND d.draft_owner_key=''
+  AND w.owner_type='conversation' AND w.owner_id=c.id)
+ OR ($2::text='build_draft' AND d.draft_type='debug_build' AND d.account_id=x.account_id
+  AND d.draft_owner_key=x.account_id::text AND w.owner_type='build_draft' AND w.owner_id=d.id))
+ AND (NOT $8::boolean OR l.id IS NOT NULL)
+LIMIT 2
+`
+
+type AgentDebugCallerParams struct {
+	Version      string `json:"version"`
+	Kind         string `json:"kind"`
+	Tenant       string `json:"tenant"`
+	Agent        string `json:"agent"`
+	App          string `json:"app"`
+	Actor        string `json:"actor"`
+	Conversation string `json:"conversation"`
+	RequireLive  bool   `json:"require_live"`
+}
+
+type AgentDebugCallerRow struct {
+	Task           string `json:"task"`
+	MessageID      string `json:"message_id"`
+	Participant    string `json:"participant"`
+	ConfigSnapshot string `json:"config_snapshot"`
+}
+
+// Model and tool calls require one live message. Late KnowledgeFS reports
+// still need the current debug mapping, owner, generation and active sandbox.
+func (q *Queries) AgentDebugCaller(ctx context.Context, arg AgentDebugCallerParams) ([]AgentDebugCallerRow, error) {
+	rows, err := q.db.Query(ctx, agentDebugCaller,
+		arg.Version,
+		arg.Kind,
+		arg.Tenant,
+		arg.Agent,
+		arg.App,
+		arg.Actor,
+		arg.Conversation,
+		arg.RequireLive,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentDebugCallerRow{}
+	for rows.Next() {
+		var i AgentDebugCallerRow
+		if err := rows.Scan(
+			&i.Task,
+			&i.MessageID,
+			&i.Participant,
+			&i.ConfigSnapshot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentKnowledgeExecution = `-- name: AgentKnowledgeExecution :one
 SELECT s.config_snapshot FROM apps a
 JOIN agents g ON g.tenant_id=a.tenant_id AND g.id=$1::text::uuid

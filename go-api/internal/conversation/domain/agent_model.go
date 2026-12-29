@@ -13,7 +13,6 @@ type AgentModelCaller struct {
 	AgentRun   string `json:"agent_run_id"`
 	Index      int    `json:"call_index"`
 	ModeName   string `json:"agent_mode"`
-	Kind       string `json:"agent_config_version_kind"`
 	Trace      string `json:"trace_id"`
 }
 type AgentModelRequest struct {
@@ -30,7 +29,7 @@ type AgentModelRequest struct {
 }
 
 func (c AgentModelCaller) Valid() bool {
-	valid := c.AgentCaller.Valid() && c.ModeName == c.Mode() && (c.Kind == "snapshot" || c.Kind == "")
+	valid := c.AgentCaller.Valid() && c.ModeName == c.Mode()
 	if c.Snapshot == "" {
 		valid = c.Kind == "" && c.Conversation != "" && c.ModeName != "" && c.Owner("").Principal().Valid()
 	}

@@ -37,6 +37,12 @@ func (s Store) AgentAccess(ctx context.Context, c domain.AgentCaller) (domain.Ag
 	a.Owner, a.Caller, a.Origin = c.Owner(mode), c, c.Origin
 	var config string
 	switch {
+	case mode == "agent" && c.Draft():
+		row, err := debugCaller(ctx, q, c, true)
+		if err != nil {
+			return a, err
+		}
+		a.Task, a.Message, a.Participant, config = row.Task, row.MessageID, row.Participant, row.ConfigSnapshot
 	case mode == "agent" && c.Workflow == "":
 		rows, err := q.AgentMessageCaller(ctx, sqlc.AgentMessageCallerParams{Agent: c.Agent, Snapshot: c.Snapshot, App: c.App, Tenant: c.Tenant, ActorRole: c.Role, Actor: c.User, Conversation: c.Conversation})
 		if err != nil {
@@ -79,4 +85,15 @@ func (s Store) AgentKnowledgeScope(ctx context.Context, tenant, app string, ids 
 		return domain.ErrDatasetTenant
 	}
 	return nil
+}
+
+func debugCaller(ctx context.Context, q *sqlc.Queries, c domain.AgentCaller, live bool) (sqlc.AgentDebugCallerRow, error) {
+	rows, err := q.AgentDebugCaller(ctx, sqlc.AgentDebugCallerParams{Tenant: c.Tenant, Agent: c.Agent, App: c.App, Actor: c.User, Conversation: c.Conversation, Kind: c.Kind, Version: c.Snapshot, RequireLive: live})
+	if err != nil {
+		return sqlc.AgentDebugCallerRow{}, err
+	}
+	if len(rows) != 1 {
+		return sqlc.AgentDebugCallerRow{}, run.ErrAgentBinding
+	}
+	return rows[0], nil
 }

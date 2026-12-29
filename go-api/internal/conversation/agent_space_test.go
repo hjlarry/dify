@@ -37,7 +37,10 @@ func (h *host) spaceGatewayFor(base, app string) chan knowledge.SpaceAccess {
 }
 
 func spaceBody(c domain.AgentCaller) obj {
-	ctx := domain.AgentContext{AgentCaller: c, Kind: "snapshot", ModeName: c.Mode()}
+	if c.Kind == "" {
+		c.Kind = "snapshot"
+	}
+	ctx := domain.AgentContext{AgentCaller: c, ModeName: c.Mode()}
 	binding := obj{"id": "kb", "name": "Engineering", "description": "Guide", "control_space_id": controlSpace}
 	return obj{"execution_context": ctx, "bindings": []obj{binding}}
 }

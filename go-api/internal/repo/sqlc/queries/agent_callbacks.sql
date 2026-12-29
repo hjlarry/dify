@@ -89,3 +89,43 @@ WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uui
  SELECT 1 FROM workflow_agent_node_bindings b WHERE b.tenant_id=a.tenant_id AND b.app_id=a.id
  AND b.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND b.node_id=sqlc.arg(node)::text
  AND b.agent_id=g.id AND b.current_snapshot_id=s.id)));
+
+-- name: AgentDebugCaller :many
+-- Model and tool calls require one live message. Late KnowledgeFS reports
+-- still need the current debug mapping, owner, generation and active sandbox.
+WITH live AS (
+ SELECT l.task_id,m.id,m.conversation_id
+ FROM go_message_tasks l JOIN messages m ON m.id=l.message_id AND m.app_id=l.app_id
+ WHERE sqlc.arg(require_live)::boolean AND l.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND m.app_id=sqlc.arg(app)::text::uuid AND m.conversation_id=sqlc.arg(conversation)::text::uuid
+ AND m.from_source='console' AND m.from_account_id=sqlc.arg(actor)::text::uuid AND m.from_end_user_id IS NULL
+ AND m.invoke_from='debugger' AND NOT l.stopping AND l.expires_at>clock_timestamp()
+ LIMIT 2
+)
+SELECT coalesce(l.task_id::text,'')::text AS task,coalesce(l.id::text,'')::text AS message_id,
+ b.id::text AS participant,d.config_snapshot
+FROM agent_debug_conversations x JOIN conversations c ON c.id=x.conversation_id AND c.app_id=x.app_id
+JOIN apps a ON a.id=x.app_id AND a.tenant_id=x.tenant_id AND a.mode='agent' AND a.status='normal'
+JOIN agents g ON g.tenant_id=x.tenant_id AND g.id=x.agent_id AND g.status='active' AND g.agent_kind='dify_agent'
+ AND a.id=coalesce(g.backing_app_id,g.app_id)
+JOIN agent_config_drafts d ON d.tenant_id=x.tenant_id AND d.agent_id=x.agent_id AND d.draft_type=x.draft_type
+ AND d.id=sqlc.arg(version)::text::uuid
+JOIN agent_workspace_bindings b ON b.tenant_id=x.tenant_id AND b.app_id=x.app_id AND b.agent_id=x.agent_id
+ AND b.agent_config_version_kind=sqlc.arg(kind)::text AND b.agent_config_version_id=d.id AND b.status='active'
+ AND b.base_home_snapshot_id IS NOT DISTINCT FROM d.home_snapshot_id
+ AND b.id=CASE WHEN d.draft_type='debug_build' THEN d.agent_workspace_binding_id ELSE c.agent_workspace_binding_id END
+JOIN agent_workspaces w ON w.id=b.workspace_id AND w.tenant_id=x.tenant_id AND w.app_id=x.app_id
+ AND w.owner_scope_key='root' AND w.status='active' AND w.active_guard=1
+JOIN tenant_account_joins j ON j.tenant_id=x.tenant_id AND j.account_id=x.account_id
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
+LEFT JOIN live l ON l.conversation_id=x.conversation_id
+WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.agent_id=sqlc.arg(agent)::text::uuid
+ AND x.app_id=sqlc.arg(app)::text::uuid AND x.account_id=sqlc.arg(actor)::text::uuid
+ AND x.conversation_id=sqlc.arg(conversation)::text::uuid AND c.mode='agent' AND NOT c.is_deleted
+ AND c.from_source='console' AND c.from_account_id=x.account_id AND c.from_end_user_id IS NULL
+ AND ((sqlc.arg(kind)::text='draft' AND d.draft_type='draft' AND d.account_id IS NULL AND d.draft_owner_key=''
+  AND w.owner_type='conversation' AND w.owner_id=c.id)
+ OR (sqlc.arg(kind)::text='build_draft' AND d.draft_type='debug_build' AND d.account_id=x.account_id
+  AND d.draft_owner_key=x.account_id::text AND w.owner_type='build_draft' AND w.owner_id=d.id))
+ AND (NOT sqlc.arg(require_live)::boolean OR l.id IS NOT NULL)
+LIMIT 2;
