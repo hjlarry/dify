@@ -832,6 +832,9 @@ type Querier interface {
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
+	// Legacy callers without a managed delegation scope keep their existing
+	// revision. Reattaching an identical file is not a configuration change.
+	ReviseManagedAgentDraft(ctx context.Context, arg ReviseManagedAgentDraftParams) error
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
 	RevokeFeedback(ctx context.Context, arg RevokeFeedbackParams) (int64, error)
 	// A key losing its *last* binding would become a tenant-wide credential.

@@ -19,7 +19,7 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND agent_id=sqlc.arg(agent)::text:
 
 -- name: LockConfigSources :many
 WITH uploads AS (
- SELECT id,size,hash,mime_type FROM upload_files
+ SELECT id,size,hash,mime_type,name FROM upload_files
  WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(upload_ids)::text[]::uuid[])
  ORDER BY id FOR SHARE
 ), tools AS (
@@ -27,6 +27,13 @@ WITH uploads AS (
   AND agent_run_id IS NULL AND id=ANY(sqlc.arg(tool_ids)::text[]::uuid[])
  ORDER BY id FOR SHARE
 )
-SELECT 'upload_file'::text AS kind,id::text AS id,size,hash,mime_type FROM uploads
+SELECT 'upload_file'::text AS kind,id::text AS id,size,hash,mime_type,name FROM uploads
 UNION ALL
-SELECT 'tool_file'::text,id::text,size,NULL::text,mimetype FROM tools;
+SELECT 'tool_file'::text,id::text,size,NULL::text,mimetype,''::text FROM tools;
+
+-- name: ReviseManagedAgentDraft :exec
+-- Legacy callers without a managed delegation scope keep their existing
+-- revision. Reattaching an identical file is not a configuration change.
+UPDATE composer_draft_revisions SET revision=gen_random_uuid()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND scope=sqlc.arg(scope)::text AND managed
+ AND sqlc.arg(previous)::text::jsonb<>sqlc.arg(config)::text::jsonb;

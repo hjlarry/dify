@@ -41,7 +41,7 @@ func (q *Queries) LockAgentDraft(ctx context.Context, arg LockAgentDraftParams) 
 
 const lockConfigSources = `-- name: LockConfigSources :many
 WITH uploads AS (
- SELECT id,size,hash,mime_type FROM upload_files
+ SELECT id,size,hash,mime_type,name FROM upload_files
  WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
  ORDER BY id FOR SHARE
 ), tools AS (
@@ -49,9 +49,9 @@ WITH uploads AS (
   AND agent_run_id IS NULL AND id=ANY($3::text[]::uuid[])
  ORDER BY id FOR SHARE
 )
-SELECT 'upload_file'::text AS kind,id::text AS id,size,hash,mime_type FROM uploads
+SELECT 'upload_file'::text AS kind,id::text AS id,size,hash,mime_type,name FROM uploads
 UNION ALL
-SELECT 'tool_file'::text,id::text,size,NULL::text,mimetype FROM tools
+SELECT 'tool_file'::text,id::text,size,NULL::text,mimetype,''::text FROM tools
 `
 
 type LockConfigSourcesParams struct {
@@ -66,6 +66,7 @@ type LockConfigSourcesRow struct {
 	Size     int32   `json:"size"`
 	Hash     *string `json:"hash"`
 	MimeType *string `json:"mime_type"`
+	Name     string  `json:"name"`
 }
 
 func (q *Queries) LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error) {
@@ -83,6 +84,7 @@ func (q *Queries) LockConfigSources(ctx context.Context, arg LockConfigSourcesPa
 			&i.Size,
 			&i.Hash,
 			&i.MimeType,
+			&i.Name,
 		); err != nil {
 			return nil, err
 		}
@@ -111,6 +113,31 @@ func (q *Queries) LockEditableAgent(ctx context.Context, arg LockEditableAgentPa
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const reviseManagedAgentDraft = `-- name: ReviseManagedAgentDraft :exec
+UPDATE composer_draft_revisions SET revision=gen_random_uuid()
+WHERE tenant_id=$1::text::uuid AND scope=$2::text AND managed
+ AND $3::text::jsonb<>$4::text::jsonb
+`
+
+type ReviseManagedAgentDraftParams struct {
+	Tenant   string `json:"tenant"`
+	Scope    string `json:"scope"`
+	Previous string `json:"previous"`
+	Config   string `json:"config"`
+}
+
+// Legacy callers without a managed delegation scope keep their existing
+// revision. Reattaching an identical file is not a configuration change.
+func (q *Queries) ReviseManagedAgentDraft(ctx context.Context, arg ReviseManagedAgentDraftParams) error {
+	_, err := q.db.Exec(ctx, reviseManagedAgentDraft,
+		arg.Tenant,
+		arg.Scope,
+		arg.Previous,
+		arg.Config,
+	)
+	return err
 }
 
 const saveEditedAgentDraft = `-- name: SaveEditedAgentDraft :execrows

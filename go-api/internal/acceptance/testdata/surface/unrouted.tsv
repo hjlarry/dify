@@ -1,11 +1,7 @@
 DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
-DELETE	/console/api/agent/<uuid:agent_id>/config/files/<string:name>
-DELETE	/console/api/agent/<uuid:agent_id>/config/skills/<string:name>
 DELETE	/console/api/agent/<uuid:agent_id>/difyctl-pat
 DELETE	/console/api/agent/<uuid:agent_id>/trace-config
-DELETE	/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>
-DELETE	/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>
 DELETE	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
 DELETE	/console/api/apps/<uuid:app_id>/trace-config
 DELETE	/console/api/knowledge-fs/agent-access/grants/<string:grant_id>
@@ -344,9 +340,6 @@ POST	/console/api/account/education
 POST	/console/api/agent/<uuid:agent_id>/build-chat/finalize
 POST	/console/api/agent/<uuid:agent_id>/chat-messages
 POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
-POST	/console/api/agent/<uuid:agent_id>/config/files
-POST	/console/api/agent/<uuid:agent_id>/config/files/batch
-POST	/console/api/agent/<uuid:agent_id>/config/skills/upload
 POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
 POST	/console/api/agent/<uuid:agent_id>/features
 POST	/console/api/agent/<uuid:agent_id>/feedbacks
@@ -358,9 +351,6 @@ POST	/console/api/agent/<uuid:agent_id>/trace
 POST	/console/api/agent/<uuid:agent_id>/trace-config
 POST	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>/retry
 POST	/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/conversations/workspaces/retire
-POST	/console/api/apps/<uuid:app_id>/agent/config/files
-POST	/console/api/apps/<uuid:app_id>/agent/config/files/batch
-POST	/console/api/apps/<uuid:app_id>/agent/config/skills/upload
 POST	/console/api/apps/<uuid:app_id>/chat-messages
 POST	/console/api/apps/<uuid:app_id>/chat-messages/<string:task_id>/stop
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports

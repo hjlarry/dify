@@ -15,6 +15,7 @@ import (
 func (a API) consoleConfigRoutes(mux *http.ServeMux) {
 	for _, path := range []string{"/console/api/agent/{agent}/config", "/console/api/apps/{app}/agent/config"} {
 		a.configReads(mux, path)
+		a.configWrites(mux, path)
 		for _, part := range []string{"/manifest", "/files", "/skills"} {
 			mux.HandleFunc("GET "+path+part, a.Required(a.consoleManifest))
 		}

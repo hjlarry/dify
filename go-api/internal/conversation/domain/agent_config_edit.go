@@ -152,3 +152,6 @@ func MissingConfigSource(kind string) error {
 }
 
 var ErrConfigReadOnly = identity.Reject(403, "config_not_writable", "config push is only allowed for build drafts")
+
+var ErrAssetReadOnly = identity.Reject(403, "config_not_writable", "config mutations are only allowed for editable drafts")
+var ErrConsoleUpload = identity.Reject(404, "upload_file_not_found", "upload file not found in this workspace")

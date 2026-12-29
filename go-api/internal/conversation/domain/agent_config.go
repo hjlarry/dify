@@ -54,8 +54,11 @@ type AgentConfig struct {
 func (t AgentConfigTarget) SkillSelection() run.SkillSelection {
 	return run.SkillSelection{Tenant: t.Tenant, Agent: t.Agent, Snapshot: t.Version, Draft: t.Kind != "snapshot"}
 }
+func (t AgentConfigTarget) VersionInfo() map[string]any {
+	return map[string]any{"id": t.Version, "kind": t.Kind, "writable": t.Kind == "draft" || t.Kind == "build_draft"}
+}
 func (a AgentConfig) Manifest() map[string]any {
-	cfg := map[string]any{"agent_id": a.Agent, "config_version": map[string]any{"id": a.Version, "kind": a.Kind, "writable": a.Kind == "draft" || a.Kind == "build_draft"}, "env_keys": a.Soul.ConfigKeys(), "note": a.Soul.Note}
+	cfg := map[string]any{"agent_id": a.Agent, "config_version": a.VersionInfo(), "env_keys": a.Soul.ConfigKeys(), "note": a.Soul.Note}
 	for kind, assets := range map[string][]run.AgentAsset{"skills": a.Soul.Skills, "files": a.Soul.Files} {
 		items := make([]map[string]any, 0, len(assets))
 		for _, asset := range assets {
