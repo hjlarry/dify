@@ -257,3 +257,43 @@ func TestDraftDefinitionIsolation(t *testing.T) {
 		t.Fatal(forUser, err)
 	}
 }
+
+func TestWorkflowStudioDefaults(t *testing.T) {
+	t.Setenv("HTTP_REQUEST_MAX_READ_TIMEOUT", "123")
+	t.Setenv("SSRF_DEFAULT_MAX_RETRIES", "4")
+	f := setup(t)
+	path := f.workflow("workflow") + "/default-workflow-block-configs"
+	list := func(p string) []map[string]any {
+		t.Helper()
+		code, body, err := f.send("GET", p, "")
+		var out []map[string]any
+		if code != 200 || err != nil || json.Unmarshal(body, &out) != nil {
+			t.Fatal(p, code, err, string(body))
+		}
+		return out
+	}
+	if schema := list("/spec/schema-definitions"); len(schema) != 6 || schema[0]["schema"] == nil {
+		t.Fatal("schema definitions", len(schema))
+	}
+	items := list(path)
+	if len(items) != 10 || items[0]["type"] != "llm" || items[1]["model"] == nil {
+		t.Fatal(len(items))
+	}
+	req := f.call("GET", path+"/http-request", "", 200)
+	if req["config"].(map[string]any)["timeout"].(map[string]any)["read"] != float64(123) || req["retry_config"].(map[string]any)["max_retries"] != float64(4) {
+		t.Fatal(req)
+	}
+	lang := func(suffix string) string {
+		return f.call("GET", path+"/code"+suffix, "", 200)["config"].(map[string]any)["code"].(string)
+	}
+	if !strings.Contains(lang("?q=%7B%22code_language%22%3A%22javascript%22%7D"), "function main") || !strings.Contains(lang(""), "def main") {
+		t.Fatal("code templates leaked across calls")
+	}
+	f.call("GET", path+"/code?q=invalid", "", 400)
+	for _, key := range []string{"unknown", "human-input", "start"} {
+		if d := f.call("GET", path+"/"+key, "", 200); len(d) != 0 {
+			t.Fatal(key, d)
+		}
+	}
+	f.call("GET", strings.Replace(path, strings.Split(path, "/")[2], uuid.NewString(), 1), "", 404)
+}

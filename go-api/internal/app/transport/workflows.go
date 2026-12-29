@@ -18,6 +18,7 @@ import (
 
 func (a API) workflows(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows"
+	a.defaults(mux, path)
 	a.handle(mux, "POST", path+"/draft/features", "app_view_layout", false, a.settings)
 	for _, pool := range []string{"environment-variables", "conversation-variables"} {
 		a.handle(mux, "POST", path+"/draft/"+pool, "app_edit", false, a.settings)

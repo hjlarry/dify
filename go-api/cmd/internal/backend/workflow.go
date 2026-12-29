@@ -11,6 +11,7 @@ import (
 	search "github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/mailer"
+	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -46,9 +47,11 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 	limits.StringArray = positive("CODE_MAX_STRING_ARRAY_LENGTH", limits.StringArray)
 	limits.NumberArray = positive("CODE_MAX_NUMBER_ARRAY_LENGTH", limits.NumberArray)
 	limits.ObjectArray = positive("CODE_MAX_OBJECT_ARRAY_LENGTH", limits.ObjectArray)
+	httpNode := config.HTTPRequestNode()
 	rt := nodes.Runtime{Documents: b.Documents, CodeLimits: limits, TemplateLimit: positive("TEMPLATE_TRANSFORM_MAX_LENGTH", 400000),
-		Tools:     nodes.ToolRuntime{Depth: positive("WORKFLOW_CALL_MAX_DEPTH", 5)},
-		HTTP:      nodes.HTTPOptions{MaxBinarySize: int64(positive("HTTP_REQUEST_NODE_MAX_BINARY_SIZE", 10<<20)), MaxTextSize: int64(positive("HTTP_REQUEST_NODE_MAX_TEXT_SIZE", 1<<20))},
+		Tools: nodes.ToolRuntime{Depth: positive("WORKFLOW_CALL_MAX_DEPTH", 5)},
+		HTTP: nodes.HTTPOptions{Timeouts: outbound.Timeouts{Connect: time.Duration(httpNode.Connect) * time.Second, Read: time.Duration(httpNode.Read) * time.Second, Write: time.Duration(httpNode.Write) * time.Second},
+			MaxBinarySize: int64(positive("HTTP_REQUEST_NODE_MAX_BINARY_SIZE", 10<<20)), MaxTextSize: int64(positive("HTTP_REQUEST_NODE_MAX_TEXT_SIZE", 1<<20))},
 		Retrieval: nodes.RetrievalRuntime{Rerank: search.Reranker{Resolver: b.Providers, Client: b.Daemon}.Rank},
 	}
 	if cfg.SandboxURL != "" {
