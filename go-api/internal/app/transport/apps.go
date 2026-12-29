@@ -87,7 +87,7 @@ func (a API) Register(mux *http.ServeMux) {
 	}
 	a.handle(mux, "POST", "/apps", "app_create_and_management", false, a.create)
 	a.handle(mux, "GET", "/apps/{app}", "", false, a.detail)
-	a.handle(mux, "DELETE", "/apps/{app}", "app_delete", false, a.remove)
+	a.handle(mux, "DELETE", "/apps/{app}", "", false, a.remove)
 	a.handle(mux, "PUT", "/apps/{app}", "app_edit", false, a.update)
 	for _, field := range []string{"name", "icon"} {
 		a.handle(mux, "POST", "/apps/{app}/"+field, "app_edit", false, a.update)
@@ -293,6 +293,11 @@ func (a API) update(w http.ResponseWriter, r *http.Request, s domain.Scope) erro
 }
 
 func (a API) remove(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	access, err := a.Service.ConsoleSetting(r.Context(), s, "delete", true)
+	if err != nil {
+		return err
+	}
+	s.Agent = access.AgentID
 	if err := a.Service.Delete(r.Context(), s); err != nil {
 		return err
 	}

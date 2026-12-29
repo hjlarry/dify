@@ -162,8 +162,8 @@ func (s *Store) Update(ctx context.Context, scope domain.Scope, m domain.Patch) 
 
 func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
 	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
-		if app.Mode == "agent" {
-			return domain.ErrForbidden
+		if err := retireAppAgents(ctx, q, scope, app.Mode); err != nil {
+			return err
 		}
 		if app.Mode == "workflow" {
 			if err := q.PruneAppTriggers(ctx, sqlc.PruneAppTriggersParams{Tenant: scope.Tenant, App: scope.App}); err != nil {

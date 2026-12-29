@@ -648,3 +648,20 @@ ALTER TABLE ONLY public.file_transfers
     ADD CONSTRAINT file_transfers_pkey PRIMARY KEY (id);
 CREATE INDEX file_transfer_expires_idx ON public.file_transfers USING btree (expires_at);
 CREATE INDEX file_transfer_owner_created_idx ON public.file_transfers USING btree (owner_id, created_at);
+
+CREATE TABLE public.agent_skill_bindings (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    skill_id uuid NOT NULL,
+    priority integer NOT NULL,
+    created_by uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.agent_skill_bindings
+    ADD CONSTRAINT agent_skill_binding_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.agent_skill_bindings
+    ADD CONSTRAINT agent_skill_binding_priority_unique UNIQUE (tenant_id, agent_id, priority);
+ALTER TABLE ONLY public.agent_skill_bindings
+    ADD CONSTRAINT agent_skill_binding_unique UNIQUE (tenant_id, agent_id, skill_id);

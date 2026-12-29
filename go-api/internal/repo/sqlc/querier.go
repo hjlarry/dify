@@ -108,6 +108,9 @@ type Querier interface {
 	AppTriggerList(ctx context.Context, arg AppTriggerListParams) ([]AppTrigger, error)
 	AppendAgentCallMessage(ctx context.Context, arg AppendAgentCallMessageParams) (AgentCallMessage, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
+	// A binding to any exact historical or draft version retains an inline Agent.
+	// A roster Agent is archived with its own app; external bindings stay pinned.
+	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
 	AttachConversationAgent(ctx context.Context, arg AttachConversationAgentParams) (int64, error)
@@ -272,6 +275,7 @@ type Querier interface {
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
 	DraftBuilder(ctx context.Context, arg DraftBuilderParams) (DraftBuilderRow, error)
 	DraftEnvironment(ctx context.Context, arg DraftEnvironmentParams) (string, error)
+	DropAppWorkflowBindings(ctx context.Context, arg DropAppWorkflowBindingsParams) error
 	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error
@@ -415,7 +419,11 @@ type Querier interface {
 	LockAgentCallMessage(ctx context.Context, arg LockAgentCallMessageParams) (string, error)
 	LockAgentCallWorkflow(ctx context.Context, arg LockAgentCallWorkflowParams) (LockAgentCallWorkflowRow, error)
 	LockAgentParent(ctx context.Context, launch string) (AgentCallParentRun, error)
+	LockAgentWorkspaces(ctx context.Context, arg LockAgentWorkspacesParams) error
 	LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, error)
+	// Lock in a stable order before dropping any owners. New bindings lock the
+	// Agent for share, so the owner check in ArchiveAppAgents sees committed writes.
+	LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([]LockAppAgentsRow, error)
 	// Serializes new launches with deletion without inverting the child
 	// dispatch lock order (parent, call, context, then conversation).
 	LockCallConversation(ctx context.Context, conversation string) error
@@ -474,6 +482,7 @@ type Querier interface {
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
+	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
 	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
@@ -602,6 +611,9 @@ type Querier interface {
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
 	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
+	// A shared workspace stays live while it has an active sibling binding.
+	ReleaseAgentWorkspaceBindings(ctx context.Context, arg ReleaseAgentWorkspaceBindingsParams) ([]string, error)
+	ReleaseArchivedAgentBindings(ctx context.Context, arg ReleaseArchivedAgentBindingsParams) error
 	ReleaseFileTransfer(ctx context.Context, arg ReleaseFileTransferParams) error
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
@@ -632,7 +644,11 @@ type Querier interface {
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
+	// Workspaces can belong to a caller through a workflow tool run, a direct
+	// native context, or an arbitrarily deep child of the root Agent call.
+	RetireAppWorkspaces(ctx context.Context, arg RetireAppWorkspacesParams) error
 	RetireConversationWorkspaces(ctx context.Context, arg RetireConversationWorkspacesParams) ([]string, error)
+	RetireEmptyAgentWorkspaces(ctx context.Context, arg RetireEmptyAgentWorkspacesParams) error
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
 	// Leave room for one incoming row. Expired records stay visible to cleanup
 	// until their bytes have been removed, even if this request is interrupted.

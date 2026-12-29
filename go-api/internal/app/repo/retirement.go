@@ -1,0 +1,90 @@
+package repo
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+// The App lock is held by Remove. Ownership, retirement and the deletion
+// itself must commit together, without calls to the external Agent runtime.
+func retireAppAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, mode string) error {
+	rows, err := q.LockAppAgents(ctx, sqlc.LockAppAgentsParams{Tenant: sc.Tenant, App: sc.App, IsAgent: mode == "agent"})
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(rows))
+	roster := ""
+	for _, row := range rows {
+		if row.Scope == "roster" {
+			if roster != "" {
+				return domain.ErrForbidden
+			}
+			roster = row.AgentID
+		}
+		ids = append(ids, row.AgentID)
+	}
+	if sc.Agent != roster {
+		return domain.ErrMissing
+	}
+	if workflowApp(mode) {
+		if err := q.DropAppWorkflowBindings(ctx, sqlc.DropAppWorkflowBindingsParams{Tenant: sc.Tenant, App: sc.App}); err != nil {
+			return err
+		}
+	}
+	if err := q.RetireAppWorkspaces(ctx, sqlc.RetireAppWorkspacesParams{Tenant: sc.Tenant, App: sc.App}); err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	archived, err := q.ArchiveAppAgents(ctx, sqlc.ArchiveAppAgentsParams{Tenant: sc.Tenant, Account: sc.Account, Agents: ids})
+	if err != nil || len(archived) == 0 {
+		return err
+	}
+	ids = ids[:0]
+	var backing []string
+	for _, row := range archived {
+		ids = append(ids, row.AgentID)
+		if row.Scope == "workflow_only" && row.BackingApp != "" && row.BackingApp != sc.App {
+			backing = append(backing, row.BackingApp)
+		}
+	}
+	if err := q.ReleaseArchivedAgentBindings(ctx, sqlc.ReleaseArchivedAgentBindingsParams{Tenant: sc.Tenant, Agents: ids}); err != nil {
+		return err
+	}
+	if err := q.LockAgentWorkspaces(ctx, sqlc.LockAgentWorkspacesParams{Tenant: sc.Tenant, Agents: ids}); err != nil {
+		return err
+	}
+	spaces, err := q.ReleaseAgentWorkspaceBindings(ctx, sqlc.ReleaseAgentWorkspaceBindingsParams{Tenant: sc.Tenant, Agents: ids})
+	if err != nil {
+		return err
+	}
+	if len(spaces) > 0 {
+		if err := q.RetireEmptyAgentWorkspaces(ctx, sqlc.RetireEmptyAgentWorkspacesParams{Tenant: sc.Tenant, Workspaces: spaces}); err != nil {
+			return err
+		}
+	}
+	slices.Sort(backing)
+	for _, app := range slices.Compact(backing) {
+		_, err := q.LockUnownedBackingApp(ctx, sqlc.LockUnownedBackingAppParams{Tenant: sc.Tenant, App: app})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.RetireAppWorkspaces(ctx, sqlc.RetireAppWorkspacesParams{Tenant: sc.Tenant, App: app}); err != nil {
+			return err
+		}
+		if _, err := q.DeleteApp(ctx, sqlc.DeleteAppParams{Tenant: sc.Tenant, App: app}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
