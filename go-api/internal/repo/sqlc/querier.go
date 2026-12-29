@@ -101,6 +101,9 @@ type Querier interface {
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)
+	// The source rows are the durable object manifest. Never delete cross-app
+	// references, or delete database evidence before object storage acknowledges.
+	AppDeletionObjects(ctx context.Context, arg AppDeletionObjectsParams) ([]AppDeletionObjectsRow, error)
 	AppFeedbacks(ctx context.Context, arg AppFeedbacksParams) ([]AppFeedbacksRow, error)
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
@@ -341,6 +344,7 @@ type Querier interface {
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
+	ForgetAppDeletionObjects(ctx context.Context, arg ForgetAppDeletionObjectsParams) error
 	ForgetRetiredCallFile(ctx context.Context, arg ForgetRetiredCallFileParams) (int64, error)
 	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
