@@ -26,7 +26,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<strin
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/console/api/workflow-run-archives/<int:year>/<int:month>
 DELETE	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
-DELETE	/console/api/workspaces/current/skills/<string:skill_id>
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
@@ -515,7 +514,6 @@ POST	/console/api/workspaces/activate
 POST	/console/api/workspaces/current/log-exports/results/<string:export_kind>/<uuid:target_id>/<uuid:task_id>
 POST	/console/api/workspaces/current/network-access-groups
 POST	/console/api/workspaces/current/skills/<string:skill_id>/assist/messages
-POST	/console/api/workspaces/current/skills/<string:skill_id>/duplicate
 POST	/console/api/workspaces/custom-config
 POST	/console/api/workspaces/custom-config/webapp-logo/upload
 POST	/console/api/workspaces/info

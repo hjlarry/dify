@@ -300,6 +300,7 @@ type Querier interface {
 	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
 	DeletePersonalResource(ctx context.Context, arg DeletePersonalResourceParams) error
 	DeletePersonalWorkspace(ctx context.Context, arg DeletePersonalWorkspaceParams) error
+	DeleteSkill(ctx context.Context, arg DeleteSkillParams) (int64, error)
 	DeleteSourceCredential(ctx context.Context, arg DeleteSourceCredentialParams) error
 	DeleteSourceKeyBinding(ctx context.Context, arg DeleteSourceKeyBindingParams) error
 	DeleteTag(ctx context.Context, arg DeleteTagParams) (int64, error)

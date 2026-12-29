@@ -102,3 +102,13 @@ ORDER BY id FOR SHARE;
 INSERT INTO tool_files(id,tenant_id,user_id,file_key,name,mimetype,size)
 VALUES(sqlc.arg(file_id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(account)::text::uuid,
  sqlc.arg(storage_key),sqlc.arg(name),sqlc.arg(mimetype),sqlc.arg(size));
+
+-- name: DeleteSkill :execrows
+WITH owned AS (
+ SELECT id,tenant_id FROM skills WHERE id=sqlc.arg(skill)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+), unbind AS (
+ DELETE FROM agent_skill_bindings b USING owned o WHERE b.tenant_id=o.tenant_id AND b.skill_id=o.id
+), releases AS (
+ DELETE FROM skill_versions v USING owned o WHERE v.skill_id=o.id
+)
+DELETE FROM skills s USING owned o WHERE s.id=o.id;

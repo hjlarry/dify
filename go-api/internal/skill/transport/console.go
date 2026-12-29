@@ -26,6 +26,8 @@ type API struct {
 const root = "/console/api/workspaces/current/skills"
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+root+"/{skill_id}/duplicate", a.console("skill_edit", a.duplicate))
+	mux.HandleFunc("DELETE "+root+"/{skill_id}", a.console("skill_delete", a.remove))
 	mux.HandleFunc("POST "+root+"/{skill_id}/publish", a.console("skill_publish", a.publish))
 	mux.HandleFunc("POST "+root+"/{skill_id}/restore", a.console("skill_publish", a.restore))
 	mux.HandleFunc("GET "+root+"/{skill_id}/versions", a.console("", a.versions))
@@ -155,4 +157,21 @@ func (a API) edit(w http.ResponseWriter, r *http.Request, sc domain.Scope) error
 	}
 	out, err := a.Store.Edit(r.Context(), sc, r.PathValue("skill_id"), in)
 	return send(w, 200, out, err)
+}
+
+func (a API) duplicate(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	out, err := a.Store.Duplicate(r.Context(), sc, r.PathValue("skill_id"))
+	return send(w, 201, out, err)
+}
+
+func (a API) remove(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	var in struct {
+		Confirmation *string `json:"confirmation_name"`
+	}
+	if err := decode(w, r, &in, 1<<20); err != nil {
+		return err
+	}
+	id := r.PathValue("skill_id")
+	err := a.Store.Delete(r.Context(), sc, id, in.Confirmation)
+	return send(w, 200, map[string]any{"id": id, "deleted": true}, err)
 }

@@ -208,3 +208,34 @@ func NewDraft(in Create) (Draft, error) {
 	}
 	return Draft{Skill: s, Files: []File{TextFile(Readme, "text/markdown", content)}}, nil
 }
+
+func (d Draft) Duplicate(names []string) (Draft, error) {
+	taken := make(map[string]bool, len(names))
+	for _, name := range names {
+		taken[name] = true
+	}
+	// Reserve space for the copy suffix even on the longest allowed names.
+	suffix := "-copy"
+	for n := 2; ; n++ {
+		candidate := strings.TrimRight(truncate(d.Name, 64-len(suffix)), "-") + suffix
+		if !taken[candidate] {
+			d.Name = candidate
+			break
+		}
+		suffix = "-copy-" + strconv.Itoa(n)
+	}
+	s := Skill{ID: uuid.NewString(), Name: d.Name, Display: truncate(d.Display, 121) + " (copy)", Description: d.Description, Tags: d.Tags, Icon: d.Icon, Visibility: "workspace", Manual: true}
+	files := make([]File, len(d.Files))
+	for i, f := range d.Files {
+		f.ID = nil
+		if f.Path == Readme && f.Content != nil {
+			text, err := s.archiveMarkdown(*f.Content)
+			if err != nil {
+				return Draft{}, err
+			}
+			f = TextFile(Readme, "text/markdown", text)
+		}
+		files[i] = f
+	}
+	return Draft{Skill: s, Files: files}, nil
+}

@@ -78,3 +78,46 @@ func TestSkillConsole(t *testing.T) {
 	c.JSON("GET", path, nil, 200)
 	c.JSON("POST", skills, object{}, 403)
 }
+
+func TestSkillCopyAndDelete(t *testing.T) {
+	c := setup(t)
+	pg := c.Storage.PG
+	d := c.JSON("POST", skills, object{"name": "letter", "display_name": "信件", "tags": []string{"Customer"}}, 201)
+	id := d["id"].(string)
+	endpoint := skills + "/" + id
+	b := postFile(t, c, skills+"/files/upload", "a.md", []byte("Example"), 201)
+	c.JSON("PATCH", endpoint+"/files", object{"operation": "upsert_tool_file", "path": "a.md", "tool_file_id": b["id"]}, 200)
+	c.JSON("POST", endpoint+"/publish", object{}, 200)
+	pgtest.Exec(t, pg, "INSERT INTO agent_skill_bindings(id,tenant_id,skill_id,agent_id,priority) VALUES(gen_random_uuid(),$1,$2,$3,0)", c.Tenant, id, uuid.NewString())
+	for _, suffix := range []string{"-copy", "-copy-2"} {
+		dup := c.JSON("POST", endpoint+"/duplicate", nil, 201)
+		if dup["name"] != "letter"+suffix || dup["display_name"] != "信件 (copy)" || dup["tags"].([]any)[0] != "Customer" || dup["latest_published_version_id"] != nil || dup["reference_count"] != float64(0) {
+			t.Fatal(dup)
+		}
+		copyPath := skills + "/" + dup["id"].(string)
+		if suffix == "-copy" {
+			c.JSON("POST", copyPath+"/publish", nil, 200)
+		} else {
+			c.JSON("DELETE", copyPath, nil, 200)
+		}
+	}
+	for _, in := range []object{nil, {"confirmation_name": "letter"}} {
+		r := c.JSON("DELETE", endpoint, in, 409)
+		if r["code"] != "skill_delete_confirmation_required" {
+			t.Fatal(r)
+		}
+	}
+	copyID := c.JSON("GET", skills+"?keyword=letter-copy", nil, 200)["data"].([]any)[0].(object)["id"].(string)
+	c.JSON("DELETE", endpoint, object{"confirmation_name": "信件"}, 200)
+	c.JSON("GET", endpoint, nil, 404)
+	if r := c.JSON("GET", skills+"/"+copyID+"/files/preview?path=a.md", nil, 200); r["content"] != "Example" {
+		t.Fatal(r)
+	}
+	var found bool
+	if err := pg.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM skill_draft_files WHERE skill_id=$1
+  UNION ALL SELECT FROM skill_versions WHERE skill_id=$1
+  UNION ALL SELECT FROM agent_skill_bindings WHERE skill_id=$1
+  UNION ALL SELECT FROM tag_bindings WHERE target_id=$1)`, id).Scan(&found); err != nil || found {
+		t.Fatal(found, err)
+	}
+}

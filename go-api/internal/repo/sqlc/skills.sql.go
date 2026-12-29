@@ -33,6 +33,30 @@ func (q *Queries) ClearSkillTags(ctx context.Context, arg ClearSkillTagsParams) 
 	return err
 }
 
+const deleteSkill = `-- name: DeleteSkill :execrows
+WITH owned AS (
+ SELECT id,tenant_id FROM skills WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid
+), unbind AS (
+ DELETE FROM agent_skill_bindings b USING owned o WHERE b.tenant_id=o.tenant_id AND b.skill_id=o.id
+), releases AS (
+ DELETE FROM skill_versions v USING owned o WHERE v.skill_id=o.id
+)
+DELETE FROM skills s USING owned o WHERE s.id=o.id
+`
+
+type DeleteSkillParams struct {
+	Skill  string `json:"skill"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) DeleteSkill(ctx context.Context, arg DeleteSkillParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSkill, arg.Skill, arg.Tenant)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSkill = `-- name: InsertSkill :exec
 INSERT INTO skills(id,tenant_id,name,display_name,icon,description,name_manually_edited,visibility,created_by,updated_by)
 VALUES($1::text::uuid,$2::text::uuid,$3,$4,$5,

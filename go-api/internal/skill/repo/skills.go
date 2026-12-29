@@ -179,17 +179,27 @@ func insert(ctx context.Context, q *sqlc.Queries, sc domain.Scope, d domain.Draf
 	if err := lockTags(ctx, q, sc.Tenant); err != nil {
 		return err
 	}
-	names, err := q.SkillNames(ctx, sqlc.SkillNamesParams{Tenant: sc.Tenant})
-	if err != nil {
+	if _, err := availableNames(ctx, q, sc.Tenant); err != nil {
 		return err
 	}
-	if len(names) >= 500 {
-		return domain.ErrLimit
+	return insertLocked(ctx, q, sc, d)
+}
+
+func availableNames(ctx context.Context, q *sqlc.Queries, tenant string) ([]string, error) {
+	names, err := q.SkillNames(ctx, sqlc.SkillNamesParams{Tenant: tenant})
+	if err != nil {
+		return nil, err
 	}
-	if err = q.InsertSkill(ctx, sqlc.InsertSkillParams{Skill: d.ID, Tenant: sc.Tenant, Account: sc.Account, Name: d.Name, DisplayName: d.Display, Icon: d.Icon, Description: d.Description, Manual: d.Manual}); err != nil {
+	if len(names) >= 500 {
+		return nil, domain.ErrLimit
+	}
+	return names, nil
+}
+func insertLocked(ctx context.Context, q *sqlc.Queries, sc domain.Scope, d domain.Draft) error {
+	if err := q.InsertSkill(ctx, sqlc.InsertSkillParams{Skill: d.ID, Tenant: sc.Tenant, Account: sc.Account, Name: d.Name, DisplayName: d.Display, Icon: d.Icon, Description: d.Description, Manual: d.Manual}); err != nil {
 		return writeError(err)
 	}
-	if err = saveTags(ctx, q, sc, d.ID, d.Tags); err != nil {
+	if err := saveTags(ctx, q, sc, d.ID, d.Tags); err != nil {
 		return err
 	}
 	return saveFiles(ctx, q, d.ID, d.Files)
@@ -273,4 +283,66 @@ func (s *Store) Edit(ctx context.Context, sc domain.Scope, id string, patch doma
 		return err
 	})
 	return out, err
+}
+
+func (s *Store) Duplicate(ctx context.Context, sc domain.Scope, id string) (domain.Draft, error) {
+	var out domain.Draft
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := lockTags(ctx, q, sc.Tenant); err != nil {
+			return err
+		}
+		if err := lock(ctx, q, sc, id); err != nil {
+			return err
+		}
+		source, err := draft(ctx, q, sc.Tenant, id)
+		if err != nil {
+			return err
+		}
+		names, err := availableNames(ctx, q, sc.Tenant)
+		if err != nil {
+			return err
+		}
+		d, err := source.Duplicate(names)
+		if err != nil {
+			return err
+		}
+		if err = insertLocked(ctx, q, sc, d); err != nil {
+			return err
+		}
+		out, err = draft(ctx, q, sc.Tenant, d.ID)
+		return err
+	})
+	return out, err
+}
+
+func (s *Store) Delete(ctx context.Context, sc domain.Scope, id string, confirmation *string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := lockTags(ctx, q, sc.Tenant); err != nil {
+			return err
+		}
+		if err := lock(ctx, q, sc, id); err != nil {
+			return err
+		}
+		meta, err := info(ctx, q, sc.Tenant, id)
+		if err != nil {
+			return err
+		}
+		if meta.References > 0 && (confirmation == nil || *confirmation != meta.Display) {
+			return &domain.Failure{Status: 409, Code: "skill_delete_confirmation_required", Message: "skill is referenced and requires name confirmation"}
+		}
+		if err = q.ClearSkillTags(ctx, sqlc.ClearSkillTagsParams{Tenant: sc.Tenant, Skill: id}); err != nil {
+			return err
+		}
+		if err = q.ClearSkillFiles(ctx, id); err != nil {
+			return err
+		}
+		// Other drafts may share the same immutable tool files.
+		n, err := q.DeleteSkill(ctx, sqlc.DeleteSkillParams{Tenant: sc.Tenant, Skill: id})
+		if err == nil && n == 0 {
+			return domain.ErrMissing
+		}
+		return err
+	})
 }
