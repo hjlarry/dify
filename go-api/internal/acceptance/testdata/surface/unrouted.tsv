@@ -67,7 +67,6 @@ GET	/console/api/agent/<uuid:agent_id>/logs/<uuid:conversation_id>/messages/<uui
 GET	/console/api/agent/<uuid:agent_id>/logs/<uuid:conversation_id>/messages/<uuid:message_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/logs/agent-calls/<uuid:source_call_id>
 GET	/console/api/agent/<uuid:agent_id>/logs/agent-calls/<uuid:source_call_id>/children/<uuid:call_id>/files/<uuid:file_id>
-GET	/console/api/agent/<uuid:agent_id>/logs/identity-options
 GET	/console/api/agent/<uuid:agent_id>/messages/<uuid:message_id>
 GET	/console/api/agent/<uuid:agent_id>/sandbox
 GET	/console/api/agent/<uuid:agent_id>/sandbox/files
@@ -81,7 +80,6 @@ GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/agent/logs
 GET	/console/api/apps/<uuid:app_id>/chat-conversations
 GET	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
-GET	/console/api/apps/<uuid:app_id>/chat-conversations/identity-options
 GET	/console/api/apps/<uuid:app_id>/chat-messages
 GET	/console/api/apps/<uuid:app_id>/chat-messages/<uuid:message_id>/suggested-questions
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
@@ -98,7 +96,6 @@ GET	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source
 GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/agent-call-node-executions
 GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/<uuid:workflow_run_id>/node-executions/<uuid:node_execution_id>/agent-calls
-GET	/console/api/apps/<uuid:app_id>/workflow-app-logs/identity-options
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/preview

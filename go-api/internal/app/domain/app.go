@@ -101,7 +101,8 @@ type Key struct {
 }
 
 type Store interface {
-	StatisticMode(context.Context, Scope) (string, error)
+	LogIdentities(ctx context.Context, scope Scope, surface, mode, keyword string) ([]View, error)
+	ConsoleMode(context.Context, Scope) (string, error)
 	Statistics(context.Context, Scope, string, StatisticRange) ([]StatisticDay, error)
 	Roster
 	WriteSettings(ctx context.Context, scope Scope, change SettingsChange) (OpenSettings, error)

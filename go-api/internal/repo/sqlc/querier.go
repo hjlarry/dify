@@ -894,6 +894,9 @@ type Querier interface {
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
 	SealAgentCallInput(ctx context.Context, arg SealAgentCallInputParams) (int64, error)
 	SealAgentCallOutput(ctx context.Context, arg SealAgentCallOutputParams) (int64, error)
+	// Only identities present on the admitted log surface can be returned.
+	// Materialize the matching IDs before looking up accounts by name.
+	SearchLogIdentities(ctx context.Context, arg SearchLogIdentitiesParams) ([]SearchLogIdentitiesRow, error)
 	SegmentImportReport(ctx context.Context, arg SegmentImportReportParams) (SegmentImportReportRow, error)
 	SegmentOwner(ctx context.Context, arg SegmentOwnerParams) (string, error)
 	SegmentPage(ctx context.Context, arg SegmentPageParams) (SegmentPageRow, error)

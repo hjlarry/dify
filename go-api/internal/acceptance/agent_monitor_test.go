@@ -176,3 +176,50 @@ func TestAgentMonitorStatistics(t *testing.T) {
 		}
 	}
 }
+
+func TestLogIdentityOptions(t *testing.T) {
+	m := monitorSetup(t)
+	direct, run := m.addMonitorHistory()
+	m.exec(`UPDATE accounts SET name='Audit Reader' WHERE id=$1`, m.Account)
+	m.exec(`INSERT INTO end_users(id,tenant_id,app_id,type,session_id)
+ SELECT from_end_user_id,$1,app_id,'web_app','Audit_100%' FROM conversations WHERE id=$2`, m.Tenant, direct)
+	m.exec(`INSERT INTO end_users(tenant_id,app_id,type,session_id) VALUES($1,$2,'web_app','Audit Private')`, m.Tenant, m.app)
+	m.exec(`INSERT INTO workflow_app_logs(tenant_id,app_id,workflow_id,workflow_run_id,created_from,created_by_role,created_by)
+ SELECT tenant_id,app_id,workflow_id,id,'service-api','end_user',created_by FROM workflow_runs WHERE id=$1`, run)
+	agent := "agent/" + m.agent + "/logs/identity-options"
+	web := "apps/" + m.app + "/chat-conversations/identity-options"
+	flow := "apps/" + m.flow + "/workflow-app-logs/identity-options"
+	check := func(path, key string, labels ...string) {
+		t.Helper()
+		rows := m.JSON("GET", path+"?keyword="+key, nil, 200)["data"].([]any)
+		if len(rows) != len(labels) {
+			t.Fatal(path, key, rows)
+		}
+		for i, row := range rows {
+			if row.(object)["label"] != labels[i] {
+				t.Fatal(path, rows)
+			}
+		}
+	}
+	check(web, "+AuDiT+", "Audit_100%", "Audit Reader")
+	check(web, "audit_", "Audit_100%")
+	check(web, "100%25", "Audit_100%")
+	check(web, m.Account, "Audit Reader")
+	check(flow, "audit", "Audit_100%")
+	check(agent, "audit", "Audit_100%")
+	m.exec(`UPDATE messages SET invoke_from='explore' WHERE id=$1`, m.message)
+	check(agent, "audit", "Audit_100%", "Audit Reader")
+	m.exec(`UPDATE conversations SET is_deleted=true WHERE id=$1`, direct)
+	check(web, "audit", "Audit Reader")
+	m.exec(`UPDATE workflow_app_logs SET app_id=$1 WHERE workflow_run_id=$2`, m.app, run)
+	check(flow, "audit")
+	for _, path := range []string{web, flow, agent} {
+		for _, query := range []string{"", "?keyword=+++", "?keyword=" + strings.Repeat("a", 256)} {
+			if got := m.JSON("GET", path+query, nil, 422); got["code"] != "unprocessable_entity" {
+				t.Fatal(got)
+			}
+		}
+	}
+	m.JSON("GET", "apps/"+m.app+"/workflow-app-logs/identity-options", nil, 404)
+	m.JSON("GET", "apps/"+m.flow+"/chat-conversations/identity-options", nil, 422)
+}

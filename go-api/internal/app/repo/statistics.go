@@ -10,7 +10,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Store) StatisticMode(ctx context.Context, sc domain.Scope) (string, error) {
+func (s *Store) ConsoleMode(ctx context.Context, sc domain.Scope) (string, error) {
 	mode, err := sqlc.New(s.Pool).ConsoleAppMode(ctx, sqlc.ConsoleAppModeParams{Tenant: sc.Tenant, App: sc.App})
 	return mode, missing(err, domain.ErrConsoleApp)
 }

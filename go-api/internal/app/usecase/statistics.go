@@ -19,7 +19,7 @@ func (s *Service) statisticDates(ctx context.Context, account, start, end string
 }
 
 func (s *Service) Statistics(ctx context.Context, sc domain.Scope, metric, start, end string) ([]domain.View, error) {
-	mode, err := s.Apps.StatisticMode(ctx, sc)
+	mode, err := s.Apps.ConsoleMode(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
