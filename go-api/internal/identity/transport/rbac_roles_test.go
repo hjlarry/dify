@@ -120,6 +120,25 @@ func TestEnterpriseRoleDirectory(t *testing.T) {
 				return
 			}
 			fmt.Fprintf(w, `{"id":%q,"tenant_id":%q,"name":"Help","type":"workspace"}`, role, tenant)
+		case "/inner/api/rbac/access-policies", "/inner/api/rbac/access-policies/item", "/inner/api/rbac/access-policies/copy":
+			if q.Get("language") != "ja" || r.Header.Get("X-Inner-Account-Id") != owner {
+				t.Error(q)
+			}
+			p := fmt.Sprintf(`{"id":%q,"resource_type":"app","tenant_id":%q,"name":"Read","permission_keys":["app_view"]}`, role, tenant)
+			if r.Method == "GET" && q.Get("id") == "" {
+				if q.Get("resource_type") != "app" || q.Get("page_number") != "2" {
+					t.Error(q)
+				}
+				fmt.Fprintf(w, `{"data":[%s]}`, p)
+				return
+			}
+			if r.Method == "PUT" {
+				var v commercial.PolicyMutation
+				if json.NewDecoder(r.Body).Decode(&v) != nil || v.Kind != "" || v.Name != "Read" || v.Permissions == nil {
+					t.Error(v)
+				}
+			}
+			fmt.Fprint(w, p)
 		case "/inner/api/rbac/roles/members":
 			if q.Get("role_id") != role || q.Get("results_per_page") != "5" {
 				t.Error(q)
@@ -148,7 +167,18 @@ func TestEnterpriseRoleDirectory(t *testing.T) {
 	const lang = "?language=JA"
 	item := base + "roles/" + role
 	f.expect("POST", base+"roles"+lang, `{"name":"Help"}`, jar, 403)
+	policies := base + "access-policies"
+	policy := policies + "/" + role
+	f.expect("GET", policies+lang, "", jar, 403)
 	allow.Store(true)
+	f.expect("GET", policies+lang+"&page=2&resource_type=app", "", jar, 200)
+	f.expect("POST", policies+lang, `{"name":"x","resource_type":"workspace"}`, jar, 422)
+	f.expect("POST", policies+lang, `{"name":"x","resource_type":"app","permission_keys":null}`, jar, 422)
+	f.expect("POST", policies+lang, `{"name":"Read","resource_type":"app"}`, jar, 201)
+	f.expect("PUT", policy+lang, `{"name":"Read","resource_type":"dataset"}`, jar, 200)
+	f.expect("GET", policy+lang, "", jar, 200)
+	f.expect("POST", policy+"/copy"+lang, "", jar, 201)
+	f.expect("DELETE", policy+lang, "", jar, 200)
 	for _, suffix := range []string{"", "/app", "/dataset", "/agent"} {
 		f.expect("GET", base+"role-permissions/catalog"+suffix, "", jar, 200)
 	}
