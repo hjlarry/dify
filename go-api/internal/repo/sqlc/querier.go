@@ -549,6 +549,7 @@ type Querier interface {
 	PruneAppTriggers(ctx context.Context, arg PruneAppTriggersParams) error
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
+	PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (PublicAppInfoRow, error)
 	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)

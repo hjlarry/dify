@@ -12,6 +12,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	uploads "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
@@ -22,6 +23,7 @@ const (
 )
 
 type API struct {
+	Files    uploads.Files
 	MCP      usecase.MCP
 	Service  *usecase.Service
 	Required func(http.HandlerFunc) http.HandlerFunc

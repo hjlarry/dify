@@ -30,3 +30,12 @@ JOIN tenants t ON t.id=(ref.item->>'tenantId')::uuid AND t.status<>'archive'
 JOIN apps a ON a.id=(ref.item->>'appId')::uuid AND a.tenant_id=t.id
 WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','advanced-chat','workflow','agent')
 ORDER BY ref.position;
+
+-- name: PublicAppInfo :one
+SELECT a.name,a.description,a.mode,u.name AS author_name,
+ ARRAY(SELECT t.name::text FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
+        WHERE b.target_id=a.id AND b.tenant_id=a.tenant_id AND t.type='app'
+        ORDER BY b.created_at,b.id)::text[] AS tags
+FROM apps a LEFT JOIN accounts u ON u.id=a.created_by
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+ AND a.enable_api AND a.status='normal';

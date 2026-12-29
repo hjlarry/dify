@@ -69,3 +69,11 @@ func (s *Store) ExternalApps(ctx context.Context, refs []commercial.ExternalApp)
 	}
 	return result, nil
 }
+
+func (s *Store) PublicAppInfo(ctx context.Context, tenant, app string) (domain.View, error) {
+	r, err := sqlc.New(s.Pool).PublicAppInfo(ctx, sqlc.PublicAppInfoParams{Tenant: tenant, App: app})
+	if err != nil {
+		return nil, missing(err, domain.ErrMissing)
+	}
+	return domain.View{"name": r.Name, "mode": r.Mode, "description": r.Description, "tags": r.Tags, "author_name": r.AuthorName}, nil
+}

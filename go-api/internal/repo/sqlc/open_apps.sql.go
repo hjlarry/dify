@@ -145,3 +145,39 @@ func (q *Queries) OpenApps(ctx context.Context, arg OpenAppsParams) ([]OpenAppsR
 	}
 	return items, nil
 }
+
+const publicAppInfo = `-- name: PublicAppInfo :one
+SELECT a.name,a.description,a.mode,u.name AS author_name,
+ ARRAY(SELECT t.name::text FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
+        WHERE b.target_id=a.id AND b.tenant_id=a.tenant_id AND t.type='app'
+        ORDER BY b.created_at,b.id)::text[] AS tags
+FROM apps a LEFT JOIN accounts u ON u.id=a.created_by
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+ AND a.enable_api AND a.status='normal'
+`
+
+type PublicAppInfoParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+type PublicAppInfoRow struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Mode        string   `json:"mode"`
+	AuthorName  *string  `json:"author_name"`
+	Tags        []string `json:"tags"`
+}
+
+func (q *Queries) PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (PublicAppInfoRow, error) {
+	row := q.db.QueryRow(ctx, publicAppInfo, arg.Tenant, arg.App)
+	var i PublicAppInfoRow
+	err := row.Scan(
+		&i.Name,
+		&i.Description,
+		&i.Mode,
+		&i.AuthorName,
+		&i.Tags,
+	)
+	return i, err
+}

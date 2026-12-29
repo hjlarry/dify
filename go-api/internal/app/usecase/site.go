@@ -22,7 +22,7 @@ func (s *Service) SharedSite(ctx context.Context, user identity.WebSubject, file
 // A form link is bound to an app by its recipient record. It can outlive
 // website publication and must not identify the browser as the run owner.
 func (s *Service) FormSite(ctx context.Context, tenant, app string, files uploads.Files) (domain.View, error) {
-	data, err := s.Apps.FormSite(ctx, tenant, app)
+	data, err := s.Apps.SiteByApp(ctx, tenant, app)
 	if errors.Is(err, identity.ErrWebMissing) {
 		return nil, identity.Reject(403, "forbidden", "Forbidden")
 	}
@@ -69,4 +69,33 @@ func (s *Service) siteView(ctx context.Context, user identity.WebSubject, data d
 		visitor = user.User
 	}
 	return domain.View{"app_id": user.App, "mode": data.Mode, "end_user_id": visitor, "enable_site": data.Enabled, "site": site, "plan": data.Plan, "can_replace_logo": replace, "custom_config": custom, "model_config": nil}, nil
+}
+
+// The Service API reads the app's site settings even when the browser
+// site is disabled. No web passport or Console-only configuration is exposed.
+func (s *Service) PublicSite(ctx context.Context, sub identity.ServiceSubject, files uploads.Files) (domain.View, error) {
+	site, err := s.Apps.SiteByApp(ctx, sub.TenantID, sub.AppID)
+	if errors.Is(err, identity.ErrWebMissing) {
+		return nil, identity.Reject(403, "forbidden", "You don't have the permission to access the requested resource. It is either read-protected or not readable by the server.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	settings := site.Settings
+	delete(settings, "prompt_public")
+	settings["icon_url"] = nil
+	if id, _ := settings["icon"].(string); settings["icon_type"] == "image" && id != "" {
+		uploaded, err := files.Store.Upload(ctx, sub.TenantID, id)
+		if err != nil && !errors.Is(err, file.ErrFile) {
+			return nil, err
+		}
+		if err == nil {
+			url, err := files.URL(uploaded.ID, "file", false)
+			if err != nil {
+				return nil, err
+			}
+			settings["icon_url"] = url
+		}
+	}
+	return settings, nil
 }

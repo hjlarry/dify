@@ -465,7 +465,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools/<string:workflow
 GET	/swaggerui/<path:filename>
 GET	/threads
 GET	/v1/end-users/<uuid:end_user_id>
-GET	/v1/info
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/background-tasks
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/bulk-jobs/<string:job_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-batches/<string:batch_id>
@@ -506,7 +505,6 @@ GET	/v1/messages/<uuid:message_id>/suggested
 GET	/v1/meta
 GET	/v1/openapi.json
 GET	/v1/parameters
-GET	/v1/site
 GET	/v1/swagger-ui.html
 GET	/v1/workspaces/current/models/model-types/<string:model_type>
 PATCH	/api/connections/<uuid:connection_id>

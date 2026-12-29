@@ -100,7 +100,8 @@ type Store interface {
 	ExportResults
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
 	SharedSite(context.Context, identity.WebApp) (Site, error)
-	FormSite(ctx context.Context, tenant, app string) (Site, error)
+	PublicAppInfo(ctx context.Context, tenant, app string) (View, error)
+	SiteByApp(ctx context.Context, tenant, app string) (Site, error)
 	TakeWebRequest(ctx context.Context, key string, limit, window int) (bool, error)
 	SharedDefinition(context.Context, identity.WebApp) (WebDefinition, error)
 	ToolIcons(ctx context.Context, tenant string, ids []string) (map[string]any, error)

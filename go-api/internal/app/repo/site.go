@@ -17,7 +17,7 @@ func (s *Store) SharedSite(ctx context.Context, app identity.WebApp) (domain.Sit
 	return s.site(ctx, app, false)
 }
 
-func (s *Store) FormSite(ctx context.Context, tenant, app string) (domain.Site, error) {
+func (s *Store) SiteByApp(ctx context.Context, tenant, app string) (domain.Site, error) {
 	return s.site(ctx, identity.WebApp{Tenant: tenant, App: app}, true)
 }
 

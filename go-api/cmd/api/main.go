@@ -50,8 +50,9 @@ func main() {
 	})
 	launcher := usecase.NewLauncher(b.Workflows.Worker(), b.Workflows.Parallelism)
 	defer launcher.Close(cfg.ShutdownTimeout)
-	studio := apphttp.API{Service: b.Apps, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
+	studio := apphttp.API{Service: b.Apps, Files: b.Knowledge.Files, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
 	studio.Register(mux)
+	studio.RegisterService(mux, b.Tokens)
 	knowledge.RegisterAppFiles(mux, b.Knowledge.Files, b.Tokens, b.Console.WebRequired, b.Workflows)
 	apphttp.Share{Service: b.Apps, Auth: b.Console, Files: b.Knowledge.Files}.Register(mux)
 	debugEvents := triggerstore.DebugEvents{Redis: b.Storage.Redis, Prefix: cfg.RedisPrefix}
