@@ -20,6 +20,8 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	providerhttp "github.com/langgenius/dify/go-api/internal/provider/transport"
+	skillrepo "github.com/langgenius/dify/go-api/internal/skill/repo"
+	skillhttp "github.com/langgenius/dify/go-api/internal/skill/transport"
 	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
 	triggerhttp "github.com/langgenius/dify/go-api/internal/trigger/transport"
 	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
@@ -54,6 +56,8 @@ func main() {
 	defer launcher.Close(cfg.ShutdownTimeout)
 	studio := apphttp.API{Service: b.Apps, Files: b.Knowledge.Files, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
 	studio.Register(mux)
+	skills := skillhttp.API{Store: &skillrepo.Store{Pool: b.Storage.PG}, Auth: b.Console.Auth, Required: b.Console.Required}
+	skills.Register(mux)
 	studio.RegisterService(mux, b.Tokens)
 	knowledge.RegisterAppFiles(mux, b.Knowledge.Files, b.Tokens, b.Console.WebRequired, b.Workflows)
 	apphttp.Share{Service: b.Apps, Auth: b.Console, Files: b.Knowledge.Files}.Register(mux)
