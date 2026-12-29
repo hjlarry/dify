@@ -197,6 +197,7 @@ type Querier interface {
 	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
 	CallSupplementMaterials(ctx context.Context, arg CallSupplementMaterialsParams) ([][]byte, error)
 	CallTerminalAnchor(ctx context.Context, arg CallTerminalAnchorParams) (pgtype.Timestamp, error)
+	CallTraceLink(ctx context.Context, arg CallTraceLinkParams) ([]CallTraceLinkRow, error)
 	CandidateDraftVariables(ctx context.Context, arg CandidateDraftVariablesParams) ([]CandidateDraftVariablesRow, error)
 	// Candidate labels use the stored binding snapshot, even for a roster
 	// binding. Only the selected node needs a detached Soul.
@@ -645,6 +646,10 @@ type Querier interface {
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LogCallContents(ctx context.Context, arg LogCallContentsParams) (LogCallContentsRow, error)
+	LogCallerNode(ctx context.Context, arg LogCallerNodeParams) ([]LogCallerNodeRow, error)
+	// Verify either the origin of a completed native message or a continuation
+	// of the selected call in the very same target context.
+	LogLinkOwner(ctx context.Context, arg LogLinkOwnerParams) (LogLinkOwnerRow, error)
 	LogTargetDisplay(ctx context.Context, arg LogTargetDisplayParams) (LogTargetDisplayRow, error)
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)

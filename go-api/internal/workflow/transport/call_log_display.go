@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/url"
+	"slices"
 
 	apps "github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -88,4 +89,95 @@ func (a API) displayFiles(ctx context.Context, o domain.CallLogOrigin, d *domain
 			file.Source = ""
 		}
 	}
+}
+
+func (a API) logLocation(ctx context.Context, from domain.CallLogOrigin, h *domain.CallLinkOwner, caller bool) (*domain.CallLogLocation, error) {
+	if h == nil {
+		return nil, nil
+	}
+	if h.SameParent {
+		return from.Location(h.Call), nil
+	}
+	p := from.Principal
+	p.App = h.App
+	o := domain.CallLogOrigin{Principal: p}
+	if caller {
+		var visible apps.Filter
+		_, err := a.Apps.AgentVisibility(ctx, apps.Scope{Tenant: p.Tenant, Account: p.User}, &visible)
+		if err != nil || !visible.Unrestricted && !slices.Contains(visible.Permitted, h.Agent) {
+			return nil, nil
+		}
+	}
+	if h.Surface == "workflow" {
+		if !caller {
+			if h.App != from.App || h.Run == "" || from.Execution == "" {
+				return nil, nil
+			}
+			o = from
+		} else {
+			_, err := a.Apps.Authorize(ctx, p.App, "app_log_and_annotation", false)
+			if hiddenLog(err) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			o.Mode, err = a.Service.Runs.AppMode(ctx, p.Tenant, p.App)
+			if errors.Is(err, domain.ErrNoWorkflow) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		app, err := a.logTargetApp(ctx, p, h.Agent)
+		if err != nil || app != h.App {
+			return nil, err
+		}
+		o.Agent, o.SourceCall = h.Agent, h.SourceCall
+		if h.SourceCall == "" {
+			if h.Message == "" || h.Conversation == "" {
+				return nil, nil
+			}
+			o.Message, o.Conversation = h.Message, h.Conversation
+		}
+	}
+	loc, err := a.Service.Runs.ResolveLogLink(ctx, o, *h, caller)
+	if hiddenLog(err) {
+		return nil, nil
+	}
+	return loc, err
+}
+
+func (a API) callLinks(ctx context.Context, o domain.CallLogOrigin, result *domain.CallInspection) error {
+	var err error
+	result.Caller, err = a.logLocation(ctx, o, result.CallerOwner, true)
+	if err != nil {
+		return err
+	}
+	d := result.Detail
+	if d == nil {
+		return nil
+	}
+	d.PreviousLocation, err = a.logLocation(ctx, o, d.PreviousOwner, false)
+	if err != nil {
+		return err
+	}
+	trace := d.TraceOwner
+	if trace == nil || d.TargetKind == "dify" && d.TargetExecution == nil {
+		return nil
+	}
+	if trace.Agent != "" {
+		err = a.Apps.AgentAccess(ctx, apps.Scope{Tenant: o.Tenant, Account: o.User, Agent: trace.Agent}, "agent_log_manage", true)
+	} else {
+		_, err = a.Apps.Authorize(ctx, trace.App, "app_log_and_annotation", false)
+	}
+	if hiddenLog(err) {
+		return nil
+	}
+	if err == nil {
+		d.Trace = trace
+	}
+	return err
 }

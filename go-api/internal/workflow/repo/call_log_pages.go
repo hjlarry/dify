@@ -97,6 +97,12 @@ func (s Runs) InspectCalls(ctx context.Context, o domain.CallLogOrigin, filter d
 		}
 		page := &domain.CallLogPage{Items: []domain.CallLogSummary{}}
 		result.Page = page
+		if target := sel.target; target != nil {
+			result.CallerOwner, err = linkOwner(ctx, q, sqlc.LogLinkOwnerParams{Tenant: o.Tenant, Caller: true, Linked: target.Message, Target: target.Agent, Conversation: target.Conversation})
+			if err != nil {
+				return err
+			}
+		}
 		if len(sel.parents) == 0 {
 			return nil
 		}
@@ -157,6 +163,16 @@ func callLogDetail(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin,
 		return nil, err
 	}
 	detail.Files = domain.OrderedCallFiles(files, content.OutputFileSlots)
+	if detail.Previous != nil {
+		detail.PreviousOwner, err = linkOwner(ctx, q, sqlc.LogLinkOwnerParams{Tenant: o.Tenant, Selected: r.CallID, CurrentParent: r.Parent, Linked: *detail.Previous})
+		if err != nil {
+			return nil, err
+		}
+	}
+	detail.TraceOwner, err = callTrace(ctx, q, o.Tenant, r.Parent, r.CallID)
+	if err != nil {
+		return nil, err
+	}
 	return detail, nil
 }
 

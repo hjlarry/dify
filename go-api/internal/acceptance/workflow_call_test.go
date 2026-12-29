@@ -340,3 +340,71 @@ func TestWorkflowCallAgentInspection(t *testing.T) {
 	f.exec(`UPDATE messages SET message_metadata='{}' WHERE id=$1`, f.message)
 	f.JSON("GET", native, nil, 404)
 }
+
+func TestWorkflowCallNavigation(t *testing.T) {
+	f := callRunSetup(t)
+	f.publish()
+	f.exec(`UPDATE workflow_agent_node_bindings SET agent_id=$1 WHERE workflow_id=$2 AND node_id='node'`, f.caller, f.workflow)
+	f.exec(`UPDATE workflow_node_executions SET node_id='node' WHERE id=$1`, f.execution)
+	f.exec(`UPDATE agent_call_parent_runs SET parent_agent_id=$2 WHERE id=$1`, f.parent, f.caller)
+	f.exec(`UPDATE agent_call_contexts SET app_id=$2,surface='workflow',workflow_run_id=$3,parent_node_execution_id=$4 WHERE id=$1`, f.conversation, f.flow, f.run, f.attempt)
+	f.exec(`UPDATE agent_calls SET parent_run_id=$2,root_run_id=$3,terminal_at=now() WHERE id=$1`, f.message, f.parent, f.run)
+	native := f.nativeParent()
+	published := "apps/" + f.flow + "/workflow-app-logs/" + f.run + "/node-executions/" + f.execution + "/agent-calls"
+	checkCaller := func(visible bool) {
+		t.Helper()
+		page := f.JSON("GET", native, nil, 200)
+		loc, ok := page["caller_location"].(object)
+		if visible != ok || ok && (loc["surface"] != "workflow" || loc["app_id"] != f.flow || loc["workflow_run_id"] != f.run || loc["node_execution_id"] != f.execution || loc["node_id"] != "node" || loc["call_id"] != f.message) {
+			t.Fatal(visible, page)
+		}
+	}
+	checkCaller(true)
+	f.exec(`UPDATE workflow_agent_node_bindings SET workflow_version='other' WHERE workflow_id=$1`, f.workflow)
+	checkCaller(false)
+	f.exec(`UPDATE workflow_agent_node_bindings SET workflow_version='release:1' WHERE workflow_id=$1`, f.workflow)
+	f.exec(`UPDATE agent_call_contexts SET principal_id=gen_random_uuid() WHERE id=$1`, f.conversation)
+	checkCaller(false)
+	trace := uuid.New()
+	invocation := uuid.NewSHA1(trace, []byte("agent-call:"+f.message))
+	f.exec(`INSERT INTO application_trace_runs(id,tenant_id,app_id,source_kind,source_id,provider,config_revision,provider_config,trace_id,root_span_id,session_id,capture_content,capture_agent,state,span_count,payload_bytes,attempts,span_urls,created_at,updated_at)
+ VALUES($1,$2,$3,'workflow',$4,'langfuse','revision','{}','01234567890123456789012345678901','0000000000000001','session',false,true,'accepted',1,1,1,'{"0000000000000002":"https://trace.example/span"}',now(),now())`, trace, f.Tenant, f.flow, f.run)
+	f.exec(`INSERT INTO application_trace_invocations(id,run_id,agent_id,parent_span_id,span_id,attempt,finalized,created_at,agent_call_id)
+ VALUES($1,$2,$3,'0000000000000001','0000000000000002',1,true,now(),$4)`, invocation, trace, f.agent, f.message)
+	f.exec(`UPDATE agent_call_parent_runs SET trace_run_id=$2 WHERE id=$1`, f.parent, trace)
+	detail := func() object {
+		t.Helper()
+		return f.JSON("GET", published+"?call_id="+f.message, nil, 200)["detail"].(object)
+	}
+	d := detail()
+	link, ok := d["third_party_trace"].(object)
+	if d["target_execution"] == nil || !ok || link["url"] != "https://trace.example/span" || len(link) != 2 {
+		t.Fatal(d)
+	}
+	f.exec(`UPDATE application_trace_invocations SET finalized=false WHERE id=$1`, invocation)
+	if d = detail(); d["third_party_trace"] != nil {
+		t.Fatal(d)
+	}
+	f.exec(`UPDATE application_trace_invocations SET finalized=true WHERE id=$1`, invocation)
+	f.exec(`UPDATE agent_calls SET execution_ref=gen_random_uuid()::text WHERE id=$1`, f.message)
+	if d = detail(); d["target_execution"] != nil || d["third_party_trace"] != nil {
+		t.Fatal(d)
+	}
+}
+
+func TestWorkflowCallPrevious(t *testing.T) {
+	f := callRunSetup(t)
+	path := f.messageParent()
+	earlier, context := uuid.NewString(), uuid.NewString()
+	f.exec(`UPDATE agent_calls SET context_id=$1,previous_call_id=$2 WHERE id=$3`, context, earlier, f.call)
+	f.exec(`INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at,context_id)
+ SELECT $2,tenant_id,parent_run_id,root_run_id,target_kind,target_id,'earlier','request','succeeded','[]',now(),context_id FROM agent_calls WHERE id=$1`, f.call, earlier)
+	read := func() object { t.Helper(); return f.JSON("GET", path+"?call_id="+f.call, nil, 200)["detail"].(object) }
+	if loc, ok := read()["previous_location"].(object); !ok || loc["message_id"] != f.message || loc["call_id"] != earlier || loc["surface"] != "agent_app" {
+		t.Fatal(loc)
+	}
+	f.exec(`UPDATE agent_calls SET context_id=gen_random_uuid() WHERE id=$1`, earlier)
+	if d := read(); d["previous_location"] != nil {
+		t.Fatal(d)
+	}
+}

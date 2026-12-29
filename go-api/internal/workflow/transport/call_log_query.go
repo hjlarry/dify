@@ -132,5 +132,9 @@ func (a API) readCallLogs(w http.ResponseWriter, r *http.Request, p domain.Princ
 		}
 		a.displayFiles(ctx, o, detail)
 	}
+	if err = a.callLinks(ctx, o, &result); err != nil {
+		reject(w, err)
+		return
+	}
 	httpserver.WriteJSON(w, 200, result)
 }

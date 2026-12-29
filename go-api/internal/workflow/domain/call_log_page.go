@@ -42,6 +42,10 @@ type CallLogFile struct {
 }
 
 type CallLogDetail struct {
+	PreviousOwner    *CallLinkOwner   `json:"-"`
+	PreviousLocation *CallLogLocation `json:"previous_location,omitempty"`
+	TraceOwner       *CallTraceLink   `json:"-"`
+	Trace            *CallTraceLink   `json:"third_party_trace,omitempty"`
 	CallLogSummary
 	StatusMessage   string           `json:"status_message,omitempty"`
 	ErrorMessage    string           `json:"error_message,omitempty"`
@@ -76,11 +80,13 @@ type CallTargetIcon struct {
 }
 
 type CallInspection struct {
-	Summary  *CallUsageSummary   `json:"usage_summary,omitempty"`
-	Page     *CallLogPage        `json:"page,omitempty"`
-	Detail   *CallLogDetail      `json:"detail,omitempty"`
-	Target   *NativeLogTarget    `json:"target_execution,omitempty"`
-	Workflow *CallWorkflowSource `json:"workflow,omitempty"`
+	CallerOwner *CallLinkOwner      `json:"-"`
+	Caller      *CallLogLocation    `json:"caller_location,omitempty"`
+	Summary     *CallUsageSummary   `json:"usage_summary,omitempty"`
+	Page        *CallLogPage        `json:"page,omitempty"`
+	Detail      *CallLogDetail      `json:"detail,omitempty"`
+	Target      *NativeLogTarget    `json:"target_execution,omitempty"`
+	Workflow    *CallWorkflowSource `json:"workflow,omitempty"`
 }
 
 type CallWorkflowSource struct {
