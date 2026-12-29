@@ -37,7 +37,7 @@ func TestAgentCallbackMedia(t *testing.T) {
 		t.Helper()
 		parts := []any{obj{"type": kind, "url": uri, "mime_type": media, "format": "jpg", "detail": "low", "base64_data": "forged"}, obj{"url": "https://example.test/a", "unknown": true}}
 		messages := []obj{{"role": "user", "opaque": "preserved", "content": parts}}
-		if err := h.s.Workflows.ResolveAgentMedia(ctx, e, messages); !errors.Is(err, want) {
+		if err := h.s.Workflows.ResolveAgentMedia(ctx, e, nil, messages); !errors.Is(err, want) {
 			t.Fatal(uri, err, want)
 		}
 		if messages[0]["opaque"] != "preserved" || parts[1].(obj)["unknown"] != true {

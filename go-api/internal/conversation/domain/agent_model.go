@@ -30,7 +30,11 @@ type AgentModelRequest struct {
 }
 
 func (c AgentModelCaller) Valid() bool {
-	return c.AgentCaller.Valid() && c.ModeName == c.Mode() && (c.Kind == "snapshot" || c.Kind == "") && c.Index >= 1 && c.Invocation != "" && c.AgentRun != "" && len(c.Invocation) <= 512 && len(c.AgentRun) <= 512 && len(c.Trace) <= 512 && !strings.ContainsAny(c.Invocation+c.AgentRun+c.Trace, "\x00\r\n")
+	valid := c.AgentCaller.Valid() && c.ModeName == c.Mode() && (c.Kind == "snapshot" || c.Kind == "")
+	if c.Snapshot == "" {
+		valid = c.Kind == "" && c.Conversation != "" && c.ModeName != "" && c.Owner("").Principal().Valid()
+	}
+	return valid && c.Index >= 1 && c.Invocation != "" && c.AgentRun != "" && len(c.Invocation) <= 512 && len(c.AgentRun) <= 512 && len(c.Trace) <= 512 && !strings.ContainsAny(c.Invocation+c.AgentRun+c.Trace, "\x00\r\n")
 }
 func (c AgentModelCaller) Metering() map[string]string {
 	meta := map[string]string{"source": "agent_llm_gateway", "agent_run_id": c.AgentRun, "invocation_id": c.Invocation, "agent_mode": c.ModeName, "app_id": c.App, "call_index": strconv.Itoa(c.Index)}

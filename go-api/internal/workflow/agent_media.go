@@ -33,8 +33,11 @@ func mediaMIME(value string) string {
 
 // ResolveAgentMedia operates on a detached callback payload. Ordinary prompt
 // messages and provider-specific content pass through without reinterpretation.
-func (s *Service) ResolveAgentMedia(ctx context.Context, e domain.Execution, messages []engine.Fields) error {
+func (s *Service) ResolveAgentMedia(ctx context.Context, e domain.Execution, child *domain.ChildAccess, messages []engine.Fields) error {
 	f := s.files(domain.Job{Execution: e})
+	if child != nil {
+		f.CallLookup = s.materialLookup(child.Work, child.Files)
+	}
 	media := nodes.PromptMedia{Loader: f}
 	for _, msg := range messages {
 		if msg == nil {

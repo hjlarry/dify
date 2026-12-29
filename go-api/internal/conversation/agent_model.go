@@ -16,7 +16,7 @@ func (s *Service) PrepareAgentModel(ctx context.Context, r domain.AgentModelRequ
 	if !c.Valid() || t.Model == "" || t.Provider == "" || t.Messages == nil {
 		return req, domain.ErrInvalid
 	}
-	a, err := s.Store.AgentAccess(ctx, c.AgentCaller)
+	a, err := s.modelAccess(ctx, c)
 	if err != nil {
 		return req, err
 	}
@@ -37,7 +37,7 @@ func (s *Service) PrepareAgentModel(ctx context.Context, r domain.AgentModelRequ
 	if model.Tenant != o.Tenant || model.Type != target.Type || model.ID != id || model.Name != target.Model {
 		return req, provider.ErrPluginIdentity
 	}
-	if err = s.Workflows.ResolveAgentMedia(ctx, a.Execution, t.Messages); err != nil {
+	if err = s.Workflows.ResolveAgentMedia(ctx, a.Execution, a.Child, t.Messages); err != nil {
 		return req, err
 	}
 	model.App, model.User, model.Conversation, model.Message = o.App, o.User, o.Conversation, a.Message

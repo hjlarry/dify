@@ -39,3 +39,12 @@ VALUES(sqlc.arg(conversation)::text::uuid,sqlc.arg(app)::text::uuid,'agent',sqlc
  CASE WHEN sqlc.arg(actor_role)::text='account' THEN sqlc.arg(actor)::text::uuid END,
  CASE WHEN sqlc.arg(actor_role)::text='end-user' THEN sqlc.arg(actor)::text::uuid END)
 ON CONFLICT (id) DO NOTHING;
+
+-- name: ActiveAgentChild :one
+-- The model gateway carries the run ID but never a dispatch token. A
+-- continuing child must occupy the same generation of the context.
+SELECT c.id::text AS id FROM agent_call_contexts x
+JOIN agent_calls c ON c.tenant_id=x.tenant_id AND c.id=x.active_call_id
+ AND c.context_id=x.id AND c.context_generation=x.generation
+WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.id=sqlc.arg(context_id)::text::uuid
+ AND c.status='running' AND c.execution_ref IS NOT NULL AND c.terminal_at IS NULL;

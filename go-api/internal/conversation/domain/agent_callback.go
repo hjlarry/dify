@@ -74,7 +74,8 @@ func (c AgentCaller) Valid() bool {
 }
 
 type AgentAccess struct {
-	Lease string `json:"-"`
+	Lease string           `json:"-"`
+	Child *run.ChildAccess `json:"-"`
 	run.Execution
 	Caller      AgentCaller
 	Participant string

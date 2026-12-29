@@ -9,6 +9,28 @@ import (
 	"context"
 )
 
+const activeAgentChild = `-- name: ActiveAgentChild :one
+SELECT c.id::text AS id FROM agent_call_contexts x
+JOIN agent_calls c ON c.tenant_id=x.tenant_id AND c.id=x.active_call_id
+ AND c.context_id=x.id AND c.context_generation=x.generation
+WHERE x.tenant_id=$1::text::uuid AND x.id=$2::text::uuid
+ AND c.status='running' AND c.execution_ref IS NOT NULL AND c.terminal_at IS NULL
+`
+
+type ActiveAgentChildParams struct {
+	Tenant    string `json:"tenant"`
+	ContextID string `json:"context_id"`
+}
+
+// The model gateway carries the run ID but never a dispatch token. A
+// continuing child must occupy the same generation of the context.
+func (q *Queries) ActiveAgentChild(ctx context.Context, arg ActiveAgentChildParams) (string, error) {
+	row := q.db.QueryRow(ctx, activeAgentChild, arg.Tenant, arg.ContextID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createChildConversation = `-- name: CreateChildConversation :execrows
 INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,from_account_id,from_end_user_id)
 VALUES($1::text::uuid,$2::text::uuid,'agent',$3::text,'{}','normal',

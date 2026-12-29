@@ -21,6 +21,9 @@ type Querier interface {
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
+	// The model gateway carries the run ID but never a dispatch token. A
+	// continuing child must occupy the same generation of the context.
+	ActiveAgentChild(ctx context.Context, arg ActiveAgentChildParams) (string, error)
 	ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error)
 	ActiveBranchCalls(ctx context.Context, arg ActiveBranchCallsParams) ([]string, error)
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
