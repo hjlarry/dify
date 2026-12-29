@@ -68,7 +68,7 @@ func diagnosticGraph(raw map[string]any) (Graph, []GraphIssue) {
 			invalid(id, "The node data must be a mapping", dataLoc(id)...)
 		case n["type"] != "custom-note":
 			g.order = append(g.order, id)
-			g.nodes[id] = editorData(obj(n["data"]))
+			g.nodes[id] = diagnosticData(obj(n["data"]))
 		}
 		seen[id] = true
 	}
@@ -103,6 +103,7 @@ func CheckGraph(raw map[string]any, mode string) []GraphIssue {
 	}
 	for _, id := range g.order {
 		data := g.nodes[id]
+		issues = append(issues, nodeIssues(id, data)...)
 		start := text(data["start_node_id"])
 		if (data["type"] == "iteration" || data["type"] == "loop") && start != "" && g.nodes[start] == nil {
 			issues = append(issues, graphIssue("container_start_missing", id, "start_node_id "+graphLiteral(start)+" is not in the graph", dataLoc(id, "start_node_id")...))

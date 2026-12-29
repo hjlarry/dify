@@ -58,3 +58,53 @@ func TestGraphBranchAndOutputChecks(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestNodeFieldChecks(t *testing.T) {
+	for typ, versions := range nodeSchemas {
+		for version := range versions {
+			key := NodeType{Type: typ, Version: version}
+			if nodeValidators[key]().schema == nil {
+				t.Fatal(key)
+			}
+		}
+	}
+	issues := checkIssues(t, "workflow", `{"nodes":[
+ {"id":"l","data":{"type":"llm","prompt_template":[],"context":{}}},
+ {"id":"s","data":{"type":"start","variables":[{"label":"field"}]}},
+ {"id":"w","data":{"type":"not-registered"}},
+ {"id":"k","data":{"type":"code","code_language":"python3","code":1,"outputs":[]}}
+ ]}`)
+	want := [][]any{{"nodes", "l", "data", "model"}, {"nodes", "l", "data", "context", "enabled"}, {"nodes", "s", "data", "variables", 0, "variable"}, {"nodes", "s", "data", "variables", 0, "type"}, {"nodes", "w", "data", "type"}, {"nodes", "k", "data", "code"}, {"nodes", "k", "data", "outputs"}}
+	if len(issues) != len(want) {
+		t.Fatal(issues)
+	}
+	for i, loc := range want {
+		if !reflect.DeepEqual(issues[i].Loc, loc) {
+			t.Fatal(i, issues[i])
+		}
+	}
+	if issues[0].Message != "Field required" || issues[4].Code != "unknown_node_type" || issues[5].Message != "Input should be a valid string" {
+		t.Fatal(issues)
+	}
+}
+
+func TestLegacyNodeInputsRemainIntact(t *testing.T) {
+	var graph map[string]any
+	if err := json.Unmarshal([]byte(`{"nodes":[
+ {"id":"a","data":{"type":"http-request","method":"GET","url":"https://example.org","params":"","headers":"","authorization":{"type":"no-auth"},"body":{"type":"none","data":""}}},
+ {"id":"b","data":{"type":"tool","provider_type":"builtin","provider_id":"p","provider_name":"p","tool_name":"n","tool_label":"n","tool_parameters":{"field":"{{#a.body#}}"}}},
+ {"id":"c","data":{"type":"knowledge-retrieval-v2","control_space_ids":["019f0000-0000-7000-8000-000000000001"],"metadata_filters":{"node_kinds":["section"]},"query_variable_selector":["sys","query"]}},
+ {"id":"d","data":{"type":"agent","version":"2"}},
+ {"id":"e","data":{"type":"assigner","version":"2","items":[]}}
+ ]}`), &graph); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := json.Marshal(graph)
+	if issues := CheckGraph(graph, "workflow"); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	after, _ := json.Marshal(graph)
+	if string(before) != string(after) {
+		t.Fatal("validation modified draft")
+	}
+}
