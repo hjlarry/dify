@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -92,4 +94,73 @@ func (s *Transfers) unpack(ctx context.Context, data []byte, remaining int64) ([
 		files = append(files, domain.TransferFile{Path: name, Name: path.Base(name), Media: "application/octet-stream", Data: content})
 	}
 	return files, nil
+}
+
+// TransferInputs resolves the files or folders referenced by a single OpenAPI
+// request under a shared ownership, concurrency, and expanded byte budget.
+type TransferInputs struct {
+	Transfers *Transfers
+	Owner     string
+	remaining int64
+	release   func()
+}
+
+func (u *TransferInputs) Close() {
+	if u.release != nil {
+		u.release()
+		u.release = nil
+	}
+}
+
+func (u *TransferInputs) load(ctx context.Context, id string, folder bool) (any, error) {
+	transfers := u.Transfers
+	if transfers == nil {
+		return nil, identity.Reject(503, "file_transfers_disabled", "File transfers are turned off on this server.")
+	}
+	if u.release == nil {
+		release, err := transfers.Hold()
+		if err != nil {
+			return nil, err
+		}
+		u.release = release
+		u.remaining = transfers.MaxBytes()
+	}
+	parts, err := transfers.Load(ctx, u.Owner, id, folder, u.remaining)
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string]any{}
+	for _, part := range parts {
+		u.remaining -= int64(len(part.Data))
+		input := domain.FileInput{Name: part.Name, Media: part.Media, Data: part.Data}
+		if !folder {
+			return input, nil
+		}
+		byName[part.Path] = input
+	}
+	return byName, nil
+}
+
+func (u *TransferInputs) Resolve(ctx context.Context, value any, folder bool) (any, error) {
+	switch v := value.(type) {
+	case string:
+		return u.load(ctx, v, folder)
+	case []any:
+		for i := range v {
+			item, err := u.Resolve(ctx, v[i], false)
+			if err != nil {
+				return nil, err
+			}
+			v[i] = item
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			item, err := u.Resolve(ctx, v[key], false)
+			if err != nil {
+				return nil, err
+			}
+			v[key] = item
+		}
+	}
+	return value, nil
 }

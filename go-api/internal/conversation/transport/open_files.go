@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"slices"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -46,71 +44,12 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 // when several variables point to the same transfer. Multipart bodies
 // already have a total HTTP limit and do not acquire transfer slots.
 type openUploads struct {
-	service   *datasets.Service
-	caller    identity.OpenCaller
-	remaining int64
-	release   func()
+	service *datasets.Service
+	caller  identity.OpenCaller
+	inputs  datasets.TransferInputs
 }
 
-func (u *openUploads) close() {
-	if u.release != nil {
-		u.release()
-		u.release = nil
-	}
-}
-
-func (u *openUploads) load(ctx context.Context, id string, folder bool) (any, error) {
-	transfers := u.service.Transfers
-	if transfers == nil {
-		return nil, identity.Reject(503, "file_transfers_disabled", "File transfers are turned off on this server.")
-	}
-	if u.release == nil {
-		release, err := transfers.Hold()
-		if err != nil {
-			return nil, err
-		}
-		u.release = release
-		u.remaining = transfers.MaxBytes()
-	}
-	parts, err := transfers.Load(ctx, u.caller.TransferOwner(), id, folder, u.remaining)
-	if err != nil {
-		return nil, err
-	}
-	byName := fields{}
-	for _, part := range parts {
-		u.remaining -= int64(len(part.Data))
-		input := files.FileInput{Name: part.Name, Media: part.Media, Data: part.Data}
-		if !folder {
-			return input, nil
-		}
-		byName[part.Path] = input
-	}
-	return byName, nil
-}
-
-func (u *openUploads) resolve(ctx context.Context, value any, folder bool) (any, error) {
-	switch v := value.(type) {
-	case string:
-		return u.load(ctx, v, folder)
-	case []any:
-		for i := range v {
-			item, err := u.resolve(ctx, v[i], false)
-			if err != nil {
-				return nil, err
-			}
-			v[i] = item
-		}
-	case fields:
-		for _, key := range slices.Sorted(maps.Keys(v)) {
-			item, err := u.resolve(ctx, v[key], false)
-			if err != nil {
-				return nil, err
-			}
-			v[key] = item
-		}
-	}
-	return value, nil
-}
+func (u *openUploads) close() { u.inputs.Close() }
 
 func (u *openUploads) read(w http.ResponseWriter, r *http.Request, b *httpserver.OpenBody, name string, required, folder bool) (any, bool) {
 	raw, ok := b.Take(name, required)
@@ -120,7 +59,9 @@ func (u *openUploads) read(w http.ResponseWriter, r *http.Request, b *httpserver
 		}
 		return nil, !required
 	}
-	value, err := u.resolve(r.Context(), raw, folder)
+	u.inputs.Owner = u.caller.TransferOwner()
+	u.inputs.Transfers = u.service.Transfers
+	value, err := u.inputs.Resolve(r.Context(), raw, folder)
 	if err == nil {
 		return value, true
 	}
