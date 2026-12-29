@@ -199,6 +199,8 @@ type Querier interface {
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error
+	ClearSkillFiles(ctx context.Context, skill string) error
+	ClearSkillTags(ctx context.Context, arg ClearSkillTagsParams) error
 	ClearStoredToolLabels(ctx context.Context, arg ClearStoredToolLabelsParams) error
 	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
 	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
@@ -421,6 +423,8 @@ type Querier interface {
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertPersonalToken(ctx context.Context, arg InsertPersonalTokenParams) (int64, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
+	InsertSkill(ctx context.Context, arg InsertSkillParams) error
+	InsertSkillFiles(ctx context.Context, arg InsertSkillFilesParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
@@ -533,6 +537,7 @@ type Querier interface {
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
 	LockSiteSettings(ctx context.Context, arg LockSiteSettingsParams) (LockSiteSettingsRow, error)
+	LockSkill(ctx context.Context, arg LockSkillParams) (string, error)
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
 	LockSpaceRevision(ctx context.Context, arg LockSpaceRevisionParams) (LockSpaceRevisionRow, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
@@ -819,6 +824,9 @@ type Querier interface {
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
+	SkillFiles(ctx context.Context, arg SkillFilesParams) ([]byte, error)
+	SkillNames(ctx context.Context, arg SkillNamesParams) ([]string, error)
+	SkillTagCounts(ctx context.Context, tenant string) ([]SkillTagCountsRow, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
@@ -884,6 +892,8 @@ type Querier interface {
 	UpdatePersonalToken(ctx context.Context, arg UpdatePersonalTokenParams) (int64, error)
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error)
 	UpdateProviderCredential(ctx context.Context, arg UpdateProviderCredentialParams) (int64, error)
+	UpdateSkill(ctx context.Context, arg UpdateSkillParams) (int64, error)
+	UpdateSkillMarkdown(ctx context.Context, arg UpdateSkillMarkdownParams) error
 	UpdateSourceCredential(ctx context.Context, arg UpdateSourceCredentialParams) error
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
@@ -913,6 +923,7 @@ type Querier interface {
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)
 	WorkspaceMembers(ctx context.Context, arg WorkspaceMembersParams) ([]byte, error)
+	WorkspaceSkills(ctx context.Context, arg WorkspaceSkillsParams) ([]byte, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
 	WriteSiteSettings(ctx context.Context, arg WriteSiteSettingsParams) ([]byte, error)

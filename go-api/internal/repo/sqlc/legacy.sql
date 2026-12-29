@@ -950,3 +950,41 @@ ALTER TABLE ONLY public.knowledge_fs_lifecycle_outbox
     ADD CONSTRAINT kfs_lifecycle_outbox_operation_uq UNIQUE (tenant_id, operation_id);
 ALTER TABLE ONLY public.knowledge_fs_lifecycle_outbox
     ADD CONSTRAINT kfs_lifecycle_outbox_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.skill_draft_files (
+    id uuid NOT NULL,
+    skill_id uuid NOT NULL,
+    path character varying(512) NOT NULL,
+    kind character varying(32) NOT NULL,
+    storage character varying(32),
+    mime_type character varying(255),
+    content_text text,
+    tool_file_id uuid,
+    size bigint,
+    hash character varying(255),
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.skill_draft_files
+    ADD CONSTRAINT skill_draft_file_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.skill_draft_files
+    ADD CONSTRAINT skill_draft_file_skill_path_unique UNIQUE (skill_id, path);
+
+CREATE TABLE public.skill_versions (
+    id uuid NOT NULL,
+    skill_id uuid NOT NULL,
+    version_number integer NOT NULL,
+    version_name character varying(128) DEFAULT ''::character varying NOT NULL,
+    publish_note character varying(1024) DEFAULT ''::character varying NOT NULL,
+    manifest text NOT NULL,
+    archive_tool_file_id uuid NOT NULL,
+    hash_code character varying(255) NOT NULL,
+    archive_size bigint NOT NULL,
+    published_by uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.skill_versions
+    ADD CONSTRAINT skill_version_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.skill_versions
+    ADD CONSTRAINT skill_version_skill_number_unique UNIQUE (skill_id, version_number);
