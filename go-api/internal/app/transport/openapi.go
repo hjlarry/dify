@@ -20,10 +20,13 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	discover := identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true}
 	handle("get.node_type", discover, openNodeTypes)
 	handle("describe.node_type", discover, openNodeTypes)
-	imports := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true, WriteGrant: true}
-	handle("check.console_app.dsl", imports, a.workspaceDSL(a.openCheckDSL))
-	handle("import.console_app.dsl", imports, a.workspaceDSL(a.openImportDSL))
-	handle("confirm.console_app.dsl_import", imports, a.workspaceDSL(a.openConfirmDSL))
+	editWorkspace := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true, WriteGrant: true}
+	handle("check.console_app.dsl", editWorkspace, a.workspaceOp("app_import_export_dsl", a.openCheckDSL))
+	handle("import.console_app.dsl", editWorkspace, a.workspaceOp("app_import_export_dsl", a.openImportDSL))
+	handle("confirm.console_app.dsl_import", editWorkspace, a.workspaceOp("app_import_export_dsl", a.openConfirmDSL))
+	for _, mode := range []string{"workflow", "advanced-chat"} {
+		handle("create.console_app."+strings.ReplaceAll(mode, "-", "_"), editWorkspace, a.workspaceOp("app_create_and_management", a.openCreate(mode)))
+	}
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
 	exportPolicy := author
 	exportPolicy.WriteGrant = true
@@ -160,4 +163,52 @@ func (a API) openDelete(w http.ResponseWriter, r *http.Request, caller identity.
 		return
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+}
+
+func (a API) workspaceOp(scene string, fn action) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
+	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+		ctx := identity.WithConsole(r.Context(), identity.ConsoleSubject{AccountID: c.Account, Workspace: *c.Workspace})
+		scope, err := a.Service.Authorize(ctx, "", scene, false)
+		if err == nil {
+			err = fn(w, r.WithContext(ctx), scope)
+		}
+		if err != nil {
+			fail(w, err)
+		}
+	}
+}
+
+func (a API) openCreate(mode string) action {
+	return func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		b, ok := httpserver.ReadOpenBody(w, r, "CreateAppPayload", bodyLimit)
+		if !ok {
+			return nil
+		}
+		m := domain.Metadata{Mode: mode}
+		if name := b.String("name", true, 255); name != nil {
+			m.Name = *name
+			if m.Name == "" {
+				b.Reject("name", "string_too_short", "String should have at least 1 character")
+			}
+		}
+		if v := b.String("description", false, 400); v != nil {
+			m.Description = *v
+		}
+		m.IconType = iconTypePatch(b)
+		m.Icon = b.String("icon", false, 255)
+		m.IconBackground = b.String("icon_background", false, 255)
+		if !b.Valid(w) {
+			return nil
+		}
+		draft, err := domain.StarterDraft(mode)
+		if err != nil {
+			return err
+		}
+		id, err := a.Service.Create(r.Context(), s, m, draft)
+		if err != nil {
+			return err
+		}
+		httpserver.WriteJSON(w, 201, domain.View{"app_id": id, "mode": mode, "name": m.Name})
+		return nil
+	}
 }
