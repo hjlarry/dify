@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/langgenius/dify/go-api/internal/workflow/domain"
-	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"strings"
 	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
 func TestNativeOutputDecisions(t *testing.T) {
@@ -72,5 +73,37 @@ func TestNativeFileAuthority(t *testing.T) {
 	check.resolve = nil
 	if _, reason := check.validate(t.Context(), o, v); reason == "" {
 		t.Fatal("unresolved file")
+	}
+}
+
+func TestNativeOutputLegacyIDs(t *testing.T) {
+	const allowed = "4bd6cc7e-e94d-498a-bd37-c9aa84d510d8"
+	const denied = "4bd6cc7e-e94d-498a-bd37-c9aa84d510d9"
+	check := nativeCheck{resolve: func(_ context.Context, _ domain.AgentSession, _ string, ref engine.Fields) (engine.File, error) {
+		if ref["reference"] != engine.FileReference(allowed) {
+			return engine.File{}, domain.ErrCallFileDenied
+		}
+		return engine.File{TransferMethod: "tool_file", Reference: engine.FileReference(allowed), Type: "document", Filename: "verified.pdf"}, nil
+	}}
+	bare, other := engine.Fields{"id": allowed}, engine.Fields{"id": denied}
+	raw := engine.Fields{"one": bare, "many": []any{bare, bare}, "mixed": []any{bare, other}, "forged": engine.Fields{"id": allowed, "name": "fake"}, "nested": engine.Fields{"attachment": bare}, "untouched": []any{}}
+	var out engine.Result
+	_, err := check.apply(t.Context(), NativeJob{}, raw, 0, engine.Fields{}, &out)
+	if err != nil || out.Outputs["one"].(engine.File).Filename != "verified.pdf" || out.Outputs["many"].([]any)[1].(engine.File).RelatedID() != allowed {
+		t.Fatal(out, err)
+	}
+	for _, k := range []string{"mixed", "forged", "nested", "untouched"} {
+		a, _ := json.Marshal(raw[k])
+		b, _ := json.Marshal(out.Outputs[k])
+		if string(a) != string(b) {
+			t.Fatal(k, string(a), string(b))
+		}
+	}
+	if _, err := check.validate(t.Context(), NativeOutput{Type: "file"}, bare); err == "" {
+		t.Fatal("bare id bypassed declared file validation")
+	}
+	candidates := outputCandidates(engine.Fields{"report": []any{engine.Fields{"transfer_method": "tool_file", "reference": engine.FileReference(allowed)}}, "bad": engine.Fields{"id": denied, "extra": true}, "nested": engine.Fields{"nested": other}})
+	if len(candidates) != 1 || !candidates[allowed] || !outputCandidates(engine.Fields{"v": bare})[allowed] {
+		t.Fatal(candidates)
 	}
 }

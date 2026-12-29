@@ -21,7 +21,7 @@ type NativeRuntime struct {
 	Models            ModelRuntime
 	Resources         func(context.Context, engine.Invocation, domain.AgentSession, domain.AgentSoul) (NativeResources, error)
 	File              NativeFile
-	OutputFiles       func(*domain.CallLaunch) (NativeFile, func(engine.Fields) []string)
+	OutputFiles       NativeOutputFiles
 }
 
 func nativeError(err error) error {
@@ -127,8 +127,8 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 			}
 			check := nativeCheck{session: request.Session, run: run, resolve: rt.File}
 			var publish func(engine.Fields) []string
-			if req.Launch != nil && rt.OutputFiles != nil {
-				check.resolve, publish = rt.OutputFiles(req.Launch)
+			if rt.OutputFiles != nil {
+				check.resolve, publish = rt.OutputFiles(req.Launch, outputCandidates(terminal.Data["output"]))
 			}
 			message, err := check.apply(ctx, job, terminal.Data["output"], request.Attempt, log, &out)
 			if err != nil {

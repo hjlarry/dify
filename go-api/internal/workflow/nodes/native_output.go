@@ -15,6 +15,8 @@ import (
 // grants, and files actually published by the indicated backend run.
 type NativeFile func(context.Context, domain.AgentSession, string, engine.Fields) (engine.File, error)
 
+type NativeOutputFiles func(*domain.CallLaunch, map[string]bool) (NativeFile, func(engine.Fields) []string)
+
 type nativeCheck struct {
 	session domain.AgentSession
 	run     string
@@ -246,6 +248,91 @@ func (c nativeCheck) apply(ctx context.Context, j NativeJob, raw any, attempt in
 			return "", &engine.NodeError{Type: "output_route_selection_failed", Message: "Agent output switch must select one configured output route ID."}
 		}
 	}
+	if isObject && c.resolve != nil {
+		for k, v := range values {
+			if f, ok := c.legacyFiles(ctx, v); ok {
+				values[k] = f
+			}
+		}
+	}
 	out.Outputs, out.Handle = values, handle
 	return "", ctx.Err()
+}
+
+// Older Agent versions returned a single bare ToolFile id per object.
+// Preserve unrecognized application objects without partial array conversion.
+func bareToolID(v any) string {
+	m, ok := v.(engine.Fields)
+	if !ok || len(m) != 1 {
+		return ""
+	}
+	id, _ := m["id"].(string)
+	if id == "" || strings.HasPrefix(id, "dify-file-ref:") {
+		return ""
+	}
+	parsed, _ := domain.MaterialID(id)
+	return parsed
+}
+
+func (c nativeCheck) legacyFiles(ctx context.Context, v any) (any, bool) {
+	one := func(raw any) (any, bool) {
+		id := bareToolID(raw)
+		if id == "" {
+			return nil, false
+		}
+		f, why := c.file(ctx, engine.Fields{"transfer_method": "tool_file", "reference": engine.FileReference(id)})
+		return f, why == ""
+	}
+	items, array := v.([]any)
+	if !array {
+		return one(v)
+	}
+	if len(items) == 0 {
+		return nil, false
+	}
+	if bareToolID(items[0]) == "" {
+		return nil, false
+	}
+	files := make([]any, len(items))
+	for i, item := range items {
+		f, ok := one(item)
+		if !ok {
+			return nil, false
+		}
+		files[i] = f
+	}
+	return files, true
+}
+
+// Scope candidates to the actual terminal payload. A default value, nested
+// object, or previous retry cannot introduce an additional protected file.
+func outputCandidates(raw any) map[string]bool {
+	candidates := map[string]bool{}
+	add := func(v any) {
+		if id := bareToolID(v); id != "" {
+			candidates[id] = true
+			return
+		}
+		obj, ok := v.(engine.Fields)
+		if !ok || len(obj) != 2 || obj["transfer_method"] != "tool_file" {
+			return
+		}
+		ref, _ := obj["reference"].(string)
+		if strings.HasPrefix(ref, "dify-file-ref:") {
+			if id, err := domain.MaterialID(ref); err == nil {
+				candidates[id] = true
+			}
+		}
+	}
+	values, _ := raw.(engine.Fields)
+	for _, v := range values {
+		if items, ok := v.([]any); ok {
+			for _, item := range items {
+				add(item)
+			}
+		} else {
+			add(v)
+		}
+	}
+	return candidates
 }

@@ -16,13 +16,17 @@ import (
 )
 
 func TestAgentWorkflowOutputFiles(t *testing.T) {
-	for _, scenario := range []string{"uploaded", "different-producer", "resume"} {
+	for _, scenario := range []string{"uploaded", "different-producer", "resume", "legacy-array"} {
 		t.Run(scenario, func(t *testing.T) {
 			foreign := scenario == "different-producer"
 			resume := scenario == "resume"
 			h := newHost(t, greeting)
 			h.credentials()
-			h.singleAgent(parentConfig(h.callTarget(agentSoul), false), `{"workflow_prompt":"Do it","declared_outputs":[{"name":"report","type":"file"}]}`)
+			job := `{"workflow_prompt":"Do it","declared_outputs":[{"name":"report","type":"file"}]}`
+			if scenario == "legacy-array" {
+				job = `{"workflow_prompt":"Do it"}`
+			}
+			h.singleAgent(parentConfig(h.callTarget(agentSoul), false), job)
 			native := strings.ReplaceAll(uuid.NewString(), "-", "")
 			caps, refs := make(chan string, 1), make(chan string, 1)
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
@@ -42,7 +46,12 @@ func TestAgentWorkflowOutputFiles(t *testing.T) {
 				case "/runs/" + native + "/events/sse":
 					select {
 					case ref := <-refs:
-						agentEvent(w, native, "1", "run_succeeded", "", obj{"session_snapshot": obj{"schema_version": 2, "layers": obj{}}, "output": obj{"report": obj{"transfer_method": "tool_file", "reference": ref}}})
+						var report any = obj{"transfer_method": "tool_file", "reference": ref}
+						if scenario == "legacy-array" {
+							id, _ := run.MaterialID(ref)
+							report = []obj{{"id": id}}
+						}
+						agentEvent(w, native, "1", "run_succeeded", "", obj{"session_snapshot": obj{"schema_version": 2, "layers": obj{}}, "output": obj{"report": report}})
 					case <-ctx.Done():
 						w.WriteHeader(408)
 					}
@@ -136,7 +145,11 @@ func TestAgentWorkflowOutputFiles(t *testing.T) {
 			if json.Unmarshal([]byte(result), &outcome) != nil || !strings.Contains(result, "/files/agent-call/download?ticket=") || outcome["status"] != "succeeded" || !strings.Contains(result, ref) || !strings.Contains(result, "报告.txt") {
 				t.Fatal(outcome["status"], outcome["outputs"])
 			}
-			h.readTicket(outcome["outputs"].(obj)["report"].(obj)["url"].(string), "原文")
+			report := outcome["outputs"].(obj)["report"]
+			if scenario == "legacy-array" {
+				report = report.([]any)[0]
+			}
+			h.readTicket(report.(obj)["url"].(string), "原文")
 			if h.count("workflow_node_executions WHERE outputs LIKE '%ticket=%'") != 0 {
 				t.Fatal("temporary download persisted")
 			}

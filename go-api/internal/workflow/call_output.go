@@ -24,14 +24,17 @@ func (s *Service) callDownloadURI(o domain.CallFileOwner) func(string) (string, 
 // Each structured-output attempt gets a private set of candidate grants.
 // Only resolved file values in the successful result become visible to
 // downstream nodes. Defaults, retries and untyped maps cannot confer access.
-func (s *Service) nativeOutputs(files *adapter.Files, legacy nodes.NativeFile) func(*domain.CallLaunch) (nodes.NativeFile, func(engine.Fields) []string) {
-	return func(l *domain.CallLaunch) (nodes.NativeFile, func(engine.Fields) []string) {
-		p := l.Parent
+func (s *Service) nativeOutputs(files *adapter.Files, legacy nodes.NativeFile) nodes.NativeOutputFiles {
+	return func(l *domain.CallLaunch, candidates map[string]bool) (nodes.NativeFile, func(engine.Fields) []string) {
+		var p domain.CallParent
+		if l != nil {
+			p = l.Parent
+		}
 		o := domain.CallFileOwner{Parent: p, Native: p.Native}
 		staged := map[string]knowledge.Upload{}
 		sign := s.callDownloadURI(o)
 		resolve := func(ctx context.Context, session domain.AgentSession, native string, ref engine.Fields) (engine.File, error) {
-			if ref["transfer_method"] != "tool_file" {
+			if ref["transfer_method"] != "tool_file" || files.Storage.Store == nil {
 				return legacy(ctx, session, native, ref)
 			}
 			reference, _ := ref["reference"].(string)
@@ -39,14 +42,14 @@ func (s *Service) nativeOutputs(files *adapter.Files, legacy nodes.NativeFile) f
 			if err != nil {
 				return engine.File{}, err
 			}
-			u, err := files.Storage.Store.ToolFile(ctx, p.Tenant, id)
+			u, err := files.Storage.Store.ToolFile(ctx, session.Scope.Owner.Tenant, id)
 			if err != nil {
 				return engine.File{}, err
 			}
 			if u.AgentRun == "" {
 				return legacy(ctx, session, native, ref)
 			}
-			if !o.Valid() || p.Surface != "workflow" || native != l.Native || p.Principal != session.Scope.Owner.Principal() ||
+			if l == nil || !candidates[id] || !o.Valid() || p.Surface != "workflow" || native != l.Native || p.Principal != session.Scope.Owner.Principal() ||
 				p.Execution != session.Scope.Execution || p.WorkflowRun != session.Scope.Owner.Run || p.Agent != session.Agent || p.Config.Snapshot != session.SnapshotID {
 				return engine.File{}, domain.ErrCallFileDenied
 			}
