@@ -14,6 +14,8 @@ import (
 )
 
 func (a API) plugins(mux *http.ServeMux) {
+	a.handle(mux, "GET", "plugin/parameters/dynamic-options", "plugin_model_config", a.dynamicOptions)
+	a.handle(mux, "POST", "plugin/parameters/dynamic-options-with-credentials", "credential_manage", a.dynamicOptions)
 	a.handle(mux, "GET", "plugin/auto-upgrade/fetch", "", a.upgradeSettings)
 	a.handle(mux, "POST", "plugin/auto-upgrade/change", "plugin_preferences", a.upgradeSettings)
 	a.handle(mux, "POST", "plugin/auto-upgrade/exclude", "", a.excludeUpgrade)

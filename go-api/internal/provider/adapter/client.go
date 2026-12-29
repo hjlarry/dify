@@ -237,6 +237,9 @@ func (c *Client) dispatch(ctx context.Context, d domain.Dispatch, route string, 
 		}
 		chunk, err := unwrap(line)
 		if err != nil {
+			if route == dynamicPath && len(d.Credentials) == 0 {
+				return anonymousParameterError(line, err)
+			}
 			return err
 		}
 		if err = emit(chunk); err != nil {

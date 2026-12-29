@@ -14,6 +14,7 @@ import (
 )
 
 type Daemon interface {
+	DynamicOptions(ctx context.Context, d domain.Dispatch, action, parameter string) ([]domain.Object, error)
 	Moderate(context.Context, domain.Model, string) (bool, error)
 	domain.Catalog
 	domain.Validator
