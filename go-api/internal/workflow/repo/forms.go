@@ -160,6 +160,11 @@ func (s Runs) Suspend(ctx context.Context, j domain.Job, p domain.Suspension, en
 				if err = addForm(ctx, q, f, item.Deliveries); err != nil {
 					return err
 				}
+				if j.Message != "" {
+					if err = expectOne(q.RecordChatflowForm(ctx, sqlc.RecordChatflowFormParams{ID: uuid.NewString(), Tenant: o.Tenant, Message: j.Message, Form: f.ID})); err != nil {
+						return err
+					}
+				}
 			} else {
 				existing, err := runtimeForm(ctx, q, sqlc.RuntimeFormParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, FormID: f.ID})
 				if err != nil {

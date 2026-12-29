@@ -185,6 +185,84 @@ func (q *Queries) MessagePageFiles(ctx context.Context, arg MessagePageFilesPara
 	return items, nil
 }
 
+const messagePageForms = `-- name: MessagePageForms :many
+SELECT m.id::text AS message_id,f.id::text AS form_id,f.workflow_run_id::text AS run_id,
+ f.node_id,f.form_definition,f.rendered_content,f.expiration_time,
+ (f.submitted_at IS NOT NULL OR f.status='submitted')::boolean AS submitted,
+ coalesce(f.selected_action_id,'')::text AS action,coalesce(f.submitted_data,'{}')::text AS submitted_data,
+ coalesce((SELECT r.access_token FROM human_input_form_recipients r
+    WHERE r.form_id=f.id AND r.recipient_type IN ('console','standalone_web_app')
+      AND (r.recipient_type<>'console' OR $1::boolean)
+      AND f.status='waiting' AND f.submitted_at IS NULL AND f.expiration_time>now() AT TIME ZONE 'UTC'
+      AND r.access_token<>'' ORDER BY r.recipient_type,r.created_at,r.id LIMIT 1),'')::text AS form_token
+FROM messages m JOIN execution_extra_contents e ON e.message_id=m.id AND e.workflow_run_id=m.workflow_run_id
+JOIN human_input_forms f ON f.id=e.form_id AND f.workflow_run_id=e.workflow_run_id AND f.app_id=m.app_id
+WHERE m.app_id=$2::text::uuid AND m.conversation_id=$3::text::uuid
+ AND f.tenant_id=$4::text::uuid AND (f.conversation_id IS NULL OR f.conversation_id=m.conversation_id)
+ AND f.form_kind='runtime' AND m.id=ANY($5::text[]::uuid[]) AND e.type='human_input'
+ORDER BY e.created_at,e.id
+`
+
+type MessagePageFormsParams struct {
+	Console      bool     `json:"console"`
+	App          string   `json:"app"`
+	Conversation string   `json:"conversation"`
+	Tenant       string   `json:"tenant"`
+	Messages     []string `json:"messages"`
+}
+
+type MessagePageFormsRow struct {
+	MessageID       string           `json:"message_id"`
+	FormID          string           `json:"form_id"`
+	RunID           string           `json:"run_id"`
+	NodeID          string           `json:"node_id"`
+	FormDefinition  string           `json:"form_definition"`
+	RenderedContent string           `json:"rendered_content"`
+	ExpirationTime  pgtype.Timestamp `json:"expiration_time"`
+	Submitted       bool             `json:"submitted"`
+	Action          string           `json:"action"`
+	SubmittedData   string           `json:"submitted_data"`
+	FormToken       string           `json:"form_token"`
+}
+
+func (q *Queries) MessagePageForms(ctx context.Context, arg MessagePageFormsParams) ([]MessagePageFormsRow, error) {
+	rows, err := q.db.Query(ctx, messagePageForms,
+		arg.Console,
+		arg.App,
+		arg.Conversation,
+		arg.Tenant,
+		arg.Messages,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MessagePageFormsRow{}
+	for rows.Next() {
+		var i MessagePageFormsRow
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.FormID,
+			&i.RunID,
+			&i.NodeID,
+			&i.FormDefinition,
+			&i.RenderedContent,
+			&i.ExpirationTime,
+			&i.Submitted,
+			&i.Action,
+			&i.SubmittedData,
+			&i.FormToken,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const messagePageThoughts = `-- name: MessagePageThoughts :many
 SELECT t.id::text AS id,t.message_id::text AS message_id,coalesce(t.message_chain_id::text,'')::text AS chain,
  t.position,t.thought,t.answer,t.tool,t.tool_input,t.created_at,t.observation,

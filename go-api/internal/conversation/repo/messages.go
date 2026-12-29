@@ -15,6 +15,7 @@ type Message struct {
 	sqlc.MessagePageRow
 	Files    []sqlc.MessagePageFilesRow
 	Thoughts []sqlc.MessagePageThoughtsRow
+	Forms    []sqlc.MessagePageFormsRow
 }
 
 // Messages loads a consistent page with bounded batch queries. File URL
@@ -79,7 +80,22 @@ func (s Store) Messages(ctx context.Context, c domain.Caller, id, cursor string,
 			item := byID[t.MessageID]
 			item.Thoughts = append(item.Thoughts, t)
 		}
-		return nil
+		return pageForms(ctx, q, c, id, ids, byID)
 	})
 	return page, more, err
+}
+
+func pageForms(ctx context.Context, q *sqlc.Queries, c domain.Caller, conversation string, ids []string, byID map[string]*Message) error {
+	if c.Mode != "advanced-chat" || len(ids) == 0 {
+		return nil
+	}
+	forms, err := q.MessagePageForms(ctx, sqlc.MessagePageFormsParams{Tenant: c.Tenant, App: c.App, Conversation: conversation, Console: c.Role == "account", Messages: ids})
+	if err != nil {
+		return err
+	}
+	for _, r := range forms {
+		item := byID[r.MessageID]
+		item.Forms = append(item.Forms, r)
+	}
+	return nil
 }

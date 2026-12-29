@@ -506,6 +506,35 @@ func (q *Queries) ReadRunPause(ctx context.Context, arg ReadRunPauseParams) (Rea
 	return i, err
 }
 
+const recordChatflowForm = `-- name: RecordChatflowForm :execrows
+INSERT INTO execution_extra_contents(id,type,workflow_run_id,message_id,form_id)
+SELECT $1::text::uuid,'human_input',m.workflow_run_id,m.id,f.id
+FROM messages m JOIN human_input_forms f ON f.app_id=m.app_id AND f.workflow_run_id=m.workflow_run_id
+ AND f.conversation_id=m.conversation_id
+WHERE m.id=$2::text::uuid AND f.id=$3::text::uuid
+ AND f.tenant_id=$4::text::uuid AND f.form_kind='runtime'
+`
+
+type RecordChatflowFormParams struct {
+	ID      string `json:"id"`
+	Message string `json:"message"`
+	Form    string `json:"form"`
+	Tenant  string `json:"tenant"`
+}
+
+func (q *Queries) RecordChatflowForm(ctx context.Context, arg RecordChatflowFormParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordChatflowForm,
+		arg.ID,
+		arg.Message,
+		arg.Form,
+		arg.Tenant,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const retireOldPause = `-- name: RetireOldPause :execrows
 DELETE FROM workflow_pauses p WHERE p.workflow_run_id=$1::text::uuid AND p.workflow_id=$2::text::uuid
  AND p.id=$3::text::uuid AND p.resumed_at IS NOT NULL

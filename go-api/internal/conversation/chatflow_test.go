@@ -283,7 +283,33 @@ func TestChatflowMessageResume(t *testing.T) {
 		t.Fatal(row.Status, row.Error)
 	}
 	h.verifyMessage(turn, "paused", "前：你好。")
+	form := func() obj {
+		t.Helper()
+		page, err := h.s.Messages(ctx, turn.Caller, turn.Conversation, "", 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents := page["data"].([]obj)[0]["extra_contents"].([]obj)
+		if len(contents) != 1 || contents[0]["workflow_run_id"] != turn.Run || contents[0]["type"] != "human_input" {
+			t.Fatal(page)
+		}
+		return contents[0]
+	}
+	waiting := form()
+	def := waiting["form_definition"].(obj)
+	if waiting["submitted"] != false || def["form_token"] == nil || def["node_title"] != "审核" || def["form_version"] != "1" {
+		t.Fatal(waiting)
+	}
+	h.exec(`UPDATE human_input_forms SET status='expired' WHERE workflow_run_id=$1`, turn.Run)
+	if got := form(); got["form_definition"].(obj)["form_token"] != nil {
+		t.Fatal(got)
+	}
+	h.exec(`UPDATE human_input_forms SET status='waiting' WHERE workflow_run_id=$1`, turn.Run)
 	h.approve(turn)
+	filled := form()
+	if filled["submitted"] != true || filled["form_definition"].(obj)["form_token"] != nil || filled["form_submission_data"].(obj)["action_text"] != "同意" {
+		t.Fatal(filled)
+	}
 	if row = h.run(turn); row.Status != "succeeded" {
 		t.Fatal(row.Status, row.Error)
 	}

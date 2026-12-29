@@ -674,6 +674,7 @@ type Querier interface {
 	MessageCallLogRoot(ctx context.Context, arg MessageCallLogRootParams) (string, error)
 	MessagePage(ctx context.Context, arg MessagePageParams) ([]MessagePageRow, error)
 	MessagePageFiles(ctx context.Context, arg MessagePageFilesParams) ([]MessagePageFilesRow, error)
+	MessagePageForms(ctx context.Context, arg MessagePageFormsParams) ([]MessagePageFormsRow, error)
 	MessagePageThoughts(ctx context.Context, arg MessagePageThoughtsParams) ([]MessagePageThoughtsRow, error)
 	MessageStopping(ctx context.Context, arg MessageStoppingParams) (bool, error)
 	// Only release metadata for an upload referenced by this application's
@@ -796,6 +797,7 @@ type Querier interface {
 	RecordAgentPublication(ctx context.Context, arg RecordAgentPublicationParams) (int64, error)
 	RecordCallCancelReceipt(ctx context.Context, arg RecordCallCancelReceiptParams) (int64, error)
 	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
+	RecordChatflowForm(ctx context.Context, arg RecordChatflowFormParams) (int64, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)

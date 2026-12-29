@@ -150,3 +150,11 @@ DELETE FROM go_workflow_form_mail m WHERE m.recipient_id=sqlc.arg(recipient)::te
 UPDATE go_workflow_form_mail m SET lease=NULL,available_at=clock_timestamp()+m.attempt*interval '30 seconds',
  failed_at=CASE WHEN m.attempt>=5 THEN clock_timestamp() ELSE NULL END
 WHERE m.recipient_id=sqlc.arg(recipient)::text::uuid AND m.lease=sqlc.arg(lease)::text::uuid;
+
+-- name: RecordChatflowForm :execrows
+INSERT INTO execution_extra_contents(id,type,workflow_run_id,message_id,form_id)
+SELECT sqlc.arg(id)::text::uuid,'human_input',m.workflow_run_id,m.id,f.id
+FROM messages m JOIN human_input_forms f ON f.app_id=m.app_id AND f.workflow_run_id=m.workflow_run_id
+ AND f.conversation_id=m.conversation_id
+WHERE m.id=sqlc.arg(message)::text::uuid AND f.id=sqlc.arg(form)::text::uuid
+ AND f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.form_kind='runtime';
