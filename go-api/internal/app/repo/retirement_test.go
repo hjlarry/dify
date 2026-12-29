@@ -65,6 +65,7 @@ func TestAppAgentRetirement(t *testing.T) {
 		t.Fatal("expected forced rollback")
 	}
 	check(4, "SELECT count(*) FROM apps")
+	check(0, "SELECT count(*) FROM go_app_deletions")
 	check(3, "SELECT count(*) FROM agents WHERE status='active'")
 	check(3, "SELECT count(*) FROM workflow_agent_node_bindings")
 	check(3, "SELECT count(*) FROM agent_workspaces WHERE status='active'")
@@ -73,6 +74,7 @@ func TestAppAgentRetirement(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(0, "SELECT count(*) FROM apps WHERE id=$1 OR id=$2", app, hidden)
+	check(2, "SELECT count(*) FROM go_app_deletions WHERE app_id=$1 OR app_id=$2", app, hidden)
 	check(2, "SELECT count(*) FROM workflow_agent_node_bindings WHERE app_id=$1", other)
 	check(1, "SELECT count(*) FROM agents WHERE id=$1 AND status='archived' AND archived_by=$2", orphan, sc.Account)
 	check(2, "SELECT count(*) FROM agents WHERE status='active'")

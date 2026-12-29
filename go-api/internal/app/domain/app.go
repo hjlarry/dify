@@ -105,6 +105,7 @@ type Store interface {
 	ExternalApps(context.Context, []commercial.ExternalApp) ([]OpenApp, error)
 	OpenApps(context.Context, OpenAppsFilter) ([]OpenApp, int, error)
 	ExportResults
+	Deletions
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
 	SharedSite(context.Context, identity.WebApp) (Site, error)
 	PublicAppInfo(ctx context.Context, tenant, app string) (View, error)

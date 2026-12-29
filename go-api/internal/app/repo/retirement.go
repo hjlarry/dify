@@ -82,7 +82,7 @@ func retireAppAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, mode
 		if err := q.RetireAppWorkspaces(ctx, sqlc.RetireAppWorkspacesParams{Tenant: sc.Tenant, App: app}); err != nil {
 			return err
 		}
-		if _, err := q.DeleteApp(ctx, sqlc.DeleteAppParams{Tenant: sc.Tenant, App: app}); err != nil {
+		if err := deleteAndEnqueue(ctx, q, sc.Tenant, app); err != nil {
 			return err
 		}
 	}

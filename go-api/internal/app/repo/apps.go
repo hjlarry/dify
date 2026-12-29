@@ -170,8 +170,7 @@ func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
 				return err
 			}
 		}
-		_, err := q.DeleteApp(ctx, sqlc.DeleteAppParams{Tenant: scope.Tenant, App: scope.App})
-		return err
+		return deleteAndEnqueue(ctx, q, scope.Tenant, scope.App)
 	})
 }
 

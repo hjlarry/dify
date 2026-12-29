@@ -165,6 +165,8 @@ type Querier interface {
 	ChildAgentReceipt(ctx context.Context, arg ChildAgentReceiptParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
 	ClaimAgentInvestigation(ctx context.Context, lease string) (ClaimAgentInvestigationRow, error)
+	// Do not reclaim a live app or race the workflow / chat workers as they stop.
+	ClaimAppDeletion(ctx context.Context) (ClaimAppDeletionRow, error)
 	ClaimCallObservation(ctx context.Context, arg ClaimCallObservationParams) (ClaimCallObservationRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
@@ -424,6 +426,7 @@ type Querier interface {
 	// Lock in a stable order before dropping any owners. New bindings lock the
 	// Agent for share, so the owner check in ArchiveAppAgents sees committed writes.
 	LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([]LockAppAgentsRow, error)
+	LockAppDeletion(ctx context.Context, arg LockAppDeletionParams) (string, error)
 	// Serializes new launches with deletion without inverting the child
 	// dispatch lock order (parent, call, context, then conversation).
 	LockCallConversation(ctx context.Context, conversation string) error
@@ -613,6 +616,7 @@ type Querier interface {
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
 	// A shared workspace stays live while it has an active sibling binding.
 	ReleaseAgentWorkspaceBindings(ctx context.Context, arg ReleaseAgentWorkspaceBindingsParams) ([]string, error)
+	ReleaseAppDeletion(ctx context.Context, arg ReleaseAppDeletionParams) (int64, error)
 	ReleaseArchivedAgentBindings(ctx context.Context, arg ReleaseArchivedAgentBindingsParams) error
 	ReleaseFileTransfer(ctx context.Context, arg ReleaseFileTransferParams) error
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
@@ -732,6 +736,7 @@ type Querier interface {
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
 	SpaceAvailabilityPending(ctx context.Context, arg SpaceAvailabilityPendingParams) (bool, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
+	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
