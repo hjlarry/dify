@@ -112,7 +112,7 @@ func (s *Service) Import(ctx context.Context, scope domain.Scope, in Source) (do
 		}
 		data = payload
 	}
-	return s.apply(ctx, scope, in.ImportOptions, data, result, false)
+	return s.apply(ctx, scope, domain.PendingImport{ImportOptions: in.ImportOptions, Content: string(data)}, result, false)
 }
 
 func (s *Service) Confirm(ctx context.Context, scope domain.Scope, id string) (domain.ImportResult, error) {
@@ -124,20 +124,21 @@ func (s *Service) Confirm(ctx context.Context, scope domain.Scope, id string) (d
 	if err != nil {
 		return importFailure(result, err)
 	}
-	return s.apply(ctx, scope, pending.ImportOptions, []byte(pending.Content), result, true)
+	return s.apply(ctx, scope, pending, result, true)
 }
 
 func importFailure(r domain.ImportResult, err error) (domain.ImportResult, error) {
 	var rejection *identity.Rejection
-	if errors.As(err, &rejection) && rejection.Status != 403 {
+	if errors.As(err, &rejection) && rejection.Status != 403 && !errors.Is(err, domain.ErrImportStale) {
 		return r.Failed(rejection.Message), nil
 	}
 	return r, err
 }
 
-func (s *Service) apply(ctx context.Context, scope domain.Scope, opts domain.ImportOptions, raw []byte, result domain.ImportResult, confirmed bool) (domain.ImportResult, error) {
+func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.PendingImport, result domain.ImportResult, confirmed bool) (domain.ImportResult, error) {
+	opts := pending.ImportOptions
 	var doc domain.Document
-	if err := dsl.Decode(raw, &doc); err != nil {
+	if err := dsl.Decode([]byte(pending.Content), &doc); err != nil {
 		return result.Failed(err.Error()), nil
 	}
 	if err := result.CheckVersion(doc.Version, confirmed); err != nil {
@@ -175,7 +176,8 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, opts domain.Imp
 		if !created {
 			result.AppID = &scope.App
 		}
-		err := s.Apps.Remember(ctx, result.ID, domain.PendingImport{ImportOptions: opts, Account: scope.Account, Tenant: scope.Tenant, Mode: "yaml-content", Content: string(raw)})
+		pending.Account, pending.Tenant, pending.Mode = scope.Account, scope.Tenant, "yaml-content"
+		err := s.Apps.Remember(ctx, result.ID, pending)
 		return result, err
 	}
 	if result.LegacyDependencies && len(doc.Dependencies) == 0 && s.Auth.Config.Marketplace {
@@ -197,7 +199,7 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, opts domain.Imp
 			delete(doc.Site, "input_placeholder")
 		}
 	}
-	id, mode, err := s.Apps.Import(ctx, scope, doc, nil)
+	id, mode, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
 	if err != nil {
 		return importFailure(result, err)
 	}

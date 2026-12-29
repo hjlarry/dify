@@ -24,14 +24,11 @@ func (s *Service) CheckDSL(ctx context.Context, sc domain.Scope, raw string) ([]
 	app, _ := data["app"].(map[string]any)
 	mode, _ := app["mode"].(string)
 	if sc.App != "" {
-		if uuid.Validate(sc.App) != nil {
-			return nil, domain.ErrMissing
-		}
-		target, err := s.Detail(ctx, sc)
+		var err error
+		mode, err = s.importTargetMode(ctx, sc)
 		if err != nil {
 			return nil, err
 		}
-		mode, _ = target["mode"].(string)
 	}
 	if mode != "workflow" && mode != "advanced-chat" {
 		return nil, identity.Reject(400, "bad_request", "Only workflow or advanced-chat DSLs can be checked")
@@ -62,4 +59,16 @@ func (s *Service) CheckDSL(ctx context.Context, sc domain.Scope, raw string) ([]
 		}
 	}
 	return s.WorkflowIssues(ctx, sc, mode, &doc)
+}
+
+func (s *Service) importTargetMode(ctx context.Context, sc domain.Scope) (string, error) {
+	if uuid.Validate(sc.App) != nil {
+		return "", domain.ErrMissing
+	}
+	target, err := s.Detail(ctx, sc)
+	if err != nil {
+		return "", err
+	}
+	mode, _ := target["mode"].(string)
+	return mode, nil
 }

@@ -83,3 +83,30 @@ func TestDSLPortableFields(t *testing.T) {
 		}
 	}
 }
+
+func TestPrepareWorkflowImport(t *testing.T) {
+	var data map[string]any
+	err := json.Unmarshal([]byte(`{"app":{"mode":"workflow"},"workflow":{"graph":{"nodes":[{"id":"s","data":{"type":"start","title":"Start","custom":true}},{"id":"e","data":{"type":"end","title":"Done"}}],"edges":[{"source":"s","target":"e"}]},"environment_variables":[{"id":"a","value_type":"secret","value":""},{"id":"b","value_type":"secret","value":""},{"id":"c","value_type":"secret","value":"explicit"},{"id":"d","value_type":"secret","value":""}]}}`), &data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing := &WorkflowDocument{Environment: Variables{{ID: "a", Type: "secret"}, {ID: "b", Type: "string"}, {ID: "c", Type: "secret"}}}
+	if got := PrepareWorkflowImport(data, "advanced-chat", existing); len(got) != 1 || got[0].Code != "mode_incompatible" {
+		t.Fatal(got)
+	}
+	if got := PrepareWorkflowImport(data, "", existing); len(got) != 0 {
+		t.Fatal(got)
+	}
+	workflow := obj(data["workflow"])
+	vars := workflow["environment_variables"].([]any)
+	for i, want := range []string{Mask, "", "explicit", ""} {
+		if obj(vars[i])["value"] != want {
+			t.Fatalf("unexpected secret replacement at %d", i)
+		}
+	}
+	nodes := obj(workflow["graph"])["nodes"].([]any)
+	start, end := obj(obj(nodes[0])["data"]), obj(obj(nodes[1])["data"])
+	if start["variables"] == nil || start["custom"] != true || end["outputs"] == nil {
+		t.Fatal(start, end)
+	}
+}

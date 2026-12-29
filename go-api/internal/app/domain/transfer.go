@@ -46,10 +46,11 @@ type ImportOptions struct {
 
 type PendingImport struct {
 	ImportOptions
-	Account string `json:"account_id"`
-	Tenant  string `json:"tenant_id"`
-	Mode    string `json:"import_mode"`
-	Content string `json:"yaml_content"`
+	DraftHash *string `json:"draft_hash,omitempty"`
+	Account   string  `json:"account_id"`
+	Tenant    string  `json:"tenant_id"`
+	Mode      string  `json:"import_mode"`
+	Content   string  `json:"yaml_content"`
 }
 
 type ImportResult struct {

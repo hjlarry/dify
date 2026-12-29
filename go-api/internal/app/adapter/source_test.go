@@ -38,3 +38,17 @@ func TestImportSource(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestImportBlobURL(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://github.com/org/repo/blob/main/templates/blob/flow.yaml?source=/blob/file": "https://raw.githubusercontent.com/org/repo/main/templates/blob/flow.yaml?source=/blob/file",
+		"https://github.com/blob/repo/blob/main/flow.yml":                                  "https://raw.githubusercontent.com/blob/repo/main/flow.yml",
+		"https://github.com/org/repo/raw/main/templates/blob/flow.yaml":                    "https://github.com/org/repo/raw/main/templates/blob/flow.yaml",
+		"https://example.com/templates/blob/flow.yaml":                                     "https://example.com/templates/blob/flow.yaml",
+		"https://github.com/user-attachments/files/123/flow.yaml":                          "https://github.com/user-attachments/files/123/flow.yaml",
+	} {
+		if got, err := rawURL(url); err != nil || got != want {
+			t.Fatal(url, got, err)
+		}
+	}
+}
