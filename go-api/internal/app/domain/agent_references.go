@@ -1,13 +1,12 @@
 package domain
 
 import (
-	"slices"
-
 	"github.com/google/uuid"
 )
 
 type CallObservation struct {
-	Name, Reason string
+	Name, Reason, Version string
+	Card                  View
 }
 
 type CallFinding struct {
@@ -59,9 +58,7 @@ func (c AgentComposer) CallFindings(self string, observations map[string]CallObs
 }
 
 func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
-	canSee := func(id string) bool {
-		return id != "" && (visible.Unrestricted || slices.Contains(visible.Permitted, id))
-	}
+	canSee := visible.SeesAgent
 	var source, owner any
 	if canSee(r.Source) {
 		source = r.Name

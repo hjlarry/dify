@@ -166,6 +166,7 @@ type Querier interface {
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
+	CallCandidatePage(ctx context.Context, arg CallCandidatePageParams) ([]CallCandidatePageRow, error)
 	CallProducerKey(ctx context.Context, arg CallProducerKeyParams) (string, error)
 	CallProgressHistory(ctx context.Context, arg CallProgressHistoryParams) ([]CallProgressHistoryRow, error)
 	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
@@ -627,6 +628,8 @@ type Querier interface {
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
 	NextSkillVersion(ctx context.Context, skill string) (int32, error)
 	NextWorkflowNumber(ctx context.Context, arg NextWorkflowNumberParams) (int32, error)
+	// A roster binding follows the active version, whereas inline is pinned.
+	NodeComposerSource(ctx context.Context, arg NodeComposerSourceParams) (NodeComposerSourceRow, error)
 	NodeExecutionDetails(ctx context.Context, arg NodeExecutionDetailsParams) ([]NodeExecutionDetailsRow, error)
 	NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)

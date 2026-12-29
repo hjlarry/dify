@@ -42,29 +42,6 @@ func (s *Store) PrepareAgentRelease(ctx context.Context, sc domain.Scope) (domai
 	return out, err
 }
 
-func publicationTargets(ctx context.Context, q *sqlc.Queries, tenant string, ids []string) map[string]domain.CallObservation {
-	if len(ids) == 0 {
-		return nil
-	}
-	rows, err := q.PublicationTargets(ctx, sqlc.PublicationTargetsParams{Tenant: tenant, Targets: ids})
-	if err != nil {
-		return nil
-	}
-	obs := make(map[string]domain.CallObservation, len(ids))
-	for _, id := range ids {
-		obs[id] = domain.CallObservation{Reason: "deleted"}
-	}
-	for _, row := range rows {
-		if row.Reason == "" {
-			if _, err := domain.StoredComposer(row.Config); err != nil {
-				row.Reason = "check_incomplete"
-			}
-		}
-		obs[row.ID] = domain.CallObservation{Name: row.Name, Reason: row.Reason}
-	}
-	return obs
-}
-
 func (s *Store) PublishAgent(ctx context.Context, sc domain.Scope, expected domain.ReleaseSource, note *string) (domain.View, error) {
 	var out domain.View
 	err := s.editAgent(ctx, sc, func(e agentEditor) error {
@@ -79,7 +56,8 @@ func (s *Store) PublishAgent(ctx context.Context, sc domain.Scope, expected doma
 		if err != nil {
 			return err
 		}
-		targets := publicationTargets(ctx, e.q, sc.Tenant, c.CallTargets(sc.Agent))
+		// A failed read becomes a retryable finding for each requested target.
+		targets, _ := callObservations(ctx, e.q, sc.Tenant, c.CallTargets(sc.Agent), false)
 		if findings := c.CallFindings(sc.Agent, targets); len(findings) > 0 {
 			return &domain.CallReport{Source: sc.Agent, Name: e.active.Name, Maintainer: e.active.Creator, Findings: findings}
 		}

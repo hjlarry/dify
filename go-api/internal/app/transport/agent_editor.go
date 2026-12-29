@@ -11,6 +11,8 @@ import (
 )
 
 func (a API) agentEditor(mux *http.ServeMux) {
+	a.callRoutes(mux, "/agent/{agent}/composer", "")
+	a.callRoutes(mux, "/apps/{app}/workflows/draft/nodes/{node}/agent-composer", "app_edit")
 	a.handle(mux, "POST", "/agent/{agent}/publish", "", false, a.publishAgent)
 	a.handle(mux, "GET", "/agent/{agent}/versions", "", false, a.agentVersions)
 	a.handle(mux, "GET", "/agent/{agent}/versions/{version}", "", false, a.agentVersions)

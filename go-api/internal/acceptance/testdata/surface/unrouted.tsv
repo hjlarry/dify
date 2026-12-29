@@ -61,9 +61,6 @@ GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
-GET	/console/api/agent/<uuid:agent_id>/composer/call-agents
-GET	/console/api/agent/<uuid:agent_id>/composer/call-agents/<string:kind>/<uuid:target_id>/card
-GET	/console/api/agent/<uuid:agent_id>/composer/call-agents/references
 GET	/console/api/agent/<uuid:agent_id>/composer/candidates
 GET	/console/api/agent/<uuid:agent_id>/config/files
 GET	/console/api/agent/<uuid:agent_id>/config/files/<string:name>/download
@@ -149,9 +146,6 @@ GET	/console/api/apps/<uuid:app_id>/workflow/statistics/daily-terminals
 GET	/console/api/apps/<uuid:app_id>/workflow/statistics/token-costs
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/call-agent-checklist
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/call-agents
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/call-agents/<string:kind>/<uuid:target_id>/card
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/call-agents/references
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/candidates
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>

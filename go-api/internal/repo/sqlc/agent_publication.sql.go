@@ -57,7 +57,11 @@ func (q *Queries) EnablePublishedAgentApp(ctx context.Context, arg EnablePublish
 }
 
 const publicationTargets = `-- name: PublicationTargets :many
-SELECT g.id::text AS id,g.name,
+SELECT g.id::text AS id,g.name,coalesce(v.id::text,'')::text AS version_id,coalesce(v.version,0)::int AS version,
+ coalesce(v.summary,'')::text AS summary,
+ ARRAY(SELECT b.skill_id::text FROM agent_skill_binding_snapshots b
+   WHERE $1::boolean AND b.tenant_id=g.tenant_id AND b.agent_id=g.id AND b.config_snapshot_id=v.id
+   ORDER BY b.priority,b.created_at,b.id)::text[] AS skills,
  (CASE WHEN g.scope<>'roster' OR g.agent_kind<>'dify_agent' THEN 'check_incomplete'
  WHEN g.status<>'active' THEN 'deleted'
  WHEN NOT g.active_config_has_model OR v.id IS NULL THEN 'unpublished'
@@ -68,25 +72,30 @@ SELECT g.id::text AS id,g.name,
  THEN 'unpublished' ELSE '' END)::text AS reason,coalesce(v.config_snapshot,'')::text AS config
 FROM agents g LEFT JOIN agent_config_snapshots v
  ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
-WHERE g.tenant_id=$1::text::uuid AND g.id=ANY($2::text[]::uuid[])
+WHERE g.tenant_id=$2::text::uuid AND g.id=ANY($3::text[]::uuid[])
 `
 
 type PublicationTargetsParams struct {
-	Tenant  string   `json:"tenant"`
-	Targets []string `json:"targets"`
+	WithCard bool     `json:"with_card"`
+	Tenant   string   `json:"tenant"`
+	Targets  []string `json:"targets"`
 }
 
 type PublicationTargetsRow struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
-	Config string `json:"config"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	VersionID string   `json:"version_id"`
+	Version   int32    `json:"version"`
+	Summary   string   `json:"summary"`
+	Skills    []string `json:"skills"`
+	Reason    string   `json:"reason"`
+	Config    string   `json:"config"`
 }
 
 // Classify all direct references in a single snapshot. A missing tenant
 // target is a confirmed deletion, distinct from a failed catalog read.
 func (q *Queries) PublicationTargets(ctx context.Context, arg PublicationTargetsParams) ([]PublicationTargetsRow, error) {
-	rows, err := q.db.Query(ctx, publicationTargets, arg.Tenant, arg.Targets)
+	rows, err := q.db.Query(ctx, publicationTargets, arg.WithCard, arg.Tenant, arg.Targets)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +106,10 @@ func (q *Queries) PublicationTargets(ctx context.Context, arg PublicationTargets
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.VersionID,
+			&i.Version,
+			&i.Summary,
+			&i.Skills,
 			&i.Reason,
 			&i.Config,
 		); err != nil {

@@ -57,6 +57,9 @@ func (b BuildSource) Apply(shared string) (string, error) {
 }
 
 type AgentEditor interface {
+	AgentCallSource(context.Context, Scope, string) (CallSource, error)
+	CallCandidatePage(context.Context, string, string, Filter) (View, error)
+	CallObservations(context.Context, string, []string, bool) (map[string]CallObservation, error)
 	PrepareBuildApply(context.Context, Scope) (BuildSource, error)
 	ApplyBuild(context.Context, Scope, BuildSource, BuildHome) (AgentDraft, error)
 	PrepareAgentRelease(context.Context, Scope) (ReleaseSource, error)

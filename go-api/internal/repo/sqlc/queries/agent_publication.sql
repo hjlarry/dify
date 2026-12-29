@@ -1,7 +1,11 @@
 -- name: PublicationTargets :many
 -- Classify all direct references in a single snapshot. A missing tenant
 -- target is a confirmed deletion, distinct from a failed catalog read.
-SELECT g.id::text AS id,g.name,
+SELECT g.id::text AS id,g.name,coalesce(v.id::text,'')::text AS version_id,coalesce(v.version,0)::int AS version,
+ coalesce(v.summary,'')::text AS summary,
+ ARRAY(SELECT b.skill_id::text FROM agent_skill_binding_snapshots b
+   WHERE sqlc.arg(with_card)::boolean AND b.tenant_id=g.tenant_id AND b.agent_id=g.id AND b.config_snapshot_id=v.id
+   ORDER BY b.priority,b.created_at,b.id)::text[] AS skills,
  (CASE WHEN g.scope<>'roster' OR g.agent_kind<>'dify_agent' THEN 'check_incomplete'
  WHEN g.status<>'active' THEN 'deleted'
  WHEN NOT g.active_config_has_model OR v.id IS NULL THEN 'unpublished'
