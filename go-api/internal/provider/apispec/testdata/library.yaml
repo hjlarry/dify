@@ -1,0 +1,43 @@
+openapi: 3.1.0
+info: {title: Shelf, description: Library}
+servers:
+  - url: 'https://{place}.example.net/{version}/'
+    variables:
+      place: {default: api}
+      version: {default: v1}
+  - url: 'https://test.example.net/'
+    env: staging
+paths:
+  /z/{id}:
+    post:
+      summary: Short
+      description: Save a book
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {name: title, in: query, description: Word, schema: {type: string}}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/Book'}
+          application/json:
+            schema: {type: object}
+  /:
+    get:
+      operationId: index
+components:
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: integer, default: 3}}
+  schemas:
+    Text: {type: string, default: Hello}
+    Book:
+      type: object
+      required: [title]
+      properties:
+        title:
+          allOf:
+            - {$ref: '#/components/schemas/Text'}
+            - {description: Title}
+        uploads: {type: array, items: {type: string, format: binary}}
+        enabled: {type: ['null', boolean], default: false}
+        data: {type: object, default: {}}
+        cover: {type: string, format: binary}

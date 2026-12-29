@@ -1,0 +1,13 @@
+swagger: "2.0"
+host: example.net
+basePath: /v2/
+schemes: [http, https]
+info: {title: Legacy}
+paths:
+  /books:
+    parameters: []
+    get:
+      operationId: listBooks
+      parameters: [{name: limit, in: query, type: integer}]
+      responses:
+        200: {description: ok}
