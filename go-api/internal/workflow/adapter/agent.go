@@ -50,7 +50,7 @@ func validRun(id string) bool {
 	return id != "" && id != "." && id != ".." && id == strings.TrimSpace(id) && !strings.ContainsAny(id, "/\\\x00\r\n")
 }
 
-func (a *AgentBackend) request(ctx context.Context, path string, payload any, accept string) (*http.Response, error) {
+func (a *AgentBackend) send(ctx context.Context, path string, payload any, accept string) (*http.Response, error) {
 	method := http.MethodGet
 	var body io.Reader
 	if payload != nil {
@@ -82,13 +82,21 @@ func (a *AgentBackend) request(ctx context.Context, path string, payload any, ac
 		}
 		return nil, domain.ErrAgentUnavailable
 	}
+	return res, nil
+}
+
+func (a *AgentBackend) request(ctx context.Context, path string, payload any, accept string) (*http.Response, error) {
+	res, err := a.send(ctx, path, payload, accept)
+	if err != nil {
+		return nil, err
+	}
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return res, nil
 	}
 	res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusNotFound:
-		if method == http.MethodGet && accept == "application/json" {
+		if payload == nil && accept == "application/json" {
 			return nil, domain.ErrAgentMissing
 		}
 	case http.StatusConflict:

@@ -65,3 +65,25 @@ type AgentProvision struct {
 	Request    AllocateAgentBinding
 	Allocation AgentAllocation
 }
+
+type AgentHomeRequest struct {
+	Tenant     string `json:"tenant_id"`
+	Agent      string `json:"agent_id"`
+	ID         string `json:"home_snapshot_id"`
+	BindingRef string `json:"backend_binding_ref"`
+}
+
+type AgentHomes interface {
+	// An empty reference with no error is an explicit unsupported response.
+	CheckpointHome(context.Context, AgentHomeRequest) (string, error)
+	DeleteHome(context.Context, string) error
+}
+
+// AgentHomeFailure is a reported backend failure. Protocol and connection
+// errors are kept separate to avoid exposing transport details.
+type AgentHomeFailure struct {
+	TooLarge bool
+	Message  string
+}
+
+func (e *AgentHomeFailure) Error() string { return "Agent Home capture failed" }
