@@ -1,5 +1,6 @@
 -- name: AgentCallbackApp :one
-SELECT tenant_id::text AS tenant,mode FROM apps WHERE id=sqlc.arg(app)::text::uuid AND status='normal';
+SELECT (CASE WHEN tenant_id=sqlc.arg(tenant)::text::uuid THEN mode ELSE '' END)::text AS mode
+FROM apps WHERE id=sqlc.arg(app)::text::uuid AND status='normal';
 
 -- name: AgentMessageCaller :many
 SELECT l.task_id::text AS task,m.id::text AS message_id,b.id::text AS participant,s.config_snapshot
@@ -54,5 +55,6 @@ WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.app_id=sqlc.arg(app)::text:
        AND j.state='running' AND j.lease IS NOT NULL AND j.available_at>clock_timestamp()
        AND r.stop_requested_at IS NULL AND r.status='running'));
 
--- name: AgentDatasetTenants :many
-SELECT tenant_id::text AS tenant FROM datasets WHERE id=ANY(sqlc.arg(datasets)::text[]::uuid[]);
+-- name: AgentDatasetScope :one
+SELECT count(*) AS found,count(*) FILTER (WHERE tenant_id=sqlc.arg(tenant)::text::uuid) AS owned
+FROM datasets WHERE id=ANY(sqlc.arg(datasets)::text[]::uuid[]);

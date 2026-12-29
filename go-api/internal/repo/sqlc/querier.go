@@ -46,8 +46,8 @@ type Querier interface {
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
-	AgentCallbackApp(ctx context.Context, app string) (AgentCallbackAppRow, error)
-	AgentDatasetTenants(ctx context.Context, datasets []string) ([]string, error)
+	AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error)
+	AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error)
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
 	AgentFileTenant(ctx context.Context, tenant string) (bool, error)

@@ -10,43 +10,42 @@ import (
 )
 
 const agentCallbackApp = `-- name: AgentCallbackApp :one
-SELECT tenant_id::text AS tenant,mode FROM apps WHERE id=$1::text::uuid AND status='normal'
+SELECT (CASE WHEN tenant_id=$1::text::uuid THEN mode ELSE '' END)::text AS mode
+FROM apps WHERE id=$2::text::uuid AND status='normal'
 `
 
-type AgentCallbackAppRow struct {
+type AgentCallbackAppParams struct {
 	Tenant string `json:"tenant"`
-	Mode   string `json:"mode"`
+	App    string `json:"app"`
 }
 
-func (q *Queries) AgentCallbackApp(ctx context.Context, app string) (AgentCallbackAppRow, error) {
-	row := q.db.QueryRow(ctx, agentCallbackApp, app)
-	var i AgentCallbackAppRow
-	err := row.Scan(&i.Tenant, &i.Mode)
-	return i, err
+func (q *Queries) AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error) {
+	row := q.db.QueryRow(ctx, agentCallbackApp, arg.Tenant, arg.App)
+	var mode string
+	err := row.Scan(&mode)
+	return mode, err
 }
 
-const agentDatasetTenants = `-- name: AgentDatasetTenants :many
-SELECT tenant_id::text AS tenant FROM datasets WHERE id=ANY($1::text[]::uuid[])
+const agentDatasetScope = `-- name: AgentDatasetScope :one
+SELECT count(*) AS found,count(*) FILTER (WHERE tenant_id=$1::text::uuid) AS owned
+FROM datasets WHERE id=ANY($2::text[]::uuid[])
 `
 
-func (q *Queries) AgentDatasetTenants(ctx context.Context, datasets []string) ([]string, error) {
-	rows, err := q.db.Query(ctx, agentDatasetTenants, datasets)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var tenant string
-		if err := rows.Scan(&tenant); err != nil {
-			return nil, err
-		}
-		items = append(items, tenant)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type AgentDatasetScopeParams struct {
+	Tenant   string   `json:"tenant"`
+	Datasets []string `json:"datasets"`
+}
+
+type AgentDatasetScopeRow struct {
+	Found int64 `json:"found"`
+	Owned int64 `json:"owned"`
+}
+
+func (q *Queries) AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error) {
+	row := q.db.QueryRow(ctx, agentDatasetScope, arg.Tenant, arg.Datasets)
+	var i AgentDatasetScopeRow
+	err := row.Scan(&i.Found, &i.Owned)
+	return i, err
 }
 
 const agentMessageCaller = `-- name: AgentMessageCaller :many
