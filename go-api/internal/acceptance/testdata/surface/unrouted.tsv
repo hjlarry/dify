@@ -27,7 +27,6 @@ DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/console/api/workflow-run-archives/<int:year>/<int:month>
 DELETE	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>
-DELETE	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
@@ -266,11 +265,7 @@ GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip
 GET	/console/api/workspaces/current/network-access-groups/current-ip
 GET	/console/api/workspaces/current/permission
-GET	/console/api/workspaces/current/skills/<string:skill_id>/files/content
-GET	/console/api/workspaces/current/skills/<string:skill_id>/files/preview
 GET	/console/api/workspaces/current/skills/<string:skill_id>/references
-GET	/console/api/workspaces/current/skills/<string:skill_id>/versions
-GET	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 GET	/console/api/workspaces/current/tool-labels
 GET	/console/api/workspaces/current/tool-providers
 GET	/console/api/workspaces/custom-config
@@ -379,7 +374,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/console/api/onboarding/step-by-step-tour/state
-PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
 PATCH	/inner/api/agent-config/<string:agent_id>/env
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
@@ -522,8 +516,6 @@ POST	/console/api/workspaces/current/log-exports/results/<string:export_kind>/<u
 POST	/console/api/workspaces/current/network-access-groups
 POST	/console/api/workspaces/current/skills/<string:skill_id>/assist/messages
 POST	/console/api/workspaces/current/skills/<string:skill_id>/duplicate
-POST	/console/api/workspaces/current/skills/<string:skill_id>/publish
-POST	/console/api/workspaces/current/skills/<string:skill_id>/restore
 POST	/console/api/workspaces/custom-config
 POST	/console/api/workspaces/custom-config/webapp-logo/upload
 POST	/console/api/workspaces/info

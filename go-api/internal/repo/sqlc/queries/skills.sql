@@ -35,7 +35,8 @@ SELECT coalesce(json_agg(json_build_object(
  'content',CASE WHEN f.storage='text' THEN f.content_text END,'tool_file_id',f.tool_file_id,'size',f.size,'hash',f.hash
  ) ORDER BY f.path),'[]'::json)::jsonb AS payload
 FROM skill_draft_files f JOIN skills s ON s.id=f.skill_id
-WHERE s.id=sqlc.arg(skill)::text::uuid AND s.tenant_id=sqlc.arg(tenant)::text::uuid;
+WHERE s.id=sqlc.arg(skill)::text::uuid AND s.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND (sqlc.arg(filter_path)::text='' OR f.path=sqlc.arg(filter_path)::text);
 
 -- name: LockSkill :one
 SELECT id::text FROM skills WHERE id=sqlc.arg(skill)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid FOR UPDATE;

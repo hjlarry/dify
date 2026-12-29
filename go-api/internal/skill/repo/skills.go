@@ -77,13 +77,18 @@ func draft(ctx context.Context, q *sqlc.Queries, tenant, id string) (domain.Draf
 	if err != nil {
 		return domain.Draft{}, err
 	}
-	data, err := q.SkillFiles(ctx, sqlc.SkillFilesParams{Tenant: tenant, Skill: id})
+	files, err := skillFiles(ctx, q, tenant, id, "")
+	return domain.Draft{Skill: meta, Files: files}, err
+}
+
+func skillFiles(ctx context.Context, q *sqlc.Queries, tenant, id, path string) ([]domain.File, error) {
+	data, err := q.SkillFiles(ctx, sqlc.SkillFilesParams{Tenant: tenant, Skill: id, FilterPath: path})
 	if err != nil {
-		return domain.Draft{}, err
+		return nil, err
 	}
-	out := domain.Draft{Skill: meta}
-	err = json.Unmarshal(data, &out.Files)
-	return out, err
+	var files []domain.File
+	err = json.Unmarshal(data, &files)
+	return files, err
 }
 
 func (s *Store) Draft(ctx context.Context, sc domain.Scope, id string) (domain.Draft, error) {

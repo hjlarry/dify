@@ -154,15 +154,17 @@ SELECT coalesce(json_agg(json_build_object(
  ) ORDER BY f.path),'[]'::json)::jsonb AS payload
 FROM skill_draft_files f JOIN skills s ON s.id=f.skill_id
 WHERE s.id=$1::text::uuid AND s.tenant_id=$2::text::uuid
+ AND ($3::text='' OR f.path=$3::text)
 `
 
 type SkillFilesParams struct {
-	Skill  string `json:"skill"`
-	Tenant string `json:"tenant"`
+	Skill      string `json:"skill"`
+	Tenant     string `json:"tenant"`
+	FilterPath string `json:"filter_path"`
 }
 
 func (q *Queries) SkillFiles(ctx context.Context, arg SkillFilesParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, skillFiles, arg.Skill, arg.Tenant)
+	row := q.db.QueryRow(ctx, skillFiles, arg.Skill, arg.Tenant, arg.FilterPath)
 	var payload []byte
 	err := row.Scan(&payload)
 	return payload, err

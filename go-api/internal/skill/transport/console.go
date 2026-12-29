@@ -26,6 +26,14 @@ type API struct {
 const root = "/console/api/workspaces/current/skills"
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+root+"/{skill_id}/publish", a.console("skill_publish", a.publish))
+	mux.HandleFunc("POST "+root+"/{skill_id}/restore", a.console("skill_publish", a.restore))
+	mux.HandleFunc("GET "+root+"/{skill_id}/versions", a.console("", a.versions))
+	mux.HandleFunc("GET "+root+"/{skill_id}/versions/{version_id}", a.console("", a.version))
+	mux.HandleFunc("PATCH "+root+"/{skill_id}/versions/{version_id}", a.editor(a.version))
+	mux.HandleFunc("DELETE "+root+"/{skill_id}/versions/{version_id}", a.editor(a.version))
+	mux.HandleFunc("GET "+root+"/{skill_id}/files/preview", a.console("", a.content))
+	mux.HandleFunc("GET "+root+"/{skill_id}/files/content", a.console("", a.content))
 	mux.HandleFunc("POST "+root+"/import", a.console("skill_edit", a.importPackage))
 	mux.HandleFunc("GET "+root+"/{skill_id}/export", a.console("skill_view", a.exportDraft))
 	mux.HandleFunc("POST "+root+"/files/upload", a.editor(a.upload))
