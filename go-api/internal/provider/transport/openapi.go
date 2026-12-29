@@ -13,6 +13,14 @@ import (
 func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true}
 	handle("describe.model_provider", policy, a.openWorkspace("", a.openProvider))
+	for _, resource := range []string{"model_provider", "model"} {
+		custom := resource == "model"
+		handle("create."+resource+".credential", policy, a.openWorkspace("credential_create", a.openCredential(custom, domain.Create)))
+		handle("set."+resource+".credential", policy, a.openWorkspace("credential_manage", a.openCredential(custom, domain.Update)))
+		handle("activate."+resource+".credential", policy, a.openWorkspace("credential_use", a.openCredential(custom, domain.Activate)))
+		handle("delete."+resource+".credential", policy, a.openWorkspace("credential_manage", a.openCredential(custom, domain.Remove)))
+	}
+	handle("delete.model", policy, a.openWorkspace("plugin_model_config", a.openCredential(true, domain.RemoveModel)))
 	handle("get.model", policy, a.openWorkspace("", a.openModels))
 	handle("describe.default_model", policy, a.openWorkspace("", a.openDefault))
 	handle("set.default_model", policy, a.openWorkspace("plugin_model_config", a.openDefault))

@@ -47,9 +47,6 @@ DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/credentials/<string:credential_id>
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/credentials/<string:credential_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/plugins/<path:plugin_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>/credentials/<string:credential_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
@@ -488,8 +485,6 @@ PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:
 PATCH	/inner/api/agent-config/<string:agent_id>/env
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
-PATCH	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/credentials/<string:credential_id>
-PATCH	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/credentials/<string:credential_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/tool-providers/<path:provider>/credentials/<string:credential_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
@@ -741,10 +736,6 @@ POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/
 POST	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers
 POST	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>:refresh
 POST	/openapi/v1/workspaces/<string:workspace_id>/members
-POST	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/credentials
-POST	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/credentials/<string:credential_id>:activate
-POST	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/credentials
-POST	/openapi/v1/workspaces/<string:workspace_id>/model-providers/<path:provider>/models/credentials/<string:credential_id>:activate
 POST	/openapi/v1/workspaces/<string:workspace_id>/plugins:install
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>:publish
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/imports
