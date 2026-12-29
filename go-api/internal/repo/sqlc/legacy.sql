@@ -825,3 +825,26 @@ ALTER TABLE ONLY public.tool_published_apps
     ADD CONSTRAINT published_app_tool_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tool_published_apps
     ADD CONSTRAINT unique_published_app_tool UNIQUE (app_id, user_id);
+
+CREATE TABLE public.tool_model_invokes (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    user_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    provider character varying(255) NOT NULL,
+    tool_type character varying(40) NOT NULL,
+    tool_name character varying(128) NOT NULL,
+    model_parameters text NOT NULL,
+    prompt_messages text NOT NULL,
+    model_response text NOT NULL,
+    prompt_tokens integer DEFAULT 0 NOT NULL,
+    answer_tokens integer DEFAULT 0 NOT NULL,
+    answer_unit_price numeric(10,4) NOT NULL,
+    answer_price_unit numeric(10,7) DEFAULT 0.001 NOT NULL,
+    provider_response_latency double precision DEFAULT 0 NOT NULL,
+    total_price numeric(10,7),
+    currency character varying(255) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL
+);
+ALTER TABLE ONLY public.tool_model_invokes
+    ADD CONSTRAINT tool_model_invoke_pkey PRIMARY KEY (id);

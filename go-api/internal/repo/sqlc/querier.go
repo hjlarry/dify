@@ -366,6 +366,7 @@ type Querier interface {
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
+	FinishToolModel(ctx context.Context, arg FinishToolModelParams) (int64, error)
 	ForgetAppDeletionObjects(ctx context.Context, arg ForgetAppDeletionObjectsParams) error
 	ForgetRetiredCallFile(ctx context.Context, arg ForgetRetiredCallFileParams) (int64, error)
 	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
@@ -775,6 +776,7 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
+	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)
 	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error)
 	StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error)
