@@ -33,6 +33,7 @@ type Plugins interface {
 
 type Service struct {
 	AgentHomes                             domain.AgentHomes
+	AgentFiles                             domain.BindingFiles
 	ToolSandbox                            *adapter.Sandbox
 	Telemetry                              *telemetry.Provider
 	CallLimits                             usecase.CallLimits
@@ -533,15 +534,17 @@ func (s *Service) messageAgent(e domain.Execution, tools nodes.ToolRuntime) node
 
 // ConnectAgent wires the same control-plane client into standalone and
 // workflow Agent runtimes. It must be called before serving requests.
-func (s *Service) ConnectAgent(base, token string, idle time.Duration, reconnects int) (func(), error) {
+func (s *Service) ConnectAgent(base, token string, idle, download time.Duration, reconnects int) (func(), error) {
 	client, err := adapter.NewAgentBackend(base, token, idle, reconnects)
 	if err != nil {
 		return nil, err
 	}
+	inspector := client.Inspector(download)
+	s.AgentFiles = inspector
 	s.AgentHomes = client
 	s.Runtime.Native.Backend = client
 	s.Runtime.Native.Sessions = s.AgentSessions(client)
-	return client.Close, nil
+	return func() { client.Close(); inspector.Close() }, nil
 }
 
 func (s *Service) mcpIdentity(ctx context.Context, owner domain.RunOwner, audience string) (string, error) {

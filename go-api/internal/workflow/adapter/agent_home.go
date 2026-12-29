@@ -26,17 +26,10 @@ func (a *AgentBackend) CheckpointHome(ctx context.Context, in domain.AgentHomeRe
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 65537))
 	if res.StatusCode >= 400 {
-		var envelope struct {
-			Detail json.RawMessage `json:"detail"`
+		if err != nil {
+			raw = nil
 		}
-		var detail struct {
-			Message string `json:"message"`
-		}
-		if err == nil && len(raw) <= 65536 && json.Unmarshal(raw, &envelope) == nil {
-			if json.Unmarshal(envelope.Detail, &detail) != nil {
-				_ = json.Unmarshal(envelope.Detail, &detail.Message)
-			}
-		}
+		detail := agentFailure(res.StatusCode, raw)
 		return "", &domain.AgentHomeFailure{TooLarge: res.StatusCode == http.StatusRequestEntityTooLarge, Message: detail.Message}
 	}
 	var response map[string]*string

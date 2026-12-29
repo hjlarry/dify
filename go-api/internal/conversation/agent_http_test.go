@@ -38,7 +38,7 @@ func (h *host) connectAgent(handle http.HandlerFunc) {
 		handle(w, r)
 	}))
 	h.t.Cleanup(server.Close)
-	closeClient, err := h.s.Workflows.ConnectAgent(server.URL, "agent-test", 4*time.Second, 1)
+	closeClient, err := h.s.Workflows.ConnectAgent(server.URL, "agent-test", 4*time.Second, 5*time.Second, 1)
 	if err != nil {
 		h.t.Fatal(err)
 	}

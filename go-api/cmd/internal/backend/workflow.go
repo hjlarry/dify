@@ -74,7 +74,7 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		if parseErr != nil || reconnects < 0 {
 			reconnects = 3
 		}
-		b.closeAgent, err = b.Workflows.ConnectAgent(url, os.Getenv("AGENT_BACKEND_API_TOKEN"), seconds("AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS", 30*time.Second), reconnects)
+		b.closeAgent, err = b.Workflows.ConnectAgent(url, os.Getenv("AGENT_BACKEND_API_TOKEN"), seconds("AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS", 30*time.Second), seconds("AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS", 240*time.Second), reconnects)
 		if err != nil {
 			return err
 		}

@@ -20,10 +20,10 @@ import (
 // AgentBackend uses one deployment-managed endpoint for the entire lifecycle
 // of a run. Never derive its URL or Authorization header from a workflow.
 type AgentBackend struct {
-	base, token string
-	client      *http.Client
-	idle, delay time.Duration
-	reconnects  int
+	base, token           string
+	client                *http.Client
+	idle, delay, download time.Duration
+	reconnects            int
 }
 
 func NewAgentBackend(base, token string, idle time.Duration, reconnects int) (*AgentBackend, error) {
