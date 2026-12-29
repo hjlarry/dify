@@ -73,7 +73,10 @@ func TestEnterpriseDeployment(t *testing.T) {
 		t.Fatal("workspace limit")
 	}
 	path := "apps/" + app + "/api-keys"
-	// Workspace owner is also subject to the remote authorization decision.
+	// The app maintainer has access without a remote grant. Workspace
+	// ownership alone still requires an RBAC decision.
+	d.JSON("GET", path, nil, 200)
+	pgtest.Exec(t, pg, "UPDATE apps SET maintainer=NULL WHERE id=$1 AND tenant_id=$2", app, d.Tenant)
 	d.JSON("GET", path, nil, 403)
 	d.JSON("POST", path, object{}, 403)
 	allowed.Store(true)
