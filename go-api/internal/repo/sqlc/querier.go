@@ -37,6 +37,7 @@ type Querier interface {
 	ActiveSpaceCutover(ctx context.Context, tenant string) (string, error)
 	ActiveSpaceImageKey(ctx context.Context, arg ActiveSpaceImageKeyParams) (bool, error)
 	ActiveWorkspace(ctx context.Context, arg ActiveWorkspaceParams) (ActiveWorkspaceRow, error)
+	AddAgentSkills(ctx context.Context, arg AddAgentSkillsParams) error
 	AddConnectionRevision(ctx context.Context, arg AddConnectionRevisionParams) error
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
@@ -108,6 +109,7 @@ type Querier interface {
 	AgentSessionHome(ctx context.Context, arg AgentSessionHomeParams) (string, error)
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
+	AgentSkillConfig(ctx context.Context, arg AgentSkillConfigParams) (string, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)
 	// The source rows are the durable object manifest. Never delete cross-app
 	// references, or delete database evidence before object storage acknowledges.
@@ -151,6 +153,7 @@ type Querier interface {
 	BindWorkflowWebhook(ctx context.Context, arg BindWorkflowWebhookParams) error
 	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
+	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
 	CallProducerKey(ctx context.Context, arg CallProducerKeyParams) (string, error)
 	CallProgressHistory(ctx context.Context, arg CallProgressHistoryParams) ([]CallProgressHistoryRow, error)
@@ -194,6 +197,7 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	ClearAgentSkills(ctx context.Context, arg ClearAgentSkillsParams) error
 	ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
@@ -564,6 +568,7 @@ type Querier interface {
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
+	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
@@ -804,6 +809,7 @@ type Querier interface {
 	SegmentParent(ctx context.Context, arg SegmentParentParams) (SegmentParentRow, error)
 	SegmentViews(ctx context.Context, arg SegmentViewsParams) ([]SegmentViewsRow, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
+	SelectedSkills(ctx context.Context, arg SelectedSkillsParams) ([]SelectedSkillsRow, error)
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SessionGrantID(ctx context.Context, arg SessionGrantIDParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)

@@ -1,0 +1,50 @@
+-- name: MarkAgentSkillDraft :one
+UPDATE agents SET active_config_is_published=false,updated_by=sqlc.arg(account)::text::uuid,
+ updated_at=clock_timestamp() AT TIME ZONE 'UTC'
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id::text=sqlc.arg(agent)::text
+RETURNING id::text;
+
+-- name: AgentSkillConfig :one
+SELECT coalesce(d.config_snapshot,v.config_snapshot,'{}')::text AS config
+FROM agents a
+LEFT JOIN agent_config_drafts d ON d.tenant_id=a.tenant_id AND d.agent_id=a.id
+ AND d.draft_type='draft' AND d.account_id IS NULL
+LEFT JOIN agent_config_snapshots v ON v.tenant_id=a.tenant_id AND v.agent_id=a.id AND v.id=a.active_config_snapshot_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(agent)::text::uuid;
+
+-- name: SelectedSkills :many
+SELECT s.name, (b.id IS NOT NULL)::boolean AS bound
+FROM skills s LEFT JOIN agent_skill_bindings b ON b.skill_id=s.id AND b.tenant_id=s.tenant_id
+ AND b.agent_id=sqlc.arg(agent)::text::uuid
+WHERE s.tenant_id=sqlc.arg(tenant)::text::uuid AND s.id::text=ANY(sqlc.arg(ids)::text[])
+ORDER BY s.id FOR SHARE OF s;
+
+-- name: ClearAgentSkills :exec
+DELETE FROM agent_skill_bindings WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND agent_id=sqlc.arg(agent)::text::uuid;
+
+-- name: AddAgentSkills :exec
+INSERT INTO agent_skill_bindings(id,tenant_id,agent_id,skill_id,priority,created_by)
+SELECT gen_random_uuid(),sqlc.arg(tenant)::text::uuid,sqlc.arg(agent)::text::uuid,e.skill_id::uuid,
+ e.position_index-1,sqlc.arg(account)::text::uuid
+FROM unnest(sqlc.arg(ids)::text[]) WITH ORDINALITY AS e(skill_id,position_index);
+
+-- name: BoundSkills :many
+SELECT json_build_object('id',s.id,'priority',b.priority,'name',s.name,'display_name',s.display_name,
+ 'description',s.description,'icon',s.icon,
+ 'tags',coalesce((SELECT json_agg(t.name ORDER BY tb.created_at,tb.id)
+  FROM tag_bindings tb JOIN tags t ON t.tenant_id=tb.tenant_id AND t.id=tb.tag_id
+  WHERE tb.tenant_id=s.tenant_id AND tb.target_id=s.id AND t.type='skill'),'[]'::json),
+ 'status',CASE WHEN v.id IS NULL OR f.newest IS NULL OR f.newest>v.created_at THEN 'draft' ELSE 'published' END,
+ 'file_count',f.num,'latest_published_version_id',s.latest_published_version_id,
+ 'latest_published_at',floor(extract(epoch FROM v.created_at))::bigint,
+ 'updated_at',floor(extract(epoch FROM s.updated_at))::bigint)::jsonb AS item,
+ v.manifest,coalesce(v.archive_tool_file_id::text,'')::text AS archive_id
+FROM agent_skill_bindings b
+JOIN skills s ON s.tenant_id=b.tenant_id AND s.id=b.skill_id
+LEFT JOIN skill_versions v ON v.skill_id=s.id AND v.id=s.latest_published_version_id
+CROSS JOIN LATERAL (
+ SELECT count(*) AS num,max(updated_at) AS newest FROM skill_draft_files
+ WHERE skill_id=s.id AND kind='file'
+) f
+WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.agent_id::text=sqlc.arg(agent)::text
+ORDER BY b.priority,b.created_at,b.id;

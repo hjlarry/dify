@@ -232,7 +232,20 @@ CREATE TABLE public.knowledge_fs_upgrade_file_leases (
     expires_at timestamp NOT NULL, status varchar(16) NOT NULL DEFAULT 'active'
 );
 CREATE TABLE public.agent_config_drafts (
-    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, agent_id uuid NOT NULL, config_snapshot text NOT NULL
+    id uuid PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    draft_type character varying(32) NOT NULL,
+    account_id uuid,
+    draft_owner_key character varying(255) NOT NULL,
+    base_snapshot_id uuid,
+    config_snapshot text NOT NULL,
+    created_by uuid,
+    updated_by uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    home_snapshot_id uuid,
+    agent_workspace_binding_id uuid
 );
 
 -- api/models/dataset.py (TidbAuthBinding)

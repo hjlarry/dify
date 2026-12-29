@@ -152,16 +152,7 @@ func ReadPackage(data []byte, l Limits) (Package, error) {
 			if err = p.resolve(h); err != nil {
 				return Package{}, err
 			}
-			p.Display = h.override()
-			if p.Display == "" {
-				words := strings.Split(p.Name, "-")
-				for i, w := range words {
-					if w != "" {
-						words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
-					}
-				}
-				p.Display = truncate(strings.Join(words, " "), 128)
-			}
+			p.Display = DisplayName(p.Name, h.override())
 			f = TextFile(Readme, *f.Mime, text)
 		}
 		if blob != nil {

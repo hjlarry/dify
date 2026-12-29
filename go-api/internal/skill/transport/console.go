@@ -26,6 +26,8 @@ type API struct {
 const root = "/console/api/workspaces/current/skills"
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /console/api/workspaces/current/agents/{agent_id}/skills", a.console("", a.agentSkills))
+	mux.HandleFunc("PUT /console/api/workspaces/current/agents/{agent_id}/skills", a.editor(a.agentSkills))
 	mux.HandleFunc("POST "+root+"/{skill_id}/duplicate", a.console("skill_edit", a.duplicate))
 	mux.HandleFunc("DELETE "+root+"/{skill_id}", a.console("skill_delete", a.remove))
 	mux.HandleFunc("POST "+root+"/{skill_id}/publish", a.console("skill_publish", a.publish))
@@ -174,4 +176,20 @@ func (a API) remove(w http.ResponseWriter, r *http.Request, sc domain.Scope) err
 	id := r.PathValue("skill_id")
 	err := a.Store.Delete(r.Context(), sc, id, in.Confirmation)
 	return send(w, 200, map[string]any{"id": id, "deleted": true}, err)
+}
+
+func (a API) agentSkills(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	agent := r.PathValue("agent_id")
+	if r.Method == http.MethodPut {
+		var in struct {
+			IDs []string `json:"skill_ids"`
+		}
+		if err := decode(w, r, &in, 1<<20); err != nil {
+			return err
+		}
+		out, err := a.Store.ReplaceBindings(r.Context(), sc, agent, in.IDs)
+		return send(w, 200, out, err)
+	}
+	out, err := a.Store.Bindings(r.Context(), sc, agent)
+	return send(w, 200, out, err)
 }

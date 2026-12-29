@@ -258,7 +258,6 @@ GET	/console/api/version
 GET	/console/api/workflow-run-archives
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
-GET	/console/api/workspaces/current/agents/<string:agent_id>/skills
 GET	/console/api/workspaces/current/network-access-groups
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip
@@ -612,7 +611,6 @@ PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/external-access
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/members
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/tags
-PUT	/console/api/workspaces/current/agents/<string:agent_id>/skills
 PUT	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 PUT	/inner/api/agent-config/<string:agent_id>/note
 PUT	/inner/api/agent-config/<string:agent_id>/prompt
