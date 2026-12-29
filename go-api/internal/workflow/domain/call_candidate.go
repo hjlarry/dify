@@ -76,3 +76,20 @@ func CallLayer(capability string, temporary bool, releases []CallRelease) (Agent
 	}
 	return AgentLayer{Name: "agent_call", Config: map[string]any{"capability": capability, "candidates": cards, "allow_temporary": temporary}}, names
 }
+
+type CallActor struct {
+	RootApp, Entry, Linked, Member, Maintainer, Creator string
+	API, Site                                           bool
+}
+
+type CallError string
+
+func (e CallError) Error() string { return string(e) }
+
+const (
+	ErrCallPolicy        CallError = "policy_unavailable"
+	ErrCallParentDenied  CallError = "parent_access_denied"
+	ErrTargetForbidden   CallError = "forbidden"
+	ErrTargetUnavailable CallError = "unavailable"
+	ErrPinUnavailable    CallError = "version_unavailable"
+)

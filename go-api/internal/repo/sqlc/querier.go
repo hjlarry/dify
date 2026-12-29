@@ -48,6 +48,9 @@ type Querier interface {
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
+	// Follow only a real native dispatch in this principal's tree. A child app
+	// cannot turn its caller's EndUser into an independent identity of its own.
+	AgentCallActor(ctx context.Context, arg AgentCallActorParams) (AgentCallActorRow, error)
 	AgentCallRelease(ctx context.Context, arg AgentCallReleaseParams) (AgentCallReleaseRow, error)
 	AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error)
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
