@@ -19,17 +19,22 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
 
-// Preserve the real 0.10.0 graph, nested state, step accounting and stream
-// cursor. Only the fixture's placeholder owner ids become database UUIDs.
-func preparePythonPause(t *testing.T, name string) (*consoletest.Console, *workflow.Service, domain.RunOwner, string, string) {
+func recoveryHost(t *testing.T) (*consoletest.Console, *workflow.Service) {
 	t.Helper()
-	ctx := t.Context()
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected replay of plugin operation %s", r.URL.Path)
 		w.WriteHeader(http.StatusConflict)
 	}))
 	t.Cleanup(daemon.Close)
-	c, s := workflowtest.Host(t, daemon.URL, "local-only")
+	return workflowtest.Host(t, daemon.URL, "local-only")
+}
+
+// Preserve the real 0.10.0 graph, nested state, step accounting and stream
+// cursor. Only the fixture's placeholder owner ids become database UUIDs.
+func preparePythonPause(t *testing.T, name string) (*consoletest.Console, *workflow.Service, domain.RunOwner, string, string) {
+	t.Helper()
+	ctx := t.Context()
+	c, s := recoveryHost(t)
 	fixture := corpusFor(t)[name]
 	var wf struct{ Graph json.RawMessage }
 	err := json.Unmarshal(fixture.Case.Workflow, &wf)
