@@ -25,6 +25,7 @@ LEFT JOIN agents g ON a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.
 WHERE a.id=$1::text::uuid AND a.status='normal'
 AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
 AND a.mode IN ('workflow','advanced-chat','agent-chat','chat','agent')
+ORDER BY (g.status='active') DESC,g.id LIMIT 1
 `
 
 type OpenAppTargetRow struct {

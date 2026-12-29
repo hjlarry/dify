@@ -26,7 +26,7 @@ var (
 	ErrQuota             = identity.Reject(403, "forbidden", "The number of apps has reached the limit of your subscription.")
 )
 
-type Scope struct{ Tenant, Account, App string }
+type Scope struct{ Tenant, Account, App, Agent string }
 type Metadata struct {
 	Name           string  `json:"name"`
 	Mode           string  `json:"mode"`
@@ -124,6 +124,7 @@ type Store interface {
 	Remove(context.Context, Scope) error
 	Star(context.Context, Scope, bool) error
 	Read(context.Context, Scope, Filter) (Page, error)
+	AgentApplication(ctx context.Context, tenant, agent string) (string, error)
 	Keys(context.Context, Scope) ([]Key, error)
 	CreateKey(context.Context, Scope) (Key, error)
 	DeleteKey(context.Context, Scope, string) error

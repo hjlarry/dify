@@ -12,8 +12,8 @@ import (
 func (s *Store) Keys(ctx context.Context, scope domain.Scope) ([]domain.Key, error) {
 	keys := []domain.Key{}
 	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
-		if app.Mode == "agent" {
-			return domain.ErrForbidden
+		if err := lockKeyOwner(ctx, q, scope, app); err != nil {
+			return err
 		}
 		items, err := q.ListAppKeys(ctx, sqlc.ListAppKeysParams{Tenant: scope.Tenant, App: scope.App})
 		if err != nil {
@@ -35,8 +35,17 @@ func (s *Store) Keys(ctx context.Context, scope domain.Scope) ([]domain.Key, err
 func (s *Store) CreateKey(ctx context.Context, scope domain.Scope) (domain.Key, error) {
 	var key domain.Key
 	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if err := lockKeyOwner(ctx, q, scope, app); err != nil {
+			return err
+		}
 		if app.Mode == "agent" {
-			return domain.ErrForbidden
+			state, err := readSettings(ctx, q, scope, app.Mode)
+			if err != nil {
+				return err
+			}
+			if !state.Ready {
+				return domain.ErrAgentNotPublished
+			}
 		}
 		keys, err := q.ListAppKeys(ctx, sqlc.ListAppKeysParams{Tenant: scope.Tenant, App: scope.App})
 		if err != nil {
@@ -62,8 +71,8 @@ func (s *Store) CreateKey(ctx context.Context, scope domain.Scope) (domain.Key, 
 func (s *Store) DeleteKey(ctx context.Context, scope domain.Scope, id string) error {
 	var token string
 	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
-		if app.Mode == "agent" {
-			return domain.ErrForbidden
+		if err := lockKeyOwner(ctx, q, scope, app); err != nil {
+			return err
 		}
 		var err error
 		token, err = q.DeleteAppKey(ctx, sqlc.DeleteAppKeyParams{Tenant: scope.Tenant, App: scope.App, KeyID: id})
@@ -84,4 +93,19 @@ func (s *Store) DeleteKey(ctx context.Context, scope domain.Scope, id string) er
 		slog.WarnContext(ctx, "could not clear legacy app key cache after revocation", "app_id", scope.App, "key_id", id)
 	}
 	return nil
+}
+
+func lockKeyOwner(ctx context.Context, q *sqlc.Queries, sc domain.Scope, app sqlc.LockAppRow) error {
+	if app.Status != "normal" || sc.Agent != "" && app.Mode != "agent" {
+		return domain.ErrMissing
+	}
+	if app.Mode == "agent" {
+		return lockBoundAgent(ctx, q, sc, sc.Agent)
+	}
+	return nil
+}
+
+func (s *Store) AgentApplication(ctx context.Context, tenant, agent string) (string, error) {
+	app, err := sqlc.New(s.Pool).RosterAgentApplication(ctx, sqlc.RosterAgentApplicationParams{Tenant: tenant, Agent: agent})
+	return app, missing(err, domain.ErrMissing)
 }

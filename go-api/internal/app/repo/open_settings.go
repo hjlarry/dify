@@ -21,12 +21,8 @@ func (s *Store) WriteSettings(ctx context.Context, sc domain.Scope, change domai
 			return domain.ErrMissing
 		}
 		if a.Mode == "agent" {
-			id, err := q.LockOpenAgent(ctx, sqlc.LockOpenAgentParams{Tenant: sc.Tenant, App: sc.App})
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			if err := lockBoundAgent(ctx, q, sc, change.AgentID); err != nil {
 				return err
-			}
-			if id != change.AgentID {
-				return domain.ErrMissing
 			}
 		}
 		current, err := readSettings(ctx, q, sc, a.Mode)
@@ -176,4 +172,15 @@ func writeSite(ctx context.Context, q *sqlc.Queries, sc domain.Scope, c domain.S
 		return result, nil
 	}
 	return nil, errors.New("site code collision")
+}
+
+func lockBoundAgent(ctx context.Context, q *sqlc.Queries, sc domain.Scope, expected string) error {
+	id, err := q.LockOpenAgent(ctx, sqlc.LockOpenAgentParams{Tenant: sc.Tenant, App: sc.App})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if id != expected {
+		return domain.ErrMissing
+	}
+	return nil
 }

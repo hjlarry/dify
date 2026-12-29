@@ -83,3 +83,9 @@ UPDATE agents SET
 WHERE id=sqlc.arg(agent)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
  AND tenant_id=sqlc.arg(tenant)::text::uuid AND status='active'
  AND scope='roster' AND source IN ('agent_app','imported');
+
+-- name: RosterAgentApplication :one
+SELECT a.id::text AS app FROM agents g
+JOIN apps a ON a.id=g.app_id AND a.tenant_id=g.tenant_id AND a.mode='agent' AND a.status='normal'
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=sqlc.arg(agent)::text::uuid
+ AND g.scope='roster' AND g.source IN ('agent_app','imported') AND g.status='active';

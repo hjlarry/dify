@@ -642,6 +642,7 @@ type Querier interface {
 	RevokeOAuthGrantTokens(ctx context.Context, arg RevokeOAuthGrantTokensParams) error
 	RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
+	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
 	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)

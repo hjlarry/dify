@@ -260,6 +260,25 @@ func (q *Queries) PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (P
 	return i, err
 }
 
+const rosterAgentApplication = `-- name: RosterAgentApplication :one
+SELECT a.id::text AS app FROM agents g
+JOIN apps a ON a.id=g.app_id AND a.tenant_id=g.tenant_id AND a.mode='agent' AND a.status='normal'
+WHERE g.tenant_id=$1::text::uuid AND g.id=$2::text::uuid
+ AND g.scope='roster' AND g.source IN ('agent_app','imported') AND g.status='active'
+`
+
+type RosterAgentApplicationParams struct {
+	Tenant string `json:"tenant"`
+	Agent  string `json:"agent"`
+}
+
+func (q *Queries) RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error) {
+	row := q.db.QueryRow(ctx, rosterAgentApplication, arg.Tenant, arg.Agent)
+	var app string
+	err := row.Scan(&app)
+	return app, err
+}
+
 const syncOpenAgentInfo = `-- name: SyncOpenAgentInfo :exec
 UPDATE agents SET
  name=coalesce($1::text,name),
