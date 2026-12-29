@@ -2,10 +2,8 @@ package domain
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -22,16 +20,6 @@ type AgentConfigEdit struct {
 	Note    *string               `json:"note"`
 }
 
-var agentReference = regexp.MustCompile(`\[\x{a7}agent:[^\x{a7}]*\x{a7}\]`)
-
-func AgentReferences(text string) []string {
-	refs := agentReference.FindAllString(text, -1)
-	return slices.DeleteFunc(refs, func(ref string) bool {
-		label, ok := strings.CutSuffix(strings.TrimPrefix(ref, "[\u00a7agent:"), ":output\u00a7]")
-		return ok && !strings.Contains(label, ":") && utf8.RuneCountInString(label) <= 255 && uuid.Validate(label) != nil
-	})
-}
-
 func (e AgentConfigEdit) Apply(raw string) (string, run.AgentSoul, error) {
 	soul, err := run.DecodeAgentConfig(raw)
 	if err != nil {
@@ -46,7 +34,7 @@ func (e AgentConfigEdit) Apply(raw string) (string, run.AgentSoul, error) {
 		return "", soul, ErrInvalid
 	}
 	if e.Prompt != nil {
-		if !slices.Equal(AgentReferences(*e.Prompt), AgentReferences(soul.Prompt.System)) {
+		if !slices.Equal(run.AgentMentionTokens(*e.Prompt), run.AgentMentionTokens(soul.Prompt.System)) {
 			return "", soul, identity.Reject(400, "builder_delegation_read_only", "Builder cannot edit Call agent references.")
 		}
 		prompt, _ := config["prompt"].(map[string]any)
