@@ -2,6 +2,8 @@ package domain
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -128,4 +130,97 @@ func (g Graph) checkReuse(id string, data map[string]any) error {
 		return nil
 	}
 	return toolIssue(id, "reuse_node_id", reason)
+}
+
+// ToolSource groups nodes that use the same explicit authentication source.
+// A workspace root can be outside a partial run, as can a test selection.
+type ToolSource struct {
+	Node                         string
+	Nodes                        []string
+	Provider, ProviderType, Tool string
+	EndUser                      bool
+	Credential, TestCredential   string
+	Allowed                      []string
+}
+
+// ToolSources checks only the requested run and its direct authentication
+// roots. Other incomplete nodes in a draft don't block a single-node test.
+func (g Graph) ToolSources(selected string) ([]ToolSource, error) {
+	ids := g.order
+	if selected != "" {
+		data, ok := g.nodes[selected]
+		if !ok {
+			return nil, Invalid("Test node not found.")
+		}
+		ids = []string{selected}
+		if data["type"] == "loop" || data["type"] == "iteration" {
+			children := map[string][]string{}
+			nodes, _ := g.body["nodes"].([]any)
+			for _, v := range nodes {
+				node := obj(v)
+				if node["type"] == "custom-note" {
+					continue
+				}
+				id := text(node["id"])
+				data := obj(node["data"])
+				for _, p := range []string{text(node["parentId"]), text(data["iteration_id"]), text(data["loop_id"])} {
+					if p != "" {
+						children[p] = append(children[p], id)
+					}
+				}
+			}
+			seen := map[string]bool{selected: true}
+			for i := 0; i < len(ids); i++ {
+				for _, child := range children[ids[i]] {
+					if !seen[child] {
+						seen[child] = true
+						ids = append(ids, child)
+					}
+				}
+			}
+		}
+	}
+	roots := map[string]*ToolSource{}
+	for _, id := range ids {
+		data := g.nodes[id]
+		if data["type"] != "tool" || data["credential_source"] == nil || data["credential_source"] == "workspace" {
+			continue
+		}
+		invalid := func() error { return Invalid("Invalid test authentication configuration for node " + id + ".") }
+		if err := validateTool(id, data, true); err != nil {
+			return nil, invalid()
+		}
+		rootID, root := id, data
+		if data["credential_source"] == "reuse_node" {
+			if err := g.checkReuse(id, data); err != nil {
+				return nil, invalid()
+			}
+			rootID = text(data["reuse_node_id"])
+			root = g.nodes[rootID]
+			if err := validateTool(rootID, root, true); err != nil {
+				return nil, invalid()
+			}
+		}
+		src := roots[rootID]
+		if src == nil {
+			src = &ToolSource{Node: rootID, Provider: text(root["provider_id"]), ProviderType: text(root["provider_type"]), Tool: text(root["tool_name"]), Credential: text(root["credential_id"]), EndUser: root["credential_source"] == "end_user"}
+			if src.EndUser {
+				src.TestCredential = text(root["test_credential_id"])
+				allowed, _ := obj(root["end_user_auth"])["allowed_credential_types"].([]any)
+				for _, method := range allowed {
+					src.Allowed = append(src.Allowed, text(method))
+				}
+			}
+			roots[rootID] = src
+		}
+		src.Nodes = append(src.Nodes, id)
+	}
+	result := make([]ToolSource, 0, len(roots))
+	for _, id := range slices.Sorted(maps.Keys(roots)) {
+		src := roots[id]
+		slices.Sort(src.Nodes)
+		src.Nodes = slices.Compact(src.Nodes)
+		result = append(result, *src)
+	}
+	return result, nil
 }
