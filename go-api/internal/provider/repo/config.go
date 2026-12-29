@@ -139,6 +139,19 @@ func (s *Store) SetEnabled(ctx context.Context, scope domain.Scope, t domain.Tar
 	})
 }
 
+func setDefault(ctx context.Context, q *sqlc.Queries, tenant string, m domain.Target) error {
+	return q.SetWorkspaceDefaultModel(ctx, sqlc.SetWorkspaceDefaultModelParams{Tenant: tenant, Provider: m.Provider.String(), ModelType: m.Type, Model: m.Model})
+}
+
+// SetDefault changes only the selected type. Reading and replacing the current
+// set here would lose concurrent changes to other model types.
+func (s *Store) SetDefault(ctx context.Context, scope domain.Scope, m domain.Target) error {
+	if !m.Valid() || m.Model == "" {
+		return domain.ErrInvalid
+	}
+	return s.write(ctx, scope, func(q *sqlc.Queries) error { return setDefault(ctx, q, scope.Tenant, m) })
+}
+
 func (s *Store) ReplaceDefaults(ctx context.Context, scope domain.Scope, models []domain.Target) error {
 	types := []string{}
 	seen := map[string]bool{}
@@ -154,7 +167,7 @@ func (s *Store) ReplaceDefaults(ctx context.Context, scope domain.Scope, models 
 			return err
 		}
 		for _, m := range models {
-			if err := q.SetWorkspaceDefaultModel(ctx, sqlc.SetWorkspaceDefaultModelParams{Tenant: scope.Tenant, Provider: m.Provider.String(), ModelType: m.Type, Model: m.Model}); err != nil {
+			if err := setDefault(ctx, q, scope.Tenant, m); err != nil {
 				return err
 			}
 		}

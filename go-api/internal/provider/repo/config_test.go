@@ -123,6 +123,17 @@ func TestProviderCredentialState(t *testing.T) {
 	if err := store.ReplaceDefaults(ctx, owner, []domain.Target{named, embed}); err != nil {
 		t.Fatal(err)
 	}
+	updated := named
+	updated.Model = "next"
+	if err := store.SetDefault(ctx, owner, updated); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDefault(ctx, owner, base); err == nil {
+		t.Fatal("accepted invalid model")
+	}
+	if got := read(owner).Defaults; len(got) != 2 || got["llm"] != updated || got[embed.Type] != embed {
+		t.Fatal(got)
+	}
 	if err := store.ReplaceDefaults(ctx, owner, []domain.Target{named, wrong}); err == nil || len(read(owner).Defaults) != 2 {
 		t.Fatal("partial default replacement")
 	}
@@ -131,6 +142,15 @@ func TestProviderCredentialState(t *testing.T) {
 	}
 	if err := store.ReplaceDefaults(ctx, owner, nil); err != nil || len(read(owner).Defaults) != 0 {
 		t.Fatal("clear defaults")
+	}
+	done := make(chan error, 2)
+	go func() { done <- store.SetDefault(ctx, owner, named) }()
+	go func() { done <- store.SetDefault(ctx, owner, embed) }()
+	if a, b := <-done, <-done; a != nil || b != nil {
+		t.Fatal(a, b)
+	}
+	if got := read(owner).Defaults; len(got) != 2 || got["llm"] != named || got[embed.Type] != embed || len(read(other).Defaults) != 0 {
+		t.Fatal(got)
 	}
 }
 

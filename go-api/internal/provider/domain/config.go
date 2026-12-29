@@ -213,5 +213,6 @@ type Store interface {
 	Edit(context.Context, Scope, Edit) (string, error)
 	SetEnabled(context.Context, Scope, Target, bool) error
 	Prefer(context.Context, Scope, ID, string) error
+	SetDefault(context.Context, Scope, Target) error
 	ReplaceDefaults(context.Context, Scope, []Target) error
 }
