@@ -13,11 +13,15 @@ import (
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/platform/sse"
 	"github.com/langgenius/dify/go-api/internal/skill/domain"
 	"github.com/langgenius/dify/go-api/internal/skill/repo"
+	"github.com/langgenius/dify/go-api/internal/skill/usecase"
 )
 
 type API struct {
+	Models    usecase.Resolver
+	Client    usecase.Client
 	Transfers *datasets.Transfers
 	Uploads   knowledge.UploadLimits
 	Store     *repo.Store
@@ -28,6 +32,7 @@ type API struct {
 const root = "/console/api/workspaces/current/skills"
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+root+"/{skill_id}/assist/messages", a.console("", a.assist))
 	mux.HandleFunc("GET "+root+"/{skill_id}/references", a.console("", a.references))
 	mux.HandleFunc("GET /console/api/workspaces/current/agents/{agent_id}/skills", a.console("", a.agentSkills))
 	mux.HandleFunc("PUT /console/api/workspaces/current/agents/{agent_id}/skills", a.editor(a.agentSkills))
@@ -200,4 +205,22 @@ func (a API) agentSkills(w http.ResponseWriter, r *http.Request, sc domain.Scope
 func (a API) references(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 	out, err := a.Store.References(r.Context(), sc, r.PathValue("skill_id"))
 	return send(w, 200, map[string]any{"data": out}, err)
+}
+
+func (a API) assist(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	var in domain.Assist
+	if err := decode(w, r, &in, 2<<20); err != nil {
+		return err
+	}
+	if err := in.Validate(); err != nil {
+		return err
+	}
+	stream, err := sse.NewWriter(w)
+	if err != nil {
+		return err
+	}
+	author := usecase.Author{Store: a.Store, Models: a.Models, Client: a.Client}
+	// Further errors are either SSE error events or a closed response stream.
+	_ = author.Stream(r.Context(), sc, r.PathValue("skill_id"), in, stream.WriteData)
+	return nil
 }
