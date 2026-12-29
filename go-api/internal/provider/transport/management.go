@@ -24,6 +24,7 @@ func (a API) plugins(mux *http.ServeMux) {
 		a.handle(mux, "GET", "plugin/"+category+"/list", "", a.pluginList)
 	}
 	a.handle(mux, "POST", "plugin/list/installations/ids", "", a.pluginList)
+	a.handle(mux, "POST", "plugin/list/latest-versions", "", a.pluginList)
 	a.handle(mux, "POST", "plugin/permission/change", "", a.pluginList)
 	for _, path := range []string{"upload/pkg", "upload/github", "upload/bundle", "install/pkg", "install/github", "install/marketplace", "upgrade/marketplace", "upgrade/github", "tasks/{task}/delete", "tasks/{task}/delete/{identifier...}", "tasks/delete_all"} {
 		a.handle(mux, "POST", "plugin/"+path, "", a.pluginAction)
@@ -85,7 +86,7 @@ func (a API) pluginList(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 		}
 		ids, err := a.Service.Daemon.Installed(ctx, sc.Tenant, category)
 		return pluginReply(w, "plugin_ids", ids, err)
-	case "list/installations/ids":
+	case "list/installations/ids", "list/latest-versions":
 		var in struct {
 			IDs []string `json:"plugin_ids"`
 		}
@@ -99,6 +100,9 @@ func (a API) pluginList(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 			if !domain.ValidPluginID(id) {
 				return domain.ErrInvalid
 			}
+		}
+		if path == "list/latest-versions" {
+			return pluginReply(w, "versions", a.Service.LatestVersions(ctx, in.IDs), nil)
 		}
 		out, err := a.Service.Daemon.ByPluginIDs(ctx, sc.Tenant, in.IDs)
 		return pluginReply(w, "plugins", out, err)

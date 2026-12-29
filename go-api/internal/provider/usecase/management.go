@@ -212,3 +212,31 @@ func (s *Service) Install(ctx context.Context, sc domain.Scope, source string, u
 	}
 	return s.Daemon.Install(ctx, sc.Tenant, req)
 }
+
+// LatestVersions keeps the installed catalog usable if optional marketplace
+// metadata is offline. Only successful batch responses populate the cache.
+func (s *Service) LatestVersions(ctx context.Context, ids []string) map[string]*domain.PluginVersion {
+	versions := s.Store.CachedPluginVersions(ctx, ids)
+	missing := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, seen := versions[id]; !seen {
+			versions[id] = nil
+			missing = append(missing, id)
+		}
+	}
+	if !s.Auth.Config.Marketplace || len(missing) == 0 {
+		return versions
+	}
+	latest, err := s.Packages.Latest(ctx, missing)
+	if err != nil {
+		for _, id := range missing {
+			delete(versions, id)
+		}
+		return versions
+	}
+	for i, v := range latest {
+		versions[v.PluginID] = &latest[i]
+	}
+	s.Store.CachePluginVersions(ctx, latest)
+	return versions
+}

@@ -121,11 +121,12 @@ func (p Packages) Latest(ctx context.Context, ids []string) ([]domain.PluginVers
 	}
 	versions := make([]domain.PluginVersion, 0, len(response.Data.Plugins))
 	for _, v := range response.Data.Plugins {
-		if !want[v.PluginID] || v.Version == "" || !strings.HasPrefix(v.Identifier, v.PluginID+":"+v.Version+"@") || (v.Status != "active" && v.Status != "deleted") {
+		version := domain.PluginVersion{PluginID: v.PluginID, Version: v.Version, Identifier: v.Identifier, Status: v.Status, DeprecatedReason: v.DeprecatedReason, Alternative: v.Alternative}
+		if !want[v.PluginID] || !version.Valid() {
 			return nil, domain.ErrProtocol
 		}
 		delete(want, v.PluginID)
-		versions = append(versions, domain.PluginVersion{PluginID: v.PluginID, Version: v.Version, Identifier: v.Identifier, Status: v.Status, DeprecatedReason: v.DeprecatedReason, Alternative: v.Alternative})
+		versions = append(versions, version)
 	}
 	return versions, nil
 }

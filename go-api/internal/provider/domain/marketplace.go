@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 // PluginVersion is the metadata shared by Studio and plugin discovery.
 // The JSON names also match the five-minute cache used before the cutover.
 type PluginVersion struct {
@@ -9,6 +11,10 @@ type PluginVersion struct {
 	Status           string `json:"status"`
 	DeprecatedReason string `json:"deprecated_reason"`
 	Alternative      string `json:"alternative_plugin_id"`
+}
+
+func (v PluginVersion) Valid() bool {
+	return v.PluginID != "" && v.Version != "" && strings.HasPrefix(v.Identifier, v.PluginID+":"+v.Version+"@") && (v.Status == "active" || v.Status == "deleted")
 }
 
 type MarketplacePlugin struct {

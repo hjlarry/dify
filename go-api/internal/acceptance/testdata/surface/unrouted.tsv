@@ -632,7 +632,6 @@ POST	/console/api/workspaces/current/members/invite-email
 POST	/console/api/workspaces/current/members/owner-transfer-check
 POST	/console/api/workspaces/current/members/send-owner-transfer-confirm-email
 POST	/console/api/workspaces/current/network-access-groups
-POST	/console/api/workspaces/current/plugin/list/latest-versions
 POST	/console/api/workspaces/current/plugin/parameters/dynamic-options-with-credentials
 POST	/console/api/workspaces/current/plugin/uninstall
 POST	/console/api/workspaces/current/rbac/access-policies

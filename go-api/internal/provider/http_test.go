@@ -16,6 +16,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/provider/usecase"
 )
 
 type obj = map[string]any
@@ -24,12 +25,20 @@ const ws = "workspaces/current/"
 
 func serve(t *testing.T, d *mock.Daemon) *consoletest.Console {
 	t.Helper()
+	return serveConfigured(t, d, nil)
+}
+
+func serveConfigured(t *testing.T, d *mock.Daemon, configure func(*usecase.Service)) *consoletest.Console {
+	t.Helper()
 	c := consoletest.New(t, config.Config{PluginDaemonURL: d.URL, PluginDaemonKey: mock.Key, PluginDaemonTimeout: 5 * time.Second})
-	_, client, err := provider.Register(c.Mux, c.Storage, c.Auth, c.Required)
+	svc, client, err := provider.Register(c.Mux, c.Storage, c.Auth, c.Required)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
+	if configure != nil {
+		configure(svc)
+	}
 	c.Start()
 	return c
 }
