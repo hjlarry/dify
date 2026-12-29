@@ -73,6 +73,20 @@ type Request struct {
 	Run, Task                                         string
 }
 
+// Admission and worker preparation must agree. A personal connection can
+// never be resolved by silently substituting workspace credentials.
+func checkRunAccess(origin, graph string) error {
+	switch origin {
+	case "service-api":
+		return identity.CheckServiceGraph(graph)
+	case "web-app":
+		if err := identity.CheckServiceGraph(graph); err != nil {
+			return identity.ErrAppBroken
+		}
+	}
+	return nil
+}
+
 func (s *Service) compile(v domain.Version, entry string) (*engine.Plan, error) {
 	if s.Cache == nil {
 		return Compiler().Compile([]byte(v.Graph), entry)
@@ -136,10 +150,8 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 	if r.ExpectedGraph != "" && r.ExpectedGraph != v.Graph {
 		return invalid, domain.ErrRunConflict
 	}
-	if r.Origin == "service-api" {
-		if err = identity.CheckServiceGraph(v.Graph); err != nil {
-			return invalid, err
-		}
+	if err = checkRunAccess(r.Origin, v.Graph); err != nil {
+		return invalid, err
 	}
 	if r.Run == "" {
 		r.Run = uuid.NewString()
@@ -258,10 +270,8 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 		return prog, domain.ErrRunConflict
 	}
 	o, v := j.Owner, j.Definition
-	if j.Origin == "service-api" {
-		if err := identity.CheckServiceGraph(v.Graph); err != nil {
-			return prog, err
-		}
+	if err := checkRunAccess(j.Origin, v.Graph); err != nil {
+		return prog, err
 	}
 	var plan *engine.Plan
 	var err error

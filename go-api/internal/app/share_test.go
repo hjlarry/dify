@@ -15,6 +15,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/platform/sse"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
@@ -32,7 +33,8 @@ func shareHost(t *testing.T, graph string) *shared {
 	t.Helper()
 	c, w := workflowtest.Host(t, "http://127.0.0.1:1", "testing")
 	console, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
-	apptest.Register(c, w, tokens.Store)
+	_, launch := apptest.Register(c, w, tokens.Store)
+	workflowtest.RegisterWeb(c, w, launch)
 	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired)
 	h := &shared{Console: c, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}
 	h.app = workflowtest.Request(t, c, graph).Target.App
@@ -89,4 +91,104 @@ func (h *shared) web(method, path string, body any, status int) obj {
 		h.T.Fatalf("%s: %.512s %v", path, b, err)
 	}
 	return out
+}
+
+func (h *shared) stream(method, path string, body any) []obj {
+	h.T.Helper()
+	var data io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			h.T.Fatal(err)
+		}
+		data = bytes.NewReader(raw)
+	}
+	raw, headers := h.request(method, "/api/"+path, "application/json", data, false, 200)
+	if headers.Get("Content-Type") != "text/event-stream; charset=utf-8" || headers.Get("Cache-Control") != "no-cache" || headers.Get("X-Accel-Buffering") != "no" {
+		h.T.Fatalf("SSE %s headers %v %.300s", path, headers, raw)
+	}
+	frames := []obj{}
+	reader := sse.NewReader(bytes.NewReader(raw), 1<<20)
+	for {
+		f, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		var item obj
+		if err != nil || json.Unmarshal(f.Data, &item) != nil {
+			h.T.Fatal(path, err, string(raw))
+		}
+		checkPublic(h.T, item)
+		frames = append(frames, item)
+	}
+	if len(frames) == 0 {
+		h.T.Fatal(path, string(raw))
+	}
+	return frames
+}
+
+func checkPublic(t testing.TB, frame obj) {
+	t.Helper()
+	d, _ := frame["data"].(obj)
+	if _, ok := d["total_tokens"]; ok {
+		t.Fatal("public token usage", frame)
+	}
+	if m, ok := frame["metadata"].(obj); ok && m["usage"] != nil {
+		t.Fatal("public metadata usage", frame)
+	}
+	if frame["event"] == "node_finished" || frame["event"] == "node_started" || frame["event"] == "node_retry" {
+		for _, k := range []string{"inputs", "outputs", "process_data", "execution_metadata", "error"} {
+			if d[k] != nil {
+				t.Fatal("private step field", k, frame)
+			}
+		}
+		if files, _ := d["files"].([]any); len(files) != 0 {
+			t.Fatal("private step files", frame)
+		}
+	}
+}
+
+func TestAnonymousShareAndEmbed(t *testing.T) {
+	graph, inputs := workflowtest.Branch(t)
+	h := shareHost(t, graph)
+	if cfg := h.web("GET", "system-features", nil, 200); cfg["console_web_url"] == nil || cfg["webapp_url"] != nil {
+		t.Fatal(cfg)
+	}
+	site := h.web("GET", "site", nil, 200)
+	if site["app_id"] != h.app || site["end_user_id"] == nil {
+		t.Fatal(site)
+	}
+	p := h.web("GET", "parameters", nil, 200)
+	if len(p["user_input_form"].([]any)) != 1 || p["connection_revision"] == nil {
+		t.Fatal(p)
+	}
+	if icons := h.web("GET", "meta", nil, 200)["tool_icons"].(obj); len(icons) > 0 {
+		t.Fatal(icons)
+	}
+
+	h.web("POST", "workflows/run", obj{}, 422)
+	body := obj{"inputs": inputs, "user": "other", "workflow_id": uuid.NewString(), "response_mode": "blocking", "connection_revision": p["connection_revision"]}
+	frames := h.stream("POST", "workflows/run", body)
+	workflowtest.CheckBranch(t, frames, false)
+	run := frames[0]["workflow_run_id"].(string)
+	task := frames[0]["task_id"].(string)
+	var user, origin string
+	if err := h.Storage.PG.QueryRow(t.Context(), `SELECT created_by::text,triggered_from FROM workflow_runs WHERE id=$1 AND app_id=$2`, run, h.app).Scan(&user, &origin); err != nil || user != site["end_user_id"] || origin != "app-run" {
+		t.Fatal(err, user, origin)
+	}
+	endpoint := "workflow/" + run + "/events?include_state_snapshot=true"
+	done := h.stream("GET", endpoint, nil)
+	if len(done) != 1 || done[0]["event"] != "workflow_finished" || done[0]["data"].(obj)["outputs"].(obj)["answer"] != "only" {
+		t.Fatal(done)
+	}
+	if result := h.web("POST", "workflows/tasks/"+task+"/stop", nil, 200); result["result"] != "success" {
+		t.Fatal(result)
+	}
+	h.token = h.web("GET", "passport?user_id=another", nil, 200)["access_token"].(string)
+	if h.web("GET", "site", nil, 200)["end_user_id"] == site["end_user_id"] {
+		t.Fatal("passport shared between browsers")
+	}
+	h.web("GET", endpoint, nil, 404)
+	h.token = ""
+	h.web("POST", "workflows/run", body, 401)
 }

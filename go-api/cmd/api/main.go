@@ -45,7 +45,7 @@ func main() {
 	debugEvents := triggerstore.DebugEvents{Redis: b.Storage.Redis, Prefix: cfg.RedisPrefix}
 	events := triggerstore.Store{Pool: b.Storage.PG}
 	plugins := triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL, Debug: debugEvents}
-	workflowhttp.API{Triggers: triggers.Debugger{Store: debugEvents, Plugins: plugins}, Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	workflowhttp.API{WebRequired: b.Console.WebRequired, Triggers: triggers.Debugger{Store: debugEvents, Plugins: plugins}, Apps: b.Apps, Service: b.Workflows, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
 	innerKey := cfg.PluginInnerKey
 	if cfg.PluginDaemonKey == "" {
 		innerKey = ""

@@ -29,16 +29,20 @@ type TriggerDebugger interface {
 }
 
 type API struct {
-	Triggers TriggerDebugger
-	Apps     *apps.Service
-	Service  *workflow.Service
-	Tokens   ServiceAuth
-	Launcher *usecase.Launcher
-	Required func(http.HandlerFunc) http.HandlerFunc
+	Triggers    TriggerDebugger
+	Apps        *apps.Service
+	Service     *workflow.Service
+	Tokens      ServiceAuth
+	Launcher    *usecase.Launcher
+	Required    func(http.HandlerFunc) http.HandlerFunc
+	WebRequired func(http.HandlerFunc) http.HandlerFunc
 }
 
 func (a API) Register(mux *http.ServeMux) {
 	a.consoleRoutes(mux)
+	if a.WebRequired != nil {
+		a.RegisterWeb(mux)
+	}
 	mux.HandleFunc("GET /v1/workflows/logs", a.Tokens.Handler(false, nil, a.serviceLogs))
 	user := func(r *http.Request) (string, error) { return r.URL.Query().Get("user"), nil }
 	mux.HandleFunc("POST /v1/workflows/run", a.withBody(a.run))
@@ -180,8 +184,12 @@ func (a API) events(w http.ResponseWriter, r *http.Request) {
 	if !workflowMode(w, sub.Mode, true) {
 		return
 	}
+	a.subscribe(w, r, p, "service-api")
+}
+
+func (a API) subscribe(w http.ResponseWriter, r *http.Request, p domain.Principal, origin string) {
 	q := r.URL.Query()
-	stream := usecase.Subscription{Reader: a.Service, Principal: p, ID: r.PathValue("run_id"), Origin: "service-api", ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
+	stream := usecase.Subscription{Reader: a.Service, Principal: p, ID: r.PathValue("run_id"), Origin: origin, ContinueOnPause: strings.EqualFold(q.Get("continue_on_pause"), "true")}
 	state, initial, err := stream.Snapshot(r.Context(), strings.EqualFold(q.Get("include_state_snapshot"), "true"))
 	if err != nil {
 		reject(w, err)
@@ -229,6 +237,10 @@ func (a API) stop(w http.ResponseWriter, r *http.Request, _ payload) {
 	if !workflowMode(w, s.Mode, false) {
 		return
 	}
+	a.stopRun(w, r, p)
+}
+
+func (a API) stopRun(w http.ResponseWriter, r *http.Request, p domain.Principal) {
 	wake, err := a.Service.Runs.SignalStop(r.Context(), p, r.PathValue("task_id"))
 	if err != nil && !errors.Is(err, domain.ErrNoRun) {
 		reject(w, err)
