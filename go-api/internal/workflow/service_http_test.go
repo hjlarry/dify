@@ -32,6 +32,10 @@ type workflowHTTP struct {
 
 func serviceHost(t *testing.T, graph string) *workflowHTTP {
 	c, s := executionHost(t)
+	return workflowHost(t, c, s, graph)
+}
+
+func workflowHost(t *testing.T, c *consoletest.Console, s *workflow.Service, graph string) *workflowHTTP {
 	req := runRequest(t, c, graph)
 	key := "app-" + uuid.NewString()
 	pgtest.Exec(t, c.Storage.PG, "INSERT INTO api_tokens(app_id,tenant_id,token,type) VALUES($1,$2,$3,'app')", req.Target.App, c.Tenant, key)

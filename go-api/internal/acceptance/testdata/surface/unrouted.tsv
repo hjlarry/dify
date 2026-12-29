@@ -572,7 +572,6 @@ POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agen
 POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/impact
 POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/save-to-roster
 POST	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/validate
-POST	/console/api/apps/<uuid:app_id>/workflows/draft/test-credentials/preflight
 POST	/console/api/apps/workflows/online-users
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>

@@ -23,6 +23,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	}
 	a.runRoutes(mux)
 	a.variableRoutes(mux)
+	a.console(mux, "POST", "/workflows/draft/test-credentials/preflight", "app_test_and_run", a.preflight)
 	for _, mode := range []string{"workflow", "advanced-chat"} {
 		prefix := ""
 		if mode == "advanced-chat" {
@@ -218,4 +219,13 @@ func (a API) container(kind, expected string) consoleAction {
 		}
 		a.respond(w, r, e, true)
 	}
+}
+
+func (a API) preflight(w http.ResponseWriter, r *http.Request, p domain.Principal, _ string) {
+	result, err := a.Service.Preflight(r.Context(), p)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, result)
 }
