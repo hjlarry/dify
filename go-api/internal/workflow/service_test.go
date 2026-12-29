@@ -105,8 +105,11 @@ func TestWorkflowExecutionHost(t *testing.T) {
 	req.Origin = "service-api"
 	req.Target.Workflow = ""
 	pgtest.Exec(t, pool, `UPDATE workflows SET graph='{"nodes":[{"id":"t","data":{"type":"tool","credential_source":"end_user"}}]}' WHERE id=$1`, next)
-	if _, err := s.Build(ctx, req); !errors.Is(err, identity.ErrAppAuth) {
-		t.Fatal(err)
+	for _, origin := range []string{"service-api", "openapi"} {
+		req.Origin = origin
+		if _, err := s.Build(ctx, req); !errors.Is(err, identity.ErrAppAuth) {
+			t.Fatal(origin, err)
+		}
 	}
 }
 
@@ -125,8 +128,19 @@ func TestExecutionAdmittedUploads(t *testing.T) {
 	pgtest.Exec(t, c.Storage.PG, "UPDATE upload_files SET created_by=$1,created_by_role='end_user' WHERE id=$2", req.Target.User, user.ID)
 	pgtest.Exec(t, c.Storage.PG, `UPDATE workflows SET features='{"file_upload":{"enabled":true,"number_limits":1,"allowed_file_types":["document"],"allowed_file_upload_methods":["local_file"]}}' WHERE app_id=$1`, req.Target.App)
 	ref := func(id string) engine.Fields {
-		return engine.Fields{"type": "document", "transfer_method": "local_file", "upload_file_id": id}
+		return workflow.LocalFileMapping(id, "md", "text/plain")
 	}
+	original := req.Origin
+	req.Origin = "openapi"
+	req.Files = []engine.Fields{workflow.LocalFileMapping(user.ID, "jpg", "image/jpeg")}
+	if _, err := s.Build(ctx, req); err == nil {
+		t.Fatal("accepted a mismatched file type")
+	}
+	req.Files = []engine.Fields{ref(user.ID)}
+	if _, err := s.Build(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	req.Origin = original
 	req.Files = []engine.Fields{ref(author.ID)}
 	if _, err := s.Submit(ctx, req); err == nil {
 		t.Fatal("borrowed the author default")

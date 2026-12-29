@@ -38,7 +38,7 @@ type Files struct {
 	RestoreTool func(context.Context, string) (knowledge.Upload, func(string) (string, error), error)
 }
 
-func fileKind(extension, media string) string {
+func FileKind(extension, media string) string {
 	ext := strings.TrimPrefix(strings.ToLower(extension), ".")
 	if k := knowledge.FileKind(ext); k != "document" {
 		return k
@@ -149,7 +149,7 @@ func (f *Files) Resolve(ctx context.Context, ref engine.Fields, author bool) (en
 			item.Filename = path.Base(head.Request.URL.Path)
 		}
 		item.Extension = fileExtension(item.Filename, item.MIMEType)
-		item.Type = fileKind(item.Extension, item.MIMEType)
+		item.Type = FileKind(item.Extension, item.MIMEType)
 	} else {
 		u, err := f.lookup(ctx, method, item.RelatedID(), author)
 		if err != nil {
@@ -161,7 +161,7 @@ func (f *Files) Resolve(ctx context.Context, ref engine.Fields, author bool) (en
 		}
 	}
 	if specified := field(ref, "type"); specified != "" && specified != "custom" {
-		if f.Job.Origin == "service-api" && specified != item.Type {
+		if (f.Job.Origin == "service-api" || f.Job.Origin == "openapi") && specified != item.Type {
 			return engine.File{}, knowledge.ErrType
 		}
 		item.Type = specified
@@ -178,7 +178,7 @@ func (f *Files) stored(method, id string, u knowledge.Upload) (engine.File, erro
 	if u.Extension != "" {
 		item.Extension = "." + strings.TrimPrefix(u.Extension, ".")
 	}
-	item.Type = fileKind(item.Extension, item.MIMEType)
+	item.Type = FileKind(item.Extension, item.MIMEType)
 	if method == "tool_file" {
 		var uri string
 		var err error

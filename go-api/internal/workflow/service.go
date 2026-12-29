@@ -80,7 +80,7 @@ type Request struct {
 // never be resolved by silently substituting workspace credentials.
 func checkRunAccess(origin, graph string) error {
 	switch origin {
-	case "service-api":
+	case "service-api", "openapi":
 		return identity.CheckServiceGraph(graph)
 	case "web-app":
 		if err := identity.CheckServiceGraph(graph); err != nil {
@@ -410,6 +410,11 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 	}
 	prog.Engine.Parallelism = s.Parallelism
 	return prog
+}
+
+// LocalFileMapping applies the same type inference as the run-time resolver.
+func LocalFileMapping(id, extension, media string) engine.Fields {
+	return engine.Fields{"type": adapter.FileKind(extension, media), "transfer_method": "local_file", "upload_file_id": id}
 }
 
 // InputFiles resolves uploads for the supplied authenticated owner, sharing
