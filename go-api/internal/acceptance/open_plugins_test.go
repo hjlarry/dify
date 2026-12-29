@@ -78,3 +78,131 @@ func TestOpenPlugins(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOpenPluginTasks(t *testing.T) {
+	const task = "d45e1e48-b7d7-4e1d-a25c-ce5a9fd5f4b1"
+	var state atomic.Value
+	state.Store("pending")
+	var installs, lists atomic.Int32
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		status := state.Load().(string)
+		switch c.Path {
+		case "management/fetch/manifest":
+			if status == "uncached" {
+				http.NotFound(w, r)
+				return
+			}
+			if status == "daemon_error" {
+				w.WriteHeader(503)
+				return
+			}
+			if c.Query.Get("plugin_unique_identifier") != openPluginKey {
+				t.Error(c.Query)
+			}
+			mock.Reply(w, object{"name": "demo"})
+		case "management/decode/from_identifier":
+			mock.Reply(w, object{"unique_identifier": openPluginKey, "manifest": object{"name": "demo"}})
+		case "management/install/identifiers":
+			installs.Add(1)
+			if c.Method != "POST" || c.Body["source"] != "marketplace" || c.Body["plugin_unique_identifiers"].([]any)[0] != openPluginKey || c.Body["metas"].([]any)[0].(object)["plugin_unique_identifier"] != openPluginKey {
+				t.Error(c.Body)
+			}
+			if status == "success" {
+				mock.Reply(w, object{"task_id": "", "all_installed": true})
+				return
+			}
+			mock.Reply(w, object{"task_id": task, "all_installed": false, "task": "hidden"})
+		case "management/list":
+			lists.Add(1)
+			mock.Reply(w, object{"list": []object{pluginInstallation(c.Tenant)}, "total": 1})
+		case "management/install/tasks/" + task:
+			item := object{"plugin_id": openPluginID, "plugin_unique_identifier": openPluginKey, "status": status, "message": "result", "labels": object{"en_US": "hidden"}}
+			result := object{"id": task, "tenant_id": c.Tenant, "status": status, "plugins": []object{item}}
+			switch status {
+			case "mismatched":
+				result["status"] = "running"
+				item["status"] = "running"
+				result["id"] = "other"
+			case "foreign":
+				result["status"] = "failed"
+				item["status"] = "failed"
+				result["tenant_id"] = "foreign"
+			}
+			mock.Reply(w, result)
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	d := isolated(t, pgtest.Open(t), daemon)
+	d.env = append(d.env, "MARKETPLACE_ENABLED=true", "MARKETPLACE_API_URL=http://127.0.0.1:1")
+	d.start("api")
+	d.Login()
+	read, write := d.openGrant("openapi:read", d.Tenant), d.openGrant("openapi:write", d.Tenant)
+	base := openPrefix + "/workspaces/" + d.Tenant
+	install, check := base+"/plugins:install", base+"/plugin-tasks/"+task
+	payload := object{"identifiers": []string{openPluginKey}}
+	d.json(read, "POST", install, payload, 403)
+	for _, bad := range []any{nil, []string{}, []any{true}, "bad"} {
+		d.json(write, "POST", install, object{"identifiers": bad}, 422)
+	}
+	d.json(write, "POST", install, object{"identifiers": []string{openPluginKey}, "wrong": 1}, 422)
+	d.json(write, "POST", install, object{"identifiers": []string{openPluginKey, "bad"}}, 400)
+	change := func(setting string) {
+		d.JSON("POST", "workspaces/current/plugin/permission/change", object{"install_permission": setting, "debug_permission": "admins"}, 200)
+	}
+	change("noone")
+	if got := d.json(read, "GET", check, nil, 403); got["code"] != "plugin_install_forbidden" {
+		t.Fatal(got)
+	}
+	if got := d.json(write, "POST", install, payload, 403); got["code"] != "plugin_install_forbidden" {
+		t.Fatal(got)
+	}
+	change("admins")
+	started := d.json(write, "POST", install, payload, 200)
+	if len(started) != 3 || started["task_id"] != task || started["all_installed"] != false || started["hints"].([]any)[0].(object)["op"] != "describe.plugin.task" {
+		t.Fatal(started)
+	}
+	for _, status := range []string{"pending", "running", "failed", "success"} {
+		state.Store(status)
+		got := d.json(read, "GET", check, nil, 200)
+		row := got["plugins"].([]any)[0].(object)
+		if got["status"] != status || got["task_id"] != task || len(row) != 4 || row["identifier"] != openPluginKey || row["message"] != "result" {
+			t.Fatal(got)
+		}
+		hints := got["hints"].([]any)
+		switch status {
+		case "pending", "running":
+			if len(hints) != 1 || hints[0].(object)["input"].(object)["task_id"] != task {
+				t.Fatal(hints)
+			}
+		case "failed":
+			if len(hints) != 0 {
+				t.Fatal(hints)
+			}
+		case "success":
+			if len(hints) != 2 || hints[0].(object)["op"] != "describe.model_provider" || hints[1].(object)["op"] != "describe.tool_provider" || hints[1].(object)["input"].(object)["provider"] != openPluginID+"/utils" {
+				t.Fatal(hints)
+			}
+		}
+	}
+	done := d.json(write, "POST", install, payload, 200)
+	if done["task_id"] != "" || done["all_installed"] != true || len(done["hints"].([]any)) != 2 {
+		t.Fatal(done)
+	}
+	for _, status := range []string{"foreign", "mismatched", "unknown"} {
+		state.Store(status)
+		if got := d.json(read, "GET", check, nil, 503); got["code"] != "plugin_service_unavailable" {
+			t.Fatal(got)
+		}
+	}
+	for stateName, want := range map[string]string{"uncached": "marketplace_unavailable", "daemon_error": "plugin_service_unavailable"} {
+		state.Store(stateName)
+		if got := d.json(write, "POST", install, payload, 503); got["code"] != want {
+			t.Fatal(got)
+		}
+	}
+	if installs.Load() != 2 || lists.Load() != 2 {
+		t.Fatal(installs.Load(), lists.Load())
+	}
+}

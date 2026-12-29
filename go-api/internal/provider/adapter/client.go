@@ -128,7 +128,7 @@ func classify(code int, message string) error {
 			}
 		}
 		switch payload.Kind {
-		case "InvokeRateLimitError", "InvokeAuthorizationError", "InvokeBadRequestError", "InvokeConnectionError", "InvokeServerUnavailableError", "NotImplementedError", "CredentialsValidateFailedError", "PluginNotFoundError", "PluginPermissionDeniedError", "PluginInvokeError", "PluginDaemonInnerError", "PluginNotInstalledError":
+		case "InvokeRateLimitError", "InvokeAuthorizationError", "InvokeBadRequestError", "InvokeConnectionError", "InvokeServerUnavailableError", "NotImplementedError", "CredentialsValidateFailedError", "PluginNotFoundError", "PluginDaemonBadRequestError", "PluginUniqueIdentifierError", "PluginPermissionDeniedError", "PluginInvokeError", "PluginDaemonInnerError", "PluginNotInstalledError":
 			kind = payload.Kind
 		}
 	}

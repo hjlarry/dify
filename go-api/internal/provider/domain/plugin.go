@@ -10,6 +10,7 @@ import (
 
 var (
 	ErrDaemon         = errors.New("plugin daemon unavailable")
+	ErrMarketplace    = errors.New("marketplace unavailable")
 	ErrProtocol       = errors.New("invalid plugin daemon response")
 	ErrPluginIdentity = errors.New("invalid plugin identity")
 	ErrValidation     = errors.New("provider credential validation failed")
@@ -168,4 +169,15 @@ type Invoker interface {
 type Validator interface {
 	Validate(context.Context, Model) (Credentials, error)
 	Schema(context.Context, Model) (Object, error)
+}
+
+func (e *PluginError) ClientSide() bool {
+	if e.Status != 0 {
+		return e.Status >= 400 && e.Status < 500
+	}
+	switch e.Kind {
+	case "PluginDaemonBadRequestError", "PluginUniqueIdentifierError", "PluginNotFoundError", "PluginPermissionDeniedError":
+		return true
+	}
+	return false
 }

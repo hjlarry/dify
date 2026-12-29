@@ -13,7 +13,9 @@ import (
 func pluginFailure(w http.ResponseWriter, err error) error {
 	var pe *domain.PluginError
 	switch {
-	case errors.Is(err, domain.ErrInvalid), errors.As(err, &pe) && pe.Status >= 400 && pe.Status < 500:
+	case errors.Is(err, domain.ErrMarketplace):
+		httpserver.WriteError(w, 503, "marketplace_unavailable", "The marketplace did not answer.")
+	case errors.Is(err, domain.ErrInvalid), errors.As(err, &pe) && pe.ClientSide():
 		httpserver.WriteError(w, 400, "bad_request", "Invalid plugin request.")
 	case errors.Is(err, domain.ErrProtocol), errors.Is(err, domain.ErrDaemon), pe != nil:
 		httpserver.WriteError(w, 503, "plugin_service_unavailable", "Plugin service is unavailable.")
@@ -104,8 +106,7 @@ func (a API) openMarketplace(w http.ResponseWriter, r *http.Request, sc domain.S
 	}
 	result, err := a.Service.Packages.Search(r.Context(), query, category, page.Page, page.Limit)
 	if err != nil {
-		httpserver.WriteError(w, 503, "marketplace_unavailable", "The marketplace did not answer.")
-		return nil
+		return pluginFailure(w, domain.ErrMarketplace)
 	}
 	byID, err := a.installedByID(r, sc)
 	if err != nil {

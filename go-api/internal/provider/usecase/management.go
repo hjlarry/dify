@@ -40,23 +40,25 @@ func (s *Service) ChangePermissions(ctx context.Context, sc domain.Scope, p doma
 	return s.Store.SavePermissions(ctx, sc.Tenant, p)
 }
 
-func (s *Service) AllowPlugin(ctx context.Context, sc domain.Scope, permission string) error {
+// CheckPlugin returns the local installation setting when it denies access.
+// For task reads an empty scene means ordinary membership under RBAC.
+func (s *Service) CheckPlugin(ctx context.Context, sc domain.Scope, permission string) (string, error) {
 	actor, ok := identity.Console(ctx)
 	if !ok || actor.AccountID != sc.Account || actor.ID != sc.Tenant {
-		return domain.ErrForbidden
+		return "", domain.ErrForbidden
 	}
 	if s.Auth.Config.RBACEnabled {
 		_, err := s.Authorize(ctx, permission)
-		return err
+		return "", err
 	}
 	p, err := s.Store.Permissions(ctx, sc.Tenant)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if p.Install == "everyone" || p.Install == "admins" && (actor.Role == "admin" || actor.Role == "owner") {
-		return nil
+		return "", nil
 	}
-	return domain.ErrForbidden
+	return p.Install, domain.ErrForbidden
 }
 
 func (s *Service) AllowLocalPackage(ctx context.Context, sc domain.Scope) error {
@@ -127,11 +129,14 @@ func (s *Service) resolvePackage(ctx context.Context, tenant, source, id string,
 	if source == "marketplace" {
 		if _, err = s.Daemon.Manifest(ctx, tenant, id); err != nil {
 			var reason *domain.PluginError
-			if !errors.As(err, &reason) || reason.Status >= 500 {
+			if !errors.As(err, &reason) || !reason.ClientSide() {
 				return pkg, err
 			}
 			body, err := s.Packages.Download(ctx, id, nil, s.PackageLimit())
 			if err != nil {
+				if errors.Is(err, domain.ErrDaemon) {
+					return pkg, errors.Join(domain.ErrMarketplace, err)
+				}
 				return pkg, err
 			}
 			pkg, _, err = s.Daemon.Upload(ctx, tenant, body, policy.MarketplaceOnly, false)

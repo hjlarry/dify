@@ -128,7 +128,7 @@ func (a API) pluginAction(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	if strings.HasPrefix(path, "upgrade/") {
 		scene = "plugin_model_config"
 	}
-	if err := a.Service.AllowPlugin(ctx, sc, scene); err != nil {
+	if _, err := a.Service.CheckPlugin(ctx, sc, scene); err != nil {
 		return err
 	}
 	if strings.HasPrefix(path, "upload/") || path == "install/pkg" || path == "install/github" || path == "upgrade/github" {
