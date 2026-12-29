@@ -46,7 +46,6 @@ DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools/<string:workflow_tool_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/bulk
@@ -465,7 +464,6 @@ PATCH	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:
 PATCH	/inner/api/agent-config/<string:agent_id>/env
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 PATCH	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
-PATCH	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
@@ -701,8 +699,6 @@ POST	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider
 POST	/openapi/v1/workspaces/<string:workspace_id>/members
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/<string:skill_id>:publish
 POST	/openapi/v1/workspaces/<string:workspace_id>/skills/imports
-POST	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/api-key-subscriptions
-POST	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions
 POST	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-jobs/<string:job_id>/retry

@@ -111,9 +111,18 @@ func (a API) openTriggerDetail(w http.ResponseWriter, r *http.Request, sc domain
 	return nil
 }
 
-func (a API) openTrigger(detail bool) action {
+func (a API) openTrigger(resource string) action {
 	return func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
-		_, accessErr := a.Service.AuthorizeTriggerEditor(r.Context(), "plugin_preferences")
+		detail := resource == "provider"
+		var accessErr error
+		if r.Method == http.MethodDelete {
+			_, accessErr = a.Service.Authorize(r.Context(), "plugin_preferences")
+		} else {
+			_, accessErr = a.Service.AuthorizeTriggerEditor(r.Context(), "plugin_preferences")
+			if accessErr == nil && resource == "api-key" {
+				_, accessErr = a.Service.AuthorizeTriggerEditor(r.Context(), "credential_manage")
+			}
+		}
 		if accessErr != nil && (!detail || !errors.Is(accessErr, domain.ErrForbidden)) {
 			return accessErr
 		}
@@ -134,6 +143,9 @@ func (a API) openTrigger(detail bool) action {
 		}
 		if detail {
 			return a.openTriggerDetail(w, r, sc, p, accessErr == nil)
+		}
+		if r.Method != http.MethodGet {
+			return a.writeSubscription(w, r, sc, p, resource == "api-key")
 		}
 		list, err := a.Service.VisibleSubscriptions(r.Context(), sc, p)
 		if err != nil {
@@ -160,6 +172,9 @@ func openSubscription(w http.ResponseWriter, rows []object, key string, status i
 			return nil
 		}
 	}
+	return missingSubscription(w)
+}
+func missingSubscription(w http.ResponseWriter) error {
 	httpserver.WriteJSON(w, 404, object{"status": 404, "code": "trigger_subscription_not_found", "message": "No trigger subscription with this id for this provider in this workspace.", "hint": "Trigger subscriptions are listed under get.trigger_provider.subscription."})
 	return nil
 }
