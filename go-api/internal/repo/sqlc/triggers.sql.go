@@ -68,6 +68,48 @@ func (q *Queries) AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkfl
 	return err
 }
 
+const insertWebhookFile = `-- name: InsertWebhookFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,file_key,mimetype,name,size)
+SELECT $1::text::uuid,u.id,u.tenant_id,$2,$3,$4,$5::integer
+FROM end_users u
+WHERE u.tenant_id=$6::text::uuid AND u.app_id=$7::text::uuid
+AND u.id=$8::text::uuid AND u.type='trigger' AND u.account_id IS NULL
+AND EXISTS (SELECT 1 FROM workflow_webhook_triggers h WHERE h.webhook_id=$9
+ AND h.app_id=u.app_id AND h.tenant_id=u.tenant_id AND h.node_id=$10)
+`
+
+type InsertWebhookFileParams struct {
+	FileID    string `json:"file_id"`
+	ObjectKey string `json:"object_key"`
+	Media     string `json:"media"`
+	Name      string `json:"name"`
+	Size      int32  `json:"size"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Actor     string `json:"actor"`
+	WebhookID string `json:"webhook_id"`
+	NodeID    string `json:"node_id"`
+}
+
+func (q *Queries) InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertWebhookFile,
+		arg.FileID,
+		arg.ObjectKey,
+		arg.Media,
+		arg.Name,
+		arg.Size,
+		arg.Tenant,
+		arg.App,
+		arg.Actor,
+		arg.WebhookID,
+		arg.NodeID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockDueWorkflowSchedules = `-- name: LockDueWorkflowSchedules :many
 SELECT p.id::text AS id,p.tenant_id::text AS tenant,p.app_id::text AS app,p.node_id,p.cron_expression,p.timezone,
        w.id::text AS workflow,owner.account_id::text AS actor
@@ -228,4 +270,46 @@ func (q *Queries) RejectPendingTrigger(ctx context.Context, arg RejectPendingTri
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const resolveWebhookRoute = `-- name: ResolveWebhookRoute :one
+SELECT h.tenant_id::text AS tenant,h.app_id::text AS app,h.node_id,
+ coalesce(t.status,'')::text AS status,coalesce(w.id::text,'')::text AS workflow,coalesce(w.graph,'')::text AS graph
+FROM workflow_webhook_triggers h
+JOIN apps a ON a.id=h.app_id AND a.tenant_id=h.tenant_id AND a.mode='workflow' AND a.status='normal'
+LEFT JOIN app_triggers t ON t.app_id=h.app_id AND t.tenant_id=h.tenant_id AND t.node_id=h.node_id
+ AND t.trigger_type='trigger-webhook'
+LEFT JOIN workflows w ON w.app_id=a.id AND w.tenant_id=a.tenant_id
+ AND (CASE WHEN $1::boolean THEN w.version='draft'
+      ELSE w.id=a.workflow_id AND w.version<>'draft' END)
+WHERE h.webhook_id=$2::text
+ORDER BY w.created_at DESC LIMIT 1
+`
+
+type ResolveWebhookRouteParams struct {
+	Debug     bool   `json:"debug"`
+	WebhookID string `json:"webhook_id"`
+}
+
+type ResolveWebhookRouteRow struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	NodeID   string `json:"node_id"`
+	Status   string `json:"status"`
+	Workflow string `json:"workflow"`
+	Graph    string `json:"graph"`
+}
+
+func (q *Queries) ResolveWebhookRoute(ctx context.Context, arg ResolveWebhookRouteParams) (ResolveWebhookRouteRow, error) {
+	row := q.db.QueryRow(ctx, resolveWebhookRoute, arg.Debug, arg.WebhookID)
+	var i ResolveWebhookRouteRow
+	err := row.Scan(
+		&i.Tenant,
+		&i.App,
+		&i.NodeID,
+		&i.Status,
+		&i.Workflow,
+		&i.Graph,
+	)
+	return i, err
 }

@@ -15,6 +15,9 @@ import (
 	chathttp "github.com/langgenius/dify/go-api/internal/conversation/transport"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
+	triggerhttp "github.com/langgenius/dify/go-api/internal/trigger/transport"
+	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
 	workflowhttp "github.com/langgenius/dify/go-api/internal/workflow/transport"
 	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
@@ -41,6 +44,11 @@ func main() {
 		innerKey = ""
 	}
 	chathttp.API{Service: b.Chats, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}.Register(mux)
+	events := triggerstore.Store{Pool: b.Storage.PG}
+	triggerhttp.API{
+		Webhooks:   triggers.Webhooks{Store: events, Users: b.Tokens.Store, Files: b.Knowledge.Files, Dispatcher: triggers.Dispatcher{Store: events, Workflows: b.Workflows}},
+		TriggerURL: cfg.TriggerURL, WebhookBodyLimit: cfg.WebhookBodyLimit,
+	}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

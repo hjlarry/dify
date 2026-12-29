@@ -325,6 +325,7 @@ type Querier interface {
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
+	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
@@ -526,6 +527,7 @@ type Querier interface {
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
+	ResolveWebhookRoute(ctx context.Context, arg ResolveWebhookRouteParams) (ResolveWebhookRouteRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)

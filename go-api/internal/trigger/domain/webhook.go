@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -108,14 +109,18 @@ func (w Webhook) Validate(method, media string, headers, query, body Fields) err
 		return err
 	}
 	if media == Text || media == Binary {
-		for _, p := range w.Body {
-			if p.Required && (body["raw"] == nil || body["raw"] == "") {
-				return fmt.Errorf("Required body content missing for %s request", media)
-			}
-		}
-		return nil
+		return w.ValidateRawBody(body, media)
 	}
 	return convertFields(w.Body, body, media, "body parameter")
+}
+
+func (w Webhook) ValidateRawBody(body Fields, media string) error {
+	for _, p := range w.Body {
+		if p.Required && (body["raw"] == nil || body["raw"] == "") {
+			return fmt.Errorf("Required body content missing for %s request", media)
+		}
+	}
+	return nil
 }
 
 func convertFields(params []Parameter, values Fields, media, where string) error {
@@ -207,8 +212,7 @@ func jsonType(kind string, value any) bool {
 	case bool:
 		return kind == "boolean"
 	case json.Number:
-		_, err := v.Float64()
-		return kind == "number" && err == nil
+		return kind == "number" && validNumber(v)
 	case Fields:
 		return kind == "object"
 	}
@@ -236,7 +240,7 @@ func pythonType(value any) string {
 
 func DecodeFields(raw []byte) (Fields, error) {
 	var value Fields
-	if !json.Valid(raw) {
+	if !utf8.Valid(raw) || !json.Valid(raw) {
 		return nil, errors.New("Invalid JSON body")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -244,5 +248,89 @@ func DecodeFields(raw []byte) (Fields, error) {
 	if decoder.Decode(&value) != nil || value == nil {
 		return nil, errors.New("Invalid JSON body: expected an object")
 	}
+	if err := checkValues(value, 0); err != nil {
+		return nil, err
+	}
 	return value, nil
+}
+
+// JSON integer tokens are exact. A floating-point exponent may be valid
+// JSON syntax but still overflow the finite number range used by Dify.
+func validNumber(n json.Number) bool {
+	if !strings.ContainsAny(n.String(), ".eE") {
+		return true
+	}
+	_, err := n.Float64()
+	return err == nil
+}
+
+func checkValues(v any, depth int) error {
+	if depth > 1000 {
+		return errors.New("Invalid JSON body: JSON nesting limit exceeded")
+	}
+	switch x := v.(type) {
+	case json.Number:
+		if !validNumber(x) {
+			return errors.New("Invalid JSON body: JSON numbers must be finite")
+		}
+	case Fields:
+		for _, e := range x {
+			if err := checkValues(e, depth+1); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if err := checkValues(e, depth+1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type WebhookRoute struct {
+	ID, Tenant, App, Workflow, Node string
+	Debug                           bool
+	Config                          Webhook
+}
+
+type Attachment struct {
+	Media string
+	Data  []byte
+}
+
+type Request struct {
+	Method, Media        string
+	Headers, Query, Body Fields
+	Attachments          map[string]Attachment
+}
+
+var (
+	ErrRateLimited = errors.New("trigger rate limited")
+	ErrNoListener  = errors.New("no active debug listener")
+)
+
+// NodeConfig selects only the endpoint's node from the chosen publication.
+func NodeConfig(graph, id, kind string) (json.RawMessage, error) {
+	var data struct {
+		Nodes []struct {
+			ID   string
+			Data json.RawMessage
+		}
+	}
+	if err := json.Unmarshal([]byte(graph), &data); err != nil {
+		return nil, err
+	}
+	for _, n := range data.Nodes {
+		if n.ID != id {
+			continue
+		}
+		var d struct{ Type string }
+		if json.Unmarshal(n.Data, &d) != nil || d.Type != kind {
+			break
+		}
+		return n.Data, nil
+	}
+	return nil, ErrUnavailable
 }

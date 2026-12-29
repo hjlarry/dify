@@ -48,3 +48,25 @@ AND celery_task_id=sqlc.arg(task)::text AND status='pending' AND queue_name='go-
 -- name: RateLimitAppTriggers :exec
 UPDATE app_triggers SET status='rate_limited',updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status='enabled';
+
+-- name: ResolveWebhookRoute :one
+SELECT h.tenant_id::text AS tenant,h.app_id::text AS app,h.node_id,
+ coalesce(t.status,'')::text AS status,coalesce(w.id::text,'')::text AS workflow,coalesce(w.graph,'')::text AS graph
+FROM workflow_webhook_triggers h
+JOIN apps a ON a.id=h.app_id AND a.tenant_id=h.tenant_id AND a.mode='workflow' AND a.status='normal'
+LEFT JOIN app_triggers t ON t.app_id=h.app_id AND t.tenant_id=h.tenant_id AND t.node_id=h.node_id
+ AND t.trigger_type='trigger-webhook'
+LEFT JOIN workflows w ON w.app_id=a.id AND w.tenant_id=a.tenant_id
+ AND (CASE WHEN sqlc.arg(debug)::boolean THEN w.version='draft'
+      ELSE w.id=a.workflow_id AND w.version<>'draft' END)
+WHERE h.webhook_id=sqlc.arg(webhook_id)::text
+ORDER BY w.created_at DESC LIMIT 1;
+
+-- name: InsertWebhookFile :execrows
+INSERT INTO tool_files(id,user_id,tenant_id,file_key,mimetype,name,size)
+SELECT sqlc.arg(file_id)::text::uuid,u.id,u.tenant_id,sqlc.arg(object_key),sqlc.arg(media),sqlc.arg(name),sqlc.arg(size)::integer
+FROM end_users u
+WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid AND u.app_id=sqlc.arg(app)::text::uuid
+AND u.id=sqlc.arg(actor)::text::uuid AND u.type='trigger' AND u.account_id IS NULL
+AND EXISTS (SELECT 1 FROM workflow_webhook_triggers h WHERE h.webhook_id=sqlc.arg(webhook_id)
+ AND h.app_id=u.app_id AND h.tenant_id=u.tenant_id AND h.node_id=sqlc.arg(node_id));

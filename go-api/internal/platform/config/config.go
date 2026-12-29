@@ -15,6 +15,8 @@ type Config struct {
 	RedisURL             string
 	SecretKey            string
 	PasswordPepper       string
+	TriggerURL           string
+	WebhookBodyLimit     int
 	PluginDaemonURL      string
 	PluginMaxPackageSize int
 	PluginMaxBundleSize  int
@@ -40,10 +42,11 @@ type Config struct {
 	SaaSGRPCAddr         string // Phase 2 optional unified gRPC transport
 	EnterpriseGRPCAddr   string // Phase 2 optional unified gRPC transport
 	Edition              string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
-	SchedulePoller bool
- SchedulePollInterval time.Duration
- ScheduleBatch,ScheduleMaxDispatch int
- ShutdownTimeout      time.Duration
+
+	SchedulePoller                     bool
+	SchedulePollInterval               time.Duration
+	ScheduleBatch, ScheduleMaxDispatch int
+	ShutdownTimeout                    time.Duration
 }
 
 // LoadFromEnv loads configuration from process environment variables with safe local defaults.
@@ -61,6 +64,8 @@ func LoadFromEnv() Config {
 		PluginMaxBundleSize:  envIntOr("PLUGIN_MAX_BUNDLE_SIZE", 180<<20),
 		PluginMaxPackageSize: envIntOr("PLUGIN_MAX_PACKAGE_SIZE", 15<<20),
 		MarketplaceAPIURL:    envOr("MARKETPLACE_API_URL", "https://marketplace.dify.ai"),
+		TriggerURL:           envOr("TRIGGER_URL", "http://localhost:5001"),
+		WebhookBodyLimit:     envIntOr("WEBHOOK_REQUEST_BODY_MAX_SIZE", 10<<20),
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
@@ -83,11 +88,11 @@ func LoadFromEnv() Config {
 		SaaSGRPCAddr:         envOr("SAAS_GRPC_ADDR", ""),
 		EnterpriseGRPCAddr:   envOr("ENTERPRISE_GRPC_ADDR", ""),
 		Edition:              edition,
-		SchedulePoller:envBool("ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK",true),
-  SchedulePollInterval:time.Duration(envIntOr("WORKFLOW_SCHEDULE_POLLER_INTERVAL",1))*time.Minute,
-  ScheduleBatch:envIntOr("WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE",100),
-  ScheduleMaxDispatch:envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK",0),
-  ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
+		SchedulePoller:       envBool("ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK", true),
+		SchedulePollInterval: time.Duration(envIntOr("WORKFLOW_SCHEDULE_POLLER_INTERVAL", 1)) * time.Minute,
+		ScheduleBatch:        envIntOr("WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE", 100),
+		ScheduleMaxDispatch:  envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK", 0),
+		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
 	}
 }
 
