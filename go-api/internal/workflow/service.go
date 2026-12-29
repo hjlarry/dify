@@ -339,6 +339,12 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 		}
 		rt.Owner, rt.Files, rt.Strategy = owner, files, s.Client
 		rt.Native.InvokeFrom, rt.Native.Trace = j.Origin, j.Trace
+		if rt.Native.Backend != nil {
+			e := j.Execution
+			e.Owner = owner
+			_, rt.Native.Standalone = files.Writer.(*repo.DebugStep)
+			s.bindAgentResources(&rt.Native, e, s.agentTools(e, files))
+		}
 		rt.TriggerFile = func(ctx context.Context, ref engine.Fields) (engine.File, error) {
 			return files.Resolve(ctx, ref, false)
 		}
@@ -417,6 +423,11 @@ func (s *Service) MessageTools(e domain.Execution, writer adapter.FileWriter) (n
 	}
 	f := s.files(domain.Job{Execution: e})
 	f.Writer = writer
+	return s.agentTools(e, f), nil
+}
+
+func (s *Service) agentTools(e domain.Execution, f *adapter.Files) nodes.ToolRuntime {
+	o := e.Owner
 	tools := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}
 	resolve := func(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
 		if spec.Provider == "workflow" {
@@ -424,7 +435,7 @@ func (s *Service) MessageTools(e domain.Execution, writer adapter.FileWriter) (n
 		}
 		return tools.Resolve(ctx, spec)
 	}
-	return nodes.ToolRuntime{Files: f, Resolve: resolve, ResolveFile: func(ctx context.Context, ref engine.Fields) (engine.File, error) { return f.Resolve(ctx, ref, false) }}, nil
+	return nodes.ToolRuntime{Files: f, Resolve: resolve, ResolveFile: func(ctx context.Context, ref engine.Fields) (engine.File, error) { return f.Resolve(ctx, ref, false) }}
 }
 
 func (s *Service) AgentFunction(ctx context.Context, o domain.RunOwner, rt nodes.ToolRuntime, spec nodes.ToolSpec) (nodes.AgentFunction, error) {
@@ -454,6 +465,7 @@ func (s *Service) MessageAgent(e domain.Execution, writer adapter.FileWriter) (n
 		return rt, err
 	}
 	rt.Owner, rt.InvokeFrom, rt.Trace = e.Owner, e.Origin, e.TraceSession
+	s.bindAgentResources(&rt, e, tools)
 	rt.Models = nodes.ModelRuntime{Client: s.Client, Files: tools.Files, Resolve: usecase.BindMessageModel(e.Owner, e.Message, s.Providers)}
 	return rt, nil
 }

@@ -43,7 +43,12 @@ WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.app_id=sqlc.arg(app)::text:
  AND x.workflow_run_id IS NOT DISTINCT FROM nullif(sqlc.arg(run_id)::text,'')::uuid
  AND replace(x.created_by_role,'_','-')=sqlc.arg(actor_role)::text AND x.created_by=sqlc.arg(actor)::text::uuid
  AND a.status='normal' AND a.mode IN ('workflow','advanced-chat')
- AND m.conversation_id IS NOT DISTINCT FROM nullif(sqlc.arg(conversation)::text,'')::uuid
- AND ((x.workflow_run_id IS NULL AND x.triggered_from='single-step' AND x.created_by_role='account')
-   OR (j.state='running' AND j.lease IS NOT NULL AND j.available_at>clock_timestamp()
+ AND ((x.workflow_run_id IS NULL AND x.triggered_from='single-step' AND x.created_by_role='account'
+   AND ((a.mode='workflow' AND sqlc.arg(conversation)::text='') OR (a.mode='advanced-chat' AND EXISTS (
+       SELECT 1 FROM conversations c WHERE c.id=nullif(sqlc.arg(conversation)::text,'')::uuid
+         AND c.app_id=x.app_id AND c.from_account_id=x.created_by AND c.from_source='console'
+         AND c.invoke_from='debugger' AND c.status='normal' AND NOT c.is_deleted
+         AND (w.owner_type!='conversation' OR w.owner_id=c.id)))))
+   OR (m.conversation_id IS NOT DISTINCT FROM nullif(sqlc.arg(conversation)::text,'')::uuid
+       AND j.state='running' AND j.lease IS NOT NULL AND j.available_at>clock_timestamp()
        AND r.stop_requested_at IS NULL AND r.status='running'));

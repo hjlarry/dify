@@ -106,6 +106,13 @@ func ParseAgentSoul(raw string) (AgentSoul, error) {
 	if !json.Valid([]byte(raw)) || d.Decode(&soul) != nil || soul.Model.Provider == "" || soul.Model.Model == "" || soul.Model.Plugin == "" {
 		return AgentSoul{}, ErrAgentRequest
 	}
+	tools := soul.Tools.Dify[:0]
+	for _, t := range soul.Tools.Dify {
+		if t["enabled"] != false {
+			tools = append(tools, t)
+		}
+	}
+	soul.Tools.Dify = tools
 	return soul, nil
 }
 

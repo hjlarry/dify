@@ -6,6 +6,8 @@ import (
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
 func (s *Service) AgentTools(ctx context.Context, tenant string, soul domain.AgentSoul) ([]domain.AgentTool, error) {
@@ -74,4 +76,64 @@ func (s *Service) AgentTools(ctx context.Context, tenant string, soul domain.Age
 		}
 		return result, nil
 	})
+}
+
+func (s *Service) PrepareNativeTool(ctx context.Context, o domain.RunOwner, rt nodes.ToolRuntime, t domain.AgentTool) (nodes.NativeTool, error) {
+	if rt.Resolve == nil || !o.Principal().Valid() {
+		return nodes.NativeTool{}, domain.ErrAgentBinding
+	}
+	binding, err := rt.Resolve(ctx, nodes.NativeSpec(t))
+	if err != nil {
+		return nodes.NativeTool{}, err
+	}
+	return nodes.PrepareNativeTool(ctx, t, binding, func(ctx context.Context, cipher string) (string, error) { return s.decrypt(ctx, o.Tenant, cipher) })
+}
+
+func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution, tools nodes.ToolRuntime) {
+	if rt.File == nil {
+		rt.File = func(ctx context.Context, session domain.AgentSession, run string, ref engine.Fields) (engine.File, error) {
+			if run == "" || session.Scope.Owner.Principal() != e.Owner.Principal() || tools.ResolveFile == nil {
+				return engine.File{}, domain.ErrAgentBinding
+			}
+			return tools.ResolveFile(ctx, ref)
+		}
+	}
+	if rt.Resources != nil {
+		return
+	}
+	rt.Resources = func(ctx context.Context, in engine.Invocation, session domain.AgentSession, soul domain.AgentSoul) (nodes.NativeResources, error) {
+		var res nodes.NativeResources
+		if session.Scope.Owner.Principal() != e.Owner.Principal() {
+			return res, domain.ErrAgentBinding
+		}
+		ops, err := s.AgentTools(ctx, e.Owner.Tenant, soul)
+		if err != nil {
+			return res, err
+		}
+		res.Labels = map[string]string{}
+		var plugins, core []engine.Fields
+		for _, op := range ops {
+			tool, err := s.PrepareNativeTool(ctx, e.Owner, tools, op)
+			if err != nil {
+				return res, err
+			}
+			label, _ := tool.Labels["en_US"].(string)
+			if label == "" {
+				label = op.Name
+			}
+			res.Labels[op.Name] = label
+			if tool.Plugin {
+				plugins = append(plugins, tool.Config)
+			} else {
+				core = append(core, tool.Config)
+			}
+		}
+		if len(plugins) > 0 {
+			res.Tools = engine.Fields{"execution_context": "execution_context", "tools": plugins}
+		}
+		if len(core) > 0 {
+			res.Core = engine.Fields{"execution_context": "execution_context", "tools": core}
+		}
+		return res, nil
+	}
 }

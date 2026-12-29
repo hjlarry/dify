@@ -12,6 +12,7 @@ import (
 )
 
 type NativeRuntime struct {
+	Standalone        bool
 	Owner             domain.RunOwner
 	InvokeFrom, Trace string
 	Sessions          domain.AgentSessions
@@ -50,7 +51,11 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 		if rt.Sessions == nil || rt.Backend == nil {
 			return out, nativeError(domain.ErrAgentUnavailable)
 		}
-		scope, err := NativeScope(rt.Owner, in)
+		owner := rt.Owner
+		if rt.Standalone {
+			owner.Run = ""
+		}
+		scope, err := NativeScope(owner, in)
 		if err != nil {
 			return out, nativeError(err)
 		}
