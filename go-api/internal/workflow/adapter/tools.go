@@ -28,6 +28,11 @@ type ToolProviders struct {
 func (t ToolProviders) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
 	switch spec.Provider {
 	case "builtin", "plugin":
+		if spec.Provider == "builtin" {
+			if local, ok := provider.BundledProvider(spec.ID); ok {
+				return t.bundled(ctx, spec, local)
+			}
+		}
 		return t.Builtin.Resolve(ctx, spec)
 	case "api", "mcp":
 		if t.Store == nil || t.Vault == nil || !t.Builtin.Owner.ToolOwner(t.Builtin.Message) {

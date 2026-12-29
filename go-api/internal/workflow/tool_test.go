@@ -17,6 +17,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
@@ -139,5 +140,34 @@ func TestToolDispatchAndRecursion(t *testing.T) {
 	n, _ := nested.Node("w")
 	if _, err := rt.Resume(t.Context(), engine.Invocation{Node: n, Variables: pool}, "different-version"); err == nil {
 		t.Fatal("rebound paused call to another workflow")
+	}
+}
+
+func TestBundledToolGraph(t *testing.T) {
+	owner := domain.RunOwner{Tenant: "workspace", User: "user", Role: "account", App: "app", Workflow: "workflow", Run: "run", Mode: "workflow"}
+	tools := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: owner}}
+	plan, err := workflow.Compiler().Compile([]byte(`{"nodes":[
+        {"id":"s","data":{"type":"start"}},
+        {"id":"local","data":{"type":"tool","tool_node_version":"2","provider_type":"builtin","provider_id":"time","tool_name":"localtime_to_timestamp","tool_parameters":{"localtime":{"type":"variable","value":["s","start"]}}}},
+        {"id":"utc","data":{"type":"tool","tool_node_version":"2","provider_type":"builtin","provider_id":"time","tool_name":"timestamp_to_localtime","tool_parameters":{"timestamp":{"type":"variable","value":["local","text"]},"timezone":{"type":"constant","value":"UTC"}}}},
+        {"id":"end","data":{"type":"end","outputs":[{"variable":"result","value_selector":["utc","text"]}]}}
+    ],"edges":[{"source":"s","target":"local"},{"source":"local","target":"utc"},{"source":"utc","target":"end"}]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := engine.Registry{{Type: "start", Version: "1"}: nodes.Start, {Type: "tool", Version: "1"}: nodes.Tool(nodes.ToolRuntime{Resolve: tools.Resolve}), {Type: "end", Version: "1"}: nodes.End}
+	pool := engine.NewPool()
+	if err := pool.Set(engine.Selector{"s", "start"}, "2024-01-02 21:00:00"); err != nil {
+		t.Fatal(err)
+	}
+	chunks := []string{}
+	out, err := (engine.Engine{Registry: reg}).Run(t.Context(), plan, pool, func(_ context.Context, e engine.Event) error {
+		if e.Kind == engine.NodeRunStreamChunk && e.Chunk.Text != "" {
+			chunks = append(chunks, e.Chunk.Text)
+		}
+		return nil
+	})
+	if err != nil || out.Outputs["result"] != "2024-01-02 13:00:00" || !slices.Equal(chunks, []string{"1704200400", "2024-01-02 13:00:00"}) {
+		t.Fatal(out, err, chunks)
 	}
 }

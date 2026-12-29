@@ -1,0 +1,50 @@
+package adapter
+
+import (
+	"context"
+	"time"
+
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
+)
+
+func (t ToolProviders) bundled(ctx context.Context, spec nodes.ToolSpec, local provider.ToolProvider) (nodes.ToolBinding, error) {
+	var empty nodes.ToolBinding
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	if !t.Builtin.Owner.ToolOwner(t.Builtin.Message) || spec.Source != "" && spec.Source != "workspace" || spec.Credential != "" {
+		return empty, provider.ErrInvalid
+	}
+	declaration, err := local.Tool(spec.Name)
+	if err != nil {
+		return empty, err
+	}
+	binding, err := usecase.DeclaredTool(declaration, nil)
+	if err != nil {
+		return empty, err
+	}
+	binding.Invoke = func(ctx context.Context, args engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
+		var usage engine.Usage
+		if err := ctx.Err(); err != nil {
+			return usage, err
+		}
+		switch spec.ID {
+		case "time":
+			text, err := timeTool(spec.Name, args, time.Now())
+			if err != nil {
+				return usage, &engine.NodeError{Type: "ToolInvokeError", Message: err.Error()}
+			}
+			return usage, emit(toolText(text))
+		default:
+			return usage, provider.ErrMissing
+		}
+	}
+	return binding, nil
+}
+
+func toolText(text string) provider.ToolMessage {
+	return provider.ToolMessage{Type: "text", Message: provider.Object{"text": text}}
+}

@@ -55,7 +55,49 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 		return binding, provider.ErrPluginIdentity
 	}
 	req.User, req.App, req.Conversation, req.Message = t.Owner.User, t.Owner.App, t.Owner.Conversation, t.Message
-	declared, _ := req.Declaration["parameters"].([]any)
+	var dynamic []provider.Object
+	if req.Declaration["has_runtime_parameters"] == true {
+		dynamic, err = t.Client.ToolParameters(ctx, req)
+		if err != nil {
+			return binding, err
+		}
+	}
+	binding, err = DeclaredTool(req.Declaration, dynamic)
+	if err != nil {
+		return binding, err
+	}
+	binding.Plugin = &req.Dispatch
+	binding.Invoke = func(ctx context.Context, params engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
+		call := req
+		call.Parameters = engine.Fields{}
+		for name, v := range params {
+			value, err := nodes.PluginParameter(v)
+			if err != nil {
+				return engine.Usage{}, err
+			}
+			call.Parameters[name] = value
+		}
+		received := false
+		err := t.Client.InvokeTool(ctx, call, func(m provider.ToolMessage) error {
+			received = true
+			return emit(m)
+		})
+		if ctx.Err() != nil {
+			return engine.Usage{}, ctx.Err()
+		}
+		if err != nil && (received || errors.Is(err, provider.ErrDaemon) || errors.Is(err, provider.ErrProtocol)) {
+			return engine.Usage{}, &engine.NodeError{Type: "ToolNodeError", Message: "Tool invocation interrupted", Uncertain: true}
+		}
+		return engine.Usage{}, err
+	}
+	return binding, nil
+}
+
+// DeclaredTool uses the runtime schema for any parameters that override
+// static fields and keeps declaration order for agent tool descriptions.
+func DeclaredTool(declaration provider.Object, dynamic []provider.Object) (nodes.ToolBinding, error) {
+	var binding nodes.ToolBinding
+	declared, _ := declaration["parameters"].([]any)
 	fields := map[string]nodes.ToolParameter{}
 	positions := map[string]int{}
 	var params []any
@@ -80,46 +122,16 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 			return binding, err
 		}
 	}
-	if req.Declaration["has_runtime_parameters"] == true {
-		dynamic, err := t.Client.ToolParameters(ctx, req)
-		if err != nil {
+	for _, p := range dynamic {
+		if err := add(p); err != nil {
 			return binding, err
 		}
-		for _, p := range dynamic {
-			if err := add(p); err != nil {
-				return binding, err
-			}
-		}
 	}
-	binding.Plugin = &req.Dispatch
 	binding.Parameters = fields
-	binding.Declaration = maps.Clone(req.Declaration)
+	binding.Declaration = maps.Clone(declaration)
 	if binding.Declaration == nil {
 		binding.Declaration = engine.Fields{}
 	}
 	binding.Declaration["parameters"] = params
-	binding.Invoke = func(ctx context.Context, params engine.Fields, emit func(provider.ToolMessage) error) (engine.Usage, error) {
-		call := req
-		call.Parameters = engine.Fields{}
-		for name, v := range params {
-			value, err := nodes.PluginParameter(v)
-			if err != nil {
-				return engine.Usage{}, err
-			}
-			call.Parameters[name] = value
-		}
-		received := false
-		err := t.Client.InvokeTool(ctx, call, func(m provider.ToolMessage) error {
-			received = true
-			return emit(m)
-		})
-		if ctx.Err() != nil {
-			return engine.Usage{}, ctx.Err()
-		}
-		if err != nil && (received || errors.Is(err, provider.ErrDaemon) || errors.Is(err, provider.ErrProtocol)) {
-			return engine.Usage{}, &engine.NodeError{Type: "ToolNodeError", Message: "Tool invocation interrupted", Uncertain: true}
-		}
-		return engine.Usage{}, err
-	}
 	return binding, nil
 }
