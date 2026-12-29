@@ -56,3 +56,22 @@ func (s *Store) Statistics(ctx context.Context, sc domain.Scope, metric string, 
 	}
 	return days, nil
 }
+
+func (s *Store) AgentStatistics(ctx context.Context, sc domain.Scope, f domain.LogSource, dates domain.StatisticRange) ([]domain.AgentStatisticDay, error) {
+	rows, err := sqlc.New(s.Pool).AgentStatistics(ctx, sqlc.AgentStatisticsParams{
+		Tenant: sc.Tenant, App: sc.App, Agent: sc.Agent, Zone: dates.Zone,
+		StartAt:   pgtype.Timestamp{Time: dates.Start, Valid: !dates.Start.IsZero()},
+		EndAt:     pgtype.Timestamp{Time: dates.End, Valid: !dates.End.IsZero()},
+		WebSource: f.Kind != "workflow" && (!f.Direct || f.App == sc.App), Invoke: f.Invoke,
+		SplitCallers: f.Direct || f.Caller != "", Direct: f.Direct, Callers: f.Callers,
+		WorkflowSource: f.Kind != "webapp", SourceApp: f.App, Workflow: f.Workflow, Release: f.Version, Node: f.Node,
+	})
+	if err != nil {
+		return nil, err
+	}
+	days := make([]domain.AgentStatisticDay, len(rows))
+	for i, r := range rows {
+		days[i] = domain.AgentStatisticDay{Day: r.Day, Messages: r.Messages, Sessions: r.Sessions, Users: r.Users, Tokens: r.Tokens, Price: r.Price, Latency: r.Latency, Answers: r.Answers, Likes: r.Likes}
+	}
+	return days, nil
+}

@@ -128,6 +128,9 @@ type Querier interface {
 	AgentSkillConfig(ctx context.Context, arg AgentSkillConfigParams) (string, error)
 	// Missing historical rows on older installations fall back to the live list.
 	AgentSkillCopySource(ctx context.Context, arg AgentSkillCopySourceParams) ([]string, error)
+	// Apply source ownership before aggregation. Chatflow is billed by message,
+	// standalone workflows by run, and delegated conversations by terminal call.
+	AgentStatistics(ctx context.Context, arg AgentStatisticsParams) ([]AgentStatisticsRow, error)
 	AgentVersionHistory(ctx context.Context, arg AgentVersionHistoryParams) (string, error)
 	AgentVersionOwner(ctx context.Context, arg AgentVersionOwnerParams) (string, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)

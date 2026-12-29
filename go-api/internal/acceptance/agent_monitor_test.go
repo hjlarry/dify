@@ -89,3 +89,90 @@ func TestAgentMonitorSources(t *testing.T) {
 	}
 	m.JSON("GET", "agent/"+uuid.NewString()+"/log-sources", nil, 404)
 }
+
+func (m monitorFixture) addMonitorHistory() (string, string) {
+	direct, chatID, endUser := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	parent := m.JSON("POST", "apps", object{"mode": "advanced-chat", "name": "Outer"}, 201)["id"].(string)
+	m.exec(`INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,created_at,from_end_user_id)
+ VALUES($1,$2,'agent','Direct','{}','normal','api','2026-01-01 09:00',$3),
+ ($4,$5,'advanced-chat','Nested','{}','normal','api','2026-01-03 12:00',$3)`, direct, m.app, endUser, chatID, parent)
+	run, nested := uuid.NewString(), uuid.NewString()
+	m.exec(`INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,status,created_by_role,created_by,total_tokens,created_at)
+ VALUES($1,$2,$3,$4,'workflow','app-run','release:1','succeeded','end_user',$5,200,'2026-01-02 10:00'),
+ ($6,$2,$7,gen_random_uuid(),'chat','app-run','outer','succeeded','end_user',$5,300,'2026-01-03 12:00')`, run, m.Tenant, m.flow, m.workflow, endUser, nested, parent)
+	m.exec(`INSERT INTO messages(app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source,created_at,from_end_user_id,message_tokens,answer_tokens,provider_response_latency,total_price,invoke_from,workflow_run_id)
+ SELECT a,conv,'{}',query,'[]',0,'ok',0,'USD','api',stamp::timestamp,$3,2,2,1,0.25,origin,run FROM (VALUES
+ ($1::uuid,$2::uuid,'browser','2026-01-01 09:01','web-app',NULL::uuid),
+ ($1,$2,'debug','2026-01-01 09:02','debugger',null),
+ ($4::uuid,$5::uuid,'nested','2026-01-03 12:00','service-api',$6::uuid),
+ (gen_random_uuid(),$5,'wrong app','2026-01-03 12:00','service-api',$6)) x(a,conv,query,stamp,origin,run)`, m.app, direct, endUser, parent, chatID, nested)
+	m.exec(`INSERT INTO message_feedbacks(app_id,conversation_id,message_id,from_source,rating) VALUES ($1,$2,$3,'user','like')`, m.app, m.conversation, m.message)
+	m.exec(`INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,workflow_run_id,triggered_from,index,node_id,node_type,title,status,outputs,process_data,execution_metadata,elapsed_time,created_at,finished_at,created_by_role,created_by)
+ SELECT gen_random_uuid(),$1,$2,$3,run,origin,idx,node,'agent','Writer','succeeded','{"text":"ok"}',process,meta,2,stamp::timestamp,stamp::timestamp+interval '2 seconds','end_user',$4 FROM (VALUES
+ ($5::uuid,'workflow-run',1,'node','{}','{"total_tokens":10,"total_price":0.25,"agent_log":{"agent_backend":{"usage":{"total_tokens":99,"completion_tokens":4}}}}','2026-01-02 11:00'),
+ ($5,'workflow-run',2,'other',null,'{"agent_log":{"agent_backend":{"usage":{"total_tokens":11,"total_price":"0.5","completion_tokens":5}}}}','2026-01-02 11:02'),
+ ($5,'workflow-run',3,'node','{"workflow_agent_binding_id":"stale"}','{"total_tokens":99}','2026-01-02 11:03'),
+ ($6::uuid,'workflow-tool',4,'node','{}','{"total_tokens":100}','2026-01-03 12:00'),
+ ($6,'workflow-tool',5,'other','{}','{"total_tokens":100}','2026-01-03 12:00')
+ ) x(run,origin,idx,node,process,meta,stamp)`, m.Tenant, m.flow, m.workflow, endUser, run, nested)
+	return direct, run
+}
+
+func TestAgentMonitorStatistics(t *testing.T) {
+	m := monitorSetup(t)
+	m.addMonitorHistory()
+	report := func(query string) object { t.Helper(); return m.get("statistics/summary?" + query) }
+	v := report("")
+	totals := v["summary"].(object)
+	charts := v["charts"].(object)
+	if v["source"] != "all" || len(charts) != 8 || totals["total_messages"] != 5.0 || totals["total_conversations"] != 4.0 || totals["total_tokens"] != 41.0 || totals["total_end_users"] != 3.0 || totals["total_price"] != "1.625000000000000000000000000" || totals["user_satisfaction_rate"] != 20.0 || totals["average_response_time"] != 1800.0 || totals["tokens_per_second"] != 2.2222 {
+		t.Fatal(v)
+	}
+	for _, series := range charts {
+		rows := series.([]any)
+		if len(rows) != 3 || rows[0].(object)["date"] != "2026-01-01" || rows[2].(object)["date"] != "2026-01-03" {
+			t.Fatal(rows)
+		}
+	}
+	if rate := charts["user_satisfaction_rate"].([]any)[0].(object)["rate"]; rate != 33.33 {
+		t.Fatal(rate)
+	}
+	source := "workflow:" + m.flow + ":" + m.workflow + ":release:1:"
+	for query, tokens := range map[string]float64{
+		"source=webapp": 16, "source=web": 4, "source=dev": 4, "source=api": 0, "source=workflow": 25,
+		"source=workflow:" + m.flow: 25, "source=workflow:" + uuid.NewString(): 0,
+		"source=" + source + "node": 14, "source=" + source + "other": 15,
+		"source=" + m.source: 8, "source=caller:wrong": 0, "source=direct:" + m.app: 4, "source=direct:" + m.flow: 0,
+		"start=2026-01-02+10:00&end=2026-01-03+12:00": 21,
+	} {
+		v := report(query)
+		if v["summary"].(object)["total_tokens"] != tokens {
+			t.Fatal(query, tokens, v)
+		}
+		if tokens == 0 && (v["summary"].(object)["total_price"] != "0" || len(v["charts"].(object)["daily_messages"].([]any)) != 0) {
+			t.Fatal(query, v)
+		}
+	}
+	// Old tool executions have no pin. Once two binding versions exist,
+	// neither can claim the Chatflow usage without the recorded binding ID.
+	m.exec(`INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,node_job_config,workflow_version)
+ SELECT tenant_id,app_id,workflow_id,node_id,binding_type,agent_id,node_job_config,'release:2'
+ FROM workflow_agent_node_bindings WHERE workflow_id=$1`, m.workflow)
+	if v := report("source=workflow")["summary"].(object); v["total_tokens"] != 21.0 {
+		t.Fatal(v)
+	}
+	m.exec(`UPDATE workflow_node_executions n SET process_data=json_build_object('workflow_agent_binding_id',b.id)::text
+ FROM workflow_agent_node_bindings b WHERE n.workflow_id=$1 AND n.node_id='node' AND n.triggered_from='workflow-tool'
+ AND b.workflow_id=n.workflow_id AND b.node_id=n.node_id AND b.workflow_version='release:2'`, m.workflow)
+	if v := report("source=workflow:" + m.flow + ":" + m.workflow + ":release:2:node")["summary"].(object); v["total_tokens"] != 4.0 {
+		t.Fatal(v)
+	}
+	if v := report("source=" + source + "node")["summary"].(object); v["total_tokens"] != 10.0 {
+		t.Fatal(v)
+	}
+	for _, query := range []string{"source=unknown", "source=workflow:prefix:broken", "start=no"} {
+		if v := m.JSON("GET", "agent/"+m.agent+"/statistics/summary?"+query, nil, 400); v["code"] != "bad_request" {
+			t.Fatal(query, v)
+		}
+	}
+}

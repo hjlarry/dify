@@ -47,3 +47,14 @@ func (a API) logSources(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 	httpserver.WriteJSON(w, 200, domain.View{"data": append(web, flows...), "groups": groups})
 	return nil
 }
+
+func (a API) agentStatistics(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	q := r.URL.Query()
+	report, err := a.Service.AgentStatistics(r.Context(), sc, q.Get("source"), q.Get("start"), q.Get("end"))
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, report)
+	return nil
+}
