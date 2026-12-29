@@ -322,12 +322,12 @@ func (s Forms) ActiveLink(ctx context.Context, token string) (domain.FormRecord,
 	return f, r, f.Active(time.Now(), s.Timeout())
 }
 
-func (s Forms) SubmitLink(ctx context.Context, token, action string, data engine.Fields) (domain.FormRecord, error) {
+func (s Forms) SubmitLink(ctx context.Context, token, action string, data engine.Fields, files func(domain.FormRecord, domain.Recipient) nodes.InputFileResolver) (domain.FormRecord, error) {
 	f, r, err := s.ActiveLink(ctx, token)
 	if err != nil {
 		return f, err
 	}
-	body, err := nodes.NormalizeSubmission(ctx, f.Definition, action, data, false, nil)
+	body, err := nodes.NormalizeSubmission(ctx, f.Definition, action, data, false, files(f, r))
 	if err != nil {
 		return f, err
 	}

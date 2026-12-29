@@ -11,6 +11,7 @@ import (
 )
 
 func (a API) RegisterWeb(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/form/human_input/{token}/upload-token", a.webFormLimit("upload_token", a.webFormGrant))
 	mux.HandleFunc("GET /api/form/human_input/{token}", a.webFormLimit("access", a.webForm))
 	mux.HandleFunc("POST /api/form/human_input/{token}", a.webFormLimit("submit", a.webForm))
 	mux.HandleFunc("POST /api/workflows/run", a.WebRequired(a.webRun))

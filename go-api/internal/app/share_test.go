@@ -37,7 +37,7 @@ func shareHost(t *testing.T, graph string) *shared {
 	chats, launch, svc := apptest.Register(c, w, tokens.Store)
 	workflowtest.RegisterWeb(c, w, launch, svc)
 	conversationtest.RegisterWeb(c, chats, launch)
-	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired)
+	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired, w)
 	h := &shared{Console: c, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}
 	h.app = workflowtest.Request(t, c, graph).Target.App
 	pgtest.Exec(t, c.Storage.PG, `INSERT INTO sites(app_id,title,code,default_language,customize_token_strategy,custom_disclaimer) VALUES($1,'Site',$2,'zh-Hans','not_allow','notice')`, h.app, h.code)

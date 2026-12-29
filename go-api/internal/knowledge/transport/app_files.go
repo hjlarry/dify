@@ -16,6 +16,7 @@ type AppAuth interface {
 }
 
 type AppFiles struct {
+	Remote RemoteFiles
 	Files  usecase.Files
 	Tokens AppAuth
 }

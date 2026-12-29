@@ -29,7 +29,8 @@ RETURNING name,extension,coalesce(hash,'')::text AS digest;
 DELETE FROM upload_files f WHERE f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.id=sqlc.arg(file_id)::text::uuid
 AND f.created_by=sqlc.arg(actor)::text::uuid AND f.key=sqlc.arg(object_key)
 AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.tenant_id=f.tenant_id AND (d.file_id=f.id::text OR strpos(d.data_source_info,f.id::text)>0))
-AND NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=f.tenant_id AND b.attachment_id=f.id);
+AND NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=f.tenant_id AND b.attachment_id=f.id)
+AND NOT EXISTS(SELECT 1 FROM human_input_form_upload_files h WHERE h.tenant_id=f.tenant_id AND h.upload_file_id=f.id);
 
 -- name: SignedToolTenant :one
 SELECT tenant_id::text FROM tool_files WHERE id=sqlc.arg(file_id)::text::uuid;

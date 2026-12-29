@@ -310,6 +310,7 @@ type Querier interface {
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	ForgetRetiredCallFile(ctx context.Context, arg ForgetRetiredCallFileParams) (int64, error)
+	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
 	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
@@ -347,6 +348,7 @@ type Querier interface {
 	IsDraftExecution(ctx context.Context, arg IsDraftExecutionParams) (bool, error)
 	IssuableAppSpace(ctx context.Context, arg IssuableAppSpaceParams) (string, error)
 	IssuablePreviewSpace(ctx context.Context, arg IssuablePreviewSpaceParams) (string, error)
+	IssueFormUpload(ctx context.Context, arg IssueFormUploadParams) (int64, error)
 	KeywordSegments(ctx context.Context, arg KeywordSegmentsParams) ([]KeywordSegmentsRow, error)
 	// The legacy dataset protocol predates child IDs. Never guess between
 	// simultaneous runs with different input or snapshot grants.
@@ -364,6 +366,7 @@ type Querier interface {
 	LegacyPauseReasons(ctx context.Context, pauseID string) ([]LegacyPauseReasonsRow, error)
 	LegacyPauseRun(ctx context.Context, runID string) (LegacyPauseRunRow, error)
 	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
+	LinkFormUpload(ctx context.Context, arg LinkFormUploadParams) (int64, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
@@ -549,6 +552,7 @@ type Querier interface {
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
+	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResolveMCPCode(ctx context.Context, code string) (ResolveMCPCodeRow, error)
 	ResolveWebhookRoute(ctx context.Context, arg ResolveWebhookRouteParams) (ResolveWebhookRouteRow, error)

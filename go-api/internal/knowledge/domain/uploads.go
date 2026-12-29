@@ -48,9 +48,9 @@ func UploadKey(tenant, key string) bool {
 }
 
 type FileInput struct {
-	Name, Media string
-	Data        []byte
-	Text        bool
+	Name, Media, Source string
+	Data                []byte
+	Text                bool
 }
 
 type UploadLimits struct {
@@ -92,7 +92,7 @@ func (l UploadLimits) Prepare(in FileInput, knowledge bool) (Upload, error) {
 	if !utf8.ValidString(in.Name) || strings.ContainsAny(in.Name, "\x00\n\r") {
 		return f, Invalid("Filename contains invalid characters")
 	}
-	f.Name, f.Media, f.Size = in.Name, in.Media, int64(len(in.Data))
+	f.Name, f.Media, f.Size, f.Source = in.Name, in.Media, int64(len(in.Data)), in.Source
 	if in.Text {
 		if name := []rune(f.Name); len(name) > 200 {
 			f.Name = string(name[:200])
@@ -142,3 +142,11 @@ func (l UploadLimits) SizeLimit(kind string) int {
 		return l.File
 	}
 }
+
+// FormUpload binds a temporary grant to the original run owner. The public
+// token is never part of a file response or upload record.
+type FormUpload struct {
+	ID, Form, Recipient, Tenant, App, User, Role string
+}
+
+var ErrFormUpload = identity.Reject(403, "invalid_upload_token", "Upload token is invalid or expired.")

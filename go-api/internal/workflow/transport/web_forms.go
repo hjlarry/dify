@@ -54,7 +54,7 @@ func (a API) webForm(w http.ResponseWriter, r *http.Request) {
 			httpserver.MissingFields(w, "action")
 			return
 		}
-		f, err := forms.SubmitLink(r.Context(), token, b.Action, b.Inputs)
+		f, err := forms.SubmitLink(r.Context(), token, b.Action, b.Inputs, a.Service.FormFileResolver)
 		if err != nil {
 			formError(w, f.ID, err)
 			return
@@ -76,4 +76,13 @@ func (a API) webForm(w http.ResponseWriter, r *http.Request) {
 	result := formDefinition(f)
 	result["site"] = site
 	httpserver.WriteJSON(w, 200, result)
+}
+
+func (a API) webFormGrant(w http.ResponseWriter, r *http.Request) {
+	f, token, err := a.Service.IssueFormUpload(r.Context(), r.PathValue("token"))
+	if err != nil {
+		formError(w, f.ID, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, engine.Fields{"upload_token": token, "expires_at": f.Expires.Unix()})
 }
