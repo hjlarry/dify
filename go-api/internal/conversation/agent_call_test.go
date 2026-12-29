@@ -2,12 +2,16 @@ package conversation_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
 func (h *host) callTarget(config string) string {
@@ -84,5 +88,125 @@ func TestAgentCallLaunch(t *testing.T) {
 				t.Fatal("parent not closed", frames)
 			}
 		})
+	}
+}
+
+const parentPath = "agent-call/runtime"
+
+type parentClient struct {
+	*host
+	owner                      run.CallParent
+	target, native, capability string
+}
+
+func (h *host) parentClient() parentClient {
+	h.t.Helper()
+	ctx := h.t.Context()
+	target := h.callTarget(agentSoul)
+	config := parentConfig(target, false)
+	turn, _ := h.callbackTurn(config)
+	v, err := h.s.Store.AgentVersion(ctx, turn)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	session, err := h.s.Workflows.AgentSessions(&allocating{}).Open(ctx, v.Scope(turn))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	soul, err := run.ParseAgentSoul(config)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	launch, layer, _, err := h.s.Workflows.LaunchCalls(ctx, nodes.NativeRequest{Session: session, Soul: soul, InvokeFrom: turn.Origin}, nil, nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	native := strings.ReplaceAll(uuid.NewString(), "-", "")
+	if err = h.s.Workflows.BindCalls(ctx, launch, native); err != nil {
+		h.t.Fatal(err)
+	}
+	return parentClient{host: h, owner: launch.Parent, target: target, native: native, capability: layer.Config["capability"].(string)}
+}
+
+func (c parentClient) op(action string, extra obj) obj {
+	c.t.Helper()
+	body := obj{"capability": c.capability, "run_id": c.native, "action": action}
+	maps.Copy(body, extra)
+	data := c.inner(parentPath, "test-inner", body, 200)
+	var out obj
+	if err := json.Unmarshal(data, &out); err != nil {
+		c.t.Fatal(err)
+	}
+	return out
+}
+func (c parentClient) start(key string) obj {
+	c.t.Helper()
+	return c.op("start", obj{"target_kind": "dify", "target_id": c.target, "input": obj{"task": "查资料"}, "idempotency_key": key})
+}
+
+func TestAgentCallRuntime(t *testing.T) {
+	c := newHost(t, greeting).parentClient()
+	body := obj{"action": "pending", "capability": c.capability, "run_id": c.native}
+	c.inner(parentPath, "", body, 404)
+	for k, v := range map[string]any{"target_kind": "unknown", "after_sequence": -1, "question_sequence": 0, "tenant_id": c.owner.Tenant} {
+		invalid := maps.Clone(body)
+		invalid[k] = v
+		c.inner(parentPath, "test-inner", invalid, 400)
+	}
+	for k, v := range map[string]any{"run_id": uuid.NewString(), "capability": strings.Repeat("a", 101)} {
+		invalid := maps.Clone(body)
+		invalid[k] = v
+		c.inner(parentPath, "test-inner", invalid, 404)
+	}
+	if got := c.op("pending", nil); len(got) != 1 || len(got["results"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	if got := c.op("start", obj{"target_kind": "dify", "target_id": uuid.NewString(), "idempotency_key": "a"}); got["reason"] != "target_not_configured" {
+		t.Fatal(got)
+	}
+	if got := c.op("start", obj{"target_kind": "temporary", "target_id": uuid.NewString(), "idempotency_key": "b"}); got["reason"] != "temporary_agents_disabled" {
+		t.Fatal(got)
+	}
+	accepted := c.start("test")
+	if accepted["kind"] != "accepted" || accepted["target_id"] != c.target {
+		t.Fatal(accepted)
+	}
+	id := accepted["call_id"].(string)
+	ref := obj{"call_id": id}
+	if got := c.op("wait", ref); got["kind"] != "pending" {
+		t.Fatal(got)
+	}
+	if got := c.op("query", ref); got["kind"] != "call" || got["status"] != "queued" || got["delivery_token"] != nil || got["consumed"] != false || got["context_id"] != accepted["context_id"] {
+		t.Fatal(got)
+	} else if _, err := time.Parse(time.RFC3339Nano, got["status_details"].(obj)["deadline_at"].(string)); err != nil {
+		t.Error(err)
+	}
+	if got := c.op("query", obj{"call_id": uuid.NewString()}); got["reason"] != "call_unavailable" {
+		t.Fatal(got)
+	}
+	if got := c.op("continue", obj{"target_kind": "dify", "target_id": c.target, "idempotency_key": "resume", "previous_call_id": id}); got["reason"] != "previous_call_not_finished" {
+		t.Fatal(got)
+	}
+	if got := c.op("stop", ref); got["kind"] != "stop_requested" || got["call_ids"].([]any)[0] != id {
+		t.Fatal(got)
+	}
+	offer := c.op("wait", ref)
+	if offer["kind"] != "terminal" || offer["result"].(obj)["status"] != "not_executed" || offer["delivery_token"] == nil {
+		t.Fatal(offer)
+	}
+	if got := c.op("pending", nil); got["results"].([]any)[0].(obj)["delivery_token"] != offer["delivery_token"] {
+		t.Fatal(got)
+	}
+	if got := c.op("try_finalize", obj{"seen_results": []obj{{"call_id": id, "delivery_token": offer["delivery_token"]}}}); got["kind"] != "sealed" {
+		t.Fatal(got)
+	}
+	if got := c.op("close", nil); got["kind"] != "closed" {
+		t.Fatal(got)
+	}
+	if got := c.start("test"); got["call_id"] != id || c.count("agent_calls") != 1 {
+		t.Fatal(got)
+	}
+	if got := c.start("later"); got["reason"] != "parent_not_active" {
+		t.Fatal(got)
 	}
 }
