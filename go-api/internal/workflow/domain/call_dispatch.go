@@ -28,3 +28,9 @@ func (w CallWork) SubmissionAllowed(now time.Time) bool {
 	r := w.Record
 	return !w.Inactive && w.Token != "" && r.Snapshot != "" && r.Execution == "" && r.Status == "dispatching" && r.Terminal.IsZero() && r.StopRequested.IsZero() && now.Before(r.Deadline) && (w.Lease.IsZero() || now.Before(w.Lease))
 }
+
+type CallObservation struct {
+	CallPermit
+	Observer, Cursor string
+	StopSent         bool
+}

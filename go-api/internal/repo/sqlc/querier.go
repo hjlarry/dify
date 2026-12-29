@@ -50,6 +50,7 @@ type Querier interface {
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
+	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.
@@ -130,6 +131,7 @@ type Querier interface {
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
 	ClaimAgentInvestigation(ctx context.Context, lease string) (ClaimAgentInvestigationRow, error)
+	ClaimCallObservation(ctx context.Context, arg ClaimCallObservationParams) (ClaimCallObservationRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
@@ -226,6 +228,7 @@ type Querier interface {
 	DropProviderCredential(ctx context.Context, arg DropProviderCredentialParams) (int64, error)
 	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
+	DueAgentCalls(ctx context.Context, leaseMs int64) ([]string, error)
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
@@ -460,6 +463,7 @@ type Querier interface {
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
+	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
