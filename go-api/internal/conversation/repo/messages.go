@@ -63,26 +63,31 @@ func (s Store) Messages(ctx context.Context, c domain.Caller, id, cursor string,
 			page[i].MessagePageRow = m
 			byID[m.ID] = &page[i]
 		}
-		filter := sqlc.MessagePageFilesParams{Tenant: c.Tenant, App: c.App, Actor: c.User, ActorRole: c.Role, Conversation: id, Messages: ids}
-		files, err := q.MessagePageFiles(ctx, filter)
-		if err != nil {
-			return err
-		}
-		for _, f := range files {
-			item := byID[f.MessageID]
-			item.Files = append(item.Files, f)
-		}
-		thoughts, err := q.MessagePageThoughts(ctx, sqlc.MessagePageThoughtsParams(filter))
-		if err != nil {
-			return err
-		}
-		for _, t := range thoughts {
-			item := byID[t.MessageID]
-			item.Thoughts = append(item.Thoughts, t)
-		}
-		return pageForms(ctx, q, c, id, ids, byID)
+		return messageParts(ctx, q, c, id, ids, byID, false)
 	})
 	return page, more, err
+}
+
+// Load only rows from the already authorized page, on its original snapshot.
+func messageParts(ctx context.Context, q *sqlc.Queries, c domain.Caller, id string, ids []string, byID map[string]*Message, console bool) error {
+	filter := sqlc.MessagePageFilesParams{Tenant: c.Tenant, App: c.App, Actor: c.User, ActorRole: c.Role, Conversation: id, Messages: ids, ConsoleView: console}
+	files, err := q.MessagePageFiles(ctx, filter)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		item := byID[f.MessageID]
+		item.Files = append(item.Files, f)
+	}
+	thoughts, err := q.MessagePageThoughts(ctx, sqlc.MessagePageThoughtsParams(filter))
+	if err != nil {
+		return err
+	}
+	for _, t := range thoughts {
+		item := byID[t.MessageID]
+		item.Thoughts = append(item.Thoughts, t)
+	}
+	return pageForms(ctx, q, c, id, ids, byID)
 }
 
 func pageForms(ctx context.Context, q *sqlc.Queries, c domain.Caller, conversation string, ids []string, byID map[string]*Message) error {

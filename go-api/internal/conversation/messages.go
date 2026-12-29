@@ -116,6 +116,13 @@ func (s *Service) Messages(ctx context.Context, c domain.Caller, id, cursor stri
 		if err != nil {
 			return nil, err
 		}
+		v["feedback"] = nil
+		if m.Feedback != "" {
+			v["feedback"] = object{"rating": m.Feedback}
+		}
+		v["total_tokens"] = int64(m.MessageTokens) + int64(m.AnswerTokens)
+		v["total_price"] = optional(m.TotalPrice)
+		v["currency"] = m.Currency
 		data = append(data, v)
 	}
 	return object{"limit": limit, "has_more": more, "data": data}, nil
@@ -143,16 +150,12 @@ func (s *Service) message(ctx context.Context, c domain.Caller, id string, m rep
 			return nil, err
 		}
 	}
-	var feedback any
-	if m.Feedback != "" {
-		feedback = object{"rating": m.Feedback}
-	}
 	fs := s.Workflows.Knowledge.Files
 	answer := fs.Preview.RenewMessageLinks(m.Answer, fs.BaseURL, time.Now())
 	result := object{"id": m.ID, "conversation_id": id, "parent_message_id": optional(m.ParentID), "inputs": inputs, "query": m.Query, "answer": answer,
-		"feedback": feedback, "retriever_resources": resources, "created_at": m.CreatedAt.Time.Unix(), "agent_thoughts": thoughts, "message_files": append(attachments, cards...),
-		"message_tokens": m.MessageTokens, "answer_tokens": m.AnswerTokens, "total_tokens": int64(m.MessageTokens) + int64(m.AnswerTokens),
-		"provider_response_latency": m.ProviderResponseLatency, "total_price": optional(m.TotalPrice), "currency": m.Currency, "status": m.Status, "error": m.Error, "extra_contents": messageForms(m.Forms)}
+		"retriever_resources": resources, "created_at": m.CreatedAt.Time.Unix(), "agent_thoughts": thoughts, "message_files": append(attachments, cards...),
+		"message_tokens": m.MessageTokens, "answer_tokens": m.AnswerTokens,
+		"provider_response_latency": m.ProviderResponseLatency, "status": m.Status, "error": m.Error, "extra_contents": messageForms(m.Forms)}
 	if c.Origin != "service-api" {
 		result["metadata"] = meta
 	}

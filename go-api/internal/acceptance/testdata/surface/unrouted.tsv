@@ -55,13 +55,11 @@ GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
-GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
 GET	/console/api/agent/<uuid:agent_id>/difyctl-pat
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
 GET	/console/api/agent/<uuid:agent_id>/log-exports/preview
-GET	/console/api/agent/<uuid:agent_id>/messages/<uuid:message_id>
 GET	/console/api/agent/<uuid:agent_id>/sandbox
 GET	/console/api/agent/<uuid:agent_id>/sandbox/files
 GET	/console/api/agent/<uuid:agent_id>/sandbox/files/read
@@ -74,13 +72,11 @@ GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/agent/logs
 GET	/console/api/apps/<uuid:app_id>/chat-conversations
 GET	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
-GET	/console/api/apps/<uuid:app_id>/chat-messages
 GET	/console/api/apps/<uuid:app_id>/chat-messages/<uuid:message_id>/suggested-questions
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/preview
 GET	/console/api/apps/<uuid:app_id>/conversation-variables
-GET	/console/api/apps/<uuid:app_id>/messages/<uuid:message_id>
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status
 GET	/console/api/apps/<uuid:app_id>/trace

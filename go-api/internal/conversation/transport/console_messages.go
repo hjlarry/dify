@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -14,6 +15,8 @@ import (
 func (a API) consoleMessageRoutes(mux *http.ServeMux) {
 	for _, base := range []string{"/console/api/apps/{app}", "/console/api/agent/{agent}"} {
 		mux.HandleFunc("POST "+base+"/feedbacks", a.Required(a.consoleFeedback))
+		mux.HandleFunc("GET "+base+"/chat-messages", a.Required(a.consoleMessagePage))
+		mux.HandleFunc("GET "+base+"/messages/{message}", a.Required(a.consoleMessagePage))
 	}
 }
 
@@ -35,7 +38,11 @@ func (a API) consoleCaller(r *http.Request, scene string, editing bool) (domain.
 	}
 	if agent != "" {
 		sc.Agent = agent
-		if err = a.Apps.AgentAccess(ctx, sc, "agent_test_and_run", editing); err != nil {
+		err = a.Apps.AgentAccess(ctx, sc, "agent_test_and_run", editing)
+		if errors.Is(err, app.ErrForbidden) && r.PathValue("message") != "" {
+			err = a.Apps.AgentAccess(ctx, sc, "agent_log_manage", true)
+		}
+		if err != nil {
 			return c, err
 		}
 		sc.App, err = a.Apps.Apps.AgentRuntimeApplication(ctx, sc.Tenant, sc.Agent)
@@ -76,4 +83,58 @@ func (a API) consoleFeedback(w http.ResponseWriter, r *http.Request) {
 		text = &content
 	}
 	feedbackResult(w, a.Service.Store.ConsoleFeedback(r.Context(), c, id, score, text))
+}
+
+func (a API) consoleMessagePage(w http.ResponseWriter, r *http.Request) {
+	message := r.PathValue("message")
+	c, err := a.consoleCaller(r, "app_view_layout", message == "")
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	ctx := r.Context()
+	var conversation, cursor string
+	limit := 1
+	owner := false
+	if message == "" {
+		if !c.Valid() {
+			httpserver.WriteError(w, 404, "not_found", "App mode does not support chat messages")
+			return
+		}
+		q := r.URL.Query()
+		if !q.Has("conversation_id") {
+			httpserver.MissingFields(w, "conversation_id")
+			return
+		}
+		conversation, cursor = q.Get("conversation_id"), q.Get("first_id")
+		if uuid.Validate(conversation) != nil || cursor != "" && uuid.Validate(cursor) != nil {
+			httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid message cursor or conversation.")
+			return
+		}
+		var ok bool
+		if limit, ok = number(w, r, "limit", 20, 100); !ok {
+			return
+		}
+	} else if c.Mode == "agent" {
+		agent := r.PathValue("agent")
+		if agent == "" && a.Apps.Auth.Config.RBACEnabled {
+			agent, err = a.Service.Store.MessageAgent(ctx, c)
+			if err != nil {
+				reject(w, err)
+				return
+			}
+		}
+		sc := app.Scope{Tenant: c.Tenant, Account: c.User, Agent: agent}
+		owner = agent == "" && a.Apps.Auth.Config.RBACEnabled || a.Apps.AgentAccess(ctx, sc, "agent_log_manage", true) != nil
+	}
+	result, err := a.Service.ConsoleMessages(ctx, c, conversation, cursor, message, owner, limit)
+	if errors.Is(err, domain.ErrFirstMessage) {
+		httpserver.WriteError(w, 404, "not_found", "First message not found")
+		return
+	}
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, result)
 }

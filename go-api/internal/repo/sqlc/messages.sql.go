@@ -115,17 +115,18 @@ FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.ap
  LEFT JOIN upload_files u ON f.transfer_method<>'tool_file' AND u.id=f.upload_file_id AND u.tenant_id=a.tenant_id
  LEFT JOIN tool_files t ON f.transfer_method='tool_file' AND t.id=f.upload_file_id AND t.tenant_id=a.tenant_id AND t.agent_run_id IS NULL
 WHERE m.app_id=$1::text::uuid AND a.tenant_id=$2::text::uuid
- AND NOT c.is_deleted AND (($3::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$4::text::uuid AND c.from_account_id IS NULL)
-  OR ($3::text='account' AND c.from_source='console' AND c.from_account_id=$4::text::uuid AND c.from_end_user_id IS NULL))
- AND (($3::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$4::text::uuid AND m.from_account_id IS NULL)
-  OR ($3::text='account' AND m.from_source='console' AND m.from_account_id=$4::text::uuid AND m.from_end_user_id IS NULL))
- AND c.id=$5::text::uuid AND m.id=ANY($6::text[]::uuid[])
+ AND (($3::boolean AND $4::text='account') OR (NOT c.is_deleted AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
+  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
+  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))))
+ AND c.id=$6::text::uuid AND m.id=ANY($7::text[]::uuid[])
 ORDER BY f.created_at,f.id
 `
 
 type MessagePageFilesParams struct {
 	App          string   `json:"app"`
 	Tenant       string   `json:"tenant"`
+	ConsoleView  bool     `json:"console_view"`
 	ActorRole    string   `json:"actor_role"`
 	Actor        string   `json:"actor"`
 	Conversation string   `json:"conversation"`
@@ -150,6 +151,7 @@ func (q *Queries) MessagePageFiles(ctx context.Context, arg MessagePageFilesPara
 	rows, err := q.db.Query(ctx, messagePageFiles,
 		arg.App,
 		arg.Tenant,
+		arg.ConsoleView,
 		arg.ActorRole,
 		arg.Actor,
 		arg.Conversation,
@@ -270,17 +272,18 @@ SELECT t.id::text AS id,t.message_id::text AS message_id,coalesce(t.message_chai
 FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
  JOIN message_agent_thoughts t ON t.message_id=m.id
 WHERE m.app_id=$1::text::uuid AND a.tenant_id=$2::text::uuid
- AND NOT c.is_deleted AND (($3::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$4::text::uuid AND c.from_account_id IS NULL)
-  OR ($3::text='account' AND c.from_source='console' AND c.from_account_id=$4::text::uuid AND c.from_end_user_id IS NULL))
- AND (($3::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$4::text::uuid AND m.from_account_id IS NULL)
-  OR ($3::text='account' AND m.from_source='console' AND m.from_account_id=$4::text::uuid AND m.from_end_user_id IS NULL))
- AND c.id=$5::text::uuid AND m.id=ANY($6::text[]::uuid[])
+ AND (($3::boolean AND $4::text='account') OR (NOT c.is_deleted AND (($4::text='end-user' AND c.from_source='api' AND c.from_end_user_id=$5::text::uuid AND c.from_account_id IS NULL)
+  OR ($4::text='account' AND c.from_source='console' AND c.from_account_id=$5::text::uuid AND c.from_end_user_id IS NULL))
+ AND (($4::text='end-user' AND m.from_source='api' AND m.from_end_user_id=$5::text::uuid AND m.from_account_id IS NULL)
+  OR ($4::text='account' AND m.from_source='console' AND m.from_account_id=$5::text::uuid AND m.from_end_user_id IS NULL))))
+ AND c.id=$6::text::uuid AND m.id=ANY($7::text[]::uuid[])
 ORDER BY t.message_id,t.position,t.created_at,t.id
 `
 
 type MessagePageThoughtsParams struct {
 	App          string   `json:"app"`
 	Tenant       string   `json:"tenant"`
+	ConsoleView  bool     `json:"console_view"`
 	ActorRole    string   `json:"actor_role"`
 	Actor        string   `json:"actor"`
 	Conversation string   `json:"conversation"`
@@ -308,6 +311,7 @@ func (q *Queries) MessagePageThoughts(ctx context.Context, arg MessagePageThough
 	rows, err := q.db.Query(ctx, messagePageThoughts,
 		arg.App,
 		arg.Tenant,
+		arg.ConsoleView,
 		arg.ActorRole,
 		arg.Actor,
 		arg.Conversation,
