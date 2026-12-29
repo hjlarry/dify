@@ -178,18 +178,18 @@ func envIntOr(key string, fallback int) int {
 }
 
 type Console struct {
-	DisableOpenAPI, DisableBearer, DisableOpenMCP                                        bool
-	OpenAPIPerMinute                                                                     int
-	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                           string
-	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
-	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
-	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
-	RedisPrefix, StoragePath, InitPassword, EmailLocales                                 string
-	TransferTTL, TransferLockout                                                         time.Duration
-	EmailIPLimit                                                                         int
-	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                       time.Duration
-	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured                 bool
-	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace              bool
+	DisableOpenAPI, DisableBearer, DisableOpenMCP                                 bool
+	OpenAPIPerMinute                                                              int
+	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                    string
+	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                               bool
+	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education bool
+	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain          string
+	RedisPrefix, StoragePath, InitPassword, EmailLocales                          string
+	TransferTTL, TransferLockout                                                  time.Duration
+	EmailIPLimit                                                                  int
+	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                time.Duration
+	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured          bool
+	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace       bool
 }
 
 func loadConsole(edition string) Console {
@@ -207,9 +207,9 @@ func loadConsole(edition string) Console {
 		DisableBearer:    !envBool("ENABLE_OAUTH_BEARER", true),
 		OpenAPIPerMinute: perMinute,
 		ExploreBanner:    envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
-		KnowledgeFS: envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)), FileScan: envBool("FILE_SCAN_ENABLED", false),
-		Collaboration: envBool("ENABLE_COLLABORATION_MODE", true), PointAndTalk: envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
-		Evaluation: envBool("ENABLE_EVALUATION", false), EndUserAuth: envBool("CONSOLE_END_USER_AUTH_ENABLED", false),
+		KnowledgeFS:          envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)),
+		PointAndTalk:         envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
+		EndUserAuth:          envBool("CONSOLE_END_USER_AUTH_ENABLED", false),
 		WebappAccountLogin:   envBool("WEBAPP_ACCOUNT_PASSPORT_ENABLED", edition == "CLOUD"),
 		AnonymousEndUserAuth: envBool("END_USER_AUTH_ALLOW_ANONYMOUS", edition == "COMMUNITY"),
 		ReplaceLogo:          envBool("CAN_REPLACE_LOGO", false),

@@ -39,7 +39,8 @@ def main():
         "CONSOLE_API_URL": "",
         "KNOWLEDGE_FS_ENABLED": "false",
         "ENABLE_SKILL": "true",
-        "ENABLE_COLLABORATION_MODE": "true",
+        "ENABLE_COLLABORATION_MODE": "false",
+        "FILE_SCAN_ENABLED": "false",
         "WORKFLOW_POINT_AND_TALK_ENABLED": "true",
         "ENABLE_EVALUATION": "false",
         "CONSOLE_END_USER_AUTH_ENABLED": "false",
@@ -78,7 +79,7 @@ def main():
 
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="s01-") as folder, contextlib.ExitStack() as clean:
         base = Path(folder)
-        sp.run(["go", "build", "-o", base / "go-api", "./cmd/api"], check=True, cwd=go)
+        sp.run(["go", "build", "-o", base, "./cmd/api", "./cmd/migrate"], check=True, cwd=go)
         data = base / "pg"
         exec_pg(
             "initdb",
@@ -100,17 +101,11 @@ def main():
         )
         if Path(db.execute("SHOW data_directory").fetchone()[0]).resolve() != data.resolve():
             raise RuntimeError("Refusing to load schema outside private cluster")
-        schema = (root.parent / "go-api/spec/schema.sql").read_text()
-        m = next((root / "migrations/versions").glob("*-1c9ba48be8e4_*.py")).read_text()
-        if db.info.server_version < 180000:
-            db.execute(m[m.index("DO $do$") : m.index("$do$;") + 5])
-        db.execute(
-            schema.replace(
-                'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";',
-                "CREATE FUNCTION uuid_generate_v4() RETURNS uuid LANGUAGE SQL VOLATILE AS 'SELECT gen_random_uuid()';",
+        if not db.execute("SELECT 1 FROM pg_available_extensions WHERE name='uuid-ossp'").fetchone():
+            db.execute(
+                "CREATE FUNCTION public.uuid_generate_v4() RETURNS uuid "
+                "LANGUAGE SQL VOLATILE AS 'SELECT gen_random_uuid()'"
             )
-        )
-        db.execute((root.parent / "go-api/internal/repo/sqlc/legacy.sql").read_text())
         sock = base / "redis.sock"
         redis_process = sp.Popen(
             [
@@ -148,7 +143,8 @@ def main():
             "REDIS_URL": redis_url,
             "STORAGE_LOCAL_PATH": str(base / "storage"),
         }
-        server = sp.Popen([base / "go-api"], env=env, cwd=base)
+        sp.run([base / "migrate", "-mode", "install"], env=env, cwd=base, check=True)
+        server = sp.Popen([base / "api"], env=env, cwd=base)
         clean.callback(stop, server)
         url = f"http://{addr}/console/api/"
         client = clean.enter_context(httpx.Client(base_url=url, trust_env=False))

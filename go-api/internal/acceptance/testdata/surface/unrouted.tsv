@@ -296,8 +296,6 @@ POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/cancel
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/download-url
-POST	/console/api/apps/<uuid:app_id>/workflows/convert-type
-POST	/console/api/apps/workflows/online-users
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/email-code-login

@@ -60,7 +60,9 @@ func excluded(r [4]string, rules []exclusion) string {
 		return "rag_pipeline_appmode"
 	case strings.Contains(handler, ".workspace.load_balancing_config."):
 		return "long_tail_ops_sdks_and_load_balancing"
-	case strings.Contains(handler, ".console.evaluation."):
+	case handler == "controllers.console.app.workflow.WorkflowOnlineUsersApi":
+		return "workflow_collaboration_and_comments"
+	case strings.Contains(handler, ".console.evaluation."), handler == "controllers.console.app.workflow.WorkflowKindConvertApi":
 		return "evaluation_module"
 	// AverageResponseTimeStatistic admits only the retired Completion mode.
 	case handler == "controllers.console.app.statistic.AverageResponseTimeStatistic",
@@ -133,8 +135,15 @@ func probe(t *testing.T, c *http.Client, base string, r [4]string) bool {
 func TestReferenceAdmissions(t *testing.T) {
 	rules := exclusions(t)
 	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	d.env = append(d.env, "ENABLE_COLLABORATION_MODE=true", "ENABLE_EVALUATION=true", "FILE_SCAN_ENABLED=true")
 	d.start("api")
 	d.Login()
+	features := d.JSON("GET", "features", nil, 200)
+	for _, key := range []string{"workflow_collaboration_enabled", "workflow_collaboration_upgrade_available", "evaluation_enabled", "evaluation_upgrade_available", "enable_file_scan"} {
+		if features[key] != false {
+			t.Errorf("retired feature %s = %v, want false", key, features[key])
+		}
+	}
 	owner := *d.Client
 	owner.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	c := owner
