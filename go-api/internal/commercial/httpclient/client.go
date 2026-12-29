@@ -135,8 +135,17 @@ func (u upstream) request(ctx context.Context, method, path string, query url.Va
 		}
 		return e
 	}
-	_, allowList := result.(*json.RawMessage)
-	if len(raw) == 0 || raw[0] != '{' && !(allowList && raw[0] == '[') || json.Unmarshal(raw, result) != nil {
+	if len(raw) == 0 {
+		return errResponse
+	}
+	valid := raw[0] == '{'
+	switch result.(type) {
+	case *json.RawMessage:
+		valid = valid || raw[0] == '['
+	case *time.Time:
+		valid = raw[0] == '"'
+	}
+	if !valid || json.Unmarshal(raw, result) != nil {
 		return errResponse
 	}
 	return nil

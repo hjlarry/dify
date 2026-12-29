@@ -8,6 +8,9 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
 )
@@ -296,4 +299,47 @@ func (e *enterpriseClient) MemberRoles(ctx context.Context, tenant, actor string
 		}
 	}
 	return data, nil
+}
+
+func (e *enterpriseClient) AppSSOChangedAt(ctx context.Context) (time.Time, error) {
+	var at time.Time
+	if !e.enterprise {
+		return at, commercial.ErrExternalLogin
+	}
+	err := e.main.request(ctx, "GET", "/sso/app/last-update-time", nil, nil, nil, &at)
+	return at, err
+}
+
+func (e *enterpriseClient) ExternalApps(ctx context.Context, page, limit int, mode, name string) ([]commercial.ExternalApp, int, error) {
+	if !e.enterprise {
+		return nil, 0, commercial.ErrExternalLogin
+	}
+	if page < 1 || limit < 1 || limit > 100 {
+		return nil, 0, errScope
+	}
+	body := map[string]any{"page": page, "limit": limit}
+	if mode != "" {
+		body["mode"] = mode
+	}
+	if name != "" {
+		body["name"] = name
+	}
+	var result struct {
+		Data  []commercial.ExternalApp `json:"data"`
+		Total int                      `json:"total"`
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := e.main.request(ctx, "POST", "/webapp/externally-accessible-apps", nil, nil, body, &result); err != nil {
+		return nil, 0, err
+	}
+	if len(result.Data) > limit || result.Total < len(result.Data) {
+		return nil, 0, errResponse
+	}
+	for _, item := range result.Data {
+		if uuid.Validate(item.ID) != nil || uuid.Validate(item.Tenant) != nil {
+			return nil, 0, errResponse
+		}
+	}
+	return result.Data, result.Total, nil
 }

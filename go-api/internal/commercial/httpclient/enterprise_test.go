@@ -271,3 +271,55 @@ func TestEnterpriseMCPIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalAppProtocol(t *testing.T) {
+	const app = "a0f78be9-673b-4fe8-a14f-356b1f189906"
+	const tenant = "612e814a-626b-45c7-98b5-ba257271e512"
+	var invalid atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Enterprise-Api-Secret-Key") != "enterprise-test" || r.Header.Get("Authorization") != "" {
+			t.Error("unexpected authorization")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/sso/app/last-update-time":
+			if invalid.Load() {
+				fmt.Fprint(w, `"2026-07-01T12:00:00"`)
+				return
+			}
+			fmt.Fprint(w, `"2026-07-01T12:00:00.123456789+08:00"`)
+		case "POST /inner/api/webapp/externally-accessible-apps":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !reflect.DeepEqual(body, map[string]any{"page": float64(2), "limit": float64(3), "name": "example", "mode": "chat"}) {
+				t.Error(body, err)
+			}
+			if invalid.Load() {
+				fmt.Fprint(w, `{"data":[{"appId":"unknown"}],"total":4}`)
+				return
+			}
+			fmt.Fprintf(w, `{"data":[{"appId":%q,"tenantId":%q}],"total":4,"hasMore":false}`, app, tenant)
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	_, e, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: server.URL, EnterpriseAPISecret: "enterprise-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t1, err := e.AppSSOChangedAt(t.Context())
+	if err != nil || t1.UTC().Hour() != 4 || t1.Nanosecond() != 123456789 {
+		t.Fatal(t1, err)
+	}
+	rows, total, err := e.ExternalApps(t.Context(), 2, 3, "chat", "example")
+	if err != nil || total != 4 || len(rows) != 1 || rows[0].ID != app || rows[0].Tenant != tenant {
+		t.Fatal(rows, total, err)
+	}
+	invalid.Store(true)
+	if _, err = e.AppSSOChangedAt(t.Context()); err == nil {
+		t.Fatal("accepted time without time zone")
+	}
+	if _, _, err = e.ExternalApps(t.Context(), 2, 3, "chat", "example"); err == nil {
+		t.Fatal("accepted malformed app")
+	}
+}

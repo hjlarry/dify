@@ -3,6 +3,7 @@ package commercial
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 var ErrMCPIdentity = errors.New("forwarded identity verification failed")
@@ -67,6 +68,11 @@ type SaaSPort interface {
 	ReportUsage(ctx context.Context, report UsageReport) error
 }
 
+type ExternalApp struct {
+	ID     string `json:"appId"`
+	Tenant string `json:"tenantId"`
+}
+
 // EnterprisePort isolates dify-enterprise RBAC, app access, and audit calls behind a DDD outbound port.
 //
 // Two-phase transport strategy (zero domain/usecase changes across phases):
@@ -75,6 +81,8 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	AppSSOChangedAt(ctx context.Context) (time.Time, error)
+	ExternalApps(ctx context.Context, page, limit int, mode, name string) ([]ExternalApp, int, error)
 	MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]MemberRole, error)
 	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
@@ -113,6 +121,15 @@ func (CommunityPorts) ReportUsage(_ context.Context, _ UsageReport) error { retu
 
 func (CommunityPorts) CheckPermission(_ context.Context, _, _, _, _ string) (bool, error) {
 	return true, nil
+}
+
+var ErrExternalLogin = errors.New("external SSO is unavailable")
+
+func (CommunityPorts) AppSSOChangedAt(context.Context) (time.Time, error) {
+	return time.Time{}, ErrExternalLogin
+}
+func (CommunityPorts) ExternalApps(context.Context, int, int, string, string) ([]ExternalApp, int, error) {
+	return nil, 0, ErrExternalLogin
 }
 
 func (CommunityPorts) VerifyMCPIdentity(context.Context, string, string) (string, error) {
