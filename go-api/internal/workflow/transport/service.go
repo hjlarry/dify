@@ -25,7 +25,12 @@ import (
 type ServiceAuth interface {
 	Handler(bool, func(*http.Request) (string, error), http.HandlerFunc) http.HandlerFunc
 }
+type TriggerDebugger interface {
+	PollTrigger(context.Context, domain.Principal, string, []string, bool) (string, engine.Fields, error)
+}
+
 type API struct {
+	Triggers TriggerDebugger
 	Apps     *apps.Service
 	Service  *workflow.Service
 	Tokens   ServiceAuth

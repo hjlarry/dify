@@ -61,6 +61,9 @@ func (s *Service) debug(ctx context.Context, r Request, id string, preview bool)
 	if err != nil {
 		return d, err
 	}
+	if r.ExpectedGraph != "" && r.ExpectedGraph != v.Graph {
+		return d, domain.ErrRunConflict
+	}
 	plan, err := Compiler().CompileNode([]byte(v.Graph), id)
 	if errors.Is(err, engine.ErrMissingNode) {
 		return d, identity.Reject(404, "not_found", "Node not found")

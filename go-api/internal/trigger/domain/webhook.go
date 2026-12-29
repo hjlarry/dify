@@ -311,26 +311,47 @@ var (
 	ErrNoListener  = errors.New("no active debug listener")
 )
 
-// NodeConfig selects only the endpoint's node from the chosen publication.
-func NodeConfig(graph, id, kind string) (json.RawMessage, error) {
-	var data struct {
-		Nodes []struct {
-			ID   string
-			Data json.RawMessage
-		}
+type Node struct {
+	ID   string
+	Data json.RawMessage
+}
+
+func (n Node) Kind() string {
+	var v struct{ Type string }
+	if json.Unmarshal(n.Data, &v) != nil {
+		return ""
 	}
+	return v.Type
+}
+
+func Nodes(graph string) (map[string]Node, error) {
+	var data struct{ Nodes []Node }
 	if err := json.Unmarshal([]byte(graph), &data); err != nil {
 		return nil, err
 	}
+	out := make(map[string]Node, len(data.Nodes))
 	for _, n := range data.Nodes {
-		if n.ID != id {
-			continue
+		if _, duplicate := out[n.ID]; duplicate {
+			return nil, ErrHookConfig
 		}
-		var d struct{ Type string }
-		if json.Unmarshal(n.Data, &d) != nil || d.Type != kind {
-			break
-		}
-		return n.Data, nil
+		out[n.ID] = n
 	}
-	return nil, ErrUnavailable
+	return out, nil
+}
+
+// NodeConfig selects only the endpoint's node from the chosen publication.
+func NodeConfig(graph, id, kind string) (json.RawMessage, error) {
+	nodes, err := Nodes(graph)
+	if err != nil {
+		return nil, err
+	}
+	n, ok := nodes[id]
+	if !ok || n.Kind() != kind {
+		return nil, ErrUnavailable
+	}
+	return n.Data, nil
+}
+
+func WebhookInputs(data Fields) Fields {
+	return Fields{"webhook_data": data, "webhook_headers": data["headers"], "webhook_query_params": data["query_params"], "webhook_body": data["body"]}
 }

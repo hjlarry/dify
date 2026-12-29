@@ -71,7 +71,7 @@ func (s Webhooks) Execute(ctx context.Context, route domain.WebhookRoute, r doma
 		}
 	}
 	data := domain.Fields{"method": r.Method, "headers": r.Headers, "query_params": r.Query, "body": r.Body, "files": files}
-	inputs := domain.Fields{"webhook_data": data, "webhook_headers": r.Headers, "webhook_query_params": r.Query, "webhook_body": r.Body}
+	inputs := domain.WebhookInputs(data)
 	if route.Debug {
 		if s.Debug == nil {
 			return domain.ErrNoListener

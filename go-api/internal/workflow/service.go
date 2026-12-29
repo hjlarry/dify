@@ -63,7 +63,7 @@ func (s *Service) ChatModeration(features string, o domain.RunOwner) (moderation
 }
 
 type Request struct {
-	TriggerLog                                        string
+	TriggerLog, ExpectedGraph                         string
 	Target                                            domain.Target
 	Origin, Session, Entry, Trigger                   string
 	Inputs                                            engine.Fields
@@ -132,6 +132,9 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 	v, err := s.Runs.Definition(ctx, t)
 	if err != nil {
 		return invalid, err
+	}
+	if r.ExpectedGraph != "" && r.ExpectedGraph != v.Graph {
+		return invalid, domain.ErrRunConflict
 	}
 	if r.Origin == "service-api" {
 		if err = identity.CheckServiceGraph(v.Graph); err != nil {

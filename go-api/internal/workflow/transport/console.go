@@ -48,6 +48,11 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	a.console(mux, "POST", "/workflows/draft/human-input/nodes/{node}/delivery-test", "app_test_and_run", a.testDelivery)
 	a.console(mux, "POST", "/workflows/draft/nodes/{node}/run", "app_test_and_run", a.single)
 	a.console(mux, "GET", "/workflows/draft/nodes/{node}/last-run", "app_view_layout", a.lastRun)
+	if a.Triggers != nil {
+		a.console(mux, "POST", "/workflows/draft/trigger/run", "app_test_and_run", a.trigger(false, false))
+		a.console(mux, "POST", "/workflows/draft/trigger/run-all", "app_test_and_run", a.trigger(true, false))
+		a.console(mux, "POST", "/workflows/draft/nodes/{node}/trigger/run", "app_test_and_run", a.trigger(false, true))
+	}
 	a.console(mux, "POST", "/workflows/draft/run", "app_test_and_run", a.draft)
 	a.console(mux, "POST", "/workflow-runs/tasks/{task_id}/stop", "app_test_and_run", a.consoleStop)
 	a.console(mux, "GET", "/workflow-app-logs", "app_log_and_annotation", a.consoleLogs)
