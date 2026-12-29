@@ -131,3 +131,50 @@ func TestAgentKnowledgeSpaceLayer(t *testing.T) {
 		t.Fatal("model vision support lost")
 	}
 }
+
+func TestAgentChildRetrieval(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	h.connectAgent(nil)
+	id := h.indexText("Manual", "workflow")
+	other := h.indexText("Outside", "workflow")
+	c := h.parentClient()
+	h.exec("UPDATE agent_config_snapshots SET config_snapshot=$2 WHERE agent_id=$1", c.target, nativeKnowledge(id))
+	w, scope, auth := c.prepareChild(false)
+	caller := obj{"tenant_id": scope.Tenant, "app_id": scope.App, "user_id": scope.User, "user_from": scope.Role, "invoke_from": scope.Origin}
+	query := obj{"caller": caller, "dataset_ids": []string{id}, "query": "workflow", "retrieval": obj{"mode": "multiple", "top_k": 3, "reranking_enable": false}}
+	call := func(code int) {
+		t.Helper()
+		data := h.inner(knowledgePath, "test-inner", query, code)
+		if code == 200 && !strings.Contains(string(data), id) {
+			t.Fatal("missing result")
+		}
+	}
+	call(403)
+	c.bindChild(w, auth)
+	call(200)
+	query["dataset_ids"] = []string{id, other}
+	call(403)
+	query["dataset_ids"] = []string{id}
+	caller["user_id"] = uuid.NewString()
+	call(403)
+	caller["user_id"] = scope.User
+	another, _ := c.claim("parallel")
+	second := obj{"run_id": uuid.NewString()}
+	if _, err := h.s.Workflows.PrepareCall(t.Context(), another); err != nil {
+		t.Fatal(err)
+	}
+	c.bindChild(another, second)
+	call(403)
+	if err := h.s.Workflows.Runs.StopCall(t.Context(), w.Parent, another.ID, "parent_stopped"); err != nil {
+		t.Fatal(err)
+	}
+	call(200)
+	if err := h.s.Workflows.Runs.StopCall(t.Context(), w.Parent, w.ID, "parent_stopped"); err != nil {
+		t.Fatal(err)
+	}
+	call(403)
+	if n := h.count("dataset_queries WHERE source_app_id='" + scope.App + "' AND created_by='" + scope.User + "'"); n != 2 {
+		t.Fatal(n)
+	}
+}

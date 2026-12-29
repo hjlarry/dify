@@ -48,3 +48,16 @@ JOIN agent_calls c ON c.tenant_id=x.tenant_id AND c.id=x.active_call_id
  AND c.context_id=x.id AND c.context_generation=x.generation
 WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.id=sqlc.arg(context_id)::text::uuid
  AND c.status='running' AND c.execution_ref IS NOT NULL AND c.terminal_at IS NULL;
+
+-- name: KnowledgeChildContext :many
+-- The legacy dataset protocol predates child IDs. Never guess between
+-- simultaneous runs with different input or snapshot grants.
+SELECT x.id::text AS context_id,c.execution_ref::text AS native
+FROM agent_call_contexts x JOIN agent_calls c ON c.tenant_id=x.tenant_id
+ AND c.id=x.active_call_id AND c.context_id=x.id AND c.context_generation=x.generation
+JOIN agents g ON g.id=x.target_id AND g.tenant_id=x.tenant_id AND g.status='active'
+WHERE x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.principal_id=sqlc.arg(actor)::text::uuid
+ AND x.principal_kind='end_user' AND x.target_kind='dify'
+ AND coalesce(g.app_id,g.backing_app_id)=sqlc.arg(app)::text::uuid AND c.status='running'
+ AND c.execution_ref IS NOT NULL AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL
+LIMIT 2;

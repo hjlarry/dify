@@ -75,3 +75,16 @@ func (s Runs) ChildCallback(ctx context.Context, tenant, app, conversation strin
 	}
 	return w, participant, nil
 }
+
+// KnowledgeChild maps a legacy app-only request to exactly one candidate.
+// The caller must recheck the dispatch and grants before accessing data.
+func (s Runs) KnowledgeChild(ctx context.Context, tenant, app, actor string) (string, string, error) {
+	rows, err := sqlc.New(s.Pool).KnowledgeChildContext(ctx, sqlc.KnowledgeChildContextParams{Tenant: tenant, App: app, Actor: actor})
+	if err != nil {
+		return "", "", err
+	}
+	if len(rows) != 1 {
+		return "", "", domain.ErrCallUnavailable
+	}
+	return rows[0].ContextID, rows[0].Native, nil
+}

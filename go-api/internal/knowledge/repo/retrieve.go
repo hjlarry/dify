@@ -19,7 +19,14 @@ func (s *Store) RetrievalRole(ctx context.Context, c domain.Caller) (string, err
 	return retrievalRole(ctx, sqlc.New(s.Pool), c)
 }
 func retrievalRole(ctx context.Context, q *sqlc.Queries, c domain.Caller) (string, error) {
-	role, err := q.RetrievalPrincipal(ctx, sqlc.RetrievalPrincipalParams{Tenant: c.Tenant, App: c.App, Actor: c.User, ActorRole: c.Role})
+	app := c.App
+	if c.SourceApp != "" {
+		if c.Role != "end-user" || uuid.Validate(c.SourceApp) != nil {
+			return "", domain.ErrForbidden
+		}
+		app = c.SourceApp
+	}
+	role, err := q.RetrievalPrincipal(ctx, sqlc.RetrievalPrincipalParams{Tenant: c.Tenant, App: app, Actor: c.User, ActorRole: c.Role})
 	if err != nil {
 		return "", missing(err, domain.ErrForbidden)
 	}

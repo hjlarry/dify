@@ -30,6 +30,7 @@ func (s *Service) limits() usecase.CallLimits {
 }
 
 type callSelection struct {
+	rootApp  string
 	release  domain.CallRelease
 	plan     *domain.TemporaryConfig
 	files    []engine.File
@@ -43,6 +44,7 @@ func (s *Service) selectCall(ctx context.Context, p domain.CallParent, t domain.
 	if err != nil {
 		return v, err
 	}
+	v.rootApp = actor.RootApp
 	switch t.Kind {
 	case "dify":
 		if t.ID == p.Agent {

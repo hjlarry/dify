@@ -13,7 +13,12 @@ var ErrExternalRetrieval = errors.New("external knowledge retrieval failed")
 var ErrRetrieval = errors.New("knowledge retrieval is unavailable")
 
 // Caller is populated by the authenticated host, never by the graph.
-type Caller struct{ Tenant, App, User, Role, Workflow, Run string }
+type Caller struct {
+	Tenant, App, User, Role, Workflow, Run string
+	// An authorized delegated Agent runs in App, while the end user
+	// remains a member of the app that started the call tree.
+	SourceApp string `json:"-"`
+}
 
 func (s Caller) Valid() bool {
 	return s.Tenant != "" && s.App != "" && s.User != "" && (s.Role == "account" || s.Role == "end-user")

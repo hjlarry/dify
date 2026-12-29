@@ -317,6 +317,9 @@ type Querier interface {
 	IssuableAppSpace(ctx context.Context, arg IssuableAppSpaceParams) (string, error)
 	IssuablePreviewSpace(ctx context.Context, arg IssuablePreviewSpaceParams) (string, error)
 	KeywordSegments(ctx context.Context, arg KeywordSegmentsParams) ([]KeywordSegmentsRow, error)
+	// The legacy dataset protocol predates child IDs. Never guess between
+	// simultaneous runs with different input or snapshot grants.
+	KnowledgeChildContext(ctx context.Context, arg KnowledgeChildContextParams) ([]KnowledgeChildContextRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)

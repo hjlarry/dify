@@ -15,7 +15,7 @@ func (s *Service) ChildAccess(ctx context.Context, tenant, app, conversation str
 	if err != nil {
 		return nil, err
 	}
-	a := &domain.ChildAccess{Work: w, Plan: v.plan, Files: v.files, Participant: participant}
+	a := &domain.ChildAccess{RootApp: v.rootApp, Work: w, Plan: v.plan, Files: v.files, Participant: participant}
 	if v.plan != nil {
 		a.Scope = w.TemporaryScope(v.plan.Snapshot)
 		a.Soul, err = v.plan.Soul()

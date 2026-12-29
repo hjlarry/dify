@@ -92,6 +92,51 @@ func (q *Queries) CreateChildRuntimeApp(ctx context.Context, arg CreateChildRunt
 	return app, err
 }
 
+const knowledgeChildContext = `-- name: KnowledgeChildContext :many
+SELECT x.id::text AS context_id,c.execution_ref::text AS native
+FROM agent_call_contexts x JOIN agent_calls c ON c.tenant_id=x.tenant_id
+ AND c.id=x.active_call_id AND c.context_id=x.id AND c.context_generation=x.generation
+JOIN agents g ON g.id=x.target_id AND g.tenant_id=x.tenant_id AND g.status='active'
+WHERE x.tenant_id=$1::text::uuid AND x.principal_id=$2::text::uuid
+ AND x.principal_kind='end_user' AND x.target_kind='dify'
+ AND coalesce(g.app_id,g.backing_app_id)=$3::text::uuid AND c.status='running'
+ AND c.execution_ref IS NOT NULL AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL
+LIMIT 2
+`
+
+type KnowledgeChildContextParams struct {
+	Tenant string `json:"tenant"`
+	Actor  string `json:"actor"`
+	App    string `json:"app"`
+}
+
+type KnowledgeChildContextRow struct {
+	ContextID string `json:"context_id"`
+	Native    string `json:"native"`
+}
+
+// The legacy dataset protocol predates child IDs. Never guess between
+// simultaneous runs with different input or snapshot grants.
+func (q *Queries) KnowledgeChildContext(ctx context.Context, arg KnowledgeChildContextParams) ([]KnowledgeChildContextRow, error) {
+	rows, err := q.db.Query(ctx, knowledgeChildContext, arg.Tenant, arg.Actor, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KnowledgeChildContextRow{}
+	for rows.Next() {
+		var i KnowledgeChildContextRow
+		if err := rows.Scan(&i.ContextID, &i.Native); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveChildApp = `-- name: LiveChildApp :one
 SELECT a.id::text FROM apps a WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
  AND a.mode='agent' AND a.status='normal' FOR SHARE
