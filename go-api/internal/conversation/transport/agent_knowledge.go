@@ -76,3 +76,17 @@ func (a API) agentSpace(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	httpserver.WriteJSON(w, 200, result)
 }
+
+func (a API) agentInvestigation(w http.ResponseWriter, r *http.Request) {
+	var report domain.AgentInvestigation
+	if !decodeAgent(w, r, &report, 5<<20) {
+		agentSpaceError(w, knowledge.ErrInvalidReport)
+		return
+	}
+	if err := a.Service.QueueInvestigation(r.Context(), report); err != nil {
+		agentSpaceError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, 202, fields{"accepted": true})
+}

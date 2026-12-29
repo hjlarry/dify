@@ -59,6 +59,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
 	group.Go(func() error { return graphs.Run(work) })
+	if b.Knowledge.Spaces != nil {
+		group.Go(func() error { return b.Chats.RunInvestigations(work, logger) })
+	}
 	err = group.Wait()
 	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
 		return nil
