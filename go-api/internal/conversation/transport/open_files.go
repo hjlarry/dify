@@ -20,6 +20,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	policy := identity.OpenPolicy{Personal: true, Grant: true, External: true, App: identity.RunApp, WriteGrant: true}
 	handle("upload.console_app.file", policy, a.openUpload)
 	handle("get.run.event", policy, a.openEvents)
+	handle("describe.run.form", policy, a.openForm)
+	handle("submit.run.form", policy, a.openForm)
 	policy.Resource = true
 	handle("run.console_app.workflow", policy, a.openWorkflow)
 	handle("stop.run", policy, a.openStopRun)

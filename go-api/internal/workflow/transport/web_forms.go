@@ -6,6 +6,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 func (a API) webFormLimit(kind string, next http.HandlerFunc) http.HandlerFunc {
@@ -73,7 +74,7 @@ func (a API) webForm(w http.ResponseWriter, r *http.Request) {
 		reject(w, err)
 		return
 	}
-	result := formDefinition(f)
+	result := usecase.FormDefinition(f)
 	result["site"] = site
 	httpserver.WriteJSON(w, 200, result)
 }

@@ -9,6 +9,7 @@ import (
 
 var (
 	ErrNoForm        = errors.New("human input form not found")
+	ErrFormSurface   = errors.New("human input recipient cannot use this surface")
 	ErrFormSubmitted = errors.New("human input form already submitted")
 	ErrFormExpired   = errors.New("human input form expired")
 	ErrFormData      = errors.New("invalid human input form data")

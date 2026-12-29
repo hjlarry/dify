@@ -266,6 +266,9 @@ func (s Forms) Active(ctx context.Context, p domain.Principal, origin, token str
 		switch origin {
 		case "service-api", "web-app", "openapi":
 			allowed = r.Kind == "standalone_web_app"
+			if !allowed && origin == "openapi" {
+				return domain.FormRecord{}, domain.Recipient{}, domain.ErrFormSurface
+			}
 		case "debugger", "explore":
 			allowed = p.Role == "account" && p.Valid() && (r.Kind == "backstage" || r.Kind == "console")
 			if r.Kind == "console" {
@@ -334,4 +337,23 @@ func (s Forms) SubmitLink(ctx context.Context, token, action string, data engine
 	// Only the recipient is known. A bearer link never attributes the action
 	// to the initiating user or to the account that designed this form.
 	return f, s.Store.SubmitForm(ctx, domain.Submission{Tenant: f.Tenant, App: f.App, Run: f.Run, Form: f.ID, Recipient: r.ID, Action: action, Token: token, Data: body}, s.Timeout())
+}
+
+func FormDefinition(f domain.FormRecord) engine.Fields {
+	d := f.Definition
+	defaults := map[string]string{}
+	for k, raw := range d.Defaults {
+		v, err := engine.NewValue(raw)
+		if err != nil || raw == nil {
+			defaults[k] = ""
+			continue
+		}
+		switch raw.(type) {
+		case []any, engine.Fields:
+			defaults[k] = v.Text()
+		default:
+			defaults[k] = v.Diagnostic()
+		}
+	}
+	return engine.Fields{"form_content": d.Rendered, "inputs": d.Inputs, "resolved_default_values": defaults, "user_actions": d.Actions, "expiration_time": f.Expires.Unix()}
 }

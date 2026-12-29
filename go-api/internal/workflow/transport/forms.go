@@ -10,40 +10,11 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 func formError(w http.ResponseWriter, id string, err error) {
-	switch {
-	case errors.Is(err, domain.ErrFormSubmitted):
-		httpserver.WriteError(w, 412, "human_input_form_submitted", "This form has already been submitted by another user, form_id="+id)
-	case errors.Is(err, domain.ErrFormExpired):
-		httpserver.WriteError(w, 412, "human_input_form_expired", "This form has expired, form_id="+id)
-	case errors.Is(err, domain.ErrNoForm):
-		httpserver.WriteError(w, 404, "not_found", "Form not found")
-	case errors.Is(err, domain.ErrFormData):
-		httpserver.WriteError(w, 400, "invalid_form_data", strings.TrimPrefix(err.Error(), domain.ErrFormData.Error()+": "))
-	default:
-		reject(w, err)
-	}
-}
-
-func formDefinition(f domain.FormRecord) engine.Fields {
-	d := f.Definition
-	defaults := map[string]string{}
-	for k, raw := range d.Defaults {
-		v, err := engine.NewValue(raw)
-		if err != nil || raw == nil {
-			defaults[k] = ""
-			continue
-		}
-		switch raw.(type) {
-		case []any, engine.Fields:
-			defaults[k] = v.Text()
-		default:
-			defaults[k] = v.Diagnostic()
-		}
-	}
-	return engine.Fields{"form_content": d.Rendered, "inputs": d.Inputs, "resolved_default_values": defaults, "user_actions": d.Actions, "expiration_time": f.Expires.Unix()}
+	reject(w, usecase.FormFailure(id, err))
 }
 
 func (a API) getForm(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +29,7 @@ func (a API) getForm(w http.ResponseWriter, r *http.Request) {
 		formError(w, f.ID, err)
 		return
 	}
-	httpserver.WriteJSON(w, 200, formDefinition(f))
+	httpserver.WriteJSON(w, 200, usecase.FormDefinition(f))
 }
 
 func (a API) postForm(w http.ResponseWriter, r *http.Request, b payload) {

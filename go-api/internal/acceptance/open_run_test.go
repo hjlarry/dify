@@ -1,6 +1,8 @@
 package acceptance_test
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -253,4 +255,89 @@ func TestOpenRunControl(t *testing.T) {
 	if len(terminal) != 1 || terminal[0]["event"] != "workflow_finished" || terminal[0]["task_id"] != accountRun || terminal[0]["data"].(object)["status"] != "stopped" {
 		t.Fatal(terminal)
 	}
+}
+
+func TestOpenFormResume(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	app, _ := d.publish(openApprovalGraph)
+	other, _ := d.publish(openApprovalGraph)
+	_, pat := d.personal("")
+	read := d.openGrant("openapi:read", d.Tenant)
+	resource := d.appResourceKey(app)
+	id, token := d.pauseOpen(pat, app)
+	stop()
+	d.start("api")
+	base := openPrefix + "/apps/" + app
+	path := base + "/human-input-forms/" + token
+	submit := path + ":submit"
+	d.json(read, "GET", path, nil, 403)
+	d.json(resource, "GET", path, nil, 403)
+	d.json(resource, "POST", submit, object{}, 403)
+	if res := d.json(pat, "GET", openPrefix+"/apps/"+other+"/human-input-forms/"+token, nil, 404); res["code"] != "form_not_found" {
+		t.Fatal(res)
+	}
+	definition := d.json(pat, "GET", path, nil, 200)
+	if definition["form_content"] != "check {{#$output.note#}}" || definition["resolved_default_values"].(object)["note"] != "check" || definition["user_actions"].([]any)[0].(object)["id"] != "ok" {
+		t.Fatal(definition)
+	}
+	if res := d.json(pat, "POST", submit, object{}, 422); len(res["details"].([]any)) != 2 {
+		t.Fatal(res)
+	}
+	invalid := object{"action": "nope", "inputs": object{"note": "answer"}}
+	if res := d.json(pat, "POST", submit, invalid, 400); res["code"] != "invalid_form_data" {
+		t.Fatal(res)
+	}
+	events := base + "/runs/" + id + "/events"
+	req, err := http.NewRequestWithContext(t.Context(), "GET", d.URL+events+"?include_state_snapshot=true&continue_on_pause=true", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+pat)
+	c := &http.Client{Transport: d.Client.Transport, Timeout: d.Client.Timeout}
+	res, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatal(res.StatusCode)
+	}
+	answer := object{"action": "ok", "inputs": object{"note": "answer"}}
+	accepted := d.json(pat, "POST", submit, answer, 200)
+	hint := accepted["hints"].([]any)[0].(object)
+	if hint["op"] != "get.run.event" || hint["input"].(object)["run_id"] != id || hint["input"].(object)["include_state_snapshot"] != true {
+		t.Fatal(accepted)
+	}
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := d.events(raw, res.Header)
+	filled := 0
+	for _, ev := range frames {
+		if ev["event"] == "human_input_form_filled" {
+			filled++
+		}
+	}
+	end := frames[len(frames)-1]
+	if filled != 1 || end["event"] != "workflow_finished" || end["data"].(object)["outputs"].(object)["answer"] != "check answer" {
+		t.Fatal(filled, end)
+	}
+	if dup := d.json(pat, "POST", submit, answer, 412); dup["code"] != "human_input_form_submitted" {
+		t.Fatal(dup)
+	}
+	d.json(pat, "GET", path, nil, 412)
+	var actor string
+	if err := db.QueryRow(t.Context(), `SELECT submission_user_id::text FROM human_input_forms WHERE workflow_run_id=$1 AND submission_end_user_id IS NULL AND selected_action_id='ok'`, id).Scan(&actor); err != nil || actor != d.Account {
+		t.Fatal(actor, err)
+	}
+	_, otherToken := d.pauseOpen(pat, app)
+	pgtest.Exec(t, db, `UPDATE human_input_form_recipients SET recipient_type='console' WHERE access_token=$1`, otherToken)
+	if res := d.json(pat, "GET", base+"/human-input-forms/"+otherToken, nil, 403); res["code"] != "recipient_surface_mismatch" || res["hint"] == nil {
+		t.Fatal(res)
+	}
+	d.json(pat, "POST", base+"/human-input-forms/"+otherToken+":submit", object{}, 403)
 }
