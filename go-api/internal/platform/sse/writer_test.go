@@ -101,3 +101,27 @@ func TestSSEWriterFrames(t *testing.T) {
 		})
 	}
 }
+
+func TestInspectorEventFrames(t *testing.T) {
+	rec := &frameRecorder{ResponseRecorder: httptest.NewRecorder()}
+	writer, err := NewWriter(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.takeFrame(t)
+	if writer.WriteEvent("node_changed\ndata: invalid", 1, nil) == nil {
+		t.Fatal("multiline event name")
+	}
+	if err = writer.WriteEvent("node_changed", 3, "a\nb"); err != nil {
+		t.Fatal(err)
+	}
+	if frame := rec.takeFrame(t); frame != "event: node_changed\nid: 3\ndata: \"a\\nb\"\n\n" {
+		t.Fatal(frame)
+	}
+	if err = writer.KeepAlive(); err != nil {
+		t.Fatal(err)
+	}
+	if frame := rec.takeFrame(t); frame != ":keepalive\n\n" {
+		t.Fatal(frame)
+	}
+}

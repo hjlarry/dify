@@ -14,6 +14,7 @@ import (
 )
 
 func (a API) runRoutes(mux *http.ServeMux) {
+	a.inspectorRoutes(mux)
 	const permission = "app_create_and_management"
 	for _, path := range []string{"/workflow-runs", "/advanced-chat/workflow-runs"} {
 		a.console(mux, "GET", path, permission, a.history)

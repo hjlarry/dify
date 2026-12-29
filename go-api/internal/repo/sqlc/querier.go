@@ -1024,6 +1024,13 @@ type Querier interface {
 	// by several nodes. Use the same ordering across different workflows.
 	WorkflowCallOwners(ctx context.Context, arg WorkflowCallOwnersParams) ([]WorkflowCallOwnersRow, error)
 	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
+	// Node notifications contain identifiers only. The app viewer must never
+	// receive private chunks or tool payloads from someone else's run stream.
+	WorkflowOutputChanges(ctx context.Context, arg WorkflowOutputChangesParams) ([]WorkflowOutputChangesRow, error)
+	// Use the graph recorded for this run even if the draft has since changed.
+	// An unavailable Agent falls back to inference from the persisted outputs.
+	WorkflowOutputHeader(ctx context.Context, arg WorkflowOutputHeaderParams) (WorkflowOutputHeaderRow, error)
+	WorkflowOutputRecords(ctx context.Context, arg WorkflowOutputRecordsParams) ([]WorkflowOutputRecordsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)

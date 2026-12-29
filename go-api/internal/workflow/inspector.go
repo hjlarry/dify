@@ -3,17 +3,17 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	app "github.com/langgenius/dify/go-api/internal/app/domain"
-	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
-	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
-
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
@@ -192,4 +192,15 @@ func (s *Service) ResetVariable(ctx context.Context, p domain.Principal, v domai
 	}
 	next.Body = string(raw)
 	return s.Runs.EditValue(ctx, p, v, next, &draft, true, valueUploads(value))
+}
+
+func (s *Service) InspectRun(ctx context.Context, p domain.Principal, run, node, output string) (usecase.OutputReport, *usecase.OutputPreview, error) {
+	snap, err := s.Runs.OutputSnapshot(ctx, p, run, node)
+	if err != nil {
+		if errors.Is(err, domain.ErrNoRun) {
+			err = identity.Reject(404, "workflow_run_not_found", "Workflow run not found.")
+		}
+		return usecase.OutputReport{}, nil, err
+	}
+	return usecase.InspectOutputs(ctx, s.debugFiles(p).Resolve, snap, node, output)
 }

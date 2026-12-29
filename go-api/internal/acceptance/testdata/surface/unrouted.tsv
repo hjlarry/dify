@@ -121,14 +121,6 @@ GET	/console/api/apps/<uuid:app_id>/workflow/statistics/daily-terminals
 GET	/console/api/apps/<uuid:app_id>/workflow/statistics/token-costs
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/<string:node_id>
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview
-GET	/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/events
-GET	/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs
-GET	/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>
-GET	/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview
-GET	/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/events
 GET	/console/api/billing/invoices
 GET	/console/api/billing/subscription
 GET	/console/api/code-based-extension

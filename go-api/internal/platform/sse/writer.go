@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // ErrStreamingUnsupported is returned when the underlying ResponseWriter does not implement http.Flusher.
@@ -47,6 +48,31 @@ func (s *Writer) WriteData(payload any) error {
 // WritePing emits a Dify 1.21.1 SSE heartbeat frame (`event: ping\n\n`).
 func (s *Writer) WritePing() error {
 	if _, err := fmt.Fprint(s.w, "event: ping\n\n"); err != nil {
+		return err
+	}
+	s.flusher.Flush()
+	return nil
+}
+
+// WriteEvent emits an explicitly named event with a stream-local ID.
+func (s *Writer) WriteEvent(event string, id int64, payload any) error {
+	if event == "" || strings.ContainsAny(event, "\r\n") {
+		return errors.New("sse: invalid event name")
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	if _, err = fmt.Fprintf(s.w, "event: %s\nid: %d\ndata: %s\n\n", event, id, b); err != nil {
+		return err
+	}
+	s.flusher.Flush()
+	return nil
+}
+
+// KeepAlive is an SSE comment. It does not change the event ID.
+func (s *Writer) KeepAlive() error {
+	if _, err := fmt.Fprint(s.w, ":keepalive\n\n"); err != nil {
 		return err
 	}
 	s.flusher.Flush()
