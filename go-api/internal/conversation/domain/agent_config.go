@@ -26,6 +26,9 @@ type AgentConfig struct {
 	Soul run.AgentSoul
 }
 
+func (t AgentConfigTarget) SkillSelection() run.SkillSelection {
+	return run.SkillSelection{Tenant: t.Tenant, Agent: t.Agent, Snapshot: t.Version, Draft: t.Kind != "snapshot"}
+}
 func (a AgentConfig) Manifest() map[string]any {
 	cfg := map[string]any{"agent_id": a.Agent, "config_version": map[string]any{"id": a.Version, "kind": a.Kind, "writable": false}, "env_keys": a.Soul.ConfigKeys(), "note": a.Soul.Note}
 	for kind, assets := range map[string][]run.AgentAsset{"skills": a.Soul.Skills, "files": a.Soul.Files} {
@@ -41,6 +44,10 @@ func (a AgentConfig) Manifest() map[string]any {
 func AssetItem(asset run.AgentAsset, skill bool) map[string]any {
 	m := asset.Metadata(skill)
 	m["id"], m["file_id"], m["is_missing"], m["hash"] = asset.Name, asset.ID, asset.Missing, asset.Hash
+	if skill && asset.WorkspaceSkillID != "" {
+		m["id"] = asset.WorkspaceSkillID
+		delete(m, "is_missing")
+	}
 	return m
 }
 

@@ -36,7 +36,8 @@ func (a API) agentConfig(w http.ResponseWriter, r *http.Request) {
 	case "GET /inner/api/agent-config/{agent}/prompt":
 		configResponse(w, fields{"prompt": c.Soul.Prompt.System}, nil)
 	default:
-		configResponse(w, c.Manifest(), nil)
+		manifest, err := a.Service.ConfigManifest(r.Context(), c)
+		configResponse(w, manifest, err)
 	}
 }
 

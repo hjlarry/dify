@@ -18,11 +18,7 @@ import (
 var invalidArchive = identity.Reject(500, "skill_archive_invalid", "Stored config skill archive is invalid.")
 
 func (s *Service) InspectSkill(ctx context.Context, c domain.AgentConfig, name string) (object, error) {
-	a, err := c.Asset("skill", name)
-	if err != nil {
-		return nil, err
-	}
-	file, err := s.assetUpload(ctx, c.Tenant, "skill", a)
+	a, file, err := s.configAsset(ctx, c, "skill", name)
 	if err != nil {
 		return nil, err
 	}
