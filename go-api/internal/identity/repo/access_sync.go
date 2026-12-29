@@ -1,0 +1,34 @@
+package repo
+
+import (
+	"context"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+)
+
+func (s *Sessions) accessQueue() deliveryQueue {
+	return deliveryQueue{s.client, s.prefix + "go:resource_access"}
+}
+
+func (s *Sessions) QueueAccessSync(ctx context.Context, j domain.AccessSync) error {
+	if !j.Valid() {
+		return domain.ErrUnavailable
+	}
+	return s.accessQueue().enqueue(ctx, j.ID, j, 7*24*time.Hour)
+}
+func (s *Sessions) ClaimAccessSync(ctx context.Context) (domain.AccessSync, bool, error) {
+	var j domain.AccessSync
+	lease, err := s.accessQueue().claim(ctx, &j, func(id string) bool { return j.ID == id && j.Valid() })
+	if err != nil {
+		return domain.AccessSync{}, false, err
+	}
+	j.Lease = lease
+	return j, lease != "", nil
+}
+func (s *Sessions) SettleAccessSync(ctx context.Context, j domain.AccessSync, retry time.Duration) error {
+	if retry > 0 && !j.Valid() {
+		return domain.ErrUnavailable
+	}
+	return s.accessQueue().settle(ctx, j.ID, j.Lease, j, retry)
+}

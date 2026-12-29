@@ -16,7 +16,7 @@ type AccountMail struct {
 	TokenType  string `json:"token_type,omitempty"`
 	Invitation string `json:"invitation,omitempty"`
 	Attempts   int    `json:"attempts"`
-	Lease      int64  `json:"-"`
+	Lease      string `json:"-"`
 }
 
 type MailQueue interface {

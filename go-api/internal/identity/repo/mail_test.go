@@ -53,11 +53,10 @@ func exerciseMailQueue(t *testing.T, db *redis.Client, advance func(time.Duratio
 		return <-claimed
 	}
 	first := claim()
-	if first.ID != m.ID || first.Attempts != 0 || first.Lease <= 0 || first.HTML != m.HTML {
+	if first.ID != m.ID || first.Attempts != 0 || first.Lease == "" || first.HTML != m.HTML {
 		t.Fatal(first)
 	}
 	// Expire a dead process's claim while retaining the short-lived message body.
-	first.Lease = 1
 	due := func() {
 		t.Helper()
 		if err := db.ZAdd(ctx, index, redis.Z{Member: m.ID, Score: 1}).Err(); err != nil {
@@ -66,7 +65,7 @@ func exerciseMailQueue(t *testing.T, db *redis.Client, advance func(time.Duratio
 	}
 	due()
 	next := claim()
-	if next.ID != m.ID || next.Lease <= first.Lease {
+	if next.ID != m.ID || next.Lease == first.Lease {
 		t.Fatal(next)
 	}
 	if err := s.SettleAccountMail(ctx, first, 0); !errors.Is(err, domain.ErrUnavailable) {

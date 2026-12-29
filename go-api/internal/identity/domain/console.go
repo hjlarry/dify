@@ -112,6 +112,7 @@ type AccountStore interface {
 
 type Sessions interface {
 	MailQueue
+	AccessQueue
 	EmailTokens
 	InvalidateOAuth(context.Context, string) error
 	// Reserve returns zero on admission, or the delay in seconds before a slot reopens.
