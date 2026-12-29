@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/google/uuid"
+
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+	"github.com/langgenius/dify/go-api/internal/workflow/repo"
 )
 
 func (s *Service) AgentTools(ctx context.Context, tenant string, soul domain.AgentSoul) ([]domain.AgentTool, error) {
@@ -136,4 +140,27 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 		}
 		return res, nil
 	}
+}
+
+// CallbackTools restores the same file writer and ownership as the worker.
+// A standalone debug execution has a node row but no workflow job lease.
+func (s *Service) CallbackTools(j domain.Job, execution string, writer adapter.FileWriter) (nodes.ToolRuntime, error) {
+	o := j.Owner
+	if o.Mode == "agent" {
+		return s.MessageTools(j.Execution, writer)
+	}
+	if !o.Principal().Valid() || uuid.Validate(execution) != nil || uuid.Validate(o.Workflow) != nil {
+		return nodes.ToolRuntime{}, domain.ErrNoRun
+	}
+	files := s.files(j)
+	if o.Run == "" {
+		if j.Lease != "" || o.Role != "account" || j.Origin != "debugger" {
+			return nodes.ToolRuntime{}, domain.ErrNoRun
+		}
+		files.Writer = &repo.DebugStep{Runs: s.Runs, Started: domain.NodeRecord{ID: execution}}
+		j.Owner.Run = execution
+	} else if !o.Valid() || uuid.Validate(j.Lease) != nil {
+		return nodes.ToolRuntime{}, domain.ErrNoRun
+	}
+	return s.agentTools(j.Execution, files), nil
 }

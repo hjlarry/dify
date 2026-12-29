@@ -100,6 +100,7 @@ func (q *Queries) AgentMessageCaller(ctx context.Context, arg AgentMessageCaller
 
 const agentNodeCaller = `-- name: AgentNodeCaller :one
 SELECT b.id::text AS participant,s.config_snapshot,coalesce(j.task_id::text,'')::text AS task,
+       coalesce(j.lease::text,'')::text AS lease,
        coalesce(m.id::text,'')::text AS message_id
 FROM workflow_node_executions x JOIN apps a ON a.id=x.app_id AND a.tenant_id=x.tenant_id
 JOIN agent_workspace_bindings b ON b.id=x.agent_workspace_binding_id AND b.tenant_id=a.tenant_id AND b.app_id=a.id
@@ -147,6 +148,7 @@ type AgentNodeCallerRow struct {
 	Participant    string `json:"participant"`
 	ConfigSnapshot string `json:"config_snapshot"`
 	Task           string `json:"task"`
+	Lease          string `json:"lease"`
 	MessageID      string `json:"message_id"`
 }
 
@@ -169,6 +171,7 @@ func (q *Queries) AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams
 		&i.Participant,
 		&i.ConfigSnapshot,
 		&i.Task,
+		&i.Lease,
 		&i.MessageID,
 	)
 	return i, err

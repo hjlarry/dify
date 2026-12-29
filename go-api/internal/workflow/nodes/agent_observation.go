@@ -11,9 +11,10 @@ import (
 )
 
 type AgentObservation struct {
-	Text  string
-	Files []engine.File
-	Usage engine.Usage
+	Messages []provider.ToolMessage
+	Text     string
+	Files    []engine.File
+	Usage    engine.Usage
 }
 
 // ToolEngine normalizes JSON in the textual parts before adding structured
@@ -37,7 +38,18 @@ func normalizedJSON(text string) string {
 }
 
 func (rt ToolRuntime) InvokeFunction(ctx context.Context, fn AgentFunction, params any) (AgentObservation, error) {
+	return rt.invokeAgent(ctx, fn, params, false)
+}
+
+func (rt ToolRuntime) InvokeNative(ctx context.Context, tool NativeTool, params engine.Fields) (AgentObservation, error) {
+	return rt.invokeAgent(ctx, tool.Function(rt), params, true)
+}
+
+func (rt ToolRuntime) invokeAgent(ctx context.Context, fn AgentFunction, params any, native bool) (AgentObservation, error) {
 	var obs AgentObservation
+	if native {
+		obs.Messages = []provider.ToolMessage{}
+	}
 	if fn.Invoke == nil {
 		return obs, provider.ErrInvalid
 	}
@@ -50,6 +62,15 @@ func (rt ToolRuntime) InvokeFunction(ctx context.Context, fn AgentFunction, para
 		}
 		if len(stream.files) > before {
 			f := stream.files[before]
+			if native {
+				text, mapped, err := nativeMediaObservation(f)
+				if err != nil {
+					return err
+				}
+				obs.Messages = append(obs.Messages, mapped)
+				parts = append(parts, text)
+				return nil
+			}
 			ext := f.Extension
 			if ext == "" {
 				ext = ".bin"
@@ -60,6 +81,9 @@ func (rt ToolRuntime) InvokeFunction(ctx context.Context, fn AgentFunction, para
 			}
 			parts = append(parts, text)
 			return nil
+		}
+		if native {
+			obs.Messages = append(obs.Messages, m)
 		}
 		switch m.Type {
 		case "text":
@@ -98,4 +122,46 @@ func (rt ToolRuntime) InvokeFunction(ctx context.Context, fn AgentFunction, para
 	}
 	obs.Text, obs.Files = strings.Join(parts, ""), stream.files
 	return obs, nil
+}
+
+func nativeMediaObservation(f engine.File) (string, provider.ToolMessage, error) {
+	summary := struct {
+		Method    string `json:"transfer_method"`
+		Reference string `json:"reference,omitempty"`
+		URL       string `json:"url,omitempty"`
+		Filename  string `json:"filename,omitempty"`
+		MIME      string `json:"mime_type,omitempty"`
+		Size      *int64 `json:"size,omitempty"`
+	}{Method: f.TransferMethod, Filename: f.Filename, MIME: f.MIMEType}
+	if f.Size >= 0 {
+		summary.Size = &f.Size
+	}
+	kind := "file"
+	m := provider.ToolMessage{Type: "file", Message: engine.Fields{}, Meta: engine.Fields{"file": f}}
+	if f.TransferMethod == "remote_url" {
+		kind, summary.URL = "link", f.RemoteURL
+	} else {
+		id := f.RelatedID()
+		if id == "" {
+			return "", m, provider.ErrProtocol
+		}
+		summary.Reference = engine.FileReference(id)
+		if f.TransferMethod == "tool_file" {
+			ext := f.Extension
+			if ext == "" {
+				ext = ".bin"
+			}
+			m.Type = "binary_link"
+			if f.Type == "image" {
+				m.Type = "image_link"
+			}
+			m.Message = engine.Fields{"text": "/files/tools/" + id + ext}
+			m.Meta = engine.Fields{"tool_file_id": id, "mime_type": f.MIMEType, "filename": f.Filename}
+		}
+	}
+	raw, err := json.Marshal(summary)
+	if err != nil {
+		return "", m, err
+	}
+	return "\nTool generated media " + kind + ": " + string(raw) + " (call `read_media` with `file` set to this object only if you need to inspect its content).\n", m, nil
 }

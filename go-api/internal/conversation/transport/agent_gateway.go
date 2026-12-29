@@ -15,6 +15,7 @@ import (
 )
 
 func (a API) agentCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/agent/tools/invoke", httpserver.PluginInner(a.InnerKey, a.agentTool))
 	mux.HandleFunc("POST /inner/api/agent/llm/invoke", httpserver.PluginInner(a.InnerKey, a.agentModel))
 }
 
@@ -126,4 +127,30 @@ func agentChunk(c provider.Chunk) (fields, error) {
 		data["structured_output"] = c.Structured
 	}
 	return data, nil
+}
+
+func (a API) agentTool(w http.ResponseWriter, r *http.Request) {
+	var request domain.AgentToolRequest
+	if !agentPayload(w, r, &request) {
+		return
+	}
+	result, err := a.Service.InvokeAgentTool(r.Context(), request)
+	switch {
+	case err == nil:
+		httpserver.WriteJSON(w, 200, result)
+	case errors.Is(err, provider.ErrMissing):
+		httpserver.WriteError(w, 404, "agent_tool_declaration_not_found", "Tool declaration not found.")
+	case errors.Is(err, provider.ErrCredentials), errors.Is(err, provider.ErrCredentialMissing), errors.Is(err, provider.ErrPluginIdentity):
+		httpserver.WriteError(w, 422, "agent_tool_credential_invalid", "Agent tool credential is invalid.")
+	case errors.Is(err, provider.ErrInvalid):
+		httpserver.WriteError(w, 422, "tool_parameters_invalid", "Tool parameters are invalid.")
+	case errors.Is(err, domain.ErrToolCall):
+		httpserver.WriteError(w, 422, "agent_tool_invoke_failed", domain.ErrToolCall.Error())
+	case errors.Is(err, domain.ErrToolPermission):
+		httpserver.WriteError(w, 403, "file_permission_denied", domain.ErrToolPermission.Error())
+	case errors.Is(err, domain.ErrInvalid), errors.Is(err, domain.ErrAgentApp), errors.Is(err, domain.ErrAgentTenant), errors.Is(err, run.ErrAgentBinding):
+		agentError(w, err)
+	default:
+		httpserver.WriteError(w, 500, "agent_tool_invoke_unexpected_error", "Unexpected tool invocation error.")
+	}
 }

@@ -48,6 +48,7 @@ func (s Store) AgentAccess(ctx context.Context, c domain.AgentCaller) (domain.Ag
 			return a, noRow(err, run.ErrAgentBinding)
 		}
 		a.Task, a.Message, a.Participant, config = row.Task, row.MessageID, row.Participant, row.ConfigSnapshot
+		a.Lease = row.Lease
 	default:
 		return a, run.ErrAgentBinding
 	}

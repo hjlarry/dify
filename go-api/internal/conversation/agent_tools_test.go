@@ -209,3 +209,71 @@ func TestAgentStandaloneNodeCallback(t *testing.T) {
 		t.Fatal("completed standalone execution accepted")
 	}
 }
+
+const agentToolPath = "agent/tools/invoke"
+
+func lookupMedia(w http.ResponseWriter, c mock.Call) {
+	mock.Send(w, obj{"type": "text", "message": obj{"text": "result"}})
+	mock.Send(w, obj{"type": "json", "message": obj{"json_object": obj{"n": 2}}})
+	mock.Send(w, obj{"type": "blob", "message": obj{"blob": "YWJj"}, "meta": obj{"filename": "结果.txt", "mime_type": "text/plain"}})
+}
+
+func TestNativeAgentToolInvocation(t *testing.T) {
+	for _, mode := range []string{"agent", "advanced-chat"} {
+		t.Run(mode, func(t *testing.T) {
+			calls := make(chan mock.Call, 4)
+			h := toolHost(t, func(w http.ResponseWriter, c mock.Call) { calls <- c; lookupMedia(w, c) })
+			start := h.callbackTurn
+			if mode == "advanced-chat" {
+				start = h.callbackNode
+			}
+			turn, caller := start(nativeTools("builtin"))
+			invoke := func(change func(obj), status int) obj {
+				t.Helper()
+				tool := obj{"provider_type": "builtin", "provider_id": "demo", "tool_name": "lookup", "runtime_parameters": obj{"fixed": "server"}, "tool_parameters": obj{"query": "ok"}}
+				change(tool)
+				data := h.inner(agentToolPath, "test-inner", obj{"caller": caller, "tool": tool}, status)
+				var result obj
+				if err := json.Unmarshal(data, &result); err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			for _, tc := range []struct {
+				key    string
+				value  any
+				code   string
+				status int
+			}{
+				{"credential_id", uuid.NewString(), "agent_tool_credential_invalid", 422},
+				{"tool_name", "other", "agent_tool_declaration_not_found", 404},
+				{"runtime_parameters", obj{"fixed": "forged"}, "tool_parameters_invalid", 422},
+				{"tool_parameters", obj{"fixed": "override", "query": "ok"}, "tool_parameters_invalid", 422},
+				{"tool_parameters", obj{}, "tool_parameters_invalid", 422},
+			} {
+				bad := invoke(func(tool obj) { tool[tc.key] = tc.value }, tc.status)
+				if bad["code"] != tc.code {
+					t.Fatal(bad)
+				}
+			}
+			if len(calls) != 0 {
+				t.Fatal("dispatched invalid tool call")
+			}
+			result := invoke(func(obj) {}, 200)
+			call := <-calls
+			params := call.Body["data"].(obj)["tool_parameters"].(obj)
+			if params["fixed"] != "server" || params["query"] != "ok" || call.Body["message_id"] != turn.Message || call.Body["user_id"] != caller.User {
+				t.Fatal(params, call.Body["message_id"])
+			}
+			messages := result["messages"].([]any)
+			text := result["observation"].(string)
+			if len(messages) != 3 || messages[2].(obj)["type"] != "binary_link" || !strings.Contains(text, "Tool generated media file: ") || !strings.Contains(text, "dify-file-ref:") || !strings.Contains(text, "read_media") || strings.Contains(text, "YWJj") || !strings.Contains(text, "结果.txt") || h.count("tool_files") != 1 {
+				t.Fatal(result)
+			}
+			id := messages[2].(obj)["meta"].(obj)["tool_file_id"].(string)
+			if uuid.Validate(id) != nil {
+				t.Fatal(id)
+			}
+		})
+	}
+}
