@@ -38,7 +38,7 @@ func TestTriggerSubscriptionAccess(t *testing.T) {
 		pgtest.Exec(t, db, `INSERT INTO workflow_plugin_triggers(app_id,node_id,tenant_id,provider_id,event_name,subscription_id) VALUES($1,$2,$3,$4,'event',$5)`, app, node, sc.Tenant, id.String(), public)
 	}
 	rows, err := s.TriggerSubscriptions(ctx, sc, id, "")
-	if err != nil || len(rows) != 1 || rows[0].ID != public || rows[0].Workflows != 1 || rows[0].Parameters["size"] != float64(1) {
+	if err != nil || len(rows) != 1 || rows[0].ID != public || rows[0].Workflows != 1 || rows[0].Parameters["size"] != json.Number("1") {
 		t.Fatal(rows, err)
 	}
 	grant("trigger_subscription", sc.Account)

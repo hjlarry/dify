@@ -9,6 +9,152 @@ import (
 	"context"
 )
 
+const addTriggerSubscription = `-- name: AddTriggerSubscription :exec
+INSERT INTO trigger_subscriptions(
+ id, tenant_id, user_id, provider_id, name, endpoint_id, parameters, properties, credentials,
+ credential_type, credential_expires_at, expires_at, visibility
+) VALUES (
+ $1::text::uuid,$2::text::uuid,$3::text::uuid,$4,
+ $5,$6,$7::text::json,$8::text::json,
+ $9::text::json,$10,$11,$12,'all_team_members'
+)
+`
+
+type AddTriggerSubscriptionParams struct {
+	ID                  string `json:"id"`
+	Tenant              string `json:"tenant"`
+	Actor               string `json:"actor"`
+	Provider            string `json:"provider"`
+	Name                string `json:"name"`
+	Endpoint            string `json:"endpoint"`
+	Parameters          string `json:"parameters"`
+	Properties          string `json:"properties"`
+	Credentials         string `json:"credentials"`
+	Kind                string `json:"kind"`
+	CredentialExpiresAt int32  `json:"credential_expires_at"`
+	ExpiresAt           int32  `json:"expires_at"`
+}
+
+func (q *Queries) AddTriggerSubscription(ctx context.Context, arg AddTriggerSubscriptionParams) error {
+	_, err := q.db.Exec(ctx, addTriggerSubscription,
+		arg.ID,
+		arg.Tenant,
+		arg.Actor,
+		arg.Provider,
+		arg.Name,
+		arg.Endpoint,
+		arg.Parameters,
+		arg.Properties,
+		arg.Credentials,
+		arg.Kind,
+		arg.CredentialExpiresAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const changeTriggerSubscription = `-- name: ChangeTriggerSubscription :execrows
+UPDATE trigger_subscriptions SET name=$1,parameters=$2::text::json,
+ properties=$3::text::json,credentials=$4::text::json,
+ credential_expires_at=$5,expires_at=$6,updated_at=now()
+WHERE tenant_id=$7::text::uuid AND id=$8::text::uuid
+`
+
+type ChangeTriggerSubscriptionParams struct {
+	Name                string `json:"name"`
+	Parameters          string `json:"parameters"`
+	Properties          string `json:"properties"`
+	Credentials         string `json:"credentials"`
+	CredentialExpiresAt int32  `json:"credential_expires_at"`
+	ExpiresAt           int32  `json:"expires_at"`
+	Tenant              string `json:"tenant"`
+	ID                  string `json:"id"`
+}
+
+func (q *Queries) ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeTriggerSubscription,
+		arg.Name,
+		arg.Parameters,
+		arg.Properties,
+		arg.Credentials,
+		arg.CredentialExpiresAt,
+		arg.ExpiresAt,
+		arg.Tenant,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const countTriggerSubscriptions = `-- name: CountTriggerSubscriptions :one
+SELECT count(*) FROM trigger_subscriptions
+WHERE tenant_id=$1::text::uuid AND provider_id=$2::text
+`
+
+type CountTriggerSubscriptionsParams struct {
+	Tenant   string `json:"tenant"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) CountTriggerSubscriptions(ctx context.Context, arg CountTriggerSubscriptionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countTriggerSubscriptions, arg.Tenant, arg.Provider)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const lockTriggerSubscription = `-- name: LockTriggerSubscription :one
+SELECT id::text AS id FROM trigger_subscriptions
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid FOR UPDATE
+`
+
+type LockTriggerSubscriptionParams struct {
+	Tenant string `json:"tenant"`
+	ID     string `json:"id"`
+}
+
+func (q *Queries) LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockTriggerSubscription, arg.Tenant, arg.ID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const removeTriggerBindings = `-- name: RemoveTriggerBindings :exec
+DELETE FROM workflow_plugin_triggers
+WHERE tenant_id=$1::text::uuid AND subscription_id=$2::text
+`
+
+type RemoveTriggerBindingsParams struct {
+	Tenant string `json:"tenant"`
+	ID     string `json:"id"`
+}
+
+func (q *Queries) RemoveTriggerBindings(ctx context.Context, arg RemoveTriggerBindingsParams) error {
+	_, err := q.db.Exec(ctx, removeTriggerBindings, arg.Tenant, arg.ID)
+	return err
+}
+
+const removeTriggerSubscription = `-- name: RemoveTriggerSubscription :execrows
+DELETE FROM trigger_subscriptions
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+`
+
+type RemoveTriggerSubscriptionParams struct {
+	Tenant string `json:"tenant"`
+	ID     string `json:"id"`
+}
+
+func (q *Queries) RemoveTriggerSubscription(ctx context.Context, arg RemoveTriggerSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeTriggerSubscription, arg.Tenant, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const visibleTriggerSubscriptions = `-- name: VisibleTriggerSubscriptions :many
 SELECT c.id::text AS id, c.tenant_id::text AS tenant, c.provider_id, c.name, c.user_id::text AS owner_id,
        c.endpoint_id, c.credential_type, c.expires_at, c.credential_expires_at, c.visibility,

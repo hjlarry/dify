@@ -6,11 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
-
-var ErrSubscriptionNotFound = identity.Reject(404, "trigger_subscription_not_found", "The trigger subscription does not exist in this workspace and provider.")
 
 func (s *Service) CreateTriggerDraft(ctx context.Context, sc domain.Scope, id domain.ID, raw string) (Object, error) {
 	kind, err := domain.TriggerKind(raw)
@@ -35,7 +32,7 @@ func (s *Service) ownedTrigger(ctx context.Context, sc domain.Scope, id domain.I
 		return nil, domain.TriggerProvider{}, err
 	}
 	if d == nil {
-		return nil, domain.TriggerProvider{}, ErrSubscriptionNotFound
+		return nil, domain.TriggerProvider{}, domain.ErrSubscriptionNotFound
 	}
 	p, err := s.Daemon.TriggerProvider(ctx, sc.Tenant, id)
 	return d, p, err
@@ -109,7 +106,7 @@ func (s *Service) VerifyTriggerSubscription(ctx context.Context, sc domain.Scope
 		return err
 	}
 	if len(rows) != 1 {
-		return ErrSubscriptionNotFound
+		return domain.ErrSubscriptionNotFound
 	}
 	row := rows[0]
 	if row.Kind != "api-key" {

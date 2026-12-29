@@ -59,6 +59,7 @@ type Querier interface {
 	AddSegmentAttachment(ctx context.Context, arg AddSegmentAttachmentParams) (int64, error)
 	AddSegmentChild(ctx context.Context, arg AddSegmentChildParams) error
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
+	AddTriggerSubscription(ctx context.Context, arg AddTriggerSubscriptionParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
 	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
@@ -156,6 +157,7 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
+	ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error)
 	// Anchor the window at this invocation so delayed jobs cannot see later turns.
 	ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatMemoryRow, error)
 	ChatParents(ctx context.Context, arg ChatParentsParams) ([]ChatParentsRow, error)
@@ -213,6 +215,7 @@ type Querier interface {
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CountOAuthSessions(ctx context.Context, account string) (int64, error)
+	CountTriggerSubscriptions(ctx context.Context, arg CountTriggerSubscriptionsParams) (int64, error)
 	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
@@ -512,6 +515,7 @@ type Querier interface {
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
+	LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error)
 	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
 	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
@@ -658,7 +662,9 @@ type Querier interface {
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
+	RemoveTriggerBindings(ctx context.Context, arg RemoveTriggerBindingsParams) error
 	RemoveTriggerDelivery(ctx context.Context, arg RemoveTriggerDeliveryParams) (int64, error)
+	RemoveTriggerSubscription(ctx context.Context, arg RemoveTriggerSubscriptionParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
 	RenameConversation(ctx context.Context, arg RenameConversationParams) (RenameConversationRow, error)
 	RenameDocument(ctx context.Context, arg RenameDocumentParams) (RenameDocumentRow, error)

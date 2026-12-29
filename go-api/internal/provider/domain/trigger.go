@@ -1,9 +1,23 @@
 package domain
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
+
+var (
+	ErrSubscriptionNotFound = identity.Reject(404, "trigger_subscription_not_found", "The trigger subscription does not exist in this workspace and provider.")
+	ErrSubscriptionName     = identity.Reject(409, "trigger_subscription_name_conflict", "A trigger subscription with this name already exists for the provider.")
+	ErrSubscriptionChanged  = identity.Reject(409, "trigger_subscription_changed", "The trigger subscription changed. Reload it before trying again.")
+	ErrSubscriptionLimit    = identity.Reject(400, "trigger_subscription_limit_reached", "The maximum number of trigger subscriptions for this provider has been reached.")
+	ErrSubscriptionProvider = identity.Reject(502, "trigger_subscription_provider_error", "The trigger provider could not complete the subscription operation.")
+	ErrSubscriptionInvalid  = identity.Reject(400, "trigger_subscription_invalid", "The trigger subscription configuration or credentials are invalid.")
+)
+
+type TriggerMutation func(ctx context.Context, sub *TriggerSubscription, ensure func() error) error
 
 // TriggerProvider has separate schemas for subscription credentials and
 // properties supplied by the webhook provider.

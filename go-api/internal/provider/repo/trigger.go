@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,10 @@ import (
 )
 
 func (s *Store) TriggerSubscriptions(ctx context.Context, sc domain.Scope, provider domain.ID, subscription string) ([]domain.TriggerSubscription, error) {
+	return visibleSubscriptions(ctx, sqlc.New(s.Pool), sc, provider, subscription)
+}
+
+func visibleSubscriptions(ctx context.Context, q *sqlc.Queries, sc domain.Scope, provider domain.ID, subscription string) ([]domain.TriggerSubscription, error) {
 	if uuid.Validate(sc.Tenant) != nil || uuid.Validate(sc.Account) != nil || subscription != "" && uuid.Validate(subscription) != nil {
 		return nil, domain.ErrInvalid
 	}
@@ -25,14 +30,16 @@ func (s *Store) TriggerSubscriptions(ctx context.Context, sc domain.Scope, provi
 		}
 		key = provider.String()
 	}
-	rows, err := sqlc.New(s.Pool).VisibleTriggerSubscriptions(ctx, sqlc.VisibleTriggerSubscriptionsParams{Tenant: sc.Tenant, Actor: sc.Account, Provider: key, Subscription: subscription})
+	rows, err := q.VisibleTriggerSubscriptions(ctx, sqlc.VisibleTriggerSubscriptionsParams{Tenant: sc.Tenant, Actor: sc.Account, Provider: key, Subscription: subscription})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]domain.TriggerSubscription, 0, len(rows))
 	for _, row := range rows {
 		var params domain.Object
-		if json.Unmarshal([]byte(row.Parameters), &params) != nil || params == nil {
+		decoder := json.NewDecoder(strings.NewReader(row.Parameters))
+		decoder.UseNumber()
+		if decoder.Decode(&params) != nil || params == nil {
 			return nil, domain.ErrInvalid
 		}
 		out = append(out, domain.TriggerSubscription{ID: row.ID, Provider: row.ProviderID, Tenant: row.Tenant, Name: row.Name, Owner: row.OwnerID,
@@ -87,20 +94,9 @@ func (s *Store) EditTriggerDraft(ctx context.Context, sc domain.Scope, id domain
 	if uuid.Validate(key) != nil || consume && after == nil {
 		return domain.ErrInvalid
 	}
-	var lease *db.Lease
-	for lease == nil {
-		var err error
-		lease, err = db.TryLease(ctx, s.Cache, s.key("trigger:subscription:builder:lock:"+key), 30*time.Second)
-		if err != nil {
-			return err
-		}
-		if lease == nil {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(25 * time.Millisecond):
-			}
-		}
+	lease, err := s.triggerLease(ctx, "trigger:subscription:builder:lock:"+key, 30*time.Second)
+	if err != nil {
+		return err
 	}
 	defer lease.Release()
 	ctx = lease.Context
@@ -139,4 +135,18 @@ func (s *Store) EditTriggerDraft(ctx context.Context, sc domain.Scope, id domain
 		return s.Cache.Del(ctx, dataKey).Err()
 	}
 	return nil
+}
+
+func (s *Store) triggerLease(ctx context.Context, key string, ttl time.Duration) (*db.Lease, error) {
+	for {
+		lease, err := db.TryLease(ctx, s.Cache, s.key(key), ttl)
+		if err != nil || lease != nil {
+			return lease, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
 }
