@@ -35,7 +35,7 @@ func (a API) openBuiltinTools(r *http.Request, sc domain.Scope) ([]object, error
 		return nil, err
 	}
 	for _, p := range tools {
-		if !a.showBuiltin(p.ID.String()) {
+		if !a.Service.ShowBuiltin(p.ID.String()) {
 			continue
 		}
 		meta, _ := p.Declaration["identity"].(object)

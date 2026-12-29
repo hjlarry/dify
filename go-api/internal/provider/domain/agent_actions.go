@@ -37,3 +37,34 @@ func ToolObjects(raw any) []Object {
 	}
 	return items
 }
+
+func (p ToolProvider) AgentChoices() []Object {
+	name := p.ID.Name
+	var plugin any
+	if p.ID.Plugin != "" {
+		name = p.ID.String()
+		plugin = p.ID.Plugin
+	}
+	meta, _ := p.Declaration["identity"].(Object)
+	tools := ToolObjects(p.Declaration["tools"])
+	label := func(value, defaultLabel any) any {
+		if dict, ok := value.(Object); ok {
+			if s, ok := dict["en_US"].(string); ok {
+				return s
+			}
+		}
+		return defaultLabel
+	}
+	result := []Object{{"id": name + "/*", "granularity": "provider", "name": label(meta["label"], name),
+		"description": label(meta["description"], nil), "provider": name, "provider_id": nil, "plugin_id": plugin, "tools_count": len(tools)}}
+	for _, tool := range tools {
+		identity, _ := tool["identity"].(Object)
+		op, _ := identity["name"].(string)
+		if op == "" {
+			continue
+		}
+		result = append(result, Object{"id": name + "/" + op, "granularity": "tool", "name": op, "description": label(identity["label"], op),
+			"provider": name, "provider_id": nil, "plugin_id": plugin, "tools_count": nil})
+	}
+	return result
+}

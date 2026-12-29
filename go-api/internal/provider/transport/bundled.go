@@ -40,11 +40,6 @@ func (a API) registerBundledIcons(mux *http.ServeMux) {
 	}
 }
 
-func (a API) showBuiltin(name string) bool {
-	cfg := a.Service.Auth.Config
-	return !slices.Contains(cfg.ToolExcludes, name) && (len(cfg.ToolIncludes) == 0 || slices.Contains(cfg.ToolIncludes, name))
-}
-
 func (a API) bundledView(p domain.ToolProvider, includeTools bool) object {
 	ident, _ := p.Declaration["identity"].(object)
 	tools := []object{}
@@ -61,7 +56,7 @@ func (a API) bundledView(p domain.ToolProvider, includeTools bool) object {
 func (a API) bundledViews(filter domain.PluginList, includeTools bool) []object {
 	rows := []object{}
 	for _, name := range domain.BundledNames() {
-		if !a.showBuiltin(name) {
+		if !a.Service.ShowBuiltin(name) {
 			continue
 		}
 		p, _ := domain.BundledProvider(name)

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -92,4 +93,31 @@ func (s *Service) AgentDeclarations(ctx context.Context, sc domain.Scope, kind, 
 		catalog.Actions = append(catalog.Actions, action)
 	}
 	return catalog, nil
+}
+
+func (s *Service) ShowBuiltin(name string) bool {
+	cfg := s.Auth.Config
+	return !slices.Contains(cfg.ToolExcludes, name) && (len(cfg.ToolIncludes) == 0 || slices.Contains(cfg.ToolIncludes, name))
+}
+
+// AgentToolCandidates returns only names and labels. The local providers
+// precede plugins, which remain in catalog order.
+func (s *Service) AgentToolCandidates(ctx context.Context, tenant string) ([]domain.Object, error) {
+	plugins, err := s.Daemon.ToolProviders(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var rows []domain.Object
+	for _, name := range domain.BundledNames() {
+		if s.ShowBuiltin(name) {
+			p, _ := domain.BundledProvider(name)
+			rows = append(rows, p.AgentChoices()...)
+		}
+	}
+	for _, p := range plugins {
+		if s.ShowBuiltin(p.ID.String()) {
+			rows = append(rows, p.AgentChoices()...)
+		}
+	}
+	return rows, nil
 }

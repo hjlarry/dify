@@ -129,7 +129,7 @@ func (a API) builtinTools(w http.ResponseWriter, r *http.Request, sc domain.Scop
 		return err
 	}
 	for _, p := range list {
-		if !a.showBuiltin(p.ID.String()) {
+		if !a.Service.ShowBuiltin(p.ID.String()) {
 			continue
 		}
 		out = append(out, a.builtinView(sc.Tenant, p, defaults[p.ID]))
