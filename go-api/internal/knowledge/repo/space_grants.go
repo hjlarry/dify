@@ -25,6 +25,9 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if _, err := q.ShareSpaceWorkspace(ctx, a.Tenant); err != nil {
+			return missing(err, domain.ErrSpaceDisabled)
+		}
 		if _, err := q.ActiveSpaceCutover(ctx, a.Tenant); err != nil {
 			return missing(err, domain.ErrSpaceDisabled)
 		}

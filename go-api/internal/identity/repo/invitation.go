@@ -163,6 +163,9 @@ func (s *Store) Activate(ctx context.Context, i domain.Invitation, cmd domain.Ac
 		if err != nil {
 			return err
 		}
+		if _, err = advanceMembership(ctx, q, i.WorkspaceID); err != nil {
+			return err
+		}
 	}
 	act := sqlc.ActivateAccountParams{Account: i.AccountID, Email: i.Email}
 	if i.SetupRequired() {

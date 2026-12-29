@@ -65,6 +65,7 @@ type Querier interface {
 	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
+	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
 	// Follow only a real native dispatch in this principal's tree. A child app
@@ -501,6 +502,7 @@ type Querier interface {
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
+	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOAuthGrant(ctx context.Context, arg LockOAuthGrantParams) (string, error)
 	LockOAuthSession(ctx context.Context, arg LockOAuthSessionParams) (string, error)
@@ -789,6 +791,9 @@ type Querier interface {
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	// Membership changes hold the workspace row first. Issuance takes this
+	// shared lock before reading the same principals and authorization epochs.
+	ShareSpaceWorkspace(ctx context.Context, tenant string) (string, error)
 	SharedDefinition(ctx context.Context, arg SharedDefinitionParams) (SharedDefinitionRow, error)
 	SharedSite(ctx context.Context, arg SharedSiteParams) (SharedSiteRow, error)
 	SharedToolIcons(ctx context.Context, arg SharedToolIconsParams) ([]SharedToolIconsRow, error)

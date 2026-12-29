@@ -307,6 +307,8 @@ func TestInvitationAcceptance(t *testing.T) {
 		t.Fatal("wrong invitation subject")
 	}
 	f.expect("POST", activate, `{"token":"link"}`, invited, 403)
+	pgtest.Exec(t, f.db, "INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,state,knowledge_space_id) VALUES(gen_random_uuid(),$1,$2,'space','active',gen_random_uuid())", workspace, account)
+	pgtest.Exec(t, f.db, "INSERT INTO knowledge_fs_authorization_revisions(tenant_id,control_space_id,membership_epoch) SELECT tenant_id,id,2 FROM knowledge_fs_control_spaces WHERE tenant_id=$1", workspace)
 	var accepted atomic.Int32
 	var wg sync.WaitGroup
 	for range 6 {
@@ -322,6 +324,10 @@ func TestInvitationAcceptance(t *testing.T) {
 	wg.Wait()
 	if accepted.Load() != 1 {
 		t.Fatalf("accepted %d invitations", accepted.Load())
+	}
+	var epoch int64
+	if err := f.db.QueryRow(t.Context(), "SELECT membership_epoch FROM knowledge_fs_authorization_revisions WHERE tenant_id=$1", workspace).Scan(&epoch); err != nil || epoch != 3 {
+		t.Fatal("membership epoch", epoch, err)
 	}
 	f.expect("POST", activate, body, invited, 403)
 	if p := payload(f.expect("GET", "/identity", "", invited, 200)); p["account"] != account || p["role"] != "editor" || p["tenant"] != workspace {
