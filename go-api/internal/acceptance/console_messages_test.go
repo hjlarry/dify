@@ -267,3 +267,25 @@ func TestConsoleMessageLegacyAgentLog(t *testing.T) {
 	m.exec(`UPDATE messages SET app_id=$2 WHERE id=$1`, m.message, m.flow)
 	get(m.conversation, m.message, 400)
 }
+
+func TestConsoleMessageDelete(t *testing.T) {
+	m := monitorSetup(t)
+	root := "apps/" + m.app + "/chat-conversations/"
+	path := root + m.conversation
+	m.JSON("DELETE", "apps/"+m.flow+"/chat-conversations/"+m.conversation, nil, 404)
+	m.JSON("DELETE", root+uuid.NewString(), nil, 404)
+	m.exec(`UPDATE conversations SET from_account_id=gen_random_uuid() WHERE id=$1`, m.conversation)
+	m.JSON("DELETE", path, nil, 404)
+	m.exec(`UPDATE conversations SET from_account_id=NULL,from_source='api',from_end_user_id=gen_random_uuid() WHERE id=$1`, m.conversation)
+	m.JSON("DELETE", path, nil, 404)
+	m.exec(`UPDATE conversations SET from_account_id=$2,from_source='console',from_end_user_id=NULL,agent_workspace_binding_id=gen_random_uuid() WHERE id=$1`, m.conversation, m.Account)
+	m.JSON("DELETE", path, nil, 409)
+	m.exec(`UPDATE conversations SET agent_workspace_binding_id=NULL WHERE id=$1`, m.conversation)
+	m.exec(`UPDATE tenant_account_joins SET role='normal' WHERE tenant_id=$1 AND account_id=$2`, m.Tenant, m.Account)
+	m.JSON("DELETE", path, nil, 403)
+	m.exec(`UPDATE tenant_account_joins SET role='editor' WHERE tenant_id=$1 AND account_id=$2`, m.Tenant, m.Account)
+	m.JSON("DELETE", path, nil, 204)
+	if m.JSON("DELETE", path, nil, 404)["code"] != "conversation_not_found" {
+		t.Fatal("missing deletion contract")
+	}
+}

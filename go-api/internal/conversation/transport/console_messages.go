@@ -13,6 +13,7 @@ import (
 )
 
 func (a API) consoleMessageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("DELETE /console/api/apps/{app}/chat-conversations/{conversation}", a.Required(a.deleteConsoleConversation))
 	mux.HandleFunc("GET /console/api/apps/{app}/agent/logs", a.Required(a.legacyAgentLog))
 	mux.HandleFunc("POST /console/api/agent/{agent}/build-chat/finalize", a.Required(a.finalizeBuild))
 	for _, base := range []string{"/console/api/apps/{app}", "/console/api/agent/{agent}"} {
@@ -192,4 +193,17 @@ func (a API) legacyAgentLog(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpserver.WriteJSON(w, 200, result)
 	}
+}
+
+func (a API) deleteConsoleConversation(w http.ResponseWriter, r *http.Request) {
+	c, err := a.consoleCaller(r, "app_edit", true)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	if !c.Valid() {
+		reject(w, app.ErrConsoleApp)
+		return
+	}
+	a.remove(w, r, c, payload{})
 }
