@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
 // Check both KnowledgeFS authoring permissions before opening the editor
@@ -60,4 +61,20 @@ func (s *Service) SaveComposer(ctx context.Context, sc domain.Scope, input map[s
 		}
 	}
 	return s.Apps.SaveComposer(ctx, sc, c, visible)
+}
+
+func (s *Service) RestoreAgentVersion(ctx context.Context, sc domain.Scope, id string) (domain.View, error) {
+	if s.Auth.Config.Edition == "CLOUD" {
+		if s.Auth.SaaS == nil {
+			return nil, identity.Reject(503, "service_unavailable", "Billing entitlement is temporarily unavailable.")
+		}
+		plans, err := s.Auth.SaaS.Plans(ctx, []string{sc.Tenant})
+		if err != nil {
+			return nil, err
+		}
+		if plans[sc.Tenant] != "professional" && plans[sc.Tenant] != "team" {
+			return nil, identity.Reject(403, "forbidden", "This feature requires a paid plan.")
+		}
+	}
+	return s.Apps.RestoreAgentVersion(ctx, sc, id)
 }

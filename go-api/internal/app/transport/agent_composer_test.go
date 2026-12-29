@@ -1,12 +1,15 @@
 package transport_test
 
 import (
+	"context"
+	"encoding/base64"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -123,5 +126,64 @@ func TestAgentRosterComposerReplay(t *testing.T) {
 	unlinked := f.call("PUT", path, sharedBody("{"+prompt+`,"call_agents":[]}`, linked["config_revision"].(string)), 200)
 	if invalid := unlinked["invalid_call_agent_ids"].([]any); len(invalid) != 1 || invalid[0] != child {
 		t.Fatal(unlinked)
+	}
+}
+
+type agentPlan struct {
+	commercial.CommunityPorts
+	plan string
+}
+
+func (p agentPlan) Plans(_ context.Context, ids []string) (map[string]string, error) {
+	return map[string]string{ids[0]: p.plan}, nil
+}
+
+func TestAgentRosterVersions(t *testing.T) {
+	f := setup(t)
+	agent := f.call("POST", "/agent", `{"name":"Edit"}`, 201)["id"].(string)
+	path := "/agent/" + agent
+	versions := path + "/versions"
+	baseline := f.call("GET", path+"/composer", "", 200)["active_config_snapshot"].(map[string]any)["id"].(string)
+	if got := f.call("GET", versions, "", 200); len(got["data"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	f.call("GET", versions+"/"+baseline, "", 404)
+	f.call("POST", versions+"/"+baseline+"/restore", "", 404)
+	one, two := uuid.NewString(), uuid.NewString()
+	for i, id := range []string{one, two} {
+		pgtest.Exec(t, f.db, `INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot,version_note,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, f.tenant, agent, i+2, `{"config_note":"`+id+`"}`, "v"+id, f.account)
+		pgtest.Exec(t, f.db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation) VALUES(gen_random_uuid(),$1,$2,$3,$4,'publish_draft')`, f.tenant, agent, id, i+2)
+	}
+	pgtest.Exec(t, f.db, `UPDATE agents SET active_config_snapshot_id=$1,active_config_is_published=true WHERE id=$2`, two, agent)
+	list := f.call("GET", versions, "", 200)["data"].([]any)
+	if len(list) != 2 || list[0].(map[string]any)["id"] != two || list[1].(map[string]any)["display_version"] != float64(1) || list[1].(map[string]any)["snapshot_version"] != float64(2) {
+		t.Fatal(list)
+	}
+	detail := f.call("GET", versions+"/"+one, "", 200)
+	if detail["version_note"] != "v"+one || detail["config_snapshot"].(map[string]any)["config_note"] != one || len(detail["revisions"].([]any)) != 1 {
+		t.Fatal(detail)
+	}
+	f.call("POST", path+"/build-draft/checkout", "{}", 200)
+	f.auth.Config.Edition = "CLOUD"
+	f.auth.SaaS = agentPlan{plan: "sandbox"}
+	// Access tokens are bound to the issuing edition.
+	f.call("POST", "/login", `{"email":"owner@example.test","password":"`+base64.StdEncoding.EncodeToString([]byte("Pass123456!"))+`"}`, 200)
+	restore := versions + "/" + one + "/restore"
+	f.call("POST", restore, "", 403)
+	f.auth.SaaS = agentPlan{plan: "team"}
+	out := f.call("POST", restore, "", 200)
+	if out["active_config_snapshot_id"] != two || out["restored_version_id"] != one {
+		t.Fatal(out)
+	}
+	after := f.call("GET", path+"/composer", "", 200)
+	if after["agent_soul"].(map[string]any)["config_note"] != one || after["config_revision"] == "0" || after["active_config_is_published"] != false || out["draft_config_id"] != after["draft"].(map[string]any)["id"] {
+		t.Fatal(after)
+	}
+	if v := f.call("GET", path+"/build-draft", "", 200); v["agent_soul"].(map[string]any)["config_note"] != two {
+		t.Fatal(v)
+	}
+	f.call("POST", versions+"/"+two+"/restore", "", 200)
+	if v := f.call("GET", path+"/composer", "", 200); v["active_config_is_published"] != true {
+		t.Fatal(v)
 	}
 }

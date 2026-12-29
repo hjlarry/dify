@@ -96,8 +96,6 @@ GET	/console/api/agent/<uuid:agent_id>/trace
 GET	/console/api/agent/<uuid:agent_id>/trace-capabilities
 GET	/console/api/agent/<uuid:agent_id>/trace-config
 GET	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>
-GET	/console/api/agent/<uuid:agent_id>/versions
-GET	/console/api/agent/<uuid:agent_id>/versions/<uuid:version_id>
 GET	/console/api/all-workspaces
 GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/agent/config/files
@@ -391,7 +389,6 @@ POST	/console/api/agent/<uuid:agent_id>/sandbox/files/download
 POST	/console/api/agent/<uuid:agent_id>/trace
 POST	/console/api/agent/<uuid:agent_id>/trace-config
 POST	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>/retry
-POST	/console/api/agent/<uuid:agent_id>/versions/<uuid:version_id>/restore
 POST	/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/conversations/workspaces/retire
 POST	/console/api/apps/<uuid:app_id>/agent/config/files
 POST	/console/api/apps/<uuid:app_id>/agent/config/files/batch

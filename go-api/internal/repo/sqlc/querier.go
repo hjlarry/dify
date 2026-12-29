@@ -117,6 +117,8 @@ type Querier interface {
 	AgentSessionParticipants(ctx context.Context, arg AgentSessionParticipantsParams) ([]AgentSessionParticipantsRow, error)
 	AgentSessionWorkspace(ctx context.Context, arg AgentSessionWorkspaceParams) (AgentSessionWorkspaceRow, error)
 	AgentSkillConfig(ctx context.Context, arg AgentSkillConfigParams) (string, error)
+	AgentVersionHistory(ctx context.Context, arg AgentVersionHistoryParams) (string, error)
+	AgentVersionOwner(ctx context.Context, arg AgentVersionOwnerParams) (string, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)
 	// The source rows are the durable object manifest. Never delete cross-app
 	// references, or delete database evidence before object storage acknowledges.
@@ -592,6 +594,7 @@ type Querier interface {
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
+	MarkAgentRestore(ctx context.Context, arg MarkAgentRestoreParams) error
 	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
@@ -958,6 +961,9 @@ type Querier interface {
 	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
+	// The immutable sequence includes editing baselines and replacement saves.
+	// Apply visibility before numbering and apply the requested ID afterwards.
+	VisibleAgentVersions(ctx context.Context, arg VisibleAgentVersionsParams) ([]VisibleAgentVersionsRow, error)
 	VisibleTriggerSubscriptions(ctx context.Context, arg VisibleTriggerSubscriptionsParams) ([]VisibleTriggerSubscriptionsRow, error)
 	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error

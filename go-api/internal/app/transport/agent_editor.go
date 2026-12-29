@@ -3,11 +3,16 @@ package transport
 import (
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (a API) agentEditor(mux *http.ServeMux) {
+	a.handle(mux, "GET", "/agent/{agent}/versions", "", false, a.agentVersions)
+	a.handle(mux, "GET", "/agent/{agent}/versions/{version}", "", false, a.agentVersions)
+	a.handle(mux, "POST", "/agent/{agent}/versions/{version}/restore", "", false, a.agentVersions)
 	a.handle(mux, "POST", "/agent/{agent}/composer/validate", "", false, a.validateComposer)
 	for _, method := range []string{"GET", "PUT"} {
 		a.handle(mux, method, "/agent/{agent}/composer", "", false, a.composer)
@@ -116,5 +121,33 @@ func (a API) validateComposer(w http.ResponseWriter, r *http.Request, sc domain.
 		return err
 	}
 	httpserver.WriteJSON(w, 200, report)
+	return nil
+}
+
+func (a API) agentVersions(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	ctx := r.Context()
+	if err := a.Service.AgentAccess(ctx, sc, "agent_release_and_version", r.Method == "POST"); err != nil {
+		return err
+	}
+	id := r.PathValue("version")
+	if id != "" {
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return domain.ErrAgentVersion
+		}
+		id = parsed.String()
+	}
+	var out domain.View
+	var err error
+	if r.Method == "POST" {
+		out, err = a.Service.RestoreAgentVersion(ctx, sc, id)
+	} else {
+		out, err = a.Service.Apps.AgentVersions(ctx, sc, id)
+	}
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
 	return nil
 }
