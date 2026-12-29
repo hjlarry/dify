@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 	"time"
@@ -62,6 +64,10 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		Cache:            engine.NewCache(workflow.Compiler(), 128), MaxSteps: positive("WORKFLOW_MAX_EXECUTION_STEPS", 500), MaxVariableSize: positive("MAX_VARIABLE_SIZE", 200*1024),
 		MaxTime: seconds("WORKFLOW_MAX_EXECUTION_TIME", time.Hour), Parallelism: positive("GRAPH_ENGINE_MAX_WORKERS", 10)}
 	if url := os.Getenv("AGENT_BACKEND_BASE_URL"); url != "" {
+		b.Workflows.CallLimits, err = agentCallLimits()
+		if err != nil {
+			return err
+		}
 		reconnects, parseErr := strconv.Atoi(os.Getenv("AGENT_BACKEND_STREAM_MAX_RECONNECTS"))
 		if parseErr != nil || reconnects < 0 {
 			reconnects = 3
@@ -81,4 +87,28 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 	}
 	b.Workflows.Forms = forms
 	return nil
+}
+
+func agentCallLimits() (usecase.CallLimits, error) {
+	l := usecase.DefaultCallLimits()
+	l.Primary = positive("AGENT_CALL_CONCURRENT_LIMIT", l.Primary)
+	l.Timeout = seconds("AGENT_CALL_EXECUTION_TIMEOUT_SECONDS", l.Timeout)
+	l.Lease = seconds("AGENT_CALL_DISPATCH_LEASE_SECONDS", l.Lease)
+	l.Retry = seconds("AGENT_CALL_RECOVERY_INTERVAL_SECONDS", l.Retry)
+	if l.Timeout < time.Millisecond || l.Lease < time.Millisecond || l.Retry < time.Millisecond {
+		return l, errors.New("invalid Agent Call timing")
+	}
+	if raw := os.Getenv("AGENT_CALL_SAAS_CONCURRENT_LIMITS"); raw != "" {
+		var plans map[string]int
+		if json.Unmarshal([]byte(raw), &plans) != nil || plans == nil {
+			return l, errors.New("invalid AGENT_CALL_SAAS_CONCURRENT_LIMITS")
+		}
+		for _, n := range plans {
+			if n <= 0 {
+				return l, errors.New("AGENT_CALL_SAAS_CONCURRENT_LIMITS must be positive")
+			}
+		}
+		l.Plans = plans
+	}
+	return l, nil
 }

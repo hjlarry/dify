@@ -28,6 +28,7 @@ type Plugins interface {
 }
 
 type Service struct {
+	CallLimits                             usecase.CallLimits
 	AgentShellEnabled                      bool
 	ModerationLimits                       moderation.Limits
 	Runs                                   repo.Runs
