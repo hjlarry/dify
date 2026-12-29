@@ -82,6 +82,7 @@ type ExternalApp struct {
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
 	RoleDirectory
+	PolicyDirectory
 	RoleBindings
 	RetainPluginVersion(ctx context.Context, tenant, identifier string) error
 	CheckCredentialPolicy(ctx context.Context, id, provider string, kind CredentialType) error
