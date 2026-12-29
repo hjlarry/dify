@@ -8,6 +8,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
@@ -18,6 +19,8 @@ type Service struct {
 	Plugins    domain.PluginDependencies
 	Resources  WorkflowResources
 	AgentTools AgentDeclarations
+	Classic    ClassicCatalog
+	Vault      provider.Vault
 	AgentHomes run.AgentHomes
 	Templates  domain.Templates
 }
@@ -139,7 +142,7 @@ func (s *Service) Read(ctx context.Context, scope domain.Scope, f domain.Filter)
 	for _, item := range page.Data {
 		id, _ := item["id"].(string)
 		item["permission_keys"] = append([]string{}, perms.App.For(id)...)
-		maskLegacyTools(item)
+		s.maskClassicTools(ctx, scope, item)
 	}
 	return page, nil
 }

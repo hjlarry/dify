@@ -69,7 +69,7 @@ func (a API) chatLog(w http.ResponseWriter, r *http.Request, sc domain.Scope) er
 		if uuid.Validate(id) != nil {
 			return domain.ErrChatLog
 		}
-		data, err := a.Service.Apps.ChatLog(ctx, sc, mode, id)
+		data, err := a.Service.ChatLog(ctx, sc, mode, id)
 		if err != nil {
 			return err
 		}
