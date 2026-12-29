@@ -78,6 +78,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		return nil, err
 	}
 	b.Providers.PreviewAPI = runtime.PreviewAPI
+	b.Providers.DiscoverMCP = runtime.ToolProviders{Vault: b.Providers.Vault}.DiscoverMCP
 	b.Objects, err = blob.Open(ctx, cfg.StoragePath)
 	if err != nil {
 		b.Close()

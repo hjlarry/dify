@@ -99,9 +99,9 @@ type APITool struct {
 	Name, Schema, SchemaType, Tools, Description string
 	Credentials                                  string `json:"-"`
 }
-type MCPChallenge struct{Authenticate string}
+type MCPChallenge struct{ Authenticate string }
 
-func (*MCPChallenge)Error()string{return "MCP server requires authorization"}
+func (*MCPChallenge) Error() string { return "MCP server requires authorization" }
 
 type MCPTool struct {
 	URLHash                       string

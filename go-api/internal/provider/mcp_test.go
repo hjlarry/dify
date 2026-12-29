@@ -1,0 +1,100 @@
+package provider_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/provider/usecase"
+)
+
+func TestMCPSettings(t *testing.T) {
+	var s *usecase.Service
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) { t.Error(call.Path); http.NotFound(w, r) })
+	c := serveConfigured(t, d, func(svc *usecase.Service) { s = svc })
+	c.Login()
+	ctx := context.Background()
+	sc := domain.Scope{Tenant: c.Tenant, Account: c.Account}
+	secret := "sample-client-secret"
+	settings := usecase.MCPSettings{Name: "Documents", Server: "docs", Address: "https://mcp.example.org/private/file?token=sample", Icon: "D", IconType: "emoji", Background: "#fff", Timeout: 33, ReadTimeout: 120, Headers: map[string]string{"X-Api-Key": "sample-header-token"}, Auth: &usecase.MCPAuthentication{ClientID: "docs-client-id", Secret: &secret}}
+	var calls int
+	var fail error
+	s.DiscoverMCP = func(ctx context.Context, tenant string, row domain.MCPTool) ([]obj, error) {
+		calls++
+		if tenant != sc.Tenant || strings.Contains(row.URL, "private") || strings.Contains(row.Credentials, secret) || strings.Contains(row.Headers, "sample-header-token") {
+			t.Fatal("plaintext settings in discovery record")
+		}
+		return []obj{{"name": "read", "inputSchema": obj{"type": "object", "properties": obj{"query": obj{"type": "string"}}}}}, fail
+	}
+	id, err := s.SaveMCP(ctx, sc, "", settings)
+	if err != nil || id == "" || calls != 1 {
+		t.Fatalf("create %v %d", err, calls)
+	}
+	details := func() obj {
+		t.Helper()
+		v, err := s.MCPDetails(ctx, sc, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(v)
+		if err != nil || strings.Contains(string(raw), "private") || strings.Contains(string(raw), "sample") || strings.Contains(string(raw), "docs-client-id") {
+			t.Fatal("unmasked settings")
+		}
+		return v
+	}
+	v := details()
+	if v["server_url"] != "https://mcp.example.org/******" || v["is_team_authorization"] != true || v["is_dynamic_registration"] != false || len(v["tools"].([]obj)) != 1 {
+		t.Fatal("incomplete response")
+	}
+	settings.Auth.ClientID = v["authentication"].(domain.Credentials)["client_id"].(string)
+	masked := v["authentication"].(domain.Credentials)["client_secret"].(string)
+	settings.Auth.Secret = &masked
+	settings.Headers["X-Api-Key"] = v["masked_headers"].(domain.Credentials)["X-Api-Key"].(string)
+	settings.Address = domain.Hidden
+	settings.Name = "Reports"
+	if _, err = s.SaveMCP(ctx, sc, id, settings); err != nil || calls != 1 {
+		t.Fatalf("edit %v %d", err, calls)
+	}
+	saved := details()
+	if saved["name"] != "Reports" || saved["authentication"].(domain.Credentials)["client_secret"] != masked || saved["masked_headers"].(domain.Credentials)["X-Api-Key"] != settings.Headers["X-Api-Key"] {
+		t.Fatal("masked values not retained")
+	}
+	if err = s.RefreshMCP(ctx, sc, id); err != nil || calls != 2 {
+		t.Fatal("refresh", err)
+	}
+	settings.Address = "https://new.example.org/mcp"
+	if _, err = s.SaveMCP(ctx, sc, id, settings); err == nil || calls != 2 {
+		t.Fatal("copied masked headers to new origin")
+	}
+	settings.Headers = nil
+	if _, err = s.SaveMCP(ctx, sc, id, settings); err == nil || calls != 2 {
+		t.Fatal("copied masked client to new origin")
+	}
+	settings.Auth = nil
+	fail = errors.New("unreachable")
+	if _, err = s.SaveMCP(ctx, sc, id, settings); err == nil || calls != 3 || details()["server_url"] != v["server_url"] {
+		t.Fatal("failed preflight changed original")
+	}
+	fail = &domain.MCPChallenge{}
+	if _, err = s.SaveMCP(ctx, sc, id, settings); err != nil || calls != 4 {
+		t.Fatal("auth challenge", err)
+	}
+	v = details()
+	if v["is_team_authorization"] != false || len(v["tools"].([]obj)) != 0 || v["authentication"] != nil || v["is_dynamic_registration"] != true || len(v["masked_headers"].(domain.Credentials)) != 0 {
+		t.Fatal("old authorization retained after URL change")
+	}
+	if err = s.RefreshMCP(ctx, sc, id); err == nil || calls != 4 {
+		t.Fatal("refresh before auth")
+	}
+	settings.Name, settings.Server, settings.Address = "Offline", "offline", "https://offline.example.org/mcp"
+	fail = errors.New("offline")
+	id, err = s.SaveMCP(ctx, sc, "", settings)
+	if err != nil || calls != 5 || details()["is_team_authorization"] != false {
+		t.Fatal("offline provider", err)
+	}
+}

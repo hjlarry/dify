@@ -113,15 +113,10 @@ func (s *Service) apiTools(ctx context.Context, tenant string, p domain.StoredPr
 }
 
 func (s *Service) mcpSettings(ctx context.Context, tenant string, p domain.StoredProvider, v Object) error {
-	raw, err := json.Marshal(map[string]string{"url": p.MCP.URL})
+	plain, err := s.openMCPString(ctx, tenant, p.MCP.URL)
 	if err != nil {
 		return err
 	}
-	creds, err := s.Vault.Decrypt(ctx, tenant, string(raw), []string{"url"})
-	if err != nil {
-		return err
-	}
-	plain, _ := creds["url"].(string)
 	endpoint, err := url.Parse(plain)
 	if err != nil || endpoint.Hostname() == "" || endpoint.Scheme != "http" && endpoint.Scheme != "https" {
 		return domain.ErrCredentials
