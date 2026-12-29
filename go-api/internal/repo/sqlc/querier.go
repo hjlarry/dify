@@ -709,6 +709,7 @@ type Querier interface {
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error
 	StoreSegmentKeywords(ctx context.Context, arg StoreSegmentKeywordsParams) error
 	SupersededIngest(ctx context.Context, arg SupersededIngestParams) (bool, error)
+	SyncOpenAgentInfo(ctx context.Context, arg SyncOpenAgentInfoParams) error
 	TakeFailedIndex(ctx context.Context, arg TakeFailedIndexParams) ([]byte, error)
 	TenantDocumentCount(ctx context.Context, tenant string) (int64, error)
 	TenantPublicKey(ctx context.Context, tenant string) (string, error)

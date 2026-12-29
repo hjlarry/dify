@@ -126,3 +126,47 @@ func TestOpenSettingsPublishVisibility(t *testing.T) {
 		t.Fatal("workspace not checked")
 	}
 }
+
+func TestOpenSettingsAgentMetadata(t *testing.T) {
+	s, sc := fixture(t)
+	sc.App = uuid.NewString()
+	agent := uuid.NewString()
+	db := s.Pool
+	ctx := t.Context()
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api,icon_type,icon,icon_background)
+        VALUES($1,$2,'Former','agent',true,true,'emoji','🐳','#eee')`, sc.App, sc.Tenant)
+	pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,name,description,app_id,scope,source,role,icon_background)
+        VALUES($1,$2,'Former','',$3,'roster','agent_app','role','#eee'),
+            (gen_random_uuid(),$2,'Taken','',NULL,'roster','roster','','')`, agent, sc.Tenant, sc.App)
+	name, icon, role, kind := "Taken", "https://example.org/icon", "", "link"
+	c := domain.SettingsChange{Mode: "agent", AgentID: agent, Info: &domain.Patch{Name: &name, Icon: &icon, IconType: &kind}, Role: &role}
+	if _, err := s.WriteSettings(ctx, sc, c); !errors.Is(err, domain.ErrAgentNameConflict) {
+		t.Fatal(err)
+	}
+	r, err := s.OpenSettings(ctx, sc, "agent")
+	if err != nil || r.Info["name"] != "Former" || r.Info["icon"] != "🐳" || r.Info["role"] != "role" {
+		t.Fatal(r, err)
+	}
+	name = "New"
+	kind = "image"
+	icon = uuid.NewString()
+	if _, err := s.WriteSettings(ctx, sc, c); !errors.Is(err, domain.ErrIcon) {
+		t.Fatal("accepted unowned image", err)
+	}
+	kind, icon = "link", "https://example.org/icon"
+	r, err = s.WriteSettings(ctx, sc, c)
+	if err != nil || r.Info["name"] != name || r.Info["icon_background"] != "#eee" || r.Info["role"] != "" {
+		t.Fatal(r, err)
+	}
+	var synced bool
+	if err := db.QueryRow(ctx, `SELECT name=$1 AND icon_type='link' AND icon=$2 AND role='' AND icon_background='#eee'
+        AND updated_by=$3 FROM agents WHERE id=$4`, name, icon, sc.Account, agent).Scan(&synced); err != nil || !synced {
+		t.Fatal("agent identity", synced, err)
+	}
+	next := "#fff"
+	c.Info = &domain.Patch{IconBackground: &next}
+	r, err = s.WriteSettings(ctx, sc, c)
+	if err != nil || r.Info["icon"] != icon || r.Info["icon_background"] != next {
+		t.Fatal(r, err)
+	}
+}

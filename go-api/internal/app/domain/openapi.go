@@ -33,4 +33,6 @@ type OpenSettings struct {
 type SettingsChange struct {
 	Mode, AgentID string
 	APIEnabled    *bool
+	Info          *Patch
+	Role          *string
 }

@@ -70,3 +70,16 @@ WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.app_id=sqlc.arg(app)::text:
  AND g.scope='roster' AND g.source IN ('agent_app','imported')
 ORDER BY (g.status='active') DESC, g.id
 LIMIT 1 FOR UPDATE;
+
+-- name: SyncOpenAgentInfo :exec
+UPDATE agents SET
+ name=coalesce(sqlc.narg(name)::text,name),
+ description=coalesce(sqlc.narg(description)::text,description),
+ role=coalesce(sqlc.narg(role)::text,role),
+ icon_type=coalesce(sqlc.narg(icon_type)::text,icon_type),
+ icon=coalesce(sqlc.narg(icon)::text,icon),
+ icon_background=coalesce(sqlc.narg(background)::text,icon_background),
+ updated_by=sqlc.arg(account)::text::uuid,updated_at=now()
+WHERE id=sqlc.arg(agent)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND tenant_id=sqlc.arg(tenant)::text::uuid AND status='active'
+ AND scope='roster' AND source IN ('agent_app','imported');

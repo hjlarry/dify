@@ -259,3 +259,46 @@ func (q *Queries) PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (P
 	)
 	return i, err
 }
+
+const syncOpenAgentInfo = `-- name: SyncOpenAgentInfo :exec
+UPDATE agents SET
+ name=coalesce($1::text,name),
+ description=coalesce($2::text,description),
+ role=coalesce($3::text,role),
+ icon_type=coalesce($4::text,icon_type),
+ icon=coalesce($5::text,icon),
+ icon_background=coalesce($6::text,icon_background),
+ updated_by=$7::text::uuid,updated_at=now()
+WHERE id=$8::text::uuid AND app_id=$9::text::uuid
+ AND tenant_id=$10::text::uuid AND status='active'
+ AND scope='roster' AND source IN ('agent_app','imported')
+`
+
+type SyncOpenAgentInfoParams struct {
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	Role        *string `json:"role"`
+	IconType    *string `json:"icon_type"`
+	Icon        *string `json:"icon"`
+	Background  *string `json:"background"`
+	Account     string  `json:"account"`
+	Agent       string  `json:"agent"`
+	App         string  `json:"app"`
+	Tenant      string  `json:"tenant"`
+}
+
+func (q *Queries) SyncOpenAgentInfo(ctx context.Context, arg SyncOpenAgentInfoParams) error {
+	_, err := q.db.Exec(ctx, syncOpenAgentInfo,
+		arg.Name,
+		arg.Description,
+		arg.Role,
+		arg.IconType,
+		arg.Icon,
+		arg.Background,
+		arg.Account,
+		arg.Agent,
+		arg.App,
+		arg.Tenant,
+	)
+	return err
+}
