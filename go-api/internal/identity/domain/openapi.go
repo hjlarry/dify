@@ -31,6 +31,7 @@ type OpenAppTarget struct {
 }
 
 type OpenStore interface {
+	OpenEndUser(ctx context.Context, tenant, app, session string) (string, error)
 	OpenApp(ctx context.Context, app string) (OpenAppTarget, error)
 	OpenMemberships(ctx context.Context, account string) ([]Workspace, error)
 	OpenWorkspace(ctx context.Context, account, tenant string) (Workspace, error)

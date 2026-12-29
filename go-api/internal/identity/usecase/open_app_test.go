@@ -166,3 +166,37 @@ func TestOpenAppAccessDecisions(t *testing.T) {
 		}
 	}
 }
+
+func (s *openAppStore) OpenEndUser(ctx context.Context, tenant, app, session string) (string, error) {
+	if tenant != "w" || app != "app" {
+		return "", domain.ErrAppMissing
+	}
+	return "actor:" + session, nil
+}
+
+func TestOpenRuntimeActor(t *testing.T) {
+	c, _, ee := openSubjectFixture()
+	policy := domain.OpenPolicy{App: domain.RunApp, Personal: true, Resource: true}
+	bound := domain.OpenCaller{Key: &domain.OpenKey{Tenant: "w", Token: "key-id"}}
+	err := c.AuthorizeOpen(t.Context(), &bound, policy, "", "app", true)
+	if err != nil || bound.App.EndUserID != "actor:resource-token:key-id" || bound.App.SessionID != "resource-token:key-id" {
+		t.Fatal(err, bound.App)
+	}
+	member := domain.OpenCaller{Account: "member"}
+	if err = c.AuthorizeOpen(t.Context(), &member, policy, "", "app", true); err != nil || member.App.EndUserID != "" {
+		t.Fatal(err, member.App)
+	}
+	c.Config.Edition = "ENTERPRISE"
+	ee.mode = "sso_verified"
+	ext := domain.OpenCaller{OAuth: &domain.OAuthBearer{Email: "visitor@example.org"}}
+	if err = c.authorizeOpenApp(t.Context(), &ext, domain.RunApp, "app"); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.mountOpenEndUser(t.Context(), &ext); err != nil || ext.App.EndUserID != "actor:visitor@example.org" {
+		t.Fatal(err, ext.App)
+	}
+	ext.OAuth.Email = ""
+	if err = c.mountOpenEndUser(t.Context(), &ext); err == nil {
+		t.Fatal("empty external identity")
+	}
+}

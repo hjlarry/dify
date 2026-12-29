@@ -115,3 +115,11 @@ func (s *Store) OpenApp(ctx context.Context, app string) (domain.OpenAppTarget, 
 	}
 	return target, nil
 }
+
+func (s *Store) OpenEndUser(ctx context.Context, tenant, app, session string) (string, error) {
+	if session == "" {
+		return "", domain.ErrBearerInvalid
+	}
+	subject, err := s.appUser(ctx, tenant, app, "openapi", session, "")
+	return subject.EndUserID, err
+}

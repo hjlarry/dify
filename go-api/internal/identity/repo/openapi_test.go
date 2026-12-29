@@ -2,6 +2,7 @@ package repo
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -122,5 +123,46 @@ func TestOpenAppTarget(t *testing.T) {
 	pgtest.Exec(t, db, `UPDATE apps SET status='disabled' WHERE id=$1`, app)
 	if _, err := s.OpenApp(ctx, app); !errors.Is(err, domain.ErrOpenApp) {
 		t.Fatal(err)
+	}
+}
+
+func TestOpenEndUser(t *testing.T) {
+	db := pgtest.Open(t)
+	ctx := t.Context()
+	store := New(db, "")
+	tenant, one, two, deploy := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api)
+        VALUES($1,$3,'A','workflow',false,true),($2,$3,'B','chat',false,true)`, one, two, tenant)
+	session := "resource-token:" + uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'app-deploy',$4)`, deploy, tenant, one, session)
+	var wg sync.WaitGroup
+	ids := make([]string, 12)
+	for i := range ids {
+		wg.Go(func() {
+			id, err := store.OpenEndUser(ctx, tenant, one, session)
+			if err != nil {
+				t.Error(err)
+			}
+			ids[i] = id
+		})
+	}
+	wg.Wait()
+	for _, id := range ids {
+		if id == "" || id == deploy || id != ids[0] {
+			t.Fatal("session identity conflict")
+		}
+	}
+	for _, row := range []struct{ app, session string }{{one, "user@example.org"}, {two, session}} {
+		id, err := store.OpenEndUser(ctx, tenant, row.app, row.session)
+		if err != nil || id == ids[0] {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.OpenEndUser(ctx, uuid.NewString(), one, session); !errors.Is(err, domain.ErrAppMissing) {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM end_users WHERE type='openapi' AND NOT is_anonymous AND external_user_id=session_id").Scan(&n); err != nil || n != 3 {
+		t.Fatal(n, err)
 	}
 }

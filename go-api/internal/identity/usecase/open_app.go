@@ -126,3 +126,24 @@ func (c *Console) OpenAppPermission(ctx context.Context, caller domain.OpenCalle
 	}
 	return c.Enterprise.CheckAccess(ctx, w.ID, caller.Account, scene, kind, id)
 }
+
+// Resolve external actors from their admitted login only. A caller cannot
+// choose a session ID in a run, pause, stop, or event-stream payload.
+func (c *Console) mountOpenEndUser(ctx context.Context, caller *domain.OpenCaller) error {
+	var session string
+	switch {
+	case caller.Resource != nil && caller.Key != nil:
+		session = "resource-token:" + caller.Key.Token
+	case caller.External() && caller.OAuth.Email != "":
+		session = caller.OAuth.Email
+	default:
+		return domain.Reject(401, "unauthorized", "missing context for external user resolution")
+	}
+	target := caller.App
+	id, err := c.Accounts.OpenEndUser(ctx, target.TenantID, target.AppID, session)
+	if err != nil {
+		return err
+	}
+	target.EndUserID, target.SessionID = id, session
+	return nil
+}
