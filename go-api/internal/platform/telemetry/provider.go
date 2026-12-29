@@ -1,0 +1,87 @@
+package telemetry
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdk "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+)
+
+// Provider is process-local. A nil provider is a valid disabled recorder.
+type Provider struct {
+	tp       *sdk.TracerProvider
+	tracer   trace.Tracer
+	shutdown time.Duration
+	http     bool
+}
+
+func deployment(ctx context.Context, c Config) (sdk.SpanExporter, error) {
+	if _, err := endpoint(c.Endpoint); err != nil {
+		return nil, err
+	}
+	switch c.Protocol {
+	case "http", "http/protobuf":
+		opts := []otlptracehttp.Option{otlptracehttp.WithEndpointURL(c.Endpoint), otlptracehttp.WithTimeout(c.Timeout)}
+		if c.APIKey != "" {
+			opts = append(opts, otlptracehttp.WithHeaders(map[string]string{"Authorization": "Bearer " + c.APIKey}))
+		}
+		return otlptracehttp.New(ctx, opts...)
+	case "grpc":
+		opts := []otlptracegrpc.Option{otlptracegrpc.WithEndpointURL(c.Endpoint), otlptracegrpc.WithTimeout(c.Timeout)}
+		if c.APIKey != "" {
+			opts = append(opts, otlptracegrpc.WithHeaders(map[string]string{"authorization": "Bearer " + c.APIKey}))
+		}
+		return otlptracegrpc.New(ctx, opts...)
+	default:
+		return nil, errConfig
+	}
+}
+
+func processor(c Config, exporter sdk.SpanExporter) sdk.SpanProcessor {
+	return sdk.NewBatchSpanProcessor(exporter, sdk.WithBatchTimeout(c.Delay), sdk.WithExportTimeout(c.Timeout), sdk.WithMaxExportBatchSize(c.Batch), sdk.WithMaxQueueSize(c.Capacity))
+}
+
+// Exporter failures must not propagate request bodies, upstream URLs, keys
+// or a remote error payload into SDK error handlers.
+type sanitized struct{ sdk.SpanExporter }
+
+func (e sanitized) ExportSpans(ctx context.Context, spans []sdk.ReadOnlySpan) error {
+	if err := e.SpanExporter.ExportSpans(ctx, spans); err != nil {
+		return errExport
+	}
+	return nil
+}
+
+func New(ctx context.Context, c Config) (*Provider, error) {
+	if !c.Enabled {
+		return nil, nil
+	}
+	if c.Capacity <= 0 || c.Batch <= 0 || c.Delay <= 0 || c.Timeout <= 0 {
+		return nil, errConfig
+	}
+	e, err := deployment(ctx, c)
+	if err != nil {
+		return nil, errConfig
+	}
+	r := resource.NewSchemaless(attribute.String("service.name", c.Service), attribute.String("service.version", c.Version))
+	tp := sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.ParentBased(sdk.TraceIDRatioBased(c.Sample))), sdk.WithSpanProcessor(processor(c, sanitized{e})))
+	return &Provider{tp: tp, tracer: tp.Tracer("dify.go-api"), shutdown: c.Timeout, http: true}, nil
+}
+
+func (p *Provider) Close() {
+	if p == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), p.shutdown)
+	defer cancel()
+	if err := p.tp.Shutdown(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		slog.Warn("OTLP shutdown incomplete")
+	}
+}

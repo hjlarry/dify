@@ -4,6 +4,7 @@ package backend
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/document"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/provider"
 	plugins "github.com/langgenius/dify/go-api/internal/provider/adapter"
 	models "github.com/langgenius/dify/go-api/internal/provider/usecase"
@@ -28,6 +30,7 @@ import (
 )
 
 type Backend struct {
+	Telemetry  *telemetry.Provider
 	Storage    *db.Connections
 	Console    auth.Console
 	Tokens     auth.ServiceAuth
@@ -84,6 +87,14 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
+	serviceName := "dify-api"
+	if mux == nil {
+		serviceName = "dify-worker"
+	}
+	b.Telemetry, err = telemetry.New(ctx, telemetry.FromEnv(serviceName))
+	if err != nil {
+		slog.Warn("OTLP tracing disabled", "reason", err)
+	}
 	b.Chats = conversation.New(b.Storage.PG, b.Workflows)
 	return b, nil
 }
@@ -107,5 +118,6 @@ func (b *Backend) Close() {
 	if b.Daemon != nil {
 		b.Daemon.Close()
 	}
+	b.Telemetry.Close()
 	b.Storage.Close()
 }
