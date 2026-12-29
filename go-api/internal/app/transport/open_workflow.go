@@ -155,3 +155,47 @@ func (a API) openRestore(w http.ResponseWriter, r *http.Request, scope domain.Sc
 	httpserver.WriteJSON(w, 200, domain.View{"result": "success", "draft_hash": change.DraftHash})
 	return nil
 }
+
+func (a API) openReleaseCheck(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	snapshot, err := a.Service.Apps.ReleaseSnapshot(r.Context(), scope)
+	if err != nil {
+		return err
+	}
+	issues, err := a.Service.WorkflowIssues(r.Context(), scope, snapshot.Mode, snapshot.Draft)
+	if err != nil {
+		return err
+	}
+	hints := []domain.View{}
+	valid := len(issues) == 0
+	detail := "No issues"
+	if !valid {
+		detail = fmt.Sprintf("%d issue(s)", len(issues))
+		hints = append(hints, domain.View{"summary": "Export the draft, fix each issue by its loc, then check and import", "op": "export.console_app.dsl", "input": domain.View{"app_id": scope.App}, "form": nil})
+	}
+	test := "The last draft test passed on this draft"
+	if !snapshot.Tested {
+		test = "No passing draft test on the current draft"
+		hints = append(hints, draftTestHint(snapshot.Mode, scope.App, "Run the draft on the acceptance cases"))
+	}
+	httpserver.WriteJSON(w, 200, domain.View{
+		"ready": valid && snapshot.Tested,
+		"checks": []domain.View{
+			{"name": "draft_valid", "passed": valid, "detail": detail},
+			{"name": "tested", "passed": snapshot.Tested, "detail": test},
+		},
+		"state":   domain.View{"service_api_enabled": snapshot.ServiceAPI, "webapp_enabled": snapshot.WebApp},
+		"changes": snapshot.Draft.ChangesSince(snapshot.Published),
+		"issues":  issues, "hints": hints,
+	})
+	return nil
+}
+
+func draftTestHint(mode, app, summary string) domain.View {
+	op := "test.console_app.workflow"
+	input := domain.View{"app_id": app}
+	if mode == "advanced-chat" {
+		op = "test.console_app.advanced_chat"
+		input["query"] = nil
+	}
+	return domain.View{"summary": summary, "op": op, "input": input, "form": nil}
+}

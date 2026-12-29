@@ -28,6 +28,7 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("restore.console_app.version", author, a.authorOp("release", a.openRestore))
 	handle("publish.console_app", author, a.authorOp("release", a.openPublish))
 	handle("get.console_app.version", author, a.authorOp("versions", a.openVersions))
+	handle("check.console_app.release", author, a.authorOp("versions", a.openReleaseCheck))
 	handle("get.console_app.env", author, a.authorOp("versions", a.openEnvironment))
 	handle("set.console_app.env", author, a.authorOp("environment", a.openEnvironment))
 	handle("delete.console_app.env", author, a.authorOp("environment", a.openEnvironment))

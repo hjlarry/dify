@@ -384,7 +384,6 @@ GET	/mcp/knowledge
 GET	/mcp/openapi.json
 GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
-GET	/openapi/v1/apps/<string:app_id>/release:check
 GET	/openapi/v1/mcp/knowledge
 GET	/openapi/v1/oauth/device/approval-context
 GET	/openapi/v1/oauth/device/lookup
