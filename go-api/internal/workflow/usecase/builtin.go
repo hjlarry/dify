@@ -24,6 +24,7 @@ type BuiltinTools struct {
 	Message  string
 	Resolver BuiltinResolver
 	Client   ToolClient
+	Source   func(context.Context, nodes.ToolSpec) (provider.ToolRequest, error)
 }
 
 func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
@@ -35,7 +36,18 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 	if err != nil {
 		return binding, err
 	}
-	req, err := t.Resolver.ResolveTool(ctx, ProviderScope(t.Owner), id, spec.Name, spec.Credential)
+	var req provider.ToolRequest
+	switch spec.Source {
+	case "", "workspace":
+		req, err = t.Resolver.ResolveTool(ctx, ProviderScope(t.Owner), id, spec.Name, spec.Credential)
+	case "reuse_node", "end_user":
+		if t.Source == nil || spec.Node == "" {
+			return binding, provider.ErrCredentialMissing
+		}
+		req, err = t.Source(ctx, spec)
+	default:
+		return binding, provider.ErrInvalid
+	}
 	if err != nil {
 		return binding, err
 	}

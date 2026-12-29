@@ -117,3 +117,10 @@ FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.app_id=j.app
 WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.app_id=sqlc.arg(app)::text::uuid
 AND j.run_id=sqlc.arg(run_id)::text::uuid AND j.lease=sqlc.arg(lease)::text::uuid AND j.state='running'
 AND j.available_at>clock_timestamp() AND r.created_by=sqlc.arg(actor)::text::uuid AND r.status='running' AND r.stop_requested_at IS NULL;
+
+-- name: DraftBuilder :one
+SELECT coalesce(a.created_by::text,'')::text AS creator, j.role
+FROM apps a JOIN tenant_account_joins j ON j.tenant_id=a.tenant_id
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+  AND u.id=sqlc.arg(actor)::text::uuid AND a.status='normal';

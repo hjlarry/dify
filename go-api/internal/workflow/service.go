@@ -176,6 +176,11 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
 		return invalid, domain.ErrNoWorkflow
 	}
+	if t.Draft {
+		if err = s.requireTestCredentials(ctx, t.Principal, v.Graph, ""); err != nil {
+			return invalid, err
+		}
+	}
 	plan, err := s.compile(v, r.Entry)
 	if err != nil {
 		return invalid, err
@@ -380,7 +385,7 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 				return s.History(ctx, owner, j.Message, limit, files.Resolve)
 			}
 		}
-		bindings := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
+		bindings := adapter.ToolProviders{Builtin: usecase.BuiltinTools{Owner: owner, Message: j.Message, Resolver: s.Providers, Client: s.Client, Source: s.toolSource(j, owner, current, tools)}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: files}
 		rt.Tools.Resolve, rt.Tools.ResolveFile = bindings.Resolve, rt.TriggerFile
 		rt.Tools.Workflow = WorkflowCalls{Owner: owner, Tools: tools, Decrypt: s.decrypt, ResolveFile: files.Resolve,
 			Registry: func(child domain.RunOwner, p *engine.Plan) engine.Registry { return runtime(child, p).Registry() },

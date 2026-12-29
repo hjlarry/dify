@@ -75,6 +75,11 @@ func (s *Service) debug(ctx context.Context, r Request, id string, preview bool)
 	if preview && n.Type != "human-input" {
 		return d, identity.Reject(400, "invalid_param", "Node type must be human-input.")
 	}
+	if !preview {
+		if err = s.requireTestCredentials(ctx, p, v.Graph, id); err != nil {
+			return d, err
+		}
+	}
 	start := n.Type == "start" || strings.HasPrefix(n.Type, "trigger-")
 	bindings := nodes.DebugInputs(plan)
 	wanted := map[string]map[string]bool{"sys": {}}

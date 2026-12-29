@@ -11,6 +11,8 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
@@ -133,5 +135,73 @@ func TestDraftCredentialPreflight(t *testing.T) {
 	h.c.JSON("POST", path, nil, 403)
 	if h.checks.Load() != 6 {
 		t.Fatal("provider checked before authorization")
+	}
+}
+
+func TestDraftCredentialExecution(t *testing.T) {
+	h := newTestTools(t)
+	graph := strings.ReplaceAll(authGraph, "SELECTION", h.selected)
+	draft := h.draft(graph)
+	path := "apps/" + h.app + "/workflows/draft/"
+	inputs := engine.Fields{"inputs": engine.Fields{}}
+	h.outcome.Store("invalid")
+	for _, suffix := range []string{"run", "nodes/r/run"} {
+		result := h.c.JSON("POST", path+suffix, inputs, 400)
+		if result["code"] != "test_credentials_not_ready" || result["details"].(engine.Fields)["ready"] != false {
+			t.Fatal(result)
+		}
+	}
+	if h.calls.Load() != 0 || h.checks.Load() != 2 {
+		t.Fatal("invoked despite invalid credentials")
+	}
+	h.outcome.Store("valid")
+	single := h.c.JSON("POST", path+"nodes/r/run", inputs, 200)
+	if single["status"] != "succeeded" || single["outputs"].(engine.Fields)["text"] != "detail" {
+		t.Fatal(single)
+	}
+	frames := h.consoleStream("/workflows/draft/run", inputs)
+	end := frames[len(frames)-1]["data"].(engine.Fields)
+	if end["status"] != "succeeded" || end["outputs"].(engine.Fields)["result"] != "detail" || h.calls.Load() != 3 || h.checks.Load() != 7 {
+		t.Fatal(end, h.calls.Load(), h.checks.Load())
+	}
+	raw, _ := json.Marshal(frames)
+	if strings.Contains(string(raw), "selected-secret") {
+		t.Fatal("credential in SSE")
+	}
+	var saved string
+	if err := h.c.Storage.PG.QueryRow(t.Context(), "SELECT graph FROM workflows WHERE id=$1", draft).Scan(&saved); err != nil || saved != graph {
+		t.Fatal("draft was rewritten", err)
+	}
+	// A workflow can reuse an explicitly selected workspace credential too.
+	workspace := strings.ReplaceAll(graph, `"credential_source":"end_user","end_user_auth":{"purpose":"Lookup","allowed_credential_types":["api-key"]},"test_credential_id"`, `"credential_id"`)
+	pgtest.Exec(t, h.c.Storage.PG, "UPDATE workflows SET graph=$1 WHERE id=$2", workspace, draft)
+	single = h.c.JSON("POST", path+"nodes/r/run", inputs, 200)
+	if single["status"] != "succeeded" || h.calls.Load() != 4 || h.checks.Load() != 7 {
+		t.Fatal(single)
+	}
+}
+func TestDraftCredentialRecheckedByWorker(t *testing.T) {
+	h := newTestTools(t)
+	graph := strings.ReplaceAll(authGraph, "SELECTION", h.selected)
+	h.draft(graph)
+	req := workflow.Request{Target: domain.Target{Principal: domain.Principal{Tenant: h.c.Tenant, App: h.app, Role: "account", User: h.c.Account}, Draft: true}, Origin: "debugger", Inputs: engine.Fields{}}
+	for _, kind := range []string{"plugin", "role"} {
+		h.outcome.Store("valid")
+		e, err := h.s.Submit(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == "plugin" {
+			h.outcome.Store("expired")
+		} else {
+			pgtest.Exec(t, h.c.Storage.PG, "UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1", h.c.Account)
+		}
+		run := executeJob(t, h.s, e)
+		if run.Status != "failed" || h.calls.Load() != 0 {
+			t.Fatal(kind, run.Status, h.calls.Load())
+		}
+	}
+	if h.checks.Load() != 3 {
+		t.Fatal("unexpected provider checks", h.checks.Load())
 	}
 }

@@ -14,6 +14,8 @@ import (
 )
 
 type ToolSpec struct {
+	Node       string        `json:"-"`
+	Source     string        `json:"credential_source"`
 	Provider   string        `json:"provider_type"`
 	ID         string        `json:"provider_id"`
 	Name       string        `json:"tool_name"`
@@ -50,6 +52,10 @@ func toolSpec(in engine.Invocation) (ToolSpec, error) {
 	var spec ToolSpec
 	if err := in.Node.Decode(&spec); err != nil {
 		return spec, err
+	}
+	spec.Node = in.Node.ID
+	if spec.Source != "" && spec.Source != "workspace" && spec.Provider != "builtin" && spec.Provider != "plugin" {
+		return spec, toolError("ToolParameterError", "Invalid tool credential source")
 	}
 	if spec.ID == "" || spec.Name == "" {
 		return spec, toolError("ToolParameterError", "Tool provider and name are required")

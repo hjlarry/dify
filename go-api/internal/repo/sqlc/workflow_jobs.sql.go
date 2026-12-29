@@ -179,6 +179,32 @@ func (q *Queries) CreateScheduledRun(ctx context.Context, arg CreateScheduledRun
 	return result.RowsAffected(), nil
 }
 
+const draftBuilder = `-- name: DraftBuilder :one
+SELECT coalesce(a.created_by::text,'')::text AS creator, j.role
+FROM apps a JOIN tenant_account_joins j ON j.tenant_id=a.tenant_id
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+  AND u.id=$3::text::uuid AND a.status='normal'
+`
+
+type DraftBuilderParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Actor  string `json:"actor"`
+}
+
+type DraftBuilderRow struct {
+	Creator string `json:"creator"`
+	Role    string `json:"role"`
+}
+
+func (q *Queries) DraftBuilder(ctx context.Context, arg DraftBuilderParams) (DraftBuilderRow, error) {
+	row := q.db.QueryRow(ctx, draftBuilder, arg.Tenant, arg.App, arg.Actor)
+	var i DraftBuilderRow
+	err := row.Scan(&i.Creator, &i.Role)
+	return i, err
+}
+
 const executionDefinition = `-- name: ExecutionDefinition :one
 SELECT w.id::text AS id,w.tenant_id::text AS tenant,w.app_id::text AS app,a.mode,w.type,w.version,
        coalesce(w.kind,'')::text AS kind,w.graph,w.features,w.environment_variables,w.conversation_variables

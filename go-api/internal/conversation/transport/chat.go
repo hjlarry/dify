@@ -18,6 +18,7 @@ import (
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/platform/sse"
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	execution "github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
@@ -257,6 +258,11 @@ func (a API) stop(w http.ResponseWriter, r *http.Request, c domain.Caller, _ pay
 }
 
 func reject(w http.ResponseWriter, err error) {
+	var readiness *workflow.TestNotReady
+	if errors.As(err, &readiness) {
+		httpserver.WriteJSON(w, 400, httpserver.ErrorResponse{Status: 400, Code: "test_credentials_not_ready", Message: readiness.Error(), Details: readiness.Details()})
+		return
+	}
 	switch {
 	case errors.Is(err, context.Canceled):
 		return

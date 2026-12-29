@@ -324,3 +324,11 @@ func (s Runs) CreateToolFile(ctx context.Context, j domain.Job, f knowledge.Uplo
 	}
 	return leaseWrite(sqlc.New(s.Pool).InsertWorkflowToolFile(ctx, sqlc.InsertWorkflowToolFileParams{Tenant: o.Tenant, App: o.App, RunID: o.Run, Actor: o.User, Lease: j.Lease, Conversation: o.Conversation, FileID: f.ID, ObjectKey: f.Key, Media: f.Media, Name: f.Name, Size: int32(f.Size)}))
 }
+
+func (s Runs) DraftBuilder(ctx context.Context, p domain.Principal) (string, string, error) {
+	if p.Role != "account" || !p.Valid() {
+		return "", "", domain.ErrNoWorkflow
+	}
+	row, err := sqlc.New(s.Pool).DraftBuilder(ctx, sqlc.DraftBuilderParams{Tenant: p.Tenant, App: p.App, Actor: p.User})
+	return row.Creator, row.Role, noRow(err, domain.ErrNoWorkflow)
+}

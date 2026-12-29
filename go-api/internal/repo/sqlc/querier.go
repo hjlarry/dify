@@ -270,6 +270,7 @@ type Querier interface {
 	DocumentProgress(ctx context.Context, arg DocumentProgressParams) ([]DocumentProgressRow, error)
 	DocumentSummaryStatus(ctx context.Context, arg DocumentSummaryStatusParams) ([]DocumentSummaryStatusRow, error)
 	DocumentViews(ctx context.Context, arg DocumentViewsParams) ([]DocumentViewsRow, error)
+	DraftBuilder(ctx context.Context, arg DraftBuilderParams) (DraftBuilderRow, error)
 	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
 	DropMetadataField(ctx context.Context, arg DropMetadataFieldParams) error
 	DropModelBinding(ctx context.Context, arg DropModelBindingParams) error

@@ -3,10 +3,14 @@ package workflow
 import (
 	"context"
 	"errors"
+	"sync"
 
 	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 type TestCredential struct {
@@ -50,6 +54,11 @@ func (s *Service) testReadiness(ctx context.Context, p domain.Principal, graph, 
 		if !src.EndUser {
 			continue
 		}
+		if len(ready.Credentials) == 0 {
+			if err := s.testAccess(ctx, p); err != nil {
+				return TestReadiness{}, err
+			}
+		}
 		_, check, err := s.testTool(ctx, p, src, src.Tool)
 		if ctx.Err() != nil {
 			return TestReadiness{}, ctx.Err()
@@ -89,4 +98,92 @@ func testCredential(src app.ToolSource, check *provider.CredentialCheck, err err
 		item.Status = "connected"
 	}
 	return item
+}
+
+type TestNotReady struct{ TestReadiness }
+
+func (e *TestNotReady) Error() string { return "Required test credentials are not ready." }
+func (e *TestNotReady) Details() map[string]any {
+	return map[string]any{"credentials": e.Credentials, "ready": e.Ready}
+}
+
+func (s *Service) requireTestCredentials(ctx context.Context, p domain.Principal, graph, node string) error {
+	result, err := s.testReadiness(ctx, p, graph, node)
+	if err != nil {
+		return err
+	}
+	if !result.Ready {
+		return &TestNotReady{result}
+	}
+	return nil
+}
+
+func (s *Service) testAccess(ctx context.Context, p domain.Principal) error {
+	creator, role, err := s.Runs.DraftBuilder(ctx, p)
+	if err != nil {
+		return err
+	}
+	allowed := role == "owner" || role == "admin" || role == "editor"
+	auth := s.Providers.Auth
+	if auth.Config.RBACEnabled {
+		allowed = creator == p.User
+		if !allowed {
+			allowed, err = auth.Enterprise.CheckAccess(ctx, p.Tenant, p.User, "app_test_and_run", "app", p.App)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if !allowed {
+		return app.ErrForbidden
+	}
+	return nil
+}
+
+// Tool sources live in the immutable run graph, including references outside
+// the selected branch. Only the graph is cached. Access, visibility and
+// credentials are resolved again every time the node runs.
+func (s *Service) toolSource(j domain.Job, owner domain.RunOwner, plan *engine.Plan, tools *WorkflowTools) func(context.Context, nodes.ToolSpec) (provider.ToolRequest, error) {
+	graph := sync.OnceValues(func() (app.Graph, error) {
+		if owner == j.Owner {
+			return app.InspectGraph([]byte(j.Definition.Graph), true)
+		}
+		for _, source := range tools.sources {
+			if source.plan == plan && source.row.App == owner.App && source.row.Workflow == owner.Workflow {
+				return app.InspectGraph([]byte(source.row.Graph), true)
+			}
+		}
+		return app.Graph{}, provider.ErrInvalid
+	})
+	return func(ctx context.Context, spec nodes.ToolSpec) (provider.ToolRequest, error) {
+		var empty provider.ToolRequest
+		g, err := graph()
+		if err != nil {
+			return empty, err
+		}
+		sources, err := g.ToolSources(spec.Node)
+		if err != nil || len(sources) != 1 {
+			return empty, provider.ErrInvalid
+		}
+		src := sources[0]
+		if src.ProviderType != spec.Provider || src.Provider != spec.ID {
+			return empty, provider.ErrInvalid
+		}
+		if !src.EndUser {
+			id, err := provider.ToolID(src.Provider)
+			if err != nil {
+				return empty, err
+			}
+			return s.Providers.ResolveTool(ctx, usecase.ProviderScope(owner), id, spec.Name, src.Credential)
+		}
+		if owner != j.Owner || j.Origin != "debugger" || j.Definition.Version != "draft" {
+			return empty, provider.ErrCredentialMissing
+		}
+		p := owner.Principal()
+		if err = s.testAccess(ctx, p); err != nil {
+			return empty, err
+		}
+		req, _, err := s.testTool(ctx, p, src, spec.Name)
+		return req, err
+	}
 }
