@@ -62,7 +62,6 @@ type Credential struct {
 
 type Binding struct {
 	ID, CredentialID string
-	Legacy           string `json:"-"`
 	Valid            bool
 }
 
@@ -100,16 +99,10 @@ func (c Configuration) Credential(t Target, id string) (Credential, bool) {
 
 func (c Configuration) Active(t Target) (Credential, bool) {
 	b := c.Custom[t]
-	if !b.Valid {
+	if !b.Valid || b.CredentialID == "" {
 		return Credential{}, false
 	}
-	if b.CredentialID != "" {
-		return c.Credential(t, b.CredentialID)
-	}
-	if b.Legacy != "" && b.Legacy != "null" {
-		return Credential{Encrypted: b.Legacy}, true
-	}
-	return Credential{}, false
+	return c.Credential(t, b.CredentialID)
 }
 
 func (c Configuration) IsEnabled(t Target) bool {

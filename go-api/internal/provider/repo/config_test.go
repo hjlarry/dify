@@ -151,8 +151,11 @@ func TestLegacyAndPrivateProviderBindings(t *testing.T) {
 		}
 		return c
 	}
-	exec(`INSERT INTO provider_models(tenant_id,provider_name,model_name,model_type,encrypted_config,is_valid) VALUES($1,'openai','first','text-generation','legacy',true)`, a.Tenant)
-	if k, ok := get(a).Runtime(model); !ok || k.Encrypted != "legacy" {
+	key := uuid.NewString()
+	exec(`INSERT INTO provider_model_credentials(id,tenant_id,provider_name,model_name,model_type,credential_name,encrypted_config)
+	VALUES($1,$2,'openai','first','text-generation','original','legacy')`, key, a.Tenant)
+	exec(`INSERT INTO provider_models(tenant_id,provider_name,model_name,model_type,credential_id,is_valid) VALUES($1,'openai','first','text-generation',$2,true)`, a.Tenant, key)
+	if k, ok := get(a).Runtime(model); !ok || k.ID != key || k.Encrypted != "legacy" {
 		t.Fatal("legacy provider or model name lost")
 	}
 	private, shared := uuid.NewString(), uuid.NewString()

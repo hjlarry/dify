@@ -18,12 +18,10 @@ ORDER BY created_at,id;
 -- name: ListProviderBindings :many
 SELECT p.id::text AS id,p.provider_name,p.provider_type,''::text AS model_name,''::text AS model_type,
        coalesce(p.credential_id::text,'')::text AS credential_id,p.is_valid,
-       CASE WHEN p.credential_id IS NULL THEN coalesce(p.encrypted_config,'') ELSE '' END::text AS legacy_config,
        coalesce(p.quota_type,'')::text AS quota_type,p.quota_limit,p.quota_used
 FROM providers p WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
 UNION ALL
 SELECT m.id::text,m.provider_name,'custom'::text,m.model_name,m.model_type,coalesce(m.credential_id::text,''),m.is_valid,
-       CASE WHEN m.credential_id IS NULL THEN coalesce(m.encrypted_config,'') ELSE '' END::text,
        ''::text,NULL::bigint,NULL::bigint
 FROM provider_models m WHERE m.tenant_id=sqlc.arg(tenant)::text::uuid
 ORDER BY provider_name,model_type,model_name,id;
@@ -77,11 +75,11 @@ INSERT INTO provider_models(tenant_id,provider_name,model_name,model_type,is_val
 VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(provider),sqlc.arg(model),sqlc.arg(model_type),true,sqlc.arg(credential)::text::uuid);
 
 -- name: ChangeProviderBinding :execrows
-UPDATE providers SET is_valid=true,credential_id=nullif(sqlc.arg(credential)::text,'')::uuid,encrypted_config=NULL,updated_at=now()
+UPDATE providers SET is_valid=true,credential_id=nullif(sqlc.arg(credential)::text,'')::uuid,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(id)::text::uuid AND provider_type='custom';
 
 -- name: ChangeModelBinding :execrows
-UPDATE provider_models SET is_valid=true,credential_id=nullif(sqlc.arg(credential)::text,'')::uuid,encrypted_config=NULL,updated_at=now()
+UPDATE provider_models SET is_valid=true,credential_id=nullif(sqlc.arg(credential)::text,'')::uuid,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(id)::text::uuid;
 
 -- name: DropProviderBinding :exec

@@ -72,7 +72,7 @@ func (s *Service) bindHosting(ctx context.Context, w *Workspace, target domain.T
 		}
 		if offer.Unit == "tokens" {
 			for _, row := range legacy[p.ID] {
-				if row.Name == "free" && row.Valid && row.Limit != nil && row.Used != nil && row.Legacy != "" {
+				if row.Name == "free" && row.Valid && row.Limit != nil && row.Used != nil && row.CredentialID != "" {
 					row.Unit = "tokens"
 					w.Config.System[p.ID] = []domain.Quota{row}
 					break
@@ -151,7 +151,11 @@ func (w Workspace) pick(t domain.Target) (selection, error) {
 		if *q.Limit >= 0 && *q.Used >= *q.Limit {
 			return selection{}, commercial.ErrQuotaExceeded
 		}
-		chosen := selection{credential: domain.Credential{Encrypted: q.Legacy}}
+		credential, ok := w.Config.Credential(domain.Target{Provider: t.Provider}, q.CredentialID)
+		if !ok || credential.Encrypted == "" {
+			return selection{}, domain.ErrCredentials
+		}
+		chosen := selection{credential: credential}
 		if *q.Limit != -1 {
 			chosen.cost = &domain.Cost{Bucket: "free", ProviderRow: q.ID}
 		}

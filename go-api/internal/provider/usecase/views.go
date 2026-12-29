@@ -185,7 +185,7 @@ func (s *Service) Models(ctx context.Context, w Workspace, p domain.Provider, ty
 		} else if errors.Is(err, commercial.ErrQuotaExceeded) {
 			status = "quota-exceeded"
 		}
-		if b, exists := w.Config.Custom[key]; exists && b.CredentialID == "" && b.Legacy == "" {
+		if b, exists := w.Config.Custom[key]; exists && b.CredentialID == "" {
 			status = "credential-removed"
 		}
 		if !w.Config.IsEnabled(key) {

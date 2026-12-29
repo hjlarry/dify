@@ -172,7 +172,7 @@ func (q *Queries) ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) 
 }
 
 const changeModelBinding = `-- name: ChangeModelBinding :execrows
-UPDATE provider_models SET is_valid=true,credential_id=nullif($1::text,'')::uuid,encrypted_config=NULL,updated_at=now()
+UPDATE provider_models SET is_valid=true,credential_id=nullif($1::text,'')::uuid,updated_at=now()
 WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
 `
 
@@ -219,7 +219,7 @@ func (q *Queries) ChangeModelEnabled(ctx context.Context, arg ChangeModelEnabled
 }
 
 const changeProviderBinding = `-- name: ChangeProviderBinding :execrows
-UPDATE providers SET is_valid=true,credential_id=nullif($1::text,'')::uuid,encrypted_config=NULL,updated_at=now()
+UPDATE providers SET is_valid=true,credential_id=nullif($1::text,'')::uuid,updated_at=now()
 WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid AND provider_type='custom'
 `
 
@@ -390,12 +390,10 @@ func (q *Queries) HasProviderCredentials(ctx context.Context, arg HasProviderCre
 const listProviderBindings = `-- name: ListProviderBindings :many
 SELECT p.id::text AS id,p.provider_name,p.provider_type,''::text AS model_name,''::text AS model_type,
        coalesce(p.credential_id::text,'')::text AS credential_id,p.is_valid,
-       CASE WHEN p.credential_id IS NULL THEN coalesce(p.encrypted_config,'') ELSE '' END::text AS legacy_config,
        coalesce(p.quota_type,'')::text AS quota_type,p.quota_limit,p.quota_used
 FROM providers p WHERE p.tenant_id=$1::text::uuid
 UNION ALL
 SELECT m.id::text,m.provider_name,'custom'::text,m.model_name,m.model_type,coalesce(m.credential_id::text,''),m.is_valid,
-       CASE WHEN m.credential_id IS NULL THEN coalesce(m.encrypted_config,'') ELSE '' END::text,
        ''::text,NULL::bigint,NULL::bigint
 FROM provider_models m WHERE m.tenant_id=$1::text::uuid
 ORDER BY provider_name,model_type,model_name,id
@@ -409,7 +407,6 @@ type ListProviderBindingsRow struct {
 	ModelType    string `json:"model_type"`
 	CredentialID string `json:"credential_id"`
 	IsValid      bool   `json:"is_valid"`
-	LegacyConfig string `json:"legacy_config"`
 	QuotaType    string `json:"quota_type"`
 	QuotaLimit   *int64 `json:"quota_limit"`
 	QuotaUsed    *int64 `json:"quota_used"`
@@ -432,7 +429,6 @@ func (q *Queries) ListProviderBindings(ctx context.Context, tenant string) ([]Li
 			&i.ModelType,
 			&i.CredentialID,
 			&i.IsValid,
-			&i.LegacyConfig,
 			&i.QuotaType,
 			&i.QuotaLimit,
 			&i.QuotaUsed,

@@ -89,7 +89,7 @@ func TestLLMUsageAndQuota(t *testing.T) {
 	t.Setenv("HOSTED_MODEL_CREDIT_CONFIG", "test-chat:3, free-chat:0, denied:0")
 	billing := &llmPool{tenant: tenant, plan: "sandbox", balance: commercial.Balance{Quota: 5, Usage: 2}}
 	pg := pgtest.Open(t)
-	pgtest.Exec(t, pg, `INSERT INTO providers(tenant_id,provider_name,provider_type,quota_type,quota_limit,quota_used,is_valid,encrypted_config) VALUES($1,'openai','system','paid',1000,0,true,'legacy-invalid')`, tenant)
+	pgtest.Exec(t, pg, `INSERT INTO providers(tenant_id,provider_name,provider_type,quota_type,quota_limit,quota_used,is_valid) VALUES($1,'openai','system','paid',1000,0,true)`, tenant)
 	cfg := config.Config{BillingEnabled: true, PluginDaemonURL: daemon.URL, PluginDaemonKey: mock.Key, PluginDaemonTimeout: 5 * time.Second}
 	svc, client, err := provider.Register(nil, &db.Connections{PG: pg}, &accounts.Console{Config: cfg, SaaS: billing}, nil)
 	if err != nil {
@@ -149,7 +149,9 @@ func TestLLMUsageAndQuota(t *testing.T) {
 	}
 	// A custom account credential must neither reserve platform credits
 	// nor depend on balance availability.
-	pgtest.Exec(t, pg, `INSERT INTO providers(tenant_id,provider_name,provider_type,is_valid,encrypted_config) VALUES($1,'openai','custom',true,'{}')`, tenant)
+	pgtest.Exec(t, pg, `WITH credential AS (
+ INSERT INTO provider_credentials(tenant_id,provider_name,credential_name,encrypted_config) VALUES($1,'openai','custom','{}') RETURNING id
+) INSERT INTO providers(tenant_id,provider_name,provider_type,is_valid,credential_id) SELECT $1,'openai','custom',true,id FROM credential`, tenant)
 	billing.plan = ""
 	if m, err := get("test-chat"); err != nil || m.Cost != nil || m.Credentials["openai_api_key"] != nil {
 		t.Fatal("unexpected hosted dependency", err)

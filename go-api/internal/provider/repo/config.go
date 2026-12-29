@@ -57,7 +57,7 @@ func read(ctx context.Context, q *sqlc.Queries, s domain.Scope) (domain.Configur
 		if !ok {
 			continue
 		}
-		b := domain.Binding{ID: r.ID, CredentialID: r.CredentialID, Legacy: r.LegacyConfig, Valid: r.IsValid}
+		b := domain.Binding{ID: r.ID, CredentialID: r.CredentialID, Valid: r.IsValid}
 		if r.ProviderType == "system" {
 			c.System[key.Provider] = append(c.System[key.Provider], domain.Quota{Binding: b, Name: r.QuotaType, Limit: r.QuotaLimit, Used: r.QuotaUsed})
 		} else if r.ProviderType == "custom" && !canonical[key] {
