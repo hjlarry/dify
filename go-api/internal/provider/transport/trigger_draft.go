@@ -22,12 +22,15 @@ func (a API) registerTriggerDrafts(mux *http.ServeMux) {
 	}
 }
 
-func triggerID(r *http.Request) (domain.ID, error) {
+func pathProvider(r *http.Request) string {
 	raw := r.PathValue("provider")
 	if org := r.PathValue("author"); org != "" {
 		raw = org + "/" + r.PathValue("plugin") + "/" + raw
 	}
-	return domain.ParseID(raw)
+	return raw
+}
+func triggerID(r *http.Request) (domain.ID, error) {
+	return domain.ParseID(pathProvider(r))
 }
 
 func (a API) triggerChange(op string) action {

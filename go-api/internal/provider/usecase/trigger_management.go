@@ -104,7 +104,7 @@ func (s *Service) ChangeTrigger(ctx context.Context, sc domain.Scope, provider d
 			if err != nil {
 				return err
 			}
-			row.Properties, err = s.sealTriggerFields(ctx, sc.Tenant, p, "properties", restoreTriggerFields(edit.Properties, original))
+			row.Properties, err = s.sealTriggerFields(ctx, sc.Tenant, p, "properties", restoreHiddenFields(edit.Properties, original))
 			return err
 		}
 		return s.rebuildTrigger(ctx, p, row, edit, endpoint, ensure)
@@ -122,7 +122,7 @@ func (s *Service) rebuildTrigger(ctx context.Context, p domain.TriggerProvider, 
 	}
 	next := creds
 	if len(edit.Credentials) > 0 {
-		next = restoreTriggerFields(edit.Credentials, creds)
+		next = restoreHiddenFields(edit.Credentials, creds)
 	}
 	sealed, err := s.sealTriggerFields(ctx, row.Tenant, p, row.Kind, next)
 	if err != nil {
@@ -146,6 +146,6 @@ func (s *Service) rebuildTrigger(ctx context.Context, p domain.TriggerProvider, 
 		return domain.ErrSubscriptionProvider
 	}
 	row.Expires, row.Credentials = created.Expires, sealed
-	row.Properties, err = s.sealTriggerFields(ctx, row.Tenant, p, "properties", restoreTriggerFields(created.Properties, props))
+	row.Properties, err = s.sealTriggerFields(ctx, row.Tenant, p, "properties", restoreHiddenFields(created.Properties, props))
 	return err
 }

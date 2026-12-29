@@ -34,9 +34,7 @@ DELETE	/console/api/workspaces/current/rbac/datasets/<uuid:dataset_id>/access-po
 DELETE	/console/api/workspaces/current/rbac/roles/<uuid:role_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>
 DELETE	/console/api/workspaces/current/skills/<string:skill_id>/versions/<string:version_id>
-DELETE	/console/api/workspaces/current/tool-provider/builtin/<path:provider>/oauth/custom-client
 DELETE	/console/api/workspaces/current/tool-provider/mcp
-DELETE	/console/api/workspaces/current/trigger-provider/<path:provider>/oauth/client
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
@@ -630,7 +628,6 @@ POST	/console/api/workspaces/current/tool-provider/mcp/auth
 POST	/console/api/workspaces/current/tool-provider/workflow/create
 POST	/console/api/workspaces/current/tool-provider/workflow/delete
 POST	/console/api/workspaces/current/tool-provider/workflow/update
-POST	/console/api/workspaces/current/trigger-provider/<path:provider>/oauth/client
 POST	/console/api/workspaces/custom-config
 POST	/console/api/workspaces/custom-config/webapp-logo/upload
 POST	/console/api/workspaces/info

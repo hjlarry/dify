@@ -86,7 +86,7 @@ func (s *Service) EditTriggerDraft(ctx context.Context, sc domain.Scope, id doma
 	return out, err
 }
 
-func restoreTriggerFields(values, original domain.Credentials) domain.Credentials {
+func restoreHiddenFields(values, original domain.Credentials) domain.Credentials {
 	out := maps.Clone(values)
 	for k, v := range out {
 		if v == domain.Hidden {
@@ -120,5 +120,5 @@ func (s *Service) VerifyTriggerSubscription(ctx context.Context, sc domain.Scope
 	if err != nil {
 		return err
 	}
-	return s.validateTrigger(ctx, sc, p, restoreTriggerFields(values, original))
+	return s.validateTrigger(ctx, sc, p, restoreHiddenFields(values, original))
 }
