@@ -11,9 +11,14 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
+type CallMaterial struct {
+	engine.File
+	Key string `json:"-"`
+}
+
 // CallMaterials checks an already authenticated parent. Preserve first
 // occurrence order regardless of the database's result order.
-func (s Runs) CallMaterials(ctx context.Context, p domain.CallParent, refs []string, partial bool) ([]engine.File, error) {
+func (s Runs) CallMaterials(ctx context.Context, p domain.CallParent, refs []string, partial bool) ([]CallMaterial, error) {
 	if len(refs) == 0 {
 		return nil, nil
 	}
@@ -43,13 +48,13 @@ func (s Runs) CallMaterials(ctx context.Context, p domain.CallParent, refs []str
 	if err != nil {
 		return nil, domain.ErrMaterialCheck
 	}
-	byID := map[string]engine.File{}
+	byID := map[string]CallMaterial{}
 	for _, row := range rows {
 		ext := row.Extension
 		if row.Method == "tool_file" {
 			ext = strings.TrimPrefix(path.Ext(row.Name), ".")
 		}
-		byID[row.ID] = engine.File{Type: domain.MaterialKind(row.Media), TransferMethod: row.Method, Reference: engine.FileReference(row.ID), Filename: row.Name, Size: row.Size, MIMEType: row.Media, Extension: ext}
+		byID[row.ID] = CallMaterial{Key: row.ObjectKey, File: engine.File{Type: domain.MaterialKind(row.Media), TransferMethod: row.Method, Reference: engine.FileReference(row.ID), Filename: row.Name, Size: row.Size, MIMEType: row.Media, Extension: ext}}
 	}
 	if !partial && len(ids) != len(rows) {
 		for _, id := range arg.Tools {
@@ -59,7 +64,7 @@ func (s Runs) CallMaterials(ctx context.Context, p domain.CallParent, refs []str
 		}
 		return nil, domain.ErrMaterialMissing
 	}
-	out := make([]engine.File, 0, len(rows))
+	out := make([]CallMaterial, 0, len(rows))
 	for _, id := range ids {
 		if f, ok := byID[id]; ok {
 			out = append(out, f)

@@ -62,6 +62,19 @@ func offerCalls(ctx context.Context, q *sqlc.Queries, p domain.CallParent, rows 
 			v.Partial = append(v.Partial, msg)
 		}
 	}
+	if len(updates) > 0 {
+		ids := make([]string, len(updates))
+		for i, u := range updates {
+			ids[i] = u.ID
+		}
+		files, err := deliveredFiles(ctx, q, p, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range updates {
+			updates[i].Files = files[updates[i].ID]
+		}
+	}
 	return updates, nil
 }
 

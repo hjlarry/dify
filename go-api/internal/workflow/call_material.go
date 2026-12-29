@@ -50,10 +50,12 @@ func (s *Service) callMaterials(ctx context.Context, p domain.CallParent, refs [
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range items {
-		if err := checkMaterial(f, files, s.Knowledge.Files.Limits); err != nil {
+	filesOut := make([]engine.File, 0, len(items))
+	for _, item := range items {
+		if err := checkMaterial(item.File, files, s.Knowledge.Files.Limits); err != nil {
 			return nil, err
 		}
+		filesOut = append(filesOut, item.File)
 	}
-	return items, nil
+	return filesOut, nil
 }

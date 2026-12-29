@@ -109,6 +109,7 @@ type Querier interface {
 	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
+	CallProducerKey(ctx context.Context, arg CallProducerKeyParams) (string, error)
 	CallProgressHistory(ctx context.Context, arg CallProgressHistoryParams) ([]CallProgressHistoryRow, error)
 	CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchorParams) (CallQuestionAnchorRow, error)
 	CallTerminalAnchor(ctx context.Context, arg CallTerminalAnchorParams) (pgtype.Timestamp, error)
@@ -214,6 +215,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
@@ -433,6 +435,7 @@ type Querier interface {
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
+	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
@@ -557,6 +560,7 @@ type Querier interface {
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) error
+	StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error)
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)
 	StoreKeywordTable(ctx context.Context, arg StoreKeywordTableParams) error
 	StorePluginPermissions(ctx context.Context, arg StorePluginPermissionsParams) error

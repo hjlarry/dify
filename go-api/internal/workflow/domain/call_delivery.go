@@ -24,6 +24,7 @@ type ResultReceipt struct {
 }
 
 type CallUpdate struct {
+	Files                                []CallFile
 	Kind, ID, Token, Key, Status, Reason string
 	Sequence                             int32
 	Payload                              json.RawMessage

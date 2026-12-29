@@ -81,6 +81,18 @@ type AgentCallContext struct {
 	NativeCheckpointFingerprint *string     `json:"native_checkpoint_fingerprint"`
 }
 
+type AgentCallFile struct {
+	ID        pgtype.UUID      `json:"id"`
+	TenantID  pgtype.UUID      `json:"tenant_id"`
+	CallID    pgtype.UUID      `json:"call_id"`
+	FileID    pgtype.UUID      `json:"file_id"`
+	Name      string           `json:"name"`
+	MimeType  string           `json:"mime_type"`
+	Size      int32            `json:"size"`
+	SourceUrl *string          `json:"source_url"`
+	CreatedAt pgtype.Timestamp `json:"created_at"`
+}
+
 type AgentCallMessage struct {
 	ID               pgtype.UUID      `json:"id"`
 	TenantID         pgtype.UUID      `json:"tenant_id"`

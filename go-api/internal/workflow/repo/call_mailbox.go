@@ -51,6 +51,11 @@ func (s Runs) QueryCall(ctx context.Context, p domain.CallParent, id string, aft
 		if err != nil {
 			return err
 		}
+		files, err := deliveredFiles(ctx, q, p, []string{id})
+		if err != nil {
+			return err
+		}
+		v.Files = files[id]
 		page, err = c.page(ctx, q, after, false)
 		return err
 	})

@@ -53,6 +53,9 @@ func queryResponse(c run.CallRecord, page run.CallPage) fields {
 	}
 	out := fields{"kind": "call", "call_id": c.ID, "context_id": callValue(c.Context), "status": c.Status, "input": c.Input, "output": c.Output, "reason": callValue(c.Reason),
 		"stop_requested": !c.StopRequested.IsZero(), "consumed": c.Consumed, "events": page.Items, "can_supplement": c.CanSupplement, "next_sequence": page.Cursor, "has_more": page.More}
+	if len(c.Files) > 0 {
+		out["files"] = c.Files
+	}
 	if facts := callDetails(c); len(facts) > 0 {
 		out["status_details"] = facts
 	}
@@ -64,6 +67,9 @@ func updateResponse(u run.CallUpdate) fields {
 	switch u.Kind {
 	case "terminal":
 		result := fields{"key": u.Key, "status": u.Status, "output_data": u.Payload, "reason": callValue(u.Reason)}
+		if len(u.Files) > 0 {
+			result["files"] = u.Files
+		}
 		if len(u.Partial) > 0 {
 			result["partial_events"] = u.Partial
 		}

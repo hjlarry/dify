@@ -18,6 +18,7 @@ const (
 
 // CallRecord deliberately excludes dispatch and delivery credentials.
 type CallRecord struct {
+	Files []CallFile
 	CallReceipt
 	Target                                                                        CallTarget
 	Status, Previous, Snapshot, Execution, TaskName, Format                       string

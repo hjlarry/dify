@@ -11,11 +11,11 @@ import (
 
 const agentCallMaterials = `-- name: AgentCallMaterials :many
 SELECT u.id::text AS id,u.name::text AS name,u.size::bigint AS size,u.extension::text AS extension,
-    coalesce(u.mime_type,'')::text AS media,'local_file'::text AS method
+    coalesce(u.mime_type,'')::text AS media,'local_file'::text AS method,u.key::text AS object_key
 FROM upload_files u WHERE u.tenant_id=$1::text::uuid
  AND u.id=ANY($2::text[]::uuid[])
 UNION ALL
-SELECT t.id::text,t.name::text,t.size::bigint,''::text,t.mimetype::text,'tool_file'::text
+SELECT t.id::text,t.name::text,t.size::bigint,''::text,t.mimetype::text,'tool_file'::text,t.file_key::text
 FROM tool_files t WHERE t.tenant_id=$1::text::uuid
  AND t.id=ANY($3::text[]::uuid[])
  AND (t.agent_run_id=nullif($4::text,'')::uuid OR EXISTS(
@@ -40,6 +40,7 @@ type AgentCallMaterialsRow struct {
 	Extension string `json:"extension"`
 	Media     string `json:"media"`
 	Method    string `json:"method"`
+	ObjectKey string `json:"object_key"`
 }
 
 // A transfer cannot select a blob key. A ToolFile requires the producer's
@@ -67,6 +68,74 @@ func (q *Queries) AgentCallMaterials(ctx context.Context, arg AgentCallMaterials
 			&i.Extension,
 			&i.Media,
 			&i.Method,
+			&i.ObjectKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const callProducerKey = `-- name: CallProducerKey :one
+SELECT file_key::text FROM tool_files
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid AND agent_run_id=$3::text::uuid
+`
+
+type CallProducerKeyParams struct {
+	Tenant string `json:"tenant"`
+	FileID string `json:"file_id"`
+	Native string `json:"native"`
+}
+
+func (q *Queries) CallProducerKey(ctx context.Context, arg CallProducerKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, callProducerKey, arg.Tenant, arg.FileID, arg.Native)
+	var file_key string
+	err := row.Scan(&file_key)
+	return file_key, err
+}
+
+const deliveredCallFiles = `-- name: DeliveredCallFiles :many
+SELECT f.id, f.tenant_id, f.call_id, f.file_id, f.name, f.mime_type, f.size, f.source_url, f.created_at FROM agent_call_files f JOIN agent_calls c ON c.tenant_id=f.tenant_id AND c.id=f.call_id
+WHERE c.parent_run_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
+ AND c.tenant_id=$3::text::uuid AND c.id=ANY($4::text[]::uuid[])
+ORDER BY f.created_at,f.id
+`
+
+type DeliveredCallFilesParams struct {
+	Launch string   `json:"launch"`
+	Root   string   `json:"root"`
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+func (q *Queries) DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error) {
+	rows, err := q.db.Query(ctx, deliveredCallFiles,
+		arg.Launch,
+		arg.Root,
+		arg.Tenant,
+		arg.Ids,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentCallFile{}
+	for rows.Next() {
+		var i AgentCallFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CallID,
+			&i.FileID,
+			&i.Name,
+			&i.MimeType,
+			&i.Size,
+			&i.SourceUrl,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -149,4 +218,63 @@ func (q *Queries) OriginalCallPlan(ctx context.Context, arg OriginalCallPlanPara
 		&i.OutputSealedAt,
 	)
 	return i, err
+}
+
+const publishCallFile = `-- name: PublishCallFile :one
+INSERT INTO agent_call_files(id,tenant_id,call_id,file_id,name,mime_type,size,source_url,created_at)
+SELECT gen_random_uuid(),t.tenant_id,$1::text::uuid,t.id,t.name,t.mimetype,t.size,t.original_url,timezone('UTC',clock_timestamp())
+FROM tool_files t WHERE t.tenant_id=$2::text::uuid AND t.id=$3::text::uuid
+ AND t.agent_run_id=$4::text::uuid AND t.file_key=$5
+ON CONFLICT(tenant_id,call_id,file_id) DO UPDATE SET file_id=excluded.file_id
+RETURNING id, tenant_id, call_id, file_id, name, mime_type, size, source_url, created_at
+`
+
+type PublishCallFileParams struct {
+	CallID    string `json:"call_id"`
+	Tenant    string `json:"tenant"`
+	FileID    string `json:"file_id"`
+	Native    string `json:"native"`
+	ObjectKey string `json:"object_key"`
+}
+
+func (q *Queries) PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error) {
+	row := q.db.QueryRow(ctx, publishCallFile,
+		arg.CallID,
+		arg.Tenant,
+		arg.FileID,
+		arg.Native,
+		arg.ObjectKey,
+	)
+	var i AgentCallFile
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CallID,
+		&i.FileID,
+		&i.Name,
+		&i.MimeType,
+		&i.Size,
+		&i.SourceUrl,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const storeCallSlots = `-- name: StoreCallSlots :execrows
+UPDATE agent_calls SET output_file_slots=$1::jsonb
+WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
+`
+
+type StoreCallSlotsParams struct {
+	Slots  []byte `json:"slots"`
+	Tenant string `json:"tenant"`
+	CallID string `json:"call_id"`
+}
+
+func (q *Queries) StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, storeCallSlots, arg.Slots, arg.Tenant, arg.CallID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
