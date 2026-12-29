@@ -11,6 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const appTriggerList = `-- name: AppTriggerList :many
+SELECT id, tenant_id, app_id, node_id, trigger_type, title, provider_name, status, created_at, updated_at FROM app_triggers
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ORDER BY created_at DESC,id DESC
+`
+
+type AppTriggerListParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) AppTriggerList(ctx context.Context, arg AppTriggerListParams) ([]AppTrigger, error) {
+	rows, err := q.db.Query(ctx, appTriggerList, arg.Tenant, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppTrigger{}
+	for rows.Next() {
+		var i AppTrigger
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.AppID,
+			&i.NodeID,
+			&i.TriggerType,
+			&i.Title,
+			&i.ProviderName,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bindWorkflowPlugin = `-- name: BindWorkflowPlugin :exec
 INSERT INTO workflow_plugin_triggers (tenant_id,app_id,node_id,provider_id,event_name,subscription_id)
 VALUES($1::text::uuid,$2::text::uuid,$3,$4,$5,$6)
@@ -97,6 +139,44 @@ func (q *Queries) BindWorkflowWebhook(ctx context.Context, arg BindWorkflowWebho
 	return err
 }
 
+const enableAppTrigger = `-- name: EnableAppTrigger :one
+UPDATE app_triggers SET status=CASE WHEN $1::boolean THEN 'enabled' ELSE 'disabled' END,
+ updated_at=CASE WHEN ($1::boolean AND status='enabled') OR (NOT $1::boolean AND status='disabled')
+ THEN updated_at ELSE now() END
+WHERE tenant_id=$2::text::uuid AND app_id=$3::text::uuid AND id=$4::text::uuid
+RETURNING id, tenant_id, app_id, node_id, trigger_type, title, provider_name, status, created_at, updated_at
+`
+
+type EnableAppTriggerParams struct {
+	Enabled   bool   `json:"enabled"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	TriggerID string `json:"trigger_id"`
+}
+
+func (q *Queries) EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error) {
+	row := q.db.QueryRow(ctx, enableAppTrigger,
+		arg.Enabled,
+		arg.Tenant,
+		arg.App,
+		arg.TriggerID,
+	)
+	var i AppTrigger
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AppID,
+		&i.NodeID,
+		&i.TriggerType,
+		&i.Title,
+		&i.ProviderName,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const pruneAppTriggers = `-- name: PruneAppTriggers :exec
 WITH webhooks AS (
  DELETE FROM workflow_webhook_triggers w
@@ -169,4 +249,34 @@ func (q *Queries) PublishAppTrigger(ctx context.Context, arg PublishAppTriggerPa
 		arg.Provider,
 	)
 	return err
+}
+
+const workflowWebhook = `-- name: WorkflowWebhook :one
+SELECT id::text AS id,node_id,webhook_id,created_at FROM workflow_webhook_triggers
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid AND node_id=$3
+`
+
+type WorkflowWebhookParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	NodeID string `json:"node_id"`
+}
+
+type WorkflowWebhookRow struct {
+	ID        string           `json:"id"`
+	NodeID    string           `json:"node_id"`
+	WebhookID string           `json:"webhook_id"`
+	CreatedAt pgtype.Timestamp `json:"created_at"`
+}
+
+func (q *Queries) WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error) {
+	row := q.db.QueryRow(ctx, workflowWebhook, arg.Tenant, arg.App, arg.NodeID)
+	var i WorkflowWebhookRow
+	err := row.Scan(
+		&i.ID,
+		&i.NodeID,
+		&i.WebhookID,
+		&i.CreatedAt,
+	)
+	return i, err
 }

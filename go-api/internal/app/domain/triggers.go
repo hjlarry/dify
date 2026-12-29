@@ -1,9 +1,11 @@
 package domain
 
 import (
+	"context"
 	"encoding/json"
 	"unicode/utf8"
 
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	trigger "github.com/langgenius/dify/go-api/internal/trigger/domain"
 )
 
@@ -66,4 +68,37 @@ func (g Graph) TriggerBindings(publish bool) ([]TriggerBinding, error) {
 		result = append(result, item)
 	}
 	return result, nil
+}
+
+var (
+	ErrTriggerApp = identity.Reject(404, "app_not_found", "App not found.")
+	ErrTrigger    = identity.Reject(404, "app_trigger_not_found", "Trigger not found.")
+	ErrWebhook    = identity.Reject(404, "webhook_trigger_not_found", "Webhook trigger not found for this node.")
+)
+
+type Triggers interface {
+	Webhook(context.Context, Scope, string) (WebhookInfo, error)
+	Triggers(context.Context, Scope) ([]TriggerInfo, error)
+	EnableTrigger(context.Context, Scope, string, bool) (TriggerInfo, error)
+}
+
+type WebhookInfo struct {
+	ID      string `json:"id"`
+	Node    string `json:"node_id"`
+	Webhook string `json:"webhook_id"`
+	Public  string `json:"webhook_url"`
+	Debug   string `json:"webhook_debug_url"`
+	Created string `json:"created_at"`
+}
+
+type TriggerInfo struct {
+	ID       string `json:"id"`
+	Kind     string `json:"trigger_type"`
+	Title    string `json:"title"`
+	Node     string `json:"node_id"`
+	Provider string `json:"provider_name"`
+	Icon     string `json:"icon"`
+	Status   string `json:"status"`
+	Created  string `json:"created_at"`
+	Updated  string `json:"updated_at"`
 }

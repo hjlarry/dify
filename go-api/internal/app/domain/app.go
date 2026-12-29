@@ -94,6 +94,7 @@ type Key struct {
 }
 
 type Store interface {
+	Triggers
 	Transfers
 	Tags
 	Workflows

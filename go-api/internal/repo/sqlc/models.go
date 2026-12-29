@@ -137,6 +137,19 @@ type AgentCallParentRun struct {
 	OutputSealedAt        pgtype.Timestamp `json:"output_sealed_at"`
 }
 
+type AppTrigger struct {
+	ID           pgtype.UUID      `json:"id"`
+	TenantID     pgtype.UUID      `json:"tenant_id"`
+	AppID        pgtype.UUID      `json:"app_id"`
+	NodeID       string           `json:"node_id"`
+	TriggerType  string           `json:"trigger_type"`
+	Title        string           `json:"title"`
+	ProviderName *string          `json:"provider_name"`
+	Status       string           `json:"status"`
+	CreatedAt    pgtype.Timestamp `json:"created_at"`
+	UpdatedAt    pgtype.Timestamp `json:"updated_at"`
+}
+
 type Workflow struct {
 	ID                    pgtype.UUID      `json:"id"`
 	TenantID              pgtype.UUID      `json:"tenant_id"`

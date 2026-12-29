@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	trigger "github.com/langgenius/dify/go-api/internal/trigger/domain"
@@ -61,4 +63,82 @@ func syncTriggers(ctx context.Context, q *sqlc.Queries, scope domain.Scope, grap
 		return nil
 	}
 	return q.PruneAppTriggers(ctx, keep)
+}
+
+func (s *Store) triggerApp(ctx context.Context, scope domain.Scope) (*sqlc.Queries, error) {
+	q := sqlc.New(s.Pool)
+	mode, err := q.ConsoleAppMode(ctx, sqlc.ConsoleAppModeParams{Tenant: scope.Tenant, App: scope.App})
+	if err != nil {
+		return nil, missing(err, domain.ErrTriggerApp)
+	}
+	if mode != "workflow" {
+		return nil, domain.ErrTriggerApp
+	}
+	return q, nil
+}
+
+func consoleTime(t time.Time) string {
+	layout := "2006-01-02T15:04:05"
+	if t.Nanosecond() != 0 {
+		layout += ".000000"
+	}
+	return t.Format(layout)
+}
+
+func (s *Store) Webhook(ctx context.Context, scope domain.Scope, node string) (domain.WebhookInfo, error) {
+	q, err := s.triggerApp(ctx, scope)
+	if err != nil {
+		return domain.WebhookInfo{}, err
+	}
+	w, err := q.WorkflowWebhook(ctx, sqlc.WorkflowWebhookParams{Tenant: scope.Tenant, App: scope.App, NodeID: node})
+	if err != nil {
+		return domain.WebhookInfo{}, missing(err, domain.ErrWebhook)
+	}
+	return domain.WebhookInfo{ID: w.ID, Node: w.NodeID, Webhook: w.WebhookID, Created: consoleTime(w.CreatedAt.Time)}, nil
+}
+
+func info(t sqlc.AppTrigger) domain.TriggerInfo {
+	provider := "None"
+	if t.ProviderName != nil {
+		provider = *t.ProviderName
+	}
+	return domain.TriggerInfo{ID: t.ID.String(), Kind: t.TriggerType, Title: t.Title, Node: t.NodeID, Provider: provider, Status: t.Status, Created: consoleTime(t.CreatedAt.Time), Updated: consoleTime(t.UpdatedAt.Time)}
+}
+
+func (s *Store) Triggers(ctx context.Context, scope domain.Scope) ([]domain.TriggerInfo, error) {
+	q, err := s.triggerApp(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.AppTriggerList(ctx, sqlc.AppTriggerListParams{Tenant: scope.Tenant, App: scope.App})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.TriggerInfo, 0, len(rows))
+	for _, t := range rows {
+		out = append(out, info(t))
+	}
+	return out, nil
+}
+
+func (s *Store) EnableTrigger(ctx context.Context, scope domain.Scope, id string, enabled bool) (domain.TriggerInfo, error) {
+	var out domain.TriggerInfo
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+		if app.Mode != "workflow" || app.Status != "normal" {
+			return domain.ErrTriggerApp
+		}
+		if uuid.Validate(id) != nil {
+			return domain.ErrTrigger
+		}
+		row, err := q.EnableAppTrigger(ctx, sqlc.EnableAppTriggerParams{Tenant: scope.Tenant, App: scope.App, TriggerID: id, Enabled: enabled})
+		if err != nil {
+			return missing(err, domain.ErrTrigger)
+		}
+		out = info(row)
+		return nil
+	})
+	if err == domain.ErrMissing {
+		err = domain.ErrTriggerApp
+	}
+	return out, err
 }

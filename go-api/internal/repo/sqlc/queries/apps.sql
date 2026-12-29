@@ -1,5 +1,5 @@
 -- name: LockApp :one
-SELECT a.id::text AS app_id, a.mode, a.icon_type, coalesce(a.workflow_id::text,'')::text AS workflow_id,
+SELECT a.id::text AS app_id, a.mode, a.status, a.icon_type, coalesce(a.workflow_id::text,'')::text AS workflow_id,
        coalesce(a.app_model_config_id::text,'')::text AS config_id, coalesce(a.created_by::text,'')::text AS creator, a.name
 FROM apps a
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
@@ -108,3 +108,8 @@ RETURNING id::text,type,token,created_at;
 DELETE FROM api_tokens k USING apps a WHERE k.id=sqlc.arg(key_id)::text::uuid
 AND a.id=sqlc.arg(app)::text::uuid AND k.app_id=a.id AND a.tenant_id=sqlc.arg(tenant)::text::uuid
 AND k.type='app' AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id);
+
+-- name: ConsoleAppMode :one
+SELECT a.mode FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND a.status='normal'
+ AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only');

@@ -28,6 +28,24 @@ func (q *Queries) AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (str
 	return id, err
 }
 
+const consoleAppMode = `-- name: ConsoleAppMode :one
+SELECT a.mode FROM apps a WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
+ AND a.status='normal'
+ AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+`
+
+type ConsoleAppModeParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error) {
+	row := q.db.QueryRow(ctx, consoleAppMode, arg.App, arg.Tenant)
+	var mode string
+	err := row.Scan(&mode)
+	return mode, err
+}
+
 const createApp = `-- name: CreateApp :one
 INSERT INTO apps(tenant_id,name,description,mode,icon_type,icon,icon_background,enable_site,enable_api,
                  created_by,updated_by,maintainer,use_icon_as_answer_icon,max_active_requests)
@@ -283,7 +301,7 @@ func (q *Queries) ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]Lis
 }
 
 const lockApp = `-- name: LockApp :one
-SELECT a.id::text AS app_id, a.mode, a.icon_type, coalesce(a.workflow_id::text,'')::text AS workflow_id,
+SELECT a.id::text AS app_id, a.mode, a.status, a.icon_type, coalesce(a.workflow_id::text,'')::text AS workflow_id,
        coalesce(a.app_model_config_id::text,'')::text AS config_id, coalesce(a.created_by::text,'')::text AS creator, a.name
 FROM apps a
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
@@ -299,6 +317,7 @@ type LockAppParams struct {
 type LockAppRow struct {
 	AppID      string  `json:"app_id"`
 	Mode       string  `json:"mode"`
+	Status     string  `json:"status"`
 	IconType   *string `json:"icon_type"`
 	WorkflowID string  `json:"workflow_id"`
 	ConfigID   string  `json:"config_id"`
@@ -312,6 +331,7 @@ func (q *Queries) LockApp(ctx context.Context, arg LockAppParams) (LockAppRow, e
 	err := row.Scan(
 		&i.AppID,
 		&i.Mode,
+		&i.Status,
 		&i.IconType,
 		&i.WorkflowID,
 		&i.ConfigID,

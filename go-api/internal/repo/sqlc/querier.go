@@ -101,6 +101,7 @@ type Querier interface {
 	AppIconOwned(ctx context.Context, arg AppIconOwnedParams) (string, error)
 	AppModified(ctx context.Context, arg AppModifiedParams) error
 	AppRunOwner(ctx context.Context, arg AppRunOwnerParams) (AppRunOwnerRow, error)
+	AppTriggerList(ctx context.Context, arg AppTriggerListParams) ([]AppTrigger, error)
 	AppendAgentCallMessage(ctx context.Context, arg AppendAgentCallMessageParams) (AgentCallMessage, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
@@ -178,6 +179,7 @@ type Querier interface {
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
+	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)
 	ConsoleRunCounts(ctx context.Context, arg ConsoleRunCountsParams) ([]ConsoleRunCountsRow, error)
 	ConsoleRunCursor(ctx context.Context, arg ConsoleRunCursorParams) (pgtype.Timestamp, error)
 	ConsoleRunDetail(ctx context.Context, arg ConsoleRunDetailParams) ([]byte, error)
@@ -266,6 +268,7 @@ type Querier interface {
 	EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
 	EditSegmentChild(ctx context.Context, arg EditSegmentChildParams) error
+	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
 	EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int64, error)
@@ -671,6 +674,7 @@ type Querier interface {
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
+	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)

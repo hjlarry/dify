@@ -49,3 +49,19 @@ WITH webhooks AS (
 DELETE FROM app_triggers a
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.app_id=sqlc.arg(app)::text::uuid
 AND NOT coalesce(a.node_id=ANY(sqlc.arg(active_nodes)::text[]),false);
+
+-- name: WorkflowWebhook :one
+SELECT id::text AS id,node_id,webhook_id,created_at FROM workflow_webhook_triggers
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND node_id=sqlc.arg(node_id);
+
+-- name: AppTriggerList :many
+SELECT * FROM app_triggers
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ORDER BY created_at DESC,id DESC;
+
+-- name: EnableAppTrigger :one
+UPDATE app_triggers SET status=CASE WHEN sqlc.arg(enabled)::boolean THEN 'enabled' ELSE 'disabled' END,
+ updated_at=CASE WHEN (sqlc.arg(enabled)::boolean AND status='enabled') OR (NOT sqlc.arg(enabled)::boolean AND status='disabled')
+ THEN updated_at ELSE now() END
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND id=sqlc.arg(trigger_id)::text::uuid
+RETURNING *;
