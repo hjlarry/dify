@@ -7,8 +7,9 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-func NativeConfig(s domain.AgentSoul, agent, snapshot string) (engine.Fields, []any) {
-	config := engine.Fields{"shell": "shell", "agent_id": agent, "config_version": engine.Fields{"id": snapshot, "kind": "snapshot", "writable": false}, "env_keys": s.ConfigKeys(), "note": s.Note}
+func NativeConfig(s domain.AgentSoul, session domain.AgentSession) (engine.Fields, []any) {
+	kind := session.Scope.VersionKind()
+	config := engine.Fields{"shell": "shell", "agent_id": session.Agent, "config_version": engine.Fields{"id": session.SnapshotID, "kind": kind, "writable": kind == "build_draft"}, "env_keys": s.ConfigKeys(), "note": s.Note}
 	available := map[string]string{}
 	warnings := []any{}
 	for _, kind := range []string{"file", "skill"} {

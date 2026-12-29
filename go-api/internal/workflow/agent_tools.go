@@ -64,7 +64,7 @@ func (s *Service) bindAgentResources(rt *nodes.NativeRuntime, e domain.Execution
 		res.Mention = soul.ResolveMention
 		res.Uploads = e.DefaultUploads
 		if s.AgentShellEnabled {
-			res.Config, res.Warnings = nodes.NativeConfig(soul, session.Agent, session.SnapshotID)
+			res.Config, res.Warnings = nodes.NativeConfig(soul, session)
 			token := ""
 			if session.EncryptedCLI != "" {
 				if s.Providers == nil || s.Providers.Vault == nil {

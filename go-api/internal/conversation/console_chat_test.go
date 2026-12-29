@@ -92,6 +92,7 @@ func (h *host) debugBackend() chan run.AgentRunRequest {
 func TestConsoleAgentChat(t *testing.T) {
 	h := newHost(t, greeting)
 	h.credentials()
+	h.s.Workflows.AgentShellEnabled = true
 	requests := h.debugBackend()
 	item := h.c.JSON("POST", "agent", obj{"name": "Test Build"}, 201)
 	id, app := item["id"].(string), item["app_id"].(string)
@@ -120,6 +121,11 @@ func TestConsoleAgentChat(t *testing.T) {
 		select {
 		case req := <-requests:
 			c := agentLayer(req, "execution_context")
+			cfg := agentLayer(req, "config")
+			v, ok := cfg["config_version"].(obj)
+			if !ok || cfg["agent_id"] != id || v["id"] != c["agent_config_version_id"] || v["kind"] != kind || v["writable"] != (kind == "build_draft") {
+				t.Fatal(cfg, c)
+			}
 			if c["invoke_from"] != "debugger" || c["agent_config_version_kind"] != kind || c["user_id"] != h.c.Account || c["agent_id"] != id || c["conversation_id"] != events[0]["conversation_id"] {
 				t.Fatal(c)
 			}

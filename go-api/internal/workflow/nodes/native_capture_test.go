@@ -17,8 +17,8 @@ func sampleCapture(t *testing.T) domain.TemporaryPlan {
 	s.Prompt.System = "PRIVATE_PROMPT"
 	s.Files = []domain.AgentAsset{{Name: "PRIVATE_FILE"}}
 	s.Skills = []domain.AgentAsset{{Name: "doc", Description: "Review", ID: "4e70657b-285d-465c-8f83-8decef626b18"}, {Name: "PRIVATE_MISSING", Missing: true}}
-	session := domain.AgentSession{SnapshotID: "283d54e2-4499-416c-b0ae-c14a43b27102", Snapshot: m{"PRIVATE_HISTORY": 1}}
-	cfg, _ := nodes.NativeConfig(s, "example", session.SnapshotID)
+	session := domain.AgentSession{Agent: "example", SnapshotID: "283d54e2-4499-416c-b0ae-c14a43b27102", Snapshot: m{"PRIVATE_HISTORY": 1}}
+	cfg, _ := nodes.NativeConfig(s, session)
 	shell, err := nodes.NativeShell(s, "")
 	if err != nil {
 		t.Fatal(err)

@@ -61,7 +61,7 @@ func (f *nativeFixture) run(t *testing.T, ctx context.Context, config string) (e
 	if f.skills != nil {
 		runtime.Resources = func(_ context.Context, _ engine.Invocation, session domain.AgentSession, soul domain.AgentSoul) (nodes.NativeResources, error) {
 			var res nodes.NativeResources
-			res.Config, res.Warnings = nodes.NativeConfig(soul, session.Agent, session.SnapshotID)
+			res.Config, res.Warnings = nodes.NativeConfig(soul, session)
 			shell, err := nodes.NativeShell(soul, "")
 			res.Shell = shell
 			return res, err
