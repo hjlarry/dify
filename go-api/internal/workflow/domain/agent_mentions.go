@@ -109,7 +109,7 @@ func ExpandAgentPrompt(prompt string, resolve func(string, string) string) strin
 	})
 }
 
-func mentionField(m map[string]any, keys ...string) string {
+func agentField(m map[string]any, keys ...string) string {
 	for _, key := range keys {
 		if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
 			return strings.TrimSpace(s)
@@ -127,11 +127,11 @@ func (s AgentSoul) ResolveMention(kind, id string) string {
 			if contact["id"] != id && contact["contact_id"] != id && contact["human_id"] != id {
 				continue
 			}
-			who := mentionField(contact, "name", "email")
+			who := agentField(contact, "name", "email")
 			if who == "" {
 				who = id
 			}
-			if channel := mentionField(contact, "channel", "method", "contact_method"); channel != "" {
+			if channel := agentField(contact, "channel", "method", "contact_method"); channel != "" {
 				return strings.ToUpper(channel) + " · " + who
 			}
 			return who
@@ -140,23 +140,23 @@ func (s AgentSoul) ResolveMention(kind, id string) string {
 		for _, items := range [][]map[string]any{s.Knowledge.Spaces, s.Knowledge.Sets} {
 			for _, item := range items {
 				if item["id"] == id {
-					return mentionField(item, "name", "id")
+					return agentField(item, "name", "id")
 				}
 			}
 		}
 	case "cli_tool":
 		for _, tool := range s.Tools.CLI {
 			if tool["id"] == id || tool["name"] == id {
-				return mentionField(tool, "name", "id")
+				return agentField(tool, "name", "id")
 			}
 		}
 	case "tool":
 		for _, tool := range s.Tools.Dify {
-			name := mentionField(tool, "tool_name")
+			name := agentField(tool, "tool_name")
 			if name != "" && name == id {
-				return mentionField(tool, "name", "tool_name")
+				return agentField(tool, "name", "tool_name")
 			}
-			prefixes := []string{mentionField(tool, "provider"), mentionField(tool, "provider_id"), mentionField(tool, "plugin_id")}
+			prefixes := []string{agentField(tool, "provider"), agentField(tool, "provider_id"), agentField(tool, "plugin_id")}
 			if prefixes[2] != "" && prefixes[0] != "" {
 				prefixes = append(prefixes, prefixes[2]+"/"+prefixes[0])
 			}
@@ -169,11 +169,11 @@ func (s AgentSoul) ResolveMention(kind, id string) string {
 					continue
 				}
 				if name != "" && op == name {
-					return mentionField(tool, "name", "tool_name")
+					return agentField(tool, "name", "tool_name")
 				}
 				if name == "" {
 					if op == "*" {
-						return "all " + mentionField(tool, "provider", "provider_id", "plugin_id") + " tools"
+						return "all " + agentField(tool, "provider", "provider_id", "plugin_id") + " tools"
 					}
 					return op
 				}

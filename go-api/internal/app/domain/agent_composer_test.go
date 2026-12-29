@@ -87,3 +87,46 @@ func TestComposerBuildGuard(t *testing.T) {
 		t.Fatal(raw, err)
 	}
 }
+
+func TestComposerPublishRules(t *testing.T) {
+	cases := []struct{ input, problem string }{
+		{`{"config_files":[{"name":"a","file_kind":"upload_file","is_missing":true}]}`, "config_asset_missing"},
+		{`{"knowledge":{"spaces":[{"name":"docs","id":"a","control_space_id":"15c06a08-7dc0-4f3c-9f35-b86dc8bb286a","is_missing":true}]}}`, "knowledge_fs_rebind_required"},
+		{`{"knowledge":{"sets":[{"id":"local","name":"docs","datasets":[{"id":"8d796332-d7a7-41b0-a221-b8282b684385"}],"query":{"mode":"user_query"},"retrieval":{"mode":"multiple"}}]}}`, "query.value"},
+		{`{"env":{"variables":[{"name":"TOKEN"}],"secret_refs":[{"key":"TOKEN"}]}}`, "duplicate env/secret"},
+		{`{"env":{"variables":[{"name":"2-bad"}]}}`, "shell identifier"},
+		{`{"tools":{"cli_tools":[{"name":"a","id":"same"},{"id":"same","enabled":false}]}}`, "duplicate CLI"},
+		{`{"tools":{"cli_tools":[{"name":"a","dangerous":true}]}}`, "acknowledged"},
+		{`{"tools":{"cli_tools":[{"name":"a","dangerous":true,"approved":true}]}}`, ""},
+		{`{"tools":{"cli_tools":[{"name":"a","pre_authorized":false}]}}`, "not authorized"},
+		{`{"tools":{"cli_tools":[{"install":"foo","env":{"variables":[{"name":"X"}]}}]},"env":{"variables":[{"name":"X"}]}}`, "duplicate env/secret"},
+		{`{"tools":{"cli_tools":[{"name":"ok","invoke_metadata":{"api_key":"must never appear"}}]}}`, "Plaintext secret"},
+		{`{"human":{"contacts":[{"id":"abc","name":"Ada"}]}}`, "human_involvement_not_referenced"},
+		{`{"human":{"contacts":[{"id":"abc","name":"Ada"}]},"prompt":{"system_prompt":"[\u00a7human:abc\u00a7]"}}`, ""},
+		{`{"prompt":{"system_prompt":"[\u00a7output:foo\u00a7]"}}`, "mention_kind_not_allowed"},
+		{`{"prompt":{"system_prompt":"` + strings.Repeat(`[\u00a7tool:echo\u00a7]`, 201) + `"}}`, "mention_limit_exceeded"},
+	}
+	for i, tc := range cases {
+		c, err := parseComposer(t, tc.input, false)
+		if err != nil {
+			t.Errorf("draft case %d failed: %v", i, err)
+			continue
+		}
+		err = c.ValidatePublish()
+		if (err != nil) != (tc.problem != "") || err != nil && (!strings.Contains(err.Error(), tc.problem) || strings.Contains(err.Error(), "must never appear")) {
+			t.Errorf("case %d expected %q got %v", i, tc.problem, err)
+		}
+	}
+}
+func TestComposerAutomaticFiltering(t *testing.T) {
+	for _, field := range []string{"model_config", "metadata_model_config"} {
+		input := `{"knowledge":{"sets":[{"id":"a","name":"docs","datasets":[{"id":"db"}],"query":{"mode":"generated_query"},"retrieval":{"mode":"multiple","top_k":3},"metadata_filtering":{"mode":"automatic","` + field + `":{"provider":"unit","name":"mini","mode":"chat"}}}]}}`
+		c, err := StoredComposer(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = c.ValidatePublish(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

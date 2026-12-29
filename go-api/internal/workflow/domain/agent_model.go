@@ -116,6 +116,9 @@ func DecodeAgentConfig(raw string) (AgentSoul, error) {
 	if !strings.HasPrefix(strings.TrimSpace(raw), "{") || !json.Valid([]byte(raw)) || d.Decode(&soul) != nil {
 		return AgentSoul{}, ErrAgentRequest
 	}
+	for _, set := range soul.Knowledge.Sets {
+		NormalizeAgentFilter(set)
+	}
 	tools := soul.Tools.Dify[:0]
 	for _, t := range soul.Tools.Dify {
 		if t["enabled"] != false {
@@ -158,4 +161,16 @@ func (s AgentSoul) Manifest() map[string]any {
 	}
 	return map[string]any{"supported": []string{"env", "knowledge", "model", "sandbox", "structured_output", "system_prompt", "tools.cli_tools", "tools.dify_tools", "workflow_context", "workflow_prompt"},
 		"reserved": []string{"human", "memory"}, "reserved_status": map[string]any{"human": "reserved_not_executed", "memory": "reserved_not_executed", "knowledge": knowledge, "tools.dify_tools": "supported_when_config_valid", "tools.cli_tools": "supported_by_shell_bootstrap", "env": "supported_by_shell_bootstrap", "sandbox": "forwarded_to_shell_layer_config"}, "unsupported_runtime_warnings": warnings}
+}
+
+// Pydantic serializes the Python field name into some stored 1.21.1
+// snapshots. Editor and execution payloads use the alias model_config.
+func NormalizeAgentFilter(set map[string]any) {
+	filter, _ := set["metadata_filtering"].(map[string]any)
+	if value, ok := filter["metadata_model_config"]; ok {
+		if _, exists := filter["model_config"]; !exists {
+			filter["model_config"] = value
+			delete(filter, "metadata_model_config")
+		}
+	}
 }

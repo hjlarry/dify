@@ -140,6 +140,9 @@ func ParseAgentComposer(input map[string]any, save bool) (AgentComposer, error) 
 }
 
 func (c *AgentComposer) normalizeLegacy() error {
+	for _, raw := range entries(obj(c.Soul["knowledge"])["sets"]) {
+		run.NormalizeAgentFilter(obj(raw))
+	}
 	for _, key := range []string{"app_features", "misc_legacy"} {
 		for _, name := range []string{"text_to_speech", "speech_to_text"} {
 			toggle := obj(obj(c.Soul[key])[name])

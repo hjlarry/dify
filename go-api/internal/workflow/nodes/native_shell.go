@@ -19,25 +19,11 @@ func firstName(m engine.Fields, keys ...string) string {
 	return ""
 }
 
-func shellDenied(m engine.Fields) bool {
-	permission, _ := m["permission"].(engine.Fields)
-	if permission["allowed"] == false {
-		return true
-	}
-	for _, status := range []any{firstName(permission, "status", "state"), m["authorization_status"], m["permission_status"], m["status"]} {
-		switch status {
-		case "unauthorized", "denied", "forbidden", "invalid", "unavailable":
-			return true
-		}
-	}
-	return false
-}
 func shellAllowed(m engine.Fields) bool {
-	if m["enabled"] == false || m["pre_authorized"] == false || shellDenied(m) {
+	if m["enabled"] == false || m["pre_authorized"] == false || domain.AgentPermissionDenied(m) {
 		return false
 	}
-	dangerous := m["dangerous"] == true || m["dangerous_command"] == true || m["requires_confirmation"] == true || m["risk_level"] == "dangerous"
-	return !dangerous || m["dangerous_acknowledged"] == true || m["dangerous_accepted"] == true || m["risk_accepted"] == true || m["approved"] == true
+	return domain.AgentCommandApproved(m)
 }
 
 func shellEnv(vars, secrets []engine.Fields) (engine.Fields, error) {
@@ -48,7 +34,7 @@ func shellEnv(vars, secrets []engine.Fields) (engine.Fields, error) {
 			if name == "" {
 				continue
 			}
-			if !shellName.MatchString(name) || shellDenied(item) {
+			if !shellName.MatchString(name) || domain.AgentPermissionDenied(item) {
 				return nil, domain.ErrAgentRequest
 			}
 			value := item["value"]
@@ -77,17 +63,6 @@ func shellEnv(vars, secrets []engine.Fields) (engine.Fields, error) {
 	return engine.Fields{"env": env, "secret_refs": refs}, nil
 }
 
-func shellEntries(env engine.Fields, key string) []engine.Fields {
-	items, _ := env[key].([]any)
-	var list []engine.Fields
-	for _, raw := range items {
-		if item, ok := raw.(engine.Fields); ok {
-			list = append(list, item)
-		}
-	}
-	return list
-}
-
 // NativeShell only describes sandbox setup. Commands and environment are sent
 // to the deployment's Agent runtime and never executed by the API or worker.
 func NativeShell(s domain.AgentSoul, token string) (engine.Fields, error) {
@@ -100,24 +75,12 @@ func NativeShell(s domain.AgentSoul, token string) (engine.Fields, error) {
 		if !shellAllowed(m) {
 			continue
 		}
-		name := firstName(m, "name", "tool_name", "label")
-		commands := []string{}
-		list, _ := m["install_commands"].([]any)
-		for _, v := range list {
-			if cmd, ok := v.(string); ok && strings.TrimSpace(cmd) != "" {
-				commands = append(commands, cmd)
-			}
-		}
-		for _, key := range []string{"install_command", "install", "setup_command", "command"} {
-			if cmd, ok := m[key].(string); ok && strings.TrimSpace(cmd) != "" {
-				commands = append(commands, cmd)
-			}
-		}
+		name, commands := domain.AgentCLISetup(m)
 		if name == "" && len(commands) == 0 {
 			continue
 		}
 		env, _ := m["env"].(engine.Fields)
-		tool, err := shellEnv(shellEntries(env, "variables"), shellEntries(env, "secret_refs"))
+		tool, err := shellEnv(domain.AgentShellEntries(env, "variables"), domain.AgentShellEntries(env, "secret_refs"))
 		if err != nil {
 			return nil, err
 		}

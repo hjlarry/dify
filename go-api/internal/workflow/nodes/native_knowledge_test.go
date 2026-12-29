@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
@@ -50,5 +51,24 @@ func TestNativeKnowledgeFilters(t *testing.T) {
 	}
 	if _, err := nodes.NativeKnowledge(append(sets, sets[0]), pool); err == nil {
 		t.Fatal("duplicate set accepted")
+	}
+}
+
+func TestNativeKnowledgeLegacyModel(t *testing.T) {
+	for _, field := range []string{"metadata_model_config", "model_config"} {
+		soul, err := domain.DecodeAgentConfig(`{"knowledge":{"sets":[{"id":"one","name":"Guide","datasets":[{"id":"ds"}],
+ "query":{"mode":"generated_query"},"retrieval":{"mode":"multiple","top_k":3},
+ "metadata_filtering":{"mode":"automatic","` + field + `":{"provider":"unit","name":"from-legacy","mode":"chat"}}}]}}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		layer, err := nodes.NativeKnowledge(soul.Knowledge.Sets, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(layer)
+		if err != nil || !strings.Contains(string(data), `"model_config":{"provider":"unit"`) || !strings.Contains(string(data), "from-legacy") || strings.Contains(string(data), "metadata_model_config") {
+			t.Fatal(string(data), err)
+		}
 	}
 }
