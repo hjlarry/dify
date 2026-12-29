@@ -50,7 +50,7 @@ func validRun(id string) bool {
 	return id != "" && id != "." && id != ".." && id == strings.TrimSpace(id) && !strings.ContainsAny(id, "/\\\x00\r\n")
 }
 
-func (a *AgentBackend) request(ctx context.Context, path string, payload any) (*http.Response, error) {
+func (a *AgentBackend) request(ctx context.Context, path string, payload any, accept string) (*http.Response, error) {
 	method := http.MethodGet
 	var body io.Reader
 	if payload != nil {
@@ -70,9 +70,8 @@ func (a *AgentBackend) request(ctx context.Context, path string, payload any) (*
 	}
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req.Header.Set("Accept", "text/event-stream")
 	}
+	req.Header.Set("Accept", accept)
 	res, err := a.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -88,6 +87,10 @@ func (a *AgentBackend) request(ctx context.Context, path string, payload any) (*
 	}
 	res.Body.Close()
 	switch res.StatusCode {
+	case http.StatusNotFound:
+		if method == http.MethodGet && accept == "application/json" {
+			return nil, domain.ErrAgentMissing
+		}
 	case http.StatusConflict:
 		return nil, domain.ErrAgentConflict
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
@@ -99,7 +102,7 @@ func (a *AgentBackend) request(ctx context.Context, path string, payload any) (*
 func (a *AgentBackend) post(ctx context.Context, path string, payload any) (domain.AgentRun, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.idle)
 	defer cancel()
-	res, err := a.request(ctx, "/runs"+path, payload)
+	res, err := a.request(ctx, "/runs"+path, payload, "application/json")
 	if err != nil {
 		return domain.AgentRun{}, err
 	}
@@ -255,7 +258,7 @@ func (a *AgentBackend) Events(ctx context.Context, run, after string, receive fu
 func (a *AgentBackend) stream(ctx context.Context, run, after string, receive func(domain.AgentEvent) error) (*domain.AgentEvent, error) {
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
-	res, err := a.request(child, "/runs/"+url.PathEscape(run)+"/events/sse?after="+url.QueryEscape(after), nil)
+	res, err := a.request(child, "/runs/"+url.PathEscape(run)+"/events/sse?after="+url.QueryEscape(after), nil, "text/event-stream")
 	if errors.Is(err, domain.ErrAgentInterrupted) {
 		return nil, nil
 	}
@@ -301,7 +304,7 @@ func (a *AgentBackend) Allocate(ctx context.Context, in domain.AllocateAgentBind
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.idle)
 	defer cancel()
-	res, err := a.request(ctx, "/execution-bindings", in)
+	res, err := a.request(ctx, "/execution-bindings", in, "application/json")
 	if err != nil {
 		return domain.AgentAllocation{}, err
 	}
@@ -324,7 +327,7 @@ func (a *AgentBackend) Destroy(ctx context.Context, in domain.AgentAllocation, w
 	if workspace {
 		payload["workspace_ref"] = in.WorkspaceRef
 	}
-	res, err := a.request(ctx, "/execution-bindings/destroy", payload)
+	res, err := a.request(ctx, "/execution-bindings/destroy", payload, "application/json")
 	if err != nil {
 		return err
 	}
