@@ -136,6 +136,9 @@ func (s Store) FinishPlugin(ctx context.Context, t domain.PluginTask, status, re
 		if err := leased(q.RemoveTriggerDelivery(ctx, sqlc.RemoveTriggerDeliveryParams{Delivery: t.Log, Lease: t.Lease})); err != nil {
 			return err
 		}
+		if err := refund(ctx, q, t.Delivery); err != nil {
+			return err
+		}
 		if status == "rate_limited" {
 			if err := q.RateLimitAppTriggers(ctx, t.Tenant); err != nil {
 				return err
@@ -158,4 +161,26 @@ func (s Store) TrimPlugins(ctx context.Context) error {
 		return err
 	}
 	return q.TrimTriggerCallbacks(ctx)
+}
+
+func refund(ctx context.Context, q *sqlc.Queries, d domain.Delivery) error {
+	if d.Kind != domain.PluginTrigger || d.Reservation == "" {
+		return nil
+	}
+	return q.PendingTriggerRefund(ctx, sqlc.PendingTriggerRefundParams{Delivery: d.Log, Tenant: d.Tenant, App: d.App, Reservation: d.Reservation})
+}
+
+func (s Store) ClaimRefund(ctx context.Context) (domain.Delivery, bool, error) {
+	r, err := sqlc.New(s.Pool).ClaimTriggerRefund(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Delivery{}, false, nil
+	}
+	if err != nil {
+		return domain.Delivery{}, false, err
+	}
+	return domain.Delivery{Log: r.Delivery, Tenant: r.Tenant, App: r.App, Kind: domain.PluginTrigger, Reservation: r.Reservation}, true, nil
+}
+
+func (s Store) Refunded(ctx context.Context, d domain.Delivery) error {
+	return sqlc.New(s.Pool).SettleTriggerRefund(ctx, sqlc.SettleTriggerRefundParams{Delivery: d.Log, Tenant: d.Tenant, Reservation: d.Reservation})
 }

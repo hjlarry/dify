@@ -81,3 +81,21 @@ WHERE d.state='admitting' AND d.id=l.id AND l.status<>'pending';
 -- name: TrimTriggerCallbacks :exec
 DELETE FROM go_trigger_callbacks c WHERE c.expires_at<=now()
 AND NOT EXISTS(SELECT 1 FROM go_trigger_deliveries d WHERE d.callback_id=c.id);
+
+-- name: PendingTriggerRefund :exec
+INSERT INTO go_trigger_refunds(delivery_id,tenant_id,app_id,reservation)
+VALUES(sqlc.arg(delivery)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(reservation)::text)
+ON CONFLICT (delivery_id) DO NOTHING;
+
+-- name: ClaimTriggerRefund :one
+WITH candidate AS (
+ SELECT delivery_id FROM go_trigger_refunds WHERE available_at<=now()
+ ORDER BY available_at,delivery_id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+UPDATE go_trigger_refunds r SET available_at=now()+interval '1 minute' FROM candidate c
+WHERE c.delivery_id=r.delivery_id
+RETURNING r.delivery_id::text AS delivery,r.tenant_id::text AS tenant,r.app_id::text AS app,r.reservation;
+
+-- name: SettleTriggerRefund :exec
+DELETE FROM go_trigger_refunds WHERE delivery_id=sqlc.arg(delivery)::text::uuid
+ AND tenant_id=sqlc.arg(tenant)::text::uuid AND reservation=sqlc.arg(reservation)::text;

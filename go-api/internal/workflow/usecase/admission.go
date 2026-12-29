@@ -69,7 +69,10 @@ func (a Admission) reserve(ctx context.Context, tenant, resource, request string
 }
 
 func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
-	if a.Store == nil || !e.Valid() || e.Reservation != "" || e.TriggerReservation != "" {
+	// A plugin callback acquires its trigger reservation before the external
+	// call. Its durable delivery owns refunds until a workflow is linked.
+	held := e.Origin == "trigger" && e.Trigger == "plugin"
+	if a.Store == nil || !e.Valid() || e.Reservation != "" || (e.TriggerReservation != "") != (held && a.Cloud) {
 		return domain.ErrRunConflict
 	}
 	if !a.Cloud {
@@ -79,7 +82,7 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 		return commercial.ErrInvalidQuota
 	}
 	var err error
-	if e.Origin == "trigger" {
+	if e.Origin == "trigger" && !held {
 		e.TriggerReservation, err = a.reserve(ctx, e.Owner.Tenant, commercial.Trigger, e.Task)
 		if errors.Is(err, commercial.ErrQuotaExceeded) {
 			return errors.Join(ErrTriggerQuota, err)
@@ -90,7 +93,7 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 	}
 	e.Reservation, err = a.reserve(ctx, e.Owner.Tenant, commercial.Workflow, e.Owner.Run)
 	if err != nil {
-		if e.TriggerReservation == "" {
+		if held || e.TriggerReservation == "" {
 			return err
 		}
 		settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -111,7 +114,7 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 			return nil
 		}
 		err = errors.Join(err, a.SaaS.Release(settle, charge(e)))
-		if e.TriggerReservation != "" {
+		if !held && e.TriggerReservation != "" {
 			err = errors.Join(err, a.SaaS.Release(settle, triggerCharge(e)))
 		}
 		return err
@@ -129,7 +132,11 @@ func charge(e domain.Execution) commercial.UsageReport {
 }
 
 func triggerCharge(e domain.Execution) commercial.UsageReport {
-	return commercial.UsageReport{TenantID: e.Owner.Tenant, AppID: e.Owner.App, RunID: e.Task, Resource: commercial.Trigger, ReservationID: e.TriggerReservation}
+	id := e.Task
+	if e.Trigger == "plugin" {
+		id = e.TriggerLog
+	}
+	return commercial.UsageReport{TenantID: e.Owner.Tenant, AppID: e.Owner.App, RunID: id, Resource: commercial.Trigger, ReservationID: e.TriggerReservation}
 }
 
 func (a Admission) Confirm(ctx context.Context, j domain.Job) error {
@@ -161,4 +168,25 @@ func (a Admission) Confirm(ctx context.Context, j domain.Job) error {
 		return err
 	}
 	return a.Store.ConfirmCharge(ctx, j.Execution)
+}
+
+func (a Admission) ReservePlugin(ctx context.Context, tenant, log string) (string, error) {
+	if !a.Cloud {
+		return "", nil
+	}
+	if a.SaaS == nil {
+		return "", commercial.ErrInvalidQuota
+	}
+	id, err := a.reserve(ctx, tenant, commercial.Trigger, log)
+	if errors.Is(err, commercial.ErrQuotaExceeded) {
+		return "", errors.Join(ErrTriggerQuota, err)
+	}
+	return id, err
+}
+
+func (a Admission) RefundPlugin(ctx context.Context, tenant, app, log, reservation string) error {
+	if !a.Cloud || a.SaaS == nil || reservation == "" {
+		return commercial.ErrInvalidQuota
+	}
+	return a.SaaS.Release(ctx, commercial.UsageReport{TenantID: tenant, AppID: app, RunID: log, Resource: commercial.Trigger, ReservationID: reservation})
 }

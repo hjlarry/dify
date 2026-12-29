@@ -18,6 +18,13 @@ AND a.tenant_id=l.tenant_id AND a.id=l.app_id AND a.workflow_id=l.workflow_id AN
 AND l.workflow_id=$5::text::uuid AND l.root_node_id=$6::text
 AND l.trigger_type=$7::text AND l.created_by=$8::text AND l.created_by_role=$9::text
 AND l.queue_name='go-trigger' AND l.celery_task_id=$10::text AND l.status='pending' AND l.workflow_run_id IS NULL
+AND (l.trigger_type<>'trigger-plugin' OR EXISTS (
+    SELECT 1 FROM go_trigger_deliveries d JOIN go_trigger_callbacks c ON c.id=d.callback_id
+    JOIN trigger_subscriptions s ON s.id=c.subscription_id AND s.provider_id=c.provider_id AND s.tenant_id=c.tenant_id AND s.endpoint_id=c.endpoint_id
+    JOIN workflow_plugin_triggers p ON p.tenant_id=c.tenant_id AND p.app_id=d.app_id AND p.node_id=d.node_id
+       AND p.provider_id=c.provider_id AND p.subscription_id=s.id::text AND p.event_name=d.event_name
+    WHERE d.id=l.id AND d.app_id=l.app_id AND d.workflow_id=l.workflow_id AND d.node_id=l.root_node_id
+    AND c.tenant_id=l.tenant_id AND d.state='admitting' AND d.reservation=$11::text FOR SHARE OF s,p))
 AND ((l.created_by_role='account' AND EXISTS(
       SELECT 1 FROM tenant_account_joins m WHERE m.tenant_id=l.tenant_id AND m.account_id=$8::text::uuid
       AND m.role IN ('owner','admin')))
@@ -28,16 +35,17 @@ AND EXISTS(SELECT 1 FROM app_triggers t WHERE t.tenant_id=l.tenant_id AND t.app_
 `
 
 type LinkTriggerRunParams struct {
-	RunID     string `json:"run_id"`
-	LogID     string `json:"log_id"`
-	Tenant    string `json:"tenant"`
-	App       string `json:"app"`
-	Workflow  string `json:"workflow"`
-	NodeID    string `json:"node_id"`
-	Kind      string `json:"kind"`
-	Actor     string `json:"actor"`
-	ActorRole string `json:"actor_role"`
-	Task      string `json:"task"`
+	RunID              string `json:"run_id"`
+	LogID              string `json:"log_id"`
+	Tenant             string `json:"tenant"`
+	App                string `json:"app"`
+	Workflow           string `json:"workflow"`
+	NodeID             string `json:"node_id"`
+	Kind               string `json:"kind"`
+	Actor              string `json:"actor"`
+	ActorRole          string `json:"actor_role"`
+	Task               string `json:"task"`
+	TriggerReservation string `json:"trigger_reservation"`
 }
 
 // Called with the application locked in the run admission transaction.
@@ -53,6 +61,7 @@ func (q *Queries) LinkTriggerRun(ctx context.Context, arg LinkTriggerRunParams) 
 		arg.Actor,
 		arg.ActorRole,
 		arg.Task,
+		arg.TriggerReservation,
 	)
 	if err != nil {
 		return 0, err

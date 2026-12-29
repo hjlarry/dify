@@ -59,8 +59,14 @@ func (s Store) Reject(ctx context.Context, d domain.Delivery, status, reason str
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		updated, err := q.RejectPendingTrigger(ctx, sqlc.RejectPendingTriggerParams{LogID: d.Log, Tenant: d.Tenant, Task: d.Task, Status: status, Failure: reason})
-		if err != nil || updated != 1 || !limitTenant {
+		if err != nil || updated != 1 {
 			return err
+		}
+		if err := refund(ctx, q, d); err != nil {
+			return err
+		}
+		if !limitTenant {
+			return nil
 		}
 		return q.RateLimitAppTriggers(ctx, d.Tenant)
 	})

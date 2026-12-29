@@ -63,7 +63,7 @@ func (s *Service) ChatModeration(features string, o domain.RunOwner) (moderation
 }
 
 type Request struct {
-	TriggerLog, ExpectedGraph                         string
+	TriggerLog, TriggerReservation, ExpectedGraph     string
 	Target                                            domain.Target
 	Origin, Session, Entry, Trigger                   string
 	Inputs                                            engine.Fields
@@ -157,7 +157,7 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 			r.Trigger = "debugging"
 		}
 	}
-	e := domain.Execution{Owner: o, TriggerLog: r.TriggerLog, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
+	e := domain.Execution{Owner: o, TriggerLog: r.TriggerLog, TriggerReservation: r.TriggerReservation, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
 	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
 		return invalid, domain.ErrNoWorkflow
 	}

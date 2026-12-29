@@ -162,6 +162,7 @@ type Querier interface {
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
+	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
@@ -467,6 +468,7 @@ type Querier interface {
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
+	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
@@ -599,6 +601,7 @@ type Querier interface {
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SettleAgentInvestigation(ctx context.Context, arg SettleAgentInvestigationParams) (int64, error)
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
+	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)

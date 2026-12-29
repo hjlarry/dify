@@ -113,7 +113,7 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 			}
 		}
 		if e.Origin == "trigger" {
-			if err = expectOne(q.LinkTriggerRun(ctx, sqlc.LinkTriggerRunParams{RunID: o.Run, LogID: e.TriggerLog, Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, NodeID: e.Entry, Kind: "trigger-" + e.Trigger, Actor: o.User, ActorRole: o.Principal().StoredRole(), Task: e.Task})); err != nil {
+			if err = expectOne(q.LinkTriggerRun(ctx, sqlc.LinkTriggerRunParams{RunID: o.Run, TriggerReservation: e.TriggerReservation, LogID: e.TriggerLog, Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, NodeID: e.Entry, Kind: "trigger-" + e.Trigger, Actor: o.User, ActorRole: o.Principal().StoredRole(), Task: e.Task})); err != nil {
 				return err
 			}
 		}

@@ -135,6 +135,22 @@ func TestPluginQueueRecovery(t *testing.T) {
 	if err := store.TrimPlugins(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// The cancelled external call and rejected workflow admission each
+	// leave one durable release. A lost acknowledgment reuses the same ID.
+	remaining := map[string]string{lost.Log: "reserve-1", task.Log: "reserve-2"}
+	for range 2 {
+		d, ok, err := store.ClaimRefund(ctx)
+		if err != nil || !ok || d.Reservation == "" || remaining[d.Log] != d.Reservation || d.App != app {
+			t.Fatal(d, ok, err)
+		}
+		delete(remaining, d.Log)
+		if err = store.Refunded(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok, err := store.ClaimRefund(ctx); ok || err != nil {
+		t.Fatal(ok, err)
+	}
 	var n int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM go_trigger_callbacks").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)

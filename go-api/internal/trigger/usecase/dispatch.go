@@ -44,7 +44,7 @@ func (s Dispatcher) Dispatch(ctx context.Context, d domain.Delivery) error {
 func (s Dispatcher) Deliver(ctx context.Context, d domain.Delivery) error {
 	p := run.Principal{Tenant: d.Tenant, App: d.App, User: d.Actor, Role: strings.ReplaceAll(d.Role, "_", "-")}
 	_, err := s.Workflows.Submit(ctx, workflow.Request{
-		Target: run.Target{Principal: p, Workflow: d.Workflow}, Task: d.Task, TriggerLog: d.Log,
+		Target: run.Target{Principal: p, Workflow: d.Workflow}, Task: d.Task, TriggerLog: d.Log, TriggerReservation: d.Reservation,
 		Origin: "trigger", Trigger: strings.TrimPrefix(d.Kind, "trigger-"), Entry: d.Node, Inputs: d.Inputs, Session: d.Session,
 	})
 	if err == nil || ctx.Err() != nil {

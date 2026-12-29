@@ -121,6 +121,35 @@ func (q *Queries) ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeli
 	return i, err
 }
 
+const claimTriggerRefund = `-- name: ClaimTriggerRefund :one
+WITH candidate AS (
+ SELECT delivery_id FROM go_trigger_refunds WHERE available_at<=now()
+ ORDER BY available_at,delivery_id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+UPDATE go_trigger_refunds r SET available_at=now()+interval '1 minute' FROM candidate c
+WHERE c.delivery_id=r.delivery_id
+RETURNING r.delivery_id::text AS delivery,r.tenant_id::text AS tenant,r.app_id::text AS app,r.reservation
+`
+
+type ClaimTriggerRefundRow struct {
+	Delivery    string `json:"delivery"`
+	Tenant      string `json:"tenant"`
+	App         string `json:"app"`
+	Reservation string `json:"reservation"`
+}
+
+func (q *Queries) ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error) {
+	row := q.db.QueryRow(ctx, claimTriggerRefund)
+	var i ClaimTriggerRefundRow
+	err := row.Scan(
+		&i.Delivery,
+		&i.Tenant,
+		&i.App,
+		&i.Reservation,
+	)
+	return i, err
+}
+
 const enqueueTriggerEvent = `-- name: EnqueueTriggerEvent :execrows
 INSERT INTO go_trigger_deliveries(callback_id,app_id,workflow_id,node_id,event_name)
 SELECT c.id,a.id,w.id,p.node_id,p.event_name
@@ -201,6 +230,29 @@ func (q *Queries) LookupTriggerEndpoint(ctx context.Context, endpoint string) ([
 	return items, nil
 }
 
+const pendingTriggerRefund = `-- name: PendingTriggerRefund :exec
+INSERT INTO go_trigger_refunds(delivery_id,tenant_id,app_id,reservation)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text)
+ON CONFLICT (delivery_id) DO NOTHING
+`
+
+type PendingTriggerRefundParams struct {
+	Delivery    string `json:"delivery"`
+	Tenant      string `json:"tenant"`
+	App         string `json:"app"`
+	Reservation string `json:"reservation"`
+}
+
+func (q *Queries) PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error {
+	_, err := q.db.Exec(ctx, pendingTriggerRefund,
+		arg.Delivery,
+		arg.Tenant,
+		arg.App,
+		arg.Reservation,
+	)
+	return err
+}
+
 const pluginTriggerGraph = `-- name: PluginTriggerGraph :one
 SELECT w.graph FROM go_trigger_deliveries d
 JOIN go_trigger_callbacks c ON c.id=d.callback_id
@@ -241,6 +293,22 @@ func (q *Queries) RemoveTriggerDelivery(ctx context.Context, arg RemoveTriggerDe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const settleTriggerRefund = `-- name: SettleTriggerRefund :exec
+DELETE FROM go_trigger_refunds WHERE delivery_id=$1::text::uuid
+ AND tenant_id=$2::text::uuid AND reservation=$3::text
+`
+
+type SettleTriggerRefundParams struct {
+	Delivery    string `json:"delivery"`
+	Tenant      string `json:"tenant"`
+	Reservation string `json:"reservation"`
+}
+
+func (q *Queries) SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error {
+	_, err := q.db.Exec(ctx, settleTriggerRefund, arg.Delivery, arg.Tenant, arg.Reservation)
+	return err
 }
 
 const startTriggerInvocation = `-- name: StartTriggerInvocation :execrows
