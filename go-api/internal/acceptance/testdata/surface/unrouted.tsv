@@ -637,9 +637,6 @@ POST	/console/api/workspaces/current/tool-provider/workflow/create
 POST	/console/api/workspaces/current/tool-provider/workflow/delete
 POST	/console/api/workspaces/current/tool-provider/workflow/update
 POST	/console/api/workspaces/current/trigger-provider/<path:provider>/oauth/client
-POST	/console/api/workspaces/current/trigger-provider/<path:provider>/subscriptions/builder/build/<path:subscription_builder_id>
-POST	/console/api/workspaces/current/trigger-provider/<path:subscription_id>/subscriptions/delete
-POST	/console/api/workspaces/current/trigger-provider/<path:subscription_id>/subscriptions/update
 POST	/console/api/workspaces/custom-config
 POST	/console/api/workspaces/custom-config/webapp-logo/upload
 POST	/console/api/workspaces/info

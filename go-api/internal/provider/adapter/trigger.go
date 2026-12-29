@@ -45,3 +45,42 @@ func (c *Client) TriggerProviders(ctx context.Context, tenant string) ([]domain.
 	}
 	return out, nil
 }
+
+func (c *Client) Subscribe(ctx context.Context, d domain.Dispatch, endpoint string, params domain.Object) (domain.TriggerRegistration, error) {
+	var reply struct {
+		Subscription struct {
+			Endpoint   string             `json:"endpoint"`
+			Parameters domain.Object      `json:"parameters"`
+			Properties domain.Credentials `json:"properties"`
+			Expires    *int32             `json:"expires_at"`
+		} `json:"subscription"`
+	}
+	data := domain.Object{"endpoint": endpoint, "parameters": params, "credential_type": d.CredentialType}
+	if err := c.first(ctx, d, "trigger/subscribe", data, &reply); err != nil {
+		return domain.TriggerRegistration{}, err
+	}
+	registered := reply.Subscription
+	if registered.Expires == nil || registered.Endpoint == "" || registered.Properties == nil {
+		return domain.TriggerRegistration{}, domain.ErrProtocol
+	}
+	return domain.TriggerRegistration{Endpoint: registered.Endpoint, Parameters: registered.Parameters, Properties: registered.Properties, Expires: *registered.Expires}, nil
+}
+
+func (c *Client) Unsubscribe(ctx context.Context, d domain.Dispatch, sub domain.TriggerRegistration) error {
+	var reply struct {
+		Subscription struct {
+			Success *bool `json:"success"`
+		} `json:"subscription"`
+	}
+	data := domain.Object{"subscription": sub, "credential_type": d.CredentialType}
+	if err := c.first(ctx, d, "trigger/unsubscribe", data, &reply); err != nil {
+		return err
+	}
+	if reply.Subscription.Success == nil {
+		return domain.ErrProtocol
+	}
+	if !*reply.Subscription.Success {
+		return domain.ErrSubscriptionProvider
+	}
+	return nil
+}

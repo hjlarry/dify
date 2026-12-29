@@ -192,3 +192,10 @@ func (d TriggerDraft) View(p TriggerProvider, endpoint string) (Object, error) {
 	return Object{"id": d.ID, "name": name, "provider": d.Provider, "endpoint": endpoint,
 		"parameters": d.Parameters, "properties": d.Properties, "credentials": creds, "credential_type": kind}, nil
 }
+
+type TriggerRegistration struct {
+	Endpoint   string      `json:"endpoint"`
+	Parameters Object      `json:"parameters"`
+	Properties Credentials `json:"properties"`
+	Expires    int32       `json:"expires_at"`
+}

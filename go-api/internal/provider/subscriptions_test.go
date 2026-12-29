@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -140,5 +141,105 @@ func TestTriggerBuilderHTTP(t *testing.T) {
 	c.JSON("POST", foreign+"builder/update/"+id, obj{"name": "other"}, 404)
 	if len(d.Calls()) != n {
 		t.Fatal("foreign draft reached provider")
+	}
+}
+
+func TestTriggerSubscriptionLifecycle(t *testing.T) {
+	const base = triggerRoot + "builder/"
+	var rejected atomic.Bool
+	var subscribed, removed atomic.Int32
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "management/trigger" {
+			mock.Reply(w, triggerMetadata(call))
+			return
+		}
+		data := call.Body["data"].(obj)
+		if call.Identifier != mock.Identifier || data["provider"] != "demo" || data["credential_type"] != "api-key" || data["credentials"].(obj)["token"] != "protected-value" {
+			t.Error("bad subscription dispatch")
+		}
+		switch call.Path {
+		case "dispatch/trigger/subscribe":
+			n := subscribed.Add(1)
+			token := "signature"
+			if n > 1 {
+				token = domain.Hidden
+			}
+			if !strings.HasPrefix(data["endpoint"].(string), "https://host/triggers/plugin/") {
+				t.Error("bad endpoint")
+			}
+			mock.Send(w, obj{"subscription": obj{"endpoint": data["endpoint"], "expires_at": n + 100, "properties": obj{"sign": token, "region": data["parameters"].(obj)["mode"]}}})
+		case "dispatch/trigger/unsubscribe":
+			removed.Add(1)
+			if !rejected.Load() && data["subscription"].(obj)["properties"].(obj)["sign"] != "signature" {
+				t.Error("original property unavailable")
+			}
+			mock.Send(w, obj{"subscription": obj{"success": !rejected.Load()}})
+		default:
+			t.Error(call.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := serve(t, d)
+	c.Auth.Config.TriggerURL = "https://host"
+	c.Login()
+	makeDraft := func(kind string) string {
+		return c.JSON("POST", base+"create", obj{"credential_type": kind}, 200)["subscription_builder"].(obj)["id"].(string)
+	}
+	id := makeDraft("api-key")
+	c.JSON("POST", base+"update/"+id, obj{"credentials": obj{"token": "protected-value"}}, 200)
+	result := c.JSON("POST", base+"build/"+id, obj{"name": "sub", "credentials": obj{"token": "ignored"}}, 200)
+	if result["result"] != "success" || subscribed.Load() != 1 {
+		t.Fatal(result)
+	}
+	c.JSON("GET", base+id, nil, 404)
+	c.JSON("POST", base+"build/"+id, obj{"name": "sub"}, 404)
+	read := func() obj {
+		raw := c.Do("GET", "/console/api/"+triggerRoot+"list", "", nil, 200)
+		var rows []obj
+		if json.Unmarshal(raw, &rows) != nil || len(rows) != 1 {
+			t.Fatal("unexpected subscription count")
+		}
+		return rows[0]
+	}
+	const prefix = ws + "trigger-provider/"
+	path := prefix + id + "/subscriptions/"
+	c.JSON("POST", path+"update", obj{"name": "renamed"}, 200)
+	if subscribed.Load() != 1 || removed.Load() != 0 || read()["name"] != "renamed" {
+		t.Fatal("rename changed remote subscription")
+	}
+	rejected.Store(true)
+	change := obj{"parameters": obj{"mode": "pull"}, "credentials": obj{"token": domain.Hidden}}
+	if got := c.JSON("POST", path+"update", change, 502); got["code"] != "trigger_subscription_provider_error" || read()["parameters"].(obj)["mode"] != "push" || subscribed.Load() != 1 {
+		t.Fatal(got)
+	}
+	rejected.Store(false)
+	c.JSON("POST", path+"update", change, 200)
+	row := read()
+	if row["parameters"].(obj)["mode"] != "pull" || row["properties"].(obj)["sign"] != "si*****re" || subscribed.Load() != 2 || removed.Load() != 2 {
+		t.Fatal(row)
+	}
+	var sealed bool
+	if err := c.Storage.PG.QueryRow(t.Context(), `SELECT credentials->>'token'<>'protected-value' AND properties->>'sign'<>'signature' AND expires_at=102 FROM trigger_subscriptions WHERE id=$1`, id).Scan(&sealed); err != nil || !sealed {
+		t.Fatal("incorrect persisted subscription", err)
+	}
+	manual := makeDraft("unauthorized")
+	if got := c.JSON("POST", base+"build/"+manual, obj{"name": "renamed"}, 409); got["code"] != "trigger_subscription_name_conflict" {
+		t.Fatal(got)
+	}
+	c.JSON("POST", base+"build/"+manual, obj{"name": "manual", "properties": obj{"sign": "manual-value"}}, 200)
+	c.JSON("POST", prefix+manual+"/subscriptions/update", obj{"properties": obj{"sign": domain.Hidden}}, 200)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE tenant_account_joins SET role='editor' WHERE account_id=$1", c.Account)
+	c.JSON("POST", path+"delete", nil, 403)
+	pgtest.Exec(t, c.Storage.PG, "UPDATE tenant_account_joins SET role='owner' WHERE account_id=$1", c.Account)
+	rejected.Store(true)
+	c.JSON("POST", path+"delete", nil, 200)
+	c.JSON("POST", path+"delete", nil, 404)
+	row = read()
+	if row["id"] != manual || row["properties"].(obj)["sign"] != "ma********ue" || removed.Load() != 3 {
+		t.Fatal(row)
+	}
+	c.JSON("POST", prefix+manual+"/subscriptions/delete", nil, 200)
+	if removed.Load() != 3 {
+		t.Fatal("manual trigger called provider")
 	}
 }

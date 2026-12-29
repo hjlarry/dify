@@ -14,6 +14,8 @@ import (
 )
 
 type Daemon interface {
+	Subscribe(ctx context.Context, d domain.Dispatch, endpoint string, params domain.Object) (domain.TriggerRegistration, error)
+	Unsubscribe(ctx context.Context, d domain.Dispatch, sub domain.TriggerRegistration) error
 	ValidateTrigger(context.Context, domain.Dispatch) error
 	DynamicOptions(ctx context.Context, d domain.Dispatch, action, parameter string) ([]domain.Object, error)
 	Moderate(context.Context, domain.Model, string) (bool, error)
