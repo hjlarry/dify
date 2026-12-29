@@ -18,7 +18,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 			}
 			return err
 		}
-		if action == domain.ManageApp || caller.Resource.Workspace.ID != target.TenantID || target.TenantStatus != "normal" || !target.Enabled {
+		if action == domain.ManageApp || action == domain.TestApp || caller.Resource.Workspace.ID != target.TenantID || target.TenantStatus != "normal" || !target.Enabled {
 			return domain.ErrOpenResource
 		}
 		caller.App = &target
@@ -32,7 +32,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		return domain.ErrOpenAPIDisabled
 	}
 	if caller.External() {
-		if action == domain.ManageApp {
+		if action == domain.ManageApp || action == domain.TestApp {
 			return domain.Reject(403, "forbidden", "unsupported_token_type")
 		}
 		mode, err := c.webPolicy(ctx, target.AppID)
@@ -76,7 +76,7 @@ func (c *Console) authorizeOpenApp(ctx context.Context, caller *domain.OpenCalle
 		}
 	}
 	caller.Workspace = &w
-	if action == domain.ManageApp {
+	if action == domain.ManageApp || action == domain.TestApp {
 		return nil
 	} // The operation checks its own editor or administrator permission.
 	if action == domain.DescribeApp {

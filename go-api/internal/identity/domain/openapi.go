@@ -66,6 +66,7 @@ type OpenAppAction uint8
 const (
 	DescribeApp OpenAppAction = iota + 1
 	RunApp
+	TestApp
 	ManageApp
 )
 

@@ -740,9 +740,7 @@ POST	/mcp/knowledge/oauth/register
 POST	/mcp/knowledge/oauth/revoke
 POST	/mcp/knowledge/oauth/token
 POST	/openapi/v1/apps/<string:app_id>/draft/advanced-chat/nodes/<string:node_id>:run
-POST	/openapi/v1/apps/<string:app_id>/draft/advanced-chat:run
 POST	/openapi/v1/apps/<string:app_id>/draft/workflow/nodes/<string:node_id>:run
-POST	/openapi/v1/apps/<string:app_id>/draft/workflow:run
 POST	/openapi/v1/apps/<string:app_id>/jobs/<string:job_id>:stop
 POST	/openapi/v1/apps/<string:app_id>/versions/<string:version_id>:restore
 POST	/openapi/v1/apps/<string:app_id>:publish

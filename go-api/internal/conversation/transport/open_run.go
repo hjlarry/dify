@@ -27,7 +27,18 @@ func auditOpenRun(ctx context.Context, c domain.Caller) {
 
 func (a API) rejectOpenRun(w http.ResponseWriter, r *http.Request, req domain.Request, err error) {
 	var bad *identity.Rejection
+	var readiness *workflow.TestNotReady
 	switch {
+	case errors.As(err, &readiness):
+		var details []fields
+		for _, item := range readiness.Credentials {
+			if item.Status != "connected" {
+				details = append(details, fields{"type": item.Status, "loc": []string{"credentials", item.Node}, "msg": "Test credential is " + item.Status + "."})
+			}
+		}
+		httpserver.WriteJSON(w, 400, fields{"code": "test_credentials_not_ready", "status": 400, "message": "Every EndUser tool node needs a ready test credential before a draft test can run.", "hint": "Choose a test credential for each listed node in the Dify console draft, then retest.", "details": details})
+	case errors.Is(err, run.ErrNoWorkflow) && req.Origin == "debugger":
+		httpserver.WriteError(w, 400, "bad_request", "invalid run input")
 	case errors.Is(err, run.ErrNoWorkflow) && req.Workflow != "":
 		draft, lookupErr := a.Service.Workflows.Runs.IsDraft(r.Context(), req.Principal, req.Workflow)
 		switch {
@@ -47,22 +58,24 @@ func (a API) rejectOpenRun(w http.ResponseWriter, r *http.Request, req domain.Re
 	}
 }
 
-func (a API) openWorkflow(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
-	flows := a.Service.Workflows
-	uploads := openUploads{caller: c, service: flows.Knowledge}
-	req, ok := uploads.runRequest(w, r, "workflow", false)
-	if !ok {
-		return
+func (a API) openWorkflow(draft bool) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
+	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+		flows := a.Service.Workflows
+		uploads := openUploads{caller: c, service: flows.Knowledge}
+		req, ok := uploads.runRequest(w, r, "workflow", draft)
+		if !ok {
+			return
+		}
+		e, err := flows.Submit(r.Context(), workflow.Request{Target: run.Target{Principal: req.Principal, Workflow: req.Workflow, Draft: draft}, Origin: req.Origin, Session: req.Session, Inputs: req.Inputs, Files: req.Files})
+		if err != nil {
+			a.rejectOpenRun(w, r, req, err)
+			return
+		}
+		auditOpenRun(r.Context(), req.Caller)
+		a.Launcher.Start(e.Owner.Run)
+		sub := execution.Subscription{Reader: flows, Principal: req.Principal, ID: e.Owner.Run, Origin: req.Origin}
+		streamOpenRun(w, r, sub, 0, nil)
 	}
-	e, err := flows.Submit(r.Context(), workflow.Request{Target: run.Target{Principal: req.Principal, Workflow: req.Workflow}, Origin: req.Origin, Session: req.Session, Inputs: req.Inputs, Files: req.Files})
-	if err != nil {
-		a.rejectOpenRun(w, r, req, err)
-		return
-	}
-	auditOpenRun(r.Context(), req.Caller)
-	a.Launcher.Start(e.Owner.Run)
-	sub := execution.Subscription{Reader: flows, Principal: req.Principal, ID: e.Owner.Run, Origin: req.Origin}
-	streamOpenRun(w, r, sub, 0, nil)
 }
 
 func streamOpenRun(w http.ResponseWriter, r *http.Request, sub execution.Subscription, cursor int64, initial []run.StreamEvent) {
@@ -180,4 +193,20 @@ func (a API) openEvents(w http.ResponseWriter, r *http.Request, c identity.OpenC
 	}
 	sub.Chat = state.Chat
 	streamOpenRun(w, r, sub, state.Cursor, initial)
+}
+
+// Draft tests require editor rights even if the app is publicly accessible.
+// Check the app mode before parsing the body or accepting an upload.
+func (a API) openDraft(mode string, next func(http.ResponseWriter, *http.Request, identity.OpenCaller)) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
+	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
+		if c.App.Mode != mode {
+			httpserver.OpenModeMismatch(w)
+			return
+		}
+		if _, err := a.Apps.OpenSettingScope(r.Context(), c, "test", true); err != nil {
+			reject(w, err)
+			return
+		}
+		next(w, r, c)
+	}
 }
