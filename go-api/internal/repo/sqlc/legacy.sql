@@ -848,3 +848,65 @@ CREATE TABLE public.tool_model_invokes (
 );
 ALTER TABLE ONLY public.tool_model_invokes
     ADD CONSTRAINT tool_model_invoke_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.trigger_oauth_tenant_clients (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    tenant_id uuid NOT NULL,
+    plugin_id character varying(255) NOT NULL,
+    provider character varying(255) NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    encrypted_oauth_params text NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.trigger_oauth_tenant_clients
+    ADD CONSTRAINT trigger_oauth_tenant_client_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.trigger_oauth_tenant_clients
+    ADD CONSTRAINT unique_trigger_oauth_tenant_client UNIQUE (tenant_id, plugin_id, provider);
+
+CREATE TABLE public.trigger_oauth_system_clients (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    plugin_id character varying(255) NOT NULL,
+    provider character varying(255) NOT NULL,
+    encrypted_oauth_params text NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.trigger_oauth_system_clients
+    ADD CONSTRAINT trigger_oauth_system_client_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.trigger_oauth_system_clients
+    ADD CONSTRAINT trigger_oauth_system_client_plugin_id_provider_idx UNIQUE (plugin_id, provider);
+
+CREATE TABLE public.end_user_connections (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    account_id uuid,
+    end_user_id uuid,
+    provider character varying(255) NOT NULL,
+    credential_type character varying(20) NOT NULL,
+    name character varying(100) NOT NULL,
+    encrypted_credentials text NOT NULL,
+    status character varying(20) NOT NULL,
+    oauth_client_source character varying(20),
+    oauth_client_configuration_id uuid,
+    oauth_client_id text,
+    oauth_client_fingerprint character varying(64),
+    oauth_plugin_unique_identifier character varying(512),
+    expires_at timestamp without time zone,
+    account_label text,
+    revision integer DEFAULT 1 NOT NULL,
+    last_active_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT end_user_connection_account_label_check CHECK ((((credential_type)::text = 'oauth2'::text) OR (account_label IS NULL))),
+    CONSTRAINT end_user_connection_credential_type_check CHECK (((credential_type)::text = ANY ((ARRAY['api-key'::character varying, 'oauth2'::character varying])::text[]))),
+    CONSTRAINT end_user_connection_name_check CHECK (((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 100))),
+    CONSTRAINT end_user_connection_oauth_check CHECK (((((credential_type)::text = 'api-key'::text) AND (oauth_client_source IS NULL) AND (oauth_client_configuration_id IS NULL) AND (oauth_client_id IS NULL) AND (expires_at IS NULL)) OR (((credential_type)::text = 'oauth2'::text) AND (oauth_client_source IS NOT NULL) AND ((oauth_client_source)::text = ANY ((ARRAY['workspace'::character varying, 'platform'::character varying])::text[]))))),
+    CONSTRAINT end_user_connection_owner_check CHECK ((((account_id IS NOT NULL) AND (end_user_id IS NULL)) OR ((account_id IS NULL) AND (end_user_id IS NOT NULL)))),
+    CONSTRAINT end_user_connection_revision_check CHECK ((revision > 0)),
+    CONSTRAINT end_user_connection_status_check CHECK (((status)::text = ANY ((ARRAY['connected'::character varying, 'reconnect_required'::character varying, 'invalid'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.end_user_connections
+    ADD CONSTRAINT end_user_connection_scope_key UNIQUE (id, tenant_id, provider);
+ALTER TABLE ONLY public.end_user_connections
+    ADD CONSTRAINT end_user_connections_pkey PRIMARY KEY (id);

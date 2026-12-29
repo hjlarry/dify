@@ -157,6 +157,8 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
+	ChangeToolClient(ctx context.Context, arg ChangeToolClientParams) (int64, error)
+	ChangeTriggerClient(ctx context.Context, arg ChangeTriggerClientParams) (int64, error)
 	ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error)
 	// Anchor the window at this invocation so delayed jobs cannot see later turns.
 	ChatMemory(ctx context.Context, arg ChatMemoryParams) ([]ChatMemoryRow, error)
@@ -184,10 +186,12 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
+	ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error
 	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
 	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
 	CloseConversationCallParents(ctx context.Context, arg CloseConversationCallParentsParams) ([]AgentCallParentRun, error)
@@ -293,6 +297,7 @@ type Querier interface {
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
+	DisconnectWorkspaceClient(ctx context.Context, arg DisconnectWorkspaceClientParams) (int64, error)
 	DispatchAgentCall(ctx context.Context, arg DispatchAgentCallParams) (AgentCall, error)
 	DocumentCleanupScope(ctx context.Context, arg DocumentCleanupScopeParams) ([]DocumentCleanupScopeRow, error)
 	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)
@@ -630,6 +635,8 @@ type Querier interface {
 	ReadNotionBinding(ctx context.Context, arg ReadNotionBindingParams) (ReadNotionBindingRow, error)
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
 	ReadRunPause(ctx context.Context, arg ReadRunPauseParams) (ReadRunPauseRow, error)
+	ReadToolClient(ctx context.Context, arg ReadToolClientParams) (ReadToolClientRow, error)
+	ReadTriggerClient(ctx context.Context, arg ReadTriggerClientParams) (ReadTriggerClientRow, error)
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
 	RecordCallCancelReceipt(ctx context.Context, arg RecordCallCancelReceiptParams) (int64, error)
 	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
@@ -662,7 +669,9 @@ type Querier interface {
 	RemoveSegmentChildren(ctx context.Context, arg RemoveSegmentChildrenParams) error
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
+	RemoveToolClient(ctx context.Context, arg RemoveToolClientParams) (string, error)
 	RemoveTriggerBindings(ctx context.Context, arg RemoveTriggerBindingsParams) error
+	RemoveTriggerClient(ctx context.Context, arg RemoveTriggerClientParams) (string, error)
 	RemoveTriggerDelivery(ctx context.Context, arg RemoveTriggerDeliveryParams) (int64, error)
 	RemoveTriggerSubscription(ctx context.Context, arg RemoveTriggerSubscriptionParams) (int64, error)
 	RemoveWorkflow(ctx context.Context, arg RemoveWorkflowParams) (int64, error)
@@ -736,6 +745,8 @@ type Querier interface {
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
+	SaveToolClient(ctx context.Context, arg SaveToolClientParams) (int64, error)
+	SaveTriggerClient(ctx context.Context, arg SaveTriggerClientParams) (int64, error)
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
 	SealAgentCallInput(ctx context.Context, arg SealAgentCallInputParams) (int64, error)

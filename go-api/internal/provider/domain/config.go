@@ -219,6 +219,7 @@ type Store interface {
 	SavePluginAutoUpgrade(context.Context, string, string, UpgradeSettings) error
 	ExcludePluginUpgrade(context.Context, string, string, string) error
 	ToolStore
+	OAuthClientStore
 	Permissions(context.Context, string) (PluginPermissions, error)
 	SavePermissions(context.Context, string, PluginPermissions) error
 	Read(context.Context, Scope) (Configuration, error)
