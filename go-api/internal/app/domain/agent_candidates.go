@@ -52,7 +52,7 @@ func StoredNodeJob(raw string) (map[string]any, error) {
 	d := json.NewDecoder(strings.NewReader(raw))
 	d.UseNumber()
 	schema := composerValidator().Properties["node_job"]
-	if !json.Valid([]byte(raw)) || d.Decode(&job) != nil || job == nil || schema.Validate(job) != nil {
+	if !json.Valid([]byte(raw)) || d.Decode(&job) != nil || job == nil || !normalizeNodeJob(job) || schema.Validate(job) != nil {
 		return nil, ErrInvalid
 	}
 	composerDefaults(schema, job)

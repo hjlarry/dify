@@ -102,7 +102,7 @@ func ParseAgentComposer(input map[string]any, save bool) (AgentComposer, error) 
 		return c, err
 	}
 	schema := composerValidator()
-	if schema.Validate(input) != nil {
+	if !normalizeNodeJob(obj(input["node_job"])) || schema.Validate(input) != nil {
 		return c, ErrInvalid
 	}
 	composerDefaults(schema, input)
