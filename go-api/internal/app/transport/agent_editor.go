@@ -8,6 +8,9 @@ import (
 )
 
 func (a API) agentEditor(mux *http.ServeMux) {
+	for _, method := range []string{"GET", "PUT"} {
+		a.handle(mux, method, "/agent/{agent}/composer", "", false, a.composer)
+	}
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		a.handle(mux, method, "/agent/{agent}/build-draft", "", false, a.buildDraft)
 	}
@@ -67,5 +70,33 @@ func (a API) refreshBuild(w http.ResponseWriter, r *http.Request, sc domain.Scop
 		return err
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"debug_conversation_id": id, "debug_conversation_has_messages": false, "debug_conversation_message_count": 0})
+	return nil
+}
+
+func (a API) composer(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc.Agent = r.PathValue("agent")
+	scene := "agent_preview"
+	if r.Method == "PUT" {
+		scene = "agent_edit"
+	}
+	ctx := r.Context()
+	if err := a.Service.AgentAccess(ctx, sc, scene, r.Method == "PUT"); err != nil {
+		return err
+	}
+	var out domain.View
+	var err error
+	if r.Method == "GET" {
+		out, err = a.Service.Apps.AgentComposer(ctx, sc)
+	} else {
+		var body map[string]any
+		if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+			return nil
+		}
+		out, err = a.Service.SaveComposer(ctx, sc, body)
+	}
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, out)
 	return nil
 }

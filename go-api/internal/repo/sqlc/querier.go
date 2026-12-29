@@ -69,6 +69,7 @@ type Querier interface {
 	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
+	AdvanceComposerRevision(ctx context.Context, arg AdvanceComposerRevisionParams) error
 	AdvanceMemberSpaceACL(ctx context.Context, arg AdvanceMemberSpaceACLParams) (int64, error)
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
@@ -93,6 +94,7 @@ type Querier interface {
 	AgentCallReplay(ctx context.Context, arg AgentCallReplayParams) (AgentCallReplayRow, error)
 	AgentCallRootCount(ctx context.Context, arg AgentCallRootCountParams) (int64, error)
 	AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error)
+	AgentComposerHead(ctx context.Context, arg AgentComposerHeadParams) (AgentComposerHeadRow, error)
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
 	AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error)
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
@@ -221,6 +223,8 @@ type Querier interface {
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
+	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
+	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
 	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)
@@ -817,6 +821,7 @@ type Querier interface {
 	SaveChildBinding(ctx context.Context, arg SaveChildBindingParams) (int64, error)
 	SaveChildMessage(ctx context.Context, arg SaveChildMessageParams) (int64, error)
 	SaveChildUsage(ctx context.Context, arg SaveChildUsageParams) error
+	SaveComposerReceipt(ctx context.Context, arg SaveComposerReceiptParams) error
 	SaveConversationAgent(ctx context.Context, arg SaveConversationAgentParams) (int64, error)
 	SaveConversationValue(ctx context.Context, arg SaveConversationValueParams) (int64, error)
 	SaveDebugValues(ctx context.Context, arg SaveDebugValuesParams) (int64, error)
@@ -841,6 +846,7 @@ type Querier interface {
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SessionGrantID(ctx context.Context, arg SessionGrantIDParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)
+	SetAgentDraftState(ctx context.Context, arg SetAgentDraftStateParams) error
 	SetCurrentWorkspace(ctx context.Context, arg SetCurrentWorkspaceParams) (int64, error)
 	SetDatasetAPI(ctx context.Context, arg SetDatasetAPIParams) error
 	SetDocumentAvailability(ctx context.Context, arg SetDocumentAvailabilityParams) error

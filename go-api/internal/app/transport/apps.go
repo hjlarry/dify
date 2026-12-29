@@ -42,6 +42,15 @@ func fail(w http.ResponseWriter, err error) {
 
 func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, fn action) {
 	mux.HandleFunc(method+" "+prefix+path, a.Required(func(w http.ResponseWriter, r *http.Request) {
+		if raw := r.PathValue("agent"); raw != "" {
+			agent, err := uuid.Parse(raw)
+			if err != nil {
+				fail(w, domain.ErrAgentMissing)
+				return
+			}
+			// Revision scopes and candidate receipts use the canonical UUID string.
+			r.SetPathValue("agent", agent.String())
+		}
 		id := r.PathValue("app")
 		if id != "" && uuid.Validate(id) != nil {
 			fail(w, domain.ErrMissing)

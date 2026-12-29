@@ -39,3 +39,25 @@ func (s *Service) SaveBuild(ctx context.Context, sc domain.Scope, input map[stri
 	}
 	return s.Apps.SaveBuild(ctx, sc, c)
 }
+
+func (s *Service) SaveComposer(ctx context.Context, sc domain.Scope, input map[string]any) (domain.View, error) {
+	c, err := domain.ParseAgentComposer(input, true)
+	if err != nil {
+		return nil, err
+	}
+	if err = c.ValidateAppSave(); err != nil {
+		return nil, err
+	}
+	if c.Input["save_strategy"] != "add_call_agent" {
+		if err = s.authorizeComposer(ctx, sc, c); err != nil {
+			return nil, err
+		}
+	}
+	visible := domain.Filter{Unrestricted: true}
+	if s.Auth.Config.RBACEnabled {
+		if _, err = s.AgentVisibility(ctx, sc, &visible); err != nil {
+			return nil, err
+		}
+	}
+	return s.Apps.SaveComposer(ctx, sc, c, visible)
+}

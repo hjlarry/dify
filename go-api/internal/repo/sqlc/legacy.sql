@@ -1001,3 +1001,27 @@ ALTER TABLE ONLY public.skill_versions
     ADD CONSTRAINT skill_version_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.skill_versions
     ADD CONSTRAINT skill_version_skill_number_unique UNIQUE (skill_id, version_number);
+
+CREATE TABLE public.composer_draft_revisions (
+    tenant_id uuid NOT NULL,
+    scope character varying(48) NOT NULL,
+    revision uuid NOT NULL,
+    managed boolean NOT NULL
+);
+ALTER TABLE ONLY public.composer_draft_revisions
+    ADD CONSTRAINT composer_draft_revisions_pkey PRIMARY KEY (tenant_id, scope);
+
+CREATE TABLE public.composer_candidate_operations (
+    tenant_id uuid NOT NULL,
+    scope character varying(48) NOT NULL,
+    account_id uuid NOT NULL,
+    operation_digest character varying(64) NOT NULL,
+    candidate_agent_id uuid NOT NULL,
+    candidate_kind character varying(32) NOT NULL,
+    expected_revision character varying(36) NOT NULL,
+    result_revision uuid NOT NULL,
+    applied boolean NOT NULL,
+    created_at timestamp without time zone NOT NULL
+);
+ALTER TABLE ONLY public.composer_candidate_operations
+    ADD CONSTRAINT composer_candidate_operations_pkey PRIMARY KEY (tenant_id, scope, account_id, operation_digest);

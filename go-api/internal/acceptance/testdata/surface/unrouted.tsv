@@ -61,7 +61,6 @@ GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions
-GET	/console/api/agent/<uuid:agent_id>/composer
 GET	/console/api/agent/<uuid:agent_id>/composer/call-agents
 GET	/console/api/agent/<uuid:agent_id>/composer/call-agents/<string:kind>/<uuid:target_id>/card
 GET	/console/api/agent/<uuid:agent_id>/composer/call-agents/references
@@ -577,7 +576,6 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/test
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/workflow-imports
 PUT	/api/connections/configuration
-PUT	/console/api/agent/<uuid:agent_id>/composer
 PUT	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/network-access-group

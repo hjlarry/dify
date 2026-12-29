@@ -20,6 +20,8 @@ var (
 )
 
 type AgentEditor interface {
+	AgentComposer(context.Context, Scope) (View, error)
+	SaveComposer(context.Context, Scope, AgentComposer, Filter) (View, error)
 	SaveBuild(context.Context, Scope, AgentComposer) (AgentDraft, error)
 	BuildDraft(context.Context, Scope) (AgentDraft, error)
 	CheckoutBuild(context.Context, Scope, bool) (AgentDraft, error)
