@@ -74,6 +74,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	Members(ctx context.Context, tenant, api string, q MemberQuery) (MemberList, error)
 	WebStore
 	TokenStore
 	Initialize(context.Context, ConsoleSubject, string, string, string) error

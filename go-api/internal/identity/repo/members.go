@@ -1,0 +1,26 @@
+package repo
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+)
+
+func (s *Store) Members(ctx context.Context, tenant, api string, q domain.MemberQuery) (domain.MemberList, error) {
+	var out domain.MemberList
+	data, err := sqlc.New(s.pool).WorkspaceMembers(ctx, sqlc.WorkspaceMembersParams{
+		Tenant: tenant, Api: api, Keyword: q.Keyword, PageLimit: q.Limit, PageOffset: int64(q.Limit) * int64(q.Page-1),
+	})
+	if err != nil {
+		return out, err
+	}
+	if err = json.Unmarshal(data, &out); err != nil {
+		return out, err
+	}
+	if q.Limit == 0 {
+		out.Total, out.Pending = nil, nil
+	}
+	return out, nil
+}

@@ -37,6 +37,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+prefix+"refresh-token", c.refresh)
 	mux.HandleFunc("GET "+prefix+"system-features", c.systemFeatures)
 	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET /console/api/workspaces/current/members":                                 c.members,
 		"GET /console/api/resource-access-tokens":                                     c.resourceTokens,
 		"POST /console/api/resource-access-tokens":                                    c.resourceTokens,
 		"PATCH /console/api/resource-access-tokens/{tokenID}":                         c.resourceTokens,

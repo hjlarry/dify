@@ -268,3 +268,32 @@ func (e *enterpriseClient) VerifyMCPIdentity(ctx context.Context, token, app str
 	}
 	return out.Email, nil
 }
+
+func (e *enterpriseClient) MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]commercial.MemberRole, error) {
+	if tenant == "" || actor == "" || !e.rbacEnabled {
+		return nil, errScope
+	}
+	data := map[string][]commercial.MemberRole{}
+	if len(ids) == 0 {
+		return data, nil
+	}
+	query := url.Values{}
+	if language != "" {
+		query.Set("language", language)
+	}
+	err := e.rbac.request(ctx, "POST", "/rbac/members/rbac-roles/batch", query, inner(tenant, actor), map[string][]string{"member_ids": ids}, &data)
+	if err != nil {
+		return nil, err
+	}
+	if data == nil {
+		return nil, errResponse
+	}
+	for _, roles := range data {
+		for _, role := range roles {
+			if role.ID == "" || role.Name == "" {
+				return nil, errResponse
+			}
+		}
+	}
+	return data, nil
+}

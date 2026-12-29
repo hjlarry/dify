@@ -75,6 +75,7 @@ type SaaSPort interface {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]MemberRole, error)
 	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
@@ -215,4 +216,13 @@ func (CommunityPorts) VectorSpace(context.Context, string) (Quota, error) {
 
 func (CommunityPorts) KnowledgeSpaceAccess(context.Context, string, string, string, bool) (bool, error) {
 	return true, nil
+}
+
+type MemberRole struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (CommunityPorts) MemberRoles(context.Context, string, string, []string, string) (map[string][]MemberRole, error) {
+	return nil, nil
 }

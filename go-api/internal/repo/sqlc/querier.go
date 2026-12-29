@@ -705,6 +705,7 @@ type Querier interface {
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)
+	WorkspaceMembers(ctx context.Context, arg WorkspaceMembersParams) ([]byte, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
 }
