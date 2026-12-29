@@ -17,6 +17,7 @@ type Roster interface {
 	AgentReferences(context.Context, Scope, Filter, []string) (map[string]AgentReferences, error)
 	AgentRuntimeApplication(ctx context.Context, tenant, agent string) (string, error)
 	CreateAgent(context.Context, Scope, AgentMetadata) (Scope, error)
+	CopyAgent(context.Context, Scope, AgentCopy) (Scope, error)
 	AgentBuild(context.Context, Scope) (AgentBuild, error)
 }
 

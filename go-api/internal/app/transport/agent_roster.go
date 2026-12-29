@@ -14,6 +14,7 @@ func (a API) roster(mux *http.ServeMux) {
 	a.handle(mux, "GET", "/agent/invite-options", "", false, a.agentInvite)
 	a.handle(mux, "GET", "/agent/{agent}/referencing-workflows", "", false, a.agentReferences)
 	a.handle(mux, "POST", "/agent", "", false, a.agentResource)
+	a.handle(mux, "POST", "/agent/{agent}/copy", "", false, a.copyAgent)
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		a.handle(mux, method, "/agent/{agent}", "", false, a.agentResource)
 	}
@@ -148,5 +149,26 @@ func (a API) agentList(w http.ResponseWriter, r *http.Request, sc domain.Scope) 
 		return err
 	}
 	httpserver.WriteJSON(w, 200, page)
+	return nil
+}
+
+func (a API) copyAgent(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	ctx := r.Context()
+	if err := a.Service.AgentAccess(ctx, sc, "agent_create", true); err != nil {
+		return err
+	}
+	sc.Agent = r.PathValue("agent")
+	if err := a.Service.AgentAccess(ctx, sc, "agent_preview", false); err != nil {
+		return err
+	}
+	var input domain.AgentCopy
+	if !httpserver.DecodeJSON(w, r, &input, bodyLimit) {
+		return nil
+	}
+	v, err := a.Service.CopyAgent(ctx, sc, input)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 201, v)
 	return nil
 }

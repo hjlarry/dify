@@ -367,7 +367,6 @@ POST	/console/api/agent/<uuid:agent_id>/chat-messages/<string:task_id>/stop
 POST	/console/api/agent/<uuid:agent_id>/config/files
 POST	/console/api/agent/<uuid:agent_id>/config/files/batch
 POST	/console/api/agent/<uuid:agent_id>/config/skills/upload
-POST	/console/api/agent/<uuid:agent_id>/copy
 POST	/console/api/agent/<uuid:agent_id>/difyctl-pat
 POST	/console/api/agent/<uuid:agent_id>/features
 POST	/console/api/agent/<uuid:agent_id>/feedbacks

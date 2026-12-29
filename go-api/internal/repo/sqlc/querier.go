@@ -98,6 +98,7 @@ type Querier interface {
 	AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error)
 	AgentComposerHead(ctx context.Context, arg AgentComposerHeadParams) (AgentComposerHeadRow, error)
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
+	AgentCopyOrigin(ctx context.Context, arg AgentCopyOriginParams) (AgentCopyOriginRow, error)
 	AgentDatasetScope(ctx context.Context, arg AgentDatasetScopeParams) (AgentDatasetScopeRow, error)
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
@@ -257,6 +258,7 @@ type Querier interface {
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
 	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
+	CopyRosterSettings(ctx context.Context, arg CopyRosterSettingsParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
@@ -997,6 +999,7 @@ type Querier interface {
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)
+	UsedAgentNames(ctx context.Context, arg UsedAgentNamesParams) ([]string, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	// The immutable sequence includes editing baselines and replacement saves.

@@ -157,3 +157,17 @@ func (s *Service) AgentList(ctx context.Context, sc domain.Scope, f domain.Filte
 	}
 	return page, nil
 }
+
+func (s *Service) CopyAgent(ctx context.Context, sc domain.Scope, input domain.AgentCopy) (domain.View, error) {
+	if err := s.CheckCreation(ctx, sc.Tenant); err != nil {
+		return nil, err
+	}
+	created, err := s.Apps.CopyAgent(ctx, sc, input)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.agentCreated(ctx, created); err != nil {
+		return nil, err
+	}
+	return s.AgentDetail(ctx, created)
+}

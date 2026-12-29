@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -19,7 +20,7 @@ func (s *Store) CreateAgent(ctx context.Context, sc domain.Scope, m domain.Agent
 	}
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		if err := createRosterAgent(ctx, q, &sc, m); err != nil {
+		if err := createRosterAgent(ctx, q, &sc, m, nil); err != nil {
 			return err
 		}
 		_, err := startBuildThread(ctx, q, sc)
@@ -31,7 +32,7 @@ func (s *Store) CreateAgent(ctx context.Context, sc domain.Scope, m domain.Agent
 	return sc, nil
 }
 
-func createRosterAgent(ctx context.Context, q *sqlc.Queries, created *domain.Scope, m domain.AgentMetadata) error {
+func createRosterAgent(ctx context.Context, q *sqlc.Queries, created *domain.Scope, m domain.AgentMetadata, initial *domain.AgentComposer) error {
 	sc := *created
 	m.Mode = "agent"
 	var err error
@@ -42,13 +43,26 @@ func createRosterAgent(ctx context.Context, q *sqlc.Queries, created *domain.Sco
 	if err = linkModel(ctx, q, sc, nil); err != nil {
 		return err
 	}
-	llm, err := q.WorkspaceDefaultLLM(ctx, sc.Tenant)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	config, hasModel, err := domain.InitialAgentSoul(llm.ProviderName, llm.ModelName)
-	if err != nil {
-		return err
+	var config string
+	var hasModel bool
+	if initial == nil {
+		llm, err := q.WorkspaceDefaultLLM(ctx, sc.Tenant)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		config, hasModel, err = domain.InitialAgentSoul(llm.ProviderName, llm.ModelName)
+		if err != nil {
+			return err
+		}
+	} else {
+		data, err := json.Marshal(initial.Soul)
+		if err != nil {
+			return err
+		}
+		config, hasModel = string(data), initial.Soul["model"] != nil
+		if err = lockAddedAgentFiles(ctx, q, sc.Tenant, "", config); err != nil {
+			return err
+		}
 	}
 	sc.Agent, err = q.InitRosterAgent(ctx, sqlc.InitRosterAgentParams{Tenant: sc.Tenant, App: sc.App, Role: m.AgentRole(), VersionID: uuid.NewString(), RevisionID: uuid.NewString(), Config: config, HasModel: hasModel})
 	if err != nil {

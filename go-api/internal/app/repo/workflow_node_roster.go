@@ -117,7 +117,7 @@ func (s *Store) SaveNodeRoster(ctx context.Context, sc domain.Scope, node string
 			return err
 		}
 		created = sc
-		if err = createRosterAgent(ctx, n.q, &created, meta); err != nil {
+		if err = createRosterAgent(ctx, n.q, &created, meta, nil); err != nil {
 			return err
 		}
 		e, err := lockEditor(ctx, n.q, created)

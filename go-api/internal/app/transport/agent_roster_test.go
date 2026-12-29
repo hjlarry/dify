@@ -163,3 +163,43 @@ func TestAgentRosterInvites(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestAgentRosterCopy(t *testing.T) {
+	f := setup(t)
+	src := f.call("POST", "/agent", `{"name":"Writer","description":"details","role":"Editor"}`, 201)
+	agent, app := src["id"].(string), src["app_id"].(string)
+	path := "/agent/" + agent
+	pgtest.Exec(t, f.db, `UPDATE apps SET api_rpm=18,max_active_requests=7 WHERE id=$1`, app)
+	pgtest.Exec(t, f.db, `UPDATE app_model_configs SET opening_statement='Hello' WHERE app_id=$1`, app)
+	frozen, live := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, f.db, `INSERT INTO agent_skill_bindings(id,tenant_id,agent_id,skill_id,priority) VALUES(gen_random_uuid(),$1,$2,$3,0)`, f.tenant, agent, frozen)
+	f.call("PUT", path+"/composer", composerBody(configuredAgent), 200)
+	f.call("POST", path+"/publish", `{"version_note":"first version"}`, 200)
+	pgtest.Exec(t, f.db, `UPDATE agent_skill_bindings SET skill_id=$1 WHERE agent_id=$2`, live, agent)
+	copy := func(body, expectedName, skill string) map[string]any {
+		t.Helper()
+		out := f.call("POST", path+"/copy", body, 201)
+		if out["name"] != expectedName || out["id"] == agent || out["app_id"] == app || out["access_ready"] != false || out["enable_site"] != false || out["enable_api"] != false || out["max_active_requests"] != float64(7) || out["debug_conversation_id"] == nil {
+			t.Fatal(out)
+		}
+		var got, note, model, opening string
+		var limit int
+		if err := f.db.QueryRow(t.Context(), `SELECT b.skill_id::text,v.version_note,v.config_snapshot::jsonb#>>'{model,model}',m.opening_statement,a.api_rpm FROM agents g JOIN apps a ON g.app_id=a.id JOIN app_model_configs m ON a.app_model_config_id=m.id JOIN agent_skill_bindings b ON b.agent_id=g.id JOIN agent_config_snapshots v ON v.id=g.active_config_snapshot_id WHERE g.id=$1 AND v.version=1 AND NOT g.active_config_is_published`, out["id"]).Scan(&got, &note, &model, &opening, &limit); err != nil || got != skill || note != "first version" || model != "chat" || opening != "Hello" || limit != 18 {
+			t.Fatal(got, note, model, opening, limit, err)
+		}
+		return out
+	}
+	one := copy("{}", "Writer copy", frozen)
+	if one["role"] != "Editor" || one["description"] != "details" {
+		t.Fatal(one)
+	}
+	f.call("PUT", path+"/composer", composerBody(`{"config_note":"unreleased"}`), 200)
+	two := copy(`{"description":"","role":"  Reviewer "}`, "Writer copy 2", live)
+	if two["description"] != "" || two["role"] != "Reviewer" {
+		t.Fatal(two)
+	}
+	f.call("POST", path+"/copy", `{"name":"Writer"}`, 409)
+	f.call("POST", "/agent/"+app+"/copy", "{}", 404)
+	pgtest.Exec(t, f.db, `UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1`, f.account)
+	f.call("POST", path+"/copy", "{}", 403)
+}
