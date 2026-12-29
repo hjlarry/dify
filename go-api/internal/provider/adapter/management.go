@@ -3,6 +3,7 @@ package adapter
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/url"
@@ -187,4 +188,34 @@ func (c *Client) Uninstall(ctx context.Context, tenant, installation string) (bo
 	var ok bool
 	err := c.unary(ctx, request{tenant: tenant, method: "POST", path: "management/uninstall", data: domain.Object{"plugin_installation_id": installation}}, &ok)
 	return ok, err
+}
+
+func (c *Client) DebuggingKey(ctx context.Context, tenant string) (string, error) {
+	var out struct {
+		Key string `json:"key"`
+	}
+	err := c.unary(ctx, request{tenant: tenant, method: "POST", path: "debugging/key"}, &out)
+	if err == nil && out.Key == "" {
+		return "", domain.ErrProtocol
+	}
+	return out.Key, err
+}
+
+func (c *Client) Readme(ctx context.Context, tenant, identifier, language string) (string, error) {
+	var out struct {
+		Content *string `json:"content"`
+	}
+	q := url.Values{"tenant_id": {tenant}, "plugin_unique_identifier": {identifier}, "language": {language}}
+	err := c.unary(ctx, request{tenant: tenant, method: "GET", path: "management/fetch/readme", query: q}, &out)
+	var pe *domain.PluginError
+	if errors.As(err, &pe) && pe.Status == 404 {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if out.Content == nil {
+		return "", domain.ErrProtocol
+	}
+	return *out.Content, nil
 }

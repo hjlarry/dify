@@ -42,7 +42,7 @@ func (s *Service) ChangePermissions(ctx context.Context, sc domain.Scope, p doma
 	return s.Store.SavePermissions(ctx, sc.Tenant, p)
 }
 
-// CheckPlugin returns the local installation setting when it denies access.
+// CheckPlugin returns the local permission setting when it denies access.
 // For task reads an empty scene means ordinary membership under RBAC.
 func (s *Service) CheckPlugin(ctx context.Context, sc domain.Scope, permission string) (string, error) {
 	actor, ok := identity.Console(ctx)
@@ -57,10 +57,14 @@ func (s *Service) CheckPlugin(ctx context.Context, sc domain.Scope, permission s
 	if err != nil {
 		return "", err
 	}
-	if p.Install == "everyone" || p.Install == "admins" && (actor.Role == "admin" || actor.Role == "owner") {
+	setting := p.Install
+	if permission == "plugin_debug" {
+		setting = p.Debug
+	}
+	if setting == "everyone" || setting == "admins" && (actor.Role == "admin" || actor.Role == "owner") {
 		return "", nil
 	}
-	return p.Install, domain.ErrForbidden
+	return setting, domain.ErrForbidden
 }
 
 func (s *Service) AllowLocalPackage(ctx context.Context, sc domain.Scope) error {

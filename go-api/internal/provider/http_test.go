@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
+	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/provider"
@@ -41,6 +42,28 @@ func serveConfigured(t *testing.T, d *mock.Daemon, configure func(*usecase.Servi
 	}
 	c.Start()
 	return c
+}
+
+func TestPluginRemoteInstallConfig(t *testing.T) {
+	t.Setenv("PLUGIN_REMOTE_INSTALL_HOST", "")
+	t.Setenv("PLUGIN_REMOTE_INSTALL_PORT", "")
+	cfg := config.LoadFromEnv()
+	if cfg.PluginRemoteHost != "localhost" || cfg.PluginRemotePort != 5003 {
+		t.Fatal("invalid remote install defaults")
+	}
+	t.Setenv("PLUGIN_REMOTE_INSTALL_HOST", "remote.test")
+	for _, raw := range []string{"127.0.0.1:5003:5003", "zero", "-1", "0", "70000"} {
+		t.Setenv("PLUGIN_REMOTE_INSTALL_PORT", raw)
+		auth := &accounts.Console{Config: config.LoadFromEnv()}
+		if _, _, err := provider.Register(nil, nil, auth, nil); err == nil || !strings.Contains(err.Error(), "PLUGIN_REMOTE_INSTALL_PORT") {
+			t.Fatal(raw, err)
+		}
+	}
+	t.Setenv("PLUGIN_REMOTE_INSTALL_PORT", "5005")
+	cfg = config.LoadFromEnv()
+	if cfg.PluginRemoteHost != "remote.test" || cfg.PluginRemotePort != 5005 {
+		t.Fatal("remote install server overrides")
+	}
 }
 
 func TestConsoleModels(t *testing.T) {

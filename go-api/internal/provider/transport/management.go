@@ -17,7 +17,7 @@ func (a API) plugins(mux *http.ServeMux) {
 	a.handle(mux, "GET", "plugin/auto-upgrade/fetch", "", a.upgradeSettings)
 	a.handle(mux, "POST", "plugin/auto-upgrade/change", "plugin_preferences", a.upgradeSettings)
 	a.handle(mux, "POST", "plugin/auto-upgrade/exclude", "", a.excludeUpgrade)
-	for _, path := range []string{"list", "installed-ids", "permission/fetch"} {
+	for _, path := range []string{"list", "installed-ids", "permission/fetch", "readme"} {
 		a.handle(mux, "GET", "plugin/"+path, "", a.pluginList)
 	}
 	for _, category := range []string{"tool", "model", "extension", "agent-strategy", "datasource", "trigger"} {
@@ -29,7 +29,7 @@ func (a API) plugins(mux *http.ServeMux) {
 	for _, path := range []string{"uninstall", "upload/pkg", "upload/github", "upload/bundle", "install/pkg", "install/github", "install/marketplace", "upgrade/marketplace", "upgrade/github", "tasks/{task}/delete", "tasks/{task}/delete/{identifier...}", "tasks/delete_all"} {
 		a.handle(mux, "POST", "plugin/"+path, "", a.pluginAction)
 	}
-	for _, path := range []string{"marketplace/pkg", "fetch-manifest", "tasks", "tasks/{task}"} {
+	for _, path := range []string{"marketplace/pkg", "fetch-manifest", "tasks", "tasks/{task}", "debugging-key"} {
 		a.handle(mux, "GET", "plugin/"+path, "", a.pluginAction)
 	}
 }
@@ -70,6 +70,18 @@ func (a API) pluginList(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 	ctx := r.Context()
 	path := strings.TrimPrefix(r.URL.Path, prefix+"plugin/")
 	switch path {
+	case "readme":
+		q := r.URL.Query()
+		identifier, language := q.Get("plugin_unique_identifier"), q.Get("language")
+		if !q.Has("language") {
+			language = "en-US"
+		}
+		if identifier == "" {
+			httpserver.MissingFields(w, "plugin_unique_identifier")
+			return nil
+		}
+		text, err := a.Service.Daemon.Readme(ctx, sc.Tenant, identifier, language)
+		return pluginReply(w, "readme", text, err)
 	case "permission/fetch":
 		p, err := a.Service.Store.Permissions(ctx, sc.Tenant)
 		return pluginReply(w, "", p, err)
@@ -125,7 +137,9 @@ func (a API) pluginAction(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	ctx := r.Context()
 	path := strings.TrimPrefix(r.URL.Path, prefix+"plugin/")
 	scene := "plugin_install"
-	if path == "uninstall" {
+	if path == "debugging-key" {
+		scene = "plugin_debug"
+	} else if path == "uninstall" {
 		scene = "plugin_delete"
 	} else if strings.HasPrefix(path, "upgrade/") {
 		scene = "plugin_model_config"
@@ -133,12 +147,17 @@ func (a API) pluginAction(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	if _, err := a.Service.CheckPlugin(ctx, sc, scene); err != nil {
 		return err
 	}
-	if strings.HasPrefix(path, "upload/") || path == "install/pkg" || path == "install/github" || path == "upgrade/github" {
+	if path == "debugging-key" || strings.HasPrefix(path, "upload/") || path == "install/pkg" || path == "install/github" || path == "upgrade/github" {
 		if err := a.Service.AllowLocalPackage(ctx, sc); err != nil {
 			return err
 		}
 	}
 	switch path {
+	case "debugging-key":
+		key, err := a.Service.Daemon.DebuggingKey(ctx, sc.Tenant)
+		cfg := a.Service.Auth.Config
+		w.Header().Set("Cache-Control", "no-store")
+		return pluginReply(w, "", object{"key": key, "host": cfg.PluginRemoteHost, "port": cfg.PluginRemotePort}, err)
 	case "uninstall":
 		var in usecase.Uninstall
 		if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {

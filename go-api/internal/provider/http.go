@@ -3,6 +3,7 @@
 package provider
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -18,6 +19,9 @@ import (
 
 func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Console, required func(http.HandlerFunc) http.HandlerFunc) (*usecase.Service, *adapter.Client, error) {
 	cfg := auth.Config
+	if cfg.PluginRemoteHost != "" && (cfg.PluginRemotePort < 1 || cfg.PluginRemotePort > 65535) {
+		return nil, nil, errors.New("PLUGIN_REMOTE_INSTALL_PORT must be a port number between 1 and 65535")
+	}
 	client, err := adapter.New(cfg.PluginDaemonURL, cfg.PluginDaemonKey, cfg.PluginDaemonTimeout)
 	if err != nil {
 		return nil, nil, err

@@ -20,6 +20,8 @@ type Config struct {
 	WebhookBodyLimit                      int
 	WebFormRequests, WebFormWindowSeconds int
 	PluginDaemonURL                       string
+	PluginRemoteHost                      string
+	PluginRemotePort                      int
 	PluginMaxPackageSize                  int
 	PluginMaxBundleSize                   int
 	MarketplaceAPIURL                     string
@@ -56,6 +58,7 @@ type Config struct {
 // LoadFromEnv loads configuration from process environment variables with safe local defaults.
 func LoadFromEnv() Config {
 	edition := envOr("DEPLOYMENT_EDITION", "COMMUNITY")
+	remotePort, _ := strconv.Atoi(strings.TrimSpace(envOr("PLUGIN_REMOTE_INSTALL_PORT", "5003")))
 	billingURL := envOr("BILLING_API_URL", "")
 	enterpriseURL := envOr("ENTERPRISE_API_URL", "")
 	return Config{
@@ -73,6 +76,8 @@ func LoadFromEnv() Config {
 		WebFormRequests:      envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS", 30),
 		WebFormWindowSeconds: envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_WINDOW_SECONDS", 60),
 		WebhookBodyLimit:     envIntOr("WEBHOOK_REQUEST_BODY_MAX_SIZE", 10<<20),
+		PluginRemoteHost:     envOr("PLUGIN_REMOTE_INSTALL_HOST", "localhost"),
+		PluginRemotePort:     remotePort,
 		PluginDaemonURL:      envOr("PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),

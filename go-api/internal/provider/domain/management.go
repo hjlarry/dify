@@ -100,6 +100,8 @@ type InstallRequest struct {
 }
 
 type Manager interface {
+	DebuggingKey(ctx context.Context, tenant string) (string, error)
+	Readme(ctx context.Context, tenant, identifier, language string) (string, error)
 	Asset(ctx context.Context, tenant, identifier, name string) ([]byte, error)
 	Plugins(context.Context, string, PluginList) (Plugins, error)
 	Installed(context.Context, string, string) ([]string, error)

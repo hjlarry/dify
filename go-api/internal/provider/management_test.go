@@ -275,3 +275,66 @@ func TestPluginUpgradeRetention(t *testing.T) {
 		t.Fatal("successful upgrade did not invalidate catalog or missed retention")
 	}
 }
+
+func TestPluginDebuggingAndReadme(t *testing.T) {
+	const base = ws + "plugin/"
+	var issued atomic.Int32
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "debugging/key":
+			issued.Add(1)
+			if c.Method != "POST" {
+				t.Error(c.Method)
+			}
+			mock.Reply(w, obj{"key": "test-key", "private": "discard"})
+		case "management/fetch/readme":
+			if c.Method != "GET" || c.Query.Get("tenant_id") != c.Tenant || c.Query.Get("plugin_unique_identifier") != mock.Identifier {
+				t.Error(c.Query)
+			}
+			switch c.Query.Get("language") {
+			case "zh-Hans":
+				mock.Reply(w, obj{"content": "说明"})
+			case "en-US":
+				mock.Reply(w, obj{"content": "README"})
+			case "ja-JP":
+				http.NotFound(w, r)
+			default:
+				t.Error(c.Query)
+			}
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c := serve(t, daemon)
+	c.Auth.Config.PluginRemoteHost = "plugins.test"
+	c.Auth.Config.PluginRemotePort = 5999
+	c.Login()
+	change := func(permission string) {
+		c.JSON("POST", base+"permission/change", obj{"install_permission": "noone", "debug_permission": permission}, 200)
+	}
+	change("noone")
+	c.JSON("GET", base+"debugging-key", nil, 403)
+	c.JSON("GET", base+"readme", nil, 422)
+	readme := base + "readme?plugin_unique_identifier=" + mock.Identifier
+	for param, want := range map[string]string{"": "README", "&language=zh-Hans": "说明", "&language=ja-JP": ""} {
+		if got := c.JSON("GET", readme+param, nil, 200); got["readme"] != want {
+			t.Fatal(got)
+		}
+	}
+	change("admins")
+	if got := c.JSON("GET", base+"debugging-key", nil, 200); got["key"] != "test-key" || got["host"] != "plugins.test" || got["port"] != float64(5999) || len(got) != 3 {
+		t.Fatal(got)
+	}
+	plan := &pluginPlan{SaaSPort: c.Auth.SaaS}
+	c.Auth.Config.Edition = "CLOUD"
+	c.Auth.SaaS = plan
+	c.SignIn()
+	for tier, code := range map[string]int{"team": 200, "professional": 200, "sandbox": 403, "error": 503} {
+		plan.plan.Store(tier)
+		c.JSON("GET", base+"debugging-key", nil, code)
+	}
+	if issued.Load() != 3 {
+		t.Fatal("issued debugging keys:", issued.Load())
+	}
+}

@@ -291,9 +291,7 @@ GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-
 GET	/console/api/workspaces/current/network-access-groups/current-ip
 GET	/console/api/workspaces/current/permission
 GET	/console/api/workspaces/current/plugin/<string:category>/list
-GET	/console/api/workspaces/current/plugin/debugging-key
 GET	/console/api/workspaces/current/plugin/parameters/dynamic-options
-GET	/console/api/workspaces/current/plugin/readme
 GET	/console/api/workspaces/current/rbac/access-policies
 GET	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>
 GET	/console/api/workspaces/current/rbac/agents/<uuid:agent_id>/access-policies/<string:policy_id>/member-bindings
