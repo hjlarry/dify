@@ -297,3 +297,19 @@ func TestWorkflowStudioDefaults(t *testing.T) {
 	}
 	f.call("GET", strings.Replace(path, strings.Split(path, "/")[2], uuid.NewString(), 1), "", 404)
 }
+
+func TestPublishVariableWarning(t *testing.T) {
+	f := setup(t)
+	path := f.workflow("workflow")
+	body := `{"graph":{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"p","data":{"type":"code"}},{"id":"c","data":{"type":"end","outputs":[{"value_selector":["p","result"]}]}}],"edges":[{"source":"s","target":"c"}]},"features":{}}`
+	f.call("POST", path+"/draft", body, 200)
+	out := f.call("POST", path+"/publish", "{}", 200)
+	if out["result"] != "success" || !strings.Contains(fmt.Sprint(out["warning"]), `"c" ← "p"`) {
+		t.Fatal(out)
+	}
+	path = f.workflow("workflow")
+	f.call("POST", path+"/draft", firstDraft, 200)
+	if _, ok := f.call("POST", path+"/publish", "{}", 200)["warning"]; ok {
+		t.Fatal("unexpected warning on a safe graph")
+	}
+}

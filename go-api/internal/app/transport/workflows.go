@@ -122,7 +122,11 @@ func (a API) publish(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 	if err != nil {
 		return err
 	}
-	httpserver.WriteJSON(w, 200, domain.View{"result": "success", "created_at": change.Created})
+	out := domain.View{"result": "success", "created_at": change.Created}
+	if change.Warning != nil {
+		out["warning"] = *change.Warning
+	}
+	httpserver.WriteJSON(w, 200, out)
 	return nil
 }
 

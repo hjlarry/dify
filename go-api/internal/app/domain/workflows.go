@@ -70,6 +70,7 @@ type Revision struct {
 }
 
 type Change struct {
+	Warning          *string
 	ID, Hash         string
 	Created, Updated int64
 	Number           *int32

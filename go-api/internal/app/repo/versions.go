@@ -59,6 +59,7 @@ func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mar
 		return domain.Change{}, err
 	}
 	var change domain.Change
+	var published domain.Graph
 	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
 		if !workflowApp(app.Mode) {
 			return domain.ErrMissing
@@ -122,9 +123,14 @@ func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mar
 		if updated != 1 {
 			return domain.ErrMissing
 		}
+		published = graph
 		change, err = changed(w)
 		return err
 	})
+	if err == nil {
+		// Analyze the exact graph we published, after releasing the app lock.
+		change.Warning = published.VariableWarning()
+	}
 	return change, err
 }
 
