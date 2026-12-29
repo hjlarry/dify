@@ -22,6 +22,7 @@ type Console struct {
 	Config     config.Config
 	Accounts   domain.AccountStore
 	Sessions   domain.Sessions
+	Mail       domain.MailSender
 	SaaS       commercial.SaaSPort
 	Enterprise commercial.EnterprisePort
 }

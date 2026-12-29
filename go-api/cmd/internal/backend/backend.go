@@ -22,6 +22,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/document"
+	"github.com/langgenius/dify/go-api/internal/platform/mailer"
 	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/provider"
 	plugins "github.com/langgenius/dify/go-api/internal/provider/adapter"
@@ -102,6 +103,15 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	if err = b.openWorkflow(cfg); err != nil {
 		b.Close()
 		return nil, err
+	}
+	sender, err := mailer.Configured()
+	if err != nil {
+		b.Close()
+		return nil, err
+	}
+	if sender != nil {
+		b.Console.Auth.Mail = sender
+		b.Workflows.Forms.Mail = sender
 	}
 	if err = b.openSpaces(cfg, mux); err != nil {
 		b.Close()

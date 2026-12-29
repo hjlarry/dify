@@ -10,7 +10,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	search "github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
-	"github.com/langgenius/dify/go-api/internal/platform/mailer"
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
@@ -81,13 +80,6 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 		}
 	}
 	forms := &usecase.Forms{Store: runs, Objects: b.Objects, Vault: b.Providers.Vault, WebURL: cfg.AppWebURL, Global: seconds("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 7*24*time.Hour)}
-	sender, err := mailer.Configured()
-	if err != nil {
-		return err
-	}
-	if sender != nil {
-		forms.Mail = sender
-	}
 	b.Workflows.Forms = forms
 	return nil
 }

@@ -1,0 +1,28 @@
+package domain
+
+import (
+	"context"
+	"time"
+)
+
+// The delivery ID is independent of the link or code in the email. Only the
+// short-lived payload contains the message. Queue indexes may outlive it.
+type AccountMail struct {
+	ID         string `json:"id"`
+	To         string `json:"to"`
+	Subject    string `json:"subject"`
+	HTML       string `json:"html"`
+	Invitation string `json:"invitation,omitempty"`
+	Attempts   int    `json:"attempts"`
+	Lease      int64  `json:"-"`
+}
+
+type MailQueue interface {
+	QueueAccountMail(context.Context, AccountMail, time.Duration) error
+	ClaimAccountMail(context.Context) (AccountMail, bool, error)
+	SettleAccountMail(context.Context, AccountMail, time.Duration) error
+}
+
+type MailSender interface {
+	Send(ctx context.Context, id, to, subject, html string) error
+}

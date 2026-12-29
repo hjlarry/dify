@@ -71,6 +71,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	if b.Console.Auth.Mail != nil {
+		group.Go(func() error { return b.Console.Auth.RunAccountMail(work, logger) })
+	}
 	deletions := apps.DeletionWorker{Apps: b.Apps.Apps, Uploads: b.Knowledge.Store, Objects: b.Objects}
 	group.Go(func() error { return deletions.Run(work, logger) })
 	group.Go(func() error { return graphs.Run(work) })
