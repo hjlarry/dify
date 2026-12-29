@@ -41,7 +41,6 @@ DELETE	/console/api/workspaces/current/trigger-provider/<path:provider>/oauth/cl
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
-DELETE	/openapi/v1/apps/<string:app_id>
 DELETE	/openapi/v1/mcp/knowledge
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/api-tool-providers/<string:provider_name>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>

@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 			handle("set."+kind+"."+suffix, policy, a.openSetting(kind, mode))
 		}
 	}
+	handle("delete.console_app", policy, a.openDelete)
 	keyPolicy := policy
 	keyPolicy.WriteGrant = true
 	for _, name := range []string{"get.app_api_key", "create.app_api_key", "delete.app_api_key"} {
@@ -129,4 +131,25 @@ func (a API) openAppKeys(w http.ResponseWriter, r *http.Request, caller identity
 	if err != nil {
 		fail(w, err)
 	}
+}
+
+func (a API) openDelete(w http.ResponseWriter, r *http.Request, caller identity.OpenCaller) {
+	scope, err := a.Service.OpenSettingScope(r.Context(), caller, "delete", true)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ctx := identity.WithConsole(r.Context(), identity.ConsoleSubject{AccountID: caller.Account, Workspace: *caller.Workspace})
+	err = a.Service.Delete(ctx, scope)
+	if errors.Is(err, domain.ErrDeployed) {
+		httpserver.WriteJSON(w, http.StatusConflict, domain.View{"status": 409, "code": "app_in_use",
+			"message": "The app is deployed, or being deployed, to one or more environments.",
+			"hint":    "Undeploy it from every environment before deleting the app."})
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
 }
