@@ -29,7 +29,14 @@ func (h *host) request(method, path string, payload any, want int) *http.Respons
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+h.key)
+	if strings.HasPrefix(path, "/api/") {
+		req.Header.Set("X-App-Code", "web-code")
+		if h.passport != "" {
+			req.Header.Set("X-App-Passport", h.passport)
+		}
+	} else {
+		req.Header.Set("Authorization", "Bearer "+h.key)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

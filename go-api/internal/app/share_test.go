@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/apptest"
+	"github.com/langgenius/dify/go-api/internal/conversation/conversationtest"
 	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
@@ -33,8 +34,9 @@ func shareHost(t *testing.T, graph string) *shared {
 	t.Helper()
 	c, w := workflowtest.Host(t, "http://127.0.0.1:1", "testing")
 	console, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
-	_, launch := apptest.Register(c, w, tokens.Store)
+	chats, launch := apptest.Register(c, w, tokens.Store)
 	workflowtest.RegisterWeb(c, w, launch)
+	conversationtest.RegisterWeb(c, chats, launch)
 	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired)
 	h := &shared{Console: c, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}
 	h.app = workflowtest.Request(t, c, graph).Target.App
@@ -191,4 +193,60 @@ func TestAnonymousShareAndEmbed(t *testing.T) {
 	h.web("GET", endpoint, nil, 404)
 	h.token = ""
 	h.web("POST", "workflows/run", body, 401)
+}
+
+func TestAnonymousChatflowHistory(t *testing.T) {
+	graph, inputs := workflowtest.Branch(t)
+	h := shareHost(t, graph)
+	db := h.Storage.PG
+	pgtest.Exec(t, db, "UPDATE apps SET mode='advanced-chat' WHERE id=$1", h.app)
+	pgtest.Exec(t, db, "UPDATE workflows SET type='chat' WHERE app_id=$1", h.app)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"]
+	h.web("POST", "workflows/run", obj{"inputs": inputs}, 400)
+	h.web("POST", "chat-messages", obj{"inputs": inputs}, 422)
+	body := obj{"inputs": inputs, "query": "Hello", "user": "attacker", "response_mode": "streaming", "workflow_id": "ignored", "auto_generate_name": true, "connection_revision": rev}
+	frames := h.stream("POST", "chat-messages", body)
+	workflowtest.CheckBranch(t, frames, true)
+	last := frames[len(frames)-1]
+	id, mid, task := last["conversation_id"].(string), last["message_id"].(string), last["task_id"].(string)
+	for _, f := range frames {
+		if f["conversation_id"] != id || f["message_id"] != mid {
+			t.Fatal(f)
+		}
+	}
+	h.web("POST", "chat-messages/"+task+"/stop", nil, 200)
+	body["response_mode"], body["conversation_id"], body["query"] = "blocking", id, "Again"
+	next := h.web("POST", "chat-messages", body, 200)
+	checkPublic(t, next)
+	if next["answer"] != "only" || next["conversation_id"] != id || next["message_id"] == mid {
+		t.Fatal(next)
+	}
+	path := "conversations/" + id
+	rename := h.web("POST", path+"/name", obj{"name": "My chat"}, 200)
+	if rename["id"] != id || rename["name"] != "My chat" {
+		t.Fatal(rename)
+	}
+	if p := h.web("GET", "conversations?limit=1", nil, 200); p["has_more"] != false || p["data"].([]any)[0].(obj)["name"] != "My chat" {
+		t.Fatal(p)
+	}
+	fb := "messages/" + mid + "/feedbacks"
+	h.web("POST", fb, obj{"rating": "like"}, 200)
+	msgs := "messages?conversation_id=" + id
+	page := h.web("GET", msgs, nil, 200)
+	data := page["data"].([]any)
+	if len(data) != 2 || data[0].(obj)["feedback"].(obj)["rating"] != "like" || data[1].(obj)["answer"] != "only" {
+		t.Fatal(page)
+	}
+	guest := h.token
+	h.token = h.web("GET", "passport?user_id=someone-else", nil, 200)["access_token"].(string)
+	if p := h.web("GET", "conversations", nil, 200); len(p["data"].([]any)) != 0 {
+		t.Fatal(p)
+	}
+	h.web("GET", msgs, nil, 404)
+	h.web("POST", fb, obj{"rating": "dislike"}, 404)
+	h.web("POST", "chat-messages", body, 404)
+	h.web("DELETE", path, nil, 404)
+	h.token = guest
+	h.web("DELETE", path, nil, 204)
+	h.web("GET", msgs, nil, 404)
 }

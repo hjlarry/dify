@@ -27,35 +27,41 @@ type ServiceAuth interface {
 }
 
 type API struct {
-	InnerKey string
-	Service  *conversation.Service
-	Tokens   ServiceAuth
-	Apps     *apps.Service
-	Required func(http.HandlerFunc) http.HandlerFunc
-	Launcher *execution.Launcher
+	InnerKey    string
+	Service     *conversation.Service
+	Tokens      ServiceAuth
+	Apps        *apps.Service
+	Required    func(http.HandlerFunc) http.HandlerFunc
+	WebRequired func(http.HandlerFunc) http.HandlerFunc
+	Launcher    *execution.Launcher
 }
 
 type fields = map[string]any
 type payload struct {
-	Value        json.RawMessage `json:"value"`
-	Rating       *string         `json:"rating"`
-	Content      *string         `json:"content"`
-	Name         string          `json:"name"`
-	Automatic    bool            `json:"auto_generate"`
-	User         string          `json:"user"`
-	Inputs       fields          `json:"inputs"`
-	Query        *string         `json:"query"`
-	Mode         *string         `json:"response_mode"`
-	Files        []fields        `json:"files"`
-	Conversation string          `json:"conversation_id"`
-	Parent       string          `json:"parent_message_id"`
-	Workflow     string          `json:"workflow_id"`
-	Trace        any             `json:"trace_id"`
-	TraceSession json.RawMessage `json:"trace_session_id"`
-	AutoName     *bool           `json:"auto_generate_name"`
+	ConnectionRevision *string         `json:"connection_revision"`
+	Connections        json.RawMessage `json:"connections"`
+	Value              json.RawMessage `json:"value"`
+	Rating             *string         `json:"rating"`
+	Content            *string         `json:"content"`
+	Name               string          `json:"name"`
+	Automatic          bool            `json:"auto_generate"`
+	User               string          `json:"user"`
+	Inputs             fields          `json:"inputs"`
+	Query              *string         `json:"query"`
+	Mode               *string         `json:"response_mode"`
+	Files              []fields        `json:"files"`
+	Conversation       string          `json:"conversation_id"`
+	Parent             string          `json:"parent_message_id"`
+	Workflow           string          `json:"workflow_id"`
+	Trace              any             `json:"trace_id"`
+	TraceSession       json.RawMessage `json:"trace_session_id"`
+	AutoName           *bool           `json:"auto_generate_name"`
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	if a.WebRequired != nil {
+		a.RegisterWeb(mux)
+	}
 	a.agentCallbacks(mux)
 	a.conversationRoutes(mux)
 	mux.HandleFunc("GET /v1/messages", a.query(a.messages))

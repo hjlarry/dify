@@ -35,11 +35,11 @@ type obj = map[string]any
 const greeting = `{"nodes":[{"id":"s","data":{"title":"Start","type":"start","variables":[{"variable":"name","label":"Name","type":"text-input","required":true}]}},{"id":"a","data":{"title":"Answer","type":"answer","answer":"{{#s.name#}}，{{#sys.query#}}（{{#sys.dialogue_count#}}）"}}],"edges":[{"source":"s","target":"a"}]}`
 
 type host struct {
-	t            *testing.T
-	c            *consoletest.Console
-	s            *conversation.Service
-	req          domain.Request
-	key, version string
+	t                      *testing.T
+	c                      *consoletest.Console
+	s                      *conversation.Service
+	req                    domain.Request
+	key, version, passport string
 }
 
 func newHost(t *testing.T, graph string) *host {
@@ -75,7 +75,7 @@ func pluginHost(t *testing.T, graph string, handle func(http.ResponseWriter, moc
 	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
 	launcher := execution.NewLauncher(w.Worker(), 16)
 	t.Cleanup(func() { launcher.Close(5 * time.Second) })
-	transport.API{Service: s, InnerKey: "test-inner", Tokens: tokens, Launcher: launcher, Apps: &apps.Service{Auth: c.Auth}, Required: c.Required}.Register(c.Mux)
+	transport.API{Service: s, WebRequired: c.Web.WebRequired, InnerKey: "test-inner", Tokens: tokens, Launcher: launcher, Apps: &apps.Service{Auth: c.Auth}, Required: c.Required}.Register(c.Mux)
 	c.Client.Timeout = 10 * time.Second
 	c.Start()
 	c.Login()
