@@ -34,7 +34,7 @@ WHERE m.tenant_id=sqlc.arg(tenant)::text::uuid AND m.call_id=sqlc.arg(call_id)::
 ORDER BY m.sequence LIMIT sqlc.arg(page_size)::int;
 
 -- name: AgentCallQuestions :many
-SELECT m.sequence, (EXISTS(SELECT 1 FROM agent_call_messages r WHERE r.tenant_id=m.tenant_id AND r.call_id=m.call_id
+SELECT m.sequence, (m.question_seen_at IS NOT NULL)::boolean AS seen, (EXISTS(SELECT 1 FROM agent_call_messages r WHERE r.tenant_id=m.tenant_id AND r.call_id=m.call_id
  AND r.kind='supplement' AND r.question_sequence=m.sequence))::boolean AS answered
 FROM agent_call_messages m WHERE m.tenant_id=sqlc.arg(tenant)::text::uuid AND m.call_id=sqlc.arg(call_id)::text::uuid
  AND m.kind='needs_input' AND (sqlc.arg(question)::int=0 OR m.sequence=sqlc.arg(question)::int)

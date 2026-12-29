@@ -145,7 +145,7 @@ func (q *Queries) AgentCallMessagePage(ctx context.Context, arg AgentCallMessage
 }
 
 const agentCallQuestions = `-- name: AgentCallQuestions :many
-SELECT m.sequence, (EXISTS(SELECT 1 FROM agent_call_messages r WHERE r.tenant_id=m.tenant_id AND r.call_id=m.call_id
+SELECT m.sequence, (m.question_seen_at IS NOT NULL)::boolean AS seen, (EXISTS(SELECT 1 FROM agent_call_messages r WHERE r.tenant_id=m.tenant_id AND r.call_id=m.call_id
  AND r.kind='supplement' AND r.question_sequence=m.sequence))::boolean AS answered
 FROM agent_call_messages m WHERE m.tenant_id=$1::text::uuid AND m.call_id=$2::text::uuid
  AND m.kind='needs_input' AND ($3::int=0 OR m.sequence=$3::int)
@@ -160,6 +160,7 @@ type AgentCallQuestionsParams struct {
 
 type AgentCallQuestionsRow struct {
 	Sequence int32 `json:"sequence"`
+	Seen     bool  `json:"seen"`
 	Answered bool  `json:"answered"`
 }
 
@@ -172,7 +173,7 @@ func (q *Queries) AgentCallQuestions(ctx context.Context, arg AgentCallQuestions
 	items := []AgentCallQuestionsRow{}
 	for rows.Next() {
 		var i AgentCallQuestionsRow
-		if err := rows.Scan(&i.Sequence, &i.Answered); err != nil {
+		if err := rows.Scan(&i.Sequence, &i.Seen, &i.Answered); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

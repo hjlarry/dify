@@ -17,6 +17,7 @@ type Querier interface {
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
+	AckAgentCallResult(ctx context.Context, arg AckAgentCallResultParams) (int64, error)
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateTiDB(ctx context.Context, arg ActivateTiDBParams) (int64, error)
@@ -56,6 +57,7 @@ type Querier interface {
 	AgentCallDispatchOwner(ctx context.Context, arg AgentCallDispatchOwnerParams) (AgentCallParentRun, error)
 	AgentCallMessageByKey(ctx context.Context, arg AgentCallMessageByKeyParams) (AgentCallMessage, error)
 	AgentCallMessagePage(ctx context.Context, arg AgentCallMessagePageParams) ([]AgentCallMessage, error)
+	AgentCallProgressTail(ctx context.Context, arg AgentCallProgressTailParams) ([]AgentCallMessage, error)
 	AgentCallQuestions(ctx context.Context, arg AgentCallQuestionsParams) ([]AgentCallQuestionsRow, error)
 	AgentCallRelease(ctx context.Context, arg AgentCallReleaseParams) (AgentCallReleaseRow, error)
 	AgentCallReplay(ctx context.Context, arg AgentCallReplayParams) (AgentCallReplayRow, error)
@@ -225,6 +227,7 @@ type Querier interface {
 	EndActiveNodes(ctx context.Context, arg EndActiveNodesParams) error
 	EndDebugStep(ctx context.Context, arg EndDebugStepParams) (int64, error)
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
+	EndExpiredCallWait(ctx context.Context, arg EndExpiredCallWaitParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	ExecutionAppMode(ctx context.Context, arg ExecutionAppModeParams) (string, error)
@@ -347,6 +350,7 @@ type Querier interface {
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
+	LockResultReceipt(ctx context.Context, arg LockResultReceiptParams) (LockResultReceiptRow, error)
 	LockRunConversation(ctx context.Context, arg LockRunConversationParams) (string, error)
 	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
@@ -442,6 +446,7 @@ type Querier interface {
 	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
+	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
