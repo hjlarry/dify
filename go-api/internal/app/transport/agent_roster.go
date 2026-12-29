@@ -10,6 +10,7 @@ import (
 
 func (a API) roster(mux *http.ServeMux) {
 	a.agentEditor(mux)
+	a.handle(mux, "GET", "/agent/{agent}/log-sources", "", false, a.logSources)
 	a.handle(mux, "GET", "/agent", "", false, a.agentList)
 	a.handle(mux, "GET", "/agent/invite-options", "", false, a.agentInvite)
 	a.handle(mux, "GET", "/agent/{agent}/referencing-workflows", "", false, a.agentReferences)

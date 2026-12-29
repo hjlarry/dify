@@ -106,6 +106,12 @@ type Querier interface {
 	// Reports can arrive after the last event. Recheck current binding and user
 	// even then. Preparation additionally requires the active execution lease.
 	AgentKnowledgeExecution(ctx context.Context, arg AgentKnowledgeExecutionParams) (string, error)
+	// Advertise one filter per source app even if it contains multiple nodes
+	// or the Agent is present in several published versions.
+	AgentLogApps(ctx context.Context, arg AgentLogAppsParams) ([]AgentLogAppsRow, error)
+	// A delegated conversation belongs to this target only when its terminal
+	// message matches the recorded call in the same tenant and context.
+	AgentLogCallers(ctx context.Context, arg AgentLogCallersParams) ([]AgentLogCallersRow, error)
 	AgentMessageCaller(ctx context.Context, arg AgentMessageCallerParams) ([]AgentMessageCallerRow, error)
 	AgentNodeCaller(ctx context.Context, arg AgentNodeCallerParams) (AgentNodeCallerRow, error)
 	// Only a completed Agent node can publish its validated top-level files.

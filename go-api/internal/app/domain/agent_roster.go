@@ -11,6 +11,8 @@ import (
 )
 
 type Roster interface {
+	AgentLogApps(context.Context, Scope) ([]LogIdentity, error)
+	AgentLogCallers(context.Context, Scope, Filter) ([]LogIdentity, error)
 	AgentEditor
 	AgentApps(context.Context, Scope, Filter) (AgentPage, error)
 	InviteAgents(context.Context, Scope, Filter) (Page, error)
