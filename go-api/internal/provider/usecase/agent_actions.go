@@ -70,10 +70,25 @@ func (s *Service) AgentDeclarations(ctx context.Context, sc domain.Scope, kind, 
 		if err != nil {
 			return catalog, err
 		}
+		catalog.ID = row.Server
+		if sc.Account == "" {
+			// Runtime expansion needs the ordered operation names even for legacy
+			// MCP records without inputSchema. Editors still require declarations.
+			var names []struct{ Name string }
+			if json.Unmarshal([]byte(row.Tools), &names) != nil {
+				return catalog, domain.ErrProtocol
+			}
+			for _, item := range names {
+				if item.Name == "" {
+					return catalog, domain.ErrProtocol
+				}
+				catalog.Actions = append(catalog.Actions, domain.AgentAction{Name: item.Name})
+			}
+			return catalog, nil
+		}
 		if !json.Valid([]byte(row.Tools)) {
 			return catalog, domain.ErrProtocol
 		}
-		catalog.ID = row.Server
 		tools = mcpTools(domain.StoredProvider{MCP: row})
 	default:
 		return catalog, domain.ErrMissing

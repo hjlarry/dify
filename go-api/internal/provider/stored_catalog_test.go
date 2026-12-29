@@ -119,4 +119,13 @@ func TestStoredToolCatalog(t *testing.T) {
 	if m["server_url"] != "https://mcp.test/******" || m["identity_mode"] != "idp_token" || m["configuration"].(obj)["timeout"] != float64(30) || values[0].(obj)["type"] != "number" || values[0].(obj)["required"] != true || values[1].(obj)["input_schema"] == nil || m["original_headers"] != nil {
 		t.Fatal(m)
 	}
+	pgtest.Exec(t, db, `UPDATE tool_mcp_providers SET tools='[{"name":"old"},{"name":"new","inputSchema":{"type":"object"}}]' WHERE id=$1`, mcp)
+	runtime, err := s.AgentDeclarations(ctx, domain.Scope{Tenant: c.Tenant}, "mcp", mcp)
+	if err != nil || runtime.ID != "docs" || len(runtime.Actions) != 2 || runtime.Actions[0].Name != "old" || runtime.Actions[1].Name != "new" {
+		t.Fatal(runtime, err)
+	}
+	editor, err := s.AgentDeclarations(ctx, sc, "mcp", mcp)
+	if err != nil || len(editor.Actions) != 1 || editor.Actions[0].Name != "new" {
+		t.Fatal(editor, err)
+	}
 }
