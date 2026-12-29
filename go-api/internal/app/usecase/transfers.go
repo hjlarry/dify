@@ -197,7 +197,7 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, opts domain.Imp
 			delete(doc.Site, "input_placeholder")
 		}
 	}
-	id, mode, err := s.Apps.Import(ctx, scope, doc)
+	id, mode, err := s.Apps.Import(ctx, scope, doc, nil)
 	if err != nil {
 		return importFailure(result, err)
 	}

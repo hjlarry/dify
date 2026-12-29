@@ -325,7 +325,7 @@ func SiteDocument(site map[string]any) map[string]any {
 
 type Transfers interface {
 	Export(context.Context, Scope, string, bool) (Document, error)
-	Import(context.Context, Scope, Document) (string, string, error)
+	Import(context.Context, Scope, Document, *string) (string, string, error)
 	Remember(context.Context, string, PendingImport) error
 	Take(context.Context, string, Scope) (PendingImport, error)
 	SaveDependencies(context.Context, Scope, []map[string]any) error

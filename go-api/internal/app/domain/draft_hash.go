@@ -104,3 +104,22 @@ func (w WorkflowDocument) DraftHash() (string, error) {
 		"conversation_variables": tokenVariables(w.Conversation, "conversation"),
 	})
 }
+
+// RequireDraft checks an export precondition, including non-graph edits. An
+// explicit empty token never matches an app without an initialized draft.
+func (w *WorkflowDocument) RequireDraft(expected *string) error {
+	if expected == nil {
+		return nil
+	}
+	if w == nil {
+		return ErrImportStale
+	}
+	token, err := w.DraftHash()
+	if err != nil {
+		return err
+	}
+	if token != *expected {
+		return ErrImportStale
+	}
+	return nil
+}

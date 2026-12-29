@@ -138,10 +138,14 @@ func decodeObject(raw string, obj *map[string]any) error {
 	return dec.Decode(obj)
 }
 
-func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Document) (string, string, error) {
+func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Document, expected *string) (string, string, error) {
+	if expected != nil && scope.App == "" {
+		return "", "", domain.ErrImportStale
+	}
 	mode := doc.App.Mode
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		var old sqlc.Workflow
 		m := doc.App
 		if err := checkIcon(ctx, q, scope.Tenant, m.IconType, m.Icon); err != nil {
 			if !errors.Is(err, domain.ErrIcon) {
@@ -161,6 +165,22 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 				return missing(err, domain.ErrMissing)
 			}
 			mode = a.Mode
+			old, err = draftForUpdate(ctx, q, scope)
+			if err != nil {
+				return err
+			}
+			if expected != nil {
+				if !old.ID.Valid {
+					return domain.ErrImportStale
+				}
+				current, err := s.workflowDocument(ctx, q, scope, old, false)
+				if err != nil {
+					return err
+				}
+				if err := current.RequireDraft(expected); err != nil {
+					return err
+				}
+			}
 			if err := doc.Workflow.Overwrite(mode); err != nil {
 				return err
 			}
@@ -178,10 +198,6 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 		}
 		if doc.Workflow == nil {
 			return domain.ErrNoDraft
-		}
-		old, err := draftForUpdate(ctx, q, scope)
-		if err != nil {
-			return err
 		}
 		draft, err := doc.Workflow.Draft()
 		if err != nil {

@@ -32,7 +32,7 @@ func TestImportTransaction(t *testing.T) {
 	if _, present := doc.Site["code"]; present {
 		t.Fatal("shared site code")
 	}
-	id, mode, err := s.Import(ctx, sc, doc)
+	id, mode, err := s.Import(ctx, sc, doc, nil)
 	if err != nil || mode != "workflow" || id == "" {
 		t.Fatal(id, mode, err)
 	}
@@ -49,13 +49,13 @@ func TestImportTransaction(t *testing.T) {
 	if _, err := s.Export(ctx, foreign, "", false); !errors.Is(err, domain.ErrMissing) {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Import(ctx, foreign, doc); !errors.Is(err, domain.ErrMissing) {
+	if _, _, err := s.Import(ctx, foreign, doc, nil); !errors.Is(err, domain.ErrMissing) {
 		t.Fatal(err)
 	}
 	doc.App.Name = "Invalid"
 	doc.Site["title"] = "Invalid"
 	doc.Workflow.Graph["nodes"] = []any{map[string]any{"id": "start", "data": map[string]any{"type": "start", "icon_type": "image", "icon": uuid.NewString()}}}
-	if _, _, err := s.Import(ctx, sc, doc); err == nil {
+	if _, _, err := s.Import(ctx, sc, doc, nil); err == nil {
 		t.Fatal("accepted unowned file")
 	}
 	after, err := s.Export(ctx, sc, "", false)
@@ -63,7 +63,7 @@ func TestImportTransaction(t *testing.T) {
 		t.Fatal(after, err)
 	}
 	sc.App = ""
-	if _, _, err := s.Import(ctx, sc, doc); err == nil {
+	if _, _, err := s.Import(ctx, sc, doc, nil); err == nil {
 		t.Fatal("created a partial app")
 	}
 	var apps, sites, drafts int
@@ -73,7 +73,7 @@ func TestImportTransaction(t *testing.T) {
 	sc.App = id
 	pgtest.Exec(t, s.Pool, "UPDATE apps SET mode='advanced-chat' WHERE id=$1", id)
 	doc.Workflow.Graph["nodes"] = []any{map[string]any{"id": "end", "data": map[string]any{"type": "end"}}}
-	if _, _, err := s.Import(ctx, sc, doc); err == nil {
+	if _, _, err := s.Import(ctx, sc, doc, nil); err == nil {
 		t.Fatal("accepted incompatible overwrite")
 	}
 }
@@ -129,5 +129,67 @@ func TestPendingImportOwnership(t *testing.T) {
 	}
 	if list, err := s.Dependencies(ctx, sc); err != nil || len(list) != 0 {
 		t.Fatal(list, err)
+	}
+}
+
+func TestGuardedImport(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	doc := domain.Document{App: domain.Metadata{Mode: "workflow", Name: "First"}, Workflow: &domain.WorkflowDocument{
+		Graph: map[string]any{"nodes": []any{map[string]any{"id": "start", "data": map[string]any{"type": "start"}}}, "edges": []any{}},
+	}}
+	if err := doc.Prepare(domain.ImportOptions{}, sc.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	if _, _, err := s.Import(ctx, sc, doc, &empty); !errors.Is(err, domain.ErrImportStale) {
+		t.Fatal(err)
+	}
+	id, _, err := s.Import(ctx, sc, doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.App = id
+	original, err := s.Export(ctx, sc, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := original.Workflow.DraftHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Both editors exported the same graph. A feature-only edit still invalidates
+	// the other import, including its attempted metadata update.
+	type result struct {
+		name string
+		err  error
+	}
+	results := make(chan result, 2)
+	for _, name := range []string{"A", "B"} {
+		go func() {
+			next := doc
+			next.App.Name = name
+			wf := *doc.Workflow
+			wf.Features = map[string]any{"opening_statement": name}
+			next.Workflow = &wf
+			_, _, err := s.Import(ctx, sc, next, &hash)
+			results <- result{name, err}
+		}()
+	}
+	a, b := <-results, <-results
+	if a.err != nil {
+		a, b = b, a
+	}
+	if a.err != nil || !errors.Is(b.err, domain.ErrImportStale) {
+		t.Fatalf("first %v, second %v", a, b)
+	}
+	after, err := s.Export(ctx, sc, "", false)
+	if err != nil || after.App.Name != a.name || after.Workflow.Features["opening_statement"] != a.name {
+		t.Fatal(after.App.Name, err)
+	}
+	pgtest.Exec(t, s.Pool, "DELETE FROM workflows WHERE app_id=$1", sc.App)
+	if _, _, err := s.Import(ctx, sc, doc, &hash); !errors.Is(err, domain.ErrImportStale) {
+		t.Fatal(err)
 	}
 }

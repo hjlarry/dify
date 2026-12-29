@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrImportStale  = identity.Reject(409, "draft_changed", "The draft changed after it was exported. Export it again and reapply your edits.")
 	ErrNoDraft      = identity.Reject(404, "draft_workflow_not_exist", "Draft workflow need to be initialized.")
 	ErrDraftStale   = identity.Reject(409, "draft_workflow_not_sync", "Workflow graph might have been modified, please refresh and resubmit.")
 	ErrNoVersion    = identity.Reject(404, "not_found", "Workflow not found")
