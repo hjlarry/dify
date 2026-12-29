@@ -25,6 +25,9 @@ type OAuthClientSnapshot struct {
 }
 
 type OAuthClientStore interface {
+	SaveOAuthAttempt(context.Context, OAuthAttempt) (string, error)
+	TakeOAuthAttempt(context.Context, string) (OAuthAttempt, error)
+	CreateOAuthTool(context.Context, Scope, ID, string, string, int64) (string, error)
 	ReadOAuthClient(context.Context, Scope, OAuthProvider) (OAuthClientSnapshot, error)
 	SaveOAuthClient(context.Context, Scope, OAuthProvider, OAuthClientSnapshot, string, bool) error
 	DeleteOAuthClient(context.Context, Scope, OAuthProvider) error

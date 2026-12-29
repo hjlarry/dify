@@ -83,10 +83,11 @@ func (d TriggerDraft) Owned(sc Scope, provider ID, id string) bool {
 }
 
 type TriggerPatch struct {
-	Name        *string     `json:"name"`
-	Parameters  Object      `json:"parameters"`
-	Properties  Credentials `json:"properties"`
-	Credentials Credentials `json:"credentials"`
+	CredentialExpires *int32      `json:"-"`
+	Name              *string     `json:"name"`
+	Parameters        Object      `json:"parameters"`
+	Properties        Credentials `json:"properties"`
+	Credentials       Credentials `json:"credentials"`
 }
 
 func (p TriggerPatch) Empty() bool {
@@ -94,6 +95,9 @@ func (p TriggerPatch) Empty() bool {
 }
 
 func (p TriggerPatch) Apply(draft *TriggerDraft) {
+	if p.CredentialExpires != nil {
+		draft.CredentialExpires = p.CredentialExpires
+	}
 	if p.Name != nil {
 		draft.Name = p.Name
 	}

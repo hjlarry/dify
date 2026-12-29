@@ -44,10 +44,10 @@ func (q *Queries) APIToolProvider(ctx context.Context, arg APIToolProviderParams
 }
 
 const createToolCredential = `-- name: CreateToolCredential :one
-INSERT INTO tool_builtin_providers(tenant_id,provider,name,user_id,encrypted_credentials,visibility,is_default)
+INSERT INTO tool_builtin_providers(tenant_id,provider,name,user_id,encrypted_credentials,visibility,credential_type,expires_at,is_default)
 VALUES($1::text::uuid,$2,$3,$4::text::uuid,
-       $5::text,$6,
-       NOT EXISTS(SELECT 1 FROM tool_builtin_providers c WHERE c.tenant_id=$1::text::uuid AND c.provider=ANY($7::text[])))
+       $5::text,$6,$7::text,$8::bigint,
+       NOT EXISTS(SELECT 1 FROM tool_builtin_providers c WHERE c.tenant_id=$1::text::uuid AND c.provider=ANY($9::text[])))
 RETURNING id::text AS id
 `
 
@@ -58,6 +58,8 @@ type CreateToolCredentialParams struct {
 	Actor      string   `json:"actor"`
 	Sealed     string   `json:"sealed"`
 	Visibility string   `json:"visibility"`
+	Kind       string   `json:"kind"`
+	Expires    int64    `json:"expires"`
 	Providers  []string `json:"providers"`
 }
 
@@ -69,6 +71,8 @@ func (q *Queries) CreateToolCredential(ctx context.Context, arg CreateToolCreden
 		arg.Actor,
 		arg.Sealed,
 		arg.Visibility,
+		arg.Kind,
+		arg.Expires,
 		arg.Providers,
 	)
 	var id string

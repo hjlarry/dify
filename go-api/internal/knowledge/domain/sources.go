@@ -153,6 +153,8 @@ const SourceAuthorizationTTL = 5 * time.Minute
 // SourceAuthorization preserves the 1.21.1 Redis representation, including
 // in-flight consent requests across API restarts.
 type SourceAuthorization struct {
+	Flow       string `json:"oauth_flow,omitempty"`
+	Builder    string `json:"subscription_builder_id,omitempty"`
 	Tenant     string `json:"tenant_id"`
 	Actor      string `json:"user_id"`
 	Plugin     string `json:"plugin_id"`

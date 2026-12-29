@@ -15,6 +15,7 @@ func (s *Store) SaveSourceAuthorization(ctx context.Context, state domain.Source
 	if s.Cache == nil {
 		return "", domain.ErrSourceOAuth
 	}
+	state.Flow = "datasource"
 	data, err := json.Marshal(state)
 	if err != nil {
 		return "", err
@@ -37,7 +38,7 @@ func (s *Store) TakeSourceAuthorization(ctx context.Context, id string) (domain.
 	if err != nil {
 		return state, err
 	}
-	if json.Unmarshal(raw, &state) != nil || uuid.Validate(state.Tenant) != nil || uuid.Validate(state.Actor) != nil || state.Identifier == "" || state.Credential != "" && uuid.Validate(state.Credential) != nil {
+	if json.Unmarshal(raw, &state) != nil || uuid.Validate(state.Tenant) != nil || uuid.Validate(state.Actor) != nil || state.Identifier == "" || state.Builder != "" || state.Flow != "" && state.Flow != "datasource" || state.Credential != "" && uuid.Validate(state.Credential) != nil {
 		return domain.SourceAuthorization{}, domain.ErrForbidden
 	}
 	return state, nil

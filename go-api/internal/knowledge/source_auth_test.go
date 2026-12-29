@@ -169,7 +169,7 @@ func TestSourceOAuthIdentityAndMembership(t *testing.T) {
 	pgtest.Exec(t, c.Storage.PG, `INSERT INTO datasource_oauth_params(id,plugin_id,provider,system_credentials) VALUES(gen_random_uuid(),$1,$2,'{"client_secret":"system-sample"}')`, p.Plugin, p.Name)
 	c.JSON("GET", sourceOAuth+"get-authorization-url", nil, 404)
 	verified.Store(true)
-	for _, field := range []string{"plugin_id", "provider", "plugin_unique_identifier", "user_id"} {
+	for _, field := range []string{"plugin_id", "provider", "plugin_unique_identifier", "user_id", "oauth_flow", "subscription_builder_id"} {
 		nonce := consent(t, c, "")
 		k := "oauth_proxy_context:" + nonce
 		data, err := c.Storage.Redis.Get(ctx, k).Bytes()

@@ -39,9 +39,9 @@ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.id=sqlc.arg(id)::text::uuid
 LIMIT 2;
 
 -- name: CreateToolCredential :one
-INSERT INTO tool_builtin_providers(tenant_id,provider,name,user_id,encrypted_credentials,visibility,is_default)
+INSERT INTO tool_builtin_providers(tenant_id,provider,name,user_id,encrypted_credentials,visibility,credential_type,expires_at,is_default)
 VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(provider),sqlc.arg(name),sqlc.arg(actor)::text::uuid,
-       sqlc.arg(sealed)::text,sqlc.arg(visibility),
+       sqlc.arg(sealed)::text,sqlc.arg(visibility),sqlc.arg(kind)::text,sqlc.arg(expires)::bigint,
        NOT EXISTS(SELECT 1 FROM tool_builtin_providers c WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.provider=ANY(sqlc.arg(providers)::text[])))
 RETURNING id::text AS id;
 

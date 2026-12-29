@@ -69,6 +69,15 @@ func visibleTools(ctx context.Context, q *sqlc.Queries, sc domain.Scope, provide
 }
 
 func (s *Store) EditTool(ctx context.Context, sc domain.Scope, e domain.Edit, visibility string) (string, error) {
+	return s.editTool(ctx, sc, e, visibility, "api-key", -1)
+}
+
+func (s *Store) CreateOAuthTool(ctx context.Context, sc domain.Scope, key domain.ID, sealed, visibility string, expires int64) (string, error) {
+	e := domain.Edit{Action: domain.Create, Target: domain.Target{Provider: key}, Encrypted: sealed}
+	return s.editTool(ctx, sc, e, visibility, "oauth2", expires)
+}
+
+func (s *Store) editTool(ctx context.Context, sc domain.Scope, e domain.Edit, visibility, kind string, expires int64) (string, error) {
 	id := e.ID
 	key := e.Target.Provider
 	if uuid.Validate(sc.Account) != nil || !e.Target.Valid() || e.Target.Model != "" || utf8.RuneCountInString(e.Name) > 30 {
@@ -126,13 +135,17 @@ func (s *Store) EditTool(ctx context.Context, sc domain.Scope, e domain.Edit, vi
 		if err != nil {
 			return err
 		}
+		label := "API KEY"
+		if kind == "oauth2" {
+			label = "AUTH"
+		}
 		next := 1
 		for _, row := range saved {
 			if row.ID != id && row.Name == e.Name && e.Name != "" {
 				return domain.ErrInvalid
 			}
 			var n int
-			if _, err := fmt.Sscanf(strings.TrimSpace(row.Name), "API KEY %d", &n); err == nil && n >= next {
+			if _, err := fmt.Sscanf(strings.TrimSpace(row.Name), label+" %d", &n); err == nil && n >= next {
 				next = n + 1
 			}
 		}
@@ -141,9 +154,9 @@ func (s *Store) EditTool(ctx context.Context, sc domain.Scope, e domain.Edit, vi
 				return domain.ErrInvalid
 			}
 			if e.Name == "" {
-				e.Name = fmt.Sprintf("API KEY %d", next)
+				e.Name = fmt.Sprintf(label+" %d", next)
 			}
-			id, err = q.CreateToolCredential(ctx, sqlc.CreateToolCredentialParams{Tenant: tenant, Providers: names, Provider: key.String(), Actor: sc.Account, Visibility: visibility, Sealed: e.Encrypted, Name: e.Name})
+			id, err = q.CreateToolCredential(ctx, sqlc.CreateToolCredentialParams{Tenant: tenant, Providers: names, Provider: key.String(), Actor: sc.Account, Visibility: visibility, Sealed: e.Encrypted, Name: e.Name, Kind: kind, Expires: expires})
 			return err
 		}
 		return checkWrite(q.UpdateToolCredential(ctx, sqlc.UpdateToolCredentialParams{Tenant: tenant, Provider: current.Provider, ID: id, Name: e.Name, Sealed: e.Encrypted, Previous: e.Previous}))
