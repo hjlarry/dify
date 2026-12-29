@@ -68,6 +68,12 @@ func TestNativeToolDeclaration(t *testing.T) {
 	if err != nil || !tool.Plugin || tool.Config["plugin_id"] != "acme/demo" || tool.Config["plugin_unique_identifier"] != binding.Plugin.Identifier {
 		t.Fatal(err)
 	}
+	binding.Plugin.CredentialID = "selected"
+	grant := tool.Grant(op)
+	data, err := json.Marshal(grant)
+	if err != nil || grant["credential_id"] != "selected" || grant["plugin_installation"] != binding.Plugin.Identifier || strings.Contains(string(data), "private") || strings.Contains(string(data), "cleartext") || !strings.Contains(string(data), "encrypted") {
+		t.Fatal("tool authority did not preserve only credential references")
+	}
 	raw, _ := json.Marshal(tool)
 	if strings.Contains(string(raw), "private") || strings.Contains(string(raw), "cleartext") {
 		t.Fatal("exported credential")

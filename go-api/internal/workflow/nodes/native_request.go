@@ -12,6 +12,7 @@ import (
 // NativeResources is produced by the host after resolving the snapshot's
 // tools and datasets. A graph cannot supply protocol layers directly.
 type NativeResources struct {
+	Grants                                             []engine.Fields `json:"-"`
 	Warnings                                           []any
 	Labels                                             map[string]string
 	Icons                                              engine.Fields

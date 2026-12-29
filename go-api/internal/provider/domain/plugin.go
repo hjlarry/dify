@@ -91,6 +91,7 @@ type Dispatch struct {
 	Identifier                               string
 	Credentials                              Credentials `json:"-"`
 	CredentialType                           string
+	CredentialID                             string `json:"-"`
 }
 
 type Object = map[string]any

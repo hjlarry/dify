@@ -54,7 +54,7 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 		if _, err = domain.Form(d.Credentials, fields, true); err != nil {
 			return req, domain.ErrCredentials
 		}
-		d.CredentialType = record.Kind
+		d.CredentialType, d.CredentialID = record.Kind, record.ID
 	}
 	return domain.ToolRequest{Dispatch: d, Tool: name, Parameters: domain.Object{}, Declaration: declaration}, nil
 }
