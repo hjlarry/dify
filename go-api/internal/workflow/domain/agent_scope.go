@@ -14,6 +14,7 @@ type AgentScope struct {
 	Temporary bool
 	// Standalone agents belong to a message task and have no node execution.
 	Message, Task, AppAgent, AppVersion string
+	DraftKind                           string
 	Node, Execution, ToolInvocation     string
 	Continue                            bool
 	Generation, Branch                  string
@@ -61,11 +62,21 @@ func AgentBranch(path []AgentIteration, chatflow bool) string {
 
 // Workspace uses the node's frozen session policy. Tool calls get independent
 // histories even if their caller is a continuing conversation.
+func (s AgentScope) VersionKind() string {
+	if s.DraftKind != "" {
+		return s.DraftKind
+	}
+	return "snapshot"
+}
+
 func (s AgentScope) Workspace(binding string) AgentWorkspace {
 	if s.Temporary {
 		return AgentWorkspace{"agent_call_context", s.Owner.Conversation, "root"}
 	}
 	if s.Owner.Mode == "agent" && s.Message != "" {
+		if s.DraftKind == "build_draft" {
+			return AgentWorkspace{"build_draft", s.AppVersion, "root"}
+		}
 		return AgentWorkspace{"conversation", s.Owner.Conversation, "root"}
 	}
 	key := s.Node + ":" + binding

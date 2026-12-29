@@ -160,6 +160,7 @@ type Querier interface {
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
+	AttachAgentBuild(ctx context.Context, arg AttachAgentBuildParams) (int64, error)
 	AttachAgentRuntimeApp(ctx context.Context, arg AttachAgentRuntimeAppParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
@@ -597,6 +598,8 @@ type Querier interface {
 	// feedback continue to use the actor-scoped LockFeedbackTarget.
 	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
+	// Lock the editor generation before the conversation, as on refresh/apply.
+	LockDebugAgentGeneration(ctx context.Context, arg LockDebugAgentGenerationParams) (LockDebugAgentGenerationRow, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
 	LockDisplacedInlineAgents(ctx context.Context, arg LockDisplacedInlineAgentsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)

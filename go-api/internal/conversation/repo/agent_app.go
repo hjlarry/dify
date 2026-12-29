@@ -79,7 +79,7 @@ func settleAgent(ctx context.Context, q *sqlc.Queries, t domain.Turn, x *domain.
 	if err != nil {
 		return err
 	}
-	n, err := q.SaveConversationAgent(ctx, sqlc.SaveConversationAgentParams{
+	n, err := q.SaveConversationAgent(ctx, sqlc.SaveConversationAgentParams{VersionKind: s.Scope.VersionKind(),
 		State: string(data), Participant: s.Participant, Tenant: o.Tenant, App: o.App, Agent: s.Agent, Snapshot: s.SnapshotID, BindingRef: s.BackendRef,
 		Previous: s.Previous, Conversation: o.Conversation, ActorRole: o.Role, Actor: o.User, MessageID: t.Message, Task: t.Task, Settling: true,
 	})

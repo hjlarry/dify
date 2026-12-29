@@ -26,7 +26,7 @@ type NativeRuntime struct {
 }
 
 func (rt NativeRuntime) LoadSkills(ctx context.Context, session domain.AgentSession, soul *domain.AgentSoul) error {
-	return soul.LoadSkills(ctx, rt.Skills, domain.SkillSelection{Tenant: session.Scope.Owner.Tenant, Agent: session.Agent, Snapshot: session.SnapshotID}, false)
+	return soul.LoadSkills(ctx, rt.Skills, domain.SkillSelection{Tenant: session.Scope.Owner.Tenant, Agent: session.Agent, Snapshot: session.SnapshotID, Draft: session.Scope.DraftKind != ""}, false)
 }
 
 func nativeError(err error) error {

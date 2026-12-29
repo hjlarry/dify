@@ -60,7 +60,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO agent_workspace_bindings(id,tenant_id,app_id,workspace_id,agent_id,base_home_snapshot_id,
  agent_config_version_id,agent_config_version_kind,backend_binding_ref)
 VALUES(sqlc.arg(participant)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(workspace)::text::uuid,
- sqlc.arg(agent)::text::uuid,nullif(sqlc.arg(home)::text,'')::uuid,sqlc.arg(snapshot)::text::uuid,'snapshot',sqlc.arg(backend_ref));
+ sqlc.arg(agent)::text::uuid,nullif(sqlc.arg(home)::text,'')::uuid,sqlc.arg(snapshot)::text::uuid,sqlc.arg(version_kind)::text,sqlc.arg(backend_ref));
 
 -- name: AttachAgentSession :execrows
 UPDATE workflow_node_executions SET agent_workspace_binding_id=sqlc.arg(participant)::text::uuid,process_data=sqlc.arg(metadata)::text

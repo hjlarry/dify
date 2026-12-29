@@ -97,6 +97,9 @@ func (r NativeRequest) BuildApp(ctx context.Context, models ModelRuntime, p AppP
 	if o.Mode != "agent" || !o.ToolOwner(scope.Message) || o.Valid() || s.Agent == "" || s.Agent != scope.AppAgent || s.SnapshotID == "" || s.SnapshotID != scope.AppVersion || s.Participant == "" || s.BackendRef == "" || r.Output != nil || strings.TrimSpace(p.Query) == "" {
 		return empty, domain.ErrAgentRequest
 	}
+	if (scope.DraftKind != "") != (r.InvokeFrom == "debugger") {
+		return empty, domain.ErrAgentRequest
+	}
 	switch r.InvokeFrom {
 	case "service-api", "web-app", "explore", "openapi", "debugger":
 	default:
@@ -117,6 +120,6 @@ func (r NativeRequest) BuildApp(ctx context.Context, models ModelRuntime, p AppP
 	user := domain.AgentLayer{Name: "agent_app_user_prompt", Config: engine.Fields{"text": text, "files": files}}
 	meta := engine.Fields{"tenant_id": o.Tenant, "app_id": o.App, "conversation_id": o.Conversation, "agent_id": s.Agent, "agent_config_snapshot_id": s.SnapshotID}
 	req := domain.AgentRunRequest{Composition: domain.AgentComposition{Version: 2}, Key: scope.Message, Snapshot: s.Snapshot, Metadata: meta}
-	identity := engine.Fields{"tenant_id": o.Tenant, "user_id": o.User, "user_from": o.Role, "app_id": o.App, "conversation_id": o.Conversation, "agent_id": s.Agent, "agent_config_version_id": s.SnapshotID, "agent_config_version_kind": "snapshot", "agent_mode": "agent_app", "invoke_from": r.InvokeFrom, "trace_id": optionalAgentString(r.Trace)}
+	identity := engine.Fields{"tenant_id": o.Tenant, "user_id": o.User, "user_from": o.Role, "app_id": o.App, "conversation_id": o.Conversation, "agent_id": s.Agent, "agent_config_version_id": s.SnapshotID, "agent_config_version_kind": scope.VersionKind(), "agent_mode": "agent_app", "invoke_from": r.InvokeFrom, "trace_id": optionalAgentString(r.Trace)}
 	return r.compose(ctx, req, identity, model, vision, p.Files, user)
 }

@@ -183,7 +183,7 @@ const createAgentSessionBinding = `-- name: CreateAgentSessionBinding :execrows
 INSERT INTO agent_workspace_bindings(id,tenant_id,app_id,workspace_id,agent_id,base_home_snapshot_id,
  agent_config_version_id,agent_config_version_kind,backend_binding_ref)
 VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text::uuid,
- $5::text::uuid,nullif($6::text,'')::uuid,$7::text::uuid,'snapshot',$8)
+ $5::text::uuid,nullif($6::text,'')::uuid,$7::text::uuid,$8::text,$9)
 `
 
 type CreateAgentSessionBindingParams struct {
@@ -194,6 +194,7 @@ type CreateAgentSessionBindingParams struct {
 	Agent       string `json:"agent"`
 	Home        string `json:"home"`
 	Snapshot    string `json:"snapshot"`
+	VersionKind string `json:"version_kind"`
 	BackendRef  string `json:"backend_ref"`
 }
 
@@ -206,6 +207,7 @@ func (q *Queries) CreateAgentSessionBinding(ctx context.Context, arg CreateAgent
 		arg.Agent,
 		arg.Home,
 		arg.Snapshot,
+		arg.VersionKind,
 		arg.BackendRef,
 	)
 	if err != nil {

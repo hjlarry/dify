@@ -13,11 +13,11 @@ import (
 var ErrAgentNotPublished = errors.New("Agent has not been published. Please publish the Agent before using the API.")
 
 type AgentVersion struct {
-	Agent, Snapshot, Home, Config string `json:"-"`
+	Agent, Snapshot, Home, Config, DraftKind string `json:"-"`
 }
 
 func (v AgentVersion) Scope(t Turn) run.AgentScope {
-	return run.AgentScope{Owner: t.Owner(), Message: t.Message, Task: t.Task, AppAgent: v.Agent, AppVersion: v.Snapshot}
+	return run.AgentScope{Owner: t.Owner(), Message: t.Message, Task: t.Task, AppAgent: v.Agent, AppVersion: v.Snapshot, DraftKind: v.DraftKind}
 }
 
 // Agent apps can retain legacy presentation settings. Only the selected
