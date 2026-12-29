@@ -74,3 +74,25 @@ func TestContainerDebugInputs(t *testing.T) {
 		t.Fatal(bindings, err)
 	}
 }
+
+func TestStrictDebugInputs(t *testing.T) {
+	inputs := engine.Fields{"source": "value", "a.#s.query#": "selected", "s.query": "legacy", "#n.key#": nil}
+	bindings := []nodes.DebugInput{
+		{Path: engine.Selector{"up", "value"}, Key: "a.source", Local: "source"},
+		{Path: engine.Selector{"s", "query"}, Key: "a.#s.query#", Local: "#s.query#", AllowNull: true},
+		{Path: engine.Selector{"env", "token"}, Key: "a.secret", Local: "secret"},
+		{Path: engine.Selector{"n", "key"}, Key: "a.#n.key#", Local: "#n.key#"},
+	}
+	got, err := nodes.StrictDebugInputs(bindings, inputs)
+	if err != nil || len(got) != 3 || got["a.#s.query#"] != "selected" || len(inputs) != 4 {
+		t.Fatal(got, err)
+	}
+	got, err = nodes.StrictDebugInputs(bindings, engine.Fields{"metadata_filter.s.query": "old"})
+	if err != nil || got["a.#s.query#"] != "old" {
+		t.Fatal(got, err)
+	}
+	_, err = nodes.StrictDebugInputs(bindings, engine.Fields{"secret": "not-allowed", "x": nil})
+	if err == nil || err.Error() != "The node does not read inputs ['secret', 'x']. It reads: ['#n.key#', '#s.query#', 'source']" {
+		t.Fatal(err)
+	}
+}

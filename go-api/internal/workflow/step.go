@@ -82,6 +82,12 @@ func (s *Service) debug(ctx context.Context, r Request, id string, preview bool)
 	}
 	start := n.Type == "start" || strings.HasPrefix(n.Type, "trigger-")
 	bindings := nodes.DebugInputs(plan)
+	if r.RejectUnreadInputs && !start {
+		r.Inputs, err = nodes.StrictDebugInputs(bindings, r.Inputs)
+		if err != nil {
+			return d, inputError(err)
+		}
+	}
 	wanted := map[string]map[string]bool{"sys": {}}
 	for _, b := range bindings {
 		if b.Path[0] == "env" {

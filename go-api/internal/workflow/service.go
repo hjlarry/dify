@@ -66,6 +66,7 @@ func (s *Service) ChatModeration(features string, o domain.RunOwner) (moderation
 }
 
 type Request struct {
+	RejectUnreadInputs                                bool
 	TriggerLog, TriggerReservation, ExpectedGraph     string
 	Target                                            domain.Target
 	Origin, Session, Entry, Trigger                   string

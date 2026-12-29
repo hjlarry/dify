@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -213,4 +215,59 @@ func ParseDraftEdit(ctx context.Context, kind engine.Kind, raw any, resolve Inpu
 		raw = value
 	}
 	return engine.Typed(kind, raw)
+}
+
+// StrictDebugInputs implements the OpenAPI single-step contract. The Console
+// may also send fields for unselected nodes, which it historically ignores.
+func StrictDebugInputs(bindings []DebugInput, inputs engine.Fields) (engine.Fields, error) {
+	accepted, readable := map[string]bool{}, map[string]bool{}
+	normalized := maps.Clone(inputs)
+	for _, d := range bindings {
+		if len(d.Path) > 0 && d.Path[0] == "env" {
+			continue
+		}
+		accepted[d.Key] = true
+		if d.Local != "" {
+			readable[d.Local] = true
+		}
+		// Agent V2 also accepted dotted selectors in earlier editor payloads.
+		if !d.AllowNull {
+			continue
+		}
+		dotted := strings.Join(d.Path, ".")
+		node, _, _ := strings.Cut(d.Key, ".")
+		_, full := inputs[d.Key]
+		_, local := inputs[d.Local]
+		for _, alias := range []string{node + "." + dotted, dotted, node + ".metadata_filter." + dotted, "metadata_filter." + dotted} {
+			if value, ok := inputs[alias]; ok && !full && !local {
+				normalized[d.Key] = value
+				full = true
+			}
+			delete(normalized, alias)
+		}
+	}
+	var unread []string
+	for k := range normalized {
+		if !accepted[k] && !readable[k] {
+			unread = append(unread, k)
+		}
+	}
+	if len(unread) > 0 {
+		slices.Sort(unread)
+		return nil, fmt.Errorf("The node does not read inputs %s. It reads: %s", debugKeys(unread), debugKeys(slices.Sorted(maps.Keys(readable))))
+	}
+	return normalized, nil
+}
+
+func debugKeys(keys []string) string {
+	quoted := make([]string, len(keys))
+	for i, k := range keys {
+		s := strconv.Quote(k)
+		if strings.Contains(k, "'") && !strings.Contains(k, "\"") {
+			quoted[i] = s
+			continue
+		}
+		quoted[i] = "'" + strings.ReplaceAll(strings.ReplaceAll(s[1:len(s)-1], `\"`, `"`), "'", "\\'") + "'"
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
 }
