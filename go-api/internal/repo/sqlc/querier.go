@@ -164,6 +164,7 @@ type Querier interface {
 	ClaimAgentInvestigation(ctx context.Context, lease string) (ClaimAgentInvestigationRow, error)
 	ClaimCallObservation(ctx context.Context, arg ClaimCallObservationParams) (ClaimCallObservationRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
+	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
@@ -244,6 +245,7 @@ type Querier interface {
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (string, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
+	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteGrantRefreshTokens(ctx context.Context, grantID string) error
 	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
@@ -303,6 +305,7 @@ type Querier interface {
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
 	ExpireOAuthBearer(ctx context.Context, arg ExpireOAuthBearerParams) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
+	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
 	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	// The Enterprise page establishes both IDs and their order. A stale or
@@ -402,6 +405,7 @@ type Querier interface {
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LiveChildApp(ctx context.Context, arg LiveChildAppParams) (string, error)
+	LiveFileTransfer(ctx context.Context, transferID string) (LiveFileTransferRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockAgentCall(ctx context.Context, arg LockAgentCallParams) (AgentCall, error)
 	LockAgentCallContext(ctx context.Context, arg LockAgentCallContextParams) (AgentCallContext, error)
@@ -466,6 +470,7 @@ type Querier interface {
 	LockTemporaryConversation(ctx context.Context, arg LockTemporaryConversationParams) (string, error)
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
+	LockTransferOwner(ctx context.Context, ownerID string) error
 	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
@@ -589,6 +594,7 @@ type Querier interface {
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
 	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
+	ReleaseFileTransfer(ctx context.Context, arg ReleaseFileTransferParams) error
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
@@ -608,6 +614,7 @@ type Querier interface {
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
+	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
@@ -619,6 +626,9 @@ type Querier interface {
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
 	RetireConversationWorkspaces(ctx context.Context, arg RetireConversationWorkspacesParams) ([]string, error)
 	RetireFailedIndexes(ctx context.Context, arg RetireFailedIndexesParams) error
+	// Leave room for one incoming row. Expired records stay visible to cleanup
+	// until their bytes have been removed, even if this request is interrupted.
+	RetireFileTransfers(ctx context.Context, arg RetireFileTransfersParams) ([]string, error)
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error
 	// Terminal children cannot publish new artifacts. Exclude every delivered

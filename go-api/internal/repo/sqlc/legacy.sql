@@ -626,3 +626,25 @@ ALTER TABLE ONLY public.oauth_refresh_tokens
     ADD CONSTRAINT oauth_refresh_token_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.oauth_refresh_tokens
     ADD CONSTRAINT oauth_refresh_token_grant_fk FOREIGN KEY (grant_id) REFERENCES public.oauth_grants(id) ON DELETE CASCADE;
+
+-- api/migrations/versions/2026_11_20_1000-3d9a6f1c2b84_add_file_transfers.py
+CREATE TABLE public.file_transfers (
+    id uuid NOT NULL,
+    owner_id character varying(64) NOT NULL,
+    token_digest character varying(64) NOT NULL,
+    direction character varying(8) NOT NULL,
+    folder boolean NOT NULL,
+    expires_at timestamp without time zone NOT NULL,
+    name character varying(255),
+    mime_type character varying(255),
+    size bigint,
+    sha256 character varying(64),
+    received_at timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT file_transfers_file_transfer_direction_check CHECK (((direction)::text = ANY ((ARRAY['in'::character varying, 'out'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.file_transfers
+    ADD CONSTRAINT file_transfers_pkey PRIMARY KEY (id);
+CREATE INDEX file_transfer_expires_idx ON public.file_transfers USING btree (expires_at);
+CREATE INDEX file_transfer_owner_created_idx ON public.file_transfers USING btree (owner_id, created_at);
