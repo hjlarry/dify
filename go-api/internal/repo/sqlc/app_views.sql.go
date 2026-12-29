@@ -17,26 +17,28 @@ WITH page AS (
     FROM apps a
     LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=$4::text::uuid
     WHERE a.tenant_id=$5::text::uuid AND NOT a.is_universal
-      AND ($6::text='' OR a.id=nullif($6::text,'')::uuid)
-      AND (a.mode=$7::text OR ($7::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
-      AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND coalesce(g.backing_app_id,g.app_id)=a.id AND g.status='active'
-          AND (($1::text='' AND g.scope='roster') OR g.id=nullif($1::text,'')::uuid)))
-      AND ($8::boolean OR a.maintainer=$4::text::uuid OR a.id::text=ANY($9::text[]))
-      AND (NOT $10::boolean OR a.created_by=$4::text::uuid)
-      AND (NOT $11::boolean OR star.id IS NOT NULL)
-      AND (NOT $12::boolean OR a.enable_api)
-      AND ($13::boolean IS NULL OR (a.mode IN ('advanced-chat','workflow') AND
-          $13::boolean=EXISTS (SELECT 1 FROM workflows w WHERE w.id=a.workflow_id AND w.tenant_id=a.tenant_id AND w.app_id=a.id)))
-      AND ($14::text='' OR strpos(lower(a.name),lower(left($14::text,30)))>0)
-      AND (coalesce(cardinality($15::text[]),0)=0 OR a.created_by::text=ANY($15::text[]))
+      AND (coalesce(cardinality($6::text[]),0)=0 OR a.id::text=ANY($6::text[]))
+      AND ($7::text='' OR a.id=nullif($7::text,'')::uuid)
+      AND (a.mode=$8::text OR ($8::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
+      AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.status='active'
+          AND (($1::text='' AND g.scope='roster' AND g.app_id=a.id)
+            OR (g.id=nullif($1::text,'')::uuid AND coalesce(g.backing_app_id,g.app_id)=a.id))))
+      AND ($9::boolean OR a.maintainer=$4::text::uuid OR a.id::text=ANY($10::text[]))
+      AND (NOT $11::boolean OR a.created_by=$4::text::uuid)
+      AND (NOT $12::boolean OR star.id IS NOT NULL)
+      AND (NOT $13::boolean OR a.enable_api)
+      AND ($14::boolean IS NULL OR (a.mode IN ('advanced-chat','workflow') AND
+          $14::boolean=EXISTS (SELECT 1 FROM workflows w WHERE w.id=a.workflow_id AND w.tenant_id=a.tenant_id AND w.app_id=a.id)))
+      AND ($15::text='' OR strpos(lower(a.name),lower(left($15::text,30)))>0)
+      AND (coalesce(cardinality($16::text[]),0)=0 OR a.created_by::text=ANY($16::text[]))
       AND NOT EXISTS (
-          SELECT 1 FROM unnest($16::text[]) AS selected(tag) WHERE NOT EXISTS (
+          SELECT 1 FROM unnest($17::text[]) AS selected(tag) WHERE NOT EXISTS (
               SELECT 1 FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id AND t.type='app'
               WHERE b.tenant_id=a.tenant_id AND b.target_id=a.id AND b.tag_id::text=selected.tag))
     ORDER BY CASE WHEN $3::text='earliest_created' THEN a.created_at END,
         CASE WHEN $3::text='recently_created' THEN a.created_at END DESC,
         a.updated_at DESC, a.id DESC
-    LIMIT $18::integer OFFSET $17::integer
+    LIMIT $19::integer OFFSET $18::integer
 )
 SELECT p.total::bigint AS total,p.id::text AS id,p.name,p.description,p.mode,p.icon_type,p.icon,p.icon_background,p.is_starred::boolean AS is_starred,
        p.enable_api,p.enable_site,p.max_active_requests,p.use_icon_as_answer_icon,p.tracing,
@@ -65,6 +67,7 @@ type ReadAppsParams struct {
 	SortBy       string   `json:"sort_by"`
 	Account      string   `json:"account"`
 	Tenant       string   `json:"tenant"`
+	SelectedApps []string `json:"selected_apps"`
 	App          string   `json:"app"`
 	Mode         string   `json:"mode"`
 	Unrestricted bool     `json:"unrestricted"`
@@ -116,6 +119,7 @@ func (q *Queries) ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsR
 		arg.SortBy,
 		arg.Account,
 		arg.Tenant,
+		arg.SelectedApps,
 		arg.App,
 		arg.Mode,
 		arg.Unrestricted,

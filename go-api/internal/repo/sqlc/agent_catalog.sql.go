@@ -9,6 +9,88 @@ import (
 	"context"
 )
 
+const agentAppPage = `-- name: AgentAppPage :one
+WITH eligible AS (
+ SELECT a.id AS app,g.id AS agent,coalesce(g.backing_app_id,a.id) AS backing,coalesce(g.role,'') AS role,
+  a.created_at,a.updated_at,(g.active_config_snapshot_id IS NOT NULL AND g.active_config_is_published) AS published
+ FROM apps a JOIN agents g ON g.tenant_id=a.tenant_id AND g.app_id=a.id
+ WHERE a.tenant_id=$1::text::uuid AND NOT a.is_universal AND a.status='normal' AND a.mode='agent'
+  AND g.status='active' AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.source IN ('agent_app','imported')
+  AND (($3::boolean AND a.created_by=$2::text::uuid)
+   OR (NOT $3::boolean AND ($4::boolean OR a.maintainer=$2::text::uuid
+    OR g.id::text=ANY($5::text[]))))
+  AND (coalesce(cardinality($6::text[]),0)=0 OR a.created_by::text=ANY($6::text[]))
+  AND ($7::text='' OR strpos(lower(a.name),lower(left($7::text,30)))>0)
+  AND NOT EXISTS(SELECT 1 FROM unnest($8::text[]) selected(tag) WHERE NOT EXISTS(
+   SELECT 1 FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id AND t.type='agent'
+   WHERE b.tenant_id=g.tenant_id AND b.target_id=g.id AND t.id::text=selected.tag))
+), selected AS (
+ SELECT app, agent, backing, role, created_at, updated_at, published FROM eligible WHERE $9::boolean IS NULL OR published=$9::boolean
+), page AS (
+ SELECT s.app, s.agent, s.backing, s.role, s.created_at, s.updated_at, s.published,row_number() OVER (ORDER BY
+  CASE WHEN $10::text='earliest_created' THEN s.created_at END,
+  CASE WHEN $10::text='recently_created' THEN s.created_at END DESC,s.updated_at DESC,s.app DESC) AS rank
+ FROM selected s ORDER BY rank LIMIT $12::int OFFSET $11::bigint
+)
+SELECT (SELECT count(*) FROM selected)::bigint AS total,(SELECT count(*) FROM eligible WHERE published)::bigint AS published_count,
+ (SELECT count(*) FROM eligible WHERE NOT published)::bigint AS draft_count,
+ coalesce(jsonb_agg(jsonb_build_object('app',p.app,'agent',p.agent,'backing',p.backing,'role',p.role,'published',p.published,
+  'conversation',c.id) ORDER BY p.rank),'[]')::jsonb AS items
+FROM page p LEFT JOIN agent_debug_conversations d ON d.tenant_id=$1::text::uuid
+ AND d.agent_id=p.agent AND d.account_id=$2::text::uuid AND d.draft_type='debug_build'
+LEFT JOIN conversations c ON c.id=d.conversation_id AND c.app_id=p.backing AND c.from_source='console'
+ AND c.from_account_id=d.account_id AND NOT c.is_deleted
+`
+
+type AgentAppPageParams struct {
+	Tenant       string   `json:"tenant"`
+	Account      string   `json:"account"`
+	OnlyMine     bool     `json:"only_mine"`
+	Unrestricted bool     `json:"unrestricted"`
+	Permitted    []string `json:"permitted"`
+	Creators     []string `json:"creators"`
+	Search       string   `json:"search"`
+	Tags         []string `json:"tags"`
+	Published    *bool    `json:"published"`
+	SortBy       string   `json:"sort_by"`
+	PageOffset   int64    `json:"page_offset"`
+	PageLimit    int32    `json:"page_limit"`
+}
+
+type AgentAppPageRow struct {
+	Total          int64  `json:"total"`
+	PublishedCount int64  `json:"published_count"`
+	DraftCount     int64  `json:"draft_count"`
+	Items          []byte `json:"items"`
+}
+
+// Publication counters retain all other filters. A separate selected CTE
+// keeps both counts available on empty pages and out-of-range offsets.
+func (q *Queries) AgentAppPage(ctx context.Context, arg AgentAppPageParams) (AgentAppPageRow, error) {
+	row := q.db.QueryRow(ctx, agentAppPage,
+		arg.Tenant,
+		arg.Account,
+		arg.OnlyMine,
+		arg.Unrestricted,
+		arg.Permitted,
+		arg.Creators,
+		arg.Search,
+		arg.Tags,
+		arg.Published,
+		arg.SortBy,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	var i AgentAppPageRow
+	err := row.Scan(
+		&i.Total,
+		&i.PublishedCount,
+		&i.DraftCount,
+		&i.Items,
+	)
+	return i, err
+}
+
 const inviteAgents = `-- name: InviteAgents :one
 WITH eligible AS (
  SELECT g.id,g.updated_at FROM agents g

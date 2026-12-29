@@ -9,6 +9,7 @@ import (
 )
 
 func (a API) roster(mux *http.ServeMux) {
+	a.handle(mux, "GET", "/agent", "", false, a.agentList)
 	a.handle(mux, "GET", "/agent/invite-options", "", false, a.agentInvite)
 	a.handle(mux, "GET", "/agent/{agent}/referencing-workflows", "", false, a.agentReferences)
 	a.handle(mux, "POST", "/agent", "", false, a.agentResource)
@@ -124,5 +125,27 @@ func (a API) agentReferences(w http.ResponseWriter, r *http.Request, sc domain.S
 		return domain.ErrAgentMissing
 	}
 	httpserver.WriteJSON(w, 200, ref)
+	return nil
+}
+
+func (a API) agentList(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	f, err := appListFilter(r)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query()
+	if q.Has("publication_status") {
+		status := q.Get("publication_status")
+		if status != "drafts" && status != "published" {
+			return domain.ErrInvalid
+		}
+		published := status == "published"
+		f.Published = &published
+	}
+	page, err := a.Service.AgentList(r.Context(), sc, f)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, page)
 	return nil
 }

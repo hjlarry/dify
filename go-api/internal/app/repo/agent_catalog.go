@@ -52,3 +52,63 @@ func (s *Store) InviteAgents(ctx context.Context, sc domain.Scope, f domain.Filt
 	}
 	return page, nil
 }
+
+type rosterItem struct {
+	App, Agent, Backing, Role, Conversation string
+	Published                               bool
+}
+
+func (s *Store) AgentApps(ctx context.Context, sc domain.Scope, f domain.Filter) (domain.AgentPage, error) {
+	page := domain.AgentPage{Page: domain.Page{Page: f.Page, Limit: f.Limit, Data: []domain.View{}}}
+	q := sqlc.New(s.Pool)
+	result, err := q.AgentAppPage(ctx, sqlc.AgentAppPageParams{Tenant: sc.Tenant, Account: sc.Account, OnlyMine: f.OnlyMine, Unrestricted: f.Unrestricted, Permitted: f.Permitted, Creators: f.Creators, Tags: f.Tags, Search: f.Search, SortBy: f.Sort, Published: f.Published, PageLimit: int32(f.Limit), PageOffset: int64(f.Page-1) * int64(f.Limit)})
+	if err != nil {
+		return page, err
+	}
+	page.Total, page.HasMore = result.Total, int64(f.Page*f.Limit) < result.Total
+	page.Counts.Published, page.Counts.Drafts = result.PublishedCount, result.DraftCount
+	var entries []rosterItem
+	if err = json.Unmarshal(result.Items, &entries); err != nil || len(entries) == 0 {
+		return page, err
+	}
+	apps, agents := make([]string, len(entries)), make([]string, len(entries))
+	for i, e := range entries {
+		apps[i], agents[i] = e.App, e.Agent
+	}
+	rows, err := q.ReadApps(ctx, sqlc.ReadAppsParams{Tenant: sc.Tenant, Account: sc.Account, Mode: "agent", Unrestricted: true, SelectedApps: apps, PageLimit: int32(f.Limit)})
+	if err != nil {
+		return page, err
+	}
+	docs := make(map[string]domain.View, len(rows))
+	for _, row := range rows {
+		doc, err := view(row, false)
+		if err != nil {
+			return page, err
+		}
+		docs[row.ID] = doc
+	}
+	refs, err := s.AgentReferences(ctx, sc, f, agents)
+	if err != nil {
+		return page, err
+	}
+	for _, e := range entries {
+		doc, ref := docs[e.App], refs[e.Agent]
+		if doc == nil || ref.Tags == nil {
+			continue
+		}
+		if e.Conversation == "" {
+			sc.App, sc.Agent = e.Backing, e.Agent
+			build, err := s.AgentBuild(ctx, sc)
+			if err != nil {
+				return page, err
+			}
+			e.Conversation = build.Conversation
+		}
+		delete(doc, "bound_agent_id")
+		doc["id"], doc["app_id"], doc["backing_app_id"], doc["hidden_app_backed"] = e.Agent, e.App, e.Backing, false
+		doc["role"], doc["debug_conversation_id"], doc["active_config_is_published"] = e.Role, e.Conversation, e.Published
+		ref.Summary(doc)
+		page.Data = append(page.Data, doc)
+	}
+	return page, nil
+}

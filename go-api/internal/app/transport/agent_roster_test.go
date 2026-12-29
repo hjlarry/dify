@@ -137,6 +137,28 @@ func TestAgentRosterInvites(t *testing.T) {
 	if refs["data"].([]any)[0].(map[string]any)["workflow_version"] != "live" || refs["agent_app_references"].([]any)[0].(map[string]any)["agent_id"] != caller["id"] {
 		t.Fatal(refs)
 	}
+	f.call("GET", "/agent?publication_status=other", "", 422)
+	roster := f.call("GET", "/agent?publication_status=published&is_created_by_me=true", "", 200)
+	counts := roster["publication_counts"].(map[string]any)
+	if roster["total"] != float64(1) || counts["published"] != float64(1) || counts["drafts"] != float64(1) || roster["page"] != float64(1) {
+		t.Fatal(roster)
+	}
+	summary := roster["data"].([]any)[0].(map[string]any)
+	if summary["id"] != target || summary["debug_conversation_id"] == "" || summary["active_config_is_published"] != true || summary["reference_count"] != float64(2) || len(summary["agent_app_references"].([]any)) != 1 || len(summary["published_references"].([]any)[0].(map[string]any)) != 5 {
+		t.Fatal(summary)
+	}
+	if v := f.call("GET", "/agent?tag_ids="+tag+"&publication_status=drafts", "", 200); v["total"] != float64(0) || v["publication_counts"].(map[string]any)["published"] != float64(1) {
+		t.Fatal(v)
+	}
+	if v := f.call("GET", "/agent?tag_ids="+tag+"&name=%25", "", 200); v["total"] != float64(1) {
+		t.Fatal(v)
+	}
+	if v := f.call("GET", "/agent?limit=1&page=3", "", 200); v["total"] != float64(2) || len(v["data"].([]any)) != 0 {
+		t.Fatal(v)
+	}
+	if v := f.call("GET", "/agent?creator_ids="+uuid.NewString(), "", 200); v["total"] != float64(0) {
+		t.Fatal(v)
+	}
 	if v := f.call("GET", path+"?page=2", "", 200); v["total"] != float64(1) || len(v["data"].([]any)) != 0 {
 		t.Fatal(v)
 	}

@@ -89,3 +89,37 @@ SELECT t.id::text AS agent,
   FROM tags tag JOIN tag_bindings tb ON tb.tenant_id=tag.tenant_id AND tb.tag_id=tag.id
   WHERE tag.tenant_id=t.tenant_id AND tb.target_id=t.id AND tag.type='agent')::jsonb AS tags
 FROM targets t;
+
+-- name: AgentAppPage :one
+-- Publication counters retain all other filters. A separate selected CTE
+-- keeps both counts available on empty pages and out-of-range offsets.
+WITH eligible AS (
+ SELECT a.id AS app,g.id AS agent,coalesce(g.backing_app_id,a.id) AS backing,coalesce(g.role,'') AS role,
+  a.created_at,a.updated_at,(g.active_config_snapshot_id IS NOT NULL AND g.active_config_is_published) AS published
+ FROM apps a JOIN agents g ON g.tenant_id=a.tenant_id AND g.app_id=a.id
+ WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND NOT a.is_universal AND a.status='normal' AND a.mode='agent'
+  AND g.status='active' AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.source IN ('agent_app','imported')
+  AND ((sqlc.arg(only_mine)::boolean AND a.created_by=sqlc.arg(account)::text::uuid)
+   OR (NOT sqlc.arg(only_mine)::boolean AND (sqlc.arg(unrestricted)::boolean OR a.maintainer=sqlc.arg(account)::text::uuid
+    OR g.id::text=ANY(sqlc.arg(permitted)::text[]))))
+  AND (coalesce(cardinality(sqlc.arg(creators)::text[]),0)=0 OR a.created_by::text=ANY(sqlc.arg(creators)::text[]))
+  AND (sqlc.arg(search)::text='' OR strpos(lower(a.name),lower(left(sqlc.arg(search)::text,30)))>0)
+  AND NOT EXISTS(SELECT 1 FROM unnest(sqlc.arg(tags)::text[]) selected(tag) WHERE NOT EXISTS(
+   SELECT 1 FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id AND t.type='agent'
+   WHERE b.tenant_id=g.tenant_id AND b.target_id=g.id AND t.id::text=selected.tag))
+), selected AS (
+ SELECT * FROM eligible WHERE sqlc.narg(published)::boolean IS NULL OR published=sqlc.narg(published)::boolean
+), page AS (
+ SELECT s.*,row_number() OVER (ORDER BY
+  CASE WHEN sqlc.arg(sort_by)::text='earliest_created' THEN s.created_at END,
+  CASE WHEN sqlc.arg(sort_by)::text='recently_created' THEN s.created_at END DESC,s.updated_at DESC,s.app DESC) AS rank
+ FROM selected s ORDER BY rank LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::bigint
+)
+SELECT (SELECT count(*) FROM selected)::bigint AS total,(SELECT count(*) FROM eligible WHERE published)::bigint AS published_count,
+ (SELECT count(*) FROM eligible WHERE NOT published)::bigint AS draft_count,
+ coalesce(jsonb_agg(jsonb_build_object('app',p.app,'agent',p.agent,'backing',p.backing,'role',p.role,'published',p.published,
+  'conversation',c.id) ORDER BY p.rank),'[]')::jsonb AS items
+FROM page p LEFT JOIN agent_debug_conversations d ON d.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND d.agent_id=p.agent AND d.account_id=sqlc.arg(account)::text::uuid AND d.draft_type='debug_build'
+LEFT JOIN conversations c ON c.id=d.conversation_id AND c.app_id=p.backing AND c.from_source='console'
+ AND c.from_account_id=d.account_id AND NOT c.is_deleted;

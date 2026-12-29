@@ -134,7 +134,7 @@ func ids(values []string) ([]string, error) {
 	return result, nil
 }
 
-func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+func appListFilter(r *http.Request) (domain.Filter, error) {
 	q := r.URL.Query()
 	recent := strings.HasSuffix(r.URL.Path, "/recent")
 	f := domain.Filter{Mode: q.Get("mode"), Search: q.Get("name"), Sort: q.Get("sort_by"), Starred: strings.HasSuffix(r.URL.Path, "/starred")}
@@ -144,16 +144,16 @@ func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 	switch f.Mode {
 	case "all", "chat", "agent-chat", "workflow", "advanced-chat", "agent":
 	default:
-		return domain.ErrInvalid
+		return f, domain.ErrInvalid
 	}
 	switch f.Sort {
 	case "", "last_modified", "recently_created", "earliest_created":
 	default:
-		return domain.ErrInvalid
+		return f, domain.ErrInvalid
 	}
 	var err error
 	if f.Page, err = integer(q.Get("page"), 1, 99999); err != nil {
-		return err
+		return f, err
 	}
 	if recent {
 		f.Limit, err = integer(q.Get("limit"), 8, 8)
@@ -161,20 +161,30 @@ func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 		f.Limit, err = integer(q.Get("limit"), 20, 100)
 	}
 	if err != nil {
-		return err
+		return f, err
 	}
 	if f.Creators, err = ids(q["creator_ids"]); err != nil {
-		return err
+		return f, err
 	}
 	if f.Tags, err = ids(q["tag_ids"]); err != nil {
-		return err
+		return f, err
 	}
 	for name, to := range map[string]*bool{"openapi_visible": &f.APIEnabled, "is_created_by_me": &f.OnlyMine} {
 		if q.Has(name) {
 			if *to, err = strconv.ParseBool(q.Get(name)); err != nil {
-				return domain.ErrInvalid
+				return f, domain.ErrInvalid
 			}
 		}
+	}
+	return f, nil
+}
+
+func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	q := r.URL.Query()
+	recent := strings.HasSuffix(r.URL.Path, "/recent")
+	f, err := appListFilter(r)
+	if err != nil {
+		return err
 	}
 	if q.Has("published") {
 		v, err := strconv.ParseBool(q.Get("published"))

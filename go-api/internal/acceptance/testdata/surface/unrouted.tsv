@@ -60,7 +60,6 @@ GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
-GET	/console/api/agent
 GET	/console/api/agent/<uuid:agent_id>/build-draft
 GET	/console/api/agent/<uuid:agent_id>/chat-messages
 GET	/console/api/agent/<uuid:agent_id>/chat-messages/<uuid:message_id>/suggested-questions

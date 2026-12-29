@@ -73,6 +73,9 @@ type Querier interface {
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
+	// Publication counters retain all other filters. A separate selected CTE
+	// keeps both counts available on empty pages and out-of-range offsets.
+	AgentAppPage(ctx context.Context, arg AgentAppPageParams) (AgentAppPageRow, error)
 	AgentBuildThread(ctx context.Context, arg AgentBuildThreadParams) (AgentBuildThreadRow, error)
 	// Follow only a real native dispatch in this principal's tree. A child app
 	// cannot turn its caller's EndUser into an independent identity of its own.

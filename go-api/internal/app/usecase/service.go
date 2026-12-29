@@ -136,18 +136,7 @@ func (s *Service) Read(ctx context.Context, scope domain.Scope, f domain.Filter)
 	for _, item := range page.Data {
 		id, _ := item["id"].(string)
 		item["permission_keys"] = append([]string{}, perms.App.For(id)...)
-		// Keep historical tool parameters private if masking could not
-		// be performed using a provider's parameter schema.
-		if model, _ := item["model_config"].(domain.View); model != nil {
-			agent, _ := model["agent_mode"].(map[string]any)
-			tools, _ := agent["tools"].([]any)
-			for _, v := range tools {
-				tool, _ := v.(map[string]any)
-				if _, ok := tool["tool_parameters"]; ok {
-					tool["tool_parameters"] = map[string]any{}
-				}
-			}
-		}
+		maskLegacyTools(item)
 	}
 	return page, nil
 }
@@ -171,5 +160,20 @@ func (s *Service) Detail(ctx context.Context, scope domain.Scope) (domain.View, 
 func (s *Service) bindAppCreator(ctx context.Context, scope domain.Scope, id string) {
 	if err := s.Auth.Enterprise.SyncCreator(ctx, scope.Tenant, scope.Account, "app", id); err != nil {
 		slog.WarnContext(ctx, "app creator access synchronization failed", "app_id", id)
+	}
+}
+
+func maskLegacyTools(item domain.View) {
+	// Keep historical tool parameters private if masking could not
+	// be performed using a provider's parameter schema.
+	if model, _ := item["model_config"].(domain.View); model != nil {
+		agent, _ := model["agent_mode"].(map[string]any)
+		tools, _ := agent["tools"].([]any)
+		for _, v := range tools {
+			tool, _ := v.(map[string]any)
+			if _, ok := tool["tool_parameters"]; ok {
+				tool["tool_parameters"] = map[string]any{}
+			}
+		}
 	}
 }

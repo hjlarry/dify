@@ -108,6 +108,7 @@ func (s *Service) AgentDetail(ctx context.Context, sc domain.Scope) (domain.View
 		return nil, err
 	}
 	doc := page.Data[0]
+	maskLegacyTools(doc)
 	doc["id"], doc["backing_app_id"], doc["hidden_app_backed"] = sc.Agent, sc.App, b.AppID != sc.App
 	if b.AppID != "" {
 		doc["app_id"] = b.AppID
@@ -134,4 +135,21 @@ func (s *Service) AgentVisibility(ctx context.Context, sc domain.Scope, f *domai
 	}
 	f.Permitted, f.Unrestricted = v.IDs, v.All
 	return p.Agent, nil
+}
+
+func (s *Service) AgentList(ctx context.Context, sc domain.Scope, f domain.Filter) (domain.AgentPage, error) {
+	perms, err := s.AgentVisibility(ctx, sc, &f)
+	if err != nil {
+		return domain.AgentPage{}, err
+	}
+	page, err := s.Apps.AgentApps(ctx, sc, f)
+	if err != nil {
+		return page, err
+	}
+	for _, item := range page.Data {
+		id, _ := item["id"].(string)
+		item["permission_keys"] = append([]string{}, perms.For(id)...)
+		maskLegacyTools(item)
+	}
+	return page, nil
 }

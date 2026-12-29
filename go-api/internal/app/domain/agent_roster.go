@@ -11,6 +11,7 @@ import (
 )
 
 type Roster interface {
+	AgentApps(context.Context, Scope, Filter) (AgentPage, error)
 	InviteAgents(context.Context, Scope, Filter) (Page, error)
 	AgentReferences(context.Context, Scope, Filter, []string) (map[string]AgentReferences, error)
 	AgentRuntimeApplication(ctx context.Context, tenant, agent string) (string, error)
@@ -83,4 +84,26 @@ func (r AgentReferences) Invite(doc View) {
 	doc["published_node_reference_count"] = nodes
 	existing, _ := doc["existing_node_ids"].([]any)
 	doc["is_in_current_workflow"], doc["in_current_workflow_count"] = len(existing) > 0, len(existing)
+}
+
+type AgentPage struct {
+	Page
+	Counts struct {
+		Published int64 `json:"published"`
+		Drafts    int64 `json:"drafts"`
+	} `json:"publication_counts"`
+}
+
+func (r AgentReferences) Summary(doc View) {
+	doc["reference_count"], doc["tags"] = r.Count, r.Tags
+	doc["agent_app_references"] = r.Calling
+	published := make([]View, 0, len(r.Published))
+	for _, ref := range r.Published {
+		item := View{}
+		for _, key := range []string{"app_id", "app_name", "app_icon_type", "app_icon", "app_icon_background"} {
+			item[key] = ref[key]
+		}
+		published = append(published, item)
+	}
+	doc["published_reference_count"], doc["published_references"] = len(published), published
 }
