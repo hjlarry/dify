@@ -165,6 +165,11 @@ func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
 		if app.Mode == "agent" {
 			return domain.ErrForbidden
 		}
+		if app.Mode == "workflow" {
+			if err := q.PruneAppTriggers(ctx, sqlc.PruneAppTriggersParams{Tenant: scope.Tenant, App: scope.App}); err != nil {
+				return err
+			}
+		}
 		_, err := q.DeleteApp(ctx, sqlc.DeleteAppParams{Tenant: scope.Tenant, App: scope.App})
 		return err
 	})

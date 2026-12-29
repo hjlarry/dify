@@ -109,6 +109,11 @@ func (s *Store) Publish(ctx context.Context, scope domain.Scope, mark domain.Mar
 		if err := copyBindings(ctx, q, scope, draft, w); err != nil {
 			return err
 		}
+		if app.Mode == "workflow" {
+			if err := syncTriggers(ctx, q, scope, graph, true); err != nil {
+				return err
+			}
+		}
 		updated, err := q.SetActiveWorkflow(ctx, sqlc.SetActiveWorkflowParams{Tenant: scope.Tenant, App: scope.App, Workflow: w.ID.String(), Account: scope.Account})
 		if err != nil {
 			return err
@@ -153,6 +158,15 @@ func (s *Store) Restore(ctx context.Context, scope domain.Scope, id string) (dom
 		}
 		if err := copyBindings(ctx, q, scope, source, next); err != nil {
 			return err
+		}
+		if app.Mode == "workflow" {
+			graph, err := domain.InspectGraph([]byte(next.Graph), true)
+			if err != nil {
+				return err
+			}
+			if err = syncTriggers(ctx, q, scope, graph, false); err != nil {
+				return err
+			}
 		}
 		change, err = changed(next)
 		return err

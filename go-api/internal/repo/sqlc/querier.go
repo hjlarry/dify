@@ -116,6 +116,11 @@ type Querier interface {
 	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindTags(ctx context.Context, arg BindTagsParams) error
+	BindWorkflowPlugin(ctx context.Context, arg BindWorkflowPluginParams) error
+	BindWorkflowSchedule(ctx context.Context, arg BindWorkflowScheduleParams) error
+	// Publication holds the application row lock. Draft saves may allocate
+	// webhook IDs but only a publication can remove an existing public route.
+	BindWorkflowWebhook(ctx context.Context, arg BindWorkflowWebhookParams) error
 	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
@@ -459,8 +464,10 @@ type Querier interface {
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
+	PruneAppTriggers(ctx context.Context, arg PruneAppTriggersParams) error
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
+	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)

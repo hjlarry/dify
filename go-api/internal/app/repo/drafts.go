@@ -104,6 +104,11 @@ func save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string,
 	if err := syncBindings(ctx, q, scope, &row, graph, old.ID.Valid); err != nil {
 		return domain.Change{}, err
 	}
+	if mode == "workflow" && graph.Triggers > 0 {
+		if err := syncTriggers(ctx, q, scope, graph, false); err != nil {
+			return domain.Change{}, err
+		}
+	}
 	return changed(row)
 }
 
