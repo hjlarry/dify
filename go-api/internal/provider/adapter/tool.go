@@ -63,3 +63,23 @@ func (c *Client) ToolParameters(ctx context.Context, r domain.ToolRequest) ([]do
 	}
 	return out.Parameters, nil
 }
+
+// ToolProviders matches the Console's first-page management/tools listing.
+// Installation reconciliation uses its own complete inventory.
+func (c *Client) ToolProviders(ctx context.Context, tenant string) ([]domain.ToolProvider, error) {
+	var rows []declarationRow
+	if err := c.unary(ctx, request{method: "GET", tenant: tenant, path: "management/tools", query: url.Values{"page": {"1"}, "page_size": {"256"}}}, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]domain.ToolProvider, 0, len(rows))
+	seen := map[domain.ID]bool{}
+	for _, r := range rows {
+		p, err := r.catalog(tenant, "tools")
+		if err != nil || seen[p.ID] {
+			return nil, domain.ErrProtocol
+		}
+		seen[p.ID] = true
+		out = append(out, p)
+	}
+	return out, nil
+}

@@ -107,14 +107,64 @@ func (a API) tool(w http.ResponseWriter, r *http.Request, sc domain.Scope) error
 		}
 	}
 	if op == "info" {
-		identity, _ := provider.Declaration["identity"].(object)
-		return pluginReply(w, "", object{"id": id.String(), "name": id.String(), "author": identity["author"], "description": identity["description"], "label": identity["label"], "icon": identity["icon"], "type": "builtin", "plugin_id": id.Plugin, "plugin_unique_identifier": provider.Identifier, "is_team_authorization": len(rows) != 0, "allow_delete": true, "tools": toolList(provider)}, nil)
+		var masked domain.Credentials
+		if len(rows) > 0 {
+			masked, _ = rows[0]["credentials"].(domain.Credentials)
+		}
+		return pluginReply(w, "", a.builtinView(sc.Tenant, provider, masked), nil)
 	}
 	_, custom, err := a.Service.Store.ToolOAuthClient(ctx, sc.Tenant, id)
 	return pluginReply(w, "", object{"supported_credential_types": types, "is_oauth_custom_client_enabled": custom, "credentials": rows}, err)
 }
 
+func (a API) builtinTools(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	list, err := a.Service.Daemon.ToolProviders(r.Context(), sc.Tenant)
+	if err != nil {
+		return err
+	}
+	defaults, err := a.Service.BuiltinCredentials(r.Context(), sc, list)
+	if err != nil {
+		return err
+	}
+	out := make([]object, 0, len(list))
+	for _, p := range list {
+		out = append(out, a.builtinView(sc.Tenant, p, defaults[p.ID]))
+	}
+	return pluginReply(w, "", out, nil)
+}
+
+func (a API) builtinView(tenant string, p domain.ToolProvider, masked domain.Credentials) object {
+	id := p.ID
+	identity, _ := p.Declaration["identity"].(object)
+	needs := len(p.Schema("api-key"))+len(p.Schema("oauth2")) > 0
+	authorized := !needs || masked != nil
+	if masked == nil {
+		masked = domain.Credentials{}
+		for _, v := range p.Schema("api-key") {
+			field, _ := v.(object)
+			if key, _ := field["name"].(string); key != "" {
+				masked[key] = ""
+			}
+		}
+	}
+	dark := a.icon(tenant, identity["icon_dark"])
+	if dark == nil {
+		dark = ""
+	}
+	tags, _ := identity["tags"].([]any)
+	return object{
+		"id": id.String(), "name": id.String(), "type": "builtin",
+		"author": identity["author"], "description": identity["description"], "label": identity["label"],
+		"icon": a.icon(tenant, identity["icon"]), "icon_dark": dark,
+		"plugin_id": id.Plugin, "plugin_unique_identifier": p.Identifier,
+		"is_team_authorization": authorized, "allow_delete": needs, "team_credentials": masked,
+		"tools": toolList(p), "labels": append([]any{}, tags...),
+	}
+}
+
 func toolList(p domain.ToolProvider) []object {
+	identity, _ := p.Declaration["identity"].(object)
+	tags, _ := identity["tags"].([]any)
 	list, _ := p.Declaration["tools"].([]any)
 	out := make([]object, 0, len(list))
 	for _, v := range list {
@@ -129,7 +179,7 @@ func toolList(p domain.ToolProvider) []object {
 		if schema == nil {
 			schema = object{}
 		}
-		out = append(out, object{"name": id["name"], "author": id["author"], "label": id["label"], "description": human, "parameters": row["parameters"], "labels": []string{}, "output_schema": schema})
+		out = append(out, object{"name": id["name"], "author": id["author"], "label": id["label"], "description": human, "parameters": row["parameters"], "labels": append([]any{}, tags...), "output_schema": schema})
 	}
 	return out
 }

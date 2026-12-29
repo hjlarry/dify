@@ -22,7 +22,42 @@ func toolCredentials(ctx context.Context, q *sqlc.Queries, sc domain.Scope, id d
 	if uuid.Validate(sc.Tenant) != nil || id.Check("") != nil || credential != "" && uuid.Validate(credential) != nil {
 		return nil, domain.ErrInvalid
 	}
-	rows, err := q.ToolCredentials(ctx, sqlc.ToolCredentialsParams{Tenant: sc.Tenant, Providers: id.ToolNames(), Actor: sc.Account, Credential: credential})
+	return visibleTools(ctx, q, sc, id.ToolNames(), credential)
+}
+
+// ToolDefaults uses the same visibility and default/oldest precedence as
+// invocation. A short legacy provider name must resolve to this installation.
+func (s *Store) ToolDefaults(ctx context.Context, sc domain.Scope, providers []domain.ID) (map[domain.ID]domain.ToolCredential, error) {
+	byName := map[string]domain.ID{}
+	names := make([]string, 0, len(providers))
+	for _, id := range providers {
+		if id.Check("") != nil {
+			return nil, domain.ErrInvalid
+		}
+		for _, name := range id.ToolNames() {
+			byName[name] = id
+			names = append(names, name)
+		}
+	}
+	out := map[domain.ID]domain.ToolCredential{}
+	if len(names) == 0 {
+		return out, nil
+	}
+	rows, err := visibleTools(ctx, sqlc.New(s.Pool), sc, names, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		id := byName[r.Provider]
+		if _, ok := out[id]; !ok {
+			out[id] = r
+		}
+	}
+	return out, nil
+}
+
+func visibleTools(ctx context.Context, q *sqlc.Queries, sc domain.Scope, providers []string, credential string) ([]domain.ToolCredential, error) {
+	rows, err := q.ToolCredentials(ctx, sqlc.ToolCredentialsParams{Tenant: sc.Tenant, Providers: providers, Actor: sc.Account, Credential: credential})
 	if err != nil {
 		return nil, err
 	}

@@ -27,12 +27,21 @@ func TestToolCredentialRuntime(t *testing.T) {
 		data, _ := call.Body["data"].(obj)
 		credentials, _ := data["credentials"].(obj)
 		switch call.Path {
-		case "management/tool":
-			if call.Query.Get("plugin_id") != "langgenius/demo" || call.Query.Get("provider") != "demo" {
+		case "management/tool", "management/tools":
+			if call.Path == "management/tool" && (call.Query.Get("plugin_id") != "langgenius/demo" || call.Query.Get("provider") != "demo") {
 				t.Error("wrong tool provider")
 			}
-			decl := obj{"identity": obj{"name": "demo"}, "credentials_schema": []obj{{"name": key, "type": "secret-input", "required": true}}, "tools": []obj{{"identity": obj{"name": "lookup"}, "description": obj{"human": obj{"en_US": "Lookup"}}}}}
-			mock.Reply(w, obj{"provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": decl})
+			decl := obj{"identity": obj{"name": "demo", "tags": []string{"search"}, "icon": "file.svg"}, "credentials_schema": []obj{{"name": key, "type": "secret-input", "required": true}}, "tools": []obj{{"identity": obj{"name": "lookup"}, "description": obj{"human": obj{"en_US": "Lookup"}}}}}
+			row := obj{"tenant_id": call.Tenant, "provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": decl}
+			if call.Path == "management/tools" {
+				if call.Query.Get("page") != "1" || call.Query.Get("page_size") != "256" {
+					t.Error("wrong page")
+				}
+				public := obj{"tenant_id": call.Tenant, "provider": "public", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": obj{"identity": obj{"name": "public"}, "tools": []obj{}}}
+				mock.Reply(w, []obj{row, public})
+			} else {
+				mock.Reply(w, row)
+			}
 		case "dispatch/tool/validate_credentials":
 			mock.Send(w, obj{"result": credentials[key] == secret})
 		case "dispatch/tool/invoke":
@@ -60,6 +69,21 @@ func TestToolCredentialRuntime(t *testing.T) {
 		id, _ := result["id"].(string)
 		return id
 	}
+	checkCatalog := func(want string) {
+		t.Helper()
+		raw := c.Do("GET", "/console/api/"+ws+"tools/builtin", "", nil, 200)
+		var list []obj
+		if json.Unmarshal(raw, &list) != nil || len(list) != 2 || strings.Contains(string(raw), secret) {
+			t.Fatal("invalid catalog or plaintext secret")
+		}
+		current, public := list[0], list[1]
+		if current["id"] != mock.Provider || current["team_credentials"].(obj)[key] != want || current["is_team_authorization"] != (want != "") ||
+			current["tools"].([]any)[0].(obj)["labels"].([]any)[0] != "search" || !strings.Contains(current["icon"].(string), c.Tenant) ||
+			public["is_team_authorization"] != true || public["allow_delete"] != false {
+			t.Fatal(list)
+		}
+	}
+	checkCatalog("")
 	add("invalid", 400)
 	first := add(secret, 200)
 	second := add(secret, 200)
@@ -68,6 +92,7 @@ func TestToolCredentialRuntime(t *testing.T) {
 	}
 	c.JSON("POST", path+"default-credential", obj{"id": second}, 200)
 	c.JSON("POST", path+"update", obj{"credential_id": second, "credentials": obj{key: domain.Hidden}, "name": "Current"}, 200)
+	checkCatalog("01******89")
 	info := c.JSON("GET", path+"credential/info", nil, 200)
 	top := info["credentials"].([]any)[0].(obj)
 	if top["id"] != second || top["is_default"] != true || top["name"] != "Current" || top["credentials"].(obj)[key] != "01******89" {

@@ -72,6 +72,7 @@ func (t ID) ToolNames() []string {
 }
 
 type ToolCatalog interface {
+	ToolProviders(context.Context, string) ([]ToolProvider, error)
 	RefreshOAuth(ctx context.Context, d Dispatch, redirect string, client Credentials) (Credentials, int64, error)
 	ToolProvider(context.Context, string, ID) (ToolProvider, error)
 	ValidateTool(context.Context, Dispatch) error
@@ -108,6 +109,7 @@ func (r ToolCredential) NeedsRefresh() bool {
 type RefreshToolFunc func(context.Context, ToolCredential) (string, int64, error)
 
 type ToolStore interface {
+	ToolDefaults(context.Context, Scope, []ID) (map[ID]ToolCredential, error)
 	RefreshTool(ctx context.Context, sc Scope, id ID, credential string, refresh RefreshToolFunc) (ToolCredential, error)
 	SystemToolOAuth(context.Context, ID) (Credentials, error)
 	ToolOAuthClient(context.Context, string, ID) (string, bool, error)

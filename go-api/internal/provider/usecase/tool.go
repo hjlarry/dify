@@ -59,6 +59,47 @@ func (s *Service) ResolveTool(ctx context.Context, sc domain.Scope, id domain.ID
 	return domain.ToolRequest{Dispatch: d, Tool: name, Parameters: domain.Object{}, Declaration: declaration}, nil
 }
 
+func (s *Service) BuiltinCredentials(ctx context.Context, sc domain.Scope, list []domain.ToolProvider) (map[domain.ID]domain.Credentials, error) {
+	ids := make([]domain.ID, 0, len(list))
+	for _, p := range list {
+		if len(p.Schema("api-key"))+len(p.Schema("oauth2")) > 0 {
+			ids = append(ids, p.ID)
+		}
+	}
+	defaults, err := s.Store.ToolDefaults(ctx, sc, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[domain.ID]domain.Credentials, len(defaults))
+	for _, p := range list {
+		if row, ok := defaults[p.ID]; ok {
+			masked, err := s.maskedTool(ctx, sc, p, row)
+			if err != nil {
+				return nil, err
+			}
+			out[p.ID] = masked
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) maskedTool(ctx context.Context, sc domain.Scope, p domain.ToolProvider, r domain.ToolCredential) (domain.Credentials, error) {
+	fields, err := p.Fields(r.Kind)
+	if err != nil {
+		return nil, err
+	}
+	secrets := domain.Secrets(fields)
+	decrypted, err := s.Vault.Decrypt(ctx, sc.Tenant, r.Sealed, secrets)
+	if err != nil {
+		return nil, err
+	}
+	values, err := domain.Form(decrypted, fields, false)
+	if err != nil {
+		return nil, err
+	}
+	return values.MaskTool(secrets), nil
+}
+
 func (s *Service) ToolCredentials(ctx context.Context, sc domain.Scope, p domain.ToolProvider) ([]domain.Object, error) {
 	rows, err := s.Store.ToolCredentials(ctx, sc, p.ID, "")
 	if err != nil {
@@ -66,20 +107,11 @@ func (s *Service) ToolCredentials(ctx context.Context, sc domain.Scope, p domain
 	}
 	out := make([]domain.Object, 0, len(rows))
 	for _, r := range rows {
-		fields, err := p.Fields(r.Kind)
+		values, err := s.maskedTool(ctx, sc, p, r)
 		if err != nil {
 			return nil, err
 		}
-		secrets := domain.Secrets(fields)
-		decrypted, err := s.Vault.Decrypt(ctx, sc.Tenant, r.Sealed, secrets)
-		if err != nil {
-			return nil, err
-		}
-		values, err := domain.Form(decrypted, fields, false)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, domain.Object{"id": r.ID, "provider": r.Provider, "name": r.Name, "credential_type": r.Kind, "is_default": r.Default, "credentials": values.MaskTool(secrets), "visibility": r.Visibility, "created_by": r.Owner, "partial_member_list": r.Members, "from_other_member": false})
+		out = append(out, domain.Object{"id": r.ID, "provider": r.Provider, "name": r.Name, "credential_type": r.Kind, "is_default": r.Default, "credentials": values, "visibility": r.Visibility, "created_by": r.Owner, "partial_member_list": r.Members, "from_other_member": false})
 	}
 	return out, nil
 }

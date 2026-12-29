@@ -56,6 +56,7 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, fn action) {
 
 func (a API) Register(mux *http.ServeMux) {
 	a.plugins(mux)
+	a.handle(mux, "GET", "tools/builtin", "", a.builtinTools)
 	a.handle(mux, "GET", "agent-providers", "", a.agents)
 	a.handle(mux, "GET", "agent-provider/{agent...}", "", a.agents)
 	a.handle(mux, "GET", "triggers", "", a.triggers)
