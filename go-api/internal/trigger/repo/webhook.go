@@ -14,6 +14,9 @@ import (
 
 func (s Store) Webhook(ctx context.Context, id string, debug bool) (domain.WebhookRoute, error) {
 	var route domain.WebhookRoute
+	if s.Pool == nil {
+		return route, domain.ErrUnavailable
+	}
 	row, err := sqlc.New(s.Pool).ResolveWebhookRoute(ctx, sqlc.ResolveWebhookRouteParams{WebhookID: id, Debug: debug})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return route, domain.ErrUnavailable

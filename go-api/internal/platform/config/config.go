@@ -127,6 +127,7 @@ func envIntOr(key string, fallback int) int {
 }
 
 type Console struct {
+	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                           string
 	ExploreBanner, Skill, KnowledgeFS, FileScan, Collaboration, PointAndTalk, Evaluation bool
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education        bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                 string
@@ -150,6 +151,9 @@ func loadConsole(edition string) Console {
 		AnonymousEndUserAuth: envBool("END_USER_AUTH_ALLOW_ANONYMOUS", edition == "COMMUNITY"),
 		ReplaceLogo:          envBool("CAN_REPLACE_LOGO", false),
 		Education:            envBool("EDUCATION_ENABLED", false),
+		ConsoleOrigins:       envOr("CONSOLE_CORS_ALLOW_ORIGINS", os.Getenv("CONSOLE_WEB_URL")),
+		WebOrigins:           envOr("WEB_API_CORS_ALLOW_ORIGINS", "*"),
+		OpenAPIOrigins:       os.Getenv("OPENAPI_CORS_ALLOW_ORIGINS"),
 		ConsoleWebURL:        os.Getenv("CONSOLE_WEB_URL"), ConsoleAPIURL: os.Getenv("CONSOLE_API_URL"),
 		AppWebURL: os.Getenv("APP_WEB_URL"), ServiceAPIURL: os.Getenv("SERVICE_API_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
 		RedisPrefix:   strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),

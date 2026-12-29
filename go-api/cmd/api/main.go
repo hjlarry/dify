@@ -58,7 +58,7 @@ func main() {
 	}.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           b.Telemetry.HTTP(mux),
+		Handler:           b.Telemetry.HTTP(httpserver.BrowserAccess(mux, cfg.Console)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

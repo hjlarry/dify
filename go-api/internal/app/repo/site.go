@@ -67,6 +67,9 @@ redis.call('EXPIRE',KEYS[1],tonumber(ARGV[2])*2)
 return 1`)
 
 func (s *Store) TakeWebRequest(ctx context.Context, key string, limit, window int) (bool, error) {
+	if s.Cache == nil {
+		return false, identity.ErrUnavailable
+	}
 	n, err := takeWebRequest.Run(ctx, s.Cache, []string{s.Prefix + key}, time.Now().Unix(), window, limit, uuid.NewString()).Int()
 	return n == 1, err
 }
