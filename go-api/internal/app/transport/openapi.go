@@ -17,12 +17,15 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("get.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, AppDiscovery: true, External: true}, a.openApps)
 	handle("describe.console_app", identity.OpenPolicy{Personal: true, Resource: true, Grant: true, External: true, App: identity.DescribeApp}, a.describeOpenApp)
 	author := identity.OpenPolicy{Personal: true, Grant: true, App: identity.AuthorApp}
-	handle("restore.console_app.version", author, a.workflowOp("release", a.openRestore))
-	handle("publish.console_app", author, a.workflowOp("release", a.openPublish))
-	handle("get.console_app.version", author, a.workflowOp("versions", a.openVersions))
-	handle("get.console_app.env", author, a.workflowOp("versions", a.openEnvironment))
-	handle("set.console_app.env", author, a.workflowOp("environment", a.openEnvironment))
-	handle("delete.console_app.env", author, a.workflowOp("environment", a.openEnvironment))
+	exportPolicy := author
+	exportPolicy.WriteGrant = true
+	handle("export.console_app.dsl", exportPolicy, a.authorOp("dsl", a.openExport))
+	handle("restore.console_app.version", author, a.authorOp("release", a.openRestore))
+	handle("publish.console_app", author, a.authorOp("release", a.openPublish))
+	handle("get.console_app.version", author, a.authorOp("versions", a.openVersions))
+	handle("get.console_app.env", author, a.authorOp("versions", a.openEnvironment))
+	handle("set.console_app.env", author, a.authorOp("environment", a.openEnvironment))
+	handle("delete.console_app.env", author, a.authorOp("environment", a.openEnvironment))
 	policy := identity.OpenPolicy{Personal: true, Grant: true, App: identity.ManageApp}
 	for _, mode := range []string{"workflow", "advanced-chat", "chat", "agent-chat", "agent"} {
 		suffix := strings.ReplaceAll(mode, "-", "_")

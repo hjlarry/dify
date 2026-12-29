@@ -27,6 +27,37 @@ func (s *Service) Export(ctx context.Context, scope domain.Scope, version string
 	if err != nil {
 		return "", nil, err
 	}
+	return s.encodeExport(ctx, scope, doc, secret)
+}
+
+// ExportForEdit returns a precondition for the current draft even when the
+// caller exports an old version. Read the draft first so a concurrent edit
+// invalidates this precondition instead of silently becoming the new base.
+func (s *Service) ExportForEdit(ctx context.Context, scope domain.Scope, version string, secret bool) ([]byte, *string, error) {
+	draft, err := s.Apps.Export(ctx, scope, "", version == "" && secret)
+	if err != nil && !(version != "" && errors.Is(err, domain.ErrNoDraft)) {
+		return nil, nil, err
+	}
+	var token *string
+	if draft.Workflow != nil {
+		hash, err := draft.Workflow.DraftHash()
+		if err != nil {
+			return nil, nil, err
+		}
+		token = &hash
+	}
+	if version != "" && (draft.Workflow != nil || errors.Is(err, domain.ErrNoDraft)) {
+		draft, err = s.Apps.Export(ctx, scope, version, secret)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	_, data, err := s.encodeExport(ctx, scope, draft, secret)
+	return data, token, err
+}
+
+func (s *Service) encodeExport(ctx context.Context, scope domain.Scope, doc domain.Document, secret bool) (string, []byte, error) {
+	var err error
 	if ids := doc.PluginIDs(); len(ids) != 0 {
 		doc.Dependencies, err = s.Plugins.InstalledPlugins(ctx, scope.Tenant, ids)
 		if err != nil {

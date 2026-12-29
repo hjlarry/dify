@@ -14,9 +14,9 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-func (a API) workflowOp(kind string, fn action) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
+func (a API) authorOp(kind string, fn action) func(http.ResponseWriter, *http.Request, identity.OpenCaller) {
 	return func(w http.ResponseWriter, r *http.Request, c identity.OpenCaller) {
-		if c.App.Mode != "workflow" && c.App.Mode != "advanced-chat" {
+		if kind != "dsl" && c.App.Mode != "workflow" && c.App.Mode != "advanced-chat" {
 			httpserver.OpenModeMismatch(w)
 			return
 		}
