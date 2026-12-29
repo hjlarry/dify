@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -159,7 +160,7 @@ func TestConsoleAgentChat(t *testing.T) {
 func TestConsoleAgentFirstError(t *testing.T) {
 	h := newHost(t, greeting)
 	h.credentials()
-	conversation, v := h.debugAgent(true, agentSoul)
+	conversation, v := h.debugAgent(true, finalizableAgent())
 	h.connectAgent(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/runs":
@@ -174,12 +175,75 @@ func TestConsoleAgentFirstError(t *testing.T) {
 	b := chatBody()
 	b["draft_type"] = "debug_build"
 	b["conversation_id"] = conversation
-	res := h.c.JSON("POST", "agent/"+v.Agent+"/chat-messages", b, 429)
-	details, ok := res["details"].(obj)
-	if res["code"] != "rate_limit_error" || res["message"] == "private" || !ok || details["conversation_id"] != conversation || details["message_id"] == nil || details["task_id"] == nil {
-		t.Fatal(res)
+	for _, endpoint := range []string{"chat-messages", "build-chat/finalize"} {
+		res := h.c.JSON("POST", "agent/"+v.Agent+"/"+endpoint, b, 429)
+		details, ok := res["details"].(obj)
+		if res["code"] != "rate_limit_error" || res["message"] == "private" || !ok || details["conversation_id"] != conversation || details["message_id"] == nil || details["task_id"] == nil {
+			t.Fatal(res)
+		}
+		if h.count("go_message_tasks") != 0 {
+			t.Fatal("task still active")
+		}
 	}
-	if h.count("go_message_tasks") != 0 {
-		t.Fatal("task still active")
+}
+
+func finalizableAgent() string {
+	return strings.Replace(agentSoul, `"app_variables":[{"name":"name","type":"text","required":true}],`, "", 1)
+}
+
+func TestConsoleAgentFinalize(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	h.s.Workflows.AgentShellEnabled = true
+	conversation, v := h.debugAgent(true, finalizableAgent())
+	path := "agent/" + v.Agent + "/build-chat/finalize"
+	h.connectAgent(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/runs":
+			var request run.AgentRunRequest
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Error(err)
+				return
+			}
+			c := agentLayer(request, "execution_context")
+			prompt, _ := agentLayer(request, "agent_app_user_prompt")["text"].(string)
+			if c["conversation_id"] != conversation || c["user_id"] != h.c.Account || c["agent_config_version_id"] != v.Snapshot || c["agent_config_version_kind"] != "build_draft" || !strings.HasPrefix(prompt, "Finalize this Build chat") || !strings.HasSuffix(prompt, "respond FINISHED.") || strings.Contains(prompt, "attacker") {
+				t.Error(c, prompt)
+			}
+			_ = json.NewEncoder(w).Encode(run.AgentRun{ID: "final", Status: "running"})
+		case "/runs/final/events/sse":
+			agentEvent(w, "final", "1", "run_started", "", obj{})
+			b, _ := json.Marshal(obj{"tenant_id": h.c.Tenant, "user_id": h.c.Account, "config_version_id": v.Snapshot, "config_version_kind": "build_draft", "note": "durable change"})
+			edit, err := http.NewRequestWithContext(r.Context(), "PUT", h.c.URL+"/inner/api/agent-config/"+v.Agent+"/note", bytes.NewReader(b))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			edit.Header.Set("Content-Type", "application/json")
+			edit.Header.Set("X-Inner-Api-Key", "test-inner")
+			res, err := http.DefaultClient.Do(edit)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer res.Body.Close()
+			if res.StatusCode != 200 {
+				t.Error(res.Status)
+			}
+			agentEvent(w, "final", "2", "run_succeeded", "", obj{"output": obj{"text": "FINISHED"}, "session_snapshot": obj{"schema_version": 2, "layers": obj{}}})
+		default:
+			t.Error(r.URL)
+			w.WriteHeader(404)
+		}
+	})
+	if got := h.c.JSON("POST", path, obj{"conversation_id": uuid.NewString(), "draft_type": "draft", "query": "attacker"}, 200); len(got) != 1 || got["result"] != "success" {
+		t.Fatal(got)
+	}
+	var ok bool
+	if err := h.c.Storage.PG.QueryRow(t.Context(), `SELECT config_snapshot::jsonb->>'config_note'='durable change' AND NOT EXISTS(
+        SELECT 1 FROM agent_config_snapshots WHERE agent_id=$2 AND config_snapshot::jsonb->>'config_note' IS NOT NULL)
+        AND EXISTS(SELECT 1 FROM messages WHERE conversation_id=$3 AND answer='FINISHED')
+        FROM agent_config_drafts WHERE id=$1`, v.Snapshot, v.Agent, conversation).Scan(&ok); err != nil || !ok || h.count("go_message_tasks") != 0 {
+		t.Fatal(ok, err)
 	}
 }

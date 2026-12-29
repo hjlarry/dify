@@ -13,6 +13,7 @@ import (
 )
 
 func (a API) consoleMessageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /console/api/agent/{agent}/build-chat/finalize", a.Required(a.finalizeBuild))
 	for _, base := range []string{"/console/api/apps/{app}", "/console/api/agent/{agent}"} {
 		mux.HandleFunc("POST "+base+"/chat-messages", a.Required(a.consoleChat))
 		mux.HandleFunc("POST "+base+"/chat-messages/{task}/stop", a.Required(a.consoleStop))
