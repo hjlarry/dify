@@ -111,13 +111,13 @@ func TestDirectAdmissionAndStop(t *testing.T) {
 	a := accepted.turn
 	other := a
 	other.User = uuid.NewString()
-	if err := store.StopTask(ctx, other.Caller, a.Task); err != nil {
+	if err := h.s.StopTask(ctx, other.Caller, a.Task); err != nil {
 		t.Fatal(err)
 	}
 	if stopping, err := store.TaskStopped(ctx, a, true); err != nil || stopping {
 		t.Fatal(stopping, err)
 	}
-	if err := store.StopTask(ctx, a.Caller, a.Task); err != nil {
+	if err := h.s.StopTask(ctx, a.Caller, a.Task); err != nil {
 		t.Fatal(err)
 	}
 	if stopping, err := store.TaskStopped(ctx, a, false); err != nil || !stopping {

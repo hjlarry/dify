@@ -82,15 +82,28 @@ func (s Store) AdmitDirect(ctx context.Context, t *domain.Turn, limit int) error
 	})
 }
 
-func (s Store) StopTask(ctx context.Context, c domain.Caller, task string) error {
+// StopTask fences both the live message and its descendants by the same
+// caller and origin. A no-op must not cancel calls on another surface.
+func (s Store) StopTask(ctx context.Context, c domain.Caller, task string, closeCalls func(context.Context, pgx.Tx, run.Principal, string) error) error {
 	if !c.Valid() || uuid.Validate(task) != nil {
 		return domain.ErrInvalid
 	}
-	changed, err := sqlc.New(s.Pool).StopMessageTask(ctx, sqlc.StopMessageTaskParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, Task: task, Origin: c.Origin})
-	if err == nil && changed == 0 && c.Origin == "openapi" {
-		return domain.ErrTask
-	}
-	return err
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		changed, err := sqlc.New(tx).StopMessageTask(ctx, sqlc.StopMessageTaskParams{Tenant: c.Tenant, App: c.App, ActorRole: c.Role, Actor: c.User, Task: task, Origin: c.Origin})
+		if err != nil {
+			return err
+		}
+		if changed == 0 {
+			if c.Origin == "openapi" {
+				return domain.ErrTask
+			}
+			return nil
+		}
+		if c.Mode == "agent" {
+			return closeCalls(ctx, tx, c.Principal, task)
+		}
+		return nil
+	})
 }
 
 func (s Store) TaskStopped(ctx context.Context, t domain.Turn, renew bool) (bool, error) {

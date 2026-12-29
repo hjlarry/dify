@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -138,7 +139,7 @@ func TestAgentCallAppStop(t *testing.T) {
 		case "task":
 			task = uuid.NewString()
 		}
-		if err = s.CloseAgentTask(ctx, who, task); err != nil {
+		if err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return s.CloseAgentTask(ctx, tx, who, task) }); err != nil {
 			t.Fatal(err)
 		}
 		if v, _, err := s.QueryCall(ctx, p, a.ID, 0); err != nil || (v.StopReason == "app_stopped") != (field == "actual") {

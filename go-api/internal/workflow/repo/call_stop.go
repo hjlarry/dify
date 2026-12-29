@@ -141,18 +141,16 @@ func closeWorkflowCalls(ctx context.Context, q *sqlc.Queries, tenant, app, run s
 	return stopParentRows(ctx, q, rows, "workflow_ended")
 }
 
-func (s Runs) CloseAgentTask(ctx context.Context, a domain.Principal, task string) error {
+func (s Runs) CloseAgentTask(ctx context.Context, tx pgx.Tx, a domain.Principal, task string) error {
 	if !a.Valid() || !domain.CallUUID(task) {
 		return domain.ErrCallUnavailable
 	}
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		rows, err := q.CloseTaskCallParents(ctx, sqlc.CloseTaskCallParentsParams{Tenant: a.Tenant, App: a.App, Task: task, ActorRole: a.StoredRole(), Actor: a.User})
-		if err != nil {
-			return err
-		}
-		return stopParentRows(ctx, q, rows, "app_stopped")
-	})
+	q := sqlc.New(tx)
+	rows, err := q.CloseTaskCallParents(ctx, sqlc.CloseTaskCallParentsParams{Tenant: a.Tenant, App: a.App, Task: task, ActorRole: a.StoredRole(), Actor: a.User})
+	if err != nil {
+		return err
+	}
+	return stopParentRows(ctx, q, rows, "app_stopped")
 }
 
 // CloseConversationCalls runs inside the conversation deletion transaction.

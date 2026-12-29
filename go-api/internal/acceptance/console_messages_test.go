@@ -173,3 +173,42 @@ func TestConsoleMessageSuggestions(t *testing.T) {
 	m.exec(`UPDATE messages SET from_account_id=gen_random_uuid() WHERE id=$1`, m.message)
 	m.JSON("GET", path, nil, 404)
 }
+
+func TestConsoleMessageStopScope(t *testing.T) {
+	f := callRunSetup(t)
+	f.messageParent()
+	task := uuid.NewString()
+	f.exec(`INSERT INTO agent_call_contexts(id,tenant_id,app_id,parent_agent_id,principal_kind,principal_id,surface,conversation_id,target_kind,target_id,generation)
+ VALUES($1,$2,$3,$4,'account',$5,'agent_app',$6,'dify',$4,1)`, f.call, f.Tenant, f.app, f.agent, f.Account, f.conversation)
+	f.exec(`UPDATE agent_calls SET stop_requested_at=NULL,terminal_at=NULL,status='running',context_id=id WHERE id=$1`, f.call)
+	f.exec(`UPDATE agent_call_parent_runs SET app_task_id=$2,config=jsonb_build_object('configuration_id',gen_random_uuid(),'configured_targets','[]'::jsonb) WHERE conversation_id=$1`, f.conversation, task)
+	f.exec(`INSERT INTO go_message_tasks(tenant_id,app_id,message_id,task_id,expires_at) VALUES($1,$2,$3,$4,now()+interval '5 minutes')`, f.Tenant, f.app, f.message, task)
+	f.exec(`UPDATE messages SET invoke_from='explore' WHERE id=$1`, f.message)
+	suffix := "/chat-messages/" + task + "/stop"
+	paths := []string{"apps/" + f.app + suffix, "agent/" + f.agent + suffix}
+	check := func(stopped bool) {
+		t.Helper()
+		var message, parent, child bool
+		err := f.Storage.PG.QueryRow(t.Context(), `SELECT t.stopping,p.closed_at IS NOT NULL,coalesce(k.stop_requested_reason='app_stopped',false)
+ FROM go_message_tasks t JOIN agent_call_parent_runs p ON p.app_task_id=t.task_id JOIN agent_calls k ON k.parent_run_id=p.id WHERE t.task_id=$1`, task).Scan(&message, &parent, &child)
+		if err != nil || message != stopped || parent != stopped || child != stopped {
+			t.Fatal(stopped, message, parent, child, err)
+		}
+	}
+	for _, p := range paths {
+		f.JSON("POST", p, nil, 200)
+		check(false)
+	}
+	f.exec(`UPDATE messages SET invoke_from='debugger' WHERE id=$1`, f.message)
+	f.JSON("POST", "agent/"+f.caller+suffix, nil, 200)
+	check(false)
+	// The nested cancellation and main stop marker must roll back together.
+	f.exec(`ALTER TABLE agent_calls ADD CONSTRAINT reject_stop CHECK(stop_requested_at IS NULL) NOT VALID`)
+	f.JSON("POST", paths[1], nil, 500)
+	check(false)
+	f.exec(`ALTER TABLE agent_calls DROP CONSTRAINT reject_stop`)
+	for _, p := range paths {
+		f.JSON("POST", p, nil, 200)
+		check(true)
+	}
+}

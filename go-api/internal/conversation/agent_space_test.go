@@ -107,7 +107,7 @@ func TestAgentSpaceAuthorization(t *testing.T) {
 			payload["execution_context"] = ctx
 			if kind == "workflow" {
 				h.exec(`UPDATE workflow_agent_node_bindings SET current_snapshot_id=$1 WHERE agent_id=$2`, uuid.NewString(), c.Agent)
-			} else if err := h.s.Store.StopTask(t.Context(), turn.Caller, turn.Task); err != nil {
+			} else if err := h.s.StopTask(t.Context(), turn.Caller, turn.Task); err != nil {
 				t.Fatal(err)
 			}
 			if call(403)["code"] != "KNOWLEDGE_CONTEXT_INVALID" || len(issued) != 0 {

@@ -154,13 +154,7 @@ func (s *Service) FollowChatflow(ctx context.Context, t domain.Turn, emit usecas
 }
 
 func (s *Service) StopTask(ctx context.Context, c domain.Caller, task string) error {
-	if err := s.Store.StopTask(ctx, c, task); err != nil {
-		return err
-	}
-	if c.Mode == "agent" {
-		return s.Workflows.Runs.CloseAgentTask(ctx, c.Principal, task)
-	}
-	return nil
+	return s.Store.StopTask(ctx, c, task, s.Workflows.Runs.CloseAgentTask)
 }
 
 func (s *Service) DeleteConversation(ctx context.Context, c domain.Caller, id string) error {

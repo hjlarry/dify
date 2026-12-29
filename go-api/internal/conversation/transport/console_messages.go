@@ -14,6 +14,7 @@ import (
 
 func (a API) consoleMessageRoutes(mux *http.ServeMux) {
 	for _, base := range []string{"/console/api/apps/{app}", "/console/api/agent/{agent}"} {
+		mux.HandleFunc("POST "+base+"/chat-messages/{task}/stop", a.Required(a.consoleStop))
 		mux.HandleFunc("POST "+base+"/feedbacks", a.Required(a.consoleFeedback))
 		mux.HandleFunc("GET "+base+"/chat-messages", a.Required(a.consoleMessagePage))
 		mux.HandleFunc("GET "+base+"/chat-messages/{answer}/suggested-questions", a.Required(a.consoleSuggested))
@@ -138,4 +139,17 @@ func (a API) consoleMessagePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpserver.WriteJSON(w, 200, result)
+}
+
+func (a API) consoleStop(w http.ResponseWriter, r *http.Request) {
+	c, err := a.consoleCaller(r, "", false)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	if !c.Valid() {
+		httpserver.WriteError(w, 404, "not_found", "App not found")
+		return
+	}
+	a.stop(w, r, c, payload{})
 }

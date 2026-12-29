@@ -20,7 +20,7 @@ func TestAgentInvestigationCallbacks(t *testing.T) {
 	config := strings.Replace(nativeSpace(controlSpace), `"description":"Guide"}`, `"description":"Guide"},{"id":"other","name":"Notes","control_space_id":"`+second+`"}`, 1)
 	turn, c := h.callbackTurn(config)
 	ctx := t.Context()
-	if err := h.s.Store.StopTask(ctx, turn.Caller, turn.Task); err != nil {
+	if err := h.s.StopTask(ctx, turn.Caller, turn.Task); err != nil {
 		t.Fatal(err)
 	}
 	h.exec(`DELETE FROM go_message_tasks WHERE task_id=$1`, turn.Task)

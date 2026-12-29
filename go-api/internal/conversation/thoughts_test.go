@@ -79,7 +79,7 @@ func TestThoughtOwnershipAndHistory(t *testing.T) {
 	if err = store.SaveThought(ctx, one, &row); !errors.Is(err, domain.ErrChanged) {
 		t.Fatal(err)
 	}
-	if err = store.StopTask(ctx, two.Caller, two.Task); err != nil {
+	if err = h.s.StopTask(ctx, two.Caller, two.Task); err != nil {
 		t.Fatal(err)
 	}
 	v.ID = uuid.NewString()
@@ -130,7 +130,7 @@ func TestStandaloneAgentToolFiles(t *testing.T) {
 	if err != nil || len(ids) != 1 || h.count("message_files") != 1 {
 		t.Fatal(ids, err)
 	}
-	if err = h.s.Store.StopTask(ctx, one.Caller, one.Task); err != nil {
+	if err = h.s.StopTask(ctx, one.Caller, one.Task); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = tools.Files.Store(ctx, "late.txt", "text/plain", []byte("late")); err == nil || h.count("tool_files") != 2 {

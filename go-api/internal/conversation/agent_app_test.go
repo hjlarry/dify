@@ -169,7 +169,7 @@ func TestAgentParticipantRaces(t *testing.T) {
 	if err != nil || restored.Snapshot["seq"] != snapshot["seq"] || restored.Participant != saved.Participant || allocator.count.Load() != 2 {
 		t.Fatal(restored, err)
 	}
-	if err = h.s.Store.StopTask(ctx, turn.Caller, turn.Task); err != nil {
+	if err = h.s.StopTask(ctx, turn.Caller, turn.Task); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = svc.Save(ctx, saved, obj{"seq": 2}); !errors.Is(err, run.ErrAgentConflict) {
@@ -242,11 +242,11 @@ func TestAgentCallbackOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(c, run.ErrAgentBinding)
-	if err := h.s.Store.StopTask(ctx, turn.Caller, next.Task); err != nil {
+	if err := h.s.StopTask(ctx, turn.Caller, next.Task); err != nil {
 		t.Fatal(err)
 	}
 	check(c, nil)
-	if err := h.s.Store.StopTask(ctx, turn.Caller, turn.Task); err != nil {
+	if err := h.s.StopTask(ctx, turn.Caller, turn.Task); err != nil {
 		t.Fatal(err)
 	}
 	check(c, run.ErrAgentBinding)
