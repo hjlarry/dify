@@ -288,6 +288,7 @@ type Querier interface {
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
+	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)

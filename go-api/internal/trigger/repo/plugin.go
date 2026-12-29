@@ -151,7 +151,20 @@ func (s Store) FinishPlugin(ctx context.Context, t domain.PluginTask, status, re
 		if err != nil {
 			return err
 		}
-		return leased(q.RejectPendingTrigger(ctx, sqlc.RejectPendingTriggerParams{Tenant: t.Tenant, LogID: t.Log, Task: d.Task, Status: status, Failure: reason}))
+		if err = leased(q.RejectPendingTrigger(ctx, sqlc.RejectPendingTriggerParams{Tenant: t.Tenant, LogID: t.Log, Task: d.Task, Status: status, Failure: reason})); err != nil {
+			return err
+		}
+		if status != "failed" || t.Metadata == nil && !t.Interrupted {
+			return nil
+		}
+		// A plugin invocation failed before workflow admission. Keep the
+		// terminal zero-step run, app log and trigger log in this transaction.
+		runID := uuid.NewString()
+		n, err := q.FailedPluginExecution(ctx, sqlc.FailedPluginExecutionParams{Delivery: t.Log, Tenant: t.Tenant, App: t.App, RunID: runID, Callback: t.Callback, EventName: t.Event})
+		if err != nil || n == 0 {
+			return err
+		}
+		return q.RecordWorkflowAppLog(ctx, sqlc.RecordWorkflowAppLogParams{RunID: runID, Tenant: t.Tenant, App: t.App, Origin: "service-api"})
 	})
 }
 

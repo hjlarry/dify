@@ -177,6 +177,52 @@ func (q *Queries) EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEve
 	return result.RowsAffected(), nil
 }
 
+const failedPluginExecution = `-- name: FailedPluginExecution :execrows
+WITH failed AS (
+ INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,outputs,error,
+     elapsed_time,total_tokens,total_steps,created_by_role,created_by,created_at,finished_at,exceptions_count)
+ SELECT $2::text::uuid,w.tenant_id,w.app_id,w.id,w.type,'plugin',w.version,w.graph,
+    jsonb_build_object('event_name',$3::text,'subscription_id',c.subscription_id,
+                       'request_id',c.id,'plugin_trigger_id',p.id)::text,
+    'failed','{}',l.error,0,0,0,l.created_by_role,l.created_by::uuid,now(),now(),0
+ FROM workflow_trigger_logs l
+ JOIN workflows w ON w.tenant_id=l.tenant_id AND w.app_id=l.app_id AND w.id=l.workflow_id AND w.version<>'draft'
+ JOIN go_trigger_callbacks c ON c.id=$4::text::uuid AND c.tenant_id=l.tenant_id
+ JOIN end_users u ON u.id=l.created_by::uuid AND u.app_id=w.app_id AND u.tenant_id=w.tenant_id
+ LEFT JOIN workflow_plugin_triggers p ON p.app_id=w.app_id AND p.tenant_id=w.tenant_id AND p.node_id=l.root_node_id
+   AND p.subscription_id=c.subscription_id::text AND p.provider_id=c.provider_id AND p.event_name=$3::text
+ WHERE l.id=$1::text::uuid AND l.tenant_id=$5::text::uuid AND l.app_id=$6::text::uuid
+ AND l.trigger_type='trigger-plugin' AND l.created_by_role='end_user' AND l.status='failed' AND l.workflow_run_id IS NULL
+ RETURNING id,tenant_id,app_id
+)
+UPDATE workflow_trigger_logs l SET workflow_run_id=f.id,elapsed_time=0,total_tokens=0
+FROM failed f WHERE l.id=$1::text::uuid AND l.tenant_id=f.tenant_id AND l.app_id=f.app_id
+`
+
+type FailedPluginExecutionParams struct {
+	Delivery  string `json:"delivery"`
+	RunID     string `json:"run_id"`
+	EventName string `json:"event_name"`
+	Callback  string `json:"callback"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+}
+
+func (q *Queries) FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failedPluginExecution,
+		arg.Delivery,
+		arg.RunID,
+		arg.EventName,
+		arg.Callback,
+		arg.Tenant,
+		arg.App,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lookupTriggerEndpoint = `-- name: LookupTriggerEndpoint :many
 SELECT id::text,tenant_id::text AS tenant,provider_id,endpoint_id,credential_type,credentials::text,
  parameters::text,properties::text,expires_at,credential_expires_at,user_id::text AS owner

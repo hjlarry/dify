@@ -180,7 +180,16 @@ func TestWebhookAndPluginDispatch(t *testing.T) {
 	if calls.Load() != prior {
 		t.Fatal("denied event reached plugin")
 	}
-	count("workflow_runs", 1)
+	count("workflow_runs", 2)
+	var failures int
+	err := db.QueryRow(ctx, `SELECT count(*) FROM workflow_runs r JOIN workflow_trigger_logs l ON l.workflow_run_id=r.id
+        JOIN workflow_app_logs a ON a.workflow_run_id=r.id AND a.tenant_id=r.tenant_id AND a.app_id=r.app_id
+        WHERE r.app_id=$1 AND l.status='failed' AND r.status='failed' AND l.error=r.error AND r.total_steps=0
+        AND r.total_tokens=0 AND r.triggered_from='plugin' AND r.finished_at IS NOT NULL AND r.task_id IS NULL
+        AND a.created_from='service-api' AND r.inputs::jsonb->>'event_name'='incident' AND r.inputs::jsonb->>'plugin_trigger_id' IS NOT NULL`, app).Scan(&failures)
+	if err != nil || failures != 1 {
+		t.Fatal(failures, err)
+	}
 	send()
 	if ok, err := worker.RunOnce(ctx); ok || err != nil {
 		t.Fatal("rate-limited event reached queue", ok, err)
