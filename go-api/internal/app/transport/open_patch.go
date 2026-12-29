@@ -60,8 +60,7 @@ func readSettingsChange(w http.ResponseWriter, r *http.Request, kind string, app
 			p.AnswerIcon = body.Bool("use_icon_as_answer_icon", false)
 		}
 		if app.Mode == "agent" {
-			// The legacy agents.role column is varchar(64).
-			change.Role = body.String("role", false, 64)
+			change.Role = body.String("role", false, 255)
 		}
 		change.Info = p
 	}

@@ -28,6 +28,10 @@ func TestOpenSettings(t *testing.T) {
         VALUES($1,$2,'Settings',$3,true,false,true,42)`, id, d.Tenant, mode)
 		pgtest.Exec(t, db, `INSERT INTO sites(app_id,title,default_language,code,custom_disclaimer,customize_token_strategy)
             VALUES($1,'Site','en-US','testcode','','not_allow')`, id)
+		if mode == "agent" {
+			pgtest.Exec(t, db, `INSERT INTO agents(id,tenant_id,app_id,name,description,role,scope,source)
+             VALUES(gen_random_uuid(),$1,$2,'Settings','','','roster','agent_app')`, d.Tenant, id)
+		}
 		path := openPrefix + "/apps/" + id
 		apiPath := path + "/service-api"
 		segment := "chat"
@@ -46,6 +50,16 @@ func TestOpenSettings(t *testing.T) {
 			t.Fatal(detail)
 		}
 		edit := path + "/app-info/" + mode
+		if mode == "agent" {
+			role := strings.Repeat("助", 255)
+			if data := d.json(token, "PATCH", edit, object{"role": role}, 200); data["role"] != role {
+				t.Fatal("role truncated")
+			}
+			d.json(token, "PATCH", edit, object{"role": role + "手"}, 422)
+			if data := d.json(token, "GET", edit, nil, 200); data["role"] != role {
+				t.Fatal("failed patch changed role")
+			}
+		}
 		input := object{"description": "说明", "icon_type": "link", "icon": "https://example.org/logo", "max_active_requests": "3.0"}
 		if mode != "workflow" {
 			input["use_icon_as_answer_icon"] = false
