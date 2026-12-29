@@ -126,6 +126,8 @@ func copyBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, src, dst
 	publishing := dst.Version != "draft"
 	if !publishing {
 		draft = dst
+	} else if issues := workflowCalls(ctx, q, s, src, graph, bindings, true); len(issues) > 0 {
+		return issues
 	}
 	for _, id := range graph.Native {
 		b, ok := bindings[id]

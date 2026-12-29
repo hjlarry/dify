@@ -225,3 +225,50 @@ func (q *Queries) ReadComposerRevision(ctx context.Context, arg ReadComposerRevi
 	err := row.Scan(&i.Revision, &i.Managed)
 	return i, err
 }
+
+const workflowCallOwners = `-- name: WorkflowCallOwners :many
+SELECT g.id::text AS id,g.status,g.name,coalesce(g.updated_by::text,g.created_by::text,'')::text AS maintainer
+FROM agents g
+WHERE g.tenant_id=$1::text::uuid AND g.id=ANY($2::text[]::uuid[])
+ AND g.agent_kind='dify_agent'
+ORDER BY g.id FOR SHARE
+`
+
+type WorkflowCallOwnersParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+type WorkflowCallOwnersRow struct {
+	ID         string `json:"id"`
+	Status     string `json:"status"`
+	Name       string `json:"name"`
+	Maintainer string `json:"maintainer"`
+}
+
+// Keep the owners stable through publication, including an Agent referenced
+// by several nodes. Use the same ordering across different workflows.
+func (q *Queries) WorkflowCallOwners(ctx context.Context, arg WorkflowCallOwnersParams) ([]WorkflowCallOwnersRow, error) {
+	rows, err := q.db.Query(ctx, workflowCallOwners, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkflowCallOwnersRow{}
+	for rows.Next() {
+		var i WorkflowCallOwnersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.Name,
+			&i.Maintainer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

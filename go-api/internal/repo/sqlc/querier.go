@@ -1017,6 +1017,9 @@ type Querier interface {
 	WebSessionUsed(ctx context.Context, session string) (bool, error)
 	WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error)
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
+	// Keep the owners stable through publication, including an Agent referenced
+	// by several nodes. Use the same ordering across different workflows.
+	WorkflowCallOwners(ctx context.Context, arg WorkflowCallOwnersParams) ([]WorkflowCallOwnersRow, error)
 	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error)

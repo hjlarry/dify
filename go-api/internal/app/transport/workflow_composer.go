@@ -86,3 +86,13 @@ func (a API) saveWorkflowComposer(w http.ResponseWriter, r *http.Request, sc dom
 	out, err := a.Service.SaveWorkflowComposer(r.Context(), sc, r.PathValue("node"), input)
 	return a.writePublication(w, r, sc, out, err)
 }
+
+func (a API) workflowCallChecklist(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	checks, err := a.Service.Apps.WorkflowCallChecklist(r.Context(), sc)
+	if err != nil {
+		return err
+	}
+	result := checks.Project(a.Service.WorkflowCallAccess(r.Context(), sc, checks))
+	httpserver.WriteJSON(w, 200, result)
+	return nil
+}

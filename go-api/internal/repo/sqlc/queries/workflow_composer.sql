@@ -48,3 +48,12 @@ SELECT w.tenant_id,w.app_id,w.id,sqlc.arg(node),sqlc.arg(name),sqlc.arg(descript
 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
  AND w.id=sqlc.arg(workflow)::text::uuid AND w.version='draft'
 RETURNING id::text;
+
+-- name: WorkflowCallOwners :many
+-- Keep the owners stable through publication, including an Agent referenced
+-- by several nodes. Use the same ordering across different workflows.
+SELECT g.id::text AS id,g.status,g.name,coalesce(g.updated_by::text,g.created_by::text,'')::text AS maintainer
+FROM agents g
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=ANY(sqlc.arg(ids)::text[]::uuid[])
+ AND g.agent_kind='dify_agent'
+ORDER BY g.id FOR SHARE;

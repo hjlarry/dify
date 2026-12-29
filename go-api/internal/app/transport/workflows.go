@@ -19,6 +19,7 @@ import (
 func (a API) workflows(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows"
 	a.defaults(mux, path)
+	a.handle(mux, "GET", path+"/draft/call-agent-checklist", "app_edit", false, a.workflowCallChecklist)
 	a.handle(mux, "POST", path+"/draft/features", "app_view_layout", false, a.settings)
 	for _, pool := range []string{"environment-variables", "conversation-variables"} {
 		a.handle(mux, "POST", path+"/draft/"+pool, "app_edit", false, a.settings)
@@ -114,6 +115,12 @@ func (a API) publish(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 		return nil
 	}
 	change, err := a.Service.Publish(r.Context(), s, mark)
+	var checks domain.CallChecklist
+	if errors.As(err, &checks) {
+		status, body := checks.Response(a.Service.WorkflowCallAccess(r.Context(), s, checks))
+		httpserver.WriteJSON(w, status, body)
+		return nil
+	}
 	var limit *domain.TriggerLimit
 	if errors.As(err, &limit) {
 		httpserver.WriteJSON(w, 403, httpserver.ErrorResponse{Code: "trigger_node_limit_exceeded", Status: 403, Message: limit.Error(), Details: map[string]any{"limit": 2, "count": limit.Count}})

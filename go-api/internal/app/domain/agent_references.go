@@ -14,10 +14,10 @@ type CallFinding struct {
 }
 
 type CallReport struct {
-	Source, Name, Maintainer string
-	Node, SourceVersion      string
-	Inline                   bool
-	Findings                 []CallFinding
+	Source, Name, Maintainer   string
+	Node, Title, SourceVersion string
+	Inline, RosterIssue        bool
+	Findings                   []CallFinding
 }
 
 func (r *CallReport) Error() string { return "Agent publication blocked by delegation references" }
@@ -59,9 +59,15 @@ func (c AgentComposer) CallFindings(self string, observations map[string]CallObs
 	return findings
 }
 
-func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
+func (r *CallReport) views(visible Filter, editable bool) ([]View, bool) {
 	canSee := visible.SeesAgent
-	var source, owner, node, version any
+	var sourceID, source, owner, node, version, title any
+	if r.Source != "" {
+		sourceID = r.Source
+	}
+	if r.Title != "" {
+		title = r.Title
+	}
 	if r.Node != "" {
 		node = r.Node
 	}
@@ -69,7 +75,9 @@ func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
 		version = r.SourceVersion
 	}
 	if r.Inline || canSee(r.Source) {
-		source = r.Name
+		if r.Name != "" {
+			source = r.Name
+		}
 		if r.Maintainer != "" {
 			owner = r.Maintainer
 		}
@@ -94,7 +102,7 @@ func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
 		case f.Reason == "check_incomplete":
 			incomplete = true
 			fix["kind"] = "retry"
-		case editable && r.Inline:
+		case editable && (r.Inline || r.RosterIssue):
 			edit = true
 			fix["kind"] = "workflow_node"
 			fix["node_id"] = r.Node
@@ -105,9 +113,43 @@ func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
 		default:
 			fix["maintainer_id"] = owner
 		}
-		findings = append(findings, View{"source_agent_id": r.Source, "source_agent_name": source, "source_snapshot_id": version, "node_id": node,
-			"node_title": nil, "reason": f.Reason, "reference": ref, "can_edit": edit, "fix": fix})
+		findings = append(findings, View{"source_agent_id": sourceID, "source_agent_name": source, "source_snapshot_id": version, "node_id": node,
+			"node_title": title, "reason": f.Reason, "reference": ref, "can_edit": edit, "fix": fix})
 	}
+	return findings, incomplete
+}
+
+type CallChecklist []CallReport
+
+func (c CallChecklist) Error() string { return "Workflow publication blocked by delegation references" }
+
+func (c CallChecklist) Project(visible Filter, canEdit func(string) bool) View {
+	findings := []View{}
+	status := "valid"
+	for _, report := range c {
+		editable := report.Inline || report.RosterIssue || visible.SeesAgent(report.Source) && canEdit(report.Source)
+		rows, incomplete := report.views(visible, editable)
+		if incomplete {
+			status = "incomplete"
+		} else if len(rows) > 0 && status == "valid" {
+			status = "invalid"
+		}
+		findings = append(findings, rows...)
+	}
+	return View{"status": status, "findings": findings}
+}
+
+func (r *CallReport) Response(visible Filter, editable bool) (int, View) {
+	findings, incomplete := r.views(visible, editable)
+	return publicationFailure(findings, incomplete)
+}
+
+func (c CallChecklist) Response(visible Filter, canEdit func(string) bool) (int, View) {
+	data := c.Project(visible, canEdit)
+	return publicationFailure(data["findings"].([]View), data["status"] == "incomplete")
+}
+
+func publicationFailure(findings []View, incomplete bool) (int, View) {
 	status, code, message := 400, "bad_request", "An Agent referenced by this configuration is unavailable. Fix the references before publishing."
 	details := View{"status": "invalid", "reason": "invalid_call_agent_references", "retryable": incomplete, "findings": findings}
 	if incomplete {

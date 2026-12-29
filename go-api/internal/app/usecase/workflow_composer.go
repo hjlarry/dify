@@ -89,3 +89,20 @@ func (s *Service) saveNodeRoster(ctx context.Context, sc domain.Scope, node stri
 	}
 	return out, s.agentCreated(ctx, created)
 }
+
+func (s *Service) WorkflowCallAccess(ctx context.Context, sc domain.Scope, checks domain.CallChecklist) (domain.Filter, func(string) bool) {
+	var visible domain.Filter
+	if len(checks) > 0 {
+		_, _ = s.AgentVisibility(ctx, sc, &visible)
+	}
+	known := map[string]bool{}
+	edit := func(id string) bool {
+		if v, ok := known[id]; ok {
+			return v
+		}
+		sc.Agent = id
+		known[id] = visible.SeesAgent(id) && s.AgentAccess(ctx, sc, "agent_edit", true) == nil
+		return known[id]
+	}
+	return visible, edit
+}

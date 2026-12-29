@@ -310,3 +310,5 @@ func (g Graph) NodeType(id string) (string, bool) {
 	node, ok := g.nodes[id]
 	return text(node["type"]), ok
 }
+
+func (g Graph) NodeTitle(id string) string { return text(g.nodes[id]["title"]) }

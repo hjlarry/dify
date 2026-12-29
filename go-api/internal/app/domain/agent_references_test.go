@@ -58,3 +58,21 @@ func TestCallReportInlineFix(t *testing.T) {
 		t.Fatal(finding)
 	}
 }
+
+func TestWorkflowCallChecklistProjection(t *testing.T) {
+	checks := CallChecklist{
+		{Source: "masked", Name: "not visible", Maintainer: "hidden", Node: "a", Findings: []CallFinding{{ID: "child", Reason: "deleted", Name: "also hidden"}}},
+		{Source: "visible", Name: "Editor", Maintainer: "user", Node: "b", Findings: []CallFinding{{Reason: "unpublished"}}},
+		{Node: "c", Findings: []CallFinding{{Reason: "check_incomplete"}}},
+	}
+	body := checks.Project(Filter{Permitted: []string{"visible"}}, func(id string) bool {
+		if id != "visible" {
+			t.Fatal(id)
+		}
+		return true
+	})
+	rows := body["findings"].([]View)
+	if body["status"] != "incomplete" || len(rows) != 3 || rows[0]["source_agent_name"] != nil || rows[0]["fix"].(View)["maintainer_id"] != nil || rows[0]["reference"].(View)["name"] != nil || rows[1]["fix"].(View)["agent_id"] != "visible" || rows[2]["fix"].(View)["kind"] != "retry" || rows[2]["source_agent_id"] != nil {
+		t.Fatal(body)
+	}
+}
