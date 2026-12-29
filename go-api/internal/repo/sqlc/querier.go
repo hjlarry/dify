@@ -453,7 +453,6 @@ type Querier interface {
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
-	InteractiveSpaceGrants(ctx context.Context, arg InteractiveSpaceGrantsParams) ([]InteractiveSpaceGrantsRow, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
 	// Exact verified address first. Historical SSO accounts may have duplicate
@@ -677,6 +676,7 @@ type Querier interface {
 	PolicyResourceMaintainer(ctx context.Context, arg PolicyResourceMaintainerParams) (string, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
+	PrincipalSpaceGrants(ctx context.Context, arg PrincipalSpaceGrantsParams) ([]PrincipalSpaceGrantsRow, error)
 	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
@@ -696,8 +696,8 @@ type Querier interface {
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
-	QueueMembershipRevokes(ctx context.Context, arg QueueMembershipRevokesParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
+	QueueSpaceRevokes(ctx context.Context, arg QueueSpaceRevokesParams) (int64, error)
 	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
@@ -763,7 +763,7 @@ type Querier interface {
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
-	ReserveMembershipRevokes(ctx context.Context, arg ReserveMembershipRevokesParams) (int64, error)
+	ReserveSpaceRevokes(ctx context.Context, arg ReserveSpaceRevokesParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
