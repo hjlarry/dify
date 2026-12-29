@@ -485,3 +485,13 @@ CREATE TABLE public.end_user_connection_revisions (
     CONSTRAINT end_user_connection_revision_content_key UNIQUE(tenant_id,app_id,fingerprint),
     CONSTRAINT end_user_connection_revision_scope_key UNIQUE(id,tenant_id,app_id)
 );
+
+-- api/migrations/versions/{3b18fea55204,03f98355ba0e}
+CREATE TABLE public.tool_label_bindings (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    tool_id varchar(64) NOT NULL,
+    tool_type varchar(40) NOT NULL,
+    label_name varchar(40) NOT NULL,
+    CONSTRAINT tool_label_bind_pkey PRIMARY KEY (id),
+    CONSTRAINT unique_tool_label_bind UNIQUE (tool_id, label_name)
+);

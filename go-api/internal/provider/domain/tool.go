@@ -108,7 +108,20 @@ func (r ToolCredential) NeedsRefresh() bool {
 
 type RefreshToolFunc func(context.Context, ToolCredential) (string, int64, error)
 
+// StoredProvider holds the non-plugin workspace tool declarations used by
+// the editor. Never serialize rows containing credentials, graphs or URLs.
+type StoredProvider struct {
+	ID, Author, Name, Label, Description, Icon string
+	Labels                                     []string
+	API                                        APITool      `json:"-"`
+	Workflow                                   WorkflowTool `json:"-"`
+	MCP                                        MCPTool      `json:"-"`
+	UpdatedAt                                  int64
+	UploadedIcon                               bool
+}
+
 type ToolStore interface {
+	StoredProviders(context.Context, string, string) ([]StoredProvider, error)
 	ToolDefaults(context.Context, Scope, []ID) (map[ID]ToolCredential, error)
 	RefreshTool(ctx context.Context, sc Scope, id ID, credential string, refresh RefreshToolFunc) (ToolCredential, error)
 	SystemToolOAuth(context.Context, ID) (Credentials, error)

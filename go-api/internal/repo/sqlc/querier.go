@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	APIToolCatalog(ctx context.Context, tenant string) ([]APIToolCatalogRow, error)
 	APIToolProvider(ctx context.Context, arg APIToolProviderParams) (APIToolProviderRow, error)
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormParams) (int64, error)
@@ -443,6 +444,7 @@ type Querier interface {
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error)
+	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
@@ -699,6 +701,7 @@ type Querier interface {
 	WorkflowAgentCaller(ctx context.Context, arg WorkflowAgentCallerParams) (WorkflowAgentCallerRow, error)
 	WorkflowLogPage(ctx context.Context, arg WorkflowLogPageParams) ([]WorkflowLogPageRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
+	WorkflowToolCatalog(ctx context.Context, tenant string) ([]WorkflowToolCatalogRow, error)
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)

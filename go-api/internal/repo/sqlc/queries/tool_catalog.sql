@@ -1,0 +1,34 @@
+-- name: APIToolCatalog :many
+SELECT p.id::text AS id,p.name,p.description,p.icon,p.tools_str,p.credentials_str,
+       coalesce(u.name,'Anonymous')::text AS author,
+       ARRAY(SELECT b.label_name FROM tool_label_bindings b
+             WHERE b.tool_type='api' AND b.tool_id=p.id::text ORDER BY b.label_name)::text[] AS labels
+FROM tool_api_providers p
+LEFT JOIN accounts u ON u.id=p.user_id
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
+ORDER BY p.created_at,p.id;
+
+-- name: WorkflowToolCatalog :many
+SELECT p.id::text AS id,p.name,p.label,p.description,p.icon,p.app_id::text AS app_id,
+       p.parameter_configuration,w.graph,w.features,coalesce(u.name,'')::text AS author,
+       ARRAY(SELECT b.label_name FROM tool_label_bindings b
+             WHERE b.tool_type='workflow' AND b.tool_id=p.id::text ORDER BY b.label_name)::text[] AS labels
+FROM tool_workflow_providers p
+JOIN apps a ON a.tenant_id=p.tenant_id AND a.id=p.app_id
+JOIN workflows w ON w.tenant_id=a.tenant_id AND w.app_id=a.id AND
+   ((p.version<>'' AND w.version=p.version) OR (p.version='' AND w.id=a.workflow_id))
+LEFT JOIN accounts u ON u.id=p.user_id
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal'
+  AND a.mode='workflow' AND w.version<>'draft'
+ORDER BY p.created_at,p.id;
+
+-- name: MCPToolCatalog :many
+SELECT p.id::text AS id,p.name,p.server_identifier,p.server_url,p.authed,p.tools,
+       p.timeout,p.sse_read_timeout,p.identity_mode,
+       coalesce(u.name,'Anonymous')::text AS author,
+       coalesce(p.icon,'')::text AS icon,extract(epoch FROM p.updated_at)::bigint AS changed,
+       EXISTS(SELECT 1 FROM upload_files f WHERE f.tenant_id=p.tenant_id AND f.id::text=p.icon)::boolean AS uploaded
+FROM tool_mcp_providers p
+LEFT JOIN accounts u ON u.id=p.user_id
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
+ORDER BY p.name,p.id;

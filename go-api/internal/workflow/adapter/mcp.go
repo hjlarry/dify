@@ -48,13 +48,10 @@ func mcpParameters(stored, name string) (nodes.ToolBinding, bool, error) {
 	var inputs []any
 	for _, k := range slices.Sorted(maps.Keys(found.InputSchema.Properties)) {
 		prop := found.InputSchema.Properties[k]
-		types := map[string]bool{}
-		mcpTypes(prop, types, 0)
+		types := provider.MCPInputTypes(prop)
 		kind := "string"
 		if len(types) == 1 {
-			for t := range types {
-				kind = t
-			}
+			kind = types[0]
 		}
 		// A union must retain the runtime type (e.g. string OR string[]).
 		if len(types) > 1 {
@@ -66,37 +63,6 @@ func mcpParameters(stored, name string) (nodes.ToolBinding, bool, error) {
 	binding.Parameters = params
 	binding.Declaration = engine.Fields{"description": engine.Fields{"llm": found.Description}, "parameters": inputs, "output_schema": found.OutputSchema}
 	return binding, len(found.OutputSchema) > 0, nil
-}
-
-func mcpTypes(p engine.Fields, kinds map[string]bool, depth int) {
-	if depth >= 16 {
-		return
-	}
-	add := func(v any) {
-		s, _ := v.(string)
-		switch s {
-		case "", "null":
-			return
-		case "integer", "float":
-			s = "number"
-		}
-		kinds[s] = true
-	}
-	if ts, ok := p["type"].([]any); ok {
-		for _, t := range ts {
-			add(t)
-		}
-	} else {
-		add(p["type"])
-	}
-	for _, key := range []string{"oneOf", "anyOf", "allOf"} {
-		branches, _ := p[key].([]any)
-		for _, x := range branches {
-			if obj, ok := x.(engine.Fields); ok {
-				mcpTypes(obj, kinds, depth+1)
-			}
-		}
-	}
 }
 
 func (t ToolProviders) mcpSecrets(ctx context.Context, raw string) (provider.Credentials, error) {
