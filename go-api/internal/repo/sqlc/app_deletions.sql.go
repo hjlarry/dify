@@ -14,6 +14,7 @@ WITH picked AS (
  SELECT d.app_id,d.tenant_id FROM go_app_deletions d WHERE d.available_at<=clock_timestamp()
  AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.id=d.app_id)
  AND NOT EXISTS (SELECT 1 FROM go_workflow_jobs j WHERE j.tenant_id=d.tenant_id AND j.app_id=d.app_id AND j.state<>'finished')
+ AND NOT EXISTS (SELECT 1 FROM go_trigger_deliveries t WHERE t.app_id=d.app_id)
  AND NOT EXISTS (SELECT 1 FROM go_message_tasks t WHERE t.tenant_id=d.tenant_id AND t.app_id=d.app_id AND t.expires_at>clock_timestamp())
  ORDER BY d.available_at,d.app_id LIMIT 1 FOR UPDATE OF d SKIP LOCKED
 )

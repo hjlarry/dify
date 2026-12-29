@@ -251,7 +251,22 @@ type Querier interface {
 	DeferAgentCall(ctx context.Context, arg DeferAgentCallParams) (int64, error)
 	DeleteAgentAnswerSegment(ctx context.Context, arg DeleteAgentAnswerSegmentParams) (int64, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
+	DeleteAppConversationBatch(ctx context.Context, arg DeleteAppConversationBatchParams) (int64, error)
+	DeleteAppDefinitionBatch(ctx context.Context, arg DeleteAppDefinitionBatchParams) (int64, error)
+	// Captured ownership takes precedence over the fallback to a workflow run.
+	DeleteAppExecutionBatch(ctx context.Context, arg DeleteAppExecutionBatchParams) (int64, error)
+	DeleteAppFormBatch(ctx context.Context, arg DeleteAppFormBatchParams) (int64, error)
 	DeleteAppKey(ctx context.Context, arg DeleteAppKeyParams) (string, error)
+	// Each batch removes children before losing the ID that proves ownership.
+	DeleteAppMessageBatch(ctx context.Context, app string) (int64, error)
+	// The remaining app metadata is small and can be removed in a single commit.
+	// End users must survive this step to identify the candidates for file reclamation.
+	DeleteAppMetadata(ctx context.Context, arg DeleteAppMetadataParams) error
+	DeleteAppRunBatch(ctx context.Context, arg DeleteAppRunBatchParams) (int64, error)
+	// Only selections are application-owned. Keep the credentials and consent.
+	DeleteAppSelectionBatch(ctx context.Context, arg DeleteAppSelectionBatchParams) (int64, error)
+	DeleteAppTraceBatch(ctx context.Context, arg DeleteAppTraceBatchParams) (int64, error)
+	DeleteAppTriggerLogBatch(ctx context.Context, arg DeleteAppTriggerLogBatchParams) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)

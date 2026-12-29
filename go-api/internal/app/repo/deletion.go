@@ -105,3 +105,53 @@ func (s *Store) CleanDeletionFiles(ctx context.Context, job domain.Deletion, rem
 	}
 	return count, failed
 }
+
+// CleanDeletionData runs after file cleanup. Preserve run IDs until all
+// nested executions are gone. A full batch yields to the next worker.
+func (s *Store) CleanDeletionData(ctx context.Context, job domain.Deletion) (bool, error) {
+	done := false
+	err := s.withDeletion(ctx, job, func(q *sqlc.Queries) error {
+		n, err := q.DeleteAppMessageBatch(ctx, job.App)
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppConversationBatch(ctx, sqlc.DeleteAppConversationBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppFormBatch(ctx, sqlc.DeleteAppFormBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppTraceBatch(ctx, sqlc.DeleteAppTraceBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppTriggerLogBatch(ctx, sqlc.DeleteAppTriggerLogBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppExecutionBatch(ctx, sqlc.DeleteAppExecutionBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppRunBatch(ctx, sqlc.DeleteAppRunBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppSelectionBatch(ctx, sqlc.DeleteAppSelectionBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		n, err = q.DeleteAppDefinitionBatch(ctx, sqlc.DeleteAppDefinitionBatchParams{Tenant: job.Tenant, App: job.App})
+		if err != nil || n >= 500 {
+			return err
+		}
+		if err = q.DeleteAppMetadata(ctx, sqlc.DeleteAppMetadataParams{Tenant: job.Tenant, App: job.App}); err != nil {
+			return err
+		}
+		done = true
+		return nil
+	})
+	return done && err == nil, err
+}

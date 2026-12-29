@@ -52,6 +52,8 @@ AND tenant_id=sqlc.arg(tenant)::text::uuid AND account_id=sqlc.arg(account)::tex
 -- name: DeleteApp :execrows
 WITH target AS (
   SELECT id,tenant_id FROM apps WHERE id=sqlc.arg(app)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+), unpublish AS (
+  DELETE FROM tool_published_apps t USING target a WHERE t.app_id=a.id
 ), remove_keys AS (
   DELETE FROM api_tokens k USING target a WHERE k.app_id=a.id AND k.type='app' AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id)
 ), remove_grants AS (

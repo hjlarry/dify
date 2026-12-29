@@ -665,3 +665,163 @@ ALTER TABLE ONLY public.agent_skill_bindings
     ADD CONSTRAINT agent_skill_binding_priority_unique UNIQUE (tenant_id, agent_id, priority);
 ALTER TABLE ONLY public.agent_skill_bindings
     ADD CONSTRAINT agent_skill_binding_unique UNIQUE (tenant_id, agent_id, skill_id);
+
+CREATE TABLE public.message_chains (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    message_id uuid NOT NULL,
+    type character varying(255) NOT NULL,
+    input text,
+    output text,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.message_chains
+    ADD CONSTRAINT message_chain_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.tool_conversation_variables (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    user_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    variables_str text NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL
+);
+ALTER TABLE ONLY public.tool_conversation_variables
+    ADD CONSTRAINT tool_conversation_variables_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.app_connections (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    workflow_id uuid NOT NULL,
+    node_id character varying(255) NOT NULL,
+    end_user_id uuid NOT NULL,
+    provider character varying(255) NOT NULL,
+    connection_id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT app_connection_node_id_check CHECK (((char_length((node_id)::text) >= 1) AND (char_length((node_id)::text) <= 255)))
+);
+ALTER TABLE ONLY public.app_connections
+    ADD CONSTRAINT app_connection_selection_key UNIQUE (app_id, end_user_id, node_id);
+ALTER TABLE ONLY public.app_connections
+    ADD CONSTRAINT app_connections_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.session_connections (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    workflow_id uuid NOT NULL,
+    node_id character varying(255) NOT NULL,
+    session_id uuid NOT NULL,
+    provider character varying(255) NOT NULL,
+    connection_id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT session_connection_node_id_check CHECK (((char_length((node_id)::text) >= 1) AND (char_length((node_id)::text) <= 255)))
+);
+ALTER TABLE ONLY public.session_connections
+    ADD CONSTRAINT session_connection_selection_key UNIQUE (app_id, session_id, node_id);
+ALTER TABLE ONLY public.session_connections
+    ADD CONSTRAINT session_connections_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.application_trace_runs (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    source_kind character varying(16) NOT NULL,
+    source_id uuid NOT NULL,
+    provider character varying(32) NOT NULL,
+    config_revision character varying(64) NOT NULL,
+    provider_config json NOT NULL,
+    trace_id character varying(32) NOT NULL,
+    root_span_id character varying(16) NOT NULL,
+    session_id character varying(255) NOT NULL,
+    capture_content boolean NOT NULL,
+    capture_agent boolean NOT NULL,
+    state character varying(24) NOT NULL,
+    outer_trace json,
+    span_count integer NOT NULL,
+    payload_bytes bigint NOT NULL,
+    attempts integer NOT NULL,
+    error_code character varying(96),
+    trace_url text,
+    provider_trace_id character varying(255),
+    span_urls json NOT NULL,
+    export_token uuid,
+    export_started_at timestamp without time zone,
+    export_heartbeat_at timestamp without time zone,
+    next_attempt_at timestamp without time zone,
+    accepted_at timestamp without time zone,
+    terminal_at timestamp without time zone,
+    created_at timestamp without time zone NOT NULL,
+    updated_at timestamp without time zone NOT NULL,
+    call_capture_enabled boolean,
+    call_capture_content boolean
+);
+ALTER TABLE ONLY public.application_trace_runs
+    ADD CONSTRAINT application_trace_runs_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.application_trace_runs
+    ADD CONSTRAINT application_trace_source_unique UNIQUE (tenant_id, app_id, source_kind, source_id);
+
+CREATE TABLE public.application_trace_batches (
+    id uuid NOT NULL,
+    run_id uuid NOT NULL,
+    invocation_id uuid NOT NULL,
+    payload_hash character varying(64) NOT NULL,
+    spans json NOT NULL,
+    final boolean NOT NULL,
+    created_at timestamp without time zone NOT NULL
+);
+ALTER TABLE ONLY public.application_trace_batches
+    ADD CONSTRAINT application_trace_batches_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.application_trace_invocations (
+    id uuid NOT NULL,
+    run_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    parent_span_id character varying(16) NOT NULL,
+    span_id character varying(16) NOT NULL,
+    node_execution_id uuid,
+    attempt integer NOT NULL,
+    finalized boolean NOT NULL,
+    created_at timestamp without time zone NOT NULL,
+    finalized_at timestamp without time zone,
+    agent_call_id uuid
+);
+ALTER TABLE ONLY public.application_trace_invocations
+    ADD CONSTRAINT application_trace_invocations_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.agent_debug_conversations (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    draft_type character varying(32) DEFAULT 'debug_build'::character varying NOT NULL
+);
+ALTER TABLE ONLY public.agent_debug_conversations
+    ADD CONSTRAINT agent_debug_conversation_agent_account_draft_type_unique UNIQUE (tenant_id, agent_id, account_id, draft_type);
+ALTER TABLE ONLY public.agent_debug_conversations
+    ADD CONSTRAINT agent_debug_conversation_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.tool_published_apps (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    app_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    description text NOT NULL,
+    llm_description text NOT NULL,
+    query_description text NOT NULL,
+    query_name character varying(40) NOT NULL,
+    tool_name character varying(40) NOT NULL,
+    author character varying(40) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL
+);
+ALTER TABLE ONLY public.tool_published_apps
+    ADD CONSTRAINT published_app_tool_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tool_published_apps
+    ADD CONSTRAINT unique_published_app_tool UNIQUE (app_id, user_id);

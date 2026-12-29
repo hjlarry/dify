@@ -171,3 +171,69 @@ func TestDeletionStorageRetry(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletedApplicationData(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	sc.App = uuid.NewString()
+	other, connection := uuid.NewString(), uuid.NewString()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
+	exec(`INSERT INTO end_user_connections(id,tenant_id,account_id,provider,credential_type,name,encrypted_credentials,status)
+	 VALUES($1,$2,$3,'p','api-key','saved','encrypted','connected')`, connection, sc.Tenant, sc.Account)
+	for _, app := range []string{sc.App, other} {
+		c := uuid.NewString()
+		exec(`INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site) VALUES($1,$2,'cleanup','chat',true,true)`, app, sc.Tenant)
+		exec(`INSERT INTO tool_published_apps(app_id,user_id,description,llm_description,query_description,query_name,tool_name,author)
+		 VALUES($1,$2,'','','','q',$3,'author')`, app, sc.Account, app)
+		exec(`INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source) VALUES($1,$2,'chat','C','{}','normal','api')`, c, app)
+		count := 501
+		if app == other {
+			count = 1
+		}
+		exec(`WITH batch AS (INSERT INTO messages(app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source)
+		 SELECT $1,$2,'{}','Q','{}',0,'A',0,'USD','api' FROM generate_series(1,$3::int) RETURNING id)
+		 INSERT INTO message_chains(message_id,type) SELECT id,'chain' FROM batch`, app, c, count)
+		exec(`INSERT INTO app_connections(id,tenant_id,app_id,workflow_id,node_id,end_user_id,provider,connection_id)
+		 VALUES(gen_random_uuid(),$1,$2,gen_random_uuid(),'node',gen_random_uuid(),'p',$3)`, sc.Tenant, app, connection)
+		exec(`INSERT INTO session_connections(id,tenant_id,app_id,workflow_id,node_id,session_id,provider,connection_id)
+		 VALUES(gen_random_uuid(),$1,$2,gen_random_uuid(),'node',gen_random_uuid(),'p',$3)`, sc.Tenant, app, connection)
+		exec("INSERT INTO trace_app_config(app_id) VALUES($1)", app)
+		exec(`INSERT INTO end_users(tenant_id,app_id,type,session_id) VALUES($1,$2,'api','keep-until-storage')`, sc.Tenant, app)
+	}
+	if err := s.Remove(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.ClaimDeletion(ctx)
+	if err != nil || job.App != sc.App {
+		t.Fatal(job, err)
+	}
+	check := func(q string, n int) {
+		t.Helper()
+		var got int
+		if err := s.Pool.QueryRow(ctx, q).Scan(&got); err != nil || got != n {
+			t.Fatal(q, got, n, err)
+		}
+	}
+	check("SELECT count(*) FROM tool_published_apps", 1)
+	if done, err := s.CleanDeletionData(ctx, job); err != nil || done {
+		t.Fatal("first batch", done, err)
+	}
+	check("SELECT count(*) FROM messages", 2)
+	check("SELECT count(*) FROM message_chains", 2)
+	check("SELECT count(*) FROM conversations", 2)
+	for range 2 {
+		if done, err := s.CleanDeletionData(ctx, job); err != nil || !done {
+			t.Fatal("idempotent cleanup", done, err)
+		}
+	}
+	check("SELECT count(*) FROM end_users", 2)
+	check("SELECT count(*) FROM end_user_connections", 1)
+	check("SELECT count(*) FROM message_chains", 1)
+	for _, table := range []string{"conversations", "messages", "app_connections", "session_connections", "trace_app_config"} {
+		check("SELECT count(*) FROM "+table, 1)
+		var id string
+		if err := s.Pool.QueryRow(ctx, "SELECT app_id::text FROM "+table).Scan(&id); err != nil || id != other {
+			t.Fatal(table, id, err)
+		}
+	}
+}

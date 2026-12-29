@@ -13,6 +13,7 @@ type Deletion struct {
 }
 
 type Deletions interface {
+	CleanDeletionData(context.Context, Deletion) (bool, error)
 	CleanDeletionFiles(context.Context, Deletion, func(context.Context, string) error) (int, error)
 	ClaimDeletion(context.Context) (Deletion, error)
 	ReleaseDeletion(context.Context, Deletion, int) error
