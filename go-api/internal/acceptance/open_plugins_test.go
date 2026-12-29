@@ -206,3 +206,92 @@ func TestOpenPluginTasks(t *testing.T) {
 		t.Fatal(installs.Load(), lists.Load())
 	}
 }
+
+func TestOpenPluginRemoval(t *testing.T) {
+	var removed, refuse, foreign atomic.Bool
+	var uninstalls atomic.Int32
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "management/list":
+			rows := []object{}
+			if !removed.Load() {
+				tenant := c.Tenant
+				if foreign.Load() {
+					tenant = "other"
+				}
+				rows = append(rows, pluginInstallation(tenant))
+			}
+			mock.Reply(w, object{"list": rows, "total": len(rows)})
+		case "management/uninstall":
+			if c.Method != "POST" || len(c.Body) != 1 || c.Body["plugin_installation_id"] != openPluginInstallation {
+				t.Error(c)
+			}
+			uninstalls.Add(1)
+			if refuse.Load() {
+				mock.Reply(w, false)
+				return
+			}
+			removed.Store(true)
+			mock.Reply(w, true)
+		default:
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	db := pgtest.Open(t)
+	d := isolated(t, db, daemon)
+	d.start("api")
+	d.Login()
+	read, write := d.openGrant("openapi:read", d.Tenant), d.openGrant("openapi:write", d.Tenant)
+	base := openPrefix + "/workspaces/" + d.Tenant + "/plugins/"
+	url := base + openPluginID
+	console := "workspaces/current/plugin/uninstall"
+	pgtest.Exec(t, db, `INSERT INTO provider_credentials(tenant_id,provider_name,credential_name,encrypted_config)
+        VALUES($1,'langgenius/demo/demo','first','opaque'),($1,'other/tool/tool','other','opaque')`, d.Tenant)
+	count := func(want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(t.Context(), `SELECT count(*) FROM provider_credentials WHERE tenant_id=$1`, d.Tenant).Scan(&n); err != nil || n != want {
+			t.Fatal(n, err)
+		}
+	}
+	d.json(read, "DELETE", url, nil, 403)
+	if got := d.json(write, "DELETE", base+"other/missing", nil, 404); got["code"] != "plugin_not_installed" || got["hint"] == nil {
+		t.Fatal(got)
+	}
+	foreign.Store(true)
+	d.json(write, "DELETE", url, nil, 503)
+	foreign.Store(false)
+	d.JSON("POST", console, object{"plugin_id": openPluginID}, 400)
+	if uninstalls.Load() != 0 {
+		t.Fatal("untrusted identifier reached uninstall")
+	}
+	body := object{"plugin_installation_id": openPluginInstallation, "plugin_id": "other/tool", "preserve_credentials": true}
+	if got := d.JSON("POST", console, body, 200); got["success"] != true {
+		t.Fatal(got)
+	}
+	count(2)
+	// A stale Console retry cannot infer a credential prefix from its input.
+	delete(body, "preserve_credentials")
+	d.JSON("POST", console, body, 200)
+	count(2)
+	removed.Store(false)
+	refuse.Store(true)
+	if got := d.json(write, "DELETE", url, nil, 503); got["code"] != "plugin_service_unavailable" {
+		t.Fatal(got)
+	}
+	count(2)
+	refuse.Store(false)
+	if got := d.json(write, "DELETE", url, nil, 200); got["deleted"] != true || got["plugin_id"] != openPluginID {
+		t.Fatal(got)
+	}
+	count(1)
+	var name string
+	if err := db.QueryRow(t.Context(), `SELECT provider_name FROM provider_credentials WHERE tenant_id=$1`, d.Tenant).Scan(&name); err != nil || name != "other/tool/tool" {
+		t.Fatal(name, err)
+	}
+	d.json(write, "DELETE", url, nil, 404)
+	if uninstalls.Load() != 4 {
+		t.Fatal(uninstalls.Load())
+	}
+}

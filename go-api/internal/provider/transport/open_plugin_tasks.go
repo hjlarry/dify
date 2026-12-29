@@ -157,3 +157,20 @@ func (a API) openPluginTask(w http.ResponseWriter, r *http.Request, sc domain.Sc
 	httpserver.WriteJSON(w, 200, object{"task_id": id, "status": status, "plugins": rows, "hints": hints})
 	return nil
 }
+
+func (a API) openUninstall(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	id := r.PathValue("plugin_id")
+	removed, err := a.Service.Uninstall(r.Context(), sc, usecase.Uninstall{PluginID: id})
+	if errors.Is(err, domain.ErrMissing) {
+		httpserver.WriteJSON(w, 404, object{"status": 404, "code": "plugin_not_installed", "message": fmt.Sprintf("Plugin %s is not installed.", id), "hint": "List installed plugins with get.plugin."})
+		return nil
+	}
+	if err != nil {
+		return pluginFailure(w, err)
+	}
+	if !removed {
+		return pluginFailure(w, domain.ErrDaemon)
+	}
+	httpserver.WriteJSON(w, 200, object{"plugin_id": id, "deleted": true})
+	return nil
+}

@@ -109,6 +109,7 @@ type Manager interface {
 	DecodePackage(context.Context, string, string) (Package, error)
 	Upload(context.Context, string, []byte, bool, bool) (Package, []Object, error)
 	Install(context.Context, string, InstallRequest) (Object, error)
+	Uninstall(ctx context.Context, tenant, installation string) (bool, error)
 	Upgrade(ctx context.Context, tenant, original string, installation InstallRequest) (Object, error)
 	Tasks(ctx context.Context, tenant string, page, size int) ([]Object, error)
 	Task(ctx context.Context, tenant, id string) (Object, error)

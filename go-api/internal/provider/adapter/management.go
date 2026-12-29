@@ -179,3 +179,12 @@ func (c *Client) DeleteTask(ctx context.Context, tenant, id, identifier string) 
 	err := c.unary(ctx, request{tenant: tenant, method: "POST", path: path}, &out)
 	return out, err
 }
+
+func (c *Client) Uninstall(ctx context.Context, tenant, installation string) (bool, error) {
+	if uuid.Validate(installation) != nil {
+		return false, domain.ErrInvalid
+	}
+	var ok bool
+	err := c.unary(ctx, request{tenant: tenant, method: "POST", path: "management/uninstall", data: domain.Object{"plugin_installation_id": installation}}, &ok)
+	return ok, err
+}

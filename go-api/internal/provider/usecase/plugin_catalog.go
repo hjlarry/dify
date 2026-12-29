@@ -3,6 +3,9 @@ package usecase
 import (
 	"context"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
@@ -62,4 +65,56 @@ func (s *Service) PluginCatalog(ctx context.Context, tenant string) ([]Installed
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// Console selects a concrete installation. OpenAPI selects a plugin by name.
+// Only the daemon can supply the plugin name used for credential cleanup.
+type Uninstall struct {
+	InstallationID string `json:"plugin_installation_id"`
+	Preserve       bool   `json:"preserve_credentials"`
+	PluginID       string `json:"-"`
+}
+
+func (s *Service) Uninstall(ctx context.Context, sc domain.Scope, in Uninstall) (bool, error) {
+	byName := in.PluginID != ""
+	if byName && in.InstallationID != "" || !byName && uuid.Validate(in.InstallationID) != nil {
+		return false, domain.ErrInvalid
+	}
+	catalog, err := s.PluginCatalog(ctx, sc.Tenant)
+	if err != nil {
+		return false, err
+	}
+	var found *InstalledPlugin
+	for i, p := range catalog {
+		if byName && p.Plugin == in.PluginID || !byName && p.InstallationID == in.InstallationID {
+			found = &catalog[i]
+			break
+		}
+	}
+	if found == nil && byName {
+		return false, domain.ErrMissing
+	}
+	// A repeated Console removal is idempotent. If the installation is
+	// already gone we still ask the daemon but never infer a plugin ID.
+	id := in.InstallationID
+	if found != nil {
+		if uuid.Validate(found.InstallationID) != nil || !domain.ValidPluginID(found.Plugin) {
+			return false, domain.ErrProtocol
+		}
+		id = found.InstallationID
+		s.retainPluginVersion(ctx, sc.Tenant, found.Identifier)
+	}
+	removed, err := s.Daemon.Uninstall(ctx, sc.Tenant, id)
+	if err != nil || !removed {
+		return false, err
+	}
+	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	defer s.Store.InvalidatePluginCatalog(settle, sc.Tenant)
+	if found != nil && !in.Preserve {
+		if err := s.Store.RemovePluginCredentials(settle, sc.Tenant, found.Plugin); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }

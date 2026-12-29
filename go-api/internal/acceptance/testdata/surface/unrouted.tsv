@@ -47,7 +47,6 @@ DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/datasets/<string:dataset_id>/documents/<string:document_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/mcp-providers/<string:provider_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>
-DELETE	/openapi/v1/workspaces/<string:workspace_id>/plugins/<path:plugin_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/trigger-providers/<path:provider>/subscriptions/<string:subscription_id>
 DELETE	/openapi/v1/workspaces/<string:workspace_id>/workflow-tools/<string:workflow_tool_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
@@ -630,7 +629,6 @@ POST	/console/api/workspaces/current/members/owner-transfer-check
 POST	/console/api/workspaces/current/members/send-owner-transfer-confirm-email
 POST	/console/api/workspaces/current/network-access-groups
 POST	/console/api/workspaces/current/plugin/parameters/dynamic-options-with-credentials
-POST	/console/api/workspaces/current/plugin/uninstall
 POST	/console/api/workspaces/current/rbac/access-policies
 POST	/console/api/workspaces/current/rbac/access-policies/<uuid:policy_id>/copy
 POST	/console/api/workspaces/current/rbac/roles

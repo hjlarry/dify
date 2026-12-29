@@ -26,7 +26,7 @@ func (a API) plugins(mux *http.ServeMux) {
 	a.handle(mux, "POST", "plugin/list/installations/ids", "", a.pluginList)
 	a.handle(mux, "POST", "plugin/list/latest-versions", "", a.pluginList)
 	a.handle(mux, "POST", "plugin/permission/change", "", a.pluginList)
-	for _, path := range []string{"upload/pkg", "upload/github", "upload/bundle", "install/pkg", "install/github", "install/marketplace", "upgrade/marketplace", "upgrade/github", "tasks/{task}/delete", "tasks/{task}/delete/{identifier...}", "tasks/delete_all"} {
+	for _, path := range []string{"uninstall", "upload/pkg", "upload/github", "upload/bundle", "install/pkg", "install/github", "install/marketplace", "upgrade/marketplace", "upgrade/github", "tasks/{task}/delete", "tasks/{task}/delete/{identifier...}", "tasks/delete_all"} {
 		a.handle(mux, "POST", "plugin/"+path, "", a.pluginAction)
 	}
 	for _, path := range []string{"marketplace/pkg", "fetch-manifest", "tasks", "tasks/{task}"} {
@@ -125,7 +125,9 @@ func (a API) pluginAction(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	ctx := r.Context()
 	path := strings.TrimPrefix(r.URL.Path, prefix+"plugin/")
 	scene := "plugin_install"
-	if strings.HasPrefix(path, "upgrade/") {
+	if path == "uninstall" {
+		scene = "plugin_delete"
+	} else if strings.HasPrefix(path, "upgrade/") {
 		scene = "plugin_model_config"
 	}
 	if _, err := a.Service.CheckPlugin(ctx, sc, scene); err != nil {
@@ -137,6 +139,13 @@ func (a API) pluginAction(w http.ResponseWriter, r *http.Request, sc domain.Scop
 		}
 	}
 	switch path {
+	case "uninstall":
+		var in usecase.Uninstall
+		if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+			return nil
+		}
+		removed, err := a.Service.Uninstall(ctx, sc, in)
+		return pluginReply(w, "success", removed, err)
 	case "upload/pkg", "upload/bundle":
 		bundle := path == "upload/bundle"
 		limit := a.Service.UploadLimit(bundle)
