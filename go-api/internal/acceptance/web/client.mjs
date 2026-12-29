@@ -89,13 +89,18 @@ export async function withBrowser(fn, install = false) {
       await input('email').fill(email)
       await input('name').fill('Workspace Owner')
       await input('password').fill(password)
-      await submit(p, 'POST', '/setup', () => button('Set up').click(), 201)
-      await context.clearCookies()
+      // The original installer immediately signs the owner in. Subscribe
+      // before setup so even a fast login cannot race the next navigation.
+      const login = await submit(p, 'POST', '/login', () =>
+        submit(p, 'POST', '/setup', () => button('Set up').click(), 201))
+      assert.equal(login.result, 'success')
     }
-    await p.goto(web + '/signin')
-    await input('email').fill(email)
-    await input('password').fill(password)
-    await submit(p, 'POST', '/login', () => button('Sign in').click())
+    else {
+      await p.goto(web + '/signin')
+      await input('email').fill(email)
+      await input('password').fill(password)
+      await submit(p, 'POST', '/login', () => button('Sign in').click())
+    }
     await text('Open workspace menu').first().waitFor({ state: 'attached' })
     authenticated = true
     const { workspaces } = await call('GET', 'workspaces')
