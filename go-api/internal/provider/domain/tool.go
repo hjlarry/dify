@@ -76,6 +76,13 @@ type ToolCatalog interface {
 	RefreshOAuth(ctx context.Context, d Dispatch, redirect string, client Credentials) (Credentials, int64, error)
 	ToolProvider(context.Context, string, ID) (ToolProvider, error)
 	ValidateTool(context.Context, Dispatch) error
+	CheckTool(context.Context, Dispatch) (CredentialCheck, error)
+}
+
+type CredentialCheck struct {
+	Reason    *string `json:"reason_code"`
+	Retryable bool    `json:"retryable"`
+	Status    string  `json:"status"`
 }
 
 type ToolCredential struct {

@@ -2,7 +2,9 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"net/url"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
@@ -82,4 +84,53 @@ func (c *Client) ToolProviders(ctx context.Context, tenant string) ([]domain.Too
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// CheckTool never interprets a legacy false result or transport failure as
+// proof that a credential is invalid. Only expose known, non-secret reasons.
+func (c *Client) CheckTool(ctx context.Context, d domain.Dispatch) (domain.CredentialCheck, error) {
+	var check domain.CredentialCheck
+	kind := d.CredentialType
+	switch kind {
+	case "api-key":
+		kind = "api_key"
+	case "oauth2":
+	default:
+		return check, domain.ErrCredentials
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var reply domain.Object
+	err := c.first(ctx, d, "tool/validate_credentials", domain.Object{"credential_type": kind, "result_format": "detailed"}, &reply)
+	if err != nil {
+		var plugin *domain.PluginError
+		if errors.As(err, &plugin) && plugin.Kind == "NotImplementedError" {
+			return domain.CredentialCheck{Status: "unsupported"}, nil
+		}
+		return check, err
+	}
+	if len(reply) == 1 && reply["result"] == true {
+		return domain.CredentialCheck{Status: "valid"}, nil
+	}
+	status, _ := reply["status"].(string)
+	retryable, ok := reply["retryable"].(bool)
+	reason, present := reply["reason_code"]
+	if len(reply) != 3 || !ok || !present {
+		return check, domain.ErrProtocol
+	}
+	switch status {
+	case "valid", "invalid", "temporarily_unavailable", "unsupported":
+	default:
+		return check, domain.ErrProtocol
+	}
+	switch reason {
+	case nil:
+	case "credential_invalid", "credential_expired", "credential_revoked", "provider_timeout", "provider_network_error", "provider_rate_limited", "provider_unavailable":
+		code := reason.(string)
+		check.Reason = &code
+	default:
+		return check, domain.ErrProtocol
+	}
+	check.Status, check.Retryable = status, retryable
+	return check, nil
 }
