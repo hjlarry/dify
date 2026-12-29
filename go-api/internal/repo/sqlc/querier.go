@@ -95,6 +95,8 @@ type Querier interface {
 	AgentCallReplay(ctx context.Context, arg AgentCallReplayParams) (AgentCallReplayRow, error)
 	AgentCallRootCount(ctx context.Context, arg AgentCallRootCountParams) (int64, error)
 	AgentCallbackApp(ctx context.Context, arg AgentCallbackAppParams) (string, error)
+	AgentCollectionBindings(ctx context.Context, arg AgentCollectionBindingsParams) ([]AgentCollectionBindingsRow, error)
+	AgentCollectionWorkspace(ctx context.Context, arg AgentCollectionWorkspaceParams) (AgentCollectionWorkspaceRow, error)
 	AgentComposerHead(ctx context.Context, arg AgentComposerHeadParams) (AgentComposerHeadRow, error)
 	AgentConfigForRuntime(ctx context.Context, arg AgentConfigForRuntimeParams) (string, error)
 	AgentCopyOrigin(ctx context.Context, arg AgentCopyOriginParams) (AgentCopyOriginRow, error)
@@ -430,6 +432,8 @@ type Querier interface {
 	EndExpiredCallWait(ctx context.Context, arg EndExpiredCallWaitParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
+	// Seed after retirement commits, including pending resources on upgrade.
+	EnqueueRetiredAgentResources(ctx context.Context) (int64, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
 	EnsureOwnerPermission(ctx context.Context, arg EnsureOwnerPermissionParams) error
 	// Merge under the conflict lock so simultaneous exclusions never lose one another.
@@ -467,6 +471,7 @@ type Querier interface {
 	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
 	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
+	FinishAgentResource(ctx context.Context, arg FinishAgentResourceParams) (int64, error)
 	FinishAppDeletion(ctx context.Context, arg FinishAppDeletionParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
@@ -475,7 +480,10 @@ type Querier interface {
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	FinishToolModel(ctx context.Context, arg FinishToolModelParams) (int64, error)
 	ForgetAppDeletionObjects(ctx context.Context, arg ForgetAppDeletionObjectsParams) error
+	ForgetRetiredAgentHome(ctx context.Context, arg ForgetRetiredAgentHomeParams) (int64, error)
+	ForgetRetiredBindings(ctx context.Context, arg ForgetRetiredBindingsParams) (int64, error)
 	ForgetRetiredCallFile(ctx context.Context, arg ForgetRetiredCallFileParams) (int64, error)
+	ForgetRetiredWorkspace(ctx context.Context, arg ForgetRetiredWorkspaceParams) (int64, error)
 	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
 	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
@@ -542,6 +550,7 @@ type Querier interface {
 	LastSkillVersion(ctx context.Context, skill string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
+	LeaseAgentResource(ctx context.Context, token string) (LeaseAgentResourceRow, error)
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
 	// Scan all retained paused runs. Check ownership, backing state, stop
@@ -887,6 +896,7 @@ type Querier interface {
 	RetireFileTransfers(ctx context.Context, arg RetireFileTransfersParams) ([]string, error)
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error
+	RetiredAgentHome(ctx context.Context, arg RetiredAgentHomeParams) (string, error)
 	// Terminal children cannot publish new artifacts. Exclude every delivered
 	// file, even if the delivery was consumed or the parent is already closed.
 	RetiredCallFiles(ctx context.Context, afterID string) ([]RetiredCallFilesRow, error)

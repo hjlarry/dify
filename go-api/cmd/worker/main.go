@@ -91,6 +91,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	group.Go(func() error { return pluginWorker.Run(work, logger) })
 	if b.Workflows.Runtime.Native.Backend != nil {
 		group.Go(func() error { return b.Workflows.RunCallRetirement(work, logger) })
+		group.Go(func() error { return b.Workflows.RunAgentCollection(work, logger) })
 		group.Go(func() error {
 			calls, err := b.Workflows.CallWorker()
 			if err != nil {

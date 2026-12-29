@@ -32,7 +32,7 @@ type Plugins interface {
 }
 
 type Service struct {
-	AgentHomes                             domain.AgentHomes
+	AgentResources                         domain.AgentResources
 	AgentFiles                             domain.BindingFiles
 	ToolSandbox                            *adapter.Sandbox
 	Telemetry                              *telemetry.Provider
@@ -541,7 +541,7 @@ func (s *Service) ConnectAgent(base, token string, idle, download time.Duration,
 	}
 	inspector := client.Inspector(download)
 	s.AgentFiles = inspector
-	s.AgentHomes = client
+	s.AgentResources = client
 	s.Runtime.Native.Backend = client
 	s.Runtime.Native.Sessions = s.AgentSessions(client)
 	return func() { client.Close(); inspector.Close() }, nil
