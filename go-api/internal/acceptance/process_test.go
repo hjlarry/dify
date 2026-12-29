@@ -35,6 +35,27 @@ type deployment struct {
 	env []string
 }
 
+func modelDaemon(t *testing.T) *mock.Daemon {
+	t.Helper()
+	return mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if !mock.Model(w, c) {
+			t.Error(c.Path)
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func (d *deployment) await(what string, ready func() bool) {
+	d.T.Helper()
+	until := time.Now().Add(20 * time.Second)
+	for !ready() {
+		if time.Now().After(until) {
+			d.T.Fatal("timed out waiting for " + what)
+		}
+		time.Sleep(70 * time.Millisecond)
+	}
+}
+
 func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 	t.Helper()
 	dir := t.TempDir()

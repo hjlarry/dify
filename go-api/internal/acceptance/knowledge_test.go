@@ -2,14 +2,11 @@ package acceptance_test
 
 import (
 	"fmt"
-	"net/http"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
-	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
 const graphKnowledge = `{"nodes":[
@@ -18,25 +15,9 @@ const graphKnowledge = `{"nodes":[
  {"id":"end","data":{"type":"end","outputs":[{"variable":"sources","value_selector":["kb","result"],"value_type":"array[object]"}]}}
 ],"edges":[{"source":"start","target":"kb"},{"source":"kb","target":"end"}]}`
 
-func (d *deployment) await(what string, ready func() bool) {
-	d.T.Helper()
-	until := time.Now().Add(20 * time.Second)
-	for !ready() {
-		if time.Now().After(until) {
-			d.T.Fatal("timed out waiting for " + what)
-		}
-		time.Sleep(70 * time.Millisecond)
-	}
-}
-
 func TestLegacyKnowledgeJourney(t *testing.T) {
 	pg := pgtest.Open(t)
-	d := isolated(t, pg, mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
-		if !mock.Model(w, c) {
-			t.Error(c.Path)
-			http.NotFound(w, r)
-		}
-	}))
+	d := isolated(t, pg, modelDaemon(t))
 	stop := d.start("api")
 	d.Login()
 	ds := d.JSON("POST", "datasets", object{"name": "Expeditions", "indexing_technique": "economy"}, 201)["id"].(string)
