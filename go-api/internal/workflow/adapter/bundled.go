@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -32,6 +33,18 @@ func (t ToolProviders) bundled(ctx context.Context, spec nodes.ToolSpec, local p
 			return usage, err
 		}
 		switch spec.ID {
+		case "code":
+			language, _ := args["language"].(string)
+			code, _ := args["code"].(string)
+			stdout, err := t.Sandbox.script(ctx, language, code)
+			if err != nil {
+				var node *engine.NodeError
+				if errors.As(err, &node) {
+					return usage, &engine.NodeError{Type: "ToolInvokeError", Message: node.Message, Uncertain: node.Uncertain}
+				}
+				return usage, err
+			}
+			return usage, emit(toolText(stdout))
 		case "time":
 			text, err := timeTool(spec.Name, args, time.Now())
 			if err != nil {

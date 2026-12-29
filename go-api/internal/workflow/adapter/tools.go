@@ -18,6 +18,7 @@ import (
 // ToolProviders resolves stored provider data exclusively within the run
 // tenant. No destination, credential or credential schema comes from the DSL.
 type ToolProviders struct {
+	Sandbox     *Sandbox
 	Builtin     usecase.BuiltinTools
 	Store       provider.ToolStore
 	Vault       provider.Vault
