@@ -3,7 +3,6 @@ package nodes
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -32,32 +31,8 @@ type NativeContext struct {
 	Truncations []engine.Fields
 }
 
-var nativeMention = regexp.MustCompile(`\[\x{00a7}([^\x{00a7}]+)\x{00a7}\]|\x{00a7}(output:[^\x{00a7}]+)\x{00a7}`)
-
 func expandNativePrompt(prompt string, resolve func(kind, id string) string) string {
-	return strings.TrimSpace(nativeMention.ReplaceAllStringFunc(prompt, func(m string) string {
-		raw := strings.Trim(m, "[]\u00a7")
-		parts := strings.SplitN(raw, ":", 3)
-		if len(parts) < 2 {
-			return m
-		}
-		kind, id, label := parts[0], parts[1], ""
-		if len(parts) == 3 {
-			label = parts[2]
-			if label == "output" {
-				kind, id, label = "output", kind, id
-			}
-		}
-		if resolve != nil {
-			if value := resolve(kind, id); value != "" {
-				return value
-			}
-		}
-		if label != "" {
-			return label
-		}
-		return id
-	}))
+	return strings.TrimSpace(domain.ExpandAgentPrompt(prompt, resolve))
 }
 
 func (j NativeJob) selectors() [][]string {

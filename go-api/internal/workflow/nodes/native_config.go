@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -30,12 +29,12 @@ func NativeConfig(s domain.AgentSoul, agent, snapshot string) (engine.Fields, []
 	}
 	mentions := map[string][]string{"file": {}, "skill": {}}
 	seen := map[string]bool{}
-	for _, m := range nativeMention.FindAllString(s.Prompt.System, -1) {
-		parts := strings.SplitN(strings.Trim(m, "[]\u00a7"), ":", 3)
-		if len(parts) < 2 || parts[0] != "file" && parts[0] != "skill" || seen[parts[1]] {
+	parsed, _ := domain.PromptMentions(s.Prompt.System)
+	for _, m := range parsed {
+		if m.Kind != "file" && m.Kind != "skill" || seen[m.ID] {
 			continue
 		}
-		name := parts[1]
+		name := m.ID
 		seen[name] = true
 		if kind := available[name]; kind != "" {
 			mentions[kind] = append(mentions[kind], name)
@@ -47,55 +46,4 @@ func NativeConfig(s domain.AgentSoul, agent, snapshot string) (engine.Fields, []
 		config["mentioned_"+kind+"_names"] = list
 	}
 	return config, warnings
-}
-
-func NativeMentions(s domain.AgentSoul) func(string, string) string {
-	return func(kind, id string) string {
-		switch kind {
-		case "knowledge":
-			for _, items := range [][]engine.Fields{s.Knowledge.Spaces, s.Knowledge.Sets} {
-				for _, item := range items {
-					if item["id"] == id {
-						return firstName(item, "name", "id")
-					}
-				}
-			}
-		case "cli_tool":
-			for _, tool := range s.Tools.CLI {
-				if tool["id"] == id || tool["name"] == id {
-					return firstName(tool, "name", "id")
-				}
-			}
-		case "tool":
-			for _, tool := range s.Tools.Dify {
-				name := firstName(tool, "tool_name")
-				if name != "" && name == id {
-					return firstName(tool, "name", "tool_name")
-				}
-				prefixes := []string{firstName(tool, "provider"), firstName(tool, "provider_id"), firstName(tool, "plugin_id")}
-				if prefixes[2] != "" && prefixes[0] != "" {
-					prefixes = append(prefixes, prefixes[2]+"/"+prefixes[0])
-				}
-				for _, p := range prefixes {
-					if p == "" {
-						continue
-					}
-					op, found := strings.CutPrefix(id, p+"/")
-					if !found || op == "" || strings.Contains(op, "/") {
-						continue
-					}
-					if name != "" && op == name {
-						return firstName(tool, "name", "tool_name")
-					}
-					if name == "" {
-						if op == "*" {
-							return "all " + firstName(tool, "provider", "provider_id", "plugin_id") + " tools"
-						}
-						return op
-					}
-				}
-			}
-		}
-		return ""
-	}
 }
