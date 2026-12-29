@@ -91,7 +91,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	if mux == nil {
 		serviceName = "dify-worker"
 	}
-	b.Telemetry, err = telemetry.New(ctx, telemetry.FromEnv(serviceName),nil)
+	b.Telemetry, err = telemetry.New(ctx, telemetry.FromEnv(serviceName), b.Apps.TraceResolver(b.Providers.Vault))
 	if err != nil {
 		slog.Warn("OTLP tracing disabled", "reason", err)
 	}

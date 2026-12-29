@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/apptest"
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/conversation/conversationtest"
 	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
@@ -25,6 +26,7 @@ type obj = map[string]any
 
 type shared struct {
 	*consoletest.Console
+	svc                   *apps.Service
 	w                     *workflow.Service
 	guest                 *http.Client
 	app, code, key, token string
@@ -38,7 +40,7 @@ func shareHost(t *testing.T, graph string) *shared {
 	workflowtest.RegisterWeb(c, w, launch, svc)
 	conversationtest.RegisterWeb(c, chats, launch)
 	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired, w)
-	h := &shared{Console: c, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}
+	h := &shared{Console: c, svc: svc, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}
 	h.app = workflowtest.Request(t, c, graph).Target.App
 	pgtest.Exec(t, c.Storage.PG, `INSERT INTO sites(app_id,title,code,default_language,customize_token_strategy,custom_disclaimer) VALUES($1,'Site',$2,'zh-Hans','not_allow','notice')`, h.app, h.code)
 	pgtest.Exec(t, c.Storage.PG, "INSERT INTO api_tokens(tenant_id,app_id,token,type) VALUES($1,$2,$3,'app')", h.Tenant, h.app, h.key)

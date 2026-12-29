@@ -663,6 +663,7 @@ type Querier interface {
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
 	TriggerCallback(ctx context.Context, arg TriggerCallbackParams) (TriggerCallbackRow, error)
 	TrimTriggerCallbacks(ctx context.Context) error
 	TrimTriggerDeliveries(ctx context.Context) error
