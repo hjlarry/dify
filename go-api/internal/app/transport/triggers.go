@@ -6,15 +6,11 @@ import (
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
-	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (a API) triggers(mux *http.ServeMux) {
-	view := "app_view_layout"
-	if !a.Service.Auth.Config.RBACEnabled {
-		view = ""
-	}
+	view := a.layoutScene()
 	a.handle(mux, "GET", "/apps/{app}/workflows/triggers/webhook", view, false, a.webhook)
 	a.handle(mux, "GET", "/apps/{app}/triggers", view, false, a.listTriggers)
 	a.handle(mux, "POST", "/apps/{app}/trigger-enable", "app_edit", false, a.enableTrigger)
@@ -55,8 +51,7 @@ func (a API) listTriggers(w http.ResponseWriter, r *http.Request, s domain.Scope
 }
 
 func (a API) enableTrigger(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	user, ok := identity.Console(r.Context())
-	if !ok || user.Role != "owner" && user.Role != "admin" && user.Role != "editor" {
+	if !canEdit(r) {
 		return domain.ErrForbidden
 	}
 	var req struct {

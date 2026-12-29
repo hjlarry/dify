@@ -184,6 +184,8 @@ WITH target AS (
 ), remove_grants AS (
   DELETE FROM resource_access_tokens_relation r USING target a, resource_access_tokens t
   WHERE r.app_id=a.id AND t.id=r.token_id AND t.tenant_id=a.tenant_id
+), remove_mcp AS (
+  DELETE FROM app_mcp_servers s USING target a WHERE s.app_id=a.id AND s.tenant_id=a.tenant_id
 ), remove_sites AS (
   DELETE FROM sites s USING target a WHERE s.app_id=a.id
 ), remove_stars AS (

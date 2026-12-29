@@ -180,6 +180,7 @@ type Querier interface {
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
 	ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) (string, error)
+	ConsoleMCPServer(ctx context.Context, arg ConsoleMCPServerParams) (AppMcpServer, error)
 	ConsoleRunCounts(ctx context.Context, arg ConsoleRunCountsParams) ([]ConsoleRunCountsRow, error)
 	ConsoleRunCursor(ctx context.Context, arg ConsoleRunCursorParams) (pgtype.Timestamp, error)
 	ConsoleRunDetail(ctx context.Context, arg ConsoleRunDetailParams) ([]byte, error)
@@ -197,6 +198,7 @@ type Querier interface {
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
 	CreateApp(ctx context.Context, arg CreateAppParams) (string, error)
 	CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (CreateAppKeyRow, error)
+	CreateAppMCP(ctx context.Context, arg CreateAppMCPParams) (AppMcpServer, error)
 	CreateAppSessionUser(ctx context.Context, arg CreateAppSessionUserParams) (string, error)
 	CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error)
 	CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error)
@@ -566,6 +568,7 @@ type Querier interface {
 	// Revoke it under the workspace lock before the binding is cascaded away.
 	RevokeLastDatasetKeys(ctx context.Context, arg RevokeLastDatasetKeysParams) error
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
+	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
 	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)
 	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
@@ -652,6 +655,7 @@ type Querier interface {
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
+	UpdateAppMCP(ctx context.Context, arg UpdateAppMCPParams) (AppMcpServer, error)
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
 	UpdateExternalTemplate(ctx context.Context, arg UpdateExternalTemplateParams) (int64, error)
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)

@@ -69,10 +69,10 @@ func (s *Store) triggerApp(ctx context.Context, scope domain.Scope) (*sqlc.Queri
 	q := sqlc.New(s.Pool)
 	mode, err := q.ConsoleAppMode(ctx, sqlc.ConsoleAppModeParams{Tenant: scope.Tenant, App: scope.App})
 	if err != nil {
-		return nil, missing(err, domain.ErrTriggerApp)
+		return nil, missing(err, domain.ErrConsoleApp)
 	}
 	if mode != "workflow" {
-		return nil, domain.ErrTriggerApp
+		return nil, domain.ErrConsoleApp
 	}
 	return q, nil
 }
@@ -125,7 +125,7 @@ func (s *Store) EnableTrigger(ctx context.Context, scope domain.Scope, id string
 	var out domain.TriggerInfo
 	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
 		if app.Mode != "workflow" || app.Status != "normal" {
-			return domain.ErrTriggerApp
+			return domain.ErrConsoleApp
 		}
 		if uuid.Validate(id) != nil {
 			return domain.ErrTrigger
@@ -138,7 +138,7 @@ func (s *Store) EnableTrigger(ctx context.Context, scope domain.Scope, id string
 		return nil
 	})
 	if err == domain.ErrMissing {
-		err = domain.ErrTriggerApp
+		err = domain.ErrConsoleApp
 	}
 	return out, err
 }

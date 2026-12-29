@@ -71,7 +71,7 @@ func (g Graph) TriggerBindings(publish bool) ([]TriggerBinding, error) {
 }
 
 var (
-	ErrTriggerApp = identity.Reject(404, "app_not_found", "App not found.")
+	ErrConsoleApp = identity.Reject(404, "app_not_found", "App not found.")
 	ErrTrigger    = identity.Reject(404, "app_trigger_not_found", "Trigger not found.")
 	ErrWebhook    = identity.Reject(404, "webhook_trigger_not_found", "Webhook trigger not found for this node.")
 )
