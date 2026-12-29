@@ -24,6 +24,8 @@ func (a API) RegisterOpenAPI(handle func(string, identity.OpenPolicy, func(http.
 	handle("submit.run.form", policy, a.openForm)
 	policy.Resource = true
 	handle("run.console_app.workflow", policy, a.openWorkflow)
+	handle("run.console_app.chat", policy, a.openChat("chat", false))
+	handle("run.console_app.advanced_chat", policy, a.openChat("advanced-chat", false))
 	handle("stop.run", policy, a.openStopRun)
 }
 

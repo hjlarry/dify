@@ -43,8 +43,10 @@ func (c Caller) Valid() bool {
 	switch c.Origin {
 	case "web-app", "service-api":
 		return c.Role == "end-user"
-	case "debugger", "explore", "openapi":
+	case "debugger", "explore":
 		return c.Role == "account"
+	case "openapi":
+		return c.Mode != "agent" || c.Role == "account"
 	}
 	return false
 }
