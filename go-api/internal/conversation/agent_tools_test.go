@@ -43,12 +43,13 @@ func TestNativeProviderTools(t *testing.T) {
 	}
 }
 
-func nativeTools(kind string) string {
+func nativeTools(kind string) string { return withNativeTools(agentSoul, kind) }
+func withNativeTools(config, kind string) string {
 	provider := "demo"
 	if kind == "plugin" {
 		provider = mock.Provider
 	}
-	return strings.Replace(agentSoul, `"model":{`, `"tools":{"dify_tools":[
+	return strings.Replace(config, `"model":{`, `"tools":{"dify_tools":[
  {"provider_type":"`+kind+`","provider_id":"`+provider+`","tool_name":"lookup","credential_type":"unauthorized","runtime_parameters":{"fixed":"server"},"max_calls_per_run":2},
  {"provider_type":"plugin","provider_id":"missing","enabled":false}
  ]},"model":{`, 1)
