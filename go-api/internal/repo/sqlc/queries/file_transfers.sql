@@ -31,7 +31,8 @@ WHERE id = sqlc.arg(transfer_id)::text::uuid AND token_digest = sqlc.arg(token_d
     AND received_at IS NULL AND expires_at > statement_timestamp();
 
 -- name: ReleaseFileTransfer :exec
-UPDATE file_transfers SET name = NULL, mime_type = NULL, size = NULL, sha256 = NULL, received_at = NULL, updated_at = statement_timestamp()
+UPDATE file_transfers SET expires_at = CASE WHEN direction='out' THEN least(expires_at,statement_timestamp()) ELSE expires_at END,
+    name = NULL, mime_type = NULL, size = NULL, sha256 = NULL, received_at = NULL, updated_at = statement_timestamp()
 WHERE id = sqlc.arg(transfer_id)::text::uuid AND sha256 = sqlc.arg(digest)::text AND token_digest = sqlc.arg(token_digest);
 
 -- name: ExpiredFileTransfers :many

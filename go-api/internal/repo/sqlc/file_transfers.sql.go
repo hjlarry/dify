@@ -128,7 +128,8 @@ func (q *Queries) LockTransferOwner(ctx context.Context, ownerID string) error {
 }
 
 const releaseFileTransfer = `-- name: ReleaseFileTransfer :exec
-UPDATE file_transfers SET name = NULL, mime_type = NULL, size = NULL, sha256 = NULL, received_at = NULL, updated_at = statement_timestamp()
+UPDATE file_transfers SET expires_at = CASE WHEN direction='out' THEN least(expires_at,statement_timestamp()) ELSE expires_at END,
+    name = NULL, mime_type = NULL, size = NULL, sha256 = NULL, received_at = NULL, updated_at = statement_timestamp()
 WHERE id = $1::text::uuid AND sha256 = $2::text AND token_digest = $3
 `
 
