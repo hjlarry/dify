@@ -93,14 +93,6 @@ GET	/console/api/apps/<uuid:app_id>/conversation-variables
 GET	/console/api/apps/<uuid:app_id>/messages/<uuid:message_id>
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status
-GET	/console/api/apps/<uuid:app_id>/statistics/average-response-time
-GET	/console/api/apps/<uuid:app_id>/statistics/average-session-interactions
-GET	/console/api/apps/<uuid:app_id>/statistics/daily-conversations
-GET	/console/api/apps/<uuid:app_id>/statistics/daily-end-users
-GET	/console/api/apps/<uuid:app_id>/statistics/daily-messages
-GET	/console/api/apps/<uuid:app_id>/statistics/token-costs
-GET	/console/api/apps/<uuid:app_id>/statistics/tokens-per-second
-GET	/console/api/apps/<uuid:app_id>/statistics/user-satisfaction-rate
 GET	/console/api/apps/<uuid:app_id>/trace
 GET	/console/api/apps/<uuid:app_id>/trace-capabilities
 GET	/console/api/apps/<uuid:app_id>/trace-config
@@ -115,10 +107,6 @@ GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/preview
 GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-call-statuses
 GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files
 GET	/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/read
-GET	/console/api/apps/<uuid:app_id>/workflow/statistics/average-app-interactions
-GET	/console/api/apps/<uuid:app_id>/workflow/statistics/daily-conversations
-GET	/console/api/apps/<uuid:app_id>/workflow/statistics/daily-terminals
-GET	/console/api/apps/<uuid:app_id>/workflow/statistics/token-costs
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls
 GET	/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run/<uuid:node_execution_id>/agent-calls/<uuid:call_id>/files/<uuid:file_id>
 GET	/console/api/billing/invoices

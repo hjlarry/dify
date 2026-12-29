@@ -296,6 +296,11 @@ type Querier interface {
 	// Cross-tenant totals only, for the offline worker handoff. Only retained
 	// run types participate. Match the complete owner, not just the run UUID.
 	CutoverWork(ctx context.Context) (CutoverWorkRow, error)
+	DailyFeedbackStatistics(ctx context.Context, arg DailyFeedbackStatisticsParams) ([]DailyFeedbackStatisticsRow, error)
+	DailyMessageStatistics(ctx context.Context, arg DailyMessageStatisticsParams) ([]DailyMessageStatisticsRow, error)
+	// These are lifetime message counts for sessions created on the selected day.
+	DailySessionInteractions(ctx context.Context, arg DailySessionInteractionsParams) ([]DailySessionInteractionsRow, error)
+	DailyWorkflowStatistics(ctx context.Context, arg DailyWorkflowStatisticsParams) ([]DailyWorkflowStatisticsRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
 	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)
 	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)

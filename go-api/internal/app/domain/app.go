@@ -101,6 +101,8 @@ type Key struct {
 }
 
 type Store interface {
+	StatisticMode(context.Context, Scope) (string, error)
+	Statistics(context.Context, Scope, string, StatisticRange) ([]StatisticDay, error)
 	Roster
 	WriteSettings(ctx context.Context, scope Scope, change SettingsChange) (OpenSettings, error)
 	OpenSettings(ctx context.Context, scope Scope, mode string) (OpenSettings, error)

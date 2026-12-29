@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/walltime"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -30,20 +31,7 @@ func localizeClock(value string, zone *time.Location) (time.Time, error) {
 	if err != nil || wall.Year() < 1 || strings.ContainsAny(value, ".,") {
 		return time.Time{}, fmt.Errorf("time data '%s' does not match format '%%Y-%%m-%%d %%H:%%M:%%S'", value)
 	}
-	instant := time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), 0, zone)
-	start, end := instant.ZoneBounds()
-	for _, edge := range []time.Time{start, end} {
-		if edge.IsZero() {
-			continue
-		}
-		_, before := edge.Add(-time.Second).In(zone).Zone()
-		_, after := edge.In(zone).Zone()
-		first, last := edge.Unix()+int64(min(before, after)), edge.Unix()+int64(max(before, after))
-		if wall.Unix() >= first && wall.Unix() < last {
-			return time.Unix(wall.Unix()-int64(min(before, after)), 0).In(zone), nil
-		}
-	}
-	return instant, nil
+	return walltime.Localize(wall, zone), nil
 }
 
 func timeTool(name string, args engine.Fields, now time.Time) (string, error) {
