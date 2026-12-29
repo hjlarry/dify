@@ -1,6 +1,8 @@
 package acceptance_test
 
 import (
+	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 
@@ -211,4 +213,57 @@ func TestConsoleMessageStopScope(t *testing.T) {
 		f.JSON("POST", p, nil, 200)
 		check(true)
 	}
+}
+
+func TestConsoleMessageLegacyAgentLog(t *testing.T) {
+	m := monitorSetup(t)
+	root := "apps/" + m.app + "/agent/logs"
+	get := func(conv, id string, want int) object {
+		t.Helper()
+		return m.JSON("GET", root+"?conversation_id="+conv+"&message_id="+id, nil, want)
+	}
+	get(m.conversation, m.message, 404)
+	cfg := uuid.NewString()
+	m.exec(`INSERT INTO app_model_configs(id,app_id,agent_mode) VALUES($1,$2,
+     '{"enabled":true,"strategy":"function_call","tools":[{"enabled":true,"provider_type":"builtin","provider_id":"time","tool_name":"clock"}]}')`, cfg, m.app)
+	m.exec(`UPDATE apps SET mode='agent-chat',app_model_config_id=$2 WHERE id=$1`, m.app, cfg)
+	m.exec(`UPDATE accounts SET name='Viewer',timezone='Asia/Shanghai' WHERE id=$1`, m.Account)
+	get("bad", m.message, 422)
+	get(m.conversation, uuid.NewString(), 400)
+	get(uuid.NewString(), m.message, 400)
+	m.exec(`INSERT INTO message_agent_thoughts(message_id,position,tokens,thought,tool,tool_input,observation,tool_process_data,tool_labels_str,tool_meta_str,message_files,created_by_role,created_by,created_at)
+    VALUES($1,2,5,'repeat','clock;clock','{"clock":{"city":"two"}}','{"clock":"last"}',
+        '{"fc_tool_calls_v1":[{"tool_call_id":"a","tool_name":"clock","input":{"city":"one"},"output":"first","meta":{"time_cost":0.5,"credential":"internal"}},
+        {"tool_call_id":"b","tool_name":"clock","input":{"city":"two"},"output":null,"meta":{"error":"offline","tool_parameters":{"zone":"UTC"}}}]}',
+        '{"clock":{"zh_Hans":"时钟"}}','{}','["file-id"]','account',$2,'2026-01-01 08:00:00.1234'),
+    ($1,1,3,'old','clock','{"city":"old"}','plain text','bad','{}','{"clock":{"tool_config":{"tool_provider_type":"dataset-retrieval","tool_provider":"hidden"}}}','[]','account',$2,'2026-01-01 08:00')`, m.message, m.Account)
+	m.exec(`INSERT INTO message_files(message_id,type,transfer_method,url,created_by_role,created_by,belongs_to)
+        VALUES($1,'image','remote_url','https://images.example/a.jpg','account',$2,'user')`, m.message, m.Account)
+	result := get(m.conversation, m.message, 200)
+	raw, _ := json.Marshal(result)
+	if strings.Contains(string(raw), "internal") || strings.Contains(string(raw), "hidden") {
+		t.Fatal("private metadata returned")
+	}
+	meta := result["meta"].(object)
+	if meta["executor"] != "Viewer" || meta["total_tokens"] != float64(8) || meta["agent_mode"] != "function_call" || meta["start_time"] != "2026-01-01T16:00:00+08:00" || meta["elapsed_time"] != float64(2) || meta["iterations"] != float64(2) {
+		t.Fatal(meta)
+	}
+	items := result["iterations"].([]any)
+	first := items[0].(object)["tool_calls"].([]any)[0].(object)
+	if first["tool_icon"] != "" || first["tool_input"].(object)["city"] != "old" || first["tool_output"] != "plain text" || first["tool_label"] != "clock" {
+		t.Fatal(first)
+	}
+	second := items[1].(object)
+	calls := second["tool_calls"].([]any)
+	a, b := calls[0].(object), calls[1].(object)
+	if second["created_at"] != "2026-01-01T08:00:00.123400" || second["files"].([]any)[0] != "file-id" || second["tokens"] != float64(5) ||
+		a["tool_label"].(object)["zh_Hans"] != "时钟" || !strings.HasSuffix(a["tool_icon"].(string), "/builtin/time/icon") || a["time_cost"] != 0.5 ||
+		a["tool_input"].(object)["city"] != "one" || a["tool_output"] != "first" || b["status"] != "error" || b["error"] != "offline" || len(b["tool_output"].(object)) != 0 || b["tool_parameters"].(object)["zone"] != "UTC" {
+		t.Fatal(second)
+	}
+	if file := result["files"].([]any)[0].(object); file["url"] != "https://images.example/a.jpg" || file["extension"] != ".jpg" || file["belongs_to"] != "user" {
+		t.Fatal(file)
+	}
+	m.exec(`UPDATE messages SET app_id=$2 WHERE id=$1`, m.message, m.flow)
+	get(m.conversation, m.message, 400)
 }

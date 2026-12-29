@@ -95,3 +95,31 @@ func (s Store) ConsoleMessages(ctx context.Context, c domain.Caller, conversatio
 	})
 	return page, more, err
 }
+
+type AgentExchange struct {
+	Meta sqlc.LegacyAgentLogRow
+	Message
+}
+
+func (s Store) LegacyLog(ctx context.Context, c domain.Caller, conversation, id string) (AgentExchange, error) {
+	var log AgentExchange
+	if !c.Valid() || c.Mode != "agent-chat" || c.Role != "account" || c.Origin != "debugger" || uuid.Validate(conversation) != nil || uuid.Validate(id) != nil {
+		return log, domain.ErrInvalid
+	}
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		row, err := q.LegacyAgentLog(ctx, sqlc.LegacyAgentLogParams{AppID: c.App, Tenant: c.Tenant, Viewer: c.User, Conversation: conversation, MessageID: id})
+		if err != nil {
+			return noRow(err, domain.ErrConversation)
+		}
+		if row.MessageID == "" {
+			return domain.ErrMessage
+		}
+		if !row.HasConfig {
+			return domain.ErrConfig
+		}
+		log.Meta = row
+		return messageParts(ctx, q, c, conversation, []string{row.MessageID}, map[string]*Message{row.MessageID: &log.Message}, true)
+	})
+	return log, err
+}

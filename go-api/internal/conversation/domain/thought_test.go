@@ -59,3 +59,24 @@ func TestClassicThoughtFallback(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLegacyAgentLogValues(t *testing.T) {
+	legacy := Thought{Tool: "a;b", Input: `{"a":{"id":9007199254740993}}`, Observation: `{"a":"first","b":null}`, Process: `{"fc_tool_calls_v1":[{"tool_name":"wrong"}]}`,
+		Meta: provider.Object{"b": provider.Object{"error": "retry", "tool_config": provider.Object{"tool_provider": "saved"}}}}
+	calls := legacy.LoggedCalls(map[string]provider.ToolRef{"b": {Kind: "api", ID: "replacement"}})
+	if len(calls) != 2 || calls[0].Fields["tool_output"] != "first" || calls[1].Fields["tool_output"] != nil || calls[1].Fields["status"] != "error" ||
+		calls[1].Source != (provider.ToolRef{Kind: "api", ID: "saved"}) {
+		t.Fatal(calls)
+	}
+	a, _ := json.Marshal(calls[0].Fields["tool_input"])
+	b, _ := json.Marshal(calls[1].Fields["tool_input"])
+	if string(a) != `{"id":9007199254740993}` || string(b) != "{}" {
+		t.Fatal(string(a), string(b))
+	}
+	legacy.Input, legacy.Observation = "malformed", "plain"
+	for _, call := range legacy.LoggedCalls(nil) {
+		if len(call.Fields["tool_input"].(provider.Object)) != 0 || call.Fields["tool_output"] != "plain" {
+			t.Fatal(call)
+		}
+	}
+}

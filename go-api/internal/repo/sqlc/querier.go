@@ -560,6 +560,7 @@ type Querier interface {
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
 	LeaseAgentResource(ctx context.Context, token string) (LeaseAgentResourceRow, error)
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
+	LegacyAgentLog(ctx context.Context, arg LegacyAgentLogParams) (LegacyAgentLogRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
 	// Scan all retained paused runs. Check ownership, backing state, stop
 	// requests and forms during validation so broken rows cannot disappear.

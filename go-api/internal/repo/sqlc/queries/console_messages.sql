@@ -35,3 +35,17 @@ FROM message_feedbacks f LEFT JOIN accounts a ON a.id=f.from_account_id
 WHERE f.app_id=sqlc.arg(app)::text::uuid AND f.conversation_id=sqlc.arg(conversation)::text::uuid
  AND f.message_id=ANY(sqlc.arg(ids)::text[]::uuid[])
 ORDER BY f.created_at,f.id;
+
+-- name: LegacyAgentLog :one
+SELECT coalesce(m.id::text,'')::text AS message_id,m.created_at,coalesce(m.message_tokens::bigint+m.answer_tokens,0)::bigint AS total_tokens,m.provider_response_latency,
+ coalesce(v.timezone,'UTC')::text AS zone,coalesce(cfg.agent_mode,'')::text AS agent_mode,
+ (cfg.id IS NOT NULL)::boolean AS has_config,
+ coalesce(nullif(CASE WHEN c.from_end_user_id IS NOT NULL THEN u.name ELSE a.name END,''),'Unknown')::text AS executor
+FROM conversations c JOIN apps app ON app.id=c.app_id
+JOIN accounts v ON v.id=sqlc.arg(viewer)::text::uuid
+LEFT JOIN messages m ON m.app_id=c.app_id AND m.conversation_id=c.id AND m.id=sqlc.arg(message_id)::text::uuid
+LEFT JOIN app_model_configs cfg ON cfg.id=app.app_model_config_id AND cfg.app_id=app.id
+LEFT JOIN accounts a ON a.id=c.from_account_id
+LEFT JOIN end_users u ON u.id=c.from_end_user_id AND u.tenant_id=app.tenant_id AND u.app_id=app.id
+WHERE c.id=sqlc.arg(conversation)::text::uuid AND app.id=sqlc.arg(app_id)::text::uuid
+ AND app.tenant_id=sqlc.arg(tenant)::text::uuid AND app.status='normal' AND app.mode='agent-chat';

@@ -13,6 +13,7 @@ import (
 )
 
 func (a API) consoleMessageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /console/api/apps/{app}/agent/logs", a.Required(a.legacyAgentLog))
 	mux.HandleFunc("POST /console/api/agent/{agent}/build-chat/finalize", a.Required(a.finalizeBuild))
 	for _, base := range []string{"/console/api/apps/{app}", "/console/api/agent/{agent}"} {
 		mux.HandleFunc("POST "+base+"/chat-messages", a.Required(a.consoleChat))
@@ -154,4 +155,41 @@ func (a API) consoleStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.stop(w, r, c, payload{})
+}
+
+func (a API) legacyAgentLog(w http.ResponseWriter, r *http.Request) {
+	c, err := a.consoleCaller(r, "app_view_layout", false)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	if c.Mode != "agent-chat" {
+		reject(w, app.ErrConsoleApp)
+		return
+	}
+	q := r.URL.Query()
+	for _, key := range []string{"message_id", "conversation_id"} {
+		if !q.Has(key) {
+			httpserver.MissingFields(w, key)
+			return
+		}
+		if uuid.Validate(q.Get(key)) != nil {
+			httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid "+key+".")
+			return
+		}
+	}
+	conversation, id := q.Get("conversation_id"), q.Get("message_id")
+	result, err := a.Service.LegacyAgentLog(r.Context(), c, conversation, id)
+	switch {
+	case errors.Is(err, domain.ErrConversation):
+		httpserver.WriteError(w, 400, "invalid_param", "Conversation not found: "+conversation)
+	case errors.Is(err, domain.ErrMessage):
+		httpserver.WriteError(w, 400, "invalid_param", "Message not found: "+id)
+	case errors.Is(err, domain.ErrConfig):
+		httpserver.WriteError(w, 400, "invalid_param", "App model config not found")
+	case err != nil:
+		reject(w, err)
+	default:
+		httpserver.WriteJSON(w, 200, result)
+	}
 }

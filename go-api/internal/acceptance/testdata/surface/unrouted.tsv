@@ -62,7 +62,6 @@ GET	/console/api/agent/<uuid:agent_id>/trace-config
 GET	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>
 GET	/console/api/all-workspaces
 GET	/console/api/app/prompt-templates
-GET	/console/api/apps/<uuid:app_id>/agent/logs
 GET	/console/api/apps/<uuid:app_id>/chat-conversations
 GET	/console/api/apps/<uuid:app_id>/chat-conversations/<uuid:conversation_id>
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>

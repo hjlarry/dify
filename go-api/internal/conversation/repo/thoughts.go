@@ -80,6 +80,26 @@ func stringValue(v *string) string {
 	return *v
 }
 
+func storedThought(r sqlc.MessagePageThoughtsRow) domain.Thought {
+	v := domain.Thought{ID: r.ID, Message: r.MessageID, Position: int(r.Position), Created: r.CreatedAt.Time, Text: stringValue(r.Thought), Answer: stringValue(r.Answer), Tool: stringValue(r.Tool), Input: stringValue(r.ToolInput), Observation: stringValue(r.Observation), Process: r.Process}
+	if json.Unmarshal([]byte(r.ToolMetaStr), &v.Meta) != nil {
+		v.Meta = nil
+	}
+	if json.Unmarshal([]byte(r.Files), &v.Files) != nil {
+		v.Files = nil
+	}
+	return v
+}
+
+func (l AgentExchange) Thought(i int) domain.Thought {
+	row := l.Thoughts[i]
+	v := storedThought(row)
+	if json.Unmarshal([]byte(row.ToolLabelsStr), &v.Labels) != nil {
+		v.Labels = nil
+	}
+	return v
+}
+
 // Thoughts loads only turns selected by the branch-aware history reader.
 func (s Store) Thoughts(ctx context.Context, t domain.Turn, ids []string) (map[string][]domain.Thought, error) {
 	if !t.Caller.Valid() || t.Mode != "agent" && t.Mode != "agent-chat" {
@@ -94,13 +114,7 @@ func (s Store) Thoughts(ctx context.Context, t domain.Turn, ids []string) (map[s
 		return nil, err
 	}
 	for _, r := range rows {
-		v := domain.Thought{ID: r.ID, Message: r.MessageID, Position: int(r.Position), Created: r.CreatedAt.Time, Text: stringValue(r.Thought), Answer: stringValue(r.Answer), Tool: stringValue(r.Tool), Input: stringValue(r.ToolInput), Observation: stringValue(r.Observation), Process: r.Process}
-		if json.Unmarshal([]byte(r.ToolMetaStr), &v.Meta) != nil {
-			v.Meta = nil
-		}
-		if json.Unmarshal([]byte(r.Files), &v.Files) != nil {
-			v.Files = nil
-		}
+		v := storedThought(r)
 		result[r.MessageID] = append(result[r.MessageID], v)
 	}
 	return result, nil

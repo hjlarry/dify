@@ -267,7 +267,7 @@ func (q *Queries) MessagePageForms(ctx context.Context, arg MessagePageFormsPara
 
 const messagePageThoughts = `-- name: MessagePageThoughts :many
 SELECT t.id::text AS id,t.message_id::text AS message_id,coalesce(t.message_chain_id::text,'')::text AS chain,
- t.position,t.thought,t.answer,t.tool,t.tool_input,t.created_at,t.observation,
+ t.position,t.thought,t.answer,t.tool,t.tool_input,t.created_at,t.observation,t.tokens,
  coalesce(t.message_files,'')::text AS files,t.tool_labels_str,t.tool_meta_str,coalesce(t.tool_process_data,'')::text AS process
 FROM messages m JOIN conversations c ON m.conversation_id=c.id AND m.app_id=c.app_id JOIN apps a ON a.id=c.app_id
  JOIN message_agent_thoughts t ON t.message_id=m.id
@@ -301,6 +301,7 @@ type MessagePageThoughtsRow struct {
 	ToolInput     *string          `json:"tool_input"`
 	CreatedAt     pgtype.Timestamp `json:"created_at"`
 	Observation   *string          `json:"observation"`
+	Tokens        *int32           `json:"tokens"`
 	Files         string           `json:"files"`
 	ToolLabelsStr string           `json:"tool_labels_str"`
 	ToolMetaStr   string           `json:"tool_meta_str"`
@@ -335,6 +336,7 @@ func (q *Queries) MessagePageThoughts(ctx context.Context, arg MessagePageThough
 			&i.ToolInput,
 			&i.CreatedAt,
 			&i.Observation,
+			&i.Tokens,
 			&i.Files,
 			&i.ToolLabelsStr,
 			&i.ToolMetaStr,

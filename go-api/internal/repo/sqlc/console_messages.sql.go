@@ -200,6 +200,62 @@ func (q *Queries) ConsolePageConversation(ctx context.Context, arg ConsolePageCo
 	return i, err
 }
 
+const legacyAgentLog = `-- name: LegacyAgentLog :one
+SELECT coalesce(m.id::text,'')::text AS message_id,m.created_at,coalesce(m.message_tokens::bigint+m.answer_tokens,0)::bigint AS total_tokens,m.provider_response_latency,
+ coalesce(v.timezone,'UTC')::text AS zone,coalesce(cfg.agent_mode,'')::text AS agent_mode,
+ (cfg.id IS NOT NULL)::boolean AS has_config,
+ coalesce(nullif(CASE WHEN c.from_end_user_id IS NOT NULL THEN u.name ELSE a.name END,''),'Unknown')::text AS executor
+FROM conversations c JOIN apps app ON app.id=c.app_id
+JOIN accounts v ON v.id=$1::text::uuid
+LEFT JOIN messages m ON m.app_id=c.app_id AND m.conversation_id=c.id AND m.id=$2::text::uuid
+LEFT JOIN app_model_configs cfg ON cfg.id=app.app_model_config_id AND cfg.app_id=app.id
+LEFT JOIN accounts a ON a.id=c.from_account_id
+LEFT JOIN end_users u ON u.id=c.from_end_user_id AND u.tenant_id=app.tenant_id AND u.app_id=app.id
+WHERE c.id=$3::text::uuid AND app.id=$4::text::uuid
+ AND app.tenant_id=$5::text::uuid AND app.status='normal' AND app.mode='agent-chat'
+`
+
+type LegacyAgentLogParams struct {
+	Viewer       string `json:"viewer"`
+	MessageID    string `json:"message_id"`
+	Conversation string `json:"conversation"`
+	AppID        string `json:"app_id"`
+	Tenant       string `json:"tenant"`
+}
+
+type LegacyAgentLogRow struct {
+	MessageID               string           `json:"message_id"`
+	CreatedAt               pgtype.Timestamp `json:"created_at"`
+	TotalTokens             int64            `json:"total_tokens"`
+	ProviderResponseLatency *float64         `json:"provider_response_latency"`
+	Zone                    string           `json:"zone"`
+	AgentMode               string           `json:"agent_mode"`
+	HasConfig               bool             `json:"has_config"`
+	Executor                string           `json:"executor"`
+}
+
+func (q *Queries) LegacyAgentLog(ctx context.Context, arg LegacyAgentLogParams) (LegacyAgentLogRow, error) {
+	row := q.db.QueryRow(ctx, legacyAgentLog,
+		arg.Viewer,
+		arg.MessageID,
+		arg.Conversation,
+		arg.AppID,
+		arg.Tenant,
+	)
+	var i LegacyAgentLogRow
+	err := row.Scan(
+		&i.MessageID,
+		&i.CreatedAt,
+		&i.TotalTokens,
+		&i.ProviderResponseLatency,
+		&i.Zone,
+		&i.AgentMode,
+		&i.HasConfig,
+		&i.Executor,
+	)
+	return i, err
+}
+
 const messageAgentBinding = `-- name: MessageAgentBinding :one
 SELECT g.id::text FROM agents g WHERE g.tenant_id=$1::text::uuid
  AND g.status='active' AND ((g.app_id=$2::text::uuid AND g.scope='roster' AND g.source IN ('agent_app','imported'))
