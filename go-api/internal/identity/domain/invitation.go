@@ -75,3 +75,9 @@ type PreparedInvitation struct {
 	Recipient          InviteAccount
 	Inviter, Workspace string
 }
+
+var (
+	ErrMemberLimit   = Reject(400, "limit_exceeded", "Unable to add member because the maximum workspace's member limit was exceeded")
+	ErrMemberLicense = Reject(400, "limit_exceeded", "Workspace member license capacity reached.")
+	ErrSeatLimit     = Reject(400, "limit_exceeded", "Unable to create account because the licensed seats limit was exceeded")
+)

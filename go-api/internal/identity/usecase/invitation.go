@@ -39,6 +39,11 @@ func (c *Console) InviteAccount(access, cookie, header string) (string, error) {
 }
 
 func (c *Console) invitationLimit(ctx context.Context, i domain.Invitation) (int64, error) {
+	if i.Status == "pending" && i.SetupRequired() {
+		if err := c.accountCapacity(ctx, 1, domain.ErrInviteFull); err != nil {
+			return 0, err
+		}
+	}
 	if i.Joined {
 		return -1, nil
 	}
@@ -46,31 +51,17 @@ func (c *Console) invitationLimit(ctx context.Context, i domain.Invitation) (int
 		return 0, domain.ErrInvite
 	}
 	if c.Config.BillingEnabled {
-		ent, err := c.SaaS.GetTenantEntitlements(ctx, i.WorkspaceID)
+		q, err := c.memberQuota(ctx, i.WorkspaceID)
 		if err != nil {
 			return 0, err
 		}
-		q, ok := ent.Quotas["members"]
-		if !ok {
-			return 0, domain.ErrUnavailable
+		// Admission for activation counts the live membership rows under lock.
+		if q.Limit > 0 {
+			return q.Limit, nil
 		}
-		if q.Limit >= 0 && q.Size >= float64(q.Limit) {
-			return 0, domain.ErrInviteFull
-		}
-		return q.Limit, nil
 	}
 	if c.Config.EnterpriseEnabled {
-		info, err := c.Enterprise.WorkspaceInfo(ctx, i.WorkspaceID)
-		if err != nil {
-			return 0, err
-		}
-		if members, ok := info["WorkspaceMembers"].(map[string]any); ok && members["enabled"] == true {
-			limit, ok := members["limit"].(float64)
-			if !ok {
-				return 0, domain.ErrUnavailable
-			}
-			return int64(limit), nil
-		}
+		return c.workspaceCapacity(ctx, i.WorkspaceID, 1, domain.ErrInviteFull)
 	}
 	return -1, nil
 }
