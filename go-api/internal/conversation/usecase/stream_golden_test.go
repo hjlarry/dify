@@ -76,3 +76,24 @@ func TestChatStreamConversion(t *testing.T) {
 		})
 	}
 }
+
+func TestPublicChatMetadata(t *testing.T) {
+	reply := run.Reply{Metadata: json.RawMessage(`{"usage":{"total_tokens":7},"annotation_reply":{"score":1},"reasoning":{"answer":"ok"},"retriever_resources":[{"content":"public","score":1,"doc_metadata":"hidden","workspace_id":"private","document_version":"version"}]}`)}
+	for _, origin := range []string{"web-app", "service-api", "debugger"} {
+		got, err := Metadata(domain.Turn{Caller: domain.Caller{Origin: origin}}, reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item := got["retriever_resources"].([]any)[0].(Object)
+		if item["content"] != "public" || item["document_version"] != "version" || got["reasoning"].(Object)["answer"] != "ok" {
+			t.Fatal(got)
+		}
+		if origin == "web-app" {
+			if item["doc_metadata"] != nil || item["workspace_id"] != nil || item["segment_id"] != "" || got["usage"] != nil || got["annotation_reply"] != nil {
+				t.Fatal(got)
+			}
+		} else if got["usage"] == nil || item["workspace_id"] != "private" {
+			t.Fatal(got)
+		}
+	}
+}

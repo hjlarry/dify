@@ -122,6 +122,13 @@ func (s Subscription) Follow(ctx context.Context, after int64, initial []domain.
 			if ctx.Err() != nil {
 				return true, ctx.Err()
 			}
+			if s.Origin == "web-app" {
+				var err error
+				ev, err = publicFrame(ev)
+				if err != nil {
+					return true, err
+				}
+			}
 			converted, err := ChatFrame(s.Chat, ev)
 			if err != nil {
 				return true, err

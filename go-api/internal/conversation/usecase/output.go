@@ -26,11 +26,21 @@ func Metadata(t domain.Turn, m run.Reply) (Object, error) {
 	}
 	if t.Origin != "service-api" && t.Origin != "debugger" {
 		delete(meta, "usage")
+		delete(meta, "annotation_reply")
 		if sources, ok := meta["retriever_resources"].([]any); ok {
-			for _, item := range sources {
+			for i, item := range sources {
 				v, _ := item.(Object)
-				delete(v, "doc_metadata")
-				delete(v, "retriever_from")
+				public := Object{}
+				for _, k := range []string{"dataset_id", "knowledge_fs_citation", "dataset_name", "document_id", "document_asset_id",
+					"position", "data_source_type", "document_name", "document_revision", "document_version", "score", "hit_count", "word_count",
+					"segment_position", "index_node_hash", "content", "page", "title", "files", "summary"} {
+					public[k] = v[k]
+				}
+				public["segment_id"] = ""
+				if id, ok := v["segment_id"]; ok {
+					public["segment_id"] = id
+				}
+				sources[i] = public
 			}
 		}
 	}
@@ -65,6 +75,9 @@ func replyFrame(t domain.Turn, m run.Reply, end run.StreamEvent, stream bool, me
 		delete(data, "event")
 		delete(data, "task_id")
 		for _, k := range []string{"paused_nodes", "reasons", "status", "elapsed_time", "total_tokens", "total_steps"} {
+			if k == "total_tokens" && t.Origin == "web-app" {
+				continue
+			}
 			data[k] = frame.Data[k]
 		}
 		out["data"] = data
