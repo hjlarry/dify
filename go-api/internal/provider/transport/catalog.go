@@ -81,6 +81,9 @@ func (a API) triggerView(tenant string, p domain.TriggerProvider) object {
 
 func (a API) triggers(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 	if path := r.PathValue("trigger"); path != "" {
+		if raw, key, ok := strings.Cut(path, "/subscriptions/builder/"); ok {
+			return a.readTriggerDraft(w, r, sc, raw, key)
+		}
 		if raw, ok := strings.CutSuffix(path, "/subscriptions/list"); ok {
 			if _, err := a.Service.AuthorizeTriggerEditor(r.Context(), "plugin_preferences"); err != nil {
 				return err

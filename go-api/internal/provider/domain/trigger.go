@@ -1,5 +1,10 @@
 package domain
 
+import (
+	"encoding/json"
+	"strings"
+)
+
 // TriggerProvider has separate schemas for subscription credentials and
 // properties supplied by the webhook provider.
 type TriggerProvider ToolProvider
@@ -87,4 +92,89 @@ func (p TriggerPatch) Apply(draft *TriggerDraft) {
 	if p.Credentials != nil {
 		draft.Credentials = p.Credentials
 	}
+}
+
+func TriggerKind(raw string) (string, error) {
+	switch strings.ToLower(raw) {
+	case "", "unauthorized":
+		return "unauthorized", nil
+	case "oauth", "oauth2":
+		return "oauth2", nil
+	case "api-key", "api_key":
+		return "api-key", nil
+	}
+	return "", ErrInvalid
+}
+
+// 1.21.1 initializes only truthy constructor and property defaults.
+func triggerDefaults(raw any) Object {
+	rows, _ := raw.([]any)
+	result := Object{}
+	for _, v := range rows {
+		p, _ := v.(Object)
+		name, _ := p["name"].(string)
+		if name == "" {
+			continue
+		}
+		value := p["default"]
+		switch x := value.(type) {
+		case nil:
+			continue
+		case string:
+			if x == "" {
+				continue
+			}
+		case bool:
+			if !x {
+				continue
+			}
+		case float64:
+			if x == 0 {
+				continue
+			}
+		case json.Number:
+			if n, _ := x.Float64(); n == 0 {
+				continue
+			}
+		case []any:
+			if len(x) == 0 {
+				continue
+			}
+		case Object:
+			if len(x) == 0 {
+				continue
+			}
+		}
+		result[name] = value
+	}
+	return result
+}
+
+func (p TriggerProvider) NewDraft(sc Scope, key, kind string) TriggerDraft {
+	ctor, _ := p.Declaration["subscription_constructor"].(Object)
+	expires := int32(-1)
+	return TriggerDraft{ID: key, Endpoint: key, Tenant: sc.Tenant, Owner: sc.Account, Provider: p.ID.String(), Kind: kind,
+		Credentials: Credentials{}, Properties: triggerDefaults(p.Declaration["subscription_schema"]), Parameters: triggerDefaults(ctor["parameters"]),
+		Expires: -1, CredentialExpires: &expires}
+}
+
+func (d TriggerDraft) View(p TriggerProvider, endpoint string) (Object, error) {
+	name := ""
+	if d.Name != nil {
+		name = *d.Name
+	}
+	kind, err := TriggerKind(d.Kind)
+	if err != nil {
+		return nil, err
+	}
+	creds := Credentials{}
+	if p.Declaration["subscription_constructor"] != nil && kind != "unauthorized" {
+		fields, err := p.Fields(kind)
+		if err != nil {
+			return nil, err
+		}
+		creds = d.Credentials.maskEdges(Secrets(fields), 4)
+	}
+	return Object{"id": d.ID, "name": name, "provider": d.Provider, "endpoint": endpoint,
+		"parameters": d.Parameters, "properties": d.Properties, "credentials": creds, "credential_type": kind}, nil
 }

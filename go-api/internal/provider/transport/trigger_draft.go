@@ -1,0 +1,94 @@
+package transport
+
+import (
+	"net/http"
+	"strings"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/provider/domain"
+)
+
+func (a API) registerTriggerDrafts(mux *http.ServeMux) {
+	for _, provider := range []string{"{provider}", "{author}/{plugin}/{provider}"} {
+		base := "trigger-provider/" + provider + "/subscriptions/"
+		for route, op := range map[string]string{
+			"builder/create": "create", "builder/update/{key}": "update", "builder/verify-and-update/{key}": "verify", "verify/{key}": "saved",
+		} {
+			a.handle(mux, "POST", base+route, "", a.triggerChange(op))
+		}
+	}
+}
+
+func triggerID(r *http.Request) (domain.ID, error) {
+	raw := r.PathValue("provider")
+	if org := r.PathValue("author"); org != "" {
+		raw = org + "/" + r.PathValue("plugin") + "/" + raw
+	}
+	return domain.ParseID(raw)
+}
+
+func (a API) triggerChange(op string) action {
+	return func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+		ctx := r.Context()
+		scene := "plugin_preferences"
+		if op == "update" || op == "verify" {
+			scene = "credential_manage"
+		}
+		if _, err := a.Service.AuthorizeTriggerEditor(ctx, scene); err != nil {
+			return err
+		}
+		id, err := triggerID(r)
+		if err != nil {
+			return err
+		}
+		if op == "create" {
+			var body struct {
+				Kind string `json:"credential_type"`
+			}
+			if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+				return nil
+			}
+			view, err := a.Service.CreateTriggerDraft(ctx, sc, id, body.Kind)
+			return pluginReply(w, "subscription_builder", view, err)
+		}
+		key := r.PathValue("key")
+		var edit domain.TriggerPatch
+		if !httpserver.DecodeJSON(w, r, &edit, bodyLimit) {
+			return nil
+		}
+		switch op {
+		case "saved":
+			if edit.Credentials == nil {
+				httpserver.MissingFields(w, "credentials")
+				return nil
+			}
+			err := a.Service.VerifyTriggerSubscription(ctx, sc, id, key, edit.Credentials)
+			return pluginReply(w, "verified", true, err)
+		case "verify":
+			edit = domain.TriggerPatch{Credentials: edit.Credentials}
+		case "update":
+			if edit.Empty() {
+				return identity.Reject(422, "unprocessable_entity", "At least one of name, credentials, parameters, or properties must be provided")
+			}
+		}
+		out, err := a.Service.EditTriggerDraft(ctx, sc, id, key, edit, op == "verify")
+		return pluginReply(w, "", out, err)
+	}
+}
+
+func (a API) readTriggerDraft(w http.ResponseWriter, r *http.Request, sc domain.Scope, raw, key string) error {
+	ctx := r.Context()
+	if _, err := a.Service.AuthorizeTriggerEditor(ctx, "plugin_preferences"); err != nil {
+		return err
+	}
+	id, err := domain.ParseID(raw)
+	if err != nil {
+		return err
+	}
+	if strings.Contains(key, "/") {
+		return domain.ErrMissing
+	}
+	view, err := a.Service.TriggerDraft(ctx, sc, id, key)
+	return pluginReply(w, "", view, err)
+}

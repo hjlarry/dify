@@ -38,10 +38,18 @@ func (c *Client) ToolProvider(ctx context.Context, tenant string, id domain.ID) 
 }
 
 func (c *Client) ValidateTool(ctx context.Context, d domain.Dispatch) error {
+	return c.validateProvider(ctx, d, "tool/validate_credentials")
+}
+
+func (c *Client) ValidateTrigger(ctx context.Context, d domain.Dispatch) error {
+	return c.validateProvider(ctx, d, "trigger/validate_credentials")
+}
+
+func (c *Client) validateProvider(ctx context.Context, d domain.Dispatch, path string) error {
 	var reply struct {
 		Result *bool `json:"result"`
 	}
-	if err := c.first(ctx, d, "tool/validate_credentials", domain.Object{}, &reply); err != nil {
+	if err := c.first(ctx, d, path, domain.Object{}, &reply); err != nil {
 		return err
 	}
 	if reply.Result == nil {

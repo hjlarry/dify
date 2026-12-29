@@ -142,7 +142,9 @@ type ToolStore interface {
 	WorkflowTool(context.Context, string, string) (WorkflowTool, error)
 }
 
-func (c Credentials) MaskTool(secrets []string) Credentials {
+func (c Credentials) MaskTool(secrets []string) Credentials { return c.maskEdges(secrets, 6) }
+
+func (c Credentials) maskEdges(secrets []string, limit int) Credentials {
 	out := maps.Clone(c)
 	for _, key := range secrets {
 		v, ok := out[key].(string)
@@ -150,7 +152,7 @@ func (c Credentials) MaskTool(secrets []string) Credentials {
 			continue
 		}
 		r := []rune(v)
-		if len(r) > 6 {
+		if len(r) > limit {
 			out[key] = string(r[:2]) + strings.Repeat("*", len(r)-4) + string(r[len(r)-2:])
 		} else {
 			out[key] = strings.Repeat("*", len(r))
