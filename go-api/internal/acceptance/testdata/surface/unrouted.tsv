@@ -180,8 +180,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/<string:upload_session_id>/small-file
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
-POST	/inner/api/knowledge-fs/texts
-POST	/inner/api/knowledge-fs/vectors
 POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:diff
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-jobs/<string:job_id>/retry

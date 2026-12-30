@@ -25,6 +25,8 @@ func (a API) RegisterSpaces(mux *http.ServeMux, agentShell bool) {
 
 func (a API) RegisterSpaceCallbacks(mux *http.ServeMux, key string) {
 	const root = "/inner/api/knowledge-fs/"
+	mux.HandleFunc("POST "+root+"texts", httpserver.PluginInner(key, a.spaceIndex(true)))
+	mux.HandleFunc("POST "+root+"vectors", httpserver.PluginInner(key, a.spaceIndex(false)))
 	mux.HandleFunc("POST "+root+"tidb-binding", httpserver.PluginInner(key, a.spaceBinding))
 	mux.HandleFunc("POST "+root+"background/jobs", httpserver.PluginInner(key, a.spacePublish))
 	mux.HandleFunc("GET "+root+"background/health", httpserver.PluginInner(key, a.spacePublisherHealth))

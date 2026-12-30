@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"cmp"
+	"context"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"net/http"
 	"os"
@@ -123,6 +124,12 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	}
 	if !auth.Config.DisableOpenMCP {
 		s.Transfers = usecase.NewTransfers(store, deps.Objects, transferLimits())
+	}
+	s.SpaceBackend = store.VectorStore
+	if q, ok := s.Vectors[store.VectorStore].(adapter.Qdrant); ok {
+		s.OpenIndex = func(ctx context.Context, scope domain.SpaceIndex, write bool) (domain.SpaceIndexClient, error) {
+			return q.SpaceClient(ctx, scope, write, store.Cache, store.Prefix)
+		}
 	}
 	if mux != nil {
 		transport.API{Service: s, Catalog: deps.Models, Required: required, Remote: adapter.NewRemoteFiles()}.Register(mux)
