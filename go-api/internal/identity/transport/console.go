@@ -125,7 +125,6 @@ func (c Console) tokens(w http.ResponseWriter, t usecase.Tokens) {
 }
 
 var beaconDraft = regexp.MustCompile(`^/console/api/apps/[a-f0-9-]+/workflows/draft$`)
-var avatarFile = regexp.MustCompile(`^/console/api/accounts/[a-f0-9-]+/avatars/[a-f0-9-]+$`)
 
 func (c Console) accessToken(r *http.Request) string {
 	if cookie := c.cookie(r, "access_token"); cookie != "" {
@@ -137,7 +136,7 @@ func (c Console) accessToken(r *http.Request) string {
 func (c Console) Required(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := c.accessToken(r)
-		exempt := beaconDraft.MatchString(r.URL.Path) || (r.Method == "GET" || r.Method == "HEAD") && avatarFile.MatchString(r.URL.Path)
+		exempt := beaconDraft.MatchString(r.URL.Path)
 		sub, err := c.Auth.Authenticate(r.Context(), token, r.Header.Get("X-CSRF-Token"), c.cookie(r, "csrf_token"), !exempt)
 		if err != nil {
 			WriteError(w, err)

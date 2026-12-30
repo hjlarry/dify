@@ -48,7 +48,6 @@ GET	/console/api/account/education/verify
 GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
-GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status

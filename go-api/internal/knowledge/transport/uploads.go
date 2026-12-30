@@ -22,6 +22,7 @@ func (a API) files(mux *http.ServeMux) {
 	a.handle(mux, "GET", "/console/api/remote-files/{uri...}", "", false, remote.consoleRemote)
 	a.handle(mux, "POST", "/console/api/remote-files/upload", "", false, remote.consoleRemote)
 	mux.HandleFunc("GET /files/workspaces/{tenant}/webapp-logo", a.logo)
+	mux.HandleFunc("GET /console/api/accounts/{owner}/avatars/{file}", a.avatar)
 	a.handle(mux, "POST", "/console/api/workspaces/custom-config/webapp-logo/upload", "", false, a.uploadLogo)
 	for _, method := range []string{"GET", "POST"} {
 		a.handle(mux, method, base+"upload", "", false, a.upload)

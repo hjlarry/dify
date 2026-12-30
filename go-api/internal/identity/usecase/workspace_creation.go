@@ -77,7 +77,11 @@ func (c *Console) ActivationAccount(ctx context.Context, access, header, cookie 
 	if c.Config.Edition != "CLOUD" {
 		return "", domain.Reject(404, "not_found", "Not Found")
 	}
-	id, err := c.verifiedAccount(access, header, cookie, true)
+	return c.sessionAccount(ctx, access, header, cookie, true)
+}
+
+func (c *Console) sessionAccount(ctx context.Context, access, header, cookie string, csrf bool) (string, error) {
+	id, err := c.verifiedAccount(access, header, cookie, csrf)
 	if err != nil {
 		return "", err
 	}

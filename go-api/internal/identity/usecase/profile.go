@@ -90,3 +90,12 @@ func (c *Console) ResolveAvatar(ctx context.Context, owner, avatar string) (stri
 	}
 	return strings.TrimRight(cmp.Or(c.Config.FilesURL, c.Config.ConsoleAPIURL), "/") + uri, nil
 }
+
+// Assigned avatars are visible to signed-in Console accounts even before
+// workspace activation. Ownership and the current pointer precede cache hits.
+func (c *Console) AssignedAvatar(ctx context.Context, access, owner, file string) (string, error) {
+	if _, err := c.sessionAccount(ctx, access, "", "", false); err != nil {
+		return "", err
+	}
+	return c.Accounts.AvatarTenant(ctx, owner, file, true)
+}
