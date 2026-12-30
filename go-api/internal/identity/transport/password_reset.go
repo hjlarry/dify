@@ -5,12 +5,14 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (c Console) registerPasswordFlows(mux *http.ServeMux) {
 	for path, handler := range map[string]http.HandlerFunc{
+		"email-register":            c.registerAccount,
 		"email-register/send-email": c.sendAccountCode,
 		"email-register/validity":   c.verifyAccountCode,
 		"forgot-password":           c.sendAccountCode,
@@ -132,4 +134,35 @@ func (c Console) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpserver.WriteJSON(w, 200, map[string]string{"result": "success"})
+}
+
+func (c Console) registerAccount(w http.ResponseWriter, r *http.Request) {
+	var f struct {
+		passwordForm
+		Language string  `json:"language"`
+		Timezone *string `json:"timezone"`
+	}
+	if !validEmailForm(w, r, &f) {
+		return
+	}
+	if !f.valid() {
+		invalid(w, "Invalid registration parameters.")
+		return
+	}
+	zone := ""
+	if f.Timezone != nil {
+		zone = *f.Timezone
+		if _, err := time.LoadLocation(zone); err != nil || zone == "" || zone == "Local" {
+			invalid(w, "Invalid timezone.")
+			return
+		}
+	}
+	tokens, err := c.Auth.RegisterEmail(r.Context(), f.Token, f.Password, f.Confirm, f.Language, zone, remoteIP(r))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"result": "success", "data": map[string]string{
+		"access_token": tokens.Access, "refresh_token": tokens.Refresh, "csrf_token": tokens.CSRF,
+	}})
 }

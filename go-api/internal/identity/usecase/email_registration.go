@@ -2,8 +2,12 @@ package usecase
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 )
@@ -51,4 +55,79 @@ func (c *Console) SendRegistrationCode(ctx context.Context, email, language, ip 
 		return "", domain.ErrRegisterRate
 	}
 	return c.issueEmailCode(ctx, t, kind, language, c.Config.RegisterTTL, values)
+}
+
+func (c *Console) RegisterEmail(ctx context.Context, token, password, confirm, language, zone, ip string) (Tokens, error) {
+	if password != confirm {
+		return Tokens{}, domain.ErrPasswordMismatch
+	}
+	proof, err := c.Sessions.ReadEmailToken(ctx, registrationType, token)
+	if err != nil {
+		return Tokens{}, proofError(err)
+	}
+	if proof.Phase != "register" {
+		return Tokens{}, domain.ErrEmailToken
+	}
+	claim, err := c.Sessions.ClaimRegistration(ctx, proof)
+	if err != nil {
+		return Tokens{}, proofError(err)
+	}
+	account, err := c.registerVerifiedEmail(ctx, proof.Email, password, language, zone, ip)
+	if errors.Is(err, domain.ErrCommitUncertain) {
+		return Tokens{}, err
+	}
+	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	consume := err == nil || errors.Is(err, domain.ErrEmailInUse)
+	if finish := c.Sessions.SettleRegistration(settle, proof, claim, consume); finish != nil {
+		return Tokens{}, proofError(finish)
+	}
+	if err != nil {
+		return Tokens{}, err
+	}
+	tokens, err := c.issue(ctx, account.ID, "")
+	if err != nil {
+		return Tokens{}, err
+	}
+	return tokens, c.Sessions.Reset(ctx, account.Email)
+}
+
+func (c *Console) registerVerifiedEmail(ctx context.Context, email, password, language, zone, ip string) (domain.Registration, error) {
+	var in domain.Registration
+	existing, err := c.Accounts.EmailAccount(ctx, email)
+	if err != nil {
+		return in, err
+	}
+	if existing.ID != "" {
+		return in, domain.ErrEmailInUse
+	}
+	if err = c.accountCapacity(ctx, 1, domain.ErrSeatLimit); err != nil {
+		return in, err
+	}
+	if err = c.checkEmailFreeze(ctx, email); err != nil {
+		return in, err
+	}
+	language, defaultZone := domain.LanguageZone(language)
+	if zone == "" {
+		zone = defaultZone
+	}
+	email = strings.ToLower(email)
+	in = domain.Registration{ID: uuid.NewString(), Name: email, Email: email, Language: language, Zone: zone, IP: ip, Status: "active"}
+	if in.Digest, in.Salt, err = c.newPassword(password); err != nil {
+		return in, err
+	}
+	if c.Config.Edition == "CLOUD" {
+		in.Status = "uninitialized"
+		return in, c.Accounts.RegisterAccount(ctx, in)
+	}
+	err = c.withOwnerWorkspace(ctx, in.ID, in.Name+"'s Workspace", func(ctx context.Context, workspace domain.OwnerWorkspace) error {
+		in.Workspace = &workspace
+		return c.Accounts.RegisterAccount(ctx, in)
+	})
+	if err == nil && c.Config.EnterpriseEnabled {
+		if joinErr := c.Enterprise.JoinDefaultWorkspace(ctx, in.ID); joinErr != nil {
+			slog.WarnContext(ctx, "Could not join enterprise default workspace after registration")
+		}
+	}
+	return in, err
 }

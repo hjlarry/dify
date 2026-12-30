@@ -1,6 +1,8 @@
 package transport_test
 
 import (
+	"context"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -69,4 +71,128 @@ func TestEmailRegistrationCode(t *testing.T) {
 	}
 	f.redis.FastForward(25 * time.Hour)
 	f.expect("POST", verifyRegister, proofBody(p, p.Code), nil, 400)
+}
+
+func (f *consoleFixture) registrationProof(email string) string {
+	f.t.Helper()
+	p := f.registrationChallenge(email)
+	f.readMail()
+	f.expect("POST", emailRegister, passwordBody(p.Token), nil, 400)
+	return payload(f.expect("POST", verifyRegister, proofBody(p, p.Code), nil, 200))["token"].(string)
+}
+
+func TestEmailRegistrationFinish(t *testing.T) {
+	f := mailFixture(t)
+	f.setup()
+	f.auth.Config.AllowRegister = true
+	token := f.registrationProof("New@example.org")
+	body := strings.TrimSuffix(passwordBody(token), "}") + `,"language":"zh-Hans","timezone":"Europe/Berlin"}`
+	f.expect("POST", emailRegister, strings.Replace(body, "Europe/Berlin", "Bad/Zone", 1), nil, 422)
+	f.expect("POST", emailRegister, strings.Replace(body, "Fresh5678", "Different012", 1), nil, 400)
+	if d := payload(f.expect("POST", emailRegister, body, nil, 400)); d["code"] != "not_allowed_create_workspace" {
+		t.Fatal(d)
+	}
+	f.auth.Config.AllowCreateWorkspace = true
+	const attempts = 12
+	results := make(chan *httptest.ResponseRecorder, attempts)
+	for range attempts {
+		go func() { results <- f.send("POST", emailRegister, body, nil, true) }()
+	}
+	var ok *httptest.ResponseRecorder
+	for range attempts {
+		r := <-results
+		switch r.Code {
+		case 200:
+			if ok != nil {
+				t.Error("proof used twice")
+			}
+			ok = r
+		case 400:
+			if payload(r)["code"] != "invalid_or_expired_token" {
+				t.Error(r.Body.String())
+			}
+		default:
+			t.Error(r.Code, r.Body.String())
+		}
+	}
+	if ok == nil || len(collect(ok)) > 0 {
+		t.Fatal("expected one successful token response without cookies")
+	}
+	d := payload(ok)
+	tokens := d["data"].(map[string]any)
+	jar := cookies{}
+	for _, key := range []string{"access_token", "refresh_token", "csrf_token"} {
+		v, _ := tokens[key].(string)
+		if v == "" {
+			t.Fatal(key)
+		}
+		jar[f.auth.Config.CookieName(key)] = v
+	}
+	if d["result"] != "success" || len(tokens) != 3 {
+		t.Fatal("invalid session shape")
+	}
+	profile := payload(f.expect("GET", "/console/api/account/profile", "", jar, 200))
+	if profile["email"] != "new@example.org" || profile["interface_language"] != "zh-Hans" || profile["timezone"] != "Europe/Berlin" {
+		t.Fatal(profile)
+	}
+	f.expect("POST", emailRegister, body, nil, 400)
+	login := strings.Replace(loginJSON("Fresh5678"), "Alice@example.org", "new@example.org", 1)
+	f.expect("POST", "/console/api/login", login, nil, 200)
+}
+
+func TestEmailRegistrationDeferredWorkspace(t *testing.T) {
+	f := mailFixture(t)
+	f.auth.Config.Edition = "CLOUD"
+	f.auth.Config.AllowRegister = true
+	token := f.registrationProof("cloud@example.org")
+	body := strings.TrimSuffix(passwordBody(token), "}") + `,"language":"unsupported"}`
+	f.expect("POST", emailRegister, body, nil, 200)
+	f.expect("POST", emailRegister, body, nil, 400)
+	var ok bool
+	if err := f.db.QueryRow(t.Context(), `select status='uninitialized' and interface_language='en-US' and
+ first_workspace_created_at is null and not exists(select 1 from tenants) from accounts where email='cloud@example.org'`).Scan(&ok); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
+
+type uncertainCreation struct {
+	domain.AccountStore
+	calls int
+}
+
+func (s *uncertainCreation) RegisterAccount(context.Context, domain.Registration) error {
+	s.calls++
+	return domain.ErrCommitUncertain
+}
+
+func TestEmailRegistrationAmbiguousCommit(t *testing.T) {
+	f := mailFixture(t)
+	f.auth.Config.Edition = "CLOUD"
+	f.auth.Config.AllowRegister = true
+	token := f.registrationProof("uncertain@example.org")
+	store := &uncertainCreation{AccountStore: f.auth.Accounts}
+	f.auth.Accounts = store
+	_, err := f.auth.RegisterEmail(t.Context(), token, "Fresh5678", "Fresh5678", "", "", "::1")
+	if err != domain.ErrCommitUncertain {
+		t.Fatal(err)
+	}
+	f.expect("POST", emailRegister, passwordBody(token), nil, 400)
+	if store.calls != 1 {
+		t.Fatal("uncertain registration retried")
+	}
+}
+
+func TestEmailRegistrationExistingAlias(t *testing.T) {
+	f := mailFixture(t)
+	f.auth.Config.Edition = "CLOUD"
+	f.auth.Config.AllowRegister = true
+	first := f.registrationProof("work@gmail.com")
+	alias := f.registrationProof("wo.rk+alias@googlemail.com")
+	f.expect("POST", emailRegister, passwordBody(first), nil, 200)
+	if d := payload(f.expect("POST", emailRegister, passwordBody(alias), nil, 400)); d["code"] != "email_already_in_use" {
+		t.Fatal(d)
+	}
+	if d := payload(f.expect("POST", emailRegister, passwordBody(alias), nil, 400)); d["code"] != "invalid_or_expired_token" {
+		t.Fatal(d)
+	}
 }

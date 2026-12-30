@@ -262,7 +262,6 @@ POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/email-code-login
 POST	/console/api/email-code-login/validity
-POST	/console/api/email-register
 POST	/console/api/instruction-generate
 POST	/console/api/instruction-generate/template
 POST	/console/api/knowledge-fs/agent-access/tokens
