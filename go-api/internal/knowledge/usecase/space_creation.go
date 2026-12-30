@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net/url"
@@ -152,4 +153,28 @@ func canonicalSourceURL(raw string) string {
 		path += "?" + u.RawQuery
 	}
 	return u.Scheme + "://" + host + path
+}
+
+func (s *Service) CreateProductSpace(ctx context.Context, actor domain.Scope, body domain.Object) (domain.SpaceCreated, error) {
+	var empty domain.SpaceCreated
+	c, err := ParseSpaceCreation(body)
+	if err != nil {
+		return empty, err
+	}
+	if err = s.SpaceGate.Require(ctx, actor.Tenant); err != nil {
+		return empty, err
+	}
+	if actor.RBAC {
+		scenes := []string{"dataset_create_and_management"}
+		if c.Visibility != "only_me" {
+			scenes = append(scenes, "dataset_access_config")
+		}
+		for _, scene := range scenes {
+			allowed, err := s.Auth.Enterprise.CheckAccess(ctx, actor.Tenant, actor.Account, scene, "dataset", "")
+			if err != nil || !allowed {
+				return empty, domain.ErrProductAccess
+			}
+		}
+	}
+	return s.Store.CreateSpace(ctx, actor, c)
 }

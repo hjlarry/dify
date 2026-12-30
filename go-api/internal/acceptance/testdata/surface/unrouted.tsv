@@ -127,7 +127,6 @@ POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_i
 POST	/console/api/knowledge-fs/query-stream
 POST	/console/api/knowledge-fs/source-provider-preview
 POST	/console/api/knowledge-fs/source-provider-preview/jobs
-POST	/console/api/knowledge-fs/spaces
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/background-tasks/<string:task_kind>/<string:task_id>/cancel
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/background-tasks/<string:task_kind>/<string:task_id>/retry
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents

@@ -8,7 +8,7 @@ import (
 
 type SpaceAdministration interface {
 	InitialSourceStore
-	CreateSpace(context.Context, string, string, domain.SpaceCreation) (domain.SpaceCreated, error)
+	CreateSpace(context.Context, domain.Scope, domain.SpaceCreation) (domain.SpaceCreated, error)
 	DeleteSpace(context.Context, domain.SpaceSubject) error
 	SpaceMembers(context.Context, domain.SpaceSubject, []domain.SpaceMember) ([]domain.SpaceMember, error)
 	SpacePolicy(context.Context, domain.SpaceSubject, *domain.SpaceExternalChange) (domain.SpaceExternalAccess, error)

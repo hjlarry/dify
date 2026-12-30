@@ -14,9 +14,9 @@ func TestSpaceProvision(t *testing.T) {
 	r := domain.ProvisionRequest{Name: "文档", Slug: "reports", LifecycleBinding: domain.LifecycleBinding{IdempotencyKey: "create-1"}}
 	c := domain.SpaceCreation{Visibility: "partial_members", Members: []string{member}, Request: r}
 	create := func(v domain.SpaceCreation) (domain.SpaceCreated, error) {
-		return s.CreateSpace(ctx, a.Tenant, a.Account, v)
+		return s.CreateSpace(ctx, domain.Scope{Tenant: a.Tenant, Account: a.Account}, v)
 	}
-	if _, err := s.CreateSpace(ctx, a.Tenant, member, domain.SpaceCreation{Request: r}); !errors.Is(err, domain.ErrProductAccess) {
+	if _, err := s.CreateSpace(ctx, domain.Scope{Tenant: a.Tenant, Account: member}, domain.SpaceCreation{Request: r}); !errors.Is(err, domain.ErrProductAccess) {
 		t.Fatal(err)
 	}
 	for _, ids := range [][]string{{a.Account}, {member, member}, {uuid.NewString()}, {}, {"bad"}} {

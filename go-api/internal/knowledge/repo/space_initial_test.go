@@ -14,7 +14,9 @@ func TestSpaceInitialDelivery(t *testing.T) {
 	s, a, _ := spaceAdmin(t)
 	r := domain.ProvisionRequest{Name: "space with source", Slug: "initial", LifecycleBinding: domain.LifecycleBinding{IdempotencyKey: "source-1"}}
 	c := domain.SpaceCreation{Request: r, Initial: domain.Object{"kind": "online_drive", "selection": []any{"file-id"}, "parameters": domain.Object{"key": json.Number("9007199254740993")}}}
-	create := func() (domain.SpaceCreated, error) { return s.CreateSpace(ctx, a.Tenant, a.Account, c) }
+	create := func() (domain.SpaceCreated, error) {
+		return s.CreateSpace(ctx, domain.Scope{Tenant: a.Tenant, Account: a.Account}, c)
+	}
 	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
 	exec(`ALTER TABLE go_knowledge_fs_initial_sources ADD CONSTRAINT reject_insert CHECK(false)`)
 	if _, err := create(); err == nil {

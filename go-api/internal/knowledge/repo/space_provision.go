@@ -11,8 +11,12 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Store) CreateSpace(ctx context.Context, tenant, owner string, c domain.SpaceCreation) (domain.SpaceCreated, error) {
+func (s *Store) CreateSpace(ctx context.Context, actor domain.Scope, c domain.SpaceCreation) (domain.SpaceCreated, error) {
 	var result domain.SpaceCreated
+	tenant, owner := actor.Tenant, actor.Account
+	if actor.Service() || actor.OpenAPI {
+		return result, domain.ErrProductAccess
+	}
 	if err := c.Prepare(tenant, owner); err != nil {
 		return result, err
 	}
@@ -28,7 +32,7 @@ func (s *Store) CreateSpace(ctx context.Context, tenant, owner string, c domain.
 		if err != nil {
 			return missing(err, domain.ErrProductAccess)
 		}
-		if !slices.Contains([]string{"owner", "admin", "editor", "dataset_operator"}, role) {
+		if !actor.RBAC && !slices.Contains([]string{"owner", "admin", "editor", "dataset_operator"}, role) {
 			return domain.ErrProductAccess
 		}
 		r := c.Request

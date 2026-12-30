@@ -42,6 +42,7 @@ func (a API) consoleSpace(fn spaceAction, metered bool) http.HandlerFunc {
 
 func (a API) registerSpaceAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+spaceRoot+"/spaces", a.consoleSpace(a.listSpaces, false))
+	mux.HandleFunc("POST "+spaceRoot+"/spaces", a.consoleSpace(a.createSpace, true))
 	mux.HandleFunc("GET "+productSpace, a.consoleSpace(a.getSpace, false))
 	mux.HandleFunc("DELETE "+productSpace, a.consoleSpace(a.deleteSpace, true))
 	mux.HandleFunc("GET "+productSpace+"/permissions", a.consoleSpace(a.spaceMembers, false))
@@ -183,4 +184,17 @@ func (a API) deleteSpace(w http.ResponseWriter, r *http.Request, user identity.C
 		return err
 	}
 	return respond(w, 204, nil, a.Service.Store.DeleteSpace(r.Context(), subject))
+}
+
+func (a API) createSpace(w http.ResponseWriter, r *http.Request, _ identity.ConsoleSubject) error {
+	actor, err := a.Service.Console(r.Context(), "", "dataset_create_and_management", false)
+	if err != nil {
+		return err
+	}
+	body, err := productBody(w, r)
+	if err != nil {
+		return err
+	}
+	result, err := a.Service.CreateProductSpace(r.Context(), actor, body)
+	return respond(w, http.StatusAccepted, result, err)
 }
