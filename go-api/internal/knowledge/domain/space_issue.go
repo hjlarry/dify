@@ -28,15 +28,24 @@ func (a SpaceAccess) Valid() bool {
 	} else if len(a.Batch) > 0 {
 		return false
 	}
-	if a.Connection == "" {
+	if a.OpenFiles {
+		if a.Connection != "" || a.Resource != "" {
+			return false
+		}
+		switch a.Operation {
+		case "listKnowledgeFs", "treeKnowledgeFs", "grepKnowledgeFs", "findKnowledgeFs", "catKnowledgeFs", "statKnowledgeFs", "diffKnowledgeFs":
+		default:
+			return false
+		}
+	} else if a.Connection == "" {
 		return a.SpacePrincipal.Valid()
 	}
-	return a.Channel == "interactive" && a.Role == "account" && a.App == "" && a.SourceApp == "" && a.User != "" && a.Tenant != "" && uuid.Validate(a.Connection) == nil
+	return a.Channel == "interactive" && a.Role == "account" && a.App == "" && a.SourceApp == "" && a.User != "" && a.Tenant != "" && (a.OpenFiles || uuid.Validate(a.Connection) == nil)
 }
 
 func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	var p SpacePolicy
-	if !a.Valid() || uuid.Validate(a.Tenant) != nil || a.Connection == "" && uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
+	if !a.Valid() || uuid.Validate(a.Tenant) != nil || a.Connection == "" && !a.OpenFiles && uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
 		return p, ErrSpaceDenied
 	}
 	p.Operation = a.Operation

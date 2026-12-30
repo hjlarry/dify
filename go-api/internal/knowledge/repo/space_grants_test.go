@@ -113,6 +113,30 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	check(false)
 	exec(`UPDATE knowledge_fs_control_spaces SET visibility='partial_members' WHERE id=$1`, space)
 	check(true)
+	// Workspace CLI reads have no app or MCP selection. Both switches
+	// must still hold when the capability is issued.
+	a.OpenFiles = true
+	check(false)
+	a.App = ""
+	for _, op := range []string{"listKnowledgeFs", "treeKnowledgeFs", "grepKnowledgeFs", "findKnowledgeFs", "diffKnowledgeFs", "statKnowledgeFs", "catKnowledgeFs"} {
+		a.Operation = op
+		check(true)
+	}
+	a.Operation = "retrieveEvidence"
+	check(false)
+	a.Operation = "openNodeKnowledgeFs"
+	check(false)
+	a.Operation = "listKnowledgeFs"
+	exec(`UPDATE knowledge_fs_external_access_policies SET personal_agent_enabled=false WHERE tenant_id=$1`, tenant)
+	check(false)
+	exec(`UPDATE knowledge_fs_external_access_policies SET personal_agent_enabled=true WHERE tenant_id=$1`, tenant)
+	exec(`INSERT INTO knowledge_agent_workspace_settings(tenant_id,enabled) VALUES($1,false)`, tenant)
+	check(false)
+	exec(`DELETE FROM knowledge_agent_workspace_settings WHERE tenant_id=$1`, tenant)
+	check(true)
+	a.App = app
+	a.OpenFiles = false
+	a.Operation = "retrieveEvidence"
 	// Personal MCP grants are restricted to an account-only principal.
 	a.Connection = uuid.NewString()
 	check(false)

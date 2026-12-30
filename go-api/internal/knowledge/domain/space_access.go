@@ -30,6 +30,8 @@ func (p SpacePrincipal) Valid() bool {
 type SpaceAccess struct {
 	SpacePrincipal
 	Control, Operation, Resource string
+	// OpenFiles runs as a workspace member under both personal-agent switches.
+	OpenFiles bool
 	// Connection is the live OAuth grant for an account-only MCP tool.
 	Connection string
 	// Batch holds canonical, sorted control IDs for one summary request.
@@ -43,7 +45,7 @@ type SpaceGrant struct {
 }
 
 func (g SpaceGrant) ValidFor(a SpaceAccess) bool {
-	if g.SpacePrincipal != a.SpacePrincipal || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) {
+	if g.SpacePrincipal != a.SpacePrincipal || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) {
 		return false
 	}
 	return len(g.Spaces) == len(a.Batch) && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")

@@ -96,7 +96,22 @@ func lockGrantRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAcces
 	if err != nil {
 		return domain.SpaceRevision{}, missing(err, domain.ErrSpaceDisabled)
 	}
-	if _, err = retrievalRole(ctx, q, a.Caller); err != nil {
+	if a.OpenFiles {
+		enabled, err := q.MCPKnowledgeSwitch(ctx, a.Tenant)
+		if err != nil {
+			return domain.SpaceRevision{}, err
+		}
+		if !enabled {
+			return domain.SpaceRevision{}, domain.ErrSpaceDenied
+		}
+		choices, err := q.MCPKnowledgeChoices(ctx, sqlc.MCPKnowledgeChoicesParams{Tenant: a.Tenant, Account: a.User, ControlIds: []string{a.Control}})
+		if err != nil {
+			return domain.SpaceRevision{}, err
+		}
+		if len(choices) != 1 || !choices[0].Enabled {
+			return domain.SpaceRevision{}, domain.ErrSpaceDenied
+		}
+	} else if _, err = retrievalRole(ctx, q, a.Caller); err != nil {
 		return domain.SpaceRevision{}, domain.ErrSpaceDenied
 	}
 	var space string
