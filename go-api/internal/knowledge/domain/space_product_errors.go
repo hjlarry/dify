@@ -11,7 +11,7 @@ func ProductError(status int, body Object, jsonType bool) error {
 	failure := &ProductFailure{Status: status}
 	if jsonType {
 		raw, _ := body["failure"].(Object)
-		failure.Details = publicProductFailure(raw)
+		failure.Details = PublicProductFailure(raw)
 	}
 	switch status {
 	case 400, 403, 409, 413, 422, 429, 503, 504:
@@ -29,7 +29,7 @@ func ProductError(status int, body Object, jsonType bool) error {
 	return failure
 }
 
-func publicProductFailure(raw Object) Object {
+func PublicProductFailure(raw Object) Object {
 	if safeFailure(raw) == "" {
 		return nil
 	}

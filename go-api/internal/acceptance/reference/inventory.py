@@ -161,20 +161,14 @@ def space_operations() -> dict:
 
 def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
-    from pydantic import AliasChoices
+    from pydantic import AliasChoices, BaseModel
     from pydantic.json_schema import models_json_schema
     from services.knowledge_fs import product_dto as dto
 
-    models = (
-        dto.KnowledgeFSSpaceCreatePayload,
-        dto.KnowledgeFSBatchTechnicalSummaryResponse,
-        dto.KnowledgeFSListResponse,
-        dto.KnowledgeFSTreeResponse,
-        dto.KnowledgeFSGrepResponse,
-        dto.KnowledgeFSCatResponse,
-        dto.KnowledgeFSStatResponse,
-        dto.KnowledgeFSDiffResponse,
-    )
+    models = [
+        cls for name, cls in vars(dto).items()
+        if name.startswith("KnowledgeFS") and isinstance(cls, type) and issubclass(cls, BaseModel)
+    ]
     _, spec = models_json_schema([(model, "validation") for model in models], by_alias=False)
     # This is an already-decoded JSON payload. Don't recurse into user metadata.
     spec["$defs"]["JsonValue"] = {}

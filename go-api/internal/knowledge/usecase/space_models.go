@@ -3,13 +3,15 @@ package usecase
 import (
 	_ "embed"
 	"encoding/json"
-	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -19,8 +21,9 @@ import (
 var modelSchemas []byte
 
 type fieldNames struct {
-	input  []string
-	output string
+	input     []string
+	output    string
+	timestamp bool
 }
 
 var productModels, productWireNames = compileProductModels()
@@ -47,7 +50,14 @@ func compileProductModels() (map[string]*jsonschema.Schema, map[*jsonschema.Sche
 			if output == "" {
 				output = name
 			}
-			spec := fieldNames{output: output}
+			spec := fieldNames{output: output, timestamp: prop["format"] == "date-time"}
+			if choices, ok := prop["anyOf"].([]any); ok {
+				for _, choice := range choices {
+					if m, ok := choice.(domain.Object); ok && m["format"] == "date-time" {
+						spec.timestamp = true
+					}
+				}
+			}
 			for _, alias := range aliases {
 				spec.input = append(spec.input, alias.(string))
 			}
@@ -70,6 +80,9 @@ func productResponse(model string, row domain.Object) (domain.Object, error) {
 	out, ok := v.(domain.Object)
 	if !valid || !ok || schema.Validate(out) != nil {
 		return nil, domain.ErrRetrieval
+	}
+	if strings.HasSuffix(model, "Response") {
+		return renderModel(schema, out, false).(domain.Object), nil
 	}
 	return out, nil
 }
@@ -121,7 +134,17 @@ func projectModel(s *jsonschema.Schema, v any, depth int) (any, bool) {
 				}
 				if field.Default != nil {
 					value = *field.Default
+					if m, ok := value.(domain.Object); ok {
+						value = maps.Clone(m)
+					}
 				}
+			}
+			if value != nil && productWireNames[field].timestamp {
+				stamp, valid := productTimestamp(value)
+				if !valid {
+					return nil, false
+				}
+				value = stamp
 			}
 			item, ok := projectModel(field, value, depth+1)
 			if !ok {
@@ -130,6 +153,9 @@ func projectModel(s *jsonschema.Schema, v any, depth int) (any, bool) {
 			out[name] = item
 		}
 		if s.AdditionalProperties == false && consumed != len(x) {
+			return nil, false
+		}
+		if !normalizeProductModel(s, out) {
 			return nil, false
 		}
 		return out, true
@@ -182,19 +208,21 @@ func modelScalar(s *jsonschema.Schema, v any) (any, bool) {
 
 // Serialization aliases are independent from accepted input names.
 // The untyped leaves in provider parameters keep their original keys.
-func serializeModel(s *jsonschema.Schema, v any) any {
+func serializeModel(s *jsonschema.Schema, v any) any { return renderModel(s, v, true) }
+
+func renderModel(s *jsonschema.Schema, v any, omitNull bool) any {
 	if v == nil {
 		return nil
 	}
 	if s.Ref != nil {
-		return serializeModel(s.Ref, v)
+		return renderModel(s.Ref, v, omitNull)
 	}
 	if len(s.AnyOf) == 2 && s.AnyOf[1].Types != nil && slices.Equal(s.AnyOf[1].Types.ToStrings(), []string{"null"}) {
-		return serializeModel(s.AnyOf[0], v)
+		return renderModel(s.AnyOf[0], v, omitNull)
 	}
 	for _, option := range s.OneOf {
 		if option.Validate(v) == nil {
-			return serializeModel(option, v)
+			return renderModel(option, v, omitNull)
 		}
 	}
 	switch x := v.(type) {
@@ -204,8 +232,8 @@ func serializeModel(s *jsonschema.Schema, v any) any {
 		}
 		data := domain.Object{}
 		for name, field := range s.Properties {
-			if value, ok := x[name]; ok && value != nil {
-				data[productWireNames[field].output] = serializeModel(field, value)
+			if value, ok := x[name]; ok && (!omitNull || value != nil) {
+				data[productWireNames[field].output] = renderModel(field, value, omitNull)
 			}
 		}
 		return data
@@ -215,9 +243,83 @@ func serializeModel(s *jsonschema.Schema, v any) any {
 		}
 		items := make([]any, len(x))
 		for i, y := range x {
-			items[i] = serializeModel(s.Items2020, y)
+			items[i] = renderModel(s.Items2020, y, omitNull)
 		}
 		return items
 	}
 	return v
+}
+
+func productTimestamp(v any) (string, bool) {
+	raw, _ := v.(string)
+	switch x := v.(type) {
+	case json.Number:
+		raw = x.String()
+	case float64:
+		raw = strconv.FormatFloat(x, 'g', -1, 64)
+	case int:
+		raw = strconv.Itoa(x)
+	}
+	value, err := time.Parse(time.RFC3339Nano, raw)
+	zone := "Z07:00"
+	if err != nil {
+		zone = ""
+		value, err = time.Parse("2006-01-02T15:04:05", raw)
+		if err != nil {
+			value, err = time.Parse(time.DateOnly, raw)
+		}
+		if err != nil {
+			epoch, err := strconv.ParseFloat(raw, 64)
+			if err != nil || math.IsInf(epoch, 0) || math.IsNaN(epoch) || math.Abs(epoch) > 253402300799999 {
+				return "", false
+			}
+			if math.Abs(epoch) > 2e10 {
+				epoch /= 1000
+			}
+			seconds, fraction := math.Modf(epoch)
+			value = time.Unix(int64(seconds), int64(math.Round(fraction*1e6))*1000).UTC()
+			if value.Year() < 1 || value.Year() > 9999 {
+				return "", false
+			}
+			zone = "Z07:00"
+		}
+	}
+	layout := "2006-01-02T15:04:05"
+	if value.Nanosecond()/1000 != 0 {
+		layout += ".000000"
+	}
+	return value.Format(layout + zone), true
+}
+
+func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
+	switch s {
+	case productModels["KnowledgeFSPublicFailureResponse"], productModels["KnowledgeFSSourceCredentialTestResponse"], productModels["KnowledgeFSSourceWorkflowResponse"]:
+		if s.Validate(row) != nil {
+			return false
+		}
+	default:
+		return true
+	}
+	switch s {
+	case productModels["KnowledgeFSPublicFailureResponse"]:
+		safe := domain.PublicProductFailure(row)
+		if safe == nil {
+			return false
+		}
+		row["message"] = safe["message"]
+	case productModels["KnowledgeFSSourceWorkflowResponse"]:
+		if failure, ok := row["failure"].(domain.Object); ok && row["state"] == "failed" {
+			row["last_error_code"] = failure["code"]
+		} else {
+			row["failure"] = nil
+			row["last_error_code"] = nil
+		}
+	case productModels["KnowledgeFSSourceCredentialTestResponse"]:
+		if failure, ok := row["failure"].(domain.Object); ok && row["valid"] == false {
+			row["code"], row["error"] = failure["code"], failure["message"]
+		} else {
+			row["failure"], row["error"], row["code"] = nil, nil, nil
+		}
+	}
+	return true
 }

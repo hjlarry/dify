@@ -1,0 +1,95 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+// ProductTarget is derived from Console or dataset-key authentication. A
+// request body cannot supply a remote space, principal or permission list.
+type ProductTarget struct {
+	domain.SpacePrincipal
+	Control string
+}
+
+func (s *Service) productGrant(ctx context.Context, target ProductTarget, operation, resource string) (domain.SpaceGrant, error) {
+	var empty domain.SpaceGrant
+	a := domain.SpaceAccess{SpacePrincipal: target.SpacePrincipal, Product: true, Control: target.Control, Operation: operation, Resource: resource}
+	if _, err := a.Policy(); err != nil {
+		return empty, domain.ErrProductRequest
+	}
+	if err := s.SpaceGate.Require(ctx, a.Tenant); err != nil {
+		return empty, err
+	}
+	if a.Channel == "interactive" && !strings.HasPrefix(a.Control, "namespace:") {
+		subject, err := s.SpaceSubject(ctx, a.Tenant, a.User, a.Control)
+		if err != nil {
+			return empty, err
+		}
+		a.Permissions = subject.Permissions
+	}
+	g, err := s.Spaces.grant(ctx, a)
+	switch {
+	case errors.Is(err, domain.ErrSpaceDisabled):
+		return empty, domain.ErrProductOperation
+	case errors.Is(err, domain.ErrSpaceDenied):
+		return empty, domain.ErrProductAccess
+	}
+	return g, err
+}
+
+func (s *Service) spaceJSON(ctx context.Context, t ProductTarget, operation, resource string, call domain.ProductCall, model string) (domain.Object, error) {
+	if s.ProductJSON == nil {
+		return nil, domain.ErrProductOperation
+	}
+	g, err := s.productGrant(ctx, t, operation, resource)
+	if err != nil {
+		return nil, err
+	}
+	return s.readProduct(ctx, g, call, model)
+}
+
+func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call domain.ProductCall, model string) (domain.Object, error) {
+	value, err := s.ProductJSON(ctx, g, call)
+	if err != nil {
+		return nil, err
+	}
+	if model == "" && value == nil {
+		return nil, nil
+	}
+	row, ok := value.(domain.Object)
+	if !ok {
+		return nil, domain.ErrRetrieval
+	}
+	result, err := productResponse("KnowledgeFS"+model, row)
+	if err != nil {
+		return nil, err
+	}
+	if id, ok := result["knowledge_space_id"].(string); ok && id != g.Space {
+		return nil, domain.ErrRetrieval
+	}
+	for _, v := range productItems(result) {
+		item, _ := v.(domain.Object)
+		if id, ok := item["knowledge_space_id"].(string); ok && id != g.Space {
+			return nil, domain.ErrRetrieval
+		}
+	}
+	return result, nil
+}
+
+func productItems(row domain.Object) []any             { items, _ := row["data"].([]any); return items }
+func productText(row domain.Object, key string) string { v, _ := row[key].(string); return v }
+
+// Validate Console/API spellings, then use the operation's serialization
+// aliases. Null entries in free-form dictionaries belong to their provider.
+func productPayload(model string, raw domain.Object) (domain.Object, error) {
+	name := "KnowledgeFS" + model
+	body, err := productResponse(name, raw)
+	if err != nil {
+		return nil, domain.ErrProductRequest
+	}
+	return serializeModel(productModels[name], body).(domain.Object), nil
+}
