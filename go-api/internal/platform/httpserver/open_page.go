@@ -3,6 +3,7 @@ package httpserver
 import (
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,12 +23,17 @@ func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
 // reject extra fields. Duplicate keys retain their first value.
 type OpenPage struct{ Page, Limit int }
 
-// OpenInteger accepts the integer strings and decimal zero suffixes used
+var groupedInteger = regexp.MustCompile(`^[+-]?[0-9]+(_[0-9]+)+$`)
+
+// OpenInteger accepts integer strings, digit separators and decimal zero suffixes used
 // by OpenAPI query and header validation.
 func OpenInteger(value string) (int, error) {
 	s := strings.TrimSpace(value)
 	if i, frac, ok := strings.Cut(s, "."); ok && len(frac) > 0 && strings.Trim(frac, "0") == "" {
 		s = i
+	}
+	if strings.Contains(s, "_") && groupedInteger.MatchString(s) {
+		s = strings.ReplaceAll(s, "_", "")
 	}
 	return strconv.Atoi(s)
 }

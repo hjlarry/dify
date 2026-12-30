@@ -42,3 +42,16 @@ func TestOpenBody(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenIntegerSeparators(t *testing.T) {
+	for raw, want := range map[string]int{"1_2": 12, " -1_00.0 ": -100, "+0_1_2": 12, "00_0": 0} {
+		if n, err := OpenInteger(raw); err != nil || n != want {
+			t.Errorf("%q: %d %v", raw, n, err)
+		}
+	}
+	for _, raw := range []string{"_1", "1_", "1__2", "-_1", "1_.0", "1.0_0", "0x1_0", "1_ 2"} {
+		if _, err := OpenInteger(raw); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+}
