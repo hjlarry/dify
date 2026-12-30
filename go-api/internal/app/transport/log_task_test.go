@@ -1,6 +1,7 @@
 package transport_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -140,5 +141,55 @@ func TestLogExportCreate(t *testing.T) {
 			}
 		}
 		f.call("POST", path+"/"+id+"/cancel", "", 200)
+	}
+}
+
+type exportMailSink struct{}
+
+func (exportMailSink) Send(context.Context, string, string, string, string) error { return nil }
+
+func TestLogExportMailPrivacy(t *testing.T) {
+	f := setup(t)
+	for _, kind := range []string{"workflow", "conversation", "agent"} {
+		_, target, path := exportFixture(t, f, kind)
+		f.auth.Mail = nil
+		created := f.call("POST", path, "{}", 202)
+		status := path + "/" + created["task_id"].(string)
+		if d := f.call("GET", status, "", 200); len(d) != 4 || d["status"] != "pending" {
+			t.Fatal(d)
+		}
+		f.call("PUT", status, `{"enabled":true}`, 403)
+		f.auth.Mail = exportMailSink{}
+		f.auth.Config.ConsoleWebURL = "https://example.org"
+		other := domain.NewExportTask(domain.Scope{Tenant: f.tenant, Account: uuid.NewString()}, kind, target, domain.ExportFilters{}, nil, nil, time.Now())
+		if err := f.store.SaveExport(t.Context(), other, ""); err != nil {
+			t.Fatal(err)
+		}
+		if d := f.call("GET", path+"/"+other.ID, "", 200); len(d) != 4 || d["email_notification"] != nil {
+			t.Fatal(d)
+		}
+		f.call("PUT", path+"/"+other.ID, `{"enabled":true}`, 404)
+		f.call("POST", path+"/"+other.ID+"/cancel", "", 404)
+		f.call("PUT", status, `{}`, 422)
+		f.call("PUT", status, `{"enabled":"yes"}`, 422)
+		for _, state := range []string{"off", "waiting", "off", "waiting"} {
+			body := `{"enabled":true}`
+			if state == "off" {
+				body = `{"enabled":false}`
+			}
+			if d := f.call("PUT", status, body, 200); d["email_notification"] != state || len(d) != 1 {
+				t.Fatal(d)
+			}
+			if d := f.call("GET", status, "", 200); d["email_notification"] != state || len(d) != 5 {
+				t.Fatal(d)
+			}
+		}
+		f.call("POST", status+"/cancel", "", 200)
+		if d := f.call("GET", status, "", 200); d["status"] != "canceled" || len(d) != 4 {
+			t.Fatal(d)
+		}
+		if d := f.call("PUT", status, `{"enabled":true}`, 200); d["email_notification"] != "off" {
+			t.Fatal(d)
+		}
 	}
 }

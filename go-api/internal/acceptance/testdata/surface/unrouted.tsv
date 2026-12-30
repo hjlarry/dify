@@ -50,13 +50,10 @@ GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
-GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/all-workspaces
 GET	/console/api/app/prompt-templates
-GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status
-GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 GET	/console/api/billing/invoices
 GET	/console/api/billing/subscription
 GET	/console/api/code-based-extension
@@ -414,10 +411,7 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/test
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/workflow-imports
 PUT	/api/connections/configuration
-PUT	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
-PUT	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
 PUT	/console/api/apps/<uuid:app_id>/network-access-group
-PUT	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/external-access
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/members

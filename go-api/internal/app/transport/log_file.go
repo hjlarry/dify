@@ -22,6 +22,8 @@ func (a API) exportRoutes(mux *http.ServeMux) {
 		a.handle(mux, "GET", path+"/preview", "", false, exportAction(kind, a.previewExport))
 		a.handle(mux, "POST", path, "", false, exportAction(kind, a.createExport))
 		a.handle(mux, "GET", path+"/latest", "", false, exportAction(kind, a.latestExport))
+		a.handle(mux, "GET", path+"/{task}", "", false, exportAction(kind, a.exportStatus))
+		a.handle(mux, "PUT", path+"/{task}", "", false, exportAction(kind, a.exportStatus))
 		a.handle(mux, "POST", path+"/{task}/cancel", "", false, exportAction(kind, a.cancelExport))
 		a.handle(mux, "POST", path+"/{task}/download-url", "", false, exportAction(kind, a.issueExportLink))
 	}

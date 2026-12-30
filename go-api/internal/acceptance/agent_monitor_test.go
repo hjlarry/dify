@@ -18,12 +18,13 @@ type monitorFixture struct {
 	agent, app, caller, flow, workflow, conversation, message, source string
 }
 
-func monitorSetup(t *testing.T) monitorFixture {
+func monitorSetup(t *testing.T, env ...string) monitorFixture {
 	t.Helper()
 	db := pgtest.Open(t)
 	d := isolated(t, db, modelDaemon(t))
 	const secret = "test-log-sources"
 	d.env = append(d.env, "SECRET_KEY="+secret)
+	d.env = append(d.env, env...)
 	d.start("api")
 	d.Login()
 	target := d.JSON("POST", "agent", object{"name": "Writer"}, 201)

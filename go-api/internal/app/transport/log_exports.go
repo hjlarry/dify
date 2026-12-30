@@ -1,7 +1,9 @@
 package transport
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -115,5 +117,38 @@ func (a API) cancelExport(w http.ResponseWriter, r *http.Request, sc domain.Scop
 		return err
 	}
 	writeExport(w, http.StatusOK, exportState(t))
+	return nil
+}
+
+func (a API) exportStatus(w http.ResponseWriter, r *http.Request, sc domain.Scope, kind, target, id string) error {
+	ctx := r.Context()
+	t, err := a.Service.ExportStatus(ctx, sc, kind, target, id)
+	if err != nil {
+		return err
+	}
+	if r.Method == http.MethodPut {
+		var body struct {
+			Enabled *bool `json:"enabled"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, bodyLimit))
+		if err := dec.Decode(&body); err != nil || body.Enabled == nil || dec.Decode(new(any)) != io.EOF {
+			return identity.Reject(422, "unprocessable_entity", "A boolean enabled field is required.")
+		}
+		state, err := a.Service.SetExportMail(ctx, sc, t, *body.Enabled)
+		if err != nil {
+			return err
+		}
+		writeExport(w, http.StatusOK, domain.View{"email_notification": state})
+		return nil
+	}
+	data := exportState(t)
+	state, err := a.Service.ExportMailState(ctx, sc, t)
+	if err != nil {
+		return err
+	}
+	if state != "" {
+		data["email_notification"] = state
+	}
+	writeExport(w, http.StatusOK, data)
 	return nil
 }

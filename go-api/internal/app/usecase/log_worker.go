@@ -70,7 +70,13 @@ func (s *Service) processExport(ctx context.Context, tenant string) error {
 	if err != nil || task.ID == "" {
 		return err
 	}
-	return s.executeExport(ctx, task, 30*time.Second)
+	if err = s.executeExport(ctx, task, 30*time.Second); err != nil {
+		return err
+	}
+	if s.exportMailAvailable() {
+		_, err = s.enqueueExportMail(ctx, task, "queue")
+	}
+	return err
 }
 
 func (s *Service) executeExport(ctx context.Context, task domain.ExportTask, interval time.Duration) error {

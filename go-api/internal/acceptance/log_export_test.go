@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -13,7 +14,27 @@ import (
 )
 
 func TestLogExportJourney(t *testing.T) {
-	m := monitorSetup(t)
+	type mail struct {
+		To            []string
+		HTML, Subject string
+	}
+	delivered := make(chan mail, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var letter mail
+		if r.URL.Path != "/emails" || r.Method != "POST" || json.NewDecoder(r.Body).Decode(&letter) != nil || uuid.Validate(r.Header.Get("Idempotency-Key")) != nil {
+			t.Error("unexpected mail request")
+			w.WriteHeader(400)
+			return
+		}
+		select {
+		case delivered <- letter:
+		default:
+			t.Error("duplicate delivery")
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(srv.Close)
+	m := monitorSetup(t, "MAIL_TYPE=resend", "RESEND_API_URL="+srv.URL, "RESEND_API_KEY=local", "MAIL_DEFAULT_SEND_FROM=Dify <test@example.org>")
 	_, run := m.addMonitorHistory()
 	chat := m.JSON("POST", "apps", object{"mode": "chat", "name": "Export chat"}, 201)["id"].(string)
 	conv := uuid.NewString()
@@ -43,6 +64,19 @@ func TestLogExportJourney(t *testing.T) {
 			t.Fatal(task)
 		}
 	}
+	notify := func(job request, enabled bool, want string) {
+		t.Helper()
+		path := job.path + "/" + ids[job.kind]
+		if got := m.JSON("PUT", path, object{"enabled": enabled}, 200); got["email_notification"] != want {
+			t.Fatal(got)
+		}
+		if got := m.JSON("GET", path, nil, 200); got["email_notification"] != want {
+			t.Fatal(got)
+		}
+	}
+	notify(jobs[0], true, "waiting")
+	notify(jobs[1], true, "waiting")
+	notify(jobs[1], false, "off")
 	// Recover a writer whose lease expired after it had started writing.
 	key := "conversation_log_export:{" + m.Tenant + "}:" + chat + ":" + ids["conversation"]
 	read := func() object {
@@ -78,7 +112,32 @@ func TestLogExportJourney(t *testing.T) {
 			return true
 		})
 	}
+	notify(jobs[2], true, "queued")
+	notify(jobs[2], true, "queued")
+	notify(jobs[0], false, "queued")
+	m.await("mail for two exports", func() bool { return len(delivered) >= 2 })
 	stop()
+	if len(delivered) != 2 {
+		t.Fatal(len(delivered))
+	}
+	want := map[string]bool{}
+	for _, job := range []request{jobs[0], jobs[2]} {
+		want[m.URL+"/log-exports/"+m.Tenant+"/"+job.kind+"/"+job.target+"/"+ids[job.kind]] = true
+	}
+	for range 2 {
+		letter := <-delivered
+		if len(letter.To) != 1 || letter.Subject == "" || strings.Contains(letter.HTML, "/files/log-exports/") {
+			t.Fatal(letter.Subject)
+		}
+		for path := range want {
+			if strings.Contains(letter.HTML, path) {
+				delete(want, path)
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Fatal("missing notification", want)
+	}
 	if final := read(); final["attempt"] != 2.0 || !strings.HasSuffix(final["storage_key"].(string), "/2.csv") {
 		t.Fatal(final)
 	}
