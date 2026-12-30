@@ -31,12 +31,14 @@ ORDER BY m.created_at DESC LIMIT 1;
 SELECT pr.form_id,pr.node_id,pr.type_ FROM workflow_pause_reasons pr WHERE pr.pause_id=sqlc.arg(pause_id)::text::uuid ORDER BY pr.created_at,pr.id;
 
 -- name: BindLegacyPause :execrows
-UPDATE workflow_runs r SET task_id=sqlc.arg(task)::text::uuid
+UPDATE workflow_runs r SET task_id=sqlc.arg(task)::text::uuid,
+ connection_context=coalesce(r.connection_context,sqlc.narg(connection_context)::text)
 FROM workflow_pauses p
 WHERE r.id=sqlc.arg(run_id)::text::uuid AND r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid
  AND r.workflow_id=sqlc.arg(workflow)::text::uuid AND r.created_by=sqlc.arg(actor)::text::uuid
  AND replace(r.created_by_role,'_','-')=sqlc.arg(actor_role)::text
  AND (r.task_id IS NULL OR r.task_id=sqlc.arg(task)::text::uuid)
+ AND (r.connection_context IS NULL OR r.connection_context::jsonb=sqlc.narg(connection_context)::text::jsonb)
  AND r.status='paused' AND r.stop_requested_at IS NULL AND r.version=sqlc.arg(version_)::text AND r.graph=sqlc.arg(graph)::text
  AND p.workflow_run_id=r.id AND p.workflow_id=r.workflow_id AND p.id=sqlc.arg(pause_id)::text::uuid
  AND p.state_object_key=sqlc.arg(object_key)::text AND p.resumed_at IS NULL

@@ -108,17 +108,14 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 				return domain.ErrActiveLimit
 			}
 		}
-		var connectionContext *string
+		connectionContext, err := encodeGuestContext(e)
+		if err != nil {
+			return err
+		}
 		if e.Connections != nil {
 			if err := guestaccess.Lock(ctx, q, *e.Connections); err != nil {
 				return err
 			}
-			data, err := json.Marshal(e.Connections)
-			if err != nil {
-				return err
-			}
-			encoded := string(data)
-			connectionContext = &encoded
 		}
 		if s.beginMessage != nil {
 			if err = s.beginMessage(ctx, q); err != nil {

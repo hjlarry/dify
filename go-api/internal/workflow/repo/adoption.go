@@ -63,6 +63,10 @@ func (s Runs) InstallLegacy(ctx context.Context, e domain.Execution, p domain.Su
 	if !e.Valid() || !p.Pause.Valid(o) {
 		return domain.ErrPause
 	}
+	guest, err := encodeGuestContext(e)
+	if err != nil {
+		return err
+	}
 	payload, err := json.Marshal(e)
 	if err != nil {
 		return err
@@ -72,7 +76,7 @@ func (s Runs) InstallLegacy(ctx context.Context, e domain.Execution, p domain.Su
 		if _, err = q.LockExecutionApp(ctx, sqlc.LockExecutionAppParams{Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Role, Conversation: o.Conversation}); err != nil {
 			return noRow(err, domain.ErrNoWorkflow)
 		}
-		if err = expectOne(q.BindLegacyPause(ctx, sqlc.BindLegacyPauseParams{Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, RunID: o.Run, Task: e.Task, Actor: o.User, ActorRole: o.Role, Version: v.Version, Graph: v.Graph, PauseID: p.Pause.ID, ObjectKey: p.Pause.Key})); err != nil {
+		if err = expectOne(q.BindLegacyPause(ctx, sqlc.BindLegacyPauseParams{ConnectionContext: guest, Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, RunID: o.Run, Task: e.Task, Actor: o.User, ActorRole: o.Role, Version: v.Version, Graph: v.Graph, PauseID: p.Pause.ID, ObjectKey: p.Pause.Key})); err != nil {
 			return err
 		}
 		if err = checkPauseForms(ctx, q, p.Pause, p.Forms); err != nil {

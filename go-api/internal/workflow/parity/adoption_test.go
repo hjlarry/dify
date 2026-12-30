@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/workflow"
@@ -164,6 +165,85 @@ func TestPythonPauseScanRejectsIncompleteRuns(t *testing.T) {
 				if n, err := s.ImportPauses(ctx, false); err != nil || n != 1 {
 					t.Fatal(n, err)
 				}
+			}
+		})
+	}
+}
+
+// Reuse the recorded 0.10.0 executor state. Only adapt its external owner,
+// completed tool's credential source and 1.21.1 invocation envelope.
+func TestPythonPauseGuestBindings(t *testing.T) {
+	for _, persisted := range []bool{false, true} {
+		t.Run(map[bool]string{false: "object", true: "database"}[persisted], func(t *testing.T) {
+			c, s, o, _, _ := preparePythonPause(t, "resume")
+			ctx, db := t.Context(), c.Storage.PG
+			orig := o.User
+			o.Role = "end-user"
+			if err := db.QueryRow(ctx, `UPDATE end_users SET type='browser' WHERE app_id=$1 RETURNING id::text`, o.App).Scan(&o.User); err != nil {
+				t.Fatal(err)
+			}
+			var key, graph string
+			if err := db.QueryRow(ctx, `SELECT p.state_object_key,r.graph FROM workflow_pauses p JOIN workflow_runs r ON r.id=p.workflow_run_id WHERE r.id=$1`, o.Run).Scan(&key, &graph); err != nil {
+				t.Fatal(err)
+			}
+			graph = strings.Replace(graph, `"type":"tool"`, `"type":"tool","credential_source":"end_user","end_user_auth":{"purpose":"Time","allowed_credential_types":["api-key"]}`, 1)
+			pgtest.Exec(t, db, `UPDATE workflows SET version='original',graph=$1 WHERE id=$2`, graph, o.Workflow)
+			pgtest.Exec(t, db, `UPDATE workflow_runs SET triggered_from='app-run',version='original',created_by_role='end_user',created_by=$1,graph=$2 WHERE id=$3`, o.User, graph, o.Run)
+			pgtest.Exec(t, db, `UPDATE workflow_node_executions SET created_by_role='end_user',created_by=$1 WHERE workflow_run_id=$2`, o.User, o.Run)
+			pgtest.Exec(t, db, `UPDATE human_input_form_recipients SET recipient_type='standalone_web_app',recipient_payload='{"TYPE":"standalone_web_app"}' WHERE form_id IN(SELECT id FROM human_input_forms WHERE workflow_run_id=$1)`, o.Run)
+			objects := s.FormService().Objects
+			data, err := objects.Read(ctx, key, 128<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var state map[string]any
+			if err = json.Unmarshal([]byte(strings.ReplaceAll(string(data), orig, o.User)), &state); err != nil {
+				t.Fatal(err)
+			}
+			entity := state["generate_entity"].(map[string]any)["entity"].(map[string]any)
+			entity["user_from"] = "end-user"
+			entity["invoke_from"] = "web-app"
+			selected := connection.Execution{Guest: o.Guest(), Revision: uuid.NewString(), Workflow: o.Workflow, Selections: []connection.Binding{{Node: "tool", Provider: "langgenius/time/time", ID: uuid.NewString()}}}
+			set := func(selection connection.Execution) {
+				entity["connection_context"] = selection
+				raw, _ := json.Marshal(state)
+				if err = objects.Replace(ctx, key, raw); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wrong := selected
+			wrong.User = uuid.NewString()
+			set(wrong)
+			if err = s.ImportPause(ctx, o.Run, false); !errors.Is(err, domain.ErrPause) {
+				t.Fatal("invalid owner", err)
+			}
+			set(selected)
+			if persisted {
+				raw, _ := json.Marshal(wrong)
+				pgtest.Exec(t, db, `UPDATE workflow_runs SET connection_context=$1 WHERE id=$2`, string(raw), o.Run)
+				if err = s.ImportPause(ctx, o.Run, false); !errors.Is(err, domain.ErrPause) {
+					t.Fatal("mismatched stored owner", err)
+				}
+				raw, _ = json.Marshal(selected)
+				pgtest.Exec(t, db, `UPDATE workflow_runs SET connection_context=$1 WHERE id=$2`, string(raw), o.Run)
+				old := selected
+				old.Revision = uuid.NewString()
+				set(old)
+			}
+			if err = s.ImportPause(ctx, o.Run, false); err != nil {
+				t.Fatal("verify", err)
+			}
+			if err = s.ImportPause(ctx, o.Run, true); err != nil {
+				t.Fatal("import", err)
+			}
+			var payload []byte
+			var raw string
+			if err = db.QueryRow(ctx, `SELECT j.payload,r.connection_context FROM go_workflow_jobs j JOIN workflow_runs r ON j.run_id=r.id WHERE j.run_id=$1 AND j.state='paused'`, o.Run).Scan(&payload, &raw); err != nil {
+				t.Fatal(err)
+			}
+			var e domain.Execution
+			if json.Unmarshal(payload, &e) != nil || e.Connections == nil || !e.Connections.ValidFor(o.Guest(), o.Workflow) || e.Connections.Revision != selected.Revision || !strings.Contains(raw, selected.Revision) {
+				t.Fatal("wrong adopted selection")
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"reflect"
@@ -41,4 +42,39 @@ func (s Runs) ValidateGuestRun(ctx context.Context, e domain.Execution) error {
 		}
 		return nil
 	})
+}
+
+func encodeGuestContext(e domain.Execution) (*string, error) {
+	if e.Connections == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(e.Connections)
+	if err != nil {
+		return nil, err
+	}
+	encoded := string(raw)
+	return &encoded, nil
+}
+
+// The durable WorkflowRun is authoritative over the pause object on 1.21.1.
+// An earlier object may predate the column and carry the only copy.
+func (s Runs) LegacyGuestContext(ctx context.Context, o domain.RunOwner, embedded json.RawMessage) (*connection.Execution, error) {
+	stored, err := sqlc.New(s.Pool).ReadRunGuestContext(ctx, sqlc.ReadRunGuestContextParams{Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, RunID: o.Run, Visitor: o.User})
+	if err != nil {
+		return nil, noRow(err, domain.ErrPause)
+	}
+	raw := embedded
+	if stored != nil {
+		raw = []byte(*stored)
+	}
+	if stored == nil && (len(raw) == 0 || string(raw) == "null") {
+		return nil, nil
+	}
+	var selected connection.Execution
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if !json.Valid(raw) || d.Decode(&selected) != nil || !selected.ValidFor(o.Guest(), o.Workflow) {
+		return nil, domain.ErrPause
+	}
+	return &selected, nil
 }

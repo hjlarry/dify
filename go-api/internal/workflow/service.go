@@ -297,7 +297,7 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 	}
 	o, v := j.Owner, j.Definition
 	if j.Connections != nil {
-		if s.Personal == nil || !errors.Is(identity.CheckServiceGraph(v.Graph), identity.ErrAppAuth) {
+		if s.Personal == nil || !guestRunMatchesGraph(j.Execution) {
 			return prog, domain.ErrRunConflict
 		}
 		if err := s.Runs.ValidateGuestRun(ctx, j.Execution); err != nil {

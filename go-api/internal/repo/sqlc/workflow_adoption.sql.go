@@ -12,35 +12,39 @@ import (
 )
 
 const bindLegacyPause = `-- name: BindLegacyPause :execrows
-UPDATE workflow_runs r SET task_id=$1::text::uuid
+UPDATE workflow_runs r SET task_id=$1::text::uuid,
+ connection_context=coalesce(r.connection_context,$2::text)
 FROM workflow_pauses p
-WHERE r.id=$2::text::uuid AND r.tenant_id=$3::text::uuid AND r.app_id=$4::text::uuid
- AND r.workflow_id=$5::text::uuid AND r.created_by=$6::text::uuid
- AND replace(r.created_by_role,'_','-')=$7::text
+WHERE r.id=$3::text::uuid AND r.tenant_id=$4::text::uuid AND r.app_id=$5::text::uuid
+ AND r.workflow_id=$6::text::uuid AND r.created_by=$7::text::uuid
+ AND replace(r.created_by_role,'_','-')=$8::text
  AND (r.task_id IS NULL OR r.task_id=$1::text::uuid)
- AND r.status='paused' AND r.stop_requested_at IS NULL AND r.version=$8::text AND r.graph=$9::text
- AND p.workflow_run_id=r.id AND p.workflow_id=r.workflow_id AND p.id=$10::text::uuid
- AND p.state_object_key=$11::text AND p.resumed_at IS NULL
+ AND (r.connection_context IS NULL OR r.connection_context::jsonb=$2::text::jsonb)
+ AND r.status='paused' AND r.stop_requested_at IS NULL AND r.version=$9::text AND r.graph=$10::text
+ AND p.workflow_run_id=r.id AND p.workflow_id=r.workflow_id AND p.id=$11::text::uuid
+ AND p.state_object_key=$12::text AND p.resumed_at IS NULL
  AND NOT EXISTS(SELECT 1 FROM go_workflow_jobs j WHERE j.run_id=r.id)
 `
 
 type BindLegacyPauseParams struct {
-	Task      string `json:"task"`
-	RunID     string `json:"run_id"`
-	Tenant    string `json:"tenant"`
-	App       string `json:"app"`
-	Workflow  string `json:"workflow"`
-	Actor     string `json:"actor"`
-	ActorRole string `json:"actor_role"`
-	Version   string `json:"version_"`
-	Graph     string `json:"graph"`
-	PauseID   string `json:"pause_id"`
-	ObjectKey string `json:"object_key"`
+	Task              string  `json:"task"`
+	ConnectionContext *string `json:"connection_context"`
+	RunID             string  `json:"run_id"`
+	Tenant            string  `json:"tenant"`
+	App               string  `json:"app"`
+	Workflow          string  `json:"workflow"`
+	Actor             string  `json:"actor"`
+	ActorRole         string  `json:"actor_role"`
+	Version           string  `json:"version_"`
+	Graph             string  `json:"graph"`
+	PauseID           string  `json:"pause_id"`
+	ObjectKey         string  `json:"object_key"`
 }
 
 func (q *Queries) BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error) {
 	result, err := q.db.Exec(ctx, bindLegacyPause,
 		arg.Task,
+		arg.ConnectionContext,
 		arg.RunID,
 		arg.Tenant,
 		arg.App,

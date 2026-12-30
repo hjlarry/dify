@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 
+	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -57,10 +59,11 @@ func (s *Service) ImportPause(ctx context.Context, id string, apply bool) error 
 		Version    string `json:"version"`
 		Invocation struct {
 			Entity struct {
-				Origin string `json:"invoke_from"`
-				Entry  string `json:"root_node_id"`
-				Task   string `json:"task_id"`
-				Query  string `json:"query"`
+				Origin      string          `json:"invoke_from"`
+				Entry       string          `json:"root_node_id"`
+				Task        string          `json:"task_id"`
+				Query       string          `json:"query"`
+				Connections json.RawMessage `json:"connection_context"`
 			} `json:"entity"`
 		} `json:"generate_entity"`
 	}
@@ -75,6 +78,17 @@ func (s *Service) ImportPause(ctx context.Context, id string, apply bool) error 
 	v := domain.Version{ID: o.Workflow, Tenant: o.Tenant, App: o.App, Mode: o.Mode, Version: run.Version, Type: run.Type, Graph: graph}
 	hash := sha256.Sum256(data)
 	e := domain.Execution{Owner: o, Task: entity.Task, Definition: v, Origin: entity.Origin, Entry: entity.Entry, Inputs: run.Inputs, Trigger: run.Trigger, Query: entity.Query, Message: run.Message, LegacyDigest: hash[:]}
+	if e.Origin == "web-app" && o.Role == "end-user" {
+		e.Connections, err = s.Runs.LegacyGuestContext(ctx, o, entity.Connections)
+		if err != nil {
+			return err
+		}
+		if !guestRunMatchesGraph(e) {
+			return domain.ErrPause
+		}
+	} else if len(entity.Connections) != 0 && string(entity.Connections) != "null" {
+		return domain.ErrPause
+	}
 	if !e.Valid() {
 		return domain.ErrPause
 	}
@@ -128,4 +142,32 @@ func (s *Service) ImportPause(ctx context.Context, id string, apply bool) error 
 		return err
 	}
 	return s.Runs.InstallLegacy(ctx, e, p, events)
+}
+
+func guestRunMatchesGraph(e domain.Execution) bool {
+	graph := e.Definition.Graph
+	if e.Connections == nil {
+		return identity.CheckServiceGraph(graph) == nil
+	}
+	if !errors.Is(identity.CheckServiceGraph(graph), identity.ErrAppAuth) {
+		return false
+	}
+	var parsed app.PublishedGraph
+	if json.Unmarshal([]byte(graph), &parsed) != nil || parsed.ValidateConnections() != nil {
+		return false
+	}
+	reqs, err := parsed.ConnectionRequirements()
+	if err != nil || len(reqs) != len(e.Connections.Selections) {
+		return false
+	}
+	roots := make(map[string]string, len(reqs))
+	for _, r := range reqs {
+		roots[r.Node] = r.Provider
+	}
+	for _, selection := range e.Connections.Selections {
+		if roots[selection.Node] != selection.Provider {
+			return false
+		}
+	}
+	return true
 }
