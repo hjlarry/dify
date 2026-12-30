@@ -216,3 +216,17 @@ func TestDeviceTokenSettings(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAdministrativeInnerAPI(t *testing.T) {
+	t.Setenv("INNER_API_KEY_FOR_PLUGIN", "plugin")
+	t.Setenv("INNER_API_KEY", "")
+	t.Setenv("INNER_API", "")
+	if cfg := LoadFromEnv(); cfg.InnerAPI || cfg.InnerAPIKey != "" || cfg.PluginInnerKey != "plugin" {
+		t.Fatal("unexpected inner API defaults")
+	}
+	t.Setenv("INNER_API_KEY", "admin")
+	t.Setenv("INNER_API", "true")
+	if cfg := LoadFromEnv(); !cfg.InnerAPI || cfg.InnerAPIKey != "admin" || cfg.PluginInnerKey != "plugin" {
+		t.Fatal("wrong inner API configuration")
+	}
+}

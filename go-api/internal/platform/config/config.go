@@ -31,6 +31,8 @@ type Config struct {
 	MarketplaceAPIURL                     string
 	PluginDaemonKey                       string
 	PluginInnerKey                        string
+	InnerAPI                              bool
+	InnerAPIKey                           string
 	AgentShellEnabled                     bool
 	Tracing                               Tracing
 	AgentMeteringEnabled                  bool
@@ -106,6 +108,8 @@ func LoadFromEnv() Config {
 		EndpointURLTemplate:  envOr("ENDPOINT_URL_TEMPLATE", "http://localhost:5002/e/{hook_id}"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
+		InnerAPI:             envBool("INNER_API", false),
+		InnerAPIKey:          os.Getenv("INNER_API_KEY"),
 		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),
 		Tracing:              loadTracing(),
 		AgentMeteringEnabled: envBool("AGENT_SANDBOX_METERING_ENABLED", false),
