@@ -35,7 +35,8 @@ func (s *Store) RegisterAccount(ctx context.Context, in domain.Registration) err
 		return domain.ErrNormalizedEmailInUse
 	}
 	if in.Workspace != nil {
-		return s.commitOwnerWorkspace(ctx, tx, in.ID, *in.Workspace)
+		_, err = s.commitWorkspace(ctx, tx, in.ID, *in.Workspace)
+		return err
 	}
 	return commitRegistration(ctx, tx)
 }
@@ -51,16 +52,42 @@ func commitRegistration(ctx context.Context, tx pgx.Tx) error {
 	return errors.Join(domain.ErrCommitUncertain, err)
 }
 
-func (s *Store) commitOwnerWorkspace(ctx context.Context, tx pgx.Tx, owner string, in domain.OwnerWorkspace) (err error) {
+func (s *Store) ProvisioningOwner(ctx context.Context, email string) (string, error) {
+	id, err := sqlc.New(s.pool).ProvisioningOwner(ctx, email)
+	return id, notFound(err, domain.ErrAccountMissing)
+}
+
+func (s *Store) ProvisionWorkspace(ctx context.Context, owner string, in domain.OwnerWorkspace) (domain.ProvisionedWorkspace, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.ProvisionedWorkspace{}, err
+	}
+	defer tx.Rollback(ctx)
+	if owner != "" {
+		if _, err := sqlc.New(tx).LockAccount(ctx, owner); err != nil {
+			return domain.ProvisionedWorkspace{}, notFound(err, domain.ErrAccountMissing)
+		}
+	}
+	return s.commitWorkspace(ctx, tx, owner, in)
+}
+
+func (s *Store) commitWorkspace(ctx context.Context, tx pgx.Tx, owner string, in domain.OwnerWorkspace) (out domain.ProvisionedWorkspace, err error) {
 	q := sqlc.New(tx)
 	if in.Prepare != nil {
-		if err := in.Prepare(ctx); err != nil {
-			return err
+		if err = in.Prepare(ctx); err != nil {
+			return out, err
 		}
+	}
+	n, err := q.ReserveWorkspace(ctx, sqlc.ReserveWorkspaceParams{Tenant: in.ID, Name: in.Name})
+	if err != nil {
+		return out, err
+	}
+	if n != 1 {
+		return out, domain.ErrWorkspaceIDConflict
 	}
 	public, err := s.keys.Create(ctx, in.ID, false)
 	if err != nil {
-		return err
+		return out, err
 	}
 	defer func() {
 		if err != nil && !errors.Is(err, domain.ErrCommitUncertain) {
@@ -69,24 +96,30 @@ func (s *Store) commitOwnerWorkspace(ctx context.Context, tx pgx.Tx, owner strin
 			}
 		}
 	}()
-	if err = q.CreateSetupTenant(ctx, sqlc.CreateSetupTenantParams{Tenant: in.ID, Name: in.Name, PublicKey: public}); err != nil {
-		return err
+	row, err := q.BindWorkspacePublicKey(ctx, sqlc.BindWorkspacePublicKeyParams{Tenant: in.ID, PublicKey: public})
+	if err != nil {
+		return out, err
 	}
-	if err = q.CreateOwnerMembership(ctx, sqlc.CreateOwnerMembershipParams{Tenant: in.ID, Account: owner}); err != nil {
-		return err
+	if owner != "" {
+		if err = q.CreateOwnerMembership(ctx, sqlc.CreateOwnerMembershipParams{Tenant: in.ID, Account: owner}); err != nil {
+			return out, err
+		}
+		if err = q.MarkFirstWorkspace(ctx, sqlc.MarkFirstWorkspaceParams{Account: owner, Tenant: in.ID}); err != nil {
+			return out, err
+		}
 	}
 	if err = initializePluginUpgrades(ctx, q, in.ID); err != nil {
-		return err
-	}
-	if err = q.MarkFirstWorkspace(ctx, sqlc.MarkFirstWorkspaceParams{Account: owner, Tenant: in.ID}); err != nil {
-		return err
+		return out, err
 	}
 	if in.BeforeCommit != nil {
 		if err = in.BeforeCommit(ctx); err != nil {
-			return err
+			return out, err
 		}
 	}
-	return commitRegistration(ctx, tx)
+	if err = commitRegistration(ctx, tx); err != nil {
+		return out, err
+	}
+	return domain.ProvisionedWorkspace{ID: in.ID, Name: in.Name, PublicKey: public, Plan: row.Plan, Status: row.Status, Created: row.CreatedAt.Time, Updated: row.UpdatedAt.Time}, nil
 }
 
 func initializePluginUpgrades(ctx context.Context, q *sqlc.Queries, tenant string) error {
@@ -125,7 +158,7 @@ func (s *Store) ActivateWorkspace(ctx context.Context, account string, in domain
 			}
 		}
 	} else if errors.Is(err, pgx.ErrNoRows) {
-		if err = s.commitOwnerWorkspace(ctx, tx, account, in); err != nil {
+		if _, err = s.commitWorkspace(ctx, tx, account, in); err != nil {
 			return out, err
 		}
 		row, err = sqlc.New(s.pool).WorkspaceActivation(ctx, account)

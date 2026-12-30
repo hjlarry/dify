@@ -61,14 +61,29 @@ func TestRegistrationProvisioning(t *testing.T) {
  and upgrade_mode='exclude' and include_plugins::text='[]' and exclude_plugins::text='[]'`, w.ID, provider.DefaultUpgradeTime(w.ID)).Scan(&n); err != nil || n != 6 {
 		t.Fatal(n, err)
 	}
-	// A collision at exclusive key creation must never unlink a prior key.
+	// An existing workspace must be detected before touching its key.
 	in.ID = uuid.NewString()
 	in.Email = "second@example.com"
-	if err := s.RegisterAccount(ctx, in); !errors.Is(err, os.ErrExist) {
+	if err := s.RegisterAccount(ctx, in); !errors.Is(err, domain.ErrWorkspaceIDConflict) {
 		t.Fatal(err)
 	}
 	if _, err := s.keys.Load(ctx, w.ID, false, public); err != nil {
 		t.Fatal(err)
+	}
+	// If only the key exists, exclusive creation still protects it.
+	w.ID = uuid.NewString()
+	previous, err := s.keys.Create(ctx, w.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterAccount(ctx, in); !errors.Is(err, os.ErrExist) {
+		t.Fatal(err)
+	}
+	if _, err := s.keys.Load(ctx, w.ID, false, previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM accounts WHERE id=$1)+(SELECT count(*) FROM tenants WHERE id=$2)`, in.ID, w.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
 	}
 }
 
@@ -117,5 +132,62 @@ func TestRegistrationCommitFailure(t *testing.T) {
 		if !errors.Is(err, test.err) || errors.Is(err, domain.ErrCommitUncertain) != test.unknown {
 			t.Errorf("%v: %v", test.err, err)
 		}
+	}
+}
+
+func TestProvisionWorkspace(t *testing.T) {
+	db := pgtest.Open(t)
+	ctx := t.Context()
+	s := New(db, t.TempDir())
+	user := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO accounts(id,name,email,status) VALUES($1,'Owner','Case@example.org','uninitialized')`, user)
+	if _, err := s.ProvisioningOwner(ctx, "case@example.org"); !errors.Is(err, domain.ErrAccountMissing) {
+		t.Fatal("normalized owner", err)
+	}
+	if id, err := s.ProvisioningOwner(ctx, "Case@example.org"); err != nil || id != user {
+		t.Fatal(id, err)
+	}
+	input := domain.OwnerWorkspace{ID: uuid.NewString(), Name: "用户空间"}
+	if _, err := s.ProvisionWorkspace(ctx, uuid.NewString(), input); !errors.Is(err, domain.ErrAccountMissing) {
+		t.Fatal(err)
+	}
+	type result struct {
+		v   domain.ProvisionedWorkspace
+		err error
+	}
+	replies := make(chan result, 8)
+	for range cap(replies) {
+		go func() { v, err := s.ProvisionWorkspace(ctx, user, input); replies <- result{v, err} }()
+	}
+	var workspace domain.ProvisionedWorkspace
+	for range cap(replies) {
+		r := <-replies
+		if errors.Is(r.err, domain.ErrWorkspaceIDConflict) {
+			continue
+		}
+		if r.err != nil || workspace.ID != "" {
+			t.Fatal("duplicate creation", r.err)
+		}
+		workspace = r.v
+	}
+	if workspace.ID != input.ID || workspace.Name != input.Name || workspace.Plan != "basic" || workspace.Status != "normal" || workspace.Created.IsZero() || workspace.Updated.IsZero() {
+		t.Fatal("wrong workspace")
+	}
+	if _, err := s.keys.Load(ctx, workspace.ID, false, workspace.PublicKey); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM accounts a JOIN tenant_account_joins j ON a.id=j.account_id WHERE j.tenant_id=$1 AND j.role='owner' AND NOT j.current AND a.status='active' AND a.initialized_at IS NOT NULL AND a.first_workspace_created_at IS NOT NULL`, input.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	out, err := s.ProvisionWorkspace(ctx, "", domain.OwnerWorkspace{ID: uuid.NewString(), Name: "No owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.keys.Load(ctx, out.ID, false, out.PublicKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM tenant_plugin_auto_upgrade_strategies WHERE tenant_id=$1 AND NOT EXISTS (SELECT 1 FROM tenant_account_joins WHERE tenant_id=$1)`, out.ID).Scan(&n); err != nil || n != 6 {
+		t.Fatal(n, err)
 	}
 }

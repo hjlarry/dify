@@ -52,3 +52,17 @@ UPDATE accounts SET last_login_at=now(),last_login_ip=sqlc.arg(ip)::text,updated
    status=CASE WHEN status='pending' OR sqlc.arg(initialize)::boolean THEN 'active' ELSE status END
 WHERE id=sqlc.arg(account)::text::uuid AND email=sqlc.arg(email)
   AND status IN ('active','pending','uninitialized');
+
+-- name: ProvisioningOwner :one
+-- Preserve the exact first legacy match, even before email normalization.
+SELECT id::text FROM accounts WHERE email=sqlc.arg(email)::text LIMIT 1;
+
+-- name: ReserveWorkspace :execrows
+-- Claim a caller-selected tenant ID before creating the private key.
+INSERT INTO tenants(id,name)
+VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(name)::text) ON CONFLICT(id) DO NOTHING;
+
+-- name: BindWorkspacePublicKey :one
+UPDATE tenants SET encrypt_public_key=sqlc.arg(public_key)::text
+WHERE id=sqlc.arg(tenant)::text::uuid AND encrypt_public_key IS NULL
+RETURNING plan,status,created_at,updated_at;

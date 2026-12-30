@@ -21,6 +21,36 @@ func (q *Queries) ActivateJoinedAccount(ctx context.Context, account string) err
 	return err
 }
 
+const bindWorkspacePublicKey = `-- name: BindWorkspacePublicKey :one
+UPDATE tenants SET encrypt_public_key=$1::text
+WHERE id=$2::text::uuid AND encrypt_public_key IS NULL
+RETURNING plan,status,created_at,updated_at
+`
+
+type BindWorkspacePublicKeyParams struct {
+	PublicKey string `json:"public_key"`
+	Tenant    string `json:"tenant"`
+}
+
+type BindWorkspacePublicKeyRow struct {
+	Plan      string           `json:"plan"`
+	Status    string           `json:"status"`
+	CreatedAt pgtype.Timestamp `json:"created_at"`
+	UpdatedAt pgtype.Timestamp `json:"updated_at"`
+}
+
+func (q *Queries) BindWorkspacePublicKey(ctx context.Context, arg BindWorkspacePublicKeyParams) (BindWorkspacePublicKeyRow, error) {
+	row := q.db.QueryRow(ctx, bindWorkspacePublicKey, arg.PublicKey, arg.Tenant)
+	var i BindWorkspacePublicKeyRow
+	err := row.Scan(
+		&i.Plan,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const completeCodeLogin = `-- name: CompleteCodeLogin :execrows
 UPDATE accounts SET last_login_at=now(),last_login_ip=$1::text,updated_at=now(),
    initialized_at=CASE WHEN status='uninitialized' AND $2::boolean THEN now() ELSE initialized_at END,
@@ -170,6 +200,37 @@ type MarkFirstWorkspaceParams struct {
 func (q *Queries) MarkFirstWorkspace(ctx context.Context, arg MarkFirstWorkspaceParams) error {
 	_, err := q.db.Exec(ctx, markFirstWorkspace, arg.Account, arg.Tenant)
 	return err
+}
+
+const provisioningOwner = `-- name: ProvisioningOwner :one
+SELECT id::text FROM accounts WHERE email=$1::text LIMIT 1
+`
+
+// Preserve the exact first legacy match, even before email normalization.
+func (q *Queries) ProvisioningOwner(ctx context.Context, email string) (string, error) {
+	row := q.db.QueryRow(ctx, provisioningOwner, email)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const reserveWorkspace = `-- name: ReserveWorkspace :execrows
+INSERT INTO tenants(id,name)
+VALUES($1::text::uuid,$2::text) ON CONFLICT(id) DO NOTHING
+`
+
+type ReserveWorkspaceParams struct {
+	Tenant string `json:"tenant"`
+	Name   string `json:"name"`
+}
+
+// Claim a caller-selected tenant ID before creating the private key.
+func (q *Queries) ReserveWorkspace(ctx context.Context, arg ReserveWorkspaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reserveWorkspace, arg.Tenant, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const workspaceActivation = `-- name: WorkspaceActivation :one

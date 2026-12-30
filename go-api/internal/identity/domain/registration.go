@@ -1,6 +1,9 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 var (
 	ErrEmailInUse           = Reject(400, "email_already_in_use", "A user with this email already exists.")
@@ -12,6 +15,13 @@ type Registration struct {
 	ID, Name, Email, Language, Zone, IP, Digest, Salt, Status string
 	Workspace                                                 *OwnerWorkspace
 }
+
+type ProvisionedWorkspace struct {
+	ID, Name, Plan, Status, PublicKey string
+	Created, Updated                  time.Time
+}
+
+var ErrWorkspaceIDConflict = Reject(409, "conflict", "workspace ID already exists.")
 
 type OwnerWorkspace struct {
 	// For verified email sign-in, bind provisioning to the same address under the account lock.

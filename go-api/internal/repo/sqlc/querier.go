@@ -218,6 +218,7 @@ type Querier interface {
 	// Publication holds the application row lock. Draft saves may allocate
 	// webhook IDs but only a publication can remove an existing public route.
 	BindWorkflowWebhook(ctx context.Context, arg BindWorkflowWebhookParams) error
+	BindWorkspacePublicKey(ctx context.Context, arg BindWorkspacePublicKeyParams) (BindWorkspacePublicKeyRow, error)
 	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
@@ -957,6 +958,8 @@ type Querier interface {
 	ProviderApplications(ctx context.Context, clientID string) ([]ProviderApplicationsRow, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
+	// Preserve the exact first legacy match, even before email normalization.
+	ProvisioningOwner(ctx context.Context, email string) (string, error)
 	PruneAppTriggers(ctx context.Context, arg PruneAppTriggersParams) error
 	PruneDraftBindings(ctx context.Context, arg PruneDraftBindingsParams) error
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
@@ -1072,6 +1075,8 @@ type Querier interface {
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
 	ReserveSpaceRevokes(ctx context.Context, arg ReserveSpaceRevokesParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
+	// Claim a caller-selected tenant ID before creating the private key.
+	ReserveWorkspace(ctx context.Context, arg ReserveWorkspaceParams) (int64, error)
 	// An email change between dispatch and redemption invalidates the proof.
 	ResetAccountPassword(ctx context.Context, arg ResetAccountPasswordParams) (int64, error)
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)

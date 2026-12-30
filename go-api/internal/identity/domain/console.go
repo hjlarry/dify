@@ -87,6 +87,8 @@ type AccountStore interface {
 	SessionStatus(context.Context, string) (string, error)
 	HasActiveWorkspace(ctx context.Context, account string) (bool, error)
 	CompleteCodeLogin(ctx context.Context, account LoginAccount, ip string, initialize bool) error
+	ProvisioningOwner(ctx context.Context, email string) (string, error)
+	ProvisionWorkspace(ctx context.Context, owner string, in OwnerWorkspace) (ProvisionedWorkspace, error)
 	ActivateWorkspace(context.Context, string, OwnerWorkspace) (WorkspaceActivation, error)
 	PersonalStore
 	OpenStore
