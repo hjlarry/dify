@@ -75,6 +75,8 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 
 type AccountStore interface {
 	RegisterAccount(context.Context, Registration) error
+	SessionStatus(context.Context, string) (string, error)
+	ActivateWorkspace(context.Context, string, OwnerWorkspace) (WorkspaceActivation, error)
 	PersonalStore
 	OpenStore
 	OAuthStore

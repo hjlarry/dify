@@ -7,13 +7,18 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Store) ActiveAccount(ctx context.Context, id string) error {
+func (s *Store) SessionStatus(ctx context.Context, id string) (string, error) {
 	if s.pool == nil {
-		return domain.ErrUnavailable
+		return "", domain.ErrUnavailable
 	}
 	state, err := sqlc.New(s.pool).AccountStatus(ctx, id)
+	return state, notFound(err, domain.ErrSession)
+}
+
+func (s *Store) ActiveAccount(ctx context.Context, id string) error {
+	state, err := s.SessionStatus(ctx, id)
 	if err != nil {
-		return notFound(err, domain.ErrSession)
+		return err
 	}
 	if state != "active" {
 		return domain.ErrSession

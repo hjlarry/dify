@@ -23,3 +23,8 @@ var (
 	ErrWorkspaceCreationDenied = Reject(400, "not_allowed_create_workspace", "Workspace not found, please contact system admin to invite you to join in a workspace.")
 	ErrWorkspaceLimit          = Reject(400, "limit_exceeded", "Unable to create workspace because the maximum workspace limit was exceeded")
 )
+
+type WorkspaceActivation struct {
+	ID           string `json:"workspace_id"`
+	FirstCreated *int64 `json:"first_workspace_created_at"`
+}

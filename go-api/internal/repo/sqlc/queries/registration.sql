@@ -29,3 +29,15 @@ SELECT sqlc.arg(tenant)::text::uuid,category,
        CASE WHEN category='model' THEN 'latest' ELSE 'fix_only' END,
        sqlc.arg(upgrade_time)::integer,'exclude','[]'::json,'[]'::json
 FROM (VALUES ('tool'),('model'),('extension'),('agent-strategy'),('datasource'),('trigger')) AS categories(category);
+
+-- name: WorkspaceActivation :one
+SELECT j.tenant_id::text AS workspace_id,a.first_workspace_created_at
+FROM accounts a
+JOIN tenant_account_joins j ON j.account_id=a.id
+JOIN tenants t ON t.id=j.tenant_id AND t.status='normal'
+WHERE a.id=sqlc.arg(account)::text::uuid
+ORDER BY j.current DESC,j.id LIMIT 1;
+
+-- name: ActivateJoinedAccount :exec
+UPDATE accounts SET status='active',initialized_at=now(),updated_at=now()
+WHERE id=sqlc.arg(account)::text::uuid AND status='uninitialized';

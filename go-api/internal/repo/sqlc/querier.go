@@ -26,6 +26,7 @@ type Querier interface {
 	AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppUploadsParams) (int64, error)
 	ActivateAccount(ctx context.Context, arg ActivateAccountParams) (int64, error)
 	ActivateAgentPublication(ctx context.Context, arg ActivateAgentPublicationParams) (int64, error)
+	ActivateJoinedAccount(ctx context.Context, account string) error
 	// Serialize deliveries across API processes by locking the project's
 	// immutable activation row. A rejected first batch rolls that row back too.
 	ActivateSandboxMetering(ctx context.Context, arg ActivateSandboxMeteringParams) error
@@ -1228,6 +1229,7 @@ type Querier interface {
 	WorkflowToolProvider(ctx context.Context, arg WorkflowToolProviderParams) ([]WorkflowToolProviderRow, error)
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)
+	WorkspaceActivation(ctx context.Context, account string) (WorkspaceActivationRow, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)

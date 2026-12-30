@@ -228,3 +228,23 @@ func (c Console) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	c.writeProfile(w, r, false)
 }
+
+func (c Console) activateWorkspace(w http.ResponseWriter, r *http.Request) {
+	id, err := c.Auth.ActivationAccount(r.Context(), c.accessToken(r), r.Header.Get("X-CSRF-Token"), c.cookie(r, "csrf_token"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
+		return
+	}
+	if strings.TrimSpace(in.Name) == "" || utf8.RuneCountInString(in.Name) > 255 {
+		invalid(w, "Invalid workspace name.")
+		return
+	}
+	result, err := c.Auth.ActivateWorkspace(r.Context(), id, strings.TrimSpace(in.Name))
+	respond(w, result, err)
+}

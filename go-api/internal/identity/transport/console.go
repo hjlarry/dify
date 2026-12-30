@@ -25,6 +25,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
 	c.registerPasswordFlows(mux)
+	mux.HandleFunc("POST "+prefix+"workspaces/activate", c.activateWorkspace)
 	c.registerResourceAccess(mux)
 	mux.HandleFunc("GET /v1/{$}", func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, map[string]string{"welcome": "Dify OpenAPI", "api_version": "v1", "server_version": "1.21.1"})
@@ -121,12 +122,16 @@ func (c Console) tokens(w http.ResponseWriter, t usecase.Tokens) {
 var beaconDraft = regexp.MustCompile(`^/console/api/apps/[a-f0-9-]+/workflows/draft$`)
 var avatarFile = regexp.MustCompile(`^/console/api/accounts/[a-f0-9-]+/avatars/[a-f0-9-]+$`)
 
+func (c Console) accessToken(r *http.Request) string {
+	if cookie := c.cookie(r, "access_token"); cookie != "" {
+		return cookie
+	}
+	return domain.Bearer(r.Header.Get("Authorization"))
+}
+
 func (c Console) Required(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := c.cookie(r, "access_token")
-		if token == "" {
-			token = domain.Bearer(r.Header.Get("Authorization"))
-		}
+		token := c.accessToken(r)
 		exempt := beaconDraft.MatchString(r.URL.Path) || (r.Method == "GET" || r.Method == "HEAD") && avatarFile.MatchString(r.URL.Path)
 		sub, err := c.Auth.Authenticate(r.Context(), token, r.Header.Get("X-CSRF-Token"), c.cookie(r, "csrf_token"), !exempt)
 		if err != nil {

@@ -7,7 +7,19 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const activateJoinedAccount = `-- name: ActivateJoinedAccount :exec
+UPDATE accounts SET status='active',initialized_at=now(),updated_at=now()
+WHERE id=$1::text::uuid AND status='uninitialized'
+`
+
+func (q *Queries) ActivateJoinedAccount(ctx context.Context, account string) error {
+	_, err := q.db.Exec(ctx, activateJoinedAccount, account)
+	return err
+}
 
 const createOwnerMembership = `-- name: CreateOwnerMembership :exec
 INSERT INTO tenant_account_joins(tenant_id,account_id,role)
@@ -111,4 +123,25 @@ type MarkFirstWorkspaceParams struct {
 func (q *Queries) MarkFirstWorkspace(ctx context.Context, arg MarkFirstWorkspaceParams) error {
 	_, err := q.db.Exec(ctx, markFirstWorkspace, arg.Account, arg.Tenant)
 	return err
+}
+
+const workspaceActivation = `-- name: WorkspaceActivation :one
+SELECT j.tenant_id::text AS workspace_id,a.first_workspace_created_at
+FROM accounts a
+JOIN tenant_account_joins j ON j.account_id=a.id
+JOIN tenants t ON t.id=j.tenant_id AND t.status='normal'
+WHERE a.id=$1::text::uuid
+ORDER BY j.current DESC,j.id LIMIT 1
+`
+
+type WorkspaceActivationRow struct {
+	WorkspaceID             string           `json:"workspace_id"`
+	FirstWorkspaceCreatedAt pgtype.Timestamp `json:"first_workspace_created_at"`
+}
+
+func (q *Queries) WorkspaceActivation(ctx context.Context, account string) (WorkspaceActivationRow, error) {
+	row := q.db.QueryRow(ctx, workspaceActivation, account)
+	var i WorkspaceActivationRow
+	err := row.Scan(&i.WorkspaceID, &i.FirstWorkspaceCreatedAt)
+	return i, err
 }

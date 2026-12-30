@@ -92,3 +92,44 @@ func (s *Store) commitOwnerWorkspace(ctx context.Context, tx pgx.Tx, owner strin
 func initializePluginUpgrades(ctx context.Context, q *sqlc.Queries, tenant string) error {
 	return q.CreateWorkspaceUpgradeDefaults(ctx, sqlc.CreateWorkspaceUpgradeDefaultsParams{Tenant: tenant, UpgradeTime: provider.DefaultUpgradeTime(tenant)})
 }
+
+// Serialize activation with invitations and other tabs for this account.
+// Existing normal memberships win even if creation is now disabled.
+func (s *Store) ActivateWorkspace(ctx context.Context, account string, in domain.OwnerWorkspace) (domain.WorkspaceActivation, error) {
+	var out domain.WorkspaceActivation
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback(ctx)
+	q := sqlc.New(tx)
+	status, err := q.LockAccount(ctx, account)
+	if err != nil {
+		return out, notFound(err, domain.ErrAccountMissing)
+	}
+	if status != "active" && status != "uninitialized" {
+		return out, domain.ErrSession
+	}
+	row, err := q.WorkspaceActivation(ctx, account)
+	if err == nil {
+		if status == "uninitialized" {
+			if err = q.ActivateJoinedAccount(ctx, account); err != nil {
+				return out, err
+			}
+			if err = commitRegistration(ctx, tx); err != nil {
+				return out, err
+			}
+		}
+	} else if errors.Is(err, pgx.ErrNoRows) {
+		if err = s.commitOwnerWorkspace(ctx, tx, account, in); err != nil {
+			return out, err
+		}
+		row, err = sqlc.New(s.pool).WorkspaceActivation(ctx, account)
+		if err != nil {
+			return out, notFound(err, domain.Reject(404, "not_found", "Workspace not found."))
+		}
+	} else {
+		return out, err
+	}
+	return domain.WorkspaceActivation{ID: row.WorkspaceID, FirstCreated: timestamp(row.FirstWorkspaceCreatedAt)}, nil
+}

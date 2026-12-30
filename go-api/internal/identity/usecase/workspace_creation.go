@@ -70,3 +70,33 @@ func (c *Console) withOwnerWorkspace(ctx context.Context, owner, name string, cr
 	}
 	return provision(ctx, func(ctx context.Context) error { return ctx.Err() })
 }
+
+// Workspace activation is available before the user has a tenant, so
+// validate the account and CSRF token without requiring a membership.
+func (c *Console) ActivationAccount(ctx context.Context, access, header, cookie string) (string, error) {
+	if c.Config.Edition != "CLOUD" {
+		return "", domain.Reject(404, "not_found", "Not Found")
+	}
+	id, err := c.verifiedAccount(access, header, cookie, true)
+	if err != nil {
+		return "", err
+	}
+	status, err := c.Accounts.SessionStatus(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if status != "active" && status != "uninitialized" {
+		return "", domain.ErrSession
+	}
+	return id, nil
+}
+
+func (c *Console) ActivateWorkspace(ctx context.Context, account, name string) (domain.WorkspaceActivation, error) {
+	var out domain.WorkspaceActivation
+	err := c.withOwnerWorkspace(ctx, account, name, func(ctx context.Context, w domain.OwnerWorkspace) error {
+		var err error
+		out, err = c.Accounts.ActivateWorkspace(ctx, account, w)
+		return err
+	})
+	return out, err
+}
