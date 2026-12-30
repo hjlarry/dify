@@ -17,7 +17,12 @@ import (
 // Block the provider before final_result until the actual HTTP client
 // receives its preview, including the last partial argument fragment.
 func TestFragmentJourney(t *testing.T) {
-	const input = `{"instruction":"增加模型和输出节点","available_types":["start","llm","end"],"nodes":[{"id":"start","title":"Start","type":"start","position":{"x":0,"y":0},"outputs":[],"distance":100}],"links":[],"origin":{"x":340,"y":0},"draft":{"nodes":[{"id":"start","parent":"","data":{"title":"Start","desc":"","type":"start","variables":[]},"protected":false,"outputs":[],"handles":[]}],"links":[]}}`
+	fragmentJourney(t)
+}
+
+const canvasInput = `{"instruction":"增加模型和输出节点","available_types":["start","llm","end"],"nodes":[{"id":"start","title":"Start","type":"start","position":{"x":0,"y":0},"outputs":[],"distance":100}],"links":[],"origin":{"x":340,"y":0},"draft":{"nodes":[{"id":"start","parent":"","data":{"title":"Start","desc":"","type":"start","variables":[]},"protected":false,"outputs":[],"handles":[]}],"links":[]}}`
+
+func fragmentJourney(t *testing.T) (*deployment, func(), string, []object) {
 	const edit = `{"operations":[{"kind":"llm","id":"m","prompt":"Say hello world."},{"kind":"end","id":"e","inputs":[{"name":"answer","source":"m","output":"text"}]},{"kind":"link","id":"start","target":"m"},{"kind":"link","id":"m","target":"e"}]}`
 	const secret = "private-canvas-key"
 	ready := make(chan struct{})
@@ -55,12 +60,11 @@ func TestFragmentJourney(t *testing.T) {
 	defer release()
 	d := isolated(t, pgtest.Open(t), daemon)
 	stop := d.start("api")
-	defer stop()
 	d.Login()
 	d.JSON("POST", current+"model-providers/"+mock.Provider+"/credentials", object{"credentials": object{"api_key": secret}}, 201)
 	app := d.JSON("POST", "apps", object{"name": "Canvas", "mode": "workflow"}, 201)["id"].(string)
 	path := "apps/" + app
-	reader := d.generationStream(path+"/workflow-fragment", []byte(input))
+	reader := d.generationStream(path+"/workflow-fragment", []byte(canvasInput))
 	var changes []object
 	done := false
 	for {
@@ -102,4 +106,5 @@ func TestFragmentJourney(t *testing.T) {
 	if !done {
 		t.Fatal("no final_result")
 	}
+	return d, stop, app, changes
 }

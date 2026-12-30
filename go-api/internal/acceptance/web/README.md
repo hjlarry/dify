@@ -72,3 +72,13 @@ go test -race -count=1 ./internal/knowledge/... -run '^Test(KnowledgeFSProtocol|
 ```
 
 The KnowledgeFS checks use a separate HTTP test server and real PostgreSQL authorization state. They do not start an external KnowledgeFS installation.
+
+## Studio canvas and publication
+
+Run the extra canvas integration check from `go-api/` with the Web checkout's Node dependencies installed and the same PostgreSQL tools as the Go acceptance suite.
+
+```sh
+go test -race -tags=webinterop -count=1 -run '^TestStudioFragmentPublication$' ./internal/acceptance
+```
+
+The test starts an isolated API and a scripted model. It verifies a preview arrives before the model finishes and feeds the returned changes to the existing Studio unit suite in memory. The client reconstructs the request using `snapshotCanvas` and `privateDraft`, checks it against the server fixture and writes the graph returned by `renderChanges` to a temporary directory. The test then saves this graph, publishes the application, restarts the Go binary, invokes its service API and checks both histories. This check uses the actual canvas functions and a test DOM. It does not exercise interactive browser gestures or a live provider.
