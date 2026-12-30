@@ -33,7 +33,11 @@ func (d *personalDaemon) ToolProvider(_ context.Context, _ string, id provider.I
 	if d.upgraded.Load() {
 		artifact += "1"
 	}
-	return provider.ToolProvider{ID: id, Identifier: artifact, Declaration: obj{"identity": obj{"label": obj{"en_US": "Search", "zh_Hans": "搜索"}, "icon": "icon.png"}}}, nil
+	return provider.ToolProvider{ID: id, Identifier: artifact, Declaration: obj{
+		"tools":              []any{obj{"identity": obj{"name": "find"}}, obj{"identity": obj{"name": "read"}}},
+		"credentials_schema": []any{obj{"type": "secret-input", "name": "key", "required": true, "default": "redacted"}},
+		"oauth_schema":       obj{"credentials_schema": []any{obj{"name": "access_token", "type": "secret-input"}}, "client_schema": []any{obj{"name": "client_id", "type": "text-input"}}},
+		"identity":           obj{"label": obj{"en_US": "Search", "zh_Hans": "搜索"}, "icon": "icon.png"}}}, nil
 }
 
 func (d *personalDaemon) Manifest(_ context.Context, _, id string) (obj, error) {
@@ -195,5 +199,64 @@ func TestWebGuestConnections(t *testing.T) {
 		if reply := get(path, 401); reply["code"] != "end_user_login_required" {
 			t.Fatal(reply)
 		}
+	}
+}
+
+func TestPersonalSchemaAdmission(t *testing.T) {
+	h, d := personalHost(t)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	path := "connections/credential-schema?node_id="
+	for _, node := range []string{"a", "b"} {
+		b, header := h.request("GET", "/api/"+path+node+"&connection_revision="+rev, "", nil, false, 200)
+		var schema []obj
+		if header.Get("Cache-Control") != "no-store" || strings.Contains(string(b), "redacted") || json.Unmarshal(b, &schema) != nil || len(schema) != 1 || schema[0]["name"] != "key" || schema[0]["default"] != nil {
+			t.Fatal(string(b), header)
+		}
+	}
+	for _, q := range []string{"", "a&connection_revision=bad", "a&connection_revision=" + rev + "&tenant=other"} {
+		if out := h.web("GET", path+q, nil, 400); out["code"] != "invalid_param" {
+			t.Fatal(out)
+		}
+	}
+	if out := h.web("GET", path+"s&connection_revision="+rev, nil, 400); out["code"] != "connection_configuration_invalid" {
+		t.Fatal(out)
+	}
+	changed := func(id string) any {
+		out := h.web("GET", path+"a&connection_revision="+id, nil, 409)
+		if out["code"] != "connection_revision_changed" {
+			t.Fatal(out)
+		}
+		return out["details"].(obj)["connection_revision"]
+	}
+	if changed(uuid.NewString()) != nil {
+		t.Fatal("unknown revision disclosed current approval")
+	}
+	d.upgraded.Store(true)
+	latest := changed(rev)
+	if latest == nil || latest == rev || latest != h.web("GET", "parameters", nil, 200)["connection_revision"] {
+		t.Fatal("stale revision", latest)
+	}
+}
+
+func TestGuestPublicationScope(t *testing.T) {
+	h, _ := personalHost(t)
+	g, _, _, _ := seedGuestConnections(t, h)
+	db := h.Storage.PG
+	old := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO workflows(id,tenant_id,app_id,type,version,graph,features,created_by,updated_at)
+ SELECT $1,tenant_id,app_id,type,'previous',$2,features,created_by,updated_at FROM workflows WHERE app_id=$3 AND version<>'draft' LIMIT 1`, old, strings.Replace(personalGraph, "Search", "Renamed", 1), h.app)
+	read := func(conversation string) error {
+		_, err := h.svc.Apps.GuestPublication(t.Context(), g, old, conversation)
+		return err
+	}
+	if err := read(""); err != nil {
+		t.Fatal(err)
+	}
+	if err := read(uuid.NewString()); !errors.Is(err, connection.ErrConversation) && !errors.Is(err, connection.ErrConfiguration) {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, db, `UPDATE workflows SET graph=$1 WHERE id=$2`, strings.Replace(personalGraph, "Find", "New permission", 1), old)
+	if err := read(""); !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal(err)
 	}
 }

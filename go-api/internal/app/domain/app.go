@@ -105,6 +105,7 @@ type Key struct {
 
 type Store interface {
 	connection.Store
+	GuestPublication(ctx context.Context, guest connection.Guest, requested, conversation string) (GuestPublication, error)
 	archive.Index
 	archive.Queue
 	ClassicRevision(context.Context, Scope) (ClassicRevision, error)

@@ -19,3 +19,14 @@ ORDER BY c.id LIMIT sqlc.arg(page_size);
 SELECT * FROM end_user_connections
 WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
  AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid;
+
+-- name: GuestWorkflowGraph :one
+SELECT w.graph,a.mode FROM workflows w JOIN apps a ON a.id=w.app_id AND a.tenant_id=w.tenant_id
+WHERE w.id=sqlc.arg(workflow)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
+ AND w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.version<>'draft';
+
+-- name: GuestConnectionConversation :one
+SELECT id::text FROM conversations
+WHERE id=sqlc.arg(conversation)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND mode='advanced-chat' AND from_source='api' AND from_end_user_id=sqlc.arg(visitor)::text::uuid
+ AND from_account_id IS NULL AND NOT is_deleted AND status='normal' AND (invoke_from IS NULL OR invoke_from='web-app');

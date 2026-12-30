@@ -8,9 +8,10 @@ import (
 )
 
 var (
-	ErrIdentity = errors.New("invalid connection identity")
-	ErrNotFound = errors.New("connection not found")
-	ErrLogin    = errors.New("sign in to use personal connections")
+	ErrConversation = errors.New("conversation not found")
+	ErrIdentity     = errors.New("invalid connection identity")
+	ErrNotFound     = errors.New("connection not found")
+	ErrLogin        = errors.New("sign in to use personal connections")
 )
 
 // The retained Web passport identifies a browser guest within a single app.

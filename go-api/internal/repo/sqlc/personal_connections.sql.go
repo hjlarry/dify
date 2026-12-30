@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const guestConnectionConversation = `-- name: GuestConnectionConversation :one
+SELECT id::text FROM conversations
+WHERE id=$1::text::uuid AND app_id=$2::text::uuid
+ AND mode='advanced-chat' AND from_source='api' AND from_end_user_id=$3::text::uuid
+ AND from_account_id IS NULL AND NOT is_deleted AND status='normal' AND (invoke_from IS NULL OR invoke_from='web-app')
+`
+
+type GuestConnectionConversationParams struct {
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+	Visitor      string `json:"visitor"`
+}
+
+func (q *Queries) GuestConnectionConversation(ctx context.Context, arg GuestConnectionConversationParams) (string, error) {
+	row := q.db.QueryRow(ctx, guestConnectionConversation, arg.Conversation, arg.App, arg.Visitor)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const guestConnectionPage = `-- name: GuestConnectionPage :many
 SELECT c.id::text AS id,c.name,c.provider,c.credential_type,c.status,c.account_label,
  c.expires_at,c.created_at,c.updated_at,c.last_active_at,
@@ -80,6 +100,30 @@ func (q *Queries) GuestConnectionPage(ctx context.Context, arg GuestConnectionPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const guestWorkflowGraph = `-- name: GuestWorkflowGraph :one
+SELECT w.graph,a.mode FROM workflows w JOIN apps a ON a.id=w.app_id AND a.tenant_id=w.tenant_id
+WHERE w.id=$1::text::uuid AND w.app_id=$2::text::uuid
+ AND w.tenant_id=$3::text::uuid AND w.version<>'draft'
+`
+
+type GuestWorkflowGraphParams struct {
+	Workflow string `json:"workflow"`
+	App      string `json:"app"`
+	Tenant   string `json:"tenant"`
+}
+
+type GuestWorkflowGraphRow struct {
+	Graph string `json:"graph"`
+	Mode  string `json:"mode"`
+}
+
+func (q *Queries) GuestWorkflowGraph(ctx context.Context, arg GuestWorkflowGraphParams) (GuestWorkflowGraphRow, error) {
+	row := q.db.QueryRow(ctx, guestWorkflowGraph, arg.Workflow, arg.App, arg.Tenant)
+	var i GuestWorkflowGraphRow
+	err := row.Scan(&i.Graph, &i.Mode)
+	return i, err
 }
 
 const ownedGuestConnection = `-- name: OwnedGuestConnection :one

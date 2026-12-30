@@ -2,7 +2,9 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
@@ -25,8 +27,11 @@ func (s *Service) currentProvider(ctx context.Context, tenant string, p *connect
 		return provider.ToolProvider{}, connection.ErrConfiguration
 	}
 	tool, err := s.Personal.Daemon.ToolProvider(ctx, tenant, id)
+	if errors.Is(err, provider.ErrMissing) || errors.Is(err, provider.ErrPluginIdentity) {
+		return tool, connection.ErrConfiguration
+	}
 	if err != nil {
-		return tool, err
+		return tool, connection.ErrCheckUnavailable
 	}
 	if tool.ID != id || tool.Identifier == "" {
 		return tool, connection.ErrConfiguration
@@ -190,4 +195,104 @@ func (s *Service) PersonalRevision(ctx context.Context, g connection.Guest, id s
 
 func (s *Service) saveProvider(ctx context.Context, g connection.Guest, p connection.Provider) (string, error) {
 	return s.saveContract(ctx, connection.Contract{Tenant: g.Tenant, App: g.App, Providers: []connection.Provider{p}})
+}
+
+type personalTarget struct {
+	workflow          string
+	tool              provider.ToolProvider
+	previous, current connection.Contract
+	requirement       connection.Requirement
+}
+
+func (s *Service) compatibleContract(ctx context.Context, current, previous connection.Contract) bool {
+	return current.Compatible(previous, func(artifact string) bool { return s.trustedPlugin(ctx, current.Tenant, artifact) })
+}
+
+// Provider management may continue after the authorization node is removed.
+// Only compare the provider projection, including every originally approved
+// OAuth client. A plugin-only revision can never approve a new OAuth client.
+func (s *Service) requireProvider(ctx context.Context, previous connection.Contract, name, source string) (personalTarget, error) {
+	var target personalTarget
+	old, err := previous.Projection(name)
+	if err != nil {
+		return target, err
+	}
+	p := old.Providers[0]
+	p.Clients = slices.Clone(p.Clients)
+	if source != "" && !slices.ContainsFunc(p.Clients, func(c connection.Client) bool { return c.Source == source }) {
+		p.Clients = append(p.Clients, connection.Client{Source: source})
+	}
+	tool, err := s.currentProvider(ctx, old.Tenant, &p)
+	if err != nil {
+		return target, err
+	}
+	current := connection.Contract{Tenant: old.Tenant, App: old.App, Providers: []connection.Provider{p}}
+	if !s.compatibleContract(ctx, current, old) {
+		id, err := s.saveContract(ctx, current)
+		if err != nil {
+			return target, err
+		}
+		return target, &connection.RevisionChange{Current: id}
+	}
+	return personalTarget{tool: tool, previous: old, current: current}, nil
+}
+
+func (s *Service) personalTarget(ctx context.Context, g connection.Guest, ref connection.Reference, kind string) (personalTarget, error) {
+	var target personalTarget
+	pub, err := s.Apps.GuestPublication(ctx, g, "", "")
+	if err != nil {
+		return target, err
+	}
+	previous, err := s.Apps.LoadConnectionRevision(ctx, g.Tenant, g.App, ref.Revision)
+	if err != nil {
+		return target, err
+	}
+	live, err := s.resolveContract(ctx, g.Tenant, g.App, &pub.Graph)
+	if err != nil {
+		return target, err
+	}
+	if live.revision != ref.Revision && !s.compatibleContract(ctx, live.Contract, previous) {
+		return target, &connection.RevisionChange{Current: live.revision}
+	}
+	if err := pub.Graph.ValidateConnections(); err != nil {
+		return target, err
+	}
+	for _, r := range live.Requirements {
+		if !slices.Contains(r.Nodes, ref.Node) {
+			continue
+		}
+		source := ""
+		if kind == "oauth2" {
+			source = r.OAuthSource()
+		}
+		if !slices.Contains(r.Methods, kind) {
+			return target, connection.ErrConfiguration
+		}
+		target, err = s.requireProvider(ctx, previous, r.Provider, source)
+		if err != nil {
+			return target, err
+		}
+		if _, err := target.tool.Tool(r.Tool); err != nil {
+			return target, connection.ErrConfiguration
+		}
+		for _, method := range r.Methods {
+			if len(target.tool.Schema(method)) == 0 {
+				return target, connection.ErrConfiguration
+			}
+		}
+		if r.OAuthSource() == "workspace" && len(target.tool.Schema("client")) == 0 {
+			return target, connection.ErrConfiguration
+		}
+		target.workflow, target.requirement = pub.Workflow, r
+		return target, nil
+	}
+	return target, connection.ErrConfiguration
+}
+
+func (s *Service) PersonalKeySchema(ctx context.Context, g connection.Guest, ref connection.Reference) ([]provider.Object, error) {
+	target, err := s.personalTarget(ctx, g, ref, "api-key")
+	if err != nil {
+		return nil, err
+	}
+	return connection.KeySchema(target.tool)
 }

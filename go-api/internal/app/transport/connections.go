@@ -15,6 +15,7 @@ import (
 type connectionHandler func(*http.Request, connection.Guest) (any, error)
 
 func (a Share) registerConnections(mux *http.ServeMux) {
+	a.connection(mux, "GET /api/connections/credential-schema", 200, a.personalSchema)
 	a.connection(mux, "GET /api/connections", 200, a.personalList)
 	a.connection(mux, "GET /api/connections/{connection_id}", 200, a.personalGet)
 	a.connection(mux, "GET /api/connections/{connection_id}/revision", 200, a.personalRevision)
@@ -57,6 +58,16 @@ func (a Share) connection(mux *http.ServeMux, route string, status int, handler 
 
 func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, connection.ErrRevisionChanged):
+		var revision any
+		var change *connection.RevisionChange
+		if errors.As(err, &change) && change.Current != "" {
+			revision = change.Current
+		}
+		httpserver.WriteJSON(w, 409, map[string]any{"status": 409, "code": "connection_revision_changed", "message": "The connection requirements changed. Refresh and confirm again.", "details": map[string]any{"connection_revision": revision}})
+		return
+	case errors.Is(err, connection.ErrCheckUnavailable):
+		err = identity.Reject(503, "credential_check_unavailable", "Credential validation is temporarily unavailable.")
 	case errors.Is(err, connection.ErrNotFound):
 		err = identity.Reject(404, "connection_not_found", "Connection not found.")
 	case errors.Is(err, connection.ErrLogin):
@@ -110,4 +121,21 @@ func (a Share) personalGet(r *http.Request, g connection.Guest) (any, error) {
 func (a Share) personalRevision(r *http.Request, g connection.Guest) (any, error) {
 	revision, err := a.Service.PersonalRevision(r.Context(), g, r.PathValue("connection_id"))
 	return map[string]string{"connection_revision": revision}, err
+}
+
+func connectionRef(node, revision string) (connection.Reference, bool) {
+	id, err := uuid.Parse(revision)
+	if err != nil || node == "" || utf8.RuneCountInString(node) > 255 {
+		return connection.Reference{}, false
+	}
+	return connection.Reference{Node: node, Revision: id.String()}, true
+}
+
+func (a Share) personalSchema(r *http.Request, g connection.Guest) (any, error) {
+	q := r.URL.Query()
+	ref, ok := connectionRef(q.Get("node_id"), q.Get("connection_revision"))
+	if !ok || len(q) != 2 {
+		return nil, identity.Reject(400, "invalid_param", "Invalid connection schema query.")
+	}
+	return a.Service.PersonalKeySchema(r.Context(), g, ref)
 }

@@ -45,3 +45,45 @@ func (g PublishedGraph) ConnectionRequirements() ([]connection.Requirement, erro
 	}
 	return reqs, nil
 }
+
+type GuestPublication struct {
+	Workflow, Mode string
+	Graph          PublishedGraph
+}
+
+// Check published credential bindings as a whole. A malformed reuse edge
+// cannot silently delegate a different tool provider's authorization.
+func (g PublishedGraph) ValidateConnections() error {
+	graph := Graph{nodes: map[string]map[string]any{}}
+	for _, node := range g.Nodes {
+		if node.Type == "custom-note" {
+			continue
+		}
+		graph.nodes[node.ID] = node.Data
+	}
+	for id, data := range graph.nodes {
+		if data["type"] != "tool" {
+			continue
+		}
+		if validateTool(id, data, true) != nil || data["credential_source"] == "reuse_node" && graph.checkReuse(id, data) != nil {
+			return connection.ErrConfiguration
+		}
+	}
+	return nil
+}
+
+func (g PublishedGraph) SameRequirements(other PublishedGraph) bool {
+	normalized := func(g PublishedGraph) (string, error) {
+		reqs, err := g.ConnectionRequirements()
+		if err != nil {
+			return "", err
+		}
+		return (connection.Contract{Requirements: reqs}).Canonical()
+	}
+	a, err := normalized(g)
+	if err != nil {
+		return false
+	}
+	b, err := normalized(other)
+	return err == nil && a == b
+}

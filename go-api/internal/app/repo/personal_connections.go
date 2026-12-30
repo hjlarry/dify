@@ -2,21 +2,24 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Store) readGuest(ctx context.Context, g connection.Guest, fn func(*sqlc.Queries) error) error {
+func (s *Store) readGuest(ctx context.Context, g connection.Guest, fn func(*sqlc.Queries, string) error) error {
 	return pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		if _, err := q.VerifyConnectionGuest(ctx, sqlc.VerifyConnectionGuestParams{Tenant: g.Tenant, App: g.App, Visitor: g.User}); err != nil {
+		workflow, err := q.VerifyConnectionGuest(ctx, sqlc.VerifyConnectionGuestParams{Tenant: g.Tenant, App: g.App, Visitor: g.User})
+		if err != nil {
 			return missing(err, connection.ErrIdentity)
 		}
-		return fn(q)
+		return fn(q, workflow)
 	})
 }
 
@@ -49,7 +52,7 @@ func (s *Store) PersonalConnections(ctx context.Context, g connection.Guest, fil
 	if filter.Limit < 1 || filter.Limit > 100 {
 		return page, connection.ErrConfiguration
 	}
-	err := s.readGuest(ctx, g, func(q *sqlc.Queries) error {
+	err := s.readGuest(ctx, g, func(q *sqlc.Queries, _ string) error {
 		rows, err := q.GuestConnectionPage(ctx, sqlc.GuestConnectionPageParams{Tenant: g.Tenant, Visitor: g.User, Provider: filter.Provider, CursorID: filter.Cursor, PageSize: int32(filter.Limit + 1)})
 		if err != nil {
 			return err
@@ -72,7 +75,7 @@ func (s *Store) PersonalConnection(ctx context.Context, g connection.Guest, id s
 	if uuid.Validate(id) != nil {
 		return record, connection.ErrNotFound
 	}
-	err := s.readGuest(ctx, g, func(q *sqlc.Queries) error {
+	err := s.readGuest(ctx, g, func(q *sqlc.Queries, _ string) error {
 		c, err := q.OwnedGuestConnection(ctx, sqlc.OwnedGuestConnectionParams{Tenant: g.Tenant, Visitor: g.User, Connection: id})
 		if err != nil {
 			return missing(err, connection.ErrNotFound)
@@ -81,4 +84,58 @@ func (s *Store) PersonalConnection(ctx context.Context, g connection.Guest, id s
 		return nil
 	})
 	return record, err
+}
+
+func (s *Store) GuestPublication(ctx context.Context, g connection.Guest, requested, conversation string) (domain.GuestPublication, error) {
+	var pub domain.GuestPublication
+	err := s.readGuest(ctx, g, func(q *sqlc.Queries, current string) error {
+		var err error
+		pub, err = guestPublication(ctx, q, g, current, requested, conversation)
+		return err
+	})
+	return pub, err
+}
+
+func guestPublication(ctx context.Context, q *sqlc.Queries, g connection.Guest, current, requested, conversation string) (domain.GuestPublication, error) {
+	load := func(id string) (domain.GuestPublication, error) {
+		var result domain.GuestPublication
+		if uuid.Validate(id) != nil {
+			return result, connection.ErrRevisionChanged
+		}
+		row, err := q.GuestWorkflowGraph(ctx, sqlc.GuestWorkflowGraphParams{Workflow: id, App: g.App, Tenant: g.Tenant})
+		if err != nil {
+			return result, missing(err, connection.ErrRevisionChanged)
+		}
+		result.Workflow, result.Mode = id, row.Mode
+		if json.Unmarshal([]byte(row.Graph), &result.Graph) != nil {
+			return result, connection.ErrConfiguration
+		}
+		return result, nil
+	}
+	if requested == "" {
+		requested = current
+	}
+	pub, err := load(requested)
+	if err != nil {
+		return pub, err
+	}
+	if requested != current {
+		latest, err := load(current)
+		if err != nil {
+			return pub, err
+		}
+		if !pub.Graph.SameRequirements(latest.Graph) {
+			return pub, connection.ErrRevisionChanged
+		}
+	}
+	if conversation != "" {
+		if pub.Mode != "advanced-chat" {
+			return pub, connection.ErrConfiguration
+		}
+		_, err := q.GuestConnectionConversation(ctx, sqlc.GuestConnectionConversationParams{App: g.App, Visitor: g.User, Conversation: conversation})
+		if err != nil {
+			return pub, missing(err, connection.ErrConversation)
+		}
+	}
+	return pub, nil
 }

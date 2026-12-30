@@ -147,3 +147,20 @@ func (c Contract) Compatible(previous Contract, trusted func(string) bool) bool 
 	current, err := c.Canonical()
 	return err == nil && old == current
 }
+
+type Reference struct{ Node, Revision string }
+
+type RevisionChange struct{ Current string }
+
+func (e *RevisionChange) Error() string { return ErrRevisionChanged.Error() }
+func (e *RevisionChange) Unwrap() error { return ErrRevisionChanged }
+
+var ErrCheckUnavailable = errors.New("credential validation temporarily unavailable")
+
+func (c Contract) Projection(name string) (Contract, error) {
+	p, ok := c.Provider(name)
+	if !ok {
+		return Contract{}, ErrRevisionChanged
+	}
+	return Contract{Tenant: c.Tenant, App: c.App, Providers: []Provider{p}}, nil
+}
