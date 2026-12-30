@@ -32,6 +32,7 @@ type Document struct {
 	Workflow     *WorkflowDocument `json:"workflow,omitempty"`
 	Model        map[string]any    `json:"model_config,omitempty"`
 	Dependencies []map[string]any  `json:"dependencies"`
+	Agent        map[string]any    `json:"agent,omitempty"`
 	Agents       map[string]any    `json:"agent_packages,omitempty"`
 }
 

@@ -146,7 +146,15 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	if doc.App.Mode == "" {
 		return result.Failed("Missing app mode"), nil
 	}
-	if err := doc.Prepare(opts, scope.Tenant); err != nil {
+	var agent *domain.AgentImport
+	if doc.App.Mode == "agent" {
+		in, err := doc.PrepareAgent(opts)
+		if err != nil {
+			return importFailure(result, err)
+		}
+		agent = &in
+		doc.Site = in.Site
+	} else if err := doc.Prepare(opts, scope.Tenant); err != nil {
 		return importFailure(result, err)
 	}
 	if err := domain.ValidateDependencies(doc.Dependencies); err != nil {
@@ -198,7 +206,10 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 			delete(doc.Site, "input_placeholder")
 		}
 	}
-	doc.App.HoldAccess = created && doc.App.Mode != "agent" && s.Auth.Config.Edition == "ENTERPRISE"
+	if agent != nil {
+		return s.importAgent(ctx, scope, *agent, doc.Dependencies, result)
+	}
+	doc.App.HoldAccess = created && s.Auth.Config.Edition == "ENTERPRISE"
 	id, mode, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
 	if err != nil {
 		return importFailure(result, err)
@@ -210,14 +221,22 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 			return result, err
 		}
 	}
-	if created && s.Auth.Config.RBACEnabled && mode != "agent" {
+	if created && s.Auth.Config.RBACEnabled {
 		s.bindAppCreator(ctx, scope, id)
 	}
-	if err = s.Apps.SaveDependencies(ctx, scope, doc.Dependencies); err != nil {
+	return s.completeImport(ctx, scope, doc.Dependencies, result, created)
+}
+
+func (s *Service) completeImport(ctx context.Context, scope domain.Scope, deps []map[string]any, result domain.ImportResult, includePermissions bool) (domain.ImportResult, error) {
+	id := scope.App
+	if err := s.Apps.SaveDependencies(ctx, scope, deps); err != nil {
 		// The database commit is durable. Report a warning rather than telling
 		// clients to retry a creation that already succeeded.
 		result.Status = "completed-with-warnings"
 		result.Warnings = append(result.Warnings, domain.View{"code": "dependencies_unavailable", "path": "dependencies", "message": "The app was saved but its plugin dependencies could not be cached.", "details": domain.View{}})
+	}
+	if !includePermissions || !s.Auth.Config.RBACEnabled {
+		return result, nil
 	}
 	user, _ := identity.Console(ctx)
 	perms, err := s.Auth.Permissions(ctx, user, commercial.Resources{App: id})
@@ -229,6 +248,21 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 }
 
 func (s *Service) MissingDependencies(ctx context.Context, scope domain.Scope) ([]map[string]any, error) {
+	mode, err := s.Apps.ConsoleMode(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	if mode == "agent" {
+		scope.Agent, err = s.Apps.RosterAgentForApp(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
+		if err = s.AgentAccess(ctx, scope, "agent_preview", false); err != nil {
+			return nil, err
+		}
+	} else if _, err = s.Detail(ctx, scope); err != nil {
+		return nil, err
+	}
 	list, err := s.Apps.Dependencies(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -248,4 +282,21 @@ func (s *Service) CopyApp(ctx context.Context, sc domain.Scope, options domain.I
 	pending := domain.PendingImport{ImportOptions: options, Content: string(raw), CopySource: sc.App}
 	sc.App = ""
 	return s.apply(ctx, sc, pending, domain.NewImport(""), false)
+}
+
+func (s *Service) importAgent(ctx context.Context, sc domain.Scope, in domain.AgentImport, deps []map[string]any, result domain.ImportResult) (domain.ImportResult, error) {
+	created, warnings, err := s.Apps.ImportAgent(ctx, sc, in)
+	if err != nil {
+		return importFailure(result, err)
+	}
+	mode := "agent"
+	result.Mode, result.AppID = &mode, &created.App
+	result.Warnings = append(result.Warnings, warnings...)
+	if err = s.agentCreated(ctx, created); err != nil {
+		result.Warnings = append(result.Warnings, domain.View{"code": "billing_cache_unavailable", "path": "agent", "message": "The Agent was saved but the subscription cache could not be refreshed.", "details": domain.View{}})
+	}
+	if len(result.Warnings) > 0 {
+		result.Status = "completed-with-warnings"
+	}
+	return s.completeImport(ctx, created, deps, result, !in.Archive)
 }

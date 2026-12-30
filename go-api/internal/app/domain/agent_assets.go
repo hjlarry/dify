@@ -199,13 +199,18 @@ func (m Metadata) exportFields() map[string]any {
 	return fields
 }
 
+func (m Metadata) appHeader() map[string]any {
+	app := m.exportFields()
+	app["mode"], app["use_icon_as_answer_icon"] = m.Mode, m.AnswerIcon
+	return app
+}
+
 func (src AgentExportSource) Document(assets *AgentAssets) (AgentDocument, error) {
 	p, err := src.Portable(assets)
 	if err != nil {
 		return AgentDocument{}, err
 	}
-	app, site := src.App.exportFields(), maps.Clone(src.Site)
-	app["mode"], app["use_icon_as_answer_icon"] = src.App.Mode, src.App.AnswerIcon
+	app, site := src.App.appHeader(), maps.Clone(src.Site)
 	if assets != nil {
 		for _, metadata := range []map[string]any{app, site} {
 			if err = assets.CollectIcon(metadata, src.Uploads); err != nil {

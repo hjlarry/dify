@@ -164,9 +164,6 @@ func (a API) copyApp(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 }
 
 func (a API) dependencies(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	if _, err := a.Service.Detail(r.Context(), s); err != nil {
-		return err
-	}
 	list, err := a.Service.MissingDependencies(r.Context(), s)
 	if err != nil {
 		return err

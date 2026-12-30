@@ -259,3 +259,24 @@ func (d AgentDocument) PrepareImport(o ImportOptions, archive bool) (AgentImport
 	}
 	return AgentImport{App: app, Agent: agent, Package: p, Site: d.Site, Archive: archive}, nil
 }
+
+// YAML imports use the App importer's version and confirmation policy.
+// A standalone package reader additionally checks the exact document shape.
+func (d *Document) PrepareAgent(o ImportOptions) (AgentImport, error) {
+	if d.Agent == nil || d.Agents == nil {
+		return AgentImport{}, Invalid("Missing Agent package data")
+	}
+	ref := text(d.Agent["package_ref"])
+	if ref == "" || d.Agents[ref] == nil {
+		return AgentImport{}, Invalid("Agent package_ref is missing or invalid")
+	}
+	pkg, err := ParseAgentPackage(obj(d.Agents[ref]))
+	if err != nil {
+		return AgentImport{}, err
+	}
+	if err = d.validateSite(); err != nil {
+		return AgentImport{}, err
+	}
+	doc := AgentDocument{Version: DSLVersion, Kind: "app", App: d.App.appHeader(), Site: d.Site, Agent: AgentPackageReference{PackageRef: ref}, Packages: map[string]AgentPackage{ref: pkg}}
+	return doc.PrepareImport(o, false)
+}
