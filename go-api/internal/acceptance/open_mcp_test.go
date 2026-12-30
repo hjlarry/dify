@@ -56,8 +56,16 @@ func TestOpenMCPJourney(t *testing.T) {
 	d := isolated(t, db, modelDaemon(t))
 	stop := d.start("api")
 	d.Login()
-	for token, count := range map[string]int{"": 145, "sk-": 12, "dpat_": 138, "dfoa_": 145, "dfok_": 145, "dfoe_": 15} {
-		if names := d.mcpOps(token); len(names) != count || slices.Contains(names, "switch.workspace") || slices.Contains(names, "run.console_app.chat") {
+	// The release lists 156 general and 149 personal operations. Four
+	// completion-app settings are outside the retained product surface.
+	for token, count := range map[string]int{"": 152, "sk-": 12, "dpat_": 145, "dfoa_": 152, "dfok_": 152, "dfoe_": 15} {
+		names := d.mcpOps(token)
+		for _, op := range []string{"ls", "tree", "grep", "find", "diff", "cat", "stat"} {
+			if slices.Contains(names, "knowledge_fs."+op) != (token != "sk-" && token != "dfoe_") {
+				t.Errorf("unexpected knowledge_fs.%s visibility for %q", op, token)
+			}
+		}
+		if len(names) != count || slices.Contains(names, "switch.workspace") || slices.Contains(names, "run.console_app.chat") {
 			t.Errorf("visible to %q = %d", token, len(names))
 		}
 	}
