@@ -149,7 +149,7 @@ type Sessions interface {
 	AccountDeletionQueue
 	AccessQueue
 	EmailTokens
-	InvalidateOAuth(context.Context, string) error
+	InvalidateOAuth(context.Context, ...string) error
 	// Reserve returns zero on admission, or the delay in seconds before a slot reopens.
 	Reserve(context.Context, string, int, time.Duration) (int, error)
 	WithComplianceLimit(ctx context.Context, sc ConsoleSubject, action func() error) error

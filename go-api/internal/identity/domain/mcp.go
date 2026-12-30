@@ -1,5 +1,16 @@
 package domain
 
+import "time"
+
+var ErrMCPConnection = Reject(404, "connection_not_found", "Connection not found")
+
+type MCPConnection struct {
+	ID, Name, Workspace   string
+	Scopes                []string
+	CreatedAt             time.Time
+	ExpiresAt, LastUsedAt *time.Time
+}
+
 const (
 	KnowledgeResource         = "/openapi/v1/mcp/knowledge"
 	OriginalKnowledgeResource = "/mcp/knowledge"

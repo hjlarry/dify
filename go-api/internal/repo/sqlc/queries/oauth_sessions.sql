@@ -36,3 +36,20 @@ DELETE FROM oauth_refresh_tokens WHERE grant_id=sqlc.arg(grant_id)::text::uuid;
 UPDATE oauth_access_tokens SET revoked_at=now(),token_hash=NULL
 WHERE id=sqlc.arg(token)::text::uuid AND account_id=sqlc.arg(account)::text::uuid
 AND revoked_at IS NULL AND grant_id IS NULL;
+
+-- name: MCPConnections :many
+SELECT id::text AS id, name, coalesce(tenant_id::text,'')::text AS workspace,
+       scope, created_at, expires_at, last_used_at FROM oauth_grants
+WHERE account_id=sqlc.arg(account)::text::uuid AND resource=ANY(sqlc.arg(resources)::text[])
+  AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())
+ORDER BY created_at DESC,id DESC LIMIT 500;
+
+-- name: LockMCPConnection :one
+SELECT id::text AS id FROM oauth_grants
+WHERE id=sqlc.arg(grant_id)::text::uuid AND account_id=sqlc.arg(account)::text::uuid
+  AND resource=ANY(sqlc.arg(resources)::text[]) AND revoked_at IS NULL
+FOR UPDATE;
+
+-- name: OAuthGrantDigests :many
+SELECT coalesce(token_hash,'')::text AS digest FROM oauth_access_tokens
+WHERE grant_id=sqlc.arg(grant_id)::text::uuid AND token_hash IS NOT NULL;

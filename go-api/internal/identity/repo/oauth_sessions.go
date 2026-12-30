@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,8 +42,8 @@ func (s *Store) OAuthSessions(ctx context.Context, account string, page, limit i
 
 // Grant refresh and revocation both lock the grant before the access
 // token. A device login owns its row, a connection owns its entire chain.
-func (s *Store) RevokeOAuthSession(ctx context.Context, account, token string) (string, error) {
-	var digest string
+func (s *Store) RevokeOAuthSession(ctx context.Context, account, token string) ([]string, error) {
+	var digests []string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		id, err := q.SessionGrantID(ctx, sqlc.SessionGrantIDParams{Token: token, Account: account})
@@ -55,27 +56,87 @@ func (s *Store) RevokeOAuthSession(ctx context.Context, account, token string) (
 				return notFound(err, domain.ErrOpenSession)
 			}
 		}
-		digest, err = q.LockOAuthSession(ctx, sqlc.LockOAuthSessionParams{Token: token, Account: account, GrantID: id})
+		digest, err := q.LockOAuthSession(ctx, sqlc.LockOAuthSessionParams{Token: token, Account: account, GrantID: id})
 		if err != nil {
 			return notFound(err, domain.ErrOpenSession)
 		}
 		if id == "" {
+			if digest != "" {
+				digests = []string{digest}
+			}
 			return q.RevokeOAuthDevice(ctx, sqlc.RevokeOAuthDeviceParams{Token: token, Account: account})
 		}
-		if err = q.RevokeOAuthGrant(ctx, sqlc.RevokeOAuthGrantParams(grant)); err != nil {
-			return err
-		}
-		if err = q.RevokeOAuthGrantTokens(ctx, sqlc.RevokeOAuthGrantTokensParams(grant)); err != nil {
-			return err
-		}
-		return q.DeleteGrantRefreshTokens(ctx, id)
+
+		digests, err = revokeGrant(ctx, q, grant)
+		return err
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return digest, nil
+	return digests, nil
 }
 
-func (s *Sessions) InvalidateOAuth(ctx context.Context, digest string) error {
-	return s.client.Del(ctx, s.prefix+"auth:token:"+digest).Err()
+// Caller holds the grant row lock. Collect every cached bearer before
+// clearing the digests, and return them only after the transaction commits.
+func revokeGrant(ctx context.Context, q *sqlc.Queries, grant sqlc.LockOAuthGrantParams) ([]string, error) {
+	hashes, err := q.OAuthGrantDigests(ctx, grant.GrantID)
+	if err != nil {
+		return nil, err
+	}
+	if err = q.RevokeOAuthGrant(ctx, sqlc.RevokeOAuthGrantParams(grant)); err != nil {
+		return nil, err
+	}
+	if err = q.RevokeOAuthGrantTokens(ctx, sqlc.RevokeOAuthGrantTokensParams(grant)); err != nil {
+		return nil, err
+	}
+	return hashes, q.DeleteGrantRefreshTokens(ctx, grant.GrantID)
+}
+
+func (s *Sessions) InvalidateOAuth(ctx context.Context, digests ...string) error {
+	keys := make([]string, 0, len(digests))
+	for _, digest := range digests {
+		if digest != "" {
+			keys = append(keys, s.prefix+"auth:token:"+digest)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	return s.client.Del(ctx, keys...).Err()
+}
+
+func (s *Store) MCPConnections(ctx context.Context, account string, resources []string) ([]domain.MCPConnection, error) {
+	rows, err := sqlc.New(s.pool).MCPConnections(ctx, sqlc.MCPConnectionsParams{Account: account, Resources: resources})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.MCPConnection, 0, len(rows))
+	for _, row := range rows {
+		grant := domain.MCPConnection{ID: row.ID, Name: row.Name, Workspace: row.Workspace, Scopes: strings.Fields(row.Scope), CreatedAt: row.CreatedAt.Time}
+		if row.ExpiresAt.Valid {
+			grant.ExpiresAt = &row.ExpiresAt.Time
+		}
+		if row.LastUsedAt.Valid {
+			grant.LastUsedAt = &row.LastUsedAt.Time
+		}
+		out = append(out, grant)
+	}
+	return out, nil
+}
+
+func (s *Store) RevokeMCPConnection(ctx context.Context, account, grant string, resources []string) ([]string, error) {
+	var hashes []string
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		id, err := q.LockMCPConnection(ctx, sqlc.LockMCPConnectionParams{Account: account, GrantID: grant, Resources: resources})
+		if err != nil {
+			return notFound(err, domain.ErrMCPConnection)
+		}
+		hashes, err = revokeGrant(ctx, q, sqlc.LockOAuthGrantParams{Account: account, GrantID: id})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return hashes, nil
 }

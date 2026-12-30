@@ -1,4 +1,3 @@
-DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
 DELETE	/console/api/knowledge-fs/agent-access/grants/<string:grant_id>
 DELETE	/console/api/knowledge-fs/source-provider-preview/jobs/<string:job_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>
@@ -27,8 +26,6 @@ GET	/api/
 GET	/api/openapi.json
 GET	/api/swagger-ui.html
 GET	/console/api/
-GET	/console/api/account/mcp-server
-GET	/console/api/account/mcp-server/connections
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs

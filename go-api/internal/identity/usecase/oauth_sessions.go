@@ -18,12 +18,12 @@ func (c *Console) RevokeOpenSession(ctx context.Context, caller domain.OpenCalle
 	if err != nil {
 		return domain.ErrOpenSession
 	}
-	digest, err := c.Accounts.RevokeOAuthSession(ctx, caller.Account, token.String())
+	digests, err := c.Accounts.RevokeOAuthSession(ctx, caller.Account, token.String())
 	if self && errors.Is(err, domain.ErrOpenSession) {
 		return nil
 	}
-	if err == nil && digest != "" {
-		return c.Sessions.InvalidateOAuth(ctx, digest)
+	if err == nil && len(digests) > 0 {
+		return c.Sessions.InvalidateOAuth(ctx, digests...)
 	}
 	return err
 }

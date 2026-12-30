@@ -744,6 +744,7 @@ type Querier interface {
 	LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error)
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
+	LockMCPConnection(ctx context.Context, arg LockMCPConnectionParams) (string, error)
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
 	LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error)
 	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
@@ -804,6 +805,7 @@ type Querier interface {
 	LoginCandidates(ctx context.Context, email string) ([]LoginCandidatesRow, error)
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPConfiguration(ctx context.Context, arg MCPConfigurationParams) (MCPConfigurationRow, error)
+	MCPConnections(ctx context.Context, arg MCPConnectionsParams) ([]MCPConnectionsRow, error)
 	MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error)
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
@@ -851,6 +853,7 @@ type Querier interface {
 	NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
+	OAuthGrantDigests(ctx context.Context, grantID string) ([]string, error)
 	OAuthProviderAccount(ctx context.Context, accountID string) (OAuthProviderAccountRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
 	// Load runtime and permission coordinates together, even for an app with

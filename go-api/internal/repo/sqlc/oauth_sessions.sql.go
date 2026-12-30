@@ -83,6 +83,26 @@ func (q *Queries) ListOAuthSessions(ctx context.Context, arg ListOAuthSessionsPa
 	return items, nil
 }
 
+const lockMCPConnection = `-- name: LockMCPConnection :one
+SELECT id::text AS id FROM oauth_grants
+WHERE id=$1::text::uuid AND account_id=$2::text::uuid
+  AND resource=ANY($3::text[]) AND revoked_at IS NULL
+FOR UPDATE
+`
+
+type LockMCPConnectionParams struct {
+	GrantID   string   `json:"grant_id"`
+	Account   string   `json:"account"`
+	Resources []string `json:"resources"`
+}
+
+func (q *Queries) LockMCPConnection(ctx context.Context, arg LockMCPConnectionParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockMCPConnection, arg.GrantID, arg.Account, arg.Resources)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockOAuthGrant = `-- name: LockOAuthGrant :one
 SELECT id::text AS id FROM oauth_grants
 WHERE id=$1::text::uuid AND account_id=$2::text::uuid FOR UPDATE
@@ -117,6 +137,82 @@ func (q *Queries) LockOAuthSession(ctx context.Context, arg LockOAuthSessionPara
 	var digest string
 	err := row.Scan(&digest)
 	return digest, err
+}
+
+const mCPConnections = `-- name: MCPConnections :many
+SELECT id::text AS id, name, coalesce(tenant_id::text,'')::text AS workspace,
+       scope, created_at, expires_at, last_used_at FROM oauth_grants
+WHERE account_id=$1::text::uuid AND resource=ANY($2::text[])
+  AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())
+ORDER BY created_at DESC,id DESC LIMIT 500
+`
+
+type MCPConnectionsParams struct {
+	Account   string   `json:"account"`
+	Resources []string `json:"resources"`
+}
+
+type MCPConnectionsRow struct {
+	ID         string             `json:"id"`
+	Name       string             `json:"name"`
+	Workspace  string             `json:"workspace"`
+	Scope      string             `json:"scope"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+}
+
+func (q *Queries) MCPConnections(ctx context.Context, arg MCPConnectionsParams) ([]MCPConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, mCPConnections, arg.Account, arg.Resources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MCPConnectionsRow{}
+	for rows.Next() {
+		var i MCPConnectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Workspace,
+			&i.Scope,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const oAuthGrantDigests = `-- name: OAuthGrantDigests :many
+SELECT coalesce(token_hash,'')::text AS digest FROM oauth_access_tokens
+WHERE grant_id=$1::text::uuid AND token_hash IS NOT NULL
+`
+
+func (q *Queries) OAuthGrantDigests(ctx context.Context, grantID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, oAuthGrantDigests, grantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var digest string
+		if err := rows.Scan(&digest); err != nil {
+			return nil, err
+		}
+		items = append(items, digest)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeOAuthDevice = `-- name: RevokeOAuthDevice :exec

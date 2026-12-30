@@ -18,7 +18,9 @@ type OAuthSession struct {
 
 type OAuthStore interface {
 	OAuthSessions(ctx context.Context, account string, page, limit int) ([]OAuthSession, int, error)
-	RevokeOAuthSession(ctx context.Context, account, token string) (string, error)
+	RevokeOAuthSession(ctx context.Context, account, token string) ([]string, error)
+	MCPConnections(ctx context.Context, account string, resources []string) ([]MCPConnection, error)
+	RevokeMCPConnection(ctx context.Context, account, grant string, resources []string) ([]string, error)
 	OAuthBearer(context.Context, OAuthCredential) (OAuthBearer, error)
 }
 
