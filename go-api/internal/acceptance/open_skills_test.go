@@ -3,6 +3,9 @@ package acceptance_test
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -65,7 +68,28 @@ func TestOpenSkills(t *testing.T) {
 		if err != nil || p.Display != want || h.Get("Content-Type") != "application/zip" {
 			t.Fatal(p, err, h)
 		}
+		result, h := d.service(reader, "GET", item+"/archive"+suffix, nil, 200, map[string]string{"X-Dify-File-Result": "transfer"})
+		var response struct{ File object }
+		if err := json.Unmarshal(result, &response); err != nil || h.Get("Cache-Control") != "no-store" {
+			t.Fatalf("transfer: %v %v", err, h)
+		}
+		file := response.File
+		link := file["download_url"].(string)
+		if !strings.HasPrefix(link, d.URL+openTransfers+"/"+file["id"].(string)+"?token=") || file["download_before"] == nil || file["expires_at"] == nil {
+			t.Fatal("missing download URL or expiry")
+		}
+		content, _ := d.service("", "GET", strings.TrimPrefix(link, d.URL), nil, 200)
+		p, err = domain.ReadPackage(content, domain.Limits{Entries: 10, Archive: 4096, Bytes: 4096})
+		if err != nil || p.Display != want || file["sha256"] != fmt.Sprintf("%x", sha256.Sum256(content)) || file["size"] != float64(len(content)) {
+			t.Error("invalid transfer", err)
+		}
 	}
+	stop()
+	d.env = append(d.env, "OPENAPI_MCP_ENABLED=false")
+	stop = d.start("api")
+	d.service(reader, "GET", item+"/archive", nil, 401)
+	d.service(writer, "GET", item+"/archive", nil, 503, map[string]string{"X-Dify-File-Result": "transfer"})
+	d.service(writer, "GET", item+"/archive", nil, 200)
 	stop()
 	d.env = append(d.env, "ENABLE_SKILL=false")
 	d.start("api")

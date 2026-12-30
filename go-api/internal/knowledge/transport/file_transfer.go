@@ -6,7 +6,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -35,10 +34,6 @@ func (a API) transfersEnabled(w http.ResponseWriter) bool {
 	return false
 }
 
-// The upload address is quoted inside both shell commands. Only include
-// the request's authority if it is safe in both shell syntaxes.
-var transferHost = regexp.MustCompile(`^[A-Za-z0-9.\[\]:_-]+$`)
-
 func uploadCommands(link string, folder bool) object {
 	if folder {
 		return object{
@@ -61,8 +56,8 @@ func (a API) prepareTransfer(w http.ResponseWriter, r *http.Request, c identity.
 	if !b.Valid(w) {
 		return
 	}
-	if !transferHost.MatchString(r.Host) {
-		httpserver.WriteError(w, 400, "bad_request", "Invalid host.")
+	base := httpserver.TransferBase(w, r)
+	if base == "" {
 		return
 	}
 	service := a.Service.Transfers
@@ -71,11 +66,7 @@ func (a API) prepareTransfer(w http.ResponseWriter, r *http.Request, c identity.
 		writeError(w, err)
 		return
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	link := scheme + "://" + r.Host + "/openapi/v1/transfers/" + ticket.ID + "?token=" + ticket.Token
+	link := base + ticket.ID + "?token=" + ticket.Token
 	limits := object{}
 	for _, kind := range []string{"image", "audio", "video", "other"} {
 		limits[kind] = min(int64(a.Service.Files.Limits.SizeLimit(kind))<<20, service.MaxBytes())

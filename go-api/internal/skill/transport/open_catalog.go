@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
+	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/skill/domain"
 )
@@ -92,6 +94,23 @@ func (a API) openExport(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 	if !q.Valid(w) {
 		return nil
 	}
+	transfer := r.Header.Get("X-Dify-File-Result") == "transfer"
+	var base string
+	if transfer {
+		if a.Transfers == nil {
+			httpserver.WriteJSON(w, 503, map[string]any{"code": "file_transfers_disabled", "status": 503, "message": "File transfers are turned off on this server.", "hint": "Ask an admin to turn on OPENAPI_MCP_ENABLED."})
+			return nil
+		}
+		base = httpserver.TransferBase(w, r)
+		if base == "" {
+			return nil
+		}
+		release, err := a.Transfers.Hold()
+		if err != nil {
+			return transferFailure(w, err)
+		}
+		defer release()
+	}
 	id := r.PathValue("skill_id")
 	var name string
 	var data []byte
@@ -103,6 +122,19 @@ func (a API) openExport(w http.ResponseWriter, r *http.Request, sc domain.Scope)
 	}
 	if err != nil {
 		return err
+	}
+	if transfer {
+		ticket, err := a.Transfers.Park(r.Context(), sc.Account, files.TransferFile{Name: name, Media: "application/zip", Data: data})
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpserver.WriteJSON(w, 200, map[string]any{"file": map[string]any{
+			"id": ticket.ID, "name": ticket.Name, "size": ticket.Size, "sha256": ticket.Digest,
+			"download_url":    base + ticket.ID + "?token=" + ticket.Token,
+			"download_before": datasets.TransferTime(ticket.LinkExpiry()), "expires_at": datasets.TransferTime(ticket.Expires),
+		}})
+		return nil
 	}
 	sendFile(w, r, name, "application/zip", true, data)
 	return nil
