@@ -1163,3 +1163,23 @@ CREATE TABLE public.oauth_provider_apps (
 );
 ALTER TABLE ONLY public.oauth_provider_apps
     ADD CONSTRAINT oauth_provider_app_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.workflow_run_archive_bundles (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    year integer NOT NULL,
+    month integer NOT NULL,
+    shard character varying(32) NOT NULL,
+    bundle_id character varying(64) NOT NULL,
+    workflow_run_count integer NOT NULL,
+    row_count bigint NOT NULL,
+    archive_bytes bigint NOT NULL,
+    archived_at timestamp without time zone NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    deletion_status character varying(16)
+);
+ALTER TABLE ONLY public.workflow_run_archive_bundles
+    ADD CONSTRAINT workflow_run_archive_bundle_identity_uq UNIQUE (tenant_id, year, month, shard, bundle_id);
+ALTER TABLE ONLY public.workflow_run_archive_bundles
+    ADD CONSTRAINT workflow_run_archive_bundle_pkey PRIMARY KEY (id);

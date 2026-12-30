@@ -265,6 +265,7 @@ type Querier interface {
 	ClaimAgentInvestigation(ctx context.Context, lease string) (ClaimAgentInvestigationRow, error)
 	// Do not reclaim a live app or race the workflow / chat workers as they stop.
 	ClaimAppDeletion(ctx context.Context) (ClaimAppDeletionRow, error)
+	ClaimArchiveDeletion(ctx context.Context, arg ClaimArchiveDeletionParams) ([]ClaimArchiveDeletionRow, error)
 	ClaimCallObservation(ctx context.Context, arg ClaimCallObservationParams) (ClaimCallObservationRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
@@ -407,6 +408,7 @@ type Querier interface {
 	DeleteAppSelectionBatch(ctx context.Context, arg DeleteAppSelectionBatchParams) (int64, error)
 	DeleteAppTraceBatch(ctx context.Context, arg DeleteAppTraceBatchParams) (int64, error)
 	DeleteAppTriggerLogBatch(ctx context.Context, arg DeleteAppTriggerLogBatchParams) (int64, error)
+	DeleteArchiveCatalog(ctx context.Context, arg DeleteArchiveCatalogParams) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
@@ -519,6 +521,7 @@ type Querier interface {
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
+	FailArchiveDeletion(ctx context.Context, arg FailArchiveDeletionParams) (int64, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
@@ -854,6 +857,7 @@ type Querier interface {
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
+	PendingArchiveDeletions(ctx context.Context) ([]PendingArchiveDeletionsRow, error)
 	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
 	PendingTraceTerminals(ctx context.Context) ([]ApplicationTraceRun, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
@@ -982,6 +986,8 @@ type Querier interface {
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReplaceWorkflowTool(ctx context.Context, arg ReplaceWorkflowToolParams) (int64, error)
+	// Serialize against monthly maintenance in the same stable ID order.
+	RequestArchiveDeletion(ctx context.Context, arg RequestArchiveDeletionParams) ([]string, error)
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
@@ -1260,6 +1266,7 @@ type Querier interface {
 	// Plan external tool checks before acquiring the publication locks. The
 	// transaction must find checks for every selected tool-bearing snapshot.
 	WorkflowAgentConfigurations(ctx context.Context, arg WorkflowAgentConfigurationsParams) ([]WorkflowAgentConfigurationsRow, error)
+	WorkflowArchiveIndex(ctx context.Context, arg WorkflowArchiveIndexParams) ([]WorkflowArchiveIndexRow, error)
 	WorkflowCallNodes(ctx context.Context, arg WorkflowCallNodesParams) ([]WorkflowCallNodesRow, error)
 	// Keep the owners stable through publication, including an Agent referenced
 	// by several nodes. Use the same ordering across different workflows.

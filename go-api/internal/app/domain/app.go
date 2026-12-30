@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/app/domain/archive"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
@@ -102,6 +103,7 @@ type Key struct {
 }
 
 type Store interface {
+	archive.Index
 	ClassicRevision(context.Context, Scope) (ClassicRevision, error)
 	ConvertChat(context.Context, Scope, ChatConversion) (ConvertedChat, error)
 	SaveClassicRevision(context.Context, Scope, ClassicRevision, ClassicModel) error
