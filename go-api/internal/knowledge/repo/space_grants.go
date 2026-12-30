@@ -59,7 +59,19 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 			return domain.ErrSpaceDenied
 		}
 		// Namespace batches use the first space for audit provenance only.
-		if len(a.Batch) == 0 {
+		if a.RenewTrace != "" {
+			n, err := q.RenewSpaceGrant(ctx, sqlc.RenewSpaceGrantParams{
+				Tenant: a.Tenant, Control: a.Control, GrantID: v.ID, TraceID: a.RenewTrace,
+				Subject: v.Subject, Channel: a.Channel, Summary: v.Reservation,
+				Issued: pgtype.Timestamp{Time: v.Issued, Valid: true}, Expires: pgtype.Timestamp{Time: v.Expires, Valid: true},
+			})
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return domain.ErrSpaceDenied
+			}
+		} else if len(a.Batch) == 0 {
 			n, err := q.RecordSpaceGrant(ctx, sqlc.RecordSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, GrantID: v.ID, TraceID: v.Grant.Trace, Subject: v.Subject, Channel: a.Channel, Summary: v.Reservation, Issued: pgtype.Timestamp{Time: v.Issued, Valid: true}, Expires: pgtype.Timestamp{Time: v.Expires, Valid: true}})
 			if err != nil {
 				return err

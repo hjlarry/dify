@@ -107,3 +107,15 @@ WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.id=ANY(sqlc.arg(controls)::
     WHERE g.tenant_id=c.tenant_id AND g.control_space_id=c.id AND g.account_id=j.account_id
      AND g.status='active' AND g.role IN ('owner','editor','viewer'))))
 ORDER BY c.id FOR SHARE OF r,c,j,u;
+-- name: RenewSpaceGrant :execrows
+-- A slow file reader may outlive the first token. Preserve its grant
+-- only if both authorization and the bound resource are still identical.
+UPDATE knowledge_fs_capability_issuance_reservations
+SET issued_at = sqlc.arg(issued)::timestamp,
+    token_expires_at = sqlc.arg(expires)::timestamp,
+    cleanup_after = sqlc.arg(expires)::timestamp + INTERVAL '1 day',
+    row_version = row_version + 1, updated_at = CURRENT_TIMESTAMP
+WHERE tenant_id = sqlc.arg(tenant)::text::uuid AND control_space_id = sqlc.arg(control)::text::uuid
+  AND grant_id = sqlc.arg(grant_id)::text::uuid AND trace_id = sqlc.arg(trace_id)
+  AND subject = sqlc.arg(subject) AND caller_kind = sqlc.arg(channel)
+  AND status = 'issued' AND request_summary::jsonb = sqlc.arg(summary)::jsonb;

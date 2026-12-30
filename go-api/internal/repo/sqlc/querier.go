@@ -1147,6 +1147,9 @@ type Querier interface {
 	RenewExecution(ctx context.Context, arg RenewExecutionParams) (bool, error)
 	RenewGuestGrant(ctx context.Context, arg RenewGuestGrantParams) (EndUserConnection, error)
 	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
+	// A slow file reader may outlive the first token. Preserve its grant
+	// only if both authorization and the bound resource are still identical.
+	RenewSpaceGrant(ctx context.Context, arg RenewSpaceGrantParams) (int64, error)
 	RenewTraceDelivery(ctx context.Context, arg RenewTraceDeliveryParams) (int64, error)
 	ReplaceDeviceToken(ctx context.Context, arg ReplaceDeviceTokenParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error

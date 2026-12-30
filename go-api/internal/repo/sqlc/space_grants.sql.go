@@ -288,6 +288,50 @@ func (q *Queries) RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantPara
 	return result.RowsAffected(), nil
 }
 
+const renewSpaceGrant = `-- name: RenewSpaceGrant :execrows
+UPDATE knowledge_fs_capability_issuance_reservations
+SET issued_at = $1::timestamp,
+    token_expires_at = $2::timestamp,
+    cleanup_after = $2::timestamp + INTERVAL '1 day',
+    row_version = row_version + 1, updated_at = CURRENT_TIMESTAMP
+WHERE tenant_id = $3::text::uuid AND control_space_id = $4::text::uuid
+  AND grant_id = $5::text::uuid AND trace_id = $6
+  AND subject = $7 AND caller_kind = $8
+  AND status = 'issued' AND request_summary::jsonb = $9::jsonb
+`
+
+type RenewSpaceGrantParams struct {
+	Issued  pgtype.Timestamp `json:"issued"`
+	Expires pgtype.Timestamp `json:"expires"`
+	Tenant  string           `json:"tenant"`
+	Control string           `json:"control"`
+	GrantID string           `json:"grant_id"`
+	TraceID string           `json:"trace_id"`
+	Subject string           `json:"subject"`
+	Channel string           `json:"channel"`
+	Summary []byte           `json:"summary"`
+}
+
+// A slow file reader may outlive the first token. Preserve its grant
+// only if both authorization and the bound resource are still identical.
+func (q *Queries) RenewSpaceGrant(ctx context.Context, arg RenewSpaceGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewSpaceGrant,
+		arg.Issued,
+		arg.Expires,
+		arg.Tenant,
+		arg.Control,
+		arg.GrantID,
+		arg.TraceID,
+		arg.Subject,
+		arg.Channel,
+		arg.Summary,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const shareSummarySpaces = `-- name: ShareSummarySpaces :many
 SELECT c.id::text AS control,c.knowledge_space_id::text AS space,
  r.membership_epoch,r.space_acl_epoch,r.external_access_epoch,r.content_policy_revision

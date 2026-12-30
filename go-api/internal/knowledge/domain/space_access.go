@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -31,6 +32,8 @@ func (p SpacePrincipal) Valid() bool {
 type SpaceAccess struct {
 	SpacePrincipal
 	Control, Operation, Resource string
+	// RenewTrace only comes from a grant issued earlier in the same request.
+	RenewTrace string
 	// Product is set by the Console and dataset API handlers. Permissions
 	// come from the workspace's RBAC port, never from request data.
 	Product     bool
@@ -47,13 +50,14 @@ type SpaceAccess struct {
 type SpaceGrant struct {
 	SpaceAccess
 	Space, Trace, Fingerprint string
+	ExpiresAt                 time.Time
 	Revision                  int64
 	Spaces                    []string
 	Token                     string `json:"-"`
 }
 
 func (g SpaceGrant) ValidFor(a SpaceAccess) bool {
-	if g.SpacePrincipal != a.SpacePrincipal || g.Product != a.Product || !slices.Equal(g.Permissions, a.Permissions) || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) || !slices.Equal(g.SummarySpaces, a.SummarySpaces) || len(a.SummarySpaces) > 0 && !slices.Equal(g.Spaces, a.SummarySpaces) {
+	if g.RenewTrace != a.RenewTrace || a.RenewTrace != "" && g.Trace != a.RenewTrace || g.SpacePrincipal != a.SpacePrincipal || g.Product != a.Product || !slices.Equal(g.Permissions, a.Permissions) || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) || !slices.Equal(g.SummarySpaces, a.SummarySpaces) || len(a.SummarySpaces) > 0 && !slices.Equal(g.Spaces, a.SummarySpaces) {
 		return false
 	}
 	return len(g.Spaces) == len(a.Batch) && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")

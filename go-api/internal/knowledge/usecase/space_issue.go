@@ -35,6 +35,9 @@ type SpaceIssuer struct {
 
 func (s SpaceIssuer) Issue(ctx context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
 	var empty domain.SpaceGrant
+	if a.RenewTrace != "" && (!a.Product || a.Channel != "interactive" || uuid.Validate(a.RenewTrace) != nil || a.Operation != "createDocument" && a.Operation != "uploadSmallFile") {
+		return empty, domain.ErrSpaceDenied
+	}
 	policy, err := a.Policy()
 	if err != nil {
 		return empty, err
@@ -79,7 +82,10 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	} else if a.Channel == "service" {
 		principal, subject, azp = a.User, "dify-dataset-api-key:"+a.User, "dify-service-api"
 	}
-	trace := uuid.NewString()
+	trace := a.RenewTrace
+	if trace == "" {
+		trace = uuid.NewString()
+	}
 	grant := uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify-kfs-capability:"+a.Tenant+":"+a.Channel+":"+principal+":"+trace)).String()
 	if len(a.SummarySpaces) > 0 {
 		ids := append(append([]string{}, a.Batch...), a.SummarySpaces...)
@@ -178,6 +184,6 @@ func (s SpaceIssuer) mint(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	if err != nil {
 		return issue, err
 	}
-	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Spaces: v.Spaces, Revision: v.Revision, Trace: trace, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
+	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Spaces: v.Spaces, Revision: v.Revision, Trace: trace, ExpiresAt: expires, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
 		ID: grant, Subject: subject, Hash: "sha256:" + hex.EncodeToString(hash[:]), Issued: now, Expires: expires, Reservation: reservation, Audit: audit}, nil
 }

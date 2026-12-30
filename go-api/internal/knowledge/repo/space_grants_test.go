@@ -442,3 +442,40 @@ func TestProductServiceProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func TestSpaceUploadRenewal(t *testing.T) {
+	ctx := t.Context()
+	s, a, _ := spaceAdmin(t)
+	issuer := usecase.SpaceIssuer{Store: s, Key: grantSigner(t), Issuer: "dify-control-plane", Audience: "knowledge-fs", TTL: 10}
+	request := domain.SpaceAccess{Product: true, SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: a.Tenant, User: a.Account, Role: "account"}, Channel: "interactive"}, Control: a.Control, Operation: "uploadSmallFile", Resource: "session", Permissions: a.Permissions}
+	first, err := issuer.Issue(ctx, request)
+	if err != nil || first.ExpiresAt.IsZero() {
+		t.Fatal(err)
+	}
+	request.RenewTrace = first.Trace
+	issuer.TTL = 60
+	next, err := issuer.Issue(ctx, request)
+	if err != nil || first.Trace != next.Trace || first.Token == next.Token || !next.ExpiresAt.After(first.ExpiresAt) {
+		t.Fatalf("renewal %v", err)
+	}
+	reject := func(changed domain.SpaceAccess) {
+		t.Helper()
+		if result, err := issuer.Issue(ctx, changed); !errors.Is(err, domain.ErrSpaceDenied) || result.Token != "" {
+			t.Fatalf("reused reservation: %v", err)
+		}
+	}
+	changed := request
+	changed.Resource = "other"
+	reject(changed)
+	changed = request
+	changed.RenewTrace = uuid.NewString()
+	reject(changed)
+	changed = request
+	changed.Operation = "getSource"
+	reject(changed)
+	pgtest.Exec(t, s.Pool, `UPDATE knowledge_fs_authorization_revisions SET space_acl_epoch=space_acl_epoch+1 WHERE control_space_id=$1`, a.Control)
+	reject(request)
+	var version, count int
+	if err = s.Pool.QueryRow(ctx, `SELECT row_version,(SELECT count(*) FROM knowledge_fs_capability_issuance_audits WHERE trace_id=$1) FROM knowledge_fs_capability_issuance_reservations WHERE trace_id=$1`, first.Trace).Scan(&version, &count); err != nil || version != 2 || count != 2 {
+		t.Fatal(version, count, err)
+	}
+}

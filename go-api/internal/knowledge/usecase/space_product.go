@@ -12,8 +12,9 @@ import (
 // request body cannot supply a remote space, principal or permission list.
 type ProductTarget struct {
 	domain.SpacePrincipal
-	Control string
-	remote  string
+	Control    string
+	remote     string
+	renewTrace string
 }
 
 func (s *Service) ServiceProduct(ctx context.Context, token, control string) (ProductTarget, error) {
@@ -38,7 +39,7 @@ func ConsoleProduct(tenant, account, control string) ProductTarget {
 
 func (s *Service) productGrant(ctx context.Context, target ProductTarget, operation, resource string) (domain.SpaceGrant, error) {
 	var empty domain.SpaceGrant
-	a := domain.SpaceAccess{SpacePrincipal: target.SpacePrincipal, Product: true, Control: target.Control, Operation: operation, Resource: resource}
+	a := domain.SpaceAccess{SpacePrincipal: target.SpacePrincipal, Product: true, RenewTrace: target.renewTrace, Control: target.Control, Operation: operation, Resource: resource}
 	if _, err := a.Policy(); err != nil {
 		return empty, domain.ErrProductRequest
 	}
