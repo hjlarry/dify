@@ -21,6 +21,7 @@ func (a API) consoleRoutes(mux *http.ServeMux) {
 	if a.Required == nil || a.Apps == nil {
 		return
 	}
+	a.editorRoutes(mux)
 	a.runRoutes(mux)
 	a.variableRoutes(mux)
 	a.console(mux, "POST", "/workflows/draft/test-credentials/preflight", "app_test_and_run", a.preflight)

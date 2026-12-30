@@ -229,7 +229,6 @@ POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/instruction-generate
-POST	/console/api/instruction-generate/template
 POST	/console/api/knowledge-fs/agent-access/tokens
 POST	/console/api/knowledge-fs/query-stream
 POST	/console/api/knowledge-fs/source-provider-preview
@@ -281,9 +280,6 @@ POST	/console/api/oauth/provider
 POST	/console/api/oauth/provider/account
 POST	/console/api/oauth/provider/authorize
 POST	/console/api/oauth/provider/token
-POST	/console/api/rule-code-generate
-POST	/console/api/rule-generate
-POST	/console/api/rule-structured-output-generate
 POST	/console/api/workflow-generate
 POST	/console/api/workflow-generate/stream
 POST	/console/api/workflow-generate/suggestions

@@ -102,29 +102,36 @@ func (b *OpenBody) Bool(name string, required bool) *bool {
 	if !ok || raw == nil && !required {
 		return nil
 	}
-	var result bool
+	if v, ok := InputBool(raw); ok {
+		return &v
+	}
+	switch raw.(type) {
+	case string, json.Number:
+		b.Reject(name, "bool_parsing", "Input should be a valid boolean, unable to interpret input")
+	default:
+		b.Reject(name, "bool_type", "Input should be a valid boolean")
+	}
+	return nil
+}
+
+// InputBool accepts Pydantic's boolean spellings in JSON request fields.
+func InputBool(raw any) (bool, bool) {
 	switch v := raw.(type) {
 	case bool:
-		return &v
+		return v, true
 	case string:
 		switch strings.ToLower(v) {
 		case "1", "on", "t", "true", "y", "yes":
-			result = true
-			return &result
+			return true, true
 		case "0", "off", "f", "false", "n", "no":
-			return &result
+			return false, true
 		}
 	case json.Number:
 		if n, err := v.Float64(); err == nil && (n == 1 || n == 0) {
-			result = n == 1
-			return &result
+			return n == 1, true
 		}
-	default:
-		b.Reject(name, "bool_type", "Input should be a valid boolean")
-		return nil
 	}
-	b.Reject(name, "bool_parsing", "Input should be a valid boolean, unable to interpret input")
-	return nil
+	return false, false
 }
 
 func (b *OpenBody) Valid(w http.ResponseWriter) bool {

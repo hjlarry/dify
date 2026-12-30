@@ -1,0 +1,155 @@
+package workflow_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
+	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
+)
+
+type editorHost struct {
+	*workflowHTTP
+	calls   chan engine.Fields
+	replies chan string
+}
+
+func newEditor(t *testing.T) *editorHost {
+	h := &editorHost{calls: make(chan engine.Fields, 12), replies: make(chan string, 12)}
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "dispatch/llm/invoke" {
+			data := call.Body["data"].(engine.Fields)
+			if call.Tenant != h.c.Tenant || data["stream"] != false || data["model"] != "test-chat" {
+				t.Errorf("wrong generation scope or mode")
+			}
+			select {
+			case reply := <-h.replies:
+				h.calls <- data
+				if reply == "fail" {
+					http.Error(w, "private provider diagnostics", 500)
+					return
+				}
+				mock.Send(w, mock.Delta(0, reply, "stop", nil))
+			default:
+				t.Error("unexpected model invocation")
+				http.NotFound(w, r)
+			}
+			return
+		}
+		if !mock.Model(w, call) {
+			t.Error(call.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c, s := workflowtest.Host(t, d.URL, mock.Key)
+	h.workflowHTTP = workflowHost(t, c, s, `{"nodes":[],"edges":[]}`)
+	return h
+}
+
+func (h *editorHost) configure() {
+	h.c.JSON("POST", "workspaces/current/model-providers/"+mock.Provider+"/credentials", engine.Fields{"credentials": engine.Fields{"api_key": "synthetic-unit-secret", "endpoint": "test"}}, 201)
+}
+
+func (h *editorHost) next() engine.Fields {
+	h.t.Helper()
+	select {
+	case data := <-h.calls:
+		return data
+	default:
+		h.t.Fatal("missing generation call")
+		return nil
+	}
+}
+
+func editorBody() engine.Fields {
+	return engine.Fields{"instruction": "write {{INPUT_TEXT}}", "model_config": engine.Fields{"provider": mock.Provider, "name": "test-chat", "mode": "chat", "completion_params": engine.Fields{"temperature": 0.25}}}
+}
+
+func TestGenerateRule(t *testing.T) {
+	h := newEditor(t)
+	c := h.c
+	const route = "rule-generate"
+	body := editorBody()
+	c.JSON("POST", route, engine.Fields{}, 422)
+	for _, bad := range []any{nil, engine.Fields{"name": "bad"}, false} {
+		b := editorBody()
+		b["model_config"] = bad
+		c.JSON("POST", route, b, 422)
+	}
+	c.JSON("POST", route, body, 400)
+	h.configure()
+	h.replies <- "Test {{name}}"
+	h.replies <- `["name", "region"]`
+	h.replies <- "Hello"
+	v := c.JSON("POST", route, body, 200)
+	if v["prompt"] != "Test {{name}}" || v["opening_statement"] != "Hello" || v["error"] != "" || len(v["variables"].([]any)) != 2 {
+		t.Fatal(v)
+	}
+	for _, expected := range []string{generation.RulePrompt("write {{INPUT_TEXT}}", false), generation.VariablePrompt("Test {{name}}"), generation.OpenerPrompt("write {{INPUT_TEXT}}", "Test {{name}}")} {
+		data := h.next()
+		msgs := data["prompt_messages"].([]any)
+		if data["model_parameters"].(engine.Fields)["temperature"] != 0.25 || len(msgs) != 1 || msgs[0].(engine.Fields)["role"] != "user" || msgs[0].(engine.Fields)["content"] != expected {
+			t.Fatal("incorrect rule stage")
+		}
+	}
+	h.replies <- "prefix"
+	h.replies <- "fail"
+	h.replies <- "opener"
+	v = c.JSON("POST", route, body, 200)
+	if v["prompt"] != "prefix" || v["opening_statement"] != "opener" || !strings.Contains(v["error"].(string), "generate variables") || strings.Contains(v["error"].(string), "private") {
+		t.Fatal(v)
+	}
+	h.replies <- "fail"
+	if v = c.JSON("POST", route, body, 200); v["prompt"] != "" || v["error"] == "" || len(h.calls) != 4 {
+		t.Fatal(v)
+	}
+	body["no_variable"] = 2
+	c.JSON("POST", route, body, 422)
+	body["no_variable"] = "yes"
+	h.replies <- "node"
+	if v = c.JSON("POST", route, body, 200); v["prompt"] != "node" || v["opening_statement"] != "" || len(v["variables"].([]any)) != 0 || len(h.calls) != 5 {
+		t.Fatal(v)
+	}
+}
+
+func TestGenerateCodeAndSchema(t *testing.T) {
+	h := newEditor(t)
+	h.configure()
+	c := h.c
+	for k, want := range map[string]string{"prompt": generation.InstructionTemplate, "code": generation.CodeTemplate} {
+		if v := c.JSON("POST", "instruction-generate/template", engine.Fields{"type": k}, 200); v["data"] != want {
+			t.Fatal(v)
+		}
+	}
+	c.JSON("POST", "instruction-generate/template", engine.Fields{"type": "any"}, 400)
+	b := editorBody()
+	for _, lang := range []string{"javascript", "python"} {
+		if lang != "javascript" {
+			b["code_language"] = lang
+		}
+		h.replies <- "result\n"
+		v := c.JSON("POST", "rule-code-generate", b, 200)
+		if v["code"] != "result\n" || v["language"] != lang || v["error"] != "" {
+			t.Fatal(v)
+		}
+		if h.next()["prompt_messages"].([]any)[0].(engine.Fields)["content"] != generation.CodePrompt(b["instruction"].(string), lang) {
+			t.Fatal("wrong language")
+		}
+	}
+	h.replies <- `{'type': 'object',}`
+	v := c.JSON("POST", "rule-structured-output-generate", b, 200)
+	if v["output"] != "{\n  \"type\": \"object\"\n}" || v["error"] != "" {
+		t.Fatal(v)
+	}
+	msgs := h.next()["prompt_messages"].([]any)
+	if len(msgs) != 2 || msgs[0].(engine.Fields)["role"] != "system" || msgs[1].(engine.Fields)["content"] != b["instruction"] {
+		t.Fatal("wrong schema request")
+	}
+	h.replies <- "null"
+	if v = c.JSON("POST", "rule-structured-output-generate", b, 200); v["output"] != "" || v["error"] == "" {
+		t.Fatal(v)
+	}
+}
