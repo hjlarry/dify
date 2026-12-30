@@ -67,6 +67,7 @@ type TraceQueue interface {
 
 type Tracing interface {
 	TraceQueue
+	IngestTrace(ctx context.Context, batch AgentTraceBatch, maxSpans, maxBytes int) error
 	TraceRun(ctx context.Context, sc Scope, source TraceSource) (TraceRunStatus, error)
 	TracePolicy(context.Context, Scope) (TracePolicy, error)
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)

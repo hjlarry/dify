@@ -481,6 +481,7 @@ type Querier interface {
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
+	FinalizeTraceInvocation(ctx context.Context, arg FinalizeTraceInvocationParams) error
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
 	FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error)
@@ -543,6 +544,7 @@ type Querier interface {
 	InsertSkill(ctx context.Context, arg InsertSkillParams) error
 	InsertSkillFiles(ctx context.Context, arg InsertSkillFilesParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
+	InsertTraceBatch(ctx context.Context, arg InsertTraceBatchParams) (int64, error)
 	InsertTraceConfig(ctx context.Context, arg InsertTraceConfigParams) (int64, error)
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
@@ -693,6 +695,7 @@ type Querier interface {
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
 	LockToolPublication(ctx context.Context, arg LockToolPublicationParams) (LockToolPublicationRow, error)
 	LockTraceDelivery(ctx context.Context, arg LockTraceDeliveryParams) (LockTraceDeliveryRow, error)
+	LockTraceIngestion(ctx context.Context, run string) (LockTraceIngestionRow, error)
 	LockTraceRevision(ctx context.Context, arg LockTraceRevisionParams) (string, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
 	LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error)
@@ -866,6 +869,7 @@ type Querier interface {
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
+	RecordTraceUsage(ctx context.Context, arg RecordTraceUsageParams) error
 	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
 	RecoverPendingTriggers(ctx context.Context, batchSize int32) ([]RecoverPendingTriggersRow, error)
@@ -1106,6 +1110,7 @@ type Querier interface {
 	// any concurrent collector that committed while the claimant was blocked.
 	TraceCollectionState(ctx context.Context, arg TraceCollectionStateParams) (TraceCollectionStateRow, error)
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
+	TraceIngestionOwner(ctx context.Context, arg TraceIngestionOwnerParams) (TraceIngestionOwnerRow, error)
 	TraceInvocations(ctx context.Context, run string) ([]TraceInvocationsRow, error)
 	// Resolve a message or node through its owning app, never through the
 	// tracking table alone. A direct trace takes precedence over a parent run.

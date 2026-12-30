@@ -8,11 +8,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/app/repo"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
-func TestTraceDeliveryClaims(t *testing.T) {
-	s, sc := fixture(t)
+func seedTraceCollection(t *testing.T, s *repo.Store, sc domain.Scope) (domain.TraceRunRef, string) {
+	t.Helper()
 	ctx := t.Context()
 	app, err := s.Create(ctx, sc, domain.Metadata{Name: "Claims", Mode: "workflow"}, nil)
 	if err != nil {
@@ -25,6 +26,14 @@ func TestTraceDeliveryClaims(t *testing.T) {
 	inv := uuid.NewString()
 	exec(`INSERT INTO application_trace_invocations(id,run_id,agent_id,parent_span_id,span_id,attempt,finalized,created_at)
  VALUES($1,$2,gen_random_uuid(),'aaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbb',1,false,now())`, inv, ref.ID)
+	return ref, inv
+}
+
+func TestTraceDeliveryClaims(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	ref, inv := seedTraceCollection(t, s, sc)
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, query, args...) }
 	const wait, lease = 3 * time.Minute, 2 * time.Minute
 	pending := func(want int) {
 		t.Helper()
