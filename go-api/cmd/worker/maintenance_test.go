@@ -50,6 +50,7 @@ func TestScheduledRetention(t *testing.T) {
 }
 
 func TestActivityHandoff(t *testing.T) {
+	t.Setenv("ENABLE_TRIGGER_PROVIDER_REFRESH_TASK", "false")
 	t.Setenv("ENABLE_CONVERSATION_CLEANUP_TASK", "false")
 	t.Setenv("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", "false")
 	t.Setenv("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", "false")
@@ -67,7 +68,7 @@ func TestActivityHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- runMaintenance(ctx, b, cfg, slog.Default()) }()
+	go func() { done <- runMaintenance(ctx, b, cfg, 1, slog.Default()) }()
 	for {
 		n, err := b.Storage.Redis.Exists(ctx, key).Result()
 		if err != nil {

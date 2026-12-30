@@ -9,11 +9,14 @@ import (
 )
 
 type Maintenance struct {
-	Zone                             string
-	DayStep, OAuthDays, SandboxDays  int
-	OAuth, Embeddings                bool
-	TokenUsage, ConversationInterval time.Duration
-	ConversationBatch                int32
+	TriggerInterval                                time.Duration
+	TriggerBatch                                   int32
+	TriggerCredentialLead, TriggerSubscriptionLead int64
+	Zone                                           string
+	DayStep, OAuthDays, SandboxDays                int
+	OAuth, Embeddings                              bool
+	TokenUsage, ConversationInterval               time.Duration
+	ConversationBatch                              int32
 }
 
 func maintenanceEnabled(name string, defaultValue bool) (bool, error) {
@@ -64,6 +67,21 @@ func LoadMaintenance() (Maintenance, error) {
 	c.ConversationBatch = int32(maintenanceNumber("CONVERSATION_CLEANUP_BATCH_SIZE", "100"))
 	if c.ConversationInterval > 0 && c.ConversationBatch < 1 {
 		return c, errors.New("CONVERSATION_CLEANUP_BATCH_SIZE must be positive")
+	}
+	if c.TriggerInterval, err = maintenanceInterval("ENABLE_TRIGGER_PROVIDER_REFRESH_TASK", true, "TRIGGER_PROVIDER_REFRESH_INTERVAL", "1", time.Minute); err != nil {
+		return c, err
+	}
+	if c.TriggerInterval > 0 {
+		c.TriggerBatch = int32(maintenanceNumber("TRIGGER_PROVIDER_REFRESH_BATCH_SIZE", "200"))
+		if c.TriggerBatch < 1 {
+			return c, errors.New("TRIGGER_PROVIDER_REFRESH_BATCH_SIZE must be positive")
+		}
+		for name, out := range map[string]*int64{"TRIGGER_PROVIDER_CREDENTIAL_THRESHOLD_SECONDS": &c.TriggerCredentialLead, "TRIGGER_PROVIDER_SUBSCRIPTION_THRESHOLD_SECONDS": &c.TriggerSubscriptionLead} {
+			*out, err = strconv.ParseInt(strings.TrimSpace(envOr(name, "3600")), 10, 32)
+			if err != nil || *out < 0 {
+				return c, errors.New("invalid " + name)
+			}
+		}
 	}
 	c.DayStep = maintenanceNumber("CELERY_BEAT_SCHEDULER_TIME", "1")
 	c.OAuthDays = maintenanceNumber("OAUTH_ACCESS_TOKEN_RETENTION_DAYS", "30")

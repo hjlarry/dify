@@ -2,10 +2,12 @@ package provider_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -359,4 +361,44 @@ func TestTriggerRenewal(t *testing.T) {
 	check("expiring-token", "new-signature", now, now+86401)
 	pgtest.Exec(t, db, "DELETE FROM trigger_subscriptions")
 	renew(now, false, 3, 4)
+}
+
+func TestTriggerRenewalScan(t *testing.T) {
+	var attempts atomic.Int32
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "management/trigger" {
+			mock.Reply(w, triggerMetadata(call))
+			return
+		}
+		if call.Path != "dispatch/trigger/refresh" {
+			t.Error(call.Path)
+			http.NotFound(w, r)
+			return
+		}
+		attempts.Add(1)
+		data := call.Body["data"].(obj)
+		endpoint := data["subscription"].(obj)["endpoint"].(string)
+		if strings.HasSuffix(endpoint, "/01") {
+			http.Error(w, "retry", 502)
+			return
+		}
+		mock.Send(w, obj{"subscription": obj{"endpoint": endpoint, "expires_at": time.Now().Unix() + 86400, "properties": obj{"region": "ok"}}})
+	})
+	var svc *usecase.Service
+	c := serveConfigured(t, d, func(s *usecase.Service) { svc = s })
+	c.Login()
+	ctx, db := t.Context(), c.Storage.PG
+	for i, exp := range []int64{10, 11, 12, 13, 14, 15, 16, -1, time.Now().Unix() + 300} {
+		pgtest.Exec(t, db, `INSERT INTO trigger_subscriptions(id,name,tenant_id,user_id,provider_id,endpoint_id,credential_type,credentials,parameters,properties,expires_at,credential_expires_at)
+        VALUES($1,$2,$3,$4,$5,$2,'unauthorized','{}','{}','{}',$6,-1)`, fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1), fmt.Sprintf("%02d", i+1), c.Tenant, c.Account, mock.Provider, exp)
+	}
+	for _, n := range []int32{7, 8} {
+		if err := svc.ScanTriggerRenewals(ctx, 2, 2, 3600, 3600); err == nil || attempts.Load() != n {
+			t.Fatal("partial scan", err, attempts.Load())
+		}
+		var total int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM trigger_subscriptions WHERE properties->>'region'='ok'").Scan(&total); err != nil || total != 6 {
+			t.Fatal("skipped renewals", err, total)
+		}
+	}
 }

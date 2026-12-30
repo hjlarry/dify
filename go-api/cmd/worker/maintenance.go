@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, logger *slog.Logger) error {
+func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, parallel int, logger *slog.Logger) error {
 	c, err := config.LoadMaintenance()
 	if err != nil {
 		return err
@@ -51,6 +51,13 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 		group.Go(func() error {
 			return schedule.Run(ctx, "conversation_cleanup_sweeper", c.ConversationInterval, func(work context.Context) error {
 				return b.Chats.Store.RecoverDeletions(work, c.ConversationBatch)
+			})
+		})
+	}
+	if c.TriggerInterval > 0 {
+		group.Go(func() error {
+			return schedule.Run(ctx, "trigger_provider_refresh", c.TriggerInterval, func(work context.Context) error {
+				return b.Providers.ScanTriggerRenewals(work, c.TriggerBatch, parallel, c.TriggerCredentialLead, c.TriggerSubscriptionLead)
 			})
 		})
 	}
