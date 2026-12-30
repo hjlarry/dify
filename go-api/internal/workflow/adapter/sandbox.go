@@ -84,17 +84,22 @@ var inputs_obj = JSON.parse(Buffer.from('%s', 'base64').toString('utf-8'))
 var output_obj = main(inputs_obj)
 console.log('<<RESULT>>' + JSON.stringify(output_obj) + '<<RESULT>>')
 `, args)
-	case "jinja2":
+	case "jinja2", "jinja2-immutable":
 		req.Language = "python3"
-		req.Preload = `from jinja2.sandbox import SandboxedEnvironment
+		env := "SandboxedEnvironment"
+		if language == "jinja2-immutable" {
+			env = "ImmutableSandboxedEnvironment"
+			req.Network = false
+		}
+		req.Preload = fmt.Sprintf(`from jinja2.sandbox import %[1]s
 from base64 import b64decode
-SandboxedEnvironment().from_string('{{s}}').render(s='a')
-`
-		req.Code = fmt.Sprintf(decode, args) + fmt.Sprintf(`from jinja2.sandbox import SandboxedEnvironment
-template_code = b64decode('%s').decode('utf-8')
-output = SandboxedEnvironment().from_string(template_code).render(**inputs_obj)
+%[1]s().from_string('{{s}}').render(s='a')
+`, env)
+		req.Code = fmt.Sprintf(decode, args) + fmt.Sprintf(`from jinja2.sandbox import %[1]s
+template_code = b64decode('%[2]s').decode('utf-8')
+output = %[1]s().from_string(template_code).render(**inputs_obj)
 print('<<RESULT>>' + output + '<<RESULT>>')
-`, base64.StdEncoding.EncodeToString([]byte(source)))
+`, env, base64.StdEncoding.EncodeToString([]byte(source)))
 	default:
 		return req, sandboxError("Unsupported language "+language, false)
 	}
@@ -191,6 +196,12 @@ func (s *Sandbox) run(ctx context.Context, language, source string, inputs engin
 
 func (s *Sandbox) Render(ctx context.Context, source string, inputs engine.Fields) (string, error) {
 	return s.run(ctx, "jinja2", source, inputs)
+}
+
+// RenderImmutable evaluates an isolated template without network access
+// or mutations of the supplied collections.
+func (s *Sandbox) RenderImmutable(ctx context.Context, source string, inputs map[string]any) (string, error) {
+	return s.run(ctx, "jinja2-immutable", source, inputs)
 }
 
 func (s *Sandbox) Execute(ctx context.Context, language, source string, inputs engine.Fields) (engine.Fields, error) {

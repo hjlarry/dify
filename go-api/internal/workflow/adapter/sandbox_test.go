@@ -157,3 +157,23 @@ func TestSandboxPythonSignature(t *testing.T) {
 		t.Fatal(sig, err)
 	}
 }
+
+func TestSandboxImmutableTemplate(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req sandboxRequest
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Language != "python3" || req.Network || !strings.Contains(req.Preload, "ImmutableSandboxedEnvironment") || !strings.Contains(req.Code, "ImmutableSandboxedEnvironment().from_string") || strings.Contains(req.Code, "Mail fixture") {
+			t.Error("expected isolated rendering")
+		}
+		fmt.Fprint(w, `{"code":0,"data":{"stdout":"<<RESULT>>Mail fixture\n<<RESULT>>"}}`)
+	}))
+	defer srv.Close()
+	c, err := NewSandbox(srv.URL, "sandbox", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	result, err := c.RenderImmutable(t.Context(), "Mail {{name}}", map[string]any{"name": "fixture"})
+	if err != nil || result != "Mail fixture\n" {
+		t.Fatal(result, err)
+	}
+}
