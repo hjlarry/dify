@@ -143,3 +143,55 @@ func TestRemoteDeploymentFiles(t *testing.T) {
 		t.Fatal("unrestricted remote transport")
 	}
 }
+
+func TestRemoteImages(t *testing.T) {
+	valid := map[string]string{"png": "\x89PNG\r\n\x1a\n...", "gif": "GIF89a...", "jpeg": "\xff\xd8\xff...", "webp": "RIFFabcdWEBPimage"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept-Encoding") != "identity" || !strings.HasPrefix(r.Header.Get("Accept"), "image/webp") {
+			t.Error("headers")
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		switch r.URL.Path {
+		case "/redirect":
+			http.Redirect(w, r, "/png", 302)
+		case "/encoded":
+			w.Header().Set("Content-Encoding", "gzip")
+		case "/large":
+			w.Header().Set("Content-Length", "10485761")
+		case "/stream":
+			w.(http.Flusher).Flush()
+			_, _ = w.Write(make([]byte, (10<<20)+1))
+		case "/html":
+			fmt.Fprint(w, "<html>")
+		case "/404":
+			w.WriteHeader(404)
+		case "/410":
+			w.WriteHeader(410)
+		case "/429":
+			w.WriteHeader(429)
+		case "/403":
+			w.WriteHeader(403)
+		case "/502":
+			w.WriteHeader(502)
+		default:
+			fmt.Fprint(w, valid[r.URL.Path[1:]])
+		}
+	}))
+	defer server.Close()
+	f := RemoteFiles{client: server.Client()}
+	for kind, data := range valid {
+		image, err := f.FetchImage(t.Context(), server.URL+"/"+kind)
+		if err != nil || image.Media != "image/"+kind || string(image.Data) != data {
+			t.Fatal(kind, err)
+		}
+	}
+	if image, err := f.FetchImage(t.Context(), server.URL+"/redirect"); err != nil || image.Media != "image/png" {
+		t.Fatal(image, err)
+	}
+	for route, status := range map[string]int{"large": 413, "stream": 413, "empty": 422, "html": 415, "404": 404, "410": 404, "429": 429, "403": 422, "502": 502, "encoded": 415} {
+		var rejected *identity.Rejection
+		if _, err := f.FetchImage(t.Context(), server.URL+"/"+route); !errors.As(err, &rejected) || rejected.Status != status {
+			t.Fatal(route, err)
+		}
+	}
+}

@@ -95,7 +95,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	b.Knowledge.ReadKnowledge = client.ReadKnowledge
 	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
 	if mux != nil {
-		transport.API{Service: b.Knowledge}.RegisterSpaceCallbacks(mux, cfg.PluginInnerKey)
+		transport.API{Service: b.Knowledge,Remote:adapter.NewRemoteFiles()}.RegisterSpaceCallbacks(mux, cfg.PluginInnerKey)
 		data, err := json.Marshal(map[string]any{"keys": signer.PublicKeys()})
 		if err != nil {
 			return err

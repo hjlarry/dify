@@ -26,12 +26,20 @@ func NewRemoteFiles() RemoteFiles { return RemoteFiles{client: outbound.NewClien
 var invalidRemote = identity.Reject(502, "remote_file_invalid_response", "The remote file server returned an invalid response.")
 var unavailableRemote = identity.Reject(502, "remote_file_unavailable", "The remote file is temporarily unavailable.")
 
-func (f RemoteFiles) request(ctx context.Context, uri, method string) (*http.Response, error) {
+func remoteRequest(ctx context.Context, uri, method string) *http.Request {
 	req, err := http.NewRequestWithContext(ctx, method, uri, nil)
 	if err != nil || req.URL.User != nil || req.URL.Hostname() == "" || req.URL.Port() == "0" || req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-		return nil, identity.Reject(400, "remote_file_invalid_url", "The remote file URL is invalid.")
+		return nil
 	}
 	req.Header.Set("Accept-Encoding", "identity")
+	return req
+}
+
+func (f RemoteFiles) request(ctx context.Context, uri, method string) (*http.Response, error) {
+	req := remoteRequest(ctx, uri, method)
+	if req == nil {
+		return nil, identity.Reject(400, "remote_file_invalid_url", "The remote file URL is invalid.")
+	}
 	resp, err := f.client.Do(req)
 	if errors.Is(err, outbound.ErrDestination) {
 		return nil, identity.Reject(400, "remote_file_url_blocked", "The remote file URL is not allowed.")

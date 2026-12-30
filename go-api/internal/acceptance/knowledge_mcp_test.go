@@ -230,7 +230,18 @@ func TestKnowledgeFSDiscovery(t *testing.T) {
 		t.Fatal("unexpected public key set")
 	}
 	d.service("", "GET", callback, nil, 404)
-	d.service("", "GET", callback, nil, 400, map[string]string{"X-Inner-Api-Key": "callback"})
+	auth := map[string]string{"X-Inner-Api-Key": "callback"}
+	d.service("", "GET", callback, nil, 400, auth)
+	const remote = "/inner/api/knowledge-fs/remote-image?url="
+	d.service("", "GET", remote+d.URL, nil, 404)
+	for uri, expected := range map[string]string{"": "knowledge_fs_object_storage_invalid_request", "file:///private": "remote_image_url_invalid", "https://account:secret@example.com/": "remote_image_url_invalid"} {
+		if d.json("", "GET", remote+uri, nil, 400, auth)["code"] != expected {
+			t.Fatal(uri)
+		}
+	}
+	if d.json("", "GET", remote+d.URL+"/health", nil, 403, auth)["code"] != "remote_image_blocked" {
+		t.Fatal("private remote image")
+	}
 	stop()
 	d.env = append(d.env, "AGENT_SHELL_ENABLED=true")
 	d.start("api")

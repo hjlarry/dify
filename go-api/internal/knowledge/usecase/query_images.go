@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -172,7 +171,7 @@ func (s *Service) LoadQueryImage(ctx context.Context, tenant, subject, id string
 	if err != nil || int64(len(data)) != u.Size {
 		return empty, nil, identity.Reject(400, "query_image_size_invalid", "Query image size does not match its metadata")
 	}
-	detected := detectQueryImage(data)
+	detected := domain.DetectQueryImage(data)
 	if detected == "" {
 		return empty, nil, identity.Reject(400, "query_image_content_unsupported", "Query image content is not supported")
 	}
@@ -180,18 +179,4 @@ func (s *Service) LoadQueryImage(ctx context.Context, tenant, subject, id string
 		return empty, nil, identity.Reject(400, "query_image_mime_mismatch", "Query image content does not match its MIME type")
 	}
 	return image, data, nil
-}
-func detectQueryImage(data []byte) string {
-	switch {
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
-		return "image/png"
-	case bytes.HasPrefix(data, []byte("\xff\xd8\xff")):
-		return "image/jpeg"
-	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
-		return "image/gif"
-	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
-		return "image/webp"
-	default:
-		return ""
-	}
 }

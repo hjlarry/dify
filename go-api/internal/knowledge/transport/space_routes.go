@@ -25,6 +25,7 @@ func (a API) RegisterSpaces(mux *http.ServeMux, agentShell bool) {
 
 func (a API) RegisterSpaceCallbacks(mux *http.ServeMux, key string) {
 	const root = "/inner/api/knowledge-fs/"
+	mux.HandleFunc("GET "+root+"remote-image", httpserver.PluginInner(key, a.remoteImage))
 	mux.HandleFunc("GET "+root+"query-image", httpserver.PluginInner(key, a.queryImage))
 	for _, op := range []string{"GET object", "GET object/metadata", "DELETE object", "PUT object", "GET objects", "GET health"} {
 		method, path, _ := strings.Cut(op, " ")
