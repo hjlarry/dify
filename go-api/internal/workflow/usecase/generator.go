@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -112,4 +113,20 @@ func (g Generator) Plan(ctx context.Context, r generation.Request, tools string)
 		}
 		messages = append(messages, userMessage(generation.TopologyHint))
 	}
+}
+
+func (g Generator) PromptCatalogue(ctx context.Context, r generation.Request, tools []generation.Tool) string {
+	if len(tools) <= generation.DirectToolLimit {
+		return generation.FormatTools(tools)
+	}
+	params := provider.Object{}
+	maps.Copy(params, g.Parameters)
+	params["temperature"], params["max_tokens"] = 0.1, 256
+	messages := stageMessages(generation.RouterSystem, r.RouterPrompt())
+	text, err := g.invoke(ctx, params, messages)
+	var answer provider.Object
+	if err == nil {
+		answer, _ = generation.ModelObject("Tool Router", text)
+	}
+	return generation.FormatTools(r.PromptTools(tools, answer))
 }

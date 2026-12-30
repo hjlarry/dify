@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -108,4 +109,23 @@ func TestGenerationTransientRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestGeneratorToolRouter(t *testing.T) {
+	c := &plannerClient{responses: []any{`{"needs_tools":false,"queries":[]}`, "bad"}}
+	g := Generator{Client: c, Parameters: provider.Object{"temperature": 0.8, "max_tokens": 5000}}
+	r := generation.Request{Instruction: "hello", IdealOutput: "ok"}
+	tools := make([]generation.Tool, 26)
+	for i := range tools {
+		tools[i] = generation.Tool{Kind: "builtin", Provider: "demo", Name: "task" + strconv.Itoa(i)}
+	}
+	if got := g.PromptCatalogue(t.Context(), r, tools[:24]); len(c.calls) != 0 || !strings.Contains(got, "task23") {
+		t.Fatal(got)
+	}
+	if got := g.PromptCatalogue(t.Context(), r, tools); got != "" || len(c.calls) != 1 || c.calls[0].Parameters["max_tokens"] != 256 || g.Parameters["max_tokens"] != 5000 {
+		t.Fatal(got)
+	}
+	if got := g.PromptCatalogue(t.Context(), r, tools); !strings.Contains(got, "task25") || len(c.calls) != 2 {
+		t.Fatal(got)
+	}
 }
