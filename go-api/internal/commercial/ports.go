@@ -59,6 +59,8 @@ type SaaSPort interface {
 	Subscription(ctx context.Context, tenantID string, excludeVectorSpace bool) (TenantEntitlements, error)
 	Meters(ctx context.Context, tenantID string) (map[string]Meter, error)
 	FreezeType(ctx context.Context, email string) (string, error)
+	DeleteAccount(ctx context.Context, account string) error
+	AccountDeletionFeedback(ctx context.Context, email, feedback string) error
 	Reserve(ctx context.Context, request QuotaRequest) (QuotaCheckResult, error)
 	Release(ctx context.Context, report UsageReport) error
 	Balance(ctx context.Context, tenantID, bucket string) (Balance, error)
@@ -219,7 +221,9 @@ func (r ResourcePermissions) For(id string) []string {
 func (CommunityPorts) Meters(context.Context, string) (map[string]Meter, error) {
 	return map[string]Meter{}, nil
 }
-func (CommunityPorts) FreezeType(context.Context, string) (string, error) { return "", nil }
+func (CommunityPorts) DeleteAccount(context.Context, string) error                   { return nil }
+func (CommunityPorts) AccountDeletionFeedback(context.Context, string, string) error { return nil }
+func (CommunityPorts) FreezeType(context.Context, string) (string, error)            { return "", nil }
 func (CommunityPorts) Reserve(context.Context, QuotaRequest) (QuotaCheckResult, error) {
 	return QuotaCheckResult{Allowed: true, RemainingUnits: -1}, nil
 }

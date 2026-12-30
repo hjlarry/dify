@@ -329,3 +329,24 @@ func (c *billingClient) KnowledgeRateLimit(ctx context.Context, tenant string) (
 	}
 	return limit, nil
 }
+
+func (c *billingClient) DeleteAccount(ctx context.Context, account string) error {
+	return c.accountAction(ctx, "DELETE", "/account", url.Values{"accountId": {account}}, nil)
+}
+
+func (c *billingClient) AccountDeletionFeedback(ctx context.Context, email, feedback string) error {
+	return c.accountAction(ctx, "POST", "/account/delete-feedback", nil, map[string]string{"email": email, "feedback": feedback})
+}
+
+func (c *billingClient) accountAction(ctx context.Context, method, path string, query url.Values, body any) error {
+	var out struct {
+		Message *string `json:"message"`
+	}
+	if err := c.main.request(ctx, method, path, query, nil, body, &out); err != nil {
+		return err
+	}
+	if out.Message == nil {
+		return errResponse
+	}
+	return nil
+}

@@ -258,3 +258,50 @@ func TestVectorQuotaPreservesPartialUsage(t *testing.T) {
 		t.Fatal(q, err)
 	}
 }
+
+func TestBillingAccountDeletion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Billing-Api-Secret-Key") != "local" {
+			t.Error("missing billing authentication")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "DELETE /v1/account":
+			switch r.URL.Query().Get("accountId") {
+			case "failed":
+				w.WriteHeader(503)
+				return
+			case "empty":
+				fmt.Fprint(w, `{}`)
+				return
+			case "id+2":
+			default:
+				t.Error(r.URL)
+			}
+		case "POST /v1/account/delete-feedback":
+			var v map[string]string
+			if json.NewDecoder(r.Body).Decode(&v) != nil || len(v) != 2 || v["email"] != "x+y@example.org" || v["feedback"] != "用完了" {
+				t.Error(v)
+			}
+		default:
+			t.Error(r.Method, r.URL)
+		}
+		fmt.Fprint(w, `{"message":"ok"}`)
+	}))
+	defer srv.Close()
+	port, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL + "/v1", BillingAPISecretKey: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if err = port.DeleteAccount(ctx, "id+2"); err != nil {
+		t.Fatal(err)
+	}
+	if err = port.AccountDeletionFeedback(ctx, "x+y@example.org", "用完了"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"failed", "empty"} {
+		if port.DeleteAccount(ctx, id) == nil {
+			t.Error(id)
+		}
+	}
+}
