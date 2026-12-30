@@ -7,9 +7,13 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 func (a API) pluginCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/invoke/moderation", a.pluginCall(a.pluginModerate))
+	mux.HandleFunc("POST /inner/api/invoke/speech2text", a.pluginCall(a.pluginTranscribe))
+	mux.HandleFunc("POST /inner/api/invoke/tts", a.pluginCall(a.pluginSpeech))
 	mux.HandleFunc("POST /inner/api/invoke/rerank", a.pluginCall(a.pluginRerank))
 	mux.HandleFunc("POST /inner/api/invoke/multimodal-embedding", a.pluginCall(a.pluginEmbedding))
 	mux.HandleFunc("POST /inner/api/invoke/text-embedding", a.pluginCall(a.pluginEmbedding))
@@ -21,7 +25,11 @@ func (a API) pluginCallbacks(mux *http.ServeMux) {
 func (a API) pluginCall(next func(http.ResponseWriter, *http.Request, domain.FileOwner, fields)) http.HandlerFunc {
 	return httpserver.PluginInner(a.InnerKey, func(w http.ResponseWriter, r *http.Request) {
 		var body fields
-		if !httpserver.DecodeJSON(w, r, &body, 64<<20) {
+		limit := int64(64 << 20)
+		if r.URL.Path == "/inner/api/invoke/speech2text" {
+			limit = 4*provider.MaxAudioBytes + (1 << 20)
+		}
+		if !httpserver.DecodeJSON(w, r, &body, limit) {
 			return
 		}
 		tenant, hasTenant := body["tenant_id"].(string)

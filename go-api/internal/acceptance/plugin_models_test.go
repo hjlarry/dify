@@ -153,3 +153,65 @@ func TestPluginVectors(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func pluginMediaDaemon(t *testing.T) *mock.Daemon {
+	return mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "dispatch/speech2text/invoke":
+			if c.Body["data"].(object)["file"] != "49443300ffab" {
+				t.Error("changed audio")
+			}
+			mock.Send(w, object{"result": "sample"})
+		case "dispatch/tts/invoke":
+			mock.Send(w, object{"result": "49"})
+			mock.Send(w, object{"result": "443300ffab"})
+		case "dispatch/moderation/invoke":
+			mock.Send(w, object{"result": c.Body["data"].(object)["text"] == "match"})
+		default:
+			if !mock.Models(w, c, object{"model": "voice", "model_type": "tts"}, object{"model": "speech", "model_type": "speech2text"}, object{"model": "review", "model_type": "moderation"}) {
+				t.Errorf("unexpected %s", c.Path)
+				http.NotFound(w, r)
+			}
+		}
+	})
+}
+
+func TestPluginMedia(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), pluginMediaDaemon(t))
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=gateway-key")
+	d.start("api")
+	d.Login()
+	d.openModel()
+	body := object{"tenant_id": d.Tenant, "user_id": "caller", "provider": "demo", "model": "voice", "content_text": "hello", "voice": "one"}
+	rows := d.pluginStream("invoke/tts", body)
+	if len(rows) != 2 {
+		t.Fatal(rows)
+	}
+	var audio string
+	for _, item := range rows {
+		chunk := item["data"].(object)
+		if chunk["mime_type"] != "audio/mpeg" {
+			t.Fatal(chunk)
+		}
+		audio += chunk["result"].(string)
+	}
+	if audio != "49443300ffab" {
+		t.Fatal(audio)
+	}
+	body["model"] = "speech"
+	for _, raw := range []string{audio, "343934343333303066666162"} {
+		body["file"] = raw
+		if got := d.plugin("invoke/speech2text", body, 200); got["error"] != "" || got["data"].(object)["result"] != "sample" {
+			t.Fatal(got)
+		}
+	}
+	body["file"] = "not audio"
+	d.plugin("invoke/speech2text", body, 400)
+	body["model"] = "review"
+	for _, text := range []string{"match", "ordinary"} {
+		body["text"] = text
+		if got := d.plugin("invoke/moderation", body, 200); got["error"] != "" || got["data"].(object)["result"] != (text == "match") {
+			t.Fatal(got)
+		}
+	}
+}
