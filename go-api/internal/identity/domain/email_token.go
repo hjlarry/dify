@@ -8,6 +8,8 @@ import (
 type EmailAccount struct{ ID, Email, Name, Status, Language string }
 
 var (
+	ErrChangeRate           = Reject(429, "email_change_rate_limit_exceeded", "Too many email change emails have been sent. Please try again in 1 minutes.")
+	ErrChangeLimited        = Reject(429, "email_change_limit", "Too many failed email change attempts. Please try again in 24 hours.")
 	ErrLoginCodeUnavailable = Reject(503, "email_code_login_service_unavailable", "Email code verification is temporarily unavailable. Please try again later.")
 	ErrLoginCodeRate        = Reject(429, "email_code_login_rate_limit_exceeded", "Too many login emails have been sent. Please try again in 5 minutes.")
 	ErrAccountMissing       = Reject(400, "account_not_found", "Account not found.")
@@ -30,15 +32,19 @@ var (
 // Keep the legacy account_id nullable. Old verified owner transfer tokens
 // have a null account_id. Newly issued tokens carry an explicit subject and scope.
 type EmailToken struct {
-	Token     string  `json:"-"`
-	Snapshot  string  `json:"-"`
-	Type      string  `json:"token_type"`
-	Account   *string `json:"account_id"`
-	Email     string  `json:"email"`
-	Code      string  `json:"code"`
-	Phase     string  `json:"phase,omitempty"`
-	Subject   string  `json:"subject,omitempty"`
-	Workspace string  `json:"workspace_id,omitempty"`
+	// Only the operation issuing a replacement needs the preceding proof.
+	Predecessor *EmailToken `json:"-"`
+	OldEmail    string      `json:"old_email,omitempty"`
+	ChangePhase string      `json:"email_change_phase,omitempty"`
+	Token       string      `json:"-"`
+	Snapshot    string      `json:"-"`
+	Type        string      `json:"token_type"`
+	Account     *string     `json:"account_id"`
+	Email       string      `json:"email"`
+	Code        string      `json:"code"`
+	Phase       string      `json:"phase,omitempty"`
+	Subject     string      `json:"subject,omitempty"`
+	Workspace   string      `json:"workspace_id,omitempty"`
 }
 
 type EmailTokens interface {

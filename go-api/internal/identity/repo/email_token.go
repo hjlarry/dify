@@ -79,6 +79,13 @@ func (s *Sessions) CreateEmailToken(ctx context.Context, t domain.EmailToken, tt
 	}
 	base := s.prefix + t.Type + ":token:"
 	index := s.tokenIndex(t)
+	watch := []string{index}
+	if old := t.Predecessor; old != nil {
+		if index == "" || s.tokenIndex(*old) != index || old.Token == "" || old.Snapshot == "" {
+			return domain.ErrInvite
+		}
+		watch = append(watch, base+old.Token)
+	}
 	stage := func(p redis.Pipeliner) error {
 		p.Set(ctx, base+t.Token, data, ttl)
 		if index != "" {
@@ -101,6 +108,18 @@ func (s *Sessions) CreateEmailToken(ctx context.Context, t domain.EmailToken, tt
 			if err != nil && !errors.Is(err, redis.Nil) {
 				return err
 			}
+			if old := t.Predecessor; old != nil {
+				if prior != old.Token {
+					return domain.ErrInvite
+				}
+				raw, err := tx.Get(ctx, base+prior).Result()
+				if errors.Is(err, redis.Nil) || err == nil && raw != old.Snapshot {
+					return domain.ErrInvite
+				}
+				if err != nil {
+					return err
+				}
+			}
 			_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
 				if prior != "" {
 					p.Del(ctx, base+prior)
@@ -108,7 +127,7 @@ func (s *Sessions) CreateEmailToken(ctx context.Context, t domain.EmailToken, tt
 				return stage(p)
 			})
 			return err
-		}, index)
+		}, watch...)
 		if !errors.Is(err, redis.TxFailedErr) {
 			return err
 		}
@@ -137,9 +156,22 @@ func (s *Sessions) ReadEmailToken(ctx context.Context, kind, token string) (doma
 	if kind == "email_register" && (t.Code == "" || t.Phase != "" && t.Phase != "register" || t.Account != nil) {
 		return domain.EmailToken{}, domain.ErrInvite
 	}
-	if kind == "reset_password" {
-		// Legacy password-reset proofs are bound to the current account
-		// pointer. A stale record without its pointer is not sufficient.
+	if kind == "change_email" {
+		if t.Account == nil || t.OldEmail == "" || t.Phase != "" {
+			return domain.EmailToken{}, domain.ErrInvite
+		}
+		switch t.ChangePhase {
+		case "old_email", "old_email_verified":
+			if !strings.EqualFold(t.Email, t.OldEmail) {
+				return domain.EmailToken{}, domain.ErrInvite
+			}
+		case "new_email", "new_email_verified":
+		default:
+			return domain.EmailToken{}, domain.ErrInvite
+		}
+	}
+	if kind == "reset_password" || kind == "change_email" {
+		// An account-bound proof must still be the current token.
 		if t.Code == "" || t.Subject != "" || t.Workspace != "" || t.Phase != "" && t.Phase != "reset" {
 			return domain.EmailToken{}, domain.ErrInvite
 		}
@@ -167,7 +199,7 @@ if redis.call("GET",KEYS[1])~=ARGV[1] then return 0 end
 if KEYS[6] and redis.call("EXISTS",KEYS[6])==1 then return 0 end
  if KEYS[2]~="" then
  local current=redis.call("GET",KEYS[2])
- if (current or ARGV[6]=='reset_password') and current~=ARGV[2] then return 0 end
+ if (current or ARGV[6]=='reset_password' or ARGV[6]=='change_email') and current~=ARGV[2] then return 0 end
  redis.call("DEL",KEYS[2])
 end
 redis.call("DEL",KEYS[1])
@@ -198,7 +230,7 @@ func (s *Sessions) ExchangeEmailToken(ctx context.Context, old domain.EmailToken
 	}
 	if reset != "" {
 		email := old.Email
-		if old.Type == "reset_password" || old.Type == "email_register" {
+		if old.Type == "reset_password" || old.Type == "email_register" || old.Type == "change_email" {
 			email = strings.ToLower(email)
 		}
 		keys[4] = s.prefix + reset + ":" + email
