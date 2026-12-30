@@ -45,7 +45,89 @@ def builtin_tools() -> dict[str, dict]:
     return providers
 
 
-def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
+def retained_fields(item: dict) -> None:
+    # Keep model inference modes (chat/completion) and provider scopes intact.
+    choices = item.get("enum", [])
+    if "external_data_tool" in choices:
+        item["enum"] = [v for v in choices if v != "external_data_tool"]
+    if "workflow" in choices and "chat" in choices:
+        item["enum"] = [v for v in choices if v not in {"completion", "channel", "rag-pipeline"}]
+    for union in ("anyOf", "oneOf"):
+        if union in item:
+            item[union] = [
+                member for member in item[union]
+                if "external_data_tool" not in member.get("properties", {}) and member.get("$ref") not in {
+                    "#/components/schemas/AppExternalDataInputPayload",
+                    "#/components/schemas/AppExternalDataToolFormResponse",
+                }
+            ]
+
+
+def retained_models(schemas: dict) -> None:
+    for name, schema in schemas.items():
+        fields = schema.get("properties", {})
+        removed = {
+            "api_based_extension_id", "external_data_tools", "more_like_this", "load_balancing",
+            "has_invalid_load_balancing_configs", "load_balancing_enabled",
+        }
+        if name == "MessageDetailResponse":
+            removed.update(("annotation", "annotation_hit_history"))
+        if name == "WorkflowAppLogPartialResponse":
+            removed.add("evaluation")
+        if name in {"AgentAppFeaturesPayload", "AppModelConfigPayload", "WorkflowFeaturesConfigPayload"}:
+            removed.update(("speech_to_text", "text_to_speech"))
+        if name == "ModelSettingsPutPayload":
+            schema["required"] = sorted(set(schema.get("required", [])) | {"enabled"})
+        for key in removed:
+            fields.pop(key, None)
+        if "required" in schema:
+            schema["required"] = [key for key in schema["required"] if key not in removed]
+        for key in {"annotation_reply", "speech_to_text", "text_to_speech"} & fields.keys():
+            fields[key] = {"type": "object", "properties": {"enabled": {"const": False}}}
+
+
+def export_documents(app, target: Path) -> None:
+    """Build the public descriptions from the release's actual route registrations."""
+    allowed = {tuple(pair) for pair in json.load(sys.stdin)}
+    target.mkdir(exist_ok=True, parents=True)
+    for rule in app.url_map.iter_rules():
+        if not rule.rule.endswith("/openapi.json"):
+            continue
+        with app.test_request_context(rule.rule):
+            response = app.full_dispatch_request()
+            if response.status_code != 200:
+                raise RuntimeError(f"Unable to describe {rule.rule}")
+            doc = response.get_json()
+        prefix = doc.get("servers", [{"url": ""}])[0]["url"]
+        for path, item in list(doc["paths"].items()):
+            for method in list(item):
+                if method != "parameters" and (method.upper(), prefix + path) not in allowed:
+                    del item[method]
+            if not item.keys() - {"parameters"}:
+                del doc["paths"][path]
+        # Some retained requests share their schema with retired features.
+        schemas = doc["components"].pop("schemas")
+        retained_models(schemas)
+        reachable = doc["components"]["schemas"] = {}
+        pending = [doc]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, list):
+                pending.extend(item)
+            elif isinstance(item, dict):
+                retained_fields(item)
+                ref = item.get("$ref", "")
+                if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+                    key = ref.removeprefix("#/components/schemas/")
+                    if key not in reachable:
+                        reachable[key] = schemas[key]
+                        pending.append(schemas[key])
+                pending.extend(item.values())
+        name = rule.rule.removesuffix("/openapi.json").strip("/").replace("/", "_")
+        (target / f"{name}.json").write_text(json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tuple[str, ...]]]:
     from core.db.session_factory import configure_session_factory
     from sqlalchemy import create_engine
 
@@ -59,6 +141,9 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     ext_app_metrics.init_app(app)
     ext_blueprints.init_app(app)
     ext_fastopenapi.init_app(app)
+    if documentation:
+        export_documents(app, documentation)
+        return {}
     from controllers.openapi._catalog import build_catalog
 
     # Only the implemented subset ships. Validate every field, including
@@ -204,6 +289,7 @@ def offline(event, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("api", type=Path)
+    parser.add_argument("--documentation", type=Path, help="Export documents for allowed operations read from stdin")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--edition", default="COMMUNITY", choices=("COMMUNITY", "CLOUD", "ENTERPRISE"))
     args = parser.parse_args()
@@ -213,6 +299,7 @@ def main():
     output = Path(__file__).resolve().parents[1] / "testdata/surface"
     if tomllib.loads((api / "pyproject.toml").read_text())["project"]["version"] != "1.21.1":
         parser.error("Expected a Dify 1.21.1 checkout")
+    destination = args.documentation.resolve() if args.documentation else None
     sys.path.insert(0, str(api))
     sys.addaudithook(offline)
     with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp):
@@ -235,7 +322,7 @@ def main():
             RBAC_ENABLED="true",
             SECRET_KEY="offline-only",
         )
-        items = catalog(api)
+        items = catalog(api, destination)
     for name, rows in items.items():
         path = output / f"{name}.tsv"
         actual = ["\t".join(row) for row in sorted(rows)]

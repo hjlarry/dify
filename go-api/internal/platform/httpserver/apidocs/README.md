@@ -1,0 +1,11 @@
+# API descriptions
+
+The JSON files describe 1,302 operations published by Dify 1.21.1. They are the input for the embedded documentation, independent of the Go handler implementations. Route admission, response parity and end-to-end tests remain separate checks.
+
+To reproduce the export, use a sibling 1.21.1 `api/` checkout with its locked `.venv`. Run from `go-api/`:
+
+```sh
+go test -count=1 -tags docinterop ./internal/acceptance -run '^TestDocumentationExport$'
+```
+
+For a reviewed refresh, append `-args -update-docs`. The exporter registers the reference controllers offline with documentation enabled. It matches methods and paths against the same exclusions as the admission test, narrows shared fields and follows schema references from the retained operations. It preserves model inference modes independently of retired app modes. The ordinary Go suite checks route membership, references and operation count without a Python checkout.
