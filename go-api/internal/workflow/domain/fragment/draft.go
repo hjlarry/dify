@@ -65,6 +65,9 @@ func (g *draftGraph) node(key string) (*Node, error) {
 
 func (g *draftGraph) ExistingType(key string) string {
 	if n := g.nodes[g.resolve(key)]; n != nil {
+		if n.Kind() == "agent" && fmt.Sprint(n.Data["version"]) == "2" {
+			return "agent-v2"
+		}
 		return n.Kind()
 	}
 	return ""
