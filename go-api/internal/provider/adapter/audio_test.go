@@ -102,3 +102,42 @@ func TestSpeechAudioValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSpeechStreamsValidatedPrefix(t *testing.T) {
+	ready := make(chan struct{})
+	first := "OggS"
+	second := strings.Repeat("a", 28)
+	client, _ := newClient(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if c.Path == "dispatch/model/schema" {
+			mock.Send(w, domain.Object{"model_schema": domain.Object{"model": "demo", "model_type": "tts", "model_properties": domain.Object{"audio_type": "ogg"}}})
+			return
+		}
+		if c.Path != "dispatch/tts/invoke" {
+			t.Errorf("unexpected %s", c.Path)
+			return
+		}
+		for _, part := range []string{first, second} {
+			mock.Send(w, domain.Object{"result": hex.EncodeToString([]byte(part))})
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ready:
+		}
+		mock.Send(w, domain.Object{"result": "03", "mime_type": "audio/ogg"})
+	})
+	var chunks []string
+	err := client.StreamSpeech(t.Context(), domain.Model{Dispatch: dispatch(), Name: "demo", Type: "tts"}, "Hi", "test", func(b []byte, mime string) error {
+		if mime != "audio/ogg" {
+			t.Fatal(mime)
+		}
+		chunks = append(chunks, string(b))
+		if len(chunks) == 2 {
+			close(ready)
+		}
+		return nil
+	})
+	if err != nil || len(chunks) != 3 || chunks[0] != first || chunks[1] != second || chunks[2] != "\x03" {
+		t.Fatal(chunks, err)
+	}
+}

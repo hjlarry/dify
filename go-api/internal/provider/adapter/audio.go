@@ -34,8 +34,22 @@ func (c *Client) SpeechToText(ctx context.Context, m domain.Model, audio []byte)
 }
 
 func (c *Client) TextToSpeech(ctx context.Context, m domain.Model, text, voice string) ([]byte, string, error) {
-	if m.Type != "tts" || m.Name == "" || text == "" {
-		return nil, "", domain.ErrInvalid
+	var data []byte
+	var media string
+	err := c.StreamSpeech(ctx, m, text, voice, func(chunk []byte, kind string) error {
+		data = append(data, chunk...)
+		media = kind
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return data, media, nil
+}
+
+func (c *Client) StreamSpeech(ctx context.Context, m domain.Model, text, voice string, emit func([]byte, string) error) error {
+	if m.Type != "tts" || m.Name == "" || text == "" || emit == nil {
+		return domain.ErrInvalid
 	}
 	if voice == "" {
 		var reply struct {
@@ -44,36 +58,36 @@ func (c *Client) TextToSpeech(ctx context.Context, m domain.Model, text, voice s
 			} `json:"voices"`
 		}
 		if err := c.first(ctx, m.Dispatch, "tts/model/voices", domain.Object{"model_type": m.Type, "model": m.Name, "language": nil}, &reply); err != nil {
-			return nil, "", err
+			return err
 		}
 		if len(reply.Voices) == 0 || reply.Voices[0].Value == "" {
-			return nil, "", domain.ErrMissing
+			return domain.ErrMissing
 		}
 		voice = reply.Voices[0].Value
 	}
 	// Older providers omit schema audio metadata. The stream remains authoritative.
 	schema, err := c.Schema(ctx, m)
 	if err != nil && ctx.Err() != nil {
-		return nil, "", ctx.Err()
+		return ctx.Err()
 	}
 	props, _ := schema["model_properties"].(domain.Object)
 	declared, _ := props["audio_type"].(string)
-	audio := audioResponse{declared: audioType(declared)}
+	audio := audioResponse{declared: audioType(declared), emit: emit}
 	data := domain.Object{"model_type": m.Type, "model": m.Name, "tenant_id": m.Tenant, "content_text": text, "voice": voice}
-	err = c.meteredCall(ctx, m, func() error {
+	return c.meteredCall(ctx, m, func() error {
 		if err := c.stream(ctx, m.Dispatch, "tts/invoke", data, audio.appendChunk); err != nil {
 			return err
 		}
 		return audio.inspect()
 	})
-	if err != nil {
-		return nil, "", err
-	}
-	return audio.data, audio.media, nil
+
 }
 
 type audioResponse struct {
-	data                      []byte
+	signature                 []byte
+	pending                   [][]byte
+	total                     int
+	emit                      func([]byte, string) error
 	reported, declared, media string
 }
 
@@ -92,23 +106,31 @@ func (a *audioResponse) appendChunk(raw json.RawMessage) error {
 		}
 		a.reported = reported
 	}
-	if len(*chunk.Result) > 2*(domain.MaxAudioBytes-len(a.data)) {
+	if len(*chunk.Result) > 2*(domain.MaxAudioBytes-a.total) {
 		return domain.ErrProtocol
 	}
-	data, err := hex.AppendDecode(a.data, []byte(*chunk.Result))
+	data, err := hex.DecodeString(*chunk.Result)
 	if err != nil {
 		return domain.ErrProtocol
 	}
-	a.data = data
-	if len(data) >= 32 && a.media == "" {
-		return a.inspect()
+	if len(data) == 0 {
+		return nil
 	}
-	return nil
+	a.total += len(data)
+	if a.media != "" {
+		return a.emit(data, a.media)
+	}
+	a.pending = append(a.pending, data)
+	a.signature = append(a.signature, data[:min(len(data), 32-len(a.signature))]...)
+	if len(a.signature) < 32 {
+		return nil
+	}
+	return a.inspect()
 }
 
 // Freeze the MIME after the first 32 bytes, or at EOF for a shorter response.
 func (a *audioResponse) inspect() error {
-	if len(a.data) == 0 {
+	if a.total == 0 {
 		return domain.ErrProtocol
 	}
 	if a.media != "" {
@@ -118,7 +140,7 @@ func (a *audioResponse) inspect() error {
 	if want == "" {
 		want = a.declared
 	}
-	if detected := audioSignature(a.data); detected != "" {
+	if detected := audioSignature(a.signature); detected != "" {
 		if want != "" && want != detected {
 			return domain.ErrProtocol
 		}
@@ -128,6 +150,12 @@ func (a *audioResponse) inspect() error {
 		want = "audio/mpeg"
 	}
 	a.media = want
+	for _, chunk := range a.pending {
+		if err := a.emit(chunk, want); err != nil {
+			return err
+		}
+	}
+	a.pending = nil
 	return nil
 }
 
