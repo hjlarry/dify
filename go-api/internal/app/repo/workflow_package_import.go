@@ -22,6 +22,15 @@ type workflowImport struct {
 
 func (p *workflowImport) materialize(ctx context.Context, n nodeEditor, g domain.Graph, entry domain.NodePackage) error {
 	sc, q := n.sc, n.q
+	if entry.RosterID != "" {
+		ref := domain.AgentReference{Kind: "roster_agent", Agent: entry.RosterID}
+		current, err := resolveAgent(ctx, q, sc, n.workflow.ID.String(), n.node, ref)
+		if err != nil {
+			return missing(err, domain.Invalid("Workflow Agent node "+n.node+" references an unavailable or unpublished Agent."))
+		}
+		ref.Snapshot = current.SnapshotID
+		return n.installPackageBinding(ctx, g, ref, entry.Job)
+	}
 	pkg := entry.Package
 	local, ok := p.local[entry.Ref]
 	if !ok {
@@ -55,11 +64,15 @@ func (p *workflowImport) materialize(ctx context.Context, n nodeEditor, g domain
 	if err != nil {
 		return err
 	}
-	job, err := g.InstallBinding(n.node, ref, entry.Job)
+	p.warnings = append(p.warnings, local.warnings...)
+	p.warnings = append(p.warnings, missingSkills...)
+	return n.installPackageBinding(ctx, g, ref, entry.Job)
+}
+func (n nodeEditor) installPackageBinding(ctx context.Context, g domain.Graph, ref domain.AgentReference, config map[string]any) error {
+	sc, q := n.sc, n.q
+	job, err := g.InstallBinding(n.node, ref, config)
 	if err != nil {
 		return err
 	}
-	p.warnings = append(p.warnings, local.warnings...)
-	p.warnings = append(p.warnings, missingSkills...)
 	return requireAgentWrite(q.PutDraftBinding(ctx, sqlc.PutDraftBindingParams{Tenant: sc.Tenant, App: sc.App, Account: sc.Account, Workflow: n.workflow.ID.String(), Node: n.node, Kind: ref.Kind, Agent: ref.Agent, Snapshot: ref.Snapshot, Job: job}))
 }

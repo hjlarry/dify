@@ -25,16 +25,19 @@ type WorkflowDocument struct {
 }
 
 type Document struct {
-	Files        []PackageFile     `json:"-"`
-	Version      string            `json:"version"`
-	Kind         string            `json:"kind"`
-	App          Metadata          `json:"app"`
-	Site         map[string]any    `json:"site,omitempty"`
-	Workflow     *WorkflowDocument `json:"workflow,omitempty"`
-	Model        map[string]any    `json:"model_config,omitempty"`
-	Dependencies []map[string]any  `json:"dependencies"`
-	Agent        map[string]any    `json:"agent,omitempty"`
-	Agents       map[string]any    `json:"agent_packages,omitempty"`
+	// PreserveRoster is set only for a same-workspace copy. Public DSL
+	// imports cannot opt into retaining local references alongside packages.
+	PreserveRoster bool              `json:"-"`
+	Files          []PackageFile     `json:"-"`
+	Version        string            `json:"version"`
+	Kind           string            `json:"kind"`
+	App            Metadata          `json:"app"`
+	Site           map[string]any    `json:"site,omitempty"`
+	Workflow       *WorkflowDocument `json:"workflow,omitempty"`
+	Model          map[string]any    `json:"model_config,omitempty"`
+	Dependencies   []map[string]any  `json:"dependencies"`
+	Agent          map[string]any    `json:"agent,omitempty"`
+	Agents         map[string]any    `json:"agent_packages,omitempty"`
 }
 
 type ImportOptions struct {
@@ -346,6 +349,7 @@ type Transfers interface {
 	DiscardPackageFiles(context.Context, Scope, []PackageFile)
 	ImportAgent(context.Context, Scope, AgentImport) (Scope, []View, error)
 	Export(context.Context, Scope, string, bool) (Document, error)
+	CopyDocument(context.Context, Scope) (Document, error)
 	Import(context.Context, Scope, Document, *string) (string, string, []View, error)
 	Remember(context.Context, string, PendingImport) error
 	Take(context.Context, string, Scope) (PendingImport, error)

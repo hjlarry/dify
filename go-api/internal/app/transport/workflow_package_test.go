@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -265,5 +266,74 @@ func TestWorkflowAgentPackageAssetRestore(t *testing.T) {
 		if err != nil || code != 200 || bytes.Count(again, []byte("PDF")) != 2 || bytes.Count(again, []byte("<svg ")) != 1 {
 			t.Fatal(code, len(again), err)
 		}
+	}
+}
+
+func TestWorkflowAgentAppCopy(t *testing.T) {
+	f := setup(t)
+	root, _, agent := packageWorkflow(t, f)
+	// A roster-only copy retains shared identities. The portable DSL still
+	// contains packages and imports independent inline Agents.
+	shared := f.call("POST", root+"/copy", `{"name":"Shared"}`, 201)["id"].(string)
+	count := func(app, kind string) int {
+		t.Helper()
+		var n int
+		if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM workflow_agent_node_bindings WHERE app_id=$1 AND workflow_version='draft' AND binding_type=$2`, app, kind).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if count(shared, "roster_agent") != 2 {
+		t.Fatal("roster lost")
+	}
+	data := f.call("GET", root+"/export?format=yaml", "", 200)["data"].(string)
+	mixed := f.importDSL(data, "Mixed", "", 200)["app_id"].(string)
+	if count(mixed, "inline_agent") != 2 {
+		t.Fatal("inline lost")
+	}
+	path := "/apps/" + mixed + "/workflows/draft"
+	draft := f.call("GET", path, "", 200)
+	graph := draft["graph"].(map[string]any)
+	for _, v := range graph["nodes"].([]any) {
+		node := v.(map[string]any)
+		if node["id"] == "a" {
+			d := node["data"].(map[string]any)
+			d["agent_binding"] = map[string]any{"binding_type": "roster_agent", "agent_id": agent}
+			d["continue_agent_session"] = false
+		}
+	}
+	input, err := json.Marshal(map[string]any{"graph": graph, "features": map[string]any{}, "hash": draft["hash"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.call("POST", path, string(input), 200)
+	if count(mixed, "inline_agent") != 1 || count(mixed, "roster_agent") != 1 {
+		t.Fatal("mixed source")
+	}
+	dst := f.call("POST", "/apps/"+mixed+"/copy", `{"name":"Duplicate"}`, 201)["id"].(string)
+	var ok bool
+	err = f.db.QueryRow(t.Context(), `SELECT count(*)=2 AND bool_and(
+ a.binding_type=b.binding_type AND a.node_job_config::jsonb-'session_generation'=b.node_job_config::jsonb-'session_generation'
+ AND a.node_job_config::jsonb->>'session_generation' <> b.node_job_config::jsonb->>'session_generation'
+ AND CASE WHEN a.node_id='a' THEN b.agent_id=$3 AND a.agent_id=b.agent_id
+ ELSE a.agent_id<>b.agent_id AND a.current_snapshot_id<>b.current_snapshot_id END)
+ FROM workflow_agent_node_bindings a JOIN workflow_agent_node_bindings b ON a.node_id=b.node_id
+ WHERE a.app_id=$1 AND b.app_id=$2 AND a.workflow_version='draft' AND b.workflow_version='draft'`, mixed, dst, agent).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("binding identities, job or session mismatch", err)
+	}
+	f.call("POST", "/apps/"+dst+"/workflows/publish", "{}", 200)
+
+	var crafted domain.Document
+	if err := dsl.Decode([]byte(data), &crafted); err != nil {
+		t.Fatal(err)
+	}
+	crafted.Workflow.AgentNodes()[0].Data["agent_binding"] = map[string]any{"binding_type": "roster_agent", "agent_id": agent}
+	raw, err := dsl.Encode(crafted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.importDSL("PreserveRoster: true\n"+string(raw), "External", "", 400); got["status"] != "failed" {
+		t.Fatal(got)
 	}
 }

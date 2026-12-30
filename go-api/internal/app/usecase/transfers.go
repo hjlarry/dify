@@ -111,6 +111,7 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	if err := result.CheckVersion(doc.Version, confirmed); err != nil {
 		return importFailure(result, err)
 	}
+	doc.PreserveRoster = pending.CopySource != "" && opts.Target == ""
 	if len(pending.ToolTargets) > 0 {
 		doc.RetargetWorkflowTools(pending.ToolTargets)
 	}
@@ -296,7 +297,11 @@ func (s *Service) CheckedDependencies(ctx context.Context, scope domain.Scope) (
 }
 
 func (s *Service) CopyApp(ctx context.Context, sc domain.Scope, options domain.ImportOptions) (domain.ImportResult, error) {
-	_, raw, err := s.Export(ctx, sc, "", true)
+	source, err := s.Apps.CopyDocument(ctx, sc)
+	if err != nil {
+		return domain.ImportResult{}, err
+	}
+	_, raw, err := s.encodeExport(ctx, sc, source, true)
 	if err != nil {
 		return domain.ImportResult{}, err
 	}

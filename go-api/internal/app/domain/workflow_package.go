@@ -82,20 +82,31 @@ func (n PortableAgentNode) ExportBinding(kind, ref, config string) error {
 	if kind != "inline_agent" && kind != "roster_agent" || ref == "" || n.ID == "" {
 		return ErrInvalid
 	}
+	return n.exportJob(map[string]any{"binding_type": kind, "package_ref": ref}, config)
+}
+
+func (n PortableAgentNode) CopyRosterBinding(agent, config string) error {
+	if agent == "" || n.ID == "" {
+		return ErrInvalid
+	}
+	return n.exportJob(map[string]any{"binding_type": "roster_agent", "agent_id": agent}, config)
+}
+func (n PortableAgentNode) exportJob(binding map[string]any, config string) error {
 	job, err := storedWorkflowJob(config)
 	if err != nil {
 		return err
 	}
-	n.Data["agent_binding"] = map[string]any{"binding_type": kind, "package_ref": ref}
+	n.Data["agent_binding"] = binding
 	n.Data["agent_job"] = job
 	applyAgentSession(n.Data, job, AgentReference{})
 	return nil
 }
 
 type NodePackage struct {
-	Ref     string
-	Package AgentPackage
-	Job     map[string]any
+	RosterID string
+	Ref      string
+	Package  AgentPackage
+	Job      map[string]any
 }
 
 func (n PortableAgentNode) ImportBinding(packages map[string]AgentPackage) (NodePackage, error) {
@@ -105,6 +116,10 @@ func (n PortableAgentNode) ImportBinding(packages map[string]AgentPackage) (Node
 	if !ok || ref == "" || b["binding_type"] != "inline_agent" && b["binding_type"] != "roster_agent" {
 		return NodePackage{}, Invalid("Invalid workflow Agent package reference.")
 	}
+	return n.withImportedJob(NodePackage{Ref: ref, Package: p})
+}
+
+func (n PortableAgentNode) withImportedJob(item NodePackage) (NodePackage, error) {
 	job, err := workflowJob(n.Data["agent_job"])
 	if err != nil {
 		return NodePackage{}, Invalid("Invalid workflow Agent job.")
@@ -113,15 +128,16 @@ func (n PortableAgentNode) ImportBinding(packages map[string]AgentPackage) (Node
 	if err = mergeAgentSession(job, nil, false, &enabled); err != nil {
 		return NodePackage{}, err
 	}
-	return NodePackage{Ref: ref, Package: p, Job: job}, nil
+	item.Job = job
+	return item, nil
 }
 
 func (g Graph) InstallBinding(id string, ref AgentReference, job map[string]any) (string, error) {
 	data := g.nodes[id]
-	if data == nil || ref.Kind != "inline_agent" || ref.Agent == "" || ref.Snapshot == "" {
+	if data == nil || ref.Kind != "inline_agent" && ref.Kind != "roster_agent" || ref.Agent == "" || ref.Snapshot == "" {
 		return "", ErrInvalid
 	}
-	data["agent_binding"] = map[string]any{"binding_type": ref.Kind}
+	data["agent_binding"] = map[string]any{"binding_type": ref.Kind, "agent_id": ref.Agent}
 	delete(data, "agent_job")
 	applyAgentSession(data, job, ref)
 	raw, err := json.Marshal(job)
@@ -147,12 +163,24 @@ func (d Document) PrepareWorkflowPackages() (map[string]NodePackage, error) {
 		packages[ref] = p
 	}
 	var nodes map[string]NodePackage
-	if len(packages) != 0 {
+	if len(packages) != 0 || d.PreserveRoster {
 		nodes = map[string]NodePackage{}
 	}
 	for _, n := range d.Workflow.AgentNodes() {
 		binding := obj(n.Data["agent_binding"])
 		if _, ok := binding["package_ref"]; !ok {
+			if d.PreserveRoster && binding["binding_type"] == "roster_agent" {
+				id := text(binding["agent_id"])
+				if _, dup := nodes[n.ID]; dup || id == "" || n.ID == "" {
+					return nil, ErrInvalid
+				}
+				item, err := n.withImportedJob(NodePackage{RosterID: id})
+				if err != nil {
+					return nil, err
+				}
+				nodes[n.ID] = item
+				continue
+			}
 			if len(packages) > 0 && binding["agent_id"] != nil {
 				return nil, Invalid("Cannot mix workflow Agent packages with existing Agent IDs.")
 			}

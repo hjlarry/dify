@@ -33,12 +33,15 @@ func exportAppMetadata(a sqlc.ReadAppsRow) domain.Metadata {
 }
 
 func (s *Store) Export(ctx context.Context, scope domain.Scope, version string, secrets bool) (domain.Document, error) {
-	return s.export(ctx, scope, version, secrets, nil)
+	return s.export(ctx, scope, version, secrets, nil, false)
 }
 
+func (s *Store) CopyDocument(ctx context.Context, sc domain.Scope) (domain.Document, error) {
+	return s.export(ctx, sc, "", true, nil, true)
+}
 func (s *Store) ReadAppPackage(ctx context.Context, scope domain.Scope, version string, secrets bool) (domain.AppPackageSource, error) {
 	var src domain.AppPackageSource
-	doc, err := s.export(ctx, scope, version, secrets, &src)
+	doc, err := s.export(ctx, scope, version, secrets, &src, false)
 	if err != nil {
 		return domain.AppPackageSource{}, err
 	}
@@ -46,8 +49,8 @@ func (s *Store) ReadAppPackage(ctx context.Context, scope domain.Scope, version 
 	return src, nil
 }
 
-func (s *Store) export(ctx context.Context, scope domain.Scope, version string, secrets bool, resources *domain.AppPackageSource) (domain.Document, error) {
-	var doc domain.Document
+func (s *Store) export(ctx context.Context, scope domain.Scope, version string, secrets bool, resources *domain.AppPackageSource, copyRoster bool) (domain.Document, error) {
+	doc := domain.Document{PreserveRoster: copyRoster}
 	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		a, err := readExportApp(ctx, q, scope, "all")

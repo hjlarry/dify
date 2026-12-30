@@ -37,6 +37,12 @@ func readWorkflowAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, w
 		if !ok {
 			return domain.Invalid("Workflow Agent binding is missing.")
 		}
+		if doc.PreserveRoster && b.BindingType == "roster_agent" {
+			if err = n.CopyRosterBinding(b.AgentID, b.NodeJobConfig); err != nil {
+				return err
+			}
+			continue
+		}
 		key := [2]string{b.AgentID, b.SnapshotID}
 		ref := refs[key]
 		if ref == "" {
