@@ -398,3 +398,20 @@ func (e *enterpriseClient) JoinDefaultWorkspace(ctx context.Context, account str
 	}
 	return nil
 }
+
+func (e *enterpriseClient) InitiateDeviceSSO(ctx context.Context, signedState string) (string, error) {
+	if !e.enterprise || signedState == "" {
+		return "", errScope
+	}
+	var out struct {
+		URL string `json:"url"`
+	}
+	if err := e.main.request(ctx, http.MethodPost, "/device-flow/sso-initiate", nil, nil, map[string]string{"signed_state": signedState}, &out); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(out.URL)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") || strings.ContainsAny(out.URL, "\\\r\n") {
+		return "", commercial.ErrDeviceSSOURL
+	}
+	return out.URL, nil
+}

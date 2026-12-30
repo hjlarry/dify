@@ -87,6 +87,7 @@ type ExternalApp struct {
 //     (Enterprise-Api-Secret-Key, X-Inner-Tenant-Id, X-Inner-Account-Id).
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type EnterprisePort interface {
+	InitiateDeviceSSO(ctx context.Context, signedState string) (string, error)
 	RoleDirectory
 	PolicyDirectory
 	ResourceAccess
@@ -142,6 +143,12 @@ func (CommunityPorts) ReportUsage(_ context.Context, _ UsageReport) error { retu
 
 func (CommunityPorts) CheckPermission(_ context.Context, _, _, _, _ string) (bool, error) {
 	return true, nil
+}
+
+var ErrDeviceSSOURL = errors.New("invalid device SSO redirect URL")
+
+func (CommunityPorts) InitiateDeviceSSO(context.Context, string) (string, error) {
+	return "", ErrExternalLogin
 }
 
 var ErrExternalLogin = errors.New("external SSO is unavailable")

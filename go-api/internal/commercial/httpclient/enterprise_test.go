@@ -394,3 +394,52 @@ func TestKnowledgeSpaceBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestEnterpriseDeviceSSO(t *testing.T) {
+	const login = "https://idp.example/auth?callback=abc%2Fd&state=XYZ"
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != "POST" || r.URL.RequestURI() != "/inner/api/device-flow/sso-initiate" || r.Header.Get("Enterprise-Api-Secret-Key") != "ee" {
+			t.Error("wrong enterprise SSO request")
+			w.WriteHeader(400)
+			return
+		}
+		var body map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body) != 1 || body["signed_state"] == "" {
+			t.Error("wrong state")
+			w.WriteHeader(400)
+			return
+		}
+		switch state := body["signed_state"]; state {
+		case "ok":
+			json.NewEncoder(w).Encode(map[string]string{"url": login})
+		case "missing":
+			fmt.Fprint(w, `{}`)
+		case "redirect":
+			http.Redirect(w, r, "/should-never-follow", 307)
+		case "busy":
+			w.WriteHeader(503)
+		default:
+			json.NewEncoder(w).Encode(map[string]string{"url": state})
+		}
+	}))
+	defer srv.Close()
+	_, p, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL, EnterpriseAPISecret: "ee"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.InitiateDeviceSSO(t.Context(), "ok")
+	if got != login || err != nil {
+		t.Fatal(got, err)
+	}
+	bad := []string{"missing", "redirect", "busy", "file:///idp", "//idp", "https://user@idp", "https://idp\\@other", "https://idp/\nset-cookie:x"}
+	for _, state := range append(bad, "") {
+		if got, err := p.InitiateDeviceSSO(t.Context(), state); err == nil || got != "" {
+			t.Errorf("%q: %q %v", state, got, err)
+		}
+	}
+	if int(calls.Load()) != 1+len(bad) {
+		t.Fatal(calls.Load())
+	}
+}
