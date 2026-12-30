@@ -15,6 +15,7 @@ import (
 )
 
 var (
+	ErrTracePayload       = errors.New(invalidTrace)
 	ErrTraceClosed        = errors.New("tracing_run_not_collecting")
 	ErrTraceParent        = errors.New("tracing_parent_invocation_unavailable")
 	ErrInvocationConflict = errors.New("tracing_invocation_conflict")
