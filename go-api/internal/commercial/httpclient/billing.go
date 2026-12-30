@@ -270,22 +270,30 @@ func (c *billingClient) ConsumeCapped(ctx context.Context, q commercial.QuotaReq
 	return n, nil
 }
 
+type planItem struct {
+	Plan       string          `json:"plan"`
+	Expiration json.RawMessage `json:"expiration_date"`
+}
+
+func (c *billingClient) planBatch(ctx context.Context, batch []string) (map[string]planItem, error) {
+	var out struct {
+		Data map[string]planItem `json:"data"`
+	}
+	err := c.main.request(ctx, "POST", "/subscription/plan/batch", nil, nil, map[string]any{"tenant_ids": batch}, &out)
+	return out.Data, err
+}
+
 func (c *billingClient) Plans(ctx context.Context, ids []string) (map[string]string, error) {
 	result := make(map[string]string, len(ids))
 	for len(ids) > 0 {
 		n := min(200, len(ids))
 		batch := ids[:n]
-		var out struct {
-			Data map[string]struct {
-				Plan string `json:"plan"`
-			} `json:"data"`
-		}
-		err := c.main.request(ctx, "POST", "/subscription/plan/batch", nil, nil, map[string]any{"tenant_ids": batch}, &out)
+		items, err := c.planBatch(ctx, batch)
 		if err != nil {
 			return nil, err
 		}
 		for _, id := range batch {
-			plan := out.Data[id].Plan
+			plan := items[id].Plan
 			switch plan {
 			case "team", "professional", "sandbox":
 				result[id] = plan
@@ -353,4 +361,59 @@ func (c *billingClient) accountAction(ctx context.Context, method, path string, 
 		return errResponse
 	}
 	return nil
+}
+
+func (c *billingClient) CleanupExemptions(ctx context.Context) ([]string, error) {
+	var out struct {
+		Data []struct {
+			Tenant string `json:"tenant_id"`
+		} `json:"data"`
+	}
+	if err := c.main.request(ctx, "GET", "/subscription/cleanup/whitelist", nil, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	if out.Data == nil {
+		return nil, errResponse
+	}
+	ids := make([]string, 0, len(out.Data))
+	for _, row := range out.Data {
+		id, err := uuid.Parse(row.Tenant)
+		if err != nil {
+			return nil, errResponse
+		}
+		ids = append(ids, id.String())
+	}
+	return ids, nil
+}
+
+// Only explicit sandbox records carrying an expiration are eligible.
+// The billing service uses -1 for a workspace that was never subscribed.
+func (c *billingClient) SandboxExpirations(ctx context.Context, ids []string) (map[string]int64, error) {
+	result := make(map[string]int64, len(ids))
+	for len(ids) > 0 {
+		n := min(200, len(ids))
+		batch := ids[:n]
+		items, err := c.planBatch(ctx, batch)
+		if err != nil {
+			return nil, err
+		}
+		if items == nil {
+			return nil, errResponse
+		}
+		for _, id := range batch {
+			item := items[id]
+			if item.Plan != "sandbox" {
+				continue
+			}
+			var date json.Number
+			if json.Unmarshal(item.Expiration, &date) != nil {
+				continue
+			}
+			if ts, err := date.Int64(); err == nil && (ts == -1 || ts > 0) {
+				result[id] = ts
+			}
+		}
+		ids = ids[n:]
+	}
+	return result, nil
 }

@@ -305,3 +305,93 @@ func TestBillingAccountDeletion(t *testing.T) {
 		}
 	}
 }
+
+func exerciseRetentionContract(t *testing.T, url string) {
+	t.Helper()
+	api, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: url, BillingAPISecretKey: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if ids, err := api.CleanupExemptions(ctx); err != nil || len(ids) != 0 {
+		t.Fatal(ids, err)
+	}
+	if ids, err := api.CleanupExemptions(ctx); err != nil || !reflect.DeepEqual(ids, []string{"11111111-1111-4111-8111-111111111111"}) {
+		t.Fatal(ids, err)
+	}
+	var tenants []string
+	want := map[string]int64{}
+	for i := range 401 {
+		tenant := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		tenants = append(tenants, tenant)
+		switch i % 4 {
+		case 0:
+			want[tenant] = -1
+		case 1:
+			want[tenant] = 1700000000
+		}
+	}
+	got, err := api.SandboxExpirations(ctx, tenants)
+	if err != nil || !reflect.DeepEqual(want, got) {
+		t.Fatal("unexpected sandbox eligibility", len(got), err)
+	}
+}
+
+func TestRetentionBilling(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Billing-Api-Secret-Key") != "local" {
+			t.Error("missing key")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/subscription/cleanup/whitelist":
+			if calls.Add(1) == 1 {
+				fmt.Fprint(w, `{"data":[]}`)
+				return
+			}
+			fmt.Fprint(w, `{"data":[{"tenant_id":"11111111-1111-4111-8111-111111111111"}]}`)
+		case "POST /v1/subscription/plan/batch":
+			var req struct {
+				IDs []string `json:"tenant_ids"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.IDs) > 200 || len(req.IDs) == 0 {
+				t.Error(len(req.IDs), err)
+			}
+			m := map[string]any{}
+			for i, id := range req.IDs {
+				switch i % 4 {
+				case 0:
+					m[id] = map[string]any{"plan": "sandbox", "expiration_date": "-1"}
+				case 1:
+					m[id] = map[string]any{"plan": "sandbox", "expiration_date": 1700000000}
+				case 2:
+					m[id] = map[string]any{"plan": "professional", "expiration_date": "-1"}
+				}
+			}
+			m["extra"] = map[string]any{"plan": "sandbox", "expiration_date": -1}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": m})
+		default:
+			t.Error("unexpected endpoint", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	exerciseRetentionContract(t, srv.URL)
+}
+
+func TestRetentionBillingUncertain(t *testing.T) {
+	for _, body := range []string{`{}`, `{"data":null}`, `{"data":[{}]}`, `{"data":[{"tenant_id":"invalid"}]}`, `{"data":{"a":{"plan":"sandbox"},"b":{"plan":"sandbox","expiration_date":0},"c":{"plan":"sandbox","expiration_date":"bad"},"d":{"plan":"sandbox","expiration_date":-9}}}`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+		p, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.CleanupExemptions(t.Context()); err == nil {
+			t.Error("accepted broken exemption reply", body)
+		}
+		if ids, _ := p.SandboxExpirations(t.Context(), []string{"a", "b", "c", "d"}); len(ids) > 0 {
+			t.Error("invalid expiration", ids)
+		}
+		srv.Close()
+	}
+}

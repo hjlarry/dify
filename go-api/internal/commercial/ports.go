@@ -53,6 +53,7 @@ type UsageReport struct {
 //     or directly consuming dify-saas's existing Kratos gRPC proto if exposed.
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type SaaSPort interface {
+	RetentionBilling
 	Notifications
 	EducationPort
 	BillingPortal
