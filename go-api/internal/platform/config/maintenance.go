@@ -2,14 +2,17 @@ package config
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Maintenance struct {
 	Zone                            string
 	DayStep, OAuthDays, SandboxDays int
 	OAuth, Embeddings               bool
+	TokenUsage                      time.Duration
 }
 
 func maintenanceEnabled(name string, defaultValue bool) (bool, error) {
@@ -38,6 +41,17 @@ func LoadMaintenance() (Maintenance, error) {
 	}
 	if c.Embeddings, err = maintenanceEnabled("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", false); err != nil {
 		return c, err
+	}
+	enabled, err := maintenanceEnabled("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", true)
+	if err != nil {
+		return c, err
+	}
+	if enabled {
+		m := maintenanceNumber("API_TOKEN_LAST_USED_UPDATE_INTERVAL", "30")
+		if m < 1 || int64(m) > math.MaxInt64/int64(2*time.Minute) {
+			return c, errors.New("invalid API_TOKEN_LAST_USED_UPDATE_INTERVAL")
+		}
+		c.TokenUsage = time.Duration(m) * time.Minute
 	}
 	c.DayStep = maintenanceNumber("CELERY_BEAT_SCHEDULER_TIME", "1")
 	c.OAuthDays = maintenanceNumber("OAUTH_ACCESS_TOKEN_RETENTION_DAYS", "30")

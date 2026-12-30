@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	identity "github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	trigger "github.com/langgenius/dify/go-api/internal/trigger/domain"
@@ -35,6 +36,16 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 	}
 	if c.Embeddings {
 		daily("clean_embedding_cache_task", 2, c.SandboxDays, b.Knowledge.Store.PruneLegacyEmbeddings)
+	}
+	if c.TokenUsage > 0 {
+		sessions := identity.NewSessions(b.Storage.Redis, cfg.RedisPrefix)
+		group.Go(func() error {
+			usage := schedule
+			usage.RunAtStartup = true // Legacy markers expire after one hour.
+			return usage.Run(ctx, "batch_update_api_token_last_used", c.TokenUsage, func(work context.Context) error {
+				return sessions.FlushTokenUsage(work, b.Storage.PG)
+			})
+		})
 	}
 	return group.Wait()
 }

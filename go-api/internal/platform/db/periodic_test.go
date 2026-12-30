@@ -68,7 +68,7 @@ func TestCalendarOwnership(t *testing.T) {
 	t.Cleanup(func() { conn.Close() })
 	p := Periodic{Cache: conn, Prefix: "calendar", Logger: slog.Default()}
 	var count atomic.Int32
-	at := time.Now().Truncate(time.Minute)
+	at := time.Now()
 	run := func() {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()

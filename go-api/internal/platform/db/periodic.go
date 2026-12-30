@@ -13,9 +13,10 @@ import (
 // Periodic coordinates interval jobs across worker processes. A slot marker
 // deduplicates different start times. The lease protects scans spanning slots.
 type Periodic struct {
-	Cache  *redis.Client
-	Prefix string
-	Logger *slog.Logger
+	Cache        *redis.Client
+	Prefix       string
+	Logger       *slog.Logger
+	RunAtStartup bool
 }
 
 func (p Periodic) runSlot(ctx context.Context, name string, interval time.Duration, at time.Time, job func(context.Context) error) error {
@@ -42,15 +43,21 @@ func (p Periodic) Run(ctx context.Context, name string, interval time.Duration, 
 	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
+	run := func() {
+		if err := p.runSlot(ctx, name, interval, time.Now(), job); err != nil && ctx.Err() == nil {
+			// Database and provider errors can contain credential values.
+			p.Logger.WarnContext(ctx, "periodic job failed", "job", name)
+		}
+	}
+	if p.RunAtStartup && ctx.Err() == nil {
+		run()
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick.C:
-			if err := p.runSlot(ctx, name, interval, time.Now(), job); err != nil && ctx.Err() == nil {
-				// Database and provider errors can contain credential values.
-				p.Logger.WarnContext(ctx, "periodic job failed", "job", name)
-			}
+			run()
 		}
 	}
 }

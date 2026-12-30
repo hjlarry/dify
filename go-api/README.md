@@ -143,6 +143,17 @@ Runs store connection references and check authorization again before each tool 
 
 Inactive guest cleanup is opt-in. Set `ENABLE_GUEST_CONNECTION_CLEANUP_TASK=true` to scan every `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` (60 by default), in pages of `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` (100). The worker deletes browser guest credentials inactive for more than `GUEST_CONNECTION_INACTIVITY_DAYS` (30). After committing, it attempts OAuth revocation once using the original grant's client and plugin. If revocation fails, the provider may require manual revocation.
 
+### Worker maintenance
+
+Run one or more Workers against the same PostgreSQL and Redis deployment. Each uses a Redis lease and a schedule marker to coordinate a run. Calendar jobs use `LOG_TZ` (UTC by default). `CELERY_BEAT_SCHEDULER_TIME` sets the step in calendar days starting at day 1 of each month for the following retention jobs.
+
+| Job | Local time | Enabled by default | Retention |
+| --- | --- | --- | --- |
+| `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` | 05:00 | Yes | `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` (30 days) |
+| `ENABLE_CLEAN_EMBEDDING_CACHE_TASK` | 02:00 | No | `PLAN_SANDBOX_CLEAN_DAY_SETTING` (30 days) |
+
+Go records API key usage during requests, throttled to one write per minute per key. During cutover, start a Worker before the pending 1.21.1 activity markers expire (one hour after each request). By default the Worker drains them on startup and every `API_TOKEN_LAST_USED_UPDATE_INTERVAL` minutes (30). It preserves newer database timestamps and concurrent Redis updates. Set `ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK=false` after cutover to stop scanning Redis.
+
 ### Cloud workflow archives
 
 For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_ENABLED=true`, `ARCHIVE_STORAGE_ENDPOINT`, `ARCHIVE_STORAGE_ACCESS_KEY`, `ARCHIVE_STORAGE_SECRET_KEY`, `ARCHIVE_STORAGE_ARCHIVE_BUCKET` and `ARCHIVE_STORAGE_EXPORT_BUCKET`. Set `ARCHIVE_STORAGE_REGION` and `ARCHIVE_STORAGE_ADDRESS_STYLE` if the endpoint requires them. The local Community stack leaves this feature disabled.

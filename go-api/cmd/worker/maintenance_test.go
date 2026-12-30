@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -43,5 +46,47 @@ func TestScheduledRetention(t *testing.T) {
  AND (SELECT count(*)=2 AND min(created_at)=$1::timestamp FROM embeddings)`, cutoff).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal(ok, err)
+	}
+}
+
+func TestActivityHandoff(t *testing.T) {
+	t.Setenv("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", "false")
+	t.Setenv("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", "false")
+	t.Setenv("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", "true")
+	t.Setenv("API_TOKEN_LAST_USED_UPDATE_INTERVAL", "30")
+	c := consoletest.New(t, config.Config{})
+	cfg := c.Auth.Config
+	cfg.RedisPrefix = "handoff"
+	b := &backend.Backend{Storage: c.Storage}
+	pgtest.Exec(t, b.Storage.PG, "INSERT INTO api_tokens(type,token) VALUES('app','sample')")
+	key := "handoff:api_token_active:app:sample"
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := b.Storage.Redis.Set(ctx, key, "2026-12-30T23:55:09", time.Hour).Err(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- runMaintenance(ctx, b, cfg, slog.Default()) }()
+	for {
+		n, err := b.Storage.Redis.Exists(ctx, key).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatal("maintenance stopped before handoff", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := b.Storage.PG.QueryRow(t.Context(), "SELECT last_used_at='2026-12-30T23:55:09' FROM api_tokens WHERE token='sample'").Scan(&ok); err != nil || !ok {
+		t.Fatal(err, ok)
 	}
 }
