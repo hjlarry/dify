@@ -37,40 +37,25 @@ func (s *Service) TraceResolver(vault provider.Vault) telemetry.Resolve {
 // Translate existing 1.21.1 workspace credentials to OTLP/HTTP, never
 // forwarding unrelated provider options or derived Console project URLs.
 func traceEndpoint(name string, values provider.Credentials) (telemetry.Destination, error) {
-	get := func(key string) string { v, _ := values[key].(string); return strings.TrimSpace(v) }
+	cfg, err := domain.TraceSubmission(name, values, nil)
+	if err != nil {
+		return telemetry.Destination{}, errTraceConfig
+	}
+	get := func(key string) string { v, _ := cfg[key].(string); return v }
 	var host, prefix string
 	headers := map[string]string{}
 	switch name {
 	case "langsmith":
-		key, project := get("api_key"), get("project")
-		if key == "" || project == "" {
-			return telemetry.Destination{}, errTraceConfig
-		}
-		headers["x-api-key"], headers["Langsmith-Project"] = key, project
+		headers["x-api-key"], headers["Langsmith-Project"] = get("api_key"), get("project")
 		host, prefix = get("endpoint"), "/otel"
-		if host == "" {
-			host = "https://api.smith.langchain.com"
-		}
 	case "langfuse":
-		public, secret := get("public_key"), get("secret_key")
-		if public == "" || secret == "" || strings.Contains(public, ":") {
-			return telemetry.Destination{}, errTraceConfig
-		}
-		headers["Authorization"] = "Basic " + base64.StdEncoding.EncodeToString([]byte(public+":"+secret))
+		headers["Authorization"] = "Basic " + base64.StdEncoding.EncodeToString([]byte(get("public_key")+":"+get("secret_key")))
 		host, prefix = get("host"), "/api/public/otel"
-		if host == "" {
-			host = "https://api.langfuse.com"
-		}
 	default:
 		return telemetry.Destination{}, errTraceConfig
 	}
-	for _, v := range headers {
-		if strings.ContainsAny(v, "\r\n\x00") {
-			return telemetry.Destination{}, errTraceConfig
-		}
-	}
 	u, err := url.Parse(host)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !(name == "langfuse" && u.Scheme == "http") {
+	if err != nil {
 		return telemetry.Destination{}, errTraceConfig
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
