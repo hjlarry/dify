@@ -40,6 +40,14 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -tags=timetzdata -o ./bin/ ./cmd/
 
 Provide service settings as environment variables, using the shared Go environment in [compose.yaml](compose.yaml) as a reference. Replace Compose hostnames with addresses reachable by each process. Set `GO_API_ADDR`, `OPENDAL_FS_ROOT` and the public URLs explicitly. Run `bin/migrate -mode install`, then `bin/migrate -mode check`, then `bin/api` and `bin/worker` in separate processes. Both validate the schema before accepting stateful work.
 
+### Console OAuth sign-in
+
+Set `ENABLE_SOCIAL_OAUTH_LOGIN=true` and supply the client ID and secret for GitHub, Google, or both in the API environment. Use `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for GitHub and `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for Google. Register `<CONSOLE_API_URL>/console/api/oauth/authorize/github` or `<CONSOLE_API_URL>/console/api/oauth/authorize/google` with the corresponding provider. Use HTTPS for both Console URLs outside local development. Keep `SECRET_KEY` and the Redis database and prefix consistent across instances during upgrades.
+
+Each protected login uses a separate browser cookie and a signed state valid for ten minutes. A direct personal portal return also requires `WEBAPP_ACCOUNT_PASSPORT_ENABLED=true`. A return carrying an S256 challenge resumes on the Console sign-in page. A workspace invitation still needs acceptance after login.
+
+Go rejects an explicitly unverified primary address from GitHub's email list and an explicitly unverified Google email. Provider error details are omitted from redirects. The local tests use simulated GitHub and Google responses.
+
 ### Personal tools in published Web apps
 
 Set `CONSOLE_END_USER_AUTH_ENABLED=true` to expose the tool authorization editor. Guest access uses `END_USER_AUTH_ALLOW_ANONYMOUS`, enabled by default in Community and disabled by default in Cloud and Enterprise. The retained Web flow uses browser guests. It requires the existing tenant encryption keys, shared storage, Redis and matching plugin installations on API and worker hosts. Keep both Web and Console OAuth callback origins reachable.

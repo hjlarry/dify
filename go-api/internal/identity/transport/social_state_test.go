@@ -72,3 +72,13 @@ func TestSocialState(t *testing.T) {
 		}
 	}
 }
+
+func TestSocialBrowserLanguage(t *testing.T) {
+	for input, want := range map[string]string{
+		"en-US,en;q=0.9": "en-US", "zh_Hant,zh-Hans;q=0.9": "zh-Hant", "pt": "pt-BR", "zh": "zh-Hans", "fr-FR,ja-JP": "fr-FR", "zh-Hans,en-US": "en-US", "ko;q=0.9,en-US;q=0.1": "en-US", "zh-CN": "", "en-US;q=0,*;q=0.7": "zh-Hans", "fr-FR;q=0": "", "bad;q=5": "", "ja;q=0.5,de;q=1": "de-DE",
+	} {
+		if got := browserLanguage(input); got != want {
+			t.Errorf("Accept-Language %q got %q want %q", input, got, want)
+		}
+	}
+}

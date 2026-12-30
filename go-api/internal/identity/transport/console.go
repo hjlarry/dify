@@ -26,6 +26,8 @@ func (c Console) Register(mux *http.ServeMux) {
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
 	c.registerPasswordFlows(mux)
+	mux.HandleFunc("GET "+prefix+"oauth/login/{provider}", c.socialRequired(c.startSocial))
+	mux.HandleFunc("GET "+prefix+"oauth/authorize/{provider}", c.socialRequired(c.authorizeSocial))
 	mux.HandleFunc("POST "+prefix+"account/delete/feedback", c.deletionFeedback)
 	mux.HandleFunc("POST "+prefix+"email-code-login", c.codeLoginRequired(c.sendLoginCode))
 	mux.HandleFunc("POST "+prefix+"email-code-login/validity", c.codeLoginRequired(c.verifyLoginCode))

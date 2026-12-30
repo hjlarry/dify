@@ -99,8 +99,6 @@ GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:tr
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/evidence
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
 GET	/console/api/mcp/authorize
-GET	/console/api/oauth/authorize/<provider>
-GET	/console/api/oauth/login/<provider>
 GET	/console/api/openapi.json
 GET	/console/api/swagger-ui.html
 GET	/fastopenapi/docs
