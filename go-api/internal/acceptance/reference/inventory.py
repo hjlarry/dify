@@ -163,6 +163,7 @@ def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
     from pydantic import AliasChoices, BaseModel
     from pydantic.json_schema import models_json_schema
+    from controllers.console.knowledge_fs import documents as console_documents
     from controllers.console.knowledge_fs import source_imports
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
@@ -174,6 +175,14 @@ def space_models() -> dict:
         if name.startswith("KnowledgeFS") and isinstance(cls, type) and issubclass(cls, BaseModel)
         and (module is not source_imports or name.startswith("KnowledgeFSAsync"))
     }
+    # The Console defines additional commands, including logical-document
+    # bulk deletion which accepts revision zero unlike asset deletion.
+    models.update({
+        name: cls for name, cls in vars(console_documents).items()
+        if name.startswith("KnowledgeFS") and name not in models
+        and isinstance(cls, type) and issubclass(cls, BaseModel)
+        and cls.__module__ == console_documents.__name__ and not name.endswith("Response")
+    })
     _, spec = models_json_schema([(model, "validation") for model in models.values()], by_alias=False)
     # This is an already-decoded JSON payload. Don't recurse into user metadata.
     spec["$defs"]["JsonValue"] = {}

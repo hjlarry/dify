@@ -195,6 +195,19 @@ func modelScalar(s *jsonschema.Schema, v any) (any, bool) {
 				return 1, true
 			}
 			return 0, true
+		case json.Number:
+			// JSON decimals and exponents reach Pydantic as floats. Only coerce
+			// fields declared as integers and keep literal large integers exact.
+			if names[0] == "integer" && (x == "-0" || strings.ContainsAny(x.String(), ".eE")) {
+				n, err := x.Float64()
+				if err != nil || n != math.Trunc(n) {
+					return nil, false
+				}
+				if n == 0 {
+					return json.Number("0"), true
+				}
+				return json.Number(strconv.FormatFloat(n, 'f', 0, 64)), true
+			}
 		case string:
 			if names[0] == "integer" {
 				n, err := pyjson.InputInteger(x)
@@ -294,6 +307,27 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSLogicalDocumentListQuery"]:
+		if q, ok := row["query"].(string); ok {
+			q = strings.TrimSpace(q)
+			if q == "" {
+				row["query"] = nil
+			} else {
+				row["query"] = q
+			}
+		}
+	case productModels["KnowledgeFSDocumentBatchDownloadPayload"]:
+		ids, _ := row["document_ids"].([]any)
+		seen := make(map[string]bool, len(ids))
+		for i, v := range ids {
+			id, ok := v.(string)
+			id = strings.TrimSpace(id)
+			if !ok || id == "" || seen[id] {
+				return false
+			}
+			ids[i] = id
+			seen[id] = true
+		}
 	case productModels["KnowledgeFSSourceCreatePayload"]:
 		return row["connection_id"] == nil || row["credentials"] == nil
 	case productModels["KnowledgeFSServiceSourceCreatePayload"]:

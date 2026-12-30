@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -62,5 +63,50 @@ func TestProductWriteValidation(t *testing.T) {
 	}
 	if called {
 		t.Fatal("invalid request reached remote")
+	}
+}
+func TestSpaceDocumentCommands(t *testing.T) {
+	for _, pair := range []struct {
+		model    string
+		revision int
+		ok       bool
+	}{
+		{"BulkLogicalDocumentDeletePayload", 0, true}, {"BulkDocumentDeletePayload", 0, false}, {"BulkLogicalDocumentDeletePayload", -1, false}, {"BulkDocumentDeletePayload", 1, true},
+	} {
+		raw := domain.Object{"documents": []any{domain.Object{"document_id": "doc", "expectedRevision": pair.revision}}}
+		body, err := productPayload(pair.model, raw)
+		if (err == nil) != pair.ok {
+			t.Fatalf("%s: %v %v", pair.model, body, err)
+		}
+		if pair.ok && body["documents"].([]any)[0].(domain.Object)["documentId"] != "doc" {
+			t.Fatal(body)
+		}
+	}
+	for _, tc := range []struct {
+		ids   []any
+		valid bool
+	}{{[]any{" a ", "b"}, true}, {[]any{"a", " a"}, false}, {[]any{" "}, false}, {[]any{}, false}} {
+		body, err := productPayload("DocumentBatchDownloadPayload", domain.Object{"document_ids": tc.ids})
+		if (err == nil) != tc.valid || tc.valid && body["document_ids"].([]any)[0] != "a" {
+			t.Fatal(tc, body, err)
+		}
+	}
+	for _, raw := range []string{"   ", "  ab "} {
+		q, err := ProductQuery("LogicalDocumentListQuery", domain.Object{"query": raw})
+		if err != nil || q["query"] != strings.TrimSpace(raw) || q["limit"] != "50" || len(q) == 2 && q["query"] == "" {
+			t.Fatal(q, err)
+		}
+	}
+}
+func TestSpaceDocumentRevisionNumbers(t *testing.T) {
+	for raw, want := range map[string]string{"2.0": "2", "1e2": "100", "2.2": "", "-0": "0", "9007199254740993": "9007199254740993"} {
+		row, err := productPayload("LogicalDocumentDeletePayload", domain.Object{"expected_revision": json.Number(raw)})
+		if want == "" {
+			if err == nil {
+				t.Fatal(raw, row)
+			}
+		} else if err != nil || row["expectedRevision"] != json.Number(want) {
+			t.Fatal(raw, row, err)
+		}
 	}
 }
