@@ -17,6 +17,7 @@ func (a API) registerSpaceDocuments(mux *http.ServeMux) {
 		{"/logical-documents/{document_id}", "getLogicalDocument", "document_id", "", "LogicalDocumentResponse"},
 		{"/document-references/resolve", "resolveDocumentReference", "", "DocumentReferenceQuery", "ResolvedDocumentReferenceResponse"},
 		{"/bulk-jobs/{job_id}", "getBulkJob", "job_id", "", "BulkJobResponse"},
+		{"/jobs/{job_id}", "getCompilationJob", "job_id", "", "DocumentCompilationJobResponse"},
 	} {
 		read := a.productRead(route.operation, route.resource, route.query, route.reply)
 		mux.HandleFunc("GET "+productSpace+route.path, a.consoleProduct(read, false))
@@ -29,6 +30,14 @@ func (a API) registerSpaceDocuments(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+tasks+"/{task_id}", a.serviceProduct(a.productRead("getDocumentProcessingTask", "task_id", "", "DocumentProcessingTaskResponse")))
 }
 func (a API) registerDocumentChanges(mux *http.ServeMux) {
+	for _, job := range []struct{ method, path, op string }{
+		{"DELETE", "/jobs/{job_id}", "cancelCompilationJob"},
+		{"POST", "/jobs/{job_id}/retry", "retryCompilationJob"},
+	} {
+		action := a.productWrite("job_id", 200, usecase.ProductWrite{Operation: job.op, Reply: "DocumentCompilationJobResponse"})
+		mux.HandleFunc(job.method+" "+productSpace+job.path, a.consoleProduct(action, true))
+		mux.HandleFunc(job.method+" "+serviceSpace+job.path, a.serviceProduct(action))
+	}
 	const fields = productSpace + "/metadata"
 	mux.HandleFunc("GET "+fields, a.consoleProduct(a.productRead("listMetadataFields", "", "MetadataFieldListQuery", "MetadataFieldListResponse"), false))
 	for _, route := range []struct {

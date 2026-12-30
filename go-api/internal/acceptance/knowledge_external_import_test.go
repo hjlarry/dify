@@ -243,7 +243,8 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	v1 := "/v1/" + root
 	spacePath := "spaces/" + control
 
-	d.checkImportedDocument(datasetKey, spacePath)
+	docID := d.checkImportedDocument(datasetKey, spacePath)
+	d.checkReindexRetry(datasetKey, spacePath, docID)
 
 	// A dataset key must be able to follow its own deletion across a
 	// worker restart. Replay before dispatch must resolve to the same job.
@@ -271,7 +272,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 		t.Fatal("source still present")
 	}
 }
-func (d *deployment) checkImportedDocument(token, space string) {
+func (d *deployment) checkImportedDocument(token, space string) string {
 	d.T.Helper()
 	get := func(path string) object { return d.spaceRequest(token, "GET", space+path, nil, "", 200) }
 	first := func(path string) object {
@@ -306,5 +307,41 @@ func (d *deployment) checkImportedDocument(token, space string) {
 	}
 	if len(get("/background-tasks")["data"].([]any)) < 1 {
 		d.T.Fatal("no background tasks")
+	}
+	return doc
+}
+func (d *deployment) checkReindexRetry(token, space, doc string) {
+	d.T.Helper()
+	request := func() object {
+		return d.spaceRequest(token, "POST", space+"/documents/reindex", object{"document_ids": []string{doc}}, "reindex-live-key", 202)
+	}
+	result := request()
+	bulk := result["bulk_job_id"].(string)
+	if request()["bulk_job_id"] != bulk {
+		d.T.Fatal("duplicate reindex")
+	}
+	item := result["items"].([]any)[0].(object)
+	job := item["compilation_job"].(object)["id"].(string)
+	path := space + "/jobs/" + job
+	if row := d.spaceRequest(token, "GET", path, nil, "", 200); row["stage"] != "queued" {
+		d.T.Fatal(row)
+	}
+	if row := d.spaceRequest("", "DELETE", path, nil, "", 200); row["stage"] != "canceled" {
+		d.T.Fatal(row)
+	}
+	if row := d.spaceRequest(token, "POST", path+"/retry", nil, "", 200); row["id"] != job || row["stage"] != "queued" {
+		d.T.Fatal(row)
+	}
+	stop := d.start("worker")
+	defer stop()
+	d.await("retried document publication", func() bool {
+		status := d.spaceRequest(token, "GET", space+"/bulk-jobs/"+bulk, nil, "", 200)
+		if status["status"] == "failed" {
+			d.T.Fatal(status)
+		}
+		return status["status"] == "completed"
+	})
+	if row := d.spaceRequest(token, "GET", path, nil, "", 200); row["stage"] != "published" {
+		d.T.Fatal(row)
 	}
 }

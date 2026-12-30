@@ -198,3 +198,40 @@ func TestKnowledgeRevisionChunks(t *testing.T) {
 		}
 	}
 }
+func TestKnowledgeCompilationJobs(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	control, remote := uuid.NewString(), uuid.NewString()
+	job, asset := uuid.NewString(), uuid.NewString()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("knowledgeSpaceId") != remote || r.Header.Get("Idempotency-Key") != "" {
+			t.Error(r.URL)
+		}
+		stage := map[string]string{"GET /jobs/" + job: "failed", "DELETE /jobs/" + job: "canceled", "POST /jobs/" + job + "/retry": "queued"}[r.Method+" "+r.URL.Path]
+		if stage == "" {
+			t.Error(r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(object{"id": job, "knowledgeSpaceId": remote, "documentAssetId": asset, "version": 2, "createdAt": 123.25, "updatedAt": 145.5, "stage": stage, "executionAttempts": 1, "maxExecutionAttempts": 3})
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	d.start("api")
+	d.Login()
+	d.seedSpace(db, control, remote)
+	d.cutoverSpaces(db)
+	root := "knowledge-fs/spaces/" + control
+
+	d.JSON("PUT", root+"/external-access", object{"agent_enabled": false, "workflow_enabled": true, "service_api_enabled": true, "personal_agent_enabled": false}, 200)
+	datasetKey := d.JSON("POST", "datasets/api-keys", object{"knowledge_space_ids": []string{control}}, 200)["token"].(string)
+
+	base := "spaces/" + control
+	for _, k := range []string{"", datasetKey} {
+		for _, action := range []struct{ method, path, state string }{{"GET", "", "failed"}, {"DELETE", "", "canceled"}, {"POST", "/retry", "queued"}} {
+			got := d.spaceRequest(k, action.method, base+"/jobs/"+job+action.path, nil, "ignore-me", 200)
+			if got["document_asset_id"] != asset || got["stage"] != action.state || got["execution_attempts"] != 1.0 || got["created_at"] != 123.25 {
+				t.Fatal(got)
+			}
+		}
+	}
+}
