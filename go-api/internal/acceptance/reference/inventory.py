@@ -81,6 +81,18 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     if json.loads(source.with_name("open_mcp.json").read_text()) != mcp:
         raise RuntimeError("OpenAPI MCP tool definitions or CLI guide have drifted")
 
+    from services.knowledge_agent import mcp_server
+
+    knowledge = {
+        "serverInfo": mcp_server._SERVER_INFO,
+        "instructions": mcp_server.INSTRUCTIONS,
+        "models": {tool.name: tool.args.__name__ for tool in mcp_server.TOOLS},
+        "tools": [mcp_server._definition(tool) for tool in mcp_server.TOOLS],
+    }
+    guide = source.parents[2] / "knowledge/domain/mcp_tools.json"
+    if json.loads(guide.read_text()) != knowledge:
+        raise RuntimeError("Knowledge MCP definitions have drifted")
+
     reference = build_catalog(app)["ops"]
     # Excluded app types must also disappear from the CLI's filter schema.
     reference["get.console_app"]["input"]["properties"]["mode"]["anyOf"][0]["enum"].remove("completion")
