@@ -96,6 +96,13 @@
       "reset_button": "إعادة تعيين كلمة المرور",
       "tips": "إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذه الرسالة بأمان.",
       "footer": "أرسل النظام هذه الرسالة تلقائيًا. يُرجى عدم الرد عليها مباشرةً."
+    },
+    "email_code_login": {
+      "subject": "رمز تسجيل الدخول إلى {application_title}",
+      "logo_alt": "شعار Dify",
+      "title": "رمز تسجيل دخولك إلى {application_title}",
+      "description": "انسخ هذا الرمز والصقه. تنتهي صلاحيته بعد 5 دقائق.",
+      "tips": "إذا لم تطلب تسجيل الدخول، يمكنك تجاهل هذه الرسالة بأمان."
     }
   },
   "de-DE": {
@@ -195,6 +202,13 @@
       "reset_button": "Passwort zurücksetzen",
       "tips": "Wenn du diese Aktion nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.",
       "footer": "Diese E-Mail wurde automatisch versendet. Bitte antworte nicht darauf."
+    },
+    "email_code_login": {
+      "subject": "Anmeldecode für {application_title}",
+      "logo_alt": "Dify-Logo",
+      "title": "Dein Anmeldecode für {application_title}",
+      "description": "Kopiere diesen Code und füge ihn ein. Er ist nur 5 Minuten lang gültig.",
+      "tips": "Wenn du keine Anmeldung angefordert hast, kannst du diese E-Mail einfach ignorieren."
     }
   },
   "en-US": {
@@ -294,6 +308,13 @@
       "reset_button": "Reset Password",
       "tips": "If you didn’t request this action, you can safely ignore this email.",
       "footer": "Please do not reply directly to this email, it is automatically sent by the system."
+    },
+    "email_code_login": {
+      "subject": "{application_title} Login Code",
+      "logo_alt": "Dify Logo",
+      "title": "Your login code for {application_title}",
+      "description": "Copy and paste this code, this code will only be valid for the next 5 minutes.",
+      "tips": "If you didn't request a login, don't worry. You can safely ignore this email."
     }
   },
   "es-ES": {
@@ -393,6 +414,13 @@
       "reset_button": "Restablecer contraseña",
       "tips": "Si no has solicitado esta acción, puedes ignorar este correo.",
       "footer": "Este correo se ha enviado automáticamente. No respondas a este mensaje."
+    },
+    "email_code_login": {
+      "subject": "Código de inicio de sesión de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Tu código de acceso a {application_title}",
+      "description": "Copia y pega este código. Solo es válido durante 5 minutos.",
+      "tips": "Si no has solicitado iniciar sesión, puedes ignorar este correo."
     }
   },
   "fr-FR": {
@@ -492,6 +520,13 @@
       "reset_button": "Réinitialiser le mot de passe",
       "tips": "Si vous n’avez pas demandé cette action, vous pouvez ignorer cet e-mail.",
       "footer": "Cet e-mail est envoyé automatiquement. Merci de ne pas y répondre."
+    },
+    "email_code_login": {
+      "subject": "Code de connexion à {application_title}",
+      "logo_alt": "Logo de Dify",
+      "title": "Votre code de connexion à {application_title}",
+      "description": "Copiez et collez ce code. Il n’est valable que pendant 5 minutes.",
+      "tips": "Si vous n’avez pas demandé à vous connecter, vous pouvez ignorer cet e-mail."
     }
   },
   "id-ID": {
@@ -591,6 +626,13 @@
       "reset_button": "Atur ulang kata sandi",
       "tips": "Jika Anda tidak meminta tindakan ini, Anda dapat mengabaikan email ini.",
       "footer": "Email ini dikirim secara otomatis oleh sistem. Jangan membalas email ini."
+    },
+    "email_code_login": {
+      "subject": "Kode masuk {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Kode untuk masuk ke {application_title}",
+      "description": "Salin dan tempel kode ini. Kode hanya berlaku selama 5 menit.",
+      "tips": "Jika Anda tidak meminta untuk masuk, Anda dapat mengabaikan email ini."
     }
   },
   "it-IT": {
@@ -690,6 +732,13 @@
       "reset_button": "Reimposta la password",
       "tips": "Se non hai richiesto questa operazione, puoi ignorare questa email.",
       "footer": "Questo messaggio è stato inviato automaticamente. Non rispondere a questa email."
+    },
+    "email_code_login": {
+      "subject": "Codice di accesso a {application_title}",
+      "logo_alt": "Logo di Dify",
+      "title": "Il tuo codice di accesso a {application_title}",
+      "description": "Copia e incolla questo codice. È valido solo per 5 minuti.",
+      "tips": "Se non hai richiesto l’accesso, puoi ignorare questa email."
     }
   },
   "ja-JP": {
@@ -789,6 +838,13 @@
       "reset_button": "パスワードを再設定",
       "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。",
       "footer": "このメールは自動送信されています。返信はご遠慮ください。"
+    },
+    "email_code_login": {
+      "subject": "{application_title} のログイン認証コード",
+      "logo_alt": "Dify のロゴ",
+      "title": "{application_title} のログイン認証コード",
+      "description": "このコードをコピーし、画面の入力欄に貼り付けてください。有効期限は 5 分です。",
+      "tips": "このログイン操作にお心当たりがない場合は、本メールへの対応は不要です。"
     }
   },
   "ko-KR": {
@@ -888,6 +944,13 @@
       "reset_button": "비밀번호 재설정",
       "tips": "이 작업을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다.",
       "footer": "이 이메일은 시스템에서 자동으로 발송되었습니다. 이 메일에 직접 회신하지 마세요."
+    },
+    "email_code_login": {
+      "subject": "{application_title} 로그인 인증 코드",
+      "logo_alt": "Dify 로고",
+      "title": "{application_title}에 로그인할 때 사용할 인증 코드",
+      "description": "이 코드를 복사하여 붙여넣으세요. 코드는 5분 동안만 유효합니다.",
+      "tips": "로그인을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다."
     }
   },
   "nl-NL": {
@@ -987,6 +1050,13 @@
       "reset_button": "Wachtwoord opnieuw instellen",
       "tips": "Als je deze actie niet hebt aangevraagd, kun je deze e-mail negeren.",
       "footer": "Dit bericht is automatisch verzonden. Reageer niet op deze e-mail."
+    },
+    "email_code_login": {
+      "subject": "Inlogcode voor {application_title}",
+      "logo_alt": "Dify-logo",
+      "title": "Je inlogcode voor {application_title}",
+      "description": "Kopieer en plak deze code. Hij is maar 5 minuten geldig.",
+      "tips": "Als je niet hebt geprobeerd in te loggen, kun je deze e-mail negeren."
     }
   },
   "pl-PL": {
@@ -1086,6 +1156,13 @@
       "reset_button": "Zresetuj hasło",
       "tips": "Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość.",
       "footer": "Ta wiadomość została wysłana automatycznie. Prosimy na nią nie odpowiadać."
+    },
+    "email_code_login": {
+      "subject": "Kod logowania do {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Twój kod logowania do {application_title}",
+      "description": "Skopiuj i wklej ten kod. Jest on ważny przez 5 minut.",
+      "tips": "Jeśli próba logowania nie pochodzi od Ciebie, możesz zignorować tę wiadomość."
     }
   },
   "pt-BR": {
@@ -1185,6 +1262,13 @@
       "reset_button": "Redefinir senha",
       "tips": "Se você não solicitou essa ação, pode ignorar este e-mail.",
       "footer": "Este e-mail foi enviado automaticamente. Não responda a esta mensagem."
+    },
+    "email_code_login": {
+      "subject": "Código de acesso ao {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Seu código de acesso ao {application_title}",
+      "description": "Copie e cole este código. Ele só é válido pelos próximos 5 minutos.",
+      "tips": "Se você não solicitou o acesso, pode ignorar este e-mail."
     }
   },
   "ro-RO": {
@@ -1284,6 +1368,13 @@
       "reset_button": "Resetează parola",
       "tips": "Dacă nu ai solicitat această acțiune, poți ignora acest e-mail.",
       "footer": "Acest e-mail a fost trimis automat. Te rugăm să nu răspunzi la acest mesaj."
+    },
+    "email_code_login": {
+      "subject": "Cod de autentificare în {application_title}",
+      "logo_alt": "Sigla Dify",
+      "title": "Codul tău de autentificare în {application_title}",
+      "description": "Copiază și inserează acest cod. Este valabil doar 5 minute.",
+      "tips": "Dacă nu ai solicitat autentificarea, poți ignora acest e-mail."
     }
   },
   "ru-RU": {
@@ -1383,6 +1474,13 @@
       "reset_button": "Сбросить пароль",
       "tips": "Если вы не запрашивали это действие, просто проигнорируйте письмо.",
       "footer": "Это письмо отправлено автоматически. Пожалуйста, не отвечайте на него."
+    },
+    "email_code_login": {
+      "subject": "Код входа в {application_title}",
+      "logo_alt": "Логотип Dify",
+      "title": "Ваш код входа в {application_title}",
+      "description": "Скопируйте и вставьте этот код. Он действует 5 минут.",
+      "tips": "Если вы не пытались войти, просто проигнорируйте это письмо."
     }
   },
   "th-TH": {
@@ -1482,6 +1580,13 @@
       "reset_button": "รีเซ็ตรหัสผ่าน",
       "tips": "หากไม่ได้ขอดำเนินการนี้ คุณสามารถละเว้นอีเมลนี้ได้",
       "footer": "ระบบส่งอีเมลนี้โดยอัตโนมัติ โปรดอย่าตอบกลับอีเมลนี้"
+    },
+    "email_code_login": {
+      "subject": "รหัสเข้าสู่ระบบ {application_title}",
+      "logo_alt": "โลโก้ Dify",
+      "title": "รหัสสำหรับเข้าสู่ระบบ {application_title} ของคุณ",
+      "description": "คัดลอกและวางรหัสนี้ รหัสมีอายุเพียง 5 นาที",
+      "tips": "หากไม่ได้ขอเข้าสู่ระบบ คุณสามารถละเว้นอีเมลนี้ได้"
     }
   },
   "tr-TR": {
@@ -1581,6 +1686,13 @@
       "reset_button": "Parolayı sıfırla",
       "tips": "Bu işlemi siz istemediyseniz e-postayı güvenle yok sayabilirsiniz.",
       "footer": "Bu e-posta sistem tarafından otomatik olarak gönderilmiştir. Lütfen yanıtlamayın."
+    },
+    "email_code_login": {
+      "subject": "{application_title} giriş kodu",
+      "logo_alt": "Dify logosu",
+      "title": "{application_title} için giriş kodunuz",
+      "description": "Bu kodu kopyalayıp yapıştırın. Kod 5 dakika geçerlidir.",
+      "tips": "Giriş isteği size ait değilse bu e-postayı güvenle yok sayabilirsiniz."
     }
   },
   "vi-VN": {
@@ -1680,6 +1792,13 @@
       "reset_button": "Đặt lại mật khẩu",
       "tips": "Nếu bạn không yêu cầu thao tác này, bạn có thể bỏ qua email.",
       "footer": "Email này được hệ thống gửi tự động. Vui lòng không trả lời trực tiếp."
+    },
+    "email_code_login": {
+      "subject": "Mã đăng nhập {application_title}",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Mã đăng nhập của bạn vào {application_title}",
+      "description": "Hãy sao chép và dán mã này. Mã chỉ có hiệu lực trong 5 phút tới.",
+      "tips": "Nếu bạn không yêu cầu đăng nhập, bạn có thể bỏ qua email này."
     }
   },
   "zh-Hans": {
@@ -1779,6 +1898,13 @@
       "reset_button": "重置密码",
       "tips": "如果您没有请求此操作，您可以安全地忽略此电子邮件。",
       "footer": "请不要直接回复此电子邮件，它是由系统自动发送的。"
+    },
+    "email_code_login": {
+      "subject": "{application_title} 登录验证码",
+      "logo_alt": "Dify 标志",
+      "title": "{application_title} 的登录验证码",
+      "description": "复制并粘贴此验证码，注意验证码仅在接下来的 5 分钟内有效。",
+      "tips": "如果您没有请求登录，请不要担心。您可以安全地忽略此电子邮件。"
     }
   },
   "zh-Hant": {
@@ -1878,6 +2004,13 @@
       "reset_button": "重設密碼",
       "tips": "如果您未要求執行這項操作，可忽略這封郵件。",
       "footer": "這封郵件由系統自動寄出，請勿直接回覆。"
+    },
+    "email_code_login": {
+      "subject": "{application_title} 登入驗證碼",
+      "logo_alt": "Dify 標誌",
+      "title": "您的 {application_title} 登入驗證碼",
+      "description": "請複製並貼上這組驗證碼。驗證碼僅在接下來 5 分鐘內有效。",
+      "tips": "如果您未要求登入，可忽略這封郵件。"
     }
   }
 }

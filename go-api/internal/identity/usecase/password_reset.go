@@ -74,7 +74,12 @@ func (c *Console) issueEmailCode(ctx context.Context, t domain.EmailToken, kind,
 		message.TokenType, message.Token = t.Type, t.Token
 		mail = &message
 	}
-	if err = c.Sessions.CreateEmailToken(ctx, t, ttl, mail); err != nil {
+	if t.Type == loginCodeType {
+		err = c.Sessions.CreateLoginChallenge(ctx, t, c.Config.LoginCodeAttempts, ttl, mail)
+	} else {
+		err = c.Sessions.CreateEmailToken(ctx, t, ttl, mail)
+	}
+	if err != nil {
 		return "", err
 	}
 	return t.Token, nil

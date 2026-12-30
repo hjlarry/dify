@@ -104,3 +104,22 @@ func (s *Sessions) VerifyLoginChallenge(ctx context.Context, email, token, code 
 		return domain.ErrEmailToken
 	}
 }
+
+func (s *Sessions) ActiveLoginChallenge(ctx context.Context, email, token string) (bool, error) {
+	raw, err := s.client.Get(ctx, s.challengeKey(strings.ToLower(email))).Bytes()
+	if err == redis.Nil {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var t struct {
+		Email, Token, State string
+		Version             int    `json:"challenge_version"`
+		Type                string `json:"token_type"`
+	}
+	if json.Unmarshal(raw, &t) != nil {
+		return false, nil
+	}
+	return t.Type == "email_code_login" && t.Version == 2 && t.State == "active" && t.Token == token && strings.EqualFold(t.Email, email), nil
+}

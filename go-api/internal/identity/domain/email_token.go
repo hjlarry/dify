@@ -42,6 +42,7 @@ type EmailToken struct {
 }
 
 type EmailTokens interface {
+	ActiveLoginChallenge(ctx context.Context, email, token string) (bool, error)
 	CreateLoginChallenge(ctx context.Context, token EmailToken, attempts int, ttl time.Duration, mail *AccountMail) error
 	VerifyLoginChallenge(ctx context.Context, email, token, code string, attempts int) error
 	ClaimRegistration(context.Context, EmailToken) (string, error)

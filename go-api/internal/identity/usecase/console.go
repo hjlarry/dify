@@ -96,13 +96,20 @@ func (c *Console) Install(ctx context.Context, name, email, password, language, 
 }
 
 func (c *Console) RequirePasswordLogin(ctx context.Context) error {
-	allowed := c.Config.PasswordLogin
+	return c.requireLoginMethod(ctx, "EnableEmailPasswordLogin", c.Config.PasswordLogin)
+}
+
+func (c *Console) RequireCodeLogin(ctx context.Context) error {
+	return c.requireLoginMethod(ctx, "EnableEmailCodeLogin", c.Config.CodeLogin)
+}
+
+func (c *Console) requireLoginMethod(ctx context.Context, key string, allowed bool) error {
 	if c.Config.EnterpriseEnabled {
 		info, err := c.Enterprise.SystemInfo(ctx)
 		if err != nil {
 			return err
 		}
-		if value, ok := info["EnableEmailPasswordLogin"]; ok {
+		if value, ok := info[key]; ok {
 			allowed, _ = value.(bool)
 		}
 	}

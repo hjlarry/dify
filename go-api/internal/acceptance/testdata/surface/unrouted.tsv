@@ -255,7 +255,6 @@ POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
 POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
-POST	/console/api/email-code-login
 POST	/console/api/email-code-login/validity
 POST	/console/api/instruction-generate
 POST	/console/api/instruction-generate/template

@@ -67,7 +67,12 @@ func (c *Console) deliverAccountMail(ctx context.Context, item domain.AccountMai
 		}
 		return c.Mail.Send(ctx, item.ID, message.To, message.Subject, message.HTML)
 	}
-	if item.Token != "" {
+	if item.TokenType == loginCodeType {
+		active, err := c.Sessions.ActiveLoginChallenge(ctx, item.To, item.Token)
+		if err != nil || !active {
+			return err
+		}
+	} else if item.Token != "" {
 		t, err := c.Sessions.ReadEmailToken(ctx, item.TokenType, item.Token)
 		if errors.Is(err, domain.ErrInvite) || err == nil && t.Email != item.To {
 			return nil

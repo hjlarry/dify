@@ -1,0 +1,8 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.title }}</h1>
+      <p class="text">{{ .Copy.description }}</p>
+      <div class="code-box">
+        <span class="code" dir="ltr">{{ .Values.code }}</span>
+      </div>
+      <p class="tips">{{ .Copy.tips }}</p>
+{{ end }}
