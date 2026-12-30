@@ -120,6 +120,7 @@ type AccountStore interface {
 	Profile(context.Context, string) (AccountProfile, error)
 	UpdateProfile(context.Context, string, ProfileUpdate) error
 	Workspaces(context.Context, string) ([]Workspace, error)
+	DeletionMemberships(ctx context.Context, account string) ([]string, error)
 	UpdateWorkspace(context.Context, ConsoleSubject, WorkspaceChanges) (ConsoleSubject, error)
 	HasWorkspaceManager(context.Context, string) (bool, error)
 	AllWorkspaces(ctx context.Context, page, limit int) ([]WorkspaceEntry, int64, error)

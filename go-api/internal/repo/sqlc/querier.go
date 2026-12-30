@@ -21,6 +21,7 @@ type Querier interface {
 	// Avatars are account-scoped, including when the uploader later switches
 	// workspaces. Lock the file through profile changes to serialize cleanup.
 	AccountAvatar(ctx context.Context, arg AccountAvatarParams) (AccountAvatarRow, error)
+	AccountDeletionMemberships(ctx context.Context, account string) ([]string, error)
 	AccountEmailInUse(ctx context.Context, arg AccountEmailInUseParams) (bool, error)
 	AccountIntegrations(ctx context.Context, account string) ([]AccountIntegrationsRow, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)

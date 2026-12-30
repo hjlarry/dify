@@ -63,6 +63,32 @@ func (q *Queries) AccountAvatar(ctx context.Context, arg AccountAvatarParams) (A
 	return i, err
 }
 
+const accountDeletionMemberships = `-- name: AccountDeletionMemberships :many
+SELECT tenant_id::text AS tenant_id FROM tenant_account_joins
+WHERE account_id=$1::text::uuid
+ORDER BY tenant_id
+`
+
+func (q *Queries) AccountDeletionMemberships(ctx context.Context, account string) ([]string, error) {
+	rows, err := q.db.Query(ctx, accountDeletionMemberships, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tenant_id string
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const accountProfile = `-- name: AccountProfile :one
 SELECT a.id::text AS id, a.name, a.email, a.avatar, (a.password IS NOT NULL)::bool AS is_password_set,
        a.interface_language, a.interface_theme, a.timezone, a.last_login_at, a.last_login_ip,

@@ -11,11 +11,22 @@ import (
 )
 
 func (c *Console) RunAccountMail(ctx context.Context, logger *slog.Logger) error {
+	return runAccountQueue(ctx, logger, "mail", c.Sessions.ClaimAccountMail, c.deliverAccountMail, c.Sessions.SettleAccountMail, func(m domain.AccountMail) int { return m.Attempts })
+}
+
+func runAccountQueue[T any](
+	ctx context.Context, logger *slog.Logger, kind string,
+	claim func(context.Context) (T, bool, error),
+	perform func(context.Context, T) error,
+	settle func(context.Context, T, time.Duration) error,
+	attempts func(T) int,
+) error {
+	logger = logger.With("queue", kind)
 	for ctx.Err() == nil {
-		item, ok, err := c.Sessions.ClaimAccountMail(ctx)
+		item, ok, err := claim(ctx)
 		if err != nil || !ok {
 			if err != nil && ctx.Err() == nil {
-				logger.Error("account mail claim failed")
+				logger.Error("account job claim failed")
 			}
 			select {
 			case <-ctx.Done():
@@ -25,18 +36,18 @@ func (c *Console) RunAccountMail(ctx context.Context, logger *slog.Logger) error
 			continue
 		}
 		work, cancel := context.WithTimeout(ctx, 40*time.Second)
-		err = c.deliverAccountMail(work, item)
+		err = perform(work, item)
 		cancel()
 		var retry time.Duration
 		if err != nil {
-			if item.Attempts < 3 {
-				retry = 5 * time.Second << item.Attempts
+			if count := attempts(item); count < 3 {
+				retry = 5 * time.Second << count
 			}
-			logger.Warn("account mail delivery failed", "retry", retry != 0)
+			logger.Warn("account job failed", "retry", retry != 0)
 		}
 		done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-		if c.Sessions.SettleAccountMail(done, item, retry) != nil {
-			logger.Error("account mail settlement failed")
+		if settle(done, item, retry) != nil {
+			logger.Error("account job settlement failed")
 		}
 		cancel()
 	}

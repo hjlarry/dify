@@ -41,7 +41,6 @@ GET	/api/connections/readme
 GET	/api/openapi.json
 GET	/api/swagger-ui.html
 GET	/console/api/
-GET	/console/api/account/delete/verify
 GET	/console/api/account/education
 GET	/console/api/account/education/autocomplete
 GET	/console/api/account/education/verify
@@ -243,8 +242,6 @@ POST	/api/connections
 POST	/api/connections/<uuid:connection_id>/reauthorize
 POST	/api/connections/oauth/authorization-url
 POST	/api/connections/preflight
-POST	/console/api/account/delete
-POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
 POST	/console/api/apps/<uuid:app_id>/workflow-fragment

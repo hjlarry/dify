@@ -140,3 +140,8 @@ UPDATE invitation_codes SET status='used',used_at=now(),
  used_by_account_id=sqlc.arg(account)::text::uuid,used_by_tenant_id=sqlc.arg(tenant)::text::uuid
 WHERE id=(SELECT c.id FROM invitation_codes c WHERE c.code=sqlc.arg(code) AND c.status='unused' ORDER BY c.id LIMIT 1)
 AND status='unused';
+
+-- name: AccountDeletionMemberships :many
+SELECT tenant_id::text AS tenant_id FROM tenant_account_joins
+WHERE account_id=sqlc.arg(account)::text::uuid
+ORDER BY tenant_id;

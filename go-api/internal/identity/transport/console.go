@@ -25,6 +25,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
 	c.registerPasswordFlows(mux)
+	mux.HandleFunc("POST "+prefix+"account/delete/feedback", c.deletionFeedback)
 	mux.HandleFunc("POST "+prefix+"email-code-login", c.codeLoginRequired(c.sendLoginCode))
 	mux.HandleFunc("POST "+prefix+"email-code-login/validity", c.codeLoginRequired(c.verifyLoginCode))
 	mux.HandleFunc("GET "+prefix+"all-workspaces", c.allWorkspaces)
@@ -59,6 +60,8 @@ func (c Console) Register(mux *http.ServeMux) {
 		"PATCH /console/api/resource-access-tokens/{tokenID}":                                 c.resourceTokens,
 		"DELETE /console/api/resource-access-tokens/{tokenID}/relations/{relationID}":         c.resourceTokens,
 		"GET /console/api/account/integrates":                                                 c.accountIntegrations,
+		"POST /console/api/account/delete":                                                    c.requestDeletion,
+		"GET /console/api/account/delete/verify":                                              c.sendDeletionCode,
 		"POST /console/api/account/change-email":                                              c.changeEmail,
 		"POST /console/api/account/change-email/validity":                                     c.changeEmail,
 		"POST /console/api/account/change-email/reset":                                        c.changeEmail,

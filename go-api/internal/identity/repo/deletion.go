@@ -9,6 +9,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
 func (s *Sessions) deletionQueue() deliveryQueue {
@@ -70,4 +71,8 @@ func (s *Sessions) SettleAccountDeletion(ctx context.Context, j domain.AccountDe
 		j.Attempts++
 	}
 	return s.deletionQueue().settle(ctx, j.ID, j.Lease, j, retry)
+}
+
+func (s *Store) DeletionMemberships(ctx context.Context, account string) ([]string, error) {
+	return sqlc.New(s.pool).AccountDeletionMemberships(ctx, account)
 }
