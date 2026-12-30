@@ -112,6 +112,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 		b.Knowledge.ReadKnowledge = client.ReadKnowledge
 		b.Knowledge.ReadFiles = client.ReadFiles
 		b.Knowledge.ProductJSON = client.ProductJSON
+		b.Knowledge.ProductStream = client.ProductStream
 		b.Workflows.Runtime.Retrieval.Space = client.Retrieve
 	}
 	if cfg.SpaceBackground.Enabled {

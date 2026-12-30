@@ -35,7 +35,7 @@ func productChild(kind, name string) bool {
 	return false
 }
 
-func productPath(g domain.SpaceGrant, op domain.ProductOperation, v domain.ProductCall) (string, error) {
+func productPath(space, resource string, op domain.ProductOperation, v domain.ProductCall) (string, error) {
 	// A job may be addressed directly, or under a document/space. Only
 	// secondary selectors, such as a revision or task kind, come from Path.
 	nested := strings.HasPrefix(op.Path, "/knowledge-spaces/")
@@ -47,9 +47,9 @@ func productPath(g domain.SpaceGrant, op domain.ProductOperation, v domain.Produ
 		value := ""
 		switch {
 		case name == "id" && (nested || op.Resource == "knowledge_space" || op.Resource == "namespace"):
-			value = g.Space
-		case g.Resource != "" && productChild(op.Resource, name):
-			value = g.Resource
+			value = space
+		case resource != "" && productChild(op.Resource, name):
+			value = resource
 			bound = true
 		default:
 			value = v.Path[name]
@@ -60,7 +60,7 @@ func productPath(g domain.SpaceGrant, op domain.ProductOperation, v domain.Produ
 		}
 		path = strings.Replace(path, p[0], url.PathEscape(value), 1)
 	}
-	if used != len(v.Path) || g.Resource != "" && !bound || strings.ContainsAny(path, "{}") {
+	if used != len(v.Path) || resource != "" && !bound || strings.ContainsAny(path, "{}") {
 		return "", domain.ErrProductRequest
 	}
 	query := url.Values{}
@@ -71,7 +71,7 @@ func productPath(g domain.SpaceGrant, op domain.ProductOperation, v domain.Produ
 		query.Set(k, val)
 	}
 	if !nested && (op.Resource == "job" || op.Resource == "query" || op.Resource == "research_task" || op.Resource == "upload_session" && op.Transport == "binary") {
-		query.Set("knowledgeSpaceId", g.Space)
+		query.Set("knowledgeSpaceId", space)
 	}
 	if len(query) > 0 {
 		path += "?" + query.Encode()
@@ -84,7 +84,7 @@ func (c *SpaceClient) productRequest(ctx context.Context, g domain.SpaceGrant, v
 	if _, err := g.Policy(); err != nil || !ok || !g.Product || !g.ValidFor(g.SpaceAccess) || uuid.Validate(g.Space) != nil || op.Transport != transport || op.MaxResponse <= 0 {
 		return nil, 0, domain.ErrProductOperation
 	}
-	path, err := productPath(g, op, v)
+	path, err := productPath(g.Space, g.Resource, op, v)
 	if err != nil {
 		return nil, 0, err
 	}

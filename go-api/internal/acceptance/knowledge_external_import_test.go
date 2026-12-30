@@ -117,7 +117,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	d.enableSpaces("http://"+addr, spaceKey(t))
 	d.enableLifecycle()
 	runtimeEnv := []string{"PATH=" + os.Getenv("PATH"),
-		"KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on", "KNOWLEDGE_INTEGRATED_MODE_ENABLED=true", "KNOWLEDGE_DIRECT_UPLOAD_ENABLED=true",
+		"KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on", "KNOWLEDGE_INTEGRATED_MODE_ENABLED=true", "KNOWLEDGE_DIRECT_UPLOAD_ENABLED=true", "KNOWLEDGE_DIRECT_STREAM_ENABLED=true",
 		"DURABLE_DELETION_ENABLED=on", "DURABLE_DELETION_HMAC_KEY_BASE64=" + base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(uuid.NewString(), "-", ""))),
 		"DIFY_INNER_API_URL=" + d.URL, "DIFY_INNER_API_KEY=local-inner",
 	}
@@ -256,6 +256,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 
 	docID := d.checkImportedDocument(datasetKey, spacePath)
 	d.checkQualityReplay(datasetKey, spacePath, docID)
+	d.checkQueryStreams(datasetKey, spacePath)
 	d.checkResearchTask(datasetKey, spacePath)
 	d.checkReindexRetry(datasetKey, spacePath, docID)
 	d.checkSmallUpload(datasetKey, spacePath)
@@ -530,6 +531,13 @@ func (d *deployment) checkResearchTask(token, space string) {
 	if row := d.spaceRequest("", "DELETE", path+"/"+cancelled["id"].(string), nil, "", 200); row["stage"] != "canceled" {
 		d.T.Fatal(row)
 	}
+	control := strings.TrimPrefix(space, "spaces/")
+	cap := d.spaceRequest("", "POST", "tasks/"+cancelled["id"].(string)+"/stream-capability", object{"control_space_id": control}, "", 200)
+	streamToken := cap["token"].(string)
+	data, h := d.service(streamToken, "GET", strings.TrimPrefix(cap["url"].(string), d.URL), nil, 200, map[string]string{"X-Trace-Id": streamTrace(d.T, streamToken)})
+	if !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream") || !bytes.Contains(data, []byte("event: research_task.progress")) {
+		d.T.Fatal("missing research task progress")
+	}
 	created := d.spaceRequest(token, "POST", path, input, "service-create-research", 202)
 	task := path + "/" + created["id"].(string)
 	if row := d.spaceRequest(token, "POST", task+"/resume", nil, "", 200); row["stage"] != "queued" {
@@ -550,5 +558,17 @@ func (d *deployment) checkResearchTask(token, space string) {
 	page := d.spaceRequest(token, "GET", task+"/partials?limit=5", nil, "", 200)
 	if len(page["data"].([]any)) == 0 {
 		d.T.Fatal(page)
+	}
+}
+
+func (d *deployment) checkQueryStreams(datasetKey, space string) {
+	d.T.Helper()
+	for _, key := range []string{"", datasetKey} {
+		grant := d.spaceRequest(key, "POST", space+"/queries/admission", object{"query": "What changed about the page?", "mode": "fast"}, "", 200)
+		trace := grant["trace_id"].(string)
+		body, h := d.service(grant["token"].(string), "POST", strings.TrimPrefix(grant["url"].(string), d.URL), grant["request"], 200, map[string]string{"X-Trace-Id": trace})
+		if !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream") || !bytes.Contains(body, []byte("event: answer.delta")) || !bytes.Contains(body, []byte("event: answer.done")) || h.Get("X-Trace-Id") != trace || h.Get("X-Query-Run-Id") == "" || !bytes.Contains(body, []byte(h.Get("X-Query-Run-Id"))) {
+			d.T.Fatal("incomplete KnowledgeFS query stream", len(body), h.Get("X-Trace-Id") == trace, h.Get("X-Query-Run-Id") != "", regexp.MustCompile("event: [^\\n]+").FindAllString(string(body), -1))
+		}
 	}
 }

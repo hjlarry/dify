@@ -1,13 +1,5 @@
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs
-GET	/console/api/knowledge-fs/research-tasks/<string:task_id>/events
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
-POST	/console/api/knowledge-fs/query-stream
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/queries
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/queries/admission
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/query-stream-capability
-POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
-POST	/v1/knowledge-fs/query-stream
-POST	/v1/knowledge-fs/spaces/<string:control_space_id>/queries/admission

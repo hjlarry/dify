@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -38,7 +39,7 @@ func NewSpaceClient(endpoint string, timeout time.Duration, limit int64, issue d
 	if limit <= 0 || limit > 4<<20 {
 		limit = 4 << 20
 	}
-	client := &http.Client{Timeout: timeout, Transport: &http.Transport{MaxResponseHeaderBytes: 1 << 20, MaxIdleConnsPerHost: 8, IdleConnTimeout: 45 * time.Second, TLSHandshakeTimeout: 10 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Timeout: timeout, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: timeout}).DialContext, MaxResponseHeaderBytes: 1 << 20, MaxIdleConnsPerHost: 8, IdleConnTimeout: 45 * time.Second, TLSHandshakeTimeout: 10 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return &SpaceClient{endpoint: strings.TrimRight(endpoint, "/"), client: client, issue: issue, limit: limit}, nil
 }
 func (c *SpaceClient) Close() { c.client.CloseIdleConnections() }
