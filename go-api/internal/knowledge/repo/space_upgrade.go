@@ -140,3 +140,27 @@ func (s *Store) UpgradePreferences(ctx context.Context, a domain.Scope) (domain.
 	})
 	return p, err
 }
+
+func (s *Store) RetryUpgrade(ctx context.Context, a domain.Scope, id string) error {
+	if uuid.Validate(id) != nil {
+		return domain.ErrUpgradeMissing
+	}
+	return s.change(ctx, a, true, func(q *sqlc.Queries) error {
+		row, err := q.LockRetryUpgrade(ctx, sqlc.LockRetryUpgradeParams{Tenant: a.Tenant, Dataset: a.Dataset, Job: id})
+		if err != nil {
+			return missing(err, domain.ErrUpgradeMissing)
+		}
+		switch {
+		case row.Status == "succeeded":
+			return domain.UpgradeConflict("Successful upgrades cannot be retried")
+		case row.Active:
+			return nil
+		case row.Busy:
+			return domain.UpgradeConflict("Another Dataset upgrade is already in progress")
+		}
+		if err = q.RequeueUpgrade(ctx, id); err != nil {
+			return err
+		}
+		return q.RenewUpgradeFiles(ctx, id)
+	})
+}

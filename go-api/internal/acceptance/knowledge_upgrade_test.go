@@ -1,8 +1,10 @@
 package acceptance_test
 
 import (
+	"encoding/json"
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"reflect"
 	"testing"
 )
 
@@ -117,5 +119,107 @@ func TestKnowledgeUpgradePreparation(t *testing.T) {
 	pgtest.Exec(t, db, `UPDATE datasets SET provider='external' WHERE id=$1`, ds)
 	if got := get(); got["models"] != nil || got["block_reason"] != "unsupported_dataset_provider" {
 		t.Fatal(got)
+	}
+}
+
+func (d *deployment) upgradeRequest(path, key string, body any, want int) object {
+	d.T.Helper()
+	path = "/console/api/" + path
+	headers := d.consoleHeaders(path)
+	if key != "" {
+		headers["Idempotency-Key"] = key
+	}
+	if body == nil {
+		headers["Content-Type"] = ""
+	}
+	b, _ := d.service("", "POST", path, body, want, headers)
+	var v object
+	if json.Unmarshal(b, &v) != nil {
+		d.T.Fatalf("invalid upgrade response %s", b)
+	}
+	return v
+}
+func TestKnowledgeUpgradeRequests(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, pluginVectorDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	dataset := func(name string) string {
+		return d.JSON("POST", "datasets", object{"name": name, "indexing_technique": "economy"}, 201)["id"].(string)
+	}
+	id, other := dataset("Original"), dataset("Another")
+	path := func(ds string) string { return "datasets/" + ds + "/knowledge-fs-upgrades" }
+	const key = "upgrade-original"
+	post := func(body any, code int) object { return d.upgradeRequest(path(id), key, body, code) }
+	post(nil, 404)
+	stop()
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	d.start("api")
+	d.upgradeRequest(path(id), "bad", nil, 400)
+	for _, input := range []any{object{"oops": true}, object{"models": object{"embedding": object{}}}, []any{}} {
+		if v := post(input, 400); v["message"] != "Invalid upgrade model selection" {
+			t.Fatal(v)
+		}
+	}
+	v := post(nil, 422)
+	issues := v["details"].(object)["issues"].([]any)
+	if v["code"] != "knowledge_fs_upgrade_models_unavailable" || len(issues) != 3 {
+		t.Fatal(v)
+	}
+	for i, slot := range []string{"embedding", "rerank", "reasoning"} {
+		if !reflect.DeepEqual(issues[i], object{"field": slot, "reason": "missing", "provider": nil, "model": nil}) {
+			t.Fatal(issues)
+		}
+	}
+	d.openModel()
+	d.JSON("POST", current+"default-model", object{"model_settings": []object{
+		{"provider": "langgenius/demo/demo", "model": "test-chat", "model_type": "llm"},
+		{"provider": "langgenius/demo/demo", "model": "vector", "model_type": "text-embedding"},
+		{"provider": "langgenius/demo/demo", "model": "ranking", "model_type": "rerank"},
+	}}, 200)
+	pick := func(m string) object { return object{"provider": "demo", "model": m} }
+	choices := object{"embedding": pick("vector"), "rerank": pick("removed"), "reasoning": pick("test-chat")}
+	body := object{"models": choices}
+	if fields := post(body, 422)["details"].(object)["issues"].([]any); len(fields) != 1 || fields[0].(object)["field"] != "rerank" {
+		t.Fatal(fields)
+	}
+	job := post(nil, 202)
+	if len(job) != 13 || job["old_dataset_id"] != id || job["stage"] != "validating" || job["status"] != "queued" {
+		t.Fatal(job)
+	}
+	ref := job["id"].(string)
+	post(body, 409)
+	choices["rerank"] = pick("ranking")
+	if v := post(body, 202); !reflect.DeepEqual(v, job) {
+		t.Fatal(job, v)
+	}
+	d.upgradeRequest(path(other), key, body, 409)
+	if again := d.upgradeRequest(path(id), "another-key", body, 202); again["id"] != ref {
+		t.Fatal(again)
+	}
+	d.upgradeRequest(path(other)+"/"+ref, "", nil, 404)
+	retry := func(code int) object { return d.upgradeRequest(path(id)+"/"+ref, "", nil, code) }
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_upgrade_jobs SET status='running',stage='creating_sources',celery_task_id='current' WHERE id=$1`, ref)
+	if v := retry(202); len(v) != 2 || v["id"] != ref || v["status"] != "queued" {
+		t.Fatal(v)
+	}
+	if v := post(nil, 202); v["status"] != "running" {
+		t.Fatal(v)
+	}
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_upgrade_jobs SET updated_at=now()-interval '12 minutes' WHERE id=$1`, ref)
+	retry(202)
+	if v := post(nil, 202); v["status"] != "queued" || v["stage"] != "creating_sources" {
+		t.Fatal(v)
+	}
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_upgrade_jobs SET status='failed',last_error_code='failed',completed_at=now() WHERE id=$1`, ref)
+	retry(202)
+	if v := post(nil, 202); v["last_error_code"] != nil || v["completed_at"] != nil || v["status"] != "queued" {
+		t.Fatal(v)
+	}
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_upgrade_jobs SET status='succeeded' WHERE id=$1`, ref)
+	retry(409)
+	otherJob := d.upgradeRequest(path(other), "second-key", body, 202)
+	if otherJob["old_dataset_id"] != other || otherJob["id"] == ref {
+		t.Fatal(otherJob)
 	}
 }

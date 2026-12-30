@@ -64,6 +64,13 @@ func isProductJSON(r *http.Request) bool {
 }
 
 func productBody(w http.ResponseWriter, r *http.Request) (object, error) {
+	body, err := productObject(w, r)
+	if err == nil && body == nil {
+		body = object{}
+	}
+	return body, err
+}
+func productObject(w http.ResponseWriter, r *http.Request) (object, error) {
 	if !isProductJSON(r) {
 		return nil, domain.ErrProductRequest
 	}
@@ -72,9 +79,6 @@ func productBody(w http.ResponseWriter, r *http.Request) (object, error) {
 	var body object
 	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF {
 		return nil, domain.ErrProductRequest
-	}
-	if body == nil {
-		body = object{}
 	}
 	return body, nil
 }

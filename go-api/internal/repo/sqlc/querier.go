@@ -871,6 +871,7 @@ type Querier interface {
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
 	LockResultReceipt(ctx context.Context, arg LockResultReceiptParams) (LockResultReceiptRow, error)
+	LockRetryUpgrade(ctx context.Context, arg LockRetryUpgradeParams) (LockRetryUpgradeRow, error)
 	LockRunConversation(ctx context.Context, arg LockRunConversationParams) (string, error)
 	LockRunGuestChoice(ctx context.Context, arg LockRunGuestChoiceParams) (string, error)
 	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
@@ -1164,12 +1165,14 @@ type Querier interface {
 	// only if both authorization and the bound resource are still identical.
 	RenewSpaceGrant(ctx context.Context, arg RenewSpaceGrantParams) (int64, error)
 	RenewTraceDelivery(ctx context.Context, arg RenewTraceDeliveryParams) (int64, error)
+	RenewUpgradeFiles(ctx context.Context, job string) error
 	ReplaceDeviceToken(ctx context.Context, arg ReplaceDeviceTokenParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReplaceWorkflowTool(ctx context.Context, arg ReplaceWorkflowToolParams) (int64, error)
 	// Serialize against monthly maintenance in the same stable ID order.
 	RequestArchiveDeletion(ctx context.Context, arg RequestArchiveDeletionParams) ([]string, error)
+	RequeueUpgrade(ctx context.Context, job string) error
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)

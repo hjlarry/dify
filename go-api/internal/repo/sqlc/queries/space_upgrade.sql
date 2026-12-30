@@ -77,3 +77,25 @@ INSERT INTO knowledge_fs_upgrade_file_leases(id,job_id,old_upload_file_id,expire
 SELECT gen_random_uuid(),d.job_id,d.old_upload_file_id,now()+interval '7 days' FROM knowledge_fs_upgrade_documents d
 WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.job_id=sqlc.arg(job)::text::uuid AND d.old_upload_file_id IS NOT NULL
 GROUP BY d.job_id,d.old_upload_file_id ORDER BY d.old_upload_file_id;
+
+-- name: LockRetryUpgrade :one
+SELECT j.status, (j.status IN ('queued','running') AND j.updated_at > now()-interval '660 seconds')::boolean AS active,
+ EXISTS(SELECT 1 FROM knowledge_fs_upgrade_jobs a WHERE a.tenant_id=j.tenant_id
+  AND a.old_dataset_id=j.old_dataset_id AND a.id<>j.id AND a.status IN ('queued','running'))::boolean AS busy
+FROM knowledge_fs_upgrade_jobs j WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND j.old_dataset_id=sqlc.arg(dataset)::text::uuid AND j.id=sqlc.arg(job)::text::uuid FOR UPDATE;
+
+-- name: RequeueUpgrade :exec
+WITH docs AS (
+ UPDATE knowledge_fs_upgrade_documents SET status='pending',last_error_code=NULL,last_error_message=NULL,updated_at=now()
+ WHERE job_id=sqlc.arg(job)::text::uuid AND status='failed'
+), sources AS (
+ UPDATE knowledge_fs_upgrade_sources SET status='pending',last_error_code=NULL,last_error_message=NULL,updated_at=now()
+ WHERE job_id=sqlc.arg(job)::text::uuid AND status='failed'
+)
+UPDATE knowledge_fs_upgrade_jobs SET status='queued',last_error_code=NULL,last_error_message=NULL,
+ completed_at=NULL,celery_task_id=NULL,updated_at=now() WHERE id=sqlc.arg(job)::text::uuid;
+
+-- name: RenewUpgradeFiles :exec
+UPDATE knowledge_fs_upgrade_file_leases SET status='active',expires_at=now()+interval '7 days'
+WHERE job_id=sqlc.arg(job)::text::uuid AND released_at IS NULL;

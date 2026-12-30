@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -171,25 +170,7 @@ func TestReferenceAdmissions(t *testing.T) {
 		}
 	}
 	t.Logf("%d excluded, %d handled, %d unrouted", removed, matched, len(missing))
-	previous, err := os.ReadFile("testdata/surface/unrouted.tsv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var known []string
-	if len(previous) > 0 {
-		known = strings.Split(strings.TrimSuffix(string(previous), "\n"), "\n")
-	}
-	if !slices.IsSorted(known) {
-		t.Fatal("unrouted list out of order")
-	}
-	for _, change := range []struct {
-		list, other []string
-		kind        string
-	}{{missing, known, "lost admission"}, {known, missing, "review newly matched route and remove from unrouted.tsv"}} {
-		for _, key := range change.list {
-			if _, found := slices.BinarySearch(change.other, key); !found {
-				t.Errorf("%s: %s", change.kind, key)
-			}
-		}
+	for _, key := range missing {
+		t.Errorf("lost admission: %s", key)
 	}
 }

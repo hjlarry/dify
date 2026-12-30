@@ -87,6 +87,22 @@ func TestUpgradeSnapshot(t *testing.T) {
 	conflict(err)
 	_, err = s.SnapshotUpgrade(ctx, a, "different-key", models)
 	conflict(err)
+	exec(`UPDATE knowledge_fs_upgrade_jobs SET status='failed',attempt_count=11,completed_documents=1,stage='creating_sources' WHERE id=$1`, id)
+	exec(`UPDATE knowledge_fs_upgrade_documents SET status=CASE WHEN legacy_archived THEN 'succeeded' ELSE 'failed' END WHERE job_id=$1`, id)
+	exec(`UPDATE knowledge_fs_upgrade_sources SET status='failed',last_error_code='expired' WHERE job_id=$1`, id)
+	exec(`UPDATE knowledge_fs_upgrade_file_leases SET expires_at=now()-interval '1 hour' WHERE job_id=$1`, id)
+	if err = s.RetryUpgrade(ctx, a, id); err != nil {
+		t.Fatal(err)
+	}
+	err = s.Pool.QueryRow(ctx, `SELECT count(*) FROM knowledge_fs_upgrade_jobs j WHERE j.id=$1 AND j.status='queued'
+ AND stage='creating_sources' AND attempt_count=11 AND completed_documents=1
+ AND (SELECT count(*) FROM knowledge_fs_upgrade_documents d WHERE d.job_id=j.id AND d.status='pending')=2
+ AND EXISTS(SELECT 1 FROM knowledge_fs_upgrade_documents d WHERE d.job_id=j.id AND d.status='succeeded')
+ AND EXISTS(SELECT 1 FROM knowledge_fs_upgrade_sources s WHERE s.job_id=j.id AND s.status='pending' AND s.last_error_code IS NULL)
+ AND EXISTS(SELECT 1 FROM knowledge_fs_upgrade_file_leases l WHERE l.job_id=j.id AND l.expires_at>now()+interval '6 days')`, id).Scan(&n)
+	if err != nil || n != 1 {
+		t.Fatal("retry failed to preserve completed work", n, err)
+	}
 	a.Dataset = other
 	_, err = s.ReplayUpgrade(ctx, a, key, nil)
 	conflict(err)

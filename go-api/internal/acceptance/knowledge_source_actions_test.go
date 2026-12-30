@@ -14,6 +14,21 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
+func (d *deployment) consoleHeaders(path string) map[string]string {
+	headers := map[string]string{}
+	u, _ := url.Parse(d.URL + path)
+	var cookies []string
+	for _, c := range d.Client.Jar.Cookies(u) {
+		cookies = append(cookies, c.String())
+		if c.Name == "csrf_token" {
+			headers["X-CSRF-Token"] = c.Value
+		}
+	}
+	headers["Cookie"] = strings.Join(cookies, "; ")
+	headers["Authorization"] = ""
+	return headers
+}
+
 // Service requests never receive the authenticated Console cookies.
 func (d *deployment) spaceHTTP(key, method, path string, body any, idempotency string, status int) ([]byte, http.Header) {
 	d.T.Helper()
@@ -23,16 +38,9 @@ func (d *deployment) spaceHTTP(key, method, path string, body any, idempotency s
 	}
 	if key == "" {
 		path = "/console/api/knowledge-fs/" + path
-		u, _ := url.Parse(d.URL + path)
-		var cookies []string
-		for _, c := range d.Client.Jar.Cookies(u) {
-			cookies = append(cookies, c.String())
-			if c.Name == "csrf_token" {
-				headers["X-CSRF-Token"] = c.Value
-			}
+		for k, v := range d.consoleHeaders(path) {
+			headers[k] = v
 		}
-		headers["Cookie"] = strings.Join(cookies, "; ")
-		headers["Authorization"] = ""
 	} else {
 		path = "/v1/knowledge-fs/" + path
 	}

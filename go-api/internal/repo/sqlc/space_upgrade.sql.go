@@ -113,6 +113,60 @@ func (q *Queries) LeaseUpgradeFiles(ctx context.Context, arg LeaseUpgradeFilesPa
 	return err
 }
 
+const lockRetryUpgrade = `-- name: LockRetryUpgrade :one
+SELECT j.status, (j.status IN ('queued','running') AND j.updated_at > now()-interval '660 seconds')::boolean AS active,
+ EXISTS(SELECT 1 FROM knowledge_fs_upgrade_jobs a WHERE a.tenant_id=j.tenant_id
+  AND a.old_dataset_id=j.old_dataset_id AND a.id<>j.id AND a.status IN ('queued','running'))::boolean AS busy
+FROM knowledge_fs_upgrade_jobs j WHERE j.tenant_id=$1::text::uuid
+ AND j.old_dataset_id=$2::text::uuid AND j.id=$3::text::uuid FOR UPDATE
+`
+
+type LockRetryUpgradeParams struct {
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+	Job     string `json:"job"`
+}
+
+type LockRetryUpgradeRow struct {
+	Status string `json:"status"`
+	Active bool   `json:"active"`
+	Busy   bool   `json:"busy"`
+}
+
+func (q *Queries) LockRetryUpgrade(ctx context.Context, arg LockRetryUpgradeParams) (LockRetryUpgradeRow, error) {
+	row := q.db.QueryRow(ctx, lockRetryUpgrade, arg.Tenant, arg.Dataset, arg.Job)
+	var i LockRetryUpgradeRow
+	err := row.Scan(&i.Status, &i.Active, &i.Busy)
+	return i, err
+}
+
+const renewUpgradeFiles = `-- name: RenewUpgradeFiles :exec
+UPDATE knowledge_fs_upgrade_file_leases SET status='active',expires_at=now()+interval '7 days'
+WHERE job_id=$1::text::uuid AND released_at IS NULL
+`
+
+func (q *Queries) RenewUpgradeFiles(ctx context.Context, job string) error {
+	_, err := q.db.Exec(ctx, renewUpgradeFiles, job)
+	return err
+}
+
+const requeueUpgrade = `-- name: RequeueUpgrade :exec
+WITH docs AS (
+ UPDATE knowledge_fs_upgrade_documents SET status='pending',last_error_code=NULL,last_error_message=NULL,updated_at=now()
+ WHERE job_id=$1::text::uuid AND status='failed'
+), sources AS (
+ UPDATE knowledge_fs_upgrade_sources SET status='pending',last_error_code=NULL,last_error_message=NULL,updated_at=now()
+ WHERE job_id=$1::text::uuid AND status='failed'
+)
+UPDATE knowledge_fs_upgrade_jobs SET status='queued',last_error_code=NULL,last_error_message=NULL,
+ completed_at=NULL,celery_task_id=NULL,updated_at=now() WHERE id=$1::text::uuid
+`
+
+func (q *Queries) RequeueUpgrade(ctx context.Context, job string) error {
+	_, err := q.db.Exec(ctx, requeueUpgrade, job)
+	return err
+}
+
 const snapshotUpgradeDocuments = `-- name: SnapshotUpgradeDocuments :execrows
 INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,old_document_id,name,data_source_type,
  data_source_info,metadata_snapshot,desired_enabled,legacy_archived,legacy_indexing_status,
