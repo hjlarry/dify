@@ -30,6 +30,9 @@ type Plan struct {
 	Changes       *Changes     `json:"changes"`
 }
 
-type Model struct{ Provider, Name string }
+type Model struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+}
 
 func emptyPlan() Plan { return Plan{Operations: []Operation{}, Dependencies: []Dependency{}} }
