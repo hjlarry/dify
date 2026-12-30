@@ -129,6 +129,7 @@ type AccountStore interface {
 type Sessions interface {
 	WithWorkspaceQuota(context.Context, func(context.Context, func(context.Context) error) error) error
 	MailQueue
+	AccountDeletionQueue
 	AccessQueue
 	EmailTokens
 	InvalidateOAuth(context.Context, string) error

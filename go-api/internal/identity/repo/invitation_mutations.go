@@ -135,15 +135,19 @@ return redis.call("SET",KEYS[1],"revoked","PX",ttl)`, []string{state}, ttl.Milli
 }
 
 func (s *Sessions) QueueMemberRemoval(ctx context.Context, tenant, member string) error {
-	task, err := json.Marshal(map[string]any{
-		"task_id": uuid.NewString(), "workspace_id": tenant, "member_id": member, "retry_count": 0,
-		"created_at": time.Now().UTC().Format("2006-01-02T15:04:05.000000-07:00"),
-		"source":     "workspace_member_removed", "type": "sync_member_deletion_from_workspace",
-	})
+	task, err := memberRemovalTask(tenant, member, "workspace_member_removed")
 	if err != nil {
 		return err
 	}
 	return s.client.LPush(ctx, s.prefix+"enterprise:member:sync:queue", task).Err()
+}
+
+func memberRemovalTask(tenant, member, source string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"task_id": uuid.NewString(), "workspace_id": tenant, "member_id": member, "retry_count": 0,
+		"created_at": time.Now().UTC().Format("2006-01-02T15:04:05.000000-07:00"),
+		"source":     source, "type": "sync_member_deletion_from_workspace",
+	})
 }
 
 func (s *Sessions) InvalidateBilling(ctx context.Context, tenant string) error {

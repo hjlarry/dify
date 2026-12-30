@@ -170,7 +170,10 @@ func (s *Sessions) ReadEmailToken(ctx context.Context, kind, token string) (doma
 			return domain.EmailToken{}, domain.ErrInvite
 		}
 	}
-	if kind == "reset_password" || kind == "change_email" {
+	if kind == "account_deletion" && (t.Account == nil || t.Phase != "" || t.ChangePhase != "") {
+		return domain.EmailToken{}, domain.ErrInvite
+	}
+	if kind == "reset_password" || kind == "change_email" || kind == "account_deletion" {
 		// An account-bound proof must still be the current token.
 		if t.Code == "" || t.Subject != "" || t.Workspace != "" || t.Phase != "" && t.Phase != "reset" {
 			return domain.EmailToken{}, domain.ErrInvite
