@@ -40,6 +40,7 @@ type Service struct {
 	Telemetry                              *telemetry.Provider
 	CallLimits                             usecase.CallLimits
 	AgentShellEnabled                      bool
+	BuilderWorkers                         int
 	ModerationLimits                       moderation.Limits
 	Runs                                   repo.Runs
 	Admission                              usecase.Admission

@@ -17,8 +17,12 @@ type Generator struct {
 		provider.LanguageModel
 		Schema(context.Context, provider.Model) (provider.Object, error)
 	}
-	Model      provider.Model
-	Parameters provider.Object
+	Model          provider.Model
+	Parameters     provider.Object
+	BuilderWorkers int
+	Templates      interface {
+		ParseTemplate(context.Context, string) (bool, error)
+	}
 }
 
 func transientModelError(err error) bool {
@@ -86,6 +90,9 @@ func (g Generator) stage(ctx context.Context, stage string, params provider.Obje
 		out, failure = generation.DecodeReply(stage, raw)
 		if failure == nil && validate != nil {
 			failure = validate(out.Data)
+			if failure != nil && failure.Code == "MODEL_ERROR" {
+				return generation.Reply{}, failure
+			}
 		}
 		if failure == nil {
 			return out, nil
