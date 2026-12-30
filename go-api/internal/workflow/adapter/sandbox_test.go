@@ -136,3 +136,24 @@ func TestParseTemplate(t *testing.T) {
 		t.Fatal("unavailable parser accepted")
 	}
 }
+
+func TestSandboxPythonSignature(t *testing.T) {
+	const src = "raise RuntimeError('unexpected execution')\ndef main(q, *, n): pass"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req sandboxRequest
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Network || req.Language != "python3" || !strings.Contains(req.Code, "ast.parse(") || strings.Contains(req.Code, "unexpected execution") || !strings.Contains(req.Code, base64.StdEncoding.EncodeToString([]byte(src))) {
+			t.Error("unsafe parser request")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"stdout": `{"valid":true,"count":1,"parameters":["q","n"]}`}})
+	}))
+	defer server.Close()
+	s, err := NewSandbox(server.URL, "test", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	sig, err := s.PythonSignature(t.Context(), src)
+	if err != nil || !sig.Valid || sig.Count != 1 || strings.Join(sig.Parameters, ",") != "q,n" {
+		t.Fatal(sig, err)
+	}
+}

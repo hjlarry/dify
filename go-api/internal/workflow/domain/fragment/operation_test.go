@@ -35,3 +35,20 @@ func TestEditCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestPythonSignature(t *testing.T) {
+	op := Operation{Kind: "code", Inputs: []Input{{Name: "x"}, {Name: "q"}}, Fields: []Field{{Name: "answer", Type: "string"}}}
+	sig := PythonSignature{Valid: true, Count: 1, Parameters: []string{"q", "x"}}
+	if v := sig.issue(op); v != "" {
+		t.Fatal(v)
+	}
+	for _, bad := range []PythonSignature{{}, {Valid: true}, {Valid: true, Count: 2}, {Valid: true, Count: 1, Parameters: []string{"q"}}, {Valid: true, Count: 1, Parameters: sig.Parameters, PositionalOnly: true}} {
+		if bad.issue(op) == "" {
+			t.Fatal(bad)
+		}
+	}
+	op.Fields = nil
+	if sig.issue(op) == "" {
+		t.Fatal("accepted code with no declared output")
+	}
+}

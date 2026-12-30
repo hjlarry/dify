@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/workflow/domain/fragment"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -265,4 +266,40 @@ else:
 	default:
 		return false, sandboxError("Invalid template validation result", false)
 	}
+}
+
+// PythonSignature parses only the submitted source. The interpreter runs
+// this fixed parser in the existing sandbox with network access disabled.
+func (s *Sandbox) PythonSignature(ctx context.Context, source string) (fragment.PythonSignature, error) {
+	const imports = `import ast, json
+from base64 import b64decode
+`
+	const parser = `try:
+    tree = ast.parse(b64decode('%s').decode('utf-8'))
+except (SyntaxError, RecursionError, ValueError):
+    print(json.dumps({"valid": False, "count": 0}))
+else:
+    mains = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'main']
+    result = {"valid": True, "count": len(mains)}
+    if len(mains) == 1:
+        args = mains[0].args
+        result["positional_only"] = bool(args.posonlyargs)
+        result["parameters"] = [arg.arg for arg in args.args + args.kwonlyargs]
+    print(json.dumps(result))
+`
+	var signature fragment.PythonSignature
+	raw, err := s.send(ctx, sandboxRequest{Language: "python3", Preload: imports, Network: false, Code: imports + fmt.Sprintf(parser, base64.StdEncoding.EncodeToString([]byte(source)))})
+	if err != nil {
+		return signature, err
+	}
+	var result struct {
+		fragment.PythonSignature
+		Valid *bool `json:"valid"`
+	}
+	if json.Unmarshal([]byte(raw), &result) != nil || result.Valid == nil || result.Count < 0 || result.Count == 1 && result.Parameters == nil {
+		return signature, sandboxError("Invalid code validation result", false)
+	}
+	signature = result.PythonSignature
+	signature.Valid = *result.Valid
+	return signature, nil
 }
