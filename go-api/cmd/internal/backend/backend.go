@@ -104,6 +104,11 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		} else {
 			b.Apps.ExportStorage = archive
 		}
+		bundles, err := blob.OpenArchive(ctx, os.Getenv("ARCHIVE_STORAGE_ARCHIVE_BUCKET"))
+		if err != nil && os.Getenv("ARCHIVE_STORAGE_ARCHIVE_BUCKET") != "" {
+			slog.Warn("workflow archive storage unavailable")
+		}
+		b.Apps.Archives = adapter.ArchiveFiles{Bundles: bundles, Exports: b.Apps.ExportStorage}
 	} else {
 		b.Apps.ExportStorage = b.Objects
 	}

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/app/domain/archive"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -28,6 +29,7 @@ type Service struct {
 	Vault          provider.Vault
 	TraceVerifier  TraceVerifier
 	ExportStorage  blob.Store
+	Archives       archive.Files
 	PackageStorage blob.Store
 	PackageUploads files.UploadLimits
 	PackageLimits  dsl.AgentLimits

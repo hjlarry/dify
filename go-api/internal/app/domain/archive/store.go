@@ -1,6 +1,9 @@
 package archive
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type Index interface {
 	ArchiveIndex(context.Context, string, Period) ([]Bundle, error)
@@ -17,4 +20,11 @@ type Queue interface {
 	ClaimArchive(context.Context, Task) (Task, error)
 	FinishArchive(context.Context, Task) error
 	WithArchiveMonth(context.Context, WorkspaceMonth, func(context.Context, func() bool) error) (bool, error)
+}
+
+type Files interface {
+	Prepare(context.Context, Task, []Bundle, func() error) (int64, error)
+	Discard(context.Context, Task) error
+	Sign(context.Context, Task, time.Duration) (string, error)
+	Purge(context.Context, WorkspaceMonth, []Bundle, func() error) error
 }
