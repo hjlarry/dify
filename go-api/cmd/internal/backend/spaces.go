@@ -37,7 +37,8 @@ func spaceOrigin(raw string, allowHTTP bool) (string, error) {
 }
 
 func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
-	if !cfg.KnowledgeFS {
+	ready := cfg.SpaceLifecycle.Ready(cfg.SpaceCapabilities)
+	if !cfg.KnowledgeFS && !ready {
 		return nil
 	}
 	if !cfg.SpaceCapabilities {
@@ -93,14 +94,23 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 		return err
 	}
 	client.ProductTimeout = time.Duration(productTimeout * float64(time.Second))
-	gate.Remote = &adapter.LifecycleClient{Client: client, Issue: issuer.IssueLifecycle, Timeout: client.ProductTimeout}
-	b.Knowledge.SpaceGate = gate
+	remote := &adapter.LifecycleClient{Client: client, Issue: issuer.IssueLifecycle, Timeout: client.ProductTimeout}
 	b.closeSpace = client.Close
-	b.Knowledge.Spaces = gateway
-	b.Knowledge.SendInvestigation = client.CaptureInvestigation
-	b.Knowledge.ReadKnowledge = client.ReadKnowledge
-	b.Knowledge.ReadFiles = client.ReadFiles
-	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
+	if ready {
+		if err := cfg.SpaceLifecycle.Validate(); err != nil {
+			return err
+		}
+		b.Lifecycle = &usecase.SpaceLifecycle{Store: b.Knowledge.Store, Remote: remote, Enabled: cfg.KnowledgeFS, Batch: cfg.SpaceLifecycle.Batch, LeaseSeconds: cfg.SpaceLifecycle.LeaseSeconds}
+	}
+	if cfg.KnowledgeFS {
+		gate.Remote = remote
+		b.Knowledge.SpaceGate = gate
+		b.Knowledge.Spaces = gateway
+		b.Knowledge.SendInvestigation = client.CaptureInvestigation
+		b.Knowledge.ReadKnowledge = client.ReadKnowledge
+		b.Knowledge.ReadFiles = client.ReadFiles
+		b.Workflows.Runtime.Retrieval.Space = client.Retrieve
+	}
 	if cfg.SpaceBackground.Enabled {
 		if err := cfg.SpaceBackground.Validate(); err != nil {
 			return err

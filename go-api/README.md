@@ -96,6 +96,10 @@ When using Weaviate for `database-fts@2`, enable `ENABLE_TOKENIZER_GSE_CH=true` 
 
 With `VECTOR_STORE=tidb_on_qdrant`, configure the TiDB Cloud API URL and credentials for endpoint discovery. The HTTP bridge uses the workspace binding for Qdrant operations and the cluster's public SQL endpoint over verified TLS for text. The latter requires a multilingual FULLTEXT index and an available TiFlash replica. The optional `/inner/api/knowledge-fs/tidb-binding` route additionally requires the same dedicated 64-hex-digit `KNOWLEDGE_TIDB_BINDING_KEY` on both sides. Keep clocks synchronized within one minute and share the Redis nonce store across API processes. SQL and protocol tests use doubles. Verify provisioning and TiFlash readiness against the target Cloud environment before cutover.
 
+#### KnowledgeFS lifecycle worker
+
+After verifying the integration and freezing legacy ACL writes, set `KNOWLEDGE_FS_LIFECYCLE_WORKER_ENABLED`, `KNOWLEDGE_FS_INTEGRATED_PROVISION_READY` and `KNOWLEDGE_FS_LEGACY_ACL_FREEZE_READY` to true alongside capability v2. The Go worker reads the existing PostgreSQL lifecycle outbox. By default it polls every 15 seconds, claims up to 25 commands per pass and leases each for 60 seconds. Turning off `KNOWLEDGE_FS_ENABLED` prevents new provisioning while keeping cleanup and revocation available with the lifecycle flags enabled. Keep the external runtime running through deletion.
+
 #### Optional KnowledgeFS background jobs
 
 The sample Community stack leaves this off. In Enterprise and Cloud, the Go worker owns the Redis queues, leases, retries and periodic scans. The external KnowledgeFS runtime still owns execution. Each queue starts a private Node process on demand. The upstream filename and wire mode contain `celery`, but these queues require no Celery service. Drain previous publishers and consumers before switching.

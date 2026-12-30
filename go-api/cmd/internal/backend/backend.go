@@ -47,6 +47,7 @@ type Backend struct {
 	Skills     *skillrepo.Store
 	Knowledge  *datasets.Service
 	SpaceJobs  *knowledgestore.SpaceJobs
+	Lifecycle  *datasets.SpaceLifecycle
 	Objects    blob.Store
 	Documents  document.Extractor
 	Workflows  *workflow.Service

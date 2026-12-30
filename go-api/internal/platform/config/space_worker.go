@@ -26,3 +26,34 @@ func (c SpaceBackground) Validate() error {
 	}
 	return nil
 }
+
+type SpaceLifecycle struct {
+	Worker, ProvisionReady, FreezeReady bool
+	Interval                            time.Duration
+	Batch, LeaseSeconds                 int
+}
+
+func loadSpaceLifecycle() SpaceLifecycle {
+	number := func(name, def string) int {
+		value, _ := strconv.ParseInt(envOr("KNOWLEDGE_FS_LIFECYCLE_"+name, def), 10, 32)
+		return int(value)
+	}
+	return SpaceLifecycle{
+		Worker:         envBool("KNOWLEDGE_FS_LIFECYCLE_WORKER_ENABLED", false),
+		ProvisionReady: envBool("KNOWLEDGE_FS_INTEGRATED_PROVISION_READY", false),
+		FreezeReady:    envBool("KNOWLEDGE_FS_LEGACY_ACL_FREEZE_READY", false),
+		Interval:       time.Duration(number("POLL_INTERVAL_SECONDS", "15")) * time.Second,
+		LeaseSeconds:   number("LEASE_SECONDS", "60"),
+		Batch:          number("BATCH_SIZE", "25"),
+	}
+}
+
+func (c SpaceLifecycle) Ready(capabilities bool) bool {
+	return c.Worker && capabilities && c.ProvisionReady && c.FreezeReady
+}
+func (c SpaceLifecycle) Validate() error {
+	if c.Interval < time.Second || c.Interval > 300*time.Second || c.LeaseSeconds < 1 || c.LeaseSeconds > 600 || c.Batch < 1 || c.Batch > 1000 {
+		return errors.New("invalid KnowledgeFS lifecycle interval, lease or batch size")
+	}
+	return nil
+}

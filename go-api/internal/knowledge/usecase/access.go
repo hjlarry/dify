@@ -25,6 +25,7 @@ type Access interface {
 	SpaceAdministration
 	SpaceDirectory
 	SpaceCutovers
+	LifecycleStore
 	ActiveSpaceImageKey(context.Context, string, string) (bool, error)
 	SourceKeys
 	NotionBindings

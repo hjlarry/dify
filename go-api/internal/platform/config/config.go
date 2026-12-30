@@ -12,6 +12,7 @@ type Config struct {
 	Console
 	GuestCleanup                          GuestCleanup
 	SpaceBackground                       SpaceBackground
+	SpaceLifecycle                        SpaceLifecycle
 	HTTPAddr                              string
 	TrustedProxyCIDRs                     string
 	DatabaseURL                           string
@@ -89,6 +90,7 @@ func LoadFromEnv() Config {
 	return Config{
 		GuestCleanup:         loadGuestCleanup(),
 		SpaceBackground:      loadSpaceBackground(),
+		SpaceLifecycle:       loadSpaceLifecycle(),
 		Console:              loadConsole(edition),
 		HTTPAddr:             envOr("GO_API_ADDR", ":5001"),
 		TrustedProxyCIDRs:    os.Getenv("NETWORK_ACCESS_TRUSTED_PROXY_CIDRS"),

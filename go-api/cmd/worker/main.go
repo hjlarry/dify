@@ -146,6 +146,12 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			return calls.Run(work, worker.Parallelism, logger)
 		})
 	}
+	if b.Lifecycle != nil {
+		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
+		group.Go(func() error {
+			return jobs.Run(work, "knowledge_fs_lifecycle_worker", cfg.SpaceLifecycle.Interval, b.Lifecycle.RunBatch)
+		})
+	}
 	if b.SpaceJobs != nil {
 		group.Go(func() error { return runSpaceJobs(work, cfg.SpaceBackground, b.SpaceJobs, logger) })
 	}
