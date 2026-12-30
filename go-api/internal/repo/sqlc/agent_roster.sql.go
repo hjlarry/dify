@@ -67,34 +67,47 @@ const initRosterAgent = `-- name: InitRosterAgent :one
 WITH seeded AS (
  INSERT INTO agents(tenant_id,app_id,backing_app_id,name,description,role,icon_type,icon,icon_background,
   agent_kind,scope,source,status,active_config_snapshot_id,active_config_has_model,active_config_is_published,created_by,updated_by)
- SELECT a.tenant_id,a.id,a.id,a.name,a.description,$2::text,a.icon_type,a.icon,a.icon_background,
-  'dify_agent','roster','agent_app','active',$3::text::uuid,$4::boolean,false,a.created_by,a.created_by
- FROM apps a WHERE a.tenant_id=$5::text::uuid AND a.id=$6::text::uuid AND a.mode='agent'
+ SELECT a.tenant_id,a.id,a.id,coalesce(nullif($3::text,''),a.name),a.description,$4::text,
+  coalesce($5::text,a.icon_type),
+  CASE WHEN $5::text IS NULL THEN a.icon ELSE $6::text END,
+  CASE WHEN $5::text IS NULL THEN a.icon_background ELSE $7::text END,
+  'dify_agent','roster',CASE WHEN $2::boolean THEN 'imported' ELSE 'agent_app' END,'active',$8::text::uuid,$9::boolean,false,a.created_by,a.created_by
+ FROM apps a WHERE a.tenant_id=$10::text::uuid AND a.id=$11::text::uuid AND a.mode='agent'
  RETURNING id,tenant_id,description,active_config_snapshot_id,created_by
 ), version AS (
  INSERT INTO agent_config_snapshots(id,tenant_id,agent_id,version,config_snapshot,summary,created_by)
- SELECT active_config_snapshot_id,tenant_id,id,1,$7::text,nullif(description,''),created_by FROM seeded
+ SELECT active_config_snapshot_id,tenant_id,id,1,$12::text,nullif(description,''),created_by FROM seeded
  RETURNING id,tenant_id,agent_id,created_by
 )
 INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation,created_by)
-SELECT $1::text::uuid,tenant_id,agent_id,id,1,'create_version',created_by FROM version
+SELECT $1::text::uuid,tenant_id,agent_id,id,1,CASE WHEN $2::boolean THEN 'import_package' ELSE 'create_version' END,created_by FROM version
 RETURNING agent_id::text AS agent
 `
 
 type InitRosterAgentParams struct {
-	RevisionID string `json:"revision_id"`
-	Role       string `json:"role"`
-	VersionID  string `json:"version_id"`
-	HasModel   bool   `json:"has_model"`
-	Tenant     string `json:"tenant"`
-	App        string `json:"app"`
-	Config     string `json:"config"`
+	RevisionID       string  `json:"revision_id"`
+	Imported         bool    `json:"imported"`
+	RosterName       string  `json:"roster_name"`
+	Role             string  `json:"role"`
+	RosterIconType   *string `json:"roster_icon_type"`
+	RosterIcon       *string `json:"roster_icon"`
+	RosterBackground *string `json:"roster_background"`
+	VersionID        string  `json:"version_id"`
+	HasModel         bool    `json:"has_model"`
+	Tenant           string  `json:"tenant"`
+	App              string  `json:"app"`
+	Config           string  `json:"config"`
 }
 
 func (q *Queries) InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error) {
 	row := q.db.QueryRow(ctx, initRosterAgent,
 		arg.RevisionID,
+		arg.Imported,
+		arg.RosterName,
 		arg.Role,
+		arg.RosterIconType,
+		arg.RosterIcon,
+		arg.RosterBackground,
 		arg.VersionID,
 		arg.HasModel,
 		arg.Tenant,

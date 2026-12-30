@@ -27,23 +27,9 @@ func (s *Store) CopyAgent(ctx context.Context, sc domain.Scope, overrides domain
 		}
 		if overrides.Name == "" {
 			candidates := domain.AgentCopyNames(meta.Name, time.Now().Unix())
-			used, err := q.UsedAgentNames(ctx, sqlc.UsedAgentNamesParams{Tenant: sc.Tenant, Names: candidates})
+			meta.Name, err = freeRosterName(ctx, q, sc.Tenant, candidates)
 			if err != nil {
 				return err
-			}
-			busy := map[string]bool{}
-			for _, name := range used {
-				busy[name] = true
-			}
-			meta.Name = ""
-			for _, name := range candidates {
-				if !busy[name] {
-					meta.Name = name
-					break
-				}
-			}
-			if meta.Name == "" {
-				return domain.ErrAgentNameConflict
 			}
 		}
 		snapshot, err := domain.StoredComposer(src.Config)

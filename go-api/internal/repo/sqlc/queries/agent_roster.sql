@@ -2,8 +2,11 @@
 WITH seeded AS (
  INSERT INTO agents(tenant_id,app_id,backing_app_id,name,description,role,icon_type,icon,icon_background,
   agent_kind,scope,source,status,active_config_snapshot_id,active_config_has_model,active_config_is_published,created_by,updated_by)
- SELECT a.tenant_id,a.id,a.id,a.name,a.description,sqlc.arg(role)::text,a.icon_type,a.icon,a.icon_background,
-  'dify_agent','roster','agent_app','active',sqlc.arg(version_id)::text::uuid,sqlc.arg(has_model)::boolean,false,a.created_by,a.created_by
+ SELECT a.tenant_id,a.id,a.id,coalesce(nullif(sqlc.arg(roster_name)::text,''),a.name),a.description,sqlc.arg(role)::text,
+  coalesce(sqlc.narg(roster_icon_type)::text,a.icon_type),
+  CASE WHEN sqlc.narg(roster_icon_type)::text IS NULL THEN a.icon ELSE sqlc.narg(roster_icon)::text END,
+  CASE WHEN sqlc.narg(roster_icon_type)::text IS NULL THEN a.icon_background ELSE sqlc.narg(roster_background)::text END,
+  'dify_agent','roster',CASE WHEN sqlc.arg(imported)::boolean THEN 'imported' ELSE 'agent_app' END,'active',sqlc.arg(version_id)::text::uuid,sqlc.arg(has_model)::boolean,false,a.created_by,a.created_by
  FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND a.mode='agent'
  RETURNING id,tenant_id,description,active_config_snapshot_id,created_by
 ), version AS (
@@ -12,7 +15,7 @@ WITH seeded AS (
  RETURNING id,tenant_id,agent_id,created_by
 )
 INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation,created_by)
-SELECT sqlc.arg(revision_id)::text::uuid,tenant_id,agent_id,id,1,'create_version',created_by FROM version
+SELECT sqlc.arg(revision_id)::text::uuid,tenant_id,agent_id,id,1,CASE WHEN sqlc.arg(imported)::boolean THEN 'import_package' ELSE 'create_version' END,created_by FROM version
 RETURNING agent_id::text AS agent;
 
 -- name: LockAgentBuildOwner :one

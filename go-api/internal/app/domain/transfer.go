@@ -329,6 +329,7 @@ func SiteDocument(site map[string]any) map[string]any {
 type Transfers interface {
 	RosterAgentForApp(context.Context, Scope) (string, error)
 	ReadAgentPackage(context.Context, Scope, string, bool) (AgentExportSource, error)
+	ImportAgent(context.Context, Scope, AgentImport) (Scope, []View, error)
 	Export(context.Context, Scope, string, bool) (Document, error)
 	Import(context.Context, Scope, Document, *string) (string, string, error)
 	Remember(context.Context, string, PendingImport) error

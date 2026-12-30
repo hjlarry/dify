@@ -1,10 +1,14 @@
 package domain
 
 import (
+	"cmp"
 	"encoding/json"
+
 	"maps"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 // ParseAgentDocument reads the same standalone shape from a YAML upload or
@@ -162,4 +166,96 @@ func packageInteger(v any) int {
 		return -1
 	}
 	return n
+}
+
+type AgentImport struct {
+	App     Metadata
+	Agent   AgentMetadata
+	Package AgentPackage
+	Site    map[string]any
+	Archive bool
+}
+
+// A standalone YAML App takes its visual identity from the App header.
+// A roster archive can carry independent App, Agent and Site icons.
+func (d AgentDocument) PrepareImport(o ImportOptions, archive bool) (AgentImport, error) {
+	var in AgentImport
+	if o.Target != "" {
+		return in, Invalid("Agent Apps do not support overwriting an existing App.")
+	}
+	if o.ListMode != "" && o.ListMode != "agent" {
+		return in, Invalid("App mode does not match this app list.")
+	}
+	p, err := d.Package()
+	if err != nil {
+		return in, err
+	}
+	readMeta := func(value map[string]any) (Metadata, error) {
+		raw, err := json.Marshal(value)
+		var m Metadata
+		if err != nil || json.Unmarshal(raw, &m) != nil {
+			return m, ErrInvalid
+		}
+		m.Mode, m.MaxActive = "agent", nil
+		return m, nil
+	}
+	app, err := readMeta(d.App)
+	if err != nil {
+		return in, err
+	}
+	meta, err := readMeta(p.Metadata)
+	if err != nil {
+		return in, err
+	}
+	if archive {
+		app.Name, app.Description, app.AnswerIcon = meta.Name, meta.Description, false
+	} else {
+		app.Name = cmp.Or(app.Name, meta.Name)
+		app.Description = cmp.Or(app.Description, meta.Description)
+	}
+	app.Name = cmp.Or(o.Name, app.Name)
+	app.Description = cmp.Or(o.Description, app.Description)
+	for _, m := range []*Metadata{&app, &meta} {
+		if o.IconType != nil {
+			m.IconType = o.IconType
+		}
+		if o.Icon != nil {
+			m.Icon = o.Icon
+		}
+		if o.Background != nil {
+			m.IconBackground = o.Background
+		}
+		if m.IconType != nil && *m.IconType == "image" && (m.Icon == nil || uuid.Validate(*m.Icon) != nil) {
+			if archive && o.Icon != nil {
+				return in, ErrIcon
+			}
+			m.FallbackIcon()
+		}
+	}
+	if app.IconType == nil || *app.IconType != "emoji" && *app.IconType != "image" && *app.IconType != "link" {
+		app.FallbackIcon()
+	}
+	if archive && (app.Icon == nil || *app.Icon == "") {
+		app.FallbackIcon()
+	}
+	if app.IconBackground == nil {
+		bg := "#FFFFFF"
+		if archive {
+			bg = "#FFEAD5"
+		}
+		app.IconBackground = &bg
+	}
+	meta.Name, meta.Description = app.Name, app.Description
+	if !archive || meta.IconType == nil {
+		meta = app
+	}
+	role := text(p.Metadata["role"])
+	agent := AgentMetadata{Metadata: meta, Role: &role}
+	if err = app.Validate(false); err != nil {
+		return in, err
+	}
+	if err = agent.Validate(); err != nil {
+		return in, err
+	}
+	return AgentImport{App: app, Agent: agent, Package: p, Site: d.Site, Archive: archive}, nil
 }

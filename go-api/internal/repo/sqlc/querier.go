@@ -120,6 +120,7 @@ type Querier interface {
 	AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error)
 	AgentFileOwner(ctx context.Context, arg AgentFileOwnerParams) (bool, error)
 	AgentFileTenant(ctx context.Context, tenant string) (bool, error)
+	AgentImportReferences(ctx context.Context, arg AgentImportReferencesParams) ([]AgentImportReferencesRow, error)
 	// Reports can arrive after the last event. Recheck current binding and user
 	// even then. Preparation additionally requires the active execution lease.
 	AgentKnowledgeExecution(ctx context.Context, arg AgentKnowledgeExecutionParams) (string, error)
@@ -990,6 +991,9 @@ type Querier interface {
 	ResourceDatasetGrants(ctx context.Context, arg ResourceDatasetGrantsParams) ([]string, error)
 	ResourceTokenPage(ctx context.Context, arg ResourceTokenPageParams) (ResourceTokenPageRow, error)
 	ResourceTokenRows(ctx context.Context, arg ResourceTokenRowsParams) ([]ResourceTokenRowsRow, error)
+	// YAML references workspace skills by name. Snapshot and draft bindings are
+	// created from the same tenant lookup, retaining their original priorities.
+	RestoreAgentImportSkills(ctx context.Context, arg RestoreAgentImportSkillsParams) ([]string, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
 	// Workspaces can belong to a caller through a workflow tool run, a direct
 	// native context, or an arbitrarily deep child of the root Agent call.

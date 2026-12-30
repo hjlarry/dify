@@ -116,3 +116,20 @@ func (s *Store) UpdateAgentFeatures(ctx context.Context, sc domain.Scope, featur
 		return linkModel(ctx, e.q, e.sc, features)
 	})
 }
+
+func freeRosterName(ctx context.Context, q *sqlc.Queries, tenant string, candidates []string) (string, error) {
+	used, err := q.UsedAgentNames(ctx, sqlc.UsedAgentNamesParams{Tenant: tenant, Names: candidates})
+	if err != nil {
+		return "", err
+	}
+	busy := map[string]bool{}
+	for _, name := range used {
+		busy[name] = true
+	}
+	for _, name := range candidates {
+		if !busy[name] {
+			return name, nil
+		}
+	}
+	return "", domain.ErrAgentNameConflict
+}
