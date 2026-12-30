@@ -18,10 +18,10 @@ type Dependency struct {
 	Tools      []PackageTool `json:"tools"`
 }
 type Placement struct {
-	ID     string  `json:"id"`
-	Target string  `json:"target"`
-	DX     float64 `json:"dx"`
-	DY     float64 `json:"dy"`
+	ID     string     `json:"id"`
+	Target string     `json:"target"`
+	DX     Coordinate `json:"dx"`
+	DY     Coordinate `json:"dy"`
 }
 
 type Changes struct {

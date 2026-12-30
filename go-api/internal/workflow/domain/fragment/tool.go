@@ -54,7 +54,7 @@ func toolLiteral(typ, raw string) (any, error) {
 func (b bindings) tool(data Object) (Object, error) {
 	params := obj(data["tool_parameters"])
 	if params == nil {
-		return nil, errors.New("Invalid node settings. Inspect the node schema and correct the group.")
+		return nil, errors.New(invalidSettings)
 	}
 	config := obj(data["tool_configurations"])
 	if config == nil {

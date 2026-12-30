@@ -94,3 +94,41 @@ func (n *Node) UnmarshalJSON(data []byte) error {
 	n.order = order.fields["data"]
 	return nil
 }
+
+func (o fieldOrder) patch(change fieldOrder) fieldOrder {
+	if len(change.names) == 0 {
+		return o
+	}
+	result := fieldOrder{names: slices.Clone(o.names), fields: maps.Clone(o.fields)}
+	if result.fields == nil {
+		result.fields = map[string]fieldOrder{}
+	}
+	for _, key := range change.names {
+		child := change.fields[key]
+		if old, ok := o.fields[key]; !ok {
+			result.names = append(result.names, key)
+		} else if key != "outputs" && child.fields != nil && old.fields != nil {
+			child = old.patch(child)
+		}
+		result.fields[key] = child
+	}
+	return result
+}
+
+func (op Operation) nodeOrder() fieldOrder {
+	if op.Kind == "node" {
+		return op.order
+	}
+	if len(op.Fields) == 0 {
+		return fieldOrder{}
+	}
+	fields := fieldOrder{fields: map[string]fieldOrder{}}
+	for _, f := range op.Fields {
+		fields.names = append(fields.names, f.Name)
+		fields.fields[f.Name] = fieldOrder{}
+	}
+	if op.Kind == "llm" {
+		return fieldOrder{fields: map[string]fieldOrder{"structured_output": {fields: map[string]fieldOrder{"schema": {fields: map[string]fieldOrder{"properties": fields}}}}}}
+	}
+	return fieldOrder{fields: map[string]fieldOrder{"outputs": fields}}
+}

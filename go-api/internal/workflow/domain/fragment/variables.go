@@ -215,12 +215,12 @@ func (g *draftGraph) replace(n *Node, old, next []string) error {
 	if n.Kind() == "assigner" {
 		before := list(n.Data["items"])
 		if before == nil {
-			return errors.New("Invalid node settings. Inspect the node schema and correct the group.")
+			return errors.New(invalidSettings)
 		}
 		for i, v := range list(updated["items"]) {
 			dest, exists := obj(before[i])["variable_selector"]
 			if obj(v) == nil || !exists {
-				return errors.New("Invalid node settings. Inspect the node schema and correct the group.")
+				return errors.New(invalidSettings)
 			}
 			obj(v)["variable_selector"] = dest
 		}

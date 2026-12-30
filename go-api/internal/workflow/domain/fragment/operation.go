@@ -27,6 +27,7 @@ type Field struct {
 }
 
 type Operation struct {
+	order    fieldOrder
 	Kind     string  `json:"kind"`
 	NodeType string  `json:"node_type"`
 	Config   Object  `json:"config"`
@@ -176,16 +177,23 @@ func Operations(name, raw string) ([]Operation, error) {
 	if err != nil {
 		return nil, err
 	}
+	d := json.NewDecoder(strings.NewReader(raw))
+	d.UseNumber()
+	order, err := readOrder(d)
+	if err != nil {
+		return nil, invalidOperation("", "json_invalid")
+	}
 	id := text(args["id"])
 	op := newOperation(name, id)
 	switch name {
 	case "apply_edits":
 		var group []Operation
-		for _, v := range list(args["operations"]) {
+		for i, v := range list(args["operations"]) {
 			next, err := parseOperation(obj(v))
 			if err != nil {
 				return nil, err
 			}
+			next.order = order.fields["operations"].item(i).fields["config"]
 			group = append(group, next)
 		}
 		return group, nil
@@ -207,6 +215,7 @@ func Operations(name, raw string) ([]Operation, error) {
 		}
 	default:
 		op, err = parseOperation(args)
+		op.order = order.fields["config"]
 		if err != nil {
 			return nil, err
 		}
