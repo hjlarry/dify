@@ -45,7 +45,7 @@ func BindMessageModel(owner domain.RunOwner, message string, resolver ModelResol
 // DefaultToolModel binds a workspace default to the admitted run, without allowing
 // a tool parameter to select a model, a workspace account or an app identity.
 func DefaultToolModel(ctx context.Context, owner domain.RunOwner, message, typ string, resolver ModelResolver) (provider.Model, error) {
-	if resolver == nil || !owner.ToolOwner(message) {
+	if resolver == nil || !owner.CanInvokeTool(message) {
 		return provider.Model{}, provider.ErrInvalid
 	}
 	model, err := resolver.Resolve(ctx, ProviderScope(owner), provider.Target{Type: typ})
@@ -62,6 +62,9 @@ func bindModelOwner(owner domain.RunOwner, message, createdBy string, model prov
 	model.User, model.App, model.Conversation = owner.User, owner.App, owner.Conversation
 	model.Message = message
 	model.CreatedBy, model.AppType = createdBy, owner.Mode
+	if owner.PluginTool() {
+		model.AppType = "unknown"
+	}
 	if owner.Mode == "advanced-chat" {
 		model.AppType = "chatflow"
 	}

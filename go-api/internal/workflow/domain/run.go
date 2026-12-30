@@ -38,6 +38,16 @@ func (o RunOwner) ToolOwner(message string) bool {
 	return o.Valid() || (o.Mode == "agent" || o.Mode == "agent-chat") && o.Principal().Valid() && o.Workflow == "" && o.Run == "" && uuid.Validate(o.Conversation) == nil && uuid.Validate(message) == nil
 }
 
+// PluginTool identifies an authenticated callback with only a resolved
+// workspace and end-user. It never grants app, agent session or job access.
+func (o RunOwner) PluginTool() bool {
+	return o == (RunOwner{Tenant: o.Tenant, User: o.User, Mode: "plugin", Role: "end-user"}) && uuid.Validate(o.Tenant) == nil && uuid.Validate(o.User) == nil
+}
+
+func (o RunOwner) CanInvokeTool(message string) bool {
+	return o.ToolOwner(message) || message == "" && o.PluginTool()
+}
+
 type Version struct {
 	ID, App, Tenant, Mode, Type, Version, Kind string
 	Graph                                      string `json:"-"`
@@ -108,6 +118,11 @@ type Job struct {
 	Stopping, Uncertain, Admitted bool
 	Checkpoint                    []byte
 }
+
+func (j Job) PluginCallback() bool {
+	return j.Owner.PluginTool() && j.Task == "" && j.Message == "" && j.Lease == "" && j.PauseID == "" && j.Origin == "service-api"
+}
+
 type Run struct {
 	Owner                                                RunOwner
 	Version, Type, Task, Status, Error, Trigger, Message string

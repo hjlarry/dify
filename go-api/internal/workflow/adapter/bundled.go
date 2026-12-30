@@ -16,7 +16,7 @@ func (t ToolProviders) bundled(ctx context.Context, spec nodes.ToolSpec, local p
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	if !t.Builtin.Owner.ToolOwner(t.Builtin.Message) || spec.Source != "" && spec.Source != "workspace" || spec.Credential != "" {
+	if !t.Builtin.Owner.CanInvokeTool(t.Builtin.Message) || spec.Source != "" && spec.Source != "workspace" || spec.Credential != "" {
 		return empty, provider.ErrInvalid
 	}
 	declaration, err := local.Tool(spec.Name)

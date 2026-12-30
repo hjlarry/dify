@@ -16,6 +16,9 @@ import (
 
 func (s Store) CreateToolFile(ctx context.Context, j run.Job, f knowledge.Upload) error {
 	o := j.Owner
+	if j.PluginCallback() {
+		return s.SaveGrantedFile(ctx, domain.FileOwner{Tenant: o.Tenant, User: o.User, Role: o.Role}, f)
+	}
 	if !o.ToolOwner(j.Message) || o.Valid() || uuid.Validate(j.Task) != nil || f.Tenant != o.Tenant || f.Actor != o.User || f.Conversation != o.Conversation || f.Size < 0 || f.Size > math.MaxInt32 {
 		return domain.ErrFile
 	}

@@ -40,7 +40,7 @@ func (t ToolProviders) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.
 		}
 		return t.Builtin.Resolve(ctx, spec)
 	case "api", "mcp":
-		if t.Store == nil || t.Vault == nil || !t.Builtin.Owner.ToolOwner(t.Builtin.Message) {
+		if t.Store == nil || t.Vault == nil || !t.Builtin.Owner.CanInvokeTool(t.Builtin.Message) {
 			return nodes.ToolBinding{}, provider.ErrInvalid
 		}
 		if spec.Provider == "mcp" {

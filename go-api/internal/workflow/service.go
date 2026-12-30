@@ -487,6 +487,19 @@ func (s *Service) MessageTools(e domain.Execution, writer adapter.FileWriter) (n
 	return s.agentTools(e, f), nil
 }
 
+// PluginTools shares the available tool types, but has no app access,
+// message owner, task lease, or author-supplied file defaults.
+func (s *Service) PluginTools(tenant, user string, writer adapter.FileWriter) (nodes.ToolRuntime, error) {
+	o := domain.RunOwner{Tenant: tenant, User: user, Role: "end-user", Mode: "plugin"}
+	if !o.PluginTool() || writer == nil || s.Knowledge == nil || s.Providers == nil {
+		return nodes.ToolRuntime{}, domain.ErrNoRun
+	}
+	e := domain.Execution{Owner: o, Origin: "service-api", Session: user}
+	files := s.files(domain.Job{Execution: e})
+	files.Writer = writer
+	return s.agentTools(e, files), nil
+}
+
 func (s *Service) agentTools(e domain.Execution, f *adapter.Files) nodes.ToolRuntime {
 	o := e.Owner
 	tools := adapter.ToolProviders{MCPIdentity: s.mcpIdentity, RenewMCP: s.Providers.RenewMCP, Sandbox: s.ToolSandbox, Resolver: s.Providers, Models: s.Client, Speech: s.Client, Builtin: usecase.BuiltinTools{Owner: o, Message: e.Message, Resolver: s.Providers, Client: s.Client}, Store: s.Providers.Store, Vault: s.Providers.Vault, Files: f}

@@ -184,3 +184,46 @@ func TestAgentFileTransfers(t *testing.T) {
 		t.Fatal(rejected)
 	}
 }
+
+func TestPluginToolFiles(t *testing.T) {
+	h := newHost(t, greeting)
+	ctx := t.Context()
+	user, err := h.s.ResolvePluginUser(ctx, h.c.Tenant, "plugin-caller")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt, err := h.s.Workflows.PluginTools(user.Tenant, user.User, h.s.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := rt.Files.Store(ctx, "result.txt", "text/plain", []byte("文本"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := map[string]any{"transfer_method": "tool_file", "reference": f.Reference}
+	saved, err := rt.ResolveFile(ctx, ref)
+	if err != nil || saved.RelatedID() != f.RelatedID() || !strings.Contains(saved.URL, "/files/tools/") {
+		t.Fatal(err)
+	}
+	b, err := rt.Files.Load(ctx, saved, 100)
+	if err != nil || string(b) != "文本" {
+		t.Fatal(err, string(b))
+	}
+	other, err := h.s.Workflows.PluginTools(h.c.Tenant, h.req.User, h.s.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.ResolveFile(ctx, ref); err == nil {
+		t.Fatal("another end user read plugin output")
+	}
+	account, err := h.s.Workflows.PluginTools(h.c.Tenant, h.c.Account, h.s.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := account.Files.Store(ctx, "x.txt", "text/plain", []byte("x")); err == nil {
+		t.Fatal("account treated as end user")
+	}
+	if h.count("tool_files") != 1 {
+		t.Fatal("unexpected file count")
+	}
+}

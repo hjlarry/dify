@@ -62,7 +62,7 @@ func field(ref engine.Fields, keys ...string) string {
 
 func (f *Files) lookup(ctx context.Context, method, id string, author bool) (knowledge.Upload, error) {
 	o := f.Job.Owner
-	if !o.Principal().Valid() || uuid.Validate(id) != nil || f.Storage.Store == nil {
+	if !o.Principal().Valid() && (!f.Job.PluginCallback() || author) || uuid.Validate(id) != nil || f.Storage.Store == nil {
 		return knowledge.Upload{}, knowledge.ErrFile
 	}
 	if f.CallLookup != nil {
@@ -269,7 +269,7 @@ func (f *Files) Load(ctx context.Context, item engine.File, limit int64) ([]byte
 
 func (f *Files) Store(ctx context.Context, name, media string, data []byte) (engine.File, error) {
 	o := f.Job.Owner
-	if !o.ToolOwner(f.Job.Message) || f.Writer == nil || f.Storage.Objects == nil {
+	if !o.ToolOwner(f.Job.Message) && !f.Job.PluginCallback() || f.Writer == nil || f.Storage.Objects == nil {
 		return engine.File{}, knowledge.ErrFile
 	}
 	if name == "" {
