@@ -82,3 +82,80 @@ func TestGuestOAuthAttempt(t *testing.T) {
 		t.Fatal(route, err)
 	}
 }
+
+func TestGuestRefreshLease(t *testing.T) {
+	server := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { db.Close() })
+	s := repo.Store{Cache: db, Prefix: "workspace"}
+	ctx := t.Context()
+	g := connection.Guest{Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString()}
+	guard := connection.Guard{ID: uuid.NewString(), Revision: 7}
+	key := "workspace:end_user_connection_refresh:{" + g.Tenant + "::" + g.User + ":" + guard.ID + ":7}"
+	result := connection.RefreshResult{
+		View:     connection.CheckView{ID: guard.ID, State: "connected", Check: connection.Check{At: 100}},
+		Revision: 8, Client: connection.ClientRef{Source: "workspace", Configuration: uuid.NewString(), Fingerprint: strings.Repeat("a", 64), Artifact: "org/demo:0.1.0@abcdef"}}
+	result.View.Check.Status = "valid"
+	for _, cause := range []error{nil, connection.ErrSecret, connection.ErrConflict} {
+		var calls atomic.Int32
+		entered, release := make(chan struct{}), make(chan struct{})
+		run := func(owned func() error) (connection.RefreshResult, error) {
+			if calls.Add(1) == 1 {
+				close(entered)
+			}
+			<-release
+			if err := owned(); err != nil {
+				return connection.RefreshResult{}, err
+			}
+			if cause != nil {
+				return connection.RefreshResult{}, cause
+			}
+			return result, nil
+		}
+		done := make(chan error, 2)
+		request := func() {
+			got, err := s.RefreshGuestGrant(ctx, g, guard, run)
+			if err == nil && !reflect.DeepEqual(got, result) {
+				err = errors.New("incomplete refresh")
+			}
+			done <- err
+		}
+		go request()
+		select {
+		case <-entered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("missing lease")
+		}
+		token, _ := server.Get(key)
+		if len(token) != 32 || server.TTL(key) != time.Minute {
+			t.Fatal("incorrect key or TTL")
+		}
+		commands := server.CommandCount()
+		go request()
+		deadline := time.Now().Add(2 * time.Second)
+		for server.CommandCount() < commands+2 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		close(release)
+		for range 2 {
+			if err := <-done; !errors.Is(err, cause) {
+				t.Fatal(err, cause)
+			}
+		}
+		if calls.Load() != 1 || server.Exists(key) || server.TTL(key+":result:"+token) != time.Minute {
+			t.Fatal("shared operation", calls.Load())
+		}
+	}
+	_, err := s.RefreshGuestGrant(ctx, g, guard, func(owned func() error) (connection.RefreshResult, error) {
+		server.FastForward(time.Minute)
+		if owned() == nil {
+			t.Error("expired lease reported as valid")
+		}
+		server.Set(key, "new-leader")
+		return result, nil
+	})
+	active, _ := server.Get(key)
+	if !errors.Is(err, connection.ErrCheckUnavailable) || active != "new-leader" {
+		t.Fatal(active, err)
+	}
+}

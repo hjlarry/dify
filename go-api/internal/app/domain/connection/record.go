@@ -84,6 +84,7 @@ type Store interface {
 	ReplaceGuestChoices(context.Context, Guest, Selection) error
 	SaveGuestOAuth(context.Context, Attempt) (string, error)
 	CommitGuestGrant(context.Context, Attempt, Grant, Acceptance) (Summary, error)
+	RefreshGuestGrant(context.Context, Guest, Guard, RefreshOperation) (RefreshResult, error)
 	CheckGuestGrant(context.Context, Guest, OAuthCheck) (Record, error)
 	TakeGuestOAuth(context.Context, string) (Attempt, error)
 	GuestOAuthRoute(ctx context.Context, state, provider string) (string, error)
