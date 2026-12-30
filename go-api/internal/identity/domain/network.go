@@ -44,3 +44,13 @@ func AllowsClientIP(cidrs []string, clientIP string) (bool, error) {
 	}
 	return allowed, nil
 }
+
+type NetworkApp struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Mode           string  `json:"mode"`
+	Icon           *string `json:"icon"`
+	IconType       *string `json:"icon_type"`
+	IconBackground *string `json:"icon_background"`
+	BoundAgent     *string `json:"bound_agent_id"`
+}

@@ -787,6 +787,7 @@ type Querier interface {
 	NativeLogUsage(ctx context.Context, arg NativeLogUsageParams) (NativeLogUsageRow, error)
 	NestedCallDelivery(ctx context.Context, arg NestedCallDeliveryParams) (bool, error)
 	NestedCallOwner(ctx context.Context, arg NestedCallOwnerParams) (AgentCallParentRun, error)
+	NetworkAccessApps(ctx context.Context, arg NetworkAccessAppsParams) ([]NetworkAccessAppsRow, error)
 	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
 	NewAgentEndUser(ctx context.Context, arg NewAgentEndUserParams) (string, error)
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
