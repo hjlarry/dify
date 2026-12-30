@@ -142,6 +142,20 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		}
 	case adapter.Qdrant:
 		s.OpenIndex = func(ctx context.Context, scope domain.SpaceIndex, write bool) (domain.SpaceIndexClient, error) {
+			if scope.Text() && store.VectorStore == "tidb_on_qdrant" {
+				if s.TiDBSQL == nil {
+					return nil, domain.ErrVectorRoute
+				}
+				b, err := store.TiDBBinding(ctx, scope.Tenant, write)
+				if err != nil {
+					return nil, err
+				}
+				host, port, err := s.TiDBSQL(ctx, b.ClusterID)
+				if err != nil {
+					return nil, err
+				}
+				return adapter.NewSpaceTiDB(ctx, b, host, port)
+			}
 			return q.SpaceClient(ctx, scope, write, store.Cache, store.Prefix)
 		}
 	}
