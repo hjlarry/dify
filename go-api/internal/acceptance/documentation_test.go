@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
 var routeParameter = regexp.MustCompile(`<(?:[^:>]+:)?([^>]+)>`)
@@ -31,6 +33,10 @@ func TestRetainedDocumentation(t *testing.T) {
 	// FastOpenAPI describes absolute paths. Each other document supplies a base URL.
 	prefixes := map[string]string{"api": "/api", "console_api": "/console/api", "v1": "/v1", "mcp": "/mcp", "inner_api": "/inner/api", "openapi_v1": "/openapi/v1", "files": "/files", "fastopenapi": ""}
 	refs := regexp.MustCompile(`"\$ref":"#/components/schemas/([^"]+)"`)
+	forbidden := []string{"api_based_extension_id", "external_data_tool", "load_balancing"}
+	for _, rule := range exclusions(t) {
+		forbidden = append(forbidden, rule.Identifiers...)
+	}
 	ops := 0
 	for name, prefix := range prefixes {
 		raw, err := os.ReadFile("../platform/httpserver/apidocs/specs/" + name + ".json")
@@ -66,7 +72,7 @@ func TestRetainedDocumentation(t *testing.T) {
 				t.Errorf("%s missing %s", name, match[1])
 			}
 		}
-		for _, key := range []string{"more_like_this", "api_based_extension_id", "external_data_tool", "external_data_tools", "rag-pipeline", "load_balancing"} {
+		for _, key := range forbidden {
 			if bytes.Contains(raw, []byte(strconv.Quote(key))) {
 				t.Errorf("%s still advertises %s", name, key)
 			}
@@ -75,4 +81,55 @@ func TestRetainedDocumentation(t *testing.T) {
 	if ops != 1302 {
 		t.Fatalf("review documented operations after change: %d", ops)
 	}
+}
+
+func TestDocumentationJourney(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	stop := d.start("api")
+	for _, prefix := range []string{"/api", "/console/api", "/files", "/mcp", "/inner/api", "/openapi/v1", "/v1", "/fastopenapi"} {
+		page := "/swagger-ui.html"
+		switch prefix {
+		case "/fastopenapi":
+			page = "/docs"
+			d.service("", "GET", prefix+"/redoc", nil, 200)
+		case "/v1":
+			if d.json("", "GET", prefix+"/", nil, 200)["api_version"] != "v1" {
+				t.Fatal("service API welcome")
+			}
+		default:
+			_, h := d.service("", "GET", prefix+"/", nil, 404)
+			if !strings.HasPrefix(h.Get("Content-Type"), "text/html") {
+				t.Fatal(prefix, h)
+			}
+		}
+		html, _ := d.service("", "GET", prefix+page, nil, 200)
+		if !bytes.Contains(html, []byte(prefix+"/openapi.json")) || !bytes.Contains(html, []byte("/swaggerui/swagger-ui-bundle.js")) {
+			t.Fatal(prefix, string(html))
+		}
+		doc, h := d.service("", "GET", prefix+"/openapi.json", nil, 200)
+		if h.Get("Content-Type") != "application/json" || !json.Valid(doc) || !bytes.Contains(doc, []byte(`"paths":{`)) {
+			t.Fatal(prefix, h)
+		}
+	}
+	for _, asset := range []string{"swagger-ui-bundle.js", "swagger-ui-standalone-preset.js", "swagger-ui.css", "favicon-32x32.png", "files/droid-sans-latin-400.woff2"} {
+		data, h := d.service("", "GET", "/swaggerui/"+asset, nil, 200)
+		if len(data) < 300 || h.Get("Content-Type") == "" {
+			t.Fatal(asset, len(data), h)
+		}
+	}
+	d.service("", "GET", "/swaggerui/other", nil, 404)
+	stop()
+	d.env = append(d.env, "SWAGGER_UI_PATH=/docs/ui", "OPENAPI_ENABLED=false")
+	stop = d.start("api")
+	d.service("", "GET", "/api/docs/ui", nil, 200)
+	d.service("", "GET", "/api/swagger-ui.html", nil, 404)
+	d.service("", "GET", "/openapi/v1/openapi.json", nil, 404)
+	d.service("", "GET", "/fastopenapi/docs", nil, 200)
+	stop()
+	d.env = append(d.env, "SWAGGER_UI_ENABLED=false")
+	d.start("api")
+	for _, page := range []string{"/api/docs/ui", "/console/api/openapi.json", "/fastopenapi/docs", "/fastopenapi/redoc", "/v1/openapi.json"} {
+		d.service("", "GET", page, nil, 404)
+	}
+	d.service("", "GET", "/swaggerui/swagger-ui.css", nil, 200)
 }

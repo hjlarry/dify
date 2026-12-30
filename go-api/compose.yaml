@@ -168,6 +168,8 @@ services:
     environment:
       <<: *go-env
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      SWAGGER_UI_ENABLED: "${SWAGGER_UI_ENABLED:-true}"
+      SWAGGER_UI_PATH: "${SWAGGER_UI_PATH:-/swagger-ui.html}"
       OPENAPI_ENABLED: "${OPENAPI_ENABLED:-true}"
       OPENAPI_KNOWN_CLIENT_IDS: "${OPENAPI_KNOWN_CLIENT_IDS:-difyctl}"
       OAUTH_TTL_DAYS: "${OAUTH_TTL_DAYS:-14}"

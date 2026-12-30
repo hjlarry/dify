@@ -19,6 +19,7 @@ import (
 	knowledgehttp "github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver/apidocs"
 	providerhttp "github.com/langgenius/dify/go-api/internal/provider/transport"
 	skillhttp "github.com/langgenius/dify/go-api/internal/skill/transport"
 	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
@@ -93,6 +94,7 @@ func main() {
 	kb.RegisterGrantMint(mux, b.Console.Inner)
 	b.Console.RegisterKnowledgeMCP(mux, kb.ServeMCP)
 	open.Register(mux)
+	apidocs.Register(mux, cfg.SwaggerEnabled, cfg.SwaggerPath, !cfg.DisableOpenAPI)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           b.Telemetry.HTTP(open.Stamp(httpserver.BrowserAccess(mux, cfg.Console))),

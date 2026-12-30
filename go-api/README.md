@@ -74,6 +74,8 @@ To exercise the existing CLI against an isolated Go API, install Bun and the rep
 
 ### MCP connections
 
+Open `/v1/swagger-ui.html` or `/console/api/swagger-ui.html` on the API server to browse the retained endpoints. The API serves local Swagger UI assets and versioned `openapi.json` documents. Set `SWAGGER_UI_ENABLED=false` to disable the documents and viewers. `SWAGGER_UI_PATH` changes the viewer suffix under each API prefix. The FastOpenAPI paths remain `/fastopenapi/docs` and `/fastopenapi/redoc`. ReDoc uses an external jsDelivr script. See [documentation export and verification](internal/platform/httpserver/apidocs/README.md).
+
 The general MCP endpoint is `/openapi/v1/mcp`. Keep `OPENAPI_ENABLED`, `OPENAPI_MCP_ENABLED` and `ENABLE_OAUTH_BEARER` enabled for OAuth discovery. Register an OAuth client or allow dynamic registration with `OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED`. The defaults allow 20 registrations per IP and 400 total per hour. Metadata URL clients require a host in `OAUTH_CLIENT_METADATA_ALLOWED_HOSTS`. Set the public service API and Console Web origins to the actual URLs used by clients.
 
 The read-only knowledge endpoint is `/openapi/v1/mcp/knowledge`. The older `/mcp/knowledge` path remains available. Both require `KNOWLEDGE_AGENT_ACCESS_ENABLED`, an enabled workspace and a knowledge connection with selected spaces. General OpenAPI credentials cannot replace a knowledge grant. Clients can sign in with OAuth or use a personal token from the Console.

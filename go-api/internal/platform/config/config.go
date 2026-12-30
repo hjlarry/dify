@@ -31,6 +31,8 @@ type Config struct {
 	MarketplaceAPIURL                     string
 	PluginDaemonKey                       string
 	PluginInnerKey                        string
+	SwaggerEnabled                        bool
+	SwaggerPath                           string
 	InnerAPI                              bool
 	InnerAPIKey                           string
 	AgentShellEnabled                     bool
@@ -108,6 +110,8 @@ func LoadFromEnv() Config {
 		EndpointURLTemplate:  envOr("ENDPOINT_URL_TEMPLATE", "http://localhost:5002/e/{hook_id}"),
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
+		SwaggerEnabled:       envBool("SWAGGER_UI_ENABLED", true),
+		SwaggerPath:          envOr("SWAGGER_UI_PATH", "/swagger-ui.html"),
 		InnerAPI:             envBool("INNER_API", false),
 		InnerAPIKey:          os.Getenv("INNER_API_KEY"),
 		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),

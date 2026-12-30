@@ -15,8 +15,9 @@ import (
 )
 
 type exclusion struct {
-	ID     string   `yaml:"id"`
-	Routes []string `yaml:"forbidden_routes"`
+	ID          string   `yaml:"id"`
+	Routes      []string `yaml:"forbidden_routes"`
+	Identifiers []string `yaml:"forbidden_identifiers"`
 }
 
 func exclusions(t *testing.T) []exclusion {
