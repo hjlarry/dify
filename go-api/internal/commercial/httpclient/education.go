@@ -24,14 +24,8 @@ func educationError(err error) error {
 		case "REQUEST_IN_PROGRESS":
 			return commercial.ErrBillingBusy
 		}
-		if upstream.Status != 408 && upstream.Status != 429 && upstream.Status < 500 {
-			return commercial.ErrBillingResponse
-		}
 	}
-	if errors.Is(err, errResponse) {
-		return commercial.ErrBillingResponse
-	}
-	return commercial.ErrBillingUnavailable
+	return billingFailure(err)
 }
 
 func (c *billingClient) VerifyEducation(ctx context.Context, account string) (commercial.EducationEligibility, error) {

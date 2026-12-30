@@ -36,12 +36,9 @@ type Institutions struct {
 }
 
 var (
-	ErrEducationDisabled  = errors.New("education is only available in Cloud")
-	ErrEducationVerify    = errors.New("education verification failed")
-	ErrEducationActivate  = errors.New("education activation failed")
-	ErrBillingBusy        = errors.New("billing request in progress")
-	ErrBillingResponse    = errors.New("invalid billing response")
-	ErrBillingUnavailable = errors.New("billing service unavailable")
+	ErrEducationDisabled = errors.New("education is only available in Cloud")
+	ErrEducationVerify   = errors.New("education verification failed")
+	ErrEducationActivate = errors.New("education activation failed")
 )
 
 func (CommunityPorts) VerifyEducation(context.Context, string) (EducationEligibility, error) {

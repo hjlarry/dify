@@ -54,6 +54,7 @@ type UsageReport struct {
 //   - Phase 2 (Optional transport cutover): Unified gRPC adapter against proto/dify/v1/commercial.proto.
 type SaaSPort interface {
 	EducationPort
+	BillingPortal
 	Plans(ctx context.Context, tenantIDs []string) (map[string]string, error)
 	KnowledgeRateLimit(ctx context.Context, tenantID string) (int64, error)
 	VectorSpace(ctx context.Context, tenantID string) (Quota, error)
