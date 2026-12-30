@@ -282,7 +282,8 @@ CREATE TABLE public.knowledge_fs_control_space_permissions (
 );
 CREATE TABLE public.knowledge_fs_external_access_policies (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
-    agent_enabled boolean NOT NULL, workflow_enabled boolean NOT NULL, UNIQUE(tenant_id,control_space_id)
+    agent_enabled boolean NOT NULL, workflow_enabled boolean NOT NULL,
+    personal_agent_enabled boolean DEFAULT true NOT NULL, UNIQUE(tenant_id,control_space_id)
 );
 CREATE TABLE public.app_knowledge_fs_space_joins (
     id uuid DEFAULT public.uuidv7() NOT NULL,
@@ -1216,3 +1217,12 @@ ALTER TABLE ONLY public.oauth_clients
     ADD CONSTRAINT oauth_client_id_hash_uq UNIQUE (client_id_hash);
 ALTER TABLE ONLY public.oauth_clients
     ADD CONSTRAINT oauth_client_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.knowledge_agent_workspace_settings (
+    tenant_id uuid NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    updated_by_account_id uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.knowledge_agent_workspace_settings
+    ADD CONSTRAINT knowledge_agent_workspace_setting_pkey PRIMARY KEY (tenant_id);

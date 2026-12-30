@@ -17,6 +17,9 @@ type OAuthSession struct {
 }
 
 type OAuthStore interface {
+	MCPKnowledgeSwitch(ctx context.Context, tenant string) (bool, error)
+	MCPKnowledgeChoices(ctx context.Context, tenant, account string, ids []string) ([]MCPKnowledgeChoice, error)
+	CountOtherMCPConnections(ctx context.Context, account, tenant, clientRef string, resources []string) (int, error)
 	FindMCPClient(ctx context.Context, clientID string) (MCPClient, error)
 	SaveMCPMetadata(ctx context.Context, client MCPClient) (MCPClient, error)
 	RegisterMCPClient(ctx context.Context, client MCPClient) error

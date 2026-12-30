@@ -26,3 +26,20 @@ type MCPResource struct {
 func (r MCPResource) Matches(path string) bool {
 	return path == r.Path || r.Path == KnowledgeResource && path == OriginalKnowledgeResource
 }
+
+type MCPKnowledgeChoice struct {
+	ID      string
+	Enabled bool
+}
+
+type MCPConsentError struct {
+	*Rejection
+	Details map[string]any
+}
+
+func (r MCPResource) Paths() []string {
+	if r.Path == KnowledgeResource {
+		return []string{KnowledgeResource, OriginalKnowledgeResource}
+	}
+	return []string{r.Path}
+}

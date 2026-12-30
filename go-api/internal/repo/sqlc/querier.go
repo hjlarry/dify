@@ -345,6 +345,7 @@ type Querier interface {
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CountOAuthSessions(ctx context.Context, account string) (int64, error)
+	CountOtherMCPConnections(ctx context.Context, arg CountOtherMCPConnectionsParams) (int64, error)
 	CountTriggerSubscriptions(ctx context.Context, arg CountTriggerSubscriptionsParams) (int64, error)
 	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
@@ -807,6 +808,10 @@ type Querier interface {
 	LookupTriggerEndpoint(ctx context.Context, endpoint string) ([]LookupTriggerEndpointRow, error)
 	MCPConfiguration(ctx context.Context, arg MCPConfigurationParams) (MCPConfigurationRow, error)
 	MCPConnections(ctx context.Context, arg MCPConnectionsParams) ([]MCPConnectionsRow, error)
+	// The consent page needs only blocked IDs the user can see. Approvals
+	// check exactly the requested IDs against the same membership predicates.
+	MCPKnowledgeChoices(ctx context.Context, arg MCPKnowledgeChoicesParams) ([]MCPKnowledgeChoicesRow, error)
+	MCPKnowledgeSwitch(ctx context.Context, tenant string) (bool, error)
 	MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error)
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
