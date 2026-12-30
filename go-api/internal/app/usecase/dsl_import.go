@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"bytes"
 	"context"
 	"errors"
 
@@ -36,11 +37,12 @@ func (s *Service) ImportDSL(ctx context.Context, sc domain.Scope, in Source, exp
 	}
 	raw := []byte(in.YAML)
 	if in.Mode == "yaml-url" {
-		data, err := s.Remote.Download(ctx, in.URL, false)
+		var data bytes.Buffer
+		_, err := s.Remote.Download(ctx, in.URL, &data, dsl.MaxSize)
 		if err != nil {
 			return result.Failed(err.Error()), nil, nil
 		}
-		raw = data
+		raw = data.Bytes()
 	}
 	var data map[string]any
 	if err := dsl.Decode(raw, &data); err != nil {

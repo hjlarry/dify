@@ -346,5 +346,5 @@ type CreatorsPlatform interface {
 }
 
 type Downloader interface {
-	Download(context.Context, string, bool) ([]byte, error)
+	Download(context.Context, string, io.Writer, int64) (int64, error)
 }

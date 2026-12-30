@@ -3,6 +3,7 @@ package transport_test
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -16,12 +17,13 @@ type importURL struct {
 	content string
 }
 
-func (f *importURL) Download(ctx context.Context, url string, archive bool) ([]byte, error) {
+func (f *importURL) Download(ctx context.Context, url string, dst io.Writer, limit int64) (int64, error) {
 	f.fetches++
-	if archive || url != "https://example.com/flow.yml" {
-		return nil, errors.New("unexpected download")
+	if limit <= 0 || url != "https://example.com/flow.yml" {
+		return 0, errors.New("unexpected download")
 	}
-	return []byte(f.content), nil
+	n, err := io.WriteString(dst, f.content)
+	return int64(n), err
 }
 
 func TestPreflightImportAndConfirm(t *testing.T) {

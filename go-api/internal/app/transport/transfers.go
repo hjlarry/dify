@@ -1,18 +1,18 @@
 package transport
 
 import (
+	"errors"
 	"io"
 	"mime"
 	"net/http"
-
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
-
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
@@ -21,7 +21,7 @@ func (a API) transfers(mux *http.ServeMux) {
 	a.handle(mux, "GET", "/apps/{app}/export", "", false, a.export)
 	a.handle(mux, "POST", "/apps/{app}/publish-to-creators-platform", "", false, a.publishToCreators)
 	a.handle(mux, "POST", "/apps/{app}/copy", "app_create_and_management", false, a.copyApp)
-	a.handle(mux, "POST", "/apps/imports", scene, false, a.importApp)
+	a.handle(mux, "POST", "/apps/imports", "", false, a.importApp)
 	// ServeMux can't distinguish a UUID from the literal "imports". Keep
 	// /apps/imports/{app}/... in a separate mux so it cannot conflict with
 	// /apps/{app}/workflow-runs/{run_id} and other per-app routes.
@@ -107,14 +107,25 @@ func importStatus(result domain.ImportResult) int {
 }
 
 func (a API) importApp(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+	if err := a.Service.CheckImportRole(r.Context(), s); err != nil {
+		return err
+	}
 	var src usecase.Source
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if media == "multipart/form-data" {
-		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
-		if err := r.ParseMultipartForm(bodyLimit); err != nil {
+		limit := max(bodyLimit, a.Service.PackageLimits.Bytes+1<<20)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		err := r.ParseMultipartForm(2 << 20)
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				return identity.Reject(413, "roster_agent_package_too_large", "The Roster Agent package exceeds the size limit.")
+			}
 			return domain.ErrInvalid
 		}
-		defer r.MultipartForm.RemoveAll()
 		f, info, err := r.FormFile("file")
 		if err != nil {
 			return domain.Invalid("App package file is required")
@@ -123,10 +134,7 @@ func (a API) importApp(w http.ResponseWriter, r *http.Request, s domain.Scope) e
 		if !strings.HasSuffix(strings.ToLower(info.Filename), ".ifpkg") {
 			return domain.Invalid("App package file must use the .ifpkg extension")
 		}
-		src.Package, err = io.ReadAll(f)
-		if err != nil {
-			return domain.ErrInvalid
-		}
+		src.Package, src.PackageSize = f, info.Size
 		get := r.PostForm.Get
 		src.Mode, src.Name, src.Description = "yaml-content", get("name"), get("description")
 		src.Target, src.ListMode = get("app_id"), get("list_mode")

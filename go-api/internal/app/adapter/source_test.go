@@ -17,7 +17,7 @@ func (f fetch) RoundTrip(req *http.Request) (*http.Response, error) { return f(r
 
 func TestImportSource(t *testing.T) {
 	f := NewRemote()
-	if _, err := f.Download(t.Context(), "http://127.0.0.1/file?secret=hidden", false); err != errFetch {
+	if _, err := f.Download(t.Context(), "http://127.0.0.1/file?secret=hidden", io.Discard, dsl.MaxSize); err != errFetch {
 		t.Fatal(err)
 	}
 	for _, size := range []int{0, 17, dsl.MaxSize + 1} {
@@ -27,14 +27,14 @@ func TestImportSource(t *testing.T) {
 			}
 			return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", size)))}, nil
 		})
-		got, err := f.Download(t.Context(), "https://github.com/org/proj/blob/main/chat.yaml?raw=1", false)
-		if size == 0 && err != errFetch || size == 17 && (err != nil || len(got) != size) || size > dsl.MaxSize && !errors.Is(err, dsl.ErrSize) {
-			t.Fatal(size, len(got), err)
+		got, err := f.Download(t.Context(), "https://github.com/org/proj/blob/main/chat.yaml?raw=1", io.Discard, dsl.MaxSize)
+		if size == 0 && err != errFetch || size == 17 && (err != nil || got != int64(size)) || size > dsl.MaxSize && !errors.Is(err, dsl.ErrSize) {
+			t.Fatal(size, got, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := NewRemote().Download(ctx, "https://example.org/app.yaml", false); err != errFetch {
+	if _, err := NewRemote().Download(ctx, "https://example.org/app.yaml", io.Discard, dsl.MaxSize); err != errFetch {
 		t.Fatal(err)
 	}
 }

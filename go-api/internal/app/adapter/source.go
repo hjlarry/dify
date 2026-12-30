@@ -35,36 +35,32 @@ func rawURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
-func (f *Remote) Download(ctx context.Context, raw string, archive bool) ([]byte, error) {
+func (f *Remote) Download(ctx context.Context, raw string, dst io.Writer, limit int64) (int64, error) {
 	resource, err := rawURL(raw)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, resource, nil)
 	if err != nil {
-		return nil, errFetch
+		return 0, errFetch
 	}
 	res, err := f.client.Do(req)
 	if err != nil {
-		return nil, errFetch
+		return 0, errFetch
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, errFetch
+		return 0, errFetch
 	}
-	limit := int64(dsl.MaxSize)
-	if archive {
-		limit += 1 << 20
+	if limit <= 0 || res.ContentLength > limit {
+		return 0, dsl.ErrSize
 	}
-	if res.ContentLength > limit {
-		return nil, dsl.ErrSize
+	size, err := io.Copy(dst, io.LimitReader(res.Body, limit+1))
+	if err != nil || size == 0 {
+		return 0, errFetch
 	}
-	payload, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || len(payload) == 0 {
-		return nil, errFetch
+	if size > limit {
+		return 0, dsl.ErrSize
 	}
-	if int64(len(payload)) > limit {
-		return nil, dsl.ErrSize
-	}
-	return payload, nil
+	return size, nil
 }

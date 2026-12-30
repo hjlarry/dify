@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"io"
 
 	"github.com/google/uuid"
 
@@ -14,11 +15,12 @@ import (
 
 type Source struct {
 	domain.ImportOptions
-	Mode       string `json:"mode"`
-	YAML       string `json:"yaml_content"`
-	URL        string `json:"yaml_url"`
-	PackageURL string `json:"package_url"`
-	Package    []byte `json:"-"`
+	Mode        string      `json:"mode"`
+	YAML        string      `json:"yaml_content"`
+	URL         string      `json:"yaml_url"`
+	PackageURL  string      `json:"package_url"`
+	Package     io.ReaderAt `json:"-"`
+	PackageSize int64       `json:"-"`
 }
 
 func (s *Service) Export(ctx context.Context, scope domain.Scope, version string, secret bool) (string, []byte, error) {
@@ -69,49 +71,6 @@ func (s *Service) encodeExport(ctx context.Context, scope domain.Scope, doc doma
 		return "", nil, domain.Invalid("Failed to serialize app DSL.")
 	}
 	return doc.App.Name, data, nil
-}
-
-func (s *Service) Import(ctx context.Context, scope domain.Scope, in Source) (domain.ImportResult, error) {
-	result := domain.NewImport("")
-	data := in.Package
-	archive := data != nil
-	if !archive {
-		switch in.Mode {
-		case "yaml-content":
-			if in.YAML == "" {
-				return result.Failed("yaml_content is required when import_mode is yaml-content"), nil
-			}
-			data = []byte(in.YAML)
-		case "yaml-url", "ifpkg-url":
-			target := in.URL
-			if in.Mode == "ifpkg-url" {
-				if in.PackageURL == "" || in.Target != "" || in.YAML != "" || in.URL != "" {
-					return result.Failed("ifpkg-url requires package_url and does not accept YAML or app_id"), nil
-				}
-				target = in.PackageURL
-				archive = true
-			}
-			if target == "" {
-				return result.Failed("yaml_url is required when import_mode is yaml-url"), nil
-			}
-			var err error
-			data, err = s.Remote.Download(ctx, target, archive)
-			if err != nil {
-				return result.Failed(err.Error()), nil
-			}
-			archive = archive || len(data) >= 4 && string(data[:4]) == "PK\x03\x04"
-		default:
-			return result.Failed("Invalid import_mode"), nil
-		}
-	}
-	if archive {
-		payload, err := dsl.Unpack(data)
-		if err != nil {
-			return result.Failed(err.Error()), nil
-		}
-		data = payload
-	}
-	return s.apply(ctx, scope, domain.PendingImport{ImportOptions: in.ImportOptions, Content: string(data)}, result, false)
 }
 
 func (s *Service) Confirm(ctx context.Context, scope domain.Scope, id string) (domain.ImportResult, error) {
