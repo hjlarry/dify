@@ -34,8 +34,10 @@ type SpaceAccess struct {
 	OpenFiles bool
 	// Connection is the live OAuth grant for an account-only MCP tool.
 	Connection string
-	// Batch holds canonical, sorted control IDs for one summary request.
-	Batch []string
+	// Batch holds authorized control IDs. The Console pins each to its
+	// expected remote ID in page order. MCP resolves its own sorted selection.
+	Batch         []string
+	SummarySpaces []string
 }
 type SpaceGrant struct {
 	SpaceAccess
@@ -45,7 +47,7 @@ type SpaceGrant struct {
 }
 
 func (g SpaceGrant) ValidFor(a SpaceAccess) bool {
-	if g.SpacePrincipal != a.SpacePrincipal || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) {
+	if g.SpacePrincipal != a.SpacePrincipal || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) || !slices.Equal(g.SummarySpaces, a.SummarySpaces) || len(a.SummarySpaces) > 0 && !slices.Equal(g.Spaces, a.SummarySpaces) {
 		return false
 	}
 	return len(g.Spaces) == len(a.Batch) && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")

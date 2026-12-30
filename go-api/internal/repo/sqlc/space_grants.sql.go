@@ -288,6 +288,67 @@ func (q *Queries) RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantPara
 	return result.RowsAffected(), nil
 }
 
+const shareSummarySpaces = `-- name: ShareSummarySpaces :many
+SELECT c.id::text AS control,c.knowledge_space_id::text AS space,
+ r.membership_epoch,r.space_acl_epoch,r.external_access_epoch,r.content_policy_revision
+FROM knowledge_fs_control_spaces c
+JOIN knowledge_fs_authorization_revisions r ON r.tenant_id=c.tenant_id AND r.control_space_id=c.id
+JOIN tenant_account_joins j ON j.tenant_id=c.tenant_id AND j.account_id=$1::text::uuid
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
+WHERE c.tenant_id=$2::text::uuid AND c.id=ANY($3::text[]::uuid[])
+ AND c.state='active' AND c.knowledge_space_id IS NOT NULL
+ AND (c.owner_account_id=j.account_id OR c.visibility='all_team_members'
+  OR (c.visibility='partial_members' AND EXISTS (
+    SELECT 1 FROM knowledge_fs_control_space_permissions g
+    WHERE g.tenant_id=c.tenant_id AND g.control_space_id=c.id AND g.account_id=j.account_id
+     AND g.status='active' AND g.role IN ('owner','editor','viewer'))))
+ORDER BY c.id FOR SHARE OF r,c,j,u
+`
+
+type ShareSummarySpacesParams struct {
+	Actor    string   `json:"actor"`
+	Tenant   string   `json:"tenant"`
+	Controls []string `json:"controls"`
+}
+
+type ShareSummarySpacesRow struct {
+	Control               string `json:"control"`
+	Space                 string `json:"space"`
+	MembershipEpoch       int64  `json:"membership_epoch"`
+	SpaceAclEpoch         int64  `json:"space_acl_epoch"`
+	ExternalAccessEpoch   int64  `json:"external_access_epoch"`
+	ContentPolicyRevision int64  `json:"content_policy_revision"`
+}
+
+// Summary permissions derive from the console account, independent of any
+// personal agent. Lock in stable order, then restore the requested order.
+func (q *Queries) ShareSummarySpaces(ctx context.Context, arg ShareSummarySpacesParams) ([]ShareSummarySpacesRow, error) {
+	rows, err := q.db.Query(ctx, shareSummarySpaces, arg.Actor, arg.Tenant, arg.Controls)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShareSummarySpacesRow{}
+	for rows.Next() {
+		var i ShareSummarySpacesRow
+		if err := rows.Scan(
+			&i.Control,
+			&i.Space,
+			&i.MembershipEpoch,
+			&i.SpaceAclEpoch,
+			&i.ExternalAccessEpoch,
+			&i.ContentPolicyRevision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const spaceAvailabilityPending = `-- name: SpaceAvailabilityPending :one
 SELECT EXISTS(SELECT 1 FROM knowledge_fs_upgrade_jobs j JOIN knowledge_fs_upgrade_documents d
  ON d.job_id=j.id AND d.tenant_id=j.tenant_id

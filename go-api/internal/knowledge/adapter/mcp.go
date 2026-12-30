@@ -20,7 +20,7 @@ import (
 // ReadKnowledge uses the operation and resource from a fresh capability.
 // Tool arguments may supply filters, never a target host, space or document.
 func (c *SpaceClient) ReadKnowledge(ctx context.Context, g domain.SpaceGrant, args domain.Object) (domain.Object, error) {
-	if _, err := g.Policy(); err != nil || g.Connection == "" || !g.ValidFor(g.SpaceAccess) || uuid.Validate(g.Space) != nil {
+	if _, err := g.Policy(); err != nil || g.Connection == "" && len(g.SummarySpaces) == 0 || !g.ValidFor(g.SpaceAccess) || uuid.Validate(g.Space) != nil {
 		return nil, domain.ErrSpaceDenied
 	}
 	path := "/knowledge-spaces/" + url.PathEscape(g.Space)

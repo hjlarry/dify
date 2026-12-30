@@ -73,6 +73,11 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	}
 	trace := uuid.NewString()
 	grant := uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify-kfs-capability:"+a.Tenant+":"+a.Channel+":"+principal+":"+trace)).String()
+	if len(a.SummarySpaces) > 0 {
+		ids := append(append([]string{}, a.Batch...), a.SummarySpaces...)
+		digest := sha256.Sum256([]byte(strings.Join(ids, "\x00")))
+		grant = "account:" + a.User + ":batch:" + hex.EncodeToString(digest[:12])
+	}
 	return s.mint(a, p, v, subject, azp, grant, trace)
 }
 

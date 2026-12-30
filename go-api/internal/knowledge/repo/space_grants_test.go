@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -205,6 +207,35 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	exec(`INSERT INTO knowledge_fs_external_access_policies(tenant_id,control_space_id,personal_agent_enabled) VALUES($1,$2,false)`, tenant, other)
 	refused()
 	b.Batch = []string{b.Control, b.Control}
+	refused()
+	// Console permissions are independent of personal-agent switches. Keep
+	// the catalog order even when the DB locks in the opposite order.
+	b.Batch = []string{space, other}
+	b.SummarySpaces = []string{remote, otherRemote}
+	if space < other {
+		slices.Reverse(b.Batch)
+		slices.Reverse(b.SummarySpaces)
+	}
+	b.Control = b.Batch[0]
+	refused()
+	b.Connection = ""
+	summary, err := issuer.Issue(ctx, b)
+	if err != nil || !slices.Equal(summary.Spaces, b.SummarySpaces) {
+		t.Fatal("console batch", err)
+	}
+	raw, _ := base64.RawURLEncoding.DecodeString(strings.Split(summary.Token, ".")[1])
+	digest := sha256.Sum256([]byte(strings.Join(append(slices.Clone(b.Batch), b.SummarySpaces...), "\x00")))
+	var header domain.Object
+	if json.Unmarshal(raw, &header) != nil || header["grant_id"] != "account:"+account+":batch:"+hex.EncodeToString(digest[:12]) {
+		t.Fatal("wrong catalog grant")
+	}
+	b.SummarySpaces[1] = uuid.NewString()
+	refused()
+	b.SummarySpaces[1] = b.SummarySpaces[0]
+	refused()
+	b.SummarySpaces = summary.Spaces
+	b.Batch[0] = b.Batch[1]
+	b.Control = b.Batch[0]
 	refused()
 	exec(`UPDATE oauth_grants SET revoked_at=now() WHERE id=$1`, a.Connection)
 	check(false)

@@ -1267,6 +1267,9 @@ type Querier interface {
 	// Membership changes hold the workspace row first. Issuance takes this
 	// shared lock before reading the same principals and authorization epochs.
 	ShareSpaceWorkspace(ctx context.Context, tenant string) (string, error)
+	// Summary permissions derive from the console account, independent of any
+	// personal agent. Lock in stable order, then restore the requested order.
+	ShareSummarySpaces(ctx context.Context, arg ShareSummarySpacesParams) ([]ShareSummarySpacesRow, error)
 	SharedDefinition(ctx context.Context, arg SharedDefinitionParams) (SharedDefinitionRow, error)
 	SharedSite(ctx context.Context, arg SharedSiteParams) (SharedSiteRow, error)
 	SharedToolIcons(ctx context.Context, arg SharedToolIconsParams) ([]SharedToolIconsRow, error)

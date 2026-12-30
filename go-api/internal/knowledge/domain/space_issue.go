@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -16,16 +17,16 @@ type SpacePolicy struct {
 
 func (a SpaceAccess) Valid() bool {
 	if a.Operation == "batchSpaceSummaries" {
-		if a.Connection == "" || len(a.Batch) < 1 || len(a.Batch) > 100 || a.Control != a.Batch[0] {
+		if !a.interactiveAccount() || a.OpenFiles || a.Resource != "" || len(a.Batch) < 1 || len(a.Batch) > 100 || a.Control != a.Batch[0] {
 			return false
 		}
-		for i, id := range a.Batch {
-			pair, err := uuid.Parse(id)
-			if err != nil || pair.String() != id || i > 0 && a.Batch[i-1] >= id {
-				return false
-			}
+		if a.Connection == "" {
+			return len(a.Batch) == len(a.SummarySpaces) && uniqueSpaceIDs(a.Batch) && uniqueSpaceIDs(a.SummarySpaces)
 		}
-	} else if len(a.Batch) > 0 {
+		if len(a.SummarySpaces) != 0 || !uniqueSpaceIDs(a.Batch) || !slices.IsSorted(a.Batch) {
+			return false
+		}
+	} else if len(a.Batch) > 0 || len(a.SummarySpaces) > 0 {
 		return false
 	}
 	if a.OpenFiles {
@@ -43,13 +44,25 @@ func (a SpaceAccess) Valid() bool {
 	}
 	return a.interactiveAccount()
 }
+func uniqueSpaceIDs(ids []string) bool {
+	seen := map[string]bool{}
+	for _, id := range ids {
+		pair, err := uuid.Parse(id)
+		if err != nil || pair.String() != id || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
 func (a SpaceAccess) interactiveAccount() bool {
-	return a.Channel == "interactive" && a.Role == "account" && a.App == "" && a.SourceApp == "" && a.User != "" && a.Tenant != "" && (a.OpenFiles || uuid.Validate(a.Connection) == nil)
+	return a.Channel == "interactive" && a.Role == "account" && a.App == "" && a.SourceApp == "" && a.User != "" && a.Tenant != "" && (a.OpenFiles || len(a.SummarySpaces) > 0 || uuid.Validate(a.Connection) == nil)
 }
 
 func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	var p SpacePolicy
-	if !a.Valid() || uuid.Validate(a.Tenant) != nil || a.Connection == "" && !a.OpenFiles && uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
+	if !a.Valid() || uuid.Validate(a.Tenant) != nil || a.Connection == "" && !a.OpenFiles && len(a.SummarySpaces) == 0 && uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
 		return p, ErrSpaceDenied
 	}
 	p.Operation = a.Operation
@@ -65,7 +78,7 @@ func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	case "openNodeKnowledgeFs":
 		p.Action = "knowledge_fs.open_node"
 	default:
-		if a.Connection != "" {
+		if a.Connection != "" || len(a.SummarySpaces) > 0 {
 			switch a.Operation {
 			case "batchSpaceSummaries":
 				p.Operation, p.Action = "batchKnowledgeSpaceProductSummaries", "knowledge_spaces.status.batch"

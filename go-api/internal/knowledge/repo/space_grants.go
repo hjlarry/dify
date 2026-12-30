@@ -92,6 +92,9 @@ func lockGrantRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAcces
 	if a.Connection != "" {
 		return lockKnowledgeRevision(ctx, q, a)
 	}
+	if len(a.SummarySpaces) > 0 {
+		return shareSummaryRevision(ctx, q, a)
+	}
 	rev, err := q.LockSpaceRevision(ctx, sqlc.LockSpaceRevisionParams{Tenant: a.Tenant, Control: a.Control})
 	if err != nil {
 		return domain.SpaceRevision{}, missing(err, domain.ErrSpaceDisabled)
@@ -167,4 +170,33 @@ func (s *Store) AuditLifecycle(ctx context.Context, a domain.LifecycleScope, has
 		return domain.ErrSpaceDenied
 	}
 	return nil
+}
+
+func shareSummaryRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAccess) (domain.SpaceRevision, error) {
+	rows, err := q.ShareSummarySpaces(ctx, sqlc.ShareSummarySpacesParams{Tenant: a.Tenant, Actor: a.User, Controls: a.Batch})
+	if err != nil {
+		return domain.SpaceRevision{}, err
+	}
+	if len(rows) != len(a.Batch) {
+		return domain.SpaceRevision{}, domain.ErrSpaceDenied
+	}
+	byControl := make(map[string]string, len(rows))
+	rev := domain.SpaceRevision{Space: a.SummarySpaces[0]}
+	for _, row := range rows {
+		if min(row.MembershipEpoch, row.SpaceAclEpoch, row.ExternalAccessEpoch, row.ContentPolicyRevision) < 0 {
+			return domain.SpaceRevision{}, domain.ErrSpaceDenied
+		}
+		byControl[row.Control] = row.Space
+		rev.Membership = max(rev.Membership, row.MembershipEpoch)
+		rev.ACL = max(rev.ACL, row.SpaceAclEpoch)
+		rev.External = max(rev.External, row.ExternalAccessEpoch)
+		rev.Policy = max(rev.Policy, row.ContentPolicyRevision)
+	}
+	for i, id := range a.Batch {
+		if byControl[id] != a.SummarySpaces[i] {
+			return domain.SpaceRevision{}, domain.ErrSpaceDenied
+		}
+		rev.Spaces = append(rev.Spaces, byControl[id])
+	}
+	return rev, nil
 }
