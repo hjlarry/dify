@@ -68,7 +68,7 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 			}
 
 		}
-		n, err := q.AuditSpaceGrant(ctx, sqlc.AuditSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, TraceID: v.Grant.Trace, JtiHash: v.Hash, Summary: v.Audit})
+		n, err := q.AuditSpaceGrant(ctx, sqlc.AuditSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, TraceID: v.Grant.Trace, JtiHash: v.Hash, Summary: v.Audit, Remote: v.Grant.Space})
 		if err != nil {
 			return err
 		}
@@ -153,4 +153,18 @@ func lockKnowledgeRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceA
 		}
 	}
 	return rev, nil
+}
+
+func (s *Store) AuditLifecycle(ctx context.Context, a domain.LifecycleScope, hash string, summary []byte) error {
+	if s.Pool == nil || a.Action() == "" {
+		return domain.ErrSpaceDenied
+	}
+	n, err := sqlc.New(s.Pool).AuditSpaceGrant(ctx, sqlc.AuditSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, Remote: a.Remote, TraceID: a.Trace, JtiHash: hash, Summary: summary})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrSpaceDenied
+	}
+	return nil
 }

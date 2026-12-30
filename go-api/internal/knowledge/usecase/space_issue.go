@@ -20,6 +20,7 @@ import (
 // The store rechecks the binding and locks the authorization revision. The
 // signed grant is returned only after the reservation and audit have committed.
 type SpaceAuthority interface {
+	AuditLifecycle(context.Context, domain.LifecycleScope, string, []byte) error
 	IssueSpace(context.Context, domain.SpaceAccess, domain.SignSpace) (domain.SpaceGrant, error)
 }
 
@@ -68,6 +69,33 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	}
 	trace := uuid.NewString()
 	grant := uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify-kfs-capability:"+a.Tenant+":"+a.Channel+":"+principal+":"+trace)).String()
+	return s.mint(a, p, v, subject, azp, grant, trace)
+}
+
+// IssueLifecycle binds a short-lived worker grant to the durable command ID.
+// There is no interactive reservation. The audit must commit before delivery.
+func (s SpaceIssuer) IssueLifecycle(ctx context.Context, scope domain.LifecycleScope) (string, error) {
+	action := scope.Action()
+	if action == "" {
+		return "", domain.ErrSpaceDenied
+	}
+	if s.Store == nil || s.Key == nil || s.TTL < 1 || s.TTL > 60 || strings.TrimSpace(s.Issuer) == "" || strings.TrimSpace(s.Audience) == "" {
+		return "", domain.ErrSpaceDisabled
+	}
+	a := domain.SpaceAccess{SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: scope.Tenant}, Channel: "internal_worker"}, Control: scope.Control, Operation: scope.Operation}
+	p := domain.SpacePolicy{Operation: scope.Operation, Action: action}
+	signed, err := s.mint(a, p, domain.SpaceRevision{Space: scope.Remote}, "dify-worker:knowledge-fs-lifecycle", "dify-worker", scope.Trace, scope.Trace)
+	if err != nil {
+		return "", err
+	}
+	if err = s.Store.AuditLifecycle(ctx, scope, signed.Hash, signed.Audit); err != nil {
+		return "", err
+	}
+	return signed.Grant.Token, nil
+}
+
+func (s SpaceIssuer) mint(a domain.SpaceAccess, p domain.SpacePolicy, v domain.SpaceRevision, subject, azp, grant, trace string) (domain.SpaceIssuance, error) {
+	var issue domain.SpaceIssuance
 	var random [24]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return issue, err
@@ -76,6 +104,9 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	hash := sha256.Sum256([]byte(jti))
 	revision := domain.Object{"membership_epoch": v.Membership, "space_acl_epoch": v.ACL, "external_access_epoch": v.External, "credential_revision": nil}
 	resource := domain.Object{"type": "knowledge_space", "id": v.Space, "parent_id": nil}
+	if a.Channel == "internal_worker" && v.Space == "" {
+		resource = domain.Object{"type": "namespace", "id": a.Tenant, "parent_id": nil}
+	}
 	if p.Document {
 		resource = domain.Object{"type": "document", "id": a.Resource, "parent_id": v.Space}
 	}

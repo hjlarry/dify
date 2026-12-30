@@ -100,3 +100,56 @@ func TestAgentSpaceIssuance(t *testing.T) {
 		t.Fatal("unbounded TTL")
 	}
 }
+
+func (g *grantStore) AuditLifecycle(ctx context.Context, scope domain.LifecycleScope, hash string, summary []byte) error {
+	if g.revision.ACL < 0 {
+		return domain.ErrSpaceDenied
+	}
+	g.Hash, g.Audit = hash, summary
+	return nil
+}
+
+func TestSpaceLifecycleIssuer(t *testing.T) {
+	issuer, store, a := testIssuer(t)
+	ctx := t.Context()
+	scope := domain.LifecycleScope{Tenant: a.Tenant, Control: a.Control}
+	for _, op := range []string{domain.ListRemoteSpaces, domain.FreezeWorkspace, domain.ActivateWorkspace, domain.ProvisionSpace, domain.DeleteRemoteSpace, domain.RevokeSpaceGrant} {
+		scope.Operation, scope.Trace, scope.Remote = op, uuid.NewString(), ""
+		resource, remote := "namespace", scope.Tenant
+		switch op {
+		case domain.FreezeWorkspace, domain.ActivateWorkspace:
+			scope.Trace = "sha256:" + strings.Repeat("a", 64)
+		case domain.DeleteRemoteSpace, domain.RevokeSpaceGrant:
+			scope.Remote = uuid.NewString()
+			resource, remote = "knowledge_space", scope.Remote
+		}
+		token, err := issuer.IssueLifecycle(ctx, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var claims, audit domain.Object
+		data, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
+		if err != nil || json.Unmarshal(data, &claims) != nil || json.Unmarshal(store.Audit, &audit) != nil {
+			t.Fatal("bad worker claim")
+		}
+		ref := claims["resource"].(domain.Object)
+		if claims["caller_kind"] != "internal_worker" || claims["actor"] != "dify-worker:knowledge-fs-lifecycle" || claims["azp"] != "dify-worker" || claims["grant_id"] != scope.Trace || claims["trace_id"] != scope.Trace || ref["type"] != resource || ref["id"] != remote || audit["operation_id"] != op || audit["trace_id"] != nil || !strings.HasPrefix(store.Hash, "sha256:") || bytes.Contains(store.Audit, []byte(claims["jti"].(string))) {
+			t.Fatalf("invalid worker binding for %s", op)
+		}
+		again, err := issuer.IssueLifecycle(ctx, scope)
+		if err != nil || again == token {
+			t.Fatal("replayed worker token")
+		}
+	}
+	store.revision.ACL = -1
+	if token, err := issuer.IssueLifecycle(ctx, scope); token != "" || err == nil {
+		t.Fatal("issued despite audit failure")
+	}
+	store.revision.ACL = 1
+	for _, op := range []string{"getSettings", "retrieveEvidence", domain.ListRemoteSpaces, domain.FreezeWorkspace} {
+		scope.Operation = op
+		if token, err := issuer.IssueLifecycle(ctx, scope); err == nil || token != "" {
+			t.Fatal("issued for wrong resource", op)
+		}
+	}
+}

@@ -45,27 +45,32 @@ func (q *Queries) ActiveSpaceImageKey(ctx context.Context, arg ActiveSpaceImageK
 const auditSpaceGrant = `-- name: AuditSpaceGrant :execrows
 INSERT INTO knowledge_fs_capability_issuance_audits
  (id,tenant_id,control_space_id,trace_id,jti_hash,claims_summary,created_at,updated_at)
-VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,$4,
- $5,$6::json,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+SELECT $1::text::uuid,c.tenant_id,c.id,$2::text,
+ $3::text,$4::json,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM knowledge_fs_control_spaces c
+WHERE c.tenant_id=$5::text::uuid AND c.id=$6::text::uuid
+ AND ($7::text='' OR c.knowledge_space_id IS NULL OR c.knowledge_space_id::text=$7::text)
 `
 
 type AuditSpaceGrantParams struct {
 	ID      string `json:"id"`
-	Tenant  string `json:"tenant"`
-	Control string `json:"control"`
 	TraceID string `json:"trace_id"`
 	JtiHash string `json:"jti_hash"`
 	Summary []byte `json:"summary"`
+	Tenant  string `json:"tenant"`
+	Control string `json:"control"`
+	Remote  string `json:"remote"`
 }
 
 func (q *Queries) AuditSpaceGrant(ctx context.Context, arg AuditSpaceGrantParams) (int64, error) {
 	result, err := q.db.Exec(ctx, auditSpaceGrant,
 		arg.ID,
-		arg.Tenant,
-		arg.Control,
 		arg.TraceID,
 		arg.JtiHash,
 		arg.Summary,
+		arg.Tenant,
+		arg.Control,
+		arg.Remote,
 	)
 	if err != nil {
 		return 0, err

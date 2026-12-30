@@ -53,8 +53,11 @@ VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(control):
 -- name: AuditSpaceGrant :execrows
 INSERT INTO knowledge_fs_capability_issuance_audits
  (id,tenant_id,control_space_id,trace_id,jti_hash,claims_summary,created_at,updated_at)
-VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(control)::text::uuid,sqlc.arg(trace_id),
- sqlc.arg(jti_hash),sqlc.arg(summary)::json,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+SELECT sqlc.arg(id)::text::uuid,c.tenant_id,c.id,sqlc.arg(trace_id)::text,
+ sqlc.arg(jti_hash)::text,sqlc.arg(summary)::json,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM knowledge_fs_control_spaces c
+WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.id=sqlc.arg(control)::text::uuid
+ AND (sqlc.arg(remote)::text='' OR c.knowledge_space_id IS NULL OR c.knowledge_space_id::text=sqlc.arg(remote)::text);
 
 -- name: ActiveSpaceImageKey :one
 SELECT EXISTS (SELECT 1 FROM api_tokens k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid

@@ -212,3 +212,25 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET rolled_back_at=now() WHERE tenant_id=$1`, tenant)
 	check(false)
 }
+
+func TestSpaceLifecycleAudit(t *testing.T) {
+	s, a, _ := spaceAdmin(t)
+	ctx := t.Context()
+	scope := domain.LifecycleScope{Tenant: a.Tenant, Control: a.Control, Operation: domain.ListRemoteSpaces, Trace: uuid.NewString()}
+	audit := func(want bool) {
+		t.Helper()
+		err := s.AuditLifecycle(ctx, scope, uuid.NewString(), []byte(`{}`))
+		if want != (err == nil) || !want && !errors.Is(err, domain.ErrSpaceDenied) {
+			t.Fatal("unexpected lifecycle audit", err)
+		}
+	}
+	audit(true)
+	scope.Tenant = uuid.NewString()
+	audit(false)
+	scope.Tenant, scope.Remote, scope.Operation = a.Tenant, uuid.NewString(), domain.DeleteRemoteSpace
+	audit(false)
+	if err := s.Pool.QueryRow(ctx, `SELECT knowledge_space_id::text FROM knowledge_fs_control_spaces WHERE id=$1`, scope.Control).Scan(&scope.Remote); err != nil {
+		t.Fatal(err)
+	}
+	audit(true)
+}
