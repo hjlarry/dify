@@ -54,3 +54,26 @@ var (
 	ErrKnowledgeToken     = Reject(401, "invalid_token", "The access token is invalid or expired")
 	ErrKnowledgeAccessOff = Reject(403, "agent_access_disabled", "Agent access is turned off for this workspace")
 )
+
+type KnowledgeGrant struct {
+	MCPConnection
+	Account, AccountName, Email, Client, Kind, Hint string
+	Controls                                        []string
+}
+
+type KnowledgeOwner struct {
+	Account string
+	Live    bool
+}
+
+var ErrKnowledgeGrant = Reject(404, "agent_grant_not_found", "Connection not found")
+
+func (o KnowledgeOwner) CanEdit(account string) error {
+	if o.Account != account {
+		return Reject(403, "permission_denied", "Only the owner of a connection can change it")
+	}
+	if !o.Live {
+		return ErrKnowledgeGrant
+	}
+	return nil
+}

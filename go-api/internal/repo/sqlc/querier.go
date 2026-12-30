@@ -291,6 +291,7 @@ type Querier interface {
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
 	ClearGuestConversationChoices(ctx context.Context, arg ClearGuestConversationChoicesParams) error
 	ClearGuestDefaults(ctx context.Context, arg ClearGuestDefaultsParams) error
+	ClearKnowledgeSelection(ctx context.Context, arg ClearKnowledgeSelectionParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error
@@ -364,6 +365,7 @@ type Querier interface {
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
+	CreateKnowledgeGrant(ctx context.Context, arg CreateKnowledgeGrantParams) error
 	CreateMCPBearer(ctx context.Context, arg CreateMCPBearerParams) error
 	CreateMCPGrant(ctx context.Context, arg CreateMCPGrantParams) error
 	CreateMCPRefresh(ctx context.Context, arg CreateMCPRefreshParams) error
@@ -651,6 +653,7 @@ type Querier interface {
 	// and selections. Refresh rotates the hash in place and may race validation.
 	KnowledgeConnection(ctx context.Context, arg KnowledgeConnectionParams) (KnowledgeConnectionRow, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
+	KnowledgeGrantOwner(ctx context.Context, arg KnowledgeGrantOwnerParams) (KnowledgeGrantOwnerRow, error)
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
 	LastAgentCallSupplement(ctx context.Context, arg LastAgentCallSupplementParams) (int32, error)
@@ -675,6 +678,7 @@ type Querier interface {
 	// Called with the application locked in the run admission transaction.
 	LinkTriggerRun(ctx context.Context, arg LinkTriggerRunParams) (int64, error)
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
+	ListKnowledgeGrants(ctx context.Context, arg ListKnowledgeGrantsParams) ([]ListKnowledgeGrantsRow, error)
 	ListOAuthSessions(ctx context.Context, arg ListOAuthSessionsParams) ([]ListOAuthSessionsRow, error)
 	ListProviderBindings(ctx context.Context, tenant string) ([]ListProviderBindingsRow, error)
 	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
@@ -1176,6 +1180,7 @@ type Querier interface {
 	SetDocumentPaused(ctx context.Context, arg SetDocumentPausedParams) error
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
+	SetKnowledgeAgentAccess(ctx context.Context, arg SetKnowledgeAgentAccessParams) error
 	SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
 	SetTracePolicy(ctx context.Context, arg SetTracePolicyParams) (int64, error)

@@ -7,7 +7,53 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const clearKnowledgeSelection = `-- name: ClearKnowledgeSelection :exec
+DELETE FROM knowledge_agent_grant_spaces
+WHERE grant_id=$1::text::uuid AND tenant_id=$2::text::uuid
+`
+
+type ClearKnowledgeSelectionParams struct {
+	GrantID string `json:"grant_id"`
+	Tenant  string `json:"tenant"`
+}
+
+func (q *Queries) ClearKnowledgeSelection(ctx context.Context, arg ClearKnowledgeSelectionParams) error {
+	_, err := q.db.Exec(ctx, clearKnowledgeSelection, arg.GrantID, arg.Tenant)
+	return err
+}
+
+const createKnowledgeGrant = `-- name: CreateKnowledgeGrant :exec
+INSERT INTO oauth_grants(id,account_id,tenant_id,kind,resource,name,scope,token_hint,expires_at)
+VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ 'personal',$4,$5,'knowledge:read',$6::text,$7)
+`
+
+type CreateKnowledgeGrantParams struct {
+	GrantID   string             `json:"grant_id"`
+	Account   string             `json:"account"`
+	Tenant    string             `json:"tenant"`
+	Resource  string             `json:"resource"`
+	Name      string             `json:"name"`
+	Hint      string             `json:"hint"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) CreateKnowledgeGrant(ctx context.Context, arg CreateKnowledgeGrantParams) error {
+	_, err := q.db.Exec(ctx, createKnowledgeGrant,
+		arg.GrantID,
+		arg.Account,
+		arg.Tenant,
+		arg.Resource,
+		arg.Name,
+		arg.Hint,
+		arg.ExpiresAt,
+	)
+	return err
+}
 
 const knowledgeConnection = `-- name: KnowledgeConnection :one
 SELECT g.id::text AS grant_id, g.account_id::text AS account, j.tenant_id::text AS tenant,
@@ -56,4 +102,122 @@ func (q *Queries) KnowledgeConnection(ctx context.Context, arg KnowledgeConnecti
 		&i.Controls,
 	)
 	return i, err
+}
+
+const knowledgeGrantOwner = `-- name: KnowledgeGrantOwner :one
+SELECT g.account_id::text AS account,(g.expires_at IS NULL OR g.expires_at>now())::boolean AS live
+FROM oauth_grants g WHERE g.id=$1::text::uuid
+ AND g.resource=ANY($2::text[]) AND g.tenant_id=$3::text::uuid
+ AND g.revoked_at IS NULL
+`
+
+type KnowledgeGrantOwnerParams struct {
+	GrantID   string   `json:"grant_id"`
+	Resources []string `json:"resources"`
+	Tenant    string   `json:"tenant"`
+}
+
+type KnowledgeGrantOwnerRow struct {
+	Account string `json:"account"`
+	Live    bool   `json:"live"`
+}
+
+func (q *Queries) KnowledgeGrantOwner(ctx context.Context, arg KnowledgeGrantOwnerParams) (KnowledgeGrantOwnerRow, error) {
+	row := q.db.QueryRow(ctx, knowledgeGrantOwner, arg.GrantID, arg.Resources, arg.Tenant)
+	var i KnowledgeGrantOwnerRow
+	err := row.Scan(&i.Account, &i.Live)
+	return i, err
+}
+
+const listKnowledgeGrants = `-- name: ListKnowledgeGrants :many
+WITH listed AS (
+ SELECT g.id, g.tenant_id, g.account_id, g.resource, g.kind, g.name, g.scope, g.client_ref, g.expires_at, g.revoked_at, g.last_used_at, g.token_hint, g.created_at FROM oauth_grants g
+ WHERE g.resource=ANY($2::text[]) AND g.revoked_at IS NULL
+  AND (g.expires_at IS NULL OR g.expires_at>now())
+  AND (($3::text='' AND g.tenant_id=$1::text::uuid)
+       OR g.account_id=nullif($3::text,'')::uuid)
+ ORDER BY g.created_at DESC,g.id DESC LIMIT 500
+)
+SELECT g.id::text AS id,g.kind,g.name,g.scope,g.created_at,g.expires_at,g.last_used_at,
+ coalesce(g.token_hint,'')::text AS hint,coalesce(c.name,'')::text AS client_name,
+ g.account_id::text AS account_id,coalesce(a.name,'')::text AS account_name,coalesce(a.email,'')::text AS email,
+ ARRAY(SELECT s.control_space_id::text FROM knowledge_agent_grant_spaces s
+       WHERE s.grant_id=g.id AND s.tenant_id=g.tenant_id ORDER BY s.control_space_id)::text[] AS controls
+FROM listed g LEFT JOIN oauth_clients c ON c.id=g.client_ref LEFT JOIN accounts a ON a.id=g.account_id
+WHERE g.tenant_id=$1::text::uuid
+ORDER BY g.created_at DESC,g.id DESC
+`
+
+type ListKnowledgeGrantsParams struct {
+	Tenant    string   `json:"tenant"`
+	Resources []string `json:"resources"`
+	Account   string   `json:"account"`
+}
+
+type ListKnowledgeGrantsRow struct {
+	ID          string             `json:"id"`
+	Kind        string             `json:"kind"`
+	Name        string             `json:"name"`
+	Scope       string             `json:"scope"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt  pgtype.Timestamptz `json:"last_used_at"`
+	Hint        string             `json:"hint"`
+	ClientName  string             `json:"client_name"`
+	AccountID   string             `json:"account_id"`
+	AccountName string             `json:"account_name"`
+	Email       string             `json:"email"`
+	Controls    []string           `json:"controls"`
+}
+
+func (q *Queries) ListKnowledgeGrants(ctx context.Context, arg ListKnowledgeGrantsParams) ([]ListKnowledgeGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeGrants, arg.Tenant, arg.Resources, arg.Account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeGrantsRow{}
+	for rows.Next() {
+		var i ListKnowledgeGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Name,
+			&i.Scope,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.Hint,
+			&i.ClientName,
+			&i.AccountID,
+			&i.AccountName,
+			&i.Email,
+			&i.Controls,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setKnowledgeAgentAccess = `-- name: SetKnowledgeAgentAccess :exec
+INSERT INTO knowledge_agent_workspace_settings(tenant_id,enabled,updated_by_account_id)
+VALUES($1::text::uuid,$2,$3::text::uuid)
+ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled,
+ updated_by_account_id=excluded.updated_by_account_id,updated_at=now()
+`
+
+type SetKnowledgeAgentAccessParams struct {
+	Tenant  string `json:"tenant"`
+	Enabled bool   `json:"enabled"`
+	Account string `json:"account"`
+}
+
+func (q *Queries) SetKnowledgeAgentAccess(ctx context.Context, arg SetKnowledgeAgentAccessParams) error {
+	_, err := q.db.Exec(ctx, setKnowledgeAgentAccess, arg.Tenant, arg.Enabled, arg.Account)
+	return err
 }
