@@ -21,6 +21,10 @@ func (o *OpenAPI) registerDevices(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+devicePath+"lookup", o.deviceLookup)
 	mux.HandleFunc("POST "+devicePath+"approve", o.browserApproval(o.deviceDecision))
 	mux.HandleFunc("POST "+devicePath+"deny", o.browserApproval(o.deviceDecision))
+	mux.HandleFunc("GET "+devicePath+"sso-initiate", o.deviceSSO(o.initiateDeviceSSO))
+	mux.HandleFunc("GET "+devicePath+"sso-complete", o.deviceSSO(o.completeDeviceSSO))
+	mux.HandleFunc("GET "+devicePath+"approval-context", o.deviceSSO(o.deviceApprovalContext))
+	mux.HandleFunc("POST "+devicePath+"approve-external", o.deviceSSO(o.approveExternalDevice))
 }
 
 func (c Console) authIP(r *http.Request) string {
@@ -28,19 +32,24 @@ func (c Console) authIP(r *http.Request) string {
 }
 
 func (c Console) deviceLimit(w http.ResponseWriter, r *http.Request, bucket string, limit int, window time.Duration) bool {
-	delay, err := c.Auth.Sessions.Reserve(r.Context(), bucket, limit, window)
-	if err != nil {
+	if err := c.checkDeviceLimit(r, bucket, limit, window); err != nil {
 		WriteError(w, err)
-		return false
-	}
-	if delay > 0 {
-		httpserver.WriteError(w, 429, "too_many_requests", "rate_limited")
 		return false
 	}
 	return true
 }
-func (c Console) deviceStartLimit(w http.ResponseWriter, r *http.Request, ip string) bool {
-	return c.deviceLimit(w, r, "ip:ip:"+cmp.Or(ip, "unknown"), cmp.Or(c.Auth.Config.DeviceStartsPerIP, 60), time.Hour)
+func (c Console) checkDeviceLimit(r *http.Request, bucket string, limit int, window time.Duration) error {
+	delay, err := c.Auth.Sessions.Reserve(r.Context(), bucket, limit, window)
+	if err != nil {
+		return err
+	}
+	if delay > 0 {
+		return domain.Reject(429, "too_many_requests", "rate_limited")
+	}
+	return nil
+}
+func (c Console) deviceStartLimit(r *http.Request, ip string) error {
+	return c.checkDeviceLimit(r, "ip:ip:"+cmp.Or(ip, "unknown"), cmp.Or(c.Auth.Config.DeviceStartsPerIP, 60), time.Hour)
 }
 
 func deviceError(w http.ResponseWriter, err error) {
@@ -55,6 +64,15 @@ func deviceError(w http.ResponseWriter, err error) {
 // These endpoints report validation errors as 400 and ignore extra fields.
 // Never interpolate raw credentials in the validation text.
 func deviceInput(w http.ResponseWriter, r *http.Request, required ...string) map[string]string {
+	values, err := readDeviceInput(w, r, required...)
+	if err != nil {
+		httpserver.WriteError(w, err.Status, err.Code, err.Message)
+		return nil
+	}
+	return values
+}
+
+func readDeviceInput(w http.ResponseWriter, r *http.Request, required ...string) (map[string]string, *domain.Rejection) {
 	var fields map[string]any
 	if r.Method == http.MethodGet {
 		fields = map[string]any{}
@@ -64,8 +82,7 @@ func deviceInput(w http.ResponseWriter, r *http.Request, required ...string) map
 	} else if isJSON(r.Header.Get("Content-Type")) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		if err != nil {
-			httpserver.WriteError(w, 413, "request_entity_too_large", "Request body too large.")
-			return nil
+			return nil, domain.Reject(413, "request_entity_too_large", "Request body too large.")
 		}
 		if json.Unmarshal(data, &fields) != nil {
 			fields = nil
@@ -83,16 +100,16 @@ func deviceInput(w http.ResponseWriter, r *http.Request, required ...string) map
 		}
 	}
 	if len(problems) > 0 {
-		httpserver.WriteError(w, 400, "bad_request", strings.Join(problems, "; "))
-		return nil
+		return nil, domain.Reject(400, "bad_request", strings.Join(problems, "; "))
 	}
-	return values
+	return values, nil
 }
 
 func (o *OpenAPI) deviceCode(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ip := o.authIP(r)
-	if !o.deviceStartLimit(w, r, ip) {
+	if err := o.deviceStartLimit(r, ip); err != nil {
+		WriteError(w, err)
 		return
 	}
 	values := deviceInput(w, r, "client_id", "device_label")

@@ -54,6 +54,8 @@ For this loopback-only setup, run `difyctl login --server http://127.0.0.1:5001 
 
 The default limits are 60 starts per address and 10 approval or denial attempts per browser session each hour. The approval counter uses a digest of the authenticated Console cookie, so browser sessions without a Flask session ID have independent limits. Invalid request errors omit submitted values.
 
+The bundled Compose stack uses Community mode. For external device sign-in, the Enterprise deployment needs `DEPLOYMENT_EDITION=ENTERPRISE`, an active or expiring license, `ENTERPRISE_API_URL`, `ENTERPRISE_API_SECRET_KEY` and a matching signing `SECRET_KEY` on both services. Publish the browser routes on the same origin as the Console. Enterprise returns the user to `CONSOLE_API_URL/openapi/v1/oauth/device/sso-complete`. Use HTTPS for both Console URLs. The approval cookie lasts five minutes and external approval allows ten attempts per email each hour. Assertions require a signed expiry. An external subject cannot claim an active Dify email or receive account workspaces.
+
 To exercise the existing CLI against an isolated Go API, install Bun and the repository's CLI dependencies, then run `go test -tags cliinterop -race -count=1 -run '^TestDeviceCLIJourney$' ./internal/acceptance`. This test uses a temporary configuration directory with the OS keyring disabled. It checks resume after an API restart, workspace discovery, logout and rejection.
 
 ### MCP connections

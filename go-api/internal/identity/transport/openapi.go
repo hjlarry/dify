@@ -64,6 +64,8 @@ func (o *OpenAPI) Stamp(next http.Handler) http.Handler {
 		w.Header().Set("X-Env", cmp.Or(o.Auth.Config.DeployEnv, "PRODUCTION"))
 		if !o.Auth.Config.DisableOpenAPI && strings.HasPrefix(r.URL.Path, "/openapi/v1/") {
 			w.Header().Set(catalogHeader, o.fingerprint)
+			w.Header().Set("X-Frame-Options", "DENY")
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		}
 		next.ServeHTTP(w, r)
 	})
