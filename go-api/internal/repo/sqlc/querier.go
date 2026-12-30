@@ -219,6 +219,7 @@ type Querier interface {
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error)
+	BindLifecycleSpace(ctx context.Context, arg BindLifecycleSpaceParams) (int64, error)
 	BindNotionAccount(ctx context.Context, arg BindNotionAccountParams) error
 	BindResource(ctx context.Context, arg BindResourceParams) error
 	BindStoredToolLabels(ctx context.Context, arg BindStoredToolLabelsParams) error
@@ -244,6 +245,9 @@ type Querier interface {
 	CallSupplementMaterials(ctx context.Context, arg CallSupplementMaterialsParams) ([][]byte, error)
 	CallTerminalAnchor(ctx context.Context, arg CallTerminalAnchorParams) (pgtype.Timestamp, error)
 	CallTraceLink(ctx context.Context, arg CallTraceLinkParams) ([]CallTraceLinkRow, error)
+	// When provisioning is disabled, a permanent cleanup may supersede an
+	// unattempted command or one confirmed absent in the remote namespace.
+	CancelSpaceProvision(ctx context.Context, arg CancelSpaceProvisionParams) (int64, error)
 	CandidateDraftVariables(ctx context.Context, arg CandidateDraftVariablesParams) ([]CandidateDraftVariablesRow, error)
 	// Candidate labels use the stored binding snapshot, even for a roster
 	// binding. Only the selected node needs a detached Soul.
@@ -279,6 +283,7 @@ type Querier interface {
 	CheckDirectPin(ctx context.Context, arg CheckDirectPinParams) (string, error)
 	CheckGuestGrant(ctx context.Context, arg CheckGuestGrantParams) (EndUserConnection, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
+	CheckSpaceLease(ctx context.Context, arg CheckSpaceLeaseParams) (string, error)
 	CheckSpaceMembers(ctx context.Context, arg CheckSpaceMembersParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildAgentReceipt(ctx context.Context, arg ChildAgentReceiptParams) (string, error)
@@ -292,6 +297,9 @@ type Querier interface {
 	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimNetworkCleanup(ctx context.Context) (ClaimNetworkCleanupRow, error)
+	// A fresh lease identity per attempt prevents a late response from
+	// acknowledging a command that another process has already recovered.
+	ClaimSpaceLifecycle(ctx context.Context, arg ClaimSpaceLifecycleParams) (ClaimSpaceLifecycleRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
@@ -598,6 +606,8 @@ type Querier interface {
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
+	FinishSpaceDeletion(ctx context.Context, arg FinishSpaceDeletionParams) (int64, error)
+	FinishSpaceLifecycle(ctx context.Context, arg FinishSpaceLifecycleParams) (int64, error)
 	FinishToolModel(ctx context.Context, arg FinishToolModelParams) (int64, error)
 	ForgetAppDeletionObjects(ctx context.Context, arg ForgetAppDeletionObjectsParams) error
 	ForgetRetiredAgentHome(ctx context.Context, arg ForgetRetiredAgentHomeParams) (int64, error)
@@ -896,6 +906,7 @@ type Querier interface {
 	MarkFirstWorkspace(ctx context.Context, arg MarkFirstWorkspaceParams) error
 	MarkMCPRefreshUsed(ctx context.Context, arg MarkMCPRefreshUsedParams) error
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
+	MarkSpaceDeletionIrreversible(ctx context.Context, arg MarkSpaceDeletionIrreversibleParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
@@ -1295,6 +1306,7 @@ type Querier interface {
 	SpaceCutoverOwners(ctx context.Context, tenant string) ([]string, error)
 	SpaceCutoverRecords(ctx context.Context, arg SpaceCutoverRecordsParams) ([]SpaceCutoverRecordsRow, error)
 	SpaceExternalPolicy(ctx context.Context, arg SpaceExternalPolicyParams) (SpaceExternalPolicyRow, error)
+	SpaceLifecycleTarget(ctx context.Context, arg SpaceLifecycleTargetParams) (SpaceLifecycleTargetRow, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)
