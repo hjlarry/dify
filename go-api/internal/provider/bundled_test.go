@@ -109,3 +109,22 @@ func TestBundledToolDiscovery(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestToolLabels(t *testing.T) {
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		t.Error("unexpected daemon request", c.Path)
+	})
+	c := serve(t, d)
+	c.Login()
+	var labels []obj
+	raw := c.Do("GET", "/console/api/"+ws+"tool-labels", "", nil, 200)
+	if err := json.Unmarshal(raw, &labels); err != nil || len(labels) != 17 {
+		t.Fatal(err, len(labels))
+	}
+	for i, want := range strings.Fields("search image videos weather finance design travel social news medical productivity education business entertainment utilities other rag") {
+		label := labels[i]
+		if label["name"] != want || !strings.Contains(label["icon"].(string), "<svg") || label["label"].(obj)["en_US"] == "" {
+			t.Fatal(want)
+		}
+	}
+}

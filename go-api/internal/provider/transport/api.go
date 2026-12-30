@@ -60,6 +60,7 @@ func (a API) protected(scene string, fn action) http.HandlerFunc {
 func (a API) Register(mux *http.ServeMux) {
 	a.plugins(mux)
 	a.registerBundledIcons(mux)
+	a.handle(mux, "GET", "tool-labels", "", a.toolLabels)
 	a.registerEndpoints(mux)
 	a.registerTriggerDrafts(mux)
 	a.registerOAuthClients(mux)

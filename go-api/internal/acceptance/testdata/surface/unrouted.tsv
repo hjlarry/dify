@@ -125,7 +125,6 @@ GET	/console/api/version
 GET	/console/api/workflow-run-archives
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
-GET	/console/api/workspaces/current/tool-labels
 GET	/console/api/workspaces/current/tool-providers
 GET	/db-pool-stat
 GET	/fastopenapi/docs
