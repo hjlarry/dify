@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -75,7 +76,7 @@ func ParameterExtractor(rt ModelRuntime) engine.Executor {
 		if err != nil {
 			return engine.Result{}, err
 		}
-		encoded, err := json.Marshal(schema)
+		encoded, err := parameterPrompt(cfg.Parameters, schema)
 		if err != nil {
 			return engine.Result{}, err
 		}
@@ -99,7 +100,7 @@ func ParameterExtractor(rt ModelRuntime) engine.Executor {
 			fn = engine.Fields{"name": extractFunction, "description": "Extract parameters from the natural language text", "parameters": schema}
 			call.req.Tools = []engine.Fields{fn}
 		}
-		if err := call.special(ctx, in, cfg.specialConfig, p, query, string(encoded), false); err != nil {
+		if err := call.special(ctx, in, cfg.specialConfig, p, query, encoded, false); err != nil {
 			return out, err
 		}
 		result, err := call.invoke(ctx, &out, nil)
@@ -152,4 +153,43 @@ func ParameterExtractor(rt ModelRuntime) engine.Executor {
 		}
 		return out, nil
 	}
+}
+
+// The example prompt lists properties in declaration order. Encoding the
+// schema map directly alphabetizes both the fields and their descriptions.
+func parameterPrompt(params []parameter, schema engine.Fields) (string, error) {
+	var out strings.Builder
+	out.WriteString(`{"type": "object", "properties": {`)
+	properties := schema["properties"].(engine.Fields)
+	for i, p := range params {
+		if i != 0 {
+			out.WriteString(", ")
+		}
+		pyjson.Quote(&out, p.Name)
+		out.WriteString(": {")
+		rule := properties[p.Name].(engine.Fields)
+		for _, key := range []string{"description", "type", "items", "enum"} {
+			if value, ok := rule[key]; ok {
+				if key != "description" {
+					out.WriteString(", ")
+				}
+				pyjson.Quote(&out, key)
+				out.WriteString(": ")
+				b, err := json.Marshal(value)
+				if err != nil {
+					return "", err
+				}
+				out.WriteString(pyjson.Format(b, true))
+			}
+		}
+		out.WriteByte('}')
+	}
+	out.WriteString(`}, "required": `)
+	b, err := json.Marshal(schema["required"])
+	if err != nil {
+		return "", err
+	}
+	out.WriteString(pyjson.Format(b, true))
+	out.WriteByte('}')
+	return out.String(), nil
 }

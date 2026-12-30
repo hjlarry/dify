@@ -78,12 +78,18 @@ func (c *modelCall) special(ctx context.Context, in engine.Invocation, cfg speci
 				id := strings.ReplaceAll(uuid.NewString(), "-", "")
 				call := engine.Fields{"id": id, "type": "function", "function": engine.Fields{"name": extractFunction, "arguments": e.Args}}
 				c.req.Messages[len(c.req.Messages)-1]["tool_calls"] = []any{call}
-				c.text("tool", "Great! You have called the function with the correct parameters.", "")
+				c.prompts[len(c.prompts)-1]["tool_calls"] = []any{call}
+				const feedback = "Great! You have called the function with the correct parameters."
+				c.text("tool", feedback, feedback)
 				c.req.Messages[len(c.req.Messages)-1]["tool_call_id"] = id
-				c.text("assistant", "I have extracted the parameters, let's move on.", "")
+				const acknowledgement = "I have extracted the parameters, let's move on."
+				c.text("assistant", acknowledgement, acknowledgement)
 			}
 		}
 		add("user", p.User)
+		for _, log := range c.prompts {
+			log["files"] = []engine.Fields{}
+		}
 	}
 	files, err := cfg.Vision.files(in.Variables)
 	if err != nil {

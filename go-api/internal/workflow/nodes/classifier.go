@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -44,6 +45,7 @@ func QuestionClassifier(rt ModelRuntime) engine.Executor {
 		if err != nil {
 			return engine.Result{}, err
 		}
+		categories, _ := pyjson.Ordered(string(encoded), "")
 		call, err := rt.prepare(ctx, in, cfg.Model)
 		if err != nil {
 			return engine.Result{}, err
@@ -54,7 +56,7 @@ func QuestionClassifier(rt ModelRuntime) engine.Executor {
 			call.inputs["query"] = q.Log()
 		}
 		out := engine.Result{Inputs: call.inputs}
-		if err := call.special(ctx, in, cfg.specialConfig, prompts.Classifier, q, string(encoded), private); err != nil {
+		if err := call.special(ctx, in, cfg.specialConfig, prompts.Classifier, q, categories, private); err != nil {
 			return out, err
 		}
 		result, err := call.invoke(ctx, &out, nil)

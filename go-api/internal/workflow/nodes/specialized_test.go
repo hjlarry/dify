@@ -31,7 +31,7 @@ func TestClassifierAndParameterExtraction(t *testing.T) {
 	} {
 		m := modelFixture{chunks: []provider.Chunk{modelDelta(tc.text, 7)}}
 		out, err := nodes.QuestionClassifier(m.runtime())(t.Context(), invocation(t, classifierConfig, pool), noText)
-		if len(m.calls) != 1 || len(m.calls[0].Messages) != 6 || out.Inputs["query"] != "How to sign in?" || out.Usage.Total != 7 || !strings.Contains(m.calls[0].Messages[5]["content"].(string), "account support") {
+		if len(m.calls) != 1 || len(m.calls[0].Messages) != 6 || out.Inputs["query"] != "How to sign in?" || out.Usage.Total != 7 || !strings.Contains(m.calls[0].Messages[5]["content"].(string), `{"category_id": "b", "category_name": "account support"}`) {
 			t.Fatal(out, err)
 		}
 		if tc.kind != "" {
@@ -72,6 +72,13 @@ func TestClassifierAndParameterExtraction(t *testing.T) {
 		if withTools {
 			if len(r.Tools) != 1 || r.Tools[0]["name"] != "extract_parameters" || len(r.Messages) != 10 || r.Messages[3]["role"] != "tool" {
 				t.Fatal(r.Tools, len(r.Messages))
+			}
+			prompts := out.Process["prompts"].([]engine.Fields)
+			if len(prompts) != len(r.Messages) || prompts[2]["tool_calls"] == nil || prompts[3]["text"] != r.Messages[3]["content"] || prompts[0]["files"] == nil {
+				t.Fatal(prompts)
+			}
+			if text := r.Messages[len(r.Messages)-1]["content"].(string); !strings.Contains(text, `{"type": "object", "properties": {"flag": {"description": "", "type": "boolean"}, "score":`) {
+				t.Fatal(text)
 			}
 			spec := r.Tools[0]["parameters"].(engine.Fields)
 			fields := spec["properties"].(engine.Fields)
