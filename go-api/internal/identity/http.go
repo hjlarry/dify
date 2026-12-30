@@ -17,9 +17,10 @@ import (
 func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas commercial.SaaSPort, enterprise commercial.EnterprisePort) (transport.Console, transport.ServiceAuth) {
 	accounts := repo.New(store.PG, cfg.StoragePath)
 	console := transport.Console{Auth: &usecase.Console{
-		Social:        adapter.NewSocial(cfg.Console),
-		LookupRelease: adapter.NewReleaseLookup(cfg.CheckUpdateURL),
-		Config:        cfg, Accounts: accounts, Sessions: repo.NewSessions(store.Redis, cfg.RedisPrefix),
+		Social:              adapter.NewSocial(cfg.Console),
+		FetchClientMetadata: adapter.NewMCPMetadataFetcher(),
+		LookupRelease:       adapter.NewReleaseLookup(cfg.CheckUpdateURL),
+		Config:              cfg, Accounts: accounts, Sessions: repo.NewSessions(store.Redis, cfg.RedisPrefix),
 		SaaS: saas, Enterprise: enterprise,
 	}}
 	if cfg.Edition == "CLOUD" {

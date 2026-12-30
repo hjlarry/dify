@@ -544,6 +544,7 @@ type Querier interface {
 	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
 	FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
+	FindMCPClient(ctx context.Context, arg FindMCPClientParams) (FindMCPClientRow, error)
 	// No positive cache for grant-bound logins. Every verification checks the
 	// current grant, resource audience and expiration together with its bearer.
 	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
@@ -1119,6 +1120,7 @@ type Querier interface {
 	SaveEmbeddings(ctx context.Context, arg SaveEmbeddingsParams) error
 	SaveImportReport(ctx context.Context, arg SaveImportReportParams) (int64, error)
 	SaveMCPAuthorization(ctx context.Context, arg SaveMCPAuthorizationParams) (int64, error)
+	SaveMCPMetadata(ctx context.Context, arg SaveMCPMetadataParams) (SaveMCPMetadataRow, error)
 	SaveSandboxExecution(ctx context.Context, arg SaveSandboxExecutionParams) (int64, error)
 	SaveSandboxUsageEvent(ctx context.Context, arg SaveSandboxUsageEventParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)

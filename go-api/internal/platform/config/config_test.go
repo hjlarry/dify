@@ -96,7 +96,8 @@ func TestMCPRegistrationSettings(t *testing.T) {
 	}
 	t.Setenv(ip, "3")
 	t.Setenv(global, "9")
-	if cfg := LoadFromEnv(); cfg.MCPRegistrationPerIP != 3 || cfg.MCPRegistrationGlobal != 9 {
+	t.Setenv("OAUTH_CLIENT_METADATA_ALLOWED_HOSTS", "client.example.org")
+	if cfg := LoadFromEnv(); cfg.MCPRegistrationPerIP != 3 || cfg.MCPRegistrationGlobal != 9 || cfg.MCPClientMetadataHosts != "client.example.org" {
 		t.Fatal("client rate overrides")
 	}
 }

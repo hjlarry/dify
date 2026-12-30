@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/redis/go-redis/v9"
@@ -55,4 +57,30 @@ func (s *Sessions) CountMCPRegistrations(ctx context.Context, ip string, global 
 		return 0, 0, err
 	}
 	return int(results[0]), int(results[1]), nil
+}
+
+func (s *Store) FindMCPClient(ctx context.Context, clientID string) (domain.MCPClient, error) {
+	row, err := sqlc.New(s.pool).FindMCPClient(ctx, sqlc.FindMCPClientParams{ClientID: clientID, Digest: mcpDigest(clientID)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.MCPClient{}, nil
+	}
+	if err != nil {
+		return domain.MCPClient{}, err
+	}
+	c := domain.MCPClient{ID: row.ID, ClientID: row.ClientID, Name: row.Name, Kind: row.Kind, IssuedAt: row.CreatedAt.Time, FetchedAt: row.MetadataFetchedAt.Time}
+	err = json.Unmarshal(row.RedirectUris, &c.Redirects)
+	return c, err
+}
+
+func (s *Store) SaveMCPMetadata(ctx context.Context, c domain.MCPClient) (domain.MCPClient, error) {
+	uris, err := json.Marshal(c.Redirects)
+	if err != nil {
+		return domain.MCPClient{}, err
+	}
+	row, err := sqlc.New(s.pool).SaveMCPMetadata(ctx, sqlc.SaveMCPMetadataParams{ID: uuid.NewString(), ClientID: c.ClientID, Digest: mcpDigest(c.ClientID), Name: c.Name, Uris: uris})
+	if err != nil {
+		return domain.MCPClient{}, err
+	}
+	c.ID, c.IssuedAt, c.FetchedAt = row.ID, row.CreatedAt.Time, row.MetadataFetchedAt.Time
+	return c, nil
 }

@@ -11,6 +11,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const findMCPClient = `-- name: FindMCPClient :one
+SELECT id::text AS id,client_id,kind,name,redirect_uris,metadata_fetched_at,created_at
+FROM oauth_clients WHERE client_id_hash=$1 AND client_id=$2
+`
+
+type FindMCPClientParams struct {
+	Digest   string `json:"digest"`
+	ClientID string `json:"client_id"`
+}
+
+type FindMCPClientRow struct {
+	ID                string             `json:"id"`
+	ClientID          string             `json:"client_id"`
+	Kind              string             `json:"kind"`
+	Name              string             `json:"name"`
+	RedirectUris      []byte             `json:"redirect_uris"`
+	MetadataFetchedAt pgtype.Timestamptz `json:"metadata_fetched_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) FindMCPClient(ctx context.Context, arg FindMCPClientParams) (FindMCPClientRow, error) {
+	row := q.db.QueryRow(ctx, findMCPClient, arg.Digest, arg.ClientID)
+	var i FindMCPClientRow
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.Kind,
+		&i.Name,
+		&i.RedirectUris,
+		&i.MetadataFetchedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const purgeIdleMCPClients = `-- name: PurgeIdleMCPClients :exec
 DELETE FROM oauth_clients c
 WHERE c.kind='dcr' AND coalesce(c.last_used_at,c.created_at)<now()-interval '30 days'
@@ -47,4 +82,40 @@ func (q *Queries) RegisterMCPClient(ctx context.Context, arg RegisterMCPClientPa
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const saveMCPMetadata = `-- name: SaveMCPMetadata :one
+INSERT INTO oauth_clients(id,client_id,client_id_hash,kind,name,redirect_uris,metadata_fetched_at)
+VALUES($1::text::uuid,$2,$3,'cimd',$4,$5::jsonb,now())
+ON CONFLICT (client_id_hash) DO UPDATE SET name=excluded.name,redirect_uris=excluded.redirect_uris,
+ metadata_fetched_at=excluded.metadata_fetched_at
+WHERE oauth_clients.client_id=excluded.client_id AND oauth_clients.kind='cimd'
+RETURNING id::text AS id,metadata_fetched_at,created_at
+`
+
+type SaveMCPMetadataParams struct {
+	ID       string `json:"id"`
+	ClientID string `json:"client_id"`
+	Digest   string `json:"digest"`
+	Name     string `json:"name"`
+	Uris     []byte `json:"uris"`
+}
+
+type SaveMCPMetadataRow struct {
+	ID                string             `json:"id"`
+	MetadataFetchedAt pgtype.Timestamptz `json:"metadata_fetched_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) SaveMCPMetadata(ctx context.Context, arg SaveMCPMetadataParams) (SaveMCPMetadataRow, error) {
+	row := q.db.QueryRow(ctx, saveMCPMetadata,
+		arg.ID,
+		arg.ClientID,
+		arg.Digest,
+		arg.Name,
+		arg.Uris,
+	)
+	var i SaveMCPMetadataRow
+	err := row.Scan(&i.ID, &i.MetadataFetchedAt, &i.CreatedAt)
+	return i, err
 }

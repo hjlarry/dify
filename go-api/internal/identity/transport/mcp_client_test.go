@@ -1,10 +1,13 @@
 package transport_test
 
 import (
+	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -140,5 +143,95 @@ func TestMCPRegistrationPrunesIdle(t *testing.T) {
 	var kept string
 	if err := f.db.QueryRow(t.Context(), `select string_agg(name,',' order by name) from oauth_clients where name<>'Local Agent'`).Scan(&kept); err != nil || kept != "active,metadata,recent" {
 		t.Fatal(kept, err)
+	}
+}
+
+func TestMCPClientMetadata(t *testing.T) {
+	f := mcpRegistrationFixture(t)
+	ctx := t.Context()
+	dynamic := payload(f.expect("POST", registrationPath, clientRequest, nil, 201))["client_id"].(string)
+	a := f.auth
+	d, err := a.ResolveMCPClient(ctx, dynamic)
+	if err != nil || !d.AllowsRedirect("http://localhost:9999/finish") || !d.AllowsRedirect("https://client.example/cb?x=1") {
+		t.Fatal(d, err)
+	}
+	for _, bad := range []string{"http://127.0.0.1:9999/finish", "http://localhost:9999/other", "http://localhost:9999/finish?q=1", "http://localhost:9999/finish#x", "https://client.example:443/cb?x=1", "https://client.example/cb"} {
+		if d.AllowsRedirect(bad) {
+			t.Fatal("allowed", bad)
+		}
+	}
+	a.Config.DisableOAuthRegistration = true
+	assertInvalid := func(id, sub string) {
+		t.Helper()
+		var r *domain.Rejection
+		if _, err := a.ResolveMCPClient(ctx, id); !errors.As(err, &r) || r.Code != "invalid_client" || !strings.Contains(r.Message, sub) {
+			t.Fatal(id, err, sub)
+		}
+	}
+	assertInvalid(dynamic, "Unknown")
+	assertInvalid("", "required")
+	const id = "https://client.example/metadata"
+	const document = `{"client_id":"https://client.example/metadata","redirect_uris":["http://[::1]:3000/path?x=y","https://client.example/callback"]}`
+	var calls atomic.Int32
+	response := document
+	var failure error
+	a.FetchClientMetadata = func(_ context.Context, requested string) ([]byte, error) {
+		if requested != id {
+			t.Error("unexpected fetch", requested)
+		}
+		calls.Add(1)
+		return []byte(response), failure
+	}
+	a.Config.MCPClientMetadataHosts = " , CLIENT.example, other.example  "
+	assertInvalid("https://other.client.example/x", "not allowed")
+	assertInvalid("https://user@client.example/x", "Unknown")
+	assertInvalid("https://client.example/", "Unknown")
+	if calls.Load() != 0 {
+		t.Fatal("unapproved request")
+	}
+	failure = errors.New("offline")
+	assertInvalid(id, "could not be fetched")
+	failure = nil
+	first, err := a.ResolveMCPClient(ctx, id)
+	if err != nil || first.Name != "client.example" || first.Kind != "cimd" || first.ID == "" || !first.AllowsRedirect("http://[::1]:9123/path?x=y") || first.AllowsRedirect("http://[::1]:9123/path?x=z") {
+		t.Fatal(first, err)
+	}
+	a.Config.MCPClientMetadataHosts = "other.example"
+	assertInvalid(id, "not allowed")
+	a.Config.MCPClientMetadataHosts = ""
+	if _, err = a.ResolveMCPClient(ctx, id); err != nil || calls.Load() != 2 {
+		t.Fatal(err, calls.Load())
+	}
+	pgtest.Exec(t, f.db, `update oauth_clients set metadata_fetched_at=now()-interval '25 hours' where id=$1`, first.ID)
+	failure = errors.New("unavailable")
+	if cached, err := a.ResolveMCPClient(ctx, id); err != nil || cached.ID != first.ID || calls.Load() != 3 {
+		t.Fatal(cached, err)
+	}
+	failure = nil
+	for data, why := range map[string]string{
+		strings.Repeat(" ", 5121): "larger than",
+		"{":                       "not valid JSON",
+		"[]":                      "different client",
+		`{"client_id":"https://another.example/x"}`:                                              "different client",
+		`{"client_id":"https://client.example/metadata","redirect_uris":["http://example.org"]}`: "invalid redirect",
+	} {
+		response = data
+		assertInvalid(id, why)
+	}
+	response = `{"client_id":"https://client.example/metadata","client_name":"Updated","redirect_uris":["https://example.com/new"]}`
+	done := make(chan error, 8)
+	for range 8 {
+		go func() {
+			next, err := a.ResolveMCPClient(ctx, id)
+			if err == nil && (next.ID != first.ID || next.Name != "Updated" || !next.AllowsRedirect("https://example.com/new") || next.AllowsRedirect("https://client.example/callback")) {
+				err = errors.New("metadata refresh replaced client or retained removed callback")
+			}
+			done <- err
+		}()
+	}
+	for range 8 {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 	}
 }
