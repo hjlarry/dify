@@ -38,6 +38,7 @@ type OpenAPI struct {
 	document    []byte
 	fingerprint string
 	routes      map[string]http.HandlerFunc
+	operations  *http.ServeMux
 }
 
 func NewOpenAPI(c Console) *OpenAPI {
@@ -115,12 +116,25 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(o.document)
 	})
+	o.registerOperations(mux)
+	if !o.Auth.Config.DisableOpenMCP {
+		// Only catalog operations can ever be dispatched by tools. Avoid
+		// exposing other routes, including MCP itself, to an inner request.
+		o.operations = http.NewServeMux()
+		o.registerOperations(o.operations)
+	}
+}
+
+func (o *OpenAPI) registerOperations(mux *http.ServeMux) {
 	paths := openPaths{}
 	for name, op := range o.ops {
 		if o.routes[name] == nil || !strings.HasPrefix(op.Path, "/openapi/v1/") {
 			panic("invalid OpenAPI operation " + name)
 		}
 		path, handler := op.Path, o.routes[name]
+		if mux == o.operations {
+			handler = checkedOperation(name, handler)
+		}
 		if paths.add(op, handler) {
 			continue
 		}
