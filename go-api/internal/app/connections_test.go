@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -634,5 +636,91 @@ func TestPersonalOAuthRoundTrip(t *testing.T) {
 	page, err := svc.Apps.PersonalConnections(ctx, g, connection.Query{Limit: 20})
 	if err != nil || len(page.Data) != 3 {
 		t.Fatal("external call race created a record", err)
+	}
+}
+
+func TestWebOAuthCallbackHosts(t *testing.T) {
+	h, d := personalHost(t)
+	seedPersonalClient(t, h)
+	h.Auth.Config.AppWebURL = "https://share.example/apps"
+	h.Auth.Config.ConsoleAPIURL = "https://console.example"
+	h.Auth.Config.TrustedProxyCIDRs = "127.0.0.1/32"
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	h.guest.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	request := func(host, path string, input obj, cookie *http.Cookie, status int) (*http.Response, []byte) {
+		t.Helper()
+		method := "GET"
+		if input != nil {
+			method = "POST"
+		}
+		data, _ := json.Marshal(input)
+		req, err := http.NewRequestWithContext(t.Context(), method, h.URL+path, strings.NewReader(string(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = host
+		req.Header.Set("X-Forwarded-Proto", "https")
+		if input != nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-App-Code", h.code)
+			req.Header.Set("X-App-Passport", h.token)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		res, err := h.guest.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != status {
+			t.Fatalf("%d want %d: %.200s %v", res.StatusCode, status, body, err)
+		}
+		return res, body
+	}
+	flow := func(path string, body obj) string {
+		t.Helper()
+		start, b := request("web.example", path, body, nil, 200)
+		var out obj
+		if json.Unmarshal(b, &out) != nil || len(out) != 1 || len(start.Cookies()) != 1 {
+			t.Fatal(string(b))
+		}
+		cookie := start.Cookies()[0]
+		if !cookie.Secure || !cookie.HttpOnly || cookie.Name != "context_id" || !strings.HasPrefix(cookie.Value, "end-user.") || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != 300 {
+			t.Fatal("cookie attributes")
+		}
+		u, err := url.Parse(out["authorization_url"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := "?" + u.RawQuery + "&code=example&scope=files%2Fread+write"
+		dest := "/api/connections/oauth/org/demo/search/callback" + query
+		hop, _ := request("console.example", "/console/api/oauth/plugin/org/demo/search/tool/callback"+query, nil, nil, 302)
+		if hop.Header.Get("Location") != "https://web.example"+dest || len(hop.Cookies()) != 0 {
+			t.Fatal(hop.Header)
+		}
+		request("web.example", dest, nil, nil, 400)
+		done, _ := request("web.example", dest, nil, cookie, 302)
+		for _, res := range []*http.Response{hop, done} {
+			if res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("Referrer-Policy") != "no-referrer" {
+				t.Fatal(res.Header)
+			}
+		}
+		id, ok := strings.CutPrefix(done.Header.Get("Location"), "https://share.example/apps/oauth-callback?connection_id=")
+		if !ok || uuid.Validate(id) != nil || len(done.Cookies()) != 1 || done.Cookies()[0].MaxAge >= 0 {
+			t.Fatal(done.Header)
+		}
+		request("web.example", dest, nil, cookie, 400)
+		return id
+	}
+	id := flow("/api/connections/oauth/authorization-url", obj{"connection_revision": rev, "node_id": "b", "name": "Example"})
+	item := h.web("GET", "connections/"+id, nil, 200)
+	if item["name"] != "Example" || item["account_label"] != "al***@example.com" {
+		t.Fatal(item)
+	}
+	next := h.web("GET", "connections/"+id+"/revision", nil, 200)
+	if got := flow("/api/connections/"+id+"/reauthorize", next); got != id || d.exchanges.Load() != 2 {
+		t.Fatal("renewal created duplicate")
 	}
 }

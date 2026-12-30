@@ -16,6 +16,9 @@ import (
 type connectionHandler func(*http.Request, connection.Guest, map[string]any) (any, error)
 
 func (a Share) registerConnections(mux *http.ServeMux) {
+	a.connection(mux, "POST /api/connections/oauth/authorization-url", 200, a.personalOAuth)
+	a.connection(mux, "POST /api/connections/{connection_id}/reauthorize", 200, a.personalOAuth)
+	mux.HandleFunc("GET /api/connections/oauth/{author}/{plugin}/{provider}/callback", a.personalCallback)
 	a.connection(mux, "GET /api/connections/credential-schema", 200, a.personalSchema)
 	a.connection(mux, "GET /api/connections", 200, a.personalList)
 	a.connection(mux, "POST /api/connections", 201, a.personalWrite)
@@ -46,6 +49,9 @@ func (a Share) connection(mux *http.ServeMux, route string, status int, handler 
 		if err != nil {
 			a.connectionError(w, r, err)
 			return
+		}
+		if start, ok := out.(usecase.GuestAuthorization); ok {
+			http.SetCookie(w, a.oauthCookie(r, start.ContextID))
 		}
 		if status == http.StatusNoContent {
 			w.WriteHeader(status)
@@ -80,6 +86,8 @@ func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error
 		return
 	case errors.Is(err, connection.ErrCheckUnavailable):
 		err = identity.Reject(503, "credential_check_unavailable", "Credential validation is temporarily unavailable.")
+	case errors.Is(err, connection.ErrOAuth):
+		err = identity.Reject(400, "connection_oauth_failed", "OAuth authorization could not be completed. Start authorization again.")
 	case errors.Is(err, connection.ErrReconnect):
 		err = identity.Reject(409, "connection_reauthorization_required", "The OAuth client changed or is unavailable. Start authorization again.")
 	case errors.Is(err, connection.ErrCredentials):

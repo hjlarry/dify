@@ -28,7 +28,6 @@ GET	/.well-known/oauth-protected-resource
 GET	/.well-known/oauth-protected-resource/<path:resource_path>
 GET	/api/
 GET	/api/connections/configuration
-GET	/api/connections/oauth/<path:provider>/callback
 GET	/api/openapi.json
 GET	/api/swagger-ui.html
 GET	/console/api/
@@ -197,8 +196,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
-POST	/api/connections/<uuid:connection_id>/reauthorize
-POST	/api/connections/oauth/authorization-url
 POST	/api/connections/preflight
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>

@@ -97,6 +97,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		return nil, err
 	}
 	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Personal: b.Providers, Resources: b.Providers, AgentTools: b.Providers, WorkflowTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: &apprepo.Store{Cloud: cfg.Edition == "CLOUD", Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
+	b.Providers.GuestOAuthRoute = b.Apps.Apps.GuestOAuthRoute
 	if cfg.Edition == "CLOUD" {
 		archive, archiveErr := blob.OpenArchive(ctx, os.Getenv("ARCHIVE_STORAGE_EXPORT_BUCKET"))
 		if archiveErr != nil {

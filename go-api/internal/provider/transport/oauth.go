@@ -33,6 +33,21 @@ func (a API) startOAuth(trigger bool) action {
 func (a API) finishOAuth(trigger bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		provider := pathProvider(r)
+		// Redirect to the Web API holding the initiating cookie before trying
+		// the independent workspace flow. Never consume its nonce on this host.
+		if states := r.URL.Query()["state"]; !trigger && len(states) == 1 && a.Service.GuestOAuthRoute != nil {
+			target, err := a.Service.GuestOAuthRoute(r.Context(), states[0], provider)
+			if err != nil {
+				httpserver.WriteError(w, 400, "connection_oauth_failed", "OAuth authorization could not be completed. Start authorization again.")
+				return
+			}
+			if target != "" {
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Referrer-Policy", "no-referrer")
+				http.Redirect(w, r, target+"?"+r.URL.RawQuery, http.StatusFound)
+				return
+			}
+		}
 		key, err := oauthProvider(provider, trigger)
 		if err != nil {
 			failure(w, err)

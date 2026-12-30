@@ -31,3 +31,24 @@ func TestNetworkAccessClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestTrustedProxyHTTPS(t *testing.T) {
+	p := ParseTrustedProxies("192.0.2.0/24")
+	r := httptest.NewRequest("GET", "http://share.example/", nil)
+	r.RemoteAddr = "198.51.100.22:4000"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	if p.HTTPS(r) {
+		t.Fatal("untrusted scheme")
+	}
+	r.RemoteAddr = "192.0.2.14:4000"
+	if !p.HTTPS(r) {
+		t.Fatal("TLS termination ignored")
+	}
+	r.Header.Add("X-Forwarded-Proto", "http")
+	if p.HTTPS(r) {
+		t.Fatal("ambiguous forwarded scheme")
+	}
+	if !p.HTTPS(httptest.NewRequest("GET", "https://share.example/", nil)) {
+		t.Fatal("TLS ignored")
+	}
+}

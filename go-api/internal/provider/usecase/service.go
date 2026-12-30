@@ -38,6 +38,8 @@ type Daemon interface {
 }
 
 type Service struct {
+	GuestOAuthRoute func(ctx context.Context, state, provider string) (string, error)
+
 	MCPOAuth       domain.MCPOAuth
 	CheckMCP       func(context.Context, string, domain.MCPTool) error
 	DiscoverMCP    func(context.Context, string, domain.MCPTool) ([]domain.Object, error)
