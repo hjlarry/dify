@@ -9,6 +9,7 @@ import (
 
 // Config holds runtime configuration for go-api and go-worker.
 type Config struct {
+	CommunityTelemetry CommunityTelemetry
 	Console
 	GuestCleanup                          GuestCleanup
 	SpaceBackground                       SpaceBackground
@@ -145,6 +146,7 @@ func LoadFromEnv() Config {
 		PluginManagerSecret:  envOr("ENTERPRISE_PLUGIN_MANAGER_API_SECRET_KEY", ""),
 		SaaSGRPCAddr:         envOr("SAAS_GRPC_ADDR", ""),
 		EnterpriseGRPCAddr:   envOr("ENTERPRISE_GRPC_ADDR", ""),
+		CommunityTelemetry:   communityTelemetry(edition),
 		Edition:              edition,
 		SchedulePoller:       envBool("ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK", true),
 		SchedulePollInterval: time.Duration(envIntOr("WORKFLOW_SCHEDULE_POLLER_INTERVAL", 1)) * time.Minute,
