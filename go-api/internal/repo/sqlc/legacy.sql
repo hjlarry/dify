@@ -123,6 +123,7 @@ CREATE TABLE public.knowledge_fs_control_spaces (
     knowledge_space_id uuid,
     knowledge_space_revision bigint NOT NULL DEFAULT 0,
     lifecycle_operation_id uuid,
+    icon_background varchar(7) NOT NULL DEFAULT '#F0F9FF',
     visibility varchar(32) NOT NULL DEFAULT 'only_me',
     state varchar(32) NOT NULL DEFAULT 'provisioning',
     resource_version bigint NOT NULL DEFAULT 0,

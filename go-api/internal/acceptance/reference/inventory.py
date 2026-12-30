@@ -129,10 +129,12 @@ def export_documents(app, target: Path) -> None:
 
 def space_responses() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
+    from pydantic import AliasChoices
     from pydantic.json_schema import models_json_schema
     from services.knowledge_fs import product_dto as dto
 
     models = (
+        dto.KnowledgeFSBatchTechnicalSummaryResponse,
         dto.KnowledgeFSListResponse,
         dto.KnowledgeFSTreeResponse,
         dto.KnowledgeFSGrepResponse,
@@ -143,6 +145,15 @@ def space_responses() -> dict:
     _, spec = models_json_schema([(model, "validation") for model in models], by_alias=False)
     # This is an already-decoded JSON payload. Don't recurse into user metadata.
     spec["$defs"]["JsonValue"] = {}
+    # by_alias=False describes the public response. Preserve the accepted wire names separately.
+    for name, definition in spec["$defs"].items():
+        for key, prop in definition.get("properties", {}).items():
+            alias = getattr(dto, name).model_fields[key].validation_alias
+            if isinstance(alias, AliasChoices):
+                assert all(isinstance(k, str) for k in alias.choices)
+                prop["x-wire-names"] = alias.choices
+            elif isinstance(alias, str):
+                prop["x-wire-names"] = [alias]
     return spec
 
 

@@ -41,6 +41,8 @@ func (a API) consoleSpace(fn spaceAction, metered bool) http.HandlerFunc {
 }
 
 func (a API) registerSpaceAdmin(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+spaceRoot+"/spaces", a.consoleSpace(a.listSpaces, false))
+	mux.HandleFunc("GET "+productSpace, a.consoleSpace(a.getSpace, false))
 	mux.HandleFunc("GET "+productSpace+"/permissions", a.consoleSpace(a.spaceMembers, false))
 	mux.HandleFunc("PUT "+productSpace+"/members", a.consoleSpace(a.spaceMembers, true))
 	mux.HandleFunc("GET "+productSpace+"/external-access", a.consoleSpace(a.externalAccess, false))

@@ -711,6 +711,7 @@ type Querier interface {
 	LinkSocialAccount(ctx context.Context, arg LinkSocialAccountParams) (int64, error)
 	// Called with the application locked in the run admission transaction.
 	LinkTriggerRun(ctx context.Context, arg LinkTriggerRunParams) (int64, error)
+	LinkedSpaceApps(ctx context.Context, arg LinkedSpaceAppsParams) ([]LinkedSpaceAppsRow, error)
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
 	ListKnowledgeGrants(ctx context.Context, arg ListKnowledgeGrantsParams) ([]ListKnowledgeGrantsRow, error)
 	ListOAuthSessions(ctx context.Context, arg ListOAuthSessionsParams) ([]ListOAuthSessionsRow, error)
@@ -1407,6 +1408,7 @@ type Querier interface {
 	// The immutable sequence includes editing baselines and replacement saves.
 	// Apply visibility before numbering and apply the requested ID afterwards.
 	VisibleAgentVersions(ctx context.Context, arg VisibleAgentVersionsParams) ([]VisibleAgentVersionsRow, error)
+	VisibleProductSpaces(ctx context.Context, arg VisibleProductSpacesParams) ([]VisibleProductSpacesRow, error)
 	VisibleTriggerSubscriptions(ctx context.Context, arg VisibleTriggerSubscriptionsParams) ([]VisibleTriggerSubscriptionsRow, error)
 	// A Chatflow run is a log source only if exactly one non-debug turn proves
 	// ownership. Deleting the workflow version need not delete its conversations.

@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -83,10 +82,13 @@ func TestKnowledgeFSActivation(t *testing.T) {
 	mu.Lock()
 	tenant = d.Tenant
 	mu.Unlock()
-	path := "knowledge-fs/spaces/" + uuid.NewString() + "/permissions"
+	path := "knowledge-fs/spaces"
 	check := func(version int, code int) {
 		t.Helper()
 		got := d.JSON("GET", path, nil, code)
+		if code == 200 && (got["has_more"] != false || len(got["data"].([]any)) != 0) {
+			t.Fatal(got)
+		}
 		if code == 503 && got["code"] != "knowledge_fs_operation_unavailable" {
 			t.Fatal(got)
 		}
@@ -104,8 +106,8 @@ func TestKnowledgeFSActivation(t *testing.T) {
 	check(6, 503)
 	stop()
 	d.start("api")
-	check(7, 404)
-	check(7, 404)
+	check(7, 200)
+	check(7, 200)
 	mu.Lock()
 	defer mu.Unlock()
 	if lists != 4 || freezes != 2 || activations != 2 {

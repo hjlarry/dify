@@ -15,7 +15,9 @@ import (
 //go:embed space_responses.json
 var responseSchemas []byte
 
-var productResponses = func() map[string]*jsonschema.Schema {
+var productResponses, productWireNames = compileProductResponses()
+
+func compileProductResponses() (map[string]*jsonschema.Schema, map[*jsonschema.Schema][]string) {
 	const uri = "urn:dify:knowledge-fs"
 	var spec domain.Object
 	if err := json.Unmarshal(responseSchemas, &spec); err != nil {
@@ -26,13 +28,22 @@ var productResponses = func() map[string]*jsonschema.Schema {
 		panic(err)
 	}
 	schemas := map[string]*jsonschema.Schema{}
-	for key := range spec["$defs"].(domain.Object) {
+	wire := map[*jsonschema.Schema][]string{}
+	for key, def := range spec["$defs"].(domain.Object) {
+		model := compiler.MustCompile(uri + "#/$defs/" + key)
+		props, _ := def.(domain.Object)["properties"].(domain.Object)
+		for name, field := range model.Properties {
+			aliases, _ := props[name].(domain.Object)["x-wire-names"].([]any)
+			for _, alias := range aliases {
+				wire[field] = append(wire[field], alias.(string))
+			}
+		}
 		if strings.HasSuffix(key, "Response") {
-			schemas[key] = compiler.MustCompile(uri + "#/$defs/" + key)
+			schemas[key] = model
 		}
 	}
-	return schemas
-}()
+	return schemas, wire
+}
 
 func productResponse(model string, row domain.Object) (domain.Object, error) {
 	schema := productResponses[model]
@@ -69,16 +80,36 @@ func projectResponse(s *jsonschema.Schema, v any, depth int) (any, bool) {
 			return x, true
 		}
 		out := make(domain.Object, len(s.Properties))
+		consumed := 0
 		for name, field := range s.Properties {
-			value := knowledgeRow(x).field(name)
-			if value == nil && field.Default != nil {
-				value = *field.Default
+			names := productWireNames[field]
+			if len(names) == 0 {
+				names = []string{name}
+			}
+			var value any
+			var found bool
+			for _, k := range names {
+				if value, found = x[k]; found {
+					consumed++
+					break
+				}
+			}
+			if !found {
+				if slices.Contains(s.Required, name) {
+					return nil, false
+				}
+				if field.Default != nil {
+					value = *field.Default
+				}
 			}
 			item, ok := projectResponse(field, value, depth+1)
 			if !ok {
 				return nil, false
 			}
 			out[name] = item
+		}
+		if s.AdditionalProperties == false && consumed != len(x) {
+			return nil, false
 		}
 		return out, true
 	case []any:

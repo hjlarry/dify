@@ -23,6 +23,7 @@ type Access interface {
 	TiDBBinding(context.Context, string, bool) (domain.TiDBBinding, error)
 	SpaceAuthority
 	SpaceAdministration
+	SpaceDirectory
 	SpaceCutovers
 	ActiveSpaceImageKey(context.Context, string, string) (bool, error)
 	SourceKeys
