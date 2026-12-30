@@ -358,7 +358,6 @@ POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
 POST	/files/appdeploy/upload
-POST	/inner/api/agent/tracing/batches
 POST	/inner/api/billing/mail
 POST	/inner/api/datasource-credentials/default
 POST	/inner/api/download/file/request
