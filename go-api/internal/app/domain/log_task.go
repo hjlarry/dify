@@ -169,3 +169,31 @@ func (t ExportTask) terminal(status string, now time.Time) ExportTask {
 	t.Expires = &expiry
 	return t
 }
+
+// Workflow filters historically store naive UTC and expose the double
+// underscore aliases to the Console. Other families use timezone-aware UTC.
+func (f ExportFilters) Values(kind string, console bool) View {
+	out := View{"end_user_ids": append([]string{}, f.Users...), "account_ids": append([]string{}, f.Accounts...)}
+	switch kind {
+	case "workflow":
+		out["keyword"], out["status"] = f.Keyword, f.Status
+		if console {
+			out["created_at__after"], out["created_at__before"] = f.Start, f.End
+		} else {
+			stamp := func(t *time.Time) any {
+				if t == nil {
+					return nil
+				}
+				return t.UTC().Format("2006-01-02T15:04:05.999999")
+			}
+			out["created_at_after"], out["created_at_before"] = stamp(f.Start), stamp(f.End)
+		}
+	case "conversation":
+		out["start"], out["end"] = f.Start, f.End
+		out["keyword"], out["annotation_status"], out["sort_by"] = f.Keyword, f.Annotation, f.Sort
+	case "agent":
+		out["start"], out["end"] = f.Start, f.End
+		out["sources"] = append([]string{}, f.Sources...)
+	}
+	return out
+}

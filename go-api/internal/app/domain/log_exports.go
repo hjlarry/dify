@@ -33,6 +33,9 @@ type ExportPage struct {
 }
 
 type ExportResults interface {
+	SaveExport(ctx context.Context, task ExportTask, retryOf string) error
+	GetExport(ctx context.Context, scope Scope, kind, target, task string) (ExportTask, error)
+	LatestExport(ctx context.Context, scope Scope, kind, target string) (*ExportTask, error)
 	ExportTarget(ctx context.Context, scope Scope, kind, target string) (ExportTarget, error)
 	ListExportResults(ctx context.Context, scope Scope, offset int) (ExportPage, error)
 	DismissExport(ctx context.Context, scope Scope, kind, target, task string) error
