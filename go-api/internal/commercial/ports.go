@@ -55,6 +55,7 @@ type UsageReport struct {
 type SaaSPort interface {
 	EducationPort
 	BillingPortal
+	NetworkPolicies
 	Plans(ctx context.Context, tenantIDs []string) (map[string]string, error)
 	KnowledgeRateLimit(ctx context.Context, tenantID string) (int64, error)
 	VectorSpace(ctx context.Context, tenantID string) (Quota, error)

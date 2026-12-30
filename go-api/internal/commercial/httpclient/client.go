@@ -60,7 +60,14 @@ func New(cfg config.Config) (commercial.SaaSPort, commercial.EnterprisePort, err
 				return nil, nil, err
 			}
 		}
-		saas = &billingClient{billing, quota}
+		network := billing
+		if cfg.NetworkAccessAPIURL != "" {
+			network, err = makeURL(cfg.NetworkAccessAPIURL, "/v1", "Billing-Api-Secret-Key", cfg.BillingAPISecretKey)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		saas = &billingClient{main: billing, quota: quota, network: network}
 	} else if cfg.Edition != "COMMUNITY" && cfg.Edition != "ENTERPRISE" {
 		return nil, nil, errors.New("invalid DEPLOYMENT_EDITION")
 	}

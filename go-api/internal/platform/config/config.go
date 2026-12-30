@@ -45,6 +45,7 @@ type Config struct {
 	BillingEnabled                        bool
 	BillingAPIURL                         string
 	BillingQuotaAPIURL                    string
+	NetworkAccessAPIURL                   string
 	BillingAPISecretKey                   string
 	EnterpriseEnabled                     bool
 	RBACEnabled                           bool
@@ -114,6 +115,7 @@ func LoadFromEnv() Config {
 		EncryptDatasetIDs:    envBool("DSL_EXPORT_ENCRYPT_DATASET_ID", true),
 		BillingEnabled:       edition == "CLOUD",
 		BillingAPIURL:        billingURL,
+		NetworkAccessAPIURL:  strings.TrimSpace(os.Getenv("NETWORK_ACCESS_API_URL")),
 		BillingQuotaAPIURL:   envOr("BILLING_QUOTA_API_URL", billingURL),
 		BillingAPISecretKey:  envOr("BILLING_API_SECRET_KEY", ""),
 		EnterpriseEnabled:    edition == "ENTERPRISE",

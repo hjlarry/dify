@@ -10,7 +10,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/commercial"
 )
 
-type billingClient struct{ main, quota upstream }
+type billingClient struct{ main, quota, network upstream }
 
 func (c *billingClient) FreezeType(ctx context.Context, email string) (string, error) {
 	var out struct {
