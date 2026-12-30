@@ -35,3 +35,10 @@ func TestPluginDependencies(t *testing.T) {
 		}
 	}
 }
+
+func TestModelAndToolGoogleDependencies(t *testing.T) {
+	doc := domain.Document{Model: map[string]any{"model": map[string]any{"provider": "google"}, "agent_mode": map[string]any{"tools": []any{map[string]any{"provider_type": "builtin", "provider_id": "google"}}}}}
+	if ids := doc.PluginIDs(); !slices.Equal(ids, []string{"langgenius/gemini", "langgenius/google"}) {
+		t.Fatal(ids)
+	}
+}

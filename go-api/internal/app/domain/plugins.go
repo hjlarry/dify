@@ -26,7 +26,7 @@ func (d Document) PluginIDs() []string {
 		}
 	}
 	model := func(name any) {
-		if id, err := provider.ParseID(text(name)); err == nil {
+		if id, err := provider.ModelID(text(name)); err == nil {
 			add(id.Plugin)
 		}
 	}
@@ -113,8 +113,8 @@ func (d Document) PluginIDs() []string {
 				strategy := text(data["agent_strategy_provider_name"])
 				if strings.Count(strategy, "/") == 1 {
 					add(strategy)
-				} else {
-					model(strategy)
+				} else if id, err := provider.ParseID(strategy); err == nil {
+					add(id.Plugin)
 				}
 				for _, param := range obj(data["agent_parameters"]) {
 					list, _ := obj(param)["value"].([]any)
@@ -127,4 +127,62 @@ func (d Document) PluginIDs() []string {
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// An Agent's published definitions identify the plugins. Workspace tool,
+// dataset, model credential and resource IDs must never be sent as plugin IDs.
+func (p AgentPackage) PluginIDs() ([]string, error) {
+	var ids []string
+	seen := map[string]bool{}
+	var invalid error
+	add := func(id provider.ID, err error) {
+		if err != nil {
+			invalid = ErrInvalid
+			return
+		}
+		if !seen[id.Plugin] {
+			ids = append(ids, id.Plugin)
+			seen[id.Plugin] = true
+		}
+	}
+	model := func(v any, key string) {
+		if m := obj(v); m != nil {
+			add(provider.ModelID(text(m[key])))
+		}
+	}
+	model(p.Soul["model"], "model_provider")
+	suggested := obj(obj(p.Soul["app_features"])["suggested_questions_after_answer"])
+	model(suggested["model"], "provider")
+	for _, raw := range entries(obj(p.Soul["tools"])["dify_tools"]) {
+		tool := obj(raw)
+		id := text(tool["provider_id"])
+		if id == "" && text(tool["plugin_id"]) != "" && text(tool["provider"]) != "" {
+			id = text(tool["plugin_id"]) + "/" + text(tool["provider"])
+		}
+		if id != "" {
+			add(provider.ToolID(id))
+		}
+	}
+	for _, raw := range entries(obj(p.Soul["knowledge"])["sets"]) {
+		set := obj(raw)
+		r := obj(set["retrieval"])
+		switch {
+		case r["mode"] == "single":
+			model(r["model"], "provider")
+		case r["reranking_enable"] == true && r["reranking_mode"] == "reranking_model":
+			model(r["reranking_model"], "provider")
+		case r["reranking_enable"] == true && r["reranking_mode"] == "weighted_score":
+			if name := text(obj(obj(r["weights"])["vector_setting"])["embedding_provider_name"]); name != "" {
+				add(provider.ModelID(name))
+			}
+		}
+		filter := obj(set["metadata_filtering"])
+		if filter["mode"] == "automatic" {
+			model(filter["metadata_model_config"], "provider")
+		}
+	}
+	if invalid != nil {
+		return nil, invalid
+	}
+	return ids, nil
 }

@@ -85,3 +85,43 @@ func TestAgentPackageInvalidResources(t *testing.T) {
 		t.Fatal("accepted non-image icon")
 	}
 }
+
+func TestAgentDocumentReferences(t *testing.T) {
+	image, id := "image", "source-image"
+	metadata := Metadata{Mode: "agent", Name: "Title", IconType: &image, Icon: &id}
+	src := AgentExportSource{App: metadata, Site: map[string]any{"icon_type": image, "icon": id}, AgentPackageSource: AgentPackageSource{
+		Metadata: AgentMetadata{Metadata: metadata}, Uploads: map[string]AgentPackageFile{id: {Key: "icon-key", Extension: "png"}},
+		Soul: `{
+ "model":{"plugin_id":"other/model","model_provider":"google","model":"g"},
+ "tools":{"dify_tools":[{"provider_type":"builtin","provider_id":"jina","tool_name":"read","credential_ref":{"type":"tool","id":"cred","provider":"jina"}}]},
+ "knowledge":{"sets":[{"id":"s","name":"set","datasets":[{"id":"d"}],"query":{"mode":"user_query"},
+ "retrieval":{"mode":"multiple","reranking_mode":"weighted_score","weights":{"vector_setting":{"embedding_provider_name":"embed"}}},
+ "metadata_filtering":{"mode":"automatic","model_config":{"name":"filter","mode":"chat","provider":"acme/llm/chat"}}}]}
+ }`,
+	}}
+	var assets AgentAssets
+	doc, err := src.Document(&assets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := doc.Package()
+	if err != nil || len(assets.Icons) != 1 || doc.Version != DSLVersion || doc.Site["icon"] != "i_000001" || p.Metadata["icon"] != doc.Site["icon"] || doc.App["icon"] != doc.Site["icon"] {
+		t.Fatal(err, assets, doc)
+	}
+	ids, err := p.PluginIDs()
+	if err != nil || strings.Join(ids, ",") != "langgenius/gemini,langgenius/jina_tool,langgenius/embed,acme/llm" {
+		t.Fatal(ids, err)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil || strings.Contains(string(raw), "source-image") || strings.Contains(string(raw), "icon-key") || !strings.Contains(string(raw), `"metadata_model_config"`) {
+		t.Fatal(err, string(raw))
+	}
+	yaml, err := src.Document(nil)
+	if err != nil || yaml.Site["icon"] != id || yaml.App["icon"] != id {
+		t.Fatal(err, yaml)
+	}
+	p.Soul["model"] = map[string]any{"model_provider": "bad/provider"}
+	if _, err = p.PluginIDs(); err == nil {
+		t.Fatal("invalid dependency")
+	}
+}

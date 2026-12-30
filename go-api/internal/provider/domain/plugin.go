@@ -50,6 +50,16 @@ func ParseID(raw string) (ID, error) {
 	}
 }
 
+// ModelID resolves the historical Google model provider without changing
+// generic plugin identities (for example, a tool also named google).
+func ModelID(raw string) (ID, error) {
+	id, err := ParseID(raw)
+	if err == nil && id.Name == "google" && strings.HasPrefix(id.Plugin, "langgenius/") {
+		id.Plugin = "langgenius/gemini"
+	}
+	return id, err
+}
+
 func ToolID(raw string) (ID, error) {
 	id, err := ParseID(raw)
 	if err == nil && strings.HasPrefix(id.Plugin, "langgenius/") {

@@ -51,6 +51,14 @@ func PortableAgentSoul(raw string) (map[string]any, error) {
 		return nil, ErrInvalid
 	}
 	composerDefaults(schema, soul)
+	// Agent packages use model_dump without aliases, unlike the editor API.
+	for _, raw := range entries(obj(soul["knowledge"])["sets"]) {
+		filter := obj(obj(raw)["metadata_filtering"])
+		if model, ok := filter["model_config"]; ok {
+			filter["metadata_model_config"] = model
+			delete(filter, "model_config")
+		}
+	}
 	return soul, nil
 }
 

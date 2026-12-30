@@ -3,6 +3,7 @@ package domain
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -112,16 +113,10 @@ func (src AgentPackageSource) Portable(assets *AgentAssets) (AgentPackage, error
 	if m.Name == "" || utf8.RuneCountInString(m.Name) > 255 {
 		return result, ErrInvalid
 	}
-	meta := map[string]any{"name": m.Name, "description": m.Description, "role": ""}
+	meta := m.exportFields()
+	meta["role"] = ""
 	if m.Role != nil {
 		meta["role"] = *m.Role
-	}
-	for key, p := range map[string]*string{"icon_type": m.IconType, "icon": m.Icon, "icon_background": m.IconBackground} {
-		if p == nil {
-			meta[key] = nil
-		} else {
-			meta[key] = *p
-		}
 	}
 	result = AgentPackage{Schema: 1, Metadata: meta, Soul: soul, Omitted: []map[string]any{}, WorkspaceSkills: []PackageSkill{}}
 	for _, kind := range []string{"skill", "file"} {
@@ -190,4 +185,37 @@ func (p *AgentPackage) CollectWorkspaceSkills(source []PackageSkill, assets *Age
 		p.WorkspaceSkills = append(p.WorkspaceSkills, s)
 	}
 	return nil
+}
+
+func (m Metadata) exportFields() map[string]any {
+	fields := map[string]any{"name": m.Name, "description": m.Description}
+	for key, p := range map[string]*string{"icon_type": m.IconType, "icon": m.Icon, "icon_background": m.IconBackground} {
+		if p == nil {
+			fields[key] = nil
+		} else {
+			fields[key] = *p
+		}
+	}
+	return fields
+}
+
+func (src AgentExportSource) Document(assets *AgentAssets) (AgentDocument, error) {
+	p, err := src.Portable(assets)
+	if err != nil {
+		return AgentDocument{}, err
+	}
+	app, site := src.App.exportFields(), maps.Clone(src.Site)
+	app["mode"], app["use_icon_as_answer_icon"] = src.App.Mode, src.App.AnswerIcon
+	if assets != nil {
+		for _, metadata := range []map[string]any{app, site} {
+			if err = assets.CollectIcon(metadata, src.Uploads); err != nil {
+				return AgentDocument{}, err
+			}
+		}
+		if err = p.CollectWorkspaceSkills(src.WorkspaceSkills, assets); err != nil {
+			return AgentDocument{}, err
+		}
+	}
+	const ref = "agent_1"
+	return AgentDocument{Version: DSLVersion, Kind: "app", App: app, Site: site, Agent: AgentPackageReference{PackageRef: ref}, Packages: map[string]AgentPackage{ref: p}, Dependencies: []map[string]any{}}, nil
 }
