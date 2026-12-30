@@ -50,8 +50,8 @@ func (w *webModels) LLMTokens(_ context.Context, _ provider.Model, msgs, tools [
 	}
 	return n, nil
 }
-func (w *webModels) StartToolModel(_ context.Context, r provider.LLMRequest, name string, tokens int) (string, error) {
-	if name != "webscraper" || tokens != utf8.RuneCountInString(r.Messages[1]["content"].(string))+2 || r.Stream || r.Parameters["temperature"] != 0.8 || r.Parameters["top_p"] != 0.8 {
+func (w *webModels) StartToolModel(_ context.Context, r provider.LLMRequest, kind, name string, tokens int) (string, error) {
+	if kind != "builtin" || name != "webscraper" || tokens != utf8.RuneCountInString(r.Messages[1]["content"].(string))+2 || r.Stream || r.Parameters["temperature"] != 0.8 || r.Parameters["top_p"] != 0.8 {
 		w.t.Fatal(r, tokens)
 	}
 	w.started++

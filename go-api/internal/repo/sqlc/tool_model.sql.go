@@ -49,8 +49,8 @@ INSERT INTO tool_model_invokes (
     provider_response_latency, total_price, currency
 ) VALUES (
     $1::text::uuid, $2::text::uuid, $3,
-    'builtin', $4, $5, $6,
-    '', $7, 0, 0, 0, 0, 0, 'USD'
+    $4, $5, $6, $7,
+    '', $8, 0, 0, 0, 0, 0, 'USD'
 ) RETURNING id::text AS id
 `
 
@@ -58,6 +58,7 @@ type StartToolModelParams struct {
 	Tenant          string `json:"tenant"`
 	Actor           string `json:"actor"`
 	Provider        string `json:"provider"`
+	ToolType        string `json:"tool_type"`
 	ToolName        string `json:"tool_name"`
 	ModelParameters string `json:"model_parameters"`
 	PromptMessages  string `json:"prompt_messages"`
@@ -69,6 +70,7 @@ func (q *Queries) StartToolModel(ctx context.Context, arg StartToolModelParams) 
 		arg.Tenant,
 		arg.Actor,
 		arg.Provider,
+		arg.ToolType,
 		arg.ToolName,
 		arg.ModelParameters,
 		arg.PromptMessages,

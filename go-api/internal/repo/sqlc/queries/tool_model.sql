@@ -5,7 +5,7 @@ INSERT INTO tool_model_invokes (
     provider_response_latency, total_price, currency
 ) VALUES (
     sqlc.arg(tenant)::text::uuid, sqlc.arg(actor)::text::uuid, sqlc.arg(provider),
-    'builtin', sqlc.arg(tool_name), sqlc.arg(model_parameters), sqlc.arg(prompt_messages),
+    sqlc.arg(tool_type), sqlc.arg(tool_name), sqlc.arg(model_parameters), sqlc.arg(prompt_messages),
     '', sqlc.arg(prompt_tokens), 0, 0, 0, 0, 0, 'USD'
 ) RETURNING id::text AS id;
 

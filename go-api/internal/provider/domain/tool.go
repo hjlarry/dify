@@ -160,7 +160,7 @@ type ToolStore interface {
 	PublishedTool(ctx context.Context, tenant, tool, app string) (StoredProvider, error)
 	PublishTool(ctx context.Context, sc Scope, record StoredProvider, check func(StoredProvider) error) (string, error)
 	UnpublishTool(ctx context.Context, sc Scope, tool string) error
-	StartToolModel(ctx context.Context, request LLMRequest, name string, tokens int) (string, error)
+	StartToolModel(ctx context.Context, request LLMRequest, kind, name string, tokens int) (string, error)
 	FinishToolModel(ctx context.Context, tenant, id string, result ModelResult) error
 	PublicToolDeclarations(context.Context, string) ([]ToolDeclarations, error)
 	StoredProviders(context.Context, string, string) ([]StoredProvider, error)

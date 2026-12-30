@@ -20,7 +20,7 @@ func TestToolModelLog(t *testing.T) {
 		Parameters: domain.Object{"temperature": 0.8, "top_p": 0.8},
 		Messages:   []domain.Object{{"role": "user", "content": "内容"}},
 	}
-	id, err := s.StartToolModel(ctx, req, "webscraper", 12)
+	id, err := s.StartToolModel(ctx, req, "builtin", "webscraper", 12)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,17 @@ func TestToolModelLog(t *testing.T) {
 	if err != nil || !valid {
 		t.Fatalf("completed log: %v %v", valid, err)
 	}
-	if _, err := s.StartToolModel(ctx, req, "webscraper", -1); !errors.Is(err, domain.ErrInvalid) {
+	id, err = s.StartToolModel(ctx, req, "plugin", "plugin", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT tool_type='plugin' AND tool_name='plugin' AND model_response='' AND prompt_tokens=5 FROM tool_model_invokes WHERE id=$1`, id).Scan(&valid); err != nil || !valid {
+		t.Fatal(err, valid)
+	}
+	if _, err := s.StartToolModel(ctx, req, "unexpected", "plugin", 0); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, err := s.StartToolModel(ctx, req, "builtin", "webscraper", -1); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 }

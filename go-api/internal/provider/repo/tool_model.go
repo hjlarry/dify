@@ -12,8 +12,8 @@ import (
 )
 
 // The initial record survives model failures. Never hold a transaction over a remote invocation.
-func (s *Store) StartToolModel(ctx context.Context, request domain.LLMRequest, name string, tokens int) (string, error) {
-	if uuid.Validate(request.Tenant) != nil || uuid.Validate(request.User) != nil || request.ID.Check(request.Identifier) != nil || name == "" || tokens < 0 || tokens > math.MaxInt32 {
+func (s *Store) StartToolModel(ctx context.Context, request domain.LLMRequest, kind, name string, tokens int) (string, error) {
+	if uuid.Validate(request.Tenant) != nil || uuid.Validate(request.User) != nil || request.ID.Check(request.Identifier) != nil || (kind != "plugin" && kind != "builtin") || name == "" || tokens < 0 || tokens > math.MaxInt32 {
 		return "", domain.ErrInvalid
 	}
 	parameters, err := json.Marshal(request.Parameters)
@@ -25,7 +25,7 @@ func (s *Store) StartToolModel(ctx context.Context, request domain.LLMRequest, n
 		return "", err
 	}
 	return sqlc.New(s.Pool).StartToolModel(ctx, sqlc.StartToolModelParams{
-		Tenant: request.Tenant, Actor: request.User, Provider: request.ID.String(), ToolName: name,
+		Tenant: request.Tenant, Actor: request.User, Provider: request.ID.String(), ToolType: kind, ToolName: name,
 		ModelParameters: string(parameters), PromptMessages: string(messages), PromptTokens: int32(tokens),
 	})
 }

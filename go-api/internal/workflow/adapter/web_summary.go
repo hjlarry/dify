@@ -221,7 +221,7 @@ func (s *webSummary) invoke(ctx context.Context, text string) (string, error) {
 	}
 	req := provider.LLMRequest{Model: s.model, Messages: summaryMessages(text, true),
 		Parameters: provider.Object{"temperature": 0.8, "top_p": 0.8}, Tools: []provider.Object{}, Stop: []string{}}
-	id, err := s.logs.StartToolModel(ctx, req, "webscraper", tokens)
+	id, err := s.logs.StartToolModel(ctx, req, "builtin", "webscraper", tokens)
 	if err != nil {
 		return "", err
 	}
