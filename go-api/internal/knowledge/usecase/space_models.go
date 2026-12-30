@@ -346,10 +346,14 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSRetrievalCustomMetadataCondition"]:
+		return validQueryCondition(row)
+	case productModels["KnowledgeFSRetrievalMetadataFilters"]:
+		return normalizeQueryFilters(row)
 	case productModels["KnowledgeFSQueryImageReference"]:
 		_, err := uuid.Parse(productText(row, "upload_file_id"))
 		return err == nil
-	case productModels["KnowledgeFSQueryCreatePayload"], productModels["KnowledgeFSResearchTaskCreatePayload"], productModels["KnowledgeFSResearchTaskPlanPayload"]:
+	case productModels["KnowledgeFSQueryCreatePayload"], productModels["KnowledgeFSAdmittedQueryRequest"], productModels["KnowledgeFSResearchTaskCreatePayload"], productModels["KnowledgeFSResearchTaskPlanPayload"]:
 		text := productText(row, "query")
 		images, _ := row["query_images"].([]any)
 		if len(text) > 16384 || strings.TrimSpace(text) == "" && len(images) == 0 {

@@ -165,7 +165,7 @@ def space_models() -> dict:
     from pydantic.json_schema import models_json_schema
     from controllers.console.knowledge_fs import document_detail
     from controllers.console.knowledge_fs import documents as console_documents
-    from controllers.console.knowledge_fs import quality, source_imports, space_overview, tidy, uploads
+    from controllers.console.knowledge_fs import quality, retrieval, source_imports, space_overview, tidy, uploads
     from fields.base import ResponseModel
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
@@ -184,7 +184,7 @@ def space_models() -> dict:
     # bulk deletion which accepts revision zero unlike asset deletion.
     models.update({
         name: cls
-        for module in (console_documents, uploads, quality, space_overview, tidy)
+        for module in (console_documents, uploads, quality, space_overview, tidy, retrieval)
         for name, cls in vars(module).items()
         if name.startswith("KnowledgeFS") and name not in models
         and isinstance(cls, type) and issubclass(cls, BaseModel)
