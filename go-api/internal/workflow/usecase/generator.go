@@ -137,3 +137,36 @@ func (g Generator) PromptCatalogue(ctx context.Context, r generation.Request, to
 	}
 	return generation.FormatTools(r.PromptTools(tools, answer))
 }
+
+// Generate drives blocking requests and SSE through the same single plan.
+// Only a validated plan can trigger paid builder calls. Failure to deliver
+// the plan stops generation before those calls are admitted.
+func (g Generator) Generate(ctx context.Context, r generation.Request, providerName, modelMode string, tools []generation.Tool, onPlan func(provider.Object) error) (generation.Result, error) {
+	catalogue := g.PromptCatalogue(ctx, r, tools)
+	plan, issue := g.Plan(ctx, r, catalogue)
+	if issue != nil {
+		mode := r.Mode
+		if plan.Mode != "" {
+			mode = plan.Mode
+		}
+		return generation.Failed(mode, *issue), nil
+	}
+	if issues := plan.ToolIssues(tools); len(issues) > 0 {
+		return generation.Failed(plan.Mode, issues...), nil
+	}
+	if onPlan != nil {
+		if err := onPlan(plan.Event()); err != nil {
+			return generation.Result{}, err
+		}
+	}
+	builder := generation.NewBuilder(plan, r, providerName, g.Model.Name, modelMode, catalogue, tools)
+	configs, issue := g.Build(ctx, builder)
+	if issue != nil {
+		return generation.Failed(plan.Mode, *issue), nil
+	}
+	graph := builder.Assemble(configs)
+	builder.HydrateTools(graph)
+	graph.Normalize(plan.Mode)
+	result := generation.Result{Graph: graph, Message: plan.Description, AppName: plan.AppName, Icon: plan.Icon, Mode: &plan.Mode}
+	return result.WithErrors(graph.Issues(plan.Mode, tools)...), nil
+}

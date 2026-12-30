@@ -14,6 +14,8 @@ import (
 )
 
 func (a API) editorRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /console/api/workflow-generate", a.Required(a.generateWorkflow))
+	mux.HandleFunc("POST /console/api/workflow-generate/stream", a.Required(a.generateWorkflow))
 	mux.HandleFunc("POST /console/api/workflow-generate/suggestions", a.Required(a.workflowSuggestions))
 	mux.HandleFunc("POST /console/api/instruction-generate/template", a.Required(instructionTemplate))
 	for _, route := range []string{"instruction-generate", "rule-generate", "rule-code-generate", "rule-structured-output-generate"} {
@@ -70,7 +72,7 @@ func editorInput(w http.ResponseWriter, body provider.Object) (workflow.EditorMo
 		invalidGeneration(w)
 		return cfg, false
 	}
-	return workflow.EditorModel{Provider: providerName, Name: name, Parameters: params}, true
+	return workflow.EditorModel{Provider: providerName, Name: name, Mode: mode, Parameters: params}, true
 }
 
 func (a API) generate(w http.ResponseWriter, r *http.Request, route string) {

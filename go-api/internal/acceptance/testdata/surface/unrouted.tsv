@@ -279,8 +279,6 @@ POST	/console/api/oauth/provider
 POST	/console/api/oauth/provider/account
 POST	/console/api/oauth/provider/authorize
 POST	/console/api/oauth/provider/token
-POST	/console/api/workflow-generate
-POST	/console/api/workflow-generate/stream
 POST	/console/api/workflow-run-archives/downloads
 POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload

@@ -129,3 +129,20 @@ func TestGeneratorToolRouter(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestGeneratePlanDelivery(t *testing.T) {
+	c := &plannerClient{responses: []any{simplePlan}}
+	g := Generator{Client: c}
+	disconnected := errors.New("stream closed")
+	calls := 0
+	_, err := g.Generate(t.Context(), generation.Request{Mode: "auto"}, "p", "chat", nil, func(plan provider.Object) error {
+		calls++
+		if plan["event"] != "plan" || plan["mode"] != "workflow" {
+			t.Fatal(plan)
+		}
+		return disconnected
+	})
+	if !errors.Is(err, disconnected) || calls != 1 || len(c.calls) != 1 {
+		t.Fatal(err, calls, len(c.calls))
+	}
+}

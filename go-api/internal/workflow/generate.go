@@ -8,11 +8,12 @@ import (
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
+	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
 )
 
 type EditorModel struct {
-	Provider, Name string
-	Parameters     provider.Object
+	Provider, Name, Mode string
+	Parameters           provider.Object
 }
 
 // Resolve one workspace installation per request. Every stage uses the
@@ -128,4 +129,20 @@ func (s *Service) GenerateSchema(ctx context.Context, sc provider.Scope, cfg Edi
 		result["error"] = "Failed to generate JSON Schema. Error: Failed to parse structured output from llm: " + text
 	}
 	return result, ctx.Err()
+}
+
+func (s *Service) GenerateWorkflow(ctx context.Context, sc provider.Scope, cfg EditorModel, r generation.Request, onPlan func(provider.Object) error) (generation.Result, error) {
+	model, err := s.editorModel(ctx, sc, cfg, "", "workflow_generation")
+	if err != nil {
+		return generation.Result{}, err
+	}
+	model.AppType = "unknown"
+	switch r.Mode {
+	case "workflow":
+		model.AppType = "workflow"
+	case "advanced-chat":
+		model.AppType = "chatflow"
+	}
+	generator := usecase.Generator{Model: model, Client: s.Client, Parameters: cfg.Parameters, BuilderWorkers: s.BuilderWorkers, Templates: s.ToolSandbox}
+	return generator.Generate(ctx, r, cfg.Provider, cfg.Mode, s.Providers.AuthoringTools(ctx, sc.Tenant), onPlan)
 }

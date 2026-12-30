@@ -20,7 +20,8 @@ type editorHost struct {
 	replies chan string
 }
 
-func newEditor(t *testing.T) *editorHost {
+func newEditor(t *testing.T) *editorHost { return newEditorResponding(t, nil) }
+func newEditorResponding(t *testing.T, respond func(engine.Fields) string) *editorHost {
 	h := &editorHost{calls: make(chan engine.Fields, 12), replies: make(chan string, 12)}
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
 		if call.Path == "management/tools" {
@@ -31,6 +32,13 @@ func newEditor(t *testing.T) *editorHost {
 			data := call.Body["data"].(engine.Fields)
 			if call.Tenant != h.c.Tenant || data["stream"] != false || data["model"] != "test-chat" {
 				t.Errorf("wrong generation scope or mode")
+			}
+			if respond != nil {
+				if reply := respond(data); reply != "" {
+					h.calls <- data
+					mock.Send(w, mock.Delta(0, reply, "stop", nil))
+					return
+				}
 			}
 			select {
 			case reply := <-h.replies:
