@@ -1,0 +1,77 @@
+package transport
+
+import (
+	"net/http"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+const serviceSpace = "/v1/knowledge-fs/spaces/{control_space_id}"
+
+type productAction func(http.ResponseWriter, *http.Request, usecase.ProductTarget) error
+
+func (a API) consoleProduct(action productAction, metered bool) http.HandlerFunc {
+	return a.consoleSpace(func(w http.ResponseWriter, r *http.Request, user identity.ConsoleSubject) error {
+		return action(w, r, usecase.ConsoleProduct(user.ID, user.AccountID, r.PathValue("control_space_id")))
+	}, metered)
+}
+
+func (a API) serviceProduct(action productAction) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if a.Service.Spaces == nil {
+			httpserver.WriteError(w, 404, "not_found", "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.")
+			return
+		}
+		target, err := a.Service.ServiceProduct(r.Context(), identity.Bearer(r.Header.Get("Authorization")), r.PathValue("control_space_id"))
+		if err == nil {
+			err = action(w, r, target)
+		}
+		if err != nil {
+			writeServiceProductError(w, err)
+		}
+	}
+}
+
+func queryObject(r *http.Request) object {
+	values := r.URL.Query()
+	raw := make(object, len(values))
+	for k := range values {
+		raw[k] = values.Get(k)
+	}
+	return raw
+}
+
+func (a API) productRead(operation, resource, query, reply string) productAction {
+	return func(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+		params, err := usecase.ProductQuery(query, queryObject(r))
+		if err != nil {
+			return err
+		}
+		out, err := a.Service.ReadProduct(r.Context(), target, operation, r.PathValue(resource), domain.ProductCall{Query: params}, reply)
+		return respond(w, 200, out, err)
+	}
+}
+
+func (a API) registerSourceReads(mux *http.ServeMux) {
+	for _, route := range []struct{ path, operation, key, query, reply string }{
+		{"/source-providers", "listSourceProviders", "", "", "SourceProviderListResponse"},
+		{"/source-connections", "listSourceConnections", "", "SourceConnectionListQuery", "SourceConnectionListResponse"},
+		{"/sources/{source_id}", "getSource", "source_id", "", "SourceResponse"},
+		{"/sources/{source_id}/files", "listSourceFiles", "source_id", "SourceFilesQuery", "SourceFilesResponse"},
+		{"/sources/{source_id}/pages", "listSourcePages", "source_id", "SourcePagesQuery", "SourcePagesResponse"},
+		{"/sources/{source_id}/sync-policy", "getSourceSyncPolicy", "source_id", "", "SourceSyncPolicyResponse"},
+		{"/source-workflows/{run_id}", "getSourceWorkflow", "run_id", "", "SourceWorkflowResponse"},
+		{"/source-workflows/{run_id}/pages", "listCrawlPreviewPages", "run_id", "CrawlPreviewPageListQuery", "CrawlPreviewPageListResponse"},
+	} {
+		read := a.productRead(route.operation, route.key, route.query, route.reply)
+		mux.HandleFunc("GET "+productSpace+route.path, a.consoleProduct(read, false))
+		mux.HandleFunc("GET "+serviceSpace+route.path, a.serviceProduct(read))
+	}
+	mux.HandleFunc("GET "+productSpace+"/sources", a.consoleProduct(a.productRead("listSources", "", "SourceListQuery", "SourceListResponse"), false))
+	mux.HandleFunc("GET "+serviceSpace+"/sources", a.serviceProduct(a.productRead("listSources", "", "CursorQuery", "SourceListResponse")))
+	mux.HandleFunc("GET "+serviceSpace+"/source-workflows", a.serviceProduct(a.productRead("listSourceWorkflows", "", "SourceWorkflowListQuery", "SourceWorkflowListResponse")))
+}

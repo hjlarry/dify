@@ -10,7 +10,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-func consoleProductError(err error) *identity.Rejection {
+func productReason(err error) *identity.Rejection {
 	var status domain.SpaceRejection
 	if errors.As(err, &status) {
 		switch status {
@@ -41,7 +41,7 @@ func consoleProductError(err error) *identity.Rejection {
 }
 
 func writeProductError(w http.ResponseWriter, err error) {
-	reason := consoleProductError(err)
+	reason := productReason(err)
 	if reason == nil {
 		writeError(w, err)
 		return
@@ -53,4 +53,34 @@ func writeProductError(w http.ResponseWriter, err error) {
 	}
 	// Only the public projection from ProductError can reach either field.
 	httpserver.WriteJSON(w, reason.Status, object{"code": reason.Code, "message": failure.Details["message"], "status": reason.Status, "details": failure.Details, "failure": failure.Details})
+}
+
+// Service API uses 502 for transport/response failures, exposes sanitized
+// violations, and keeps only the legacy failure field.
+func writeServiceProductError(w http.ResponseWriter, err error) {
+	reason := productReason(err)
+	if reason == nil {
+		if errors.Is(err, domain.ErrProductUpstream) {
+			reason = domain.ErrProductUpstream
+		} else {
+			writeError(w, err)
+			return
+		}
+	}
+	status := reason.Status
+	if reason == domain.ErrProductUpstream {
+		status = 502
+	}
+	payload := object{"code": reason.Code, "status": status, "message": reason.Message}
+	var failure *domain.ProductFailure
+	if errors.As(err, &failure) {
+		if failure.Details != nil {
+			payload["failure"] = failure.Details
+			payload["message"] = failure.Details["message"]
+		}
+		if len(failure.Violations) > 0 {
+			payload["violations"] = failure.Violations
+		}
+	}
+	httpserver.WriteJSON(w, status, payload)
 }

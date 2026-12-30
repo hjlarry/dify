@@ -117,3 +117,13 @@ func productPayload(model string, raw domain.Object) (domain.Object, error) {
 	}
 	return serializeModel(productModels[name], body).(domain.Object), nil
 }
+
+// ReadProduct accepts only named read operations. SQL scope and the
+// capability, never a query parameter, supply the KnowledgeFS space.
+func (s *Service) ReadProduct(ctx context.Context, target ProductTarget, operation, resource string, call domain.ProductCall, reply string) (domain.Object, error) {
+	op, ok := domain.ProductSpec(operation)
+	if !ok || op.Method != "GET" || op.Transport != "json" || call.Payload != nil {
+		return nil, domain.ErrProductRequest
+	}
+	return s.spaceJSON(ctx, target, operation, resource, call, reply)
+}
