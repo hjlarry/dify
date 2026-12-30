@@ -344,3 +344,44 @@ func TestNetworkCleanupTransaction(t *testing.T) {
 	check(false, true, false)
 	claim(false)
 }
+
+func TestRetireWorkflowTool(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	sc.App = uuid.NewString()
+	other := uuid.NewString()
+	tool := func(app string) {
+		id := uuid.NewString()
+		pgtest.Exec(t, s.Pool, `INSERT INTO tool_workflow_providers(id,name,icon,app_id,user_id,tenant_id,description) VALUES($1,$2,'{}',$3,$4,$5,'')`, id, "tool_"+id, app, sc.Account, sc.Tenant)
+		pgtest.Exec(t, s.Pool, `INSERT INTO tool_label_bindings(tool_id,tool_type,label_name) VALUES($1,'workflow','one'),($1,'api','two')`, id)
+	}
+	for _, id := range []string{sc.App, other} {
+		pgtest.Exec(t, s.Pool, `INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site) VALUES($1,$2,'tools','workflow',true,true)`, id, sc.Tenant)
+		tool(id)
+	}
+	if err := s.Remove(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	check := func(apiLabels int) {
+		t.Helper()
+		var exists bool
+		err := s.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM tool_workflow_providers)=1 AND
+  (SELECT count(*) FROM tool_label_bindings WHERE tool_type='workflow')=1 AND
+  (SELECT count(*) FROM tool_label_bindings WHERE tool_type='api')=$1 AND
+  EXISTS (SELECT 1 FROM tool_label_bindings b JOIN tool_workflow_providers p ON b.tool_id=p.id::text WHERE p.app_id=$2 AND b.tool_type='workflow')`, apiLabels, other).Scan(&exists)
+		if err != nil || !exists {
+			t.Fatal(err, exists)
+		}
+	}
+	check(2)
+	// Jobs queued before immediate removal still have to retire the binding.
+	tool(sc.App)
+	job, err := s.ClaimDeletion(ctx)
+	if err != nil || job.App != sc.App {
+		t.Fatal(err)
+	}
+	if done, err := s.CleanDeletionData(ctx, job); err != nil || !done {
+		t.Fatal(err, done)
+	}
+	check(3)
+}

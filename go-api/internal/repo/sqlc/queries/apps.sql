@@ -56,6 +56,11 @@ WITH target AS (
   SELECT id,tenant_id FROM apps WHERE id=sqlc.arg(app)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
 ), unpublish AS (
   DELETE FROM tool_published_apps t USING target a WHERE t.app_id=a.id
+), remove_providers AS (
+  DELETE FROM tool_workflow_providers p USING target a WHERE p.app_id=a.id AND p.tenant_id=a.tenant_id
+  RETURNING p.id
+), remove_tool_labels AS (
+  DELETE FROM tool_label_bindings b USING remove_providers p WHERE b.tool_type='workflow' AND b.tool_id=p.id::text
 ), remove_keys AS (
   DELETE FROM api_tokens k USING target a WHERE k.app_id=a.id AND k.type='app' AND (k.tenant_id IS NULL OR k.tenant_id=a.tenant_id)
 ), remove_grants AS (

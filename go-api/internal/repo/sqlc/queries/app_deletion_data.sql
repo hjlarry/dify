@@ -124,6 +124,9 @@ WITH cancel AS (
  DELETE FROM agent_debug_conversations WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
 ), providers AS (
  DELETE FROM tool_workflow_providers WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ RETURNING id
+), workflow_labels AS (
+ DELETE FROM tool_label_bindings b USING providers p WHERE b.tool_type='workflow' AND b.tool_id=p.id::text
 ), datasets AS (
  DELETE FROM app_dataset_joins WHERE app_id=sqlc.arg(app)::text::uuid
 ), spaces AS (
