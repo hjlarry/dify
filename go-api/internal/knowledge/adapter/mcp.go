@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -136,7 +137,9 @@ func (c *SpaceClient) ReadKnowledge(ctx context.Context, g domain.SpaceGrant, ar
 	media = strings.ToLower(strings.TrimSpace(media))
 	var result domain.Object
 	if (media == "application/json" || strings.HasSuffix(media, "+json")) && utf8.Valid(payload) {
-		if json.Unmarshal(payload, &result) != nil {
+		d := json.NewDecoder(bytes.NewReader(payload))
+		d.UseNumber()
+		if !json.Valid(payload) || d.Decode(&result) != nil {
 			result = nil
 		}
 	} else if res.StatusCode == 404 {
@@ -147,6 +150,11 @@ func (c *SpaceClient) ReadKnowledge(ctx context.Context, g domain.SpaceGrant, ar
 	}
 	if result == nil {
 		return nil, domain.ErrRetrieval
+	}
+	if g.Operation == "retrieveEvidence" {
+		if _, err := validatedEvidence(result); err != nil {
+			return nil, err
+		}
 	}
 	return result, nil
 }

@@ -67,7 +67,11 @@ func TestSpaceKnowledgeRequests(t *testing.T) {
 					t.Error("incorrect knowledge headers")
 				}
 				w.Header().Set("Content-Type", "application/vnd.knowledge+json; charset=utf-8")
-				io.WriteString(w, `{"ok":true}`)
+				if tt.op == "retrieveEvidence" {
+					io.WriteString(w, `{"ok":true,"traceId":"t","items":[],"mode":"deep","metrics":{"totalMs":1}}`)
+				} else {
+					io.WriteString(w, `{"ok":true}`)
+				}
 			}, 0)
 			g.Space = space
 			g.Operation = tt.op

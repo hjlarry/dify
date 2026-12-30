@@ -162,6 +162,11 @@ func decodeEvidence(data []byte) (domain.SpaceResult, error) {
 	if !json.Valid(data) || d.Decode(&raw) != nil {
 		return result, domain.ErrRetrieval
 	}
+	return validatedEvidence(raw)
+}
+
+func validatedEvidence(raw domain.Object) (domain.SpaceResult, error) {
+	var result domain.SpaceResult
 	normalizeKeys(raw, "trace_id", "answer_trace_id")
 	metrics, _ := raw["metrics"].(domain.Object)
 	normalizeKeys(metrics, "total_ms", "degradation_flags")
