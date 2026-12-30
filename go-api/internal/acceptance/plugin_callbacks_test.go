@@ -196,3 +196,65 @@ func TestPluginAppInvocation(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginFileRequests(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	const internal = "http://api:5001"
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=gateway-key", "INTERNAL_FILES_URL="+internal+"/")
+	d.start("api")
+	d.Login()
+	const up = "upload/file/request"
+	const down = "download/file/request"
+	input := object{"tenant_id": d.Tenant, "user_id": "plugin-sample", "filename": "sample.txt", "mimetype": "application/octet-stream"}
+	d.service("", "POST", "/inner/api/"+up, input, 404)
+	link := d.plugin(up, input, 200)["data"].(object)["url"].(string)
+	if !strings.HasPrefix(link, internal+"/files/upload/for-plugin?") || strings.Contains(link, "user_from=") || strings.Contains(link, "max_size=") {
+		t.Fatal("incorrect plugin upload grant")
+	}
+	path := strings.TrimPrefix(link, internal)
+	d.sendParts("", path, 403, uploadPart{"file", "other.txt", "data"})
+	const text = "插件测试\nhello"
+	stored := d.partsJSON("", path, 201, uploadPart{"file", "sample.txt", text})
+	if stored["tenant_id"] != d.Tenant || stored["user_id"] == "plugin-sample" {
+		t.Fatal("invalid grant actor")
+	}
+	f := object{"transfer_method": "tool_file", "reference": stored["reference"]}
+	req := object{"tenant_id": d.Tenant, "user_id": stored["user_id"], "invoke_from": "service-api", "user_from": "end-user", "file": f}
+	for _, base := range []string{d.URL, internal} {
+		if base == internal {
+			req["for_external"] = false
+		}
+		data := d.plugin(down, req, 200)["data"].(object)
+		url := data["download_url"].(string)
+		if !strings.HasPrefix(url, base+"/files/tools/") || data["filename"] != "sample.txt" || data["size"] != float64(len(text)) || data["download_uri"] != nil {
+			t.Fatal("unexpected file metadata")
+		}
+		got, _ := d.service("", "GET", strings.TrimPrefix(url, base), nil, 200)
+		if string(got) != text {
+			t.Fatal("signed download contents changed")
+		}
+	}
+	f["url"] = "https://invalid.example"
+	d.plugin(down, req, 400)
+	delete(f, "url")
+	req["agent_call_authority"] = object{}
+	d.plugin(down, req, 400)
+	delete(req, "agent_call_authority")
+	req["user_id"] = uuid.NewString()
+	d.plugin(down, req, 404)
+	var n int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM end_users WHERE id::text=$1 OR session_id=$1", req["user_id"]).Scan(&n); err != nil || n != 0 {
+		t.Fatal(err, n)
+	}
+	input["user_id"] = "different-user"
+	d.plugin(up, input, 200)
+	var other string
+	if err := db.QueryRow(t.Context(), "SELECT id::text FROM end_users WHERE tenant_id=$1 AND session_id='different-user'", d.Tenant).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	req["user_id"] = other
+	d.plugin(down, req, 404)
+	input["conversation_id"] = uuid.NewString()
+	d.plugin(up, input, 404)
+}

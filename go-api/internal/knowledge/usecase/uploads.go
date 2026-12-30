@@ -28,12 +28,12 @@ type Uploads interface {
 }
 
 type Files struct {
-	Store     Uploads
-	Objects   blob.Store
-	Limits    domain.UploadLimits
-	Preview   crypto.Preview
-	BaseURL   string
-	Extractor document.Extractor
+	Store                Uploads
+	Objects              blob.Store
+	Limits               domain.UploadLimits
+	Preview              crypto.Preview
+	BaseURL, InternalURL string
+	Extractor            document.Extractor
 }
 
 func (f Files) Save(ctx context.Context, a domain.Scope, input domain.FileInput, knowledge bool) (domain.Upload, error) {

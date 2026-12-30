@@ -25,7 +25,11 @@ func (s *Service) AgentUploadURI(ctx context.Context, r domain.AgentUpload) (str
 	if r.Authority != nil {
 		return s.callUploadURI(ctx, r)
 	}
-	o, err := s.Store.FileOwner(ctx, r.FileOwner, true)
+	return s.signedUploadURI(ctx, r, true)
+}
+
+func (s *Service) signedUploadURI(ctx context.Context, r domain.AgentUpload, provision bool) (string, error) {
+	o, err := s.Store.FileOwner(ctx, r.FileOwner, provision)
 	if err != nil {
 		return "", err
 	}
@@ -182,4 +186,40 @@ func (s *Service) ResolvePluginUser(ctx context.Context, tenant, session string)
 		return domain.FileOwner{}, domain.ErrFileTenant
 	}
 	return s.Store.FileOwner(ctx, domain.FileOwner{Tenant: id.String(), User: session}, true)
+}
+
+// Plugins use the original signature without user_from and max_size.
+// The streaming endpoint still checks the actor and configured file limits.
+func (s *Service) PluginUploadURL(ctx context.Context, o domain.FileOwner, name, media string) (string, error) {
+	o.Role = ""
+	uri, err := s.signedUploadURI(ctx, domain.AgentUpload{FileOwner: o, Filename: name, MIME: media}, false)
+	if err != nil {
+		return "", err
+	}
+	return s.pluginFileURL(uri, false), nil
+}
+
+func (s *Service) pluginFileURL(uri string, external bool) string {
+	if !strings.HasPrefix(uri, "/files/") {
+		return uri
+	}
+	files := s.Workflows.Knowledge.Files
+	base := files.BaseURL
+	if !external && files.InternalURL != "" {
+		base = files.InternalURL
+	}
+	return strings.TrimRight(base, "/") + uri
+}
+
+func (s *Service) PluginDownload(ctx context.Context, r domain.AgentDownload, external bool) (object, error) {
+	r.Frontend = false
+	r.Authority = nil
+	data, err := s.AgentDownload(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	uri, _ := data["download_uri"].(string)
+	data["download_url"] = s.pluginFileURL(uri, external)
+	delete(data, "download_uri")
+	return data, nil
 }

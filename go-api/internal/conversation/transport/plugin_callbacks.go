@@ -11,6 +11,8 @@ import (
 )
 
 func (a API) pluginCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/download/file/request", httpserver.PluginInner(a.InnerKey, a.pluginDownloadRequest))
+	mux.HandleFunc("POST /inner/api/upload/file/request", a.pluginCall(a.pluginUploadRequest))
 	mux.HandleFunc("POST /inner/api/invoke/question-classifier", a.pluginCall(a.pluginNode("question-classifier")))
 	mux.HandleFunc("POST /inner/api/invoke/parameter-extractor", a.pluginCall(a.pluginNode("parameter-extractor")))
 	mux.HandleFunc("POST /inner/api/invoke/summary", a.pluginCall(a.pluginSummary))

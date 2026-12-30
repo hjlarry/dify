@@ -103,8 +103,9 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		deps.Vectors = vectorStores(store)
 	}
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
-		BaseURL: cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
-		Preview: crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
+		BaseURL:     cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
+		InternalURL: os.Getenv("INTERNAL_FILES_URL"),
+		Preview:     crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
 	s := &usecase.Service{
 		Rank:             adapter.Reranker{Resolver: deps.Models, Client: deps.RankClient}.RankDataset,
 		Vectors:          deps.Vectors,
