@@ -90,6 +90,7 @@ func main() {
 	chats.RegisterOpenAPI(open.Handle)
 	kb := knowledgehttp.API{Service: b.Knowledge}
 	kb.RegisterOpenAPI(mux, open.Handle)
+	kb.RegisterDeploymentFiles(mux, b.Console.Inner)
 	b.Console.RegisterKnowledgeMCP(mux, kb.ServeMCP)
 	open.Register(mux)
 	srv := &http.Server{

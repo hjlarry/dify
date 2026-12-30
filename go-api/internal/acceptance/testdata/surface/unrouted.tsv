@@ -217,9 +217,7 @@ POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
 POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
-POST	/files/appdeploy/resolve
 POST	/files/appdeploy/upload
-POST	/inner/api/enterprise/file-grants
 POST	/inner/api/knowledge-fs/background/jobs
 POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding

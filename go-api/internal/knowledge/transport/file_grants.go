@@ -1,0 +1,159 @@
+package transport
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+func (a API) RegisterDeploymentFiles(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("POST /inner/api/enterprise/file-grants", guard(a.mintDeploymentGrant))
+	mux.HandleFunc("POST /files/appdeploy/resolve", a.deploymentHandler("resolve", a.resolveDeployment))
+}
+
+type deploymentAction func(http.ResponseWriter, *http.Request, domain.DeploymentUser) error
+
+func (a API) deploymentHandler(scope string, action deploymentAction) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+		if !ok || !strings.EqualFold(scheme, "bearer") || token == "" {
+			writeError(w, domain.ErrInvalidGrant)
+			return
+		}
+		owner, err := a.Service.Files.AuthorizeDeployment(token, scope, time.Now())
+		if err == nil {
+			err = action(w, r, owner)
+		}
+		if err != nil {
+			writeError(w, err)
+		}
+	}
+}
+
+func fileRefs(data object, key string) ([]domain.GrantFileRef, bool) {
+	raw, present := data[key]
+	if !present {
+		return nil, true
+	}
+	list, ok := raw.([]any)
+	if !ok || len(list) > domain.MaxGrantFiles {
+		return nil, false
+	}
+	refs := make([]domain.GrantFileRef, len(list))
+	for i, item := range list {
+		m, _ := item.(object)
+		id, ok := m["id"].(string)
+		kind, _ := m["kind"].(string)
+		if !ok || kind != "upload" && kind != "tool" {
+			return nil, false
+		}
+		refs[i] = domain.GrantFileRef{ID: id, Kind: kind}
+	}
+	return refs, true
+}
+
+func grantInteger(raw any) (int64, bool) {
+	var value string
+	switch n := raw.(type) {
+	case json.Number:
+		value = n.String()
+	case string:
+		value = n
+	case bool:
+		if n {
+			return 1, true
+		}
+		return 0, true
+	default:
+		return 0, false
+	}
+	v, err := httpserver.OpenInteger(value)
+	return int64(v), err == nil
+}
+
+func grantRequest(data object) (domain.FileGrantRequest, error) {
+	var g domain.FileGrantRequest
+	tenant, tenantOK := data["tenant_id"].(string)
+	app, appOK := data["app_id"].(string)
+	subject, subjectOK := data["subject"].(string)
+	scopes, scopesOK := data["scopes"].([]any)
+	ttl, ttlOK := grantInteger(data["ttl_seconds"])
+	if !tenantOK || !appOK || !subjectOK || !scopesOK || !ttlOK || ttl <= 0 {
+		return g, domain.ErrGrantRequest
+	}
+	g.Tenant, g.App, g.Subject, g.TTL = tenant, app, subject, ttl
+	g.Scopes = make([]string, len(scopes))
+	for i, raw := range scopes {
+		scope, _ := raw.(string)
+		if !domain.ValidGrantScope(scope) {
+			return g, domain.ErrGrantRequest
+		}
+		g.Scopes[i] = scope
+	}
+	if raw, present := data["is_anonymous"]; present {
+		anon, ok := httpserver.InputBool(raw)
+		if !ok {
+			return g, domain.ErrGrantRequest
+		}
+		g.Anonymous = anon
+	}
+	if raw := data["run_deadline"]; raw != nil {
+		deadline, ok := grantInteger(raw)
+		if !ok {
+			return g, domain.ErrGrantRequest
+		}
+		g.Deadline = &deadline
+	}
+	if raw := data["actor_key_digest"]; raw != nil {
+		if _, ok := raw.(string); !ok {
+			return g, domain.ErrGrantRequest
+		}
+	}
+	var ok bool
+	g.Files, ok = fileRefs(data, "file_ids")
+	if !ok {
+		return g, domain.ErrGrantRequest
+	}
+	g.Optional, ok = fileRefs(data, "optional_file_ids")
+	if !ok {
+		return g, domain.ErrGrantRequest
+	}
+	return g, nil
+}
+
+func (a API) mintDeploymentGrant(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var data object
+	if !httpserver.DecodeJSON(w, r, &data, maxBody) {
+		return
+	}
+	request, err := grantRequest(data)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	result, err := a.Service.Files.MintDeploymentGrant(r.Context(), request, time.Now())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, result)
+}
+
+func (a API) resolveDeployment(w http.ResponseWriter, r *http.Request, user domain.DeploymentUser) error {
+	var data object
+	if !httpserver.DecodeJSON(w, r, &data, maxBody) {
+		return nil
+	}
+	refs, ok := fileRefs(data, "files")
+	if !ok {
+		return domain.ErrFileRequest
+	}
+	files, err := a.Service.Files.ResolveDeploymentFiles(r.Context(), user, refs, time.Now())
+	return respond(w, 200, object{"files": files}, err)
+}

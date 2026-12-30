@@ -1,0 +1,105 @@
+package acceptance_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+)
+
+func TestDeploymentFilesJourney(t *testing.T) {
+	ctx, db := t.Context(), pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.env = append(d.env, "INNER_API=true", "INNER_API_KEY=admin", "INNER_API_KEY_FOR_PLUGIN=plugin", "FILES_URL="+d.URL, "INTERNAL_FILES_URL=http://internal.test", "UPLOAD_IMAGE_FILE_SIZE_LIMIT=1")
+	stop := d.start("api")
+	d.Login()
+	app, _ := d.publish(graphLLM)
+	const path = "/inner/api/enterprise/file-grants"
+	const resolve = "/files/appdeploy/resolve"
+	request := object{"tenant_id": d.Tenant, "app_id": app, "subject": "外部用户", "is_anonymous": true, "scopes": []string{"upload", "resolve", "produce"}, "ttl_seconds": 7200, "actor_key_digest": "never-in-grant"}
+	mint := func(want int) object {
+		t.Helper()
+		data, headers := d.service("", "POST", path, request, want, map[string]string{"X-Inner-Api-Key": "admin"})
+		var result object
+		if err := json.Unmarshal(data, &result); err != nil || headers.Get("Cache-Control") != "no-store" {
+			t.Fatal("invalid mint response", err)
+		}
+		return result
+	}
+	d.service("", "POST", path, request, 401, map[string]string{"X-Inner-Api-Key": "plugin"})
+	request["ttl_seconds"] = 7201
+	if mint(400)["code"] != "grant_ttl_too_long" {
+		t.Fatal("session cap not enforced")
+	}
+	request["ttl_seconds"] = "3600"
+	request["subject"] = " "
+	if mint(400)["code"] != "invalid_subject" {
+		t.Fatal("invalid subject")
+	}
+	request["subject"] = "外部用户"
+	request["tenant_id"] = uuid.NewString()
+	if mint(404)["code"] != "app_not_found" {
+		t.Fatal("tenant mismatch")
+	}
+	request["tenant_id"] = d.Tenant
+	request["scopes"] = []string{"upload"}
+	uploadOnly := mint(200)["grant"].(string)
+	if d.json(uploadOnly, "POST", resolve, object{}, 403)["code"] != "grant_scope_denied" {
+		t.Fatal("wrong scope")
+	}
+	if d.json("invalid", "POST", resolve, object{}, 401)["code"] != "grant_invalid" {
+		t.Fatal("invalid token")
+	}
+	request["scopes"] = []string{"upload", "resolve", "produce"}
+	result := mint(200)
+	limits := result["limits"].(map[string]any)
+	if len(limits) != 6 || limits["image_file_size_limit"] != float64(1) || len(result["files"].([]any)) != 0 || len(result["optional_files"].([]any)) != 0 {
+		t.Fatal("wrong limits or missing empty arrays")
+	}
+	token := result["grant"].(string)
+	var user string
+	if err := db.QueryRow(ctx, `SELECT id::text FROM end_users WHERE app_id=$1 AND type='app-deploy' AND is_anonymous AND external_user_id='外部用户'`, app).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO upload_files(id,tenant_id,created_by,created_by_role,storage_type,key,name,size,extension,mime_type)
+ VALUES($1,$2,$3,'end_user','local',$4,'doc.txt',5,'txt','text/plain')`, id, d.Tenant, user, "upload_files/"+d.Tenant+"/"+id+".txt")
+	ref := object{"id": id, "kind": "upload"}
+	request["file_ids"] = []object{ref}
+	request["optional_file_ids"] = []object{ref}
+	result = mint(200)
+	if result["files"].([]any)[0].(map[string]any)["id"] != id || result["optional_files"].([]any)[0].(map[string]any)["ok"] != true {
+		t.Fatal("owned file missing")
+	}
+	request["subject"] = "other"
+	if mint(404)["code"] != "file_not_found" {
+		t.Fatal("required foreign file accepted")
+	}
+	delete(request, "file_ids")
+	other := mint(200)
+	foreign := other["optional_files"].([]any)[0].(map[string]any)
+	if foreign["ok"] != false || foreign["kind"] != nil || foreign["error"] != "not_found" || foreign["url"] != nil || foreign["name"] != nil {
+		t.Fatal("foreign metadata exposed")
+	}
+	stop()
+	d.start("api")
+	refs := object{"files": []object{ref, {"id": uuid.NewString(), "kind": "tool"}, ref}}
+	items := d.json(token, "POST", resolve, refs, 200)["files"].([]any)
+	owned := items[0].(map[string]any)
+	if len(items) != 3 || owned["ok"] != true || !strings.HasPrefix(owned["internal_url"].(string), "http://internal.test/files/appdeploy/") || owned["url"] == items[2].(map[string]any)["url"] || items[1].(map[string]any)["ok"] != false {
+		t.Fatal("bad resolution")
+	}
+	if d.json(other["grant"].(string), "POST", resolve, refs, 200)["files"].([]any)[0].(map[string]any)["ok"] != false {
+		t.Fatal("foreign reference allowed")
+	}
+	if d.json(token, "POST", resolve, object{"files": []object{{"id": id, "kind": "other"}}}, 400)["code"] != "invalid_request" {
+		t.Fatal("invalid kind")
+	}
+	pgtest.Exec(t, db, "DELETE FROM end_users WHERE id=$1", user)
+	if d.json(token, "POST", resolve, refs, 404)["code"] != "file_not_found" {
+		t.Fatal("deleted subject allowed")
+	}
+}
