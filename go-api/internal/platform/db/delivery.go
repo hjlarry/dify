@@ -29,14 +29,7 @@ func (q DeliveryQueue) receipt(id string) string { return q.Prefix + ":receipt:"
 func (q DeliveryQueue) keys(id string) []string  { return []string{q.due(), q.key(id), q.receipt(id)} }
 
 func (q DeliveryQueue) Stage(ctx context.Context, p redis.Pipeliner, id string, body any, ttl time.Duration) error {
-	if ttl < time.Millisecond {
-		return ErrDelivery
-	}
-	return q.stageAt(ctx, p, id, body, time.Now(), ttl)
-}
-
-func (q DeliveryQueue) stageAt(ctx context.Context, p redis.Pipeliner, id string, body any, at time.Time, ttl time.Duration) error {
-	if uuid.Validate(id) != nil || q.Prefix == "" {
+	if ttl < time.Millisecond || uuid.Validate(id) != nil || q.Prefix == "" {
 		return ErrDelivery
 	}
 	data, err := json.Marshal(body)
@@ -45,7 +38,7 @@ func (q DeliveryQueue) stageAt(ctx context.Context, p redis.Pipeliner, id string
 	}
 	p.Del(ctx, q.receipt(id))
 	p.Set(ctx, q.key(id), data, ttl)
-	p.ZAdd(ctx, q.due(), redis.Z{Member: id, Score: float64(at.UnixMilli())})
+	p.ZAdd(ctx, q.due(), redis.Z{Member: id, Score: float64(time.Now().UnixMilli())})
 	return nil
 }
 
@@ -57,14 +50,23 @@ func (q DeliveryQueue) Enqueue(ctx context.Context, id string, body any, ttl tim
 	return err
 }
 
-// Schedule persists an acknowledged delivery until a worker settles it.
-// The caller supplies a unique message ID even for repeated business requests.
+var scheduleDelivery = redis.NewScript(`
+if redis.call("EXISTS",KEYS[2])==1 then return 0 end
+redis.call("SET",KEYS[2],ARGV[3])
+redis.call("ZADD",KEYS[1],ARGV[2],ARGV[1])
+return 1`)
+
+// Schedule persists a delivery until settlement. Repeating a publication ID
+// cannot overwrite the active receipt, retry count or earliest delivery time.
 func (q DeliveryQueue) Schedule(ctx context.Context, id string, body any, at time.Time) error {
-	if q.Cache == nil || at.IsZero() {
+	if q.Cache == nil || q.Prefix == "" || uuid.Validate(id) != nil || at.IsZero() {
 		return ErrDelivery
 	}
-	_, err := q.Cache.TxPipelined(ctx, func(p redis.Pipeliner) error { return q.stageAt(ctx, p, id, body, at, 0) })
-	return err
+	data, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	return scheduleDelivery.Run(ctx, q.Cache, []string{q.due(), q.key(id)}, id, at.UnixMilli(), data).Err()
 }
 
 const DeliveryLease = time.Minute

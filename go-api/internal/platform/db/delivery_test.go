@@ -62,6 +62,12 @@ func TestScheduledDeliveries(t *testing.T) {
 	if claimed.Load() != 1 {
 		t.Fatal(claimed.Load())
 	}
+	if err := q.Schedule(ctx, id, job{id, 99}, now); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := q.Claim(ctx, &body, check); token != "" || err != nil {
+		t.Fatal("duplicate publication was claimed", token, err)
+	}
 	server.FastForward(db.DeliveryLease - time.Second)
 	due()
 	if q.Renew(ctx, id, receipt) != nil {
