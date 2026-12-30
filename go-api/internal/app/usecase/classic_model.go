@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/commercial"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
@@ -46,4 +48,42 @@ func (s *Service) PrepareClassicModel(ctx context.Context, sc domain.Scope, base
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func (s *Service) ConvertChat(ctx context.Context, sc domain.Scope, input domain.ChatConversion) (domain.View, error) {
+	sub, ok := identity.Console(ctx)
+	if !ok || sub.ID != sc.Tenant || sub.AccountID != sc.Account {
+		return nil, domain.ErrForbidden
+	}
+	if err := s.CheckCreation(ctx, sc.Tenant); err != nil {
+		return nil, err
+	}
+	input.HoldAccess = s.Auth.Config.Edition == "ENTERPRISE"
+	out, err := s.Apps.ConvertChat(ctx, sc, input)
+	if errors.Is(err, domain.ErrMissing) {
+		return nil, domain.ErrConsoleApp
+	}
+	if err != nil {
+		return nil, err
+	}
+	target := sc
+	target.App = out.ID
+	if input.HoldAccess {
+		if err = s.initializeWebAccess(ctx, target, "advanced-chat", sc.App, out.APIEnabled, out.SiteEnabled); err != nil {
+			return nil, err
+		}
+	}
+	if s.Auth.Config.RBACEnabled {
+		s.bindAppCreator(ctx, target, out.ID)
+	}
+	if s.Auth.Config.BillingEnabled {
+		if err = s.Auth.Sessions.InvalidateBilling(ctx, sc.Tenant); err != nil {
+			return nil, err
+		}
+	}
+	perms, err := s.Auth.Permissions(ctx, sub, commercial.Resources{App: out.ID})
+	if err != nil {
+		return nil, err
+	}
+	return domain.View{"new_app_id": out.ID, "permission_keys": append([]string{}, perms.App.For(out.ID)...)}, nil
 }

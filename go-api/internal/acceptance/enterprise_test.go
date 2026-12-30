@@ -110,6 +110,8 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 	stop := d.start("api")
 	d.Login()
 	src := d.JSON("POST", "apps", object{"mode": "chat", "name": "Source"}, 201)["id"].(string)
+	pgtest.Exec(t, pg, `UPDATE app_model_configs SET pre_prompt='Reply' WHERE app_id=$1`, src)
+	d.JSON("POST", "apps/"+src+"/site-enable", object{"enable_site": false}, 200)
 	stop()
 	var policy atomic.Value
 	policy.Store("private_all")
@@ -164,7 +166,7 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "WEBAPP_PUBLIC_ACCESS_ENABLED=false", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=test-initial")
 	d.start("api")
 	d.SignIn()
-	check := func(id any, mode string, online bool) {
+	check := func(id any, mode string, wantSite, wantAPI bool) {
 		t.Helper()
 		select {
 		case body := <-writes:
@@ -173,7 +175,7 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 			}
 			var site, api bool
 			err := pg.QueryRow(t.Context(), `SELECT enable_site,enable_api FROM apps WHERE id=$1 AND tenant_id=$2`, body["appId"], d.Tenant).Scan(&site, &api)
-			if err != nil || site != online || api != online {
+			if err != nil || site != wantSite || api != wantAPI {
 				t.Fatal("invalid app flags", site, api, err)
 			}
 		default:
@@ -181,18 +183,22 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 		}
 	}
 	fresh := d.JSON("POST", "apps", object{"name": "New", "mode": "workflow"}, 201)
-	check(fresh["id"], "private", true)
+	check(fresh["id"], "private", true, true)
 	imported := d.JSON("POST", "apps/imports", object{"mode": "yaml-content", "yaml_content": "version: 0.7.0\nkind: app\napp: {mode: chat, name: Imported}\nmodel_config:\n  model: {provider: demo, name: chat, mode: chat, completion_params: {}}\n"}, 200)
-	check(imported["app_id"], "private", true)
+	check(imported["app_id"], "private", true, true)
 	for _, test := range []struct{ source, want string }{{"private_all", "private_all"}, {"public", "private"}, {"unavailable", "private"}, {"sso_verified", "sso_verified"}} {
 		policy.Store(test.source)
 		clone := d.JSON("POST", "apps/"+src+"/copy", object{"name": "Clone"}, 201)
-		check(clone["id"], test.want, true)
+		check(clone["id"], test.want, true, true)
 	}
+	converted := d.JSON("POST", "apps/"+src+"/convert-to-workflow", object{}, 200)
+	check(converted["new_app_id"], "sso_verified", false, true)
 	fail.Store(true)
 	d.JSON("POST", "apps", object{"name": "Offline", "mode": "chat"}, 503)
-	check(nil, "private", false)
-	if reads.Load() != 4 || len(writes) != 0 {
+	check(nil, "private", false, false)
+	d.JSON("POST", "apps/"+src+"/convert-to-workflow", object{}, 503)
+	check(nil, "sso_verified", false, false)
+	if reads.Load() != 6 || len(writes) != 0 {
 		t.Fatal("unexpected policy calls", reads.Load(), len(writes))
 	}
 }

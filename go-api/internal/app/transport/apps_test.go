@@ -199,3 +199,30 @@ func TestConsoleApplications(t *testing.T) {
 	f.call("DELETE", path, "", 204)
 	f.call("GET", path, "", 404)
 }
+
+func TestConvertChatAccess(t *testing.T) {
+	f := setup(t)
+	id := f.call("POST", "/apps", `{"name":"Source","mode":"chat"}`, 201)["id"].(string)
+	path := "/apps/" + id + "/convert-to-workflow"
+	pgtest.Exec(t, f.db, "UPDATE app_model_configs SET pre_prompt='Reply' WHERE app_id=$1", id)
+	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='normal'")
+	f.call("POST", path, "{}", 403)
+	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='editor'")
+	access := &rosterAccess{denied: true}
+	f.auth.Config.RBACEnabled = true
+	f.auth.Enterprise = access
+	f.call("POST", path, "{}", 403)
+	if access.kind != "app" || access.scene != "app_edit" || access.id != id {
+		t.Fatal(access)
+	}
+	access.denied = false
+	f.call("POST", "/apps/"+uuid.NewString()+"/convert-to-workflow", "{}", 404)
+	result := f.call("POST", path, "{}", 200)
+	if access.creator != f.account || access.resource != result["new_app_id"] || access.resource == id {
+		t.Fatal("creator binding", result, access)
+	}
+	var n int
+	if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM apps").Scan(&n); err != nil || n != 2 {
+		t.Fatal("unauthorized conversion", n, err)
+	}
+}

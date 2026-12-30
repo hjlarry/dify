@@ -162,3 +162,96 @@ func TestClassicModelJourney(t *testing.T) {
 	pgtest.Exec(t, db, "UPDATE tenant_account_joins SET role='normal' WHERE tenant_id=$1 AND account_id=$2", d.Tenant, d.Account)
 	save(403)
 }
+
+func TestConvertChatJourney(t *testing.T) {
+	var calls atomic.Int32
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if c.Path == "dispatch/llm/invoke" {
+			round := calls.Add(1)
+			data := c.Body["data"].(object)
+			prompt, _ := json.Marshal(data["prompt_messages"])
+			expected := []string{"Discuss 海洋", "How deep?"}
+			if round == 2 {
+				expected = []string{"Discuss Arctic", "narwhal", "Pond Inlet"}
+			}
+			for _, phrase := range expected {
+				if !bytes.Contains(prompt, []byte(phrase)) {
+					t.Errorf("prompt missing %q: %s", phrase, prompt)
+				}
+			}
+			if bytes.Contains(prompt, []byte("{{")) {
+				t.Errorf("converted prompt: %s", prompt)
+			}
+		}
+		if !mock.Model(w, c) {
+			t.Error("unexpected daemon call", c.Path)
+			http.NotFound(w, r)
+		}
+	})
+	d := isolated(t, pgtest.Open(t), daemon)
+	d.start("api")
+	d.Login()
+	d.JSON("POST", current+"model-providers/"+mock.Provider+"/credentials", object{"credentials": object{"api_key": "fixture-key"}}, 201)
+	src := d.JSON("POST", "apps", object{"name": "Classic", "mode": "chat"}, 201)["id"].(string)
+	root := "apps/" + src
+	d.JSON("POST", root+"/convert-to-workflow", object{}, 400)
+	form := classicForm()
+	form["pre_prompt"] = "Discuss {{topic}}"
+	form["user_input_form"] = []object{{"text-input": object{"label": "Topic", "variable": "topic", "required": true}}}
+	form["opening_statement"] = "Welcome"
+	d.JSON("POST", root+"/model-config", form, 200)
+	d.JSON("POST", root+"/convert-to-workflow", object{"name": 12}, 422)
+	result := d.JSON("POST", root+"/convert-to-workflow", object{"name": "Chatflow", "mode": "workflow", "icon": "🐳"}, 200)
+	newid, ok := result["new_app_id"].(string)
+	if !ok || newid == "" || newid == src || len(result["permission_keys"].([]any)) == 0 {
+		t.Fatal(result)
+	}
+	path := "apps/" + newid
+	meta := d.JSON("GET", path, nil, 200)
+	if meta["mode"] != "advanced-chat" || meta["name"] != "Chatflow" || meta["icon"] != "🐳" || meta["icon_background"] != "#FFEAD5" {
+		t.Fatal("converted metadata", meta)
+	}
+	d.JSON("POST", path+"/convert-to-workflow", object{}, 404)
+	draft := d.JSON("GET", path+"/workflows/draft", nil, 200)
+	if draft["features"].(object)["opening_statement"] != "Welcome" || len(draft["graph"].(object)["nodes"].([]any)) != 3 {
+		t.Fatal("missing converted draft")
+	}
+	d.JSON("POST", path+"/workflows/publish", object{}, 200)
+	key := d.JSON("POST", path+"/api-keys", object{}, 201)["token"].(string)
+	raw, _ := d.service(key, "POST", "/v1/chat-messages", object{"inputs": object{"topic": "海洋"}, "query": "How deep?", "user": "visitor", "response_mode": "blocking", "auto_generate_name": false}, 200)
+	var resp object
+	if json.Unmarshal(raw, &resp) != nil || resp["answer"] != "hello world" || calls.Load() != 1 {
+		t.Fatalf("chatflow execution: %s (%d model invocations)", raw, calls.Load())
+	}
+	original := d.JSON("GET", root, nil, 200)
+	if original["mode"] != "chat" || original["name"] != "Classic" || original["model_config"].(object)["pre_prompt"] != "Discuss {{topic}}" {
+		t.Fatal("source changed")
+	}
+	d.start("worker")
+	ds := d.JSON("POST", "datasets", object{"name": "Expeditions", "indexing_technique": "economy"}, 201)["id"].(string)
+	dsKey := d.JSON("POST", "datasets/api-keys", object{"dataset_ids": []string{ds}}, 200)["token"].(string)
+	collection := "/v1/datasets/" + ds
+	doc := d.json(dsKey, "POST", collection+"/document/create-by-text", object{"name": "Guide", "text": "The narwhal lives near Pond Inlet.", "indexing_technique": "economy", "process_rule": object{"mode": "automatic"}}, 200)["document"].(object)["id"].(string)
+	d.await("converted app dataset", func() bool {
+		return d.json(dsKey, "GET", collection+"/documents/"+doc, nil, 200)["display_status"] == "available"
+	})
+	form["dataset_configs"] = object{"retrieval_model": "multiple", "top_k": 2, "reranking_enabled": false, "datasets": object{"strategy": "router", "datasets": []object{{"dataset": object{"enabled": true, "id": ds}}}}}
+	form["retriever_resource"] = object{"enabled": true}
+	d.JSON("POST", root+"/model-config", form, 200)
+	again := d.JSON("POST", root+"/convert-to-workflow", object{}, 200)
+	path = "apps/" + again["new_app_id"].(string)
+	if meta = d.JSON("GET", path, nil, 200); meta["name"] != "Default Name" || meta["icon"] != "🤖" {
+		t.Fatal("conversion defaults", meta)
+	}
+	d.JSON("POST", path+"/workflows/publish", object{}, 200)
+	key = d.JSON("POST", path+"/api-keys", object{}, 201)["token"].(string)
+	reply := d.json(key, "POST", "/v1/chat-messages", object{"inputs": object{"topic": "Arctic"}, "query": "narwhal", "user": "visitor", "response_mode": "blocking", "auto_generate_name": false}, 200)
+	if reply["answer"] != "hello world" || calls.Load() != 2 {
+		t.Fatal("converted retrieval", reply, calls.Load())
+	}
+	meta, _ = reply["metadata"].(object)
+	sources, _ := meta["retriever_resources"].([]any)
+	if len(sources) != 1 || sources[0].(object)["document_id"] != doc || sources[0].(object)["dataset_id"] != ds {
+		t.Fatal("missing chatflow citations", meta)
+	}
+}
