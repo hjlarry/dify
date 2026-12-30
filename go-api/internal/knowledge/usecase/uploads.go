@@ -16,6 +16,7 @@ import (
 )
 
 type Uploads interface {
+	SaveDeploymentTool(ctx context.Context, file domain.Upload) error
 	DeploymentUser(ctx context.Context, r domain.FileGrantRequest) (domain.DeploymentUser, error)
 	DeploymentUserExists(ctx context.Context, user domain.DeploymentUser) (bool, error)
 	DeploymentFiles(ctx context.Context, user domain.DeploymentUser, refs []domain.GrantFileRef) (map[domain.GrantFileRef]domain.GrantedFile, error)

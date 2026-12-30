@@ -214,9 +214,7 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/<string:upload_session_id>/small-file
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
-POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
-POST	/files/appdeploy/upload
 POST	/inner/api/knowledge-fs/background/jobs
 POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding

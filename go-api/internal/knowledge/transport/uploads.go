@@ -112,6 +112,11 @@ func multipartInput(w http.ResponseWriter, r *http.Request, limit int64) (*domai
 }
 
 func readMultipart(w http.ResponseWriter, r *http.Request, limit int64, requireMedia bool) (*domain.FileInput, map[string]string, error) {
+	return readLimitedMultipart(w, r, limit, requireMedia, nil)
+}
+
+// Use the file's own limit as soon as the part headers are available.
+func readLimitedMultipart(w http.ResponseWriter, r *http.Request, limit int64, requireMedia bool, partLimit func(name, media string) int64) (*domain.FileInput, map[string]string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit+maxBody+(1<<20))
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -157,11 +162,15 @@ func readMultipart(w http.ResponseWriter, r *http.Request, limit int64, requireM
 		if filename == "" {
 			return nil, nil, domain.ErrFileName
 		}
-		data, err := io.ReadAll(io.LimitReader(part, limit+1))
-		if err != nil || int64(len(data)) > limit {
+		media, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		size := limit
+		if partLimit != nil {
+			size = min(size, partLimit(filename, media))
+		}
+		data, err := io.ReadAll(io.LimitReader(part, size+1))
+		if err != nil || int64(len(data)) > size {
 			return nil, nil, domain.ErrTooLarge
 		}
-		media, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
 		if requireMedia && media == "" {
 			return nil, nil, domain.ErrType
 		}

@@ -79,3 +79,14 @@ func (s *Store) DeploymentFiles(ctx context.Context, user domain.DeploymentUser,
 	}
 	return result, nil
 }
+
+func (s *Store) SaveDeploymentTool(ctx context.Context, file domain.Upload) error {
+	n, err := sqlc.New(s.Pool).InsertGrantedToolFile(ctx, sqlc.InsertGrantedToolFileParams{
+		Tenant: file.Tenant, Actor: file.Actor, ActorRole: "end-user", FileID: file.ID, ObjectKey: file.Key,
+		Filename: file.Name, Media: file.Media, Size: int32(file.Size),
+	})
+	if err == nil && n != 1 {
+		return domain.ErrGrantFile
+	}
+	return err
+}

@@ -19,6 +19,8 @@ func (a API) RegisterDeploymentFiles(mux *http.ServeMux, guard func(http.Handler
 	mux.HandleFunc("POST /inner/api/enterprise/file-grants", guard(a.mintDeploymentGrant))
 	mux.HandleFunc("POST /files/appdeploy/resolve", a.deploymentHandler("resolve", a.resolveDeployment))
 	mux.HandleFunc("GET /files/appdeploy/{file}/content", a.deploymentContent)
+	mux.HandleFunc("POST /files/appdeploy/upload", a.deploymentHandler("upload", a.deploymentUpload(false)))
+	mux.HandleFunc("POST /files/appdeploy/produced", a.deploymentHandler("produce", a.deploymentUpload(true)))
 }
 
 type deploymentAction func(http.ResponseWriter, *http.Request, domain.DeploymentUser) error
@@ -195,5 +197,26 @@ func (a API) deploymentContent(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(200)
 	if r.Method != http.MethodHead {
 		_, _ = io.CopyN(w, reader, file.Size)
+	}
+}
+
+func (a API) deploymentUpload(produced bool) deploymentAction {
+	return func(w http.ResponseWriter, r *http.Request, user domain.DeploymentUser) error {
+		files := a.Service.Files
+		l := files.Limits
+		input, _, err := readLimitedMultipart(w, r, int64(max(l.File, l.Image, l.Audio, l.Video))<<20, false, func(name, media string) int64 { return files.DeploymentLimit(name, media, produced) })
+		if err != nil {
+			return err
+		}
+		if input == nil {
+			return domain.ErrNoFile
+		}
+		var result object
+		if produced {
+			result, err = files.DeploymentProduct(r.Context(), user, *input)
+		} else {
+			result, err = files.DeploymentUpload(r.Context(), user, *input, false)
+		}
+		return respond(w, 201, result, err)
 	}
 }

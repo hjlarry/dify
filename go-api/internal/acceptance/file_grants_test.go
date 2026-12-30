@@ -122,8 +122,52 @@ func TestDeploymentFilesJourney(t *testing.T) {
 	if h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename*=UTF-8''%E5%9B%BE%201.svg" {
 		t.Fatal(h)
 	}
+	testDeploymentUploads(t, d, token, uploadOnly, other["grant"].(string), resolve)
 	pgtest.Exec(t, db, "DELETE FROM end_users WHERE id=$1", user)
+	d.sendParts(token, "/files/appdeploy/upload", 404, uploadPart{"file", "deleted.png", "test"})
+	d.sendParts(token, "/files/appdeploy/produced", 404, uploadPart{"file", "deleted.png", "test"})
 	if d.json(token, "POST", resolve, refs, 404)["code"] != "file_not_found" {
 		t.Fatal("deleted subject allowed")
+	}
+}
+
+func testDeploymentUploads(t *testing.T, d *deployment, token, uploadOnly, other, resolve string) {
+	const base = "/files/appdeploy/"
+	part := uploadPart{"file", "test.png", "data"}
+	d.sendParts(uploadOnly, base+"produced", 403, part)
+	d.sendParts(uploadOnly, base+"upload", 400, uploadPart{"note", "", "empty"})
+	d.sendParts(uploadOnly, base+"upload", 400, part, uploadPart{"other", "x.txt", "test"})
+	for route, kind := range map[string]string{"upload": "upload", "produced": "tool"} {
+		file := uploadPart{"file", "photo.png", strings.Repeat("a", 1<<20)}
+		raw, _ := d.sendParts(token, base+route, 201, file)
+		var got object
+		if err := json.Unmarshal(raw, &got); err != nil || got["name"] != file.name || got["size"] != float64(len(file.content)) {
+			t.Fatal("bad upload metadata", err)
+		}
+		var link string
+		if kind == "tool" {
+			link = got["url"].(string)
+			if !strings.HasPrefix(got["internal_url"].(string), "http://internal.test/files/") {
+				t.Fatal("missing internal URL")
+			}
+		} else {
+			link = got["source_url"].(string)
+		}
+		data, _ := d.service("", "GET", strings.TrimPrefix(link, d.URL), nil, 200)
+		if string(data) != file.content {
+			t.Fatal("content mismatch", kind)
+		}
+		check := func(key string, want bool) {
+			t.Helper()
+			refs := object{"files": []object{{"id": got["id"], "kind": kind}}}
+			item := d.json(key, "POST", resolve, refs, 200)["files"].([]any)[0].(map[string]any)
+			if item["ok"] != want || want && item["extension"] != "png" {
+				t.Fatal("file ownership mismatch", kind)
+			}
+		}
+		check(token, true)
+		check(other, false)
+		file.content += "a"
+		d.sendParts(token, base+route, 413, file)
 	}
 }
