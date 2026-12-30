@@ -28,7 +28,7 @@ func TestTraceDeliveryClaims(t *testing.T) {
 	const wait, lease = 3 * time.Minute, 2 * time.Minute
 	pending := func(want int) {
 		t.Helper()
-		refs, err := s.PendingTraces(ctx, wait, lease)
+		refs, err := s.PendingTraces(ctx, wait, lease, true)
 		if err != nil || len(refs) != want || want == 1 && refs[0] != ref {
 			t.Fatal("pending", err, refs)
 		}
@@ -100,6 +100,9 @@ func TestTraceDeliveryClaims(t *testing.T) {
 	}
 	exec(`UPDATE application_trace_runs SET export_heartbeat_at=now()-interval '5 minutes' WHERE id=$1`, ref.ID)
 	pending(1)
+	if refs, err := s.PendingTraces(ctx, wait, lease, false); err != nil || len(refs) != 0 {
+		t.Fatal("recovery disabled", err, refs)
+	}
 	if ok, err := s.ClaimTrace(ctx, ref, uuid.NewString(), wait, lease); err != nil || ok {
 		t.Fatal("expired", ok, err)
 	}

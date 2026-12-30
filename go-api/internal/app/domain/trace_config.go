@@ -106,6 +106,22 @@ func traceDate(t time.Time) string {
 	return t.Format("2006-01-02 15:04:05.000000")
 }
 
+// TraceProjectURL returns a verified project link, not the fallback home
+// page shown by Console when a provider has no project key.
+func TraceProjectURL(name string, stored provider.Credentials) string {
+	if key := text(stored["project_key"]); name == "langfuse" && key != "" {
+		if host, err := traceBase(name, stored); err == nil {
+			return host + "/project/" + url.PathEscape(key)
+		}
+		return ""
+	}
+	raw := text(stored["project_url"])
+	if u, err := url.Parse(raw); err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http") {
+		return raw
+	}
+	return ""
+}
+
 // Present does not decrypt credentials. Use an allowlist for damaged legacy
 // rows too, so an unknown field cannot turn into a credential disclosure.
 func (r TraceConfig) Present() (View, error) {
@@ -135,17 +151,10 @@ func (r TraceConfig) Present() (View, error) {
 		}
 	}
 	if err == nil && len(configured) == len(keys) {
-		if raw := text(stored["project_url"]); raw != "" {
-			if u, e := url.Parse(raw); e == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http") {
-				values["project_url"] = raw
-			}
-		}
-		if r.Provider == "langfuse" {
-			if key := text(stored["project_key"]); key != "" {
-				values["project_url"] = host + "/project/" + url.PathEscape(key)
-			} else if values["project_url"] == nil {
-				values["project_url"] = host
-			}
+		if project := TraceProjectURL(r.Provider, stored); project != "" {
+			values["project_url"] = project
+		} else if r.Provider == "langfuse" {
+			values["project_url"] = host
 		}
 	}
 	return View{"id": r.ID, "app_id": r.App, "tracing_provider": r.Provider, "tracing_config": values,

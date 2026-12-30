@@ -36,10 +36,11 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uui
 -- name: PendingTraceDeliveries :many
 SELECT r.tenant_id::text AS tenant,r.app_id::text AS app,r.id::text AS run
 FROM application_trace_runs r
-WHERE (r.state='exporting' AND coalesce(r.export_heartbeat_at,r.export_started_at)<sqlc.arg(expired)::timestamp)
+WHERE (sqlc.arg(reconcile)::boolean AND r.state='exporting' AND coalesce(r.export_heartbeat_at,r.export_started_at)<sqlc.arg(expired)::timestamp)
    OR (r.state IN ('collecting','ready','retrying')
        AND (r.next_attempt_at IS NULL OR r.next_attempt_at<=sqlc.arg(at)::timestamp)
-       AND (r.terminal_at IS NULL OR r.terminal_at<sqlc.arg(timeout)::timestamp OR NOT EXISTS (
+       AND r.outer_trace IS NOT NULL AND r.outer_trace::text<>'null'
+       AND ((sqlc.arg(reconcile)::boolean AND r.terminal_at<sqlc.arg(timeout)::timestamp) OR NOT EXISTS (
            SELECT 1 FROM application_trace_invocations i WHERE i.run_id=r.id AND NOT i.finalized)))
 ORDER BY r.terminal_at IS NULL,r.updated_at,r.id LIMIT 100;
 

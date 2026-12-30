@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	"github.com/langgenius/dify/go-api/internal/app/adapter"
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -71,6 +72,14 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	if cfg.Console.Trace {
+		traces := apps.TraceWorker{
+			Queue: b.Apps.Apps, Vault: b.Apps.Vault, Exporter: adapter.NewTraceExporter(),
+			Lease: cfg.Tracing.Lease, Wait: cfg.Tracing.Wait, MaxAttempts: cfg.Tracing.MaxAttempts,
+			RetentionDays: cfg.Tracing.RetentionDays, Reconcile: cfg.Tracing.Reconcile, Parallelism: worker.Parallelism,
+		}
+		group.Go(func() error { return traces.Run(work, logger) })
+	}
 	if cfg.RBACEnabled {
 		group.Go(func() error { return b.Console.Auth.RunAccessSync(work, logger) })
 	}

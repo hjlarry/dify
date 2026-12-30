@@ -129,18 +129,20 @@ func (q *Queries) LockTraceDelivery(ctx context.Context, arg LockTraceDeliveryPa
 const pendingTraceDeliveries = `-- name: PendingTraceDeliveries :many
 SELECT r.tenant_id::text AS tenant,r.app_id::text AS app,r.id::text AS run
 FROM application_trace_runs r
-WHERE (r.state='exporting' AND coalesce(r.export_heartbeat_at,r.export_started_at)<$1::timestamp)
+WHERE ($1::boolean AND r.state='exporting' AND coalesce(r.export_heartbeat_at,r.export_started_at)<$2::timestamp)
    OR (r.state IN ('collecting','ready','retrying')
-       AND (r.next_attempt_at IS NULL OR r.next_attempt_at<=$2::timestamp)
-       AND (r.terminal_at IS NULL OR r.terminal_at<$3::timestamp OR NOT EXISTS (
+       AND (r.next_attempt_at IS NULL OR r.next_attempt_at<=$3::timestamp)
+       AND r.outer_trace IS NOT NULL AND r.outer_trace::text<>'null'
+       AND (($1::boolean AND r.terminal_at<$4::timestamp) OR NOT EXISTS (
            SELECT 1 FROM application_trace_invocations i WHERE i.run_id=r.id AND NOT i.finalized)))
 ORDER BY r.terminal_at IS NULL,r.updated_at,r.id LIMIT 100
 `
 
 type PendingTraceDeliveriesParams struct {
-	Expired pgtype.Timestamp `json:"expired"`
-	At      pgtype.Timestamp `json:"at"`
-	Timeout pgtype.Timestamp `json:"timeout"`
+	Reconcile bool             `json:"reconcile"`
+	Expired   pgtype.Timestamp `json:"expired"`
+	At        pgtype.Timestamp `json:"at"`
+	Timeout   pgtype.Timestamp `json:"timeout"`
 }
 
 type PendingTraceDeliveriesRow struct {
@@ -150,7 +152,12 @@ type PendingTraceDeliveriesRow struct {
 }
 
 func (q *Queries) PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error) {
-	rows, err := q.db.Query(ctx, pendingTraceDeliveries, arg.Expired, arg.At, arg.Timeout)
+	rows, err := q.db.Query(ctx, pendingTraceDeliveries,
+		arg.Reconcile,
+		arg.Expired,
+		arg.At,
+		arg.Timeout,
+	)
 	if err != nil {
 		return nil, err
 	}

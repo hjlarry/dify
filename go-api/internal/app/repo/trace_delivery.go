@@ -88,9 +88,9 @@ func (s *Store) RenewTrace(ctx context.Context, ref domain.TraceRunRef, token st
 	return rows == 1, err
 }
 
-func (s *Store) PendingTraces(ctx context.Context, wait, lease time.Duration) ([]domain.TraceRunRef, error) {
+func (s *Store) PendingTraces(ctx context.Context, wait, lease time.Duration, reconcile bool) ([]domain.TraceRunRef, error) {
 	now := time.Now()
-	rows, err := sqlc.New(s.Pool).PendingTraceDeliveries(ctx, sqlc.PendingTraceDeliveriesParams{At: traceTime(now), Timeout: traceTime(now.Add(-wait)), Expired: traceTime(now.Add(-lease))})
+	rows, err := sqlc.New(s.Pool).PendingTraceDeliveries(ctx, sqlc.PendingTraceDeliveriesParams{Reconcile: reconcile, At: traceTime(now), Timeout: traceTime(now.Add(-wait)), Expired: traceTime(now.Add(-lease))})
 	if err != nil {
 		return nil, err
 	}
