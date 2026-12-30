@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"regexp"
 
 	"github.com/google/uuid"
@@ -21,6 +22,8 @@ const (
 type LifecycleScope struct {
 	Tenant, Control, Remote, Operation, Trace string
 }
+
+var ErrRemoteSpaceDeleted = errors.New("KnowledgeFS space already deleted")
 
 type IssueLifecycle func(context.Context, LifecycleScope) (string, error)
 
