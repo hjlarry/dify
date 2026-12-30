@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"io/fs"
 	"slices"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	chat "github.com/langgenius/dify/go-api/internal/conversation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	conversation "github.com/langgenius/dify/go-api/internal/conversation/repo"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/repo"
@@ -238,4 +241,56 @@ func TestConversationDetachForeignTool(t *testing.T) {
 	r.check("count(*)=2 FROM conversations")
 	r.check("count(*)=2 FROM messages")
 	r.check("object_keys IS NULL FROM go_conversation_deletions")
+}
+
+type interruptedDelete struct {
+	blob.Store
+	removed int
+}
+
+func (s *interruptedDelete) Remove(ctx context.Context, key string) error {
+	if s.removed > 0 {
+		return fs.ErrPermission
+	}
+	if err := s.Store.Remove(ctx, key); err != nil {
+		return err
+	}
+	s.removed++
+	return nil
+}
+
+func TestConversationDeletionRestart(t *testing.T) {
+	r := newRemovalCase(t)
+	ctx := t.Context()
+	store := &interruptedDelete{Store: r.files.Objects}
+	keys := []string{"tools/" + r.tenant + "/a.txt", "tools/" + r.tenant + "/b.txt"}
+	for _, key := range keys {
+		if err := store.Create(ctx, key, []byte(key)); err != nil {
+			t.Fatal(err)
+		}
+		r.exec("INSERT INTO tool_files(user_id,tenant_id,conversation_id,file_key,mimetype,name,size) VALUES($1,$2,$3,$4,'text/plain','result.txt',1)", r.actor, r.tenant, r.id, key)
+	}
+	r.exec("UPDATE go_conversation_deletions SET available_at=now()")
+	s := &chat.Service{Store: r.store}
+	if ok, err := s.DeleteNext(ctx, r.files, store); !ok || !errors.Is(err, fs.ErrPermission) || store.removed != 1 {
+		t.Fatal("expected interrupted cleanup", ok, err)
+	}
+	r.check("count(*)=1 AND bool_and(id=$1) FROM conversations", r.live)
+	r.check("count(*)=0 FROM tool_files")
+	r.check("cardinality(object_keys)=2 AND available_at>now() AND lease IS NULL FROM go_conversation_deletions")
+	r.exec("DELETE FROM apps")
+	r.exec("UPDATE go_conversation_deletions SET available_at=now()")
+	restarted := &chat.Service{Store: conversation.Store{Pool: r.pool}}
+	if ok, err := restarted.DeleteNext(ctx, r.files, store.Store); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	r.check("count(*)=0 FROM go_conversation_deletions")
+	for _, key := range keys {
+		if _, err := store.Size(ctx, key); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal("object still present", err)
+		}
+	}
+	if ok, err := restarted.DeleteNext(ctx, r.files, store.Store); ok || err != nil {
+		t.Fatal(ok, err)
+	}
 }

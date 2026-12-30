@@ -50,6 +50,7 @@ func TestScheduledRetention(t *testing.T) {
 }
 
 func TestActivityHandoff(t *testing.T) {
+	t.Setenv("ENABLE_CONVERSATION_CLEANUP_TASK", "false")
 	t.Setenv("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", "false")
 	t.Setenv("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", "false")
 	t.Setenv("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", "true")

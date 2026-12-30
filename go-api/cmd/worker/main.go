@@ -17,6 +17,7 @@ import (
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	"github.com/langgenius/dify/go-api/internal/app/adapter"
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
+	uploads "github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
@@ -106,6 +107,10 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if b.Console.Auth.Mail != nil {
 		group.Go(func() error { return b.Console.Auth.RunAccountMail(work, logger) })
 	}
+	group.Go(func() error {
+		cleaner := &uploads.Store{Pool: b.Storage.PG, Objects: b.Objects}
+		return b.Chats.RunDeletions(work, cleaner, b.Objects, logger)
+	})
 	deletions := apps.DeletionWorker{Apps: b.Apps.Apps, Uploads: b.Knowledge.Store, Objects: b.Objects}
 	switch cfg.Edition {
 	case "ENTERPRISE":

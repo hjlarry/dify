@@ -227,7 +227,24 @@ func TestConvertChatJourney(t *testing.T) {
 	if original["mode"] != "chat" || original["name"] != "Classic" || original["model_config"].(object)["pre_prompt"] != "Discuss {{topic}}" {
 		t.Fatal("source changed")
 	}
+	conversation := resp["conversation_id"].(string)
+	remove := "/v1/conversations/" + conversation
+	d.service(key, "DELETE", remove, object{"user": "other"}, 404)
+	d.service(key, "DELETE", remove, object{"user": "visitor"}, 204)
+	var queued bool
+	if err := d.Storage.PG.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM conversations c JOIN go_conversation_deletions q
+        ON c.id=q.conversation_id AND c.app_id=q.app_id WHERE c.id=$1 AND c.is_deleted)`, conversation).Scan(&queued); err != nil || !queued {
+		t.Fatal("missing durable cleanup", err)
+	}
 	d.start("worker")
+	d.await("conversation message cleanup", func() bool {
+		var removed bool
+		err := d.Storage.PG.QueryRow(t.Context(), `SELECT NOT EXISTS(SELECT FROM conversations WHERE id=$1)
+            AND NOT EXISTS(SELECT FROM messages WHERE conversation_id=$1)
+            AND NOT EXISTS(SELECT FROM go_conversation_deletions WHERE conversation_id=$1)`, conversation).Scan(&removed)
+		return err == nil && removed
+	})
+	d.service(key, "DELETE", remove, object{"user": "visitor"}, 404)
 	ds := d.JSON("POST", "datasets", object{"name": "Expeditions", "indexing_technique": "economy"}, 201)["id"].(string)
 	dsKey := d.JSON("POST", "datasets/api-keys", object{"dataset_ids": []string{ds}}, 200)["token"].(string)
 	collection := "/v1/datasets/" + ds

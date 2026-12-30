@@ -9,10 +9,11 @@ import (
 )
 
 type Maintenance struct {
-	Zone                            string
-	DayStep, OAuthDays, SandboxDays int
-	OAuth, Embeddings               bool
-	TokenUsage                      time.Duration
+	Zone                             string
+	DayStep, OAuthDays, SandboxDays  int
+	OAuth, Embeddings                bool
+	TokenUsage, ConversationInterval time.Duration
+	ConversationBatch                int32
 }
 
 func maintenanceEnabled(name string, defaultValue bool) (bool, error) {
@@ -33,6 +34,18 @@ func maintenanceNumber(name, def string) int {
 	return int(n)
 }
 
+func maintenanceInterval(flag string, enabled bool, key, fallback string, unit time.Duration) (time.Duration, error) {
+	on, err := maintenanceEnabled(flag, enabled)
+	if err != nil || !on {
+		return 0, err
+	}
+	n := maintenanceNumber(key, fallback)
+	if n < 1 || int64(n) > math.MaxInt64/int64(2*unit) {
+		return 0, errors.New("invalid " + key)
+	}
+	return time.Duration(n) * unit, nil
+}
+
 func LoadMaintenance() (Maintenance, error) {
 	c := Maintenance{Zone: envOr("LOG_TZ", "UTC")}
 	var err error
@@ -42,16 +55,15 @@ func LoadMaintenance() (Maintenance, error) {
 	if c.Embeddings, err = maintenanceEnabled("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", false); err != nil {
 		return c, err
 	}
-	enabled, err := maintenanceEnabled("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", true)
-	if err != nil {
+	if c.TokenUsage, err = maintenanceInterval("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", true, "API_TOKEN_LAST_USED_UPDATE_INTERVAL", "30", time.Minute); err != nil {
 		return c, err
 	}
-	if enabled {
-		m := maintenanceNumber("API_TOKEN_LAST_USED_UPDATE_INTERVAL", "30")
-		if m < 1 || int64(m) > math.MaxInt64/int64(2*time.Minute) {
-			return c, errors.New("invalid API_TOKEN_LAST_USED_UPDATE_INTERVAL")
-		}
-		c.TokenUsage = time.Duration(m) * time.Minute
+	if c.ConversationInterval, err = maintenanceInterval("ENABLE_CONVERSATION_CLEANUP_TASK", true, "CONVERSATION_CLEANUP_TASK_INTERVAL", "5", time.Minute); err != nil {
+		return c, err
+	}
+	c.ConversationBatch = int32(maintenanceNumber("CONVERSATION_CLEANUP_BATCH_SIZE", "100"))
+	if c.ConversationInterval > 0 && c.ConversationBatch < 1 {
+		return c, errors.New("CONVERSATION_CLEANUP_BATCH_SIZE must be positive")
 	}
 	c.DayStep = maintenanceNumber("CELERY_BEAT_SCHEDULER_TIME", "1")
 	c.OAuthDays = maintenanceNumber("OAUTH_ACCESS_TOKEN_RETENTION_DAYS", "30")

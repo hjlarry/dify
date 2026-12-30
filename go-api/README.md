@@ -154,6 +154,8 @@ Run one or more Workers against the same PostgreSQL and Redis deployment. Each u
 
 Go records API key usage during requests, throttled to one write per minute per key. During cutover, start a Worker before the pending 1.21.1 activity markers expire (one hour after each request). By default the Worker drains them on startup and every `API_TOKEN_LAST_USED_UPDATE_INTERVAL` minutes (30). It preserves newer database timestamps and concurrent Redis updates. Set `ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK=false` after cutover to stop scanning Redis.
 
+Deleting a conversation enqueues cleanup in the same transaction. Workers retry outstanding file removals even after an app disappears. The optional recovery scan picks up existing soft deletes every `CONVERSATION_CLEANUP_TASK_INTERVAL` minutes (5 by default) in batches of `CONVERSATION_CLEANUP_BATCH_SIZE` (100). Disabling `ENABLE_CONVERSATION_CLEANUP_TASK` stops recovery scans only. Retired Agent resources use a separate durable queue.
+
 ### Cloud workflow archives
 
 For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_ENABLED=true`, `ARCHIVE_STORAGE_ENDPOINT`, `ARCHIVE_STORAGE_ACCESS_KEY`, `ARCHIVE_STORAGE_SECRET_KEY`, `ARCHIVE_STORAGE_ARCHIVE_BUCKET` and `ARCHIVE_STORAGE_EXPORT_BUCKET`. Set `ARCHIVE_STORAGE_REGION` and `ARCHIVE_STORAGE_ADDRESS_STYLE` if the endpoint requires them. The local Community stack leaves this feature disabled.

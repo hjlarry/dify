@@ -47,5 +47,12 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 			})
 		})
 	}
+	if c.ConversationInterval > 0 {
+		group.Go(func() error {
+			return schedule.Run(ctx, "conversation_cleanup_sweeper", c.ConversationInterval, func(work context.Context) error {
+				return b.Chats.Store.RecoverDeletions(work, c.ConversationBatch)
+			})
+		})
+	}
 	return group.Wait()
 }
