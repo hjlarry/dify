@@ -194,3 +194,19 @@ func (s *Store) PruneLegacyEmbeddings(ctx context.Context, cutoff time.Time) err
 		}
 	}
 }
+
+// DetachFormUploads shares the caller's transaction, so references removed
+// with a conversation are no longer visible to the ownership scan. A form
+// can be completed by either a workspace member or an app end user.
+func (s *Store) DetachFormUploads(ctx context.Context, tx pgx.Tx, tenant, app string, files []string) ([]string, error) {
+	q := sqlc.New(tx)
+	members, err := s.unowned(ctx, q, tenant, "", files)
+	if err != nil {
+		return nil, err
+	}
+	users, err := s.unowned(ctx, q, tenant, app, files)
+	if err != nil {
+		return nil, err
+	}
+	return append(members, users...), nil
+}

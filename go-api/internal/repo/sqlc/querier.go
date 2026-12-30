@@ -473,6 +473,8 @@ type Querier interface {
 	DeleteAppTraceBatch(ctx context.Context, arg DeleteAppTraceBatchParams) (int64, error)
 	DeleteAppTriggerLogBatch(ctx context.Context, arg DeleteAppTriggerLogBatchParams) (int64, error)
 	DeleteArchiveCatalog(ctx context.Context, arg DeleteArchiveCatalogParams) (int64, error)
+	DeleteConversationForms(ctx context.Context, arg DeleteConversationFormsParams) ([]string, error)
+	DeleteConversationMessages(ctx context.Context, arg DeleteConversationMessagesParams) error
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
 	DeleteExpiredOAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
@@ -492,10 +494,14 @@ type Querier interface {
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
 	DeleteTraceConfig(ctx context.Context, arg DeleteTraceConfigParams) (int64, error)
 	DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) (int64, error)
+	DeletedConversationJobs(ctx context.Context, arg DeletedConversationJobsParams) ([]string, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DeploymentFiles(ctx context.Context, arg DeploymentFilesParams) ([]DeploymentFilesRow, error)
 	DeploymentUser(ctx context.Context, arg DeploymentUserParams) (string, error)
 	DeploymentUserExists(ctx context.Context, arg DeploymentUserExistsParams) (bool, error)
+	// Keep shared tool records reachable. A key shared by two rows is eligible
+	// only once there is a single remaining owner.
+	DetachConversationTools(ctx context.Context, arg DetachConversationToolsParams) ([]string, error)
 	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
 	DetachSpaceFromKeys(ctx context.Context, arg DetachSpaceFromKeysParams) error
 	DeviceTokenLive(ctx context.Context, arg DeviceTokenLiveParams) (bool, error)
@@ -825,6 +831,10 @@ type Querier interface {
 	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockConversationDeletion(ctx context.Context, arg LockConversationDeletionParams) (LockConversationDeletionRow, error)
+	LockConversationForms(ctx context.Context, arg LockConversationFormsParams) ([]string, error)
+	LockConversationOwner(ctx context.Context, arg LockConversationOwnerParams) (bool, error)
+	LockConversationRecipients(ctx context.Context, forms []string) error
+	LockConversationUploadTokens(ctx context.Context, forms []string) error
 	// Lock the editor generation before the conversation, as on refresh/apply.
 	LockDebugAgentGeneration(ctx context.Context, arg LockDebugAgentGenerationParams) (LockDebugAgentGenerationRow, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
@@ -1164,6 +1174,7 @@ type Querier interface {
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
+	RemoveDeletedConversation(ctx context.Context, arg RemoveDeletedConversationParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
 	RemoveMCPConfiguration(ctx context.Context, arg RemoveMCPConfigurationParams) (int64, error)
 	// Match a literal plugin prefix. Underscores in plugin names are not wildcards.
@@ -1411,6 +1422,7 @@ type Querier interface {
 	StartUpgradeDocument(ctx context.Context, arg StartUpgradeDocumentParams) (StartUpgradeDocumentRow, error)
 	// The parent delivery holds the job lock, including during item selection.
 	StartUpgradeSource(ctx context.Context, arg StartUpgradeSourceParams) (StartUpgradeSourceRow, error)
+	StopDeletedMessageTasks(ctx context.Context, arg StopDeletedMessageTasksParams) (int64, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error)
 	StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error)
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)

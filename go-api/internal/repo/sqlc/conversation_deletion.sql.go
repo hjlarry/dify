@@ -33,6 +33,157 @@ func (q *Queries) ClaimConversationDeletion(ctx context.Context, token string) (
 	return i, err
 }
 
+const deleteConversationForms = `-- name: DeleteConversationForms :many
+WITH mail AS (
+ DELETE FROM go_workflow_form_mail WHERE recipient_id IN (SELECT id FROM human_input_form_recipients WHERE form_id=ANY($3::text[]::uuid[]))
+), recipients AS (
+ DELETE FROM human_input_form_recipients WHERE form_id=ANY($3::text[]::uuid[])
+), deliveries AS (
+ DELETE FROM human_input_form_deliveries WHERE form_id=ANY($3::text[]::uuid[])
+), tokens AS (
+ DELETE FROM human_input_form_upload_tokens WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND form_id=ANY($3::text[]::uuid[])
+), extra AS (
+ DELETE FROM execution_extra_contents WHERE form_id=ANY($3::text[]::uuid[])
+), forms AS (
+ DELETE FROM human_input_forms WHERE id=ANY($3::text[]::uuid[])
+)
+DELETE FROM human_input_form_upload_files WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND form_id=ANY($3::text[]::uuid[])
+RETURNING upload_file_id::text AS file_id
+`
+
+type DeleteConversationFormsParams struct {
+	Tenant string   `json:"tenant"`
+	App    string   `json:"app"`
+	Forms  []string `json:"forms"`
+}
+
+func (q *Queries) DeleteConversationForms(ctx context.Context, arg DeleteConversationFormsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, deleteConversationForms, arg.Tenant, arg.App, arg.Forms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var file_id string
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteConversationMessages = `-- name: DeleteConversationMessages :exec
+WITH batch AS (
+ SELECT id FROM messages WHERE app_id=$1::text::uuid AND conversation_id=$2::text::uuid
+), tasks AS (
+ DELETE FROM go_message_tasks WHERE message_id IN (SELECT id FROM batch)
+), chains AS (
+ DELETE FROM message_chains WHERE message_id IN (SELECT id FROM batch)
+), thoughts AS (
+ DELETE FROM message_agent_thoughts WHERE message_id IN (SELECT id FROM batch)
+), files AS (
+ DELETE FROM message_files WHERE message_id IN (SELECT id FROM batch)
+), feedback AS (
+ DELETE FROM message_feedbacks WHERE app_id=$1::text::uuid AND conversation_id=$2::text::uuid
+), retrieval AS (
+ DELETE FROM dataset_retriever_resources WHERE message_id IN (SELECT id FROM batch)
+), extra AS (
+ DELETE FROM execution_extra_contents WHERE message_id IN (SELECT id FROM batch)
+)
+DELETE FROM messages WHERE id IN (SELECT id FROM batch)
+`
+
+type DeleteConversationMessagesParams struct {
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+}
+
+func (q *Queries) DeleteConversationMessages(ctx context.Context, arg DeleteConversationMessagesParams) error {
+	_, err := q.db.Exec(ctx, deleteConversationMessages, arg.App, arg.Conversation)
+	return err
+}
+
+const deletedConversationJobs = `-- name: DeletedConversationJobs :many
+SELECT j.run_id::text AS run_id
+FROM go_workflow_jobs j JOIN workflow_runs r ON r.id=j.run_id AND r.app_id=j.app_id AND r.tenant_id=j.tenant_id
+WHERE j.tenant_id=$1::text::uuid AND j.app_id=$2::text::uuid AND j.state<>'finished'
+ AND EXISTS(SELECT 1 FROM messages m WHERE m.app_id=j.app_id AND m.workflow_run_id=j.run_id
+   AND m.conversation_id=$3::text::uuid
+   AND ((m.from_account_id=r.created_by AND r.created_by_role='account')
+     OR (m.from_end_user_id=r.created_by AND replace(r.created_by_role,'_','-')='end-user')))
+ORDER BY j.run_id FOR UPDATE OF j
+`
+
+type DeletedConversationJobsParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+}
+
+func (q *Queries) DeletedConversationJobs(ctx context.Context, arg DeletedConversationJobsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, deletedConversationJobs, arg.Tenant, arg.App, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var run_id string
+		if err := rows.Scan(&run_id); err != nil {
+			return nil, err
+		}
+		items = append(items, run_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const detachConversationTools = `-- name: DetachConversationTools :many
+DELETE FROM tool_files t
+WHERE t.tenant_id=$1::text::uuid AND t.conversation_id=$2::text::uuid
+ AND NOT EXISTS(SELECT 1 FROM agent_call_files d WHERE d.tenant_id=t.tenant_id AND d.file_id=t.id)
+ AND NOT EXISTS(SELECT 1 FROM message_files f WHERE f.upload_file_id=t.id)
+ AND NOT EXISTS(SELECT 1 FROM upload_files f WHERE f.key=t.file_key)
+ AND NOT EXISTS(SELECT 1 FROM tool_files o WHERE o.file_key=t.file_key AND o.id<>t.id)
+RETURNING t.file_key
+`
+
+type DetachConversationToolsParams struct {
+	Tenant       string `json:"tenant"`
+	Conversation string `json:"conversation"`
+}
+
+// Keep shared tool records reachable. A key shared by two rows is eligible
+// only once there is a single remaining owner.
+func (q *Queries) DetachConversationTools(ctx context.Context, arg DetachConversationToolsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, detachConversationTools, arg.Tenant, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var file_key string
+		if err := rows.Scan(&file_key); err != nil {
+			return nil, err
+		}
+		items = append(items, file_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const enqueueConversationDeletion = `-- name: EnqueueConversationDeletion :exec
 INSERT INTO go_conversation_deletions(tenant_id,app_id,conversation_id)
 VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid)
@@ -101,6 +252,77 @@ func (q *Queries) LockConversationDeletion(ctx context.Context, arg LockConversa
 	return i, err
 }
 
+const lockConversationForms = `-- name: LockConversationForms :many
+SELECT id::text AS form_id FROM human_input_forms
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid AND conversation_id=$3::text::uuid
+ORDER BY id FOR UPDATE
+`
+
+type LockConversationFormsParams struct {
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+	Conversation string `json:"conversation"`
+}
+
+func (q *Queries) LockConversationForms(ctx context.Context, arg LockConversationFormsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockConversationForms, arg.Tenant, arg.App, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var form_id string
+		if err := rows.Scan(&form_id); err != nil {
+			return nil, err
+		}
+		items = append(items, form_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockConversationOwner = `-- name: LockConversationOwner :one
+SELECT c.is_deleted FROM conversations c JOIN apps a ON a.id=c.app_id
+WHERE c.id=$1::text::uuid AND c.app_id=$2::text::uuid AND a.tenant_id=$3::text::uuid
+FOR UPDATE OF c FOR SHARE OF a
+`
+
+type LockConversationOwnerParams struct {
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+	Tenant       string `json:"tenant"`
+}
+
+func (q *Queries) LockConversationOwner(ctx context.Context, arg LockConversationOwnerParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lockConversationOwner, arg.Conversation, arg.App, arg.Tenant)
+	var is_deleted bool
+	err := row.Scan(&is_deleted)
+	return is_deleted, err
+}
+
+const lockConversationRecipients = `-- name: LockConversationRecipients :exec
+SELECT id FROM human_input_form_recipients WHERE form_id=ANY($1::text[]::uuid[])
+ORDER BY form_id,id FOR UPDATE
+`
+
+func (q *Queries) LockConversationRecipients(ctx context.Context, forms []string) error {
+	_, err := q.db.Exec(ctx, lockConversationRecipients, forms)
+	return err
+}
+
+const lockConversationUploadTokens = `-- name: LockConversationUploadTokens :exec
+SELECT id FROM human_input_form_upload_tokens WHERE form_id=ANY($1::text[]::uuid[])
+ORDER BY form_id,id FOR UPDATE
+`
+
+func (q *Queries) LockConversationUploadTokens(ctx context.Context, forms []string) error {
+	_, err := q.db.Exec(ctx, lockConversationUploadTokens, forms)
+	return err
+}
+
 const recoverConversationDeletions = `-- name: RecoverConversationDeletions :execrows
 INSERT INTO go_conversation_deletions(tenant_id,app_id,conversation_id)
 SELECT a.tenant_id,c.app_id,c.id FROM conversations c JOIN apps a ON a.id=c.app_id
@@ -112,6 +334,32 @@ ON CONFLICT DO NOTHING
 
 func (q *Queries) RecoverConversationDeletions(ctx context.Context, batch int32) (int64, error) {
 	result, err := q.db.Exec(ctx, recoverConversationDeletions, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removeDeletedConversation = `-- name: RemoveDeletedConversation :execrows
+WITH variables AS (
+ DELETE FROM tool_conversation_variables WHERE tenant_id=$3::text::uuid AND conversation_id=$1::text::uuid
+), app_variables AS (
+ DELETE FROM workflow_conversation_variables WHERE app_id=$2::text::uuid AND conversation_id=$1::text::uuid
+), debug AS (
+ DELETE FROM agent_debug_conversations WHERE tenant_id=$3::text::uuid AND app_id=$2::text::uuid
+ AND conversation_id=$1::text::uuid
+)
+DELETE FROM conversations WHERE id=$1::text::uuid AND app_id=$2::text::uuid AND is_deleted IS TRUE
+`
+
+type RemoveDeletedConversationParams struct {
+	Conversation string `json:"conversation"`
+	App          string `json:"app"`
+	Tenant       string `json:"tenant"`
+}
+
+func (q *Queries) RemoveDeletedConversation(ctx context.Context, arg RemoveDeletedConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeDeletedConversation, arg.Conversation, arg.App, arg.Tenant)
 	if err != nil {
 		return 0, err
 	}
@@ -150,6 +398,27 @@ type StageConversationObjectsParams struct {
 
 func (q *Queries) StageConversationObjects(ctx context.Context, arg StageConversationObjectsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, stageConversationObjects, arg.ObjectKeys, arg.Conversation, arg.Token)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const stopDeletedMessageTasks = `-- name: StopDeletedMessageTasks :execrows
+UPDATE go_message_tasks t SET stopping=true FROM messages m
+WHERE t.message_id=m.id AND m.conversation_id=$1::text::uuid
+ AND t.tenant_id=$2::text::uuid AND t.app_id=$3::text::uuid AND m.app_id=t.app_id
+ AND t.expires_at>clock_timestamp()
+`
+
+type StopDeletedMessageTasksParams struct {
+	Conversation string `json:"conversation"`
+	Tenant       string `json:"tenant"`
+	App          string `json:"app"`
+}
+
+func (q *Queries) StopDeletedMessageTasks(ctx context.Context, arg StopDeletedMessageTasksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stopDeletedMessageTasks, arg.Conversation, arg.Tenant, arg.App)
 	if err != nil {
 		return 0, err
 	}
