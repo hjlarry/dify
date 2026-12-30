@@ -363,3 +363,27 @@ func TestAgentMonitorMessages(t *testing.T) {
 	messages(execution, "source=webapp", 0)
 	messages(uuid.NewString(), "", 0)
 }
+
+func TestLogExportAgentPreview(t *testing.T) {
+	m := monitorSetup(t)
+	m.addMonitorHistory()
+	preview := func(q string, logs, rows float64) {
+		t.Helper()
+		counts := m.get("log-exports/preview?" + q)["counts"].(object)
+		if counts["log_count"] != logs || counts["row_count"] != rows {
+			t.Fatal(q, counts)
+		}
+	}
+	preview("", 6, 6)
+	preview("sources="+m.source, 1, 1)
+	preview("sources=caller:absent", 0, 0)
+	preview("sources=workflow:"+m.flow+":"+m.workflow+":release:1:node", 2, 2)
+	preview("sources=webapp&sources=web&sources=workflow&sources=workflow:"+m.flow, 6, 6)
+	preview("sources[0]=web&sources[1]=debugger", 1, 2)
+	preview("sources=direct:"+m.app, 1, 1)
+	preview("sources=workflow&account_ids="+m.Account, 0, 0)
+	preview("account_ids="+m.Account, 1, 1)
+	preview("start=2026-01-01+08:00&end=2026-01-01+09:01", 1, 1)
+	m.JSON("GET", "agent/"+m.agent+"/log-exports/preview?sources=workflow:broken", nil, 400)
+	m.JSON("GET", "agent/"+m.agent+"/log-exports/preview?account_ids=no", nil, 400)
+}

@@ -171,28 +171,48 @@ func (s *Service) ResolveExportFilters(ctx context.Context, sc domain.Scope, kin
 		}
 		filters.End = &dates.End
 	}
-	if kind == "agent" {
-		keys := map[string]string{}
-		for _, raw := range filters.Sources {
-			source, err := domain.ParseLogSource(raw)
+	return nil
+}
+
+func (s *Service) AgentExportSelection(ctx context.Context, sc domain.Scope, filters domain.ExportFilters, submitting bool) (domain.LogSelection, error) {
+	return s.agentExportSelection(ctx, sc, filters, submitting, s.VisibleCallers)
+}
+
+func (s *Service) agentExportSelection(ctx context.Context, sc domain.Scope, filters domain.ExportFilters, submitting bool, lookup func(context.Context, domain.Scope) ([]domain.LogIdentity, error)) (domain.LogSelection, error) {
+	var empty domain.LogSelection
+	var keys map[string]string
+	for _, raw := range filters.Sources {
+		source, err := domain.ParseLogSource(raw)
+		if err != nil {
+			return empty, domain.Invalid("Unsupported source: " + raw)
+		}
+		if source.Kind == "all" {
+			break
+		}
+		if source.Caller == "" {
+			continue
+		}
+		if keys == nil {
+			callers, err := lookup(ctx, sc)
 			if err != nil {
-				return domain.Invalid("Unsupported source: " + raw)
+				return empty, err
 			}
-			if source.Caller != "" {
-				if len(keys) == 0 {
-					callers, err := s.VisibleCallers(ctx, sc)
-					if err != nil {
-						return err
-					}
-					for _, caller := range callers {
-						keys[s.CallerSourceID(sc, caller.ID)] = caller.ID
-					}
-				}
-				if keys[source.Caller] == "" {
-					return domain.Invalid("Unsupported Agent log source.")
-				}
+			keys = map[string]string{}
+			for _, caller := range callers {
+				keys[s.CallerSourceID(sc, caller.ID)] = caller.ID
 			}
 		}
+		if submitting && keys[source.Caller] == "" {
+			return empty, domain.Invalid("Unsupported Agent log source.")
+		}
 	}
-	return nil
+	q := domain.LogQuery{Sources: filters.Sources, Users: filters.Users, Accounts: filters.Accounts}
+	dates := domain.StatisticRange{}
+	if filters.Start != nil {
+		dates.Start = *filters.Start
+	}
+	if filters.End != nil {
+		dates.End = *filters.End
+	}
+	return q.Select(sc.App, dates, keys)
 }

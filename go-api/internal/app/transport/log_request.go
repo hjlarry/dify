@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -283,6 +284,11 @@ func (a API) createExport(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	if err = a.Service.ResolveExportFilters(ctx, sc, kind, &in.filters, in.start, in.end); err != nil {
 		return err
 	}
+	if kind == "agent" {
+		if _, err = a.Service.AgentExportSelection(ctx, sc, in.filters, true); err != nil {
+			return err
+		}
+	}
 	task := domain.NewExportTask(sc, kind, target, in.filters, in.labels, in.estimate, time.Now())
 	if err = a.Service.Apps.SaveExport(ctx, task, ""); err != nil {
 		return err
@@ -298,12 +304,25 @@ func (a API) previewExport(w http.ResponseWriter, r *http.Request, sc domain.Sco
 		return err
 	}
 	q := r.URL.Query()
+	if kind == "agent" {
+		sc.Agent = target
+		values := r.URL.Query()
+		q = make(url.Values)
+		for _, key := range []string{"start", "end"} {
+			if values.Has(key) {
+				q.Set(key, values.Get(key))
+			}
+		}
+		for _, key := range []string{"end_user_ids", "account_ids", "sources"} {
+			q[key] = logValues(values, key)
+		}
+	}
 	data := map[string]any{}
 	for key, values := range q {
 		switch key {
 		case "identity_labels", "estimated_rows":
 			return identity.Reject(422, "unprocessable_entity", "Invalid log export filters.")
-		case "end_user_ids", "account_ids":
+		case "end_user_ids", "account_ids", "sources":
 			items := make([]any, len(values))
 			for i, v := range values {
 				items[i] = v
@@ -321,26 +340,38 @@ func (a API) previewExport(w http.ResponseWriter, r *http.Request, sc domain.Sco
 	if err = a.Service.ResolveExportFilters(ctx, sc, kind, &in.filters, in.start, in.end); err != nil {
 		return err
 	}
-	if kind == "conversation" {
-		count, err := a.Service.Apps.ConversationExport(ctx, sc, app.Mode, in.filters, nil)
-		if err != nil {
-			return err
+	var count *domain.ExportCounts
+	switch kind {
+	case "conversation":
+		count, err = a.Service.Apps.ConversationExport(ctx, sc, app.Mode, in.filters, nil)
+	case "agent":
+		var selection domain.LogSelection
+		selection, err = a.Service.AgentExportSelection(ctx, sc, in.filters, false)
+		if err == nil {
+			count, err = a.Service.Apps.AgentPreview(ctx, sc, selection)
 		}
-		var counts domain.View
-		if count != nil {
-			counts = domain.View{"conversation_count": count.Logs, "message_count": count.Rows}
-		}
-		httpserver.WriteJSON(w, http.StatusOK, domain.View{"counts": counts})
-		return nil
+	case "workflow":
+		count, err = a.Service.Apps.WorkflowExport(ctx, sc, in.filters, nil)
 	}
-	count, err := a.Service.Apps.WorkflowExport(ctx, sc, in.filters, nil)
 	if err != nil {
 		return err
 	}
-	var rows *int64
-	if count != nil {
-		rows = &count.Rows
+	if kind == "workflow" {
+		var rows *int64
+		if count != nil {
+			rows = &count.Rows
+		}
+		httpserver.WriteJSON(w, http.StatusOK, domain.View{"row_count": rows})
+		return nil
 	}
-	httpserver.WriteJSON(w, http.StatusOK, domain.View{"row_count": rows})
+	var counts domain.View
+	if count != nil {
+		if kind == "conversation" {
+			counts = domain.View{"conversation_count": count.Logs, "message_count": count.Rows}
+		} else {
+			counts = domain.View{"log_count": count.Logs, "row_count": count.Rows}
+		}
+	}
+	httpserver.WriteJSON(w, http.StatusOK, domain.View{"counts": counts})
 	return nil
 }
