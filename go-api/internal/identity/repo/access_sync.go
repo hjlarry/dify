@@ -5,24 +5,25 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Sessions) accessQueue() deliveryQueue {
-	return deliveryQueue{s.client, s.prefix + "go:resource_access"}
+func (s *Sessions) accessQueue() db.DeliveryQueue {
+	return db.DeliveryQueue{Cache: s.client, Prefix: s.prefix + "go:resource_access"}
 }
 
 func (s *Sessions) QueueAccessSync(ctx context.Context, j domain.AccessSync) error {
 	if !j.Valid() {
 		return domain.ErrUnavailable
 	}
-	return s.accessQueue().enqueue(ctx, j.ID, j, 7*24*time.Hour)
+	return deliveryError(s.accessQueue().Enqueue(ctx, j.ID, j, 7*24*time.Hour))
 }
 func (s *Sessions) ClaimAccessSync(ctx context.Context) (domain.AccessSync, bool, error) {
 	var j domain.AccessSync
-	lease, err := s.accessQueue().claim(ctx, &j, func(id string) bool { return j.ID == id && j.Valid() })
+	lease, err := s.accessQueue().Claim(ctx, &j, func(id string) bool { return j.ID == id && j.Valid() })
 	if err != nil {
-		return domain.AccessSync{}, false, err
+		return domain.AccessSync{}, false, deliveryError(err)
 	}
 	j.Lease = lease
 	return j, lease != "", nil
@@ -31,7 +32,7 @@ func (s *Sessions) SettleAccessSync(ctx context.Context, j domain.AccessSync, re
 	if retry > 0 && !j.Valid() {
 		return domain.ErrUnavailable
 	}
-	return s.accessQueue().settle(ctx, j.ID, j.Lease, j, retry)
+	return deliveryError(s.accessQueue().Settle(ctx, j.ID, j.Lease, j, retry))
 }
 
 func (s *Store) AccessSyncPage(ctx context.Context, j domain.AccessSync, limit int32) ([]string, error) {

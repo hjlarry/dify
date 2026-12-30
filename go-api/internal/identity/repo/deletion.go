@@ -9,11 +9,12 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Sessions) deletionQueue() deliveryQueue {
-	return deliveryQueue{s.client, s.prefix + "go:account_deletion"}
+func (s *Sessions) deletionQueue() db.DeliveryQueue {
+	return db.DeliveryQueue{Cache: s.client, Prefix: s.prefix + "go:account_deletion"}
 }
 
 // Consume the exact challenge verified by the caller in the same Redis
@@ -36,8 +37,8 @@ func (s *Sessions) QueueAccountDeletion(ctx context.Context, t domain.EmailToken
 			return domain.ErrInvite
 		}
 		_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
-			if err := s.deletionQueue().stage(ctx, p, j.ID, j, 24*time.Hour); err != nil {
-				return err
+			if err := s.deletionQueue().Stage(ctx, p, j.ID, j, 24*time.Hour); err != nil {
+				return deliveryError(err)
 			}
 			for _, workspace := range workspaces {
 				task, err := memberRemovalTask(workspace, j.Account, "account_deleted")
@@ -59,18 +60,18 @@ func (s *Sessions) QueueAccountDeletion(ctx context.Context, t domain.EmailToken
 
 func (s *Sessions) ClaimAccountDeletion(ctx context.Context) (domain.AccountDeletion, bool, error) {
 	var j domain.AccountDeletion
-	lease, err := s.deletionQueue().claim(ctx, &j, func(id string) bool {
+	lease, err := s.deletionQueue().Claim(ctx, &j, func(id string) bool {
 		return id == j.ID && uuid.Validate(j.Account) == nil && j.Email != "" && j.Attempts >= 0 && j.Attempts <= 3
 	})
 	j.Lease = lease
-	return j, lease != "", err
+	return j, lease != "", deliveryError(err)
 }
 
 func (s *Sessions) SettleAccountDeletion(ctx context.Context, j domain.AccountDeletion, retry time.Duration) error {
 	if retry > 0 {
 		j.Attempts++
 	}
-	return s.deletionQueue().settle(ctx, j.ID, j.Lease, j, retry)
+	return deliveryError(s.deletionQueue().Settle(ctx, j.ID, j.Lease, j, retry))
 }
 
 func (s *Store) DeletionMemberships(ctx context.Context, account string) ([]string, error) {

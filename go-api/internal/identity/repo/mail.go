@@ -8,10 +8,11 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 )
 
-func (s *Sessions) mailQueue() deliveryQueue {
-	return deliveryQueue{s.client, s.prefix + "go:account_mail"}
+func (s *Sessions) mailQueue() db.DeliveryQueue {
+	return db.DeliveryQueue{Cache: s.client, Prefix: s.prefix + "go:account_mail"}
 }
 func validMail(m domain.AccountMail) bool {
 	if m.Inner != nil {
@@ -27,19 +28,19 @@ func (s *Sessions) stageMail(ctx context.Context, p redis.Pipeliner, m domain.Ac
 	if !validMail(m) {
 		return domain.ErrUnavailable
 	}
-	return s.mailQueue().stage(ctx, p, m.ID, m, ttl)
+	return deliveryError(s.mailQueue().Stage(ctx, p, m.ID, m, ttl))
 }
 func (s *Sessions) QueueAccountMail(ctx context.Context, m domain.AccountMail, ttl time.Duration) error {
 	if !validMail(m) {
 		return domain.ErrUnavailable
 	}
-	return s.mailQueue().enqueue(ctx, m.ID, m, ttl)
+	return deliveryError(s.mailQueue().Enqueue(ctx, m.ID, m, ttl))
 }
 func (s *Sessions) ClaimAccountMail(ctx context.Context) (domain.AccountMail, bool, error) {
 	var m domain.AccountMail
-	lease, err := s.mailQueue().claim(ctx, &m, func(id string) bool { return m.ID == id && validMail(m) })
+	lease, err := s.mailQueue().Claim(ctx, &m, func(id string) bool { return m.ID == id && validMail(m) })
 	if err != nil {
-		return domain.AccountMail{}, false, err
+		return domain.AccountMail{}, false, deliveryError(err)
 	}
 	m.Lease = lease
 	return m, lease != "", nil
@@ -48,5 +49,5 @@ func (s *Sessions) SettleAccountMail(ctx context.Context, m domain.AccountMail, 
 	if retry > 0 {
 		m.Attempts++
 	}
-	return s.mailQueue().settle(ctx, m.ID, m.Lease, m, retry)
+	return deliveryError(s.mailQueue().Settle(ctx, m.ID, m.Lease, m, retry))
 }
