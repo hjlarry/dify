@@ -173,7 +173,15 @@ func VerifyPassword(password, storedPasswordB64, storedSaltB64, pepper string) (
 
 // IssueHS256JWT signs a map of JWT claims with HS256 using SECRET_KEY (matching api/libs/passport.py).
 func IssueHS256JWT(claims map[string]any, secretKey string) (string, error) {
-	headerJSON, err := json.Marshal(map[string]string{"alg": "HS256", "typ": "JWT"})
+	return issueHS256(claims, secretKey, "")
+}
+
+func issueHS256(claims map[string]any, secretKey, kid string) (string, error) {
+	header := map[string]string{"alg": "HS256", "typ": "JWT"}
+	if kid != "" {
+		header["kid"] = kid
+	}
+	headerJSON, err := json.Marshal(header)
 	if err != nil {
 		return "", err
 	}
@@ -191,6 +199,39 @@ func IssueHS256JWT(claims map[string]any, secretKey string) (string, error) {
 
 // VerifyHS256JWT validates an HS256 JWT signature and exp claim (matching api/libs/passport.py).
 func VerifyHS256JWT(token, secretKey string, now time.Time) (map[string]any, error) {
+	return verifyHS256(token, secretKey, "", "", now)
+}
+
+// IssueSharedJWT uses the 1.21.1 shared key identifier. The caller
+// supplies only application fields, never the protected time or audience.
+func IssueSharedJWT(payload map[string]any, secretKey, audience string, now time.Time, ttl time.Duration) (string, error) {
+	if secretKey == "" || audience == "" || ttl < time.Second {
+		return "", ErrInvalidJWT
+	}
+	claims := make(map[string]any, len(payload)+3)
+	for k, v := range payload {
+		if k == "aud" || k == "exp" || k == "iat" {
+			return "", ErrInvalidJWT
+		}
+		claims[k] = v
+	}
+	claims["aud"] = audience
+	claims["iat"] = now.Unix()
+	claims["exp"] = now.Add(ttl).Unix()
+	return issueHS256(claims, secretKey, sharedKeyID)
+}
+
+const sharedKeyID = "dify-shared-v1"
+
+// VerifySharedJWT keeps audience-bound exchanges separate from passports.
+func VerifySharedJWT(token, secretKey, audience string, now time.Time) (map[string]any, error) {
+	if secretKey == "" || audience == "" {
+		return nil, ErrInvalidJWT
+	}
+	return verifyHS256(token, secretKey, sharedKeyID, audience, now)
+}
+
+func verifyHS256(token, secretKey, kid, audience string, now time.Time) (map[string]any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return nil, ErrInvalidJWT
@@ -201,7 +242,7 @@ func VerifyHS256JWT(token, secretKey string, now time.Time) (map[string]any, err
 		return nil, ErrInvalidJWT
 	}
 	var hdr map[string]any
-	if err := json.Unmarshal(headerBytes, &hdr); err != nil || hdr["alg"] != "HS256" {
+	if err := json.Unmarshal(headerBytes, &hdr); err != nil || hdr["alg"] != "HS256" || kid != "" && hdr["kid"] != kid {
 		return nil, ErrInvalidJWT
 	}
 
@@ -257,7 +298,11 @@ func VerifyHS256JWT(token, secretKey string, now time.Time) (map[string]any, err
 			return nil, ErrInvalidJWT
 		}
 	}
-	if aud := claims["aud"]; aud != nil && aud != "" {
+	if audience != "" {
+		if claims["aud"] != audience || claims["exp"] == nil {
+			return nil, ErrInvalidJWT
+		}
+	} else if aud := claims["aud"]; aud != nil && aud != "" {
 		if list, ok := aud.([]any); !ok || len(list) != 0 {
 			return nil, ErrInvalidJWT
 		}
