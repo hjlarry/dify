@@ -1,5 +1,4 @@
 DELETE	/console/api/knowledge-fs/source-provider-preview/jobs/<string:job_id>
-DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings/<string:caller_kind>/<string:app_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/bulk

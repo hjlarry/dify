@@ -32,7 +32,7 @@ func (s *Store) administer(ctx context.Context, a domain.SpaceSubject, required 
 			}
 		}
 		// Tag bindings can also be copied during a dataset upgrade before cutover.
-		if required == commercial.SpaceConfigure {
+		if required == commercial.SpaceConfigure || required == commercial.SpaceDelete {
 			if _, err := q.ActiveSpaceCutover(ctx, a.Tenant); err != nil {
 				return missing(err, domain.ErrProductOperation)
 			}

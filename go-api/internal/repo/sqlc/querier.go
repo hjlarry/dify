@@ -475,6 +475,7 @@ type Querier interface {
 	DeploymentUser(ctx context.Context, arg DeploymentUserParams) (string, error)
 	DeploymentUserExists(ctx context.Context, arg DeploymentUserExistsParams) (bool, error)
 	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
+	DetachSpaceFromKeys(ctx context.Context, arg DetachSpaceFromKeysParams) error
 	DeviceTokenLive(ctx context.Context, arg DeviceTokenLiveParams) (bool, error)
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectLogCallOwner(ctx context.Context, arg DirectLogCallOwnerParams) (string, error)
@@ -1196,6 +1197,9 @@ type Querier interface {
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RevokeSpaceMember(ctx context.Context, arg RevokeSpaceMemberParams) (int64, error)
 	RevokeSpaceMembers(ctx context.Context, arg RevokeSpaceMembersParams) error
+	// A key with no bindings is unrestricted. Revoke single-space keys before
+	// detaching soft-deleted spaces from the surviving keys.
+	RevokeSpaceOnlyKeys(ctx context.Context, arg RevokeSpaceOnlyKeysParams) error
 	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
 	RosterDebugAgent(ctx context.Context, arg RosterDebugAgentParams) (string, error)
 	// Draft and published workflow bindings count once per app. Ignore stale
@@ -1305,6 +1309,7 @@ type Querier interface {
 	// existing spaces, and no unresolved evidence from a prior migration.
 	SpaceCutoverOwners(ctx context.Context, tenant string) ([]string, error)
 	SpaceCutoverRecords(ctx context.Context, arg SpaceCutoverRecordsParams) ([]SpaceCutoverRecordsRow, error)
+	SpaceDeletionPending(ctx context.Context, arg SpaceDeletionPendingParams) (bool, error)
 	SpaceExternalPolicy(ctx context.Context, arg SpaceExternalPolicyParams) (SpaceExternalPolicyRow, error)
 	SpaceLifecycleTarget(ctx context.Context, arg SpaceLifecycleTargetParams) (SpaceLifecycleTargetRow, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
@@ -1318,6 +1323,7 @@ type Querier interface {
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartEmptyCutover(ctx context.Context, arg StartEmptyCutoverParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
+	StartSpaceDeletion(ctx context.Context, arg StartSpaceDeletionParams) (int64, error)
 	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)
 	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error)

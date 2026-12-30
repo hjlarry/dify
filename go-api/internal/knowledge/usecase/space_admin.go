@@ -7,6 +7,7 @@ import (
 )
 
 type SpaceAdministration interface {
+	DeleteSpace(context.Context, domain.SpaceSubject) error
 	SpaceMembers(context.Context, domain.SpaceSubject, []domain.SpaceMember) ([]domain.SpaceMember, error)
 	SpacePolicy(context.Context, domain.SpaceSubject, *domain.SpaceExternalChange) (domain.SpaceExternalAccess, error)
 	SpaceTags(context.Context, domain.SpaceSubject, []string) ([]domain.SpaceTag, error)

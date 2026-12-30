@@ -68,10 +68,22 @@ func TestKnowledgeSpaceAdministration(t *testing.T) {
 	}
 	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET owner_account_id=$1,visibility='all_team_members' WHERE id=$2`, member, space)
 	d.JSON("GET", policy, nil, 403)
+	root := "knowledge-fs/spaces/" + space
+	d.JSON("DELETE", root, nil, 403)
 	d.JSON("GET", path+"tags", nil, 200)
 	d.JSON("PUT", path+"tags", object{}, 403)
 	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET visibility='only_me' WHERE id=$1`, space)
 	if got := d.JSON("GET", policy, nil, 404); got["code"] != "knowledge_fs_space_not_found" {
 		t.Fatal(got)
+	}
+	d.JSON("DELETE", root, nil, 404)
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET owner_account_id=$1 WHERE id=$2`, d.Account, space)
+	d.JSON("DELETE", root, nil, 204)
+	d.JSON("DELETE", root, nil, 204)
+	if got := d.JSON("GET", root, nil, 200); got["state"] != "deleting" || got["technical_status"] != "not_ready" {
+		t.Fatal(got)
+	}
+	if page := d.JSON("GET", "knowledge-fs/spaces", nil, 200); len(page["data"].([]any)) != 0 {
+		t.Fatal(page)
 	}
 }
