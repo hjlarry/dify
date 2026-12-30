@@ -188,6 +188,9 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if err := s.registerPackageFiles(ctx, q, scope, doc.Files); err != nil {
+			return err
+		}
 		var old sqlc.Workflow
 		m := doc.App
 		if err := checkIcon(ctx, q, scope.Tenant, m.IconType, m.Icon); err != nil {

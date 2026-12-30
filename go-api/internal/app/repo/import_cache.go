@@ -6,9 +6,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
 const importTTL = 10 * time.Minute
@@ -28,6 +30,12 @@ func (s *Store) Remember(ctx context.Context, id string, p domain.PendingImport)
 	payload, err := json.Marshal(p)
 	if err != nil {
 		return err
+	}
+	if len(p.Files) > 0 {
+		sc := domain.Scope{Tenant: p.Tenant, Account: p.Account}
+		if err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return s.registerPackageFiles(ctx, sqlc.New(tx), sc, p.Files) }); err != nil {
+			return err
+		}
 	}
 	return s.Cache.Set(ctx, s.importKey("app_import_info", id), payload, importTTL).Err()
 }

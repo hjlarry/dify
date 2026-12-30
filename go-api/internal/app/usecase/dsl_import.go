@@ -56,6 +56,6 @@ func (s *Service) ImportDSL(ctx context.Context, sc domain.Scope, in Source, exp
 		return result.Failed(err.Error()), nil, nil
 	}
 	pending := domain.PendingImport{ImportOptions: in.ImportOptions, DraftHash: expected, Content: string(prepared)}
-	result, err = s.apply(ctx, sc, pending, result, false)
+	result, err = s.apply(ctx, sc, pending, result, false, nil)
 	return result, nil, err
 }

@@ -107,12 +107,12 @@ func (s *Service) importYAML(ctx context.Context, scope domain.Scope, opts domai
 	if yaml == "" {
 		return result.Failed("yaml_content is required when import_mode is yaml-content"), nil
 	}
-	return s.apply(ctx, scope, domain.PendingImport{ImportOptions: opts, Content: yaml}, result, false)
+	return s.apply(ctx, scope, domain.PendingImport{ImportOptions: opts, Content: yaml}, result, false, nil)
 }
 
 func (s *Service) importPackage(ctx context.Context, sc domain.Scope, in Source, agentOnly bool) (domain.ImportResult, error) {
 	result := domain.NewImport("")
-	a, err := s.PackageLimits.ReadAgentPackage(ctx, in.Package, in.PackageSize)
+	app, a, err := s.PackageLimits.ReadPackage(ctx, in.Package, in.PackageSize)
 	if err != nil {
 		if errors.Is(err, dsl.ErrAgentSize) {
 			return result, errAgentPackageSize
@@ -131,18 +131,10 @@ func (s *Service) importPackage(ctx context.Context, sc domain.Scope, in Source,
 		}
 		return s.importAgentPackage(ctx, sc, a, domain.ImportOptions{Target: in.Target, ListMode: in.ListMode})
 	}
-	if in.PackageSize > dsl.MaxSize+1<<20 {
-		return result.Failed(dsl.ErrSize.Error()), nil
+	if err = s.requireImport(ctx, sc, "dsl"); err != nil {
+		return result, err
 	}
-	data, err := io.ReadAll(io.NewSectionReader(in.Package, 0, in.PackageSize))
-	if err != nil {
-		return result, errAgentPackageWrite
-	}
-	payload, err := dsl.Unpack(data)
-	if err != nil {
-		return result.Failed(err.Error()), nil
-	}
-	return s.importYAML(ctx, sc, in.ImportOptions, string(payload), result)
+	return s.apply(ctx, sc, domain.PendingImport{ImportOptions: in.ImportOptions, Content: app.DSL}, result, false, app)
 }
 
 // Resolve only the version advertised by the configured template catalog.

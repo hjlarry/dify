@@ -1,8 +1,10 @@
 package domain
 
 import (
-	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"maps"
 	"slices"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
 type WorkflowAgentSource struct {
@@ -174,4 +176,70 @@ func (a AppAssets) ReadPackages(data map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	return doc.Agents, nil
+}
+
+// PlanAppFiles replaces only validated archive-local icon references before
+// the ordinary application metadata and user overrides are checked. Planning
+// allocates identities and performs no storage operations.
+func (d *Document) PlanAppFiles(tenant string, assets AppAssets) error {
+	icons, err := (AgentPackage{}).PlanAttachments(AgentAssets{Icons: assets.Icons})
+	if err != nil {
+		return err
+	}
+	ids := map[string]string{}
+	for i := range icons {
+		icons[i].Allocate(tenant)
+		ids[icons[i].Asset.ID] = icons[i].ID
+	}
+	d.Files = icons
+	if d.App.IconType != nil && *d.App.IconType == "image" && d.App.Icon != nil {
+		if id := ids[*d.App.Icon]; id != "" {
+			d.App.Icon = &id
+		}
+	}
+	replace := func(meta map[string]any) {
+		if id := ids[text(meta["icon"])]; id != "" && meta["icon_type"] == "image" {
+			meta["icon"] = id
+		}
+	}
+	replace(d.Site)
+	for _, ref := range slices.Sorted(maps.Keys(assets.Agents)) {
+		pkg, ok := d.Agents[ref].(AgentPackage)
+		if !ok {
+			return ErrInvalid
+		}
+		replace(pkg.Metadata)
+		group, err := pkg.PlanAttachments(assets.Agents[ref])
+		if err != nil {
+			return err
+		}
+		for i := range group {
+			group[i].Group = ref
+		}
+		d.Files = append(d.Files, group...)
+	}
+	return nil
+}
+
+func (d *Document) InstallAppFiles() ([]View, error) {
+	groups := map[string][]PackageFile{}
+	for _, file := range d.Files {
+		if file.Group != "" {
+			groups[file.Group] = append(groups[file.Group], file)
+		}
+	}
+	var warnings []View
+	for _, ref := range slices.Sorted(maps.Keys(d.Agents)) {
+		pkg, ok := d.Agents[ref].(AgentPackage)
+		if !ok {
+			continue
+		}
+		issues, err := pkg.installAttachments(groups[ref])
+		if err != nil {
+			return nil, err
+		}
+		warnings = append(warnings, issues...)
+		d.Agents[ref] = pkg
+	}
+	return warnings, nil
 }

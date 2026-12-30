@@ -25,6 +25,7 @@ type WorkflowDocument struct {
 }
 
 type Document struct {
+	Files        []PackageFile     `json:"-"`
 	Version      string            `json:"version"`
 	Kind         string            `json:"kind"`
 	App          Metadata          `json:"app"`
@@ -47,6 +48,8 @@ type ImportOptions struct {
 }
 
 type PendingImport struct {
+	Files    []PackageFile `json:"-"`
+	Warnings []View        `json:"warnings,omitempty"`
 	ImportOptions
 	CopySource string  `json:"copy_source,omitempty"`
 	DraftHash  *string `json:"draft_hash,omitempty"`

@@ -91,7 +91,7 @@ func (s *Service) Confirm(ctx context.Context, scope domain.Scope, id string) (d
 	if err != nil {
 		return importFailure(result, err)
 	}
-	return s.apply(ctx, scope, pending, result, true)
+	return s.apply(ctx, scope, pending, result, true, nil)
 }
 
 func importFailure(r domain.ImportResult, err error) (domain.ImportResult, error) {
@@ -102,7 +102,7 @@ func importFailure(r domain.ImportResult, err error) (domain.ImportResult, error
 	return r, err
 }
 
-func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.PendingImport, result domain.ImportResult, confirmed bool) (domain.ImportResult, error) {
+func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.PendingImport, result domain.ImportResult, confirmed bool, archive *dsl.AppArchive) (domain.ImportResult, error) {
 	opts := pending.ImportOptions
 	var doc domain.Document
 	if err := dsl.Decode([]byte(pending.Content), &doc); err != nil {
@@ -113,6 +113,16 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	}
 	if doc.App.Mode == "" {
 		return result.Failed("Missing app mode"), nil
+	}
+	result.Warnings = append(result.Warnings, pending.Warnings...)
+	if archive != nil {
+		if len(archive.Agents) > 0 {
+			doc.Agents = archive.Agents
+		}
+		doc.Site = archive.Site
+		if err := doc.PlanAppFiles(scope.Tenant, archive.Assets); err != nil {
+			return result, errInvalidAgentPackage
+		}
 	}
 	var agent *domain.AgentImport
 	if doc.App.Mode == "agent" {
@@ -147,12 +157,38 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 			return importFailure(result, err)
 		}
 	}
+	if result.Status != "pending" {
+		if err := s.filterImportSite(ctx, scope.Tenant, doc.Site); err != nil {
+			return result, err
+		}
+	}
+	var persisted bool
+	if archive != nil {
+		defer func() {
+			if !persisted {
+				s.Apps.DiscardPackageFiles(ctx, scope, doc.Files)
+			}
+		}()
+		warnings, err := s.stageAppFiles(ctx, scope, &doc, archive)
+		if err != nil {
+			return result, err
+		}
+		result.Warnings = append(result.Warnings, warnings...)
+	}
 	if result.Status == "pending" {
+		if archive != nil {
+			data, err := dsl.Encode(doc)
+			if err != nil {
+				return result, errInvalidAgentPackage
+			}
+			pending.Content, pending.Files, pending.Warnings = string(data), doc.Files, result.Warnings
+		}
 		if !created {
 			result.AppID = &scope.App
 		}
 		pending.Account, pending.Tenant, pending.Mode = scope.Account, scope.Tenant, "yaml-content"
 		err := s.Apps.Remember(ctx, result.ID, pending)
+		persisted = err == nil
 		return result, err
 	}
 	if result.LegacyDependencies && len(doc.Dependencies) == 0 && s.Auth.Config.Marketplace {
@@ -164,9 +200,6 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 			doc.Dependencies = deps
 		}
 	}
-	if err := s.filterImportSite(ctx, scope.Tenant, doc.Site); err != nil {
-		return result, err
-	}
 	if agent != nil {
 		return s.importAgent(ctx, scope, *agent, doc.Dependencies, result)
 	}
@@ -175,6 +208,7 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	if err != nil {
 		return importFailure(result, err)
 	}
+	persisted = true
 	scope.App = id
 	result.Warnings = append(result.Warnings, warnings...)
 	if len(result.Warnings) > 0 {
@@ -266,7 +300,7 @@ func (s *Service) CopyApp(ctx context.Context, sc domain.Scope, options domain.I
 	options.Target, options.ListMode = "", ""
 	pending := domain.PendingImport{ImportOptions: options, Content: string(raw), CopySource: sc.App}
 	sc.App = ""
-	return s.apply(ctx, sc, pending, domain.NewImport(""), false)
+	return s.apply(ctx, sc, pending, domain.NewImport(""), false, nil)
 }
 
 func (s *Service) importAgent(ctx context.Context, sc domain.Scope, in domain.AgentImport, deps []map[string]any, result domain.ImportResult) (domain.ImportResult, error) {

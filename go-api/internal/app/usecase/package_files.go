@@ -35,11 +35,18 @@ func packageFiles(a *dsl.AgentArchive, limits files.UploadLimits) ([]domain.Pack
 	if err != nil {
 		return nil, errInvalidAgentPackage
 	}
+	if err = validateResources(&a.ArchiveResources, plan, limits); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+func validateResources(a *dsl.ArchiveResources, plan []domain.PackageFile, limits files.UploadLimits) error {
 	for i := range plan {
 		f := &plan[i]
 		size, digest := a.ResourceInfo(f.Asset.ID)
 		if size < 0 || size > math.MaxInt32 {
-			return nil, errAgentPackageSize
+			return errAgentPackageSize
 		}
 		f.Size = size
 		switch f.Kind {
@@ -47,11 +54,11 @@ func packageFiles(a *dsl.AgentArchive, limits files.UploadLimits) ([]domain.Pack
 			f.Hash, f.Invalid = digest, a.InvalidSkills[f.Asset.ID]
 		case "upload_file", "tool_file":
 			if size > int64(limits.SizeLimit(files.FileKind(f.Extension)))<<20 || f.Extension != "" && slices.Contains(limits.Blocked, f.Extension) {
-				return nil, errInvalidAgentPackage
+				return errInvalidAgentPackage
 			}
 		}
 	}
-	return plan, nil
+	return nil
 }
 
 func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.ArchiveResources, f *domain.PackageFile) error {
@@ -104,7 +111,9 @@ func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.Ar
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
 		return errAgentPackageWrite
 	}
-	f.Allocate(tenant)
+	if f.ID == "" {
+		f.Allocate(tenant)
+	}
 	if err = s.PackageStorage.CreateFrom(ctx, f.Key, tmp); err != nil {
 		return errAgentPackageWrite
 	}
@@ -150,4 +159,21 @@ func (s *Service) importAgentPackage(ctx context.Context, sc domain.Scope, a *ds
 	in.Files = plan
 	result, err = s.importAgent(ctx, sc, in, a.Document.Dependencies, result)
 	return result, err
+}
+
+func (s *Service) stageAppFiles(ctx context.Context, sc domain.Scope, doc *domain.Document, archive *dsl.AppArchive) ([]domain.View, error) {
+	a := &archive.ArchiveResources
+	if err := validateResources(a, doc.Files, s.PackageUploads); err != nil {
+		return nil, err
+	}
+	for i := range doc.Files {
+		if err := s.stagePackageFile(ctx, sc.Tenant, a, &doc.Files[i]); err != nil {
+			return nil, err
+		}
+	}
+	warnings, err := doc.InstallAppFiles()
+	if err != nil {
+		return nil, errInvalidAgentPackage
+	}
+	return warnings, nil
 }

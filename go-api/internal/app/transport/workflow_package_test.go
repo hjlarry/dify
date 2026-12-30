@@ -3,8 +3,10 @@ package transport_test
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -182,5 +184,86 @@ func TestWorkflowAgentPackageAssets(t *testing.T) {
 	}
 	if len(files) != 4 || files["f_000001.pdf"] != "PDF" || !strings.Contains(files["i_000001.svg"], "<svg") || !strings.Contains(files["manifest.yaml"], "agent_resources") || !strings.Contains(files["app.yaml"], "manual.pdf") {
 		t.Fatal(files)
+	}
+}
+
+func futurePackage(t *testing.T, data []byte) []byte {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := map[string][]byte{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		items[f.Name], err = io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := items["app.yaml"]
+	next := bytes.Replace(app, []byte("0.7.0"), []byte("0.8.0"), 1)
+	if bytes.Equal(app, next) {
+		t.Fatal("no version")
+	}
+	items["app.yaml"] = next
+	hash := func(body []byte) []byte { return fmt.Appendf(nil, "%x", sha256.Sum256(body)) }
+	items["manifest.yaml"] = bytes.ReplaceAll(items["manifest.yaml"], hash(app), hash(next))
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for path, b := range items {
+		dst, err := w.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = dst.Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestWorkflowAgentPackageAssetRestore(t *testing.T) {
+	f := setup(t)
+	_, b := workflowResources(t, f)
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	for _, key := range []string{"original/icon", "original/doc"} {
+		if err := f.store.Objects.Remove(t.Context(), key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := f.uploadPackage(b, "Now", 200)
+	pending := f.uploadPackage(futurePackage(t, b), "Future", 202)
+	if entries, err := os.ReadDir(temp); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+	path := "/apps/imports/" + pending["id"].(string) + "/confirm"
+	confirmed := f.call("POST", path, "{}", 200)
+	f.call("POST", path, "{}", 400)
+	for _, r := range []map[string]any{current, confirmed} {
+		if r["status"] != "completed" || len(r["warnings"].([]any)) != 0 {
+			t.Fatal(r)
+		}
+		app := r["app_id"].(string)
+		var matched int
+		if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM agents a JOIN apps p ON p.id=a.app_id AND p.tenant_id=a.tenant_id
+ JOIN upload_files u ON u.tenant_id=a.tenant_id AND u.id::text=a.icon AND p.icon=a.icon
+ JOIN agent_config_snapshots s ON s.agent_id=a.id AND s.id=a.active_config_snapshot_id
+ JOIN upload_files d ON d.tenant_id=a.tenant_id AND d.id::text=s.config_snapshot::jsonb #>> '{config_files,0,file_id}'
+ WHERE a.app_id=$1 AND u.key!='original/icon' AND d.key!='original/doc' AND d.used`, app).Scan(&matched); err != nil || matched != 2 {
+			t.Fatal(matched, err)
+		}
+		code, again, err := f.send("GET", "/apps/"+app+"/export", "")
+		if err != nil || code != 200 || bytes.Count(again, []byte("PDF")) != 2 || bytes.Count(again, []byte("<svg ")) != 1 {
+			t.Fatal(code, len(again), err)
+		}
 	}
 }

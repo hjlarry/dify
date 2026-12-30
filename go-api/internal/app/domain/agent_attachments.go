@@ -15,6 +15,7 @@ import (
 // A PackageFile separates the archive-local reference from its new tenant ID.
 // Broken Skills keep only the original archive size and digest for display.
 type PackageFile struct {
+	Group                               string
 	Asset                               AgentAsset
 	Kind, Name, MIME, Extension         string
 	ID, Key, Hash, Description, Invalid string
@@ -101,6 +102,14 @@ func (d *AgentDocument) InstallAttachments(files []PackageFile) ([]View, error) 
 	if err != nil {
 		return nil, err
 	}
+	warnings, err := p.installAttachments(files, d.App, d.Site, p.Metadata)
+	if err == nil {
+		d.Packages[d.Agent.PackageRef] = p
+	}
+	return warnings, err
+}
+
+func (p *AgentPackage) installAttachments(files []PackageFile, icons ...map[string]any) ([]View, error) {
 	targets := map[string]map[string]any{}
 	for _, field := range []string{"config_skills", "config_files"} {
 		for _, raw := range entries(p.Soul[field]) {
@@ -117,7 +126,7 @@ func (d *AgentDocument) InstallAttachments(files []PackageFile) ([]View, error) 
 			return nil, ErrInvalid
 		}
 		if f.Kind == "icon" {
-			for _, m := range []map[string]any{d.App, d.Site, p.Metadata} {
+			for _, m := range icons {
 				if m["icon_type"] == "image" && m["icon"] == a.ID {
 					m["icon"] = f.ID
 				}
@@ -145,8 +154,7 @@ func (d *AgentDocument) InstallAttachments(files []PackageFile) ([]View, error) 
 			dest["hash"] = f.Hash
 		}
 	}
-	p.Omitted = nil
-	p.WorkspaceSkills = nil
-	d.Packages[d.Agent.PackageRef] = p
+	p.Omitted = []map[string]any{}
+	p.WorkspaceSkills = []PackageSkill{}
 	return warnings, nil
 }
