@@ -1,12 +1,14 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
@@ -14,7 +16,9 @@ func (a API) exportResults(mux *http.ServeMux) {
 	a.exportRoutes(mux)
 	const root = "/workspaces/current/log-exports/results"
 	a.handle(mux, "GET", root, "", false, a.readExports)
-	a.handle(mux, "DELETE", root+"/{kind}/{target}/{task}", "", false, a.dismissExport)
+	for _, method := range []string{"DELETE", "POST"} {
+		a.handle(mux, method, root+"/{kind}/{target}/{task}", "", false, a.exportResult)
+	}
 }
 
 func exportScope(r *http.Request, sc domain.Scope) error {
@@ -52,7 +56,7 @@ func (a API) readExports(w http.ResponseWriter, r *http.Request, sc domain.Scope
 	return nil
 }
 
-func (a API) dismissExport(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+func (a API) exportResult(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 	if err := exportScope(r, sc); err != nil {
 		return err
 	}
@@ -61,9 +65,55 @@ func (a API) dismissExport(w http.ResponseWriter, r *http.Request, sc domain.Sco
 	if err != nil || err2 != nil {
 		return domain.ErrMissing
 	}
-	if err := a.Service.DismissExport(r.Context(), sc, r.PathValue("kind"), target.String(), task.String()); err != nil {
+	kind := r.PathValue("kind")
+	if r.Method == http.MethodPost {
+		t, err := a.Service.RetryExport(r.Context(), sc, kind, target.String(), task.String())
+		if errors.Is(err, domain.ErrExportMissing) {
+			return identity.Reject(404, "log_export_result_not_found", "The failed log export is no longer available.")
+		}
+		if err != nil {
+			return exportError(kind, err)
+		}
+		writeExport(w, http.StatusAccepted, exportState(t))
+		return nil
+	}
+	if err := a.Service.DismissExport(r.Context(), sc, kind, target.String(), task.String()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func exportState(t domain.ExportTask) domain.View {
+	return domain.View{"status": t.Status, "task_id": t.ID, "estimated_rows": t.Estimated, "progress": t.Progress}
+}
+
+func writeExport(w http.ResponseWriter, code int, view domain.View) {
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, code, view)
+}
+
+func (a API) latestExport(w http.ResponseWriter, r *http.Request, sc domain.Scope, kind, target, _ string) error {
+	t, err := a.Service.LatestExport(r.Context(), sc, kind, target)
+	if err != nil {
+		return err
+	}
+	var task domain.View
+	if t != nil {
+		task = exportState(*t)
+		task["expires_at"] = t.Expires
+		task["filters"] = t.Filters.Values(kind, true)
+		task["identity_labels"] = append([]domain.ExportLabel{}, t.Labels...)
+	}
+	writeExport(w, http.StatusOK, domain.View{"task": task})
+	return nil
+}
+
+func (a API) cancelExport(w http.ResponseWriter, r *http.Request, sc domain.Scope, kind, target, id string) error {
+	t, err := a.Service.CancelExport(r.Context(), sc, kind, target, id)
+	if err != nil {
+		return err
+	}
+	writeExport(w, http.StatusOK, exportState(t))
 	return nil
 }

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -112,4 +113,42 @@ func (s *Service) DismissExport(ctx context.Context, sc domain.Scope, kind, id, 
 		return domain.ErrExportUnavailable
 	}
 	return nil
+}
+
+func (s *Service) LatestExport(ctx context.Context, sc domain.Scope, kind, target string) (*domain.ExportTask, error) {
+	if _, err := s.AdmitExport(ctx, sc, kind, target); err != nil {
+		return nil, err
+	}
+	return s.Apps.LatestExport(ctx, sc, kind, target)
+}
+
+func (s *Service) ExportStatus(ctx context.Context, sc domain.Scope, kind, target, id string) (domain.ExportTask, error) {
+	if _, err := s.AdmitExport(ctx, sc, kind, target); err != nil {
+		return domain.ExportTask{}, err
+	}
+	return s.Apps.GetExport(ctx, sc, kind, target, id)
+}
+
+func (s *Service) CancelExport(ctx context.Context, sc domain.Scope, kind, target, id string) (domain.ExportTask, error) {
+	t, err := s.ExportStatus(ctx, sc, kind, target, id)
+	if err != nil {
+		return domain.ExportTask{}, err
+	}
+	return s.Apps.CancelExport(ctx, t, sc.Account)
+}
+
+func (s *Service) RetryExport(ctx context.Context, sc domain.Scope, kind, target, id string) (domain.ExportTask, error) {
+	t, err := s.ExportStatus(ctx, sc, kind, target, id)
+	if err != nil {
+		return domain.ExportTask{}, err
+	}
+	retry, err := t.Retry(sc.Account, time.Now())
+	if err != nil {
+		return domain.ExportTask{}, err
+	}
+	if err = s.Apps.SaveExport(ctx, retry, id); err != nil {
+		return domain.ExportTask{}, err
+	}
+	// A duplicate request can observe the same retry after it has started.
+	return s.Apps.GetExport(ctx, sc, kind, target, retry.ID)
 }
