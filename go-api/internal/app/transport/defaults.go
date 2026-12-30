@@ -11,31 +11,11 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-// Static entries are the serializable defaults from the pinned Graphon
-// classes. Human input v1 has no default block configuration.
-//
-//go:embed workflow_defaults.json
-var workflowDefaults []byte
-
 //go:embed schema_definitions.json
 var schemaDefinitions json.RawMessage
 
-func defaultNodes() map[string]map[string]any {
-	var nodes map[string]map[string]any
-	if err := json.Unmarshal(workflowDefaults, &nodes); err != nil {
-		panic(err)
-	}
-	httpNode := nodes["http-request"]
-	opts := config.HTTPRequestNode()
-	cfg := httpNode["config"].(map[string]any)
-	cfg["ssl_verify"] = opts.Verify
-	cfg["timeout"] = domain.View{"connect": opts.Connect, "read": opts.Read, "write": opts.Write, "max_connect_timeout": opts.Connect, "max_read_timeout": opts.Read, "max_write_timeout": opts.Write}
-	httpNode["retry_config"].(map[string]any)["max_retries"] = opts.Retries
-	return nodes
-}
-
 func (a API) defaults(mux *http.ServeMux, path string) {
-	nodes := defaultNodes()
+	nodes := domain.WorkflowDefaults(config.HTTPRequestNode())
 	order := []string{"llm", "parameter-extractor", "question-classifier", "code", "http-request", "trigger-schedule", "trigger-plugin", "iteration", "template-transform", "trigger-webhook"}
 	all := make([]map[string]any, 0, len(order))
 	for _, key := range order {
@@ -100,14 +80,12 @@ func openNodeTypes(w http.ResponseWriter, r *http.Request, _ identity.OpenCaller
 		if node.Type != name {
 			continue
 		}
-		defaults := defaultNodes()[name]
+		defaults := domain.WorkflowDefaults(config.HTTPRequestNode())[name]
 		if defaults == nil {
 			defaults = map[string]any{}
 		}
-		if name == "http-request" {
-			cfg := defaults["config"].(map[string]any)
-			cfg["authorization"].(map[string]any)["config"] = nil
-			cfg["body"].(map[string]any)["data"] = []any{}
+		if cfg, ok := defaults["config"].(map[string]any); ok {
+			domain.CompleteNodeConfig(name, cfg)
 		}
 		httpserver.WriteJSON(w, 200, domain.View{"type": name, "version": node.Version, "schema": node.Schema(), "default_config": defaults})
 		return
