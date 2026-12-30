@@ -84,3 +84,97 @@ func (q *Queries) InactiveDatasets(ctx context.Context, arg InactiveDatasetsPara
 	}
 	return items, nil
 }
+
+const inactiveDocumentGroups = `-- name: InactiveDocumentGroups :many
+SELECT l.dataset_id::text AS dataset,coalesce(d.name,'')::text AS name,
+ array_agg(l.id::text ORDER BY l.id)::text[] AS logs
+FROM dataset_auto_disable_logs l LEFT JOIN datasets d ON d.id=l.dataset_id AND d.tenant_id=l.tenant_id
+WHERE l.tenant_id=$1::text::uuid AND NOT l.notified
+GROUP BY l.dataset_id,d.name ORDER BY min(l.created_at),l.dataset_id
+`
+
+type InactiveDocumentGroupsRow struct {
+	Dataset string   `json:"dataset"`
+	Name    string   `json:"name"`
+	Logs    []string `json:"logs"`
+}
+
+func (q *Queries) InactiveDocumentGroups(ctx context.Context, tenant string) ([]InactiveDocumentGroupsRow, error) {
+	rows, err := q.db.Query(ctx, inactiveDocumentGroups, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InactiveDocumentGroupsRow{}
+	for rows.Next() {
+		var i InactiveDocumentGroupsRow
+		if err := rows.Scan(&i.Dataset, &i.Name, &i.Logs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inactivityNoticeOwner = `-- name: InactivityNoticeOwner :one
+SELECT a.email,coalesce(a.interface_language,'en-US')::text AS language
+FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id JOIN tenants t ON t.id=j.tenant_id
+WHERE j.tenant_id=$1::text::uuid AND j.role='owner' AND a.status='active'
+ORDER BY j.created_at,j.id LIMIT 1
+`
+
+type InactivityNoticeOwnerRow struct {
+	Email    string `json:"email"`
+	Language string `json:"language"`
+}
+
+func (q *Queries) InactivityNoticeOwner(ctx context.Context, tenant string) (InactivityNoticeOwnerRow, error) {
+	row := q.db.QueryRow(ctx, inactivityNoticeOwner, tenant)
+	var i InactivityNoticeOwnerRow
+	err := row.Scan(&i.Email, &i.Language)
+	return i, err
+}
+
+const markInactiveNotices = `-- name: MarkInactiveNotices :exec
+UPDATE dataset_auto_disable_logs SET notified=true
+WHERE tenant_id=$1::text::uuid AND NOT notified AND id=ANY($2::text[]::uuid[])
+`
+
+type MarkInactiveNoticesParams struct {
+	Tenant string   `json:"tenant"`
+	Logs   []string `json:"logs"`
+}
+
+func (q *Queries) MarkInactiveNotices(ctx context.Context, arg MarkInactiveNoticesParams) error {
+	_, err := q.db.Exec(ctx, markInactiveNotices, arg.Tenant, arg.Logs)
+	return err
+}
+
+const pendingInactivityNotices = `-- name: PendingInactivityNotices :many
+SELECT tenant_id::text AS tenant FROM dataset_auto_disable_logs
+WHERE NOT notified AND ($1::text='' OR tenant_id>nullif($1::text,'')::uuid)
+GROUP BY tenant_id ORDER BY tenant_id LIMIT 50
+`
+
+func (q *Queries) PendingInactivityNotices(ctx context.Context, afterID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, pendingInactivityNotices, afterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tenant string
+		if err := rows.Scan(&tenant); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

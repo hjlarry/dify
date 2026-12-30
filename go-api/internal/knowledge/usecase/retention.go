@@ -66,3 +66,52 @@ func (s *Service) CleanInactiveDatasets(ctx context.Context, all, short time.Tim
 	}
 	return first
 }
+
+func (s *Service) notifyInactive(ctx context.Context, tenant string) error {
+	skip, err := s.shortRetention(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	n, err := s.Store.InactivityNotice(ctx, tenant)
+	if err != nil || len(n.Logs) == 0 {
+		return err
+	}
+	if !skip {
+		if n.Email == "" {
+			return nil
+		}
+		if len(n.Documents) > 0 {
+			if err = s.Auth.SendDisabledDocuments(ctx, n.Email, n.Language, n.Documents); err != nil {
+				return err
+			}
+		}
+	}
+	// A new disable log may have arrived during mail delivery.
+	return s.Store.MarkInactiveNotices(ctx, tenant, n.Logs)
+}
+
+func (s *Service) NotifyInactiveDocuments(ctx context.Context) error {
+	if s.Auth.Mail == nil {
+		return nil
+	}
+	var first error
+	after := ""
+	for {
+		tenants, err := s.Store.PendingInactivityNotices(ctx, after)
+		if err != nil {
+			return err
+		}
+		if len(tenants) == 0 {
+			return first
+		}
+		for _, id := range tenants {
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			after = id
+			if err = s.notifyInactive(ctx, id); err != nil && first == nil {
+				first = err
+			}
+		}
+	}
+}

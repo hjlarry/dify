@@ -696,7 +696,9 @@ type Querier interface {
 	// Use the same eligibility predicate for discovery and for the locked
 	// recheck. Dataset queries take a shared lock on the parent when recorded.
 	InactiveDatasets(ctx context.Context, arg InactiveDatasetsParams) ([]InactiveDatasetsRow, error)
+	InactiveDocumentGroups(ctx context.Context, tenant string) ([]InactiveDocumentGroupsRow, error)
 	InactiveGuestConnections(ctx context.Context, arg InactiveGuestConnectionsParams) ([]InactiveGuestConnectionsRow, error)
+	InactivityNoticeOwner(ctx context.Context, tenant string) (InactivityNoticeOwnerRow, error)
 	InheritChatflowSettings(ctx context.Context, arg InheritChatflowSettingsParams) (InheritChatflowSettingsRow, error)
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
@@ -970,6 +972,7 @@ type Querier interface {
 	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
 	MarkChatLogRead(ctx context.Context, arg MarkChatLogReadParams) error
 	MarkFirstWorkspace(ctx context.Context, arg MarkFirstWorkspaceParams) error
+	MarkInactiveNotices(ctx context.Context, arg MarkInactiveNoticesParams) error
 	MarkMCPRefreshUsed(ctx context.Context, arg MarkMCPRefreshUsedParams) error
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkSpaceDeletionIrreversible(ctx context.Context, arg MarkSpaceDeletionIrreversibleParams) (int64, error)
@@ -1051,6 +1054,7 @@ type Querier interface {
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingArchiveDeletions(ctx context.Context) ([]PendingArchiveDeletionsRow, error)
 	PendingDatasetJobs(ctx context.Context) (int64, error)
+	PendingInactivityNotices(ctx context.Context, afterID string) ([]string, error)
 	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
 	PendingTraceTerminals(ctx context.Context) ([]ApplicationTraceRun, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error

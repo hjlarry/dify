@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -59,4 +60,31 @@ func (s *Store) DisableInactiveDataset(ctx context.Context, key domain.InactiveD
 		_, err = q.DisableInactiveDocuments(ctx, sqlc.DisableInactiveDocumentsParams{Tenant: key.Tenant, Dataset: key.ID, Record: record})
 		return err
 	})
+}
+
+func (s *Store) PendingInactivityNotices(ctx context.Context, after string) ([]string, error) {
+	return sqlc.New(s.Pool).PendingInactivityNotices(ctx, after)
+}
+func (s *Store) InactivityNotice(ctx context.Context, tenant string) (domain.InactivityNotice, error) {
+	var n domain.InactivityNotice
+	q := sqlc.New(s.Pool)
+	groups, err := q.InactiveDocumentGroups(ctx, tenant)
+	if err != nil {
+		return n, err
+	}
+	for _, g := range groups {
+		n.Logs = append(n.Logs, g.Logs...)
+		if g.Name != "" {
+			n.Documents = append(n.Documents, identity.DisabledDocuments{Dataset: g.Name, Count: len(g.Logs)})
+		}
+	}
+	owner, err := q.InactivityNoticeOwner(ctx, tenant)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return n, nil
+	}
+	n.Email, n.Language = owner.Email, owner.Language
+	return n, err
+}
+func (s *Store) MarkInactiveNotices(ctx context.Context, tenant string, logs []string) error {
+	return sqlc.New(s.Pool).MarkInactiveNotices(ctx, sqlc.MarkInactiveNoticesParams{Tenant: tenant, Logs: logs})
 }

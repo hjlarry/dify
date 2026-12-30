@@ -10,6 +10,9 @@ import (
 )
 
 type Jobs interface {
+	PendingInactivityNotices(context.Context, string) ([]string, error)
+	InactivityNotice(context.Context, string) (domain.InactivityNotice, error)
+	MarkInactiveNotices(context.Context, string, []string) error
 	FailJob(context.Context, domain.Job, string) error
 	BeginSummary(context.Context, domain.Job, domain.Scope) (domain.IndexWork, error)
 	StageSummary(context.Context, domain.Job, domain.Scope, domain.IndexWork, string, int) error

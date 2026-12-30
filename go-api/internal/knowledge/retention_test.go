@@ -3,6 +3,7 @@ package knowledge_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -193,4 +194,93 @@ func TestInactiveDatasetPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(61, 53)
+}
+
+type inactivityMailer func(to, subject, html string) error
+
+func (f inactivityMailer) Send(_ context.Context, _ string, to, subject, html string) error {
+	return f(to, subject, html)
+}
+
+func TestInactiveDocumentNotices(t *testing.T) {
+	c := setup(t)
+	ctx, db := t.Context(), c.Storage.PG
+	key := c.key()
+	one, two := c.economy(key, "Reports"), c.economy(key, "Reference")
+	ownerless, unknown := uuid.NewString(), uuid.NewString()
+	plans := retentionPlans{plan: map[string]string{c.Tenant: "team", ownerless: "professional"}, calls: map[string]int{}}
+	c.svc.Auth.Config.Edition = "CLOUD"
+	c.svc.Auth.Config.ConsoleWebURL = "https://console.example.org/"
+	c.svc.Auth.SaaS = plans
+	c.svc.Auth.Mail = nil
+	pgtest.Exec(t, db, "UPDATE accounts SET interface_language='zh-Hans',email='owner@example.org' WHERE id=$1", c.Account)
+	seed := func(tenant, ds string) {
+		t.Helper()
+		pgtest.Exec(t, db, "INSERT INTO dataset_auto_disable_logs(tenant_id,dataset_id,document_id,notified) VALUES($1,$2,gen_random_uuid(),false)", tenant, ds)
+	}
+	seed(c.Tenant, one)
+	seed(c.Tenant, one)
+	seed(c.Tenant, two)
+	seed(c.Tenant, uuid.NewString())
+	seed(unknown, two)
+	seed(ownerless, one)
+	for range 52 {
+		id := uuid.NewString()
+		plans.plan[id] = "sandbox"
+		seed(id, one)
+	}
+	pending := func(want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM dataset_auto_disable_logs WHERE NOT notified").Scan(&n); err != nil || n != want {
+			t.Fatalf("pending %d want %d err %v", n, want, err)
+		}
+	}
+	if err := c.svc.NotifyInactiveDocuments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pending(58)
+	deliveries := 0
+	c.svc.Auth.Mail = inactivityMailer(func(to, subject, html string) error {
+		deliveries++
+		if to != "owner@example.org" || !strings.Contains(subject, "自动禁用") || !strings.Contains(html, "https://console.example.org/datasets") {
+			t.Fatal(to, subject)
+		}
+		if deliveries <= 2 {
+			if !strings.Contains(html, "Reports：2 篇文档") || !strings.Contains(html, "Reference：1 篇文档") {
+				t.Fatal("wrong notice group")
+			}
+		} else if strings.Contains(html, "Reference") || !strings.Contains(html, "Reports：1 篇文档") {
+			t.Fatal("old records replayed")
+		}
+		switch deliveries {
+		case 1:
+			return errors.New("delivery unavailable")
+		case 2:
+			seed(c.Tenant, one)
+		}
+		return nil
+	})
+	if err := c.svc.NotifyInactiveDocuments(ctx); err == nil || deliveries != 1 {
+		t.Fatal(err, deliveries)
+	}
+	pending(6)
+	if err := c.svc.NotifyInactiveDocuments(ctx); err == nil || deliveries != 2 {
+		t.Fatal(err, deliveries)
+	}
+	pending(3)
+	plans.plan[unknown] = "sandbox"
+	for range 2 {
+		if err := c.svc.NotifyInactiveDocuments(ctx); err != nil {
+			t.Fatal(err)
+		}
+		pending(1)
+	}
+	if deliveries != 3 {
+		t.Fatal(deliveries)
+	}
+	remaining, err := c.svc.Store.PendingInactivityNotices(ctx, "")
+	if err != nil || len(remaining) != 1 || remaining[0] != ownerless {
+		t.Fatal(remaining, err)
+	}
 }
