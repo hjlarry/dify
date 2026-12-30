@@ -67,13 +67,14 @@ func (q *Queries) LockToolPublication(ctx context.Context, arg LockToolPublicati
 }
 
 const publishWorkflowTool = `-- name: PublishWorkflowTool :one
-INSERT INTO tool_workflow_providers(tenant_id,user_id,app_id,name,label,icon,description,parameter_configuration,privacy_policy,version)
-VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,
- $4,$5,$6,$7,$8,$9::text,$10)
+INSERT INTO tool_workflow_providers(id,tenant_id,user_id,app_id,name,label,icon,description,parameter_configuration,privacy_policy,version)
+VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text::uuid,
+ $5,$6,$7,$8,$9,$10::text,$11)
 RETURNING id::text AS id
 `
 
 type PublishWorkflowToolParams struct {
+	Tool        string `json:"tool"`
 	Tenant      string `json:"tenant"`
 	Actor       string `json:"actor"`
 	App         string `json:"app"`
@@ -88,6 +89,7 @@ type PublishWorkflowToolParams struct {
 
 func (q *Queries) PublishWorkflowTool(ctx context.Context, arg PublishWorkflowToolParams) (string, error) {
 	row := q.db.QueryRow(ctx, publishWorkflowTool,
+		arg.Tool,
 		arg.Tenant,
 		arg.Actor,
 		arg.App,

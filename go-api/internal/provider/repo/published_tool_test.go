@@ -114,10 +114,27 @@ func TestWorkflowToolPublicationLock(t *testing.T) {
 	if err != nil || got.ID != key || got.Workflow.Version != "first" || len(got.Labels) != 0 || !got.Workflow.Synced {
 		t.Fatal(got, err)
 	}
+	r.Workflow.ImportID = uuid.NewString()
+	if _, err := s.PublishTool(ctx, sc, r, check); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal("reserved ID accepted on update", err)
+	}
 	if err := s.UnpublishTool(ctx, sc, key); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.PublishedTool(ctx, sc.Tenant, key, ""); !errors.Is(err, domain.ErrMissing) {
 		t.Fatal(err)
+	}
+	r.ID, r.Workflow.App = "", app
+	want := r.Workflow.ImportID
+	r.Workflow.ImportID = "bad"
+	if _, err := s.PublishTool(ctx, sc, r, check); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+	r.Workflow.ImportID = want
+	if got, err := s.PublishTool(ctx, sc, r, check); err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	if got, err := s.PublishedTool(ctx, sc.Tenant, want, ""); err != nil || got.ID != want || got.Workflow.App != app {
+		t.Fatal(got, err)
 	}
 }

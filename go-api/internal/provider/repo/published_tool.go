@@ -45,6 +45,10 @@ func replaceToolLabels(ctx context.Context, q *sqlc.Queries, kind, key string, l
 // The schema check is local and runs on exactly the version being pinned.
 func (s *Store) PublishTool(ctx context.Context, sc domain.Scope, r domain.StoredProvider, check func(domain.StoredProvider) error) (string, error) {
 	key, app := r.ID, r.Workflow.App
+	createID := r.Workflow.ImportID
+	if createID != "" && (key != "" || uuid.Validate(createID) != nil) {
+		return "", domain.ErrInvalid
+	}
 	if uuid.Validate(sc.Account) != nil || (key == "") == (app == "") || key != "" && uuid.Validate(key) != nil || app != "" && uuid.Validate(app) != nil || check == nil {
 		return "", domain.ErrInvalid
 	}
@@ -71,7 +75,10 @@ func (s *Store) PublishTool(ctx context.Context, sc domain.Scope, r domain.Store
 			return err
 		}
 		if key == "" {
-			key, err = q.PublishWorkflowTool(ctx, sqlc.PublishWorkflowToolParams{Tenant: sc.Tenant, Actor: sc.Account, App: target.AppID, Name: r.Name, Label: r.Label, Icon: r.Icon, Description: r.Description, Parameters: r.Workflow.Parameters, Privacy: r.Workflow.Privacy, Version: flow.Version})
+			if createID == "" {
+				createID = uuid.NewString()
+			}
+			key, err = q.PublishWorkflowTool(ctx, sqlc.PublishWorkflowToolParams{Tool: createID, Tenant: sc.Tenant, Actor: sc.Account, App: target.AppID, Name: r.Name, Label: r.Label, Icon: r.Icon, Description: r.Description, Parameters: r.Workflow.Parameters, Privacy: r.Workflow.Privacy, Version: flow.Version})
 		} else {
 			var n int64
 			n, err = q.ReplaceWorkflowTool(ctx, sqlc.ReplaceWorkflowToolParams{Tenant: sc.Tenant, App: target.AppID, Tool: key, Name: r.Name, Label: r.Label, Icon: r.Icon, Description: r.Description, Parameters: r.Workflow.Parameters, Privacy: r.Workflow.Privacy, Version: flow.Version})

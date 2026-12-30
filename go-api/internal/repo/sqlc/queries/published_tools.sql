@@ -14,8 +14,8 @@ WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text:
  AND NOT EXISTS (SELECT 1 FROM workflows v WHERE v.tenant_id=w.tenant_id AND v.app_id=w.app_id AND v.version=w.version AND v.id<>w.id);
 
 -- name: PublishWorkflowTool :one
-INSERT INTO tool_workflow_providers(tenant_id,user_id,app_id,name,label,icon,description,parameter_configuration,privacy_policy,version)
-VALUES (sqlc.arg(tenant)::text::uuid,sqlc.arg(actor)::text::uuid,sqlc.arg(app)::text::uuid,
+INSERT INTO tool_workflow_providers(id,tenant_id,user_id,app_id,name,label,icon,description,parameter_configuration,privacy_policy,version)
+VALUES (sqlc.arg(tool)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(actor)::text::uuid,sqlc.arg(app)::text::uuid,
  sqlc.arg(name),sqlc.arg(label),sqlc.arg(icon),sqlc.arg(description),sqlc.arg(parameters),sqlc.arg(privacy)::text,sqlc.arg(version))
 RETURNING id::text AS id;
 

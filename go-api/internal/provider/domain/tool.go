@@ -112,6 +112,8 @@ type MCPTool struct {
 	URL, Credentials, Headers     string `json:"-"`
 }
 type WorkflowTool struct {
+	// ImportID is allocated by the package planner before any child is published.
+	ImportID                                       string `json:"-"`
 	Privacy                                        string
 	Synced                                         bool
 	App, Workflow, Name, Parameters, Version, Kind string
