@@ -83,6 +83,7 @@ func (a API) Register(mux *http.ServeMux) {
 	a.roster(mux)
 	a.exportResults(mux)
 	a.statistics(mux)
+	a.tracing(mux)
 	a.identitySearch(mux)
 	a.handle(mux, "POST", "/apps/{app}/convert-to-workflow", "app_edit", false, a.convertChat)
 	a.handle(mux, "POST", "/apps/{app}/model-config", "app_view_layout", false, a.modelConfig)

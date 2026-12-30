@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const consoleTracePolicy = `-- name: ConsoleTracePolicy :one
+SELECT coalesce(a.tracing,'')::text AS policy
+FROM apps a WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid AND a.status='normal'
+ AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+`
+
+type ConsoleTracePolicyParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) ConsoleTracePolicy(ctx context.Context, arg ConsoleTracePolicyParams) (string, error) {
+	row := q.db.QueryRow(ctx, consoleTracePolicy, arg.App, arg.Tenant)
+	var policy string
+	err := row.Scan(&policy)
+	return policy, err
+}
+
 const traceDestinations = `-- name: TraceDestinations :many
 SELECT a.tracing::text AS policy,c.tracing_provider::text AS provider,
  c.tracing_config::json AS config,c.updated_at

@@ -297,6 +297,7 @@ type Querier interface {
 	ConsoleRunDetail(ctx context.Context, arg ConsoleRunDetailParams) ([]byte, error)
 	ConsoleRunPage(ctx context.Context, arg ConsoleRunPageParams) ([][]byte, error)
 	ConsoleRunPauses(ctx context.Context, arg ConsoleRunPausesParams) ([]ConsoleRunPausesRow, error)
+	ConsoleTracePolicy(ctx context.Context, arg ConsoleTracePolicyParams) (string, error)
 	ConsoleWorkflowSandbox(ctx context.Context, arg ConsoleWorkflowSandboxParams) (ConsoleWorkflowSandboxRow, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
 	ConsumeMessageTask(ctx context.Context, arg ConsumeMessageTaskParams) (bool, error)

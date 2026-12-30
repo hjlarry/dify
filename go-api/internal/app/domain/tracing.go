@@ -3,13 +3,15 @@ package domain
 import (
 	"encoding/json"
 	"time"
+
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
 type TracePolicy struct {
-	Enabled        bool   `json:"enabled"`
-	Provider       string `json:"tracing_provider"`
-	CaptureContent bool   `json:"capture_content"`
-	CaptureAgent   bool   `json:"capture_agent"`
+	Enabled        bool    `json:"enabled"`
+	Provider       *string `json:"tracing_provider"`
+	CaptureContent bool    `json:"capture_content"`
+	CaptureAgent   bool    `json:"capture_agent"`
 }
 
 // A damaged policy disables export. Do not guess a destination when several
@@ -36,4 +38,18 @@ func TraceSecrets(provider string) []string {
 		return []string{"api_key"}
 	}
 	return nil
+}
+
+var ErrTraceProvider = identity.Reject(400, "unsupported_tracing_provider", "The tracing provider is not supported.")
+
+// The acknowledgement refers to exporter acceptance, not query visibility.
+func TraceCapabilities(provider string, collect bool) (View, error) {
+	if len(TraceSecrets(provider)) == 0 {
+		return nil, ErrTraceProvider
+	}
+	return View{
+		"provider": provider, "api_collection_enabled": collect,
+		"agent_spans": true, "session": true, "native_usage": true, "native_cost": true,
+		"trace_url": true, "span_url": true, "export_ack": "accepted",
+	}, nil
 }
