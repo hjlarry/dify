@@ -73,3 +73,9 @@ SELECT id::text AS id,tenant_id::text AS tenant_id,app_id::text AS app_id,
 FROM end_users
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
  AND id=sqlc.arg(end_user)::text::uuid;
+
+-- name: FlushTokenUsage :exec
+UPDATE api_tokens AS k SET last_used_at=activity.used_at
+FROM jsonb_to_recordset(sqlc.arg(entries)::jsonb) AS activity(scope text,token text,used_at timestamp)
+WHERE k.token=activity.token AND k.type=activity.scope
+  AND (k.last_used_at IS NULL OR k.last_used_at<activity.used_at);

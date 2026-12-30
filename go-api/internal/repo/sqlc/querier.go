@@ -643,6 +643,7 @@ type Querier interface {
 	FinishSpaceLifecycle(ctx context.Context, arg FinishSpaceLifecycleParams) (int64, error)
 	FinishToolModel(ctx context.Context, arg FinishToolModelParams) (int64, error)
 	FinishUpgradeStep(ctx context.Context, arg FinishUpgradeStepParams) (int64, error)
+	FlushTokenUsage(ctx context.Context, entries []byte) error
 	ForgetAppDeletionObjects(ctx context.Context, arg ForgetAppDeletionObjectsParams) error
 	ForgetRetiredAgentHome(ctx context.Context, arg ForgetRetiredAgentHomeParams) (int64, error)
 	ForgetRetiredBindings(ctx context.Context, arg ForgetRetiredBindingsParams) (int64, error)

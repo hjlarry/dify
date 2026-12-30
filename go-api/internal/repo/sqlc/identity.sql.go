@@ -88,6 +88,18 @@ func (q *Queries) FindAppSessionUser(ctx context.Context, arg FindAppSessionUser
 	return i, err
 }
 
+const flushTokenUsage = `-- name: FlushTokenUsage :exec
+UPDATE api_tokens AS k SET last_used_at=activity.used_at
+FROM jsonb_to_recordset($1::jsonb) AS activity(scope text,token text,used_at timestamp)
+WHERE k.token=activity.token AND k.type=activity.scope
+  AND (k.last_used_at IS NULL OR k.last_used_at<activity.used_at)
+`
+
+func (q *Queries) FlushTokenUsage(ctx context.Context, entries []byte) error {
+	_, err := q.db.Exec(ctx, flushTokenUsage, entries)
+	return err
+}
+
 const getAPIApp = `-- name: GetAPIApp :one
 SELECT a.id::text AS app_id, a.tenant_id::text AS tenant_id, a.mode, a.name,
        a.status, a.enable_api, coalesce(t.status,'')::text AS tenant_status, a.max_active_requests,
