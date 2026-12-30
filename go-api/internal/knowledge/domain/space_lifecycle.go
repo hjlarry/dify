@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -62,4 +63,38 @@ func (s LifecycleScope) Action() string {
 		return "capability_grants.revoke"
 	}
 	return ""
+}
+
+type LifecycleBinding struct {
+	Tenant, Control, OperationID, IdempotencyKey string
+}
+
+type ProvisionRequest struct {
+	LifecycleBinding
+	ProvisioningKey, Name, Slug string
+	Icon, Description           *string
+	Model, Profile              Object
+}
+
+type DeletionRequest struct {
+	LifecycleBinding
+	Remote, ProvisioningKey string
+	Revision                int64
+}
+type DeletionProgress struct {
+	Phase          string
+	Revision       int64
+	IrreversibleAt time.Time
+}
+
+type RevokeRequest struct {
+	LifecycleBinding
+	Remote, Grant, Event, Reason string
+	Sequence                     int64
+}
+
+type RevokeAck struct {
+	Applied  bool
+	Sequence int64
+	State    string
 }

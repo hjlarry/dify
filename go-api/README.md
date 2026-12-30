@@ -82,6 +82,10 @@ The read-only knowledge endpoint is `/openapi/v1/mcp/knowledge`. The older `/mcp
 
 KnowledgeFS runs externally. For a Community development setup, enable `KNOWLEDGE_FS_ENABLED`, `KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED` and `KNOWLEDGE_FS_CAPABILITY_V2_ENABLED`. Configure the service origin, a signing key ID and a private RSA PEM of at least 2048 bits for the API and worker. Use HTTPS outside local testing. Configure KnowledgeFS to trust the issuer, audience and keys published at `/console/api/knowledge-fs/.well-known/jwks.json`. Use the contract pinned by Dify 1.21.1, including the three Tidy read operations. Existing workspaces require active space mappings, authorization revisions and a completed capability-v2 cutover before reads are issued. Setting these environment variables alone does not migrate any data.
 
+The external KnowledgeFS API must also enable `KNOWLEDGE_INTEGRATED_MODE_ENABLED=true` to register integrated provisioning. Its background runtime needs the same `DIFY_INNER_API_KEY` as the Dify API's `INNER_API_KEY_FOR_PLUGIN` and a reachable `DIFY_INNER_API_URL`. An empty workspace can initialize its integration when the local inventory and both remote checks are empty. Existing spaces still require migration evidence.
+
+The pinned service returns an accepted deletion before its durable cleanup finishes. Run both deletion sweeps and keep object-storage callbacks available. A new worker credential for the same operation can receive HTTP 403 while its previous grant still exists. This can also affect a lost revoke response. Only an explicit completion or matching terminal deletion evidence can settle that work.
+
 #### KnowledgeFS index callbacks
 
 The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/inner/api/knowledge-fs/texts` callbacks with the configured `VECTOR_STORE` and the shared inner API key. Grant access only to trusted processes. The Go bridge uses the HTTP endpoints of Qdrant, Weaviate and Elasticsearch. Keep both generations of vector collections available until their points have been retired. Packed search IDs share a single deadline across windows.

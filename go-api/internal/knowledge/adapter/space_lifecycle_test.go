@@ -126,3 +126,91 @@ func TestSpaceLifecycleAcknowledgements(t *testing.T) {
 		}
 	}
 }
+
+func TestSpaceLifecycleCommands(t *testing.T) {
+	b := domain.LifecycleBinding{Tenant: uuid.NewString(), Control: uuid.NewString(), OperationID: uuid.NewString(), IdempotencyKey: "local-command"}
+	remote, grant, event := uuid.NewString(), uuid.NewString(), b.OperationID
+	pkey := "dify:" + b.Tenant + ":reports"
+	var calls atomic.Int32
+	client := lifecycleClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body domain.Object
+		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer worker-"+b.OperationID || r.Header.Get("X-Trace-Id") != b.OperationID || json.NewDecoder(r.Body).Decode(&body) != nil {
+			t.Error("invalid request")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/prefix/internal/knowledge-spaces/provision":
+			if len(body) != 6 || body["slug"] != "reports" || body["idempotencyKey"] != pkey || body["iconRef"] != "📂" || body["retrievalProfile"] == nil || body["embeddingProfile"] == nil {
+				t.Error(body)
+			}
+			w.WriteHeader(201)
+			fmt.Fprintf(w, `{"id":%q,"tenantId":%q,"slug":"reports","revision":3}`, remote, b.Tenant)
+		case "/prefix/internal/knowledge-spaces/" + remote + "/delete":
+			if len(body) != 5 || body["expectedRevision"] != float64(3) || body["controlSpaceId"] != b.Control || body["idempotencyKey"] != b.IdempotencyKey || body["provisioningKey"] != pkey || body["operationId"] != b.OperationID {
+				t.Error(body)
+			}
+			w.WriteHeader(202)
+			io.WriteString(w, `{"phase":"irreversible","revision":4,"irreversibleAt":"2026-12-31T08:00:00+08:00"}`)
+		case "/prefix/internal/capability-grants/" + grant + "/revoke":
+			if len(body) != 4 || body["eventId"] != event || body["revokeSequence"] != float64(9) || body["knowledgeSpaceId"] != remote || body["reasonCode"] != "policy" {
+				t.Error(body)
+			}
+			io.WriteString(w, `{"highestRevokeSequence":12,"applied":false,"state":"revoked"}`)
+		default:
+			t.Error(r.URL)
+		}
+	})
+	icon := "📂"
+	p := domain.ProvisionRequest{LifecycleBinding: b, Name: "Reports", Slug: "reports", ProvisioningKey: pkey, Icon: &icon, Model: domain.Object{"model": "embedding"}, Profile: domain.Object{"topK": 10}}
+	if got, err := client.Provision(t.Context(), p); err != nil || got.ID != remote || got.Revision != 3 || got.ProvisioningKey != pkey {
+		t.Fatal(got, err)
+	}
+	d := domain.DeletionRequest{LifecycleBinding: b, Remote: remote, Revision: 3, ProvisioningKey: pkey}
+	if got, err := client.Delete(t.Context(), d); err != nil || got.Phase != "irreversible" || got.Revision != 4 || got.IrreversibleAt.Format(time.RFC3339) != "2026-12-31T00:00:00Z" {
+		t.Fatal(got, err)
+	}
+	revoke := domain.RevokeRequest{LifecycleBinding: b, Remote: remote, Grant: grant, Event: event, Reason: "policy", Sequence: 9}
+	if got, err := client.Revoke(t.Context(), revoke); err != nil || got.Applied || got.Sequence != 12 || got.State != "revoked" {
+		t.Fatal(got, err)
+	}
+	revoke.Grant = "../bad"
+	if _, err := client.Revoke(t.Context(), revoke); err == nil || calls.Load() != 3 {
+		t.Fatal(err, calls.Load())
+	}
+}
+
+func TestSpaceLifecycleRejections(t *testing.T) {
+	b := domain.LifecycleBinding{Tenant: uuid.NewString(), Control: uuid.NewString(), OperationID: uuid.NewString(), IdempotencyKey: "cmd"}
+	remote := uuid.NewString()
+	for _, bad := range []string{
+		`{"phase":"deleted","revision":1}`,
+		`{"phase":"accepted","revision":0}`,
+		`{"phase":"completed","revision":1,"unexpected":true}`,
+		`{"phase":"irreversible","revision":2,"irreversibleAt":"2026-01-01T00:00:00"}`,
+		`{"phase":"irreversible","revision":2,"irreversibleAt":null,"irreversible_at":null}`,
+		`{"state":"revoked","highestRevokeSequence":-1,"applied":true}`,
+		`{"state":"deleted","highestRevokeSequence":1,"applied":true}`,
+		`{"state":"active","highestRevokeSequence":2}`,
+		`{"state":"revoked","highestRevokeSequence":2,"applied":true,"secret":"private"}`,
+		`{"code":"CAPABILITY_SPACE_DELETED"}`,
+		`{"code":"CAPABILITY_REVOKE_CONFLICT"}`,
+	} {
+		t.Run(bad, func(t *testing.T) {
+			client := lifecycleClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if strings.Contains(bad, "CAPABILITY_") {
+					w.WriteHeader(409)
+				}
+				io.WriteString(w, bad)
+			})
+			if _, err := client.Delete(t.Context(), domain.DeletionRequest{LifecycleBinding: b, Remote: remote, Revision: 1, ProvisioningKey: "k"}); err == nil || err == domain.ErrRemoteSpaceDeleted {
+				t.Fatal(err)
+			}
+			_, err := client.Revoke(t.Context(), domain.RevokeRequest{LifecycleBinding: b, Remote: remote, Grant: uuid.NewString(), Event: b.OperationID, Reason: "policy", Sequence: 1})
+			if err == nil || (err == domain.ErrRemoteSpaceDeleted) != strings.Contains(bad, "CAPABILITY_SPACE_DELETED") {
+				t.Fatal(err)
+			}
+		})
+	}
+}

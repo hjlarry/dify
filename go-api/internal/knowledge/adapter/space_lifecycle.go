@@ -194,3 +194,103 @@ func (l *LifecycleClient) Cutover(ctx context.Context, c domain.CutoverCommand) 
 	}
 	return domain.CutoverAck{Effective: first.UTC(), Updated: last.UTC(), Applied: did, Replayed: replay}, nil
 }
+
+func (l *LifecycleClient) Provision(ctx context.Context, r domain.ProvisionRequest) (domain.RemoteSpace, error) {
+	s := domain.LifecycleScope{Tenant: r.Tenant, Control: r.Control, Operation: domain.ProvisionSpace, Trace: r.OperationID}
+	if r.ProvisioningKey == "" || r.Name == "" || r.Slug == "" {
+		return domain.RemoteSpace{}, domain.ErrProductRequest
+	}
+	token, err := l.authorize(ctx, s)
+	if err != nil {
+		return domain.RemoteSpace{}, err
+	}
+	// The remote namespace is idempotent by provisioning key. The distinct
+	// command idempotency key and initial sharing settings stay in Dify.
+	body := domain.Object{"idempotencyKey": r.ProvisioningKey, "name": r.Name, "slug": r.Slug}
+	if r.Icon != nil {
+		body["iconRef"] = *r.Icon
+	}
+	if r.Description != nil {
+		body["description"] = *r.Description
+	}
+	if r.Model != nil {
+		body["embeddingProfile"] = r.Model
+	}
+	if r.Profile != nil {
+		body["retrievalProfile"] = r.Profile
+	}
+	result, err := l.request(ctx, s, token, "/internal/knowledge-spaces/provision", body, 201)
+	if err != nil {
+		return domain.RemoteSpace{}, err
+	}
+	row, err := remoteSpace(r.Tenant, result)
+	if err != nil {
+		return domain.RemoteSpace{}, err
+	}
+	row.ProvisioningKey = r.ProvisioningKey
+	return row, nil
+}
+
+func (l *LifecycleClient) Delete(ctx context.Context, r domain.DeletionRequest) (domain.DeletionProgress, error) {
+	s := domain.LifecycleScope{Tenant: r.Tenant, Control: r.Control, Remote: r.Remote, Operation: domain.DeleteRemoteSpace, Trace: r.OperationID}
+	if r.ProvisioningKey == "" || r.IdempotencyKey == "" || r.Revision < 0 {
+		return domain.DeletionProgress{}, domain.ErrProductRequest
+	}
+	token, err := l.authorize(ctx, s)
+	if err != nil {
+		return domain.DeletionProgress{}, err
+	}
+	body := domain.Object{"controlSpaceId": r.Control, "expectedRevision": r.Revision, "idempotencyKey": r.IdempotencyKey, "operationId": r.OperationID, "provisioningKey": r.ProvisioningKey}
+	v, err := l.request(ctx, s, token, "/internal/knowledge-spaces/"+r.Remote+"/delete", body, 200, 202)
+	if err != nil {
+		return domain.DeletionProgress{}, err
+	}
+	n := len(v)
+	normalizeKeys(v, "irreversible_at")
+	phase, _ := v["phase"].(string)
+	rev, ok := lifecycleNumber(v["revision"])
+	if !ok || rev < 1 || n != len(v) || !slices.Contains([]string{"accepted", "irreversible", "completed"}, phase) {
+		return domain.DeletionProgress{}, domain.ErrRetrieval
+	}
+	var stamp time.Time
+	if raw, found := v["irreversible_at"]; found {
+		n--
+		if raw != nil {
+			value, _ := raw.(string)
+			if stamp, err = time.Parse(time.RFC3339Nano, value); err != nil {
+				return domain.DeletionProgress{}, domain.ErrRetrieval
+			}
+		}
+	}
+	if n != 2 {
+		return domain.DeletionProgress{}, domain.ErrRetrieval
+	}
+	return domain.DeletionProgress{Phase: phase, Revision: rev, IrreversibleAt: stamp.UTC()}, nil
+}
+
+func (l *LifecycleClient) Revoke(ctx context.Context, r domain.RevokeRequest) (domain.RevokeAck, error) {
+	s := domain.LifecycleScope{Tenant: r.Tenant, Control: r.Control, Remote: r.Remote, Operation: domain.RevokeSpaceGrant, Trace: r.OperationID}
+	if uuid.Validate(r.Grant) != nil || r.Event != r.OperationID || r.Sequence < 1 || r.Reason == "" {
+		return domain.RevokeAck{}, domain.ErrProductRequest
+	}
+	token, err := l.authorize(ctx, s)
+	if err != nil {
+		return domain.RevokeAck{}, err
+	}
+	body := domain.Object{"eventId": r.Event, "knowledgeSpaceId": r.Remote, "reasonCode": r.Reason, "revokeSequence": r.Sequence}
+	v, err := l.request(ctx, s, token, "/internal/capability-grants/"+r.Grant+"/revoke", body, 200)
+	if err != nil {
+		return domain.RevokeAck{}, err
+	}
+	if len(v) != 3 {
+		return domain.RevokeAck{}, domain.ErrRetrieval
+	}
+	normalizeKeys(v, "highest_revoke_sequence")
+	applied, valid := v["applied"].(bool)
+	seq, ok := lifecycleNumber(v["highest_revoke_sequence"])
+	state, _ := v["state"].(string)
+	if !valid || !ok || seq < 0 || state != "active" && state != "revoked" {
+		return domain.RevokeAck{}, domain.ErrRetrieval
+	}
+	return domain.RevokeAck{Applied: applied, Sequence: seq, State: state}, nil
+}
