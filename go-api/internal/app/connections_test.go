@@ -724,3 +724,75 @@ func TestWebOAuthCallbackHosts(t *testing.T) {
 		t.Fatal("renewal created duplicate")
 	}
 }
+
+func guestConversation(t *testing.T, h *shared, visitor string) string {
+	id := uuid.NewString()
+	pgtest.Exec(t, h.Storage.PG, `INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,invoke_from,from_end_user_id)
+ VALUES($1,$2,'advanced-chat','Guest','{}','normal','api','web-app',$3)`, id, h.app, visitor)
+	return id
+}
+
+func TestGuestChoiceTransactions(t *testing.T) {
+	h, _ := personalHost(t)
+	g, first, _, other := seedGuestConnections(t, h)
+	db := h.Storage.PG
+	pgtest.Exec(t, db, `UPDATE apps SET mode='advanced-chat' WHERE id=$1`, g.App)
+	session := guestConversation(t, h, g.User)
+	independent := guestConversation(t, h, g.User)
+	foreign := guestConversation(t, h, uuid.NewString())
+	s, ctx := h.svc.Apps, t.Context()
+	pub, err := s.GuestPublication(ctx, g, "", session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	records, err := s.GuestRecords(ctx, g, []string{first, other})
+	if err != nil || len(records) != 1 || records[first].Sealed != "" {
+		t.Fatal("wrong credentials projection", err)
+	}
+	selected := connection.Selection{Conversation: session, Workflow: pub.Workflow, Approval: connection.Approval(rev, rev),
+		Chosen: []connection.Choice{{Node: "a", Provider: "org/demo/search", Guard: records[first].Guard()}}}
+	if err = s.ReplaceGuestChoices(ctx, g, selected); err != nil {
+		t.Fatal(err)
+	}
+	assert := func(conversation, expected string) {
+		t.Helper()
+		got, err := s.GuestChoices(ctx, g, conversation)
+		if err != nil || got["a"] != expected || expected == "" && len(got) != 0 {
+			t.Fatal(got, err)
+		}
+	}
+	assert("", first)
+	assert(session, first)
+	assert(independent, "")
+	if _, err = s.GuestChoices(ctx, g, foreign); !errors.Is(err, connection.ErrConversation) {
+		t.Fatal(err)
+	}
+	accepted, err := s.GuestApprovals(ctx, g)
+	if err != nil || len(accepted) != 1 || len(accepted[0].Requirements) != 1 {
+		t.Fatal(err, accepted)
+	}
+	clear := selected
+	clear.Chosen = nil
+	clear.Conversation = independent
+	if err = s.ReplaceGuestChoices(ctx, g, clear); err != nil {
+		t.Fatal(err)
+	}
+	assert("", "")
+	assert(session, first)
+	assert(independent, "")
+	selected.Chosen[0].Guard.Revision++
+	if err = s.ReplaceGuestChoices(ctx, g, selected); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal(err)
+	}
+	seedPersonalClient(t, h)
+	if err = s.ReplaceGuestChoices(ctx, g, clear); !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal("client enabled without confirmation", err)
+	}
+	assert("", "")
+	assert(session, first)
+	if err = s.DeletePersonalConnection(ctx, g, records[first].Guard()); err != nil {
+		t.Fatal(err)
+	}
+	assert(session, "")
+}

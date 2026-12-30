@@ -130,6 +130,11 @@ func (s *Store) LoadConnectionRevision(ctx context.Context, tenant, app, revisio
 	if err != nil {
 		return c, missing(err, connection.ErrRevisionChanged)
 	}
+	return readContract(r, tenant, app)
+}
+
+func readContract(r sqlc.ReadConnectionRevisionRow, tenant, app string) (connection.Contract, error) {
+	var c connection.Contract
 	hash := sha256.Sum256([]byte(r.Snapshot))
 	if r.Fingerprint != hex.EncodeToString(hash[:]) || json.Unmarshal([]byte(r.Snapshot), &c) != nil || c.App != app || c.Tenant != tenant {
 		return connection.Contract{}, connection.ErrRevisionChanged

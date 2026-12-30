@@ -58,6 +58,8 @@ type Querier interface {
 	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
 	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
 	AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) (EndUserConnection, error)
+	AddGuestConversationChoice(ctx context.Context, arg AddGuestConversationChoiceParams) error
+	AddGuestDefault(ctx context.Context, arg AddGuestDefaultParams) error
 	AddGuestGrant(ctx context.Context, arg AddGuestGrantParams) (EndUserConnection, error)
 	AddMCPConfiguration(ctx context.Context, arg AddMCPConfigurationParams) (string, error)
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
@@ -286,6 +288,8 @@ type Querier interface {
 	ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error
 	ClearAppDraftVariables(ctx context.Context, arg ClearAppDraftVariablesParams) error
 	ClearDatasetMembers(ctx context.Context, arg ClearDatasetMembersParams) error
+	ClearGuestConversationChoices(ctx context.Context, arg ClearGuestConversationChoicesParams) error
+	ClearGuestDefaults(ctx context.Context, arg ClearGuestDefaultsParams) error
 	ClearMetadataBindings(ctx context.Context, arg ClearMetadataBindingsParams) error
 	ClearSegmentAttachments(ctx context.Context, arg ClearSegmentAttachmentsParams) error
 	ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error
@@ -568,7 +572,10 @@ type Querier interface {
 	GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) (int64, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
+	GuestApprovedContracts(ctx context.Context, arg GuestApprovedContractsParams) ([]GuestApprovedContractsRow, error)
+	GuestChoices(ctx context.Context, arg GuestChoicesParams) ([]GuestChoicesRow, error)
 	GuestConnectionConversation(ctx context.Context, arg GuestConnectionConversationParams) (string, error)
+	GuestConnectionDetails(ctx context.Context, arg GuestConnectionDetailsParams) ([]GuestConnectionDetailsRow, error)
 	GuestConnectionPage(ctx context.Context, arg GuestConnectionPageParams) ([]GuestConnectionPageRow, error)
 	GuestCredentialNames(ctx context.Context, arg GuestCredentialNamesParams) ([]string, error)
 	GuestWorkflowGraph(ctx context.Context, arg GuestWorkflowGraphParams) (GuestWorkflowGraphRow, error)
@@ -719,8 +726,10 @@ type Querier interface {
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
 	LockFormExecution(ctx context.Context, arg LockFormExecutionParams) (LockFormExecutionRow, error)
 	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
-	LockGuestPlatformClient(ctx context.Context, arg LockGuestPlatformClientParams) (string, error)
-	LockGuestWorkspaceClient(ctx context.Context, arg LockGuestWorkspaceClientParams) (string, error)
+	LockGuestChoice(ctx context.Context, arg LockGuestChoiceParams) (string, error)
+	LockGuestConversation(ctx context.Context, arg LockGuestConversationParams) (string, error)
+	LockGuestPlatformClient(ctx context.Context, arg LockGuestPlatformClientParams) (LockGuestPlatformClientRow, error)
+	LockGuestWorkspaceClient(ctx context.Context, arg LockGuestWorkspaceClientParams) (LockGuestWorkspaceClientRow, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockInviter(ctx context.Context, arg LockInviterParams) (LockInviterRow, error)

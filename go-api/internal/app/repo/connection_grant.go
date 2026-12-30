@@ -2,9 +2,11 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
@@ -19,22 +21,35 @@ func lockGuestClient(ctx context.Context, q *sqlc.Queries, tenant, name string, 
 	if err != nil || id.String() != name || c.Configuration == "" || c.Fingerprint == "" || c.Artifact == "" || id.Check(c.Artifact) != nil {
 		return connection.ErrReconnect
 	}
-	var raw string
-	switch c.Source {
-	case "workspace":
-		raw, err = q.LockGuestWorkspaceClient(ctx, sqlc.LockGuestWorkspaceClientParams{Tenant: tenant, Configuration: c.Configuration, Plugin: id.Plugin, Provider: id.Name})
-	case "platform":
-		raw, err = q.LockGuestPlatformClient(ctx, sqlc.LockGuestPlatformClientParams{Configuration: c.Configuration, Plugin: id.Plugin, Provider: id.Name})
-	default:
-		return connection.ErrReconnect
-	}
+	current, err := lockedOAuthClient(ctx, q, tenant, id, c.Source)
 	if err != nil {
-		return missing(err, connection.ErrReconnect)
+		return err
 	}
-	if *connection.NewClient(c.Source, c.Configuration, raw).Fingerprint != c.Fingerprint {
+	if current.ID == nil || *current.ID != c.Configuration || current.Fingerprint == nil || *current.Fingerprint != c.Fingerprint {
 		return connection.ErrReconnect
 	}
 	return nil
+}
+
+func lockedOAuthClient(ctx context.Context, q *sqlc.Queries, tenant string, id provider.ID, source string) (connection.Client, error) {
+	var row sqlc.LockGuestWorkspaceClientRow
+	var err error
+	switch source {
+	case "workspace":
+		row, err = q.LockGuestWorkspaceClient(ctx, sqlc.LockGuestWorkspaceClientParams{Tenant: tenant, Plugin: id.Plugin, Provider: id.Name})
+	case "platform":
+		r, e := q.LockGuestPlatformClient(ctx, sqlc.LockGuestPlatformClientParams{Plugin: id.Plugin, Provider: id.Name})
+		row, err = sqlc.LockGuestWorkspaceClientRow(r), e
+	default:
+		return connection.Client{}, connection.ErrConfiguration
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return connection.Client{Source: source}, nil
+	}
+	if err != nil {
+		return connection.Client{}, err
+	}
+	return connection.NewClient(source, row.ID, row.EncryptedOauthParams), nil
 }
 
 func grantExpiration(ts *int64) pgtype.Timestamp {

@@ -78,14 +78,14 @@ WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::
  AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid AND revision=sqlc.arg(expected);
 
 -- name: LockGuestWorkspaceClient :one
-SELECT encrypted_oauth_params FROM tool_oauth_tenant_clients
-WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(configuration)::text::uuid
+SELECT id::text,encrypted_oauth_params FROM tool_oauth_tenant_clients
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid
  AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider) AND enabled
 FOR UPDATE;
 
 -- name: LockGuestPlatformClient :one
-SELECT encrypted_oauth_params FROM tool_oauth_system_clients
-WHERE id=sqlc.arg(configuration)::text::uuid AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider)
+SELECT id::text,encrypted_oauth_params FROM tool_oauth_system_clients
+WHERE plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider)
 FOR UPDATE;
 
 -- name: AddGuestGrant :one
@@ -125,3 +125,62 @@ WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::
  AND oauth_client_source=sqlc.arg(source)::text AND oauth_client_configuration_id=sqlc.arg(configuration)::text::uuid
  AND oauth_client_id IS NOT DISTINCT FROM sqlc.narg(client)::text AND oauth_client_fingerprint=sqlc.arg(fingerprint)::text
 RETURNING *;
+
+-- name: GuestChoices :many
+SELECT node_id,connection_id::text AS connection_id
+FROM app_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND end_user_id=sqlc.arg(visitor)::text::uuid AND sqlc.arg(conversation)::text=''
+UNION ALL
+SELECT node_id,connection_id::text AS connection_id
+FROM session_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND session_id=nullif(sqlc.arg(conversation)::text,'')::uuid
+ORDER BY node_id;
+
+-- name: GuestApprovedContracts :many
+SELECT r.snapshot,r.fingerprint
+FROM end_user_connection_revision_acceptances a
+JOIN end_user_connection_revisions r ON r.id=a.revision_id AND r.tenant_id=a.tenant_id AND r.app_id=a.app_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.app_id=sqlc.arg(app)::text::uuid
+ AND a.end_user_id=sqlc.arg(visitor)::text::uuid ORDER BY a.created_at DESC;
+
+-- name: GuestConnectionDetails :many
+SELECT id,tenant_id,account_id,end_user_id,provider,credential_type,name,''::text AS encrypted_credentials,
+ status,oauth_client_source,oauth_client_configuration_id,oauth_client_id,oauth_client_fingerprint,
+ oauth_plugin_unique_identifier,expires_at,account_label,revision,last_active_at,created_at,updated_at
+FROM end_user_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND account_id IS NULL
+ AND end_user_id=sqlc.arg(visitor)::text::uuid AND id=ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: LockGuestChoice :one
+SELECT id::text FROM end_user_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND account_id IS NULL
+ AND end_user_id=sqlc.arg(visitor)::text::uuid AND id=sqlc.arg(connection)::text::uuid
+ AND revision=sqlc.arg(expected) AND provider=sqlc.arg(provider)
+FOR UPDATE;
+
+-- name: LockGuestConversation :one
+SELECT id::text FROM conversations
+WHERE id=sqlc.arg(conversation)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND mode='advanced-chat' AND from_source='api' AND from_end_user_id=sqlc.arg(visitor)::text::uuid
+ AND from_account_id IS NULL AND NOT is_deleted AND status='normal' AND (invoke_from IS NULL OR invoke_from='web-app')
+FOR UPDATE;
+
+-- name: ClearGuestDefaults :exec
+DELETE FROM app_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND end_user_id=sqlc.arg(visitor)::text::uuid;
+
+-- name: ClearGuestConversationChoices :exec
+DELETE FROM session_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND session_id=sqlc.arg(conversation)::text::uuid;
+
+-- name: AddGuestDefault :exec
+INSERT INTO app_connections (id,tenant_id,app_id,workflow_id,node_id,end_user_id,provider,connection_id)
+VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(workflow)::text::uuid,
+ sqlc.arg(node),sqlc.arg(visitor)::text::uuid,sqlc.arg(provider),sqlc.arg(connection)::text::uuid);
+
+-- name: AddGuestConversationChoice :exec
+INSERT INTO session_connections (id,tenant_id,app_id,workflow_id,node_id,session_id,provider,connection_id)
+VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(workflow)::text::uuid,
+ sqlc.arg(node),sqlc.arg(conversation)::text::uuid,sqlc.arg(provider),sqlc.arg(connection)::text::uuid);
