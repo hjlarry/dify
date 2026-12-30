@@ -10,6 +10,10 @@ type SpaceAdministration interface {
 	InitialSourceStore
 	CreateSpace(context.Context, domain.Scope, domain.SpaceCreation) (domain.SpaceCreated, error)
 	DeleteSpace(context.Context, domain.SpaceSubject) error
+	EditableSpace(context.Context, domain.SpaceSubject) (string, error)
+	SetSpaceVisibility(context.Context, domain.SpaceSubject, string) error
+	SetSpaceBackground(context.Context, domain.SpaceSubject, string) error
+	AdvanceSpaceRevision(context.Context, domain.SpaceSubject, string, int64) error
 	SpaceMembers(context.Context, domain.SpaceSubject, []domain.SpaceMember) ([]domain.SpaceMember, error)
 	SpacePolicy(context.Context, domain.SpaceSubject, *domain.SpaceExternalChange) (domain.SpaceExternalAccess, error)
 	SpaceTags(context.Context, domain.SpaceSubject, []string) ([]domain.SpaceTag, error)

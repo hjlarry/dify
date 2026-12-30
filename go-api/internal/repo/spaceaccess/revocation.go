@@ -91,7 +91,7 @@ func Queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, cha
 	if channel == "" || len(subjects) == 0 && !(channel == "interactive" && reason == "workspace_rbac_role_changed") {
 		return ErrInconsistent
 	}
-	return queue(ctx, q, tenant, space, channel, subjects, reason)
+	return queue(ctx, q, tenant, space, channel, subjects, reason, nil)
 }
 
 // QueueDisabledChannel revokes every principal in one external channel.
@@ -99,16 +99,28 @@ func Queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, cha
 func QueueDisabledChannel(ctx context.Context, q *sqlc.Queries, tenant string, space Space, channel string) error {
 	switch channel {
 	case "service", "agent", "workflow", "mcp":
-		return queue(ctx, q, tenant, space, channel, []string{}, "external_access_revoked")
+		return queue(ctx, q, tenant, space, channel, []string{}, "external_access_revoked", nil)
 	default:
 		return ErrInconsistent
 	}
 }
 
-func queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, channel string, subjects []string, reason string) error {
+// QueueVisibilityLoss revokes interactive grants outside the remaining
+// owner and explicit member set when a workspace-wide space is narrowed.
+func QueueVisibilityLoss(ctx context.Context, q *sqlc.Queries, tenant string, space Space, retained map[string]bool) error {
+	if len(retained) == 0 {
+		return ErrInconsistent
+	}
+	return queue(ctx, q, tenant, space, "interactive", []string{}, "visibility_narrowed", retained)
+}
+
+func queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, channel string, subjects []string, reason string, retained map[string]bool) error {
 	rows, err := q.PrincipalSpaceGrants(ctx, sqlc.PrincipalSpaceGrantsParams{Tenant: tenant, Control: space.ID, Channel: channel, Subjects: subjects})
 	if err != nil {
 		return err
+	}
+	if retained != nil {
+		rows = slices.DeleteFunc(rows, func(r sqlc.PrincipalSpaceGrantsRow) bool { return retained[r.Principal] })
 	}
 	grants, err := principalGrants(tenant, space.ID, channel, subjects, rows)
 	if err != nil {

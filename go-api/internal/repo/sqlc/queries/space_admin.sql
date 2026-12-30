@@ -66,3 +66,25 @@ ON CONFLICT (tenant_id,control_space_id) DO UPDATE SET
  workflow_enabled=excluded.workflow_enabled,mcp_enabled=excluded.mcp_enabled,
  personal_agent_enabled=excluded.personal_agent_enabled,revision=excluded.revision,
  updated_by_account_id=excluded.updated_by_account_id,updated_at=now();
+
+-- name: SetSpaceVisibility :exec
+UPDATE knowledge_fs_control_spaces
+SET visibility=sqlc.arg(visibility)::text,resource_version=resource_version+1,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(control)::text::uuid;
+
+-- name: SetSpaceBackground :exec
+UPDATE knowledge_fs_control_spaces
+SET icon_background=sqlc.arg(background)::text,resource_version=resource_version+1,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(control)::text::uuid
+ AND icon_background<>sqlc.arg(background)::text;
+
+-- name: LockSpaceRegistration :one
+SELECT knowledge_space_revision FROM knowledge_fs_control_spaces
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(control)::text::uuid
+ AND knowledge_space_id=sqlc.arg(remote)::text::uuid AND state='active' FOR UPDATE;
+
+-- name: AdvanceSpaceRevision :exec
+UPDATE knowledge_fs_control_spaces
+SET knowledge_space_revision=sqlc.arg(revision)::bigint,resource_version=resource_version+1,
+ last_synced_at=now(),updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(control)::text::uuid;

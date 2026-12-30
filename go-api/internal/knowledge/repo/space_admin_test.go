@@ -144,3 +144,116 @@ func TestSpaceAdminChannels(t *testing.T) {
 		t.Fatal(start, end, jobs, err)
 	}
 }
+
+func TestSpaceVisibilityRevoke(t *testing.T) {
+	ctx := t.Context()
+	s, a, member := spaceAdmin(t)
+	editor := a
+	editor.Account = member
+	if _, err := s.SpaceMembers(ctx, a, []domain.SpaceMember{{Account: member, Role: "editor"}}); err != nil {
+		t.Fatal(err)
+	}
+	owner, selected, other := "dify-account:"+a.Account, "dify-account:"+member, "dify-account:"+uuid.NewString()
+	first, last := min(selected, other), max(selected, other)
+	for _, principal := range []string{owner, selected, other} {
+		grantAudit(t, s, a, principal, "interactive", uuid.NewString())
+	}
+	grantAudit(t, s, a, other, "agent", uuid.NewString())
+	check := func(visibility string, version, epoch int, principals ...string) {
+		t.Helper()
+		var mode string
+		var gotVersion, gotEpoch int
+		var got []string
+		err := s.Pool.QueryRow(ctx, `SELECT c.visibility,c.resource_version,r.space_acl_epoch,
+(SELECT array_agg(command_payload->>'principal' ORDER BY (command_payload->>'revoke_sequence')::bigint)
+FROM knowledge_fs_lifecycle_outbox WHERE control_space_id=c.id AND command_payload->>'reason_code'='visibility_narrowed')
+FROM knowledge_fs_control_spaces c JOIN knowledge_fs_authorization_revisions r ON r.control_space_id=c.id WHERE c.id=$1`, a.Control).Scan(&mode, &gotVersion, &gotEpoch, &got)
+		if err != nil || mode != visibility || gotVersion != version || gotEpoch != epoch || !reflect.DeepEqual(got, principals) {
+			t.Fatal(err, mode, gotVersion, gotEpoch, got)
+		}
+	}
+	set := func(mode string) {
+		t.Helper()
+		if err := s.SetSpaceVisibility(ctx, a, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("only_me", 0, 1)
+	if _, err := s.EditableSpace(ctx, editor); !errors.Is(err, domain.ErrProductSpace) {
+		t.Fatal(err)
+	}
+	set("all_team_members")
+	set("all_team_members")
+	check("all_team_members", 1, 2)
+	if _, err := s.EditableSpace(ctx, editor); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSpaceVisibility(ctx, editor, "only_me"); !errors.Is(err, domain.ErrProductAccess) {
+		t.Fatal(err)
+	}
+	set("partial_members")
+	check("partial_members", 2, 3, other)
+	set("only_me")
+	check("only_me", 3, 4, other, selected)
+	set("all_team_members")
+	set("only_me")
+	check("only_me", 5, 6, other, selected, first, last)
+	set("all_team_members")
+	grantAudit(t, s, a, other, "interactive", "broken")
+	if err := s.SetSpaceVisibility(ctx, a, "only_me"); !errors.Is(err, spaceaccess.ErrInconsistent) {
+		t.Fatal(err)
+	}
+	check("all_team_members", 6, 7, other, selected, first, last)
+}
+
+func TestSpaceUpdateRevision(t *testing.T) {
+	ctx := t.Context()
+	s, a, member := spaceAdmin(t)
+	remote, err := s.EditableSpace(ctx, a)
+	if err != nil || remote == "" {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = s.SetSpaceBackground(ctx, a, "#ABCDEF"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	viewer := a
+	viewer.Account = member
+	if err = s.SetSpaceBackground(ctx, viewer, "#123456"); !errors.Is(err, domain.ErrProductSpace) {
+		t.Fatal(err)
+	}
+	if err = s.AdvanceSpaceRevision(ctx, a, uuid.NewString(), 100); !errors.Is(err, domain.ErrProductOperation) {
+		t.Fatal(err)
+	}
+	if err = s.AdvanceSpaceRevision(ctx, a, remote, 0); !errors.Is(err, domain.ErrProductOperation) {
+		t.Fatal(err)
+	}
+	results := make(chan error, 16)
+	for i := 1; i <= 16; i++ {
+		go func() { results <- s.AdvanceSpaceRevision(ctx, a, remote, int64(i)) }()
+	}
+	for range 16 {
+		if err = <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var version int
+	query := `SELECT resource_version FROM knowledge_fs_control_spaces WHERE id=$1 AND knowledge_space_revision=16 AND last_synced_at IS NOT NULL AND icon_background='#ABCDEF'`
+	if err = s.Pool.QueryRow(ctx, query, a.Control).Scan(&version); err != nil || version < 2 || version > 17 {
+		t.Fatal(version, err)
+	}
+	for _, rev := range []int64{16, 1} {
+		if err = s.AdvanceSpaceRevision(ctx, a, remote, rev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var current int
+	if err = s.Pool.QueryRow(ctx, query, a.Control).Scan(&current); err != nil || current != version {
+		t.Fatal(current, version, err)
+	}
+	pgtest.Exec(t, s.Pool, `UPDATE knowledge_fs_control_spaces SET state='deleting' WHERE id=$1`, a.Control)
+	if err = s.AdvanceSpaceRevision(ctx, a, remote, 17); !errors.Is(err, domain.ErrProductOperation) {
+		t.Fatal(err)
+	}
+}

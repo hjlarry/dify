@@ -98,6 +98,7 @@ type Querier interface {
 	AdvanceMemberSpaceACL(ctx context.Context, arg AdvanceMemberSpaceACLParams) (int64, error)
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
 	AdvanceSpacePolicy(ctx context.Context, arg AdvanceSpacePolicyParams) (int64, error)
+	AdvanceSpaceRevision(ctx context.Context, arg AdvanceSpaceRevisionParams) error
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
 	// Publication counters retain all other filters. A separate selected CTE
@@ -870,6 +871,7 @@ type Querier interface {
 	LockSiteSettings(ctx context.Context, arg LockSiteSettingsParams) (LockSiteSettingsRow, error)
 	LockSkill(ctx context.Context, arg LockSkillParams) (string, error)
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
+	LockSpaceRegistration(ctx context.Context, arg LockSpaceRegistrationParams) (int64, error)
 	LockSpaceRepair(ctx context.Context, arg LockSpaceRepairParams) (string, error)
 	LockSpaceRevision(ctx context.Context, arg LockSpaceRevisionParams) (LockSpaceRevisionRow, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
@@ -1287,6 +1289,8 @@ type Querier interface {
 	SetKnowledgeAgentAccess(ctx context.Context, arg SetKnowledgeAgentAccessParams) error
 	SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
+	SetSpaceBackground(ctx context.Context, arg SetSpaceBackgroundParams) error
+	SetSpaceVisibility(ctx context.Context, arg SetSpaceVisibilityParams) error
 	SetTracePolicy(ctx context.Context, arg SetTracePolicyParams) (int64, error)
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)

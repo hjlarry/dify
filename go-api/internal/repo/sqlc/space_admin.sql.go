@@ -88,6 +88,24 @@ func (q *Queries) AdvanceSpacePolicy(ctx context.Context, arg AdvanceSpacePolicy
 	return result.RowsAffected(), nil
 }
 
+const advanceSpaceRevision = `-- name: AdvanceSpaceRevision :exec
+UPDATE knowledge_fs_control_spaces
+SET knowledge_space_revision=$1::bigint,resource_version=resource_version+1,
+ last_synced_at=now(),updated_at=now()
+WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
+`
+
+type AdvanceSpaceRevisionParams struct {
+	Revision int64  `json:"revision"`
+	Tenant   string `json:"tenant"`
+	Control  string `json:"control"`
+}
+
+func (q *Queries) AdvanceSpaceRevision(ctx context.Context, arg AdvanceSpaceRevisionParams) error {
+	_, err := q.db.Exec(ctx, advanceSpaceRevision, arg.Revision, arg.Tenant, arg.Control)
+	return err
+}
+
 const checkSpaceMembers = `-- name: CheckSpaceMembers :one
 SELECT count(*) FROM tenant_account_joins
 WHERE tenant_id=$1::text::uuid AND account_id=ANY($2::text[]::uuid[])
@@ -177,6 +195,25 @@ func (q *Queries) ListSpaceMembers(ctx context.Context, arg ListSpaceMembersPara
 	return items, nil
 }
 
+const lockSpaceRegistration = `-- name: LockSpaceRegistration :one
+SELECT knowledge_space_revision FROM knowledge_fs_control_spaces
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+ AND knowledge_space_id=$3::text::uuid AND state='active' FOR UPDATE
+`
+
+type LockSpaceRegistrationParams struct {
+	Tenant  string `json:"tenant"`
+	Control string `json:"control"`
+	Remote  string `json:"remote"`
+}
+
+func (q *Queries) LockSpaceRegistration(ctx context.Context, arg LockSpaceRegistrationParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockSpaceRegistration, arg.Tenant, arg.Control, arg.Remote)
+	var knowledge_space_revision int64
+	err := row.Scan(&knowledge_space_revision)
+	return knowledge_space_revision, err
+}
+
 const revokeSpaceMembers = `-- name: RevokeSpaceMembers :exec
 UPDATE knowledge_fs_control_space_permissions
 SET status='revoked',revision=revision+1,revoked_at=now(),revoked_by_account_id=$1::text::uuid,updated_at=now()
@@ -242,6 +279,41 @@ func (q *Queries) SaveSpaceExternalPolicy(ctx context.Context, arg SaveSpaceExte
 		arg.Revision,
 		arg.Actor,
 	)
+	return err
+}
+
+const setSpaceBackground = `-- name: SetSpaceBackground :exec
+UPDATE knowledge_fs_control_spaces
+SET icon_background=$1::text,resource_version=resource_version+1,updated_at=now()
+WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
+ AND icon_background<>$1::text
+`
+
+type SetSpaceBackgroundParams struct {
+	Background string `json:"background"`
+	Tenant     string `json:"tenant"`
+	Control    string `json:"control"`
+}
+
+func (q *Queries) SetSpaceBackground(ctx context.Context, arg SetSpaceBackgroundParams) error {
+	_, err := q.db.Exec(ctx, setSpaceBackground, arg.Background, arg.Tenant, arg.Control)
+	return err
+}
+
+const setSpaceVisibility = `-- name: SetSpaceVisibility :exec
+UPDATE knowledge_fs_control_spaces
+SET visibility=$1::text,resource_version=resource_version+1,updated_at=now()
+WHERE tenant_id=$2::text::uuid AND id=$3::text::uuid
+`
+
+type SetSpaceVisibilityParams struct {
+	Visibility string `json:"visibility"`
+	Tenant     string `json:"tenant"`
+	Control    string `json:"control"`
+}
+
+func (q *Queries) SetSpaceVisibility(ctx context.Context, arg SetSpaceVisibilityParams) error {
+	_, err := q.db.Exec(ctx, setSpaceVisibility, arg.Visibility, arg.Tenant, arg.Control)
 	return err
 }
 
