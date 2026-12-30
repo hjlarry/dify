@@ -181,6 +181,14 @@ func meteringInterval() time.Duration {
 	return time.Duration(n) * time.Second
 }
 
+func oauthRefreshTTL() time.Duration {
+	days, err := strconv.Atoi(strings.TrimSpace(os.Getenv("OAUTH_REFRESH_TOKEN_IDLE_DAYS")))
+	if err != nil {
+		days = 30
+	}
+	return time.Duration(min(365, max(days, 1))) * 24 * time.Hour
+}
+
 func envIntOr(key string, fallback int) int {
 	if v := os.Getenv(key); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
@@ -219,6 +227,7 @@ type Console struct {
 	TourStartedAt                                                                              *time.Time
 	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
 	DisableKnowledgeMCP, DisableOAuthRegistration                                              bool
+	OAuthRefreshTTL                                                                            time.Duration
 	MCPClientMetadataHosts                                                                     string
 	MCPRegistrationPerIP, MCPRegistrationGlobal                                                int
 	OpenAPIPerMinute                                                                           int
@@ -262,6 +271,7 @@ func loadConsole(edition string) Console {
 		DisableKnowledgeMCP:      !envBool("KNOWLEDGE_AGENT_ACCESS_ENABLED", true),
 		DisableOAuthRegistration: !envBool("OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", true),
 		DisableBearer:            !envBool("ENABLE_OAUTH_BEARER", true),
+		OAuthRefreshTTL:          oauthRefreshTTL(),
 		MCPClientMetadataHosts:   os.Getenv("OAUTH_CLIENT_METADATA_ALLOWED_HOSTS"),
 		MCPRegistrationPerIP:     envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR", 20),
 		MCPRegistrationGlobal:    envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR", 400),

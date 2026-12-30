@@ -252,8 +252,6 @@ POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding
 POST	/inner/api/knowledge-fs/vectors
 POST	/mcp/knowledge
-POST	/mcp/knowledge/oauth/revoke
-POST	/mcp/knowledge/oauth/token
 POST	/openapi/v1/mcp
 POST	/openapi/v1/mcp/knowledge
 POST	/openapi/v1/oauth/device/approve
@@ -261,8 +259,6 @@ POST	/openapi/v1/oauth/device/approve-external
 POST	/openapi/v1/oauth/device/code
 POST	/openapi/v1/oauth/device/deny
 POST	/openapi/v1/oauth/device/token
-POST	/openapi/v1/oauth/revoke
-POST	/openapi/v1/oauth/token
 POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:diff
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-jobs/<string:job_id>/retry
