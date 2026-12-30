@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -57,13 +58,39 @@ func (d *deployment) await(what string, ready func() bool) {
 	}
 }
 
+// Build once for this test process. Each deployment still has its own
+// working directory, PATH, process group, database, Redis and object store.
+var binaryDir string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "dify-acceptance-bin-*")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	binaryDir = dir
+	m.Run()
+}
+
+var buildDeployment = sync.OnceValue(func() error {
+	build := exec.Command("go", "build", "-o", binaryDir+string(os.PathSeparator), "./cmd/api", "./cmd/worker", "./cmd/migrate")
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("build: %s %w", out, err)
+	}
+	return nil
+})
+
 func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 	t.Helper()
 	dir := t.TempDir()
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", dir+string(os.PathSeparator), "./cmd/api", "./cmd/worker", "./cmd/migrate")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %s %v", out, err)
+	if err := buildDeployment(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"api", "worker", "migrate"} {
+		if err := os.Link(filepath.Join(binaryDir, name), filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	redis := miniredis.RunT(t)
 	socket, err := net.Listen("tcp", "127.0.0.1:0")
