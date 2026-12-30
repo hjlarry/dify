@@ -150,6 +150,11 @@ type Sessions interface {
 	AccessQueue
 	EmailTokens
 	InvalidateOAuth(context.Context, ...string) error
+	LoadMCPCode(ctx context.Context, code string) (*MCPAuthorizationCode, error)
+	ReserveMCPCode(ctx context.Context, code, grant string) (bool, error)
+	ReleaseMCPCode(ctx context.Context, code, grant string) error
+	ReplayMCPCode(ctx context.Context, code string) (string, error)
+	MCPCodeReplayed(ctx context.Context, code string) (bool, error)
 	SaveMCPCode(ctx context.Context, code string, payload MCPAuthorizationCode) error
 	CountMCPRegistrations(ctx context.Context, ip string, global bool) (count, retryAfter int, err error)
 	// Reserve returns zero on admission, or the delay in seconds before a slot reopens.
