@@ -41,7 +41,12 @@ func TestKnowledgeWorkerLease(t *testing.T) {
 	defer cancel()
 	store := renewals{workerStore: c.svc.Store, seen: make(chan domain.Job, 16)}
 	c.svc.Store = store
-	w := usecase.Worker{Service: c.svc, Lease: 450 * time.Millisecond}
+	// Use a short lease only for the deliberately blocked claim. Recovery
+	// and indexing take real PostgreSQL row locks. They must not depend on
+	// finishing a transaction within a 150 ms heartbeat timeout.
+	w := usecase.Worker{Service: c.svc}
+	blocking := w
+	blocking.Lease = 450 * time.Millisecond
 	for _, interrupt := range []string{"lease", "shutdown", "success"} {
 		doc := c.createText(key, ds, interrupt, interrupt, nil)
 		for len(store.seen) > 0 {
@@ -59,7 +64,7 @@ func TestKnowledgeWorkerLease(t *testing.T) {
 		}}
 		running, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)
-		go func() { _, err := w.RunOnce(running); done <- err }()
+		go func() { _, err := blocking.RunOnce(running); done <- err }()
 		select {
 		case <-blocked:
 		case e := <-done:
