@@ -15,7 +15,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/console/api/workflow-run-archives/<int:year>/<int:month>
-DELETE	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
@@ -128,10 +127,6 @@ GET	/console/api/version
 GET	/console/api/workflow-run-archives
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
-GET	/console/api/workspaces/current/network-access-groups
-GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
-GET	/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip
-GET	/console/api/workspaces/current/network-access-groups/current-ip
 GET	/console/api/workspaces/current/tool-labels
 GET	/console/api/workspaces/current/tool-providers
 GET	/db-pool-stat
@@ -300,7 +295,6 @@ POST	/console/api/workflow-generate
 POST	/console/api/workflow-generate/stream
 POST	/console/api/workflow-generate/suggestions
 POST	/console/api/workflow-run-archives/downloads
-POST	/console/api/workspaces/current/network-access-groups
 POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
@@ -384,6 +378,5 @@ PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/external-access
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/members
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/tags
-PUT	/console/api/workspaces/current/network-access-groups/<uuid:group_id>
 PUT	/inner/api/knowledge-fs/storage/object
 PUT	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
