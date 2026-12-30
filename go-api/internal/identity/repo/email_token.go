@@ -34,7 +34,7 @@ func (s *Sessions) EmailIPLimited(ctx context.Context, ip string, limit int) (bo
 }
 
 func (s *Sessions) ReserveEmail(ctx context.Context, key, email string, limit int, window time.Duration) (int, error) {
-	return s.reserveKey(ctx, key+":"+email, limit, window)
+	return s.reserveKey(ctx, key+":"+email, limit, window, uuid.NewString())
 }
 
 func (s *Sessions) EmailFailures(ctx context.Context, prefix, email string) (int, error) {

@@ -131,10 +131,10 @@ func (s *Sessions) Reserve(ctx context.Context, bucket string, limit int, window
 	if limit > 0 && bucket == "" {
 		return 0, domain.ErrUnavailable
 	}
-	return s.reserveKey(ctx, "rl:"+bucket, limit, window)
+	return s.reserveKey(ctx, "rl:"+bucket, limit, window, uuid.NewString())
 }
 
-func (s *Sessions) reserveKey(ctx context.Context, bucket string, limit int, window time.Duration) (int, error) {
+func (s *Sessions) reserveKey(ctx context.Context, bucket string, limit int, window time.Duration, member string) (int, error) {
 	if limit <= 0 {
 		return 0, nil
 	}
@@ -144,5 +144,25 @@ func (s *Sessions) reserveKey(ctx context.Context, bucket string, limit int, win
 	if window < time.Second || bucket == "" {
 		return 0, domain.ErrUnavailable
 	}
-	return reserve.Run(ctx, s.client, []string{s.prefix + bucket}, time.Now().Unix(), int64(window/time.Second), limit, uuid.NewString()).Int()
+	return reserve.Run(ctx, s.client, []string{s.prefix + bucket}, time.Now().Unix(), int64(window/time.Second), limit, member).Int()
+}
+
+// Only successful downloads consume the four per-minute slots. Reserve
+// before contacting billing so concurrent requests cannot overrun the cap.
+func (s *Sessions) WithComplianceLimit(ctx context.Context, sc domain.ConsoleSubject, action func() error) error {
+	bucket := "compliance_download_rate_limiter:" + sc.AccountID + ":" + sc.ID
+	member := uuid.NewString()
+	delay, err := s.reserveKey(ctx, bucket, 4, time.Minute, member)
+	if err != nil {
+		return err
+	}
+	if delay > 0 {
+		return domain.Reject(429, "compliance_rate_limit", "Rate limit exceeded for downloading compliance report.")
+	}
+	if err = action(); err != nil {
+		done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		return errors.Join(err, s.client.ZRem(done, s.prefix+bucket, member).Err())
+	}
+	return nil
 }

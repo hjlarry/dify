@@ -46,10 +46,7 @@ GET	/console/api/account/mcp-server/connections
 GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status
-GET	/console/api/billing/invoices
-GET	/console/api/billing/subscription
 GET	/console/api/code-based-extension
-GET	/console/api/compliance/download
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs

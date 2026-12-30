@@ -60,10 +60,13 @@ func (c Console) Register(mux *http.ServeMux) {
 		"PATCH /console/api/resource-access-tokens/{tokenID}":                                 c.resourceTokens,
 		"DELETE /console/api/resource-access-tokens/{tokenID}/relations/{relationID}":         c.resourceTokens,
 		"GET /console/api/account/integrates":                                                 c.accountIntegrations,
-		"GET /console/api/account/education":                                                  c.education,
-		"POST /console/api/account/education":                                                 c.education,
-		"GET /console/api/account/education/verify":                                           c.education,
-		"GET /console/api/account/education/autocomplete":                                     c.education,
+		"GET /console/api/billing/subscription":                                               c.cloudOnly(c.billingPortal),
+		"GET /console/api/billing/invoices":                                                   c.cloudOnly(c.billingPortal),
+		"GET /console/api/compliance/download":                                                c.cloudOnly(c.complianceReport),
+		"GET /console/api/account/education":                                                  c.cloudOnly(c.education),
+		"POST /console/api/account/education":                                                 c.cloudOnly(c.education),
+		"GET /console/api/account/education/verify":                                           c.cloudOnly(c.education),
+		"GET /console/api/account/education/autocomplete":                                     c.cloudOnly(c.education),
 		"POST /console/api/account/delete":                                                    c.requestDeletion,
 		"GET /console/api/account/delete/verify":                                              c.sendDeletionCode,
 		"POST /console/api/account/change-email":                                              c.changeEmail,
@@ -108,6 +111,16 @@ func (c Console) Register(mux *http.ServeMux) {
 		"GET /console/api/features/vector-space":                                              c.vectorSpace,
 	} {
 		mux.HandleFunc(pattern, c.Required(handler))
+	}
+}
+
+func (c Console) cloudOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if c.Auth.Config.Edition != "CLOUD" {
+			WriteError(w, domain.Reject(404, "not_found", "Not Found"))
+			return
+		}
+		next(w, r)
 	}
 }
 
