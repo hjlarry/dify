@@ -158,6 +158,12 @@ Deleting a conversation enqueues cleanup in the same transaction. Workers retry 
 
 The Worker checks plugin subscriptions every `TRIGGER_PROVIDER_REFRESH_INTERVAL` minutes (1 by default). `TRIGGER_PROVIDER_REFRESH_BATCH_SIZE` sets the page size (200). The credential and subscription lookahead settings default to 3,600 seconds each. OAuth credentials rotate within the lookahead window. Provider subscriptions refresh only after expiry. Set `ENABLE_TRIGGER_PROVIDER_REFRESH_TASK=false` to turn off both checks. Keep `TRIGGER_URL`, `CONSOLE_API_URL`, Plugin Daemon and workspace keys consistent across processes.
 
+### Dataset queue alerts
+
+Set `ENABLE_DATASETS_QUEUE_MONITOR=true` to check the Go dataset queue every `QUEUE_MONITOR_INTERVAL` minutes (30 by default). A warning is logged when the count reaches `QUEUE_MONITOR_THRESHOLD` (200). This counts due, unfinished PostgreSQL jobs, including expired leases. Delayed retries and live leases are excluded. Pending Celery deliveries must be drained before cutover.
+
+To receive alerts, configure `MAIL_TYPE`, `MAIL_DEFAULT_SEND_FROM`, the matching SMTP, Resend or SendGrid settings, and a comma-separated `QUEUE_MONITOR_ALERT_EMAILS` list. The local Compose stack has no mail provider by default.
+
 ### Community installation events
 
 The local Compose stack and acceptance tests disable outbound installation telemetry. Standalone processes use the 1.21.1 defaults. Set `DISABLE_TELEMETRY=true`, `DO_NOT_TRACK=true`, `CI=true` or an empty `TELEMETRY_ENDPOINT` on both API and Worker to opt out. This setting is independent of OpenTelemetry tracing.

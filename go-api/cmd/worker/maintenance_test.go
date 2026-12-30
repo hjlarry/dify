@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,5 +91,52 @@ func TestActivityHandoff(t *testing.T) {
 	var ok bool
 	if err := b.Storage.PG.QueryRow(t.Context(), "SELECT last_used_at='2026-12-30T23:55:09' FROM api_tokens WHERE token='sample'").Scan(&ok); err != nil || !ok {
 		t.Fatal(err, ok)
+	}
+}
+
+type monitorMail struct {
+	to   []string
+	body string
+}
+
+func (m *monitorMail) Send(_ context.Context, id, to, subject, body string) error {
+	if id == "" || !strings.Contains(subject, "Dataset Queue") {
+		return errors.New("missing alert")
+	}
+	m.to = append(m.to, to)
+	m.body = body
+	if to == "first@example.org" {
+		return errors.New("temporary mail failure")
+	}
+	return nil
+}
+
+func TestDatasetQueueAlert(t *testing.T) {
+	c := consoletest.New(t, config.Config{})
+	knowledgeService := knowledge.Register(c.Mux, c.Storage, c.Auth, c.Required, knowledge.Dependencies{})
+	defer knowledgeService.Close()
+	b := &backend.Backend{Knowledge: knowledgeService, Console: c.Web}
+	sender := &monitorMail{}
+	b.Console.Auth.Mail = sender
+	pool := c.Storage.PG
+	ctx := t.Context()
+	pgtest.Exec(t, pool, `INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind,available_at,completed_at,lease)
+    SELECT gen_random_uuid(),gen_random_uuid(),'ingest',
+        CASE WHEN n IN(4,5) THEN now()+interval '1 hour' ELSE now()-interval '1 minute' END,
+        CASE WHEN n=3 THEN now() END,CASE WHEN n IN(2,5) THEN gen_random_uuid() END FROM generate_series(1,5) n`)
+	m := config.QueueMonitor{Threshold: 3, Recipients: "first@example.org, second@example.org"}
+	if err := checkDatasetQueue(ctx, b, m, slog.Default()); err != nil || len(sender.to) > 0 {
+		t.Fatal("counted delayed or finished jobs", err)
+	}
+	m.Threshold = 2
+	if err := checkDatasetQueue(ctx, b, m, slog.Default()); err == nil || len(sender.to) != 2 || sender.to[1] != "second@example.org" {
+		t.Fatal("did not isolate mail failure", err)
+	}
+	if !strings.Contains(sender.body, "has 2 pending tasks (Threshold: 2)") || !strings.Contains(sender.body, "Alert triggered at:") || strings.Contains(sender.body, "{alert_time}") {
+		t.Fatal("alert body")
+	}
+	b.Console.Auth.Mail = nil
+	if err := checkDatasetQueue(ctx, b, m, slog.Default()); err != nil {
+		t.Fatal(err)
 	}
 }

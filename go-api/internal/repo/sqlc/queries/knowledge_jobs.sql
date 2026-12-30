@@ -89,3 +89,7 @@ UPDATE go_knowledge_jobs SET kind='purge',completed_at=NULL,attempt=0,available_
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
  AND (cardinality(sqlc.arg(ids)::text[])=0 OR document_id=ANY(sqlc.arg(ids)::text[]::uuid[]))
  AND kind='refresh' AND completed_at IS NOT NULL AND result IS NULL;
+
+-- name: PendingDatasetJobs :one
+SELECT count(*) FROM go_knowledge_jobs
+WHERE completed_at IS NULL AND available_at<=now();

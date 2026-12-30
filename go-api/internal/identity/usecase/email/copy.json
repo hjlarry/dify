@@ -151,6 +151,20 @@
       "thanks": "شكرًا لك على مشاركتك في مجتمع Dify.AI.",
       "signoff": "مع أطيب التحيات،",
       "team": "فريق Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "تنبيه: تجاوز عدد المهام المعلّقة في قائمة انتظار مجموعات البيانات الحدّ",
+      "logo_alt": "شعار Dify",
+      "title": "تنبيه مراقبة قائمة الانتظار",
+      "summary": "رصد النظام حالة غير طبيعية في قائمة الانتظار تتطلب انتباهك:",
+      "alert_title": "تنبيه بشأن مهام قائمة الانتظار",
+      "alert_detail": "قائمة الانتظار «{queue_name}» — عدد المهام المعلّقة: {queue_length}، الحدّ: {threshold}",
+      "steps_title": "الإجراءات المقترحة:",
+      "step_check": "تحقّق من حالة معالجة قائمة الانتظار في لوحة تحكّم النظام.",
+      "step_verify": "تحقّق مما إذا كان هناك ما يعيق المعالجة.",
+      "step_scale": "فكّر في زيادة عدد مثيلات المعالجة عند الحاجة.",
+      "additional": "معلومات إضافية:",
+      "timestamp": "وقت إطلاق التنبيه: {alert_time}"
     }
   },
   "de-DE": {
@@ -305,6 +319,20 @@
       "thanks": "Danke, dass du Teil der Dify.AI-Community warst.",
       "signoff": "Viele Grüße",
       "team": "Das Dify.AI-Team"
+    },
+    "queue_monitor_alert": {
+      "subject": "Warnung: Zu viele ausstehende Aufgaben in der Dataset-Warteschlange",
+      "logo_alt": "Dify-Logo",
+      "title": "Warnung der Warteschlangenüberwachung",
+      "summary": "Das System hat einen ungewöhnlichen Zustand einer Warteschlange festgestellt, der deine Aufmerksamkeit erfordert:",
+      "alert_title": "Warnung zu Aufgaben in der Warteschlange",
+      "alert_detail": "Warteschlange „{queue_name}“ – Ausstehende Aufgaben: {queue_length} (Schwellenwert: {threshold})",
+      "steps_title": "Empfohlene Maßnahmen:",
+      "step_check": "Prüfe im System-Dashboard, ob die Warteschlange abgearbeitet wird.",
+      "step_verify": "Prüfe, ob es Engpässe bei der Verarbeitung gibt.",
+      "step_scale": "Erwäge bei Bedarf, weitere Worker bereitzustellen.",
+      "additional": "Weitere Informationen:",
+      "timestamp": "Zeitpunkt der Warnung: {alert_time}"
     }
   },
   "en-US": {
@@ -459,6 +487,20 @@
       "thanks": "Thank you for being a part of the Dify community.",
       "signoff": "Best regards,",
       "team": "Dify Team"
+    },
+    "queue_monitor_alert": {
+      "subject": "Alert: Dataset Queue pending tasks exceeded the limit",
+      "logo_alt": "Dify Logo",
+      "title": "Queue Monitoring Alert",
+      "summary": "Our system has detected an abnormal queue status that requires your attention:",
+      "alert_title": "Queue Task Alert",
+      "alert_detail": "Queue \"{queue_name}\" has {queue_length} pending tasks (Threshold: {threshold})",
+      "steps_title": "Recommended actions:",
+      "step_check": "Check the queue processing status in the system dashboard",
+      "step_verify": "Verify if there are any processing bottlenecks",
+      "step_scale": "Consider scaling up workers if needed",
+      "additional": "Additional Information:",
+      "timestamp": "Alert triggered at: {alert_time}"
     }
   },
   "es-ES": {
@@ -613,6 +655,20 @@
       "thanks": "Gracias por haber formado parte de la comunidad de Dify.AI.",
       "signoff": "Un saludo,",
       "team": "El equipo de Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Alerta: La cola de conjuntos de datos ha superado el límite de tareas pendientes",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Alerta de supervisión de colas",
+      "summary": "El sistema ha detectado una anomalía en una cola que requiere tu atención:",
+      "alert_title": "Alerta de tareas en cola",
+      "alert_detail": "Cola «{queue_name}». Tareas pendientes: {queue_length} (umbral: {threshold})",
+      "steps_title": "Acciones recomendadas:",
+      "step_check": "Comprueba el estado de procesamiento de la cola en el panel del sistema.",
+      "step_verify": "Comprueba si hay cuellos de botella en el procesamiento.",
+      "step_scale": "Si es necesario, valora aumentar el número de procesos de trabajo.",
+      "additional": "Información adicional:",
+      "timestamp": "Hora de activación de la alerta: {alert_time}"
     }
   },
   "fr-FR": {
@@ -767,6 +823,20 @@
       "thanks": "Merci d’avoir fait partie de la communauté Dify.AI.",
       "signoff": "Cordialement,",
       "team": "L’équipe Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Alerte : limite de tâches en attente dépassée dans la file des jeux de données",
+      "logo_alt": "Logo de Dify",
+      "title": "Alerte de surveillance des files d’attente",
+      "summary": "Le système a détecté une anomalie dans une file d’attente qui nécessite votre attention :",
+      "alert_title": "Alerte concernant les tâches en file d’attente",
+      "alert_detail": "File « {queue_name} » – tâches en attente : {queue_length} (seuil : {threshold})",
+      "steps_title": "Actions recommandées :",
+      "step_check": "Vérifiez l’état du traitement de la file d’attente dans le tableau de bord système.",
+      "step_verify": "Vérifiez si le traitement présente des goulots d’étranglement.",
+      "step_scale": "Si nécessaire, augmentez le nombre de processus de traitement.",
+      "additional": "Informations complémentaires :",
+      "timestamp": "Alerte déclenchée à : {alert_time}"
     }
   },
   "id-ID": {
@@ -921,6 +991,20 @@
       "thanks": "Terima kasih telah menjadi bagian dari komunitas Dify.AI.",
       "signoff": "Salam,",
       "team": "Tim Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Peringatan: Jumlah tugas tertunda dalam antrean set data melampaui batas",
+      "logo_alt": "Logo Dify",
+      "title": "Peringatan pemantauan antrean",
+      "summary": "Sistem mendeteksi kondisi antrean tidak normal yang perlu Anda periksa:",
+      "alert_title": "Peringatan tugas antrean",
+      "alert_detail": "Antrean “{queue_name}” memiliki {queue_length} tugas tertunda (ambang batas: {threshold}).",
+      "steps_title": "Tindakan yang disarankan:",
+      "step_check": "Periksa status pemrosesan antrean di dasbor sistem",
+      "step_verify": "Periksa apakah ada hambatan dalam pemrosesan",
+      "step_scale": "Pertimbangkan menambah jumlah proses pekerja jika diperlukan",
+      "additional": "Informasi tambahan:",
+      "timestamp": "Waktu peringatan dipicu: {alert_time}"
     }
   },
   "it-IT": {
@@ -1075,6 +1159,20 @@
       "thanks": "Grazie per aver fatto parte della community di Dify.AI.",
       "signoff": "Cordiali saluti,",
       "team": "Il team di Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Avviso: superato il limite di attività in attesa nella coda dei dataset",
+      "logo_alt": "Logo di Dify",
+      "title": "Avviso di monitoraggio delle code",
+      "summary": "Il sistema ha rilevato un’anomalia in una coda che richiede la tua attenzione:",
+      "alert_title": "Avviso sulle attività in coda",
+      "alert_detail": "Coda «{queue_name}». Attività in attesa: {queue_length} (soglia: {threshold})",
+      "steps_title": "Azioni consigliate:",
+      "step_check": "Controlla lo stato di elaborazione della coda nel pannello di controllo del sistema.",
+      "step_verify": "Verifica se ci sono colli di bottiglia nell’elaborazione.",
+      "step_scale": "Valuta se è necessario aumentare il numero di worker.",
+      "additional": "Informazioni aggiuntive:",
+      "timestamp": "Ora dell’avviso: {alert_time}"
     }
   },
   "ja-JP": {
@@ -1229,6 +1327,20 @@
       "thanks": "Dify コミュニティにご参加いただき、ありがとうございました。",
       "signoff": "またの機会がございましたら幸いです。",
       "team": "Dify チーム"
+    },
+    "queue_monitor_alert": {
+      "subject": "警告：データセットキューの待機中タスク数が上限を超えました",
+      "logo_alt": "Dify のロゴ",
+      "title": "キュー監視アラート",
+      "summary": "システムが確認を要するキューの異常を検知しました。",
+      "alert_title": "キューのタスクに関する警告",
+      "alert_detail": "キュー「{queue_name}」の待機中タスク数：{queue_length} 件（しきい値：{threshold} 件）",
+      "steps_title": "推奨される対応",
+      "step_check": "システムダッシュボードでキューの処理状況を確認します",
+      "step_verify": "処理のボトルネックがないか確認します",
+      "step_scale": "必要に応じてワーカーの増強を検討します",
+      "additional": "追加情報",
+      "timestamp": "アラートの発生時刻：{alert_time}"
     }
   },
   "ko-KR": {
@@ -1383,6 +1495,20 @@
       "thanks": "Dify.AI 커뮤니티와 함께해 주셔서 감사합니다.",
       "signoff": "감사합니다.",
       "team": "Dify.AI 팀"
+    },
+    "queue_monitor_alert": {
+      "subject": "알림: 데이터세트 대기열의 작업 수가 한도를 초과했습니다",
+      "logo_alt": "Dify 로고",
+      "title": "대기열 모니터링 알림",
+      "summary": "시스템에서 확인이 필요한 대기열 이상을 감지했습니다.",
+      "alert_title": "대기열 작업 알림",
+      "alert_detail": "“{queue_name}” 대기열에 대기 중인 작업이 {queue_length}개 있습니다(임계값: {threshold}).",
+      "steps_title": "권장 조치:",
+      "step_check": "시스템 대시보드에서 대기열 처리 상태를 확인하세요.",
+      "step_verify": "작업 처리에 병목 현상이 있는지 확인하세요.",
+      "step_scale": "필요하면 워커를 늘리세요.",
+      "additional": "추가 정보:",
+      "timestamp": "알림 발생 시각: {alert_time}"
     }
   },
   "nl-NL": {
@@ -1537,6 +1663,20 @@
       "thanks": "Bedankt dat je deel uitmaakte van de Dify.AI-community.",
       "signoff": "Met vriendelijke groet,",
       "team": "Het Dify.AI-team"
+    },
+    "queue_monitor_alert": {
+      "subject": "Waarschuwing: limiet voor wachtende taken in de datasetwachtrij overschreden",
+      "logo_alt": "Dify-logo",
+      "title": "Waarschuwing van de wachtrijbewaking",
+      "summary": "Het systeem heeft een afwijking in een wachtrij gedetecteerd die je aandacht nodig heeft:",
+      "alert_title": "Waarschuwing over taken in de wachtrij",
+      "alert_detail": "Wachtrij ‘{queue_name}’. Wachtende taken: {queue_length} (drempel: {threshold})",
+      "steps_title": "Aanbevolen acties:",
+      "step_check": "Controleer in het systeemdashboard of de wachtrij wordt verwerkt.",
+      "step_verify": "Controleer of er knelpunten zijn in de verwerking.",
+      "step_scale": "Overweeg zo nodig extra workers in te zetten.",
+      "additional": "Aanvullende informatie:",
+      "timestamp": "Tijdstip van de waarschuwing: {alert_time}"
     }
   },
   "pl-PL": {
@@ -1691,6 +1831,20 @@
       "thanks": "Dziękujemy za udział w społeczności Dify.AI.",
       "signoff": "Z pozdrowieniami,",
       "team": "Zespół Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Alert: przekroczono limit oczekujących zadań w kolejce zbiorów danych",
+      "logo_alt": "Logo Dify",
+      "title": "Alert monitorowania kolejki",
+      "summary": "System wykrył nietypowy stan kolejki, który wymaga uwagi:",
+      "alert_title": "Alert dotyczący zadań w kolejce",
+      "alert_detail": "Kolejka „{queue_name}” — liczba oczekujących zadań: {queue_length}, próg: {threshold}",
+      "steps_title": "Zalecane czynności:",
+      "step_check": "Sprawdź stan przetwarzania kolejki na pulpicie systemu.",
+      "step_verify": "Sprawdź, czy coś nie spowalnia przetwarzania.",
+      "step_scale": "W razie potrzeby zwiększ liczbę procesów roboczych.",
+      "additional": "Dodatkowe informacje:",
+      "timestamp": "Czas wyzwolenia alertu: {alert_time}"
     }
   },
   "pt-BR": {
@@ -1845,6 +1999,20 @@
       "thanks": "Agradecemos por ter feito parte da comunidade do Dify.AI.",
       "signoff": "Atenciosamente,",
       "team": "Equipe do Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Alerta: a fila de conjuntos de dados ultrapassou o limite de tarefas pendentes",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Alerta de monitoramento de filas",
+      "summary": "O sistema detectou uma anomalia em uma fila que exige a sua atenção:",
+      "alert_title": "Alerta de tarefas na fila",
+      "alert_detail": "Fila “{queue_name}”. Tarefas pendentes: {queue_length} (limite: {threshold})",
+      "steps_title": "Ações recomendadas:",
+      "step_check": "Verifique o status de processamento da fila no painel do sistema.",
+      "step_verify": "Verifique se há gargalos no processamento.",
+      "step_scale": "Se necessário, considere aumentar o número de processos de trabalho.",
+      "additional": "Informações adicionais:",
+      "timestamp": "Horário do alerta: {alert_time}"
     }
   },
   "ro-RO": {
@@ -1999,6 +2167,20 @@
       "thanks": "Îți mulțumim că ai făcut parte din comunitatea Dify.AI.",
       "signoff": "Cu stimă,",
       "team": "Echipa Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Alertă: coada seturilor de date a depășit limita de sarcini în așteptare",
+      "logo_alt": "Sigla Dify",
+      "title": "Alertă de monitorizare a cozilor",
+      "summary": "Sistemul a detectat o anomalie într-o coadă care necesită atenția ta:",
+      "alert_title": "Alertă privind sarcinile din coadă",
+      "alert_detail": "Coada „{queue_name}”. Sarcini în așteptare: {queue_length} (prag: {threshold})",
+      "steps_title": "Acțiuni recomandate:",
+      "step_check": "Verifică în panoul de control al sistemului starea procesării cozii.",
+      "step_verify": "Verifică dacă există blocaje în procesare.",
+      "step_scale": "Dacă este necesar, ia în considerare suplimentarea proceselor de lucru.",
+      "additional": "Informații suplimentare:",
+      "timestamp": "Ora declanșării alertei: {alert_time}"
     }
   },
   "ru-RU": {
@@ -2153,6 +2335,20 @@
       "thanks": "Спасибо, что были частью сообщества Dify.AI.",
       "signoff": "С уважением,",
       "team": "Команда Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Предупреждение: превышен лимит ожидающих задач в очереди наборов данных",
+      "logo_alt": "Логотип Dify",
+      "title": "Предупреждение системы мониторинга очереди",
+      "summary": "Система обнаружила проблему в очереди, которая требует вашего внимания:",
+      "alert_title": "Предупреждение о задачах в очереди",
+      "alert_detail": "Очередь «{queue_name}» — число ожидающих задач: {queue_length}, порог: {threshold}",
+      "steps_title": "Рекомендуемые действия:",
+      "step_check": "Проверьте состояние обработки очереди на панели управления.",
+      "step_verify": "Убедитесь, что нет проблем, замедляющих обработку.",
+      "step_scale": "При необходимости увеличьте число обработчиков.",
+      "additional": "Дополнительная информация:",
+      "timestamp": "Время срабатывания: {alert_time}"
     }
   },
   "th-TH": {
@@ -2307,6 +2503,20 @@
       "thanks": "ขอบคุณที่เป็นส่วนหนึ่งของชุมชน Dify.AI",
       "signoff": "ขอแสดงความนับถือ",
       "team": "ทีม Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "แจ้งเตือน: จำนวนงานที่รอในคิวชุดข้อมูลเกินขีดจำกัด",
+      "logo_alt": "โลโก้ Dify",
+      "title": "การแจ้งเตือนการตรวจสอบคิว",
+      "summary": "ระบบตรวจพบสถานะคิวผิดปกติที่คุณควรตรวจสอบ:",
+      "alert_title": "แจ้งเตือนงานในคิว",
+      "alert_detail": "คิว “{queue_name}” มีงานรอ {queue_length} งาน (เกณฑ์: {threshold})",
+      "steps_title": "การดำเนินการที่แนะนำ:",
+      "step_check": "ตรวจสอบสถานะการประมวลผลคิวในแดชบอร์ดของระบบ",
+      "step_verify": "ตรวจสอบว่ามีคอขวดในการประมวลผลหรือไม่",
+      "step_scale": "พิจารณาเพิ่มจำนวนตัวประมวลผลหากจำเป็น",
+      "additional": "ข้อมูลเพิ่มเติม:",
+      "timestamp": "แจ้งเตือนเมื่อ: {alert_time}"
     }
   },
   "tr-TR": {
@@ -2461,6 +2671,20 @@
       "thanks": "Dify.AI topluluğunun bir parçası olduğunuz için teşekkür ederiz.",
       "signoff": "Saygılarımızla,",
       "team": "Dify.AI ekibi"
+    },
+    "queue_monitor_alert": {
+      "subject": "Uyarı: Veri kümesi kuyruğunda bekleyen görev sayısı sınırı aştı",
+      "logo_alt": "Dify logosu",
+      "title": "Kuyruk izleme uyarısı",
+      "summary": "Sistemimiz kuyrukta ilgilenmeniz gereken olağan dışı bir durum tespit etti:",
+      "alert_title": "Kuyruk görevi uyarısı",
+      "alert_detail": "“{queue_name}” kuyruğu · Bekleyen görev sayısı: {queue_length} (eşik: {threshold})",
+      "steps_title": "Önerilen işlemler:",
+      "step_check": "Sistem panelinden kuyruğun işlenme durumunu kontrol edin",
+      "step_verify": "İşlemede gecikmeye yol açan bir darboğaz olup olmadığını kontrol edin",
+      "step_scale": "Gerekirse işleyici sayısını artırmayı değerlendirin",
+      "additional": "Ek bilgiler:",
+      "timestamp": "Uyarı zamanı: {alert_time}"
     }
   },
   "vi-VN": {
@@ -2615,6 +2839,20 @@
       "thanks": "Cảm ơn bạn đã là thành viên của cộng đồng Dify.AI.",
       "signoff": "Trân trọng,",
       "team": "Nhóm Dify.AI"
+    },
+    "queue_monitor_alert": {
+      "subject": "Cảnh báo: Số tác vụ chờ trong hàng đợi tập dữ liệu đã vượt giới hạn",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Cảnh báo giám sát hàng đợi",
+      "summary": "Hệ thống phát hiện trạng thái hàng đợi bất thường cần bạn kiểm tra:",
+      "alert_title": "Cảnh báo tác vụ trong hàng đợi",
+      "alert_detail": "Hàng đợi “{queue_name}” có {queue_length} tác vụ đang chờ (ngưỡng: {threshold}).",
+      "steps_title": "Các việc nên làm:",
+      "step_check": "Kiểm tra trạng thái xử lý hàng đợi trên bảng điều khiển hệ thống",
+      "step_verify": "Kiểm tra xem quá trình xử lý có bị nghẽn không",
+      "step_scale": "Cân nhắc tăng số tiến trình xử lý nếu cần",
+      "additional": "Thông tin bổ sung:",
+      "timestamp": "Thời điểm phát cảnh báo: {alert_time}"
     }
   },
   "zh-Hans": {
@@ -2769,6 +3007,20 @@
       "thanks": "感谢您曾是 Dify 社区的一员。",
       "signoff": "此致",
       "team": "Dify 团队"
+    },
+    "queue_monitor_alert": {
+      "subject": "警报：数据集队列待处理任务超过限制",
+      "logo_alt": "Dify 标志",
+      "title": "队列监控警报",
+      "summary": "系统检测到队列状态异常，请及时查看：",
+      "alert_title": "队列任务警报",
+      "alert_detail": "队列“{queue_name}”有 {queue_length} 个待处理任务（阈值：{threshold}）",
+      "steps_title": "建议采取以下措施：",
+      "step_check": "在系统仪表板中查看队列处理状态",
+      "step_verify": "检查是否存在处理瓶颈",
+      "step_scale": "如有需要，考虑增加 Worker 数量",
+      "additional": "其他信息：",
+      "timestamp": "警报触发时间：{alert_time}"
     }
   },
   "zh-Hant": {
@@ -2923,6 +3175,20 @@
       "thanks": "感謝您曾是 Dify.AI 社群的一員。",
       "signoff": "敬祝順心",
       "team": "Dify.AI 團隊"
+    },
+    "queue_monitor_alert": {
+      "subject": "警示：資料集佇列中待處理的工作已超過上限",
+      "logo_alt": "Dify 標誌",
+      "title": "佇列監控警示",
+      "summary": "系統偵測到佇列狀態異常，需要您處理：",
+      "alert_title": "佇列工作警示",
+      "alert_detail": "「{queue_name}」佇列中有 {queue_length} 項待處理工作（門檻值：{threshold}）",
+      "steps_title": "建議採取的措施：",
+      "step_check": "在系統儀表板查看佇列的處理狀態",
+      "step_verify": "確認是否有處理瓶頸",
+      "step_scale": "如有需要，請考慮增加工作程序的數量",
+      "additional": "其他資訊：",
+      "timestamp": "警示觸發時間：{alert_time}"
     }
   }
 }

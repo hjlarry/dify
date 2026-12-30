@@ -15,6 +15,7 @@ type Jobs interface {
 	StageSummary(context.Context, domain.Job, domain.Scope, domain.IndexWork, string, int) error
 	PublishVectors(context.Context, domain.Job, domain.Scope, domain.IndexWork, []string, func(context.Context, []string) error) error
 	PruneLegacyEmbeddings(context.Context, time.Time) error
+	PendingDatasetJobs(context.Context) (int64, error)
 	QueueDeferredUpgradeCleanup(context.Context) error
 	DetachUploads(context.Context, domain.Job) ([]string, error)
 	IndexWork(context.Context, domain.Job) (domain.IndexWork, error)

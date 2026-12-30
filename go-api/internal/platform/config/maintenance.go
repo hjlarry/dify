@@ -9,6 +9,7 @@ import (
 )
 
 type Maintenance struct {
+	Monitor                                        QueueMonitor
 	TriggerInterval                                time.Duration
 	TriggerBatch                                   int32
 	TriggerCredentialLead, TriggerSubscriptionLead int64
@@ -52,6 +53,9 @@ func maintenanceInterval(flag string, enabled bool, key, fallback string, unit t
 func LoadMaintenance() (Maintenance, error) {
 	c := Maintenance{Zone: envOr("LOG_TZ", "UTC")}
 	var err error
+	if c.Monitor, err = loadQueueMonitor(); err != nil {
+		return c, err
+	}
 	if c.OAuth, err = maintenanceEnabled("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", true); err != nil {
 		return c, err
 	}

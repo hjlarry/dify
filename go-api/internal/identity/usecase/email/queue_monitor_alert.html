@@ -1,0 +1,18 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.title }}</h1>
+      <p class="text">{{ .Copy.summary }}</p>
+      <div class="alert-box">
+        <p class="alert-title">{{ .Copy.alert_title }}</p>
+        <p class="alert-detail">{{ .Copy.alert_detail }}</p>
+      </div>
+      <p class="section-title">{{ .Copy.steps_title }}</p>
+      <ol class="list">
+        <li>{{ .Copy.step_check }}</li>
+        <li>{{ .Copy.step_verify }}</li>
+        <li>{{ .Copy.step_scale }}</li>
+      </ol>
+      <p class="section-title">{{ .Copy.additional }}</p>
+      <ul class="list">
+        <li>{{ .Copy.timestamp }}</li>
+      </ul>
+{{ end }}

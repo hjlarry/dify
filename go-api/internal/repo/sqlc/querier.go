@@ -1046,6 +1046,7 @@ type Querier interface {
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingArchiveDeletions(ctx context.Context) ([]PendingArchiveDeletionsRow, error)
+	PendingDatasetJobs(ctx context.Context) (int64, error)
 	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
 	PendingTraceTerminals(ctx context.Context) ([]ApplicationTraceRun, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error

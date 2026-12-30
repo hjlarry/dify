@@ -68,5 +68,22 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 			})
 		})
 	}
+	if m := c.Monitor; m.Interval > 0 {
+		group.Go(func() error {
+			return schedule.Run(ctx, "datasets-queue-monitor", m.Interval, func(work context.Context) error { return checkDatasetQueue(work, b, m, logger) })
+		})
+	}
 	return group.Wait()
+}
+
+func checkDatasetQueue(ctx context.Context, b *backend.Backend, m config.QueueMonitor, logger *slog.Logger) error {
+	pending, err := b.Knowledge.Store.PendingDatasetJobs(ctx)
+	if err != nil {
+		return err
+	}
+	if pending < m.Threshold {
+		return nil
+	}
+	logger.WarnContext(ctx, "dataset queue threshold reached", "pending", pending, "threshold", m.Threshold)
+	return b.Console.Auth.AlertDatasetQueue(ctx, m.Recipients, pending, m.Threshold, time.Now())
 }

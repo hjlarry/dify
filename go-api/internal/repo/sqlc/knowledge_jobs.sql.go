@@ -247,6 +247,18 @@ func (q *Queries) ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams
 	return result.RowsAffected(), nil
 }
 
+const pendingDatasetJobs = `-- name: PendingDatasetJobs :one
+SELECT count(*) FROM go_knowledge_jobs
+WHERE completed_at IS NULL AND available_at<=now()
+`
+
+func (q *Queries) PendingDatasetJobs(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, pendingDatasetJobs)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const promoteKnowledgeJob = `-- name: PromoteKnowledgeJob :execrows
 UPDATE go_knowledge_jobs SET lease=NULL,attempt=0,available_at=now(),last_error=NULL,
  kind=$1,details=$2::jsonb

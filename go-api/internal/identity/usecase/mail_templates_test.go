@@ -10,7 +10,7 @@ func TestAccountMailTemplates(t *testing.T) {
 	if err != nil || len(messages) != 19 {
 		t.Fatal(len(messages), err)
 	}
-	values := map[string]string{"email": "future@example.org", "account_name": "Alice", "login_url": "https://console.example.org/signin", "reset_password_url": "https://console.example.org/reset-password", "sign_up_url": "https://console.example.org/signup", "app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
+	values := map[string]string{"queue_name": "dataset", "queue_length": "201", "threshold": "200", "alert_time": "2026-01-02 18:30:00", "email": "future@example.org", "account_name": "Alice", "login_url": "https://console.example.org/signin", "reset_password_url": "https://console.example.org/reset-password", "sign_up_url": "https://console.example.org/signup", "app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
 	for locale := range messages {
 		for kind := range messages["en-US"] {
 			branded, err := (mailBrand{Title: "Sample", Enabled: true}).message(kind, locale, "", "account@example.org", values)

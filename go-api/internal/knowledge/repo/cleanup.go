@@ -210,3 +210,7 @@ func (s *Store) DetachFormUploads(ctx context.Context, tx pgx.Tx, tenant, app st
 	}
 	return append(members, users...), nil
 }
+
+func (s *Store) PendingDatasetJobs(ctx context.Context) (int64, error) {
+	return sqlc.New(s.Pool).PendingDatasetJobs(ctx)
+}
