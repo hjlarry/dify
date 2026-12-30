@@ -18,6 +18,7 @@ func (a API) RegisterSpaces(mux *http.ServeMux, agentShell bool) {
 	a.registerSourceActions(mux)
 	a.registerSourcePreviews(mux)
 	a.registerSpaceDeletions(mux)
+	a.registerSpaceTasks(mux)
 	mux.HandleFunc("GET "+spaceRoot+"/features", a.Required(func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, object{"upload_enabled": enabled, "agent_enabled": enabled && agentShell})
 	}))

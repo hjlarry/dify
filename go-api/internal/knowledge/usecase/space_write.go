@@ -18,6 +18,11 @@ func (s *Service) WriteProduct(ctx context.Context, t ProductTarget, cmd Product
 	if !ok || op.Method == "GET" || op.Transport != "json" || call.Payload != nil {
 		return nil, domain.ErrProductRequest
 	}
+	if cmd.Operation == "cancelBackgroundTask" || cmd.Operation == "retryBackgroundTask" {
+		if productModels["KnowledgeFSBackgroundTaskResponse"].Properties["task_kind"].Validate(call.Path["taskKind"]) != nil {
+			return nil, domain.ErrProductRequest
+		}
+	}
 	if cmd.Idempotent {
 		if err := domain.ProductIdempotency(call.Idempotency); err != nil {
 			return nil, err

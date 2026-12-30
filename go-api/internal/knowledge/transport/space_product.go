@@ -51,6 +51,12 @@ func (a API) productRead(operation, resource, query, reply string) productAction
 		if err != nil {
 			return err
 		}
+		if operation == "listBackgroundTasks" {
+			if ids, ok := params["task_ids"]; ok {
+				params["taskIds"] = ids
+				delete(params, "task_ids")
+			}
+		}
 		out, err := a.Service.ReadProduct(r.Context(), target, operation, r.PathValue(resource), domain.ProductCall{Query: params, Path: productSelectors(r)}, reply)
 		return respond(w, 200, out, err)
 	}
@@ -98,8 +104,21 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 // Only secondary identifiers belong in Path. Primary resources are taken
 // from the signed grant by the remote adapter.
 func productSelectors(r *http.Request) map[string]string {
+	if kind := r.PathValue("task_kind"); kind != "" {
+		return map[string]string{"taskKind": kind}
+	}
 	if id := r.PathValue("connection_id"); id != "" {
 		return map[string]string{"connectionId": id}
 	}
 	return nil
+}
+func (a API) registerSpaceTasks(mux *http.ServeMux) {
+	const path = "/background-tasks"
+	list := a.productRead("listBackgroundTasks", "", "BackgroundTaskListQuery", "BackgroundTaskListResponse")
+	mux.HandleFunc("GET "+productSpace+path, a.consoleProduct(list, false))
+	mux.HandleFunc("GET "+serviceSpace+path, a.serviceProduct(list))
+	for _, action := range []string{"cancel", "retry"} {
+		cmd := usecase.ProductWrite{Operation: action + "BackgroundTask", Reply: "BackgroundTaskResponse"}
+		mux.HandleFunc("POST "+productSpace+path+"/{task_kind}/{task_id}/"+action, a.consoleProduct(a.productWrite("task_id", 200, cmd), true))
+	}
 }
