@@ -82,27 +82,7 @@ func TestGeneratedWorkflowJourney(t *testing.T) {
 	d.Login()
 	d.JSON("POST", current+"model-providers/"+mock.Provider+"/credentials", object{"credentials": object{"api_key": secret}}, 201)
 	body, _ := json.Marshal(object{"mode": "auto", "instruction": "Generate a workflow", "model_config": object{"provider": mock.Provider, "name": "test-chat", "mode": "chat"}})
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", d.URL+"/console/api/workflow-generate/stream", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	for _, cookie := range d.Client.Jar.Cookies(req.URL) {
-		if cookie.Name == "csrf_token" {
-			req.Header.Set("X-CSRF-Token", cookie.Value)
-		}
-	}
-	resp, err := d.Client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") || resp.Header.Get("X-Accel-Buffering") != "no" {
-		t.Fatal(resp.Status)
-	}
-	reader := sse.NewReader(resp.Body, 1<<20)
+	reader := d.generationStream("workflow-generate/stream", body)
 	read := func(kind string) object {
 		t.Helper()
 		frame, err := reader.Next()
@@ -129,4 +109,30 @@ func TestGeneratedWorkflowJourney(t *testing.T) {
 	d.start("api")
 	run := d.runApp(key)
 	d.history(app, run, key, 1)
+}
+
+func (d *deployment) generationStream(path string, body []byte) *sse.Reader {
+	t := d.T
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, "POST", d.URL+"/console/api/"+path, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for _, cookie := range d.Client.Jar.Cookies(req.URL) {
+		if cookie.Name == "csrf_token" {
+			req.Header.Set("X-CSRF-Token", cookie.Value)
+		}
+	}
+	resp, err := d.Client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") || resp.Header.Get("X-Accel-Buffering") != "no" {
+		t.Fatal(resp.Status)
+	}
+	return sse.NewReader(resp.Body, 1<<20)
 }
