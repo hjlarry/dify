@@ -30,8 +30,8 @@ type Installation struct {
 	AccountID, TenantID, InstanceID, Name, Email, Language, Zone, IP, Digest, Salt string
 }
 type LoginAccount struct {
-	ID, Email, Status, Digest, Salt string
-	Invited, SetPassword            bool
+	ID, Name, Email, Status, Digest, Salt string
+	Invited, SetPassword                  bool
 }
 type AccountProfile struct {
 	AvatarURL      *string `json:"avatar_url"`
@@ -76,6 +76,8 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 type AccountStore interface {
 	RegisterAccount(context.Context, Registration) error
 	SessionStatus(context.Context, string) (string, error)
+	HasActiveWorkspace(ctx context.Context, account string) (bool, error)
+	CompleteCodeLogin(ctx context.Context, account LoginAccount, ip string, initialize bool) error
 	ActivateWorkspace(context.Context, string, OwnerWorkspace) (WorkspaceActivation, error)
 	PersonalStore
 	OpenStore

@@ -41,3 +41,13 @@ ORDER BY j.current DESC,j.id LIMIT 1;
 -- name: ActivateJoinedAccount :exec
 UPDATE accounts SET status='active',initialized_at=now(),updated_at=now()
 WHERE id=sqlc.arg(account)::text::uuid AND status='uninitialized';
+
+-- name: LockActivationAccount :one
+SELECT email,status FROM accounts WHERE id=sqlc.arg(account)::text::uuid FOR UPDATE;
+
+-- name: CompleteCodeLogin :execrows
+UPDATE accounts SET last_login_at=now(),last_login_ip=sqlc.arg(ip)::text,updated_at=now(),
+   initialized_at=CASE WHEN status='uninitialized' AND sqlc.arg(initialize)::boolean THEN now() ELSE initialized_at END,
+   status=CASE WHEN status='pending' OR sqlc.arg(initialize)::boolean THEN 'active' ELSE status END
+WHERE id=sqlc.arg(account)::text::uuid AND email=sqlc.arg(email)
+  AND status IN ('active','pending','uninitialized');

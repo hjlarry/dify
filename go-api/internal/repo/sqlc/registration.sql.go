@@ -21,6 +21,34 @@ func (q *Queries) ActivateJoinedAccount(ctx context.Context, account string) err
 	return err
 }
 
+const completeCodeLogin = `-- name: CompleteCodeLogin :execrows
+UPDATE accounts SET last_login_at=now(),last_login_ip=$1::text,updated_at=now(),
+   initialized_at=CASE WHEN status='uninitialized' AND $2::boolean THEN now() ELSE initialized_at END,
+   status=CASE WHEN status='pending' OR $2::boolean THEN 'active' ELSE status END
+WHERE id=$3::text::uuid AND email=$4
+  AND status IN ('active','pending','uninitialized')
+`
+
+type CompleteCodeLoginParams struct {
+	Ip         string `json:"ip"`
+	Initialize bool   `json:"initialize"`
+	Account    string `json:"account"`
+	Email      string `json:"email"`
+}
+
+func (q *Queries) CompleteCodeLogin(ctx context.Context, arg CompleteCodeLoginParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeCodeLogin,
+		arg.Ip,
+		arg.Initialize,
+		arg.Account,
+		arg.Email,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createOwnerMembership = `-- name: CreateOwnerMembership :exec
 INSERT INTO tenant_account_joins(tenant_id,account_id,role)
 VALUES($1::text::uuid,$2::text::uuid,'owner')
@@ -95,6 +123,22 @@ type CreateWorkspaceUpgradeDefaultsParams struct {
 func (q *Queries) CreateWorkspaceUpgradeDefaults(ctx context.Context, arg CreateWorkspaceUpgradeDefaultsParams) error {
 	_, err := q.db.Exec(ctx, createWorkspaceUpgradeDefaults, arg.Tenant, arg.UpgradeTime)
 	return err
+}
+
+const lockActivationAccount = `-- name: LockActivationAccount :one
+SELECT email,status FROM accounts WHERE id=$1::text::uuid FOR UPDATE
+`
+
+type LockActivationAccountRow struct {
+	Email  string `json:"email"`
+	Status string `json:"status"`
+}
+
+func (q *Queries) LockActivationAccount(ctx context.Context, account string) (LockActivationAccountRow, error) {
+	row := q.db.QueryRow(ctx, lockActivationAccount, account)
+	var i LockActivationAccountRow
+	err := row.Scan(&i.Email, &i.Status)
+	return i, err
 }
 
 const lockNormalizedEmail = `-- name: LockNormalizedEmail :exec

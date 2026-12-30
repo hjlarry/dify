@@ -13,7 +13,9 @@ type Registration struct {
 }
 
 type OwnerWorkspace struct {
-	ID, Name string
+	// For verified email sign-in, bind provisioning to the same address under the account lock.
+	LoginEmail string
+	ID, Name   string
 	// Run under the account lock only when creating a new workspace.
 	Prepare      func(context.Context) error
 	BeforeCommit func(context.Context) error

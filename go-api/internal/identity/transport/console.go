@@ -26,6 +26,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	c.registerPersonal(mux)
 	c.registerPasswordFlows(mux)
 	mux.HandleFunc("POST "+prefix+"email-code-login", c.codeLoginRequired(c.sendLoginCode))
+	mux.HandleFunc("POST "+prefix+"email-code-login/validity", c.codeLoginRequired(c.verifyLoginCode))
 	mux.HandleFunc("GET "+prefix+"all-workspaces", c.allWorkspaces)
 	mux.HandleFunc("POST "+prefix+"workspaces/activate", c.activateWorkspace)
 	c.registerResourceAccess(mux)

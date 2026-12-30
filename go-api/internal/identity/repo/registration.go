@@ -103,11 +103,15 @@ func (s *Store) ActivateWorkspace(ctx context.Context, account string, in domain
 	}
 	defer tx.Rollback(ctx)
 	q := sqlc.New(tx)
-	status, err := q.LockAccount(ctx, account)
+	owner, err := q.LockActivationAccount(ctx, account)
 	if err != nil {
 		return out, notFound(err, domain.ErrAccountMissing)
 	}
-	if status != "active" && status != "uninitialized" {
+	status := owner.Status
+	if in.LoginEmail != "" && in.LoginEmail != owner.Email {
+		return out, domain.ErrEmailMismatch
+	}
+	if status != "active" && status != "uninitialized" && !(status == "pending" && in.LoginEmail != "") {
 		return out, domain.ErrSession
 	}
 	row, err := q.WorkspaceActivation(ctx, account)
@@ -132,4 +136,22 @@ func (s *Store) ActivateWorkspace(ctx context.Context, account string, in domain
 		return out, err
 	}
 	return domain.WorkspaceActivation{ID: row.WorkspaceID, FirstCreated: timestamp(row.FirstWorkspaceCreatedAt)}, nil
+}
+
+func (s *Store) HasActiveWorkspace(ctx context.Context, id string) (bool, error) {
+	_, err := sqlc.New(s.pool).WorkspaceActivation(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+func (s *Store) CompleteCodeLogin(ctx context.Context, a domain.LoginAccount, ip string, initialize bool) error {
+	n, err := sqlc.New(s.pool).CompleteCodeLogin(ctx, sqlc.CompleteCodeLoginParams{Account: a.ID, Email: a.Email, Ip: ip, Initialize: initialize})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrAccountMissing
+	}
+	return nil
 }

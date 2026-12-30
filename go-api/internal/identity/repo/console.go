@@ -79,7 +79,7 @@ func (s *Store) Candidates(ctx context.Context, email string) ([]domain.LoginAcc
 	}
 	accounts := make([]domain.LoginAccount, 0, len(rows))
 	for _, r := range rows {
-		a := domain.LoginAccount{ID: r.ID, Email: r.Email, Status: r.Status}
+		a := domain.LoginAccount{ID: r.ID, Name: r.Name, Email: r.Email, Status: r.Status}
 		if r.Password != nil && r.PasswordSalt != nil {
 			a.Digest = *r.Password
 			a.Salt = *r.PasswordSalt

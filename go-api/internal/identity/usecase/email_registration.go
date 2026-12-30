@@ -101,22 +101,30 @@ func (c *Console) registerVerifiedEmail(ctx context.Context, email, password, la
 	if existing.ID != "" {
 		return in, domain.ErrEmailInUse
 	}
-	if err = c.accountCapacity(ctx, 1, domain.ErrSeatLimit); err != nil {
-		return in, err
-	}
 	if err = c.checkEmailFreeze(ctx, email); err != nil {
 		return in, err
 	}
+	return c.createLoginAccount(ctx, email, password, language, zone, ip, c.Config.Edition == "CLOUD")
+}
+
+func (c *Console) createLoginAccount(ctx context.Context, email, password, language, zone, ip string, deferWorkspace bool) (domain.Registration, error) {
+	var in domain.Registration
+	if err := c.accountCapacity(ctx, 1, domain.ErrSeatLimit); err != nil {
+		return in, err
+	}
+	var err error
 	language, defaultZone := domain.LanguageZone(language)
 	if zone == "" {
 		zone = defaultZone
 	}
 	email = strings.ToLower(email)
 	in = domain.Registration{ID: uuid.NewString(), Name: email, Email: email, Language: language, Zone: zone, IP: ip, Status: "active"}
-	if in.Digest, in.Salt, err = c.newPassword(password); err != nil {
-		return in, err
+	if password != "" {
+		if in.Digest, in.Salt, err = c.newPassword(password); err != nil {
+			return in, err
+		}
 	}
-	if c.Config.Edition == "CLOUD" {
+	if deferWorkspace {
 		in.Status = "uninitialized"
 		return in, c.Accounts.RegisterAccount(ctx, in)
 	}

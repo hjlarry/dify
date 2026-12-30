@@ -24,7 +24,7 @@ INSERT INTO dify_setups(version,instance_id,deployment_credential_key_ref)
 VALUES('1.21.1',sqlc.arg(instance)::text,sqlc.arg(public_key)::text);
 
 -- name: LoginCandidates :many
-SELECT id::text,email,password,password_salt,status
+SELECT id::text,name,email,password,password_salt,status
 FROM accounts WHERE email IN (sqlc.arg(email)::text, lower(sqlc.arg(email)::text))
 ORDER BY (email=sqlc.arg(email)::text) DESC,id;
 

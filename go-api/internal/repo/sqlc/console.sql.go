@@ -500,13 +500,14 @@ func (q *Queries) LockSetup(ctx context.Context) error {
 }
 
 const loginCandidates = `-- name: LoginCandidates :many
-SELECT id::text,email,password,password_salt,status
+SELECT id::text,name,email,password,password_salt,status
 FROM accounts WHERE email IN ($1::text, lower($1::text))
 ORDER BY (email=$1::text) DESC,id
 `
 
 type LoginCandidatesRow struct {
 	ID           string  `json:"id"`
+	Name         string  `json:"name"`
 	Email        string  `json:"email"`
 	Password     *string `json:"password"`
 	PasswordSalt *string `json:"password_salt"`
@@ -524,6 +525,7 @@ func (q *Queries) LoginCandidates(ctx context.Context, email string) ([]LoginCan
 		var i LoginCandidatesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Name,
 			&i.Email,
 			&i.Password,
 			&i.PasswordSalt,
