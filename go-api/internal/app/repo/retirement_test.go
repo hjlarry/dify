@@ -199,3 +199,36 @@ func TestRemovalFollowsAppExecutionOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceAppCleanup(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
+	foreign, other := uuid.NewString(), uuid.NewString()
+	app, hidden, roster := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site) VALUES
+ ($1,$2,'Flow','workflow',true,true),($3,$2,'Private','agent',false,false),($4,$2,'Roster','agent',true,true),($5,$6,'Other','agent',true,true)`, app, sc.Tenant, hidden, roster, foreign, other)
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,app_id,backing_app_id) VALUES
+ (gen_random_uuid(),$1,'Node','','','workflow_only','agent_app',$2,$3),(gen_random_uuid(),$1,'Roster','','','roster','agent_app',$4,NULL)`, sc.Tenant, app, hidden, roster)
+	ids, err := s.WorkspaceCleanupApps(ctx, sc.Tenant)
+	if err != nil || len(ids) != 3 || ids[2] != hidden {
+		t.Fatal(ids, err)
+	}
+	for range 2 {
+		for _, id := range append(ids, foreign) {
+			if err := s.RemoveWorkspaceApp(ctx, sc.Tenant, id); err != nil {
+				t.Fatal(id, err)
+			}
+		}
+	}
+	var ok bool
+	err = s.Pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM apps WHERE tenant_id=$1)
+  AND EXISTS(SELECT 1 FROM apps WHERE tenant_id=$2 AND id=$3)
+  AND (SELECT count(*) FROM agents WHERE tenant_id=$1 AND status='archived' AND archived_by IS NULL)=2
+  AND (SELECT count(*) FROM go_app_deletions WHERE tenant_id=$1)=3
+  AND (SELECT count(*) FROM go_agent_collection WHERE tenant_id=$1 AND kind='agent')=2
+  AND NOT EXISTS(SELECT 1 FROM go_app_deletions WHERE app_id=$3)`, sc.Tenant, other, foreign).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("cleanup scope", err)
+	}
+}

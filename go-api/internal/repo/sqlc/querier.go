@@ -825,6 +825,7 @@ type Querier interface {
 	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
 	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
+	LockWorkspaceCleanupApp(ctx context.Context, arg LockWorkspaceCleanupAppParams) (LockWorkspaceCleanupAppRow, error)
 	LockWorkspaceConfig(ctx context.Context, arg LockWorkspaceConfigParams) (LockWorkspaceConfigRow, error)
 	LockWorkspaceLogo(ctx context.Context, arg LockWorkspaceLogoParams) (string, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
@@ -1385,6 +1386,8 @@ type Querier interface {
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)
 	WorkspaceActivation(ctx context.Context, account string) (WorkspaceActivationRow, error)
+	// Remove public applications before their private backing applications.
+	WorkspaceCleanupApps(ctx context.Context, tenant string) ([]string, error)
 	WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)

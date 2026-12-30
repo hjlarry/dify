@@ -10,8 +10,8 @@ import (
 )
 
 const archiveAppAgents = `-- name: ArchiveAppAgents :many
-UPDATE agents g SET status='archived',archived_by=$1::text::uuid,
- archived_at=now(),updated_by=$1::text::uuid,updated_at=now()
+UPDATE agents g SET status='archived',archived_by=nullif($1::text,'')::uuid,
+ archived_at=now(),updated_by=nullif($1::text,'')::uuid,updated_at=now()
 WHERE g.tenant_id=$2::text::uuid AND g.status='active'
  AND g.id::text=ANY($3::text[])
  AND (g.scope='roster' OR NOT EXISTS (
@@ -184,6 +184,32 @@ func (q *Queries) LockUnownedBackingApp(ctx context.Context, arg LockUnownedBack
 	return a_id, err
 }
 
+const lockWorkspaceCleanupApp = `-- name: LockWorkspaceCleanupApp :one
+SELECT a.mode,coalesce((SELECT g.id::text FROM agents g
+  WHERE g.tenant_id=a.tenant_id AND g.app_id=a.id AND g.status='active'
+    AND g.scope='roster' AND g.source IN ('agent_app','imported') AND a.mode='agent'
+  ORDER BY g.id LIMIT 1),'')::text AS agent
+FROM apps a WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
+FOR UPDATE OF a
+`
+
+type LockWorkspaceCleanupAppParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+type LockWorkspaceCleanupAppRow struct {
+	Mode  string `json:"mode"`
+	Agent string `json:"agent"`
+}
+
+func (q *Queries) LockWorkspaceCleanupApp(ctx context.Context, arg LockWorkspaceCleanupAppParams) (LockWorkspaceCleanupAppRow, error) {
+	row := q.db.QueryRow(ctx, lockWorkspaceCleanupApp, arg.App, arg.Tenant)
+	var i LockWorkspaceCleanupAppRow
+	err := row.Scan(&i.Mode, &i.Agent)
+	return i, err
+}
+
 const purgeArchivedAgents = `-- name: PurgeArchivedAgents :execrows
 WITH eligible AS MATERIALIZED (
  SELECT g.tenant_id,g.id,g.difyctl_pat_id
@@ -334,4 +360,30 @@ type RetireEmptyAgentWorkspacesParams struct {
 func (q *Queries) RetireEmptyAgentWorkspaces(ctx context.Context, arg RetireEmptyAgentWorkspacesParams) error {
 	_, err := q.db.Exec(ctx, retireEmptyAgentWorkspaces, arg.Tenant, arg.Workspaces)
 	return err
+}
+
+const workspaceCleanupApps = `-- name: WorkspaceCleanupApps :many
+SELECT a.id::text FROM apps a WHERE a.tenant_id=$1::text::uuid
+ORDER BY EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id),a.id
+`
+
+// Remove public applications before their private backing applications.
+func (q *Queries) WorkspaceCleanupApps(ctx context.Context, tenant string) ([]string, error) {
+	rows, err := q.db.Query(ctx, workspaceCleanupApps, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var a_id string
+		if err := rows.Scan(&a_id); err != nil {
+			return nil, err
+		}
+		items = append(items, a_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

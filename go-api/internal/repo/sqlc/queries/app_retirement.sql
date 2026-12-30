@@ -16,8 +16,8 @@ DELETE FROM workflow_agent_node_bindings WHERE tenant_id=sqlc.arg(tenant)::text:
 -- A binding to any exact historical or draft version retains an inline Agent.
 -- A roster Agent is archived with its own app; external bindings stay pinned.
 -- name: ArchiveAppAgents :many
-UPDATE agents g SET status='archived',archived_by=sqlc.arg(account)::text::uuid,
- archived_at=now(),updated_by=sqlc.arg(account)::text::uuid,updated_at=now()
+UPDATE agents g SET status='archived',archived_by=nullif(sqlc.arg(account)::text,'')::uuid,
+ archived_at=now(),updated_by=nullif(sqlc.arg(account)::text,'')::uuid,updated_at=now()
 WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.status='active'
  AND g.id::text=ANY(sqlc.arg(agents)::text[])
  AND (g.scope='roster' OR NOT EXISTS (
@@ -129,3 +129,16 @@ WITH eligible AS MATERIALIZED (
 )
 DELETE FROM go_agent_collection j USING removed r
 WHERE j.kind='agent' AND j.tenant_id=r.tenant_id AND j.resource_id=r.id;
+
+-- name: WorkspaceCleanupApps :many
+-- Remove public applications before their private backing applications.
+SELECT a.id::text FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid
+ORDER BY EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id),a.id;
+
+-- name: LockWorkspaceCleanupApp :one
+SELECT a.mode,coalesce((SELECT g.id::text FROM agents g
+  WHERE g.tenant_id=a.tenant_id AND g.app_id=a.id AND g.status='active'
+    AND g.scope='roster' AND g.source IN ('agent_app','imported') AND a.mode='agent'
+  ORDER BY g.id LIMIT 1),'')::text AS agent
+FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+FOR UPDATE OF a;

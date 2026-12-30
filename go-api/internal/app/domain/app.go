@@ -143,6 +143,8 @@ type Store interface {
 	Create(context.Context, Scope, Metadata, *Draft) (string, error)
 	Update(context.Context, Scope, Patch) error
 	Remove(context.Context, Scope) error
+	WorkspaceCleanupApps(ctx context.Context, tenant string) ([]string, error)
+	RemoveWorkspaceApp(ctx context.Context, tenant, id string) error
 	Star(context.Context, Scope, bool) error
 	Read(context.Context, Scope, Filter) (Page, error)
 	AgentApplication(ctx context.Context, tenant, agent string) (string, error)

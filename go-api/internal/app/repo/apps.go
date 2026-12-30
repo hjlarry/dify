@@ -179,24 +179,48 @@ func (s *Store) Update(ctx context.Context, scope domain.Scope, m domain.Patch) 
 
 func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
 	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
-		if err := retireAppAgents(ctx, q, scope, app.Mode); err != nil {
-			return err
-		}
-		if app.Mode == "workflow" {
-			if err := q.PruneAppTriggers(ctx, sqlc.PruneAppTriggersParams{Tenant: scope.Tenant, App: scope.App}); err != nil {
-				return err
-			}
-		}
-		if err := deleteAndEnqueue(ctx, q, scope.Tenant, scope.App); err != nil {
-			return err
-		}
-		// Workflow-only backing apps cannot have a policy. Only an independently
-		// managed Cloud application has a control-plane binding to remove.
-		if s.Cloud {
-			return q.StageNetworkCleanup(ctx, sqlc.StageNetworkCleanupParams{Tenant: scope.Tenant, App: scope.App})
-		}
-		return nil
+		return s.removeLockedApp(ctx, q, scope, app.Mode)
 	})
+}
+
+func (s *Store) WorkspaceCleanupApps(ctx context.Context, tenant string) ([]string, error) {
+	return sqlc.New(s.Pool).WorkspaceCleanupApps(ctx, tenant)
+}
+
+// Administrative cleanup also covers private workflow-only backing apps.
+// The original application's retirement may already have removed them.
+func (s *Store) RemoveWorkspaceApp(ctx context.Context, tenant, id string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		app, err := q.LockWorkspaceCleanupApp(ctx, sqlc.LockWorkspaceCleanupAppParams{Tenant: tenant, App: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.removeLockedApp(ctx, q, domain.Scope{Tenant: tenant, App: id, Agent: app.Agent}, app.Mode)
+	})
+}
+
+func (s *Store) removeLockedApp(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string) error {
+	if err := retireAppAgents(ctx, q, scope, mode); err != nil {
+		return err
+	}
+	if mode == "workflow" {
+		if err := q.PruneAppTriggers(ctx, sqlc.PruneAppTriggersParams{Tenant: scope.Tenant, App: scope.App}); err != nil {
+			return err
+		}
+	}
+	if err := deleteAndEnqueue(ctx, q, scope.Tenant, scope.App); err != nil {
+		return err
+	}
+	// Workflow-only backing apps cannot have a policy. Only an independently
+	// managed Cloud application has a control-plane binding to remove.
+	if s.Cloud {
+		return q.StageNetworkCleanup(ctx, sqlc.StageNetworkCleanupParams{Tenant: scope.Tenant, App: scope.App})
+	}
+	return nil
 }
 
 func (s *Store) Star(ctx context.Context, scope domain.Scope, on bool) error {
