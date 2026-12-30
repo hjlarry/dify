@@ -276,7 +276,7 @@
 
       {{ template "content" . }}
     </div>
-
+    {{ with index .Copy "footer" }}<div class="footer">{{ . }}</div>{{ end }}
   </div>
 </body>
 </html>

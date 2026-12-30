@@ -103,6 +103,8 @@ type AccountStore interface {
 	Activate(context.Context, Invitation, Activation, int64) error
 	Setup(context.Context) (SetupState, error)
 	Install(context.Context, Installation) error
+	EmailAccount(context.Context, string) (EmailAccount, error)
+	ResetAccountPassword(context.Context, string, string, string, string) error
 	Candidates(context.Context, string) ([]LoginAccount, error)
 	CompleteLogin(context.Context, LoginAccount, string) error
 	Identity(context.Context, string) (ConsoleSubject, error)

@@ -46,6 +46,33 @@
       "app_ready": "ملف CSV لسجلات «{app_name}» جاهز للتنزيل.",
       "button": "تنزيل CSV",
       "expiration": "متاح حتى {expires_at}."
+    },
+    "reset_password": {
+      "subject": "تعيين كلمة مرور {application_title}",
+      "logo_alt": "شعار Dify",
+      "title": "عيّن كلمة مرور حسابك على {application_title}",
+      "description": "انسخ هذا الرمز والصقه. تنتهي صلاحيته بعد 5 دقائق.",
+      "tips": "إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة بأمان."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "إعادة تعيين كلمة مرور {application_title}",
+      "logo_alt": "شعار Dify",
+      "title": "يبدو أنك تحاول إعادة تعيين كلمة المرور باستخدام عنوان بريد إلكتروني غير مسجّل",
+      "greeting": "تحية طيبة،",
+      "description": "لاحظنا أنك حاولت إعادة تعيين كلمة المرور، لكن عنوان البريد الإلكتروني هذا غير مرتبط بأي حساب.",
+      "sign_up_prompt": "يمكنك التسجيل هنا:",
+      "sign_up_button": "إنشاء حساب",
+      "tips": "إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذه الرسالة بأمان.",
+      "footer": "أرسل النظام هذه الرسالة تلقائيًا. يُرجى عدم الرد عليها مباشرةً."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "إعادة تعيين كلمة مرور {application_title}",
+      "logo_alt": "شعار Dify",
+      "title": "يبدو أنك تحاول إعادة تعيين كلمة المرور باستخدام عنوان بريد إلكتروني غير مسجّل",
+      "greeting": "تحية طيبة،",
+      "description": "لاحظنا أنك حاولت إعادة تعيين كلمة المرور، لكن عنوان البريد الإلكتروني هذا غير مرتبط بأي حساب.",
+      "tips": "إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذه الرسالة بأمان.",
+      "footer": "أرسل النظام هذه الرسالة تلقائيًا. يُرجى عدم الرد عليها مباشرةً."
     }
   },
   "de-DE": {
@@ -95,6 +122,33 @@
       "app_ready": "Ihr CSV-Export für „{app_name}“ steht zum Download bereit.",
       "button": "CSV herunterladen",
       "expiration": "Verfügbar bis {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Passwort für {application_title} festlegen",
+      "logo_alt": "Dify-Logo",
+      "title": "Lege dein Passwort für {application_title} fest",
+      "description": "Kopiere diesen Code und füge ihn ein. Er ist nur 5 Minuten lang gültig.",
+      "tips": "Wenn du das nicht angefordert hast, kannst du diese E-Mail einfach ignorieren."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Passwort für {application_title} zurücksetzen",
+      "logo_alt": "Dify-Logo",
+      "title": "Diese E-Mail-Adresse ist nicht registriert",
+      "greeting": "Hallo,",
+      "description": "Du hast versucht, dein Passwort zurückzusetzen. Diese E-Mail-Adresse ist jedoch keinem Konto zugeordnet.",
+      "sign_up_prompt": "Registriere dich hier:",
+      "sign_up_button": "Registrieren",
+      "tips": "Wenn du diese Aktion nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.",
+      "footer": "Diese E-Mail wurde automatisch versendet. Bitte antworte nicht darauf."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Passwort für {application_title} zurücksetzen",
+      "logo_alt": "Dify-Logo",
+      "title": "Diese E-Mail-Adresse ist nicht registriert",
+      "greeting": "Hallo,",
+      "description": "Du hast versucht, dein Passwort zurückzusetzen. Diese E-Mail-Adresse ist jedoch keinem Konto zugeordnet.",
+      "tips": "Wenn du diese Aktion nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.",
+      "footer": "Diese E-Mail wurde automatisch versendet. Bitte antworte nicht darauf."
     }
   },
   "en-US": {
@@ -144,6 +198,33 @@
       "app_ready": "Your CSV export for {app_name} is ready to download.",
       "button": "Download CSV",
       "expiration": "Available until {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Set Your {application_title} Password",
+      "logo_alt": "Dify Logo",
+      "title": "Set your {application_title} password",
+      "description": "Copy and paste this code, this code will only be valid for the next 5 minutes.",
+      "tips": "If you didn't request a password reset, don't worry. You can safely ignore this email."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Reset Your {application_title} Password",
+      "logo_alt": "Dify Logo",
+      "title": "It looks like you’re resetting a password with an unregistered email",
+      "greeting": "Hi,",
+      "description": "We noticed you tried to reset your password, but this email is not associated with any account.",
+      "sign_up_prompt": "Please sign up here:",
+      "sign_up_button": "Sign Up",
+      "tips": "If you didn’t request this action, you can safely ignore this email.",
+      "footer": "Please do not reply directly to this email, it is automatically sent by the system."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Reset Your {application_title} Password",
+      "logo_alt": "Dify Logo",
+      "title": "It looks like you’re resetting a password with an unregistered email",
+      "greeting": "Hi,",
+      "description": "We noticed you tried to reset your password, but this email is not associated with any account.",
+      "tips": "If you didn’t request this action, you can safely ignore this email.",
+      "footer": "Please do not reply directly to this email, it is automatically sent by the system."
     }
   },
   "es-ES": {
@@ -193,6 +274,33 @@
       "app_ready": "Ya puedes descargar el archivo CSV con los registros de «{app_name}».",
       "button": "Descargar CSV",
       "expiration": "Disponible hasta el {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Configura tu contraseña de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Configura tu contraseña de {application_title}",
+      "description": "Copia y pega este código. Solo es válido durante 5 minutos.",
+      "tips": "Si no has solicitado el cambio, puedes ignorar este correo."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Restablece tu contraseña de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Esta dirección de correo no está registrada",
+      "greeting": "Hola:",
+      "description": "Hemos recibido una solicitud para restablecer tu contraseña, pero esta dirección de correo no está asociada a ninguna cuenta.",
+      "sign_up_prompt": "Regístrate aquí:",
+      "sign_up_button": "Registrarse",
+      "tips": "Si no has solicitado esta acción, puedes ignorar este correo.",
+      "footer": "Este correo se ha enviado automáticamente. No respondas a este mensaje."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Restablece tu contraseña de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Esta dirección de correo no está registrada",
+      "greeting": "Hola:",
+      "description": "Hemos recibido una solicitud para restablecer tu contraseña, pero esta dirección de correo no está asociada a ninguna cuenta.",
+      "tips": "Si no has solicitado esta acción, puedes ignorar este correo.",
+      "footer": "Este correo se ha enviado automáticamente. No respondas a este mensaje."
     }
   },
   "fr-FR": {
@@ -242,6 +350,33 @@
       "app_ready": "Votre fichier CSV pour « {app_name} » est prêt à être téléchargé.",
       "button": "Télécharger le CSV",
       "expiration": "Disponible jusqu’au {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Définissez votre mot de passe {application_title}",
+      "logo_alt": "Logo de Dify",
+      "title": "Définissez votre mot de passe {application_title}",
+      "description": "Copiez et collez ce code. Il n’est valable que pendant 5 minutes.",
+      "tips": "Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer cet e-mail."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Réinitialisez votre mot de passe {application_title}",
+      "logo_alt": "Logo de Dify",
+      "title": "Cette adresse e-mail n’est pas enregistrée",
+      "greeting": "Bonjour,",
+      "description": "Nous avons reçu une demande de réinitialisation de votre mot de passe, mais cette adresse e-mail n’est associée à aucun compte.",
+      "sign_up_prompt": "Inscrivez-vous ici :",
+      "sign_up_button": "S’inscrire",
+      "tips": "Si vous n’avez pas demandé cette action, vous pouvez ignorer cet e-mail.",
+      "footer": "Cet e-mail est envoyé automatiquement. Merci de ne pas y répondre."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Réinitialisez votre mot de passe {application_title}",
+      "logo_alt": "Logo de Dify",
+      "title": "Cette adresse e-mail n’est pas enregistrée",
+      "greeting": "Bonjour,",
+      "description": "Nous avons reçu une demande de réinitialisation de votre mot de passe, mais cette adresse e-mail n’est associée à aucun compte.",
+      "tips": "Si vous n’avez pas demandé cette action, vous pouvez ignorer cet e-mail.",
+      "footer": "Cet e-mail est envoyé automatiquement. Merci de ne pas y répondre."
     }
   },
   "id-ID": {
@@ -291,6 +426,33 @@
       "app_ready": "File CSV log untuk “{app_name}” siap diunduh.",
       "button": "Unduh CSV",
       "expiration": "Tersedia hingga {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Atur kata sandi {application_title} Anda",
+      "logo_alt": "Logo Dify",
+      "title": "Atur kata sandi untuk {application_title}",
+      "description": "Salin dan tempel kode ini. Kode hanya berlaku selama 5 menit.",
+      "tips": "Jika Anda tidak mengajukan permintaan ini, Anda dapat mengabaikan email ini."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Atur ulang kata sandi {application_title} Anda",
+      "logo_alt": "Logo Dify",
+      "title": "Anda mencoba mengatur ulang kata sandi dengan alamat email yang belum terdaftar",
+      "greeting": "Halo,",
+      "description": "Kami menerima permintaan untuk mengatur ulang kata sandi, tetapi alamat email ini tidak terhubung ke akun mana pun.",
+      "sign_up_prompt": "Silakan daftar di sini:",
+      "sign_up_button": "Daftar",
+      "tips": "Jika Anda tidak meminta tindakan ini, Anda dapat mengabaikan email ini.",
+      "footer": "Email ini dikirim secara otomatis oleh sistem. Jangan membalas email ini."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Atur ulang kata sandi {application_title} Anda",
+      "logo_alt": "Logo Dify",
+      "title": "Anda mencoba mengatur ulang kata sandi dengan alamat email yang belum terdaftar",
+      "greeting": "Halo,",
+      "description": "Kami menerima permintaan untuk mengatur ulang kata sandi, tetapi alamat email ini tidak terhubung ke akun mana pun.",
+      "tips": "Jika Anda tidak meminta tindakan ini, Anda dapat mengabaikan email ini.",
+      "footer": "Email ini dikirim secara otomatis oleh sistem. Jangan membalas email ini."
     }
   },
   "it-IT": {
@@ -340,6 +502,33 @@
       "app_ready": "Il file CSV dei log di «{app_name}» è pronto per il download.",
       "button": "Scarica CSV",
       "expiration": "Disponibile fino al {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Imposta la tua password per {application_title}",
+      "logo_alt": "Logo di Dify",
+      "title": "Imposta la tua password per {application_title}",
+      "description": "Copia e incolla questo codice. È valido solo per 5 minuti.",
+      "tips": "Se non hai fatto questa richiesta, puoi ignorare questa email."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Reimposta la tua password per {application_title}",
+      "logo_alt": "Logo di Dify",
+      "title": "Questo indirizzo email non è registrato",
+      "greeting": "Ciao,",
+      "description": "Abbiamo ricevuto una richiesta di reimpostazione della password, ma questo indirizzo email non è associato a nessun account.",
+      "sign_up_prompt": "Registrati qui:",
+      "sign_up_button": "Registrati",
+      "tips": "Se non hai richiesto questa operazione, puoi ignorare questa email.",
+      "footer": "Questo messaggio è stato inviato automaticamente. Non rispondere a questa email."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Reimposta la tua password per {application_title}",
+      "logo_alt": "Logo di Dify",
+      "title": "Questo indirizzo email non è registrato",
+      "greeting": "Ciao,",
+      "description": "Abbiamo ricevuto una richiesta di reimpostazione della password, ma questo indirizzo email non è associato a nessun account.",
+      "tips": "Se non hai richiesto questa operazione, puoi ignorare questa email.",
+      "footer": "Questo messaggio è stato inviato automaticamente. Non rispondere a questa email."
     }
   },
   "ja-JP": {
@@ -389,6 +578,33 @@
       "app_ready": "「{app_name}」のログの CSV エクスポートが完了いたしました。以下よりダウンロードいただけます。",
       "button": "CSV をダウンロード",
       "expiration": "ダウンロード期限は {expires_at} です。"
+    },
+    "reset_password": {
+      "subject": "{application_title} のパスワード設定",
+      "logo_alt": "Dify のロゴ",
+      "title": "{application_title} のパスワードを設定する",
+      "description": "このコードをコピーし、画面の入力欄に貼り付けてください。有効期限は 5 分です。",
+      "tips": "パスワードの設定にお心当たりがない場合は、本メールへの対応は不要です。"
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "{application_title} のパスワード再設定",
+      "logo_alt": "Dify のロゴ",
+      "title": "このメールアドレスは登録されていません",
+      "greeting": "いつもご利用いただきありがとうございます。",
+      "description": "パスワードの再設定を受け付けましたが、このメールアドレスに紐づくアカウントが見つかりませんでした。",
+      "sign_up_prompt": "こちらから新規登録できます。",
+      "sign_up_button": "新規登録",
+      "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。",
+      "footer": "このメールは自動送信されています。返信はご遠慮ください。"
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "{application_title} のパスワード再設定",
+      "logo_alt": "Dify のロゴ",
+      "title": "このメールアドレスは登録されていません",
+      "greeting": "いつもご利用いただきありがとうございます。",
+      "description": "パスワードの再設定を受け付けましたが、このメールアドレスに紐づくアカウントが見つかりませんでした。",
+      "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。",
+      "footer": "このメールは自動送信されています。返信はご遠慮ください。"
     }
   },
   "ko-KR": {
@@ -438,6 +654,33 @@
       "app_ready": "‘{app_name}’의 로그를 CSV 파일로 다운로드할 수 있습니다.",
       "button": "CSV 다운로드",
       "expiration": "{expires_at}까지 다운로드할 수 있습니다."
+    },
+    "reset_password": {
+      "subject": "{application_title} 비밀번호 설정",
+      "logo_alt": "Dify 로고",
+      "title": "{application_title} 비밀번호를 설정하세요",
+      "description": "이 코드를 복사하여 붙여넣으세요. 코드는 5분 동안만 유효합니다.",
+      "tips": "요청한 적이 없다면 이 이메일은 무시하셔도 됩니다."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "{application_title} 비밀번호 재설정",
+      "logo_alt": "Dify 로고",
+      "title": "등록되지 않은 이메일 주소로 비밀번호 재설정을 요청했습니다",
+      "greeting": "안녕하세요.",
+      "description": "비밀번호 재설정 요청을 받았지만 이 이메일 주소에 연결된 계정이 없습니다.",
+      "sign_up_prompt": "여기에서 가입해 주세요.",
+      "sign_up_button": "가입하기",
+      "tips": "이 작업을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다.",
+      "footer": "이 이메일은 시스템에서 자동으로 발송되었습니다. 이 메일에 직접 회신하지 마세요."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "{application_title} 비밀번호 재설정",
+      "logo_alt": "Dify 로고",
+      "title": "등록되지 않은 이메일 주소로 비밀번호 재설정을 요청했습니다",
+      "greeting": "안녕하세요.",
+      "description": "비밀번호 재설정 요청을 받았지만 이 이메일 주소에 연결된 계정이 없습니다.",
+      "tips": "이 작업을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다.",
+      "footer": "이 이메일은 시스템에서 자동으로 발송되었습니다. 이 메일에 직접 회신하지 마세요."
     }
   },
   "nl-NL": {
@@ -487,6 +730,33 @@
       "app_ready": "Je CSV-bestand met de logboeken van ‘{app_name}’ is klaar om te downloaden.",
       "button": "CSV downloaden",
       "expiration": "Beschikbaar tot {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Stel je wachtwoord voor {application_title} in",
+      "logo_alt": "Dify-logo",
+      "title": "Stel je wachtwoord voor {application_title} in",
+      "description": "Kopieer en plak deze code. Hij is maar 5 minuten geldig.",
+      "tips": "Als je dit niet hebt aangevraagd, kun je deze e-mail negeren."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Stel je wachtwoord voor {application_title} opnieuw in",
+      "logo_alt": "Dify-logo",
+      "title": "Dit e-mailadres is niet geregistreerd",
+      "greeting": "Hallo,",
+      "description": "Er is gevraagd om je wachtwoord opnieuw in te stellen, maar dit e-mailadres is niet aan een account gekoppeld.",
+      "sign_up_prompt": "Registreer je hier:",
+      "sign_up_button": "Registreren",
+      "tips": "Als je deze actie niet hebt aangevraagd, kun je deze e-mail negeren.",
+      "footer": "Dit bericht is automatisch verzonden. Reageer niet op deze e-mail."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Stel je wachtwoord voor {application_title} opnieuw in",
+      "logo_alt": "Dify-logo",
+      "title": "Dit e-mailadres is niet geregistreerd",
+      "greeting": "Hallo,",
+      "description": "Er is gevraagd om je wachtwoord opnieuw in te stellen, maar dit e-mailadres is niet aan een account gekoppeld.",
+      "tips": "Als je deze actie niet hebt aangevraagd, kun je deze e-mail negeren.",
+      "footer": "Dit bericht is automatisch verzonden. Reageer niet op deze e-mail."
     }
   },
   "pl-PL": {
@@ -536,6 +806,33 @@
       "app_ready": "Plik CSV z dziennikami aplikacji „{app_name}” jest gotowy do pobrania.",
       "button": "Pobierz CSV",
       "expiration": "Dostępny do {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Ustaw hasło do {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Ustaw hasło do swojego konta w {application_title}",
+      "description": "Skopiuj i wklej ten kod. Jest on ważny przez 5 minut.",
+      "tips": "Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Resetowanie hasła do {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Wygląda na to, że do zresetowania hasła użyto niezarejestrowanego adresu e-mail",
+      "greeting": "Dzień dobry!",
+      "description": "Otrzymaliśmy prośbę o zresetowanie hasła, ale ten adres e-mail nie jest powiązany z żadnym kontem.",
+      "sign_up_prompt": "Zarejestruj się pod tym linkiem:",
+      "sign_up_button": "Zarejestruj się",
+      "tips": "Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość.",
+      "footer": "Ta wiadomość została wysłana automatycznie. Prosimy na nią nie odpowiadać."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Resetowanie hasła do {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Wygląda na to, że do zresetowania hasła użyto niezarejestrowanego adresu e-mail",
+      "greeting": "Dzień dobry!",
+      "description": "Otrzymaliśmy prośbę o zresetowanie hasła, ale ten adres e-mail nie jest powiązany z żadnym kontem.",
+      "tips": "Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość.",
+      "footer": "Ta wiadomość została wysłana automatycznie. Prosimy na nią nie odpowiadać."
     }
   },
   "pt-BR": {
@@ -585,6 +882,33 @@
       "app_ready": "O arquivo CSV com os logs de “{app_name}” está pronto para baixar.",
       "button": "Baixar CSV",
       "expiration": "Disponível até {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Defina sua senha do {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Defina sua senha do {application_title}",
+      "description": "Copie e cole este código. Ele só é válido pelos próximos 5 minutos.",
+      "tips": "Se você não fez essa solicitação, pode ignorar este e-mail."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Redefina sua senha do {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Este e-mail não está cadastrado",
+      "greeting": "Olá!",
+      "description": "Recebemos uma solicitação de redefinição de senha, mas este endereço de e-mail não está vinculado a nenhuma conta.",
+      "sign_up_prompt": "Cadastre-se aqui:",
+      "sign_up_button": "Criar conta",
+      "tips": "Se você não solicitou essa ação, pode ignorar este e-mail.",
+      "footer": "Este e-mail foi enviado automaticamente. Não responda a esta mensagem."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Redefina sua senha do {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Este e-mail não está cadastrado",
+      "greeting": "Olá!",
+      "description": "Recebemos uma solicitação de redefinição de senha, mas este endereço de e-mail não está vinculado a nenhuma conta.",
+      "tips": "Se você não solicitou essa ação, pode ignorar este e-mail.",
+      "footer": "Este e-mail foi enviado automaticamente. Não responda a esta mensagem."
     }
   },
   "ro-RO": {
@@ -634,6 +958,33 @@
       "app_ready": "Fișierul CSV cu jurnalele aplicației „{app_name}” este gata de descărcare.",
       "button": "Descarcă CSV",
       "expiration": "Disponibil până la {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Setează parola pentru {application_title}",
+      "logo_alt": "Sigla Dify",
+      "title": "Setează parola pentru {application_title}",
+      "description": "Copiază și inserează acest cod. Este valabil doar 5 minute.",
+      "tips": "Dacă nu ai făcut această solicitare, poți ignora acest e-mail."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Resetează parola pentru {application_title}",
+      "logo_alt": "Sigla Dify",
+      "title": "Această adresă de e-mail nu este înregistrată",
+      "greeting": "Bună!",
+      "description": "Am primit o solicitare de resetare a parolei, dar această adresă de e-mail nu este asociată niciunui cont.",
+      "sign_up_prompt": "Înregistrează-te aici:",
+      "sign_up_button": "Creează un cont",
+      "tips": "Dacă nu ai solicitat această acțiune, poți ignora acest e-mail.",
+      "footer": "Acest e-mail a fost trimis automat. Te rugăm să nu răspunzi la acest mesaj."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Resetează parola pentru {application_title}",
+      "logo_alt": "Sigla Dify",
+      "title": "Această adresă de e-mail nu este înregistrată",
+      "greeting": "Bună!",
+      "description": "Am primit o solicitare de resetare a parolei, dar această adresă de e-mail nu este asociată niciunui cont.",
+      "tips": "Dacă nu ai solicitat această acțiune, poți ignora acest e-mail.",
+      "footer": "Acest e-mail a fost trimis automat. Te rugăm să nu răspunzi la acest mesaj."
     }
   },
   "ru-RU": {
@@ -683,6 +1034,33 @@
       "app_ready": "CSV-файл с журналами приложения «{app_name}» готов к скачиванию.",
       "button": "Скачать CSV",
       "expiration": "Файл доступен до {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Установите пароль для {application_title}",
+      "logo_alt": "Логотип Dify",
+      "title": "Установите пароль для своей учётной записи в {application_title}",
+      "description": "Скопируйте и вставьте этот код. Он действует 5 минут.",
+      "tips": "Если вы не отправляли запрос, просто проигнорируйте это письмо."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Сброс пароля для {application_title}",
+      "logo_alt": "Логотип Dify",
+      "title": "Похоже, для сброса пароля указан незарегистрированный адрес электронной почты",
+      "greeting": "Здравствуйте!",
+      "description": "Мы получили запрос на сброс пароля, но этот адрес электронной почты не привязан ни к одной учётной записи.",
+      "sign_up_prompt": "Зарегистрируйтесь по ссылке:",
+      "sign_up_button": "Зарегистрироваться",
+      "tips": "Если вы не запрашивали это действие, просто проигнорируйте письмо.",
+      "footer": "Это письмо отправлено автоматически. Пожалуйста, не отвечайте на него."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Сброс пароля для {application_title}",
+      "logo_alt": "Логотип Dify",
+      "title": "Похоже, для сброса пароля указан незарегистрированный адрес электронной почты",
+      "greeting": "Здравствуйте!",
+      "description": "Мы получили запрос на сброс пароля, но этот адрес электронной почты не привязан ни к одной учётной записи.",
+      "tips": "Если вы не запрашивали это действие, просто проигнорируйте письмо.",
+      "footer": "Это письмо отправлено автоматически. Пожалуйста, не отвечайте на него."
     }
   },
   "th-TH": {
@@ -732,6 +1110,33 @@
       "app_ready": "ไฟล์ CSV ของบันทึกจาก «{app_name}» พร้อมให้ดาวน์โหลดแล้ว",
       "button": "ดาวน์โหลด CSV",
       "expiration": "ดาวน์โหลดได้จนถึง {expires_at}"
+    },
+    "reset_password": {
+      "subject": "ตั้งรหัสผ่าน {application_title} ของคุณ",
+      "logo_alt": "โลโก้ Dify",
+      "title": "ตั้งรหัสผ่านสำหรับ {application_title}",
+      "description": "คัดลอกและวางรหัสนี้ รหัสมีอายุเพียง 5 นาที",
+      "tips": "หากไม่ได้ส่งคำขอนี้ คุณสามารถละเว้นอีเมลนี้ได้"
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "รีเซ็ตรหัสผ่าน {application_title} ของคุณ",
+      "logo_alt": "โลโก้ Dify",
+      "title": "ดูเหมือนว่าคุณขอรีเซ็ตรหัสผ่านด้วยอีเมลที่ยังไม่ได้ลงทะเบียน",
+      "greeting": "สวัสดี",
+      "description": "เราได้รับคำขอรีเซ็ตรหัสผ่าน แต่ที่อยู่อีเมลนี้ไม่ได้เชื่อมโยงกับบัญชีใด",
+      "sign_up_prompt": "โปรดสมัครใช้งานที่นี่:",
+      "sign_up_button": "สมัครใช้งาน",
+      "tips": "หากไม่ได้ขอดำเนินการนี้ คุณสามารถละเว้นอีเมลนี้ได้",
+      "footer": "ระบบส่งอีเมลนี้โดยอัตโนมัติ โปรดอย่าตอบกลับอีเมลนี้"
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "รีเซ็ตรหัสผ่าน {application_title} ของคุณ",
+      "logo_alt": "โลโก้ Dify",
+      "title": "ดูเหมือนว่าคุณขอรีเซ็ตรหัสผ่านด้วยอีเมลที่ยังไม่ได้ลงทะเบียน",
+      "greeting": "สวัสดี",
+      "description": "เราได้รับคำขอรีเซ็ตรหัสผ่าน แต่ที่อยู่อีเมลนี้ไม่ได้เชื่อมโยงกับบัญชีใด",
+      "tips": "หากไม่ได้ขอดำเนินการนี้ คุณสามารถละเว้นอีเมลนี้ได้",
+      "footer": "ระบบส่งอีเมลนี้โดยอัตโนมัติ โปรดอย่าตอบกลับอีเมลนี้"
     }
   },
   "tr-TR": {
@@ -781,6 +1186,33 @@
       "app_ready": "«{app_name}» uygulamasının günlüklerini CSV dosyası olarak indirebilirsiniz.",
       "button": "CSV dosyasını indir",
       "expiration": "Dosya {expires_at} tarihine kadar indirilebilir."
+    },
+    "reset_password": {
+      "subject": "{application_title} parolanızı belirleyin",
+      "logo_alt": "Dify logosu",
+      "title": "{application_title} parolanızı belirleyin",
+      "description": "Bu kodu kopyalayıp yapıştırın. Kod 5 dakika geçerlidir.",
+      "tips": "Bu isteği siz göndermediyseniz e-postayı güvenle yok sayabilirsiniz."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "{application_title} parolanızı sıfırlayın",
+      "logo_alt": "Dify logosu",
+      "title": "Kayıtlı olmayan bir e-posta adresiyle parola sıfırlamayı denediniz",
+      "greeting": "Merhaba,",
+      "description": "Parolanızı sıfırlamayı denediniz ancak bu e-posta adresine bağlı bir hesap bulunamadı.",
+      "sign_up_prompt": "Buradan kaydolabilirsiniz:",
+      "sign_up_button": "Kaydol",
+      "tips": "Bu işlemi siz istemediyseniz e-postayı güvenle yok sayabilirsiniz.",
+      "footer": "Bu e-posta sistem tarafından otomatik olarak gönderilmiştir. Lütfen yanıtlamayın."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "{application_title} parolanızı sıfırlayın",
+      "logo_alt": "Dify logosu",
+      "title": "Kayıtlı olmayan bir e-posta adresiyle parola sıfırlamayı denediniz",
+      "greeting": "Merhaba,",
+      "description": "Parolanızı sıfırlamayı denediniz ancak bu e-posta adresine bağlı bir hesap bulunamadı.",
+      "tips": "Bu işlemi siz istemediyseniz e-postayı güvenle yok sayabilirsiniz.",
+      "footer": "Bu e-posta sistem tarafından otomatik olarak gönderilmiştir. Lütfen yanıtlamayın."
     }
   },
   "vi-VN": {
@@ -830,6 +1262,33 @@
       "app_ready": "Tệp CSV chứa nhật ký của ứng dụng “{app_name}” đã sẵn sàng để tải xuống.",
       "button": "Tải xuống CSV",
       "expiration": "Có thể tải xuống đến {expires_at}."
+    },
+    "reset_password": {
+      "subject": "Đặt mật khẩu {application_title} của bạn",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Đặt mật khẩu cho {application_title}",
+      "description": "Hãy sao chép và dán mã này. Mã chỉ có hiệu lực trong 5 phút tới.",
+      "tips": "Nếu bạn không gửi yêu cầu, bạn có thể bỏ qua email này."
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "Đặt lại mật khẩu {application_title} của bạn",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Bạn đã yêu cầu đặt lại mật khẩu bằng email chưa đăng ký",
+      "greeting": "Xin chào,",
+      "description": "Chúng tôi nhận được yêu cầu đặt lại mật khẩu, nhưng địa chỉ email này không liên kết với tài khoản nào.",
+      "sign_up_prompt": "Vui lòng đăng ký tại đây:",
+      "sign_up_button": "Đăng ký",
+      "tips": "Nếu bạn không yêu cầu thao tác này, bạn có thể bỏ qua email.",
+      "footer": "Email này được hệ thống gửi tự động. Vui lòng không trả lời trực tiếp."
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "Đặt lại mật khẩu {application_title} của bạn",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Bạn đã yêu cầu đặt lại mật khẩu bằng email chưa đăng ký",
+      "greeting": "Xin chào,",
+      "description": "Chúng tôi nhận được yêu cầu đặt lại mật khẩu, nhưng địa chỉ email này không liên kết với tài khoản nào.",
+      "tips": "Nếu bạn không yêu cầu thao tác này, bạn có thể bỏ qua email.",
+      "footer": "Email này được hệ thống gửi tự động. Vui lòng không trả lời trực tiếp."
     }
   },
   "zh-Hans": {
@@ -879,6 +1338,33 @@
       "app_ready": "应用「{app_name}」的日志已导出为 CSV，可以下载了。",
       "button": "下载 CSV",
       "expiration": "有效期至 {expires_at}。"
+    },
+    "reset_password": {
+      "subject": "设置您的 {application_title} 密码",
+      "logo_alt": "Dify 标志",
+      "title": "设置您的 {application_title} 账户密码",
+      "description": "复制并粘贴此验证码，注意验证码仅在接下来的 5 分钟内有效。",
+      "tips": "如果您未发起此请求，请不必担心，可直接忽略此邮件。"
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "重置您的 {application_title} 密码",
+      "logo_alt": "Dify 标志",
+      "title": "该邮箱尚未注册账户",
+      "greeting": "您好，",
+      "description": "我们注意到您尝试重置密码，但该邮箱尚未关联任何账户。",
+      "sign_up_prompt": "请在此注册：",
+      "sign_up_button": "注册",
+      "tips": "如果您没有请求此操作，您可以安全地忽略此电子邮件。",
+      "footer": "请不要直接回复此电子邮件，它是由系统自动发送的。"
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "重置您的 {application_title} 密码",
+      "logo_alt": "Dify 标志",
+      "title": "该邮箱尚未注册账户",
+      "greeting": "您好，",
+      "description": "我们注意到您尝试重置密码，但该邮箱尚未关联任何账户。",
+      "tips": "如果您没有请求此操作，您可以安全地忽略此电子邮件。",
+      "footer": "请不要直接回复此电子邮件，它是由系统自动发送的。"
     }
   },
   "zh-Hant": {
@@ -928,6 +1414,33 @@
       "app_ready": "應用程式「{app_name}」的日誌已匯出為 CSV，可供下載。",
       "button": "下載 CSV",
       "expiration": "有效期限為 {expires_at}。"
+    },
+    "reset_password": {
+      "subject": "設定您的 {application_title} 密碼",
+      "logo_alt": "Dify 標誌",
+      "title": "設定 {application_title} 密碼",
+      "description": "請複製並貼上這組驗證碼。驗證碼僅在接下來 5 分鐘內有效。",
+      "tips": "如果您未提出申請，可忽略這封郵件。"
+    },
+    "reset_password_when_account_not_exist": {
+      "subject": "重設您的 {application_title} 密碼",
+      "logo_alt": "Dify 標誌",
+      "title": "您似乎使用尚未註冊的電子郵件地址重設密碼",
+      "greeting": "您好：",
+      "description": "我們收到您的密碼重設申請，但這個電子郵件地址並未與任何帳號連結。",
+      "sign_up_prompt": "請點選此處註冊：",
+      "sign_up_button": "註冊",
+      "tips": "如果您未要求執行這項操作，可忽略這封郵件。",
+      "footer": "這封郵件由系統自動寄出，請勿直接回覆。"
+    },
+    "reset_password_when_account_not_exist_no_register": {
+      "subject": "重設您的 {application_title} 密碼",
+      "logo_alt": "Dify 標誌",
+      "title": "您似乎使用尚未註冊的電子郵件地址重設密碼",
+      "greeting": "您好：",
+      "description": "我們收到您的密碼重設申請，但這個電子郵件地址並未與任何帳號連結。",
+      "tips": "如果您未要求執行這項操作，可忽略這封郵件。",
+      "footer": "這封郵件由系統自動寄出，請勿直接回覆。"
     }
   }
 }

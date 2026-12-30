@@ -265,9 +265,6 @@ POST	/console/api/email-code-login/validity
 POST	/console/api/email-register
 POST	/console/api/email-register/send-email
 POST	/console/api/email-register/validity
-POST	/console/api/forgot-password
-POST	/console/api/forgot-password/resets
-POST	/console/api/forgot-password/validity
 POST	/console/api/instruction-generate
 POST	/console/api/instruction-generate/template
 POST	/console/api/knowledge-fs/agent-access/tokens
@@ -321,7 +318,6 @@ POST	/console/api/oauth/provider
 POST	/console/api/oauth/provider/account
 POST	/console/api/oauth/provider/authorize
 POST	/console/api/oauth/provider/token
-POST	/console/api/reset-password
 POST	/console/api/rule-code-generate
 POST	/console/api/rule-generate
 POST	/console/api/rule-structured-output-generate

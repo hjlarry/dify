@@ -5,15 +5,22 @@ import (
 	"time"
 )
 
+type EmailAccount struct{ ID, Email, Name, Status, Language string }
+
 var (
-	ErrSendIP         = Reject(429, "email_send_ip_limit", "Too many emails have been sent from this IP address recently. Please try again later.")
-	ErrEmailCode      = Reject(400, "email_code_error", "Email code is invalid or expired.")
-	ErrEmailMismatch  = Reject(400, "invalid_email", "The email address is not valid.")
-	ErrOwnerRequired  = Reject(400, "not_owner", "You are not the owner of the workspace.")
-	ErrOwnerSelf      = Reject(400, "cannot_transfer_owner_to_self", "You cannot transfer ownership to yourself.")
-	ErrOwnerNotMember = Reject(400, "member_not_in_tenant", "The member is not in the workspace.")
-	ErrTransferRate   = Reject(429, "owner_transfer_rate_limit_exceeded", "Too many owner transfer emails have been sent. Please try again in 1 minutes.")
-	ErrTransferLocked = Reject(429, "owner_transfer_limit", "Too many failed owner transfer attempts. Please try again in 24 hours.")
+	ErrAccountMissing   = Reject(400, "account_not_found", "Account not found.")
+	ErrEmailToken       = Reject(400, "invalid_or_expired_token", "The token is invalid or has expired.")
+	ErrPasswordMismatch = Reject(400, "password_mismatch", "The passwords do not match.")
+	ErrResetRate        = Reject(429, "password_reset_rate_limit_exceeded", "Too many password reset emails have been sent. Please try again in 1 minutes.")
+	ErrResetLimited     = Reject(429, "email_password_reset_limit", "Too many failed password reset attempts. Please try again in 24 hours.")
+	ErrSendIP           = Reject(429, "email_send_ip_limit", "Too many emails have been sent from this IP address recently. Please try again later.")
+	ErrEmailCode        = Reject(400, "email_code_error", "Email code is invalid or expired.")
+	ErrEmailMismatch    = Reject(400, "invalid_email", "The email address is not valid.")
+	ErrOwnerRequired    = Reject(400, "not_owner", "You are not the owner of the workspace.")
+	ErrOwnerSelf        = Reject(400, "cannot_transfer_owner_to_self", "You cannot transfer ownership to yourself.")
+	ErrOwnerNotMember   = Reject(400, "member_not_in_tenant", "The member is not in the workspace.")
+	ErrTransferRate     = Reject(429, "owner_transfer_rate_limit_exceeded", "Too many owner transfer emails have been sent. Please try again in 1 minutes.")
+	ErrTransferLocked   = Reject(429, "owner_transfer_limit", "Too many failed owner transfer attempts. Please try again in 24 hours.")
 )
 
 // Keep the legacy account_id nullable. Old verified owner transfer tokens

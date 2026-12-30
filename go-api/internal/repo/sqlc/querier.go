@@ -440,6 +440,9 @@ type Querier interface {
 	EditSkillVersion(ctx context.Context, arg EditSkillVersionParams) (int64, error)
 	EditorDraft(ctx context.Context, arg EditorDraftParams) (EditorDraftRow, error)
 	EditorToolApps(ctx context.Context, arg EditorToolAppsParams) ([]string, error)
+	// An exact address wins over the oldest normalized alias. Code delivery
+	// always uses the stored address when a matching account exists.
+	EmailAccount(ctx context.Context, arg EmailAccountParams) (EmailAccountRow, error)
 	EnableAppTrigger(ctx context.Context, arg EnableAppTriggerParams) (AppTrigger, error)
 	EnableDocumentSummary(ctx context.Context, arg EnableDocumentSummaryParams) error
 	EnablePublishedAgentApp(ctx context.Context, arg EnablePublishedAgentAppParams) (int64, error)
@@ -939,6 +942,8 @@ type Querier interface {
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
 	ReserveSpaceRevokes(ctx context.Context, arg ReserveSpaceRevokesParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
+	// An email change between dispatch and redemption invalidates the proof.
+	ResetAccountPassword(ctx context.Context, arg ResetAccountPasswordParams) (int64, error)
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResolveMCPCode(ctx context.Context, code string) (ResolveMCPCodeRow, error)

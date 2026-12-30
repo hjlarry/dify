@@ -23,15 +23,23 @@ func (c *Console) ChangePassword(ctx context.Context, id, current, next string) 
 			return domain.Reject(400, "current_password_incorrect", "Current password is incorrect.")
 		}
 	}
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return err
-	}
-	digest, err := crypto.HashPassword(next, salt, c.Config.PasswordPepper)
+	digest, salt, err := c.newPassword(next)
 	if err != nil {
 		return err
 	}
-	return c.Accounts.ChangePassword(ctx, id, old.Digest, digest, base64.StdEncoding.EncodeToString(salt))
+	return c.Accounts.ChangePassword(ctx, id, old.Digest, digest, salt)
+}
+
+func (c *Console) newPassword(password string) (string, string, error) {
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return "", "", err
+	}
+	digest, err := crypto.HashPassword(password, salt, c.Config.PasswordPepper)
+	if err != nil {
+		return "", "", err
+	}
+	return digest, base64.StdEncoding.EncodeToString(salt), nil
 }
 
 func (c *Console) ReadProfile(ctx context.Context, s domain.ConsoleSubject, full bool) (domain.AccountProfile, error) {
