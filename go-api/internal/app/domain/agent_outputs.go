@@ -12,19 +12,32 @@ var declaredName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // Normalize the custom WorkflowNodeJobConfig validators that aren't
 // represented by its JSON schema. Schema validation fills defaults last.
 func normalizeNodeJob(job map[string]any) bool {
-	routes := obj(job["output_routes"])
-	rows := entries(routes["routes"])
-	if routes["enabled"] == true && len(rows) < 2 {
+	if invalidRoute(obj(job["output_routes"])) != nil {
 		return false
 	}
+	return normalizeJobOutputs(job)
+}
+
+func invalidRoute(routes map[string]any) []any {
+	rows := entries(routes["routes"])
 	seen := map[string]bool{}
-	for _, row := range rows {
+	for i, row := range rows {
 		id := text(obj(row)["id"])
-		if strings.TrimSpace(id) == "" || id == "source" || id == "target" || id == "fail-branch" || seen[id] {
-			return false
+		if strings.TrimSpace(id) == "" || id == "source" || id == "target" || id == "fail-branch" {
+			return []any{"routes", i, "id"}
+		}
+		if seen[id] {
+			return []any{}
 		}
 		seen[id] = true
 	}
+	if routes["enabled"] == true && len(rows) < 2 {
+		return []any{}
+	}
+	return nil
+}
+
+func normalizeJobOutputs(job map[string]any) bool {
 	for _, raw := range entries(job["declared_outputs"]) {
 		v := obj(raw)
 		if !normalizeOutput(v) {

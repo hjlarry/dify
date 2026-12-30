@@ -103,23 +103,36 @@ func DecodeReply(stage, raw string) (Reply, *Issue) {
 	d.UseNumber()
 	kind := "str"
 	if json.Valid([]byte(value)) && d.Decode(&decoded) == nil {
-		switch v := decoded.(type) {
-		case Object:
+		if v := obj(decoded); v != nil {
 			return Reply{Data: v, source: value}, nil
-		case []any:
-			kind = "list"
-		case nil:
-			kind = "NoneType"
-		case bool:
-			kind = "bool"
-		case json.Number:
-			kind = "int"
-			if strings.ContainsAny(v.String(), ".Ee") {
-				kind = "float"
-			}
 		}
+		kind = jsonType(decoded)
 	}
 	return Reply{}, &Issue{Code: "INVALID_JSON", Detail: stage + " JSON invalid: Non-object JSON: " + kind}
+}
+
+func jsonType(v any) string {
+	switch n := v.(type) {
+	case Object:
+		return "dict"
+	case []any:
+		return "list"
+	case nil:
+		return "NoneType"
+	case bool:
+		return "bool"
+	case json.Number:
+		if strings.ContainsAny(n.String(), ".Ee") {
+			return "float"
+		}
+		return "int"
+	case int, int64:
+		return "int"
+	case float64:
+		return "float"
+	default:
+		return "str"
+	}
 }
 
 func selectMode(requested string, raw Object, nodes []Object) string {
