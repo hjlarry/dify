@@ -243,3 +243,120 @@ func TestTriggerSubscriptionLifecycle(t *testing.T) {
 		t.Fatal("manual trigger called provider")
 	}
 }
+
+func TestTriggerRenewal(t *testing.T) {
+	const now = 1750000000
+	const window = 3600
+	var count, extended atomic.Int32
+	var rejectOAuth, rejectWebhook, custom atomic.Bool
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "management/trigger" {
+			mock.Reply(w, oauthDeclaration(call))
+			return
+		}
+		data := call.Body["data"].(obj)
+		if call.Identifier != mock.Identifier || data["provider"] != "demo" {
+			t.Error("wrong plugin")
+		}
+		switch call.Path {
+		case "dispatch/oauth/refresh_credentials":
+			count.Add(1)
+			client := data["system_credentials"].(obj)
+			if custom.Load() && client["secret"] != "custom-secret" || !custom.Load() && len(client) != 0 {
+				t.Error("wrong OAuth application")
+			}
+			if call.Body["user_id"] == "system" || data["redirect_uri"] != "https://console/console/api/oauth/plugin/"+mock.Provider+"/trigger/callback" || data["credentials"].(obj)["token"] != "expiring-token" {
+				t.Error("bad OAuth refresh request")
+			}
+			if rejectOAuth.Load() {
+				http.Error(w, "rejected", 502)
+				return
+			}
+			mock.Send(w, obj{"credentials": obj{"token": "new-token"}, "expires_at": now + 86400})
+		case "dispatch/trigger/refresh":
+			extended.Add(1)
+			expected := "new-token"
+			if rejectOAuth.Load() {
+				expected = "expiring-token"
+			}
+			sub := data["subscription"].(obj)
+			if data["credentials"].(obj)["token"] != expected || data["credential_type"] != "oauth2" || sub["properties"].(obj)["sign"] != "old-signature" || sub["parameters"].(obj)["mode"] != "push" || sub["endpoint"] != "https://host/triggers/plugin/key" {
+				t.Error("missing committed inputs")
+			}
+			if rejectWebhook.Load() {
+				http.Error(w, "rejected", 502)
+				return
+			}
+			mock.Send(w, obj{"subscription": obj{"properties": obj{"sign": "new-signature"}, "parameters": obj{"mode": "ignored"}, "endpoint": "ignored", "expires_at": now + 86401}})
+		default:
+			t.Error(call.Path)
+			http.NotFound(w, r)
+		}
+	})
+	var s *usecase.Service
+	c := serveConfigured(t, d, func(v *usecase.Service) { s = v })
+	c.Auth.Config.TriggerURL = "https://host/"
+	c.Auth.Config.ConsoleAPIURL = "https://console/"
+	c.Login()
+	ctx, db := t.Context(), c.Storage.PG
+	seal := func(k, v string) string {
+		t.Helper()
+		raw, err := s.Vault.Encrypt(ctx, c.Tenant, domain.Credentials{k: v}, []string{k})
+		if err != nil || strings.Contains(raw, v) {
+			t.Fatal("invalid fixture", err)
+		}
+		return raw
+	}
+	id := uuid.NewString()
+	ref := domain.TriggerRef{Tenant: c.Tenant, ID: id}
+	original, sign := seal("token", "expiring-token"), seal("sign", "old-signature")
+	pgtest.Exec(t, db, `INSERT INTO trigger_subscriptions(id,name,tenant_id,user_id,provider_id,endpoint_id,credential_type,credentials,parameters,properties,expires_at,credential_expires_at)
+    VALUES($1,'webhook',$2,$3,$4,'key','oauth2',$5::text::json,'{"mode":"push"}',$6::text::json,$7,$8)`, id, c.Tenant, c.Account, mock.Provider, original, sign, now+1, now+window)
+	renew := func(at int64, fail bool, n, w int32) {
+		t.Helper()
+		err := s.RenewDueTrigger(ctx, ref, at, window, window)
+		if (err != nil) != fail || count.Load() != n || extended.Load() != w {
+			t.Fatal("unexpected renewal", at, err, count.Load(), extended.Load())
+		}
+	}
+	check := func(token, property string, credExp, exp int) {
+		t.Helper()
+		var credentials, properties string
+		var ok bool
+		err := db.QueryRow(ctx, `SELECT credentials::text,properties::text,credential_expires_at=$2 AND expires_at=$3 AND parameters->>'mode'='push' AND endpoint_id='key' FROM trigger_subscriptions WHERE id=$1`, id, credExp, exp).Scan(&credentials, &properties, &ok)
+		if err != nil || !ok || strings.Contains(credentials, token) || strings.Contains(properties, property) {
+			t.Fatal("renewal not sealed or wrong fields", err)
+		}
+		cred, err := s.Vault.Decrypt(ctx, c.Tenant, credentials, []string{"token"})
+		if err != nil || cred["token"] != token {
+			t.Fatal("wrong token", err)
+		}
+		prop, err := s.Vault.Decrypt(ctx, c.Tenant, properties, []string{"sign"})
+		if err != nil || prop["sign"] != property {
+			t.Fatal("wrong signature", err)
+		}
+	}
+	renew(now-1, false, 0, 0)
+	renew(now, false, 1, 0)
+	check("new-token", "old-signature", now+86400, now+1)
+	renew(now+1, false, 1, 1)
+	renew(now+2, false, 1, 1)
+	check("new-token", "new-signature", now+86400, now+86401)
+	pgtest.Exec(t, db, "INSERT INTO trigger_oauth_tenant_clients(tenant_id,plugin_id,provider,enabled,encrypted_oauth_params) VALUES($1,'langgenius/demo','demo',true,$2)", c.Tenant, seal("secret", "custom-secret"))
+	custom.Store(true)
+	reset := func() {
+		pgtest.Exec(t, db, "UPDATE trigger_subscriptions SET credentials=$1::text::json,properties=$2::text::json,credential_expires_at=$3,expires_at=$3 WHERE id=$4", original, sign, now, id)
+	}
+	reset()
+	rejectWebhook.Store(true)
+	renew(now, true, 2, 2)
+	check("new-token", "old-signature", now+86400, now)
+	rejectWebhook.Store(false)
+	renew(now, false, 2, 3)
+	reset()
+	rejectOAuth.Store(true)
+	renew(now, true, 3, 4)
+	check("expiring-token", "new-signature", now, now+86401)
+	pgtest.Exec(t, db, "DELETE FROM trigger_subscriptions")
+	renew(now, false, 3, 4)
+}
