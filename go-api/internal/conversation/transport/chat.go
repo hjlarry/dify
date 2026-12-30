@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/conversation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
@@ -190,6 +191,9 @@ func (a API) chat(w http.ResponseWriter, r *http.Request, c domain.Caller, b pay
 	}
 	req := domain.Request{Caller: c, Query: *b.Query, Inputs: b.Inputs, Files: b.Files, Workflow: b.Workflow, Conversation: b.Conversation, Parent: b.Parent, Trace: trace, TraceSession: session,
 		AutoName: b.AutoName == nil || *b.AutoName}
+	if c.Origin == "web-app" && c.Mode == "advanced-chat" {
+		req.Connections = connection.RunInput{Revision: b.ConnectionRevision, Connections: b.Connections}
+	}
 	a.generate(w, r, req, stream)
 }
 
@@ -299,6 +303,11 @@ func (a API) stop(w http.ResponseWriter, r *http.Request, c domain.Caller, _ pay
 }
 
 func reject(w http.ResponseWriter, err error) {
+	if failure, details := apps.ConnectionFailure(err); failure != nil {
+		httpserver.WriteJSON(w, failure.Status, httpserver.ErrorResponse{Status: failure.Status, Code: failure.Code, Message: failure.Message, Details: details})
+		return
+	}
+
 	var readiness *workflow.TestNotReady
 	if errors.As(err, &readiness) {
 		httpserver.WriteJSON(w, 400, httpserver.ErrorResponse{Status: 400, Code: "test_credentials_not_ready", Message: readiness.Error(), Details: readiness.Details()})

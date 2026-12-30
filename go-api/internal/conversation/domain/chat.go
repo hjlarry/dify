@@ -70,7 +70,8 @@ type Conversation struct {
 
 type Request struct {
 	Caller
-	AgentDraft                                                 AgentConfigTarget `json:"-"`
+	Connections                                                connection.RunInput `json:"-"`
+	AgentDraft                                                 AgentConfigTarget   `json:"-"`
 	ExpectedGraph, ExpectedModelConfig, JobRun                 string
 	Conversation, Parent, Query, Workflow, Trace, TraceSession string
 	Inputs                                                     engine.Fields

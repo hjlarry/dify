@@ -251,6 +251,11 @@ func (a API) stopRun(w http.ResponseWriter, r *http.Request, p domain.Principal)
 }
 
 func reject(w http.ResponseWriter, err error) {
+	if failure, details := apps.ConnectionFailure(err); failure != nil {
+		httpserver.WriteJSON(w, failure.Status, httpserver.ErrorResponse{Status: failure.Status, Code: failure.Code, Message: failure.Message, Details: details})
+		return
+	}
+
 	var readiness *workflow.TestNotReady
 	if errors.As(err, &readiness) {
 		httpserver.WriteJSON(w, 400, httpserver.ErrorResponse{Status: 400, Code: "test_credentials_not_ready", Message: readiness.Error(), Details: readiness.Details()})

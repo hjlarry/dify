@@ -143,7 +143,7 @@ func (s *Service) testAccess(ctx context.Context, p domain.Principal) error {
 // Tool sources live in the immutable run graph, including references outside
 // the selected branch. Only the graph is cached. Access, visibility and
 // credentials are resolved again every time the node runs.
-func (s *Service) toolSource(j domain.Job, owner domain.RunOwner, plan *engine.Plan, tools *WorkflowTools) func(context.Context, nodes.ToolSpec) (provider.ToolRequest, error) {
+func (s *Service) toolSource(j domain.Job, owner domain.RunOwner, plan *engine.Plan, tools *WorkflowTools) func(context.Context, nodes.ToolSpec) (provider.ToolRequest, func(context.Context) error, error) {
 	graph := sync.OnceValues(func() (app.Graph, error) {
 		if owner == j.Owner {
 			return app.InspectGraph([]byte(j.Definition.Graph), true)
@@ -155,35 +155,39 @@ func (s *Service) toolSource(j domain.Job, owner domain.RunOwner, plan *engine.P
 		}
 		return app.Graph{}, provider.ErrInvalid
 	})
-	return func(ctx context.Context, spec nodes.ToolSpec) (provider.ToolRequest, error) {
+	return func(ctx context.Context, spec nodes.ToolSpec) (provider.ToolRequest, func(context.Context) error, error) {
 		var empty provider.ToolRequest
 		g, err := graph()
 		if err != nil {
-			return empty, err
+			return empty, nil, err
 		}
 		sources, err := g.ToolSources(spec.Node)
 		if err != nil || len(sources) != 1 {
-			return empty, provider.ErrInvalid
+			return empty, nil, provider.ErrInvalid
 		}
 		src := sources[0]
 		if src.ProviderType != spec.Provider || src.Provider != spec.ID {
-			return empty, provider.ErrInvalid
+			return empty, nil, provider.ErrInvalid
 		}
 		if !src.EndUser {
 			id, err := provider.ToolID(src.Provider)
 			if err != nil {
-				return empty, err
+				return empty, nil, err
 			}
-			return s.Providers.ResolveTool(ctx, usecase.ProviderScope(owner), id, spec.Name, src.Credential)
+			req, err := s.Providers.ResolveTool(ctx, usecase.ProviderScope(owner), id, spec.Name, src.Credential)
+			return req, nil, err
+		}
+		if owner == j.Owner && j.Origin == "web-app" && j.Connections != nil && s.Personal != nil && j.Connections.ValidFor(owner.Guest(), owner.Workflow) {
+			return s.Personal.ResolveGuestTool(ctx, *j.Connections, j.Definition.Graph, spec.Node, spec.Name)
 		}
 		if owner != j.Owner || j.Origin != "debugger" || j.Definition.Version != "draft" {
-			return empty, provider.ErrCredentialMissing
+			return empty, nil, provider.ErrCredentialMissing
 		}
 		p := owner.Principal()
 		if err = s.testAccess(ctx, p); err != nil {
-			return empty, err
+			return empty, nil, err
 		}
 		req, _, err := s.testTool(ctx, p, src, spec.Name)
-		return req, err
+		return req, nil, err
 	}
 }

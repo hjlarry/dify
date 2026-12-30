@@ -50,6 +50,7 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 		return domain.Turn{}, err
 	}
 	e, err := s.Workflows.Build(ctx, workflow.Request{
+		Connections: r.Connections, FreshConversation: t.Fresh,
 		Target: run.Target{Principal: r.Principal, Workflow: r.Workflow, Draft: r.Origin == "debugger"},
 		Run:    r.JobRun, ExpectedGraph: r.ExpectedGraph, Origin: r.Origin, Session: r.Session, Conversation: t.Conversation, Message: t.Message, Task: t.Task, Round: t.Round,
 		Inputs: r.Inputs, Files: r.Files, Query: t.Query, Trace: r.Trace, TraceSession: r.TraceSession,

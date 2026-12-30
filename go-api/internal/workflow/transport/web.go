@@ -3,6 +3,7 @@ package transport
 import (
 	"net/http"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/workflow"
@@ -32,6 +33,7 @@ func (a API) webRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b struct {
+		connection.RunInput
 		Inputs engine.Fields   `json:"inputs"`
 		Files  []engine.Fields `json:"files"`
 	}
@@ -49,7 +51,7 @@ func (a API) webRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := a.Service.Submit(r.Context(), workflow.Request{Target: domain.Target{Principal: p}, Origin: "web-app", Session: sub.Session,
-		Inputs: b.Inputs, Files: b.Files, Trace: trace, TraceSession: session})
+		Connections: b.RunInput, Inputs: b.Inputs, Files: b.Files, Trace: trace, TraceSession: session})
 	if err != nil {
 		reject(w, err)
 		return

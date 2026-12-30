@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -32,7 +33,13 @@ type Plugins interface {
 	usecase.ToolClient
 }
 
+type PersonalConnections interface {
+	PrepareGuestRun(ctx context.Context, g connection.Guest, workflow, conversation string, required bool, input connection.RunInput) (*connection.Execution, error)
+	ResolveGuestTool(ctx context.Context, e connection.Execution, graph, node, name string) (provider.ToolRequest, func(context.Context) error, error)
+}
+
 type Service struct {
+	Personal                               PersonalConnections
 	Metering                               metering.Scope
 	AgentResources                         domain.AgentResources
 	AgentInspector                         domain.AgentInspector
@@ -74,6 +81,8 @@ func (s *Service) ChatModeration(features string, o domain.RunOwner) (moderation
 }
 
 type Request struct {
+	Connections                                       connection.RunInput
+	FreshConversation                                 bool
 	RejectUnreadInputs                                bool
 	TriggerLog, TriggerReservation, ExpectedGraph     string
 	Target                                            domain.Target
@@ -162,9 +171,6 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 	if r.ExpectedGraph != "" && r.ExpectedGraph != v.Graph {
 		return invalid, domain.ErrRunConflict
 	}
-	if err = checkRunAccess(r.Origin, v.Graph); err != nil {
-		return invalid, err
-	}
 	if r.Run == "" {
 		r.Run = uuid.NewString()
 	}
@@ -184,6 +190,9 @@ func (s *Service) Build(ctx context.Context, r Request) (domain.Execution, error
 	e := domain.Execution{TraceParent: telemetry.TraceParent(ctx), Owner: o, TriggerLog: r.TriggerLog, TriggerReservation: r.TriggerReservation, Task: r.Task, Origin: r.Origin, Trigger: r.Trigger, Session: r.Session, Entry: r.Entry, Message: r.Message, Definition: v, Query: r.Query, Round: r.Round, Trace: r.Trace, TraceSession: r.TraceSession}
 	if !o.Valid() || t.Draft != (e.Origin == "debugger") || e.Entry != "" && (r.Origin != "trigger" && r.Origin != "debugger") {
 		return invalid, domain.ErrNoWorkflow
+	}
+	if err = s.authorizeTools(ctx, r, &e); err != nil {
+		return invalid, err
 	}
 	if t.Draft {
 		if err = s.requireTestCredentials(ctx, t.Principal, v.Graph, ""); err != nil {
@@ -287,7 +296,14 @@ func (s *Service) Prepare(ctx context.Context, j domain.Job) (usecase.Program, e
 		return prog, domain.ErrRunConflict
 	}
 	o, v := j.Owner, j.Definition
-	if err := checkRunAccess(j.Origin, v.Graph); err != nil {
+	if j.Connections != nil {
+		if s.Personal == nil || !errors.Is(identity.CheckServiceGraph(v.Graph), identity.ErrAppAuth) {
+			return prog, domain.ErrRunConflict
+		}
+		if err := s.Runs.ValidateGuestRun(ctx, j.Execution); err != nil {
+			return prog, err
+		}
+	} else if err := checkRunAccess(j.Origin, v.Graph); err != nil {
 		return prog, err
 	}
 	var plan *engine.Plan
@@ -574,4 +590,34 @@ func (s *Service) mcpIdentity(ctx context.Context, owner domain.RunOwner, audien
 	return auth.Enterprise.IssueMCPIdentity(ctx, commercial.MCPPrincipal{
 		Tenant: principal.Tenant, User: principal.User, App: principal.App, Role: principal.StoredRole(), Audience: audience,
 	})
+}
+
+func (s *Service) authorizeTools(ctx context.Context, r Request, e *domain.Execution) error {
+	if r.Origin != "web-app" {
+		return checkRunAccess(r.Origin, e.Definition.Graph)
+	}
+	err := identity.CheckServiceGraph(e.Definition.Graph)
+	required := errors.Is(err, identity.ErrAppAuth)
+	if err != nil && !required {
+		return identity.ErrAppBroken
+	}
+	if !required && r.Connections.Revision == nil && r.Connections.Connections == nil {
+		return nil
+	}
+	if s.Personal == nil || e.Owner.Role != "end-user" {
+		return identity.ErrAppBroken
+	}
+	conversation := e.Owner.Conversation
+	if r.FreshConversation {
+		conversation = ""
+	}
+	selections, err := s.Personal.PrepareGuestRun(ctx, e.Owner.Guest(), e.Owner.Workflow, conversation, required, r.Connections)
+	if err != nil {
+		return err
+	}
+	if required != (selections != nil) {
+		return identity.ErrAppBroken
+	}
+	e.Connections = selections
+	return nil
 }

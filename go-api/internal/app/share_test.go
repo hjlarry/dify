@@ -34,10 +34,15 @@ type shared struct {
 
 func shareHost(t *testing.T, graph string) *shared {
 	t.Helper()
-	c, w := workflowtest.Host(t, "http://127.0.0.1:1", "testing")
+	return shareHostWithDaemon(t, graph, "http://127.0.0.1:1", "testing")
+}
+
+func shareHostWithDaemon(t *testing.T, graph, base, key string) *shared {
+	t.Helper()
+	c, w := workflowtest.Host(t, base, key)
 	console, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
 	chats, launch, svc := apptest.Register(c, w, tokens.Store)
-	workflowtest.RegisterWeb(c, w, launch, svc)
+	workflowtest.RegisterHTTP(c, w, launch, svc, tokens)
 	conversationtest.RegisterWeb(c, chats, launch)
 	knowledge.RegisterAppFiles(c.Mux, w.Knowledge.Files, tokens, console.WebRequired, w)
 	h := &shared{Console: c, svc: svc, w: w, guest: &http.Client{Timeout: 15 * time.Second}, key: "app-" + uuid.NewString(), code: "shared"}

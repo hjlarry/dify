@@ -24,7 +24,7 @@ type BuiltinTools struct {
 	Message  string
 	Resolver BuiltinResolver
 	Client   ToolClient
-	Source   func(context.Context, nodes.ToolSpec) (provider.ToolRequest, error)
+	Source   func(context.Context, nodes.ToolSpec) (provider.ToolRequest, func(context.Context) error, error)
 }
 
 func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.ToolBinding, error) {
@@ -37,6 +37,7 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 		return binding, err
 	}
 	var req provider.ToolRequest
+	var permit func(context.Context) error
 	switch spec.Source {
 	case "", "workspace":
 		req, err = t.Resolver.ResolveTool(ctx, ProviderScope(t.Owner), id, spec.Name, spec.Credential)
@@ -44,7 +45,7 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 		if t.Source == nil || spec.Node == "" {
 			return binding, provider.ErrCredentialMissing
 		}
-		req, err = t.Source(ctx, spec)
+		req, permit, err = t.Source(ctx, spec)
 	default:
 		return binding, provider.ErrInvalid
 	}
@@ -76,6 +77,11 @@ func (t BuiltinTools) Resolve(ctx context.Context, spec nodes.ToolSpec) (nodes.T
 				return engine.Usage{}, err
 			}
 			call.Parameters[name] = value
+		}
+		if permit != nil {
+			if err := permit(ctx); err != nil {
+				return engine.Usage{}, err
+			}
 		}
 		received := false
 		err := t.Client.InvokeTool(ctx, call, func(m provider.ToolMessage) error {

@@ -1,7 +1,6 @@
 package transport
 
 import (
-	"errors"
 	"net/http"
 	"unicode/utf8"
 
@@ -81,37 +80,9 @@ func (a Share) guestRoute(mux *http.ServeMux, route string, status int, personal
 }
 
 func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, connection.ErrRevisionChanged):
-		var revision any
-		var change *connection.RevisionChange
-		if errors.As(err, &change) && change.Current != "" {
-			revision = change.Current
-		}
-		httpserver.WriteJSON(w, 409, map[string]any{"status": 409, "code": "connection_revision_changed", "message": "The connection requirements changed. Refresh and confirm again.", "details": map[string]any{"connection_revision": revision}})
+	if failure, details := usecase.ConnectionFailure(err); failure != nil {
+		httpserver.WriteJSON(w, failure.Status, httpserver.ErrorResponse{Status: failure.Status, Code: failure.Code, Message: failure.Message, Details: details})
 		return
-	case errors.Is(err, connection.ErrCheckUnavailable):
-		err = identity.Reject(503, "credential_check_unavailable", "Credential validation is temporarily unavailable.")
-	case errors.Is(err, connection.ErrOAuth):
-		err = identity.Reject(400, "connection_oauth_failed", "OAuth authorization could not be completed. Start authorization again.")
-	case errors.Is(err, connection.ErrReconnect):
-		err = identity.Reject(409, "connection_reauthorization_required", "The OAuth client changed or is unavailable. Start authorization again.")
-	case errors.Is(err, connection.ErrCredentials):
-		err = identity.Reject(400, "connection_credentials_invalid", "Invalid credentials for this provider.")
-	case errors.Is(err, connection.ErrConflict):
-		err = identity.Reject(409, "connection_conflict", "Connection changed during the operation.")
-	case errors.Is(err, connection.ErrSecret):
-		err = identity.Reject(503, "connection_credentials_unavailable", "Connection credentials are temporarily unavailable.")
-	case errors.Is(err, connection.ErrConversation):
-		err = identity.Reject(404, "not_found", "Conversation Not Exists.")
-	case errors.Is(err, connection.ErrNotFound):
-		err = identity.Reject(404, "connection_not_found", "Connection not found.")
-	case errors.Is(err, connection.ErrLogin):
-		err = identity.Reject(401, "end_user_login_required", "Sign in to use personal connections.")
-	case errors.Is(err, connection.ErrIdentity):
-		err = identity.Reject(401, "unauthorized", "Invalid connection identity.")
-	case errors.Is(err, connection.ErrConfiguration):
-		err = identity.Reject(400, "connection_configuration_invalid", "The connection is not compatible with this tool configuration.")
 	}
 	a.Auth.WebError(w, r, err)
 }
