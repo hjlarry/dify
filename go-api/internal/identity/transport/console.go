@@ -117,6 +117,8 @@ func (c Console) Register(mux *http.ServeMux) {
 		"PUT /console/api/workspaces/current/rbac/access-policy-bindings/{binding_id}/lock":     c.bindingLock(true),
 		"PUT /console/api/workspaces/current/rbac/access-policy-bindings/{binding_id}/unlock":   c.bindingLock(false),
 		"GET /console/api/workspaces/current/rbac/my-permissions":                               c.permissions,
+		"GET /console/api/onboarding/step-by-step-tour/state":                                   c.tour,
+		"PATCH /console/api/onboarding/step-by-step-tour/state":                                 c.tour,
 		"GET /console/api/features":                                                             c.features,
 		"GET /console/api/features/vector-space":                                                c.vectorSpace,
 	} {

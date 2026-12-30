@@ -8,6 +8,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccountStepByStepTourState struct {
+	ID                           pgtype.UUID      `json:"id"`
+	AccountID                    pgtype.UUID      `json:"account_id"`
+	FirstWorkspaceID             pgtype.UUID      `json:"first_workspace_id"`
+	Skipped                      bool             `json:"skipped"`
+	CompletedTaskIds             []byte           `json:"completed_task_ids"`
+	ManuallyEnabledWorkspaceIds  []byte           `json:"manually_enabled_workspace_ids"`
+	ManuallyDisabledWorkspaceIds []byte           `json:"manually_disabled_workspace_ids"`
+	CreatedAt                    pgtype.Timestamp `json:"created_at"`
+	UpdatedAt                    pgtype.Timestamp `json:"updated_at"`
+}
+
 type AgentCall struct {
 	ID                         pgtype.UUID      `json:"id"`
 	TenantID                   pgtype.UUID      `json:"tenant_id"`

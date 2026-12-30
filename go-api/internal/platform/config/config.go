@@ -202,6 +202,7 @@ func loadTracing() Tracing {
 }
 
 type Console struct {
+	TourStartedAt                                                                              *time.Time
 	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
 	OpenAPIPerMinute                                                                           int
 	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                                 string
@@ -281,7 +282,7 @@ func loadConsole(edition string) Console {
 		MailConfigured:       os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
 		LearnApp: envBool("ENABLE_LEARN_APP", true), Marketplace: envBool("MARKETPLACE_ENABLED", true),
 		Creators: envBool("CREATORS_PLATFORM_FEATURES_ENABLED", true), PublicAccess: envBool("WEBAPP_PUBLIC_ACCESS_ENABLED", true),
-		Tour: envBool("ENABLE_STEP_BY_STEP_TOUR", false), Trace: envBool("OPS_AGENT_TRACE_ENABLED", false),
+		Tour: envBool("ENABLE_STEP_BY_STEP_TOUR", false), TourStartedAt: tourStart(), Trace: envBool("OPS_AGENT_TRACE_ENABLED", false),
 	}
 }
 func (c Console) SecureCookies() bool {
@@ -292,4 +293,14 @@ func (c Console) CookieName(name string) string {
 		return "__Host-" + name
 	}
 	return name
+}
+
+func tourStart() *time.Time {
+	value := strings.Replace(strings.TrimSpace(os.Getenv("STEP_BY_STEP_TOUR_ROLLOUT_STARTED_AT")), " ", "T", 1)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", time.DateOnly} {
+		if at, err := time.Parse(layout, value); err == nil {
+			return &at
+		}
+	}
+	return nil
 }

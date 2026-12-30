@@ -74,6 +74,8 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	AccountTour(context.Context, ConsoleSubject, TourRollout) (TourState, error)
+	PatchAccountTour(context.Context, ConsoleSubject, TourPatch) (TourState, error)
 	RegisterAccount(context.Context, Registration) error
 	SessionStatus(context.Context, string) (string, error)
 	HasActiveWorkspace(ctx context.Context, account string) (bool, error)

@@ -1121,3 +1121,19 @@ ALTER TABLE ONLY public.agent_sandbox_executions
     ADD CONSTRAINT agent_sandbox_executions_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.agent_sandbox_executions
     ADD CONSTRAINT sandbox_execution_unique UNIQUE (provider, provider_project_id, provider_execution_id);
+
+CREATE TABLE public.account_step_by_step_tour_states (
+    id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    first_workspace_id uuid,
+    skipped boolean DEFAULT false NOT NULL,
+    completed_task_ids jsonb NOT NULL,
+    manually_enabled_workspace_ids jsonb NOT NULL,
+    manually_disabled_workspace_ids jsonb NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.account_step_by_step_tour_states
+    ADD CONSTRAINT account_step_by_step_tour_state_account_id_key UNIQUE (account_id);
+ALTER TABLE ONLY public.account_step_by_step_tour_states
+    ADD CONSTRAINT account_step_by_step_tour_state_pkey PRIMARY KEY (id);

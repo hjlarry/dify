@@ -27,6 +27,7 @@ type Querier interface {
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
+	AccountTour(ctx context.Context, accountID string) (AccountStepByStepTourState, error)
 	AckAgentCallResult(ctx context.Context, arg AckAgentCallResultParams) (int64, error)
 	AckKnowledgeJob(ctx context.Context, arg AckKnowledgeJobParams) (int64, error)
 	AcknowledgeAppUploads(ctx context.Context, arg AcknowledgeAppUploadsParams) (int64, error)
@@ -472,6 +473,7 @@ type Querier interface {
 	// Seed after retirement commits, including pending resources on upgrade.
 	EnqueueRetiredAgentResources(ctx context.Context) (int64, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
+	EnsureManualTour(ctx context.Context, accountID string) error
 	EnsureOwnerPermission(ctx context.Context, arg EnsureOwnerPermissionParams) error
 	// Merge under the conflict lock so simultaneous exclusions never lose one another.
 	ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error
@@ -562,6 +564,7 @@ type Querier interface {
 	InheritChatflowSettings(ctx context.Context, arg InheritChatflowSettingsParams) (InheritChatflowSettingsRow, error)
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
+	InitializeAccountTour(ctx context.Context, arg InitializeAccountTourParams) error
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
 	InsertAgentHome(ctx context.Context, arg InsertAgentHomeParams) error
 	InsertAgentToolFile(ctx context.Context, arg InsertAgentToolFileParams) (int64, error)
@@ -636,6 +639,7 @@ type Querier interface {
 	LiveChildApp(ctx context.Context, arg LiveChildAppParams) (string, error)
 	LiveFileTransfer(ctx context.Context, transferID string) (LiveFileTransferRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
+	LockAccountTour(ctx context.Context, accountID string) (AccountStepByStepTourState, error)
 	LockActivationAccount(ctx context.Context, account string) (LockActivationAccountRow, error)
 	LockAgentBuildOwner(ctx context.Context, arg LockAgentBuildOwnerParams) (LockAgentBuildOwnerRow, error)
 	LockAgentCLI(ctx context.Context, arg LockAgentCLIParams) (LockAgentCLIRow, error)
@@ -1195,6 +1199,7 @@ type Querier interface {
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)
 	UnpublishWorkflowTool(ctx context.Context, arg UnpublishWorkflowToolParams) (int64, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
+	UpdateAccountTour(ctx context.Context, arg UpdateAccountTourParams) (pgtype.Timestamp, error)
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error
 	UpdateAppMCP(ctx context.Context, arg UpdateAppMCPParams) (AppMcpServer, error)
 	UpdateCustomAPITool(ctx context.Context, arg UpdateCustomAPIToolParams) (int64, error)

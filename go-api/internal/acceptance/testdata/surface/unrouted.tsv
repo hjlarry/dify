@@ -114,7 +114,6 @@ GET	/console/api/mcp/authorize
 GET	/console/api/notification
 GET	/console/api/oauth/authorize/<provider>
 GET	/console/api/oauth/login/<provider>
-GET	/console/api/onboarding/step-by-step-tour/state
 GET	/console/api/openapi.json
 GET	/console/api/ping
 GET	/console/api/swagger-ui.html
@@ -216,7 +215,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cas
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
-PATCH	/console/api/onboarding/step-by-step-tour/state
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
