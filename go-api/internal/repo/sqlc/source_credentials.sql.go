@@ -263,3 +263,54 @@ func (q *Queries) UpdateSourceCredential(ctx context.Context, arg UpdateSourceCr
 	)
 	return err
 }
+
+const workspaceSourceMetadata = `-- name: WorkspaceSourceMetadata :many
+WITH ranked AS (
+ SELECT id, name, auth_type, user_id, visibility,
+        (row_number() OVER (ORDER BY is_default DESC, created_at, id) = 1)::boolean AS preferred
+ FROM datasource_providers
+ WHERE tenant_id=$1::text::uuid AND plugin_id=$2 AND provider=$3
+)
+SELECT id::text AS id, name, auth_type, preferred FROM ranked
+WHERE user_id IS NULL OR visibility='all_team_members'
+`
+
+type WorkspaceSourceMetadataParams struct {
+	Tenant   string `json:"tenant"`
+	Plugin   string `json:"plugin"`
+	Provider string `json:"provider"`
+}
+
+type WorkspaceSourceMetadataRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	AuthType  string `json:"auth_type"`
+	Preferred bool   `json:"preferred"`
+}
+
+// Rank before applying workspace visibility. A hidden personal default does
+// not make a public fallback the configured default.
+func (q *Queries) WorkspaceSourceMetadata(ctx context.Context, arg WorkspaceSourceMetadataParams) ([]WorkspaceSourceMetadataRow, error) {
+	rows, err := q.db.Query(ctx, workspaceSourceMetadata, arg.Tenant, arg.Plugin, arg.Provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkspaceSourceMetadataRow{}
+	for rows.Next() {
+		var i WorkspaceSourceMetadataRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.AuthType,
+			&i.Preferred,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

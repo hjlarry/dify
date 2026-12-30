@@ -50,3 +50,15 @@ WHERE datasource_oauth_tenant_params.client_params=nullif(sqlc.arg(previous)::te
 -- name: RemoveSourceClient :exec
 DELETE FROM datasource_oauth_tenant_params WHERE tenant_id=sqlc.arg(tenant)::text::uuid
 AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider);
+
+-- name: WorkspaceSourceMetadata :many
+-- Rank before applying workspace visibility. A hidden personal default does
+-- not make a public fallback the configured default.
+WITH ranked AS (
+ SELECT id, name, auth_type, user_id, visibility,
+        (row_number() OVER (ORDER BY is_default DESC, created_at, id) = 1)::boolean AS preferred
+ FROM datasource_providers
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider)
+)
+SELECT id::text AS id, name, auth_type, preferred FROM ranked
+WHERE user_id IS NULL OR visibility='all_team_members';

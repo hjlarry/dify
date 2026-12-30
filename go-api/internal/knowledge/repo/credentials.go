@@ -190,3 +190,15 @@ func (s *Store) SetSourceClient(ctx context.Context, a domain.Scope, p domain.So
 		return err
 	})
 }
+
+func (s *Store) WorkspaceSourceMetadata(ctx context.Context, tenant string, p domain.SourceProvider) ([]domain.SourceCredential, error) {
+	rows, err := sqlc.New(s.Pool).WorkspaceSourceMetadata(ctx, sqlc.WorkspaceSourceMetadataParams{Tenant: tenant, Plugin: p.Plugin, Provider: p.Name})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.SourceCredential, len(rows))
+	for i, r := range rows {
+		out[i] = domain.SourceCredential{ID: r.ID, Name: r.Name, AuthType: r.AuthType, Default: r.Preferred}
+	}
+	return out, nil
+}

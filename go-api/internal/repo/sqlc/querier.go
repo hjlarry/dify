@@ -1289,6 +1289,9 @@ type Querier interface {
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)
 	WorkspaceMembers(ctx context.Context, arg WorkspaceMembersParams) ([]byte, error)
 	WorkspaceSkills(ctx context.Context, arg WorkspaceSkillsParams) ([]byte, error)
+	// Rank before applying workspace visibility. A hidden personal default does
+	// not make a public fallback the configured default.
+	WorkspaceSourceMetadata(ctx context.Context, arg WorkspaceSourceMetadataParams) ([]WorkspaceSourceMetadataRow, error)
 	WorkspaceTiDB(ctx context.Context, tenant string) ([]WorkspaceTiDBRow, error)
 	WriteDocumentMetadata(ctx context.Context, arg WriteDocumentMetadataParams) (int64, error)
 	WriteEditorDraft(ctx context.Context, arg WriteEditorDraftParams) (int64, error)

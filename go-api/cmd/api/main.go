@@ -69,6 +69,7 @@ func main() {
 		innerKey = ""
 	}
 	skills.RegisterInner(mux, innerKey)
+	knowledgehttp.API{Service: b.Knowledge}.RegisterDefaultCredential(mux, innerKey)
 	studio.RegisterTraceBatches(mux, innerKey, cfg.Tracing)
 	chats := chathttp.API{WebRequired: b.Console.WebRequired, Service: b.Chats, PluginUsers: b.Tokens.Store, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}
 	chats.Register(mux)

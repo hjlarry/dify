@@ -10,6 +10,7 @@ import (
 )
 
 type SourceStore interface {
+	WorkspaceSourceMetadata(context.Context, string, domain.SourceProvider) ([]domain.SourceCredential, error)
 	RefreshSource(context.Context, domain.Scope, domain.SourceProvider, string, bool, domain.RefreshSourceFunc) (domain.SourceCredential, error)
 	SaveSourceAuthorization(context.Context, domain.SourceAuthorization) (string, error)
 	TakeSourceAuthorization(context.Context, string) (domain.SourceAuthorization, error)
