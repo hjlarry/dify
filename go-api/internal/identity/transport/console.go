@@ -87,6 +87,8 @@ func (c Console) Register(mux *http.ServeMux) {
 		"GET /console/api/billing/subscription":                                                 c.cloudOnly(c.billingPortal),
 		"GET /console/api/billing/invoices":                                                     c.cloudOnly(c.billingPortal),
 		"GET /console/api/compliance/download":                                                  c.cloudOnly(c.complianceReport),
+		"GET /console/api/notification":                                                         c.cloudOnly(c.notifications),
+		"POST /console/api/notification/dismiss":                                                c.cloudOnly(c.notifications),
 		"GET /console/api/account/education":                                                    c.cloudOnly(c.education),
 		"POST /console/api/account/education":                                                   c.cloudOnly(c.education),
 		"GET /console/api/account/education/verify":                                             c.cloudOnly(c.education),
