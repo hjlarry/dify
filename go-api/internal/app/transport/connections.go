@@ -8,15 +8,18 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
+	"github.com/langgenius/dify/go-api/internal/app/usecase"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-type connectionHandler func(*http.Request, connection.Guest) (any, error)
+type connectionHandler func(*http.Request, connection.Guest, map[string]any) (any, error)
 
 func (a Share) registerConnections(mux *http.ServeMux) {
 	a.connection(mux, "GET /api/connections/credential-schema", 200, a.personalSchema)
 	a.connection(mux, "GET /api/connections", 200, a.personalList)
+	a.connection(mux, "POST /api/connections", 201, a.personalWrite)
+	a.connection(mux, "PATCH /api/connections/{connection_id}", 200, a.personalWrite)
 	a.connection(mux, "GET /api/connections/{connection_id}", 200, a.personalGet)
 	a.connection(mux, "GET /api/connections/{connection_id}/revision", 200, a.personalRevision)
 }
@@ -30,7 +33,13 @@ func (a Share) connection(mux *http.ServeMux, route string, status int, handler 
 			a.connectionError(w, r, err)
 			return
 		}
-		out, err := handler(r, guest)
+		var body map[string]any
+		if r.Method == "POST" || r.Method == "PUT" || r.Method == "PATCH" {
+			if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+				return
+			}
+		}
+		out, err := handler(r, guest, body)
 		if err != nil {
 			a.connectionError(w, r, err)
 			return
@@ -68,6 +77,12 @@ func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error
 		return
 	case errors.Is(err, connection.ErrCheckUnavailable):
 		err = identity.Reject(503, "credential_check_unavailable", "Credential validation is temporarily unavailable.")
+	case errors.Is(err, connection.ErrCredentials):
+		err = identity.Reject(400, "connection_credentials_invalid", "Invalid credentials for this provider.")
+	case errors.Is(err, connection.ErrConflict):
+		err = identity.Reject(409, "connection_conflict", "Connection changed during the operation.")
+	case errors.Is(err, connection.ErrSecret):
+		err = identity.Reject(503, "connection_credentials_unavailable", "Connection credentials are temporarily unavailable.")
 	case errors.Is(err, connection.ErrNotFound):
 		err = identity.Reject(404, "connection_not_found", "Connection not found.")
 	case errors.Is(err, connection.ErrLogin):
@@ -80,7 +95,7 @@ func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error
 	a.Auth.WebError(w, r, err)
 }
 
-func (a Share) personalList(r *http.Request, g connection.Guest) (any, error) {
+func (a Share) personalList(r *http.Request, g connection.Guest, _ map[string]any) (any, error) {
 	q := r.URL.Query()
 	filter := connection.Query{Provider: q.Get("provider"), Limit: 20}
 	invalid := identity.Reject(400, "invalid_param", "Invalid connection query.")
@@ -113,12 +128,12 @@ func (a Share) personalList(r *http.Request, g connection.Guest) (any, error) {
 	return a.Service.Apps.PersonalConnections(r.Context(), g, filter)
 }
 
-func (a Share) personalGet(r *http.Request, g connection.Guest) (any, error) {
+func (a Share) personalGet(r *http.Request, g connection.Guest, _ map[string]any) (any, error) {
 	row, err := a.Service.Apps.PersonalConnection(r.Context(), g, r.PathValue("connection_id"))
 	return row.Info, err
 }
 
-func (a Share) personalRevision(r *http.Request, g connection.Guest) (any, error) {
+func (a Share) personalRevision(r *http.Request, g connection.Guest, _ map[string]any) (any, error) {
 	revision, err := a.Service.PersonalRevision(r.Context(), g, r.PathValue("connection_id"))
 	return map[string]string{"connection_revision": revision}, err
 }
@@ -131,11 +146,60 @@ func connectionRef(node, revision string) (connection.Reference, bool) {
 	return connection.Reference{Node: node, Revision: id.String()}, true
 }
 
-func (a Share) personalSchema(r *http.Request, g connection.Guest) (any, error) {
+func (a Share) personalSchema(r *http.Request, g connection.Guest, _ map[string]any) (any, error) {
 	q := r.URL.Query()
 	ref, ok := connectionRef(q.Get("node_id"), q.Get("connection_revision"))
 	if !ok || len(q) != 2 {
 		return nil, identity.Reject(400, "invalid_param", "Invalid connection schema query.")
 	}
 	return a.Service.PersonalKeySchema(r.Context(), g, ref)
+}
+
+func (a Share) personalWrite(r *http.Request, g connection.Guest, body map[string]any) (any, error) {
+	create := r.Method == http.MethodPost
+	invalid := identity.Reject(400, "invalid_param", "Invalid connection payload.")
+	var input usecase.KeyInput
+	for k, v := range body {
+		switch k {
+		case "name":
+			if v == nil && create {
+				continue
+			}
+			name, ok := v.(string)
+			if !ok || !create && name == "" || utf8.RuneCountInString(name) > 100 {
+				return nil, invalid
+			}
+			input.Name = name
+		case "credentials":
+			data, _ := v.(map[string]any)
+			if len(data) == 0 {
+				return nil, invalid
+			}
+			input.Credentials = data
+		case "connection_revision":
+			raw, _ := v.(string)
+			id, err := uuid.Parse(raw)
+			if err != nil {
+				return nil, invalid
+			}
+			input.Revision = id.String()
+		case "node_id":
+			if !create {
+				return nil, invalid
+			}
+			input.Node, _ = v.(string)
+		default:
+			return nil, invalid
+		}
+	}
+	if create {
+		if input.Credentials == nil || input.Revision == "" || input.Node == "" || utf8.RuneCountInString(input.Node) > 255 {
+			return nil, invalid
+		}
+		return a.Service.CreatePersonalKey(r.Context(), g, input)
+	}
+	if input.Credentials == nil && input.Name == "" || input.Credentials != nil && input.Revision == "" {
+		return nil, invalid
+	}
+	return a.Service.EditPersonalConnection(r.Context(), g, r.PathValue("connection_id"), input)
 }

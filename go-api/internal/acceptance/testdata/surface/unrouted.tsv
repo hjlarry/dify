@@ -183,7 +183,6 @@ GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/e
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
 GET	/v1/openapi.json
 GET	/v1/swagger-ui.html
-PATCH	/api/connections/<uuid:connection_id>
 PATCH	/console/api/knowledge-fs/agent-access/grants/<string:grant_id>
 PATCH	/console/api/knowledge-fs/agent-access/workspace
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>
@@ -199,7 +198,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
-POST	/api/connections
 POST	/api/connections/<uuid:connection_id>/reauthorize
 POST	/api/connections/oauth/authorization-url
 POST	/api/connections/preflight

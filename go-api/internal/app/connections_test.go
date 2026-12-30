@@ -27,6 +27,8 @@ type personalDaemon struct {
 	providers.Daemon
 	reads, assets atomic.Int32
 	upgraded      atomic.Bool
+	checks        atomic.Int32
+	lastCheck     atomic.Pointer[provider.Dispatch]
 }
 
 func (d *personalDaemon) ToolProvider(_ context.Context, _ string, id provider.ID) (provider.ToolProvider, error) {
@@ -330,5 +332,89 @@ func TestGuestConnectionTransactions(t *testing.T) {
 	}
 	if _, err = s.PersonalConnection(ctx, g, id); !errors.Is(err, connection.ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+func (d *personalDaemon) CheckTool(_ context.Context, dispatch provider.Dispatch) (provider.CredentialCheck, error) {
+	d.checks.Add(1)
+	d.lastCheck.Store(&dispatch)
+	switch dispatch.Credentials["key"] {
+	case "invalid":
+		return provider.CredentialCheck{Status: "invalid"}, nil
+	case "unavailable":
+		return provider.CredentialCheck{}, errors.New("sensitive backend response")
+	case "upgrade":
+		d.upgraded.Store(true)
+	case "unsupported":
+		return provider.CredentialCheck{Status: "unsupported"}, nil
+	}
+	return provider.CredentialCheck{Status: "valid"}, nil
+}
+
+func TestWebPersonalKeyLifecycle(t *testing.T) {
+	h, d := personalHost(t)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	create := func(key string, status int) obj {
+		return h.web("POST", "connections", obj{"node_id": "a", "connection_revision": rev, "credentials": obj{"key": key}}, status)
+	}
+	for _, bad := range []obj{{}, {"node_id": "a", "connection_revision": rev, "credentials": obj{}}, {"node_id": "a", "connection_revision": rev, "credentials": obj{"key": "demo"}, "provider": "org/other/search"}} {
+		if reply := h.web("POST", "connections", bad, 400); reply["code"] != "invalid_param" {
+			t.Fatal(reply)
+		}
+	}
+	if reply := create("****", 400); reply["code"] != "connection_credentials_invalid" || d.checks.Load() != 0 {
+		t.Fatal(reply)
+	}
+	if reply := create("unavailable", 503); reply["code"] != "credential_check_unavailable" || strings.Contains(reply["message"].(string), "sensitive") {
+		t.Fatal(reply)
+	}
+	if reply := create("invalid", 400); reply["code"] != "connection_credentials_invalid" {
+		t.Fatal(reply)
+	}
+	first := create("my-first-key", 201)
+	if first["name"] != "API KEY 1" || first["manual_revocation_required_on_expiry"] != true || len(first) != 11 {
+		t.Fatal(first)
+	}
+	dispatch := d.lastCheck.Load()
+	if dispatch.Tenant != h.Tenant || dispatch.ID.String() != "org/demo/search" || dispatch.Identifier != personalArtifact || dispatch.CredentialType != "api-key" || dispatch.User == h.Account || dispatch.User == "" {
+		t.Fatal("wrong plugin identity")
+	}
+	id := first["id"].(string)
+	path := "connections/" + id
+	g := connection.Guest{Tenant: h.Tenant, App: h.app, User: dispatch.User}
+	read := func() connection.Record {
+		row, err := h.svc.Apps.PersonalConnection(t.Context(), g, id)
+		if err != nil || row.Sealed == "" || strings.Contains(row.Sealed, "my-first-key") {
+			t.Fatal(err)
+		}
+		return row
+	}
+	before := read()
+	if reply := create("unsupported", 201); reply["name"] != "API KEY 2" {
+		t.Fatal(reply)
+	}
+	for _, bad := range []obj{{}, {"name": nil}, {"name": ""}, {"credentials": obj{"key": "new"}}, {"name": "x", "credentials": nil}, {"connection_revision": rev}} {
+		if reply := h.web("PATCH", path, bad, 400); reply["code"] != "invalid_param" {
+			t.Fatal(reply)
+		}
+	}
+	confirmed := h.web("GET", path+"/revision", nil, 200)["connection_revision"]
+	update := func(key string, status int) obj {
+		return h.web("PATCH", path, obj{"connection_revision": confirmed, "credentials": obj{"key": key}}, status)
+	}
+	update("new", 200)
+	latest := read()
+	if latest.Revision != 2 || latest.Sealed == before.Sealed {
+		t.Fatal("replacement not saved")
+	}
+	if out := update("upgrade", 409); out["code"] != "connection_revision_changed" || read().Revision != 2 {
+		t.Fatal(out)
+	}
+	checks := d.checks.Load()
+	if out := update("do-not-send", 409); out["code"] != "connection_revision_changed" || d.checks.Load() != checks {
+		t.Fatal("sent credentials before confirmation")
+	}
+	if out := h.web("PATCH", path, obj{"name": "renamed"}, 200); out["name"] != "renamed" || read().Sealed != latest.Sealed || d.checks.Load() != checks {
+		t.Fatal(out)
 	}
 }
