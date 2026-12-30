@@ -17,6 +17,7 @@ type OAuthSession struct {
 }
 
 type OAuthStore interface {
+	ActiveDeviceEmail(ctx context.Context, email string) (bool, error)
 	RotateDeviceToken(ctx context.Context, in DeviceToken) (DeviceRotation, error)
 	UndoDeviceToken(ctx context.Context, rotation DeviceRotation) (bool, error)
 	DeviceTokenLive(ctx context.Context, id, digest string) (bool, error)

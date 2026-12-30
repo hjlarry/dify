@@ -44,6 +44,7 @@ type Querier interface {
 	ActiveAgentChild(ctx context.Context, arg ActiveAgentChildParams) (string, error)
 	ActiveAttachmentNodes(ctx context.Context, arg ActiveAttachmentNodesParams) ([]string, error)
 	ActiveBranchCalls(ctx context.Context, arg ActiveBranchCallsParams) ([]string, error)
+	ActiveDeviceEmail(ctx context.Context, email string) (bool, error)
 	ActiveExecutions(ctx context.Context, arg ActiveExecutionsParams) (int64, error)
 	ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) (ActiveFormMailRow, error)
 	ActiveMediaLaunch(ctx context.Context, arg ActiveMediaLaunchParams) ([]string, error)

@@ -123,3 +123,14 @@ func TestDeviceTokenIsolatesGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeviceActiveEmail(t *testing.T) {
+	db := pgtest.Open(t)
+	s := New(db, t.TempDir())
+	pgtest.Exec(t, db, `INSERT INTO accounts(name,email,status,normalized_email) VALUES('Owner','Case@example.org','active','alias@example.org'),('Old','old@example.org','banned','old@example.org')`)
+	for email, want := range map[string]bool{" Case@Example.ORG ": true, "case@example.org": true, "alias@example.org": false, "old@example.org": false, "": false} {
+		if got, err := s.ActiveDeviceEmail(t.Context(), email); got != want || err != nil {
+			t.Error(email, got, err)
+		}
+	}
+}

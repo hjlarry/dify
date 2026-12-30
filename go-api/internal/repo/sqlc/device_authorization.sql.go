@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeDeviceEmail = `-- name: ActiveDeviceEmail :one
+SELECT EXISTS(SELECT 1 FROM accounts WHERE status='active' AND lower(email)=$1::text)::boolean
+`
+
+func (q *Queries) ActiveDeviceEmail(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, activeDeviceEmail, email)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deviceTokenLive = `-- name: DeviceTokenLive :one
 SELECT EXISTS(SELECT 1 FROM oauth_access_tokens WHERE id=$1::text::uuid
  AND grant_id IS NULL AND token_hash=$2::text AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP)::boolean

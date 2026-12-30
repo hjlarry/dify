@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,4 +76,12 @@ func (s *Store) DeviceTokenLive(ctx context.Context, id, digest string) (bool, e
 		return false, nil
 	}
 	return sqlc.New(s.pool).DeviceTokenLive(ctx, sqlc.DeviceTokenLiveParams{ID: id, Digest: digest})
+}
+
+func (s *Store) ActiveDeviceEmail(ctx context.Context, email string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return false, nil
+	}
+	return sqlc.New(s.pool).ActiveDeviceEmail(ctx, email)
 }

@@ -67,6 +67,9 @@ type DeviceState struct {
 func DeviceMarker(owner, tokenID string) string { return "transition:" + owner + ":" + tokenID }
 
 type DeviceSessions interface {
+	ConsumeDeviceAssertion(ctx context.Context, nonce string) (bool, error)
+	ReserveDeviceApproval(ctx context.Context, nonce, owner string) (bool, error)
+	ReleaseDeviceNonce(ctx context.Context, nonce, owner string) error
 	StartDevice(ctx context.Context, client, label, ip string) (DeviceState, error)
 	LookupDevice(ctx context.Context, userCode string) (*DeviceState, error)
 	LoadDevice(ctx context.Context, code string) (*DeviceState, error)

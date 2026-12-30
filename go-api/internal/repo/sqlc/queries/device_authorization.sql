@@ -31,3 +31,6 @@ WHERE id=sqlc.arg(id)::text::uuid AND grant_id IS NULL AND revoked_at IS NULL AN
 -- name: DeviceTokenLive :one
 SELECT EXISTS(SELECT 1 FROM oauth_access_tokens WHERE id=sqlc.arg(id)::text::uuid
  AND grant_id IS NULL AND token_hash=sqlc.arg(digest)::text AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP)::boolean;
+
+-- name: ActiveDeviceEmail :one
+SELECT EXISTS(SELECT 1 FROM accounts WHERE status='active' AND lower(email)=sqlc.arg(email)::text)::boolean;

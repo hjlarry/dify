@@ -146,3 +146,56 @@ func TestDeviceDenialAndGuards(t *testing.T) {
 		t.Fatal("expired code accepted")
 	}
 }
+
+func TestDeviceSSONonces(t *testing.T) {
+	r := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
+	defer db.Close()
+	s := NewSessions(db, "shared")
+	ctx := t.Context()
+	var successes atomic.Int32
+	var group sync.WaitGroup
+	for range 16 {
+		group.Go(func() {
+			ok, err := s.ConsumeDeviceAssertion(ctx, "assertion")
+			if err != nil {
+				t.Error(err)
+			} else if ok {
+				successes.Add(1)
+			}
+		})
+	}
+	group.Wait()
+	if successes.Load() != 1 {
+		t.Fatal(successes.Load())
+	}
+	reserve := func(owner string, want bool) {
+		t.Helper()
+		if ok, err := s.ReserveDeviceApproval(ctx, "approval", owner); err != nil || ok != want {
+			t.Fatal(owner, ok, err)
+		}
+	}
+	reserve("", false)
+	reserve("original", true)
+	if err := s.ReleaseDeviceNonce(ctx, "approval", "other"); err != nil {
+		t.Fatal(err)
+	}
+	reserve("other", false)
+	r.FastForward(9 * time.Minute)
+	reserve("original", true)
+	r.FastForward(time.Minute)
+	reserve("other", true)
+	if err := s.ReleaseDeviceNonce(ctx, "approval", "other"); err != nil {
+		t.Fatal(err)
+	}
+	reserve("third", true)
+	if ok, err := s.ConsumeDeviceAssertion(ctx, "assertion"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if ok, err := s.ConsumeDeviceAssertion(ctx, ""); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	if ok, err := NewSessions(db, "isolated").ConsumeDeviceAssertion(ctx, "assertion"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+}
