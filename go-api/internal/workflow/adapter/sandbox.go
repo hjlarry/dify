@@ -230,3 +230,39 @@ func scientificNumbers(value any) any {
 	}
 	return value
 }
+
+// ParseTemplate only parses the generated Jinja source. The configured
+// execution sandbox owns the exact same parser used at render time.
+// Never compile or render a generated template to validate its syntax.
+func (s *Sandbox) ParseTemplate(ctx context.Context, source string) (bool, error) {
+	if !strings.Contains(source, "{{") && !strings.Contains(source, "{%") && !strings.Contains(source, "{#") {
+		return true, nil
+	}
+	const preload = `from jinja2.sandbox import SandboxedEnvironment
+from jinja2 import TemplateSyntaxError
+from base64 import b64decode
+SandboxedEnvironment().parse('{{s}}')
+`
+	const parse = `from jinja2.sandbox import SandboxedEnvironment
+from jinja2 import TemplateSyntaxError
+from base64 import b64decode
+try:
+    SandboxedEnvironment().parse(b64decode('%s').decode('utf-8'))
+except TemplateSyntaxError:
+    print('syntax-error')
+else:
+    print('valid')
+`
+	out, err := s.send(ctx, sandboxRequest{Language: "python3", Preload: preload, Code: fmt.Sprintf(parse, base64.StdEncoding.EncodeToString([]byte(source))), Network: false})
+	if err != nil {
+		return false, err
+	}
+	switch strings.TrimSpace(out) {
+	case "valid":
+		return true, nil
+	case "syntax-error":
+		return false, nil
+	default:
+		return false, sandboxError("Invalid template validation result", false)
+	}
+}

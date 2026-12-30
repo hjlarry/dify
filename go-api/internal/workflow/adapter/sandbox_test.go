@@ -98,3 +98,41 @@ func TestSandboxRefusals(t *testing.T) {
 		server.Close()
 	}
 }
+
+func TestParseTemplate(t *testing.T) {
+	const src = "{{#a.b#}}语句'\\\n"
+	encoded := base64.StdEncoding.EncodeToString([]byte(src))
+	answers := make(chan string, 3)
+	answers <- "valid\n"
+	answers <- "syntax-error\n"
+	answers <- ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req sandboxRequest
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Network || req.Language != "python3" || req.Preload == "" || !strings.Contains(req.Code, encoded) || !strings.Contains(req.Code, ".parse(") || strings.Contains(req.Code, "语句") || strings.Contains(req.Code+req.Preload, ".render(") {
+			t.Error("invalid template parsing request")
+		}
+		select {
+		case reply := <-answers:
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"stdout": reply}})
+		default:
+			t.Error("extra request")
+		}
+	}))
+	defer server.Close()
+	s, err := NewSandbox(server.URL, "test", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if ok, err := s.ParseTemplate(t.Context(), "plain {value}"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	for _, c := range []struct{ valid, failed bool }{{true, false}, {false, false}, {false, true}} {
+		if ok, err := s.ParseTemplate(t.Context(), src); ok != c.valid || (err != nil) != c.failed {
+			t.Fatal(ok, err)
+		}
+	}
+	if _, err := (*Sandbox)(nil).ParseTemplate(t.Context(), src); err == nil {
+		t.Fatal("unavailable parser accepted")
+	}
+}
