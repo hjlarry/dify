@@ -252,3 +252,27 @@ func TestConsoleAgentFinalize(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 }
+
+func TestAdvancedPromptTemplates(t *testing.T) {
+	h := pluginHost(t, greeting, func(w http.ResponseWriter, c mock.Call) bool {
+		t.Error("template lookup called plugin", c.Path)
+		return false
+	})
+	const path = "app/prompt-templates?app_mode=chat&model_mode="
+	h.c.JSON("GET", path+"chat", nil, 422)
+	get := func(q string) obj { return h.c.JSON("GET", path+q+"&model_name=", nil, 200) }
+	v := get("chat")
+	first := v["chat_prompt_config"].(obj)["prompt"].([]any)[0].(obj)
+	if len(v) != 1 || first["role"] != "system" || !strings.HasSuffix(first["text"].(string), "question.\n{{#pre_prompt#}}") {
+		t.Fatal(v)
+	}
+	v = get("completion&has_context=True")
+	c := v["completion_prompt_config"].(obj)
+	text := c["prompt"].(obj)["text"].(string)
+	if !strings.HasPrefix(text, "{{#pre_prompt#}}\nHere are") || !strings.HasSuffix(text, "</histories>\n\n\nHuman: {{#query#}}\n\nAssistant: ") || c["conversation_histories_role"].(obj)["user_prefix"] != "Human" || v["stop"].([]any)[0] != "Human:" {
+		t.Fatal(v)
+	}
+	if len(get("unknown")) != 0 {
+		t.Fatal("unsupported model returned a template")
+	}
+}

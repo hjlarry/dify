@@ -12,7 +12,23 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
+func promptTemplates(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	var missing []string
+	for _, k := range []string{"app_mode", "model_mode", "model_name"} {
+		if !q.Has(k) {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		httpserver.MissingFields(w, missing...)
+		return
+	}
+	httpserver.WriteJSON(w, 200, domain.AdvancedPrompt(q.Get("app_mode"), q.Get("model_mode"), !q.Has("has_context") || q.Get("has_context") == "true"))
+}
+
 func (a API) consoleConfigRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /console/api/app/prompt-templates", a.Required(promptTemplates))
 	for _, path := range []string{"/console/api/agent/{agent}/config", "/console/api/apps/{app}/agent/config"} {
 		a.configReads(mux, path)
 		a.configWrites(mux, path)

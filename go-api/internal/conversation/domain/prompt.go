@@ -183,3 +183,33 @@ func SavedPrompts(mode string, messages []provider.Object) []engine.Fields {
 func StoredAnswer(s string) string {
 	return placeholder.ReplaceAllString(strings.TrimSpace(s), "{${1}}")
 }
+
+// AdvancedPrompt is the template shown in the editor. It uses one fewer
+// newline after the context than a rendered chat and retains placeholders.
+func AdvancedPrompt(app, model string, withContext bool) provider.Object {
+	if app != "chat" && app != "completion" {
+		return provider.Object{}
+	}
+	text := "{{#pre_prompt#}}"
+	if withContext {
+		text = strings.TrimSuffix(ContextTemplate, "\n") + text
+	}
+	switch model {
+	case "chat":
+		role := "system"
+		if app == "completion" {
+			role = "user"
+		}
+		return provider.Object{"chat_prompt_config": provider.Object{"prompt": []provider.Object{{"role": role, "text": text}}}}
+	case "completion":
+		config := provider.Object{}
+		if app == "chat" {
+			text += "\nHere are the chat histories between human and assistant, inside <histories></histories> XML tags.\n\n<histories>\n{{#histories#}}\n</histories>\n" + chatQuery
+			config["conversation_histories_role"] = provider.Object{"user_prefix": "Human", "assistant_prefix": "Assistant"}
+		}
+		config["prompt"] = provider.Object{"text": text}
+		return provider.Object{"completion_prompt_config": config, "stop": []string{"Human:"}}
+	default:
+		return provider.Object{}
+	}
+}
