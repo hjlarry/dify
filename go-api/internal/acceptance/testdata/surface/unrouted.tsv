@@ -269,12 +269,10 @@ POST	/console/api/account/education
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url
-POST	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>/retry
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/cancel
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/download-url
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
-POST	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>/retry
 POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/cancel

@@ -142,3 +142,15 @@ func (s *Service) SetTracePolicy(ctx context.Context, sc domain.Scope, p domain.
 	}
 	return s.Apps.SetTracePolicy(ctx, sc, p, current)
 }
+
+func (s *Service) RetryTrace(ctx context.Context, sc domain.Scope, source domain.TraceSource, ack bool) (domain.TraceRunStatus, error) {
+	status, err := s.Apps.TraceRun(ctx, sc, source)
+	if err != nil {
+		return domain.TraceRunStatus{}, err
+	}
+	ref := domain.TraceRunRef{Tenant: sc.Tenant, App: sc.App, ID: status.RunID}
+	if err = s.Apps.ReleaseTrace(ctx, ref, ack); err != nil {
+		return domain.TraceRunStatus{}, err
+	}
+	return s.Apps.TraceRun(ctx, sc, source)
+}

@@ -98,6 +98,9 @@ func TestConsoleTraceRunSources(t *testing.T) {
 	if len(missing) != 17 || missing["status"] != "not_collected" || missing["capture_agent"] != nil || missing["capabilities"] != nil {
 		t.Fatal(missing)
 	}
+	if got := f.call("POST", base+"workflow/"+run+"/retry", "{}", 404); got["code"] != "tracing_run_not_found" {
+		t.Fatal(got)
+	}
 	f.call("GET", base+"unknown/"+run, "", 422)
 	f.call("GET", base+"workflow/"+run+"?node_execution_id=bad", "", 422)
 	if f.call("GET", base+"message/"+agentMsg, "", 404)["code"] != "tracing_source_not_found" {
@@ -139,6 +142,30 @@ func TestConsoleTraceRunSources(t *testing.T) {
 			t.Fatal("foreign invocation")
 		}
 	}
+	retry := base + "workflow/" + run + "/retry"
+	agentRetry := roster + agentMsg + "/retry"
+	ack := `{"acknowledge_possible_duplicates":true}`
+	for _, body := range []string{`{"extra":1}`, `{"acknowledge_possible_duplicates":1}`, `{"acknowledge_possible_duplicates":null}`, `{"acknowledge_possible_duplicates":"true"}`} {
+		f.call("POST", retry, body, 422)
+	}
+	if got := f.call("POST", retry, ack, 409); got["code"] != "tracing_already_accepted" {
+		t.Fatal(got)
+	}
+	f.call("POST", retry+"?node_execution_id="+id(), ack, 404)
+	exec(`UPDATE application_trace_runs SET state='uncertain',error_code='provider_acceptance_unknown',outer_trace='{}',accepted_at=NULL,provider_trace_id=NULL,trace_url=NULL,span_urls='{}' WHERE id=$1`, trace)
+	if got := f.call("POST", retry, "{}", 409); got["code"] != "tracing_duplicate_acknowledgement_required" {
+		t.Fatal(got)
+	}
+	if got := f.call("POST", base+"message/"+message+"/retry?node_execution_id="+node, ack, 200); got["status"] != "ready" || got["error_code"] != nil || got["attempts"] != float64(2) || got["project_url"] != "https://frozen.example/project/old" {
+		t.Fatal(got)
+	}
+	if got := f.call("POST", retry, ack, 409); got["code"] != "tracing_retry_not_allowed" {
+		t.Fatal(got)
+	}
+	exec(`UPDATE application_trace_runs SET state='failed',error_code='provider_export_rejected',outer_trace='{}' WHERE app_id=$1`, agentApp)
+	if got := f.call("POST", agentRetry, "{}", 200); got["status"] != "ready" {
+		t.Fatal(got)
+	}
 	exec(`UPDATE workflow_node_executions SET workflow_id=gen_random_uuid() WHERE id=$1`, node)
 	f.call("GET", base+"node/"+node, "", 404)
 	add(id(), app, "node", node)
@@ -150,6 +177,14 @@ func TestConsoleTraceRunSources(t *testing.T) {
 	f.auth.Config.RBACEnabled = true
 	f.call("GET", base+"workflow/"+run, "", 403)
 	if access.scene != "app_log_and_annotation" || access.id != app {
+		t.Fatal(access)
+	}
+	f.call("POST", retry, `{bad`, 403)
+	if access.scene != "app_tracing_config" || access.id != app {
+		t.Fatal(access)
+	}
+	f.call("POST", agentRetry, `{bad`, 403)
+	if access.scene != "agent_edit" || access.id != agentID {
 		t.Fatal(access)
 	}
 	f.call("GET", roster+agentMsg, "", 403)

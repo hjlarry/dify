@@ -19,6 +19,7 @@ func (a API) tracing(mux *http.ServeMux) {
 	}
 	a.traceRoute(mux, "GET", "/trace-capabilities", "app_monitor", "agent_monitor", a.traceCapabilities)
 	a.traceRoute(mux, "GET", "/trace-runs", "app_log_and_annotation", "agent_log_manage", a.traceRun)
+	a.traceRoute(mux, "POST", "/trace-runs", "app_tracing_config", "agent_edit", a.traceRun)
 }
 
 // App and roster Agent routes use different permissions. Check the Agent ID
@@ -28,6 +29,10 @@ func (a API) traceRoute(mux *http.ServeMux, method, suffix, appScene, agentScene
 	if suffix == "/trace-runs" {
 		appPath += "/{kind}/{source}"
 		agentPath += "/{source}"
+		if method == "POST" {
+			appPath += "/retry"
+			agentPath += "/retry"
+		}
 	}
 	a.handle(mux, method, appPath, "", false, func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 		if (method != "GET" || appScene == "app_log_and_annotation") && !canEdit(r) {
@@ -184,7 +189,27 @@ func (a API) traceRun(w http.ResponseWriter, r *http.Request, sc domain.Scope) e
 		}
 		source.Node = node.String()
 	}
-	status, err := a.Service.Apps.TraceRun(r.Context(), sc, source)
+	var status domain.TraceRunStatus
+	if r.Method == "POST" {
+		var raw any
+		if r.ContentLength != 0 && !httpserver.DecodeJSON(w, r, &raw, bodyLimit) {
+			return nil
+		}
+		body, ok := raw.(map[string]any)
+		if raw != nil && !ok {
+			return domain.ErrTraceForm
+		}
+		ack := false
+		for k, v := range body {
+			ack, ok = v.(bool)
+			if k != "acknowledge_possible_duplicates" || !ok {
+				return domain.ErrTraceForm
+			}
+		}
+		status, err = a.Service.RetryTrace(r.Context(), sc, source, ack)
+	} else {
+		status, err = a.Service.Apps.TraceRun(r.Context(), sc, source)
+	}
 	if err != nil {
 		return err
 	}
