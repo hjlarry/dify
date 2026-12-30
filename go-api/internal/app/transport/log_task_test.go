@@ -1,6 +1,7 @@
 package transport_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -76,5 +77,68 @@ func TestLogExportLifecycle(t *testing.T) {
 		if v := f.call("POST", logPath+"/"+kind+"/"+target+"/"+id+"?workspace_id="+sc.Tenant+"&account_id="+sc.Account, "", 404); v["code"] != "log_export_result_not_found" {
 			t.Fatal(v)
 		}
+	}
+}
+
+func TestLogExportCreate(t *testing.T) {
+	f := setup(t)
+	pgtest.Exec(t, f.db, `UPDATE accounts SET timezone='Asia/Shanghai' WHERE id=$1`, f.account)
+	for _, kind := range []string{"workflow", "agent", "conversation"} {
+		app, _, path := exportFixture(t, f, kind)
+		invalid := 422
+		if kind == "agent" {
+			invalid = 400
+		}
+		for _, bad := range []string{`null`, `{} {}`, `{"unrelated":true}`, `{"estimated_rows":-1}`, `{"estimated_rows":1.0}`, `{"estimated_rows":true}`, `{"account_ids":null}`, `{"end_user_ids":["bad"]}`, `{"identity_labels":[{}]}`, `{"identity_labels":[{"id":"` + f.account + `","source":"account","label":"x","other":1}]}`, `{"account_ids":[` + strings.Repeat(`"`+f.account+`",`, 100) + `"` + f.account + `"]}`} {
+			f.call("POST", path, bad, invalid)
+		}
+		body := `{"account_ids":["` + f.account + `"],"estimated_rows":0,"identity_labels":[{"id":"` + f.account + `","source":"account","label":"A"},{"id":"` + f.account + `","source":"end-user","label":"ignored"}],`
+		switch kind {
+		case "workflow":
+			f.call("POST", path, `{"status":"success"}`, 422)
+			f.call("POST", path, `{"created_at__before":"bad"}`, 422)
+			f.call("POST", path, `{"created_at__before":"2020-02-02","created_at__after":"2020-02-03"}`, 400)
+			body += `"status":"partial-succeeded","created_at__after":"2024-01-01T08:20:00+08:00","created_at__before":1704069000000}`
+		case "conversation":
+			f.call("POST", path, `{"sort_by":"id"}`, 422)
+			f.call("POST", path, `{"annotation_status":"pending"}`, 422)
+			f.call("POST", path, `{"start":"2024-01-01 08:21","end":"2024-01-01 08:20"}`, 400)
+			body += `"start":"2024-01-01 08:20","end":"2024-01-01 08:30"}`
+		case "agent":
+			for _, raw := range []string{"webapp:bad", "caller:forged", "workflow:" + app + ":oops", "unknown"} {
+				f.call("POST", path, `{"sources":["`+raw+`"]}`, 400)
+			}
+			body += `"start":"2024-01-01 08:20","end":"2024-01-01 08:30","sources":[" "," WebApp:` + strings.ToUpper(app) + ` "]}`
+		}
+		created := f.call("POST", path, body, 202)
+		if len(created) != 3 || created["status"] != "pending" || created["estimated_rows"] != float64(0) {
+			t.Fatal(created)
+		}
+		id := created["task_id"].(string)
+		if v := f.call("POST", path, body, 429); v["code"] != "log_export_limit_reached" {
+			t.Fatal(v)
+		}
+		latest := f.call("GET", path+"/latest", "", 200)["task"].(map[string]any)
+		if latest["task_id"] != id || len(latest["identity_labels"].([]any)) != 1 {
+			t.Fatal(latest)
+		}
+		filters := latest["filters"].(map[string]any)
+		const start = "2024-01-01T00:20:00Z"
+		const end = "2024-01-01T00:30:00Z"
+		switch kind {
+		case "workflow":
+			if filters["created_at__after"] != start || filters["created_at__before"] != end || filters["status"] != "partial-succeeded" {
+				t.Fatal(filters)
+			}
+		case "conversation":
+			if filters["start"] != start || filters["end"] != "2024-01-01T00:30:59.999999Z" || filters["annotation_status"] != "all" || filters["sort_by"] != "-updated_at" {
+				t.Fatal(filters)
+			}
+		case "agent":
+			if filters["start"] != start || filters["end"] != end || filters["sources"].([]any)[0] != "webapp:"+app {
+				t.Fatal(filters)
+			}
+		}
+		f.call("POST", path+"/"+id+"/cancel", "", 200)
 	}
 }

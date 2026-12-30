@@ -262,11 +262,8 @@ POST	/console/api/account/change-email/validity
 POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
-POST	/console/api/agent/<uuid:agent_id>/log-exports
-POST	/console/api/apps/<uuid:app_id>/conversation-log-exports
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
 POST	/console/api/apps/<uuid:app_id>/workflow-fragment
-POST	/console/api/apps/<uuid:app_id>/workflow-log-exports
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/email-code-login

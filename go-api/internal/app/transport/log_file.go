@@ -19,6 +19,7 @@ func (a API) exportRoutes(mux *http.ServeMux) {
 		"workflow":     "/apps/{app}/workflow-log-exports",
 		"agent":        "/agent/{agent}/log-exports",
 	} {
+		a.handle(mux, "POST", path, "", false, exportAction(kind, a.createExport))
 		a.handle(mux, "GET", path+"/latest", "", false, exportAction(kind, a.latestExport))
 		a.handle(mux, "POST", path+"/{task}/cancel", "", false, exportAction(kind, a.cancelExport))
 		a.handle(mux, "POST", path+"/{task}/download-url", "", false, exportAction(kind, a.issueExportLink))

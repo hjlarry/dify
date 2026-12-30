@@ -152,3 +152,47 @@ func (s *Service) RetryExport(ctx context.Context, sc domain.Scope, kind, target
 	// A duplicate request can observe the same retry after it has started.
 	return s.Apps.GetExport(ctx, sc, kind, target, retry.ID)
 }
+
+func (s *Service) ResolveExportFilters(ctx context.Context, sc domain.Scope, kind string, filters *domain.ExportFilters, start, end string) error {
+	if kind == "workflow" {
+		return nil
+	}
+	dates, err := s.statisticDates(ctx, sc.Account, start, end)
+	if err != nil {
+		return err
+	}
+	if !dates.Start.IsZero() {
+		filters.Start = &dates.Start
+	}
+	if !dates.End.IsZero() {
+		// Conversation logs include the whole last minute. Agent Logs use a half-open range.
+		if kind == "conversation" {
+			dates.End = dates.End.Add(time.Minute - time.Microsecond)
+		}
+		filters.End = &dates.End
+	}
+	if kind == "agent" {
+		keys := map[string]string{}
+		for _, raw := range filters.Sources {
+			source, err := domain.ParseLogSource(raw)
+			if err != nil {
+				return domain.Invalid("Unsupported source: " + raw)
+			}
+			if source.Caller != "" {
+				if len(keys) == 0 {
+					callers, err := s.VisibleCallers(ctx, sc)
+					if err != nil {
+						return err
+					}
+					for _, caller := range callers {
+						keys[s.CallerSourceID(sc, caller.ID)] = caller.ID
+					}
+				}
+				if keys[source.Caller] == "" {
+					return domain.Invalid("Unsupported Agent log source.")
+				}
+			}
+		}
+	}
+	return nil
+}
