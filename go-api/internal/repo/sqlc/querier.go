@@ -23,6 +23,7 @@ type Querier interface {
 	// workspaces. Lock the file through profile changes to serialize cleanup.
 	AccountAvatar(ctx context.Context, arg AccountAvatarParams) (AccountAvatarRow, error)
 	AccountDeletionMemberships(ctx context.Context, account string) ([]string, error)
+	AccountEmailByID(ctx context.Context, account string) (string, error)
 	AccountEmailInUse(ctx context.Context, arg AccountEmailInUseParams) (bool, error)
 	AccountIntegrations(ctx context.Context, account string) ([]AccountIntegrationsRow, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)

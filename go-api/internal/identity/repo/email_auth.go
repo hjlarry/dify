@@ -28,3 +28,8 @@ func (s *Store) ResetAccountPassword(ctx context.Context, id, email, digest, sal
 	}
 	return nil
 }
+
+func (s *Store) AccountEmailByID(ctx context.Context, id string) (string, error) {
+	email, err := sqlc.New(s.pool).AccountEmailByID(ctx, id)
+	return email, notFound(err, domain.ErrAccountMissing)
+}

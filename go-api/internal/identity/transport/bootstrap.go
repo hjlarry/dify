@@ -202,7 +202,7 @@ func (c Console) changePassword(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, 400, "repeat_password_not_match", "New password and repeat password does not match.")
 		return
 	}
-	if !validPassword(in.Next) {
+	if !domain.ValidPassword(in.Next) {
 		httpserver.WriteError(w, 400, "invalid_account_password", "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}

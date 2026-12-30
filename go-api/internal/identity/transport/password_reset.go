@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
@@ -77,7 +78,7 @@ func (f *verifyCodeForm) valid() bool {
 }
 
 func (f passwordForm) valid() bool {
-	return f.Token != "" && validPassword(f.Password) && validPassword(f.Confirm)
+	return f.Token != "" && domain.ValidPassword(f.Password) && domain.ValidPassword(f.Confirm)
 }
 
 func (c Console) sendAccountCode(w http.ResponseWriter, r *http.Request) {

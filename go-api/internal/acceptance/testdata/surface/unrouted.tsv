@@ -224,7 +224,6 @@ POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
 POST	/files/appdeploy/upload
 POST	/inner/api/billing/mail
-POST	/inner/api/enterprise/accounts/<uuid:account_id>:resetPassword
 POST	/inner/api/enterprise/credentials/resolve
 POST	/inner/api/enterprise/file-grants
 POST	/inner/api/enterprise/mail

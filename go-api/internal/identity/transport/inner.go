@@ -4,6 +4,9 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -42,4 +45,47 @@ func (c Console) innerSetup(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+func (c Console) registerInner(mux *http.ServeMux) {
+	// The account and mail endpoints authenticate before checking bootstrap.
+	reset := c.innerKey(c.innerSetup(c.innerResetPassword))
+	mux.HandleFunc("POST /inner/api/enterprise/accounts/{action}", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := strings.CutSuffix(r.PathValue("action"), ":resetPassword")
+		if !ok || len(id) != 36 || uuid.Validate(id) != nil {
+			http.NotFound(w, r)
+			return
+		}
+		r.SetPathValue("account", id)
+		reset(w, r)
+	})
+}
+
+func (c Console) innerResetPassword(w http.ResponseWriter, r *http.Request) {
+	var input map[string]any
+	if !httpserver.DecodeJSON(w, r, &input, bodyLimit) {
+		return
+	}
+	raw, ok := input["new_password"]
+	if !ok {
+		httpserver.MissingFields(w, "new_password")
+		return
+	}
+	password, ok := raw.(string)
+	if !ok {
+		httpserver.WriteError(w, 422, "unprocessable_entity", `[{"type": "string_type", "loc": ["new_password"], "msg": "Input should be a valid string"}]`)
+		return
+	}
+	err := c.Auth.ResetInnerPassword(r.Context(), r.PathValue("account"), password)
+	status, message := 200, "success"
+	switch {
+	case errors.Is(err, domain.ErrAccountMissing):
+		status, message = 404, "account not found"
+	case errors.Is(err, domain.ErrInvalidPassword):
+		status, message = 400, err.Error()
+	case err != nil:
+		WriteError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, status, map[string]string{"message": message})
 }

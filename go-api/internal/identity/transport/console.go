@@ -36,6 +36,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+mcpAccountPath+"/connections", c.personal(c.mcpConnections))
 	mux.HandleFunc("DELETE "+mcpAccountPath+"/connections/{grant_id}", c.personal(c.mcpConnections))
 	c.registerPasswordFlows(mux)
+	c.registerInner(mux)
 	mux.HandleFunc("GET "+prefix+"oauth/login/{provider}", c.socialRequired(c.startSocial))
 	mux.HandleFunc("GET "+prefix+"oauth/authorize/{provider}", c.socialRequired(c.authorizeSocial))
 	mux.HandleFunc("POST "+prefix+"account/delete/feedback", c.deletionFeedback)
@@ -282,7 +283,7 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, 401, "authentication_failed", "Invalid encrypted data")
 		return
 	}
-	if invite != "" && !validPassword(string(password)) {
+	if invite != "" && !domain.ValidPassword(string(password)) {
 		httpserver.WriteError(w, 400, "invalid_account_password", "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}

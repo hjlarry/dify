@@ -2,11 +2,11 @@ package transport
 
 import (
 	"net/http"
-	"regexp"
-	"strings"
+
 	"time"
 	"unicode/utf8"
 
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
@@ -66,13 +66,6 @@ func (c Console) setupStatus(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, 200, map[string]any{"step": step, "setup_at": setupAt})
 }
 
-var letter = regexp.MustCompile("[a-zA-Z]")
-var digit = regexp.MustCompile(`\p{Nd}`)
-
-func validPassword(password string) bool {
-	return utf8.RuneCountInString(password) >= 8 && !strings.Contains(password, "\n") && letter.MatchString(password) && digit.MatchString(password)
-}
-
 func (c Console) install(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Email, Name, Password *string
@@ -100,7 +93,7 @@ func (c Console) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	password := *in.Password
-	if !validPassword(password) {
+	if !domain.ValidPassword(password) {
 		invalid(w, "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}

@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const accountEmailByID = `-- name: AccountEmailByID :one
+SELECT email FROM accounts WHERE id=$1::text::uuid
+`
+
+func (q *Queries) AccountEmailByID(ctx context.Context, account string) (string, error) {
+	row := q.db.QueryRow(ctx, accountEmailByID, account)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
 const emailAccount = `-- name: EmailAccount :one
 SELECT id::text AS id,email,name,status,coalesce(interface_language,'')::text AS language
 FROM accounts

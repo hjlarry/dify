@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -225,4 +226,25 @@ func (c *Console) ResetPassword(ctx context.Context, token, password, confirm st
 		return err
 	}
 	return c.Accounts.ResetAccountPassword(ctx, id, proof.Email, digest, salt)
+}
+
+func (c *Console) ResetInnerPassword(ctx context.Context, id, password string) error {
+	email, err := c.Accounts.AccountEmailByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !domain.ValidPassword(password) {
+		return domain.ErrInvalidPassword
+	}
+	digest, salt, err := c.newPassword(password)
+	if err != nil {
+		return err
+	}
+	if err = c.Accounts.ResetAccountPassword(ctx, id, email, digest, salt); err != nil {
+		return err
+	}
+	if err = c.Sessions.Reset(ctx, strings.ToLower(email)); err != nil {
+		slog.WarnContext(ctx, "could not clear login failures after password reset", "account_id", id)
+	}
+	return nil
 }
