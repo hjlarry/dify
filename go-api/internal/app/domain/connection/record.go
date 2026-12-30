@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrConflict     = errors.New("connection changed during operation")
 	ErrConversation = errors.New("conversation not found")
 	ErrIdentity     = errors.New("invalid connection identity")
 	ErrNotFound     = errors.New("connection not found")
@@ -56,7 +57,30 @@ type Record struct {
 	Artifact      string `json:"-"`
 }
 
+type Guard struct {
+	ID       string
+	Revision int32
+}
+
+func (r Record) Guard() Guard { return Guard{ID: r.Info.ID, Revision: r.Revision} }
+
+type Acceptance struct{ Revision, Source string }
+type NewKey struct {
+	Workflow, Provider, Name string
+	Sealed                   string `json:"-"`
+	Approval                 Acceptance
+}
+type Change struct {
+	Name, State string
+	Sealed      string `json:"-"`
+	Touch       bool
+	Approval    Acceptance
+}
+
 type Store interface {
+	CreatePersonalKey(context.Context, Guest, NewKey) (Summary, error)
+	UpdatePersonalConnection(context.Context, Guest, Guard, Change) (Record, error)
+	DeletePersonalConnection(context.Context, Guest, Guard) error
 	PersonalConnections(context.Context, Guest, Query) (Page, error)
 	PersonalConnection(context.Context, Guest, string) (Record, error)
 }

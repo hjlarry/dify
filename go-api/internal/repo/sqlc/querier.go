@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	APIToolCatalog(ctx context.Context, tenant string) ([]APIToolCatalogRow, error)
 	APIToolProvider(ctx context.Context, arg APIToolProviderParams) (APIToolProviderRow, error)
+	AcceptGuestRevision(ctx context.Context, arg AcceptGuestRevisionParams) error
 	AcceptMembership(ctx context.Context, arg AcceptMembershipParams) error
 	AcceptRuntimeForm(ctx context.Context, arg AcceptRuntimeFormParams) (int64, error)
 	AcceptTriggerCallback(ctx context.Context, arg AcceptTriggerCallbackParams) (int64, error)
@@ -56,6 +57,7 @@ type Querier interface {
 	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
 	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
 	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
+	AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) (EndUserConnection, error)
 	AddMCPConfiguration(ctx context.Context, arg AddMCPConfigurationParams) (string, error)
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
 	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
@@ -413,6 +415,7 @@ type Querier interface {
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteGrantRefreshTokens(ctx context.Context, grantID string) error
+	DeleteGuestConnection(ctx context.Context, arg DeleteGuestConnectionParams) (int64, error)
 	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
 	DeletePersonalResource(ctx context.Context, arg DeletePersonalResourceParams) error
 	DeletePersonalWorkspace(ctx context.Context, arg DeletePersonalWorkspaceParams) error
@@ -565,6 +568,7 @@ type Querier interface {
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	GuestConnectionConversation(ctx context.Context, arg GuestConnectionConversationParams) (string, error)
 	GuestConnectionPage(ctx context.Context, arg GuestConnectionPageParams) ([]GuestConnectionPageRow, error)
+	GuestCredentialNames(ctx context.Context, arg GuestCredentialNamesParams) ([]string, error)
 	GuestWorkflowGraph(ctx context.Context, arg GuestWorkflowGraphParams) (GuestWorkflowGraphRow, error)
 	HasLiveAgentCalls(ctx context.Context, arg HasLiveAgentCallsParams) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
@@ -692,6 +696,9 @@ type Querier interface {
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	LockComposerBinding(ctx context.Context, arg LockComposerBindingParams) (LockComposerBindingRow, error)
 	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
+	// The app cannot change publication or be disabled while the visitor's
+	// selections are committed. Serialize mutations per guest, not per app.
+	LockConnectionGuest(ctx context.Context, arg LockConnectionGuestParams) (string, error)
 	// Console annotations are application-wide. Service, Web and Explore
 	// feedback continue to use the actor-scoped LockFeedbackTarget.
 	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
@@ -1233,6 +1240,7 @@ type Querier interface {
 	UpdateCustomAPITool(ctx context.Context, arg UpdateCustomAPIToolParams) (int64, error)
 	UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workflow, error)
 	UpdateExternalTemplate(ctx context.Context, arg UpdateExternalTemplateParams) (int64, error)
+	UpdateGuestConnection(ctx context.Context, arg UpdateGuestConnectionParams) (EndUserConnection, error)
 	UpdateModelCredential(ctx context.Context, arg UpdateModelCredentialParams) (int64, error)
 	UpdateNotionBinding(ctx context.Context, arg UpdateNotionBindingParams) (int64, error)
 	UpdatePersonalToken(ctx context.Context, arg UpdatePersonalTokenParams) (int64, error)

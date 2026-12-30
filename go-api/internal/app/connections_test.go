@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -257,6 +258,77 @@ func TestGuestPublicationScope(t *testing.T) {
 	}
 	pgtest.Exec(t, db, `UPDATE workflows SET graph=$1 WHERE id=$2`, strings.Replace(personalGraph, "Find", "New permission", 1), old)
 	if err := read(""); !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal(err)
+	}
+}
+
+func TestGuestConnectionTransactions(t *testing.T) {
+	h, _ := personalHost(t)
+	g, _, _, _ := seedGuestConnections(t, h)
+	ctx := t.Context()
+	s := h.svc.Apps
+	pub, err := s.GuestPublication(ctx, g, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := connection.NewKey{Workflow: pub.Workflow, Provider: "org/demo/search", Sealed: "cipher", Approval: connection.Acceptance{Revision: uuid.NewString()}}
+	if _, err = s.CreatePersonalKey(ctx, g, input); !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal(err)
+	}
+	if page, err := s.PersonalConnections(ctx, g, connection.Query{Limit: 20}); err != nil || len(page.Data) != 2 {
+		t.Fatal("did not roll back", page, err)
+	}
+	input.Approval.Revision = h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	type result struct {
+		row connection.Summary
+		err error
+	}
+	const count = 10
+	results := make(chan result, count)
+	for range count {
+		go func() { row, e := s.CreatePersonalKey(ctx, g, input); results <- result{row, e} }()
+	}
+	names := map[string]string{}
+	for range count {
+		v := <-results
+		if v.err != nil {
+			t.Fatal(v.err)
+		}
+		names[v.row.Name] = v.row.ID
+	}
+	for i := range count {
+		if names[fmt.Sprintf("API KEY %d", i+1)] == "" {
+			t.Fatal("lost unique default", names)
+		}
+	}
+	var n int
+	if err = h.Storage.PG.QueryRow(ctx, `SELECT count(*) FROM end_user_connection_revision_acceptances WHERE end_user_id=$1 AND reason='approved'`, g.User).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	id := names["API KEY 1"]
+	row, err := s.PersonalConnection(ctx, g, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := row.Guard()
+	_, err = s.UpdatePersonalConnection(ctx, g, stale, connection.Change{Sealed: "wrong", Approval: connection.Acceptance{Revision: uuid.NewString()}})
+	if !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal(err)
+	}
+	row, err = s.UpdatePersonalConnection(ctx, g, stale, connection.Change{Name: "updated", Touch: true})
+	if err != nil || row.Info.Name != "updated" || row.Sealed != "cipher" || row.Revision != 2 {
+		t.Fatal(row.Info, err)
+	}
+	if _, err = s.UpdatePersonalConnection(ctx, g, stale, connection.Change{Name: "other"}); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal(err)
+	}
+	if err = s.DeletePersonalConnection(ctx, g, stale); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal(err)
+	}
+	if err = s.DeletePersonalConnection(ctx, g, row.Guard()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PersonalConnection(ctx, g, id); !errors.Is(err, connection.ErrNotFound) {
 		t.Fatal(err)
 	}
 }

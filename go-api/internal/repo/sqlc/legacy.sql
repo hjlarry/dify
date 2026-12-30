@@ -1183,3 +1183,19 @@ ALTER TABLE ONLY public.workflow_run_archive_bundles
     ADD CONSTRAINT workflow_run_archive_bundle_identity_uq UNIQUE (tenant_id, year, month, shard, bundle_id);
 ALTER TABLE ONLY public.workflow_run_archive_bundles
     ADD CONSTRAINT workflow_run_archive_bundle_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.end_user_connection_revision_acceptances (
+    id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    end_user_id uuid NOT NULL,
+    revision_id uuid NOT NULL,
+    reason character varying(20) NOT NULL,
+    source_revision_id uuid,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT end_user_revision_acceptance_reason_check CHECK (((((reason)::text = 'approved'::text) AND (source_revision_id IS NULL)) OR (((reason)::text = 'inherited'::text) AND (source_revision_id IS NOT NULL) AND (source_revision_id <> revision_id))))
+);
+ALTER TABLE ONLY public.end_user_connection_revision_acceptances
+    ADD CONSTRAINT end_user_connection_revision_acceptances_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.end_user_connection_revision_acceptances
+    ADD CONSTRAINT end_user_revision_acceptance_end_user_key UNIQUE (tenant_id, app_id, end_user_id, revision_id);

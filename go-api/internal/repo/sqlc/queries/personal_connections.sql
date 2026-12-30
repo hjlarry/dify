@@ -30,3 +30,49 @@ SELECT id::text FROM conversations
 WHERE id=sqlc.arg(conversation)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
  AND mode='advanced-chat' AND from_source='api' AND from_end_user_id=sqlc.arg(visitor)::text::uuid
  AND from_account_id IS NULL AND NOT is_deleted AND status='normal' AND (invoke_from IS NULL OR invoke_from='web-app');
+
+-- The app cannot change publication or be disabled while the visitor's
+-- selections are committed. Serialize mutations per guest, not per app.
+-- name: LockConnectionGuest :one
+SELECT coalesce(a.workflow_id::text,'')::text AS workflow
+FROM apps a JOIN end_users u ON u.app_id=a.id AND u.tenant_id=a.tenant_id
+WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND a.status='normal' AND a.enable_site AND a.mode IN ('workflow','advanced-chat')
+ AND u.id=sqlc.arg(visitor)::text::uuid AND u.type='browser' AND u.account_id IS NULL
+FOR SHARE OF a FOR UPDATE OF u;
+
+-- name: GuestCredentialNames :many
+SELECT name FROM end_user_connections
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid
+ AND provider=sqlc.arg(provider) AND credential_type=sqlc.arg(kind);
+
+-- name: AcceptGuestRevision :exec
+INSERT INTO end_user_connection_revision_acceptances
+(id,tenant_id,app_id,end_user_id,revision_id,reason,source_revision_id)
+VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(visitor)::text::uuid,
+ sqlc.arg(revision)::text::uuid,sqlc.arg(reason),nullif(sqlc.arg(source)::text,'')::uuid)
+ON CONFLICT (tenant_id,app_id,end_user_id,revision_id) DO NOTHING;
+
+-- name: AddGuestAPIKey :one
+INSERT INTO end_user_connections
+(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status)
+VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(visitor)::text::uuid,
+ sqlc.arg(provider),'api-key',sqlc.arg(name),sqlc.arg(sealed),'connected')
+RETURNING *;
+
+-- name: UpdateGuestConnection :one
+UPDATE end_user_connections SET
+ name=coalesce(nullif(sqlc.arg(name)::text,''),name),
+ encrypted_credentials=coalesce(nullif(sqlc.arg(sealed)::text,''),encrypted_credentials),
+ status=coalesce(nullif(sqlc.arg(state)::text,''),status),
+ revision=revision+1,updated_at=clock_timestamp() AT TIME ZONE 'UTC',
+ last_active_at=CASE WHEN sqlc.arg(touch)::boolean THEN greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC') ELSE last_active_at END
+WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid AND revision=sqlc.arg(expected)
+ AND (sqlc.arg(sealed)::text='' OR credential_type='api-key')
+RETURNING *;
+
+-- name: DeleteGuestConnection :execrows
+DELETE FROM end_user_connections
+WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid AND revision=sqlc.arg(expected);

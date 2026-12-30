@@ -11,6 +11,115 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acceptGuestRevision = `-- name: AcceptGuestRevision :exec
+INSERT INTO end_user_connection_revision_acceptances
+(id,tenant_id,app_id,end_user_id,revision_id,reason,source_revision_id)
+VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,$4::text::uuid,
+ $5::text::uuid,$6,nullif($7::text,'')::uuid)
+ON CONFLICT (tenant_id,app_id,end_user_id,revision_id) DO NOTHING
+`
+
+type AcceptGuestRevisionParams struct {
+	ID       string `json:"id"`
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	Visitor  string `json:"visitor"`
+	Revision string `json:"revision"`
+	Reason   string `json:"reason"`
+	Source   string `json:"source"`
+}
+
+func (q *Queries) AcceptGuestRevision(ctx context.Context, arg AcceptGuestRevisionParams) error {
+	_, err := q.db.Exec(ctx, acceptGuestRevision,
+		arg.ID,
+		arg.Tenant,
+		arg.App,
+		arg.Visitor,
+		arg.Revision,
+		arg.Reason,
+		arg.Source,
+	)
+	return err
+}
+
+const addGuestAPIKey = `-- name: AddGuestAPIKey :one
+INSERT INTO end_user_connections
+(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status)
+VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4,'api-key',$5,$6,'connected')
+RETURNING id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at
+`
+
+type AddGuestAPIKeyParams struct {
+	ID       string `json:"id"`
+	Tenant   string `json:"tenant"`
+	Visitor  string `json:"visitor"`
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	Sealed   string `json:"sealed"`
+}
+
+func (q *Queries) AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) (EndUserConnection, error) {
+	row := q.db.QueryRow(ctx, addGuestAPIKey,
+		arg.ID,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Provider,
+		arg.Name,
+		arg.Sealed,
+	)
+	var i EndUserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.EndUserID,
+		&i.Provider,
+		&i.CredentialType,
+		&i.Name,
+		&i.EncryptedCredentials,
+		&i.Status,
+		&i.OauthClientSource,
+		&i.OauthClientConfigurationID,
+		&i.OauthClientID,
+		&i.OauthClientFingerprint,
+		&i.OauthPluginUniqueIdentifier,
+		&i.ExpiresAt,
+		&i.AccountLabel,
+		&i.Revision,
+		&i.LastActiveAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteGuestConnection = `-- name: DeleteGuestConnection :execrows
+DELETE FROM end_user_connections
+WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid
+ AND account_id IS NULL AND end_user_id=$3::text::uuid AND revision=$4
+`
+
+type DeleteGuestConnectionParams struct {
+	Connection string `json:"connection"`
+	Tenant     string `json:"tenant"`
+	Visitor    string `json:"visitor"`
+	Expected   int32  `json:"expected"`
+}
+
+func (q *Queries) DeleteGuestConnection(ctx context.Context, arg DeleteGuestConnectionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGuestConnection,
+		arg.Connection,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Expected,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const guestConnectionConversation = `-- name: GuestConnectionConversation :one
 SELECT id::text FROM conversations
 WHERE id=$1::text::uuid AND app_id=$2::text::uuid
@@ -102,6 +211,44 @@ func (q *Queries) GuestConnectionPage(ctx context.Context, arg GuestConnectionPa
 	return items, nil
 }
 
+const guestCredentialNames = `-- name: GuestCredentialNames :many
+SELECT name FROM end_user_connections
+WHERE tenant_id=$1::text::uuid AND account_id IS NULL AND end_user_id=$2::text::uuid
+ AND provider=$3 AND credential_type=$4
+`
+
+type GuestCredentialNamesParams struct {
+	Tenant   string `json:"tenant"`
+	Visitor  string `json:"visitor"`
+	Provider string `json:"provider"`
+	Kind     string `json:"kind"`
+}
+
+func (q *Queries) GuestCredentialNames(ctx context.Context, arg GuestCredentialNamesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, guestCredentialNames,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Provider,
+		arg.Kind,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const guestWorkflowGraph = `-- name: GuestWorkflowGraph :one
 SELECT w.graph,a.mode FROM workflows w JOIN apps a ON a.id=w.app_id AND a.tenant_id=w.tenant_id
 WHERE w.id=$1::text::uuid AND w.app_id=$2::text::uuid
@@ -126,6 +273,30 @@ func (q *Queries) GuestWorkflowGraph(ctx context.Context, arg GuestWorkflowGraph
 	return i, err
 }
 
+const lockConnectionGuest = `-- name: LockConnectionGuest :one
+SELECT coalesce(a.workflow_id::text,'')::text AS workflow
+FROM apps a JOIN end_users u ON u.app_id=a.id AND u.tenant_id=a.tenant_id
+WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
+ AND a.status='normal' AND a.enable_site AND a.mode IN ('workflow','advanced-chat')
+ AND u.id=$3::text::uuid AND u.type='browser' AND u.account_id IS NULL
+FOR SHARE OF a FOR UPDATE OF u
+`
+
+type LockConnectionGuestParams struct {
+	App     string `json:"app"`
+	Tenant  string `json:"tenant"`
+	Visitor string `json:"visitor"`
+}
+
+// The app cannot change publication or be disabled while the visitor's
+// selections are committed. Serialize mutations per guest, not per app.
+func (q *Queries) LockConnectionGuest(ctx context.Context, arg LockConnectionGuestParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockConnectionGuest, arg.App, arg.Tenant, arg.Visitor)
+	var workflow string
+	err := row.Scan(&workflow)
+	return workflow, err
+}
+
 const ownedGuestConnection = `-- name: OwnedGuestConnection :one
 SELECT id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at FROM end_user_connections
 WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid
@@ -140,6 +311,67 @@ type OwnedGuestConnectionParams struct {
 
 func (q *Queries) OwnedGuestConnection(ctx context.Context, arg OwnedGuestConnectionParams) (EndUserConnection, error) {
 	row := q.db.QueryRow(ctx, ownedGuestConnection, arg.Connection, arg.Tenant, arg.Visitor)
+	var i EndUserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.EndUserID,
+		&i.Provider,
+		&i.CredentialType,
+		&i.Name,
+		&i.EncryptedCredentials,
+		&i.Status,
+		&i.OauthClientSource,
+		&i.OauthClientConfigurationID,
+		&i.OauthClientID,
+		&i.OauthClientFingerprint,
+		&i.OauthPluginUniqueIdentifier,
+		&i.ExpiresAt,
+		&i.AccountLabel,
+		&i.Revision,
+		&i.LastActiveAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateGuestConnection = `-- name: UpdateGuestConnection :one
+UPDATE end_user_connections SET
+ name=coalesce(nullif($1::text,''),name),
+ encrypted_credentials=coalesce(nullif($2::text,''),encrypted_credentials),
+ status=coalesce(nullif($3::text,''),status),
+ revision=revision+1,updated_at=clock_timestamp() AT TIME ZONE 'UTC',
+ last_active_at=CASE WHEN $4::boolean THEN greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC') ELSE last_active_at END
+WHERE id=$5::text::uuid AND tenant_id=$6::text::uuid
+ AND account_id IS NULL AND end_user_id=$7::text::uuid AND revision=$8
+ AND ($2::text='' OR credential_type='api-key')
+RETURNING id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at
+`
+
+type UpdateGuestConnectionParams struct {
+	Name       string `json:"name"`
+	Sealed     string `json:"sealed"`
+	State      string `json:"state"`
+	Touch      bool   `json:"touch"`
+	Connection string `json:"connection"`
+	Tenant     string `json:"tenant"`
+	Visitor    string `json:"visitor"`
+	Expected   int32  `json:"expected"`
+}
+
+func (q *Queries) UpdateGuestConnection(ctx context.Context, arg UpdateGuestConnectionParams) (EndUserConnection, error) {
+	row := q.db.QueryRow(ctx, updateGuestConnection,
+		arg.Name,
+		arg.Sealed,
+		arg.State,
+		arg.Touch,
+		arg.Connection,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Expected,
+	)
 	var i EndUserConnection
 	err := row.Scan(
 		&i.ID,
