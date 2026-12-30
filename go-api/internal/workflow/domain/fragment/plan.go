@@ -1,22 +1,11 @@
 package fragment
 
-type Parameter struct {
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	Form    string `json:"form"`
-	Default any    `json:"default"`
-}
-type PackageTool struct {
-	Name       string      `json:"name"`
-	Parameters []Parameter `json:"parameters"`
-	Output     Object      `json:"-"`
-}
-type Dependency struct {
-	Plugin     string        `json:"plugin_id"`
-	Identifier string        `json:"identifier"`
-	Provider   string        `json:"provider"`
-	Tools      []PackageTool `json:"tools"`
-}
+import provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+
+type Parameter = provider.MarketplaceParameter
+type PackageTool = provider.MarketplaceAction
+type Dependency = provider.ToolPackage
+
 type Placement struct {
 	ID     string     `json:"id"`
 	Target string     `json:"target"`

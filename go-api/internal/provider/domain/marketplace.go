@@ -28,3 +28,23 @@ type MarketplacePage struct {
 	Plugins []MarketplacePlugin
 	Total   int
 }
+
+// ToolPackage exposes only the declaration needed to author a tool node.
+// Output schemas stay local and are not dependency metadata.
+type MarketplaceParameter struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Form    string `json:"form"`
+	Default any    `json:"default"`
+}
+type MarketplaceAction struct {
+	Name       string                 `json:"name"`
+	Parameters []MarketplaceParameter `json:"parameters"`
+	Output     Object                 `json:"-"`
+}
+type ToolPackage struct {
+	Plugin     string              `json:"plugin_id"`
+	Identifier string              `json:"identifier"`
+	Provider   string              `json:"provider"`
+	Tools      []MarketplaceAction `json:"tools"`
+}
