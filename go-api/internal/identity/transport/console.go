@@ -32,7 +32,20 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+prefix+"workspaces/activate", c.activateWorkspace)
 	c.registerResourceAccess(mux)
 	mux.HandleFunc("GET /v1/{$}", func(w http.ResponseWriter, r *http.Request) {
-		httpserver.WriteJSON(w, 200, map[string]string{"welcome": "Dify OpenAPI", "api_version": "v1", "server_version": "1.21.1"})
+		httpserver.WriteJSON(w, 200, map[string]string{"welcome": "Dify OpenAPI", "api_version": "v1", "server_version": domain.InstalledVersion})
+	})
+	mux.HandleFunc("GET "+prefix+"ping", func(w http.ResponseWriter, _ *http.Request) {
+		httpserver.WriteJSON(w, 200, map[string]string{"result": "pong"})
+	})
+	mux.HandleFunc("GET "+prefix+"version", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if !q.Has("current_version") {
+			// This endpoint used FastOpenAPI's parameter error envelope.
+			const message = "Validation error for parameter 'query'"
+			httpserver.WriteJSON(w, 422, map[string]any{"error": map[string]any{"details": message, "message": message, "status": 422, "type": "validation_error"}})
+			return
+		}
+		httpserver.WriteJSON(w, 200, c.Auth.CheckVersion(r.Context(), q.Get("current_version")))
 	})
 	mux.HandleFunc("GET "+prefix+"init", c.initStatus)
 	mux.HandleFunc("POST "+prefix+"init", c.validateInit)

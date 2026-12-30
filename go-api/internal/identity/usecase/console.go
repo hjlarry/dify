@@ -19,13 +19,14 @@ import (
 )
 
 type Console struct {
-	Human      domain.HumanVerifier
-	Config     config.Config
-	Accounts   domain.AccountStore
-	Sessions   domain.Sessions
-	Mail       domain.MailSender
-	SaaS       commercial.SaaSPort
-	Enterprise commercial.EnterprisePort
+	LookupRelease domain.ReleaseLookup
+	Human         domain.HumanVerifier
+	Config        config.Config
+	Accounts      domain.AccountStore
+	Sessions      domain.Sessions
+	Mail          domain.MailSender
+	SaaS          commercial.SaaSPort
+	Enterprise    commercial.EnterprisePort
 }
 
 type Tokens struct{ Access, Refresh, CSRF string }
