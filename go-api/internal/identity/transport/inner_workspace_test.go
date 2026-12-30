@@ -13,6 +13,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
 type workspaceAuthority struct {
@@ -127,5 +128,69 @@ func TestInnerWorkspace(t *testing.T) {
 	tenant = call(path+"/ownerless", input(id), 200)["tenant"].(map[string]any)
 	if len(tenant) != 8 || tenant["id"] == id || tenant["name"] != "New" || !strings.HasPrefix(tenant["encrypt_public_key"].(string), "-----BEGIN PUBLIC KEY-----") || len(tenant["custom_config"].(map[string]any)) != 0 {
 		t.Fatal("ownerless response")
+	}
+}
+
+func TestInnerWorkspaceMember(t *testing.T) {
+	f := fixture(t)
+	jar := f.setup()
+	who := payload(f.expect("GET", "/identity", "", jar, 200))
+	tenant, owner := who["tenant"].(string), who["account"].(string)
+	f.auth.Config.InnerAPI = true
+	f.auth.Config.InnerAPIKey = "administrative"
+	f.auth.Config.RBACEnabled = true
+	f.auth.Config.BillingEnabled = true
+	id, pending := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, f.db, `INSERT INTO accounts(id,name,email,status) VALUES($1,'New','new@example.org','active'),($2,'Pending','pending@example.org','pending')`, id, pending)
+	body := map[string]any{"workspace_id": tenant, "account_id": id, "email": "new@example.org", "current": true}
+	call := func(want int, msg string) map[string]any {
+		t.Helper()
+		data, _ := json.Marshal(body)
+		r := payload(f.adminRequest("POST", "enterprise/workspace/member", string(data), want))
+		if msg != "" && r["message"] != msg {
+			t.Fatal(r)
+		}
+		return r
+	}
+	body["role"] = "owner"
+	call(400, "cannot join workspace as owner.")
+	body["role"] = "no"
+	call(400, "invalid workspace member role.")
+	delete(body, "role")
+	body["workspace_id"] = uuid.NewString()
+	call(404, "workspace not found.")
+	body["workspace_id"] = tenant
+	body["email"] = "New@example.org"
+	call(404, "account not found.")
+	body["email"] = "new@example.org"
+	key := "isolated:tenant:" + tenant + ":billing_info"
+	f.redis.Set(key, "stale")
+	result := call(200, "enterprise workspace member joined.")["member"].(map[string]any)
+	if len(result) != 3 || result["workspace_id"] != tenant || result["account_id"] != id || result["role"] != "normal" || f.redis.Exists(key) {
+		t.Fatal(result)
+	}
+	ctx := t.Context()
+	j, ok, err := f.auth.Sessions.ClaimAccessSync(ctx)
+	if err != nil || !ok || j.Actor != owner || j.Tenant != tenant || j.Member != id || j.Join == "" {
+		t.Fatal("automatic access", err)
+	}
+	if err := f.auth.Sessions.SettleAccessSync(ctx, j, 0); err != nil {
+		t.Fatal(err)
+	}
+	var current bool
+	if err = f.db.QueryRow(ctx, "SELECT current FROM tenant_account_joins WHERE id=$1", j.Join).Scan(&current); err != nil || current {
+		t.Fatal("changed current workspace", err)
+	}
+	f.redis.Set(key, "stale")
+	body["role"] = "admin"
+	body["operator_account_id"] = owner
+	call(200, "")
+	if f.redis.Exists(key) {
+		t.Fatal("billing cache survived role change")
+	}
+	body["account_id"], body["email"] = pending, "pending@example.org"
+	call(200, "")
+	if _, ok, err := f.auth.Sessions.ClaimAccessSync(ctx); err != nil || ok {
+		t.Fatal("unwanted resource synchronization", err)
 	}
 }

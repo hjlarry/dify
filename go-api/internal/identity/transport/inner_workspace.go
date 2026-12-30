@@ -72,3 +72,37 @@ func (c Console) innerWorkspace(ownerless bool) http.HandlerFunc {
 		}
 	}
 }
+
+func (c Console) innerJoinMember(w http.ResponseWriter, r *http.Request) {
+	b, ok := httpserver.ReadModel(w, r, "WorkspaceMemberPayload", bodyLimit)
+	if !ok {
+		return
+	}
+	tenant := b.String("workspace_id", true, 0)
+	account := b.String("account_id", true, 0)
+	email := b.String("email", true, 0)
+	role := b.StringDefault("role", "normal", 0)
+	b.BoolDefault("current", false) // The legacy endpoint validates but ignores current.
+	operator := b.String("operator_account_id", false, 0)
+	if !b.ValidModel(w) {
+		return
+	}
+	input := domain.InnerMember{Tenant: *tenant, Account: *account, Email: *email, Role: role}
+	if operator != nil {
+		input.Operator = *operator
+	}
+	err := c.Auth.JoinWorkspaceMember(r.Context(), input)
+	var rejection *domain.Rejection
+	switch {
+	case errors.Is(err, domain.ErrNoWorkspace):
+		httpserver.WriteJSON(w, 404, map[string]string{"message": "workspace not found."})
+	case errors.Is(err, domain.ErrAccountMissing):
+		httpserver.WriteJSON(w, 404, map[string]string{"message": "account not found."})
+	case errors.As(err, &rejection) && rejection.Code == "invalid_role":
+		httpserver.WriteJSON(w, 400, map[string]string{"message": rejection.Message})
+	case err != nil:
+		WriteError(w, err)
+	default:
+		httpserver.WriteJSON(w, 200, map[string]any{"message": "enterprise workspace member joined.", "member": map[string]string{"workspace_id": *tenant, "account_id": *account, "role": role}})
+	}
+}

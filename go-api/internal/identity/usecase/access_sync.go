@@ -135,20 +135,49 @@ func (c *Console) processAccessSync(ctx context.Context) (bool, error) {
 }
 
 func (c *Console) membershipJoined(ctx context.Context, tenant, operator, member string) error {
-	var billingErr error
+	return errors.Join(c.memberBilling(ctx, tenant), c.queueJoinedMember(ctx, tenant, operator, member))
+}
+
+func (c *Console) memberBilling(ctx context.Context, tenant string) error {
 	if c.Config.BillingEnabled || c.Config.Edition == "CLOUD" {
-		billingErr = c.Sessions.InvalidateBilling(ctx, tenant)
+		return c.Sessions.InvalidateBilling(ctx, tenant)
 	}
+	return nil
+}
+
+func (c *Console) queueJoinedMember(ctx context.Context, tenant, operator, member string) error {
 	if !c.Config.RBACEnabled {
-		return billingErr
+		return nil
 	}
 	target, err := c.Accounts.MembershipForSync(ctx, tenant, operator, member)
 	if err != nil {
-		return errors.Join(billingErr, err)
+		return err
 	}
 	if target.Role == "owner" || target.Status == "pending" {
-		return billingErr
+		return nil
 	}
 	job := domain.AccessSync{ID: uuid.NewString(), Tenant: tenant, Actor: target.Actor, Kind: "app", Member: member, Join: target.Join}
-	return errors.Join(billingErr, c.Sessions.QueueAccessSync(ctx, job))
+	return c.Sessions.QueueAccessSync(ctx, job)
+}
+
+// The inner call can also update an existing role. Only a newly joined,
+// non-pending member is eligible for automatic resource access.
+func (c *Console) JoinWorkspaceMember(ctx context.Context, in domain.InnerMember) error {
+	created, err := c.Accounts.JoinWorkspaceMember(ctx, in)
+	if err != nil {
+		return err
+	}
+	tenant, _ := uuid.Parse(in.Tenant)
+	billing := c.memberBilling(ctx, tenant.String())
+	if !created {
+		return billing
+	}
+	account, _ := uuid.Parse(in.Account)
+	syncErr := c.queueJoinedMember(ctx, tenant.String(), in.Operator, account.String())
+	if errors.Is(syncErr, domain.ErrMemberMissing) {
+		// An ownerless workspace may not have a principal to run the sync.
+		slog.WarnContext(ctx, "no active workspace operator for resource access sync", "workspace_id", tenant.String())
+		return billing
+	}
+	return errors.Join(billing, syncErr)
 }
