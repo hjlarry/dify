@@ -9,6 +9,36 @@ import (
 	"context"
 )
 
+const classicConversionSource = `-- name: ClassicConversionSource :one
+SELECT a.icon_type,a.icon,a.icon_background,to_jsonb(m)::jsonb AS model_config
+FROM apps a JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id
+WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid AND a.mode='chat'
+`
+
+type ClassicConversionSourceParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+type ClassicConversionSourceRow struct {
+	IconType       *string `json:"icon_type"`
+	Icon           *string `json:"icon"`
+	IconBackground *string `json:"icon_background"`
+	ModelConfig    []byte  `json:"model_config"`
+}
+
+func (q *Queries) ClassicConversionSource(ctx context.Context, arg ClassicConversionSourceParams) (ClassicConversionSourceRow, error) {
+	row := q.db.QueryRow(ctx, classicConversionSource, arg.App, arg.Tenant)
+	var i ClassicConversionSourceRow
+	err := row.Scan(
+		&i.IconType,
+		&i.Icon,
+		&i.IconBackground,
+		&i.ModelConfig,
+	)
+	return i, err
+}
+
 const classicRevision = `-- name: ClassicRevision :one
 SELECT a.mode,coalesce(a.app_model_config_id::text,'')::text AS config_id,coalesce(m.agent_mode,'{}')::text AS agent_mode
 FROM apps a LEFT JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id
@@ -32,6 +62,33 @@ func (q *Queries) ClassicRevision(ctx context.Context, arg ClassicRevisionParams
 	row := q.db.QueryRow(ctx, classicRevision, arg.Tenant, arg.App)
 	var i ClassicRevisionRow
 	err := row.Scan(&i.Mode, &i.ConfigID, &i.AgentMode)
+	return i, err
+}
+
+const inheritChatflowSettings = `-- name: InheritChatflowSettings :one
+UPDATE apps dst SET api_rpm=src.api_rpm, api_rph=src.api_rph, is_public=src.is_public,
+    enable_api=dst.enable_api AND src.enable_api, enable_site=dst.enable_site AND src.enable_site
+FROM apps src
+WHERE src.tenant_id=$1::text::uuid AND src.id=$2::text::uuid AND src.mode='chat'
+ AND dst.tenant_id=src.tenant_id AND dst.id=$3::text::uuid AND dst.mode='advanced-chat'
+RETURNING src.enable_site AS site_enabled, src.enable_api AS api_enabled
+`
+
+type InheritChatflowSettingsParams struct {
+	Tenant string `json:"tenant"`
+	Origin string `json:"origin"`
+	Target string `json:"target"`
+}
+
+type InheritChatflowSettingsRow struct {
+	SiteEnabled bool `json:"site_enabled"`
+	ApiEnabled  bool `json:"api_enabled"`
+}
+
+func (q *Queries) InheritChatflowSettings(ctx context.Context, arg InheritChatflowSettingsParams) (InheritChatflowSettingsRow, error) {
+	row := q.db.QueryRow(ctx, inheritChatflowSettings, arg.Tenant, arg.Origin, arg.Target)
+	var i InheritChatflowSettingsRow
+	err := row.Scan(&i.SiteEnabled, &i.ApiEnabled)
 	return i, err
 }
 

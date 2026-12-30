@@ -109,3 +109,74 @@ func TestClassicRevisionAtomicity(t *testing.T) {
 		t.Fatal("empty settings must be NULL and explicit false retained", err)
 	}
 }
+
+func TestClassicConversionTransaction(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	icon, bg := "🎛", "#E4F0FF"
+	id, err := s.Create(ctx, sc, domain.Metadata{Mode: "chat", Name: "Source", Icon: &icon, IconBackground: &bg}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.App = id
+	pgtest.Exec(t, s.Pool, `UPDATE apps SET enable_site=false, api_rpm=11,api_rph=30,is_public=true WHERE id=$1`, id)
+	pgtest.Exec(t, s.Pool, `INSERT INTO api_tokens(app_id,type,token,tenant_id) VALUES($1,'app','source-key',$2)`, id, sc.Tenant)
+	pgtest.Exec(t, s.Pool, `UPDATE app_model_configs SET pre_prompt='Hello' WHERE app_id=$1`, id)
+	before, err := s.ClassicRevision(ctx, sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	options := domain.ChatConversion{Name: &empty, Icon: &empty, IconType: &empty, IconBackground: &empty}
+	foreign := sc
+	foreign.Tenant = uuid.NewString()
+	if _, err = s.ConvertChat(ctx, foreign, options); err == nil {
+		t.Fatal("cross-tenant conversion")
+	}
+	image, fake := "image", uuid.NewString()
+	if _, err = s.ConvertChat(ctx, sc, domain.ChatConversion{IconType: &image, Icon: &fake}); !errors.Is(err, domain.ErrIcon) {
+		t.Fatal("unowned image", err)
+	}
+	pgtest.Exec(t, s.Pool, `CREATE FUNCTION deny_conversion() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'draft unavailable'; END; $$;
+ CREATE TRIGGER deny_conversion BEFORE INSERT ON workflows FOR EACH ROW EXECUTE FUNCTION deny_conversion()`)
+	if out, e := s.ConvertChat(ctx, sc, options); e == nil || out.ID != "" {
+		t.Fatal("draft failure committed", out, e)
+	}
+	var reverted bool
+	err = s.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM apps)=1 AND (SELECT count(*) FROM sites)=1
+  AND NOT EXISTS(SELECT 1 FROM workflows)`).Scan(&reverted)
+	if err != nil || !reverted {
+		t.Fatal("conversion left partial state", err)
+	}
+	pgtest.Exec(t, s.Pool, "DROP TRIGGER deny_conversion ON workflows")
+	out, err := s.ConvertChat(ctx, sc, options)
+	if err != nil || out.ID == "" || out.ID == id || out.SiteEnabled || !out.APIEnabled {
+		t.Fatal(out, err)
+	}
+	var correct bool
+	err = s.Pool.QueryRow(ctx, `SELECT a.mode='advanced-chat' AND a.name='Source(workflow)' AND a.icon=$2
+ AND a.icon_background=$3 AND a.enable_site=false AND a.enable_api AND a.api_rpm=11 AND a.api_rph=30 AND a.is_public
+ AND a.app_model_config_id IS NULL AND a.workflow_id IS NULL AND w.version='draft' AND w.created_by=a.created_by
+ AND w.graph::jsonb #>> '{nodes,2,id}'='answer'
+ AND NOT EXISTS(SELECT FROM api_tokens WHERE app_id=a.id)
+ FROM apps a JOIN sites s ON a.id=s.app_id JOIN workflows w ON w.app_id=a.id WHERE a.id=$1`, out.ID, icon, bg).Scan(&correct)
+	if err != nil || !correct {
+		t.Fatal("converted app settings", out.ID, err)
+	}
+	target := sc
+	target.App = out.ID
+	if _, err = s.ConvertChat(ctx, target, options); !errors.Is(err, domain.ErrConsoleApp) {
+		t.Fatal("re-conversion", err)
+	}
+	after, err := s.ClassicRevision(ctx, sc)
+	if err != nil || after.ID != before.ID {
+		t.Fatal("source revision changed", err)
+	}
+	err = s.Pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM workflows WHERE app_id=$1)
+ AND EXISTS(SELECT FROM api_tokens WHERE app_id=$1 AND token='source-key')
+ AND EXISTS(SELECT FROM app_model_configs WHERE app_id=$1 AND pre_prompt='Hello')`, id).Scan(&correct)
+	if err != nil || !correct {
+		t.Fatal("source app overwritten", err)
+	}
+}

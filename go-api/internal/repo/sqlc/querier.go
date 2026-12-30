@@ -254,6 +254,7 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	ClassicConversionSource(ctx context.Context, arg ClassicConversionSourceParams) (ClassicConversionSourceRow, error)
 	ClassicRevision(ctx context.Context, arg ClassicRevisionParams) (ClassicRevisionRow, error)
 	ClearAgentPreview(ctx context.Context, arg ClearAgentPreviewParams) (int64, error)
 	ClearAgentSkills(ctx context.Context, arg ClearAgentSkillsParams) error
@@ -516,6 +517,7 @@ type Querier interface {
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
+	InheritChatflowSettings(ctx context.Context, arg InheritChatflowSettingsParams) (InheritChatflowSettingsRow, error)
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error

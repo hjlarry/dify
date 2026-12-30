@@ -24,3 +24,16 @@ WHERE NOT EXISTS (SELECT 1 FROM app_dataset_joins j WHERE j.app_id=a.id AND j.da
 -- name: PromoteClassicAgent :execrows
 UPDATE apps SET mode='agent-chat'
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid AND mode='chat';
+
+-- name: ClassicConversionSource :one
+SELECT a.icon_type,a.icon,a.icon_background,to_jsonb(m)::jsonb AS model_config
+FROM apps a JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id
+WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.mode='chat';
+
+-- name: InheritChatflowSettings :one
+UPDATE apps dst SET api_rpm=src.api_rpm, api_rph=src.api_rph, is_public=src.is_public,
+    enable_api=dst.enable_api AND src.enable_api, enable_site=dst.enable_site AND src.enable_site
+FROM apps src
+WHERE src.tenant_id=sqlc.arg(tenant)::text::uuid AND src.id=sqlc.arg(origin)::text::uuid AND src.mode='chat'
+ AND dst.tenant_id=src.tenant_id AND dst.id=sqlc.arg(target)::text::uuid AND dst.mode='advanced-chat'
+RETURNING src.enable_site AS site_enabled, src.enable_api AS api_enabled;

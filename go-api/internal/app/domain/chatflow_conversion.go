@@ -231,3 +231,37 @@ func (c ClassicModel) chatflowFeatures() (View, View) {
 	}
 	return features, vision
 }
+
+type ChatConversion struct {
+	Name           *string `json:"name"`
+	IconType       *string `json:"icon_type"`
+	Icon           *string `json:"icon"`
+	IconBackground *string `json:"icon_background"`
+	HoldAccess     bool    `json:"-"`
+}
+
+type ConvertedChat struct {
+	ID                      string
+	APIEnabled, SiteEnabled bool
+}
+
+// WorkflowService supplies defaults for omitted and null fields. Empty strings
+// reach WorkflowConverter and inherit the source instead.
+func (c ChatConversion) Metadata(source Metadata) Metadata {
+	choose := func(inherited, explicit *string, fallback string) *string {
+		if explicit == nil {
+			return &fallback
+		}
+		if *explicit == "" {
+			return inherited
+		}
+		return explicit
+	}
+	name := source.Name + "(workflow)"
+	return Metadata{
+		Mode: "advanced-chat", HoldAccess: c.HoldAccess, Name: *choose(&name, c.Name, "Default Name"),
+		IconType:       choose(source.IconType, c.IconType, "emoji"),
+		Icon:           choose(source.Icon, c.Icon, "🤖"),
+		IconBackground: choose(source.IconBackground, c.IconBackground, "#FFEAD5"),
+	}
+}
