@@ -42,6 +42,16 @@ func importDaemon(t *testing.T) *mock.Daemon {
 			sourceProxy.ServeHTTP(w, r)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/dispatch/rerank/invoke") {
+			var call struct{ Data struct{ Docs []string } }
+			if err := json.NewDecoder(r.Body).Decode(&call); err != nil || len(call.Data.Docs) == 0 {
+				t.Error("missing rerank candidates", err)
+				http.Error(w, "no docs", 400)
+				return
+			}
+			mock.Send(w, object{"model": "ranking", "docs": []object{{"index": 0, "text": call.Data.Docs[0], "score": 0.98}}})
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/dispatch/llm/invoke") {
 			b, err := io.ReadAll(r.Body)
 			if err != nil {
@@ -245,6 +255,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	spacePath := "spaces/" + control
 
 	docID := d.checkImportedDocument(datasetKey, spacePath)
+	d.checkQualityReplay(datasetKey, spacePath, docID)
 	d.checkReindexRetry(datasetKey, spacePath, docID)
 	d.checkSmallUpload(datasetKey, spacePath)
 	d.checkDocumentUploads(datasetKey, spacePath)
@@ -342,11 +353,16 @@ func (d *deployment) checkReindexRetry(token, space, doc string) {
 		if status["status"] == "failed" {
 			d.T.Fatal(status)
 		}
-		return status["status"] == "completed"
+		// A completed batch can still have a publication in progress.
+		if status["status"] != "completed" {
+			return false
+		}
+		row := d.spaceRequest(token, "GET", path, nil, "", 200)
+		if row["stage"] == "failed" || row["stage"] == "canceled" {
+			d.T.Fatal(row)
+		}
+		return row["stage"] == "published"
 	})
-	if row := d.spaceRequest(token, "GET", path, nil, "", 200); row["stage"] != "published" {
-		d.T.Fatal(row)
-	}
 }
 
 func (d *deployment) checkSmallUpload(token, space string) {
@@ -402,4 +418,69 @@ func (d *deployment) checkDocumentUploads(datasetKey, spacePath string) {
 		t.Fatal(direct)
 	}
 	d.checkUploadedPublication(datasetKey, spacePath, direct["asset"].(object)["id"].(string), direct["compilation_job"].(object)["id"].(string), immediate)
+}
+
+func (d *deployment) checkQualityReplay(token, space, doc string) {
+	d.T.Helper()
+	first := func(page object) object {
+		rows := page["data"].([]any)
+		if len(rows) != 1 {
+			d.T.Fatal(page)
+		}
+		return rows[0].(object)
+	}
+	get := func(path string) object { return d.spaceRequest("", "GET", space+path, nil, "", 200) }
+	question := "Where can I find more information?"
+	chunk := first(get("/documents/" + doc + "/revisions/1/chunks"))
+	evidence := chunk["text"]
+	bulk := d.spaceRequest("", "POST", space+"/golden-questions/bulk-import", object{"rows": []any{object{"question": question, "evidence": evidence}}}, "", 201)
+	if bulk["active_count"] != 1.0 || bulk["items"].([]any)[0].(object)["expected_evidence_id"] != chunk["id"] {
+		d.T.Fatal(bulk)
+	}
+	const replays = "/quality/replay-runs"
+	request := func(status int) object {
+		return d.spaceRequest("", "POST", space+replays, object{"selection": "all-active", "mode": "fast"}, "replay-live-14", status)
+	}
+	run := request(202)
+	// The pinned SQL repository compares capability_grant_id as well as
+	// the fingerprint. A new grant conflicts without creating a second run.
+	request(409)
+	if first(get(replays))["id"] != run["id"] {
+		d.T.Fatal("duplicate replay")
+	}
+	detail := replays + "/" + run["id"].(string) + "?evidence_item_id=" + run["items"].([]any)[0].(object)["id"].(string)
+	stop := d.start("worker")
+	d.await("quality replay publication", func() bool {
+		state := get(detail)
+		switch state["state"] {
+		case "queued", "running":
+			return false
+		}
+		if state["state"] != "passed" || state["summary"].(object)["hit_rate"] != 1.0 {
+			d.T.Fatal(state)
+		}
+		diff := state["items"].([]any)[0].(object)["result"].(object)["evidence_diff"].(object)
+		if diff["matched_count"] != 1.0 || diff["evidence_items"].([]any)[0].(object)["text"] != evidence {
+			d.T.Fatal(diff)
+		}
+		return true
+	})
+	stop()
+	trace := first(get("/traces"))["id"].(string)
+	if get("/traces/" + trace)["query"] != question {
+		d.T.Fatal("wrong replay trace")
+	}
+	if page := d.spaceRequest(token, "GET", space+"/traces", nil, "", 200); len(page["data"].([]any)) != 0 {
+		d.T.Fatal("interactive trace was visible to a dataset key")
+	}
+	cases := space + "/quality/bad-cases"
+	report := d.spaceRequest("", "POST", cases, object{"trace_id": trace, "reason": "test reproduction"}, "", 201)
+	path := cases + "/" + report["id"].(string)
+	if ref := d.spaceRequest("", "GET", path+"/trace-reference", nil, "", 200); ref["trace_id"] != trace {
+		d.T.Fatal(ref)
+	}
+	change := object{"expected_revision": report["revision"], "status": "dismissed", "reason": "checked manually"}
+	if row := d.spaceRequest("", "PATCH", path, change, "", 200); row["status"] != "dismissed" {
+		d.T.Fatal(row)
+	}
 }

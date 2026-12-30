@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
@@ -62,6 +64,14 @@ func (a API) productRead(operation, resource, query, reply string) productAction
 			if target.Channel == "interactive" {
 				delete(params, "limit")
 			}
+		case "getQualityReplay":
+			if id, ok := params["evidence_item_id"]; ok {
+				parsed, err := uuid.Parse(id)
+				if err != nil {
+					return domain.ErrProductRequest
+				}
+				params = map[string]string{"evidenceItemId": parsed.String()}
+			}
 		case "resolveDocumentReference":
 			params = map[string]string{"documentAssetId": params["document_asset_id"], "documentAssetVersion": params["document_asset_version"]}
 		case "listBackgroundTasks":
@@ -70,7 +80,7 @@ func (a API) productRead(operation, resource, query, reply string) productAction
 				delete(params, "task_ids")
 			}
 		}
-		out, err := a.Service.ReadProduct(r.Context(), target, operation, r.PathValue(resource), domain.ProductCall{Query: params, Path: productSelectors(r)}, reply)
+		out, err := a.Service.ReadProduct(r.Context(), target, operation, r.PathValue(resource), domain.ProductCall{Query: params, Path: productSelectors(r, resource)}, reply)
 		return respond(w, 200, out, err)
 	}
 }
@@ -108,7 +118,7 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 				return err
 			}
 		}
-		call := domain.ProductCall{Path: productSelectors(r)}
+		call := domain.ProductCall{Path: productSelectors(r, resource)}
 		if cmd.Operation == "deleteMetadataField" {
 			call.Query, err = usecase.ProductQuery("MetadataFieldDeleteQuery", queryObject(r))
 			if err != nil {
@@ -130,7 +140,16 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 
 // Only secondary identifiers belong in Path. Primary resources are taken
 // from the signed grant by the remote adapter.
-func productSelectors(r *http.Request) map[string]string {
+func productSelectors(r *http.Request, primary string) map[string]string {
+	if id := r.PathValue("question_id"); id != "" {
+		return map[string]string{"questionId": id}
+	}
+	if id := r.PathValue("bad_case_id"); id != "" {
+		return map[string]string{"badCaseId": id}
+	}
+	if id := r.PathValue("run_id"); id != "" && primary != "run_id" {
+		return map[string]string{"runId": id}
+	}
 	if n := r.PathValue("part_number"); n != "" {
 		return map[string]string{"partNumber": n}
 	}
