@@ -29,6 +29,8 @@ func (p SpacePrincipal) Valid() bool {
 type SpaceAccess struct {
 	SpacePrincipal
 	Control, Operation, Resource string
+	// Connection is the live OAuth grant for an account-only MCP tool.
+	Connection string
 }
 type SpaceGrant struct {
 	SpaceAccess

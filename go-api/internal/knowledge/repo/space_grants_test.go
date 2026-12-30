@@ -109,6 +109,34 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	check(false)
 	exec(`UPDATE knowledge_fs_control_spaces SET visibility='partial_members' WHERE id=$1`, space)
 	check(true)
+	// Personal MCP grants are restricted to an account-only principal.
+	a.Connection = uuid.NewString()
+	check(false)
+	a.App = ""
+	check(false)
+	exec(`INSERT INTO oauth_grants(id,account_id,tenant_id,kind,name,resource,scope) VALUES($1,$2,$3,'personal','client','/openapi/v1/mcp/knowledge','knowledge:read')`, a.Connection, account, tenant)
+	check(false)
+	exec(`INSERT INTO knowledge_agent_grant_spaces(grant_id,control_space_id,tenant_id) VALUES($1,$2,$3)`, a.Connection, space, tenant)
+	check(true)
+	a.Operation = "getLogicalDocument"
+	check(false)
+	a.Resource = "doc-1"
+	check(true)
+	a.Operation = "captureAgentKnowledgeInvestigation"
+	a.Resource = ""
+	check(false)
+	a.Operation = "listLogicalDocuments"
+	check(true)
+	exec(`UPDATE knowledge_fs_external_access_policies SET personal_agent_enabled=false WHERE tenant_id=$1`, tenant)
+	check(false)
+	exec(`UPDATE knowledge_fs_external_access_policies SET personal_agent_enabled=true WHERE tenant_id=$1`, tenant)
+	exec(`INSERT INTO knowledge_agent_workspace_settings(tenant_id,enabled) VALUES($1,false)`, tenant)
+	check(false)
+	exec(`UPDATE knowledge_agent_workspace_settings SET enabled=true WHERE tenant_id=$1`, tenant)
+	check(true)
+	exec(`UPDATE oauth_grants SET revoked_at=now() WHERE id=$1`, a.Connection)
+	check(false)
+	a.Connection, a.App, a.Operation = "", app, "retrieveEvidence"
 	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET rolled_back_at=now() WHERE tenant_id=$1`, tenant)
 	check(false)
 }

@@ -1193,6 +1193,9 @@ type Querier interface {
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	// Both publication and grant issuance acquire the app before space epochs.
 	ShareGrantApp(ctx context.Context, arg ShareGrantAppParams) (string, error)
+	// Personal connections run as the account. Check their narrower selection
+	// in the same transaction as the interactive visibility and revision locks.
+	ShareKnowledgeGrantSpace(ctx context.Context, arg ShareKnowledgeGrantSpaceParams) (string, error)
 	// Membership changes hold the workspace row first. Issuance takes this
 	// shared lock before reading the same principals and authorization epochs.
 	ShareSpaceWorkspace(ctx context.Context, tenant string) (string, error)

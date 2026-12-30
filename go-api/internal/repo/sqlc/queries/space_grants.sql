@@ -59,3 +59,19 @@ VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(control):
 -- name: ActiveSpaceImageKey :one
 SELECT EXISTS (SELECT 1 FROM api_tokens k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid
  AND k.id=sqlc.arg(credential)::text::uuid AND k.type='dataset') AS active;
+
+-- name: ShareKnowledgeGrantSpace :one
+-- Personal connections run as the account. Check their narrower selection
+-- in the same transaction as the interactive visibility and revision locks.
+SELECT g.id::text AS id
+FROM oauth_grants g JOIN knowledge_agent_grant_spaces s
+ ON s.grant_id=g.id AND s.tenant_id=g.tenant_id
+LEFT JOIN knowledge_agent_workspace_settings w ON w.tenant_id=g.tenant_id
+LEFT JOIN knowledge_fs_external_access_policies p
+ ON p.tenant_id=s.tenant_id AND p.control_space_id=s.control_space_id
+WHERE g.id=sqlc.arg(grant_id)::text::uuid AND g.account_id=sqlc.arg(actor)::text::uuid
+ AND g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.resource=sqlc.arg(resource)
+ AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
+ AND s.control_space_id=sqlc.arg(control)::text::uuid
+ AND coalesce(w.enabled,true) AND coalesce(p.personal_agent_enabled,true)
+FOR SHARE OF g,s;

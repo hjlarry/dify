@@ -8,45 +8,72 @@ import (
 )
 
 // SpacePolicy maps product operations to the remote service's v2 contract.
-// Only the operations consumed by retrieval and the Agent Stub are eligible.
+// Account-only MCP tools have a distinct, read-only set of operations.
 type SpacePolicy struct {
 	Operation, Action string
 	Document          bool
 }
 
+func (a SpaceAccess) Valid() bool {
+	if a.Connection == "" {
+		return a.SpacePrincipal.Valid()
+	}
+	return a.Channel == "interactive" && a.Role == "account" && a.App == "" && a.SourceApp == "" && a.User != "" && a.Tenant != "" && uuid.Validate(a.Connection) == nil
+}
+
 func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	var p SpacePolicy
-	if !a.Valid() || uuid.Validate(a.Tenant) != nil || uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
+	if !a.Valid() || uuid.Validate(a.Tenant) != nil || a.Connection == "" && uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
 		return p, ErrSpaceDenied
 	}
 	p.Operation = a.Operation
 	switch a.Operation {
-	case "getSettings":
-		p.Operation, p.Action = "getKnowledgeSpaceProductSettings", "knowledge_spaces.settings.read"
 	case "retrieveEvidence":
 		p.Operation, p.Action = "runRetrievalTest", "queries.retrieval_test"
 	case "listKnowledgeFs":
 		p.Action = "knowledge_fs.ls"
-	case "treeKnowledgeFs":
-		p.Action = "knowledge_fs.tree"
-	case "findKnowledgeFs":
-		p.Action = "knowledge_fs.find"
 	case "grepKnowledgeFs":
 		p.Action = "knowledge_fs.grep"
 	case "catKnowledgeFs":
 		p.Action = "knowledge_fs.cat"
-	case "statKnowledgeFs":
-		p.Action = "knowledge_fs.stat"
-	case "diffKnowledgeFs":
-		p.Action = "knowledge_fs.diff"
 	case "openNodeKnowledgeFs":
 		p.Action = "knowledge_fs.open_node"
-	case "getDocumentMultimodalManifest", "getDocumentMultimodalAsset":
-		p.Action, p.Document = "documents.multimodal.read", true
-	case "captureAgentKnowledgeInvestigation":
-		p.Action = "queries.agent_investigation.capture"
 	default:
-		return p, ErrSpaceDenied
+		if a.Connection != "" {
+			switch a.Operation {
+			case "listLogicalDocuments":
+				p.Action = "logical_documents.list"
+			case "getLogicalDocument":
+				p.Action, p.Document = "logical_documents.read", true
+			case "getDocumentOutline":
+				p.Action, p.Document = "documents.outline.read", true
+			case "listDocumentChunks":
+				p.Action, p.Document = "documents.chunks.list", true
+			case "getTidySettings", "getTidySummary", "listTidyFindings":
+				p.Action = "knowledge_spaces.tidy.read"
+			default:
+				return p, ErrSpaceDenied
+			}
+		} else {
+			switch a.Operation {
+			case "getSettings":
+				p.Operation, p.Action = "getKnowledgeSpaceProductSettings", "knowledge_spaces.settings.read"
+			case "treeKnowledgeFs":
+				p.Action = "knowledge_fs.tree"
+			case "findKnowledgeFs":
+				p.Action = "knowledge_fs.find"
+			case "statKnowledgeFs":
+				p.Action = "knowledge_fs.stat"
+			case "diffKnowledgeFs":
+				p.Action = "knowledge_fs.diff"
+			case "getDocumentMultimodalManifest", "getDocumentMultimodalAsset":
+				p.Action, p.Document = "documents.multimodal.read", true
+			case "captureAgentKnowledgeInvestigation":
+				p.Action = "queries.agent_investigation.capture"
+			default:
+				return p, ErrSpaceDenied
+			}
+		}
 	}
 	if p.Document && (!validResource(a.Resource) || utf8.RuneCountInString(a.Resource) > 255) || !p.Document && a.Resource != "" {
 		return p, ErrSpaceDenied

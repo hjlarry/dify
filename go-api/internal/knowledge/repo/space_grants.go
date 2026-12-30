@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -49,7 +50,11 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 				return domain.ErrSpaceDisabled
 			}
 		}
-		if _, err = retrievalRole(ctx, q, a.Caller); err != nil {
+		if a.Connection != "" {
+			if _, err = q.ShareKnowledgeGrantSpace(ctx, sqlc.ShareKnowledgeGrantSpaceParams{GrantID: a.Connection, Actor: a.User, Tenant: a.Tenant, Control: a.Control, Resource: identity.KnowledgeResource}); err != nil {
+				return missing(err, domain.ErrSpaceDenied)
+			}
+		} else if _, err = retrievalRole(ctx, q, a.Caller); err != nil {
 			return domain.ErrSpaceDenied
 		}
 		var space string
