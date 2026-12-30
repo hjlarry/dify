@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -67,6 +68,10 @@ func TestDeploymentFilesJourney(t *testing.T) {
 	id := uuid.NewString()
 	pgtest.Exec(t, db, `INSERT INTO upload_files(id,tenant_id,created_by,created_by_role,storage_type,key,name,size,extension,mime_type)
  VALUES($1,$2,$3,'end_user','local',$4,'doc.txt',5,'txt','text/plain')`, id, d.Tenant, user, "upload_files/"+d.Tenant+"/"+id+".txt")
+	objects := blob.Local{Root: d.dir + "/storage"}
+	if err := objects.Create(ctx, "upload_files/"+d.Tenant+"/"+id+".txt", []byte("hello")); err != nil {
+		t.Fatal(err)
+	}
 	ref := object{"id": id, "kind": "upload"}
 	request["file_ids"] = []object{ref}
 	request["optional_file_ids"] = []object{ref}
@@ -97,6 +102,25 @@ func TestDeploymentFilesJourney(t *testing.T) {
 	}
 	if d.json(token, "POST", resolve, object{"files": []object{{"id": id, "kind": "other"}}}, 400)["code"] != "invalid_request" {
 		t.Fatal("invalid kind")
+	}
+	link := strings.TrimPrefix(owned["url"].(string), d.URL)
+	b, h := d.service("", "GET", link, nil, 200)
+	if string(b) != "hello" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename*=UTF-8''doc.txt" || h.Get("Content-Length") != "5" {
+		t.Fatal("unsafe file response", h)
+	}
+	d.service("", "GET", strings.Replace(link, id, uuid.NewString(), 1), nil, 404)
+	d.service("", "GET", "/files/appdeploy/"+id+"/content?token="+token, nil, 401)
+	_, contentToken, _ := strings.Cut(link, "?token=")
+	d.service(contentToken, "POST", resolve, refs, 401)
+	pgtest.Exec(t, db, "UPDATE upload_files SET mime_type=' IMAGE/PNG ; charset=UTF-8' WHERE id=$1", id)
+	b, h = d.service("", "HEAD", link, nil, 200)
+	if len(b) != 0 || h.Get("Content-Type") != "image/png" || h.Get("Content-Disposition") != "" || h.Get("Content-Length") != "5" {
+		t.Fatal(h)
+	}
+	pgtest.Exec(t, db, "UPDATE upload_files SET mime_type='image/svg+xml', name='图 1.svg' WHERE id=$1", id)
+	_, h = d.service("", "GET", link, nil, 200)
+	if h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename*=UTF-8''%E5%9B%BE%201.svg" {
+		t.Fatal(h)
 	}
 	pgtest.Exec(t, db, "DELETE FROM end_users WHERE id=$1", user)
 	if d.json(token, "POST", resolve, refs, 404)["code"] != "file_not_found" {

@@ -2,9 +2,14 @@ package transport
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -13,6 +18,7 @@ import (
 func (a API) RegisterDeploymentFiles(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("POST /inner/api/enterprise/file-grants", guard(a.mintDeploymentGrant))
 	mux.HandleFunc("POST /files/appdeploy/resolve", a.deploymentHandler("resolve", a.resolveDeployment))
+	mux.HandleFunc("GET /files/appdeploy/{file}/content", a.deploymentContent)
 }
 
 type deploymentAction func(http.ResponseWriter, *http.Request, domain.DeploymentUser) error
@@ -156,4 +162,38 @@ func (a API) resolveDeployment(w http.ResponseWriter, r *http.Request, user doma
 	}
 	files, err := a.Service.Files.ResolveDeploymentFiles(r.Context(), user, refs, time.Now())
 	return respond(w, 200, object{"files": files}, err)
+}
+
+func (a API) deploymentContent(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	raw := r.PathValue("file")
+	id, err := uuid.Parse(raw)
+	if err != nil || len(raw) != 36 {
+		writeError(w, domain.ErrGrantFile)
+		return
+	}
+	file, reader, err := a.Service.Files.DeploymentContent(r.Context(), id.String(), r.URL.Query().Get("token"), time.Now())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer reader.Close()
+	h.Set("X-Content-Type-Options", "nosniff")
+	kind, _, _ := strings.Cut(file.Media, ";")
+	media := strings.ToLower(strings.TrimSpace(kind))
+	switch media {
+	case "image/jpeg", "image/png", "image/gif", "image/webp":
+		h.Set("Content-Type", media)
+	default:
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+strings.ReplaceAll(url.QueryEscape(file.Name), "+", "%20"))
+	}
+	if file.Size > 0 {
+		h.Set("Content-Length", strconv.FormatInt(file.Size, 10))
+	}
+	w.WriteHeader(200)
+	if r.Method != http.MethodHead {
+		_, _ = io.CopyN(w, reader, file.Size)
+	}
 }

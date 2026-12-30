@@ -92,7 +92,6 @@ GET	/fastopenapi/docs
 GET	/fastopenapi/openapi.json
 GET	/fastopenapi/redoc
 GET	/files/
-GET	/files/appdeploy/<uuid:file_id>/content
 GET	/files/openapi.json
 GET	/files/swagger-ui.html
 GET	/inner/api/

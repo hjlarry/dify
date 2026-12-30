@@ -2,7 +2,11 @@ package usecase
 
 import (
 	"context"
+	"errors"
+	"io"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -87,4 +91,51 @@ func (f Files) deploymentLinks(refs []domain.GrantFileRef, files map[domain.Gran
 		out[i] = domain.Object{"id": ref.ID, "ok": true, "error": nil, "kind": ref.Kind, "name": file.Name, "size": file.Size, "extension": file.Extension, "mime_type": file.Media, "url": external, "internal_url": internal}
 	}
 	return out, nil
+}
+
+// DeploymentContent serves an independently expiring URL. The kind and ID
+// come from the signed claims. A tool file owned by an Agent run stays private.
+func (f Files) DeploymentContent(ctx context.Context, id, token string, now time.Time) (domain.Upload, io.ReadCloser, error) {
+	var u domain.Upload
+	kind, err := f.contentKind(token, id, now)
+	if err != nil {
+		return u, nil, err
+	}
+	var tenant string
+	if kind == "tool" {
+		tenant, err = f.Store.SignedToolTenant(ctx, id)
+		if err == nil {
+			u, err = f.Store.ToolFile(ctx, tenant, id)
+		}
+	} else {
+		tenant, err = f.Store.SignedTenant(ctx, id)
+		if err == nil {
+			u, err = f.Store.Upload(ctx, tenant, id)
+		}
+	}
+	if errors.Is(err, domain.ErrPreview) || errors.Is(err, domain.ErrFile) {
+		return u, nil, domain.ErrGrantFile
+	}
+	if err != nil {
+		return u, nil, err
+	}
+	if kind == "tool" {
+		if u.AgentRun != "" || tenant == "" || !strings.HasPrefix(u.Key, "tools/"+tenant+"/") || path.Clean(u.Key) != u.Key {
+			return u, nil, domain.ErrGrantFile
+		}
+	} else if !u.Readable() {
+		return u, nil, domain.ErrGrantFile
+	}
+	stream, size, err := f.Objects.Stream(ctx, u.Key)
+	if err != nil {
+		return u, nil, domain.ErrGrantFile
+	}
+	if u.Size <= 0 && size >= 0 {
+		u.Size = size
+	}
+	if u.Size < 0 || size >= 0 && size != u.Size {
+		stream.Close()
+		return u, nil, domain.ErrGrantFile
+	}
+	return u, stream, nil
 }
