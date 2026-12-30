@@ -20,6 +20,10 @@ type Datasets interface {
 	SaveDataset(context.Context, domain.Scope, domain.DatasetChange) (string, error)
 	RemoveDataset(context.Context, domain.Scope) error
 }
+type ModelCatalog interface {
+	Models
+	AvailableModels(context.Context, provider.Scope, string) ([]provider.Object, error)
+}
 type Models interface {
 	Resolve(context.Context, provider.Scope, provider.Target) (provider.Model, error)
 }

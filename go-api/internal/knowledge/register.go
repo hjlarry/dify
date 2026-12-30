@@ -34,7 +34,7 @@ type Dependencies struct {
 	Embedding     usecase.EmbeddingClient
 	TokenCounter  usecase.TokenCounter
 	External      domain.ExternalGateway
-	Models        usecase.Models
+	Models        usecase.ModelCatalog
 	Tags          app.Tags
 	Objects       blob.Store
 	Extractor     document.Extractor
@@ -123,7 +123,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		s.Transfers = usecase.NewTransfers(store, deps.Objects, transferLimits())
 	}
 	if mux != nil {
-		transport.API{Service: s, Required: required, Remote: adapter.NewRemoteFiles()}.Register(mux)
+		transport.API{Service: s, Catalog: deps.Models, Required: required, Remote: adapter.NewRemoteFiles()}.Register(mux)
 	}
 	return s
 }

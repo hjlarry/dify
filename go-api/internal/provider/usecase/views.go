@@ -279,3 +279,31 @@ func (s *Service) LLMMode(ctx context.Context, sc domain.Scope, t domain.Target)
 	mode, _ := props["mode"].(string)
 	return cmp.Or(mode, "completion"), nil
 }
+
+func (s *Service) AvailableModels(ctx context.Context, scope domain.Scope, typ string) ([]Object, error) {
+	if !domain.ValidType(typ) {
+		return nil, domain.ErrInvalid
+	}
+	ws, err := s.Workspace(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	rows := []Object{}
+	for _, p := range ws.Providers {
+		if !p.Supports(typ) {
+			continue
+		}
+		models, err := s.Models(ctx, ws, p, typ)
+		if err != nil {
+			return nil, err
+		}
+		if len(models) == 0 {
+			continue
+		}
+		v := ws.Simple(p)
+		delete(v, "supported_model_types")
+		v["status"], v["models"] = "active", models
+		rows = append(rows, v)
+	}
+	return rows, nil
+}

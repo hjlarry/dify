@@ -181,30 +181,9 @@ func (a API) defaults(w http.ResponseWriter, r *http.Request, s domain.Scope) er
 }
 
 func (a API) available(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	typ := r.PathValue("type")
-	if !domain.ValidType(typ) {
-		return domain.ErrInvalid
-	}
-	ws, err := a.Service.Workspace(r.Context(), s)
+	rows, err := a.Service.AvailableModels(r.Context(), s, r.PathValue("type"))
 	if err != nil {
 		return err
-	}
-	rows := []object{}
-	for _, p := range ws.Providers {
-		if !p.Supports(typ) {
-			continue
-		}
-		models, err := a.Service.Models(r.Context(), ws, p, typ)
-		if err != nil {
-			return err
-		}
-		if len(models) == 0 {
-			continue
-		}
-		v := ws.Simple(p)
-		delete(v, "supported_model_types")
-		v["status"], v["models"] = "active", models
-		rows = append(rows, v)
 	}
 	httpserver.WriteJSON(w, 200, object{"data": rows})
 	return nil

@@ -11,9 +11,11 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 type API struct {
+	Catalog        usecase.ModelCatalog
 	Remote         RemoteFiles
 	scoped         *http.ServeMux
 	documentRoutes *http.ServeMux
@@ -113,6 +115,7 @@ func (a API) Register(root *http.ServeMux) {
 	a.websites(root)
 	a.notion(root)
 	a.credentials(root)
+	a.handle(root, "GET", "/v1/workspaces/current/models/model-types/{type}", "", false, a.availableModels)
 	for _, base := range []string{console, service} {
 		root.Handle(base, mux)
 		root.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {
@@ -270,4 +273,16 @@ func (a API) admit(r *http.Request, tenant, path string) error {
 	paid := path == segments || path == child || path == children
 	vector := write && (paid || path == segment || path == doc || strings.HasPrefix(path, doc+"/update") || strings.HasPrefix(path, "/{dataset}/document/create"))
 	return a.Service.CheckKnowledgeWrite(r.Context(), tenant, vector, paid)
+}
+
+func (a API) availableModels(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	if a.Catalog == nil {
+		return identity.ErrUnavailable
+	}
+	rows, err := a.Catalog.AvailableModels(r.Context(), provider.Scope{Tenant: scope.Tenant, Account: scope.Account}, r.PathValue("type"))
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, object{"data": rows})
+	return nil
 }

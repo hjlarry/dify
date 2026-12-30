@@ -206,7 +206,6 @@ GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/e
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
 GET	/v1/openapi.json
 GET	/v1/swagger-ui.html
-GET	/v1/workspaces/current/models/model-types/<string:model_type>
 PATCH	/api/connections/<uuid:connection_id>
 PATCH	/console/api/knowledge-fs/agent-access/grants/<string:grant_id>
 PATCH	/console/api/knowledge-fs/agent-access/workspace
