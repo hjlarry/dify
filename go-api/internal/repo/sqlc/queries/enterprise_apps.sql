@@ -58,3 +58,42 @@ CROSS JOIN LATERAL (
  ) recent
 ) calls
 ORDER BY p.ordinal;
+
+-- name: EnterprisePublication :one
+-- A save to the current Agent version can advance its publication timestamp
+-- without adding a visible entry to the Studio version history.
+WITH history AS (
+ SELECT v.id,row_number() OVER (ORDER BY v.version) AS ordinal
+ FROM agent_config_snapshots v JOIN agents g ON g.id=v.agent_id AND g.tenant_id=v.tenant_id
+ WHERE v.tenant_id=sqlc.arg(tenant)::text::uuid AND v.agent_id=nullif(sqlc.arg(agent)::text,'')::uuid
+ AND EXISTS (SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=v.tenant_id AND r.agent_id=v.agent_id
+  AND r.current_snapshot_id=v.id AND (r.operation IN ('publish_draft','save_new_version','save_to_roster','restore_version')
+    OR (g.source='imported' AND r.operation='import_package')))
+)
+SELECT (CASE WHEN a.mode IN ('workflow','advanced-chat') THEN (
+  SELECT count(*) FROM workflows h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id AND h.version<>'draft')
+  ELSE (SELECT count(*) FROM history) END)::bigint AS versions,
+ w.version,w.version_number,w.marked_name,w.marked_comment,w.created_at AS workflow_created,
+ v.version_note,v.created_at AS snapshot_created,
+ (SELECT max(r.created_at) FROM agent_config_revisions r WHERE r.tenant_id=v.tenant_id AND r.agent_id=v.agent_id
+  AND r.current_snapshot_id=v.id)::timestamp AS revised,
+ coalesce((SELECT ordinal FROM history WHERE history.id=v.id),0)::bigint AS snapshot_number,
+ c.id AS creator,c.name AS creator_name,c.email AS creator_email,
+ (CASE WHEN a.mode='workflow' THEN coalesce(w.graph,'{}') ELSE '{}' END)::text AS graph,
+ s.code,m.status AS mcp_status,m.server_code,
+ (SELECT count(*) FROM api_tokens k WHERE k.type='app' AND k.app_id=a.id)::bigint AS api_keys
+FROM apps a
+LEFT JOIN workflows w ON w.id=nullif(sqlc.arg(published)::text,'')::uuid AND w.tenant_id=a.tenant_id AND w.app_id=a.id
+LEFT JOIN agent_config_snapshots v ON v.id=nullif(sqlc.arg(published)::text,'')::uuid AND v.tenant_id=a.tenant_id
+ AND v.agent_id=nullif(sqlc.arg(agent)::text,'')::uuid
+LEFT JOIN accounts c ON c.id=coalesce(w.created_by,v.created_by)
+LEFT JOIN sites s ON s.app_id=a.id
+LEFT JOIN app_mcp_servers m ON m.app_id=a.id AND m.tenant_id=a.tenant_id
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid LIMIT 1;
+
+-- name: EnterpriseTriggers :many
+SELECT t.id::text AS id,t.node_id,t.title,t.trigger_type,t.provider_name,t.status,h.webhook_id
+FROM app_triggers t LEFT JOIN workflow_webhook_triggers h
+ ON t.trigger_type='trigger-webhook' AND h.tenant_id=t.tenant_id AND h.app_id=t.app_id AND h.node_id=t.node_id
+WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.app_id=sqlc.arg(app)::text::uuid
+ORDER BY t.created_at DESC,t.id DESC;

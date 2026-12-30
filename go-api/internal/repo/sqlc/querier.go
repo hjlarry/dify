@@ -510,6 +510,10 @@ type Querier interface {
 	// The page is selected before the per-app publication and usage checks.
 	// Never include private Agent backing apps or archived roster entries.
 	EnterpriseApps(ctx context.Context, arg EnterpriseAppsParams) ([]EnterpriseAppsRow, error)
+	// A save to the current Agent version can advance its publication timestamp
+	// without adding a visible entry to the Studio version history.
+	EnterprisePublication(ctx context.Context, arg EnterprisePublicationParams) (EnterprisePublicationRow, error)
+	EnterpriseTriggers(ctx context.Context, arg EnterpriseTriggersParams) ([]EnterpriseTriggersRow, error)
 	// Merge under the conflict lock so simultaneous exclusions never lose one another.
 	ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error
 	ExcludeSandboxEvents(ctx context.Context, arg ExcludeSandboxEventsParams) error

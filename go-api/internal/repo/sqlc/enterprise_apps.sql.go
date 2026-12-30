@@ -160,3 +160,146 @@ func (q *Queries) EnterpriseApps(ctx context.Context, arg EnterpriseAppsParams) 
 	}
 	return items, nil
 }
+
+const enterprisePublication = `-- name: EnterprisePublication :one
+WITH history AS (
+ SELECT v.id,row_number() OVER (ORDER BY v.version) AS ordinal
+ FROM agent_config_snapshots v JOIN agents g ON g.id=v.agent_id AND g.tenant_id=v.tenant_id
+ WHERE v.tenant_id=$3::text::uuid AND v.agent_id=nullif($2::text,'')::uuid
+ AND EXISTS (SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=v.tenant_id AND r.agent_id=v.agent_id
+  AND r.current_snapshot_id=v.id AND (r.operation IN ('publish_draft','save_new_version','save_to_roster','restore_version')
+    OR (g.source='imported' AND r.operation='import_package')))
+)
+SELECT (CASE WHEN a.mode IN ('workflow','advanced-chat') THEN (
+  SELECT count(*) FROM workflows h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id AND h.version<>'draft')
+  ELSE (SELECT count(*) FROM history) END)::bigint AS versions,
+ w.version,w.version_number,w.marked_name,w.marked_comment,w.created_at AS workflow_created,
+ v.version_note,v.created_at AS snapshot_created,
+ (SELECT max(r.created_at) FROM agent_config_revisions r WHERE r.tenant_id=v.tenant_id AND r.agent_id=v.agent_id
+  AND r.current_snapshot_id=v.id)::timestamp AS revised,
+ coalesce((SELECT ordinal FROM history WHERE history.id=v.id),0)::bigint AS snapshot_number,
+ c.id AS creator,c.name AS creator_name,c.email AS creator_email,
+ (CASE WHEN a.mode='workflow' THEN coalesce(w.graph,'{}') ELSE '{}' END)::text AS graph,
+ s.code,m.status AS mcp_status,m.server_code,
+ (SELECT count(*) FROM api_tokens k WHERE k.type='app' AND k.app_id=a.id)::bigint AS api_keys
+FROM apps a
+LEFT JOIN workflows w ON w.id=nullif($1::text,'')::uuid AND w.tenant_id=a.tenant_id AND w.app_id=a.id
+LEFT JOIN agent_config_snapshots v ON v.id=nullif($1::text,'')::uuid AND v.tenant_id=a.tenant_id
+ AND v.agent_id=nullif($2::text,'')::uuid
+LEFT JOIN accounts c ON c.id=coalesce(w.created_by,v.created_by)
+LEFT JOIN sites s ON s.app_id=a.id
+LEFT JOIN app_mcp_servers m ON m.app_id=a.id AND m.tenant_id=a.tenant_id
+WHERE a.tenant_id=$3::text::uuid AND a.id=$4::text::uuid LIMIT 1
+`
+
+type EnterprisePublicationParams struct {
+	Published string `json:"published"`
+	Agent     string `json:"agent"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+}
+
+type EnterprisePublicationRow struct {
+	Versions        int64            `json:"versions"`
+	Version         *string          `json:"version"`
+	VersionNumber   *int32           `json:"version_number"`
+	MarkedName      *string          `json:"marked_name"`
+	MarkedComment   *string          `json:"marked_comment"`
+	WorkflowCreated pgtype.Timestamp `json:"workflow_created"`
+	VersionNote     *string          `json:"version_note"`
+	SnapshotCreated pgtype.Timestamp `json:"snapshot_created"`
+	Revised         pgtype.Timestamp `json:"revised"`
+	SnapshotNumber  int64            `json:"snapshot_number"`
+	Creator         pgtype.UUID      `json:"creator"`
+	CreatorName     *string          `json:"creator_name"`
+	CreatorEmail    *string          `json:"creator_email"`
+	Graph           string           `json:"graph"`
+	Code            *string          `json:"code"`
+	McpStatus       *string          `json:"mcp_status"`
+	ServerCode      *string          `json:"server_code"`
+	ApiKeys         int64            `json:"api_keys"`
+}
+
+// A save to the current Agent version can advance its publication timestamp
+// without adding a visible entry to the Studio version history.
+func (q *Queries) EnterprisePublication(ctx context.Context, arg EnterprisePublicationParams) (EnterprisePublicationRow, error) {
+	row := q.db.QueryRow(ctx, enterprisePublication,
+		arg.Published,
+		arg.Agent,
+		arg.Tenant,
+		arg.App,
+	)
+	var i EnterprisePublicationRow
+	err := row.Scan(
+		&i.Versions,
+		&i.Version,
+		&i.VersionNumber,
+		&i.MarkedName,
+		&i.MarkedComment,
+		&i.WorkflowCreated,
+		&i.VersionNote,
+		&i.SnapshotCreated,
+		&i.Revised,
+		&i.SnapshotNumber,
+		&i.Creator,
+		&i.CreatorName,
+		&i.CreatorEmail,
+		&i.Graph,
+		&i.Code,
+		&i.McpStatus,
+		&i.ServerCode,
+		&i.ApiKeys,
+	)
+	return i, err
+}
+
+const enterpriseTriggers = `-- name: EnterpriseTriggers :many
+SELECT t.id::text AS id,t.node_id,t.title,t.trigger_type,t.provider_name,t.status,h.webhook_id
+FROM app_triggers t LEFT JOIN workflow_webhook_triggers h
+ ON t.trigger_type='trigger-webhook' AND h.tenant_id=t.tenant_id AND h.app_id=t.app_id AND h.node_id=t.node_id
+WHERE t.tenant_id=$1::text::uuid AND t.app_id=$2::text::uuid
+ORDER BY t.created_at DESC,t.id DESC
+`
+
+type EnterpriseTriggersParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+type EnterpriseTriggersRow struct {
+	ID           string  `json:"id"`
+	NodeID       string  `json:"node_id"`
+	Title        string  `json:"title"`
+	TriggerType  string  `json:"trigger_type"`
+	ProviderName *string `json:"provider_name"`
+	Status       string  `json:"status"`
+	WebhookID    *string `json:"webhook_id"`
+}
+
+func (q *Queries) EnterpriseTriggers(ctx context.Context, arg EnterpriseTriggersParams) ([]EnterpriseTriggersRow, error) {
+	rows, err := q.db.Query(ctx, enterpriseTriggers, arg.Tenant, arg.App)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EnterpriseTriggersRow{}
+	for rows.Next() {
+		var i EnterpriseTriggersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.Title,
+			&i.TriggerType,
+			&i.ProviderName,
+			&i.Status,
+			&i.WebhookID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

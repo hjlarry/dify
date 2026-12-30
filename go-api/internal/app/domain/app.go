@@ -84,6 +84,11 @@ type Filter struct {
 	Page, Limit                                 int
 }
 
+type EnterpriseEndpoints struct {
+	Web, API *string
+	Webhook  string
+}
+
 type EnterpriseFilter struct {
 	Workspaces, Modes []string
 	Search, Ordering  string
@@ -111,6 +116,7 @@ type Key struct {
 
 type Store interface {
 	EnterpriseApps(ctx context.Context, filter EnterpriseFilter) (Page, error)
+	EnterpriseApp(ctx context.Context, id string, endpoints EnterpriseEndpoints) (View, error)
 	connection.Store
 	GuestPublication(ctx context.Context, guest connection.Guest, requested, conversation string) (GuestPublication, error)
 	archive.Index
