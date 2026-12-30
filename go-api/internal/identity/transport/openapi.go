@@ -2,6 +2,7 @@ package transport
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
@@ -52,6 +53,8 @@ func NewOpenAPI(c Console) *OpenAPI {
 // Stamp also covers preflight requests and errors outside the mux.
 func (o *OpenAPI) Stamp(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Version", domain.InstalledVersion)
+		w.Header().Set("X-Env", cmp.Or(o.Auth.Config.DeployEnv, "PRODUCTION"))
 		if !o.Auth.Config.DisableOpenAPI && strings.HasPrefix(r.URL.Path, "/openapi/v1/") {
 			w.Header().Set(catalogHeader, o.fingerprint)
 		}
@@ -100,7 +103,7 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		httpserver.WriteJSON(w, 200, struct {
 			Version string `json:"version"`
 			Edition string `json:"edition"`
-		}{"1.21.1", o.Auth.Config.Edition})
+		}{domain.InstalledVersion, o.Auth.Config.Edition})
 	})
 	mux.HandleFunc("GET /openapi/v1/_catalog", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

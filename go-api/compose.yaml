@@ -6,7 +6,7 @@ x-database-url: &database-url "postgresql://postgres:${POSTGRES_PASSWORD:?set PO
 x-go: &go
   restart: unless-stopped
   stop_grace_period: 35s
-  environment:
+  environment: &go-env
     DATABASE_URL: *database-url
     REDIS_URL: "redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0"
     SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
@@ -146,6 +146,10 @@ services:
         condition: service_healthy
   api:
     <<: *go
+    environment:
+      <<: *go-env
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      DEPLOY_ENV: ${DEPLOY_ENV:-PRODUCTION}
     image: *api-image
     build:
       context: .

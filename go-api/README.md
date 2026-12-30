@@ -19,6 +19,8 @@ Open [the installer](http://127.0.0.1:3000/install), set up the owner, install a
 
 - The setup script creates a private `.env` from [.env.example](.env.example) with seven independent random keys. It refuses to overwrite an existing file. Keep it with the backups. Avoid printing resolved configuration. Use hex credentials for the two URL passwords.
 - Change `API_PORT` or `WEB_PORT` in `.env` before starting if necessary. The browser addresses, CORS origins and published ports use the same loopback host. Internal consumers use service DNS. Only API and Web publish ports.
+- Set `DEPLOY_ENV` to label API responses. It defaults to `PRODUCTION`. Leave `ADMIN_API_KEY` blank to disable the administrative endpoints. A configured key grants access to workspace administration as well as diagnostics, so keep it private and send it as a bearer token.
+- `GET /threads` reports Go goroutine IDs and function names. `GET /db-pool-stat` reports pgxpool capacity, idle and acquired connections. The pool has no overflow. Timeout and recycle values are the connection establishment timeout and maximum lifetime in seconds.
 - The one-shot migration service should exit with status 0. `/health` and `/healthz` check the process. `/readyz` checks PostgreSQL and Redis. Inspect `docker compose logs migrate api worker plugin-daemon` if startup stalls. Confirm worker progress with an indexed test document or a scheduled workflow.
 - `docker compose restart api worker` keeps the original credentials, keys and storage. `docker compose down` preserves named volumes. Avoid `down -v` when retaining data.
 

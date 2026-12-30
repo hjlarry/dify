@@ -309,6 +309,12 @@ func (c *Console) RequireAdmin(ctx context.Context, token string) error {
 	if err := c.RequireInstalled(ctx); err != nil {
 		return err
 	}
+	return c.CheckAdminKey(token)
+}
+
+// Diagnostics remain accessible with the configured admin key even when the
+// installation has no workspace or the database is unavailable.
+func (c *Console) CheckAdminKey(token string) error {
 	key := c.Config.AdminAPIKey
 	if key != "" && token == "" {
 		return domain.Reject(401, "unauthorized", "Authorization header is missing.")

@@ -116,7 +116,6 @@ GET	/console/api/swagger-ui.html
 GET	/console/api/workflow-run-archives
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
-GET	/db-pool-stat
 GET	/fastopenapi/docs
 GET	/fastopenapi/openapi.json
 GET	/fastopenapi/redoc
@@ -156,7 +155,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
 GET	/swaggerui/<path:filename>
-GET	/threads
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/background-tasks
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/bulk-jobs/<string:job_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-batches/<string:batch_id>

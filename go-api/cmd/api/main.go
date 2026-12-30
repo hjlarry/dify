@@ -41,6 +41,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer b.Close()
+	mux.HandleFunc("GET /threads", b.Console.Admin(httpserver.Threads))
+	mux.HandleFunc("GET /db-pool-stat", b.Console.Admin(httpserver.PoolStats(b.Storage.PG)))
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		check, cancel := context.WithTimeout(r.Context(), 2*time.Second)

@@ -328,3 +328,14 @@ func (c Console) refresh(w http.ResponseWriter, r *http.Request) {
 	c.tokens(w, tokens)
 	httpserver.WriteJSON(w, 200, map[string]string{"result": "success"})
 }
+
+func (c Console) Admin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if err := c.Auth.CheckAdminKey(c.accessToken(r)); err != nil {
+			WriteError(w, err)
+			return
+		}
+		next(w, r)
+	}
+}

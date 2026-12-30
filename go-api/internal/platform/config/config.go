@@ -209,6 +209,7 @@ func loadTracing() Tracing {
 }
 
 type Console struct {
+	DeployEnv                                                                                  string
 	CreatorsURL, CreatorsOAuthClient                                                           string
 	LicenseExpiryNotice                                                                        bool
 	CheckUpdateURL                                                                             string
@@ -248,6 +249,7 @@ func loadConsole(edition string) Console {
 		perMinute = 500
 	}
 	return Console{
+		DeployEnv:           envOr("DEPLOY_ENV", "PRODUCTION"),
 		LicenseExpiryNotice: envBool("ENABLE_LICENSE_EXPIRY_NOTICE", true),
 		DisableOpenAPI:      !envBool("OPENAPI_ENABLED", true),
 		DisableOpenMCP:      !envBool("OPENAPI_MCP_ENABLED", true),
