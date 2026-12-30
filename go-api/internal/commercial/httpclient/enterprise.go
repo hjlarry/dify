@@ -376,3 +376,25 @@ func (e *enterpriseClient) WorkspacePolicy(ctx context.Context, tenant string) (
 	}
 	return out.Permission, nil
 }
+
+func (e *enterpriseClient) JoinDefaultWorkspace(ctx context.Context, account string) error {
+	if !e.enterprise {
+		return nil
+	}
+	if uuid.Validate(account) != nil {
+		return errScope
+	}
+	var out struct {
+		Joined  *bool   `json:"joined"`
+		Message *string `json:"message"`
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if err := e.main.request(ctx, http.MethodPost, "/default-workspace/members", nil, nil, map[string]string{"account_id": account}, &out); err != nil {
+		return err
+	}
+	if out.Joined == nil || out.Message == nil {
+		return errors.New("invalid default workspace response")
+	}
+	return nil
+}

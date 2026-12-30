@@ -15,6 +15,7 @@ import (
 )
 
 func TestEnterprisePermissions(t *testing.T) {
+	const account = "2d753473-eeb7-4d81-99a4-9ad1593f7ab9"
 	var writes atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Enterprise-Api-Secret-Key") != "ee" {
@@ -25,6 +26,12 @@ func TestEnterprisePermissions(t *testing.T) {
 		}
 		q := r.URL.Query()
 		switch r.Method + " " + r.URL.Path {
+		case "POST /inner/api/default-workspace/members":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body) != 1 || body["account_id"] != account {
+				t.Error("incorrect default membership request")
+			}
+			fmt.Fprint(w, `{"joined":false,"message":"not configured"}`)
 		case "GET /inner/api/webapp/access-mode/id":
 			switch app := q.Get("appId"); app {
 			case "missing":
@@ -121,6 +128,12 @@ func TestEnterprisePermissions(t *testing.T) {
 		if ok != (user == "user") || (err != nil) != (user == "malformed" || user == "unavailable") {
 			t.Errorf("%s app permission: %v %v", user, ok, err)
 		}
+	}
+	if err := p.JoinDefaultWorkspace(ctx, account); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.JoinDefaultWorkspace(ctx, "invalid"); err == nil {
+		t.Fatal("invalid default member")
 	}
 	if got, err := p.SystemInfo(ctx); err != nil || got["license"] == nil {
 		t.Fatal(got, err)

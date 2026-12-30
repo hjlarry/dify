@@ -116,6 +116,7 @@ type AccountStore interface {
 }
 
 type Sessions interface {
+	WithWorkspaceQuota(context.Context, func(context.Context, func(context.Context) error) error) error
 	MailQueue
 	AccessQueue
 	EmailTokens

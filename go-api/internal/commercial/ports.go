@@ -99,6 +99,7 @@ type EnterprisePort interface {
 	AppWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AppDeletable(ctx context.Context, appID string) (bool, error)
 	SystemInfo(ctx context.Context) (map[string]any, error)
+	JoinDefaultWorkspace(ctx context.Context, accountID string) error
 	WorkspaceInfo(ctx context.Context, tenantID string) (map[string]any, error)
 	WorkspacePolicy(context.Context, string) (WorkspacePolicy, error)
 	Permissions(ctx context.Context, tenantID, accountID string, resources Resources) (Permissions, error)
@@ -227,6 +228,7 @@ func (CommunityPorts) Balance(context.Context, string, string) (Balance, error) 
 	return Balance{Quota: -1, Available: -1}, nil
 }
 func (CommunityPorts) ConsumeCapped(context.Context, QuotaRequest) (int64, error) { return 0, nil }
+func (CommunityPorts) JoinDefaultWorkspace(context.Context, string) error         { return nil }
 func (CommunityPorts) SystemInfo(context.Context) (map[string]any, error) {
 	return map[string]any{}, nil
 }

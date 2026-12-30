@@ -18,3 +18,8 @@ type OwnerWorkspace struct {
 	Prepare      func(context.Context) error
 	BeforeCommit func(context.Context) error
 }
+
+var (
+	ErrWorkspaceCreationDenied = Reject(400, "not_allowed_create_workspace", "Workspace not found, please contact system admin to invite you to join in a workspace.")
+	ErrWorkspaceLimit          = Reject(400, "limit_exceeded", "Unable to create workspace because the maximum workspace limit was exceeded")
+)

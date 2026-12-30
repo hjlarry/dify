@@ -200,20 +200,20 @@ func loadTracing() Tracing {
 }
 
 type Console struct {
-	DisableOpenAPI, DisableBearer, DisableOpenMCP                                 bool
-	OpenAPIPerMinute                                                              int
-	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                    string
-	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                               bool
-	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education bool
-	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain          string
-	RedisPrefix, StoragePath, InitPassword, EmailLocales                          string
-	RegisterTTL, RegisterLockout                                                  time.Duration
-	ResetTTL, ResetLockout                                                        time.Duration
-	TransferTTL, TransferLockout                                                  time.Duration
-	EmailIPLimit                                                                  int
-	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                time.Duration
-	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, MailConfigured          bool
-	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace       bool
+	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
+	OpenAPIPerMinute                                                                           int
+	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                                 string
+	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                                            bool
+	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education              bool
+	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                       string
+	RedisPrefix, StoragePath, InitPassword, EmailLocales                                       string
+	RegisterTTL, RegisterLockout                                                               time.Duration
+	ResetTTL, ResetLockout                                                                     time.Duration
+	TransferTTL, TransferLockout                                                               time.Duration
+	EmailIPLimit                                                                               int
+	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                             time.Duration
+	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, AllowCreateWorkspace, MailConfigured bool
+	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace                    bool
 }
 
 func loadConsole(edition string) Console {
@@ -260,7 +260,8 @@ func loadConsole(edition string) Console {
 		LoginLockout:    time.Duration(envIntOr("LOGIN_LOCKOUT_DURATION", 86400)) * time.Second,
 		PasswordLogin:   envBool("ENABLE_EMAIL_PASSWORD_LOGIN", true), CodeLogin: envBool("ENABLE_EMAIL_CODE_LOGIN", false),
 		SocialLogin: envBool("ENABLE_SOCIAL_OAUTH_LOGIN", false), AllowRegister: envBool("ALLOW_REGISTER", false),
-		MailConfigured: os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
+		AllowCreateWorkspace: envBool("ALLOW_CREATE_WORKSPACE", false),
+		MailConfigured:       os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
 		LearnApp: envBool("ENABLE_LEARN_APP", true), Marketplace: envBool("MARKETPLACE_ENABLED", true),
 		Creators: envBool("CREATORS_PLATFORM_FEATURES_ENABLED", true), PublicAccess: envBool("WEBAPP_PUBLIC_ACCESS_ENABLED", true),
 		Tour: envBool("ENABLE_STEP_BY_STEP_TOUR", false), Trace: envBool("OPS_AGENT_TRACE_ENABLED", false),
