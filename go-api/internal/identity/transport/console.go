@@ -22,6 +22,7 @@ const prefix = "/console/api/"
 const bodyLimit = 1 << 20
 
 func (c Console) Register(mux *http.ServeMux) {
+	c.registerProvider(mux)
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
 	c.registerPasswordFlows(mux)

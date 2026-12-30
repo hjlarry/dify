@@ -264,10 +264,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
 POST	/console/api/mcp/authorize
-POST	/console/api/oauth/provider
-POST	/console/api/oauth/provider/account
-POST	/console/api/oauth/provider/authorize
-POST	/console/api/oauth/provider/token
 POST	/console/api/workflow-run-archives/downloads
 POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
