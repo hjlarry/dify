@@ -93,3 +93,14 @@ func (s *Sessions) withSocialClaim(ctx context.Context, keys []string, action do
 		return nil
 	})
 }
+
+func (s *Store) CompleteSocialLogin(ctx context.Context, a domain.LoginAccount, provider, subject, ip string, initialize bool) error {
+	n, err := sqlc.New(s.pool).CompleteSocialLogin(ctx, sqlc.CompleteSocialLoginParams{Account: a.ID, Email: a.Email, Provider: provider, Subject: subject, Ip: ip, Initialize: initialize})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrSocialClaim
+	}
+	return nil
+}

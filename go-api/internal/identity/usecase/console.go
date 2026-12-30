@@ -19,6 +19,7 @@ import (
 )
 
 type Console struct {
+	Social        domain.SocialProviders
 	LookupRelease domain.ReleaseLookup
 	Human         domain.HumanVerifier
 	Config        config.Config

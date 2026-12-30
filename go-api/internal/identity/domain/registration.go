@@ -8,6 +8,7 @@ var (
 )
 
 type Registration struct {
+	Initialized                                               bool
 	ID, Name, Email, Language, Zone, IP, Digest, Salt, Status string
 	Workspace                                                 *OwnerWorkspace
 }

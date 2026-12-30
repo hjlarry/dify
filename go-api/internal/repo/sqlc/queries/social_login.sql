@@ -10,3 +10,14 @@ FROM accounts a WHERE a.id=sqlc.arg(account)::text::uuid AND a.email=sqlc.arg(em
  AND a.status IN ('uninitialized','pending','active')
 ON CONFLICT (account_id,provider) DO UPDATE
 SET open_id=excluded.open_id,encrypted_token='',updated_at=now();
+
+-- name: CompleteSocialLogin :execrows
+-- A link may have been replaced while OAuth workspace provisioning ran.
+-- Recheck the binding before issuing any session for this subject.
+UPDATE accounts a SET last_login_at=now(),last_login_ip=sqlc.arg(ip)::text,updated_at=now(),
+  initialized_at=CASE WHEN sqlc.arg(initialize)::boolean AND status IN ('pending','uninitialized')
+                    THEN now() ELSE initialized_at END,
+  status=CASE WHEN status='pending' OR sqlc.arg(initialize)::boolean THEN 'active' ELSE status END
+WHERE a.id=sqlc.arg(account)::text::uuid AND a.email=sqlc.arg(email) AND a.status IN ('pending','uninitialized','active')
+ AND EXISTS(SELECT 1 FROM account_integrates i WHERE i.account_id=a.id AND i.provider=sqlc.arg(provider)
+             AND i.open_id=sqlc.arg(subject));

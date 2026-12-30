@@ -9,6 +9,42 @@ import (
 	"context"
 )
 
+const completeSocialLogin = `-- name: CompleteSocialLogin :execrows
+UPDATE accounts a SET last_login_at=now(),last_login_ip=$1::text,updated_at=now(),
+  initialized_at=CASE WHEN $2::boolean AND status IN ('pending','uninitialized')
+                    THEN now() ELSE initialized_at END,
+  status=CASE WHEN status='pending' OR $2::boolean THEN 'active' ELSE status END
+WHERE a.id=$3::text::uuid AND a.email=$4 AND a.status IN ('pending','uninitialized','active')
+ AND EXISTS(SELECT 1 FROM account_integrates i WHERE i.account_id=a.id AND i.provider=$5
+             AND i.open_id=$6)
+`
+
+type CompleteSocialLoginParams struct {
+	Ip         string `json:"ip"`
+	Initialize bool   `json:"initialize"`
+	Account    string `json:"account"`
+	Email      string `json:"email"`
+	Provider   string `json:"provider"`
+	Subject    string `json:"subject"`
+}
+
+// A link may have been replaced while OAuth workspace provisioning ran.
+// Recheck the binding before issuing any session for this subject.
+func (q *Queries) CompleteSocialLogin(ctx context.Context, arg CompleteSocialLoginParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeSocialLogin,
+		arg.Ip,
+		arg.Initialize,
+		arg.Account,
+		arg.Email,
+		arg.Provider,
+		arg.Subject,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const linkSocialAccount = `-- name: LinkSocialAccount :execrows
 INSERT INTO account_integrates(id,account_id,provider,open_id,encrypted_token)
 SELECT $1::text::uuid,a.id,$2,$3,''

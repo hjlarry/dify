@@ -25,7 +25,7 @@ func (s *Store) RegisterAccount(ctx context.Context, in domain.Registration) err
 		return err
 	}
 	n, err := q.CreateRegisteredAccount(ctx, sqlc.CreateRegisteredAccountParams{
-		Account: in.ID, Name: in.Name, Email: in.Email, Normalized: normalized, Digest: in.Digest, Salt: in.Salt,
+		Account: in.ID, Initialized: in.Initialized, Name: in.Name, Email: in.Email, Normalized: normalized, Digest: in.Digest, Salt: in.Salt,
 		Language: in.Language, Zone: in.Zone, Status: in.Status, Ip: in.IP,
 	})
 	if err != nil {

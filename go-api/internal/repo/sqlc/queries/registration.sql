@@ -4,10 +4,11 @@ SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(normalized)::text, 42));
 
 -- name: CreateRegisteredAccount :execrows
 INSERT INTO accounts(id,name,email,normalized_email,password,password_salt,
-    interface_language,interface_theme,timezone,status,last_login_ip,last_login_at)
+    interface_language,interface_theme,timezone,status,last_login_ip,last_login_at,initialized_at)
 SELECT sqlc.arg(account)::text::uuid,sqlc.arg(name)::text,sqlc.arg(email)::text,sqlc.arg(normalized)::text,
     nullif(sqlc.arg(digest)::text,''),nullif(sqlc.arg(salt)::text,''),
-    sqlc.arg(language)::text,'light',sqlc.arg(zone)::text,sqlc.arg(status)::text,sqlc.arg(ip)::text,now()
+    sqlc.arg(language)::text,'light',sqlc.arg(zone)::text,sqlc.arg(status)::text,sqlc.arg(ip)::text,now(),
+    CASE WHEN sqlc.arg(initialized)::boolean THEN now() END
 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email=sqlc.arg(normalized)::text)
 ON CONFLICT DO NOTHING;
 

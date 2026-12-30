@@ -76,6 +76,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 type AccountStore interface {
 	SocialAccount(ctx context.Context, provider, subject string) (LoginAccount, error)
 	LinkSocialAccount(ctx context.Context, a LoginAccount, provider, subject string) error
+	CompleteSocialLogin(ctx context.Context, a LoginAccount, provider, subject, ip string, initialize bool) error
 	ProviderApplication(context.Context, string) (ProviderApplication, error)
 	ProviderAccount(context.Context, string) (ProviderAccount, error)
 	ExploreBanners(context.Context, string) ([]ExploreBanner, error)

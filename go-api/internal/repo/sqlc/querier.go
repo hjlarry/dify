@@ -307,6 +307,9 @@ type Querier interface {
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	CompleteNetworkCleanup(ctx context.Context, arg CompleteNetworkCleanupParams) (int64, error)
+	// A link may have been replaced while OAuth workspace provisioning ran.
+	// Recheck the binding before issuing any session for this subject.
+	CompleteSocialLogin(ctx context.Context, arg CompleteSocialLoginParams) (int64, error)
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
 	ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error)

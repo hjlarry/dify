@@ -66,25 +66,27 @@ func (q *Queries) CreateOwnerMembership(ctx context.Context, arg CreateOwnerMemb
 
 const createRegisteredAccount = `-- name: CreateRegisteredAccount :execrows
 INSERT INTO accounts(id,name,email,normalized_email,password,password_salt,
-    interface_language,interface_theme,timezone,status,last_login_ip,last_login_at)
+    interface_language,interface_theme,timezone,status,last_login_ip,last_login_at,initialized_at)
 SELECT $1::text::uuid,$2::text,$3::text,$4::text,
     nullif($5::text,''),nullif($6::text,''),
-    $7::text,'light',$8::text,$9::text,$10::text,now()
+    $7::text,'light',$8::text,$9::text,$10::text,now(),
+    CASE WHEN $11::boolean THEN now() END
 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email=$4::text)
 ON CONFLICT DO NOTHING
 `
 
 type CreateRegisteredAccountParams struct {
-	Account    string `json:"account"`
-	Name       string `json:"name"`
-	Email      string `json:"email"`
-	Normalized string `json:"normalized"`
-	Digest     string `json:"digest"`
-	Salt       string `json:"salt"`
-	Language   string `json:"language"`
-	Zone       string `json:"zone"`
-	Status     string `json:"status"`
-	Ip         string `json:"ip"`
+	Account     string `json:"account"`
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	Normalized  string `json:"normalized"`
+	Digest      string `json:"digest"`
+	Salt        string `json:"salt"`
+	Language    string `json:"language"`
+	Zone        string `json:"zone"`
+	Status      string `json:"status"`
+	Ip          string `json:"ip"`
+	Initialized bool   `json:"initialized"`
 }
 
 func (q *Queries) CreateRegisteredAccount(ctx context.Context, arg CreateRegisteredAccountParams) (int64, error) {
@@ -99,6 +101,7 @@ func (q *Queries) CreateRegisteredAccount(ctx context.Context, arg CreateRegiste
 		arg.Zone,
 		arg.Status,
 		arg.Ip,
+		arg.Initialized,
 	)
 	if err != nil {
 		return 0, err
