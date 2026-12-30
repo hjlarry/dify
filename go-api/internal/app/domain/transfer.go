@@ -333,6 +333,8 @@ func SiteDocument(site map[string]any) map[string]any {
 type Transfers interface {
 	RosterAgentForApp(context.Context, Scope) (string, error)
 	ReadAgentPackage(context.Context, Scope, string, bool) (AgentExportSource, error)
+	ExistingWorkflowTools(context.Context, string) (map[string]string, error)
+	WorkflowPackageTools(context.Context, string, []string) ([]ToolPackageSource, error)
 	ReadAppPackage(context.Context, Scope, string, bool) (AppPackageSource, error)
 	DiscardPackageFiles(context.Context, Scope, []PackageFile)
 	ImportAgent(context.Context, Scope, AgentImport) (Scope, []View, error)

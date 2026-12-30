@@ -29,8 +29,25 @@ type PackagedTool struct {
 }
 
 type ToolPackageSource struct {
-	App, Workflow, Maintainer string
-	Definition                PackagedTool
+	App, Workflow, Maintainer                     string
+	ProviderID, Name, Label, Description, Privacy string
+	Icon, Parameters                              string
+	Labels                                        []string
+}
+
+// Decode provider configuration only after checking the caller's access
+// to the workflow. Inaccessible providers remain opaque references.
+func (s ToolPackageSource) Definition() (PackagedTool, error) {
+	var icon map[string]any
+	var params []any
+	if json.Unmarshal([]byte(s.Icon), &icon) != nil || json.Unmarshal([]byte(s.Parameters), &params) != nil {
+		return PackagedTool{}, ErrInvalid
+	}
+	labels := make([]any, len(s.Labels))
+	for i, v := range s.Labels {
+		labels[i] = v
+	}
+	return ParseToolDefinition(map[string]any{"provider_id": s.ProviderID, "name": s.Name, "label": s.Label, "description": s.Description, "icon": icon, "parameters": params, "labels": labels, "privacy_policy": s.Privacy})
 }
 
 var (

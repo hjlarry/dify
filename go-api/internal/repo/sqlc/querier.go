@@ -492,6 +492,7 @@ type Querier interface {
 	ExecutionSnapshotNodes(ctx context.Context, arg ExecutionSnapshotNodesParams) ([]ExecutionSnapshotNodesRow, error)
 	ExistingFileTransfers(ctx context.Context, ids []string) ([]string, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
+	ExistingWorkflowTools(ctx context.Context, tenant string) ([]ExistingWorkflowToolsRow, error)
 	ExpireImportReports(ctx context.Context) error
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
 	ExpireOAuthBearer(ctx context.Context, arg ExpireOAuthBearerParams) error
@@ -1274,6 +1275,7 @@ type Querier interface {
 	// Export the saved binding at this workflow version, even when the author
 	// has since created a newer draft or republished the roster Agent.
 	WorkflowPackageAgents(ctx context.Context, arg WorkflowPackageAgentsParams) ([]WorkflowPackageAgentsRow, error)
+	WorkflowPackageTools(ctx context.Context, arg WorkflowPackageToolsParams) ([]WorkflowPackageToolsRow, error)
 	WorkflowPreviewCalls(ctx context.Context, arg WorkflowPreviewCallsParams) ([]WorkflowPreviewCallsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error)

@@ -79,24 +79,94 @@ func (s *Service) ExportApp(ctx context.Context, sc domain.Scope, opts AppExport
 		}
 		return AppExport{YAML: string(data)}, nil
 	}
-	src, err := s.Apps.ReadAppPackage(ctx, sc, opts.WorkflowID, opts.IncludeSecret)
+	doc, assets, err := s.prepareAppPackage(ctx, sc, opts.WorkflowID, opts.IncludeSecret)
 	if err != nil {
 		return AppExport{}, err
 	}
+	return s.exportAppBundle(ctx, sc, doc, assets, opts.IncludeSecret)
+}
+
+func (s *Service) prepareAppPackage(ctx context.Context, sc domain.Scope, workflow string, secret bool) (domain.Document, domain.AppAssets, error) {
+	src, err := s.Apps.ReadAppPackage(ctx, sc, workflow, secret)
+	if err != nil {
+		return domain.Document{}, domain.AppAssets{}, err
+	}
 	for _, agent := range src.Agents {
 		if err = s.resolveLegacySkills(ctx, agent.WorkspaceSkills); err != nil {
-			return AppExport{}, packageExportError(err)
+			return domain.Document{}, domain.AppAssets{}, packageExportError(err)
 		}
 	}
 	doc, assets, err := src.Collect()
 	if err != nil {
-		return AppExport{}, packageExportError(err)
+		return doc, assets, packageExportError(err)
 	}
-	if err = s.prepareExport(ctx, sc, &doc, opts.IncludeSecret); err != nil {
-		return AppExport{}, err
+	err = s.prepareExport(ctx, sc, &doc, secret)
+	return doc, assets, err
+}
+
+// Follow workflow references breadth first, keeping all child packages at
+// the top level. A denied App stays a reference and never expands its graph.
+func (s *Service) exportAppBundle(ctx context.Context, sc domain.Scope, doc domain.Document, assets domain.AppAssets, secret bool) (AppExport, error) {
+	var tools []dsl.ToolExport
+	left := s.PackageLimits.Bytes
+	visited := map[string]bool{}
+	pending := doc.WorkflowToolIDs()
+	for len(pending) > 0 {
+		var ids []string
+		for _, id := range pending {
+			if !visited[id] {
+				visited[id] = true
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			break
+		}
+		rows, err := s.Apps.WorkflowPackageTools(ctx, sc.Tenant, ids)
+		if err != nil {
+			return AppExport{}, err
+		}
+		pending = nil
+		for _, provider := range rows {
+			if s.Auth.Config.RBACEnabled && provider.Maintainer != sc.Account {
+				allowed, err := s.Auth.Enterprise.CheckAccess(ctx, sc.Tenant, sc.Account, "app_import_export_dsl", "app", provider.App)
+				if err != nil {
+					return AppExport{}, err
+				}
+				if !allowed {
+					continue
+				}
+			}
+			if len(tools) >= s.PackageLimits.Tools {
+				return AppExport{}, packageExportError(dsl.ErrAgentSize)
+			}
+			definition, err := provider.Definition()
+			if err != nil {
+				return AppExport{}, packageExportError(err)
+			}
+			child := sc
+			child.App = provider.App
+			nested, resources, err := s.prepareAppPackage(ctx, child, provider.Workflow, secret)
+			if err != nil {
+				return AppExport{}, err
+			}
+			pending = append(pending, nested.WorkflowToolIDs()...)
+			file, err := spoolPackage("", func(dst io.Writer) error {
+				return s.PackageLimits.WriteAppPackage(ctx, dst, nested, resources, s.PackageStorage)
+			})
+			if err != nil {
+				return AppExport{}, err
+			}
+			defer file.Archive.Close()
+			if file.Size > left {
+				return AppExport{}, packageExportError(dsl.ErrAgentSize)
+			}
+			left -= file.Size
+			tools = append(tools, dsl.ToolExport{Definition: definition, Content: file.Archive, Size: file.Size})
+		}
 	}
 	return spoolPackage(packageFilename(doc.App.Name, "app"), func(dst io.Writer) error {
-		return s.PackageLimits.WriteAppPackage(ctx, dst, doc, assets, s.PackageStorage)
+		return s.PackageLimits.WriteAppPackage(ctx, dst, doc, assets, s.PackageStorage, tools...)
 	})
 }
 
