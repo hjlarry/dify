@@ -137,6 +137,10 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	}
 	if sender != nil {
 		b.Console.Auth.Mail = sender
+		b.Console.Auth.InnerMail = sender
+		if b.sandbox != nil {
+			b.Console.Auth.RenderMail = b.sandbox.RenderImmutable
+		}
 		b.Workflows.Forms.Mail = sender
 	}
 	if err = b.openSpaces(cfg, mux); err != nil {

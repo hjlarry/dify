@@ -14,6 +14,9 @@ func (s *Sessions) mailQueue() deliveryQueue {
 	return deliveryQueue{s.client, s.prefix + "go:account_mail"}
 }
 func validMail(m domain.AccountMail) bool {
+	if m.Inner != nil {
+		return len(m.Inner.To) > 0 && m.Export == nil && m.To == "" && m.Token == "" && m.Invitation == ""
+	}
 	if n := m.Export; n != nil {
 		return n.Account != "" && !n.Expires.IsZero() && strings.HasPrefix(n.Path, "/log-exports/") && m.Token == "" && m.Invitation == ""
 	}

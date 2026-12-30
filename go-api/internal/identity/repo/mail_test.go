@@ -1,6 +1,7 @@
 package repo_test
 
 import (
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -119,5 +120,41 @@ func TestAccountMailExportNotice(t *testing.T) {
 	n.Path = "https://example.org/external"
 	if err := queue.QueueAccountMail(ctx, item, time.Hour); err == nil {
 		t.Fatal("accepted external link")
+	}
+}
+
+func TestInnerMailRecovery(t *testing.T) {
+	server := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	defer db.Close()
+	ctx := t.Context()
+	s := repo.NewSessions(db, "shared")
+	n := json.Number("9007199254740993")
+	m := domain.AccountMail{ID: uuid.NewString(), Inner: &domain.InnerMail{To: []string{"a@example.org", "b@example.org"}, Body: "{{value}}", Subject: "id", Substitutions: map[string]any{"value": n}}}
+	if err := s.QueueAccountMail(ctx, m, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	claimed, ok, err := s.ClaimAccountMail(ctx)
+	if err != nil || !ok || claimed.Inner == nil || claimed.Inner.Substitutions["value"] != n {
+		t.Fatal("lost template inputs", err)
+	}
+	if err := s.SettleAccountMail(ctx, claimed, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	worker := repo.NewSessions(db, "shared")
+	retry, ok, err := worker.ClaimAccountMail(ctx)
+	if err != nil || !ok || retry.Lease == claimed.Lease || retry.ID != m.ID || retry.Attempts != 1 || len(retry.Inner.To) != 2 || retry.Inner.Substitutions["value"] != n {
+		t.Fatal("lost delivery", err)
+	}
+	if err := worker.SettleAccountMail(ctx, retry, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := worker.ClaimAccountMail(ctx); ok || err != nil {
+		t.Fatal("repeated delivery", err)
+	}
+	m.Token = "email proof"
+	if err := s.QueueAccountMail(ctx, m, time.Hour); err == nil {
+		t.Fatal("accepted mixed envelopes")
 	}
 }

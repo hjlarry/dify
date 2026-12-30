@@ -8,6 +8,7 @@ import (
 // The delivery ID is independent of the link or code in the email. Only the
 // short-lived payload contains the message. Queue indexes may outlive it.
 type AccountMail struct {
+	Inner      *InnerMail       `json:"inner,omitempty"`
 	Export     *LogExportNotice `json:"export,omitempty"`
 	ID         string           `json:"id"`
 	To         string           `json:"to"`
@@ -18,6 +19,16 @@ type AccountMail struct {
 	Invitation string           `json:"invitation,omitempty"`
 	Attempts   int              `json:"attempts"`
 	Lease      string           `json:"-"`
+}
+
+type InnerMail struct {
+	To            []string       `json:"to"`
+	Subject       string         `json:"subject"`
+	Body          string         `json:"body"`
+	Substitutions map[string]any `json:"substitutions,omitempty"`
+}
+type InnerMailSender interface {
+	SendMany(ctx context.Context, id string, recipients []string, subject, html string) error
 }
 
 type MailQueue interface {

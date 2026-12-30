@@ -27,6 +27,8 @@ type Console struct {
 	Accounts            domain.AccountStore
 	Sessions            domain.Sessions
 	Mail                domain.MailSender
+	InnerMail           domain.InnerMailSender
+	RenderMail          func(context.Context, string, map[string]any) (string, error)
 	SaaS                commercial.SaaSPort
 	Enterprise          commercial.EnterprisePort
 }

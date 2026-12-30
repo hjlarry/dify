@@ -242,7 +242,7 @@ type Console struct {
 	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                                            bool
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education              bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain, FilesURL             string
-	RedisPrefix, StoragePath, InitPassword, EmailLocales, AdminAPIKey                          string
+	RedisPrefix, StoragePath, InitPassword, EmailLocales, AdminAPIKey, MailTemplatingMode      string
 	TurnstileSecret, TurnstileHosts                                                            string
 	TurnstileVerifyRequired                                                                    bool
 	LoginCodeTTL                                                                               time.Duration
@@ -252,7 +252,7 @@ type Console struct {
 	ResetTTL, ResetLockout                                                                     time.Duration
 	TransferTTL, TransferLockout                                                               time.Duration
 	EmailIPLimit                                                                               int
-	AccessTTL, RefreshTTL, LoginLockout, InviteTTL                                             time.Duration
+	AccessTTL, RefreshTTL, LoginLockout, InviteTTL, MailTemplatingTimeout                      time.Duration
 	PasswordLogin, CodeLogin, SocialLogin, AllowRegister, AllowCreateWorkspace, MailConfigured bool
 	ChangeEmail, LearnApp, Marketplace, Creators, PublicAccess, Tour, Trace                    bool
 }
@@ -309,6 +309,8 @@ func loadConsole(edition string) Console {
 		AppWebURL: os.Getenv("APP_WEB_URL"), ServiceAPIURL: os.Getenv("SERVICE_API_URL"), CookieDomain: strings.TrimPrefix(strings.TrimSpace(os.Getenv("COOKIE_DOMAIN")), "."),
 		RedisPrefix:             strings.TrimSpace(os.Getenv("REDIS_KEY_PREFIX")),
 		EmailLocales:            os.Getenv("EMAIL_ENABLED_LOCALES"),
+		MailTemplatingMode:      envOr("MAIL_TEMPLATING_MODE", "sandbox"),
+		MailTemplatingTimeout:   time.Duration(envIntOr("MAIL_TEMPLATING_TIMEOUT", 3)) * time.Second,
 		StoragePath:             envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
 		InitPassword:            os.Getenv("INIT_PASSWORD"),
 		AdminAPIKey:             os.Getenv("ADMIN_API_KEY"),

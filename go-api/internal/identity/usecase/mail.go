@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
@@ -55,6 +57,9 @@ func runAccountQueue[T any](
 }
 
 func (c *Console) deliverAccountMail(ctx context.Context, item domain.AccountMail) error {
+	if item.Inner != nil {
+		return c.deliverInnerMail(ctx, item.ID, item.Inner)
+	}
 	if n := item.Export; n != nil {
 		if !n.Expires.After(time.Now()) || c.Config.ConsoleWebURL == "" {
 			return nil
@@ -102,4 +107,41 @@ func (c *Console) deliverAccountMail(ctx context.Context, item domain.AccountMai
 		}
 	}
 	return c.Mail.Send(ctx, item.ID, item.To, item.Subject, item.HTML)
+}
+
+func (c *Console) QueueInnerMail(ctx context.Context, message domain.InnerMail) error {
+	// Like the task worker, acknowledge mail when delivery is not configured.
+	if c.InnerMail == nil {
+		return nil
+	}
+	return c.Sessions.QueueAccountMail(ctx, domain.AccountMail{ID: uuid.NewString(), Inner: &message}, 24*time.Hour)
+}
+
+func (c *Console) deliverInnerMail(ctx context.Context, id string, m *domain.InnerMail) error {
+	if c.InnerMail == nil {
+		return domain.ErrUnavailable
+	}
+	body := m.Body
+	if c.Config.MailTemplatingMode != "disabled" {
+		if strings.Contains(body, "{{") || strings.Contains(body, "{%") || strings.Contains(body, "{#") {
+			if c.RenderMail == nil {
+				return domain.ErrUnavailable
+			}
+			timeout := c.Config.MailTemplatingTimeout
+			if timeout <= 0 {
+				timeout = 3 * time.Second
+			}
+			render, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			output, err := c.RenderMail(render, body, m.Substitutions)
+			if err != nil {
+				return err
+			}
+			body = output
+		} else {
+			// Already-rendered billing HTML still follows Jinja newline rules.
+			body = strings.TrimSuffix(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n"), "\n")
+		}
+	}
+	return c.InnerMail.SendMany(ctx, id, m.To, m.Subject, body)
 }

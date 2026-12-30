@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -76,7 +78,9 @@ func (q deliveryQueue) claim(ctx context.Context, body any, valid func(string) b
 		if err != nil {
 			return "", err
 		}
-		if uuid.Validate(id) != nil || json.Unmarshal([]byte(data), body) != nil || !valid(id) {
+		dec := json.NewDecoder(strings.NewReader(data))
+		dec.UseNumber()
+		if uuid.Validate(id) != nil || dec.Decode(body) != nil || dec.Decode(new(any)) != io.EOF || !valid(id) {
 			if err := q.settle(ctx, id, lease, nil, 0); err != nil {
 				return "", err
 			}
