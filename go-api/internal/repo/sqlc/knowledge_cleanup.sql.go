@@ -9,6 +9,25 @@ import (
 	"context"
 )
 
+const deferUpgradeCleanup = `-- name: DeferUpgradeCleanup :exec
+UPDATE knowledge_fs_upgrade_file_leases l
+SET cleanup_requested_at=now(),updated_at=now()
+FROM knowledge_fs_upgrade_jobs j
+WHERE j.id=l.job_id AND j.tenant_id=$1::text::uuid
+ AND l.old_upload_file_id=ANY($2::text[]::uuid[])
+ AND l.cleanup_requested_at IS NULL AND l.status='active' AND l.expires_at>now()
+`
+
+type DeferUpgradeCleanupParams struct {
+	Tenant string   `json:"tenant"`
+	Files  []string `json:"files"`
+}
+
+func (q *Queries) DeferUpgradeCleanup(ctx context.Context, arg DeferUpgradeCleanupParams) error {
+	_, err := q.db.Exec(ctx, deferUpgradeCleanup, arg.Tenant, arg.Files)
+	return err
+}
+
 const fileHistoryOverflow = `-- name: FileHistoryOverflow :one
 SELECT (EXISTS(SELECT 1 FROM messages m JOIN apps a ON m.app_id=a.id
    WHERE a.tenant_id=$1::text::uuid OFFSET 256)
@@ -95,6 +114,34 @@ func (q *Queries) OpaqueFileOwners(ctx context.Context, tenant string) ([]string
 		return nil, err
 	}
 	return items, nil
+}
+
+const queueDeferredUpgradeCleanup = `-- name: QueueDeferredUpgradeCleanup :execrows
+WITH due AS (
+ SELECT l.id,j.tenant_id,j.old_dataset_id,l.old_upload_file_id
+ FROM knowledge_fs_upgrade_file_leases l JOIN knowledge_fs_upgrade_jobs j ON j.id=l.job_id
+ WHERE l.cleanup_requested_at IS NOT NULL AND NOT EXISTS(
+  SELECT 1 FROM knowledge_fs_upgrade_file_leases b WHERE b.old_upload_file_id=l.old_upload_file_id
+  AND b.status='active' AND b.expires_at>now())
+ ORDER BY l.cleanup_requested_at,l.id LIMIT $1::int FOR UPDATE OF l SKIP LOCKED
+), detached AS (
+ UPDATE knowledge_fs_upgrade_file_leases l SET cleanup_requested_at=NULL,updated_at=now(),
+ status=CASE WHEN l.status='active' AND l.expires_at<=now() THEN 'expired' ELSE l.status END
+ FROM due WHERE l.id=due.id RETURNING due.tenant_id,due.old_dataset_id,due.old_upload_file_id
+)
+INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind,details)
+SELECT tenant_id,old_dataset_id,'files',jsonb_build_object('files',jsonb_agg(DISTINCT old_upload_file_id ORDER BY old_upload_file_id))
+FROM detached GROUP BY tenant_id,old_dataset_id
+`
+
+// Hand expired/released protections to the normal file cleanup job in the
+// same transaction. It rechecks all live references before detaching keys.
+func (q *Queries) QueueDeferredUpgradeCleanup(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, queueDeferredUpgradeCleanup, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const readFileCleanup = `-- name: ReadFileCleanup :one

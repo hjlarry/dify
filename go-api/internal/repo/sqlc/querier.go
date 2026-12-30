@@ -451,6 +451,7 @@ type Querier interface {
 	DebugConversation(ctx context.Context, arg DebugConversationParams) ([]DebugConversationRow, error)
 	DefaultSourceCredential(ctx context.Context, arg DefaultSourceCredentialParams) error
 	DeferAgentCall(ctx context.Context, arg DeferAgentCallParams) (int64, error)
+	DeferUpgradeCleanup(ctx context.Context, arg DeferUpgradeCleanupParams) error
 	DeleteAgentAnswerSegment(ctx context.Context, arg DeleteAgentAnswerSegmentParams) (int64, error)
 	DeleteApp(ctx context.Context, arg DeleteAppParams) (int64, error)
 	DeleteAppConversationBatch(ctx context.Context, arg DeleteAppConversationBatchParams) (int64, error)
@@ -1094,6 +1095,9 @@ type Querier interface {
 	PurgeTraceRuns(ctx context.Context, ids []string) error
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
+	// Hand expired/released protections to the normal file cleanup job in the
+	// same transaction. It rechecks all live references before detaching keys.
+	QueueDeferredUpgradeCleanup(ctx context.Context, batch int32) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error

@@ -42,6 +42,11 @@ func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant, app string
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
+	if app == "" {
+		if err = q.DeferUpgradeCleanup(ctx, sqlc.DeferUpgradeCleanupParams{Tenant: tenant, Files: ids}); err != nil {
+			return nil, err
+		}
+	}
 	overflow, err := q.FileHistoryOverflow(ctx, tenant)
 	if err != nil || overflow {
 		return nil, err
@@ -170,4 +175,9 @@ func (s *Store) DetachUploads(ctx context.Context, j domain.Job) ([]string, erro
 		}
 	}
 	return paths, nil
+}
+
+func (s *Store) QueueDeferredUpgradeCleanup(ctx context.Context) error {
+	_, err := sqlc.New(s.Pool).QueueDeferredUpgradeCleanup(ctx, 100)
+	return err
 }
