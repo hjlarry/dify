@@ -13,6 +13,7 @@ func (a API) RegisterSpaces(mux *http.ServeMux, agentShell bool) {
 	// The product may be off even when a base URL and keys are configured.
 	// Availability follows the validated gateway and the deployment edition.
 	enabled := a.Service.Spaces != nil
+	a.registerSpaceAdmin(mux)
 	mux.HandleFunc("GET "+spaceRoot+"/features", a.Required(func(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteJSON(w, 200, object{"upload_enabled": enabled, "agent_enabled": enabled && agentShell})
 	}))

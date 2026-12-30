@@ -36,7 +36,6 @@ GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions/<int:revision>/chunks
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions/<int:revision>/chunks/<string:chunk_id>
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/external-access
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/jobs/<string:job_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/logical-documents
@@ -49,7 +48,6 @@ GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/health
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/inventory
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/query-outcomes
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/stats
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/permissions
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases/<string:bad_case_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases/<string:bad_case_id>/trace-reference
@@ -69,7 +67,6 @@ GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:s
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/files
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/pages
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/tags
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/findings
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/scans
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
@@ -198,8 +195,5 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/test
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/workflow-imports
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
-PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/external-access
-PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/members
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy
-PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/tags
 PUT	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync-policy

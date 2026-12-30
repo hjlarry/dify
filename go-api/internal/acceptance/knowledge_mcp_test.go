@@ -120,8 +120,7 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	d.enableSpaces(kfs.URL, key)
 	stop := d.start("api")
 	d.Login()
-	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state) VALUES($1,$2,$3,'seed',$4,'active')`, control, d.Tenant, d.Account, remote)
-	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_authorization_revisions(id,tenant_id,control_space_id,membership_epoch,space_acl_epoch,external_access_epoch,content_policy_revision,revoke_sequence) VALUES(gen_random_uuid(),$1,$2,3,5,7,2,0)`, d.Tenant, control)
+	d.seedSpace(db, control, remote)
 	const base = "knowledge-fs/agent-access"
 	issued := d.JSON("POST", base+"/tokens", object{"name": "Local MCP", "knowledge_base_ids": []string{control}}, 201)
 	token := issued["token"].(string)

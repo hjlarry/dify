@@ -22,6 +22,12 @@ func (d *deployment) cutoverSpaces(db *pgxpool.Pool) {
  VALUES(gen_random_uuid(),$1,'observing',now(),now(),true,true,true,true,'{}','{}')`, d.Tenant)
 }
 
+func (d *deployment) seedSpace(db *pgxpool.Pool, control, remote string) {
+	t := d.T
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state) VALUES($1,$2,$3,$1::uuid::text,$4,'active')`, control, d.Tenant, d.Account, remote)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_authorization_revisions(id,tenant_id,control_space_id,membership_epoch,space_acl_epoch,external_access_epoch,content_policy_revision,revoke_sequence) VALUES(gen_random_uuid(),$1,$2,3,5,7,2,0)`, d.Tenant, control)
+}
+
 func TestOpenKnowledgeFiles(t *testing.T) {
 	db := pgtest.Open(t)
 	d := isolated(t, db, modelDaemon(t))
@@ -90,8 +96,7 @@ func TestOpenKnowledgeFiles(t *testing.T) {
 	d.enableSpaces(upstream.URL, spaceKey(t))
 	stop := d.start("api")
 	d.Login()
-	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state) VALUES($1,$2,$3,'seed',$4,'active')`, control, d.Tenant, d.Account, remote)
-	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_authorization_revisions(id,tenant_id,control_space_id,membership_epoch,space_acl_epoch,external_access_epoch,content_policy_revision,revoke_sequence) VALUES(gen_random_uuid(),$1,$2,3,5,7,2,0)`, d.Tenant, control)
+	d.seedSpace(db, control, remote)
 	token := d.settingsToken()
 	read := d.openGrant("openapi:read", d.Tenant)
 	root := openPrefix + "/workspaces/" + d.Tenant + "/knowledge-fs/knowledge-spaces/"

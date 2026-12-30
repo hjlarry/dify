@@ -1,0 +1,29 @@
+package usecase
+
+import (
+	"context"
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+type SpaceAdministration interface {
+	SpaceMembers(context.Context, domain.SpaceSubject, []domain.SpaceMember) ([]domain.SpaceMember, error)
+	SpacePolicy(context.Context, domain.SpaceSubject, *domain.SpaceExternalChange) (domain.SpaceExternalAccess, error)
+	SpaceTags(context.Context, domain.SpaceSubject, []string) ([]domain.SpaceTag, error)
+}
+
+// Enterprise answers for one account and control space. The repository
+// intersects this result with the role observed in its own transaction.
+func (s *Service) SpaceSubject(ctx context.Context, tenant, account, id string) (domain.SpaceSubject, error) {
+	a := domain.SpaceSubject{Tenant: tenant, Account: account, Control: id}
+	parsed, err := uuid.Parse(id)
+	if err != nil || parsed.String() != id {
+		return a, domain.ErrProductSpace
+	}
+	keys, err := s.Auth.Enterprise.KnowledgeSpacePermissions(ctx, tenant, account, []string{id})
+	if err != nil || len(keys[id]) == 0 {
+		return a, domain.ErrProductSpace
+	}
+	a.Permissions = keys[id]
+	return a, nil
+}
