@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -69,6 +70,7 @@ func (s *Store) definition(ctx context.Context, subject identity.ServiceSubject,
 
 func decodeDefinition(r sqlc.SharedDefinitionRow) (domain.WebDefinition, error) {
 	var d domain.WebDefinition
+	d.Language = r.SiteLanguage
 	d.Features, d.Agent, d.Model = r.Features, r.Agent, r.Model
 	if r.Graph != "" {
 		d.Graph = &domain.PublishedGraph{}
@@ -115,4 +117,26 @@ func (s *Store) ConnectionRevision(ctx context.Context, tenant, app, snapshot st
 		return "", err
 	}
 	return q.FindConnectionRevision(ctx, key)
+}
+
+// LoadConnectionRevision binds the immutable snapshot to its row and scope.
+// An obsolete or damaged snapshot must not silently approve a live plugin.
+func (s *Store) LoadConnectionRevision(ctx context.Context, tenant, app, revision string) (connection.Contract, error) {
+	var c connection.Contract
+	if uuid.Validate(revision) != nil {
+		return c, connection.ErrRevisionChanged
+	}
+	r, err := sqlc.New(s.Pool).ReadConnectionRevision(ctx, sqlc.ReadConnectionRevisionParams{Tenant: tenant, App: app, Revision: revision})
+	if err != nil {
+		return c, missing(err, connection.ErrRevisionChanged)
+	}
+	hash := sha256.Sum256([]byte(r.Snapshot))
+	if r.Fingerprint != hex.EncodeToString(hash[:]) || json.Unmarshal([]byte(r.Snapshot), &c) != nil || c.App != app || c.Tenant != tenant {
+		return connection.Contract{}, connection.ErrRevisionChanged
+	}
+	canonical, err := c.Canonical()
+	if err != nil || canonical != r.Snapshot {
+		return connection.Contract{}, connection.ErrRevisionChanged
+	}
+	return c, nil
 }

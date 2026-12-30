@@ -137,7 +137,8 @@ func (q *Queries) DisconnectWorkspaceClient(ctx context.Context, arg DisconnectW
 
 const readToolClient = `-- name: ReadToolClient :one
 SELECT coalesce(c.id::text,'')::text AS client_id, coalesce(c.enabled,false)::boolean AS enabled,
- coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params
+ coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params,
+ coalesce(s.id::text,'')::text AS system_id
 FROM (SELECT 1 AS anchor) AS base
 LEFT JOIN tool_oauth_tenant_clients c
  ON c.tenant_id=$1::text::uuid AND c.plugin_id=$2 AND c.provider=$3
@@ -156,6 +157,7 @@ type ReadToolClientRow struct {
 	Enabled      bool   `json:"enabled"`
 	Sealed       string `json:"sealed"`
 	SystemParams string `json:"system_params"`
+	SystemID     string `json:"system_id"`
 }
 
 func (q *Queries) ReadToolClient(ctx context.Context, arg ReadToolClientParams) (ReadToolClientRow, error) {
@@ -166,13 +168,15 @@ func (q *Queries) ReadToolClient(ctx context.Context, arg ReadToolClientParams) 
 		&i.Enabled,
 		&i.Sealed,
 		&i.SystemParams,
+		&i.SystemID,
 	)
 	return i, err
 }
 
 const readTriggerClient = `-- name: ReadTriggerClient :one
 SELECT coalesce(c.id::text,'')::text AS client_id, coalesce(c.enabled,false)::boolean AS enabled,
- coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params
+ coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params,
+ coalesce(s.id::text,'')::text AS system_id
 FROM (SELECT 1 AS anchor) AS base
 LEFT JOIN trigger_oauth_tenant_clients c
  ON c.tenant_id=$1::text::uuid AND c.plugin_id=$2 AND c.provider=$3
@@ -191,6 +195,7 @@ type ReadTriggerClientRow struct {
 	Enabled      bool   `json:"enabled"`
 	Sealed       string `json:"sealed"`
 	SystemParams string `json:"system_params"`
+	SystemID     string `json:"system_id"`
 }
 
 func (q *Queries) ReadTriggerClient(ctx context.Context, arg ReadTriggerClientParams) (ReadTriggerClientRow, error) {
@@ -201,6 +206,7 @@ func (q *Queries) ReadTriggerClient(ctx context.Context, arg ReadTriggerClientPa
 		&i.Enabled,
 		&i.Sealed,
 		&i.SystemParams,
+		&i.SystemID,
 	)
 	return i, err
 }

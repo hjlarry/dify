@@ -90,8 +90,32 @@ func (q *Queries) PluginApp(ctx context.Context, arg PluginAppParams) (PluginApp
 	return i, err
 }
 
+const readConnectionRevision = `-- name: ReadConnectionRevision :one
+SELECT snapshot, fingerprint FROM end_user_connection_revisions
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid AND id=$3::text::uuid
+`
+
+type ReadConnectionRevisionParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	Revision string `json:"revision"`
+}
+
+type ReadConnectionRevisionRow struct {
+	Snapshot    string `json:"snapshot"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+func (q *Queries) ReadConnectionRevision(ctx context.Context, arg ReadConnectionRevisionParams) (ReadConnectionRevisionRow, error) {
+	row := q.db.QueryRow(ctx, readConnectionRevision, arg.Tenant, arg.App, arg.Revision)
+	var i ReadConnectionRevisionRow
+	err := row.Scan(&i.Snapshot, &i.Fingerprint)
+	return i, err
+}
+
 const sharedDefinition = `-- name: SharedDefinition :one
-SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
+SELECT a.mode,coalesce((SELECT s.default_language FROM sites s WHERE s.app_id=a.id AND s.id=nullif($1::text,'')::uuid),'en-US')::text AS site_language,
+ coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
  coalesce((SELECT c.config_snapshot
     FROM agents g JOIN agent_config_snapshots c ON c.id=g.active_config_snapshot_id AND c.agent_id=g.id AND c.tenant_id=g.tenant_id
     JOIN agent_config_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.current_snapshot_id=c.id
@@ -109,42 +133,43 @@ FROM apps a
 LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workflow_id AND w.app_id=a.id
  AND w.tenant_id=a.tenant_id AND w.version<>'draft'
 LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
-WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+WHERE a.tenant_id=$2::text::uuid AND a.id=$3::text::uuid
  AND a.status='normal' AND (
-  $3::boolean OR ($4::boolean AND a.enable_api)
-  OR (NOT $4::boolean AND a.enable_site AND EXISTS(
-    SELECT 1 FROM sites s WHERE s.id=nullif($5::text,'')::uuid AND s.app_id=a.id
+  $4::boolean OR ($5::boolean AND a.enable_api)
+  OR (NOT $5::boolean AND a.enable_site AND EXISTS(
+    SELECT 1 FROM sites s WHERE s.id=nullif($1::text,'')::uuid AND s.app_id=a.id
      AND s.code=$6::text AND s.status='normal')))
  AND coalesce(a.workflow_id::text,'')=$7::text
  AND coalesce(a.app_model_config_id::text,'')=$8::text
 `
 
 type SharedDefinitionParams struct {
+	Site        string `json:"site"`
 	Tenant      string `json:"tenant"`
 	App         string `json:"app"`
 	Plugin      bool   `json:"plugin"`
 	Service     bool   `json:"service"`
-	Site        string `json:"site"`
 	Code        string `json:"code"`
 	Workflow    string `json:"workflow"`
 	ModelConfig string `json:"model_config"`
 }
 
 type SharedDefinitionRow struct {
-	Mode     string `json:"mode"`
-	Graph    string `json:"graph"`
-	Features string `json:"features"`
-	Agent    string `json:"agent"`
-	Model    []byte `json:"model"`
+	Mode         string `json:"mode"`
+	SiteLanguage string `json:"site_language"`
+	Graph        string `json:"graph"`
+	Features     string `json:"features"`
+	Agent        string `json:"agent"`
+	Model        []byte `json:"model"`
 }
 
 func (q *Queries) SharedDefinition(ctx context.Context, arg SharedDefinitionParams) (SharedDefinitionRow, error) {
 	row := q.db.QueryRow(ctx, sharedDefinition,
+		arg.Site,
 		arg.Tenant,
 		arg.App,
 		arg.Plugin,
 		arg.Service,
-		arg.Site,
 		arg.Code,
 		arg.Workflow,
 		arg.ModelConfig,
@@ -152,6 +177,7 @@ func (q *Queries) SharedDefinition(ctx context.Context, arg SharedDefinitionPara
 	var i SharedDefinitionRow
 	err := row.Scan(
 		&i.Mode,
+		&i.SiteLanguage,
 		&i.Graph,
 		&i.Features,
 		&i.Agent,

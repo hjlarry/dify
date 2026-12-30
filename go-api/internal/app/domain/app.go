@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/app/domain/archive"
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
@@ -131,6 +132,7 @@ type Store interface {
 	SharedDefinition(context.Context, identity.WebApp) (WebDefinition, error)
 	ToolIcons(ctx context.Context, tenant string, ids []string) (map[string]any, error)
 	ConnectionRevision(ctx context.Context, tenant, app, snapshot string) (string, error)
+	LoadConnectionRevision(ctx context.Context, tenant, app, revision string) (connection.Contract, error)
 	MCPServers
 	Triggers
 	Transfers

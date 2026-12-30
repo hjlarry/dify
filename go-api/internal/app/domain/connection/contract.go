@@ -13,6 +13,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
+var ErrRevisionChanged = errors.New("connection revision changed")
 var ErrConfiguration = errors.New("invalid personal connection configuration")
 
 type Requirement struct {

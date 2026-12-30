@@ -1,6 +1,7 @@
 -- name: ReadToolClient :one
 SELECT coalesce(c.id::text,'')::text AS client_id, coalesce(c.enabled,false)::boolean AS enabled,
- coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params
+ coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params,
+ coalesce(s.id::text,'')::text AS system_id
 FROM (SELECT 1 AS anchor) AS base
 LEFT JOIN tool_oauth_tenant_clients c
  ON c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.plugin_id=sqlc.arg(plugin_id) AND c.provider=sqlc.arg(provider)
@@ -23,7 +24,8 @@ RETURNING id::text AS client_id;
 
 -- name: ReadTriggerClient :one
 SELECT coalesce(c.id::text,'')::text AS client_id, coalesce(c.enabled,false)::boolean AS enabled,
- coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params
+ coalesce(c.encrypted_oauth_params,'')::text AS sealed, coalesce(s.encrypted_oauth_params,'')::text AS system_params,
+ coalesce(s.id::text,'')::text AS system_id
 FROM (SELECT 1 AS anchor) AS base
 LEFT JOIN trigger_oauth_tenant_clients c
  ON c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.plugin_id=sqlc.arg(plugin_id) AND c.provider=sqlc.arg(provider)

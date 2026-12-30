@@ -23,7 +23,8 @@ WHERE id=sqlc.arg(app)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
  AND status='normal' AND enable_site;
 
 -- name: SharedDefinition :one
-SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
+SELECT a.mode,coalesce((SELECT s.default_language FROM sites s WHERE s.app_id=a.id AND s.id=nullif(sqlc.arg(site)::text,'')::uuid),'en-US')::text AS site_language,
+ coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
  coalesce((SELECT c.config_snapshot
     FROM agents g JOIN agent_config_snapshots c ON c.id=g.active_config_snapshot_id AND c.agent_id=g.id AND c.tenant_id=g.tenant_id
     JOIN agent_config_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.current_snapshot_id=c.id
@@ -57,6 +58,10 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(ids)::text[]::u
 -- name: FindConnectionRevision :one
 SELECT id::text FROM end_user_connection_revisions
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND fingerprint=sqlc.arg(fingerprint);
+
+-- name: ReadConnectionRevision :one
+SELECT snapshot, fingerprint FROM end_user_connection_revisions
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND id=sqlc.arg(revision)::text::uuid;
 
 -- name: AddConnectionRevision :exec
 INSERT INTO end_user_connection_revisions(id,tenant_id,app_id,fingerprint,snapshot)

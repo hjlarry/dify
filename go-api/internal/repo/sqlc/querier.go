@@ -921,6 +921,7 @@ type Querier interface {
 	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadComposerRevision(ctx context.Context, arg ReadComposerRevisionParams) (ReadComposerRevisionRow, error)
+	ReadConnectionRevision(ctx context.Context, arg ReadConnectionRevisionParams) (ReadConnectionRevisionRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
 	ReadIndexSegments(ctx context.Context, arg ReadIndexSegmentsParams) ([]ReadIndexSegmentsRow, error)

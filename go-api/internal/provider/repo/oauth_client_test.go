@@ -28,7 +28,7 @@ func TestPluginOAuthClientSnapshots(t *testing.T) {
 	}
 	pgtest.Exec(t, db, "INSERT INTO trigger_oauth_system_clients(plugin_id,provider,encrypted_oauth_params) VALUES($1,$2,'system')", id.Plugin, id.Name)
 	before := read(trigger)
-	if before.ID != "" || before.System != "system" || read(tool).System != "" {
+	if before.ID != "" || before.System != "system" || uuid.Validate(before.SystemID) != nil || read(tool).SystemID != "" || read(tool).System != "" {
 		t.Fatal("client namespace collision")
 	}
 	if err := s.SaveOAuthClient(ctx, sc, trigger, before, "trigger", true); err != nil {

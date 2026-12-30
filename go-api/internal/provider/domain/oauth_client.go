@@ -20,8 +20,8 @@ type OAuthProvider struct {
 }
 
 type OAuthClientSnapshot struct {
-	ID, Sealed, System string
-	Enabled            bool
+	ID, Sealed, System, SystemID string
+	Enabled                      bool
 }
 
 type OAuthClientStore interface {

@@ -8,9 +8,9 @@ import (
 // WebDefinition contains only data from the currently published version.
 // The three sources are separate so legacy model columns cannot shadow a graph.
 type WebDefinition struct {
-	Graph           *PublishedGraph
-	Features, Agent string
-	Model           []byte
+	Graph                     *PublishedGraph
+	Features, Agent, Language string
+	Model                     []byte
 }
 
 type PublishedGraph struct {

@@ -25,7 +25,7 @@ func (s *Store) ReadOAuthClient(ctx context.Context, sc domain.Scope, key domain
 	} else {
 		row, err = q.ReadToolClient(ctx, args)
 	}
-	return domain.OAuthClientSnapshot{ID: row.ClientID, Enabled: row.Enabled, Sealed: row.Sealed, System: row.SystemParams}, err
+	return domain.OAuthClientSnapshot{ID: row.ClientID, Enabled: row.Enabled, Sealed: row.Sealed, System: row.SystemParams, SystemID: row.SystemID}, err
 }
 
 // SaveOAuthClient compares the encrypted snapshot after plugin and vault I/O.
