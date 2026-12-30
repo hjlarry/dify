@@ -235,41 +235,46 @@ func coerceClassic(s *jsonschema.Schema, v any) any {
 		if s.Types == nil {
 			return v
 		}
-		switch kinds := s.Types.ToStrings(); {
-		case slices.Contains(kinds, "boolean"):
-			switch p := v.(type) {
-			case string:
-				switch strings.ToLower(p) {
-				case "true", "t", "on", "y", "yes", "1":
-					return true
-				case "false", "f", "off", "n", "no", "0":
-					return false
-				}
-			case json.Number:
-				if n, err := p.Float64(); err == nil && (n == 0 || n == 1) {
-					return n == 1
-				}
-			case float64:
-				if p == 0 || p == 1 {
-					return p == 1
-				}
+		return coerceClassicScalar(v, s.Types.ToStrings()...)
+	}
+	return v
+}
+
+func coerceClassicScalar(v any, kinds ...string) any {
+	switch {
+	case slices.Contains(kinds, "boolean"):
+		switch p := v.(type) {
+		case string:
+			switch strings.ToLower(p) {
+			case "true", "t", "on", "y", "yes", "1":
+				return true
+			case "false", "f", "off", "n", "no", "0":
+				return false
 			}
-		case slices.Contains(kinds, "integer") || slices.Contains(kinds, "number"):
-			switch p := v.(type) {
-			case bool:
-				if p {
-					return 1
-				}
-				return 0
-			case string:
-				val := strings.TrimSpace(p)
-				if n, err := strconv.ParseInt(val, 10, 64); err == nil {
+		case json.Number:
+			if n, err := p.Float64(); err == nil && (n == 0 || n == 1) {
+				return n == 1
+			}
+		case float64:
+			if p == 0 || p == 1 {
+				return p == 1
+			}
+		}
+	case slices.Contains(kinds, "integer") || slices.Contains(kinds, "number"):
+		switch p := v.(type) {
+		case bool:
+			if p {
+				return 1
+			}
+			return 0
+		case string:
+			val := strings.TrimSpace(p)
+			if n, err := strconv.ParseInt(val, 10, 64); err == nil {
+				return n
+			}
+			if slices.Contains(kinds, "number") {
+				if n, err := strconv.ParseFloat(val, 64); err == nil && json.Valid([]byte(val)) {
 					return n
-				}
-				if slices.Contains(kinds, "number") {
-					if n, err := strconv.ParseFloat(val, 64); err == nil && json.Valid([]byte(val)) {
-						return n
-					}
 				}
 			}
 		}

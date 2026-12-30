@@ -8,8 +8,9 @@ import (
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-// Keep the exact separators used by 1.21.1 common_chat and common_completion.
-const contextTemplate = "Use the following context as your learned knowledge, inside <context></context> XML tags.\n\n<context>\n{{#context#}}\n</context>\n\nWhen answer to user:\n- If you don't know, just say that you don't know.\n- If you don't know when you are not sure, ask for clarification.\nAvoid mentioning that you obtained the information from the context.\nAnd answer according to the language of the user's question.\n\n"
+// ContextTemplate is the 1.21.1 preamble for both live and converted prompts.
+// Keep the trailing separators from common_chat and common_completion.
+const ContextTemplate = "Use the following context as your learned knowledge, inside <context></context> XML tags.\n\n<context>\n{{#context#}}\n</context>\n\nWhen answer to user:\n- If you don't know, just say that you don't know.\n- If you don't know when you are not sure, ask for clarification.\nAvoid mentioning that you obtained the information from the context.\nAnd answer according to the language of the user's question.\n\n"
 const memoryTemplate = "Here is the chat histories between human and assistant, inside <histories></histories> XML tags.\n\n<histories>\n{{#histories#}}\n</histories>\n\n"
 const chatQuery = "\n\nHuman: {{#query#}}\n\nAssistant: "
 
@@ -99,7 +100,7 @@ func (d Direct) Compose(mode string, context *string, history []provider.Object)
 		}
 		var template string
 		if context != nil {
-			template += contextTemplate
+			template += ContextTemplate
 		}
 		if c.Instructions != "" {
 			template += c.Instructions + "\n"
