@@ -83,7 +83,10 @@ func (p referencePass) visit(value any, key string, allowed bool) any {
 		})
 	case Object:
 		for k, item := range v {
-			v[k] = p.visit(item, k, allowed && selectorAllowed(k))
+			next := p.visit(item, k, allowed && selectorAllowed(k))
+			if p.query != "" || p.fixes != nil {
+				v[k] = next
+			}
 		}
 	case []Object:
 		for _, item := range v {
@@ -101,7 +104,10 @@ func (p referencePass) visit(value any, key string, allowed bool) any {
 			}
 		}
 		for i, item := range v {
-			v[i] = p.visit(item, "", allowed)
+			next := p.visit(item, "", allowed)
+			if p.query != "" || p.fixes != nil {
+				v[i] = next
+			}
 		}
 		return v
 	}

@@ -14,6 +14,13 @@ func (g Graph) layout() {
 			degree[id] = 0
 		}
 	}
+	depth := g.layers(degree)
+	position(top, depth)
+}
+
+// layers consumes the zero-initialized degree table, leaving a positive
+// count for nodes trapped in a cycle or depending on one.
+func (g Graph) layers(degree map[string]int) map[string]int {
 	links := map[string][]string{}
 	seen := map[[2]string]bool{}
 	for _, e := range g.Edges {
@@ -30,9 +37,8 @@ func (g Graph) layout() {
 	}
 	depth := map[string]int{}
 	var queue []string
-	for _, n := range top {
-		id := text(n["id"])
-		if degree[id] == 0 {
+	for id, incoming := range degree {
+		if incoming == 0 {
 			depth[id] = 0
 			queue = append(queue, id)
 		}
@@ -47,6 +53,10 @@ func (g Graph) layout() {
 			}
 		}
 	}
+	return depth
+}
+
+func position(top []Object, depth map[string]int) {
 	overflow := 0
 	for _, d := range depth {
 		overflow = max(overflow, d+1)
