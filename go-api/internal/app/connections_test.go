@@ -796,3 +796,50 @@ func TestGuestChoiceTransactions(t *testing.T) {
 	}
 	assert(session, "")
 }
+
+func TestWebGuestConfiguration(t *testing.T) {
+	h, d := personalHost(t)
+	g, first, oldOAuth, other := seedGuestConnections(t, h)
+	db := h.Storage.PG
+	pgtest.Exec(t, db, `UPDATE apps SET mode='advanced-chat' WHERE id=$1`, g.App)
+	session := guestConversation(t, h, g.User)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	get := func(suffix string) obj { return h.web("GET", "connections/configuration"+suffix, nil, 200) }
+	save := func(choices obj, status int) obj {
+		return h.web("PUT", "connections/configuration", obj{"connection_revision": rev, "connections": choices, "conversation_id": session}, status)
+	}
+	if v := get(""); len(v["connections"].(obj)) != 0 || v["reauthorization_required"] != true {
+		t.Fatal(v)
+	}
+	save(obj{"b": first}, 400)
+	save(obj{"a": other}, 404)
+	save(obj{"a": oldOAuth}, 409)
+	for _, v := range []obj{save(obj{"a": first}, 200), get(""), get("?conversation_id=" + session)} {
+		selected := v["connections"].(obj)
+		if len(selected) != 1 || selected["a"].(obj)["id"] != first || v["reauthorization_required"] != false {
+			t.Fatal(v)
+		}
+	}
+	if v := get("?conversation_id=" + guestConversation(t, h, g.User)); len(v["connections"].(obj)) != 0 {
+		t.Fatal(v)
+	}
+	pgtest.Exec(t, db, `UPDATE end_user_connections SET status='invalid' WHERE id=$1`, first)
+	if v := get(""); v["connections"].(obj)["a"].(obj)["credential_status"] != "invalid" || d.checks.Load() != 0 {
+		t.Fatal(v)
+	}
+	d.upgraded.Store(true)
+	if v := get(""); v["reauthorization_required"] != true {
+		t.Fatal(v)
+	}
+	save(obj{"a": first}, 409)
+	d.upgraded.Store(false)
+	save(obj{"a": nil}, 200)
+	for _, suffix := range []string{"", "?conversation_id=" + session} {
+		if v := get(suffix); len(v["connections"].(obj)) != 0 {
+			t.Fatal(v)
+		}
+	}
+	h.Auth.Config.AnonymousEndUserAuth = false
+	save(obj{"a": first}, 401)
+	get("")
+}

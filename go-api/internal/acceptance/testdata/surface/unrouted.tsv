@@ -27,7 +27,6 @@ GET	/.well-known/oauth-authorization-server
 GET	/.well-known/oauth-protected-resource
 GET	/.well-known/oauth-protected-resource/<path:resource_path>
 GET	/api/
-GET	/api/connections/configuration
 GET	/api/openapi.json
 GET	/api/swagger-ui.html
 GET	/console/api/
@@ -301,7 +300,6 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/sync
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/test
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/workflow-imports
-PUT	/api/connections/configuration
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/external-access
 PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/members

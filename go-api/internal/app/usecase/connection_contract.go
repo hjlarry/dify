@@ -165,14 +165,14 @@ func (s *Service) WebPluginAsset(ctx context.Context, sub identity.WebSubject, i
 }
 
 // PersonalGuest accepts only the browser identity already loaded by WebRequired.
-func (s *Service) PersonalGuest(sub identity.WebSubject) (connection.Guest, error) {
+func (s *Service) PersonalGuest(sub identity.WebSubject, personal bool) (connection.Guest, error) {
 	if sub.Mode != "workflow" && sub.Mode != "advanced-chat" {
 		return connection.Guest{}, connection.ErrConfiguration
 	}
 	if sub.Linked || sub.User == "" || sub.Tenant == "" || sub.App == "" {
 		return connection.Guest{}, connection.ErrIdentity
 	}
-	if !s.Auth.Config.AnonymousEndUserAuth {
+	if personal && !s.Auth.Config.AnonymousEndUserAuth {
 		return connection.Guest{}, connection.ErrLogin
 	}
 	return connection.Guest{Tenant: sub.Tenant, App: sub.App, User: sub.User}, nil
@@ -239,22 +239,8 @@ func (s *Service) requireProvider(ctx context.Context, previous connection.Contr
 
 func (s *Service) personalTarget(ctx context.Context, g connection.Guest, ref connection.Reference, kind string) (personalTarget, error) {
 	var target personalTarget
-	pub, err := s.Apps.GuestPublication(ctx, g, "", "")
+	pub, previous, live, err := s.approvedGraph(ctx, g, "", "", ref.Revision)
 	if err != nil {
-		return target, err
-	}
-	previous, err := s.Apps.LoadConnectionRevision(ctx, g.Tenant, g.App, ref.Revision)
-	if err != nil {
-		return target, err
-	}
-	live, err := s.resolveContract(ctx, g.Tenant, g.App, &pub.Graph)
-	if err != nil {
-		return target, err
-	}
-	if live.revision != ref.Revision && !s.compatibleContract(ctx, live.Contract, previous) {
-		return target, &connection.RevisionChange{Current: live.revision}
-	}
-	if err := pub.Graph.ValidateConnections(); err != nil {
 		return target, err
 	}
 	for _, r := range live.Requirements {
@@ -272,16 +258,8 @@ func (s *Service) personalTarget(ctx context.Context, g connection.Guest, ref co
 		if err != nil {
 			return target, err
 		}
-		if _, err := target.tool.Tool(r.Tool); err != nil {
-			return target, connection.ErrConfiguration
-		}
-		for _, method := range r.Methods {
-			if len(target.tool.Schema(method)) == 0 {
-				return target, connection.ErrConfiguration
-			}
-		}
-		if r.OAuthSource() == "workspace" && len(target.tool.Schema("client")) == 0 {
-			return target, connection.ErrConfiguration
+		if err := requireTool(target.tool, r); err != nil {
+			return target, err
 		}
 		target.workflow, target.requirement = pub.Workflow, r
 		return target, nil
@@ -295,4 +273,40 @@ func (s *Service) PersonalKeySchema(ctx context.Context, g connection.Guest, ref
 		return nil, err
 	}
 	return connection.KeySchema(target.tool)
+}
+
+func requireTool(tool provider.ToolProvider, r connection.Requirement) error {
+	if _, err := tool.Tool(r.Tool); err != nil {
+		return connection.ErrConfiguration
+	}
+	for _, method := range r.Methods {
+		if len(tool.Schema(method)) == 0 {
+			return connection.ErrConfiguration
+		}
+	}
+	if r.OAuthSource() == "workspace" && len(tool.Schema("client")) == 0 {
+		return connection.ErrConfiguration
+	}
+	return nil
+}
+
+func (s *Service) approvedGraph(ctx context.Context, g connection.Guest, workflow, conversation, revision string) (domain.GuestPublication, connection.Contract, webContract, error) {
+	var live webContract
+	var old connection.Contract
+	pub, err := s.Apps.GuestPublication(ctx, g, workflow, conversation)
+	if err != nil {
+		return pub, old, live, err
+	}
+	old, err = s.Apps.LoadConnectionRevision(ctx, g.Tenant, g.App, revision)
+	if err != nil {
+		return pub, old, live, err
+	}
+	live, err = s.resolveContract(ctx, g.Tenant, g.App, &pub.Graph)
+	if err != nil {
+		return pub, old, live, err
+	}
+	if live.revision != revision && !s.compatibleContract(ctx, live.Contract, old) {
+		return pub, old, live, &connection.RevisionChange{Current: live.revision}
+	}
+	return pub, old, live, pub.Graph.ValidateConnections()
 }

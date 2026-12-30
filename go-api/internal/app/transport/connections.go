@@ -19,6 +19,8 @@ func (a Share) registerConnections(mux *http.ServeMux) {
 	a.connection(mux, "POST /api/connections/oauth/authorization-url", 200, a.personalOAuth)
 	a.connection(mux, "POST /api/connections/{connection_id}/reauthorize", 200, a.personalOAuth)
 	mux.HandleFunc("GET /api/connections/oauth/{author}/{plugin}/{provider}/callback", a.personalCallback)
+	a.guestRoute(mux, "GET /api/connections/configuration", 200, false, a.getConfiguration)
+	a.guestRoute(mux, "PUT /api/connections/configuration", 200, false, a.saveConfiguration)
 	a.connection(mux, "GET /api/connections/credential-schema", 200, a.personalSchema)
 	a.connection(mux, "GET /api/connections", 200, a.personalList)
 	a.connection(mux, "POST /api/connections", 201, a.personalWrite)
@@ -31,10 +33,13 @@ func (a Share) registerConnections(mux *http.ServeMux) {
 }
 
 func (a Share) connection(mux *http.ServeMux, route string, status int, handler connectionHandler) {
+	a.guestRoute(mux, route, status, true, handler)
+}
+func (a Share) guestRoute(mux *http.ServeMux, route string, status int, personal bool, handler connectionHandler) {
 	secured := a.Auth.WebRequired(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		sub, _ := identity.Web(r.Context())
-		guest, err := a.Service.PersonalGuest(sub)
+		guest, err := a.Service.PersonalGuest(sub, personal)
 		if err != nil {
 			a.connectionError(w, r, err)
 			return
@@ -96,6 +101,8 @@ func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error
 		err = identity.Reject(409, "connection_conflict", "Connection changed during the operation.")
 	case errors.Is(err, connection.ErrSecret):
 		err = identity.Reject(503, "connection_credentials_unavailable", "Connection credentials are temporarily unavailable.")
+	case errors.Is(err, connection.ErrConversation):
+		err = identity.Reject(404, "not_found", "Conversation Not Exists.")
 	case errors.Is(err, connection.ErrNotFound):
 		err = identity.Reject(404, "connection_not_found", "Connection not found.")
 	case errors.Is(err, connection.ErrLogin):
