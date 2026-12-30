@@ -35,7 +35,7 @@ func (a API) consoleSpace(fn spaceAction, metered bool) http.HandlerFunc {
 			return
 		}
 		if err := fn(w, r, user); err != nil {
-			writeError(w, err)
+			writeProductError(w, err)
 		}
 	})
 }
