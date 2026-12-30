@@ -153,6 +153,7 @@ type Querier interface {
 	AgentVersionHistory(ctx context.Context, arg AgentVersionHistoryParams) (string, error)
 	AgentVersionOwner(ctx context.Context, arg AgentVersionOwnerParams) (string, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)
+	AllWorkspaces(ctx context.Context, arg AllWorkspacesParams) ([]AllWorkspacesRow, error)
 	// The source rows are the durable object manifest. Never delete cross-app
 	// references, or delete database evidence before object storage acknowledges.
 	AppDeletionObjects(ctx context.Context, arg AppDeletionObjectsParams) ([]AppDeletionObjectsRow, error)
@@ -310,6 +311,7 @@ type Querier interface {
 	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
 	CopyRosterSettings(ctx context.Context, arg CopyRosterSettingsParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
+	CountAllWorkspaces(ctx context.Context) (int64, error)
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CountOAuthSessions(ctx context.Context, account string) (int64, error)

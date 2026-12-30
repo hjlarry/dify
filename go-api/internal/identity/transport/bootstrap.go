@@ -248,3 +248,17 @@ func (c Console) activateWorkspace(w http.ResponseWriter, r *http.Request) {
 	result, err := c.Auth.ActivateWorkspace(r.Context(), id, strings.TrimSpace(in.Name))
 	respond(w, result, err)
 }
+
+func (c Console) allWorkspaces(w http.ResponseWriter, r *http.Request) {
+	if err := c.Auth.RequireAdmin(r.Context(), c.accessToken(r)); err != nil {
+		WriteError(w, err)
+		return
+	}
+	page, limit, ok := personalPagination(r, "page", 1)
+	if !ok || page > 99999 {
+		invalid(w, "Invalid workspace pagination.")
+		return
+	}
+	data, total, err := c.Auth.Accounts.AllWorkspaces(r.Context(), page, limit)
+	respond(w, map[string]any{"data": data, "total": total, "page": page, "limit": limit, "has_more": int64(page*limit) < total}, err)
+}

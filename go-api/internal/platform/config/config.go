@@ -206,7 +206,7 @@ type Console struct {
 	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                                            bool
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education              bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain                       string
-	RedisPrefix, StoragePath, InitPassword, EmailLocales                                       string
+	RedisPrefix, StoragePath, InitPassword, EmailLocales, AdminAPIKey                          string
 	RegisterTTL, RegisterLockout                                                               time.Duration
 	ResetTTL, ResetLockout                                                                     time.Duration
 	TransferTTL, TransferLockout                                                               time.Duration
@@ -247,6 +247,7 @@ func loadConsole(edition string) Console {
 		EmailLocales:    os.Getenv("EMAIL_ENABLED_LOCALES"),
 		StoragePath:     envOr("OPENDAL_FS_ROOT", envOr("STORAGE_LOCAL_PATH", "storage")),
 		InitPassword:    os.Getenv("INIT_PASSWORD"),
+		AdminAPIKey:     os.Getenv("ADMIN_API_KEY"),
 		AccessTTL:       time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,
 		RefreshTTL:      time.Duration(days * float64(24*time.Hour)),
 		EmailIPLimit:    envIntOr("EMAIL_SEND_IP_LIMIT_PER_MINUTE", 50),

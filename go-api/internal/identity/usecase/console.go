@@ -287,3 +287,19 @@ func (c *Console) Authenticate(ctx context.Context, access, header, cookie strin
 	}
 	return sub, err
 }
+
+// The dedicated administrative endpoint uses ADMIN_API_KEY independently
+// of console membership. Never accept a user session in place of this key.
+func (c *Console) RequireAdmin(ctx context.Context, token string) error {
+	if err := c.RequireInstalled(ctx); err != nil {
+		return err
+	}
+	key := c.Config.AdminAPIKey
+	if key != "" && token == "" {
+		return domain.Reject(401, "unauthorized", "Authorization header is missing.")
+	}
+	if key == "" || !hmac.Equal([]byte(key), []byte(token)) {
+		return domain.Reject(401, "unauthorized", "API key is invalid.")
+	}
+	return nil
+}

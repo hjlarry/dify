@@ -268,3 +268,24 @@ func (s *Store) Initialize(ctx context.Context, actor domain.ConsoleSubject, lan
 		return nil
 	})
 }
+
+func (s *Store) AllWorkspaces(ctx context.Context, page, limit int) ([]domain.WorkspaceEntry, int64, error) {
+	var total int64
+	data := make([]domain.WorkspaceEntry, 0, limit)
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		var err error
+		if total, err = q.CountAllWorkspaces(ctx); err != nil {
+			return err
+		}
+		rows, err := q.AllWorkspaces(ctx, sqlc.AllWorkspacesParams{PageSize: int32(limit), PageOffset: int32((page - 1) * limit)})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			data = append(data, domain.WorkspaceEntry{ID: row.ID, Name: row.Name, Status: row.Status, CreatedAt: row.CreatedAt.Time.Unix()})
+		}
+		return nil
+	})
+	return data, total, err
+}

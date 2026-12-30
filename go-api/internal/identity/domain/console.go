@@ -114,6 +114,7 @@ type AccountStore interface {
 	Profile(context.Context, string) (AccountProfile, error)
 	UpdateProfile(context.Context, string, ProfileUpdate) error
 	Workspaces(context.Context, string) ([]Workspace, error)
+	AllWorkspaces(ctx context.Context, page, limit int) ([]WorkspaceEntry, int64, error)
 	Switch(context.Context, string, string) (Workspace, error)
 }
 
@@ -164,4 +165,11 @@ func NormalizedEmail(email string) string {
 		return email
 	}
 	return name + "@" + host
+}
+
+type WorkspaceEntry struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	CreatedAt int64  `json:"created_at"`
 }

@@ -25,6 +25,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
 	c.registerPasswordFlows(mux)
+	mux.HandleFunc("GET "+prefix+"all-workspaces", c.allWorkspaces)
 	mux.HandleFunc("POST "+prefix+"workspaces/activate", c.activateWorkspace)
 	c.registerResourceAccess(mux)
 	mux.HandleFunc("GET /v1/{$}", func(w http.ResponseWriter, r *http.Request) {
