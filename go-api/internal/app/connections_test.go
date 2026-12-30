@@ -2,10 +2,15 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	providers "github.com/langgenius/dify/go-api/internal/provider/usecase"
@@ -93,5 +98,56 @@ func TestPublishedPersonalTools(t *testing.T) {
 	h.request("GET", path+"docs/image.png", "", nil, false, 400)
 	if d.assets.Load() != 1 || d.reads.Load() != 1 {
 		t.Fatal("access to wrong artifact")
+	}
+}
+
+func seedGuestConnections(t *testing.T, h *shared) (connection.Guest, string, string, string) {
+	t.Helper()
+	g := connection.Guest{App: h.app, Tenant: h.Tenant}
+	if err := h.Storage.PG.QueryRow(t.Context(), `SELECT id::text FROM end_users WHERE app_id=$1 AND session_id='guest'`, h.app).Scan(&g.User); err != nil {
+		t.Fatal(err)
+	}
+	first := "10000000-0000-4000-9000-000000000001"
+	second := "20000000-0000-4000-9000-000000000002"
+	other := uuid.NewString()
+	pgtest.Exec(t, h.Storage.PG, `INSERT INTO end_user_connections(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status,oauth_client_source,account_label)
+ VALUES($1,$4,$5,'org/demo/search','api-key','My key','secret','connected',NULL,NULL),
+ ($2,$4,$5,'org/demo/search','oauth2','OAuth','secret','connected','workspace','alice@example.com'),
+ ($3,$4,$6,'org/demo/search','api-key','Another visitor','secret','connected',NULL,NULL)`, first, second, other, g.Tenant, g.User, uuid.NewString())
+	return g, first, second, other
+}
+
+func TestGuestConnectionOwnership(t *testing.T) {
+	h, _ := personalHost(t)
+	g, first, second, other := seedGuestConnections(t, h)
+	ctx := t.Context()
+	s := h.svc.Apps
+	p, err := s.PersonalConnections(ctx, g, connection.Query{Limit: 1})
+	if err != nil || !p.More || p.Next == nil || *p.Next != first || len(p.Data) != 1 || !p.Data[0].ManualRevocation {
+		t.Fatal(p, err)
+	}
+	p, err = s.PersonalConnections(ctx, g, connection.Query{Limit: 1, Cursor: *p.Next})
+	if err != nil || p.More || p.Next != nil || len(p.Data) != 1 || p.Data[0].ID != second || p.Data[0].Status != "reconnect_required" || *p.Data[0].AccountLabel != "al***@example.com" {
+		t.Fatal(p, err)
+	}
+	b, _ := json.Marshal(p)
+	if strings.Contains(string(b), "alice") || strings.Contains(string(b), "secret") || strings.Contains(string(b), g.User) {
+		t.Fatal("leaked private identity")
+	}
+	row, err := s.PersonalConnection(ctx, g, first)
+	if err != nil || row.Sealed != "secret" || row.Info.ID != first || row.Revision != 1 {
+		t.Fatal("bad record", err)
+	}
+	if _, err = s.PersonalConnection(ctx, g, other); !errors.Is(err, connection.ErrNotFound) {
+		t.Fatal(err)
+	}
+	for _, scope := range []connection.Guest{{Tenant: g.Tenant, User: g.User, App: uuid.NewString()}, {Tenant: uuid.NewString(), User: g.User, App: g.App}} {
+		if _, err = s.PersonalConnection(ctx, scope, first); !errors.Is(err, connection.ErrIdentity) {
+			t.Fatal(err)
+		}
+	}
+	pgtest.Exec(t, h.Storage.PG, `UPDATE end_users SET account_id=$1 WHERE id=$2`, uuid.NewString(), g.User)
+	if _, err = s.PersonalConnections(ctx, g, connection.Query{Limit: 1}); !errors.Is(err, connection.ErrIdentity) {
+		t.Fatal("linked visitor admitted", err)
 	}
 }

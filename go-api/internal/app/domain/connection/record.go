@@ -1,0 +1,82 @@
+package connection
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrIdentity = errors.New("invalid connection identity")
+	ErrNotFound = errors.New("connection not found")
+	ErrLogin    = errors.New("sign in to use personal connections")
+)
+
+// The retained Web passport identifies a browser guest within a single app.
+// Session IDs, external IDs and membership are not proof of ownership.
+type Guest struct{ Tenant, App, User string }
+
+type Query struct {
+	Provider, Cursor string
+	Limit            int
+}
+
+// Summary is the only connection data returned to a browser. It contains
+// neither provider secrets nor a recoverable OAuth client or owner ID.
+type Summary struct {
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	Provider         string  `json:"provider"`
+	Kind             string  `json:"credential_type"`
+	Status           string  `json:"credential_status"`
+	AccountLabel     *string `json:"account_label"`
+	Expires          *int64  `json:"expires_at"`
+	Created          int64   `json:"created_at"`
+	Updated          int64   `json:"updated_at"`
+	Active           int64   `json:"last_active_at"`
+	ManualRevocation bool    `json:"manual_revocation_required_on_expiry"`
+}
+
+type Page struct {
+	Data []Summary `json:"data"`
+	Next *string   `json:"next_cursor"`
+	More bool      `json:"has_more"`
+}
+
+type Record struct {
+	Info          Summary
+	Revision      int32
+	Sealed        string `json:"-"`
+	Source        string `json:"-"`
+	ClientID      string `json:"-"`
+	Configuration string `json:"-"`
+	Fingerprint   string `json:"-"`
+	Artifact      string `json:"-"`
+}
+
+type Store interface {
+	PersonalConnections(context.Context, Guest, Query) (Page, error)
+	PersonalConnection(context.Context, Guest, string) (Record, error)
+}
+
+// Only a complete bare email may retain its domain. For other identifiers,
+// mask the entire suffix, including any apparent domain after an invalid atom.
+const atom = "[\\pL\\pN_!#$%&'*+/=?^\x60{|}~-]+"
+
+var bareEmail = regexp.MustCompile("^" + atom + "(?:\\." + atom + ")*@[\\pL\\pN_-]+(?:\\.[\\pL\\pN_-]+)*\\.[\\pL\\pN_-]{2,}$")
+
+func MaskAccount(label *string) *string {
+	if label == nil || *label == "" {
+		return nil
+	}
+	identity, suffix := *label, ""
+	if bareEmail.MatchString(identity) {
+		i := strings.LastIndexByte(identity, '@')
+		identity, suffix = identity[:i], identity[i:]
+	}
+	units := []rune(identity)
+	visible := min(2, len(units)-1)
+	masked := string(units[:visible]) + strings.Repeat("*", len(units)-visible) + suffix
+	return &masked
+}

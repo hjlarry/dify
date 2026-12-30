@@ -104,6 +104,7 @@ type Key struct {
 }
 
 type Store interface {
+	connection.Store
 	archive.Index
 	archive.Queue
 	ClassicRevision(context.Context, Scope) (ClassicRevision, error)

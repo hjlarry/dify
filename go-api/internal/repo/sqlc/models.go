@@ -224,6 +224,29 @@ type ApplicationTraceRun struct {
 	CallCaptureContent *bool            `json:"call_capture_content"`
 }
 
+type EndUserConnection struct {
+	ID                          pgtype.UUID      `json:"id"`
+	TenantID                    pgtype.UUID      `json:"tenant_id"`
+	AccountID                   pgtype.UUID      `json:"account_id"`
+	EndUserID                   pgtype.UUID      `json:"end_user_id"`
+	Provider                    string           `json:"provider"`
+	CredentialType              string           `json:"credential_type"`
+	Name                        string           `json:"name"`
+	EncryptedCredentials        string           `json:"encrypted_credentials"`
+	Status                      string           `json:"status"`
+	OauthClientSource           *string          `json:"oauth_client_source"`
+	OauthClientConfigurationID  pgtype.UUID      `json:"oauth_client_configuration_id"`
+	OauthClientID               *string          `json:"oauth_client_id"`
+	OauthClientFingerprint      *string          `json:"oauth_client_fingerprint"`
+	OauthPluginUniqueIdentifier *string          `json:"oauth_plugin_unique_identifier"`
+	ExpiresAt                   pgtype.Timestamp `json:"expires_at"`
+	AccountLabel                *string          `json:"account_label"`
+	Revision                    int32            `json:"revision"`
+	LastActiveAt                pgtype.Timestamp `json:"last_active_at"`
+	CreatedAt                   pgtype.Timestamp `json:"created_at"`
+	UpdatedAt                   pgtype.Timestamp `json:"updated_at"`
+}
+
 type Workflow struct {
 	ID                    pgtype.UUID      `json:"id"`
 	TenantID              pgtype.UUID      `json:"tenant_id"`

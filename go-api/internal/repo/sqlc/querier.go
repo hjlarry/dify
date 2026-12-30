@@ -563,6 +563,7 @@ type Querier interface {
 	GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) (int64, error)
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
+	GuestConnectionPage(ctx context.Context, arg GuestConnectionPageParams) ([]GuestConnectionPageRow, error)
 	HasLiveAgentCalls(ctx context.Context, arg HasLiveAgentCallsParams) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	HasWorkspaceManager(ctx context.Context, tenant string) (bool, error)
@@ -849,6 +850,7 @@ type Querier interface {
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
+	OwnedGuestConnection(ctx context.Context, arg OwnedGuestConnectionParams) (EndUserConnection, error)
 	OwnedMessageCursor(ctx context.Context, arg OwnedMessageCursorParams) (pgtype.Timestamp, error)
 	PageCallLogs(ctx context.Context, arg PageCallLogsParams) ([]PageCallLogsRow, error)
 	ParentInputGaps(ctx context.Context, arg ParentInputGapsParams) ([]ParentInputGapsRow, error)
@@ -1249,6 +1251,7 @@ type Querier interface {
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	VerifiedSandboxOwner(ctx context.Context, arg VerifiedSandboxOwnerParams) (VerifiedSandboxOwnerRow, error)
+	VerifyConnectionGuest(ctx context.Context, arg VerifyConnectionGuestParams) (string, error)
 	// The immutable sequence includes editing baselines and replacement saves.
 	// Apply visibility before numbering and apply the requested ID afterwards.
 	VisibleAgentVersions(ctx context.Context, arg VisibleAgentVersionsParams) ([]VisibleAgentVersionsRow, error)
