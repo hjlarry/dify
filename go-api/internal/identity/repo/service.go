@@ -212,3 +212,23 @@ func (s *Store) EndUser(ctx context.Context, sub domain.ServiceSubject, id strin
 	}
 	return domain.ServiceEndUser{ID: r.ID, Tenant: r.TenantID, App: r.AppID, Type: r.Type, ExternalID: r.ExternalUserID, Name: r.Name, Anonymous: r.IsAnonymous, Session: r.SessionID, Created: r.CreatedAt.Time, Updated: r.UpdatedAt.Time}, nil
 }
+
+// PluginUser takes the persisted EndUser ID resolved by the plugin gateway.
+// Keep it only when it already belongs to this App. Otherwise its ID is the
+// stable session key under which this App owns the conversation.
+func (s *Store) PluginUser(ctx context.Context, sub domain.ServiceSubject, actor string) (domain.ServiceSubject, error) {
+	user, err := s.EndUser(ctx, sub, actor)
+	if err == nil {
+		sub.EndUserID, sub.SessionID = user.ID, user.Session
+		return sub, nil
+	}
+	if !errors.Is(err, domain.ErrEndUserMissing) {
+		return domain.ServiceSubject{}, err
+	}
+	session, err := s.appUser(ctx, sub.TenantID, sub.AppID, "service-api", actor, "")
+	if err != nil {
+		return domain.ServiceSubject{}, err
+	}
+	sub.EndUserID, sub.SessionID = session.EndUserID, session.SessionID
+	return sub, nil
+}

@@ -57,7 +57,12 @@ type ServiceEndUser struct {
 
 var ErrEndUserMissing = Reject(404, "end_user_not_found", "End user not found.")
 
+type PluginUsers interface {
+	PluginUser(context.Context, ServiceSubject, string) (ServiceSubject, error)
+}
+
 type ServiceStore interface {
+	PluginUsers
 	EndUser(context.Context, ServiceSubject, string) (ServiceEndUser, error)
 	AppUsers
 	Resolve(context.Context, ServiceKey, bool) (ServiceSubject, error)

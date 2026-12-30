@@ -70,7 +70,7 @@ func main() {
 	}
 	skills.RegisterInner(mux, innerKey)
 	studio.RegisterTraceBatches(mux, innerKey, cfg.Tracing)
-	chats := chathttp.API{WebRequired: b.Console.WebRequired, Service: b.Chats, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}
+	chats := chathttp.API{WebRequired: b.Console.WebRequired, Service: b.Chats, PluginUsers: b.Tokens.Store, InnerKey: innerKey, Apps: b.Apps, Tokens: b.Tokens, Launcher: launcher, Required: b.Console.Required}
 	chats.Register(mux)
 	triggerhttp.API{
 		Plugins:    plugins,

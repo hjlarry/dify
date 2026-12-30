@@ -11,6 +11,7 @@ import (
 
 func (a API) pluginCallbacks(mux *http.ServeMux) {
 	mux.HandleFunc("POST /inner/api/fetch/app/info", a.pluginCall(a.pluginAppInfo))
+	mux.HandleFunc("POST /inner/api/invoke/app", a.pluginCall(a.pluginApp))
 }
 
 func (a API) pluginCall(next func(http.ResponseWriter, *http.Request, domain.FileOwner, fields)) http.HandlerFunc {

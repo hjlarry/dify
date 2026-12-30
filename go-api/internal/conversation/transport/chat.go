@@ -29,6 +29,7 @@ type ServiceAuth interface {
 
 type API struct {
 	InnerKey    string
+	PluginUsers identity.PluginUsers
 	Service     *conversation.Service
 	Tokens      ServiceAuth
 	Apps        *apps.Service
