@@ -20,6 +20,7 @@ import (
 // issuance separate from content retrieval and do not follow redirects.
 type SpaceClient struct {
 	ProductTimeout time.Duration
+	ProductLimit   int64
 	endpoint       string
 	client         *http.Client
 	issue          domain.IssueRetrieval
@@ -219,6 +220,14 @@ func validatedEvidence(raw domain.Object) (domain.SpaceResult, error) {
 }
 
 func (c *SpaceClient) request(ctx context.Context, method, endpoint, token, trace, grants string, body []byte) (*http.Response, error) {
+	req, err := newSpaceRequest(ctx, method, endpoint, token, trace, grants, body)
+	if err != nil {
+		return nil, err
+	}
+	return c.client.Do(req)
+}
+
+func newSpaceRequest(ctx context.Context, method, endpoint, token, trace, grants string, body []byte) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, domain.ErrRetrieval
@@ -234,5 +243,5 @@ func (c *SpaceClient) request(ctx context.Context, method, endpoint, token, trac
 	if grants != "" {
 		req.Header.Set(domain.ImageGrantHeader, grants)
 	}
-	return c.client.Do(req)
+	return req, nil
 }

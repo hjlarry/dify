@@ -67,3 +67,25 @@ func (a SpaceAccess) productPolicy() (SpacePolicy, error) {
 	}
 	return SpacePolicy{Operation: op.Operation, Action: op.Action, ResourceType: op.Resource, Permission: op.Permission}, nil
 }
+
+// ProductCall carries only values prepared by Dify. The operation named by
+// the grant determines the method, path, space and primary resource.
+type ProductCall struct {
+	Path, Query         map[string]string
+	Payload             any
+	Idempotency, Images string
+}
+
+type ProductFailure struct {
+	Status     int
+	Details    Object
+	Violations []Object
+}
+
+func (e *ProductFailure) Error() string { return "KnowledgeFS rejected the operation" }
+func (e *ProductFailure) Unwrap() error {
+	if e.Status == 0 {
+		return ErrRetrieval
+	}
+	return SpaceRejection(e.Status)
+}

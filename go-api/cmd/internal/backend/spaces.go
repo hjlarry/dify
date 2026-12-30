@@ -54,7 +54,8 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	maxAge, e2 := strconv.Atoi(option("JWKS_CACHE_MAX_AGE_SECONDS", "300"))
 	timeout, e3 := strconv.ParseFloat(option("RETRIEVAL_TEST_TIMEOUT_SECONDS", "75"), 64)
 	productTimeout, e4 := strconv.ParseFloat(option("TIMEOUT_SECONDS", "10"), 64)
-	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || !(productTimeout > 0 && productTimeout <= 60) || ttl < 1 || ttl > 60 || maxAge < 1 || maxAge > 86400 || !(timeout > 60 && timeout <= 120) {
+	productLimit, e5 := strconv.ParseInt(option("PRODUCT_MAX_RESPONSE_BYTES", "4194304"), 10, 64)
+	if e5 != nil || productLimit <= 0 || productLimit > 16<<20 || e1 != nil || e2 != nil || e3 != nil || e4 != nil || !(productTimeout > 0 && productTimeout <= 60) || ttl < 1 || ttl > 60 || maxAge < 1 || maxAge > 86400 || !(timeout > 60 && timeout <= 120) {
 		return errors.New("invalid KnowledgeFS TTL, cache age or timeout")
 	}
 	signer, err := crypto.NewRS256Signer(option(capPrefix+"SIGNING_KID", ""), []byte(option(capPrefix+"PRIVATE_KEY_PEM", "")), option(capPrefix+"PREVIOUS_PUBLIC_JWKS", ""))
@@ -93,6 +94,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	if err != nil {
 		return err
 	}
+	client.ProductLimit = productLimit
 	client.ProductTimeout = time.Duration(productTimeout * float64(time.Second))
 	remote := &adapter.LifecycleClient{Client: client, Issue: issuer.IssueLifecycle, Timeout: client.ProductTimeout}
 	b.closeSpace = client.Close
@@ -109,6 +111,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 		b.Knowledge.SendInvestigation = client.CaptureInvestigation
 		b.Knowledge.ReadKnowledge = client.ReadKnowledge
 		b.Knowledge.ReadFiles = client.ReadFiles
+		b.Knowledge.ProductJSON = client.ProductJSON
 		b.Workflows.Runtime.Retrieval.Space = client.Retrieve
 	}
 	if cfg.SpaceBackground.Enabled {

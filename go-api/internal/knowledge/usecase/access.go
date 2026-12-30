@@ -55,6 +55,7 @@ type Service struct {
 	Spaces            *SpaceGateway
 	TiDBSQL           func(context.Context, string) (string, int, error)
 	SendInvestigation domain.SendInvestigation
+	ProductJSON       func(context.Context, domain.SpaceGrant, domain.ProductCall) (any, error)
 	ReadFiles         func(context.Context, domain.SpaceGrant, domain.SpaceFileQuery) (domain.Object, error)
 	ReadKnowledge     func(context.Context, domain.SpaceGrant, domain.Object) (domain.Object, error)
 	Rank              domain.Rerank
