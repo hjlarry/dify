@@ -115,6 +115,19 @@ func projectModel(s *jsonschema.Schema, v any, depth int) (any, bool) {
 	switch x := v.(type) {
 	case domain.Object:
 		if s.Properties == nil {
+			// For maps of typed records (such as media variants), preserve the
+			// caller's keys and project just the record under each key.
+			if valueSchema, ok := s.AdditionalProperties.(*jsonschema.Schema); ok && valueSchema.Ref != nil && valueSchema.Ref.Properties != nil {
+				out := make(domain.Object, len(x))
+				for k, value := range x {
+					item, ok := projectModel(valueSchema, value, depth+1)
+					if !ok {
+						return nil, false
+					}
+					out[k] = item
+				}
+				return out, true
+			}
 			return x, true
 		}
 		out := make(domain.Object, len(s.Properties))

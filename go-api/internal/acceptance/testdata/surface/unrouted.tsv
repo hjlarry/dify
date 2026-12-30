@@ -8,8 +8,6 @@ GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs
 GET	/console/api/knowledge-fs/research-tasks/<string:task_id>/events
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/multimodal
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/multimodal/<path:item_id>/asset
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/activity
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/attention

@@ -96,6 +96,10 @@ func (f Files) StreamSpaceObject(ctx context.Context, key string) (domain.SpaceO
 	if err != nil {
 		return domain.SpaceObject{}, nil, err
 	}
+	return f.streamSpaceRecord(ctx, obj)
+}
+
+func (f Files) streamSpaceRecord(ctx context.Context, obj domain.SpaceObject) (domain.SpaceObject, io.ReadCloser, error) {
 	path := obj.Source
 	if path == "" {
 		path = domain.SpaceObjectRoot + obj.Key

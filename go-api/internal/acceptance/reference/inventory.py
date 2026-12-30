@@ -163,10 +163,12 @@ def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
     from pydantic import AliasChoices, BaseModel
     from pydantic.json_schema import models_json_schema
+    from controllers.console.knowledge_fs import document_detail
     from controllers.console.knowledge_fs import documents as console_documents
     from controllers.console.knowledge_fs import source_imports
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
+    from services.knowledge_fs.document_detail import adapters as document_adapter
     from services.knowledge_fs.remote_replies import either_spelling
 
     models = {
@@ -184,6 +186,18 @@ def space_models() -> dict:
         and isinstance(cls, type) and issubclass(cls, BaseModel)
         and cls.__module__ == console_documents.__name__ and cls is not console_documents.KnowledgeFSBulkDocumentAvailabilityResponse
     })
+    # File references are private. Validate the remote schema separately
+    # from the Console manifest which contains only authorized asset URLs.
+    for model in (
+        document_adapter._MultimodalManifestReply,
+        document_adapter._MultimodalItemReply,
+        document_adapter._AssetReferenceReply,
+        document_adapter._StoredFileReply,
+        document_detail.KnowledgeFSDocumentMultimodalManifestResponse,
+        document_detail.KnowledgeFSDocumentMultimodalItemResponse,
+        document_detail.KnowledgeFSDocumentMultimodalAssetQuery,
+    ):
+        models[model.__name__] = model
     _, spec = models_json_schema([(model, "validation") for model in models.values()], by_alias=False)
     # Reuse the product DTO for logical documents in bulk results. Importing
     # both Python classes in a single schema would create two conflicting refs.

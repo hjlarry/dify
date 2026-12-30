@@ -19,6 +19,9 @@ const (
 )
 
 var (
+	ErrManifestMissing       = identity.Reject(404, "not_found", "Agent Knowledge Base document multimodal manifest not found")
+	ErrMultimodalMissing     = identity.Reject(404, "not_found", "Agent Knowledge Base document multimodal asset not found")
+	ErrMultimodalSize        = identity.Reject(413, "request_entity_too_large", "Agent Knowledge Base document multimodal asset is too large")
 	ErrDocumentObjectMissing = identity.Reject(404, "not_found", "Agent Knowledge Base document object not found")
 	ErrDocumentObjectStorage = identity.Reject(503, "service_unavailable", "Agent Knowledge Base object storage is unavailable")
 	ErrDocumentArchiveSize   = identity.Reject(413, "request_entity_too_large", "Agent Knowledge Base batch download exceeds the size limit")

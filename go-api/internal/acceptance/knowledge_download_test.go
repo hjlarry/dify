@@ -129,3 +129,56 @@ func TestKnowledgeSpaceDownload(t *testing.T) {
 		}
 	}
 }
+func TestKnowledgeSpaceMedia(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	control, remote := uuid.NewString(), uuid.NewString()
+	doc := uuid.NewString()
+	var root atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dir := root.Load().(string)
+		if r.URL.Path != "/knowledge-spaces/"+remote+"/documents/"+doc+"/multimodal" || r.URL.RawQuery != "" {
+			t.Error(r.URL)
+		}
+		ref := object{"objectKey": dir + "original", "contentType": "image/svg+xml", "sha256": "full", "variants": object{"thumbnail": object{"objectKey": dir + "small", "contentType": "Image/PNG", "sha256": "thumb"}, "other": object{"objectKey": "foreign/spaces/" + remote + "/documents/" + doc + "/assets/small"}}}
+		items := []object{{"id": "目录/图 1", "assetRef": ref, "modality": "image", "parseElementId": "element", "sectionPath": []string{"one"}, "assetUrl": "untrusted"}, {"id": "page", "modality": "page", "parseElementId": "page-element", "thumbnailUrl": "untrusted"}}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(object{"id": "manifest", "knowledgeSpaceId": remote, "documentAssetId": doc, "createdAt": "2026-12-01T00:00:00Z", "artifactHash": "hash", "manifestVersion": "v1", "version": 1, "items": items})
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=service")
+	d.start("api")
+	d.Login()
+	d.seedSpace(db, control, remote)
+	d.cutoverSpaces(db)
+	dir := d.Tenant + "/spaces/" + remote + "/documents/" + doc + "/assets/"
+	root.Store(dir)
+	for _, key := range []string{dir + "original", dir + "small", "foreign/spaces/" + remote + "/documents/" + doc + "/assets/small"} {
+		d.service("", "PUT", "/inner/api/knowledge-fs/storage/object?key="+key, key, 200, map[string]string{"X-Inner-Api-Key": "service"})
+	}
+	base := "spaces/" + control + "/documents/" + doc + "/multimodal"
+	path := base + "/%E7%9B%AE%E5%BD%95%2F%E5%9B%BE%201/asset"
+	public := d.URL + "/console/api/knowledge-fs/" + path
+	raw, _ := d.spaceHTTP("", "GET", base, nil, "", 200)
+	var manifest object
+	if json.Unmarshal(raw, &manifest) != nil || bytes.Contains(raw, []byte("untrusted")) || bytes.Contains(raw, []byte(dir)) || bytes.Contains(raw, []byte("asset_ref")) || manifest["knowledge_space_id"] != nil {
+		t.Fatal(string(raw))
+	}
+	items := manifest["items"].([]any)
+	item := items[0].(object)
+	if item["asset_url"] != public || item["thumbnail_url"] != public+"?variant=thumbnail" || items[1].(object)["asset_url"] != nil || items[1].(object)["thumbnail_url"] != nil {
+		t.Fatal(items)
+	}
+	for _, x := range []struct{ variant, name, mime, disposition, tag string }{{"", "original", "application/octet-stream", "attachment", `"full"`}, {"?variant=thumbnail", "small", "image/png", "inline", `"thumb"`}} {
+		raw, h := d.spaceHTTP("", "GET", path+x.variant, nil, "", 200)
+		if string(raw) != `"`+dir+x.name+`"` || h.Get("Content-Type") != x.mime || h.Get("Content-Disposition") != x.disposition || h.Get("ETag") != x.tag || h.Get("Cache-Control") != "private, max-age=300" || h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatal(string(raw), h)
+		}
+	}
+	for _, suffix := range []string{"?variant=other", "?variant=missing"} {
+		d.spaceRequest("", "GET", path+suffix, nil, "", 404)
+	}
+	d.spaceRequest("", "GET", path+"?variant=bad%2Fid", nil, "", 400)
+	d.spaceRequest("", "GET", base+"/page/asset", nil, "", 404)
+}
