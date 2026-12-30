@@ -282,7 +282,6 @@ POST	/inner/api/enterprise/workspace/ownerless
 POST	/inner/api/enterprise/workspaces/<string:workspace_id>/dsl/import
 POST	/inner/api/invoke/datasource
 POST	/inner/api/invoke/encrypt
-POST	/inner/api/invoke/llm
 POST	/inner/api/invoke/llm/structured-output
 POST	/inner/api/invoke/parameter-extractor
 POST	/inner/api/invoke/question-classifier

@@ -215,3 +215,94 @@ func TestPluginMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginLLM(t *testing.T) {
+	var sent atomic.Int32
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if c.Path != "dispatch/llm/invoke" {
+			if !mock.Model(w, c) {
+				t.Errorf("unexpected %s", c.Path)
+			}
+			return
+		}
+		sent.Add(1)
+		data := c.Body["data"].(object)
+		if data["credentials"].(object)["api_key"] != "open-test" || data["model_parameters"].(object)["temperature"] != 0.3 || data["stop"].([]any)[0] != "halt" || len(data["tools"].([]any)) != 1 || len(data["prompt_messages"].([]any)) != 2 {
+			t.Error("incorrect model dispatch")
+		}
+		for i, part := range []string{`{"a":`, `1}`} {
+			v := mock.Delta(i, []string{"hi", "!"}[i], "", nil)
+			v["prompt_messages"] = data["prompt_messages"]
+			delta := v["delta"].(object)
+			fn := object{"name": "", "arguments": part}
+			if i == 0 {
+				v["system_fingerprint"] = "fp"
+				fn["name"] = "calculate"
+			} else {
+				delta["finish_reason"] = "tool_calls"
+				delta["usage"] = object{"prompt_tokens": 5, "completion_tokens": 2}
+			}
+			delta["message"].(object)["tool_calls"] = []object{{"id": "c", "type": "function", "function": fn}}
+			mock.Send(w, v)
+			if data["model_parameters"].(object)["broken"] == true {
+				mock.Send(w, object{"private": "confidential"})
+				return
+			}
+		}
+	})
+	d := isolated(t, pgtest.Open(t), daemon)
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=gateway-key")
+	d.start("api")
+	d.Login()
+	d.openModel()
+	const route = "invoke/llm"
+	params := object{"temperature": 0.3}
+	body := object{"tenant_id": d.Tenant, "user_id": "caller", "provider": "demo", "model": "test-chat", "mode": "chat", "credentials": object{"api_key": "fake"}, "completion_params": params, "stop": []string{"halt"},
+		"prompt_messages": []object{{"role": "system", "content": "confidential"}, {"role": "user", "content": []object{{"type": "text", "data": "go"}}}},
+		"tools":           []object{{"name": "calculate", "description": "calc", "parameters": object{}}}}
+	for _, stream := range []bool{true, false} {
+		body["stream"] = stream
+		events := d.pluginStream(route, body)
+		raw, _ := json.Marshal(events)
+		if strings.Contains(string(raw), "confidential") || strings.Contains(string(raw), "open-test") {
+			t.Fatal("leak in model events")
+		}
+		if stream && len(events) != 2 || !stream && len(events) != 1 {
+			t.Fatal(events)
+		}
+		first := events[0]["data"].(object)
+		if first["system_fingerprint"] != "fp" || len(first["prompt_messages"].([]any)) != 0 {
+			t.Fatal(first)
+		}
+		delta := events[len(events)-1]["data"].(object)["delta"].(object)
+		usage := delta["usage"].(object)
+		if usage["total_tokens"] != 7.0 || usage["total_price"] != "0.0" {
+			t.Fatal(usage)
+		}
+		msg := delta["message"].(object)
+		fn := msg["tool_calls"].([]any)[0].(object)["function"].(object)
+		if stream {
+			if delta["index"] != 1.0 || delta["finish_reason"] != "tool_calls" || fn["arguments"] != "1}" || msg["content"] != "!" {
+				t.Fatal(delta)
+			}
+		} else if delta["index"] != 0.0 || delta["finish_reason"] != "" || fn["arguments"] != `{"a":1}` || msg["content"] != "hi!" {
+			t.Fatal(delta)
+		}
+		params["broken"] = true
+		events = d.pluginStream(route, body)
+		last := events[len(events)-1]
+		if last["data"] != nil || last["error"] != "Model invocation failed." || !stream && len(events) != 1 || stream && len(events) != 2 {
+			t.Fatal(events)
+		}
+		delete(params, "broken")
+	}
+	for key, value := range (object{"mode": nil, "prompt_messages": []object{{"role": "unknown"}}, "stream": "bad", "stop": []int{1}, "tools": []object{{}}, "completion_params": nil}) {
+		old := body[key]
+		body[key] = value
+		d.plugin(route, body, 400)
+		body[key] = old
+	}
+	if sent.Load() != 4 {
+		t.Fatal(sent.Load())
+	}
+}
