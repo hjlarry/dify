@@ -48,6 +48,14 @@ Each protected login uses a separate browser cookie and a signed state valid for
 
 Go rejects an explicitly unverified primary address from GitHub's email list and an explicitly unverified Google email. Provider error details are omitted from redirects. The local tests use simulated GitHub and Google responses.
 
+### MCP connections
+
+The general MCP endpoint is `/openapi/v1/mcp`. Keep `OPENAPI_ENABLED`, `OPENAPI_MCP_ENABLED` and `ENABLE_OAUTH_BEARER` enabled for OAuth discovery. Register an OAuth client or allow dynamic registration with `OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED`. The defaults allow 20 registrations per IP and 400 total per hour. Metadata URL clients require a host in `OAUTH_CLIENT_METADATA_ALLOWED_HOSTS`. Set the public service API and Console Web origins to the actual URLs used by clients.
+
+The read-only knowledge endpoint is `/openapi/v1/mcp/knowledge`. The older `/mcp/knowledge` path remains available. Both require `KNOWLEDGE_AGENT_ACCESS_ENABLED`, an enabled workspace and a knowledge connection with selected spaces. General OpenAPI credentials cannot replace a knowledge grant. Clients can sign in with OAuth or use a personal token from the Console.
+
+KnowledgeFS runs externally. For a Community development setup, enable `KNOWLEDGE_FS_ENABLED`, `KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED` and `KNOWLEDGE_FS_CAPABILITY_V2_ENABLED`. Configure the service origin, a signing key ID and a private RSA PEM of at least 2048 bits for the API and worker. Use HTTPS outside local testing. Configure KnowledgeFS to trust the issuer, audience and keys published at `/console/api/knowledge-fs/.well-known/jwks.json`. Use the contract pinned by Dify 1.21.1, including the three Tidy read operations. Existing workspaces require active space mappings, authorization revisions and a completed capability-v2 cutover before reads are issued. Setting these environment variables alone does not migrate any data.
+
 ### Personal tools in published Web apps
 
 Set `CONSOLE_END_USER_AUTH_ENABLED=true` to expose the tool authorization editor. Guest access uses `END_USER_AUTH_ALLOW_ANONYMOUS`, enabled by default in Community and disabled by default in Cloud and Enterprise. The retained Web flow uses browser guests. It requires the existing tenant encryption keys, shared storage, Redis and matching plugin installations on API and worker hosts. Keep both Web and Console OAuth callback origins reachable.
