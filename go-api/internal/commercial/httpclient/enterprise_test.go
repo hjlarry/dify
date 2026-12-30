@@ -344,3 +344,53 @@ func TestExternalAppProtocol(t *testing.T) {
 		t.Fatal("accepted malformed app")
 	}
 }
+
+func TestKnowledgeSpaceBatch(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string][]string
+		if json.NewDecoder(r.Body).Decode(&req) != nil {
+			t.Error("invalid body")
+			w.WriteHeader(400)
+			return
+		}
+		ids := req["control_space_ids"]
+		calls++
+		switch ids[0] {
+		case "duplicate":
+			fmt.Fprint(w, `[{"resource_id":"duplicate"},{"control_space_id":"duplicate"}]`)
+		case "conflict":
+			fmt.Fprint(w, `[{"resource_id":"conflict","control_space_id":"other"}]`)
+		case "0":
+			if len(ids) != 500 || ids[499] != "499" {
+				t.Error("unexpected chunk", len(ids))
+			}
+			fmt.Fprint(w, `{"data":[{"resource_id":"0","permission_keys":["dataset_readonly"]},{"control_space_id":"1","permission_keys":["dataset_retrieval_recall"]},{"resource_id":"outside","permission_keys":["dataset_readonly"]}]}`)
+		case "500":
+			if len(ids) != 1 {
+				t.Error("tail", len(ids))
+			}
+			fmt.Fprint(w, `{"permissions":{"500":["knowledge_space_read"]}}`)
+		default:
+			w.WriteHeader(400)
+		}
+	}))
+	defer srv.Close()
+	_, p, err := httpclient.New(config.Config{Edition: "COMMUNITY", EnterpriseRBACAPIURL: srv.URL, EnterpriseAPISecret: "test", RBACEnabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 501)
+	for i := range ids {
+		ids[i] = fmt.Sprint(i)
+	}
+	access, err := p.KnowledgeSpaceBatch(t.Context(), "t", "user", ids, false)
+	if err != nil || !access["0"] || access["1"] || access["2"] || access["outside"] || !access["500"] || len(access) != 501 || calls != 2 {
+		t.Fatal(err, len(access), calls)
+	}
+	for _, id := range []string{"duplicate", "conflict", ""} {
+		if _, err = p.KnowledgeSpaceBatch(t.Context(), "t", "user", []string{id}, false); err == nil {
+			t.Fatal(id)
+		}
+	}
+}

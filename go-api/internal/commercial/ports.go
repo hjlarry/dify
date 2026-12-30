@@ -99,6 +99,7 @@ type EnterprisePort interface {
 	MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]MemberRole, error)
 	IssueMCPIdentity(context.Context, MCPPrincipal) (string, error)
 	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
+	KnowledgeSpaceBatch(ctx context.Context, tenantID, accountID string, ids []string, query bool) (map[string]bool, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
 	AgentWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
@@ -266,6 +267,14 @@ func (CommunityPorts) KnowledgeRateLimit(context.Context, string) (int64, error)
 }
 func (CommunityPorts) VectorSpace(context.Context, string) (Quota, error) {
 	return Quota{Limit: -1}, nil
+}
+
+func (CommunityPorts) KnowledgeSpaceBatch(_ context.Context, _, _ string, ids []string, _ bool) (map[string]bool, error) {
+	allowed := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		allowed[id] = true
+	}
+	return allowed, nil
 }
 
 func (CommunityPorts) KnowledgeSpaceAccess(context.Context, string, string, string, bool) (bool, error) {
