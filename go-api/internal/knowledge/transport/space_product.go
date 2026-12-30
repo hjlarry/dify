@@ -51,7 +51,16 @@ func (a API) productRead(operation, resource, query, reply string) productAction
 		if err != nil {
 			return err
 		}
-		if operation == "listBackgroundTasks" {
+		switch operation {
+		case "listDocuments":
+			// Console validates the requested limit, but the engine chooses
+			// its page size. The public Service API forwards both fields.
+			if target.Channel == "interactive" {
+				delete(params, "limit")
+			}
+		case "resolveDocumentReference":
+			params = map[string]string{"documentAssetId": params["document_asset_id"], "documentAssetVersion": params["document_asset_version"]}
+		case "listBackgroundTasks":
 			if ids, ok := params["task_ids"]; ok {
 				params["taskIds"] = ids
 				delete(params, "task_ids")
@@ -104,6 +113,9 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 // Only secondary identifiers belong in Path. Primary resources are taken
 // from the signed grant by the remote adapter.
 func productSelectors(r *http.Request) map[string]string {
+	if doc := r.PathValue("document_id"); doc != "" && r.PathValue("task_id") != "" {
+		return map[string]string{"documentId": doc}
+	}
 	if kind := r.PathValue("task_kind"); kind != "" {
 		return map[string]string{"taskKind": kind}
 	}
