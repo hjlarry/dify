@@ -49,6 +49,10 @@ func TestKnowledgeFSLifecycle(t *testing.T) {
 	var create, revoke, remove atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "GET" && r.URL.Path == "/knowledge-spaces" {
+			_, _ = w.Write([]byte(`{"items":[]}`))
+			return
+		}
 		var body object
 		if r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || json.NewDecoder(r.Body).Decode(&body) != nil {
 			t.Error("invalid request", r.Method, r.URL.Path)

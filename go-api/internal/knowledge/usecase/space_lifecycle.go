@@ -10,6 +10,8 @@ import (
 )
 
 type LifecycleStore interface {
+	SpaceRepairs(context.Context, int) ([]domain.SpaceRepair, error)
+	RepairSpace(context.Context, domain.SpaceRepair, domain.RemoteSpace) error
 	ClaimLifecycle(context.Context, bool, int) (*domain.LifecycleCommand, error)
 	RecoverDeletion(context.Context, domain.LifecycleCommand, domain.RemoteSpace) error
 	SettleLifecycle(context.Context, domain.LifecycleCommand, domain.LifecycleResult) error
@@ -55,8 +57,11 @@ func (w *SpaceLifecycle) RunBatch(ctx context.Context) error {
 	}
 	for range w.Batch {
 		c, err := w.Store.ClaimLifecycle(ctx, w.Enabled, w.LeaseSeconds)
-		if err != nil || c == nil {
+		if err != nil {
 			return err
+		}
+		if c == nil {
+			break
 		}
 		attempt, cancel := context.WithDeadline(ctx, c.Expires)
 		result, err := w.dispatch(attempt, c)
@@ -74,7 +79,48 @@ func (w *SpaceLifecycle) RunBatch(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return w.reconcile(ctx)
+}
+
+// Only a confirmed remote provisioning key can restore a missing receipt.
+// Isolate a failed namespace so unrelated cleanup can still proceed.
+func (w *SpaceLifecycle) reconcile(ctx context.Context) error {
+	rows, err := w.Store.SpaceRepairs(ctx, w.Batch)
+	if err != nil {
+		return err
+	}
+	var failures error
+	namespaces := map[string]map[string]domain.RemoteSpace{}
+	for _, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var match domain.RemoteSpace
+		if row.State == "provisioning" {
+			spaces, seen := namespaces[row.Tenant]
+			if !seen {
+				entries, err := w.Remote.List(ctx, row.Tenant, row.Control)
+				spaces = map[string]domain.RemoteSpace{}
+				namespaces[row.Tenant] = spaces
+				if err != nil {
+					failures = errors.Join(failures, err)
+					continue
+				}
+				for _, item := range entries {
+					spaces[item.ProvisioningKey] = item
+				}
+			}
+			var ok bool
+			match, ok = spaces[row.ProvisioningKey]
+			if !ok {
+				continue
+			}
+		}
+		if err := w.Store.RepairSpace(ctx, row, match); err != nil {
+			failures = errors.Join(failures, err)
+		}
+	}
+	return failures
 }
 
 func lifecycleFailure(err error) domain.LifecycleResult {

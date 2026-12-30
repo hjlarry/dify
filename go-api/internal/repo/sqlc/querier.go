@@ -599,6 +599,10 @@ type Querier interface {
 	// current grant, resource audience and expiration together with its bearer.
 	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
 	FindRuntimeRecipient(ctx context.Context, token string) (FindRuntimeRecipientRow, error)
+	// The worker only repairs pending provisioning and interrupted deletion.
+	// A missing active space or an unknown remote space does not authorize
+	// provisioning, reassignment or deletion of any data.
+	FindSpaceRepairs(ctx context.Context, batch int32) ([]FindSpaceRepairsRow, error)
 	FinishAgentCall(ctx context.Context, arg FinishAgentCallParams) (int64, error)
 	FinishAgentResource(ctx context.Context, arg FinishAgentResourceParams) (int64, error)
 	FinishAppDeletion(ctx context.Context, arg FinishAppDeletionParams) (int64, error)
@@ -842,6 +846,7 @@ type Querier interface {
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
 	LockPreviewWorkspace(ctx context.Context, arg LockPreviewWorkspaceParams) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
+	LockRepairWorkspace(ctx context.Context, tenant string) (string, error)
 	LockReplacedMCPGrants(ctx context.Context, arg LockReplacedMCPGrantsParams) ([]string, error)
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
@@ -857,6 +862,7 @@ type Querier interface {
 	LockSiteSettings(ctx context.Context, arg LockSiteSettingsParams) (LockSiteSettingsRow, error)
 	LockSkill(ctx context.Context, arg LockSkillParams) (string, error)
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
+	LockSpaceRepair(ctx context.Context, arg LockSpaceRepairParams) (string, error)
 	LockSpaceRevision(ctx context.Context, arg LockSpaceRevisionParams) (LockSpaceRevisionRow, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
 	LockTagPool(ctx context.Context, scope string) error
@@ -1151,6 +1157,7 @@ type Querier interface {
 	// YAML references workspace skills by name. Snapshot and draft bindings are
 	// created from the same tenant lookup, retaining their original priorities.
 	RestoreAgentImportSkills(ctx context.Context, arg RestoreAgentImportSkillsParams) ([]string, error)
+	RestoreDeletionCommand(ctx context.Context, arg RestoreDeletionCommandParams) (int64, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
 	// Workspaces can belong to a caller through a workflow tool run, a direct
 	// native context, or an arbitrarily deep child of the root Agent call.

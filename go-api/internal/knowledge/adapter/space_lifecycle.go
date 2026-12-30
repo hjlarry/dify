@@ -113,6 +113,7 @@ func (l *LifecycleClient) List(ctx context.Context, tenant, control string) ([]d
 	}
 	path := "/knowledge-spaces?limit=100"
 	seen := map[string]bool{}
+	ids, keys := map[string]bool{}, map[string]bool{}
 	var result []domain.RemoteSpace
 	for {
 		page, err := l.request(ctx, s, token, path, nil, 200)
@@ -130,6 +131,10 @@ func (l *LifecycleClient) List(ctx context.Context, tenant, control string) ([]d
 			if err != nil {
 				return nil, err
 			}
+			if ids[item.ID] || keys[item.ProvisioningKey] {
+				return nil, domain.ErrRetrieval
+			}
+			ids[item.ID], keys[item.ProvisioningKey] = true, true
 			result = append(result, item)
 		}
 		value := page["next_cursor"]

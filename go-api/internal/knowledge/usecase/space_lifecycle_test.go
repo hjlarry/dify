@@ -13,6 +13,7 @@ import (
 )
 
 type commandTest struct {
+	LifecycleStore
 	cmd                         *domain.LifecycleCommand
 	result                      domain.LifecycleResult
 	remote                      domain.RemoteSpace
@@ -20,6 +21,7 @@ type commandTest struct {
 	revokeError                 error
 }
 
+func (*commandTest) SpaceRepairs(context.Context, int) ([]domain.SpaceRepair, error) { return nil, nil }
 func (f *commandTest) ClaimLifecycle(context.Context, bool, int) (*domain.LifecycleCommand, error) {
 	c := f.cmd
 	f.cmd = nil

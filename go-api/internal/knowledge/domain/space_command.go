@@ -44,3 +44,8 @@ type LifecycleResult struct {
 func (c LifecycleCommand) RetrySeconds() int32 {
 	return 1 << min(8, max(0, c.Attempt))
 }
+
+type SpaceRepair struct {
+	Tenant, Control, ProvisioningKey, State, OperationID string
+	Version                                              int64
+}

@@ -28,7 +28,7 @@ func lifecycleClient(t *testing.T, h http.HandlerFunc) *adapter.LifecycleClient 
 
 func TestSpaceLifecycleList(t *testing.T) {
 	tenant, anchor, remote := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	for _, tc := range []string{"ok", "loop", "other", "invalid", "oversize", "redirect"} {
+	for _, tc := range []string{"ok", "loop", "other", "invalid", "oversize", "redirect", "duplicate_id", "duplicate_key"} {
 		t.Run(tc, func(t *testing.T) {
 			var n atomic.Int32
 			client := lifecycleClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +42,12 @@ func TestSpaceLifecycleList(t *testing.T) {
 					return
 				}
 				switch tc {
+				case "duplicate_id", "duplicate_key":
+					id, slug := remote, "two"
+					if tc == "duplicate_key" {
+						id, slug = uuid.NewString(), "one"
+					}
+					fmt.Fprintf(w, `{"items":[{"tenantId":%q,"id":%q,"slug":"one","revision":1},{"tenantId":%q,"id":%q,"slug":%q,"revision":1}]}`, tenant, remote, tenant, id, slug)
 				case "other":
 					fmt.Fprintf(w, `{"items":[{"tenantId":"other","id":%q,"slug":"one","revision":1}]}`, remote)
 				case "invalid":
