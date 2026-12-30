@@ -199,12 +199,18 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 			delete(doc.Site, "input_placeholder")
 		}
 	}
+	doc.App.HoldAccess = created && doc.App.Mode != "agent" && s.Auth.Config.Edition == "ENTERPRISE"
 	id, mode, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
 	if err != nil {
 		return importFailure(result, err)
 	}
 	scope.App = id
 	result.AppID, result.Mode = &id, &mode
+	if doc.App.HoldAccess {
+		if err = s.initializeWebAccess(ctx, scope, mode, pending.CopySource, true, true); err != nil {
+			return result, err
+		}
+	}
 	if created && s.Auth.Config.RBACEnabled && mode != "agent" {
 		s.bindAppCreator(ctx, scope, id)
 	}
@@ -255,4 +261,15 @@ func (s *Service) MissingDependencies(ctx context.Context, scope domain.Scope) (
 		return []map[string]any{}, nil
 	}
 	return s.Plugins.MissingPlugins(ctx, scope.Tenant, list)
+}
+
+func (s *Service) CopyApp(ctx context.Context, sc domain.Scope, options domain.ImportOptions) (domain.ImportResult, error) {
+	_, raw, err := s.Export(ctx, sc, "", true)
+	if err != nil {
+		return domain.ImportResult{}, err
+	}
+	options.Target, options.ListMode = "", ""
+	pending := domain.PendingImport{ImportOptions: options, Content: string(raw), CopySource: sc.App}
+	sc.App = ""
+	return s.apply(ctx, sc, pending, domain.NewImport(""), false)
 }

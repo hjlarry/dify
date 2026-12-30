@@ -78,9 +78,16 @@ func (s *Service) Create(ctx context.Context, scope domain.Scope, m domain.Metad
 	if err := s.CheckCreation(ctx, scope.Tenant); err != nil {
 		return "", err
 	}
+	m.HoldAccess = s.Auth.Config.Edition == "ENTERPRISE"
 	id, err := s.Apps.Create(ctx, scope, m, initial)
 	if err != nil {
 		return "", err
+	}
+	scope.App = id
+	if m.HoldAccess {
+		if err = s.initializeWebAccess(ctx, scope, m.Mode, "", true, true); err != nil {
+			return id, err
+		}
 	}
 	if s.Auth.Config.RBACEnabled {
 		s.bindAppCreator(ctx, scope, id)
@@ -182,4 +189,24 @@ func maskLegacyTools(item domain.View) {
 			}
 		}
 	}
+}
+
+// New Enterprise apps commit offline. A failed call, lost response, or canceled
+// request therefore cannot leave a site or API live with an unknown policy.
+func (s *Service) initializeWebAccess(ctx context.Context, scope domain.Scope, mode, source string, api, site bool) error {
+	access := "private"
+	if source != "" {
+		inherited, err := s.Auth.Enterprise.WebAppAccessMode(ctx, source)
+		if err == nil && (commercial.WebAccess{Mode: inherited}).Known() && (inherited != "public" || s.Auth.Config.PublicAccess) {
+			access = inherited
+		}
+	}
+	if err := s.Auth.Enterprise.InitializeWebAppAccess(ctx, scope.App, access); err != nil {
+		return commercial.ErrWebAppAccess
+	}
+	if !api && !site {
+		return nil
+	}
+	_, err := s.Apps.WriteSettings(ctx, scope, domain.SettingsChange{Mode: mode, APIEnabled: &api, SiteEnabled: &site})
+	return err
 }

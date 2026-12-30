@@ -14,7 +14,8 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(icon)::text::uuid F
 INSERT INTO apps(tenant_id,name,description,mode,icon_type,icon,icon_background,enable_site,enable_api,
                  created_by,updated_by,maintainer,use_icon_as_answer_icon,max_active_requests)
 VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(name),sqlc.arg(description),sqlc.arg(mode)::text,sqlc.arg(icon_type),sqlc.arg(icon),sqlc.arg(icon_background),
-       sqlc.arg(mode)::text<>'agent',sqlc.arg(mode)::text<>'agent',
+       sqlc.arg(mode)::text<>'agent' AND NOT sqlc.arg(hold_access)::boolean,
+       sqlc.arg(mode)::text<>'agent' AND NOT sqlc.arg(hold_access)::boolean,
        sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid,sqlc.arg(account)::text::uuid,
        sqlc.arg(use_icon_as_answer_icon),sqlc.narg(max_active_requests)::integer)
 RETURNING id::text;

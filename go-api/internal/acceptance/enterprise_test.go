@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
 // This is an HTTP contract test against the Enterprise and RBAC ports. The
@@ -93,4 +94,105 @@ func TestEnterpriseDeployment(t *testing.T) {
 	}
 	expired.Store(false)
 	d.JSON("GET", path, nil, 401)
+}
+
+// A fresh app must not accept requests between the local commit and the
+// Enterprise write. Inspect the committed row from a separate connection.
+func TestEnterpriseAppInitialization(t *testing.T) {
+	pg := pgtest.Open(t)
+	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if c.Path != "management/installation/fetch/batch" {
+			t.Error("unexpected app dependency lookup", c.Path)
+		}
+		mock.Reply(w, []object{})
+	})
+	d := isolated(t, pg, daemon)
+	stop := d.start("api")
+	d.Login()
+	src := d.JSON("POST", "apps", object{"mode": "chat", "name": "Source"}, 201)["id"].(string)
+	stop()
+	var policy atomic.Value
+	policy.Store("private_all")
+	var fail atomic.Bool
+	writes := make(chan object, 12)
+	var reads atomic.Int32
+	ee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Enterprise-Api-Secret-Key") != "test-initial" {
+			t.Error("missing enterprise secret")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		reply := json.NewEncoder(w)
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/info":
+			reply.Encode(object{"License": object{"status": "active"}, "EnableEmailPasswordLogin": true})
+		case "GET /inner/api/workspace/" + d.Tenant + "/info":
+			reply.Encode(object{})
+		case "GET /inner/api/webapp/access-mode/id":
+			if r.URL.Query().Get("appId") != src {
+				t.Errorf("wrong source %v", r.URL.Query())
+			}
+			reads.Add(1)
+			if policy.Load() == "unavailable" {
+				w.WriteHeader(503)
+				return
+			}
+			reply.Encode(object{"accessMode": policy.Load()})
+		case "POST /inner/api/webapp/access-mode":
+			var body object
+			if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 2 || body["appId"] == src {
+				t.Error("invalid initial access", body)
+				w.WriteHeader(400)
+				return
+			}
+			var ready bool
+			err := pg.QueryRow(r.Context(), `SELECT enable_api OR enable_site FROM apps WHERE id=$1 AND tenant_id=$2`, body["appId"], d.Tenant).Scan(&ready)
+			if err != nil || ready {
+				t.Errorf("new app was missing or live before policy commit: %v %v", ready, err)
+			}
+			writes <- body
+			if fail.Load() {
+				w.WriteHeader(503)
+				return
+			}
+			reply.Encode(object{"message": "ok"})
+		default:
+			t.Error("unexpected enterprise call", r.Method, r.URL.Path)
+			w.WriteHeader(400)
+		}
+	}))
+	t.Cleanup(ee.Close)
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "WEBAPP_PUBLIC_ACCESS_ENABLED=false", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=test-initial")
+	d.start("api")
+	d.SignIn()
+	check := func(id any, mode string, online bool) {
+		t.Helper()
+		select {
+		case body := <-writes:
+			if body["accessMode"] != mode || id != nil && body["appId"] != id {
+				t.Fatal(id, body)
+			}
+			var site, api bool
+			err := pg.QueryRow(t.Context(), `SELECT enable_site,enable_api FROM apps WHERE id=$1 AND tenant_id=$2`, body["appId"], d.Tenant).Scan(&site, &api)
+			if err != nil || site != online || api != online {
+				t.Fatal("invalid app flags", site, api, err)
+			}
+		default:
+			t.Fatal("missing enterprise write")
+		}
+	}
+	fresh := d.JSON("POST", "apps", object{"name": "New", "mode": "workflow"}, 201)
+	check(fresh["id"], "private", true)
+	imported := d.JSON("POST", "apps/imports", object{"mode": "yaml-content", "yaml_content": "version: 0.7.0\nkind: app\napp: {mode: chat, name: Imported}\nmodel_config:\n  model: {provider: demo, name: chat, mode: chat, completion_params: {}}\n"}, 200)
+	check(imported["app_id"], "private", true)
+	for _, test := range []struct{ source, want string }{{"private_all", "private_all"}, {"public", "private"}, {"unavailable", "private"}, {"sso_verified", "sso_verified"}} {
+		policy.Store(test.source)
+		clone := d.JSON("POST", "apps/"+src+"/copy", object{"name": "Clone"}, 201)
+		check(clone["id"], test.want, true)
+	}
+	fail.Store(true)
+	d.JSON("POST", "apps", object{"name": "Offline", "mode": "chat"}, 503)
+	check(nil, "private", false)
+	if reads.Load() != 4 || len(writes) != 0 {
+		t.Fatal("unexpected policy calls", reads.Load(), len(writes))
+	}
 }

@@ -140,13 +140,7 @@ func (a API) copyApp(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 	if input.Name == "" {
 		return domain.ErrInvalid
 	}
-	input.Target, input.ListMode = "", ""
-	_, raw, err := a.Service.Export(r.Context(), s, "", true)
-	if err != nil {
-		return err
-	}
-	s.App = ""
-	result, err := a.Service.Import(r.Context(), s, usecase.Source{ImportOptions: input, Mode: "yaml-content", YAML: string(raw)})
+	result, err := a.Service.CopyApp(r.Context(), s, input)
 	if err != nil || result.AppID == nil {
 		return writeImport(w, result, err)
 	}

@@ -29,6 +29,7 @@ var (
 
 type Scope struct{ Tenant, Account, App, Agent string }
 type Metadata struct {
+	HoldAccess     bool    `json:"-" yaml:"-"` // Create offline until Enterprise confirms the WebApp access mode.
 	Name           string  `json:"name"`
 	Mode           string  `json:"mode"`
 	Description    string  `json:"description"`
