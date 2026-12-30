@@ -163,19 +163,27 @@ def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
     from pydantic import AliasChoices, BaseModel
     from pydantic.json_schema import models_json_schema
+    from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
 
-    models = [
-        cls for name, cls in vars(dto).items()
+    models = {
+        name: cls
+        for module in (common, documents, sources, dto)
+        for name, cls in vars(module).items()
         if name.startswith("KnowledgeFS") and isinstance(cls, type) and issubclass(cls, BaseModel)
-    ]
-    _, spec = models_json_schema([(model, "validation") for model in models], by_alias=False)
+    }
+    _, spec = models_json_schema([(model, "validation") for model in models.values()], by_alias=False)
     # This is an already-decoded JSON payload. Don't recurse into user metadata.
     spec["$defs"]["JsonValue"] = {}
+    # RE2 caps nested repeat counts. Each UUID takes 36 characters plus
+    # a separator, so maxLength already enforces the same 100-item bound.
+    ids = spec["$defs"]["KnowledgeFSBackgroundTaskListQuery"]["properties"]["task_ids"]["anyOf"][0]
+    assert ids["maxLength"] == 100 * 37 - 1 and ids["pattern"].endswith("){0,99}$")
+    ids["pattern"] = ids["pattern"].removesuffix("{0,99}$") + "*$"
     # by_alias=False describes the public response. Preserve the accepted wire names separately.
     for name, definition in spec["$defs"].items():
         for key, prop in definition.get("properties", {}).items():
-            model = getattr(dto, name)
+            model = models[name]
             field = model.model_fields[key]
             alias = field.validation_alias
             if field.default_factory in (list, dict):
