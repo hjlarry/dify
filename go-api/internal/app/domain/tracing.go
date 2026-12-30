@@ -56,6 +56,7 @@ func TraceCapabilities(provider string, collect bool) (View, error) {
 }
 
 type Tracing interface {
+	TraceRun(ctx context.Context, sc Scope, source TraceSource) (TraceRunStatus, error)
 	TracePolicy(context.Context, Scope) (TracePolicy, error)
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
 	TraceConfig(ctx context.Context, sc Scope, provider string) (*TraceConfig, error)

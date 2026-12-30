@@ -169,3 +169,43 @@ func (s *Store) DeleteTraceConfig(ctx context.Context, sc domain.Scope, name str
 		return setTracePolicy(ctx, q, sc, p)
 	})
 }
+
+func (s *Store) TraceRun(ctx context.Context, sc domain.Scope, source domain.TraceSource) (domain.TraceRunStatus, error) {
+	var result domain.TraceRunStatus
+	row, err := sqlc.New(s.Pool).TraceRunStatus(ctx, sqlc.TraceRunStatusParams{
+		Tenant: sc.Tenant, App: sc.App, Kind: source.Kind, Source: source.ID, NodeID: source.Node,
+	})
+	if err != nil {
+		return result, missing(err, domain.ErrTraceSource)
+	}
+	if source.Kind == "node" && source.Node != "" && source.Node != source.ID {
+		return result, domain.ErrTraceNode
+	}
+	result = domain.TraceRunStatus{RunID: row.RunID, Status: row.State, SourceKind: source.Kind, SourceID: source.ID}
+	if row.State == "not_collected" {
+		return result, nil
+	}
+	if source.Node != "" && row.SpanID == "" && !(source.Kind == "node" && row.OwnerKind == "workflow") {
+		return result, domain.ErrTraceNode
+	}
+	result.FrozenDestination(row.Provider, row.ProviderConfig)
+	result.TraceID, result.TraceURL = &row.TraceID, row.TraceUrl
+	if row.SpanUrl != "" {
+		result.SpanURL = &row.SpanUrl
+	}
+	if row.ConfigRevision != "" {
+		result.Revision = &row.ConfigRevision
+	}
+	result.CaptureContent, result.CaptureAgent = &row.CaptureContent, &row.CaptureAgent
+	result.SpanCount, result.Attempts, result.ErrorCode = &row.SpanCount, &row.Attempts, row.ErrorCode
+	if row.AcceptedAt.Valid {
+		at := row.AcceptedAt.Time.UTC()
+		format := "2006-01-02T15:04:05Z"
+		if at.Nanosecond() != 0 {
+			format = "2006-01-02T15:04:05.000000Z"
+		}
+		value := at.Format(format)
+		result.AcceptedAt = &value
+	}
+	return result, nil
+}

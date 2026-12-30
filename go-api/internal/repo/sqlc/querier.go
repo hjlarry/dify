@@ -1093,6 +1093,9 @@ type Querier interface {
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
+	// Resolve a message or node through its owning app, never through the
+	// tracking table alone. A direct trace takes precedence over a parent run.
+	TraceRunStatus(ctx context.Context, arg TraceRunStatusParams) (TraceRunStatusRow, error)
 	TransferMemberApps(ctx context.Context, arg TransferMemberAppsParams) error
 	TransferMemberDatasets(ctx context.Context, arg TransferMemberDatasetsParams) error
 	TransferMemberSpace(ctx context.Context, arg TransferMemberSpaceParams) (int64, error)

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -16,13 +18,19 @@ func (a API) tracing(mux *http.ServeMux) {
 		a.traceRoute(mux, method, "/trace-config", "app_tracing_config", "agent_edit", a.traceConfig)
 	}
 	a.traceRoute(mux, "GET", "/trace-capabilities", "app_monitor", "agent_monitor", a.traceCapabilities)
+	a.traceRoute(mux, "GET", "/trace-runs", "app_log_and_annotation", "agent_log_manage", a.traceRun)
 }
 
 // App and roster Agent routes use different permissions. Check the Agent ID
 // before resolving its backing app. Do not materialize workflow-only agents.
 func (a API) traceRoute(mux *http.ServeMux, method, suffix, appScene, agentScene string, fn action) {
-	a.handle(mux, method, "/apps/{app}"+suffix, "", false, func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
-		if method != "GET" && !canEdit(r) {
+	appPath, agentPath := "/apps/{app}"+suffix, "/agent/{agent}"+suffix
+	if suffix == "/trace-runs" {
+		appPath += "/{kind}/{source}"
+		agentPath += "/{source}"
+	}
+	a.handle(mux, method, appPath, "", false, func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+		if (method != "GET" || appScene == "app_log_and_annotation") && !canEdit(r) {
 			return domain.ErrForbidden
 		}
 		if a.Service.Auth.Config.RBACEnabled {
@@ -32,9 +40,9 @@ func (a API) traceRoute(mux *http.ServeMux, method, suffix, appScene, agentScene
 		}
 		return fn(w, r, sc)
 	})
-	a.handle(mux, method, "/agent/{agent}"+suffix, "", false, func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	a.handle(mux, method, agentPath, "", false, func(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
 		sc.Agent = r.PathValue("agent")
-		edit := agentScene == "agent_edit"
+		edit := agentScene == "agent_edit" || agentScene == "agent_log_manage"
 		if edit && !canEdit(r) {
 			return domain.ErrForbidden
 		}
@@ -151,5 +159,35 @@ func (a API) traceConfig(w http.ResponseWriter, r *http.Request, sc domain.Scope
 		}
 		httpserver.WriteJSON(w, status, domain.View{"result": "success"})
 	}
+	return nil
+}
+
+func (a API) traceRun(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	source := domain.TraceSource{Kind: r.PathValue("kind")}
+	if sc.Agent != "" {
+		source.Kind = "message"
+	}
+	switch source.Kind {
+	case "message", "workflow", "node":
+	default:
+		return domain.ErrTraceForm
+	}
+	id, err := uuid.Parse(r.PathValue("source"))
+	if err != nil {
+		return domain.ErrTraceSource
+	}
+	source.ID = id.String()
+	if q := r.URL.Query(); q.Has("node_execution_id") {
+		node, err := uuid.Parse(q.Get("node_execution_id"))
+		if err != nil {
+			return domain.ErrTraceForm
+		}
+		source.Node = node.String()
+	}
+	status, err := a.Service.Apps.TraceRun(r.Context(), sc, source)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, status)
 	return nil
 }

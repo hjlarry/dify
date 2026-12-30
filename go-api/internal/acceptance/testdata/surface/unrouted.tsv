@@ -53,7 +53,6 @@ GET	/console/api/accounts/<uuid:account_id>/avatars/<uuid:file_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>
 GET	/console/api/agent/<uuid:agent_id>/log-exports/latest
 GET	/console/api/agent/<uuid:agent_id>/log-exports/preview
-GET	/console/api/agent/<uuid:agent_id>/trace-runs/<uuid:message_id>
 GET	/console/api/all-workspaces
 GET	/console/api/app/prompt-templates
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>
@@ -61,7 +60,6 @@ GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/preview
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status
-GET	/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/latest
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/preview

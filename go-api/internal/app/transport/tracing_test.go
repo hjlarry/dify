@@ -77,3 +77,83 @@ func TestConsoleTraceSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleTraceRunSources(t *testing.T) {
+	f := setup(t)
+	id := uuid.NewString
+	app := f.call("POST", "/apps", `{"name":"Monitor","mode":"advanced-chat"}`, 201)["id"].(string)
+	agent := f.call("POST", "/agent", `{"name":"Traced"}`, 201)
+	agentApp, agentID := agent["app_id"].(string), agent["id"].(string)
+	workflow, run, node, trace, message, agentMsg := id(), id(), id(), id(), id(), id()
+	exec := func(sql string, args ...any) { t.Helper(); pgtest.Exec(t, f.db, sql, args...) }
+	exec(`INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,status,created_by_role,created_by)
+ VALUES($1,$2,$3,$4,'chat','app-run','one','succeeded','account',$5)`, run, f.tenant, app, workflow, f.account)
+	exec(`INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,workflow_run_id,triggered_from,index,node_id,node_type,title,status,created_by_role,created_by)
+ VALUES($1,$2,$3,$4,$5,'workflow-run',1,'n','agent','Agent','succeeded','account',$6)`, node, f.tenant, app, workflow, run, f.account)
+	exec(`INSERT INTO messages(id,app_id,conversation_id,workflow_run_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source)
+ VALUES($1,$2,gen_random_uuid(),$3,'{}','Question','[]',0,'Answer',0,'USD','console'),($4,$5,gen_random_uuid(),NULL,'{}','Q','[]',0,'A',0,'USD','console')`, message, app, run, agentMsg, agentApp)
+	base := "/apps/" + app + "/trace-runs/"
+	roster := "/agent/" + agentID + "/trace-runs/"
+	missing := f.call("GET", base+"workflow/"+run, "", 200)
+	if len(missing) != 17 || missing["status"] != "not_collected" || missing["capture_agent"] != nil || missing["capabilities"] != nil {
+		t.Fatal(missing)
+	}
+	f.call("GET", base+"unknown/"+run, "", 422)
+	f.call("GET", base+"workflow/"+run+"?node_execution_id=bad", "", 422)
+	if f.call("GET", base+"message/"+agentMsg, "", 404)["code"] != "tracing_source_not_found" {
+		t.Fatal("wrong app")
+	}
+	f.call("GET", roster+message, "", 404)
+	add := func(trace, owner, kind, source string) {
+		exec(`INSERT INTO application_trace_runs(id,tenant_id,app_id,source_kind,source_id,provider,config_revision,provider_config,trace_id,root_span_id,session_id,capture_content,capture_agent,state,span_count,payload_bytes,attempts,span_urls,created_at,updated_at,accepted_at,trace_url,provider_trace_id)
+      VALUES($1,$2,$3,$4,$5,'langfuse','revision-1','{"host":"https://frozen.example","project_key":"old","public_key":"hidden","secret_key":"sensitive"}',
+      '11112222333344445555666677778888','aaaaaaaaaaaaaaaa','session',false,true,'accepted',5,99,2,
+      '{"bbbbbbbbbbbbbbbb":"https://frozen.example/second","aaaaaaaaaaaaaaaa":"https://frozen.example/first"}',
+      now(),now(),'2026-04-02 03:04:05.253','https://frozen.example/link','external')`, trace, f.tenant, owner, kind, source)
+	}
+	add(trace, app, "workflow", run)
+	add(id(), agentApp, "message", agentMsg)
+	exec(`INSERT INTO application_trace_invocations(id,run_id,agent_id,parent_span_id,span_id,node_execution_id,attempt,finalized,created_at)
+ VALUES(gen_random_uuid(),$1,$2,'1111222233334444','aaaaaaaaaaaaaaaa',$3,1,true,now()),
+ (gen_random_uuid(),$1,$2,'1111222233334444','bbbbbbbbbbbbbbbb',$3,2,true,now()-interval '1s')`, trace, agentID, node)
+	for _, tc := range []struct {
+		path, kind, source string
+		withSpan           bool
+	}{
+		{base + "workflow/" + run, "workflow", run, false},
+		{base + "workflow/" + run + "?node_execution_id=" + node, "workflow", run, true},
+		{base + "message/" + message + "?node_execution_id=" + node, "message", message, true},
+		{base + "node/" + node, "node", node, true}, {roster + agentMsg, "message", agentMsg, false},
+	} {
+		got := f.call("GET", tc.path, "", 200)
+		caps := got["capabilities"].(map[string]any)
+		if len(got) != 17 || got["source_id"] != tc.source || got["source_kind"] != tc.kind || got["status"] != "accepted" ||
+			got["trace_id"] != "external" || got["project_url"] != "https://frozen.example/project/old" || got["accepted_at"] != "2026-04-02T03:04:05.253000Z" ||
+			got["attempts"] != float64(2) || got["capture_content"] != false || got["queryable"] != nil || len(caps) != 8 ||
+			tc.withSpan && got["span_url"] != "https://frozen.example/second" || !tc.withSpan && got["span_url"] != nil {
+			t.Fatal(tc, got)
+		}
+	}
+	for _, url := range []string{"workflow/" + run, "node/" + node} {
+		if f.call("GET", base+url+"?node_execution_id="+id(), "", 404)["code"] != "tracing_node_not_found" {
+			t.Fatal("foreign invocation")
+		}
+	}
+	exec(`UPDATE workflow_node_executions SET workflow_id=gen_random_uuid() WHERE id=$1`, node)
+	f.call("GET", base+"node/"+node, "", 404)
+	add(id(), app, "node", node)
+	if got := f.call("GET", base+"node/"+node, "", 200); got["span_url"] != nil || got["status"] != "accepted" {
+		t.Fatal("direct node precedence", got)
+	}
+	access := &rosterAccess{denied: true}
+	f.auth.Enterprise = access
+	f.auth.Config.RBACEnabled = true
+	f.call("GET", base+"workflow/"+run, "", 403)
+	if access.scene != "app_log_and_annotation" || access.id != app {
+		t.Fatal(access)
+	}
+	f.call("GET", roster+agentMsg, "", 403)
+	if access.scene != "agent_log_manage" || access.id != agentID {
+		t.Fatal(access)
+	}
+}
