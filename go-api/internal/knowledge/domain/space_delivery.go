@@ -187,3 +187,28 @@ func (out SpaceOutcome) Valid(delivery bool) bool {
 		return false
 	}
 }
+
+// SpaceJob is the broker record. Receipt, routing and retry state stay
+// outside the frame sent to the executor.
+type SpaceJob struct {
+	ID        string         `json:"id"`
+	Operation string         `json:"operation"`
+	Delivery  *SpaceDelivery `json:"delivery,omitempty"`
+	Retries   int            `json:"retries"`
+	Expires   int64          `json:"expires,omitempty"`
+	Queue     string         `json:"-"`
+	Receipt   string         `json:"-"`
+}
+
+func (j SpaceJob) Valid(id, queue string, cloud bool) bool {
+	if j.ID != id || j.Retries < 0 || j.Retries >= 100000 {
+		return false
+	}
+	if j.Delivery == nil {
+		return j.Retries <= 5 && j.Expires > 0 && queue != "" && SpaceOperations()[j.Operation] == queue
+	}
+	if j.Operation != "delivery" || j.Expires != 0 || j.Delivery.ID != id || !j.Delivery.Valid() {
+		return false
+	}
+	return (SpacePublication{Delivery: *j.Delivery, High: queue == SpacePriorityQueue}).Queue(cloud) == queue
+}
