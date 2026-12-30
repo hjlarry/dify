@@ -90,6 +90,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	deletions := apps.DeletionWorker{Apps: b.Apps.Apps, Uploads: b.Knowledge.Store, Objects: b.Objects}
 	group.Go(func() error { return deletions.Run(work, logger) })
+	if cfg.Edition == "CLOUD" {
+		group.Go(func() error { return deletions.RunNetworkCleanup(work, b.Console.Auth.SaaS, logger) })
+	}
 	group.Go(func() error { return graphs.Run(work) })
 	events := triggerstore.Store{Pool: b.Storage.PG}
 	poller := triggers.Poller{

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 )
 
@@ -108,6 +109,44 @@ func (w DeletionWorker) Run(ctx context.Context, logger *slog.Logger) error {
 		stop()
 		if err != nil && !errors.Is(err, domain.ErrDeletionExpired) {
 			logger.Error("application cleanup release failed", "app", job.App)
+		}
+	}
+	return ctx.Err()
+}
+
+// Network cleanup is independent of local file reclamation. A missing
+// binding is already clean, including after a lost acknowledgement.
+func (w DeletionWorker) RunNetworkCleanup(ctx context.Context, cloud commercial.NetworkPolicies, logger *slog.Logger) error {
+	for ctx.Err() == nil {
+		job, err := w.Apps.ClaimNetworkCleanup(ctx)
+		if err != nil || job.Lease == "" {
+			if err != nil && ctx.Err() == nil {
+				logger.Error("network binding cleanup claim failed")
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second):
+			}
+			continue
+		}
+		work, cancel := context.WithTimeout(ctx, 30*time.Second)
+		_, err = cloud.CleanupNetworkBinding(work, job.Tenant, job.App)
+		cancel()
+		var delay int32
+		if err != nil {
+			delay = int32(min(600, 15<<min(6, max(0, job.Attempt-1))))
+			if job.Attempt >= 25 {
+				logger.Error("network binding cleanup retries exhausted", "tenant", job.Tenant, "app", job.App)
+			} else {
+				logger.Warn("network binding cleanup retry", "tenant", job.Tenant, "app", job.App, "attempt", job.Attempt, "delay_seconds", delay)
+			}
+		}
+		done, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		err = w.Apps.SettleNetworkCleanup(done, job, delay)
+		stop()
+		if err != nil && !errors.Is(err, domain.ErrDeletionExpired) {
+			logger.Error("network binding cleanup settlement failed", "app", job.App)
 		}
 	}
 	return ctx.Err()
