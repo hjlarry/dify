@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -334,6 +335,11 @@ type Transfers interface {
 	Take(context.Context, string, Scope) (PendingImport, error)
 	SaveDependencies(context.Context, Scope, []map[string]any) error
 	Dependencies(context.Context, Scope) ([]map[string]any, error)
+}
+
+type CreatorsPlatform interface {
+	Upload(ctx context.Context, filename string, archive io.Reader, size int64) (string, error)
+	RedirectURL(claim, code string) string
 }
 
 type Downloader interface {

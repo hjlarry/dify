@@ -19,6 +19,7 @@ import (
 func (a API) transfers(mux *http.ServeMux) {
 	const scene = "app_import_export_dsl"
 	a.handle(mux, "GET", "/apps/{app}/export", "", false, a.export)
+	a.handle(mux, "POST", "/apps/{app}/publish-to-creators-platform", "", false, a.publishToCreators)
 	a.handle(mux, "POST", "/apps/{app}/copy", "app_create_and_management", false, a.copyApp)
 	a.handle(mux, "POST", "/apps/imports", scene, false, a.importApp)
 	// ServeMux can't distinguish a UUID from the literal "imports". Keep
@@ -70,6 +71,20 @@ func (a API) export(w http.ResponseWriter, r *http.Request, sc domain.Scope) err
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": result.Filename}))
 	w.Header().Set("Content-Length", strconv.FormatInt(result.Size, 10))
 	_, _ = io.Copy(w, result.Archive)
+	return nil
+}
+
+func (a API) publishToCreators(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	target, err := a.Service.PublishToCreators(r.Context(), sc)
+	if err == usecase.ErrCreatorsDisabled {
+		httpserver.WriteJSON(w, 403, domain.View{"error": err.Error()})
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, 200, domain.View{"redirect_url": target})
 	return nil
 }
 

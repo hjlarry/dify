@@ -53,7 +53,7 @@ func TestCreatorsUpload(t *testing.T) {
 	} {
 		status, reply = tc.status, tc.reply
 		before := calls
-		got, err := c.Upload(t.Context(), "app.ifpkg", archive)
+		got, err := c.Upload(t.Context(), "app.ifpkg", bytes.NewReader(archive), int64(len(archive)))
 		if (err == nil) != (tc.want != "") || got != tc.want || calls != before+1 || err != nil && strings.Contains(err.Error(), "private detail") {
 			t.Fatal(status, got, err)
 		}

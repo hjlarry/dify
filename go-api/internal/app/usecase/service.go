@@ -15,6 +15,7 @@ import (
 )
 
 type Service struct {
+	Creators       domain.CreatorsPlatform
 	Auth           *accounts.Console
 	Apps           domain.Store
 	Remote         domain.Downloader

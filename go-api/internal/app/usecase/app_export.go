@@ -194,3 +194,35 @@ func (s *Service) exportAgentPackage(ctx context.Context, sc domain.Scope, opts 
 type temporaryPackage struct{ *os.File }
 
 func (f temporaryPackage) Close() error { return errors.Join(f.File.Close(), os.Remove(f.Name())) }
+
+var ErrCreatorsDisabled = errors.New("Creators Platform features are not enabled")
+
+func (s *Service) PublishToCreators(ctx context.Context, sc domain.Scope) (string, error) {
+	sc, err := s.AuthorizeExport(ctx, sc, true)
+	if err != nil {
+		return "", err
+	}
+	if !s.Auth.Config.Creators {
+		return "", ErrCreatorsDisabled
+	}
+	if s.Creators == nil {
+		return "", errors.New("creators platform unavailable")
+	}
+	artifact, err := s.ExportApp(ctx, sc, AppExportOptions{})
+	if err != nil {
+		return "", err
+	}
+	defer artifact.Archive.Close()
+	claim, err := s.Creators.Upload(ctx, artifact.Filename, artifact.Archive, artifact.Size)
+	if err != nil {
+		return "", err
+	}
+	var code string
+	if client := s.Auth.Config.CreatorsOAuthClient; client != "" {
+		code, err = s.Auth.AuthorizeProvider(ctx, client, sc.Account)
+		if err != nil {
+			return "", err
+		}
+	}
+	return s.Creators.RedirectURL(claim, code), nil
+}

@@ -207,6 +207,7 @@ func loadTracing() Tracing {
 }
 
 type Console struct {
+	CreatorsURL, CreatorsOAuthClient                                                           string
 	LicenseExpiryNotice                                                                        bool
 	CheckUpdateURL                                                                             string
 	TourStartedAt                                                                              *time.Time
@@ -294,7 +295,9 @@ func loadConsole(edition string) Console {
 		AllowCreateWorkspace: envBool("ALLOW_CREATE_WORKSPACE", false),
 		MailConfigured:       os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
 		LearnApp: envBool("ENABLE_LEARN_APP", true), Marketplace: envBool("MARKETPLACE_ENABLED", true),
-		Creators: envBool("CREATORS_PLATFORM_FEATURES_ENABLED", true), PublicAccess: envBool("WEBAPP_PUBLIC_ACCESS_ENABLED", true),
+		CreatorsURL:         envOr("CREATORS_PLATFORM_API_URL", "https://creators.dify.ai"),
+		CreatorsOAuthClient: os.Getenv("CREATORS_PLATFORM_OAUTH_CLIENT_ID"),
+		Creators:            envBool("CREATORS_PLATFORM_FEATURES_ENABLED", true), PublicAccess: envBool("WEBAPP_PUBLIC_ACCESS_ENABLED", true),
 		Tour: envBool("ENABLE_STEP_BY_STEP_TOUR", false), TourStartedAt: tourStart(), Trace: envBool("OPS_AGENT_TRACE_ENABLED", false),
 	}
 }

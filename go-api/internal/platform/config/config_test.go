@@ -155,3 +155,20 @@ func TestAgentPackageLimits(t *testing.T) {
 		t.Fatal("Agent package overrides")
 	}
 }
+
+func TestCreatorsSettings(t *testing.T) {
+	t.Setenv("CREATORS_PLATFORM_API_URL", "")
+	t.Setenv("CREATORS_PLATFORM_OAUTH_CLIENT_ID", "")
+	t.Setenv("CREATORS_PLATFORM_FEATURES_ENABLED", "")
+	c := LoadFromEnv()
+	if !c.Creators || c.CreatorsURL != "https://creators.dify.ai" || c.CreatorsOAuthClient != "" {
+		t.Fatal("creators defaults")
+	}
+	t.Setenv("CREATORS_PLATFORM_API_URL", "https://creators.example/tenant")
+	t.Setenv("CREATORS_PLATFORM_OAUTH_CLIENT_ID", "client")
+	t.Setenv("CREATORS_PLATFORM_FEATURES_ENABLED", "false")
+	c = LoadFromEnv()
+	if c.Creators || c.CreatorsURL != "https://creators.example/tenant" || c.CreatorsOAuthClient != "client" {
+		t.Fatal("creators overrides")
+	}
+}

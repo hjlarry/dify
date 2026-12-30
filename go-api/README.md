@@ -28,6 +28,8 @@ The [Dockerfile](Dockerfile) has separate `api` and `worker` targets. The API im
 
 PostgreSQL 16 stores the application and daemon databases separately. Redis 7 handles transient state. Qdrant holds vector indexes. Keyword tables are stored in PostgreSQL. The Plugin Daemon owns its package store and Python plugin environments. The external sandbox is isolated on an internal network. The example is for local Community testing with signed package uploads. It does not expose a public webhook URL, external email, the separate Agent backend, KnowledgeFS, commercial services or internet access from sandbox jobs. Configure these dependencies for the corresponding journeys.
 
+Creators Platform publishing requires an endpoint that accepts Dify 1.21.1 `.ifpkg` files. Both `dify.app` and `dify.roster-agent` archives contain `manifest.yaml`. The receiver at `dify-creators-platform` revision `419d630` requires `manifest.json` and rejects the original Python exports as well as the Go exports. Check the deployed receiver before enabling publishing. The isolated Compose stack sets `CREATORS_PLATFORM_FEATURES_ENABLED=false` and keeps local exports available. The API outside Compose follows the 1.21.1 default of `true`. The upload target comes from `CREATORS_PLATFORM_API_URL` and `CREATORS_PLATFORM_OAUTH_CLIENT_ID` enables an optional sign-in code.
+
 For a native build, use Go 1.25.4 and build all three programs with
 
 ```sh

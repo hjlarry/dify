@@ -30,12 +30,12 @@ func NewCreators(endpoint string) *Creators {
 	return &Creators{client: client, base: strings.TrimRight(endpoint, "/")}
 }
 
-func (c *Creators) Upload(ctx context.Context, filename string, archive []byte) (string, error) {
+func (c *Creators) Upload(ctx context.Context, filename string, archive io.Reader, size int64) (string, error) {
 	target, err := url.Parse(c.base)
 	if err != nil || target.Host == "" || target.User != nil || target.RawQuery != "" || target.Fragment != "" || target.Scheme != "https" && target.Scheme != "http" {
 		return "", errors.New("invalid creators endpoint")
 	}
-	// Keep a single copy of the package while setting a known content length.
+	// Stream the package once between multipart headers with a known length.
 	var framing bytes.Buffer
 	form := multipart.NewWriter(&framing)
 	headers := textproto.MIMEHeader{}
@@ -49,13 +49,13 @@ func (c *Creators) Upload(ctx context.Context, filename string, archive []byte) 
 		return "", err
 	}
 	data := framing.Bytes()
-	body := io.MultiReader(bytes.NewReader(data[:start]), bytes.NewReader(archive), bytes.NewReader(data[start:]))
+	body := io.MultiReader(bytes.NewReader(data[:start]), archive, bytes.NewReader(data[start:]))
 	req, err := http.NewRequestWithContext(ctx, "POST", c.base+"/api/v1/templates/anonymous-upload", body)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	req.ContentLength = int64(len(data) + len(archive))
+	req.ContentLength = int64(len(data)) + size
 	res, err := c.client.Do(req)
 	if err != nil {
 		return "", errors.New("creators upload unavailable")
