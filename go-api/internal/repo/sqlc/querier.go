@@ -283,6 +283,7 @@ type Querier interface {
 	CheckDirectPin(ctx context.Context, arg CheckDirectPinParams) (string, error)
 	CheckGuestGrant(ctx context.Context, arg CheckGuestGrantParams) (EndUserConnection, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
+	CheckSpaceCreator(ctx context.Context, arg CheckSpaceCreatorParams) (string, error)
 	CheckSpaceLease(ctx context.Context, arg CheckSpaceLeaseParams) (string, error)
 	CheckSpaceMembers(ctx context.Context, arg CheckSpaceMembersParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
@@ -656,6 +657,7 @@ type Querier interface {
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeAccountTour(ctx context.Context, arg InitializeAccountTourParams) error
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
+	InitializeSpaceGrants(ctx context.Context, arg InitializeSpaceGrantsParams) error
 	InsertAgentHome(ctx context.Context, arg InsertAgentHomeParams) error
 	InsertAgentToolFile(ctx context.Context, arg InsertAgentToolFileParams) (int64, error)
 	InsertChatConversation(ctx context.Context, arg InsertChatConversationParams) (int64, error)
@@ -670,6 +672,7 @@ type Querier interface {
 	InsertInviteAccount(ctx context.Context, arg InsertInviteAccountParams) (int64, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
 	InsertPersonalToken(ctx context.Context, arg InsertPersonalTokenParams) (int64, error)
+	InsertProductSpace(ctx context.Context, arg InsertProductSpaceParams) error
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertSkill(ctx context.Context, arg InsertSkillParams) error
 	InsertSkillFiles(ctx context.Context, arg InsertSkillFilesParams) error
@@ -1014,6 +1017,7 @@ type Querier interface {
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
 	PrincipalSpaceGrants(ctx context.Context, arg PrincipalSpaceGrantsParams) ([]PrincipalSpaceGrantsRow, error)
+	PriorSpaceCreation(ctx context.Context, arg PriorSpaceCreationParams) (PriorSpaceCreationRow, error)
 	// List and detail share the same ordering. Each binding is scoped to the
 	// workspace on both sides of the join.
 	ProductSpaceTags(ctx context.Context, arg ProductSpaceTagsParams) ([]ProductSpaceTagsRow, error)
@@ -1057,6 +1061,7 @@ type Querier interface {
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
 	QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWorkParams) (int64, error)
 	QueueSegmentSummaries(ctx context.Context, arg QueueSegmentSummariesParams) error
+	QueueSpaceProvision(ctx context.Context, arg QueueSpaceProvisionParams) error
 	QueueSpaceRevokes(ctx context.Context, arg QueueSpaceRevokesParams) (int64, error)
 	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
