@@ -28,6 +28,7 @@ func (a Share) Register(mux *http.ServeMux) {
 	a.read(mux, "/api/parameters", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {
 		return a.Service.SharedParameters(r.Context(), sub, a.Files.Limits)
 	})
+	a.registerConnections(mux)
 	a.read(mux, "/api/connections/readme", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {
 		q := r.URL.Query()
 		language := q.Get("language")

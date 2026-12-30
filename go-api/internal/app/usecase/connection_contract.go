@@ -158,3 +158,36 @@ func (s *Service) WebPluginAsset(ctx context.Context, sub identity.WebSubject, i
 	}
 	return b, nil
 }
+
+// PersonalGuest accepts only the browser identity already loaded by WebRequired.
+func (s *Service) PersonalGuest(sub identity.WebSubject) (connection.Guest, error) {
+	if sub.Mode != "workflow" && sub.Mode != "advanced-chat" {
+		return connection.Guest{}, connection.ErrConfiguration
+	}
+	if sub.Linked || sub.User == "" || sub.Tenant == "" || sub.App == "" {
+		return connection.Guest{}, connection.ErrIdentity
+	}
+	if !s.Auth.Config.AnonymousEndUserAuth {
+		return connection.Guest{}, connection.ErrLogin
+	}
+	return connection.Guest{Tenant: sub.Tenant, App: sub.App, User: sub.User}, nil
+}
+
+func (s *Service) PersonalRevision(ctx context.Context, g connection.Guest, id string) (string, error) {
+	row, err := s.Apps.PersonalConnection(ctx, g, id)
+	if err != nil {
+		return "", err
+	}
+	p := connection.Provider{Name: row.Info.Provider}
+	if row.Source != "" {
+		p.Clients = []connection.Client{{Source: row.Source}}
+	}
+	if _, err = s.currentProvider(ctx, g.Tenant, &p); err != nil {
+		return "", err
+	}
+	return s.saveProvider(ctx, g, p)
+}
+
+func (s *Service) saveProvider(ctx context.Context, g connection.Guest, p connection.Provider) (string, error) {
+	return s.saveContract(ctx, connection.Contract{Tenant: g.Tenant, App: g.App, Providers: []connection.Provider{p}})
+}

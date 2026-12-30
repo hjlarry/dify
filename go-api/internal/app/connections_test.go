@@ -50,6 +50,7 @@ func (d *personalDaemon) Asset(_ context.Context, _, id, name string) ([]byte, e
 
 func personalHost(t *testing.T) (*shared, *personalDaemon) {
 	h := shareHost(t, personalGraph)
+	h.Auth.Config.AnonymousEndUserAuth = true
 	d := &personalDaemon{Daemon: h.svc.Personal.Daemon}
 	h.svc.Personal.Daemon = d
 	return h, d
@@ -149,5 +150,50 @@ func TestGuestConnectionOwnership(t *testing.T) {
 	pgtest.Exec(t, h.Storage.PG, `UPDATE end_users SET account_id=$1 WHERE id=$2`, uuid.NewString(), g.User)
 	if _, err = s.PersonalConnections(ctx, g, connection.Query{Limit: 1}); !errors.Is(err, connection.ErrIdentity) {
 		t.Fatal("linked visitor admitted", err)
+	}
+}
+
+func TestWebGuestConnections(t *testing.T) {
+	h, _ := personalHost(t)
+	g, first, second, other := seedGuestConnections(t, h)
+	get := func(suffix string, status int) obj { return h.web("GET", "connections"+suffix, nil, status) }
+	page := get("?limit=1&provider=org/demo/search", 200)
+	if page["has_more"] != true || page["next_cursor"] != first || len(page["data"].([]any)) != 1 {
+		t.Fatal(page)
+	}
+	next := get("?cursor="+first, 200)
+	if next["next_cursor"] != nil || next["has_more"] != false || next["data"].([]any)[0].(obj)["id"] != second {
+		t.Fatal(next)
+	}
+	if len(get("?provider=absent", 200)["data"].([]any)) != 0 {
+		t.Fatal("provider filter")
+	}
+	for _, bad := range []string{"?provider=", "?owner=other", "?limit=101", "?limit=0", "?limit=a", "?cursor=wrong"} {
+		if result := get(bad, 400); result["code"] != "invalid_param" {
+			t.Fatal(result)
+		}
+	}
+	if row := get("/"+second, 200); row["account_label"] != "al***@example.com" || row["credential_status"] != "reconnect_required" || len(row) != 11 {
+		t.Fatal(row)
+	}
+	if row := get("/"+other, 404); row["code"] != "connection_not_found" {
+		t.Fatal(row)
+	}
+	get("/"+other+"/revision", 404)
+	for _, id := range []string{first, second} {
+		rev := get("/"+id+"/revision", 200)["connection_revision"].(string)
+		snapshot, err := h.svc.Apps.LoadConnectionRevision(t.Context(), g.Tenant, g.App, rev)
+		if err != nil || len(snapshot.Requirements) != 0 || len(snapshot.Providers) != 1 || (len(snapshot.Providers[0].Clients) == 1) != (id == second) {
+			t.Fatal(err, snapshot)
+		}
+	}
+	h.Auth.Config.AnonymousEndUserAuth = false
+	if p := h.web("GET", "parameters", nil, 200); p["allow_anonymous_end_user_auth"] != false {
+		t.Fatal(p)
+	}
+	for _, path := range []string{"", "/" + first, "/" + second + "/revision"} {
+		if reply := get(path, 401); reply["code"] != "end_user_login_required" {
+			t.Fatal(reply)
+		}
 	}
 }
