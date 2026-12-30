@@ -23,13 +23,14 @@ func exportStamp(t *time.Time) pgtype.Timestamp {
 
 // Only retry a read before any of its rows have reached the CSV visitor.
 // A timed-out preview is an unknown count, never a zero count.
-func exportRead[T any](ctx context.Context, preview bool, read func(context.Context) ([]T, error)) ([]T, error) {
+func exportRead[T any](ctx context.Context, preview bool, read func(context.Context) (T, error)) (T, error) {
+	var empty T
 	if preview {
 		limited, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 		defer cancel()
 		rows, err := read(limited)
 		if err != nil && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
-			return nil, nil
+			return empty, nil
 		}
 		return rows, err
 	}
@@ -41,7 +42,7 @@ func exportRead[T any](ctx context.Context, preview bool, read func(context.Cont
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return empty, ctx.Err()
 		case <-time.After(time.Second << attempt):
 		}
 	}

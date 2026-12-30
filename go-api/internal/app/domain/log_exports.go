@@ -46,6 +46,7 @@ type ExportCounts struct{ Logs, Rows int64 }
 type ExportVisitor func(LogRow) error
 
 type ExportResults interface {
+	AgentExport(ctx context.Context, sc Scope, f LogSelection, visit ExportVisitor) error
 	AgentPreview(ctx context.Context, sc Scope, f LogSelection) (*ExportCounts, error)
 	ConversationExport(ctx context.Context, sc Scope, mode string, f ExportFilters, visit ExportVisitor) (*ExportCounts, error)
 	WorkflowExport(ctx context.Context, sc Scope, f ExportFilters, visit ExportVisitor) (*ExportCounts, error)

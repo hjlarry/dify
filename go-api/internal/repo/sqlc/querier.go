@@ -470,6 +470,9 @@ type Querier interface {
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
+	// Materialize only the requested hundred IDs. Agent binding and the
+	// runtime app are validated again before reading any response payload.
+	ExportAgentRows(ctx context.Context, arg ExportAgentRowsParams) ([]ExportAgentRowsRow, error)
 	// Page by conversation creation even when the date filter targets
 	// updated_at. Keep candidate IDs on sparse pages so a keyword miss cannot
 	// terminate the scan or reorder the next 500 conversations.
