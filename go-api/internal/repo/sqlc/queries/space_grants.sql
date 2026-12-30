@@ -60,18 +60,29 @@ VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(control):
 SELECT EXISTS (SELECT 1 FROM api_tokens k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid
  AND k.id=sqlc.arg(credential)::text::uuid AND k.type='dataset') AS active;
 
--- name: ShareKnowledgeGrantSpace :one
+-- name: LockKnowledgeGrantSpaces :many
 -- Personal connections run as the account. Check their narrower selection
 -- in the same transaction as the interactive visibility and revision locks.
-SELECT g.id::text AS id
+SELECT c.id::text AS control,c.knowledge_space_id::text AS space,
+ r.membership_epoch,r.space_acl_epoch,r.external_access_epoch,r.content_policy_revision
 FROM oauth_grants g JOIN knowledge_agent_grant_spaces s
  ON s.grant_id=g.id AND s.tenant_id=g.tenant_id
+JOIN knowledge_fs_control_spaces c ON c.tenant_id=s.tenant_id AND c.id=s.control_space_id
+JOIN knowledge_fs_authorization_revisions r ON r.tenant_id=c.tenant_id AND r.control_space_id=c.id
+JOIN tenant_account_joins j ON j.tenant_id=g.tenant_id AND j.account_id=g.account_id
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
 LEFT JOIN knowledge_agent_workspace_settings w ON w.tenant_id=g.tenant_id
 LEFT JOIN knowledge_fs_external_access_policies p
  ON p.tenant_id=s.tenant_id AND p.control_space_id=s.control_space_id
 WHERE g.id=sqlc.arg(grant_id)::text::uuid AND g.account_id=sqlc.arg(actor)::text::uuid
  AND g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.resource=sqlc.arg(resource)
  AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
- AND s.control_space_id=sqlc.arg(control)::text::uuid
+ AND s.control_space_id=ANY(sqlc.arg(controls)::text[]::uuid[])
  AND coalesce(w.enabled,true) AND coalesce(p.personal_agent_enabled,true)
-FOR SHARE OF g,s;
+ AND c.state='active' AND c.knowledge_space_id IS NOT NULL
+ AND (c.owner_account_id=j.account_id OR c.visibility='all_team_members'
+  OR (c.visibility='partial_members' AND EXISTS (
+    SELECT 1 FROM knowledge_fs_control_space_permissions perm
+    WHERE perm.tenant_id=c.tenant_id AND perm.control_space_id=c.id AND perm.account_id=j.account_id
+     AND perm.status='active' AND perm.role IN ('owner','editor','viewer'))))
+ORDER BY c.id FOR UPDATE OF r FOR SHARE OF g,s,c,j,u;

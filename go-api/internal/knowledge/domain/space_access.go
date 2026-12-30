@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -31,15 +32,21 @@ type SpaceAccess struct {
 	Control, Operation, Resource string
 	// Connection is the live OAuth grant for an account-only MCP tool.
 	Connection string
+	// Batch holds canonical, sorted control IDs for one summary request.
+	Batch []string
 }
 type SpaceGrant struct {
 	SpaceAccess
 	Space, Trace, Fingerprint string
+	Spaces                    []string
 	Token                     string `json:"-"`
 }
 
 func (g SpaceGrant) ValidFor(a SpaceAccess) bool {
-	return g.SpaceAccess == a && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")
+	if g.SpacePrincipal != a.SpacePrincipal || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) {
+		return false
+	}
+	return len(g.Spaces) == len(a.Batch) && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")
 }
 
 type IssueSpace func(context.Context, SpaceAccess) (SpaceGrant, error)

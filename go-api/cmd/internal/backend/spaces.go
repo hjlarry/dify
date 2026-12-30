@@ -60,6 +60,18 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	}
 	issuer := usecase.SpaceIssuer{Store: b.Knowledge.Store, Key: signer, Issuer: option(capPrefix+"ISSUER", "dify-control-plane"), Audience: option(capPrefix+"AUDIENCE", "knowledge-fs"), TTL: ttl,
 		Preview: func(ctx context.Context, a domain.SpaceAccess, query bool) (bool, error) {
+			if len(a.Batch) > 0 {
+				allowed, err := b.Console.Auth.Enterprise.KnowledgeSpaceBatch(ctx, a.Tenant, a.User, a.Batch, query)
+				if err != nil {
+					return false, err
+				}
+				for _, id := range a.Batch {
+					if !allowed[id] {
+						return false, nil
+					}
+				}
+				return true, nil
+			}
 			return b.Console.Auth.Enterprise.KnowledgeSpaceAccess(ctx, a.Tenant, a.User, a.Control, query)
 		}}
 	gateway, err := usecase.NewSpaceGateway(base, issuer.Issue, b.Knowledge.Files.AgentQueryImage)

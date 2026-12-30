@@ -80,6 +80,20 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 		resource = domain.Object{"type": "document", "id": a.Resource, "parent_id": v.Space}
 	}
 	scopes := []string{}
+	if len(a.Batch) > 0 {
+		if len(v.Spaces) != len(a.Batch) || v.Space != v.Spaces[0] {
+			return issue, domain.ErrSpaceDenied
+		}
+		seen := map[string]bool{}
+		for _, id := range v.Spaces {
+			if uuid.Validate(id) != nil || seen[id] {
+				return issue, domain.ErrSpaceDenied
+			}
+			seen[id] = true
+		}
+		scopes = v.Spaces
+		resource = domain.Object{"type": "namespace", "id": a.Tenant, "parent_id": nil}
+	}
 	now := time.Now().UTC().Truncate(time.Second)
 	expires := now.Add(time.Duration(s.TTL) * time.Second)
 	claims := domain.Object{
@@ -114,6 +128,6 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	if err != nil {
 		return issue, err
 	}
-	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Trace: trace, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
+	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Spaces: v.Spaces, Trace: trace, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
 		ID: grant, Subject: subject, Hash: "sha256:" + hex.EncodeToString(hash[:]), Issued: now, Expires: expires, Reservation: reservation, Audit: audit}, nil
 }

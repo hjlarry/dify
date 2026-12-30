@@ -37,9 +37,9 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 				return missing(err, domain.ErrSpaceDenied)
 			}
 		}
-		rev, err := q.LockSpaceRevision(ctx, sqlc.LockSpaceRevisionParams{Tenant: a.Tenant, Control: a.Control})
+		rev, err := lockGrantRevision(ctx, q, a)
 		if err != nil {
-			return missing(err, domain.ErrSpaceDisabled)
+			return err
 		}
 		if policy.Query() {
 			pending, err := q.SpaceAvailabilityPending(ctx, sqlc.SpaceAvailabilityPendingParams{Tenant: a.Tenant, Control: a.Control})
@@ -50,37 +50,25 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 				return domain.ErrSpaceDisabled
 			}
 		}
-		if a.Connection != "" {
-			if _, err = q.ShareKnowledgeGrantSpace(ctx, sqlc.ShareKnowledgeGrantSpaceParams{GrantID: a.Connection, Actor: a.User, Tenant: a.Tenant, Control: a.Control, Resource: identity.KnowledgeResource}); err != nil {
-				return missing(err, domain.ErrSpaceDenied)
+		v, err := sign(rev)
+		if err != nil {
+			return err
+		}
+		if !v.Grant.ValidFor(a) || v.Grant.Space != rev.Space {
+			return domain.ErrSpaceDenied
+		}
+		// Namespace batches use the first space for audit provenance only.
+		if len(a.Batch) == 0 {
+			n, err := q.RecordSpaceGrant(ctx, sqlc.RecordSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, GrantID: v.ID, TraceID: v.Grant.Trace, Subject: v.Subject, Channel: a.Channel, Summary: v.Reservation, Issued: pgtype.Timestamp{Time: v.Issued, Valid: true}, Expires: pgtype.Timestamp{Time: v.Expires, Valid: true}})
+			if err != nil {
+				return err
 			}
-		} else if _, err = retrievalRole(ctx, q, a.Caller); err != nil {
-			return domain.ErrSpaceDenied
+			if n != 1 {
+				return domain.ErrSpaceDisabled
+			}
+
 		}
-		var space string
-		if a.Channel == "interactive" {
-			space, err = q.IssuablePreviewSpace(ctx, sqlc.IssuablePreviewSpaceParams{Tenant: a.Tenant, Control: a.Control, Actor: a.User})
-		} else {
-			space, err = q.IssuableAppSpace(ctx, sqlc.IssuableAppSpaceParams{Tenant: a.Tenant, Control: a.Control, App: a.App, Channel: a.Channel})
-		}
-		if err != nil {
-			return missing(err, domain.ErrSpaceDenied)
-		}
-		v, err := sign(domain.SpaceRevision{Space: space, Membership: rev.MembershipEpoch, ACL: rev.SpaceAclEpoch, External: rev.ExternalAccessEpoch, Policy: rev.ContentPolicyRevision})
-		if err != nil {
-			return err
-		}
-		if !v.Grant.ValidFor(a) || v.Grant.Space != space {
-			return domain.ErrSpaceDenied
-		}
-		n, err := q.RecordSpaceGrant(ctx, sqlc.RecordSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, GrantID: v.ID, TraceID: v.Grant.Trace, Subject: v.Subject, Channel: a.Channel, Summary: v.Reservation, Issued: pgtype.Timestamp{Time: v.Issued, Valid: true}, Expires: pgtype.Timestamp{Time: v.Expires, Valid: true}})
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return domain.ErrSpaceDisabled
-		}
-		n, err = q.AuditSpaceGrant(ctx, sqlc.AuditSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, TraceID: v.Grant.Trace, JtiHash: v.Hash, Summary: v.Audit})
+		n, err := q.AuditSpaceGrant(ctx, sqlc.AuditSpaceGrantParams{ID: uuid.NewString(), Tenant: a.Tenant, Control: a.Control, TraceID: v.Grant.Trace, JtiHash: v.Hash, Summary: v.Audit})
 		if err != nil {
 			return err
 		}
@@ -98,4 +86,56 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 
 func (s *Store) ActiveSpaceImageKey(ctx context.Context, tenant, key string) (bool, error) {
 	return sqlc.New(s.Pool).ActiveSpaceImageKey(ctx, sqlc.ActiveSpaceImageKeyParams{Tenant: tenant, Credential: key})
+}
+
+func lockGrantRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAccess) (domain.SpaceRevision, error) {
+	if a.Connection != "" {
+		return lockKnowledgeRevision(ctx, q, a)
+	}
+	rev, err := q.LockSpaceRevision(ctx, sqlc.LockSpaceRevisionParams{Tenant: a.Tenant, Control: a.Control})
+	if err != nil {
+		return domain.SpaceRevision{}, missing(err, domain.ErrSpaceDisabled)
+	}
+	if _, err = retrievalRole(ctx, q, a.Caller); err != nil {
+		return domain.SpaceRevision{}, domain.ErrSpaceDenied
+	}
+	var space string
+	if a.Channel == "interactive" {
+		space, err = q.IssuablePreviewSpace(ctx, sqlc.IssuablePreviewSpaceParams{Tenant: a.Tenant, Control: a.Control, Actor: a.User})
+	} else {
+		space, err = q.IssuableAppSpace(ctx, sqlc.IssuableAppSpaceParams{Tenant: a.Tenant, Control: a.Control, App: a.App, Channel: a.Channel})
+	}
+	if err != nil {
+		return domain.SpaceRevision{}, missing(err, domain.ErrSpaceDenied)
+	}
+	return domain.SpaceRevision{Space: space, Membership: rev.MembershipEpoch, ACL: rev.SpaceAclEpoch, External: rev.ExternalAccessEpoch, Policy: rev.ContentPolicyRevision}, nil
+
+}
+
+func lockKnowledgeRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAccess) (domain.SpaceRevision, error) {
+	controls := a.Batch
+	if len(controls) == 0 {
+		controls = []string{a.Control}
+	}
+	rows, err := q.LockKnowledgeGrantSpaces(ctx, sqlc.LockKnowledgeGrantSpacesParams{GrantID: a.Connection, Actor: a.User, Tenant: a.Tenant, Controls: controls, Resource: identity.KnowledgeResource})
+	if err != nil {
+		return domain.SpaceRevision{}, err
+	}
+	if len(rows) != len(controls) {
+		return domain.SpaceRevision{}, domain.ErrSpaceDenied
+	}
+	rev := domain.SpaceRevision{Space: rows[0].Space}
+	for i, row := range rows {
+		if row.Control != controls[i] || min(row.MembershipEpoch, row.SpaceAclEpoch, row.ExternalAccessEpoch, row.ContentPolicyRevision) < 0 {
+			return domain.SpaceRevision{}, domain.ErrSpaceDenied
+		}
+		rev.Membership = max(rev.Membership, row.MembershipEpoch)
+		rev.ACL = max(rev.ACL, row.SpaceAclEpoch)
+		rev.External = max(rev.External, row.ExternalAccessEpoch)
+		rev.Policy = max(rev.Policy, row.ContentPolicyRevision)
+		if len(a.Batch) > 0 {
+			rev.Spaces = append(rev.Spaces, row.Space)
+		}
+	}
+	return rev, nil
 }

@@ -134,6 +134,84 @@ func (q *Queries) IssuablePreviewSpace(ctx context.Context, arg IssuablePreviewS
 	return space, err
 }
 
+const lockKnowledgeGrantSpaces = `-- name: LockKnowledgeGrantSpaces :many
+SELECT c.id::text AS control,c.knowledge_space_id::text AS space,
+ r.membership_epoch,r.space_acl_epoch,r.external_access_epoch,r.content_policy_revision
+FROM oauth_grants g JOIN knowledge_agent_grant_spaces s
+ ON s.grant_id=g.id AND s.tenant_id=g.tenant_id
+JOIN knowledge_fs_control_spaces c ON c.tenant_id=s.tenant_id AND c.id=s.control_space_id
+JOIN knowledge_fs_authorization_revisions r ON r.tenant_id=c.tenant_id AND r.control_space_id=c.id
+JOIN tenant_account_joins j ON j.tenant_id=g.tenant_id AND j.account_id=g.account_id
+JOIN accounts u ON u.id=j.account_id AND u.status='active'
+LEFT JOIN knowledge_agent_workspace_settings w ON w.tenant_id=g.tenant_id
+LEFT JOIN knowledge_fs_external_access_policies p
+ ON p.tenant_id=s.tenant_id AND p.control_space_id=s.control_space_id
+WHERE g.id=$1::text::uuid AND g.account_id=$2::text::uuid
+ AND g.tenant_id=$3::text::uuid AND g.resource=$4
+ AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
+ AND s.control_space_id=ANY($5::text[]::uuid[])
+ AND coalesce(w.enabled,true) AND coalesce(p.personal_agent_enabled,true)
+ AND c.state='active' AND c.knowledge_space_id IS NOT NULL
+ AND (c.owner_account_id=j.account_id OR c.visibility='all_team_members'
+  OR (c.visibility='partial_members' AND EXISTS (
+    SELECT 1 FROM knowledge_fs_control_space_permissions perm
+    WHERE perm.tenant_id=c.tenant_id AND perm.control_space_id=c.id AND perm.account_id=j.account_id
+     AND perm.status='active' AND perm.role IN ('owner','editor','viewer'))))
+ORDER BY c.id FOR UPDATE OF r FOR SHARE OF g,s,c,j,u
+`
+
+type LockKnowledgeGrantSpacesParams struct {
+	GrantID  string   `json:"grant_id"`
+	Actor    string   `json:"actor"`
+	Tenant   string   `json:"tenant"`
+	Resource string   `json:"resource"`
+	Controls []string `json:"controls"`
+}
+
+type LockKnowledgeGrantSpacesRow struct {
+	Control               string `json:"control"`
+	Space                 string `json:"space"`
+	MembershipEpoch       int64  `json:"membership_epoch"`
+	SpaceAclEpoch         int64  `json:"space_acl_epoch"`
+	ExternalAccessEpoch   int64  `json:"external_access_epoch"`
+	ContentPolicyRevision int64  `json:"content_policy_revision"`
+}
+
+// Personal connections run as the account. Check their narrower selection
+// in the same transaction as the interactive visibility and revision locks.
+func (q *Queries) LockKnowledgeGrantSpaces(ctx context.Context, arg LockKnowledgeGrantSpacesParams) ([]LockKnowledgeGrantSpacesRow, error) {
+	rows, err := q.db.Query(ctx, lockKnowledgeGrantSpaces,
+		arg.GrantID,
+		arg.Actor,
+		arg.Tenant,
+		arg.Resource,
+		arg.Controls,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockKnowledgeGrantSpacesRow{}
+	for rows.Next() {
+		var i LockKnowledgeGrantSpacesRow
+		if err := rows.Scan(
+			&i.Control,
+			&i.Space,
+			&i.MembershipEpoch,
+			&i.SpaceAclEpoch,
+			&i.ExternalAccessEpoch,
+			&i.ContentPolicyRevision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSpaceRevision = `-- name: LockSpaceRevision :one
 UPDATE knowledge_fs_authorization_revisions SET updated_at=CURRENT_TIMESTAMP
 WHERE tenant_id=$1::text::uuid AND control_space_id=$2::text::uuid
@@ -203,44 +281,6 @@ func (q *Queries) RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const shareKnowledgeGrantSpace = `-- name: ShareKnowledgeGrantSpace :one
-SELECT g.id::text AS id
-FROM oauth_grants g JOIN knowledge_agent_grant_spaces s
- ON s.grant_id=g.id AND s.tenant_id=g.tenant_id
-LEFT JOIN knowledge_agent_workspace_settings w ON w.tenant_id=g.tenant_id
-LEFT JOIN knowledge_fs_external_access_policies p
- ON p.tenant_id=s.tenant_id AND p.control_space_id=s.control_space_id
-WHERE g.id=$1::text::uuid AND g.account_id=$2::text::uuid
- AND g.tenant_id=$3::text::uuid AND g.resource=$4
- AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
- AND s.control_space_id=$5::text::uuid
- AND coalesce(w.enabled,true) AND coalesce(p.personal_agent_enabled,true)
-FOR SHARE OF g,s
-`
-
-type ShareKnowledgeGrantSpaceParams struct {
-	GrantID  string `json:"grant_id"`
-	Actor    string `json:"actor"`
-	Tenant   string `json:"tenant"`
-	Resource string `json:"resource"`
-	Control  string `json:"control"`
-}
-
-// Personal connections run as the account. Check their narrower selection
-// in the same transaction as the interactive visibility and revision locks.
-func (q *Queries) ShareKnowledgeGrantSpace(ctx context.Context, arg ShareKnowledgeGrantSpaceParams) (string, error) {
-	row := q.db.QueryRow(ctx, shareKnowledgeGrantSpace,
-		arg.GrantID,
-		arg.Actor,
-		arg.Tenant,
-		arg.Resource,
-		arg.Control,
-	)
-	var id string
-	err := row.Scan(&id)
-	return id, err
 }
 
 const spaceAvailabilityPending = `-- name: SpaceAvailabilityPending :one

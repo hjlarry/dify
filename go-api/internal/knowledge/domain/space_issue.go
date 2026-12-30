@@ -15,6 +15,19 @@ type SpacePolicy struct {
 }
 
 func (a SpaceAccess) Valid() bool {
+	if a.Operation == "batchSpaceSummaries" {
+		if a.Connection == "" || len(a.Batch) < 1 || len(a.Batch) > 100 || a.Control != a.Batch[0] {
+			return false
+		}
+		for i, id := range a.Batch {
+			pair, err := uuid.Parse(id)
+			if err != nil || pair.String() != id || i > 0 && a.Batch[i-1] >= id {
+				return false
+			}
+		}
+	} else if len(a.Batch) > 0 {
+		return false
+	}
 	if a.Connection == "" {
 		return a.SpacePrincipal.Valid()
 	}
@@ -41,6 +54,8 @@ func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	default:
 		if a.Connection != "" {
 			switch a.Operation {
+			case "batchSpaceSummaries":
+				p.Operation, p.Action = "batchKnowledgeSpaceProductSummaries", "knowledge_spaces.status.batch"
 			case "listLogicalDocuments":
 				p.Action = "logical_documents.list"
 			case "getLogicalDocument":
@@ -85,6 +100,7 @@ func (p SpacePolicy) Query() bool {
 }
 
 type SpaceRevision struct {
+	Spaces                            []string
 	Space                             string
 	Membership, ACL, External, Policy int64
 }

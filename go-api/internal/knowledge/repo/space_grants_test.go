@@ -5,8 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,6 +138,50 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	check(false)
 	exec(`UPDATE knowledge_agent_workspace_settings SET enabled=true WHERE tenant_id=$1`, tenant)
 	check(true)
+	// A single missing selection or disabled base rejects a whole batch.
+	b := a
+	other, otherRemote := uuid.NewString(), uuid.NewString()
+	b.Batch = []string{space, other}
+	slices.Sort(b.Batch)
+	b.Operation, b.Control = "batchSpaceSummaries", b.Batch[0]
+	exec(`INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state)
+ VALUES ($1,$2,$3,'batch',$4,'active')`, other, tenant, account, otherRemote)
+	exec(`INSERT INTO knowledge_fs_authorization_revisions(id,tenant_id,control_space_id,membership_epoch,space_acl_epoch,external_access_epoch,content_policy_revision,revoke_sequence)
+ VALUES (gen_random_uuid(),$1,$2,9,2,3,5,0)`, tenant, other)
+	refused := func() {
+		t.Helper()
+		if grant, err := issuer.Issue(ctx, b); err == nil || grant.Token != "" {
+			t.Fatal("unavailable selection was issued")
+		}
+	}
+	refused()
+	exec(`INSERT INTO knowledge_agent_grant_spaces(grant_id,control_space_id,tenant_id) VALUES($1,$2,$3)`, a.Connection, other, tenant)
+	batch, err := issuer.Issue(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{remote, otherRemote}
+	if b.Control == other {
+		slices.Reverse(want)
+	}
+	if !slices.Equal(batch.Spaces, want) {
+		t.Fatal("batch binding order")
+	}
+	content, err := base64.RawURLEncoding.DecodeString(strings.Split(batch.Token, ".")[1])
+	var claims struct {
+		Action   string
+		Resource struct{ ID, Type string }
+		Scope    []string       `json:"content_scope_ids"`
+		Policy   int            `json:"content_policy_revision"`
+		Rev      map[string]int `json:"authz_revision"`
+	}
+	if err != nil || json.Unmarshal(content, &claims) != nil || claims.Action != "knowledge_spaces.status.batch" || claims.Resource.Type != "namespace" || claims.Resource.ID != tenant || !slices.Equal(claims.Scope, want) || claims.Policy != 5 || claims.Rev["membership_epoch"] != 9 || claims.Rev["space_acl_epoch"] != 6 || claims.Rev["external_access_epoch"] != 7 {
+		t.Error("incorrect namespace claims", claims)
+	}
+	exec(`INSERT INTO knowledge_fs_external_access_policies(tenant_id,control_space_id,personal_agent_enabled) VALUES($1,$2,false)`, tenant, other)
+	refused()
+	b.Batch = []string{b.Control, b.Control}
+	refused()
 	exec(`UPDATE oauth_grants SET revoked_at=now() WHERE id=$1`, a.Connection)
 	check(false)
 	a.Connection, a.App, a.Operation = "", app, "retrieveEvidence"
