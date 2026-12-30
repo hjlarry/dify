@@ -135,6 +135,7 @@ func (c Console) Register(mux *http.ServeMux) {
 		"GET /console/api/workspaces/current/rbac/my-permissions":                               c.permissions,
 		"GET /console/api/onboarding/step-by-step-tour/state":                                   c.tour,
 		"PATCH /console/api/onboarding/step-by-step-tour/state":                                 c.tour,
+		"GET /console/api/system-features/license":                                              c.licenseDetail,
 		"GET /console/api/features":                                                             c.features,
 		"GET /console/api/features/vector-space":                                                c.vectorSpace,
 	} {

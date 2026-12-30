@@ -114,7 +114,6 @@ GET	/console/api/oauth/authorize/<provider>
 GET	/console/api/oauth/login/<provider>
 GET	/console/api/openapi.json
 GET	/console/api/swagger-ui.html
-GET	/console/api/system-features/license
 GET	/console/api/trial-models
 GET	/console/api/workflow-run-archives
 GET	/console/api/workflow-run-archives/downloads/<string:download_id>

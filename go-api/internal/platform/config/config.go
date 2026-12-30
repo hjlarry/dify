@@ -202,6 +202,7 @@ func loadTracing() Tracing {
 }
 
 type Console struct {
+	LicenseExpiryNotice                                                                        bool
 	CheckUpdateURL                                                                             string
 	TourStartedAt                                                                              *time.Time
 	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
@@ -239,12 +240,13 @@ func loadConsole(edition string) Console {
 		perMinute = 500
 	}
 	return Console{
-		DisableOpenAPI:   !envBool("OPENAPI_ENABLED", true),
-		DisableOpenMCP:   !envBool("OPENAPI_MCP_ENABLED", true),
-		DisableBearer:    !envBool("ENABLE_OAUTH_BEARER", true),
-		OpenAPIPerMinute: perMinute,
-		CheckUpdateURL:   updateURL,
-		ExploreBanner:    envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
+		LicenseExpiryNotice: envBool("ENABLE_LICENSE_EXPIRY_NOTICE", true),
+		DisableOpenAPI:      !envBool("OPENAPI_ENABLED", true),
+		DisableOpenMCP:      !envBool("OPENAPI_MCP_ENABLED", true),
+		DisableBearer:       !envBool("ENABLE_OAUTH_BEARER", true),
+		OpenAPIPerMinute:    perMinute,
+		CheckUpdateURL:      updateURL,
+		ExploreBanner:       envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
 		KnowledgeFS:          envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)),
 		PointAndTalk:         envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
 		EndUserAuth:          envBool("CONSOLE_END_USER_AUTH_ENABLED", false),

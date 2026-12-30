@@ -268,3 +268,8 @@ func (c Console) banners(w http.ResponseWriter, r *http.Request) {
 	data, err := c.Auth.Accounts.ExploreBanners(r.Context(), language)
 	respond(w, data, err)
 }
+
+func (c Console) licenseDetail(w http.ResponseWriter, r *http.Request) {
+	data, err := c.Auth.LicenseDetail(r.Context())
+	respond(w, data, err)
+}
