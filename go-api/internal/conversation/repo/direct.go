@@ -161,7 +161,7 @@ func (s Store) FinishDirect(ctx context.Context, t domain.Turn, result domain.Di
 				result.Metadata = map[string]any{}
 			}
 			result.Metadata["agent_stop_requested"] = true
-			if result.Agent != nil && result.Agent.Cancelled {
+			if result.Agent != nil && result.Agent.Outcome == "cancelled" {
 				result.Metadata["agent_stop_confirmed"] = true
 			}
 		}

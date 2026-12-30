@@ -89,7 +89,9 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	}
 	start := time.Now()
 	result := domain.DirectResult{Usage: provider.EmptyUsage()}
-	ctx, span := s.Workflows.Telemetry.Start(ctx, "chat.generate", telemetry.Operation{Scope: telemetry.Scope{Tenant: t.Tenant, App: t.App}, Mode: t.Mode, Origin: t.Origin, Message: t.Message, Conversation: t.Conversation, Trace: t.Trace})
+	tracer := s.Workflows.Admission.Tracing
+	managed := tracer != nil && t.Mode == "agent"
+	ctx, span := s.Workflows.Telemetry.Start(ctx, "chat.generate", telemetry.Operation{SkipApplication: managed, Scope: telemetry.Scope{Tenant: t.Tenant, App: t.App}, Mode: t.Mode, Origin: t.Origin, Message: t.Message, Conversation: t.Conversation, Trace: t.Trace})
 	err := s.supervise(ctx, *t, &result, emit, generate)
 	if result.Agent == nil || result.Usage.Latency <= 0 {
 		result.Usage.Latency = time.Since(start).Seconds()
@@ -118,6 +120,19 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 			saved = x.State
 		}
 		s.Workflows.CloseCalls(ctx, result.Launch, saved)
+	}
+	if managed && commitErr == nil {
+		outcome, answer := status, reply.Answer
+		if x := result.Agent; x != nil && (x.Requested || status == "stopped" || x.Outcome == "cancelled") {
+			outcome = x.Outcome
+			if x.Requested && outcome == "succeeded" {
+				answer = x.StoppedAnswer
+			}
+		}
+		// An unconfirmed stop is not a terminal. Reconcile it separately.
+		if outcome != "" && outcome != "stopped" {
+			tracer.CompleteMessage(finish, t.Owner(), t.Message, outcome, answer)
+		}
 	}
 	if commitErr != nil {
 		err = commitErr

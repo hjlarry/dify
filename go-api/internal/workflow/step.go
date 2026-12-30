@@ -115,7 +115,7 @@ func (s *Service) debug(ctx context.Context, r Request, id string, preview bool)
 			return d, err
 		}
 	}
-	j := domain.Job{Execution: domain.Execution{Definition: v, Owner: o, Task: uuid.NewString(), Origin: "debugger", Session: p.User, Trigger: "debugging", Trace: r.Trace, Inputs: json.RawMessage("{}"), Query: r.Query, Entry: id}}
+	j := domain.Job{Execution: domain.Execution{Definition: v, Owner: o, Task: uuid.NewString(), Origin: "debugger", Session: p.User, Trigger: "debugging", Trace: r.Trace, TraceSession: r.TraceSession, Inputs: json.RawMessage("{}"), Query: r.Query, Entry: id}}
 	files := s.files(j)
 	supplied, err := nodes.SystemFiles(ctx, v.Features, r.Files, files.Resolve)
 	if err != nil {
@@ -204,6 +204,9 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 	}
 	if closeErr := step.Interrupt(ctx, o, reason); closeErr != nil {
 		return nil, errors.Join(err, closeErr)
+	}
+	if tracer := s.Admission.Tracing; tracer != nil && n.Type == "agent" && n.Version == "2" && step.Started.ID != "" {
+		tracer.CompletePreview(ctx, o, step.Started.ID)
 	}
 	if err != nil {
 		return nil, err

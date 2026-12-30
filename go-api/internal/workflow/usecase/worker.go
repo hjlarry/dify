@@ -92,7 +92,8 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 	}
 	ctx = telemetry.Parent(ctx, j.TraceParent)
 	owner := j.Owner
-	op := telemetry.Operation{Scope: telemetry.Scope{Tenant: owner.Tenant, App: owner.App}, Mode: owner.Mode, Origin: j.Origin, Workflow: owner.Workflow, Run: owner.Run, Conversation: owner.Conversation, Message: j.Message, Trace: j.Trace}
+	managed := w.Admission.Tracing != nil && j.HasNativeAgent()
+	op := telemetry.Operation{SkipApplication: managed, Scope: telemetry.Scope{Tenant: owner.Tenant, App: owner.App}, Mode: owner.Mode, Origin: j.Origin, Workflow: owner.Workflow, Run: owner.Run, Conversation: owner.Conversation, Message: j.Message, Trace: j.Trace}
 	ctx, span := w.Telemetry.Start(ctx, "workflow.run", op)
 	state := "error"
 	d := &delivery{job: j, store: w.Store, vault: w.Vault}
@@ -126,6 +127,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		if err = w.Store.Finish(parent, j, end); err == nil {
 			state = end.Run.Status
 			w.Forms.release(parent, j)
+			if managed && state != "paused" {
+				w.Admission.Tracing.CompleteWorkflow(parent, owner)
+			}
 		}
 		return err
 	}

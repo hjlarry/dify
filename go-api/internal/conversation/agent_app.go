@@ -104,6 +104,9 @@ func (s *Service) generateAgent(ctx context.Context, r domain.Request, emit usec
 				return err
 			}
 		}
+		if rt.Tracing != nil {
+			req.Tracing = rt.Tracing.PrepareAgent(ctx, scope, session.Agent, rt.TraceSession, 0)
+		}
 		request, err := req.BuildApp(ctx, rt.Models, nodes.AppPrompt{Query: g.Query, Inputs: g.Values, Files: g.Files, Detail: g.Config.Upload.Image.Detail})
 		if err != nil {
 			return err
@@ -181,9 +184,10 @@ func (a *agentStream) consume(ctx context.Context, rt nodes.NativeRuntime, sessi
 		}
 		terminal = stopAgent(ctx, rt.Backend, id, last, err)
 	}
-	settlement := &domain.AgentSettlement{Session: session, Requested: ctx.Err() != nil, Cancelled: terminal.Type == "run_cancelled"}
+	settlement := &domain.AgentSettlement{Session: session, Requested: ctx.Err() != nil}
 	a.out.Agent = settlement
 	if terminal.Terminal() {
+		settlement.Outcome = strings.TrimPrefix(terminal.Type, "run_")
 		if raw := terminal.Data["usage"]; raw != nil {
 			data, e := json.Marshal(raw)
 			if e == nil {
@@ -214,6 +218,9 @@ func (a *agentStream) consume(ctx context.Context, rt nodes.NativeRuntime, sessi
 	}
 	if ctx.Err() != nil {
 		settlement.Requested = true
+		if settlement.Outcome == "succeeded" {
+			settlement.StoppedAnswer, _ = domain.AgentAnswer(terminal.Data["output"])
+		}
 		return context.Cause(ctx)
 	}
 	if !a.rule.HasOutput() && terminal.Terminal() {

@@ -83,6 +83,9 @@ func (b *Backend) openWorkflow(cfg config.Config) error {
 	}
 	b.Apps.AgentHomes = b.Workflows.AgentResources
 	b.Workflows.Runtime.Native.Skills = b.Skills
+	if cfg.Console.Trace {
+		b.Workflows.Admission.Tracing = b.Apps
+	}
 	forms := &usecase.Forms{Store: runs, Objects: b.Objects, Vault: b.Providers.Vault, WebURL: cfg.AppWebURL, Global: seconds("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 7*24*time.Hour)}
 	b.Workflows.Forms = forms
 	return nil

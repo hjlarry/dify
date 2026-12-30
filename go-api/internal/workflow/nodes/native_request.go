@@ -23,6 +23,7 @@ type NativeResources struct {
 }
 
 type NativeRequest struct {
+	Tracing                 *domain.ApplicationTrace
 	Calls                   CallRuntime
 	Child                   *domain.CallPermit
 	saved                   engine.Fields
@@ -98,6 +99,9 @@ func (r NativeRequest) compose(ctx context.Context, req domain.AgentRunRequest, 
 		meta["unsupported_runtime_warnings"] = append(list, res.Warnings...)
 	}
 
+	if r.Tracing != nil {
+		identity["tracing"] = r.Tracing
+	}
 	add("execution_context", identity)
 	var shell any
 	if res.Shell != nil {

@@ -18,6 +18,7 @@ type Admissions interface {
 
 type Admission struct {
 	Store     Admissions
+	Tracing   domain.ApplicationTracer
 	Cloud     bool
 	SaaS      commercial.SaaSPort
 	MaxActive int
@@ -76,7 +77,11 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 		return domain.ErrRunConflict
 	}
 	if !a.Cloud {
-		return a.Store.Schedule(ctx, e, a.MaxActive)
+		err := a.Store.Schedule(ctx, e, a.MaxActive)
+		if err == nil {
+			a.freeze(ctx, e)
+		}
+		return err
 	}
 	if a.SaaS == nil {
 		return commercial.ErrInvalidQuota
@@ -111,6 +116,7 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 			return errors.Join(check, err)
 		}
 		if exists {
+			a.freeze(settle, e)
 			return nil
 		}
 		err = errors.Join(err, a.SaaS.Release(settle, charge(e)))
@@ -119,12 +125,19 @@ func (a Admission) Schedule(ctx context.Context, e domain.Execution) error {
 		}
 		return err
 	}
+	a.freeze(settle, e)
 	// The job is durable. If the acknowledgement is lost the worker retries
 	// the SAME reservation before executing any part of the graph.
 	if err = a.Confirm(settle, domain.Job{Execution: e}); err != nil {
 		slog.Warn("workflow admission pending confirmation", "run_id", e.Owner.Run)
 	}
 	return nil
+}
+
+func (a Admission) freeze(ctx context.Context, e domain.Execution) {
+	if a.Tracing != nil && e.HasNativeAgent() {
+		a.Tracing.FreezeWorkflow(ctx, e)
+	}
 }
 
 func charge(e domain.Execution) commercial.UsageReport {

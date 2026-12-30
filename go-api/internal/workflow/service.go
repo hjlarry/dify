@@ -375,6 +375,7 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 		}
 		rt.Owner, rt.Files, rt.Strategy = owner, files, s.Client
 		rt.Native.InvokeFrom, rt.Native.Trace = j.Origin, j.Trace
+		rt.Native.Tracing, rt.Native.TraceSession = s.Admission.Tracing, j.TraceSession
 		if rt.Native.Backend != nil {
 			e := j.Execution
 			e.Owner = owner
@@ -529,6 +530,7 @@ func (s *Service) MessageAgent(e domain.Execution, writer adapter.FileWriter) (n
 func (s *Service) messageAgent(e domain.Execution, tools nodes.ToolRuntime) nodes.NativeRuntime {
 	rt := s.Runtime.Native
 	rt.Owner, rt.InvokeFrom, rt.Trace = e.Owner, e.Origin, e.TraceSession
+	rt.Tracing, rt.TraceSession = s.Admission.Tracing, e.TraceSession
 	s.bindAgentResources(&rt, e, tools)
 	rt.Models = nodes.ModelRuntime{Client: s.Client, Files: tools.Files, Resolve: usecase.BindMessageModel(e.Owner, e.Message, s.Providers)}
 	return rt

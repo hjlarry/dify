@@ -13,6 +13,8 @@ import (
 // Prompts, variables, user identities and raw errors never enter the SDK.
 type Operation struct {
 	Scope
+	// Durable application delivery owns these spans. System tracing is independent.
+	SkipApplication                                           bool
 	Mode, Origin, Workflow, Run, Message, Conversation, Trace string
 	Node, NodeType                                            string
 	Started                                                   time.Time
@@ -58,7 +60,7 @@ func (p *Provider) Start(ctx context.Context, name string, o Operation) (context
 	if p.tracer != nil {
 		ctx, s.system = p.tracer.Start(ctx, name, opts...)
 	}
-	if p.appTracer != nil && o.App != "" && o.Tenant != "" {
+	if !o.SkipApplication && p.appTracer != nil && o.App != "" && o.Tenant != "" {
 		// Never inherit a platform or different app's span as a vendor parent.
 		prev, _ := ctx.Value(parentKey{}).(appParent)
 		if prev.Scope != o.Scope {

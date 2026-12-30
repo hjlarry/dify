@@ -132,12 +132,13 @@ func TestNativeAgentHTTP(t *testing.T) {
 }
 
 func TestNativeAgentStop(t *testing.T) {
-	for _, tc := range []struct{ kind, status string }{{"run_cancelled", "cancelled"}, {"run_failed", "failed"}, {"unavailable", "running"}} {
+	for _, tc := range []struct{ kind, status string }{{"run_cancelled", "cancelled"}, {"run_failed", "failed"}, {"run_succeeded", "failed"}, {"unavailable", "running"}} {
 		t.Run(tc.kind, func(t *testing.T) {
 			h := newHost(t, greeting)
 			h.credentials()
 			id, v := h.nativeApp(agentSoul)
 			h.publishAgent(id, v, 1)
+			h.enableAgentTrace()
 			var cancelled atomic.Int32
 			h.connectAgent(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -156,7 +157,7 @@ func TestNativeAgentStop(t *testing.T) {
 					if r.URL.Query().Get("after") != "1" || cancelled.Load() != 1 {
 						t.Error(r.URL)
 					}
-					agentEvent(w, "native", "2", tc.kind, "", obj{"error": "private", "usage": obj{"prompt_tokens": 6, "completion_tokens": 2, "total_tokens": 8, "latency": 0.25, "total_price": "0.12"}, "session_snapshot": obj{"schema_version": 2, "layers": obj{"state": "private"}}})
+					agentEvent(w, "native", "2", tc.kind, "", obj{"output": "done", "error": "private", "usage": obj{"prompt_tokens": 6, "completion_tokens": 2, "total_tokens": 8, "latency": 0.25, "total_price": "0.12"}, "session_snapshot": obj{"schema_version": 2, "layers": obj{"state": "private"}}})
 				case "/runs/native/cancel":
 					cancelled.Add(1)
 					if tc.kind == "unavailable" {
@@ -194,6 +195,15 @@ func TestNativeAgentStop(t *testing.T) {
  FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN agent_workspace_bindings b ON b.id=c.agent_workspace_binding_id JOIN message_agent_thoughts th ON th.message_id=m.id WHERE m.id=$1`, item["message_id"]).Scan(&requested, &confirmed, &tokens, &cost, &delay, &state, &status)
 			if err != nil || !requested || confirmed != (tc.kind == "run_cancelled") || tc.status != status || tc.kind != "unavailable" && (tokens != 8 || cost != 0.12 || delay != 0.25 || state != "private") {
 				t.Fatal(err, requested, confirmed, tokens, cost, delay, state, status)
+			}
+			want := strings.TrimPrefix(tc.kind, "run_")
+			if tc.kind == "unavailable" {
+				want = ""
+			}
+			var outcome string
+			err = h.c.Storage.PG.QueryRow(t.Context(), `SELECT coalesce(outer_trace::jsonb #>> '{spans,0,attributes,message_execution_state}','') FROM application_trace_runs WHERE source_id=$1`, item["message_id"]).Scan(&outcome)
+			if err != nil || outcome != want {
+				t.Fatal("trace outcome", outcome, want, err)
 			}
 		})
 	}

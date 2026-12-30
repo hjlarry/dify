@@ -13,6 +13,8 @@ import (
 
 type NativeRuntime struct {
 	Calls             CallRuntime
+	Tracing           domain.ApplicationTracer
+	TraceSession      string
 	Standalone        bool
 	Owner             domain.RunOwner
 	InvokeFrom, Trace string
@@ -114,6 +116,9 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 					return out, nativeError(err)
 				}
 			}
+			if rt.Tracing != nil {
+				request.Tracing = rt.Tracing.PrepareAgent(ctx, scope, session.Agent, rt.TraceSession, request.Attempt)
+			}
 			req, err := request.Build(ctx, rt.Models)
 			if err != nil {
 				return out, nativeError(err)
@@ -165,6 +170,10 @@ func agentRequestLog(req domain.AgentRunRequest) engine.Fields {
 	layers := []any{}
 	for _, l := range req.Composition.Layers {
 		switch l.Name {
+		case "execution_context":
+			cfg := maps.Clone(l.Config)
+			delete(cfg, "tracing")
+			layers = append(layers, engine.Fields{"name": l.Name, "config": domain.AgentLogValue(cfg)})
 		case "agent_call", "agent_call_child":
 			continue
 		case "shell", "runtime", "config", "knowledge_fs", "tools", "core_tools", "knowledge", "user_prompt", "workflow_user_prompt", "workflow_node_job_prompt", "agent_soul_prompt":

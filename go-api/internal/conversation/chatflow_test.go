@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/app/apptest"
+	appsvc "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/conversation"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
@@ -34,6 +35,7 @@ type obj = map[string]any
 const greeting = `{"nodes":[{"id":"s","data":{"title":"Start","type":"start","variables":[{"variable":"name","label":"Name","type":"text-input","required":true}]}},{"id":"a","data":{"title":"Answer","type":"answer","answer":"{{#s.name#}}，{{#sys.query#}}（{{#sys.dialogue_count#}}）"}}],"edges":[{"source":"s","target":"a"}]}`
 
 type host struct {
+	apps                   *appsvc.Service
 	t                      *testing.T
 	c                      *consoletest.Console
 	s                      *conversation.Service
@@ -69,7 +71,7 @@ func pluginHost(t *testing.T, graph string, handle func(http.ResponseWriter, moc
 	w.Admission.Store = w.Runs
 	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
 	s, launcher, apps := apptest.Register(c, w, tokens.Store)
-	h := &host{t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
+	h := &host{apps: apps, t: t, c: c, s: s, key: "app-" + uuid.NewString(), version: uuid.NewString()}
 
 	transport.API{Service: s, WebRequired: c.Web.WebRequired, InnerKey: "test-inner", Tokens: tokens, Launcher: launcher, Apps: apps, Required: c.Required}.Register(c.Mux)
 	c.Client.Timeout = 10 * time.Second

@@ -81,8 +81,10 @@ func ApplyAgentPresentation(s run.AgentSoul, features map[string]any) error {
 // AgentSettlement is private terminal state. The message lease is the only
 // authority to apply it after the caller has requested a stop.
 type AgentSettlement struct {
-	Session                     run.AgentSession
-	State                       engine.Fields
-	Pending                     []Thought
-	Requested, Cancelled, Saved bool
+	Session          run.AgentSession
+	State            engine.Fields
+	Pending          []Thought
+	Requested, Saved bool
+	// A stop request can race with a successful or failed backend outcome.
+	Outcome, StoppedAnswer string
 }

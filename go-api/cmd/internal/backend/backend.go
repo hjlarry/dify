@@ -95,7 +95,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
-	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Resources: b.Providers, AgentTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: &apprepo.Store{Objects:b.Objects,Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
+	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Resources: b.Providers, AgentTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: &apprepo.Store{Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
 	if mux != nil {
 		b.Apps.Templates = adapter.NewTemplates(cfg.ConsoleWebURL)
 	}
