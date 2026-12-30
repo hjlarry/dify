@@ -21,3 +21,11 @@ func TestAgentMonitorStopMetadata(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestAgentMonitorExchange(t *testing.T) {
+	inputs := `{"agent_backend_request":{"composition":{"layers":[{"name":"user_prompt","config":{"text":" last "}},{"name":"workflow_user_prompt","config":{"user":" middle "}},{"name":"workflow_node_job_prompt","config":{"user":"first"}}]}}}`
+	q, a := AgentNodeExchange("title", inputs, `{"z":"\u597d","a":1.0}`)
+	if q != "first\n\nmiddle\n\nlast" || a != `{"z": "好", "a": 1.0}` {
+		t.Fatal(q, a)
+	}
+}

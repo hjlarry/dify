@@ -356,7 +356,7 @@ func TestAgentMonitorMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	detail := messages(execution, "source=workflow", 1)[0].(object)
-	if detail["id"] != execution || detail["conversation_id"] != execution || detail["feedback_enabled"] != false || detail["query"] != "first last" || detail["answer"] != "reply" || detail["total_tokens"] != 7.0 || detail["total_price"] != "0.05" || detail["latency"] != 1.75 {
+	if detail["id"] != execution || detail["conversation_id"] != execution || detail["feedback_enabled"] != false || detail["query"] != "first\n\nlast" || detail["answer"] != "reply" || detail["total_tokens"] != 7.0 || detail["total_price"] != "0.05" || detail["latency"] != 1.75 {
 		t.Fatal(detail)
 	}
 	messages(execution, "source=workflow:"+m.flow+":"+m.workflow+":release:1:node", 0)

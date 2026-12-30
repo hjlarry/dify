@@ -77,7 +77,7 @@ func workflowQuestion(inputs map[string]any, title string) string {
 	if len(prompts) == 0 {
 		return title
 	}
-	return strings.Join(prompts, " ")
+	return strings.Join(prompts, "\n\n")
 }
 
 func workflowAnswer(raw string) string {
@@ -88,7 +88,8 @@ func workflowAnswer(raw string) string {
 		}
 	}
 	if len(fields) > 0 {
-		return pyjson.Format([]byte(raw), false)
+		result, _ := pyjson.Ordered(raw, "")
+		return result
 	}
 	return ""
 }
@@ -141,7 +142,12 @@ func WorkflowLogMessage(title, inputs, outputs, metadata string, elapsed float64
 	if currency == "" {
 		currency = text(meta["currency"])
 	}
-	return View{"query": workflowQuestion(logPayload(inputs), title), "answer": workflowAnswer(outputs), "feedback_enabled": false,
+	question, answer := AgentNodeExchange(title, inputs, outputs)
+	return View{"query": question, "answer": answer, "feedback_enabled": false,
 		"feedbacks": []View{}, "agent_thoughts": []View{}, "message_tokens": prompt, "answer_tokens": completion, "total_tokens": total,
 		"total_price": logAmount(usage["total_price"], meta["total_price"]), "currency": currency, "latency": elapsed}
+}
+
+func AgentNodeExchange(title, inputs, outputs string) (string, string) {
+	return workflowQuestion(logPayload(inputs), title), workflowAnswer(outputs)
 }
