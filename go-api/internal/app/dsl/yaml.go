@@ -33,6 +33,10 @@ func Decode(raw []byte, dst any) error {
 	if err := dec.Decode(&obj); err != nil || obj == nil || dec.Decode(new(any)) != io.EOF {
 		return ErrYAML
 	}
+	return decodeObject(obj, dst)
+}
+
+func decodeObject(obj map[string]any, dst any) error {
 	v, err := convert(obj, 0)
 	if err != nil {
 		return err

@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 )
 
@@ -25,6 +24,10 @@ type manifest struct {
 	Agents  map[string]any `json:"agent_resources,omitempty"`
 	Icons   []any          `json:"icons,omitempty"`
 	Tools   []any          `json:"workflow_tools,omitempty"`
+}
+
+func (app entry) validPath() bool {
+	return !strings.EqualFold(app.Path, "manifest.yaml") && (strings.HasSuffix(app.Path, ".yaml") || strings.HasSuffix(app.Path, ".yml"))
 }
 
 func describe(path string, payload []byte) entry {
@@ -66,48 +69,25 @@ func Unpack(raw []byte) ([]byte, error) {
 	if len(raw) > MaxSize+1<<20 {
 		return nil, ErrSize
 	}
-	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil || len(z.File) != 2 {
+	files, err := indexPackage(bytes.NewReader(raw), int64(len(raw)), MaxSize+1<<20, 2)
+	if err != nil || len(files) != 2 {
 		return nil, ErrPackage
-	}
-	files := make(map[string]*zip.File)
-	for _, f := range z.File {
-		if !f.Mode().IsRegular() || f.Flags&1 != 0 || strings.ContainsAny(f.Name, "/\\\x00") || files[f.Name] != nil || !(strings.HasSuffix(f.Name, ".yaml") || strings.HasSuffix(f.Name, ".yml")) {
-			return nil, ErrPackage
-		}
-		files[f.Name] = f
 	}
 	header, err := readMember(files["manifest.yaml"], 1<<20)
 	if err != nil {
 		return nil, err
 	}
 	var m manifest
-	if err := Decode(header, &m); err != nil || m.Format != "dify.app" || (m.Version != 1 && m.Version != 2) || len(m.Apps) != 1 || len(m.Agents)+len(m.Tools)+len(m.Icons) > 0 {
+	if err := packageYAML(header, &m); err != nil || m.Format != "dify.app" || (m.Version != 1 && m.Version != 2) || len(m.Apps) != 1 || len(m.Agents)+len(m.Tools)+len(m.Icons) > 0 {
 		return nil, ErrPackage
 	}
 	app := m.Apps[0]
-	if strings.EqualFold(app.Path, "manifest.yaml") || app.Size < 1 || app.Size > MaxSize {
+	if !app.validPath() || app.Size < 1 || app.Size > MaxSize {
 		return nil, ErrPackage
 	}
 	data, err := readMember(files[app.Path], app.Size)
-	if err != nil || describe(app.Path, data) != app {
+	if err != nil || describe(app.Path, data) != app || packageYAML(data, new(map[string]any)) != nil {
 		return nil, ErrPackage
 	}
 	return data, nil
-}
-
-func readMember(f *zip.File, limit int) ([]byte, error) {
-	if f == nil || f.UncompressedSize64 > uint64(limit) {
-		return nil, ErrPackage
-	}
-	r, err := f.Open()
-	if err != nil {
-		return nil, ErrPackage
-	}
-	defer r.Close()
-	b, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
-	if err != nil || len(b) > limit {
-		return nil, ErrPackage
-	}
-	return b, nil
 }
