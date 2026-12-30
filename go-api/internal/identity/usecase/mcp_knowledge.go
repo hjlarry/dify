@@ -22,6 +22,38 @@ func (c *Console) readableMCPKnowledge(ctx context.Context, tenant, account stri
 	if err != nil {
 		return nil, err
 	}
+	return c.visibleKnowledgeChoices(ctx, tenant, account, choices)
+}
+
+type KnowledgeFileAccess struct {
+	WorkspaceEnabled, Visible, Blocked bool
+}
+
+// OpenKnowledgeSwitches runs after workspace authorization and before CLI
+// parameter validation. Only a member who can read a disabled base may learn
+// that it was disabled. The read still requires a fresh grant of its own.
+func (c *Console) OpenKnowledgeSwitches(ctx context.Context, tenant, account, id string) (KnowledgeFileAccess, error) {
+	enabled, err := c.Accounts.MCPKnowledgeSwitch(ctx, tenant)
+	result := KnowledgeFileAccess{WorkspaceEnabled: enabled}
+	if err != nil || !enabled {
+		return result, err
+	}
+	choices, err := c.Accounts.MCPKnowledgeChoices(ctx, tenant, account, []string{id})
+	if err != nil || len(choices) != 1 || choices[0].ID != id {
+		return result, err
+	}
+	if choices[0].Enabled {
+		result.Visible = true
+		return result, nil
+	}
+	readable, err := c.visibleKnowledgeChoices(ctx, tenant, account, choices)
+	_, result.Visible = readable[id]
+	result.Blocked = result.Visible
+	return result, err
+}
+
+func (c *Console) visibleKnowledgeChoices(ctx context.Context, tenant, account string, choices []domain.MCPKnowledgeChoice) (map[string]bool, error) {
+	var err error
 	access := make(map[string]bool, len(choices))
 	var readable map[string]bool
 	if c.Config.RBACEnabled && len(choices) > 0 {
@@ -34,7 +66,7 @@ func (c *Console) readableMCPKnowledge(ctx context.Context, tenant, account stri
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			slog.WarnContext(ctx, "knowledge space permissions unavailable during MCP authorization", "tenant", tenant)
+			slog.WarnContext(ctx, "knowledge space permissions unavailable during agent authorization", "tenant", tenant)
 			return access, nil
 		}
 	}

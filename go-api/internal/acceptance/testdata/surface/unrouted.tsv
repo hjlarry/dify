@@ -79,12 +79,6 @@ GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:tr
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/conflicts
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/evidence
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:cat
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:find
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:grep
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:ls
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat
-GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/background-tasks
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/bulk-jobs/<string:job_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-batches/<string:batch_id>
@@ -180,7 +174,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/<string:upload_session_id>/small-file
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
-POST	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:diff
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-jobs/<string:job_id>/retry
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/reindex

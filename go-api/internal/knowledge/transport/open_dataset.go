@@ -12,6 +12,9 @@ import (
 
 func (a API) registerOpenKnowledge(handle func(string, identity.OpenPolicy, func(http.ResponseWriter, *http.Request, identity.OpenCaller))) {
 	policy := identity.OpenPolicy{Personal: true, Grant: true, Workspace: true}
+	for _, command := range []string{"ls", "tree", "grep", "find", "cat", "stat", "diff"} {
+		handle("knowledge_fs."+command, policy, a.openFiles(command))
+	}
 	handle("get.dataset", policy, a.openKnowledge("", a.openDatasets(false)))
 	handle("get.knowledge_base", policy, a.openKnowledge("", a.openDatasets(true)))
 	handle("describe.dataset", policy, a.openKnowledge("dataset_readonly", a.openDataset))

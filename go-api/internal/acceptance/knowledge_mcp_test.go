@@ -156,8 +156,7 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	if msg := call("list_knowledge_bases", object{}, true)["error"]; msg != "This knowledge base is not available right now." || calls.Load() != 0 {
 		t.Fatal("space available before cutover", msg)
 	}
-	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,freeze_at,cutover_at,product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only,source_revision_watermark,applied_revision_watermark)
- VALUES(gen_random_uuid(),$1,'observing',now(),now(),true,true,true,true,'{}','{}')`, d.Tenant)
+	d.cutoverSpaces(db)
 	spaces := call("list_knowledge_bases", object{}, false)["knowledgeBases"].([]any)
 	if len(spaces) != 1 || spaces[0].(object)["name"] != "项目文档" || spaces[0].(object)["id"] != control {
 		t.Fatal(spaces)
