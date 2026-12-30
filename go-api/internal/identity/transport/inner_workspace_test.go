@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,5 +82,50 @@ func TestProvisionWorkspaceAdmission(t *testing.T) {
 	f.redis.Set(queue, "unavailable")
 	if out, err := c.ProvisionWorkspace(ctx, "", "created", nil); err != nil || out.ID == "" {
 		t.Fatal(err)
+	}
+}
+
+func TestInnerWorkspace(t *testing.T) {
+	f := fixture(t)
+	const path = "enterprise/workspace"
+	call := func(route, input string, want int) map[string]any {
+		t.Helper()
+		return payload(f.adminRequest("POST", route, input, want))
+	}
+	call(path, "{}", 401)
+	f.setup()
+	call(path, "{}", 404)
+	f.auth.Config.InnerAPI = true
+	f.auth.Config.InnerAPIKey = "administrative"
+	call(path, "{}", 422)
+	if out := call(path, `{"name":"New","owner_email":"Alice@example.org"}`, 404); out["message"] != "owner account not found." {
+		t.Fatal(out)
+	}
+	input := func(id string) string {
+		return fmt.Sprintf(`{"name":"New","owner_email":"alice@example.org","workspace_id":%q}`, id)
+	}
+	for _, id := range []string{"bad", "00000000-0000-0000-0000-000000000000", "af5f0eb8-5bea-1a40-b7d9-073c321aad4d"} {
+		call(path, input(id), 422)
+	}
+	id := uuid.NewString()
+	data := call(path, input(strings.ToUpper(id)), 200)
+	tenant := data["tenant"].(map[string]any)
+	if data["message"] != "enterprise workspace created." || len(tenant) != 6 || tenant["id"] != id || tenant["name"] != "New" || tenant["plan"] != "basic" || tenant["status"] != "normal" {
+		t.Fatal("tenant response")
+	}
+	if _, err := time.Parse(time.RFC3339, tenant["created_at"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	if out := call(path, input(id), 409); out["message"] != "workspace ID already exists." {
+		t.Fatal(out)
+	}
+	f.auth.Config.EnterpriseEnabled = true
+	f.auth.Enterprise = &workspaceAuthority{usage: []float64{2}}
+	if out := call(path, input(uuid.NewString()), 400); out["message"] != "" || out["code"] != "invalid_param" {
+		t.Fatal(out)
+	}
+	tenant = call(path+"/ownerless", input(id), 200)["tenant"].(map[string]any)
+	if len(tenant) != 8 || tenant["id"] == id || tenant["name"] != "New" || !strings.HasPrefix(tenant["encrypt_public_key"].(string), "-----BEGIN PUBLIC KEY-----") || len(tenant["custom_config"].(map[string]any)) != 0 {
+		t.Fatal("ownerless response")
 	}
 }

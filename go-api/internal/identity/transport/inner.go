@@ -48,6 +48,8 @@ func (c Console) innerSetup(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (c Console) registerInner(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/enterprise/workspace", c.Inner(c.innerWorkspace(false)))
+	mux.HandleFunc("POST /inner/api/enterprise/workspace/ownerless", c.Inner(c.innerWorkspace(true)))
 	// The account and mail endpoints authenticate before checking bootstrap.
 	mail := c.innerKey(c.innerSetup(c.innerSendMail))
 	mux.HandleFunc("POST /inner/api/enterprise/mail", mail)
