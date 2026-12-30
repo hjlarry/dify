@@ -299,6 +299,7 @@ type Querier interface {
 	ClaimAppDeletion(ctx context.Context) (ClaimAppDeletionRow, error)
 	ClaimArchiveDeletion(ctx context.Context, arg ClaimArchiveDeletionParams) ([]ClaimArchiveDeletionRow, error)
 	ClaimCallObservation(ctx context.Context, arg ClaimCallObservationParams) (ClaimCallObservationRow, error)
+	ClaimConversationDeletion(ctx context.Context, token string) (ClaimConversationDeletionRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
 	ClaimInitialSource(ctx context.Context, arg ClaimInitialSourceParams) (ClaimInitialSourceRow, error)
@@ -553,6 +554,7 @@ type Querier interface {
 	EndExpiredCallWait(ctx context.Context, arg EndExpiredCallWaitParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
+	EnqueueConversationDeletion(ctx context.Context, arg EnqueueConversationDeletionParams) error
 	// Seed after retirement commits, including pending resources on upgrade.
 	EnqueueRetiredAgentResources(ctx context.Context) (int64, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
@@ -635,6 +637,7 @@ type Querier interface {
 	FinishAgentResource(ctx context.Context, arg FinishAgentResourceParams) (int64, error)
 	FinishAppDeletion(ctx context.Context, arg FinishAppDeletionParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
+	FinishConversationDeletion(ctx context.Context, arg FinishConversationDeletionParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
@@ -821,6 +824,7 @@ type Querier interface {
 	// feedback continue to use the actor-scoped LockFeedbackTarget.
 	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
+	LockConversationDeletion(ctx context.Context, arg LockConversationDeletionParams) (LockConversationDeletionRow, error)
 	// Lock the editor generation before the conversation, as on refresh/apply.
 	LockDebugAgentGeneration(ctx context.Context, arg LockDebugAgentGenerationParams) (LockDebugAgentGenerationRow, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
@@ -1137,6 +1141,7 @@ type Querier interface {
 	RecordUpgradeDocument(ctx context.Context, arg RecordUpgradeDocumentParams) (int64, error)
 	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
+	RecoverConversationDeletions(ctx context.Context, batch int32) (int64, error)
 	RecoverPendingTriggers(ctx context.Context, batchSize int32) ([]RecoverPendingTriggersRow, error)
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
@@ -1238,6 +1243,7 @@ type Querier interface {
 	// Direct generation supplies ids from the in-process retriever. Workflows
 	// require recorded retrieval output from this run, including after a pause.
 	RetrievedImages(ctx context.Context, arg RetrievedImagesParams) ([]string, error)
+	RetryConversationDeletion(ctx context.Context, arg RetryConversationDeletionParams) (int64, error)
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
@@ -1387,6 +1393,7 @@ type Querier interface {
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)
+	StageConversationObjects(ctx context.Context, arg StageConversationObjectsParams) (int64, error)
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
 	StageInitialSource(ctx context.Context, arg StageInitialSourceParams) (int64, error)
 	StageNetworkCleanup(ctx context.Context, arg StageNetworkCleanupParams) error

@@ -46,7 +46,7 @@ func TestAgentConversationRetirement(t *testing.T) {
 	if err = h.s.DeleteConversation(ctx, h.req.Caller, root.owner.Conversation); !errors.Is(err, domain.ErrChanged) {
 		t.Fatal(err)
 	}
-	if h.count("agent_workspaces WHERE status='active'") != 3 || h.count("agent_calls WHERE stop_requested_at IS NOT NULL") != 0 || h.count("agent_call_parent_runs WHERE closed_at IS NULL") != 2 {
+	if h.count("go_conversation_deletions") != 0 || h.count("agent_workspaces WHERE status='active'") != 3 || h.count("agent_calls WHERE stop_requested_at IS NOT NULL") != 0 || h.count("agent_call_parent_runs WHERE closed_at IS NULL") != 2 {
 		t.Fatal("partial retirement")
 	}
 	h.exec("UPDATE conversations SET agent_workspace_binding_id=$1 WHERE id=$2", binding, root.owner.Conversation)
@@ -54,7 +54,7 @@ func TestAgentConversationRetirement(t *testing.T) {
 	if err = h.s.DeleteConversation(ctx, h.req.Caller, root.owner.Conversation); err != nil {
 		t.Fatal(err)
 	}
-	if h.count("agent_workspaces WHERE status='retired' AND active_guard IS NULL") != 3 || h.count("agent_workspace_bindings WHERE status='retired'") != 3 || h.count("agent_workspaces WHERE status='active'") != 1 {
+	if h.count("go_conversation_deletions") != 1 || h.count("agent_workspaces WHERE status='retired' AND active_guard IS NULL") != 3 || h.count("agent_workspace_bindings WHERE status='retired'") != 3 || h.count("agent_workspaces WHERE status='active'") != 1 {
 		t.Fatal("wrong retirement scope")
 	}
 	if h.count("agent_calls WHERE stop_requested_at IS NOT NULL") != 2 || h.count("agent_call_parent_runs WHERE closed_at IS NULL") != 0 {

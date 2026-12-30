@@ -93,6 +93,9 @@ func (s Store) Delete(ctx context.Context, c domain.Caller, id string, closeCall
 		if err != nil {
 			return noRow(err, domain.ErrConversation)
 		}
+		if err = q.EnqueueConversationDeletion(ctx, sqlc.EnqueueConversationDeletionParams{Tenant: c.Tenant, App: c.App, Conversation: id}); err != nil {
+			return err
+		}
 		ids, err := q.RetireConversationWorkspaces(ctx, sqlc.RetireConversationWorkspacesParams{Tenant: c.Tenant, App: c.App, ConversationIds: []string{id}, Actor: c.User, ActorRole: c.StoredRole()})
 		if err != nil {
 			return err
