@@ -45,6 +45,7 @@ type Access interface {
 type Service struct {
 	Spaces            *SpaceGateway
 	SendInvestigation domain.SendInvestigation
+	ReadKnowledge     func(context.Context, domain.SpaceGrant, domain.Object) (domain.Object, error)
 	Rank              domain.Rerank
 	Vectors           map[string]domain.VectorStore
 	VectorThresholds  string

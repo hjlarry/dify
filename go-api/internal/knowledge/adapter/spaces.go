@@ -118,20 +118,7 @@ func (c *SpaceClient) CaptureInvestigation(ctx context.Context, g domain.SpaceGr
 }
 
 func (c *SpaceClient) post(ctx context.Context, endpoint, token, trace, grants string, b []byte, limit int64) ([]byte, int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
-	if err != nil {
-		return nil, 0, domain.ErrRetrieval
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Accept-Encoding", "identity")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("X-Trace-Id", trace)
-	req.Header.Set("X-KnowledgeFS-Error-Contract", "2")
-	if grants != "" {
-		req.Header.Set(domain.ImageGrantHeader, grants)
-	}
-	res, err := c.client.Do(req)
+	res, err := c.request(ctx, http.MethodPost, endpoint, token, trace, grants, b)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, 0, ctx.Err()
@@ -223,4 +210,23 @@ func decodeEvidence(data []byte) (domain.SpaceResult, error) {
 		}
 	}
 	return result, nil
+}
+
+func (c *SpaceClient) request(ctx context.Context, method, endpoint, token, trace, grants string, body []byte) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, domain.ErrRetrieval
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept-Encoding", "identity")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Trace-Id", trace)
+	req.Header.Set("X-KnowledgeFS-Error-Contract", "2")
+	if grants != "" {
+		req.Header.Set(domain.ImageGrantHeader, grants)
+	}
+	return c.client.Do(req)
 }
