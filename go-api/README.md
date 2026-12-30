@@ -84,7 +84,9 @@ KnowledgeFS runs externally. For a Community development setup, enable `KNOWLEDG
 
 #### KnowledgeFS index callbacks
 
-The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/inner/api/knowledge-fs/texts` callbacks with the configured `VECTOR_STORE` and the shared inner API key. Grant access only to trusted processes. The Go bridge uses the HTTP endpoints of Qdrant and Weaviate. Keep both generations of vector collections available until their points have been retired. Packed search IDs share a single deadline across windows.
+The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/inner/api/knowledge-fs/texts` callbacks with the configured `VECTOR_STORE` and the shared inner API key. Grant access only to trusted processes. The Go bridge uses the HTTP endpoints of Qdrant, Weaviate and Elasticsearch. Keep both generations of vector collections available until their points have been retired. Packed search IDs share a single deadline across windows.
+
+For Elasticsearch, set `ELASTICSEARCH_HOST`, `ELASTICSEARCH_PORT`, `ELASTICSEARCH_USERNAME` and `ELASTICSEARCH_PASSWORD`. Cloud uses `ELASTICSEARCH_USE_CLOUD=true`, `ELASTICSEARCH_CLOUD_URL` and `ELASTICSEARCH_API_KEY`. HTTPS requires a trusted server certificate. Supply a private CA with `ELASTICSEARCH_CA_CERTS`. The Go client verifies certificates even for older deployments with `ELASTICSEARCH_VERIFY_CERTS=false`. The bridge uses strict mappings and an explicit refresh acknowledgement. Use a vector dimension no larger than 4096.
 
 When using Weaviate for `database-fts@2`, enable `ENABLE_TOKENIZER_GSE_CH=true` and verify the Chinese dictionary actually loads before indexing. With the Linux 1.39.13 image, we mounted the matching go-ego/gse v0.80.3 `data/dict/zh` directory read-only at `/github.com/go-ego/gse@v0.80.3/data/dict/zh`. Check the path in your image's startup log and verify a Chinese-only search. An accepted schema and a successful mixed-language search can both mask a missing dictionary. Retest previously indexed content after correcting a tokenizer installation.
 

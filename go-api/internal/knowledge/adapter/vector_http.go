@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -21,6 +22,8 @@ var collectionName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$`)
 
 type vectorHTTP struct {
 	client                http.Client
+	retries               int
+	retryTimeout          bool
 	endpoint, header, key string
 }
 
@@ -47,15 +50,43 @@ func (c vectorHTTP) request(ctx context.Context, method, path string, body, out 
 			return domain.ErrVectorStore
 		}
 	}
+	return c.send(ctx, method, path, "application/json", data, out)
+}
+
+func (c vectorHTTP) send(ctx context.Context, method, path, contentType string, data []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, bytes.NewReader(data))
 	if err != nil {
 		return domain.ErrVectorRoute
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	if c.key != "" {
 		req.Header.Set(c.header, c.key)
 	}
-	res, err := c.client.Do(req)
+	var res *http.Response
+	for attempt := 0; ; attempt++ {
+		if attempt != 0 && req.GetBody != nil {
+			req = req.Clone(ctx)
+			req.Body, err = req.GetBody()
+			if err != nil {
+				return domain.ErrVectorStore
+			}
+		}
+		res, err = c.client.Do(req)
+		if attempt >= c.retries || ctx.Err() != nil {
+			break
+		}
+		if err != nil {
+			var e net.Error
+			if errors.As(err, &e) && e.Timeout() && !c.retryTimeout {
+				break
+			}
+			continue
+		}
+		if res.StatusCode != 429 && res.StatusCode != 502 && res.StatusCode != 503 && res.StatusCode != 504 {
+			break
+		}
+		res.Body.Close()
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
