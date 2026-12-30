@@ -9,31 +9,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
-func (s *Service) sealMCPString(ctx context.Context, tenant, value string) (string, error) {
-	encoded, err := s.Vault.Encrypt(ctx, tenant, domain.Credentials{"value": value}, []string{"value"})
-	if err != nil {
-		return "", err
-	}
-	var out map[string]string
-	if json.Unmarshal([]byte(encoded), &out) != nil {
-		return "", domain.ErrCredentials
-	}
-	return out["value"], nil
-}
-
-func (s *Service) openMCPString(ctx context.Context, tenant, value string) (string, error) {
-	raw, _ := json.Marshal(map[string]string{"value": value})
-	out, err := s.Vault.Decrypt(ctx, tenant, string(raw), []string{"value"})
-	if err != nil {
-		return "", err
-	}
-	text, ok := out["value"].(string)
-	if !ok {
-		return "", domain.ErrCredentials
-	}
-	return text, nil
-}
-
 func (s *Service) mcpHeaders(ctx context.Context, tenant, raw string) (domain.Credentials, error) {
 	headers, err := domain.ParseCredentials(raw)
 	if err != nil {
@@ -54,7 +29,7 @@ func (s *Service) mcpClient(ctx context.Context, tenant, raw string) (domain.Cre
 		client["client_id"] = id
 	}
 	if sealed, _ := info["encrypted_client_secret"].(string); sealed != "" {
-		secret, err := s.openMCPString(ctx, tenant, sealed)
+		secret, err := s.OpenTenantString(ctx, tenant, sealed)
 		if err != nil {
 			return nil, false, err
 		}
@@ -125,7 +100,7 @@ func (s *Service) sealMCPClient(ctx context.Context, tenant string, client domai
 	info := Object{"client_id": client.ID, "client_name": "Dify", "is_dynamic_registration": dynamic}
 	if client.Secret != "" {
 		var err error
-		info["encrypted_client_secret"], err = s.sealMCPString(ctx, tenant, client.Secret)
+		info["encrypted_client_secret"], err = s.SealTenantString(ctx, tenant, client.Secret)
 		if err != nil {
 			return "", err
 		}

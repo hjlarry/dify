@@ -104,7 +104,7 @@ func (s *Service) mcpGrant(ctx context.Context, sc domain.Scope, row *domain.MCP
 	if s.MCPOAuth == nil {
 		return nil, errMCPConnect
 	}
-	address, err := s.openMCPString(ctx, sc.Tenant, row.URL)
+	address, err := s.OpenTenantString(ctx, sc.Tenant, row.URL)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (s *Service) FinishMCP(ctx context.Context, nonce, code string) error {
 	if state.Actor == "" {
 		// 1.21.1 stored a second copy of the verifier on the provider.
 		// Accept an in-flight callback only if all three bindings still match.
-		address, err := s.openMCPString(ctx, state.Tenant, p.MCP.URL)
+		address, err := s.OpenTenantString(ctx, state.Tenant, p.MCP.URL)
 		if err != nil || state.Server != address || state.LegacyClient == nil || state.LegacyClient.ID != client.ID || values["code_verifier"] != state.Verifier {
 			return domain.ErrOAuthContext
 		}

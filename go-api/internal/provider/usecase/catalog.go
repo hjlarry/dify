@@ -144,7 +144,7 @@ func (s *Service) apiTools(ctx context.Context, tenant string, p domain.StoredPr
 }
 
 func (s *Service) mcpSettings(ctx context.Context, tenant string, p domain.StoredProvider, v Object) error {
-	plain, err := s.openMCPString(ctx, tenant, p.MCP.URL)
+	plain, err := s.OpenTenantString(ctx, tenant, p.MCP.URL)
 	if err != nil {
 		return err
 	}

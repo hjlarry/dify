@@ -81,3 +81,5 @@ func MaskAccount(label *string) *string {
 	masked := string(units[:visible]) + strings.Repeat("*", len(units)-visible) + suffix
 	return &masked
 }
+
+var ErrSecret = errors.New("connection credentials unavailable")

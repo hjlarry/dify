@@ -51,7 +51,7 @@ func (s *Service) initMCP(ctx context.Context, sc domain.Scope, p *domain.Stored
 		}
 		p.MCP.URLHash = fmt.Sprintf("%x", sha256.Sum256([]byte(settings.Address)))
 		changed = p.ID != "" && p.MCP.URLHash != previous.URLHash
-		p.MCP.URL, err = s.sealMCPString(ctx, sc.Tenant, settings.Address)
+		p.MCP.URL, err = s.SealTenantString(ctx, sc.Tenant, settings.Address)
 		if err != nil {
 			return false, err
 		}
