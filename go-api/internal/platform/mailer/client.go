@@ -87,21 +87,40 @@ func address(s string) (*mail.Address, error) {
 }
 
 func (c *Client) Send(ctx context.Context, id, to, subject, html string) error {
+	return c.SendMany(ctx, id, []string{to}, subject, html)
+}
+
+// SendMany submits one envelope for an inner mail request. Check every
+// address before contacting the provider so a bad address cannot split it.
+func (c *Client) SendMany(ctx context.Context, id string, to []string, subject, html string) error {
 	from, err := address(c.from)
 	if err != nil {
 		return err
 	}
-	dest, err := address(to)
-	if err != nil || strings.ContainsAny(subject+id, "\r\n") {
+	if len(to) == 0 || strings.ContainsAny(subject+id, "\r\n") {
 		return ErrDelivery
 	}
-	if c.kind == "smtp" {
-		return c.smtpSend(ctx, id, from, dest, subject, html)
+	recipients := make([]*mail.Address, len(to))
+	for i, raw := range to {
+		if recipients[i], err = address(raw); err != nil {
+			return err
+		}
 	}
-	body := map[string]any{"from": c.from, "to": []string{dest.Address}, "subject": subject, "html": html}
+	if c.kind == "smtp" {
+		return c.smtpSend(ctx, id, from, recipients, subject, html)
+	}
+	emails := make([]string, len(to))
+	for i, recipient := range recipients {
+		emails[i] = recipient.Address
+	}
+	body := map[string]any{"from": c.from, "to": emails, "subject": subject, "html": html}
 	if c.kind == "sendgrid" {
+		destinations := make([]map[string]string, len(to))
+		for i, email := range emails {
+			destinations[i] = map[string]string{"email": email}
+		}
 		body = map[string]any{"from": map[string]string{"name": from.Name, "email": from.Address},
-			"personalizations": []any{map[string]any{"to": []any{map[string]string{"email": dest.Address}}}},
+			"personalizations": []any{map[string]any{"to": destinations}},
 			"subject":          subject, "content": []any{map[string]string{"type": "text/html", "value": html}}}
 	}
 	raw, err := json.Marshal(body)
@@ -129,7 +148,7 @@ func (c *Client) Send(ctx context.Context, id, to, subject, html string) error {
 	return nil
 }
 
-func (c *Client) smtpSend(ctx context.Context, id string, from, to *mail.Address, subject, html string) error {
+func (c *Client) smtpSend(ctx context.Context, id string, from *mail.Address, to []*mail.Address, subject, html string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	addr := net.JoinHostPort(c.server, strconv.Itoa(c.port))
@@ -163,14 +182,21 @@ func (c *Client) smtpSend(ctx context.Context, id string, from, to *mail.Address
 	if c.username != "" && c.password != "" && client.Auth(smtp.PlainAuth("", c.username, c.password, c.server)) != nil {
 		return ErrDelivery
 	}
-	if client.Mail(from.Address) != nil || client.Rcpt(to.Address) != nil {
+	if client.Mail(from.Address) != nil {
 		return ErrDelivery
+	}
+	headers := make([]string, len(to))
+	for i, dest := range to {
+		if client.Rcpt(dest.Address) != nil {
+			return ErrDelivery
+		}
+		headers[i] = dest.String()
 	}
 	writer, err := client.Data()
 	if err != nil {
 		return ErrDelivery
 	}
-	_, err = fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n", from.String(), to.String(), mime.QEncoding.Encode("UTF-8", subject), time.Now().Format(time.RFC1123Z))
+	_, err = fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n", from.String(), strings.Join(headers, ", "), mime.QEncoding.Encode("UTF-8", subject), time.Now().Format(time.RFC1123Z))
 	if err != nil {
 		return ErrDelivery
 	}

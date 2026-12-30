@@ -19,6 +19,11 @@ import (
 )
 
 func TestSMTP(t *testing.T) {
+	t.Run("single", func(t *testing.T) { testSMTP(t, false) })
+	t.Run("multiple", func(t *testing.T) { testSMTP(t, true) })
+}
+
+func testSMTP(t *testing.T, multiple bool) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +48,11 @@ func TestSMTP(t *testing.T) {
 		conn.SetDeadline(time.Now().Add(4 * time.Second))
 		r := textproto.NewReader(bufio.NewReader(conn))
 		fmt.Fprint(conn, "220 test.local ESMTP\r\n")
-		for _, prefix := range []string{"EHLO client.local", "MAIL FROM:<dify@example.org>", "RCPT TO:<test@example.org>", "DATA"} {
+		commands := []string{"EHLO client.local", "MAIL FROM:<dify@example.org>", "RCPT TO:<test@example.org>"}
+		if multiple {
+			commands = append(commands, "RCPT TO:<two@example.org>")
+		}
+		for _, prefix := range append(commands, "DATA") {
 			line, err := r.ReadLine()
 			if err != nil || !strings.HasPrefix(line, prefix) {
 				result <- line
@@ -60,12 +69,23 @@ func TestSMTP(t *testing.T) {
 		result <- string(raw)
 		// Deliberate disconnect before QUIT.
 	}()
-	if err = c.Send(t.Context(), "id", "test@example.org", "请审核", "<b>一</b>"); err != nil {
+	if multiple {
+		err = c.SendMany(t.Context(), "id", []string{"test@example.org", "Two <two@example.org>"}, "请审核", "<b>一</b>")
+	} else {
+		err = c.Send(t.Context(), "id", "test@example.org", "请审核", "<b>一</b>")
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	msg, err := mail.ReadMessage(strings.NewReader(<-result))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if multiple {
+		addresses, e := msg.Header.AddressList("To")
+		if e != nil || len(addresses) != 2 || addresses[1].Address != "two@example.org" || addresses[1].Name != "Two" {
+			t.Fatal(addresses, e)
+		}
 	}
 	subject, err := (&mime.WordDecoder{}).DecodeHeader(msg.Header.Get("Subject"))
 	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
@@ -98,6 +118,20 @@ func TestMailHTTP(t *testing.T) {
 				if kind == "sendgrid" && (b["personalizations"] == nil || b["content"] == nil || b["html"] != nil) {
 					t.Error("sendgrid shape")
 				}
+				if b["subject"] == "multiple" {
+					var got []any
+					if kind == "sendgrid" {
+						got = b["personalizations"].([]any)[0].(map[string]any)["to"].([]any)
+						for i, email := range got {
+							got[i] = email.(map[string]any)["email"]
+						}
+					} else {
+						got = b["to"].([]any)
+					}
+					if len(got) != 2 || got[0] != "test@example.org" || got[1] != "two@example.org" {
+						t.Error(got)
+					}
+				}
 				if b["subject"] == "bad" {
 					w.WriteHeader(429)
 					return
@@ -120,6 +154,14 @@ func TestMailHTTP(t *testing.T) {
 			}
 			if kind == "sendgrid" {
 				c.endpoint = server.URL
+			}
+			for _, bad := range [][]string{nil, {"test@example.org", "two\r\n@example.org"}} {
+				if err := c.SendMany(t.Context(), "id", bad, "multiple", "body"); !errors.Is(err, ErrDelivery) {
+					t.Fatal("accepted invalid destination")
+				}
+			}
+			if err := c.SendMany(t.Context(), "id", []string{"test@example.org", "Two <two@example.org>"}, "multiple", "body"); err != nil {
+				t.Fatal(err)
 			}
 			for _, subj := range []string{"ok", "bad", "redirect"} {
 				if err = c.Send(t.Context(), "id", "test@example.org", subj, "<b>ok</b>"); (err == nil) != (subj == "ok") {
