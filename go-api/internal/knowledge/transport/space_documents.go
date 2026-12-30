@@ -7,6 +7,8 @@ import (
 
 func (a API) registerSpaceDocuments(mux *http.ServeMux) {
 	a.registerDocumentChanges(mux)
+	mux.HandleFunc("GET "+productSpace+"/logical-documents/{document_id}/download", a.consoleProduct(a.spaceDocumentDownload, true))
+	mux.HandleFunc("POST "+productSpace+"/logical-documents/download-zip", a.consoleProduct(a.spaceDocumentArchive, true))
 	for _, route := range []struct{ path, operation, resource, query, reply string }{
 		{"/documents", "listDocuments", "", "CursorQuery", "DocumentListResponse"},
 		{"/documents/{document_id}", "getDocument", "document_id", "", "DocumentResponse"},

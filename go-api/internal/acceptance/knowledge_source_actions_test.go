@@ -15,7 +15,7 @@ import (
 )
 
 // Service requests never receive the authenticated Console cookies.
-func (d *deployment) spaceRequest(key, method, path string, body any, idempotency string, status int) object {
+func (d *deployment) spaceHTTP(key, method, path string, body any, idempotency string, status int) ([]byte, http.Header) {
 	d.T.Helper()
 	headers := map[string]string{}
 	if idempotency != "" {
@@ -36,7 +36,12 @@ func (d *deployment) spaceRequest(key, method, path string, body any, idempotenc
 	} else {
 		path = "/v1/knowledge-fs/" + path
 	}
-	data, _ := d.service(key, method, path, body, status, headers)
+	return d.service(key, method, path, body, status, headers)
+}
+
+func (d *deployment) spaceRequest(key, method, path string, body any, idempotency string, status int) object {
+	d.T.Helper()
+	data, _ := d.spaceHTTP(key, method, path, body, idempotency, status)
 	var row object
 	if len(data) > 0 && json.Unmarshal(data, &row) != nil {
 		d.T.Fatal("invalid JSON", string(data))

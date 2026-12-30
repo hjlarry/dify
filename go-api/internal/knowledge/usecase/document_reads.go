@@ -56,6 +56,23 @@ func (s *Service) SourceFile(ctx context.Context, a domain.Scope, id string) (do
 	return s.Files.Store.Upload(ctx, a.Tenant, domain.Text(file["id"]))
 }
 
+func archiveName(filename string, seen map[string]bool) string {
+	name := strings.ReplaceAll(strings.TrimSpace(path.Base(filename)), "\\", "_")
+	if name == "" || name == "." || name == ".." || name == "/" {
+		name = "file"
+	}
+	ext := path.Ext(name)
+	if ext == name {
+		ext = ""
+	}
+	for i, base := 1, strings.TrimSuffix(name, ext); seen[name]; i++ {
+		name = fmt.Sprintf("%s (%d)%s", base, i, ext)
+	}
+	seen[name] = true
+
+	return name
+}
+
 func (s *Service) Archive(ctx context.Context, a domain.Scope, ids []string, w io.Writer) error {
 	if len(ids) == 0 || len(ids) > 100 {
 		return domain.Invalid("Expect 1 to 100 document IDs.")
@@ -71,18 +88,7 @@ func (s *Service) Archive(ctx context.Context, a domain.Scope, ids []string, w i
 	archive := zip.NewWriter(w)
 	seen := map[string]bool{}
 	for _, f := range files {
-		name := strings.ReplaceAll(strings.TrimSpace(path.Base(f.Name)), "\\", "_")
-		if name == "" || name == "." || name == ".." || name == "/" {
-			name = "file"
-		}
-		ext := path.Ext(name)
-		if ext == name {
-			ext = ""
-		}
-		for i, base := 1, strings.TrimSuffix(name, ext); seen[name]; i++ {
-			name = fmt.Sprintf("%s (%d)%s", base, i, ext)
-		}
-		seen[name] = true
+		name := archiveName(f.Name, seen)
 		b, err := s.Files.Bytes(ctx, f)
 		if err != nil {
 			return err

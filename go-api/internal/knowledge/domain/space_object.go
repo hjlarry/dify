@@ -19,12 +19,15 @@ const (
 )
 
 var (
-	ErrSpaceObjectRequest = identity.Reject(400, "knowledge_fs_object_storage_invalid_request", "KnowledgeFS object storage request is invalid.")
-	ErrSpaceObjectMissing = identity.Reject(404, "knowledge_fs_object_not_found", "KnowledgeFS object was not found.")
-	ErrSpaceObjectSize    = identity.Reject(413, "knowledge_fs_object_too_large", "KnowledgeFS object exceeds the configured size limit.")
-	ErrSpaceChecksum      = identity.Reject(422, "knowledge_fs_object_checksum_mismatch", "KnowledgeFS object checksum does not match the request body.")
-	ErrSpaceCorrupt       = identity.Reject(502, "knowledge_fs_object_corrupt", "KnowledgeFS object metadata is inconsistent.")
-	ErrSpaceStorage       = identity.Reject(503, "knowledge_fs_object_storage_unavailable", "Dify object storage is unavailable for KnowledgeFS.")
+	ErrDocumentObjectMissing = identity.Reject(404, "not_found", "Agent Knowledge Base document object not found")
+	ErrDocumentObjectStorage = identity.Reject(503, "service_unavailable", "Agent Knowledge Base object storage is unavailable")
+	ErrDocumentArchiveSize   = identity.Reject(413, "request_entity_too_large", "Agent Knowledge Base batch download exceeds the size limit")
+	ErrSpaceObjectRequest    = identity.Reject(400, "knowledge_fs_object_storage_invalid_request", "KnowledgeFS object storage request is invalid.")
+	ErrSpaceObjectMissing    = identity.Reject(404, "knowledge_fs_object_not_found", "KnowledgeFS object was not found.")
+	ErrSpaceObjectSize       = identity.Reject(413, "knowledge_fs_object_too_large", "KnowledgeFS object exceeds the configured size limit.")
+	ErrSpaceChecksum         = identity.Reject(422, "knowledge_fs_object_checksum_mismatch", "KnowledgeFS object checksum does not match the request body.")
+	ErrSpaceCorrupt          = identity.Reject(502, "knowledge_fs_object_corrupt", "KnowledgeFS object metadata is inconsistent.")
+	ErrSpaceStorage          = identity.Reject(503, "knowledge_fs_object_storage_unavailable", "Dify object storage is unavailable for KnowledgeFS.")
 )
 
 type SpaceObject struct {
