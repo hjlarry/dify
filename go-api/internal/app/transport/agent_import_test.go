@@ -1,11 +1,13 @@
 package transport_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
 func TestAgentYAMLImport(t *testing.T) {
@@ -34,6 +36,23 @@ dependencies:
 - type: marketplace
   value: {marketplace_plugin_unique_identifier: "owner/model:0.0.1@digest"}
 `
+	t.Run("enterprise import requires the creator's Agent permission", func(t *testing.T) {
+		member := setup(t)
+		p := &packagePermissions{grant: map[string]bool{}}
+		member.auth.Config.RBACEnabled = true
+		member.auth.Enterprise = p
+		run := func() (domain.ImportResult, error) {
+			return member.apps.ImportAsCreator(t.Context(), member.tenant, "owner@example.test", definition, "Import", "")
+		}
+		var denied *identity.Rejection
+		if _, err := run(); !errors.As(err, &denied) || denied.Status != 403 || strings.Join(p.checks, ",") != "agent_import_export_dsl" {
+			t.Fatal(err, p.checks)
+		}
+		p.grant["agent_import_export_dsl"] = true
+		if result, err := run(); err != nil || result.AppID == nil || *result.Mode != "agent" {
+			t.Fatal(err, result)
+		}
+	})
 	got := f.importDSL(definition, "Override", "", 200)
 	id := got["app_id"].(string)
 	if got["status"] != "completed-with-warnings" || got["app_mode"] != "agent" || got["imported_dsl_version"] != "0.7.0" {

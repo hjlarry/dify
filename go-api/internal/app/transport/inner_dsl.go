@@ -46,3 +46,40 @@ func (a API) innerExportDSL(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, 500, "internal_server_error", "Internal Server Error")
 	}
 }
+
+func (a API) innerImportDSL(w http.ResponseWriter, r *http.Request) {
+	b, ok := httpserver.ReadModel(w, r, "InnerAppDSLImportPayload", bodyLimit)
+	if !ok {
+		return
+	}
+	yaml := b.String("yaml_content", true, 0)
+	email := b.String("creator_email", true, 0)
+	name, description := b.String("name", false, 0), b.String("description", false, 0)
+	if !b.ValidModel(w) {
+		return
+	}
+	var title, desc string
+	if name != nil {
+		title = *name
+	}
+	if description != nil {
+		desc = *description
+	}
+	result, err := a.Service.ImportAsCreator(r.Context(), r.PathValue("workspace"), *email, *yaml, title, desc)
+	if errors.Is(err, domain.ErrMissing) {
+		httpserver.WriteJSON(w, 404, domain.View{"message": "account '" + *email + "' not found or inactive"})
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	status := http.StatusOK
+	switch result.Status {
+	case "failed":
+		status = http.StatusBadRequest
+	case "pending":
+		status = http.StatusAccepted
+	}
+	httpserver.WriteJSON(w, status, result)
+}

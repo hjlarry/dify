@@ -222,7 +222,6 @@ POST	/files/appdeploy/upload
 POST	/inner/api/enterprise/credentials/resolve
 POST	/inner/api/enterprise/file-grants
 POST	/inner/api/enterprise/model-credentials/activate
-POST	/inner/api/enterprise/workspaces/<string:workspace_id>/dsl/import
 POST	/inner/api/knowledge-fs/background/jobs
 POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding

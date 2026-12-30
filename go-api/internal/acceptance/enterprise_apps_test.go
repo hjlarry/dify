@@ -77,4 +77,41 @@ func TestEnterpriseAppsJourney(t *testing.T) {
 	if get(dsl+"?workflow_id="+foreign, 404)["code"] != "workflow_version_not_found" {
 		t.Fatal("exported unrelated workflow")
 	}
+	importPath := "/inner/api/enterprise/workspaces/" + d.Tenant + "/dsl/import"
+	d.service("", "POST", importPath, nil, 401, map[string]string{"X-Inner-Api-Key": "plugin"})
+	post := func(tenant string, payload object, status int) object {
+		t.Helper()
+		b, _ := d.service("", "POST", "/inner/api/enterprise/workspaces/"+tenant+"/dsl/import", payload, status, headers)
+		var out object
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	post(d.Tenant, object{"creator_email": "demo@example.test"}, 422)
+	payload := object{"creator_email": "Demo@example.test", "yaml_content": "!!bad ["}
+	if got := post(d.Tenant, payload, 404); got["message"] != "account 'Demo@example.test' not found or inactive" {
+		t.Fatal(got)
+	}
+	payload["creator_email"] = "demo@example.test"
+	if got := post(uuid.NewString(), payload, 403); got["message"] != "Workspace membership not found" {
+		t.Fatal(got)
+	}
+	if got := post(d.Tenant, payload, 400); got["status"] != "failed" {
+		t.Fatal(got)
+	}
+	source := get(dsl, 200)["data"].(string)
+	payload["yaml_content"] = strings.Replace(source, "0.7.0", "1.0.0", 1)
+	if got := post(d.Tenant, payload, 202); got["status"] != "pending" || got["app_id"] != nil {
+		t.Fatal(got)
+	}
+	payload["yaml_content"], payload["name"], payload["description"], payload["app_id"] = source, "Enterprise import", "Restored", app
+	got := post(d.Tenant, payload, 200)
+	if got["status"] != "completed" || got["app_id"] == app || got["app_mode"] != "workflow" {
+		t.Fatal(got)
+	}
+	copy := get("/"+got["app_id"].(string), 200)
+	if copy["name"] != "Enterprise import" || copy["description"] != "Restored" || copy["created_by"].(map[string]any)["id"] != d.Account || copy["workspace_id"] != d.Tenant {
+		t.Fatal(copy)
+	}
 }

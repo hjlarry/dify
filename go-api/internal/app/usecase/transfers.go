@@ -205,6 +205,14 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 		}
 	}
 	if agent != nil {
+		if created && s.Auth.Config.RBACEnabled {
+			if err := s.AgentAccess(ctx, scope, "agent_import_export_dsl", true); err != nil {
+				if errors.Is(err, domain.ErrForbidden) {
+					return result, identity.Reject(403, "forbidden", "Agent DSL import permission is required to import an Agent App")
+				}
+				return result, err
+			}
+		}
 		return s.importAgent(ctx, scope, *agent, doc.Dependencies, result)
 	}
 	doc.App.HoldAccess = created && s.Auth.Config.Edition == "ENTERPRISE"
