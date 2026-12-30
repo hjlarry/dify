@@ -36,7 +36,7 @@ func MCPDisplayName(raw any, fallback string) string {
 	return s
 }
 
-func loopbackURL(u *url.URL) bool {
+func MCPLoopbackURL(u *url.URL) bool {
 	if u.Scheme != "http" {
 		return false
 	}
@@ -53,7 +53,7 @@ func MCPRedirect(raw string) bool {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.User != nil || u.Fragment != "" || u.Hostname() == "" || u.Scheme != "https" && !loopbackURL(u) {
+	if err != nil || u.User != nil || u.Fragment != "" || u.Hostname() == "" || u.Scheme != "https" && !MCPLoopbackURL(u) {
 		return false
 	}
 	if p := u.Port(); p != "" {
@@ -117,11 +117,11 @@ func (c MCPClient) AllowsRedirect(requested string) bool {
 		if requested == redirect {
 			return true
 		}
-		if !loopbackURL(target) {
+		if !MCPLoopbackURL(target) {
 			continue
 		}
 		registered, err := url.Parse(redirect)
-		if err == nil && loopbackURL(registered) && strings.EqualFold(registered.Hostname(), target.Hostname()) && registered.EscapedPath() == target.EscapedPath() && registered.RawQuery == target.RawQuery {
+		if err == nil && MCPLoopbackURL(registered) && strings.EqualFold(registered.Hostname(), target.Hostname()) && registered.EscapedPath() == target.EscapedPath() && registered.RawQuery == target.RawQuery {
 			return true
 		}
 	}

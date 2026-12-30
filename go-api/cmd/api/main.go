@@ -85,7 +85,9 @@ func main() {
 	skills.RegisterOpenAPI(open.Handle)
 	providerhttp.API{Service: b.Providers}.RegisterOpenAPI(open.Handle)
 	chats.RegisterOpenAPI(open.Handle)
-	knowledgehttp.API{Service: b.Knowledge}.RegisterOpenAPI(mux, open.Handle)
+	kb := knowledgehttp.API{Service: b.Knowledge}
+	kb.RegisterOpenAPI(mux, open.Handle)
+	b.Console.RegisterKnowledgeMCP(mux, kb.ServeMCP)
 	open.Register(mux)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

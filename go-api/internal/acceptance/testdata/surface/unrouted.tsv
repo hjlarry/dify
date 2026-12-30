@@ -13,8 +13,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<strin
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
-DELETE	/mcp/knowledge
-DELETE	/openapi/v1/mcp/knowledge
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/bulk
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/jobs/<string:job_id>
@@ -112,11 +110,9 @@ GET	/inner/api/knowledge-fs/storage/objects
 GET	/inner/api/openapi.json
 GET	/inner/api/swagger-ui.html
 GET	/mcp/
-GET	/mcp/knowledge
 GET	/mcp/openapi.json
 GET	/mcp/swagger-ui.html
 GET	/openapi/v1/
-GET	/openapi/v1/mcp/knowledge
 GET	/openapi/v1/oauth/device/approval-context
 GET	/openapi/v1/oauth/device/lookup
 GET	/openapi/v1/oauth/device/sso-complete
@@ -245,8 +241,6 @@ POST	/inner/api/knowledge-fs/background/jobs
 POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding
 POST	/inner/api/knowledge-fs/vectors
-POST	/mcp/knowledge
-POST	/openapi/v1/mcp/knowledge
 POST	/openapi/v1/oauth/device/approve
 POST	/openapi/v1/oauth/device/approve-external
 POST	/openapi/v1/oauth/device/code
