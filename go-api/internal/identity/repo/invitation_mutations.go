@@ -153,3 +153,19 @@ func memberRemovalTask(tenant, member, source string) ([]byte, error) {
 func (s *Sessions) InvalidateBilling(ctx context.Context, tenant string) error {
 	return s.client.Del(ctx, s.prefix+"tenant:"+tenant+":billing_info").Err()
 }
+
+// Enterprise consumes these tasks with RPOPLPUSH. The legacy message
+// omits "type", which the consumer treats as sync_to_workspace.
+func (s *Sessions) QueueWorkspaceSync(ctx context.Context, tenant string) error {
+	if uuid.Validate(tenant) != nil || s.client == nil {
+		return domain.ErrUnavailable
+	}
+	task, err := json.Marshal(map[string]any{
+		"task_id": uuid.NewString(), "workspace_id": tenant, "source": "tenant_created", "retry_count": 0,
+		"created_at": time.Now().UTC().Format("2006-01-02T15:04:05.000000-07:00"),
+	})
+	if err != nil {
+		return err
+	}
+	return s.client.LPush(ctx, s.prefix+"enterprise:workspace:sync:queue", task).Err()
+}

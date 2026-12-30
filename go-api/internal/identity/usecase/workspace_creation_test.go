@@ -12,6 +12,7 @@ import (
 type quotaCreation struct {
 	domain.Sessions
 	locked bool
+	syncs  []string
 }
 
 func (q *quotaCreation) WithWorkspaceQuota(ctx context.Context, create func(context.Context, func(context.Context) error) error) error {
@@ -23,6 +24,14 @@ func (q *quotaCreation) WithWorkspaceQuota(ctx context.Context, create func(cont
 		}
 		return nil
 	})
+}
+
+func (q *quotaCreation) QueueWorkspaceSync(_ context.Context, id string) error {
+	if q.locked {
+		panic("notification before quota release")
+	}
+	q.syncs = append(q.syncs, id)
+	return nil
 }
 
 type creationLicense struct {
@@ -82,7 +91,7 @@ func TestWorkspaceCreationAdmission(t *testing.T) {
 		t.Fatal(license.changes, license.reads)
 	}
 	// Activation that found an existing workspace consumes no license slot.
-	if err := c.withOwnerWorkspace(ctx, "actor", "name", func(context.Context, domain.OwnerWorkspace) error { return nil }); err != nil || license.reads != 4 || len(license.changes) != 2 {
+	if err := c.withOwnerWorkspace(ctx, "actor", "name", func(context.Context, domain.OwnerWorkspace) error { return nil }); err != nil || license.reads != 4 || len(license.changes) != 2 || len(guard.syncs) != 1 {
 		t.Fatal(err)
 	}
 }

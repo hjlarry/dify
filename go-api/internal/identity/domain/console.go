@@ -169,6 +169,7 @@ type Sessions interface {
 	InvitationsRevoked(context.Context, string, string) (bool, error)
 	ReplaceInvitations(context.Context, Invitation, *AccountMail, time.Duration) error
 	QueueMemberRemoval(context.Context, string, string) error
+	QueueWorkspaceSync(context.Context, string) error
 	InvalidateBilling(context.Context, string) error
 	Invitation(context.Context, InviteLookup) (Invitation, error)
 	Claim(context.Context, Invitation) (Invitation, error)
