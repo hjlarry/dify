@@ -42,7 +42,7 @@ func (s *Service) importInitial(ctx context.Context, job *domain.InitialSource) 
 		return domain.SourceFailed
 	}
 	target := ConsoleProduct(job.Tenant, job.Account, job.Control)
-	err = (initialImport{s, target, plan}).execute(ctx, job)
+	err = (initialImport{sourceSession{s, target}, plan}).execute(ctx, job)
 	if err == nil {
 		return domain.SourceImported
 	}

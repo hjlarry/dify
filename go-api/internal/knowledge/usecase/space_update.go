@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -54,17 +53,8 @@ func (s *Service) UpdateSpace(ctx context.Context, tenant, account, control stri
 }
 
 func spaceMetadataRevision(v any) int64 {
-	switch n := v.(type) {
-	case json.Number:
-		if i, err := n.Int64(); err == nil {
-			return i
-		}
-	case int:
-		return int64(n)
-	case int64:
-		return n
-	}
-	return 0
+	n, _ := domain.SpaceRevisionValue(v)
+	return n
 }
 
 func (s *Service) updateSpaceMetadata(ctx context.Context, a domain.SpaceSubject, remote string, body domain.Object) error {

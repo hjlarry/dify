@@ -11,9 +11,8 @@ import (
 var errInitialPending = errors.New("KnowledgeFS initial import is not ready")
 
 type initialImport struct {
-	service *Service
-	target  ProductTarget
-	plan    initialPlan
+	sourceSession
+	plan initialPlan
 }
 
 func (i initialImport) find(ctx context.Context, operation, model string, match func(domain.Object) bool) (domain.Object, error) {

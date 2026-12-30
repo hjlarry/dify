@@ -44,7 +44,7 @@ func TestInitialSourceBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := initialImport{s, target, p}
+	run := initialImport{sourceSession{s, target}, p}
 	var calls []string
 	var existing domain.Object
 	var status string

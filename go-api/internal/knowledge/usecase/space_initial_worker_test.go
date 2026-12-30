@@ -48,7 +48,7 @@ func TestInitialSourceResume(t *testing.T) {
 			return nil, &domain.ProductFailure{Status: 404}
 		case "updateSourceSyncPolicy":
 			v := c.Payload.(domain.Object)
-			if v["mode"] != "interval" || v["enabled"] != true || v["expectedRevision"] != 0 || v["expectedSourceVersion"] != 2 {
+			if v["mode"] != "interval" || v["enabled"] != true || v["expectedRevision"] != int64(0) || v["expectedSourceVersion"] != 2 {
 				t.Fatal(v)
 			}
 			return domain.Object{"id": "policy", "sourceId": "s", "knowledgeSpaceId": remote, "mode": "interval", "enabled": true, "expectedSourceVersion": 2, "revision": 3, "createdAt": initialAt, "updatedAt": initialAt}, nil

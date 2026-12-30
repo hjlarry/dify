@@ -10,14 +10,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
-func (i initialImport) loadWorkflow(ctx context.Context, id string) (domain.Object, error) {
-	run, err := i.service.spaceJSON(ctx, i.target, "getSourceWorkflow", id, domain.ProductCall{}, "SourceWorkflowResponse")
-	if err == nil && run["id"] != id {
-		return nil, domain.ErrRetrieval
-	}
-	return run, err
-}
-
 func (i initialImport) startWorkflow(ctx context.Context, job *domain.InitialSource, source string) (domain.Object, error) {
 	op, call, err := i.plan.workflow()
 	if err != nil {
@@ -48,23 +40,6 @@ func (i initialImport) startWorkflow(ctx context.Context, job *domain.InitialSou
 	}
 	job.Workflow = productText(reply, "id")
 	return reply, nil
-}
-
-func (i initialImport) readSource(ctx context.Context, source string) (domain.Object, error) {
-	row, err := i.service.spaceJSON(ctx, i.target, "getSource", source, domain.ProductCall{}, "SourceResponse")
-	if err == nil && row["id"] != source {
-		return nil, domain.ErrRetrieval
-	}
-	return row, err
-}
-
-func (i initialImport) update(ctx context.Context, source string, version any, state string, metadata domain.Object) (domain.Object, error) {
-	body := domain.Object{"metadata": metadata, "status": state, "expectedVersion": version}
-	row, err := i.service.spaceJSON(ctx, i.target, "updateSource", source, domain.ProductCall{Payload: body}, "SourceResponse")
-	if err == nil && (row["id"] != source || row["status"] != state) {
-		return nil, domain.ErrRetrieval
-	}
-	return row, err
 }
 
 func (i initialImport) disable(ctx context.Context, source string, detail domain.Object) error {
@@ -102,26 +77,9 @@ func (i initialImport) activate(ctx context.Context, source string) error {
 			return err
 		}
 	}
-	policy, err := i.service.spaceJSON(ctx, i.target, "getSourceSyncPolicy", source, domain.ProductCall{}, "SourceSyncPolicyResponse")
-	var revision any = 0
-	switch {
-	case err == nil:
-		if policy["source_id"] != source {
-			return domain.ErrRetrieval
-		}
-		revision = policy["revision"]
-	case !errors.Is(err, domain.SpaceRejection(404)):
-		return err
-	}
-	setting := i.plan.syncPolicy()
-	setting["expectedRevision"], setting["expectedSourceVersion"] = revision, row["version"]
-	body, err := productPayload("SourceSyncPolicyPayload", setting)
+	revision, err := i.policyRevision(ctx, source)
 	if err != nil {
 		return err
 	}
-	result, err := i.service.spaceJSON(ctx, i.target, "updateSourceSyncPolicy", source, domain.ProductCall{Payload: body}, "SourceSyncPolicyResponse")
-	if err == nil && result["source_id"] != source {
-		return domain.ErrRetrieval
-	}
-	return err
+	return i.replacePolicy(ctx, source, revision, row["version"], i.plan.syncPolicy())
 }
