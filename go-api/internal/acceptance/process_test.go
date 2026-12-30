@@ -195,9 +195,9 @@ func (d *deployment) service(key, method, path string, input any, want int, head
 	return b, res.Header
 }
 
-func (d *deployment) json(key, method, path string, input any, want int) object {
+func (d *deployment) json(key, method, path string, input any, want int, headers ...map[string]string) object {
 	d.T.Helper()
-	b, _ := d.service(key, method, path, input, want)
+	b, _ := d.service(key, method, path, input, want, headers...)
 	var doc object
 	if err := json.Unmarshal(b, &doc); err != nil {
 		d.T.Fatalf("%s: %v %s", path, err, b)

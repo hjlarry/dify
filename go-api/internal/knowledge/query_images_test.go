@@ -19,7 +19,7 @@ import (
 
 func TestKnowledgeSpaceQueryImage(t *testing.T) {
 	c := setup(t)
-	transport.API{Service: c.svc}.RegisterQueryImages(c.Mux, "storage-test")
+	transport.API{Service: c.svc}.RegisterSpaceCallbacks(c.Mux, "storage-test")
 	data := "\x89PNG\r\n\x1a\ncontent"
 	files := c.svc.Files
 	u, err := files.Save(t.Context(), domain.Scope{Tenant: c.Tenant, Account: c.Account}, domain.FileInput{Name: "image.png", Media: "image/png", Data: []byte(data)}, false)

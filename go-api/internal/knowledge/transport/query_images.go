@@ -10,9 +10,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-func (a API) RegisterQueryImages(mux *http.ServeMux, key string) {
-	mux.HandleFunc("GET /inner/api/knowledge-fs/query-image", httpserver.PluginInner(key, a.queryImage))
-}
 func (a API) queryImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q, err := url.ParseQuery(r.URL.RawQuery)
