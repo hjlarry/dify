@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -59,9 +61,21 @@ func QuestionClassifier(rt ModelRuntime) engine.Executor {
 		if err := call.special(ctx, in, cfg.specialConfig, prompts.Classifier, q, categories, private); err != nil {
 			return out, err
 		}
-		result, err := call.invoke(ctx, &out, nil)
+		started := time.Now()
+		var first time.Time
+		result, err := call.invoke(ctx, &out, func(chunk provider.Chunk) error {
+			if first.IsZero() && chunk.Text() != "" {
+				first = time.Now()
+			}
+			return nil
+		})
 		if err != nil {
 			return out, err
+		}
+		if !first.IsZero() {
+			result.Usage["time_to_first_token"] = first.Sub(started).Round(time.Millisecond).Seconds()
+			result.Usage["time_to_generate"] = time.Since(first).Round(time.Millisecond).Seconds()
+			out.Process["usage"] = result.Usage
 		}
 		selection, err := classification(result.Text)
 		if err != nil {
