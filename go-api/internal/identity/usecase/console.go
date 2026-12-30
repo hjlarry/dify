@@ -19,6 +19,7 @@ import (
 )
 
 type Console struct {
+	Human      domain.HumanVerifier
 	Config     config.Config
 	Accounts   domain.AccountStore
 	Sessions   domain.Sessions

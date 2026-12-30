@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/identity/adapter"
 	"github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/identity/usecase"
@@ -19,6 +20,9 @@ func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas
 		Config: cfg, Accounts: accounts, Sessions: repo.NewSessions(store.Redis, cfg.RedisPrefix),
 		SaaS: saas, Enterprise: enterprise,
 	}}
+	if cfg.Edition == "CLOUD" {
+		console.Auth.Human = adapter.NewTurnstile(cfg.TurnstileSecret, cfg.TurnstileHosts)
+	}
 	if mux != nil {
 		console.Register(mux)
 	}
