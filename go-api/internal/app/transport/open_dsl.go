@@ -34,7 +34,7 @@ func (a API) openExport(w http.ResponseWriter, r *http.Request, scope domain.Sco
 }
 
 func (a API) openDependencies(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
-	list, err := a.Service.MissingDependencies(r.Context(), scope)
+	list, err := a.Service.CheckedDependencies(r.Context(), scope)
 	if err != nil {
 		return err
 	}

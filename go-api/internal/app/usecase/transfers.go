@@ -231,6 +231,12 @@ func (s *Service) MissingDependencies(ctx context.Context, scope domain.Scope) (
 	} else if _, err = s.Detail(ctx, scope); err != nil {
 		return nil, err
 	}
+	return s.CheckedDependencies(ctx, scope)
+}
+
+// CheckedDependencies reads the cache only for a scope already authorized
+// by the console above or by the OpenAPI authoring policy (OpenSettingScope).
+func (s *Service) CheckedDependencies(ctx context.Context, scope domain.Scope) ([]map[string]any, error) {
 	list, err := s.Apps.Dependencies(ctx, scope)
 	if err != nil {
 		return nil, err
