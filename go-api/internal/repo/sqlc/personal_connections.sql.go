@@ -358,6 +358,62 @@ func (q *Queries) DeleteGuestConnection(ctx context.Context, arg DeleteGuestConn
 	return result.RowsAffected(), nil
 }
 
+const expireGuestConnection = `-- name: ExpireGuestConnection :one
+WITH owner_ AS MATERIALIZED (
+ SELECT id FROM end_users WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND id=$3::text::uuid AND type='browser' AND account_id IS NULL FOR SHARE SKIP LOCKED
+), candidate AS (
+ SELECT c.id FROM owner_ u JOIN end_user_connections c ON c.end_user_id=u.id
+ WHERE c.id=$4::text::uuid AND c.tenant_id=$1::text::uuid
+ AND c.account_id IS NULL AND c.last_active_at<$5::timestamp
+ FOR UPDATE OF c SKIP LOCKED
+)
+DELETE FROM end_user_connections WHERE id IN (SELECT id FROM candidate)
+RETURNING id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at
+`
+
+type ExpireGuestConnectionParams struct {
+	Tenant     string           `json:"tenant"`
+	App        string           `json:"app"`
+	Visitor    string           `json:"visitor"`
+	Connection string           `json:"connection"`
+	Cutoff     pgtype.Timestamp `json:"cutoff"`
+}
+
+func (q *Queries) ExpireGuestConnection(ctx context.Context, arg ExpireGuestConnectionParams) (EndUserConnection, error) {
+	row := q.db.QueryRow(ctx, expireGuestConnection,
+		arg.Tenant,
+		arg.App,
+		arg.Visitor,
+		arg.Connection,
+		arg.Cutoff,
+	)
+	var i EndUserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.EndUserID,
+		&i.Provider,
+		&i.CredentialType,
+		&i.Name,
+		&i.EncryptedCredentials,
+		&i.Status,
+		&i.OauthClientSource,
+		&i.OauthClientConfigurationID,
+		&i.OauthClientID,
+		&i.OauthClientFingerprint,
+		&i.OauthPluginUniqueIdentifier,
+		&i.ExpiresAt,
+		&i.AccountLabel,
+		&i.Revision,
+		&i.LastActiveAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const guestApprovedContracts = `-- name: GuestApprovedContracts :many
 SELECT r.snapshot,r.fingerprint
 FROM end_user_connection_revision_acceptances a
@@ -677,6 +733,63 @@ func (q *Queries) GuestWorkflowGraph(ctx context.Context, arg GuestWorkflowGraph
 	var i GuestWorkflowGraphRow
 	err := row.Scan(&i.Graph, &i.Mode)
 	return i, err
+}
+
+const inactiveGuestConnections = `-- name: InactiveGuestConnections :many
+SELECT c.id::text AS id,c.tenant_id::text AS tenant,c.end_user_id::text AS visitor,
+ u.app_id::text AS app,c.last_active_at
+FROM end_user_connections c JOIN end_users u ON u.id=c.end_user_id AND u.tenant_id=c.tenant_id
+WHERE c.account_id IS NULL AND u.type='browser' AND u.account_id IS NULL AND u.app_id IS NOT NULL
+ AND c.last_active_at<$1::timestamp
+ AND ($2::text='' OR
+     (c.last_active_at,c.id)>($3::timestamp,nullif($2::text,'')::uuid))
+ORDER BY c.last_active_at,c.id LIMIT $4::int
+`
+
+type InactiveGuestConnectionsParams struct {
+	Cutoff   pgtype.Timestamp `json:"cutoff"`
+	CursorID string           `json:"cursor_id"`
+	Activity pgtype.Timestamp `json:"activity"`
+	Batch    int32            `json:"batch"`
+}
+
+type InactiveGuestConnectionsRow struct {
+	ID           string           `json:"id"`
+	Tenant       string           `json:"tenant"`
+	Visitor      string           `json:"visitor"`
+	App          string           `json:"app"`
+	LastActiveAt pgtype.Timestamp `json:"last_active_at"`
+}
+
+func (q *Queries) InactiveGuestConnections(ctx context.Context, arg InactiveGuestConnectionsParams) ([]InactiveGuestConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, inactiveGuestConnections,
+		arg.Cutoff,
+		arg.CursorID,
+		arg.Activity,
+		arg.Batch,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InactiveGuestConnectionsRow{}
+	for rows.Next() {
+		var i InactiveGuestConnectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.Visitor,
+			&i.App,
+			&i.LastActiveAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockConnectionGuest = `-- name: LockConnectionGuest :one

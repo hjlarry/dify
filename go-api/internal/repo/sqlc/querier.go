@@ -504,6 +504,7 @@ type Querier interface {
 	ExistingFileTransfers(ctx context.Context, ids []string) ([]string, error)
 	ExistingSourceNames(ctx context.Context, arg ExistingSourceNamesParams) ([]string, error)
 	ExistingWorkflowTools(ctx context.Context, tenant string) ([]ExistingWorkflowToolsRow, error)
+	ExpireGuestConnection(ctx context.Context, arg ExpireGuestConnectionParams) (EndUserConnection, error)
 	ExpireImportReports(ctx context.Context) error
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
 	ExpireOAuthBearer(ctx context.Context, arg ExpireOAuthBearerParams) error
@@ -588,6 +589,7 @@ type Querier interface {
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
+	InactiveGuestConnections(ctx context.Context, arg InactiveGuestConnectionsParams) ([]InactiveGuestConnectionsRow, error)
 	InheritChatflowSettings(ctx context.Context, arg InheritChatflowSettingsParams) (InheritChatflowSettingsRow, error)
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)

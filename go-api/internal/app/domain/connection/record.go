@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var (
@@ -77,7 +78,15 @@ type Change struct {
 	Approval    Acceptance
 }
 
+type Inactive struct {
+	Guest
+	ID       string
+	Activity time.Time
+}
+
 type Store interface {
+	InactiveGuests(ctx context.Context, before time.Time, after Inactive, batch int) ([]Inactive, error)
+	ExpireGuest(ctx context.Context, candidate Inactive, before time.Time) (Record, error)
 	GuestChoices(ctx context.Context, g Guest, conversation string) (Choices, error)
 	GuestRecords(ctx context.Context, g Guest, ids []string) (map[string]Record, error)
 	GuestApprovals(context.Context, Guest) ([]Contract, error)

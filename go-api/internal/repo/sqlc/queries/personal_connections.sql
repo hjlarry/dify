@@ -191,3 +191,26 @@ SET last_active_at=greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC')
 WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
  AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid
  AND revision=sqlc.arg(expected) AND status='connected';
+
+-- name: InactiveGuestConnections :many
+SELECT c.id::text AS id,c.tenant_id::text AS tenant,c.end_user_id::text AS visitor,
+ u.app_id::text AS app,c.last_active_at
+FROM end_user_connections c JOIN end_users u ON u.id=c.end_user_id AND u.tenant_id=c.tenant_id
+WHERE c.account_id IS NULL AND u.type='browser' AND u.account_id IS NULL AND u.app_id IS NOT NULL
+ AND c.last_active_at<sqlc.arg(cutoff)::timestamp
+ AND (sqlc.arg(cursor_id)::text='' OR
+     (c.last_active_at,c.id)>(sqlc.arg(activity)::timestamp,nullif(sqlc.arg(cursor_id)::text,'')::uuid))
+ORDER BY c.last_active_at,c.id LIMIT sqlc.arg(batch)::int;
+
+-- name: ExpireGuestConnection :one
+WITH owner_ AS MATERIALIZED (
+ SELECT id FROM end_users WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND id=sqlc.arg(visitor)::text::uuid AND type='browser' AND account_id IS NULL FOR SHARE SKIP LOCKED
+), candidate AS (
+ SELECT c.id FROM owner_ u JOIN end_user_connections c ON c.end_user_id=u.id
+ WHERE c.id=sqlc.arg(connection)::text::uuid AND c.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND c.account_id IS NULL AND c.last_active_at<sqlc.arg(cutoff)::timestamp
+ FOR UPDATE OF c SKIP LOCKED
+)
+DELETE FROM end_user_connections WHERE id IN (SELECT id FROM candidate)
+RETURNING *;
