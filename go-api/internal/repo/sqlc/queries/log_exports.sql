@@ -1,5 +1,8 @@
 -- name: ExportTarget :one
-SELECT a.id::text AS id,a.name,a.mode
+SELECT a.id::text AS id,a.name,a.mode,
+ CASE WHEN sqlc.arg(kind)::text='agent' THEN
+  coalesce((SELECT g.name FROM agents g WHERE g.tenant_id=a.tenant_id AND g.id=sqlc.arg(target)::text::uuid),'')
+ ELSE a.name END::text AS mail_name
 FROM apps a
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.status='normal' AND (
  (a.id=sqlc.arg(target)::text::uuid AND (

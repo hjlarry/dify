@@ -21,7 +21,7 @@ func (s *Store) ExportTarget(ctx context.Context, scope domain.Scope, kind, targ
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = domain.ErrMissing
 	}
-	return domain.ExportTarget{App: row.ID, Name: row.Name, Mode: row.Mode}, err
+	return domain.ExportTarget{App: row.ID, Name: row.Name, Mode: row.Mode, MailName: row.MailName}, err
 }
 
 const exportPageSize = 20

@@ -10,13 +10,16 @@ import (
 )
 
 const exportTarget = `-- name: ExportTarget :one
-SELECT a.id::text AS id,a.name,a.mode
+SELECT a.id::text AS id,a.name,a.mode,
+ CASE WHEN $1::text='agent' THEN
+  coalesce((SELECT g.name FROM agents g WHERE g.tenant_id=a.tenant_id AND g.id=$2::text::uuid),'')
+ ELSE a.name END::text AS mail_name
 FROM apps a
-WHERE a.tenant_id=$1::text::uuid AND a.status='normal' AND (
+WHERE a.tenant_id=$3::text::uuid AND a.status='normal' AND (
  (a.id=$2::text::uuid AND (
-  ($3::text='workflow' AND a.mode='workflow')
-  OR ($3::text='conversation' AND a.mode IN ('chat','agent-chat','advanced-chat'))))
- OR ($3::text='agent' AND a.mode='agent' AND EXISTS(
+  ($1::text='workflow' AND a.mode='workflow')
+  OR ($1::text='conversation' AND a.mode IN ('chat','agent-chat','advanced-chat'))))
+ OR ($1::text='agent' AND a.mode='agent' AND EXISTS(
   SELECT FROM agents g
   WHERE g.id=$2::text::uuid AND g.tenant_id=a.tenant_id AND g.status='active'
    AND ((g.scope='roster' AND g.source IN ('agent_app','imported')) OR (g.scope='workflow_only' AND g.source IN ('workflow','imported') AND g.workflow_id IS NOT NULL AND g.workflow_node_id IS NOT NULL))
@@ -24,20 +27,26 @@ WHERE a.tenant_id=$1::text::uuid AND a.status='normal' AND (
 `
 
 type ExportTargetParams struct {
-	Tenant string `json:"tenant"`
-	Target string `json:"target"`
 	Kind   string `json:"kind"`
+	Target string `json:"target"`
+	Tenant string `json:"tenant"`
 }
 
 type ExportTargetRow struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Mode string `json:"mode"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Mode     string `json:"mode"`
+	MailName string `json:"mail_name"`
 }
 
 func (q *Queries) ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error) {
-	row := q.db.QueryRow(ctx, exportTarget, arg.Tenant, arg.Target, arg.Kind)
+	row := q.db.QueryRow(ctx, exportTarget, arg.Kind, arg.Target, arg.Tenant)
 	var i ExportTargetRow
-	err := row.Scan(&i.ID, &i.Name, &i.Mode)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Mode,
+		&i.MailName,
+	)
 	return i, err
 }

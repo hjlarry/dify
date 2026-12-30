@@ -14,7 +14,7 @@ var (
 	ErrExportUnavailable = identity.Reject(503, "service_unavailable", "Log exports are temporarily unavailable.")
 )
 
-type ExportTarget struct{ App, Name, Mode string }
+type ExportTarget struct{ App, Name, Mode, MailName string }
 type ExportResult struct {
 	Kind    string     `json:"kind"`
 	Target  string     `json:"app_id"`
@@ -51,6 +51,7 @@ type ExportResults interface {
 	ConversationExport(ctx context.Context, sc Scope, mode string, f ExportFilters, visit ExportVisitor) (*ExportCounts, error)
 	WorkflowExport(ctx context.Context, sc Scope, f ExportFilters, visit ExportVisitor) (*ExportCounts, error)
 	ExportQueue
+	ChangeExportMail(ctx context.Context, t ExportTask, op, token string) (string, *time.Time, error)
 	CancelExport(ctx context.Context, t ExportTask, account string) (ExportTask, error)
 	SaveExport(ctx context.Context, task ExportTask, retryOf string) error
 	GetExport(ctx context.Context, scope Scope, kind, target, task string) (ExportTask, error)
