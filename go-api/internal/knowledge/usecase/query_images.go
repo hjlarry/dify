@@ -18,7 +18,7 @@ import (
 )
 
 var (
-	imageMissing = identity.Reject(404, "query_image_not_found", "Query image was not found")
+	imageMissing = domain.ErrQueryImageMissing
 	invalidGrant = identity.Reject(400, "query_image_grant_invalid", "Workflow query image grant is invalid")
 )
 
@@ -62,24 +62,7 @@ func queryMetadata(u domain.Upload) (domain.QueryImage, error) {
 	if u.AgentRun != "" || uuid.Validate(u.ID) != nil {
 		return domain.QueryImage{}, imageMissing
 	}
-	return imageMetadata(u)
-}
-
-func imageMetadata(u domain.Upload) (domain.QueryImage, error) {
-	media, _, _ := strings.Cut(u.Media, ";")
-	media = strings.ToLower(strings.TrimSpace(media))
-	switch media {
-	case "image/png", "image/jpeg", "image/webp", "image/gif":
-	default:
-		return domain.QueryImage{}, identity.Reject(400, "query_image_mime_unsupported", "Query image MIME type is not supported")
-	}
-	if u.Size < 1 {
-		return domain.QueryImage{}, identity.Reject(400, "query_image_empty", "Query image is empty")
-	}
-	if u.Size > QueryImageLimit {
-		return domain.QueryImage{}, identity.Reject(413, "query_image_too_large", "Query image exceeds max bytes 10485760")
-	}
-	return domain.QueryImage{Upload: u.ID, Size: u.Size, Media: media}, nil
+	return u.QueryImageMetadata()
 }
 
 // GrantQueryImage accepts only records already resolved in the actor's
@@ -187,8 +170,6 @@ func (s *Service) LoadQueryImage(ctx context.Context, tenant, subject, id string
 	return image, data, nil
 }
 
-const QueryImageLimit = 10 << 20
-
 func rejectedImage(err error) error {
 	var reason *identity.Rejection
 	if errors.As(err, &reason) {
@@ -213,7 +194,7 @@ func (s *Service) UploadQueryImage(ctx context.Context, t ProductTarget, input d
 	}
 	// Validate against the same MIME and byte limits as the engine's image reader.
 	u := domain.Upload{Name: input.Name, Media: input.Media, Size: int64(len(input.Data))}
-	image, err := imageMetadata(u)
+	image, err := u.QueryImageMetadata()
 	if err != nil {
 		return nil, rejectedImage(err)
 	}
@@ -237,4 +218,35 @@ func (s *Service) UploadQueryImage(ctx context.Context, t ProductTarget, input d
 		return nil, err
 	}
 	return domain.Object{"upload_file_id": saved.ID, "byte_size": saved.Size, "mime_type": saved.Media}, nil
+}
+
+func (s *Service) checkQueryImages(ctx context.Context, t ProductTarget, body domain.Object, mark bool) error {
+	images, _ := body["queryImages"].([]any)
+	if len(images) == 0 {
+		return nil
+	}
+	ids := make([]string, len(images))
+	for i, item := range images {
+		image, _ := item.(domain.Object)
+		ids[i] = productText(image, "uploadFileId")
+	}
+	err := s.Store.CheckQueryImages(ctx, t.Caller, t.Control, ids, mark)
+	if err == nil {
+		return nil
+	}
+	if t.Channel == "service" {
+		return rejectedImage(err)
+	}
+	var reason *identity.Rejection
+	if !errors.As(err, &reason) {
+		return err
+	}
+	switch reason.Status {
+	case 404:
+		return identity.Reject(404, "not_found", "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.")
+	case 413:
+		return identity.Reject(413, "request_entity_too_large", "The data value transmitted exceeds the capacity limit.")
+	default:
+		return domain.ErrProductRequest
+	}
 }

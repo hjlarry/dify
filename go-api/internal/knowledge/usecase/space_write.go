@@ -50,7 +50,8 @@ func (s *Service) WriteProduct(ctx context.Context, t ProductTarget, cmd Product
 		}
 		call.Payload = qualityRequest(cmd.Operation, body, raw)
 	}
-	if op.Resource == "upload_session" {
+	research := cmd.Operation == "createResearchTask" || cmd.Operation == "planResearchTask"
+	if op.Resource == "upload_session" || research {
 		g, err := s.productGrant(ctx, t, cmd.Operation, resource)
 		if err != nil {
 			return nil, err
@@ -58,6 +59,11 @@ func (s *Service) WriteProduct(ctx context.Context, t ProductTarget, cmd Product
 		body, ok := call.Payload.(domain.Object)
 		if !ok {
 			return nil, domain.ErrProductRequest
+		}
+		if research {
+			if err = s.checkQueryImages(ctx, t, body, cmd.Operation == "createResearchTask" || t.Channel == "service"); err != nil {
+				return nil, err
+			}
 		}
 		body["knowledgeSpaceId"] = g.Space
 		result, err := s.readProduct(ctx, g, call, cmd.Reply)

@@ -116,8 +116,15 @@ func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call dom
 		if result["id"] != call.Path["migrationId"] {
 			return nil, domain.ErrRetrieval
 		}
-	case "TraceListResponse", "AnswerTraceResponse":
-		if model == "AnswerTraceResponse" && result["id"] != g.Resource {
+	case "ResearchTaskPartialListResponse":
+		for _, v := range productItems(result) {
+			row, _ := v.(domain.Object)
+			if row["research_task_job_id"] != g.Resource {
+				return nil, domain.ErrRetrieval
+			}
+		}
+	case "TraceListResponse", "AnswerTraceResponse", "ResearchTaskListResponse", "ResearchTaskResponse":
+		if g.Resource != "" && result["id"] != g.Resource {
 			return nil, domain.ErrRetrieval
 		}
 		if err := s.showQueryImages(ctx, g, result); err != nil {

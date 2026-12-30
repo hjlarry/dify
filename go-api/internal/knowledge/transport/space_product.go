@@ -127,7 +127,7 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 		}
 		write := cmd
 		key := r.Header.Get("Idempotency-Key")
-		if cmd.Operation == "reindexDocuments" && target.Channel == "service" && key != "" {
+		if target.Channel == "service" && (cmd.Operation == "reindexDocuments" && key != "" || cmd.Operation == "createResearchTask" && r.Header.Values("Idempotency-Key") != nil) {
 			write.Idempotent = true
 		}
 		if write.Idempotent {

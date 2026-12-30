@@ -9,6 +9,52 @@ import (
 	"context"
 )
 
+const lockSpaceQueryImages = `-- name: LockSpaceQueryImages :many
+SELECT id::text AS id,size,COALESCE(mime_type,'')::text AS media
+FROM upload_files
+WHERE tenant_id=$1::text::uuid AND created_by=$2::text::uuid
+ AND created_by_role=$3::text AND id=ANY($4::text[]::uuid[])
+ORDER BY id FOR UPDATE
+`
+
+type LockSpaceQueryImagesParams struct {
+	Tenant string   `json:"tenant"`
+	Actor  string   `json:"actor"`
+	Role   string   `json:"role"`
+	Ids    []string `json:"ids"`
+}
+
+type LockSpaceQueryImagesRow struct {
+	ID    string `json:"id"`
+	Size  int32  `json:"size"`
+	Media string `json:"media"`
+}
+
+func (q *Queries) LockSpaceQueryImages(ctx context.Context, arg LockSpaceQueryImagesParams) ([]LockSpaceQueryImagesRow, error) {
+	rows, err := q.db.Query(ctx, lockSpaceQueryImages,
+		arg.Tenant,
+		arg.Actor,
+		arg.Role,
+		arg.Ids,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockSpaceQueryImagesRow{}
+	for rows.Next() {
+		var i LockSpaceQueryImagesRow
+		if err := rows.Scan(&i.ID, &i.Size, &i.Media); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const spaceQueryImagePreviews = `-- name: SpaceQueryImagePreviews :many
 SELECT id::text,name,size,COALESCE(mime_type,'')::text AS media
 FROM upload_files
@@ -52,4 +98,30 @@ func (q *Queries) SpaceQueryImagePreviews(ctx context.Context, arg SpaceQueryIma
 		return nil, err
 	}
 	return items, nil
+}
+
+const useSpaceQueryImages = `-- name: UseSpaceQueryImages :execrows
+UPDATE upload_files SET used=true,used_by=$1::text::uuid,used_at=now()
+WHERE tenant_id=$2::text::uuid AND created_by=$1::text::uuid
+ AND created_by_role=$3::text AND id=ANY($4::text[]::uuid[])
+`
+
+type UseSpaceQueryImagesParams struct {
+	Actor  string   `json:"actor"`
+	Tenant string   `json:"tenant"`
+	Role   string   `json:"role"`
+	Ids    []string `json:"ids"`
+}
+
+func (q *Queries) UseSpaceQueryImages(ctx context.Context, arg UseSpaceQueryImagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useSpaceQueryImages,
+		arg.Actor,
+		arg.Tenant,
+		arg.Role,
+		arg.Ids,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

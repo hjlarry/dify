@@ -3,6 +3,7 @@ package usecase
 import (
 	_ "embed"
 	"encoding/json"
+	"github.com/google/uuid"
 	"maps"
 	"math"
 	"slices"
@@ -345,6 +346,25 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSQueryImageReference"]:
+		_, err := uuid.Parse(productText(row, "upload_file_id"))
+		return err == nil
+	case productModels["KnowledgeFSQueryCreatePayload"], productModels["KnowledgeFSResearchTaskCreatePayload"], productModels["KnowledgeFSResearchTaskPlanPayload"]:
+		text := productText(row, "query")
+		images, _ := row["query_images"].([]any)
+		if len(text) > 16384 || strings.TrimSpace(text) == "" && len(images) == 0 {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, item := range images {
+			image, _ := item.(domain.Object)
+			id := productText(image, "upload_file_id")
+			if id == "" || seen[id] {
+				return false
+			}
+			seen[id] = true
+		}
+		return true
 	case productModels["KnowledgeFSSettingsPayload"]:
 		if row["retrieval"] == nil {
 			return row["embedding"] != nil

@@ -256,6 +256,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 
 	docID := d.checkImportedDocument(datasetKey, spacePath)
 	d.checkQualityReplay(datasetKey, spacePath, docID)
+	d.checkResearchTask(datasetKey, spacePath)
 	d.checkReindexRetry(datasetKey, spacePath, docID)
 	d.checkSmallUpload(datasetKey, spacePath)
 	d.checkDocumentUploads(datasetKey, spacePath)
@@ -514,5 +515,40 @@ func (d *deployment) checkProfileMigration(token, space string, profile object) 
 	current := after["active_profile_revisions"].(object)
 	if current["retrieval"] == initial["retrieval"] || current["embedding"] != initial["embedding"] || after["retrieval"].(object)["top_k"] != 6.0 {
 		d.T.Fatal(after)
+	}
+}
+
+func (d *deployment) checkResearchTask(token, space string) {
+	d.T.Helper()
+	path := space + "/research-tasks"
+	input := object{"query": "What changed about the page?", "mode": "fast", "top_k": 3}
+	plan := d.spaceRequest(token, "POST", path+"/plan", input, "", 200)
+	if plan["strategy_version"] != "research-dry-run-planner-v1" || plan["query"] != input["query"] {
+		d.T.Fatal(plan)
+	}
+	cancelled := d.spaceRequest("", "POST", path, input, "", 202)
+	if row := d.spaceRequest("", "DELETE", path+"/"+cancelled["id"].(string), nil, "", 200); row["stage"] != "canceled" {
+		d.T.Fatal(row)
+	}
+	created := d.spaceRequest(token, "POST", path, input, "service-create-research", 202)
+	task := path + "/" + created["id"].(string)
+	if row := d.spaceRequest(token, "POST", task+"/resume", nil, "", 200); row["stage"] != "queued" {
+		d.T.Fatal(row)
+	}
+	stop := d.start("worker")
+	d.await("research task publication", func() bool {
+		row := d.spaceRequest(token, "GET", task, nil, "", 200)
+		switch row["stage"] {
+		case "completed":
+			return true
+		case "failed", "paused", "canceled":
+			d.T.Fatal(row)
+		}
+		return false
+	})
+	stop()
+	page := d.spaceRequest(token, "GET", task+"/partials?limit=5", nil, "", 200)
+	if len(page["data"].([]any)) == 0 {
+		d.T.Fatal(page)
 	}
 }

@@ -22,6 +22,7 @@ func (a API) RegisterSpaces(mux *http.ServeMux, agentShell bool) {
 	a.registerSpaceDocuments(mux)
 	a.registerSpaceUploads(mux)
 	a.registerQuality(mux)
+	a.registerResearch(mux)
 	a.registerSpaceOverview(mux)
 	a.registerTidy(mux)
 	a.registerSpaceSettings(mux)

@@ -84,7 +84,7 @@ func (a API) createSpaceDocument(w http.ResponseWriter, r *http.Request, t useca
 func (a API) uploadQueryImage(w http.ResponseWriter, r *http.Request, t usecase.ProductTarget) error {
 	// The service contract reads the first file, including an empty filename.
 	// Parse the original disposition so path components cannot be discarded.
-	r.Body = http.MaxBytesReader(w, r.Body, usecase.QueryImageLimit+(64<<10))
+	r.Body = http.MaxBytesReader(w, r.Body, domain.QueryImageLimit+(64<<10))
 	reader, err := r.MultipartReader()
 	if err == nil {
 		for {
@@ -104,7 +104,7 @@ func (a API) uploadQueryImage(w http.ResponseWriter, r *http.Request, t usecase.
 			if err != nil || !present {
 				continue
 			}
-			data, err := io.ReadAll(io.LimitReader(part, usecase.QueryImageLimit+1))
+			data, err := io.ReadAll(io.LimitReader(part, domain.QueryImageLimit+1))
 			if err != nil {
 				var large *http.MaxBytesError
 				if !errors.As(err, &large) {
