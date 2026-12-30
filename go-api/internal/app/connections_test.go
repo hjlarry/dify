@@ -1030,3 +1030,79 @@ func TestPreflightSharedKey(t *testing.T) {
 		t.Fatal(v, d.checks.Load())
 	}
 }
+
+func TestGuestExecutionAuthorization(t *testing.T) {
+	h, d := personalHost(t)
+	g, _, _, other := seedGuestConnections(t, h)
+	ctx, db := t.Context(), h.Storage.PG
+	pgtest.Exec(t, db, `UPDATE apps SET mode='advanced-chat' WHERE id=$1`, g.App)
+	session := guestConversation(t, h, g.User)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	id := h.web("POST", "connections", obj{"connection_revision": rev, "node_id": "a", "credentials": obj{"key": "only-the-guest"}}, 201)["id"].(string)
+	h.web("PUT", "connections/configuration", obj{"connection_revision": rev, "connections": obj{"a": id}, "conversation_id": session}, 200)
+	pub, err := h.svc.Apps.GuestPublication(ctx, g, "", session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(conversation, raw string, want error) *connection.Execution {
+		t.Helper()
+		in := connection.RunInput{Revision: &rev}
+		if raw != "" {
+			in.Connections = json.RawMessage(raw)
+		}
+		e, err := h.svc.PrepareGuestRun(ctx, g, pub.Workflow, conversation, true, in)
+		if !errors.Is(err, want) {
+			t.Fatal(raw, err, want)
+		}
+		return e
+	}
+	run("", "", connection.ErrRequired)
+	run(session, `null`, connection.ErrRequired)
+	run(session, `{}`, connection.ErrRequired)
+	run(session, `{"a":null}`, connection.ErrRequired)
+	run(session, `{"a":"`+other+`"}`, connection.ErrNotFound)
+	run(session, `[]`, connection.ErrPayload)
+	run(session, `{"a":false}`, connection.ErrPayload)
+	exec := run(session, "", nil)
+	if !exec.ValidFor(g, pub.Workflow) || exec.Selections[0].ID != id {
+		t.Fatal(exec)
+	}
+	raw, _ := json.Marshal(exec)
+	if strings.Contains(string(raw), "only-the-guest") || strings.Contains(string(raw), "DEBUG") {
+		t.Fatal("credential serialized")
+	}
+	if _, _, err := h.svc.ResolveGuestTool(ctx, *exec, personalGraph, "b", "find"); !errors.Is(err, connection.ErrConfiguration) {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, db, `UPDATE end_user_connections SET last_active_at='2000-01-01' WHERE id=$1`, id)
+	before, err := h.svc.Apps.PersonalConnection(ctx, g, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := d.checks.Load()
+	call, use, err := h.svc.ResolveGuestTool(ctx, *exec, personalGraph, "b", "read")
+	if err != nil || call.Identifier != personalArtifact || call.User != g.User || call.Credentials["key"] != "only-the-guest" || call.Tool != "read" || call.CredentialID != "" || d.checks.Load() != count+1 {
+		t.Fatal("guest tool not bound", err)
+	}
+	resolved, err := h.svc.Apps.PersonalConnection(ctx, g, id)
+	if err != nil || resolved.Info.Active != before.Info.Active {
+		t.Fatal("activity moved without invocation", err)
+	}
+	for range 2 {
+		if err = use(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, err := h.svc.Apps.PersonalConnection(ctx, g, id)
+	if err != nil || before.Revision != after.Revision || before.Info.Active >= after.Info.Active || before.Info.Updated != after.Info.Updated {
+		t.Fatal("activity changed credential state", err)
+	}
+	pgtest.Exec(t, db, `UPDATE end_user_connections SET revision=revision+1 WHERE id=$1`, id)
+	if err = use(ctx); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal("stale tool permit", err)
+	}
+	d.upgraded.Store(true)
+	if _, _, err = h.svc.ResolveGuestTool(ctx, *exec, personalGraph, "a", "find"); !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal(err)
+	}
+}

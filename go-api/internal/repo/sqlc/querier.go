@@ -961,6 +961,7 @@ type Querier interface {
 	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
 	RecordChatflowForm(ctx context.Context, arg RecordChatflowFormParams) (int64, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
+	RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error)
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)

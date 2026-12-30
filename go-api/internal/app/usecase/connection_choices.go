@@ -88,10 +88,15 @@ func (s *Service) resolveChoices(ctx context.Context, g connection.Guest, workfl
 	if err != nil {
 		return out, err
 	}
+	return s.bindChoices(ctx, g, pub.Workflow, live, records, in.Choices)
+}
+
+func (s *Service) bindChoices(ctx context.Context, g connection.Guest, workflow string, live webContract, records map[string]connection.Record, choices connection.Choices) (choiceTargets, error) {
+	var out choiceTargets
 	if len(live.Requirements) > 0 && !s.Auth.Config.AnonymousEndUserAuth {
 		return out, connection.ErrLogin
 	}
-	out = choiceTargets{workflow: pub.Workflow, live: live, clients: map[string]connection.ClientRef{}, records: records}
+	out = choiceTargets{workflow: workflow, live: live, clients: map[string]connection.ClientRef{}, records: records}
 	oauth := map[string]bool{}
 	for _, row := range records {
 		if row.Info.Kind == "oauth2" {
@@ -128,7 +133,7 @@ func (s *Service) resolveChoices(ctx context.Context, g connection.Guest, workfl
 		}
 		out.clients[r.Node] = ref
 	}
-	for node := range in.Choices {
+	for node := range choices {
 		if !known[node] {
 			return out, connection.ErrConfiguration
 		}

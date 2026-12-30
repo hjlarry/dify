@@ -184,3 +184,10 @@ VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text
 INSERT INTO session_connections (id,tenant_id,app_id,workflow_id,node_id,session_id,provider,connection_id)
 VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(workflow)::text::uuid,
  sqlc.arg(node),sqlc.arg(conversation)::text::uuid,sqlc.arg(provider),sqlc.arg(connection)::text::uuid);
+
+-- name: RecordGuestToolUse :execrows
+UPDATE end_user_connections
+SET last_active_at=greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC')
+WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid
+ AND revision=sqlc.arg(expected) AND status='connected';

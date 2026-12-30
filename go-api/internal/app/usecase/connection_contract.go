@@ -297,16 +297,22 @@ func (s *Service) approvedGraph(ctx context.Context, g connection.Guest, workflo
 	if err != nil {
 		return pub, old, live, err
 	}
-	old, err = s.Apps.LoadConnectionRevision(ctx, g.Tenant, g.App, revision)
+	old, live, err = s.approvedContract(ctx, g, revision, pub.Graph)
+	return pub, old, live, err
+}
+
+func (s *Service) approvedContract(ctx context.Context, g connection.Guest, revision string, graph domain.PublishedGraph) (connection.Contract, webContract, error) {
+	var live webContract
+	old, err := s.Apps.LoadConnectionRevision(ctx, g.Tenant, g.App, revision)
 	if err != nil {
-		return pub, old, live, err
+		return old, live, err
 	}
-	live, err = s.resolveContract(ctx, g.Tenant, g.App, &pub.Graph)
+	live, err = s.resolveContract(ctx, g.Tenant, g.App, &graph)
 	if err != nil {
-		return pub, old, live, err
+		return old, live, err
 	}
 	if live.revision != revision && !s.compatibleContract(ctx, live.Contract, old) {
-		return pub, old, live, &connection.RevisionChange{Current: live.revision}
+		return old, live, &connection.RevisionChange{Current: live.revision}
 	}
-	return pub, old, live, pub.Graph.ValidateConnections()
+	return old, live, graph.ValidateConnections()
 }

@@ -841,6 +841,34 @@ func (q *Queries) OwnedGuestConnection(ctx context.Context, arg OwnedGuestConnec
 	return i, err
 }
 
+const recordGuestToolUse = `-- name: RecordGuestToolUse :execrows
+UPDATE end_user_connections
+SET last_active_at=greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC')
+WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid
+ AND account_id IS NULL AND end_user_id=$3::text::uuid
+ AND revision=$4 AND status='connected'
+`
+
+type RecordGuestToolUseParams struct {
+	Connection string `json:"connection"`
+	Tenant     string `json:"tenant"`
+	Visitor    string `json:"visitor"`
+	Expected   int32  `json:"expected"`
+}
+
+func (q *Queries) RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordGuestToolUse,
+		arg.Connection,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Expected,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renewGuestGrant = `-- name: RenewGuestGrant :one
 UPDATE end_user_connections SET encrypted_credentials=$1,status='connected',
  oauth_client_source=$2::text,oauth_client_configuration_id=$3::text::uuid,

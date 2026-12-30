@@ -99,6 +99,9 @@ func (s *Store) UpdatePersonalConnection(ctx context.Context, g connection.Guest
 				return connection.ErrConflict
 			}
 			out = guestRecord(row)
+			if change.Approval.Revision != "" {
+				return recordApproval(ctx, q, g, change.Approval)
+			}
 			return nil
 		}
 		row, err := q.UpdateGuestConnection(ctx, sqlc.UpdateGuestConnectionParams{Tenant: g.Tenant, Visitor: g.User, Connection: guard.ID, Expected: guard.Revision, Name: change.Name, Sealed: change.Sealed, State: change.State, Touch: change.Touch})
@@ -123,6 +126,21 @@ func (s *Store) DeletePersonalConnection(ctx context.Context, g connection.Guest
 			return err
 		}
 		if count != 1 {
+			return connection.ErrConflict
+		}
+		return nil
+	})
+}
+
+// Usage is separate from credential changes. Concurrent invocations of one
+// shared connection must not invalidate each other's credential revisions.
+func (s *Store) RecordGuestUse(ctx context.Context, g connection.Guest, guard connection.Guard) error {
+	return s.mutateGuest(ctx, g, func(q *sqlc.Queries, _ string) error {
+		n, err := q.RecordGuestToolUse(ctx, sqlc.RecordGuestToolUseParams{Tenant: g.Tenant, Visitor: g.User, Connection: guard.ID, Expected: guard.Revision})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
 			return connection.ErrConflict
 		}
 		return nil

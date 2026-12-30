@@ -90,6 +90,7 @@ type Store interface {
 	TakeGuestOAuth(context.Context, string) (Attempt, error)
 	GuestOAuthRoute(ctx context.Context, state, provider string) (string, error)
 	CreatePersonalKey(context.Context, Guest, NewKey) (Summary, error)
+	RecordGuestUse(context.Context, Guest, Guard) error
 	UpdatePersonalConnection(context.Context, Guest, Guard, Change) (Record, error)
 	DeletePersonalConnection(context.Context, Guest, Guard) error
 	PersonalConnections(context.Context, Guest, Query) (Page, error)
