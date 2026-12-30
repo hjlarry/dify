@@ -95,8 +95,17 @@ func TestClassicRevisionAtomicity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.SaveClassicRevision(ctx, sc, base, domain.ClassicModel{"model": map[string]any{"name": "test-chat"}}); err != nil {
+	if err = s.SaveClassicRevision(ctx, sc, base, domain.ClassicModel{
+		"model": map[string]any{"name": "test-chat"}, "suggested_questions": []any{}, "dataset_configs": map[string]any{}, "retriever_resource": map[string]any{"enabled": false},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	state("", 4)
+	var sparse bool
+	err = s.Pool.QueryRow(ctx, `SELECT m.dataset_configs IS NULL AND m.suggested_questions IS NULL
+       AND m.retriever_resource::jsonb='{"enabled":false}'::jsonb
+       FROM apps a JOIN app_model_configs m ON a.app_model_config_id=m.id WHERE a.id=$1`, app).Scan(&sparse)
+	if err != nil || !sparse {
+		t.Fatal("empty settings must be NULL and explicit false retained", err)
+	}
 }

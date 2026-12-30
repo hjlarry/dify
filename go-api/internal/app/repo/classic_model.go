@@ -55,7 +55,7 @@ func (s *Store) SaveClassicRevision(ctx context.Context, sc domain.Scope, base d
 				return domain.ErrConsoleApp
 			}
 		}
-		if err = linkModel(ctx, q, sc, next); err != nil {
+		if err = linkModel(ctx, q, sc, next.StorageFields()); err != nil {
 			return err
 		}
 		return q.SyncClassicDatasets(ctx, sqlc.SyncClassicDatasetsParams{Tenant: sc.Tenant, App: sc.App, Ids: allowed})
