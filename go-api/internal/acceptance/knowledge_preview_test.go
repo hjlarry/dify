@@ -86,3 +86,27 @@ func TestKnowledgeWebsitePreview(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+func TestKnowledgeDatasourcePreview(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, sourceDaemon(t))
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	d.start("api")
+	d.Login()
+	const path = "knowledge-fs/source-provider-preview"
+	in := object{"pluginId": sourcePluginID, "provider": "docs", "credentialId": d.bindSource("docs"), "datasource": "entry", "kind": "online_document", "parameters": object{"limit": 1}}
+	got := d.JSON("POST", path, in, 200)
+	docs := got["documents"].([]any)
+	if got["next_cursor"] != "more" || len(docs) != 2 || docs[0].(object)["provider_item_id"] != `["s","a"]` || docs[1].(object)["name"] != "doc" || docs[1].(object)["has_children"] != true {
+		t.Fatal(got)
+	}
+	in["kind"] = "website_crawl"
+	d.JSON("POST", path, in, 400)
+	in["provider"], in["kind"], in["parameters"] = "drive", "online_drive", object{"prefix": "dir", "max_keys": 20}
+	d.JSON("POST", path, in, 403)
+	in["credentialId"] = d.bindSource("drive")
+	got = d.JSON("POST", path, in, 200)
+	files := got["files"].([]any)
+	if len(files) != 1 || files[0].(object)["provider_item_id"] != `["","file"]` || files[0].(object)["mime_type"] != nil || files[0].(object)["size"] != 2.0 || got["next_page_parameters"] != nil {
+		t.Fatal(got)
+	}
+}
