@@ -268,6 +268,14 @@ func renderModel(s *jsonschema.Schema, v any, omitNull bool) any {
 	switch x := v.(type) {
 	case domain.Object:
 		if s.Properties == nil {
+			// Tidy document cards are typed values under dynamic document IDs.
+			if child, ok := s.AdditionalProperties.(*jsonschema.Schema); ok && child.Ref != nil && child.Ref.Properties != nil {
+				out := make(domain.Object, len(x))
+				for name, value := range x {
+					out[name] = renderModel(child, value, omitNull)
+				}
+				return out
+			}
 			return x
 		}
 		data := domain.Object{}
@@ -337,6 +345,20 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSTidySettingsPayload"]:
+		return row["enabled"] != true || row["conflicts"] == false || row["acknowledge_token_usage"] == true
+	case productModels["KnowledgeFSTidyFurtherAction"], productModels["KnowledgeFSTidyActionPayload"]:
+		action := productText(row, "action")
+		if (action == "disable_document" || action == "adopt") && productText(row, "document_id") == "" {
+			return false
+		}
+		if (action == "adopt" || action == "undo") && row["also"] != nil {
+			return false
+		}
+		if action == "adopt" {
+			return strings.TrimSpace(productText(row, "replacement")) != ""
+		}
+		return row["replacement"] == nil
 	case productModels["KnowledgeFSGoldenQuestionPayload"]:
 		trimQuality(row, "annotation", "question", "evidence_text")
 		return qualityStrings(row, "expected_evidence_ids") && qualityStrings(row, "tags")

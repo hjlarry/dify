@@ -141,6 +141,9 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 // Only secondary identifiers belong in Path. Primary resources are taken
 // from the signed grant by the remote adapter.
 func productSelectors(r *http.Request, primary string) map[string]string {
+	if id := r.PathValue("finding_id"); id != "" {
+		return map[string]string{"findingId": id}
+	}
 	if id := r.PathValue("question_id"); id != "" {
 		return map[string]string{"questionId": id}
 	}
