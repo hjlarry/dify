@@ -76,3 +76,70 @@ func TestRemoteFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteDeploymentFiles(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept-Encoding") != "identity" {
+			t.Error("expected identity")
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="original.txt"`)
+		switch r.URL.Path {
+		case "/a name.png":
+			w.Header().Set("Content-Type", "text/plain")
+		case "/large.png":
+			if r.Method == "GET" {
+				t.Error("download after oversize HEAD")
+			}
+			w.Header().Set("Content-Length", "1048577")
+			return
+		case "/chunk.png":
+			if r.Method == "GET" {
+				w.(http.Flusher).Flush()
+				fmt.Fprint(w, strings.Repeat("x", 1048577))
+			}
+			return
+		case "/fallback/":
+			if r.Method == "HEAD" {
+				w.WriteHeader(405)
+				return
+			}
+		case "/encoding":
+			w.Header().Set("Content-Encoding", "gzip")
+		case "/":
+			if r.Method == "GET" {
+				w.Header().Set("Content-Disposition", `attachment; filename="different.txt"`)
+			}
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, "remote")
+	}))
+	defer server.Close()
+	remote := RemoteFiles{client: server.Client()}
+	limits := domain.UploadLimits{File: 15, Image: 1}
+	for _, suffix := range []string{"/", "/fallback/", "/a%20name.png"} {
+		file, err := remote.FetchDeployment(t.Context(), server.URL+suffix, limits)
+		if err != nil || string(file.Data) != "remote" || file.Source != server.URL+suffix {
+			t.Fatal(suffix, err)
+		}
+		if strings.HasSuffix(suffix, ".png") {
+			if file.Name != "a name.png" || file.Media != "image/png" {
+				t.Fatal(file)
+			}
+		} else if file.Name != "original.txt" {
+			t.Fatal(file.Name)
+		}
+	}
+	for _, suffix := range []string{"/large.png", "/chunk.png"} {
+		if _, err := remote.FetchDeployment(t.Context(), server.URL+suffix, limits); !errors.Is(err, domain.ErrTooLarge) {
+			t.Fatal(suffix, err)
+		}
+	}
+	if _, err := remote.FetchDeployment(t.Context(), server.URL+"/encoding", limits); !errors.Is(err, invalidRemote) {
+		t.Fatal(err)
+	}
+	if _, err := NewRemoteFiles().FetchDeployment(t.Context(), server.URL+"/", limits); err == nil {
+		t.Fatal("unrestricted remote transport")
+	}
+}
