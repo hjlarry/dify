@@ -33,6 +33,20 @@ func exportAppMetadata(a sqlc.ReadAppsRow) domain.Metadata {
 }
 
 func (s *Store) Export(ctx context.Context, scope domain.Scope, version string, secrets bool) (domain.Document, error) {
+	return s.export(ctx, scope, version, secrets, nil)
+}
+
+func (s *Store) ReadAppPackage(ctx context.Context, scope domain.Scope, version string, secrets bool) (domain.AppPackageSource, error) {
+	var src domain.AppPackageSource
+	doc, err := s.export(ctx, scope, version, secrets, &src)
+	if err != nil {
+		return domain.AppPackageSource{}, err
+	}
+	src.Document = doc
+	return src, nil
+}
+
+func (s *Store) export(ctx context.Context, scope domain.Scope, version string, secrets bool, resources *domain.AppPackageSource) (domain.Document, error) {
 	var doc domain.Document
 	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
@@ -46,6 +60,13 @@ func (s *Store) Export(ctx context.Context, scope domain.Scope, version string, 
 			return err
 		}
 		doc.Site = domain.SiteDocument(site)
+		if resources != nil {
+			icons := domain.AgentExportSource{App: doc.App, Site: doc.Site}
+			if err = loadPackageFiles(ctx, q, scope.Tenant, &icons); err != nil {
+				return err
+			}
+			resources.Icons = icons.Uploads
+		}
 		if !workflowApp(a.Mode) {
 			doc.Model, err = modelConfig(a.ModelConfig, true)
 			if err == nil && doc.Model == nil {
@@ -78,7 +99,7 @@ func (s *Store) Export(ctx context.Context, scope domain.Scope, version string, 
 		if err != nil {
 			return err
 		}
-		return readWorkflowAgents(ctx, q, scope, w, &doc)
+		return readWorkflowAgents(ctx, q, scope, w, &doc, resources)
 	})
 	if err != nil {
 		return domain.Document{}, err

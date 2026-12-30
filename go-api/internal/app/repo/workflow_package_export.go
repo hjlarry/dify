@@ -10,7 +10,7 @@ import (
 
 // readWorkflowAgents runs in the same read snapshot as the graph. Nodes
 // sharing an Agent and version share one package, in first appearance order.
-func readWorkflowAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, w sqlc.Workflow, doc *domain.Document) error {
+func readWorkflowAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, w sqlc.Workflow, doc *domain.Document, resources *domain.AppPackageSource) error {
 	nodes := doc.Workflow.AgentNodes()
 	if len(nodes) == 0 {
 		return nil
@@ -46,14 +46,18 @@ func readWorkflowAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, w
 			src.Metadata = domain.AgentMetadata{Metadata: domain.Metadata{Name: b.Name, Description: b.Description, Icon: b.Icon, IconType: b.IconType, IconBackground: b.IconBackground}, Role: b.Role}
 			src.Soul = b.ConfigSnapshot
 			sc.Agent = b.AgentID
-			if err = loadAgentResources(ctx, q, sc, b.SnapshotID, false, false, &src); err != nil {
+			if err = loadAgentResources(ctx, q, sc, b.SnapshotID, false, resources != nil, &src); err != nil {
 				return err
 			}
-			pkg, err := src.Portable(nil)
-			if err != nil {
-				return err
+			if resources != nil {
+				resources.Agents = append(resources.Agents, domain.WorkflowAgentSource{Ref: ref, AgentPackageSource: src.AgentPackageSource})
+			} else {
+				pkg, err := src.Portable(nil)
+				if err != nil {
+					return err
+				}
+				doc.Agents[ref] = pkg
 			}
-			doc.Agents[ref] = pkg
 		}
 		if err = n.ExportBinding(b.BindingType, ref, b.NodeJobConfig); err != nil {
 			return err

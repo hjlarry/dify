@@ -60,19 +60,26 @@ func (s *Service) ExportForEdit(ctx context.Context, scope domain.Scope, version
 }
 
 func (s *Service) encodeExport(ctx context.Context, scope domain.Scope, doc domain.Document, secret bool) (string, []byte, error) {
-	var err error
-	if ids := doc.PluginIDs(); len(ids) != 0 {
-		doc.Dependencies, err = s.Plugins.InstalledPlugins(ctx, scope.Tenant, ids)
-		if err != nil {
-			return "", nil, err
-		}
+	if err := s.prepareExport(ctx, scope, &doc, secret); err != nil {
+		return "", nil, err
 	}
-	doc.Portable(scope.Tenant, secret, s.Auth.Config.EncryptDatasetIDs)
 	data, err := dsl.Encode(doc)
 	if err != nil {
 		return "", nil, domain.Invalid("Failed to serialize app DSL.")
 	}
 	return doc.App.Name, data, nil
+}
+
+func (s *Service) prepareExport(ctx context.Context, scope domain.Scope, doc *domain.Document, secret bool) error {
+	var err error
+	if ids := doc.PluginIDs(); len(ids) != 0 {
+		doc.Dependencies, err = s.Plugins.InstalledPlugins(ctx, scope.Tenant, ids)
+		if err != nil {
+			return err
+		}
+	}
+	doc.Portable(scope.Tenant, secret, s.Auth.Config.EncryptDatasetIDs)
+	return nil
 }
 
 func (s *Service) Confirm(ctx context.Context, scope domain.Scope, id string) (domain.ImportResult, error) {

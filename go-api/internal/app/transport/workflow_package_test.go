@@ -1,9 +1,14 @@
 package transport_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
@@ -122,5 +127,60 @@ func TestWorkflowAgentPackageImport(t *testing.T) {
 		if item.(map[string]any)["code"] != []string{"agent_file_omitted", "agent_workspace_skill_unresolved"}[i%2] {
 			t.Fatal(w)
 		}
+	}
+}
+
+func workflowResources(t *testing.T, f *fixture) (string, []byte) {
+	t.Helper()
+	root, version, agent := packageWorkflow(t, f)
+	app := strings.TrimPrefix(root, "/apps/")
+	icon, file := uuid.NewString(), uuid.NewString()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, f.db, q, args...) }
+	exec(`INSERT INTO upload_files(id,tenant_id,storage_type,key,name,size,extension,mime_type,created_by)
+ VALUES($1,$2,'local','original/icon','logo.svg',4,'svg','image/svg+xml',$3),
+ ($4,$2,'local','original/doc','manual.pdf',3,'pdf','application/pdf',$3)`, icon, f.tenant, f.account, file)
+	exec(`UPDATE apps SET icon_type='image',icon=$2 WHERE id=$1`, app, icon)
+	exec(`UPDATE agents SET icon_type='image',icon=$2 WHERE id=$1`, agent, icon)
+	exec(`UPDATE agent_config_snapshots SET config_snapshot=$1 WHERE id IN(SELECT current_snapshot_id FROM workflow_agent_node_bindings WHERE app_id=$2 AND workflow_id=$3)`,
+		`{"model":{"model_provider":"provider","model":"old","plugin_id":"plugin"},"config_files":[{"file_id":"`+file+`","file_kind":"upload_file","name":"manual.pdf"}]}`, app, version)
+	for key, body := range map[string]string{"original/icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"></svg>", "original/doc": "PDF"} {
+		if err := f.store.Objects.Create(t.Context(), key, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, b, err := f.send("GET", root+"/export?workflow_id="+version, "")
+	if code != 200 || err != nil {
+		t.Fatal(code, string(b), err)
+	}
+	for _, private := range []string{icon, file, agent, "original/"} {
+		if bytes.Contains(b, []byte(private)) {
+			t.Fatal(private)
+		}
+	}
+	return root, b
+}
+
+func TestWorkflowAgentPackageAssets(t *testing.T) {
+	f := setup(t)
+	_, b := workflowResources(t, f)
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, item := range z.File {
+		r, err := item.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[item.Name] = string(data)
+	}
+	if len(files) != 4 || files["f_000001.pdf"] != "PDF" || !strings.Contains(files["i_000001.svg"], "<svg") || !strings.Contains(files["manifest.yaml"], "agent_resources") || !strings.Contains(files["app.yaml"], "manual.pdf") {
+		t.Fatal(files)
 	}
 }

@@ -95,7 +95,7 @@ func loadPackageFiles(ctx context.Context, q *sqlc.Queries, tenant string, src *
 		Files  []file `json:"config_files"`
 		Skills []file `json:"config_skills"`
 	}
-	if json.Unmarshal([]byte(src.Soul), &refs) != nil {
+	if src.Soul != "" && json.Unmarshal([]byte(src.Soul), &refs) != nil {
 		return domain.ErrInvalid
 	}
 	args := sqlc.AgentPackageFilesParams{Tenant: tenant}

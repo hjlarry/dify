@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -73,18 +72,32 @@ func (s *Service) ExportApp(ctx context.Context, sc domain.Scope, opts AppExport
 	if sc.Agent != "" {
 		return s.exportAgentPackage(ctx, sc, opts)
 	}
-	name, data, err := s.Export(ctx, sc, opts.WorkflowID, opts.IncludeSecret)
-	if err != nil {
-		return AppExport{}, err
-	}
 	if opts.YAML {
+		_, data, err := s.Export(ctx, sc, opts.WorkflowID, opts.IncludeSecret)
+		if err != nil {
+			return AppExport{}, err
+		}
 		return AppExport{YAML: string(data)}, nil
 	}
-	archive, err := dsl.Pack(data)
+	src, err := s.Apps.ReadAppPackage(ctx, sc, opts.WorkflowID, opts.IncludeSecret)
 	if err != nil {
 		return AppExport{}, err
 	}
-	return AppExport{Filename: packageFilename(name, "app"), Archive: io.NopCloser(bytes.NewReader(archive)), Size: int64(len(archive))}, nil
+	for _, agent := range src.Agents {
+		if err = s.resolveLegacySkills(ctx, agent.WorkspaceSkills); err != nil {
+			return AppExport{}, packageExportError(err)
+		}
+	}
+	doc, assets, err := src.Collect()
+	if err != nil {
+		return AppExport{}, packageExportError(err)
+	}
+	if err = s.prepareExport(ctx, sc, &doc, opts.IncludeSecret); err != nil {
+		return AppExport{}, err
+	}
+	return spoolPackage(packageFilename(doc.App.Name, "app"), func(dst io.Writer) error {
+		return s.PackageLimits.WriteAppPackage(ctx, dst, doc, assets, s.PackageStorage)
+	})
 }
 
 func (s *Service) resolveLegacySkills(ctx context.Context, skills []domain.PackageSkill) error {
@@ -171,6 +184,12 @@ func (s *Service) exportAgentPackage(ctx context.Context, sc domain.Scope, opts 
 		}
 		return AppExport{YAML: string(data)}, nil
 	}
+	return spoolPackage(packageFilename(src.Metadata.Name, "agent"), func(dst io.Writer) error {
+		return s.PackageLimits.WriteAgentPackage(ctx, dst, doc, *assets, s.PackageStorage)
+	})
+}
+
+func spoolPackage(filename string, write func(io.Writer) error) (AppExport, error) {
 	// Finish the size and digest checks before sending headers or uploading
 	// anything. The temporary file is private and removed on every exit.
 	f, err := os.CreateTemp("", "dify-agent-*.ifpkg")
@@ -179,7 +198,7 @@ func (s *Service) exportAgentPackage(ctx context.Context, sc domain.Scope, opts 
 	}
 	archive := temporaryPackage{File: f}
 	var size int64
-	if err = s.PackageLimits.WriteAgentPackage(ctx, f, doc, *assets, s.PackageStorage); err == nil {
+	if err = write(f); err == nil {
 		if size, err = f.Seek(0, io.SeekCurrent); err == nil {
 			_, err = f.Seek(0, io.SeekStart)
 		}
@@ -188,7 +207,7 @@ func (s *Service) exportAgentPackage(ctx context.Context, sc domain.Scope, opts 
 		archive.Close()
 		return AppExport{}, packageExportError(err)
 	}
-	return AppExport{Filename: packageFilename(src.Metadata.Name, "agent"), Archive: archive, Size: size}, nil
+	return AppExport{Filename: filename, Archive: archive, Size: size}, nil
 }
 
 type temporaryPackage struct{ *os.File }
