@@ -1,4 +1,3 @@
-DELETE	/console/api/knowledge-fs/source-provider-preview/jobs/<string:job_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings/<string:caller_kind>/<string:app_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/bulk
@@ -20,7 +19,6 @@ GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs
 GET	/console/api/knowledge-fs/research-tasks/<string:task_id>/events
-GET	/console/api/knowledge-fs/source-provider-preview/jobs/<string:job_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/background-tasks
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/bulk-jobs/<string:job_id>
@@ -104,7 +102,6 @@ POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/knowledge-fs/query-stream
 POST	/console/api/knowledge-fs/source-provider-preview
-POST	/console/api/knowledge-fs/source-provider-preview/jobs
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/background-tasks/<string:task_kind>/<string:task_id>/cancel
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/background-tasks/<string:task_kind>/<string:task_id>/retry
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents
