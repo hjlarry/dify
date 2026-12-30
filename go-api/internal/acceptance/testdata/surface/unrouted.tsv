@@ -96,9 +96,7 @@ GET	/files/appdeploy/<uuid:file_id>/content
 GET	/files/openapi.json
 GET	/files/swagger-ui.html
 GET	/inner/api/
-GET	/inner/api/enterprise/apps
 GET	/inner/api/enterprise/apps/<string:app_id>/dsl
-GET	/inner/api/enterprise/apps/<uuid:app_id>
 GET	/inner/api/knowledge-fs/background/health
 GET	/inner/api/knowledge-fs/query-image
 GET	/inner/api/knowledge-fs/remote-image

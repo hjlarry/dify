@@ -9,7 +9,9 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-func (a API) RegisterWorkspaceCleanup(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, datasets usecase.WorkspaceDatasets) {
+func (a API) RegisterEnterprise(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, datasets usecase.WorkspaceDatasets) {
+	mux.HandleFunc("GET /inner/api/enterprise/apps", guard(a.innerApps))
+	mux.HandleFunc("GET /inner/api/enterprise/apps/{app}", guard(a.innerApp))
 	mux.HandleFunc("DELETE /inner/api/enterprise/workspace/{workspace}/resources", guard(func(w http.ResponseWriter, r *http.Request) {
 		raw := r.PathValue("workspace")
 		id, err := uuid.Parse(raw)

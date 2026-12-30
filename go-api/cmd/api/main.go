@@ -57,7 +57,7 @@ func main() {
 	defer launcher.Close(cfg.ShutdownTimeout)
 	studio := apphttp.API{Service: b.Apps, Files: b.Knowledge.Files, Required: b.Console.Required, MCP: apps.MCP{Users: b.Tokens.Store, Chats: b.Chats, Launcher: launcher}}
 	studio.Register(mux)
-	studio.RegisterWorkspaceCleanup(mux, b.Console.Inner, b.Knowledge.Store)
+	studio.RegisterEnterprise(mux, b.Console.Inner, b.Knowledge.Store)
 	skills := skillhttp.API{Models: b.Providers, Client: b.Daemon, Transfers: b.Knowledge.Transfers, Store: b.Skills, Auth: b.Console.Auth, Required: b.Console.Required, Uploads: b.Knowledge.Files.Limits}
 	skills.Register(mux)
 	studio.RegisterService(mux, b.Tokens)
