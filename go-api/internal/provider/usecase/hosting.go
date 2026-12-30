@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -16,8 +17,9 @@ type Offer struct {
 	Models      map[string][]string
 }
 type Hosting struct {
-	Offers map[domain.ID]Offer
-	Prices map[string]int64
+	Catalog map[string][]string
+	Offers  map[domain.ID]Offer
+	Prices  map[string]int64
 }
 
 // Bind at most one workspace credit pool. Legacy paid/trial rows do not
@@ -194,4 +196,19 @@ func restricted(q domain.Quota) []Object {
 		items = append(items, item)
 	}
 	return items
+}
+
+func (s *Service) TrialModels(ctx context.Context, tenant string) ([]string, error) {
+	bucket := ""
+	if s.Auth.Config.Edition == "CLOUD" {
+		info, err := s.Auth.SaaS.Subscription(ctx, tenant, true)
+		if errors.Is(err, commercial.ErrBillingUnavailable) {
+			return []string{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		bucket = info.CreditBucket()
+	}
+	return s.Hosting.Catalog[bucket], nil
 }

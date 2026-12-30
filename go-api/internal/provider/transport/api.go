@@ -58,6 +58,13 @@ func (a API) protected(scene string, fn action) http.HandlerFunc {
 }
 
 func (a API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /console/api/trial-models", a.protected("", func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+		models, err := a.Service.TrialModels(r.Context(), s.Tenant)
+		if err == nil {
+			httpserver.WriteJSON(w, http.StatusOK, object{"trial_models": models})
+		}
+		return err
+	}))
 	a.plugins(mux)
 	a.registerBundledIcons(mux)
 	a.handle(mux, "GET", "tool-labels", "", a.toolLabels)

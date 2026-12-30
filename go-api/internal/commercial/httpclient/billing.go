@@ -3,6 +3,7 @@ package httpclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strconv"
 
@@ -67,6 +68,9 @@ func (c *billingClient) Subscription(ctx context.Context, tenantID string, exclu
 	}
 	query := url.Values{"tenant_id": {tenantID}, "exclude_vector_space": {strconv.FormatBool(excludeVectorSpace)}}
 	if err := c.main.request(ctx, "GET", "/subscription/info", query, nil, nil, &info); err != nil {
+		if ctx.Err() == nil && billingFailure(err) == commercial.ErrBillingUnavailable {
+			return e, errors.Join(commercial.ErrBillingUnavailable, err)
+		}
 		return e, err
 	}
 	plan, _ := info.Subscription["plan"].(string)

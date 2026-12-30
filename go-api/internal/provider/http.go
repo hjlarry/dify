@@ -40,6 +40,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		client.Meter = usecase.Meter{SaaS: auth.SaaS, Store: store}
 	}
 	if mux != nil {
+		svc.Hosting.Catalog = trialCatalog()
 		transport.API{Service: svc, Required: required}.Register(mux)
 	}
 	return svc, client, nil
