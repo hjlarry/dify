@@ -50,3 +50,28 @@ func DiscoverUpgrade(job *UpgradeJob, enabled bool, provider string) UpgradeDisc
 	}
 	return result
 }
+
+type UpgradeModel struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+func (c UpgradeModel) Present() bool { return c.Provider != "" && c.Model != "" }
+
+type UpgradePreferences struct {
+	Latest           *UpgradeJob
+	Provider         string
+	Legacy, Defaults map[string]UpgradeModel
+}
+
+type UpgradeSuggestion struct {
+	Value     *UpgradeModel `json:"value"`
+	Source    *string       `json:"source"`
+	Available bool          `json:"available"`
+	Reason    *string       `json:"unavailable_reason"`
+}
+
+type UpgradePreparation struct {
+	UpgradeDiscovery
+	Models map[string]UpgradeSuggestion `json:"models"`
+}

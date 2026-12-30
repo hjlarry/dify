@@ -16,3 +16,8 @@ func (a API) upgradeStatus(w http.ResponseWriter, r *http.Request, scope domain.
 	job, err := a.Service.Store.UpgradeJob(r.Context(), scope, r.PathValue("upgrade"))
 	return respond(w, 200, job, err)
 }
+
+func (a API) prepareUpgrade(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	out, err := a.Service.PrepareUpgrade(r.Context(), scope, a.Catalog)
+	return respond(w, 200, out, err)
+}

@@ -15,6 +15,7 @@ import (
 type Datasets interface {
 	History(context.Context, domain.Scope, domain.FilterPage) (domain.Page, error)
 	RelatedApps(context.Context, domain.Scope) ([]domain.Object, error)
+	UpgradePreferences(context.Context, domain.Scope) (domain.UpgradePreferences, error)
 	UpgradeJob(context.Context, domain.Scope, string) (*domain.UpgradeJob, error)
 	RecoverableUpgrades(context.Context, domain.Scope) ([]domain.UpgradeJob, error)
 	Datasets(context.Context, domain.Scope, domain.DatasetFilter) (domain.Page, error)
@@ -26,6 +27,7 @@ type Datasets interface {
 }
 type ModelCatalog interface {
 	Models
+	ModelStates(context.Context, provider.Scope, []provider.Target) (map[provider.Target]string, error)
 	AvailableModels(context.Context, provider.Scope, string) ([]provider.Object, error)
 }
 type Models interface {

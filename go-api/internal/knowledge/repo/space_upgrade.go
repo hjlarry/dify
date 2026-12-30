@@ -102,3 +102,37 @@ func (s *Store) RecoverableUpgrades(ctx context.Context, a domain.Scope) ([]doma
 	})
 	return out, err
 }
+
+func (s *Store) UpgradePreferences(ctx context.Context, a domain.Scope) (domain.UpgradePreferences, error) {
+	var p domain.UpgradePreferences
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		d, err := dataset(ctx, q, a)
+		if err != nil {
+			return err
+		}
+		latest, err := latestUpgrades(ctx, q, a.Tenant, []string{a.Dataset})
+		if err != nil {
+			return err
+		}
+		p.Latest, p.Provider = latest[a.Dataset], d.Provider
+		rerank, _ := jsonObject(d.RetrievalModel)["reranking_model"].(object)
+		p.Legacy = map[string]domain.UpgradeModel{
+			"text-embedding": {Provider: value(d.EmbeddingModelProvider), Model: value(d.EmbeddingModel)},
+			"rerank":         {Provider: domain.Text(rerank["reranking_provider_name"]), Model: domain.Text(rerank["reranking_model_name"])},
+		}
+		defaults, err := q.WorkspaceDefaultModels(ctx, a.Tenant)
+		if err != nil {
+			return err
+		}
+		p.Defaults = map[string]domain.UpgradeModel{}
+		for _, v := range defaults {
+			model := domain.UpgradeModel{Provider: v.ProviderName, Model: v.ModelName}
+			if model.Present() {
+				p.Defaults[v.ModelType] = model
+			}
+		}
+		return nil
+	})
+	return p, err
+}

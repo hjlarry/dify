@@ -70,3 +70,52 @@ func TestKnowledgeUpgradeHistory(t *testing.T) {
 		t.Fatal(info)
 	}
 }
+
+func TestKnowledgeUpgradePreparation(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, pluginVectorDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	ds := d.JSON("POST", "datasets", object{"name": "Classic", "indexing_technique": "economy"}, 201)["id"].(string)
+	path := "datasets/" + ds + "/knowledge-fs-upgrades"
+	get := func() object { return d.JSON("GET", path, nil, 200) }
+	if row := get(); row["block_reason"] != "feature_disabled" || row["models"] != nil || len(row) != 5 {
+		t.Fatal(row)
+	}
+	stop()
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	d.start("api")
+	pgtest.Exec(t, db, `UPDATE datasets SET embedding_model_provider='demo',embedding_model='vector',
+ retrieval_model='{"reranking_model":{"reranking_provider_name":"demo","reranking_model_name":"obsolete"}}' WHERE id=$1`, ds)
+	row := get()
+	if row["can_upgrade"] != true || row["job"] != nil || row["block_reason"] != nil {
+		t.Fatal(row)
+	}
+	models := row["models"].(object)
+	for slot, reason := range map[string]string{"reasoning": "missing", "embedding": "no-configure", "rerank": "not_found"} {
+		v := models[slot].(object)
+		if v["available"] != false || v["unavailable_reason"] != reason {
+			t.Fatal(slot, v)
+		}
+	}
+	d.openModel()
+	d.JSON("POST", current+"default-model", object{"model_settings": []object{
+		{"provider": "langgenius/demo/demo", "model": "test-chat", "model_type": "llm"},
+		{"provider": "langgenius/demo/demo", "model": "vector", "model_type": "text-embedding"},
+		{"provider": "langgenius/demo/demo", "model": "ranking", "model_type": "rerank"},
+	}}, 200)
+	models = get()["models"].(object)
+	for slot, source := range map[string]string{"reasoning": "workspace_default", "embedding": "legacy", "rerank": "workspace_default"} {
+		v := models[slot].(object)
+		if v["available"] != true || v["unavailable_reason"] != nil || v["source"] != source {
+			t.Fatal(slot, v)
+		}
+	}
+	if models["embedding"].(object)["value"].(object)["provider"] != "demo" || models["rerank"].(object)["value"].(object)["model"] != "ranking" {
+		t.Fatal(models)
+	}
+	pgtest.Exec(t, db, `UPDATE datasets SET provider='external' WHERE id=$1`, ds)
+	if got := get(); got["models"] != nil || got["block_reason"] != "unsupported_dataset_provider" {
+		t.Fatal(got)
+	}
+}

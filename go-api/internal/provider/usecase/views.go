@@ -172,6 +172,68 @@ func (w Workspace) DefaultView(typ string) Object {
 	return Object{"provider": w.Simple(p), "model": t.Model, "model_type": t.Type}
 }
 
+func (w Workspace) modelStatus(key domain.Target) string {
+	status := "no-configure"
+	if _, err := w.pick(key); err == nil {
+		status = "active"
+	} else if errors.Is(err, commercial.ErrQuotaExceeded) {
+		status = "quota-exceeded"
+	}
+	if b, exists := w.Config.Custom[key]; exists && b.CredentialID == "" {
+		status = "credential-removed"
+	}
+	if !w.Config.IsEnabled(key) {
+		status = "disabled"
+	}
+
+	return status
+}
+
+// ModelStates reports the selected models, including disabled or deprecated
+// entries omitted from AvailableModels. Only requested custom schemas are read.
+func (s *Service) ModelStates(ctx context.Context, scope domain.Scope, targets []domain.Target) (map[domain.Target]string, error) {
+	out := make(map[domain.Target]string, len(targets))
+	if len(targets) == 0 {
+		return out, nil
+	}
+	w, err := s.Workspace(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range targets {
+		if _, seen := out[t]; seen {
+			continue
+		}
+		out[t] = "not_found"
+		p, err := w.Provider(t)
+		if err != nil {
+			continue
+		}
+		var schema Object
+		for _, m := range p.Models() {
+			if m["model_type"] == t.Type && m["model"] == t.Model {
+				schema = m
+				break
+			}
+		}
+		if schema == nil {
+			if _, ok := w.Config.Custom[t]; !ok {
+				continue
+			}
+			schema, err = s.customSchema(ctx, w, t)
+			if err != nil {
+				return nil, err
+			}
+		}
+		status := w.modelStatus(t)
+		if status == "active" && schema["deprecated"] == true {
+			status = "deprecated"
+		}
+		out[t] = status
+	}
+	return out, nil
+}
+
 func (s *Service) Models(ctx context.Context, w Workspace, p domain.Provider, typ string) ([]Object, error) {
 	return s.models(ctx, w, p, typ, false)
 }
@@ -182,18 +244,7 @@ func (s *Service) models(ctx context.Context, w Workspace, p domain.Provider, ty
 		if typ != "" && (key.Type != typ || !includeDeprecated && m["deprecated"] == true) {
 			return
 		}
-		status := "no-configure"
-		if _, err := w.pick(key); err == nil {
-			status = "active"
-		} else if errors.Is(err, commercial.ErrQuotaExceeded) {
-			status = "quota-exceeded"
-		}
-		if b, exists := w.Config.Custom[key]; exists && b.CredentialID == "" {
-			status = "credential-removed"
-		}
-		if !w.Config.IsEnabled(key) {
-			status = "disabled"
-		}
+		status := w.modelStatus(key)
 		if typ != "" && status != "active" {
 			return
 		}
