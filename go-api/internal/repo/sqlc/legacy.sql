@@ -122,6 +122,7 @@ CREATE TABLE public.knowledge_fs_control_spaces (
     provisioning_key varchar(255) NOT NULL UNIQUE,
     knowledge_space_id uuid,
     knowledge_space_revision bigint NOT NULL DEFAULT 0,
+    lifecycle_operation_id uuid,
     visibility varchar(32) NOT NULL DEFAULT 'only_me',
     state varchar(32) NOT NULL DEFAULT 'provisioning',
     resource_version bigint NOT NULL DEFAULT 0,
@@ -262,10 +263,77 @@ CREATE TABLE public.knowledge_fs_upgrade_documents (
     id uuid PRIMARY KEY, job_id uuid NOT NULL, tenant_id uuid NOT NULL,
     desired_enabled boolean NOT NULL, availability_reconciled_at timestamp
 );
+CREATE TABLE public.knowledge_fs_migration_issues (
+    tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, status varchar(32) NOT NULL
+);
+CREATE TABLE public.knowledge_fs_shadow_authorization_diffs (
+    tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, status varchar(32) NOT NULL
+);
+CREATE TABLE public.knowledge_fs_migration_quarantine (
+    tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, source_kind varchar(32) NOT NULL, disposition varchar(32) NOT NULL
+);
 CREATE TABLE public.knowledge_fs_workspace_cutover_ledgers (
-    id uuid PRIMARY KEY, tenant_id uuid NOT NULL UNIQUE, phase varchar(32) NOT NULL,
-    cutover_at timestamp, rolled_back_at timestamp, product_routes_enabled boolean NOT NULL,
-    capability_v2_enabled boolean NOT NULL, integrated_mode_enabled boolean NOT NULL, legacy_acl_read_only boolean NOT NULL
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    phase character varying(32) DEFAULT 'inventory'::character varying NOT NULL,
+    source_revision_watermark json NOT NULL,
+    final_revision_watermark json,
+    applied_revision_watermark json NOT NULL,
+    source_task_watermark bigint DEFAULT 0 NOT NULL,
+    final_task_watermark bigint,
+    applied_task_watermark bigint DEFAULT 0 NOT NULL,
+    freeze_at timestamp without time zone,
+    cutover_at timestamp without time zone,
+    rolled_back_at timestamp without time zone,
+    rollback_cutoff_at timestamp without time zone,
+    observation_started_at timestamp without time zone,
+    observation_window_ends_at timestamp without time zone,
+    observation_completed_at timestamp without time zone,
+    maximum_task_expires_at timestamp without time zone,
+    irreversible_cleanup_at timestamp without time zone,
+    product_routes_enabled boolean DEFAULT false NOT NULL,
+    capability_v2_enabled boolean DEFAULT false NOT NULL,
+    integrated_mode_enabled boolean DEFAULT false NOT NULL,
+    legacy_acl_read_only boolean DEFAULT false NOT NULL,
+    smoke_results json,
+    legacy_dependency_report json,
+    legacy_dependency_checked_at timestamp without time zone,
+    legacy_dependency_ready boolean DEFAULT false NOT NULL,
+    cas_version bigint DEFAULT 0 NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    shadow_started_at timestamp without time zone,
+    shadow_completed_at timestamp without time zone,
+    shadow_evidence_digest character varying(71),
+    shadow_observation_count bigint DEFAULT 0 NOT NULL,
+    shadow_window_started_at timestamp without time zone,
+    shadow_window_ended_at timestamp without time zone,
+    shadow_traffic_zero boolean DEFAULT false NOT NULL,
+    shadow_traffic_zero_evidence json,
+    shadow_latest_observed_revision json,
+    shadow_producer character varying(255),
+    shadow_completed_by_operator character varying(255),
+    shadow_completed_by_account_id uuid,
+    remote_activation_id character varying(255),
+    remote_activation_revision bigint,
+    remote_activation_digest character varying(71),
+    remote_activation_control_space_id uuid,
+    remote_activation_activated_at timestamp without time zone,
+    remote_activation_updated_at timestamp without time zone,
+    remote_activation_acknowledged_at timestamp without time zone,
+    remote_activation_applied boolean,
+    remote_activation_replayed boolean,
+    remote_freeze_id character varying(255),
+    remote_freeze_revision bigint,
+    remote_freeze_digest character varying(71),
+    remote_freeze_task_watermark bigint,
+    remote_freeze_control_space_id uuid,
+    remote_freeze_frozen_at timestamp without time zone,
+    remote_freeze_updated_at timestamp without time zone,
+    remote_freeze_acknowledged_at timestamp without time zone,
+    remote_freeze_applied boolean,
+    remote_freeze_replayed boolean,
+    UNIQUE (tenant_id)
 );
 CREATE TABLE public.knowledge_fs_authorization_revisions (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,

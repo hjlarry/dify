@@ -69,3 +69,26 @@ func EmptyCutover(tenant, operation string, revision int64) (CutoverCommand, err
 	result.Revision = revision
 	return result, nil
 }
+
+type CutoverReceipt struct {
+	Command CutoverCommand
+	Ack     CutoverAck
+}
+
+func (a CutoverAck) Valid() bool {
+	return a.Applied != a.Replayed && !a.Effective.IsZero() && !a.Updated.Before(a.Effective)
+}
+
+const EmptyShadowEvidence = `{"basis":"no-local-control-spaces","schema_version":"knowledge-fs-greenfield-traffic-zero/v1"}`
+
+// Python's datetime.isoformat() keeps all six fractional digits when present.
+func EmptyShadowDigest(owner string, at time.Time) string {
+	at = at.UTC().Truncate(time.Microsecond)
+	layout := "2006-01-02T15:04:05"
+	if at.Nanosecond() != 0 {
+		layout += ".000000"
+	}
+	body, _ := json.Marshal(Object{"completed_at": at.Format(layout) + "+00:00", "completed_by_account_id": owner,
+		"completed_by_operator": "knowledge-fs-cutover", "producer": "dify-shadow-authorizer", "traffic_zero_evidence": json.RawMessage(EmptyShadowEvidence)})
+	return cutoverDigest(body)
+}

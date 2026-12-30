@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // Canonical IDs from Dify 1.21.1 services.knowledge_fs.cutover.
 func TestSpaceCutoverIdentity(t *testing.T) {
@@ -22,5 +25,12 @@ func TestSpaceCutoverIdentity(t *testing.T) {
 		if _, err := EmptyCutover(tenant, FreezeWorkspace, revision); err == nil {
 			t.Fatal("accepted revision", revision)
 		}
+	}
+}
+
+func TestSpaceCutoverShadowEvidence(t *testing.T) {
+	at := time.Date(2026, 7, 21, 18, 0, 0, 0, time.UTC)
+	if got := EmptyShadowDigest("11111111-1111-1111-1111-111111111112", at); got != "sha256:4b9010b48a8598d8b33688b1783e5003a90f8718d772bb918725a839bb799882" {
+		t.Fatal(got)
 	}
 }

@@ -204,6 +204,9 @@ type Querier interface {
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
 	AttachAgentToolFile(ctx context.Context, arg AttachAgentToolFileParams) (int64, error)
 	AttachConversationAgent(ctx context.Context, arg AttachConversationAgentParams) (int64, error)
+	// The inventory and backfill have no rows. Keep the release's version
+	// increments and shadow evidence even when doing the local work atomically.
+	AttestEmptyWorkspace(ctx context.Context, arg AttestEmptyWorkspaceParams) (int64, error)
 	AuditSpaceGrant(ctx context.Context, arg AuditSpaceGrantParams) (int64, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
@@ -316,6 +319,7 @@ type Querier interface {
 	CloseTaskCallParents(ctx context.Context, arg CloseTaskCallParentsParams) ([]AgentCallParentRun, error)
 	CloseWorkflowCallParents(ctx context.Context, arg CloseWorkflowCallParentsParams) ([]AgentCallParentRun, error)
 	CompleteCodeLogin(ctx context.Context, arg CompleteCodeLoginParams) (int64, error)
+	CompleteEmptyDelta(ctx context.Context, arg CompleteEmptyDeltaParams) (int64, error)
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
@@ -330,6 +334,9 @@ type Querier interface {
 	ComposerSnapshotImpact(ctx context.Context, arg ComposerSnapshotImpactParams) ([]ComposerSnapshotImpactRow, error)
 	ComposerWorkflowApp(ctx context.Context, arg ComposerWorkflowAppParams) (string, error)
 	ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgentCallQuestionsParams) (int64, error)
+	ConfirmEmptyActivation(ctx context.Context, arg ConfirmEmptyActivationParams) (int64, error)
+	ConfirmEmptyFreeze(ctx context.Context, arg ConfirmEmptyFreezeParams) (int64, error)
+	ConfirmNoLegacyDependencies(ctx context.Context, arg ConfirmNoLegacyDependenciesParams) (int64, error)
 	ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflowChargeParams) (int64, error)
 	ConsistentLogSource(ctx context.Context, arg ConsistentLogSourceParams) (bool, error)
 	ConsoleAgentSandbox(ctx context.Context, arg ConsoleAgentSandboxParams) (ConsoleAgentSandboxRow, error)
@@ -1044,6 +1051,7 @@ type Querier interface {
 	ReadRelatedIndexNodes(ctx context.Context, arg ReadRelatedIndexNodesParams) ([]ReadRelatedIndexNodesRow, error)
 	ReadRunGuestContext(ctx context.Context, arg ReadRunGuestContextParams) (*string, error)
 	ReadRunPause(ctx context.Context, arg ReadRunPauseParams) (ReadRunPauseRow, error)
+	ReadSpaceCutover(ctx context.Context, arg ReadSpaceCutoverParams) (ReadSpaceCutoverRow, error)
 	ReadToolClient(ctx context.Context, arg ReadToolClientParams) (ReadToolClientRow, error)
 	ReadTriggerClient(ctx context.Context, arg ReadTriggerClientParams) (ReadTriggerClientRow, error)
 	ReadWorkflowEvents(ctx context.Context, arg ReadWorkflowEventsParams) ([]ReadWorkflowEventsRow, error)
@@ -1051,6 +1059,7 @@ type Querier interface {
 	RecordCallCancelReceipt(ctx context.Context, arg RecordCallCancelReceiptParams) (int64, error)
 	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
 	RecordChatflowForm(ctx context.Context, arg RecordChatflowFormParams) (int64, error)
+	RecordCutoverAnchor(ctx context.Context, arg RecordCutoverAnchorParams) error
 	RecordEndUserHandoff(ctx context.Context, account string) error
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error)
@@ -1277,6 +1286,10 @@ type Querier interface {
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
 	SpaceAvailabilityPending(ctx context.Context, arg SpaceAvailabilityPendingParams) (bool, error)
+	// A greenfield initialization is only legal with one current owner, no
+	// existing spaces, and no unresolved evidence from a prior migration.
+	SpaceCutoverOwners(ctx context.Context, tenant string) ([]string, error)
+	SpaceCutoverRecords(ctx context.Context, arg SpaceCutoverRecordsParams) ([]SpaceCutoverRecordsRow, error)
 	SpaceExternalPolicy(ctx context.Context, arg SpaceExternalPolicyParams) (SpaceExternalPolicyRow, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
@@ -1287,6 +1300,7 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
+	StartEmptyCutover(ctx context.Context, arg StartEmptyCutoverParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
 	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)
 	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
