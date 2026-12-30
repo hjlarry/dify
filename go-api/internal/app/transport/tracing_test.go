@@ -45,9 +45,28 @@ func TestConsoleTraceSettings(t *testing.T) {
 			t.Fatal("collection gate")
 		}
 	}
+	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='normal'")
+	f.call("GET", apps+"/trace-config?tracing_provider=langfuse", "", 200)
+	f.call("GET", agents+"/trace-config?tracing_provider=langfuse", "", 403)
+	for _, root := range []string{apps, agents} {
+		f.call("POST", root+"/trace", `{"enabled":false}`, 403)
+	}
+	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='owner'")
 	access := &rosterAccess{denied: true}
 	f.auth.Enterprise = access
 	f.auth.Config.RBACEnabled = true
+	for _, resource := range []struct{ path, kind, id, scene string }{{apps, "app", app, "app_tracing_config"}, {agents, "agent", agent, "agent_edit"}} {
+		for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
+			f.call(method, resource.path+"/trace-config", "{}", 403)
+			if access.id != resource.id || access.kind != resource.kind || access.scene != resource.scene {
+				t.Fatal(method, resource, access)
+			}
+		}
+		f.call("POST", resource.path+"/trace", "{}", 403)
+		if access.id != resource.id || access.kind != resource.kind || access.scene != resource.scene {
+			t.Fatal(resource, access)
+		}
+	}
 	for _, rule := range []struct{ url, kind, id, scene string }{
 		{apps + "/trace", "app", app, "app_view_layout"}, {apps + "/trace-capabilities", "app", app, "app_monitor"},
 		{agents + "/trace", "agent", agent, "agent_monitor"}, {agents + "/trace-capabilities", "agent", agent, "agent_monitor"},

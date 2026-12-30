@@ -11,6 +11,10 @@ import (
 
 func (a API) tracing(mux *http.ServeMux) {
 	a.traceRoute(mux, "GET", "/trace", "app_view_layout", "agent_monitor", a.tracePolicy)
+	a.traceRoute(mux, "POST", "/trace", "app_tracing_config", "agent_edit", a.setTracePolicy)
+	for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
+		a.traceRoute(mux, method, "/trace-config", "app_tracing_config", "agent_edit", a.traceConfig)
+	}
 	a.traceRoute(mux, "GET", "/trace-capabilities", "app_monitor", "agent_monitor", a.traceCapabilities)
 }
 
@@ -79,5 +83,73 @@ func (a API) traceCapabilities(w http.ResponseWriter, r *http.Request, sc domain
 		return err
 	}
 	httpserver.WriteJSON(w, 200, caps)
+	return nil
+}
+
+func (a API) setTracePolicy(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	var body map[string]any
+	if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+		return nil
+	}
+	p, err := domain.ParseTracePolicy(body)
+	if err != nil {
+		return err
+	}
+	if err = a.Service.SetTracePolicy(r.Context(), sc, p); err != nil {
+		return err
+	}
+	if sc.Agent != "" {
+		httpserver.WriteJSON(w, 200, p)
+	} else {
+		httpserver.WriteJSON(w, 200, domain.View{"result": "success"})
+	}
+	return nil
+}
+
+func (a API) traceConfig(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	ctx := r.Context()
+	switch r.Method {
+	case "GET", "DELETE":
+		name, err := traceProvider(r)
+		if err != nil {
+			return err
+		}
+		if r.Method == "DELETE" {
+			if err = a.Service.Apps.DeleteTraceConfig(ctx, sc, name); err != nil {
+				return err
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return nil
+		}
+		config, err := a.Service.Apps.TraceConfig(ctx, sc, name)
+		if err != nil {
+			return err
+		}
+		view := domain.View{"has_not_configured": true}
+		if config != nil {
+			view, err = config.Present()
+			if err != nil {
+				return err
+			}
+		}
+		httpserver.WriteJSON(w, 200, view)
+	case "POST", "PATCH":
+		var body map[string]any
+		if !httpserver.DecodeJSON(w, r, &body, bodyLimit) {
+			return nil
+		}
+		form, err := domain.ParseTraceForm(body)
+		if err != nil {
+			return err
+		}
+		if err = a.Service.SaveTraceConfig(ctx, sc, form, r.Method == "PATCH"); err != nil {
+			return err
+		}
+		status := 200
+		if r.Method == "POST" {
+			status = 201
+		}
+		httpserver.WriteJSON(w, status, domain.View{"result": "success"})
+	}
 	return nil
 }

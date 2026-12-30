@@ -151,3 +151,50 @@ func (r TraceConfig) Present() (View, error) {
 	return View{"id": r.ID, "app_id": r.App, "tracing_provider": r.Provider, "tracing_config": values,
 		"configured_secrets": configured, "is_active": r.Active, "created_at": traceDate(r.Created), "updated_at": traceDate(r.Updated)}, nil
 }
+
+var ErrTraceForm = identity.Reject(422, "unprocessable_entity", "Invalid tracing request payload.")
+
+type TraceForm struct {
+	Provider string
+	Config   provider.Credentials
+	Activate bool
+}
+
+func traceFlag(body map[string]any, key string, fallback bool) (bool, bool) {
+	v, ok := body[key]
+	if !ok {
+		return fallback, true
+	}
+	value, ok := coerceFormScalar(v, "boolean").(bool)
+	return value, ok
+}
+
+func ParseTraceForm(body map[string]any) (TraceForm, error) {
+	name, ok := body["tracing_provider"].(string)
+	data := obj(body["tracing_config"])
+	activate, valid := traceFlag(body, "activate", false)
+	if !ok || data == nil || !valid {
+		return TraceForm{}, ErrTraceForm
+	}
+	for _, v := range data {
+		if _, ok := v.(string); v != nil && !ok {
+			return TraceForm{}, ErrTraceForm
+		}
+	}
+	return TraceForm{Provider: name, Config: data, Activate: activate}, nil
+}
+
+func ParseTracePolicy(body map[string]any) (TracePolicy, error) {
+	enabled, ok := coerceFormScalar(body["enabled"], "boolean").(bool)
+	content, validContent := traceFlag(body, "capture_content", false)
+	agent, validAgent := traceFlag(body, "capture_agent", true)
+	name, isString := body["tracing_provider"].(string)
+	if !ok || !validContent || !validAgent || body["tracing_provider"] != nil && !isString || enabled && name == "" {
+		return TracePolicy{}, ErrTraceForm
+	}
+	p := TracePolicy{Enabled: enabled, CaptureAgent: agent, CaptureContent: content}
+	if isString {
+		p.Provider = &name
+	}
+	return p, nil
+}

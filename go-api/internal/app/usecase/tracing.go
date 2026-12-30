@@ -67,3 +67,78 @@ func traceEndpoint(name string, values provider.Credentials) (telemetry.Destinat
 	}
 	return telemetry.Destination{Endpoint: u.String(), Headers: headers}, nil
 }
+
+type TraceVerifier interface {
+	Verify(context.Context, string, provider.Credentials) (provider.Credentials, error)
+}
+
+func (s *Service) traceCredentials(ctx context.Context, sc domain.Scope, r *domain.TraceConfig) (provider.Credentials, error) {
+	if s.Vault == nil || r == nil || r.Encrypted == "" {
+		return nil, domain.ErrTraceProcessing
+	}
+	values, err := s.Vault.Decrypt(ctx, sc.Tenant, r.Encrypted, domain.TraceSecrets(r.Provider))
+	if err != nil {
+		return nil, domain.ErrTraceProcessing
+	}
+	normalized, err := domain.TraceSubmission(r.Provider, values, nil)
+	if err != nil {
+		return nil, domain.ErrTraceProcessing
+	}
+	return normalized, nil
+}
+
+func (s *Service) SaveTraceConfig(ctx context.Context, sc domain.Scope, form domain.TraceForm, patch bool) error {
+	current, err := s.Apps.TraceConfig(ctx, sc, form.Provider)
+	if err != nil {
+		return err
+	}
+	if !patch && current != nil {
+		return domain.ErrTraceExists
+	}
+	if patch && current == nil {
+		return domain.ErrTraceMissing
+	}
+	var old provider.Credentials
+	if current != nil {
+		// A complete replacement can repair a saved configuration with unreadable
+		// ciphertext. No value from that revision may be reused in that case.
+		old, _ = s.traceCredentials(ctx, sc, current)
+	}
+	cfg, err := domain.TraceSubmission(form.Provider, form.Config, old)
+	if err != nil {
+		return err
+	}
+	if s.TraceVerifier == nil || s.Vault == nil {
+		return domain.ErrTraceProcessing
+	}
+	verified, err := s.TraceVerifier.Verify(ctx, form.Provider, cfg)
+	if err != nil {
+		return domain.ErrTraceVerify
+	}
+	encrypted, err := s.Vault.Encrypt(ctx, sc.Tenant, verified, domain.TraceSecrets(form.Provider))
+	if err != nil {
+		return domain.ErrTraceProcessing
+	}
+	return s.Apps.SaveTraceConfig(ctx, sc, form.Provider, encrypted, current, form.Activate)
+}
+
+func (s *Service) SetTracePolicy(ctx context.Context, sc domain.Scope, p domain.TracePolicy) error {
+	var current *domain.TraceConfig
+	if p.Enabled {
+		if p.Provider == nil {
+			return domain.ErrTraceMissing
+		}
+		r, err := s.Apps.TraceConfig(ctx, sc, *p.Provider)
+		if err != nil {
+			return err
+		}
+		if r == nil || !r.Active || r.Encrypted == "" {
+			return domain.ErrTraceMissing
+		}
+		if _, err = s.traceCredentials(ctx, sc, r); err != nil {
+			return err
+		}
+		current = r
+	}
+	return s.Apps.SetTracePolicy(ctx, sc, p, current)
+}

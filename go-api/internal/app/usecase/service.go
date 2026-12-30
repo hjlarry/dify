@@ -13,16 +13,17 @@ import (
 )
 
 type Service struct {
-	Auth       *accounts.Console
-	Apps       domain.Store
-	Remote     domain.Downloader
-	Plugins    domain.PluginDependencies
-	Resources  WorkflowResources
-	AgentTools AgentDeclarations
-	Classic    ClassicCatalog
-	Vault      provider.Vault
-	AgentHomes run.AgentHomes
-	Templates  domain.Templates
+	Auth          *accounts.Console
+	Apps          domain.Store
+	Remote        domain.Downloader
+	Plugins       domain.PluginDependencies
+	Resources     WorkflowResources
+	AgentTools    AgentDeclarations
+	Classic       ClassicCatalog
+	Vault         provider.Vault
+	TraceVerifier TraceVerifier
+	AgentHomes    run.AgentHomes
+	Templates     domain.Templates
 }
 
 // Authorize is called after authentication and before any request body is read.

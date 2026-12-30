@@ -110,7 +110,7 @@ func (c ClassicModel) chatflowInputs() ([]View, *strings.Replacer, error) {
 				options = []any{}
 			}
 			inputs = append(inputs, View{"type": kind, "label": v["label"], "description": text(v["description"]), "variable": variable,
-				"required": coerceClassicScalar(v["required"], "boolean") == true, "default": nil, "hide": false, "max_length": coerceClassicScalar(v["max_length"], "integer"),
+				"required": coerceFormScalar(v["required"], "boolean") == true, "default": nil, "hide": false, "max_length": coerceFormScalar(v["max_length"], "integer"),
 				"options": options, "allowed_file_types": []any{}, "allowed_file_extensions": []any{},
 				"allowed_file_upload_methods": []any{}, "json_schema": nil,
 			})
@@ -149,9 +149,9 @@ func (c ClassicModel) chatflowKnowledge(model View) (View, error) {
 		if !ok {
 			top = 4
 		}
-		multiple := View{"top_k": coerceClassicScalar(top, "integer"), "score_threshold": nil, "reranking_model": obj(config["reranking_model"])}
+		multiple := View{"top_k": coerceFormScalar(top, "integer"), "score_threshold": nil, "reranking_model": obj(config["reranking_model"])}
 		if config["score_threshold_enabled"] == true {
-			multiple["score_threshold"] = coerceClassicScalar(config["score_threshold"], "number")
+			multiple["score_threshold"] = coerceFormScalar(config["score_threshold"], "number")
 		}
 		node["multiple_retrieval_config"] = multiple
 	default:

@@ -235,12 +235,12 @@ func coerceClassic(s *jsonschema.Schema, v any) any {
 		if s.Types == nil {
 			return v
 		}
-		return coerceClassicScalar(v, s.Types.ToStrings()...)
+		return coerceFormScalar(v, s.Types.ToStrings()...)
 	}
 	return v
 }
 
-func coerceClassicScalar(v any, kinds ...string) any {
+func coerceFormScalar(v any, kinds ...string) any {
 	switch {
 	case slices.Contains(kinds, "boolean"):
 		switch p := v.(type) {
