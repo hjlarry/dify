@@ -86,3 +86,16 @@ func (s *Service) completeTrace(ctx context.Context, origin domain.TraceOrigin, 
 	}
 	traceFailure("terminal", err)
 }
+
+func (s *Service) BindCallTrace(ctx context.Context, p run.CallParent, tracing *run.ApplicationTrace) {
+	traceFailure("bind_parent", s.Apps.BindCallTrace(ctx, p, tracing))
+}
+
+func (s *Service) PrepareChildTrace(ctx context.Context, w run.CallWork) *run.ApplicationTrace {
+	id, parent, err := s.Apps.BoundTraceCall(ctx, w)
+	if err != nil || id == "" {
+		traceFailure("delegation", err)
+		return nil
+	}
+	return s.traceInvocation(ctx, w.Parent.Tenant, id, domain.TraceAttempt{Agent: w.Record.Target.ID, Call: w.ID, Parent: parent})
+}

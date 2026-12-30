@@ -41,6 +41,9 @@ func (h *host) temporaryClient(config string) parentClient {
 		h.t.Fatal(err)
 	}
 	req := nodes.NativeRequest{Session: session, Soul: soul, Resources: res, Calls: rt.Calls, InvokeFrom: turn.Origin}
+	if rt.Tracing != nil {
+		req.Tracing = rt.Tracing.PrepareAgent(ctx, session.Scope, session.Agent, "parent-session", 0)
+	}
 	parent, err := req.BuildApp(ctx, rt.Models, nodes.AppPrompt{Query: "PRIVATE_PARENT_QUERY"})
 	if err != nil {
 		h.t.Fatal(err)

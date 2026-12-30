@@ -198,6 +198,7 @@ type Querier interface {
 	BoundAgentCallRun(ctx context.Context, arg BoundAgentCallRunParams) (AgentCallParentRun, error)
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
+	BoundTraceCall(ctx context.Context, arg BoundTraceCallParams) (BoundTraceCallRow, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
 	CallBranchUsage(ctx context.Context, arg CallBranchUsageParams) ([]CallBranchUsageRow, error)
 	CallCandidatePage(ctx context.Context, arg CallCandidatePageParams) ([]CallCandidatePageRow, error)
@@ -507,6 +508,7 @@ type Querier interface {
 	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
 	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
+	FreezeCallTrace(ctx context.Context, arg FreezeCallTraceParams) error
 	FrozenInvocation(ctx context.Context, arg FrozenInvocationParams) (ApplicationTraceInvocation, error)
 	FrozenTrace(ctx context.Context, arg FrozenTraceParams) (ApplicationTraceRun, error)
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
@@ -1113,6 +1115,9 @@ type Querier interface {
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
 	TraceBatches(ctx context.Context, run string) ([]TraceBatchesRow, error)
+	// Capture once, before exposing the parent capability to the Agent.
+	// Nested agent applications use the caller's policy even across app IDs.
+	TraceCallScope(ctx context.Context, arg TraceCallScopeParams) (TraceCallScopeRow, error)
 	// Read children after acquiring the run lock, including the final batch of
 	// any concurrent collector that committed while the claimant was blocked.
 	TraceCollectionState(ctx context.Context, arg TraceCollectionStateParams) (TraceCollectionStateRow, error)

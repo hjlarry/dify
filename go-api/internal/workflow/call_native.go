@@ -139,6 +139,9 @@ func (s *Service) prepareNative(ctx context.Context, w domain.CallWork, v callSe
 	if err != nil {
 		return empty, err
 	}
+	if rt.Tracing != nil {
+		r.Tracing = rt.Tracing.PrepareChildTrace(ctx, w)
+	}
 	if v.plan != nil {
 		return r.BuildTemporary(ctx, rt.Models, w, v.plan, nodes.AppPrompt{Query: domain.CallTask(input), Files: v.files})
 	}

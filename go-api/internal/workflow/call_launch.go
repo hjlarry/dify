@@ -62,6 +62,9 @@ func (s *Service) LaunchCalls(ctx context.Context, r nodes.NativeRequest, plan *
 	if err != nil {
 		return nil, domain.AgentLayer{}, nil, err
 	}
+	if tracer := s.Admission.Tracing; tracer != nil {
+		tracer.BindCallTrace(ctx, p, r.Tracing)
+	}
 	launch := &domain.CallLaunch{Parent: p}
 	capability, err := domain.CallCapability(s.Providers.Auth.Config.SecretKey, p.ID)
 	if err != nil {

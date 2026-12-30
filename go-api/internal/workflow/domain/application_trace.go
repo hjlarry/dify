@@ -22,6 +22,8 @@ type ApplicationTrace struct {
 
 // ApplicationTracer failures must not change the business outcome.
 type ApplicationTracer interface {
+	BindCallTrace(context.Context, CallParent, *ApplicationTrace)
+	PrepareChildTrace(context.Context, CallWork) *ApplicationTrace
 	FreezeWorkflow(context.Context, Execution)
 	PrepareAgent(ctx context.Context, scope AgentScope, agent, session string, attempt int) *ApplicationTrace
 	CompleteMessage(ctx context.Context, owner RunOwner, message, outcome, answer string)

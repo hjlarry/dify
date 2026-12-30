@@ -117,7 +117,11 @@ func (h *host) parentClient() parentClient {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	launch, layer, _, err := h.s.Workflows.LaunchCalls(ctx, nodes.NativeRequest{Session: session, Soul: soul, InvokeFrom: turn.Origin}, nil, nil)
+	req := nodes.NativeRequest{Session: session, Soul: soul, InvokeFrom: turn.Origin}
+	if tracer := h.s.Workflows.Admission.Tracing; tracer != nil {
+		req.Tracing = tracer.PrepareAgent(ctx, session.Scope, session.Agent, "parent-session", 0)
+	}
+	launch, layer, _, err := h.s.Workflows.LaunchCalls(ctx, req, nil, nil)
 	if err != nil {
 		h.t.Fatal(err)
 	}

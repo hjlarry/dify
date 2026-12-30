@@ -6,6 +6,7 @@ import (
 	"time"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 type TracePolicy struct {
@@ -67,6 +68,8 @@ type TraceQueue interface {
 }
 
 type Tracing interface {
+	BindCallTrace(ctx context.Context, p run.CallParent, tracing *run.ApplicationTrace) error
+	BoundTraceCall(ctx context.Context, w run.CallWork) (string, string, error)
 	TraceQueue
 	FrozenTrace(context.Context, TraceOrigin) (TraceSnapshot, error)
 	FreezeTrace(context.Context, TraceOrigin) (TraceSnapshot, error)

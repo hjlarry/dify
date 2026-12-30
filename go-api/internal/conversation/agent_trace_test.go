@@ -163,3 +163,82 @@ func TestNativeAgentTraceWorkflow(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentCallTrace(t *testing.T) {
+	for _, kind := range []string{"dify", "temporary"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := t.Context()
+			h := newHost(t, greeting)
+			h.credentials()
+			h.enableAgentTrace()
+			h.connectAgent(nil)
+			var c parentClient
+			var w run.CallWork
+			if kind == "dify" {
+				c = h.parentClient()
+				h.exec("UPDATE agents SET name='Nested researcher' WHERE id=$1", c.target)
+				nested := h.callTarget(agentSoul)
+				h.exec(`UPDATE agent_config_snapshots SET config_snapshot=$2 WHERE agent_id=$1`, c.target, parentConfig(nested, false))
+				w, _ = c.claim("one")
+			} else {
+				c = h.temporaryClient(agentSoul)
+				w = c.claimTemporary()
+			}
+			h.exec(`UPDATE apps SET tracing=NULL`)
+			// Replaying the launch after a policy change must not clear the
+			// original binding. A stale permit cannot create an invocation.
+			h.apps.BindCallTrace(ctx, c.owner, nil)
+			for _, field := range []string{"dispatch", "tenant", "root", "launch", "target"} {
+				bad := w
+				switch field {
+				case "dispatch":
+					bad.Token = uuid.NewString()
+				case "tenant":
+					bad.Parent.Tenant = uuid.NewString()
+				case "root":
+					bad.Parent.Root = uuid.NewString()
+				case "launch":
+					bad.Parent.ID = uuid.NewString()
+				case "target":
+					bad.Record.Target.ID = uuid.NewString()
+				}
+				if v := h.apps.PrepareChildTrace(ctx, bad); v != nil {
+					t.Fatalf("accepted foreign %s", field)
+				}
+			}
+			if h.count("application_trace_invocations") != 1 {
+				t.Fatal("invocations before valid dispatch")
+			}
+			req, err := h.s.Workflows.PrepareCall(ctx, w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := json.Marshal(agentLayer(req, "execution_context")["tracing"])
+			var got run.ApplicationTrace
+			if err != nil || json.Unmarshal(raw, &got) != nil || got.Session != "parent-session" || !got.Sampled || got.Content {
+				t.Fatal(string(raw), err)
+			}
+			if again := h.apps.PrepareChildTrace(ctx, w); again == nil || *again != got {
+				t.Fatal("dispatch replay", again)
+			}
+			if h.count("application_trace_runs") != 1 || h.count("application_trace_invocations") != 2 {
+				t.Fatal("duplicated child")
+			}
+			var linked bool
+			err = h.c.Storage.PG.QueryRow(ctx, `SELECT EXISTS(
+    SELECT 1 FROM agent_call_parent_runs p JOIN application_trace_invocations parent ON parent.id=p.trace_invocation_id AND parent.run_id=p.trace_run_id
+    JOIN application_trace_invocations child ON child.run_id=parent.run_id AND child.parent_span_id=parent.span_id
+    WHERE p.id=$1 AND p.trace_capture_agent AND NOT p.trace_capture_content AND child.id=$2 AND child.span_id=$3
+    AND child.agent_id=$4 AND child.agent_call_id=$5)`, c.owner.ID, got.Invocation, got.Parent, w.Record.Target.ID, w.ID).Scan(&linked)
+			if err != nil || !linked {
+				t.Fatal("unlinked invocation", err)
+			}
+			if kind == "dify" {
+				err = h.c.Storage.PG.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM agent_call_parent_runs WHERE parent_call_id=$1 AND trace_run_id=$2 AND trace_invocation_id=$3 AND trace_capture_agent AND NOT trace_capture_content)`, w.ID, got.Run, got.Invocation).Scan(&linked)
+				if err != nil || !linked {
+					t.Fatal("missing grandchild binding", err)
+				}
+			}
+		})
+	}
+}
