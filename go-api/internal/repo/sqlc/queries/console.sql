@@ -30,8 +30,10 @@ ORDER BY (email=sqlc.arg(email)::text) DESC,id;
 
 -- name: CompleteLogin :execrows
 UPDATE accounts SET last_login_at=now(),last_login_ip=sqlc.arg(ip)::text,
- last_active_at=now(), updated_at=now(),status='active',initialized_at=coalesce(initialized_at,now())
-WHERE id=sqlc.arg(account)::text::uuid AND status IN ('active','pending','uninitialized')
+ last_active_at=now(), updated_at=now(),
+ status=CASE WHEN status='pending' OR sqlc.arg(initialize)::boolean THEN 'active' ELSE status END,
+ initialized_at=CASE WHEN status='pending' OR (status='uninitialized' AND sqlc.arg(initialize)::boolean) THEN now() ELSE initialized_at END
+WHERE id=sqlc.arg(account)::text::uuid AND email=sqlc.arg(email) AND status IN ('active','pending','uninitialized')
 AND password=sqlc.arg(digest)::text AND password_salt=sqlc.arg(salt)::text;
 
 -- name: AccountStatus :one

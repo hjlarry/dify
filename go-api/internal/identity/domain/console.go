@@ -31,7 +31,7 @@ type Installation struct {
 }
 type LoginAccount struct {
 	ID, Name, Email, Status, Digest, Salt string
-	Invited, SetPassword                  bool
+	Invited, SetPassword, AccountOnly     bool
 }
 type AccountProfile struct {
 	AvatarURL      *string `json:"avatar_url"`
@@ -83,6 +83,7 @@ type AccountStore interface {
 	OpenStore
 	OAuthStore
 	ActiveAccount(context.Context, string) error
+	RefreshAccount(context.Context, string) error
 	PersonalCandidates(context.Context, ConsoleSubject, PersonalFilter) ([]PersonalResource, error)
 	AuthenticatePersonal(context.Context, string, func(string, string) bool) (PersonalGrant, error)
 	InviteAccount(context.Context, string, string) (InviteAccount, error)

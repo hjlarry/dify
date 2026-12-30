@@ -101,12 +101,15 @@ func (s *Store) CompleteLogin(ctx context.Context, a domain.LoginAccount, ip str
 				return domain.ErrLogin
 			}
 		}
-		n, err := q.CompleteLogin(ctx, sqlc.CompleteLoginParams{Account: a.ID, Ip: ip, Digest: a.Digest, Salt: a.Salt})
+		n, err := q.CompleteLogin(ctx, sqlc.CompleteLoginParams{Account: a.ID, Email: a.Email, Ip: ip, Digest: a.Digest, Salt: a.Salt, Initialize: !a.AccountOnly})
 		if err != nil {
 			return err
 		}
 		if n != 1 {
 			return domain.ErrLogin
+		}
+		if a.AccountOnly {
+			return nil
 		}
 		_, err = selectWorkspace(ctx, q, a.ID, "")
 		if a.Invited && errors.Is(err, domain.ErrNoWorkspace) {
@@ -327,4 +330,19 @@ func (s *Store) AllWorkspaces(ctx context.Context, page, limit int) ([]domain.Wo
 		return nil
 	})
 	return data, total, err
+}
+
+func (s *Store) RefreshAccount(ctx context.Context, id string) error {
+	status, err := s.SessionStatus(ctx, id)
+	if err != nil {
+		return err
+	}
+	switch status {
+	case "banned":
+		return domain.ErrBanned
+	case "active", "uninitialized":
+		return sqlc.New(s.pool).TouchAccount(ctx, id)
+	default:
+		return domain.ErrRefreshAccount
+	}
 }

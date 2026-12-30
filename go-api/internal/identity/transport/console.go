@@ -176,6 +176,7 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 		Mode            string
 		InviteToken     *string `json:"invite_token"`
 	}
+	in.Mode = "console"
 	if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
 		return
 	}
@@ -190,12 +191,19 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 		httpserver.MissingFields(w, missing...)
 		return
 	}
-	if !validEmail(*in.Email) || in.Mode != "" && in.Mode != "console" {
+	if !validEmail(*in.Email) || in.Mode != "console" && in.Mode != "end_user" {
 		invalid(w, "Invalid email or login mode.")
+		return
+	}
+	if !c.loginMode(w, in.Mode, in.InviteToken) {
 		return
 	}
 	var invite string
 	if in.InviteToken != nil {
+		if *in.InviteToken == "" {
+			WriteError(w, domain.ErrInvite)
+			return
+		}
 		invite = *in.InviteToken
 	}
 	password, err := base64.StdEncoding.DecodeString(*in.Password)
@@ -207,7 +215,7 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, 400, "invalid_account_password", "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}
-	tokens, err := c.Auth.Login(r.Context(), *in.Email, string(password), remoteIP(r), invite)
+	tokens, err := c.Auth.Login(r.Context(), *in.Email, string(password), remoteIP(r), invite, in.Mode == "end_user")
 	if errors.Is(err, domain.ErrNoWorkspace) {
 		httpserver.WriteJSON(w, 200, map[string]any{"result": "fail", "data": err.Error()})
 		return
@@ -233,12 +241,26 @@ func (c Console) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c Console) refresh(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	in.Mode = "console"
+	if r.ContentLength != 0 && !decodeConsoleForm(w, r, &in) {
+		return
+	}
+	if in.Mode != "console" && in.Mode != "end_user" {
+		invalid(w, "Invalid login mode.")
+		return
+	}
+	if !c.loginMode(w, in.Mode, nil) {
+		return
+	}
 	old := c.cookie(r, "refresh_token")
 	if old == "" {
 		httpserver.WriteJSON(w, 401, map[string]string{"result": "fail", "message": "No refresh token provided"})
 		return
 	}
-	tokens, err := c.Auth.Refresh(r.Context(), old)
+	tokens, err := c.Auth.Refresh(r.Context(), old, in.Mode == "end_user")
 	if err != nil {
 		if errors.Is(err, domain.ErrRefresh) || errors.Is(err, domain.ErrBanned) || errors.Is(err, domain.ErrRefreshAccount) {
 			httpserver.WriteJSON(w, 401, map[string]string{"result": "fail", "message": err.Error()})

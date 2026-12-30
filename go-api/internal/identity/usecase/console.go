@@ -118,7 +118,7 @@ func (c *Console) requireLoginMethod(ctx context.Context, key string, allowed bo
 	}
 	return nil
 }
-func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken string) (Tokens, error) {
+func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken string, endUser bool) (Tokens, error) {
 	if err := c.RequirePasswordLogin(ctx); err != nil {
 		return Tokens{}, err
 	}
@@ -133,15 +133,8 @@ func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken st
 		return Tokens{}, domain.ErrNotSetup
 	}
 	normalized := strings.ToLower(email)
-	frozen, err := c.SaaS.FreezeType(ctx, normalized)
-	if err != nil {
+	if err := c.checkEmailFreeze(ctx, normalized); err != nil {
 		return Tokens{}, err
-	}
-	switch frozen {
-	case "email_domain_suspended":
-		return Tokens{}, domain.Reject(400, "email_domain_suspended", "This email domain has been suspended.")
-	case "freeze":
-		return Tokens{}, domain.Reject(400, "account_in_freeze", "This email account has been deleted within the past 30 days and is temporarily unavailable for new account registration.")
 	}
 	limited, err := c.Sessions.Limited(ctx, normalized)
 	if err != nil {
@@ -176,15 +169,10 @@ func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken st
 			if !a.Invited || password == "" {
 				continue
 			}
-			salt := make([]byte, 16)
-			if _, err = rand.Read(salt); err != nil {
-				return Tokens{}, err
-			}
-			a.Digest, err = crypto.HashPassword(password, salt, c.Config.PasswordPepper)
+			a.Digest, a.Salt, err = c.newPassword(password)
 			if err != nil {
 				return Tokens{}, err
 			}
-			a.Salt = base64.StdEncoding.EncodeToString(salt)
 			a.SetPassword = true
 		} else {
 			ok, err := crypto.VerifyPassword(password, a.Digest, a.Salt, c.Config.PasswordPepper)
@@ -197,7 +185,20 @@ func (c *Console) Login(ctx context.Context, email, password, ip, inviteToken st
 				return Tokens{}, err
 			}
 		}
+		a.AccountOnly = endUser
+		if !endUser && (a.Invited || c.Config.Edition == "CLOUD") {
+			active, err := c.provisionLoginWorkspace(ctx, a, a.Invited)
+			if err != nil {
+				return Tokens{}, err
+			}
+			a.AccountOnly = !active
+		}
 		if err := c.Accounts.CompleteLogin(ctx, a, ip); err != nil {
+			if errors.Is(err, domain.ErrNoWorkspace) && c.Config.EnterpriseEnabled {
+				if policyErr := c.checkWorkspaceCreation(ctx); policyErr != nil && !errors.Is(policyErr, domain.ErrWorkspaceCreationDenied) {
+					return Tokens{}, policyErr
+				}
+			}
 			return Tokens{}, err
 		}
 		if err := c.Sessions.Reset(ctx, normalized); err != nil {
@@ -238,7 +239,7 @@ func (c *Console) issue(ctx context.Context, id, old string) (Tokens, error) {
 	return Tokens{Access: access, Refresh: refresh, CSRF: csrf}, nil
 }
 
-func (c *Console) Refresh(ctx context.Context, old string) (Tokens, error) {
+func (c *Console) Refresh(ctx context.Context, old string, endUser bool) (Tokens, error) {
 	id, err := c.Sessions.ResolveRefresh(ctx, old)
 	if err != nil {
 		return Tokens{}, err
@@ -246,7 +247,12 @@ func (c *Console) Refresh(ctx context.Context, old string) (Tokens, error) {
 	if uuid.Validate(id) != nil {
 		return Tokens{}, domain.ErrRefresh
 	}
-	if _, err = c.Accounts.Identity(ctx, id); err != nil {
+	if endUser {
+		err = c.Accounts.RefreshAccount(ctx, id)
+	} else {
+		_, err = c.Accounts.Identity(ctx, id)
+	}
+	if err != nil {
 		if errors.Is(err, domain.ErrNoWorkspace) || errors.Is(err, domain.ErrSession) {
 			return Tokens{}, domain.ErrRefreshAccount
 		}

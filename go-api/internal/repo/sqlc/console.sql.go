@@ -219,22 +219,28 @@ func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) 
 
 const completeLogin = `-- name: CompleteLogin :execrows
 UPDATE accounts SET last_login_at=now(),last_login_ip=$1::text,
- last_active_at=now(), updated_at=now(),status='active',initialized_at=coalesce(initialized_at,now())
-WHERE id=$2::text::uuid AND status IN ('active','pending','uninitialized')
-AND password=$3::text AND password_salt=$4::text
+ last_active_at=now(), updated_at=now(),
+ status=CASE WHEN status='pending' OR $2::boolean THEN 'active' ELSE status END,
+ initialized_at=CASE WHEN status='pending' OR (status='uninitialized' AND $2::boolean) THEN now() ELSE initialized_at END
+WHERE id=$3::text::uuid AND email=$4 AND status IN ('active','pending','uninitialized')
+AND password=$5::text AND password_salt=$6::text
 `
 
 type CompleteLoginParams struct {
-	Ip      string `json:"ip"`
-	Account string `json:"account"`
-	Digest  string `json:"digest"`
-	Salt    string `json:"salt"`
+	Ip         string `json:"ip"`
+	Initialize bool   `json:"initialize"`
+	Account    string `json:"account"`
+	Email      string `json:"email"`
+	Digest     string `json:"digest"`
+	Salt       string `json:"salt"`
 }
 
 func (q *Queries) CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeLogin,
 		arg.Ip,
+		arg.Initialize,
 		arg.Account,
+		arg.Email,
 		arg.Digest,
 		arg.Salt,
 	)
