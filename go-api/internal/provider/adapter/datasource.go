@@ -77,3 +77,29 @@ func (c *Client) ValidateDatasource(ctx context.Context, d domain.Dispatch) erro
 	}
 	return nil
 }
+
+// InvokeDatasource preserves message boundaries, including download chunks
+// and page cursors. Validation has its own unary dispatch.
+func (c *Client) InvokeDatasource(ctx context.Context, r domain.DatasourceRequest, emit func(domain.Object) error) error {
+	if r.Datasource == "" || r.Input == nil || emit == nil {
+		return domain.ErrInvalid
+	}
+	data := domain.Object{"datasource": r.Datasource}
+	switch r.Operation {
+	case domain.DocumentPages, domain.WebsiteCrawl:
+		data["datasource_parameters"] = r.Input
+	case domain.DocumentContent:
+		data["page"] = r.Input
+	case domain.DriveBrowse, domain.DriveDownload:
+		data["request"] = r.Input
+	default:
+		return domain.ErrInvalid
+	}
+	return c.stream(ctx, r.Dispatch, "datasource/"+r.Operation, data, func(raw json.RawMessage) error {
+		msg, err := sourceResponse(r.Operation, raw)
+		if err != nil {
+			return err
+		}
+		return emit(msg)
+	})
+}

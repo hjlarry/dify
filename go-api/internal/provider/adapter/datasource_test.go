@@ -91,3 +91,33 @@ func TestDatasourceDeclarations(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDatasourceInvocationScope(t *testing.T) {
+	d := dispatch()
+	c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request, call mock.Call) {
+		if call.Path != "dispatch/datasource/online_drive_browse_files" || call.Plugin != d.ID.Plugin || call.Tenant != d.Tenant || call.Body["user_id"] != d.User {
+			t.Error("unexpected dispatch")
+			return
+		}
+		data := call.Body["data"].(domain.Object)
+		if len(data) != 4 || data["request"].(domain.Object)["prefix"] != "docs" || data["provider"] != d.ID.Name || data["datasource"] != "files" || data["credentials"].(domain.Object)["api_key"] != d.Credentials["api_key"] {
+			t.Error("bad request")
+		}
+		mock.Send(w, domain.Object{"result": []any{}})
+		mock.Send(w, domain.Object{"result": nil})
+	})
+	req := domain.DatasourceRequest{Dispatch: d, Datasource: "files", Operation: domain.DriveBrowse, Input: domain.Object{"prefix": "docs"}}
+	received := 0
+	emit := func(m domain.Object) error { received++; return nil }
+	if err := c.InvokeDatasource(t.Context(), req, emit); !errors.Is(err, domain.ErrProtocol) || received != 1 {
+		t.Fatal(received, err)
+	}
+	stopped := errors.New("client closed")
+	if err := c.InvokeDatasource(t.Context(), req, func(domain.Object) error { return stopped }); !errors.Is(err, stopped) {
+		t.Fatal(err)
+	}
+	req.Operation = "../other"
+	if err := c.InvokeDatasource(t.Context(), req, emit); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
