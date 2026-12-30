@@ -99,3 +99,72 @@ func exerciseEmailToken(t *testing.T, db *redis.Client) {
 		t.Fatal(n, err)
 	}
 }
+
+// The account pointer is checked both at verification and at consumption.
+// An outstanding proof must not outlive a newer password reset request.
+func TestResetTokenExchange(t *testing.T) {
+	r := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
+	defer db.Close()
+	exerciseResetToken(t, db)
+}
+
+func exerciseResetToken(t *testing.T, db *redis.Client) {
+	ctx := t.Context()
+	prefix := "reset-" + uuid.NewString()
+	s := repo.NewSessions(db, prefix)
+	account := uuid.NewString()
+	kind := "reset_password"
+	index := prefix + ":" + kind + ":account:" + account
+	code := domain.EmailToken{Type: kind, Token: uuid.NewString(), Account: &account, Email: "Owner@example.org", Code: "063278"}
+	if err := s.CreateEmailToken(ctx, code, time.Minute, nil); err != nil {
+		t.Fatal(err)
+	}
+	proof, err := s.ReadEmailToken(ctx, kind, code.Token)
+	if err != nil || proof.Phase != "" {
+		t.Fatal(err)
+	}
+	db.Del(ctx, index)
+	if _, err := s.ReadEmailToken(ctx, kind, code.Token); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	if err := s.ExchangeEmailToken(ctx, proof, nil, 0, ""); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	db.Set(ctx, index, code.Token, time.Minute)
+	reset := code
+	reset.Phase = "reset"
+	reset.Token = uuid.NewString()
+	attempts := prefix + ":forgot_password_error_rate_limit:owner@example.org"
+	db.Set(ctx, attempts, 4, time.Hour)
+	if err = s.ExchangeEmailToken(ctx, proof, &reset, time.Minute, "forgot_password_error_rate_limit"); err != nil {
+		t.Fatal(err)
+	}
+	if db.Exists(ctx, attempts).Val() != 0 || db.Get(ctx, index).Val() != reset.Token {
+		t.Fatal("rotation not atomic")
+	}
+	if _, err := s.ReadEmailToken(ctx, kind, code.Token); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	next, err := s.ReadEmailToken(ctx, kind, reset.Token)
+	if err != nil || next.Phase != "reset" || next.Account == nil || *next.Account != account {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var successful atomic.Int32
+	for range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.ExchangeEmailToken(ctx, next, nil, 0, ""); err == nil {
+				successful.Add(1)
+			} else if !errors.Is(err, domain.ErrInvite) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if successful.Load() != 1 || db.Exists(ctx, index).Val() != 0 {
+		t.Fatal(successful.Load())
+	}
+}

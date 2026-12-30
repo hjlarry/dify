@@ -134,6 +134,25 @@ func (s *Sessions) ReadEmailToken(ctx context.Context, kind, token string) (doma
 	if json.Unmarshal([]byte(raw), &t) != nil || t.Type != kind || t.Email == "" {
 		return domain.EmailToken{}, domain.ErrInvite
 	}
+	if kind == "reset_password" {
+		// Legacy password-reset proofs are bound to the current account
+		// pointer. A stale record without its pointer is not sufficient.
+		if t.Code == "" || t.Subject != "" || t.Workspace != "" || t.Phase != "" && t.Phase != "reset" {
+			return domain.EmailToken{}, domain.ErrInvite
+		}
+		if t.Account != nil {
+			if uuid.Validate(*t.Account) != nil {
+				return domain.EmailToken{}, domain.ErrInvite
+			}
+			current, err := s.client.Get(ctx, s.tokenIndex(t)).Result()
+			if errors.Is(err, redis.Nil) || err == nil && current != token {
+				return domain.EmailToken{}, domain.ErrInvite
+			}
+			if err != nil {
+				return domain.EmailToken{}, err
+			}
+		}
+	}
 	t.Snapshot, t.Token = raw, token
 	return t, nil
 }
@@ -144,7 +163,7 @@ var exchangeEmailToken = redis.NewScript(`
 if redis.call("GET",KEYS[1])~=ARGV[1] then return 0 end
 if KEYS[2]~="" then
  local current=redis.call("GET",KEYS[2])
- if current and current~=ARGV[2] then return 0 end
+ if (current or ARGV[6]=='reset_password') and current~=ARGV[2] then return 0 end
  redis.call("DEL",KEYS[2])
 end
 redis.call("DEL",KEYS[1])
@@ -174,9 +193,13 @@ func (s *Sessions) ExchangeEmailToken(ctx context.Context, old domain.EmailToken
 		keys[2], keys[3] = s.prefix+next.Type+":token:"+token, s.tokenIndex(*next)
 	}
 	if reset != "" {
-		keys[4] = s.prefix + reset + ":" + old.Email
+		email := old.Email
+		if old.Type == "reset_password" {
+			email = strings.ToLower(email)
+		}
+		keys[4] = s.prefix + reset + ":" + email
 	}
-	n, err := exchangeEmailToken.Run(ctx, s.client, keys, old.Snapshot, old.Token, token, data, ttl.Milliseconds()).Int()
+	n, err := exchangeEmailToken.Run(ctx, s.client, keys, old.Snapshot, old.Token, token, data, ttl.Milliseconds(), old.Type).Int()
 	if err != nil {
 		return err
 	}

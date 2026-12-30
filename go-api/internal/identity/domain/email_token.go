@@ -25,6 +25,7 @@ type EmailToken struct {
 	Account   *string `json:"account_id"`
 	Email     string  `json:"email"`
 	Code      string  `json:"code"`
+	Phase     string  `json:"phase,omitempty"`
 	Subject   string  `json:"subject,omitempty"`
 	Workspace string  `json:"workspace_id,omitempty"`
 }
