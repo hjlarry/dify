@@ -57,6 +57,7 @@ type Querier interface {
 	AddDatasetKey(ctx context.Context, arg AddDatasetKeyParams) (AddDatasetKeyRow, error)
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
 	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
+	AddDeploymentUser(ctx context.Context, arg AddDeploymentUserParams) (string, error)
 	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
 	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
 	AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) (EndUserConnection, error)
@@ -449,6 +450,9 @@ type Querier interface {
 	DeleteTraceConfig(ctx context.Context, arg DeleteTraceConfigParams) (int64, error)
 	DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) (int64, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
+	DeploymentFiles(ctx context.Context, arg DeploymentFilesParams) ([]DeploymentFilesRow, error)
+	DeploymentUser(ctx context.Context, arg DeploymentUserParams) (string, error)
+	DeploymentUserExists(ctx context.Context, arg DeploymentUserExistsParams) (bool, error)
 	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
 	DeviceTokenLive(ctx context.Context, arg DeviceTokenLiveParams) (bool, error)
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
@@ -771,6 +775,8 @@ type Querier interface {
 	LockEnterpriseProviderCredential(ctx context.Context, arg LockEnterpriseProviderCredentialParams) (string, error)
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
+	// Serialize first use with the Python implementation and application removal.
+	LockFileGrantApp(ctx context.Context, arg LockFileGrantAppParams) (string, error)
 	LockFormExecution(ctx context.Context, arg LockFormExecutionParams) (LockFormExecutionRow, error)
 	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
 	LockGuestChoice(ctx context.Context, arg LockGuestChoiceParams) (string, error)

@@ -16,6 +16,9 @@ import (
 )
 
 type Uploads interface {
+	DeploymentUser(ctx context.Context, r domain.FileGrantRequest) (domain.DeploymentUser, error)
+	DeploymentUserExists(ctx context.Context, user domain.DeploymentUser) (bool, error)
+	DeploymentFiles(ctx context.Context, user domain.DeploymentUser, refs []domain.GrantFileRef) (map[domain.GrantFileRef]domain.GrantedFile, error)
 	WorkspaceLogo(context.Context, string) (domain.Upload, error)
 	SignedToolTenant(context.Context, string) (string, error)
 	ToolFile(context.Context, string, string) (domain.Upload, error)

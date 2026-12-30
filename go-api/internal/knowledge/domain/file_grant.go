@@ -85,3 +85,11 @@ func (r FileGrantRequest) Expiry(now int64) (int64, error) {
 	}
 	return min(now+r.TTL, *r.Deadline+grace), nil
 }
+
+type GrantedFile struct {
+	GrantFileRef
+	Name      string  `json:"name"`
+	Size      int64   `json:"size"`
+	Extension string  `json:"extension"`
+	Media     *string `json:"mime_type"`
+}
