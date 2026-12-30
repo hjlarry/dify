@@ -131,7 +131,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 
 func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	tidb := os.Getenv("TIDB_ON_QDRANT_URL")
-	store.TiDBFallback = tidb != ""
+	store.TiDBFallback = tidb
 	if monthly, e := strconv.Atoi(cmp.Or(os.Getenv("TIDB_SPEND_LIMIT"), "100")); e == nil {
 		store.Clusters = adapter.NewTiDBCloud(os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY"), os.Getenv("TIDB_PROJECT_ID"), cmp.Or(os.Getenv("TIDB_REGION"), "regions/aws-us-east-1"), monthly)
 	}

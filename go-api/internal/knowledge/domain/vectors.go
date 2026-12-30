@@ -45,6 +45,12 @@ type VectorEndpoint struct {
 
 var ErrVectorPending = errors.New("workspace vector backend is being provisioned")
 
+// TiDBBinding is only used internally. The KnowledgeFS response is sealed
+// for the requesting tenant before it is written to the wire.
+type TiDBBinding struct {
+	ClusterID, Endpoint, Account, Password string `json:"-"`
+}
+
 type TiDBClusters interface {
 	Create(ctx context.Context, name, password string) (string, error)
 	Ready(ctx context.Context, id string) (account, endpoint string, err error)

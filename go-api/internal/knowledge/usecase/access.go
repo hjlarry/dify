@@ -19,6 +19,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	TiDBBinding(context.Context, string, bool) (domain.TiDBBinding, error)
 	SpaceAuthority
 	ActiveSpaceImageKey(context.Context, string, string) (bool, error)
 	SourceKeys

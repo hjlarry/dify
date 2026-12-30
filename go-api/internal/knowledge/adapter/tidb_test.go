@@ -23,7 +23,9 @@ func TestTiDBProvisioning(t *testing.T) {
 			}
 			w.Write([]byte(`{"clusterId":"test-id"}`))
 		case "GET /v1/clusters/test-id":
-			w.Write([]byte(`{"state":"ACTIVE","userPrefix":"demo","endpoints":{"public":{"host":"test.example"}}}`))
+			w.Write([]byte(`{"state":"ACTIVE","userPrefix":"demo","endpoints":{"public":{"host":"test.example","port":"4000"}}}`))
+		case "GET /v1/clusters/other":
+			w.Write([]byte(`{"endpoints":{"public":{"host":"example.org","port":70000}}}`))
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -34,6 +36,19 @@ func TestTiDBProvisioning(t *testing.T) {
 	id, err := cloud.Create(ctx, "demo", "generated")
 	if err != nil || id != "test-id" {
 		t.Fatal(err)
+	}
+	meta := NewTiDBSQL(server.URL+"/v1", "public", "private")
+	host, port, err := meta(ctx, id)
+	if err != nil || host != "test.example" || port != 4000 {
+		t.Fatal(host, port, err)
+	}
+	for _, invalid := range []string{"../test-id", "other", ""} {
+		if host, port, err = meta(ctx, invalid); err == nil || host != "" || port != 0 {
+			t.Fatal(invalid, host, port, err)
+		}
+	}
+	if NewTiDBSQL(server.URL+"/v1", "", "private") != nil {
+		t.Fatal("missing public key")
 	}
 	account, endpoint, err := cloud.Ready(ctx, id)
 	if err != nil || account != "demo.root" || endpoint != "https://qdrant-test.example" {

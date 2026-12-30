@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"time"
@@ -17,15 +18,26 @@ type tidbCloud struct {
 }
 
 func NewTiDBCloud(base, public, private, project, region string, monthly int) domain.TiDBClusters {
-	if public == "" || private == "" || project == "" || region == "" || monthly < 0 {
+	if project == "" || region == "" || monthly < 0 {
 		return nil
+	}
+	h, ok := tidbAPI(base, public, private)
+	if !ok {
+		return nil
+	}
+	return &tidbCloud{h, region, project, monthly}
+}
+
+func tidbAPI(base, public, private string) (vectorHTTP, bool) {
+	if public == "" || private == "" {
+		return vectorHTTP{}, false
 	}
 	h, err := newVectorHTTP(domain.VectorEndpoint{URL: base}, "", 30*time.Second)
 	if err != nil {
-		return nil
+		return vectorHTTP{}, false
 	}
 	h.client.Transport = &digest.Transport{Username: public, Password: private}
-	return &tidbCloud{h, region, project, monthly}
+	return h, true
 }
 
 var clusterID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
@@ -62,4 +74,33 @@ func (c *tidbCloud) Ready(ctx context.Context, id string) (string, string, error
 		return "", "", domain.ErrVectorPending
 	}
 	return state.Prefix + ".root", "https://qdrant-" + host, nil
+}
+
+// An active binding may predate the current provisioning configuration.
+// Reading its SQL coordinates requires only the Cloud API credentials.
+func NewTiDBSQL(base, public, private string) func(context.Context, string) (string, int, error) {
+	api, ok := tidbAPI(base, public, private)
+	if !ok {
+		return nil
+	}
+	return func(ctx context.Context, id string) (string, int, error) {
+		if !clusterID.MatchString(id) {
+			return "", 0, domain.ErrVectorRoute
+		}
+		var info struct {
+			Endpoints struct {
+				Public struct {
+					Host string
+					Port json.Number
+				}
+			}
+		}
+		err := api.request(ctx, "GET", "/clusters/"+id, nil, &info)
+		host := info.Endpoints.Public.Host
+		port, parseErr := info.Endpoints.Public.Port.Int64()
+		if err != nil || parseErr != nil || port < 1 || port > 65535 || !clusterHost.MatchString(host) || strings.Contains(host, "..") {
+			return "", 0, domain.ErrVectorRoute
+		}
+		return host, int(port), nil
+	}
 }

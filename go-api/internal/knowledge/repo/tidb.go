@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -13,10 +14,18 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
+func (s *Store) TiDBEndpoint(ctx context.Context, tenant string, allocate bool) (domain.VectorEndpoint, error) {
+	b, err := s.TiDBBinding(ctx, tenant, allocate)
+	if err != nil {
+		return domain.VectorEndpoint{}, err
+	}
+	return domain.VectorEndpoint{URL: b.Endpoint, Key: b.Account + ":" + b.Password}, nil
+}
+
 // Workspace ownership is durable. Only the call that inserted the reservation
 // may create a cluster. A timeout without an ID must never trigger another POST.
-func (s *Store) TiDBEndpoint(ctx context.Context, tenant string, allocate bool) (domain.VectorEndpoint, error) {
-	var empty domain.VectorEndpoint
+func (s *Store) TiDBBinding(ctx context.Context, tenant string, allocate bool) (domain.TiDBBinding, error) {
+	var empty domain.TiDBBinding
 	q := sqlc.New(s.Pool)
 	rows, err := q.WorkspaceTiDB(ctx, tenant)
 	if err != nil {
@@ -56,10 +65,10 @@ func (s *Store) TiDBEndpoint(ctx context.Context, tenant string, allocate bool) 
 		}
 		row = rows[0]
 	}
-	if row.Status != "ACTIVE" || row.Account == "" || row.Password == "" || row.Endpoint == "" && !s.TiDBFallback {
+	if row.Status != "ACTIVE" || row.Account == "" || row.Password == "" || row.Endpoint == "" && s.TiDBFallback == "" {
 		return empty, domain.ErrVectorRoute
 	}
-	return domain.VectorEndpoint{URL: row.Endpoint, Key: row.Account + ":" + row.Password}, nil
+	return domain.TiDBBinding{ClusterID: row.ClusterID, Endpoint: cmp.Or(row.Endpoint, s.TiDBFallback), Account: row.Account, Password: row.Password}, nil
 }
 
 func (s *Store) claimTiDB(ctx context.Context, tenant string) error {
@@ -81,7 +90,7 @@ func (s *Store) claimTiDB(ctx context.Context, tenant string) error {
 		if err != nil || len(rows) > 0 {
 			return err
 		}
-		_, err = q.ClaimTiDB(lease.Context, sqlc.ClaimTiDBParams{Tenant: tenant, Fallback: s.TiDBFallback})
+		_, err = q.ClaimTiDB(lease.Context, sqlc.ClaimTiDBParams{Tenant: tenant, Fallback: s.TiDBFallback != ""})
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}

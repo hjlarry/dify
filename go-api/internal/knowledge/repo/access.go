@@ -17,7 +17,7 @@ import (
 
 type Store struct {
 	Clusters        domain.TiDBClusters
-	TiDBFallback    bool
+	TiDBFallback    string
 	Objects         blob.Store
 	KeywordStorage  string
 	Cache           *redis.Client

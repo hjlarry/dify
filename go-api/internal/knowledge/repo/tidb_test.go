@@ -2,6 +2,7 @@ package repo_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -56,6 +57,21 @@ func TestReserveVectorClusterOnce(t *testing.T) {
 	got, err := s.TiDBEndpoint(ctx, a, true)
 	if err != nil || got.URL != "https://idle.example" || got.Key != "test:fixture" || p.calls.Load() != 0 {
 		t.Fatal("idle binding not used", err)
+	}
+	bound, err := s.TiDBBinding(ctx, a, false)
+	if err != nil || bound.ClusterID != "idle" || bound.Account != "test" || bound.Password != "fixture" || bound.Endpoint != got.URL {
+		t.Fatal("unexpected cluster", err)
+	}
+	if data, err := json.Marshal(bound); err != nil || string(data) != "{}" {
+		t.Fatal("binding is serializable")
+	}
+	pgtest.Exec(t, pool, `UPDATE tidb_auth_bindings SET qdrant_endpoint=NULL WHERE tenant_id=$1`, a)
+	if _, err = s.TiDBBinding(ctx, a, false); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal(err)
+	}
+	s.TiDBFallback = "https://gateway.example"
+	if bound, err = s.TiDBBinding(ctx, a, false); err != nil || bound.Endpoint != s.TiDBFallback {
+		t.Fatal("missing fallback", err)
 	}
 	var wg sync.WaitGroup
 	for range 12 {
