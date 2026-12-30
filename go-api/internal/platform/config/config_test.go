@@ -86,6 +86,21 @@ func TestWebPassportDefaults(t *testing.T) {
 	}
 }
 
+func TestMCPRegistrationSettings(t *testing.T) {
+	const ip = "OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR"
+	const global = "OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR"
+	t.Setenv(ip, "")
+	t.Setenv(global, "")
+	if cfg := LoadFromEnv(); cfg.MCPRegistrationPerIP != 20 || cfg.MCPRegistrationGlobal != 400 {
+		t.Fatal("client rate defaults")
+	}
+	t.Setenv(ip, "3")
+	t.Setenv(global, "9")
+	if cfg := LoadFromEnv(); cfg.MCPRegistrationPerIP != 3 || cfg.MCPRegistrationGlobal != 9 {
+		t.Fatal("client rate overrides")
+	}
+}
+
 func TestOpenAPIOptions(t *testing.T) {
 	for _, k := range []string{"OPENAPI_ENABLED", "OPENAPI_MCP_ENABLED", "OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", "KNOWLEDGE_AGENT_ACCESS_ENABLED", "ENABLE_OAUTH_BEARER", "OPENAPI_RATE_LIMIT_PER_TOKEN"} {
 		t.Setenv(k, "")

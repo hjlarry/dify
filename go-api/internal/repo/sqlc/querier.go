@@ -943,6 +943,7 @@ type Querier interface {
 	// itself is not a request to delete anything. The remote cleanup worker
 	// removes bindings and home rows only after the backend acknowledges them.
 	PurgeArchivedAgents(ctx context.Context) (int64, error)
+	PurgeIdleMCPClients(ctx context.Context) error
 	PurgeTraceBatches(ctx context.Context, ids []string) error
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
 	PurgeTraceRuns(ctx context.Context, ids []string) error
@@ -984,6 +985,7 @@ type Querier interface {
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
+	RegisterMCPClient(ctx context.Context, arg RegisterMCPClientParams) error
 	RegisteredPackageFiles(ctx context.Context, arg RegisteredPackageFilesParams) ([]string, error)
 	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)

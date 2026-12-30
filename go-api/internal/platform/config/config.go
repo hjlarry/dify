@@ -219,6 +219,7 @@ type Console struct {
 	TourStartedAt                                                                              *time.Time
 	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
 	DisableKnowledgeMCP, DisableOAuthRegistration                                              bool
+	MCPRegistrationPerIP, MCPRegistrationGlobal                                                int
 	OpenAPIPerMinute                                                                           int
 	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                                 string
 	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                                            bool
@@ -260,6 +261,8 @@ func loadConsole(edition string) Console {
 		DisableKnowledgeMCP:      !envBool("KNOWLEDGE_AGENT_ACCESS_ENABLED", true),
 		DisableOAuthRegistration: !envBool("OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", true),
 		DisableBearer:            !envBool("ENABLE_OAUTH_BEARER", true),
+		MCPRegistrationPerIP:     envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR", 20),
+		MCPRegistrationGlobal:    envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR", 400),
 		OpenAPIPerMinute:         perMinute,
 		CheckUpdateURL:           updateURL,
 		ExploreBanner:            envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),

@@ -1199,3 +1199,20 @@ ALTER TABLE ONLY public.end_user_connection_revision_acceptances
     ADD CONSTRAINT end_user_connection_revision_acceptances_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.end_user_connection_revision_acceptances
     ADD CONSTRAINT end_user_revision_acceptance_end_user_key UNIQUE (tenant_id, app_id, end_user_id, revision_id);
+
+CREATE TABLE public.oauth_clients (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    client_id text NOT NULL,
+    client_id_hash character varying(64) NOT NULL,
+    kind character varying(16) NOT NULL,
+    name character varying(255) NOT NULL,
+    redirect_uris jsonb NOT NULL,
+    metadata_fetched_at timestamp with time zone,
+    last_used_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT oauth_clients_oauth_client_kind_ck_check CHECK (((kind)::text = ANY ((ARRAY['cimd'::character varying, 'dcr'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.oauth_clients
+    ADD CONSTRAINT oauth_client_id_hash_uq UNIQUE (client_id_hash);
+ALTER TABLE ONLY public.oauth_clients
+    ADD CONSTRAINT oauth_client_pkey PRIMARY KEY (id);

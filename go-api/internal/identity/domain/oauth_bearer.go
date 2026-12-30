@@ -17,6 +17,7 @@ type OAuthSession struct {
 }
 
 type OAuthStore interface {
+	RegisterMCPClient(ctx context.Context, client MCPClient) error
 	OAuthSessions(ctx context.Context, account string, page, limit int) ([]OAuthSession, int, error)
 	RevokeOAuthSession(ctx context.Context, account, token string) ([]string, error)
 	MCPConnections(ctx context.Context, account string, resources []string) ([]MCPConnection, error)
