@@ -173,3 +173,80 @@ func (q *Queries) AgentYAMLSkills(ctx context.Context, arg AgentYAMLSkillsParams
 	}
 	return items, nil
 }
+
+const workflowPackageAgents = `-- name: WorkflowPackageAgents :many
+SELECT b.node_id,b.binding_type,b.node_job_config,g.id::text AS agent_id,
+ v.id::text AS snapshot_id,v.config_snapshot,g.name,g.description,g.role,
+ g.icon_type,g.icon,g.icon_background
+FROM workflow_agent_node_bindings b
+JOIN agents g ON g.id=b.agent_id AND g.tenant_id=b.tenant_id AND g.agent_kind='dify_agent'
+JOIN agent_config_snapshots v ON v.id=b.current_snapshot_id AND v.agent_id=g.id AND v.tenant_id=g.tenant_id
+WHERE b.tenant_id=$1::text::uuid AND b.app_id=$2::text::uuid
+ AND b.workflow_id=$3::text::uuid AND b.workflow_version=$4
+ AND b.node_id=ANY($5::text[])
+ORDER BY b.node_id
+`
+
+type WorkflowPackageAgentsParams struct {
+	Tenant   string   `json:"tenant"`
+	App      string   `json:"app"`
+	Workflow string   `json:"workflow"`
+	Version  string   `json:"version"`
+	Nodes    []string `json:"nodes"`
+}
+
+type WorkflowPackageAgentsRow struct {
+	NodeID         string  `json:"node_id"`
+	BindingType    string  `json:"binding_type"`
+	NodeJobConfig  string  `json:"node_job_config"`
+	AgentID        string  `json:"agent_id"`
+	SnapshotID     string  `json:"snapshot_id"`
+	ConfigSnapshot string  `json:"config_snapshot"`
+	Name           string  `json:"name"`
+	Description    string  `json:"description"`
+	Role           *string `json:"role"`
+	IconType       *string `json:"icon_type"`
+	Icon           *string `json:"icon"`
+	IconBackground *string `json:"icon_background"`
+}
+
+// Export the saved binding at this workflow version, even when the author
+// has since created a newer draft or republished the roster Agent.
+func (q *Queries) WorkflowPackageAgents(ctx context.Context, arg WorkflowPackageAgentsParams) ([]WorkflowPackageAgentsRow, error) {
+	rows, err := q.db.Query(ctx, workflowPackageAgents,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Version,
+		arg.Nodes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkflowPackageAgentsRow{}
+	for rows.Next() {
+		var i WorkflowPackageAgentsRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.BindingType,
+			&i.NodeJobConfig,
+			&i.AgentID,
+			&i.SnapshotID,
+			&i.ConfigSnapshot,
+			&i.Name,
+			&i.Description,
+			&i.Role,
+			&i.IconType,
+			&i.Icon,
+			&i.IconBackground,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

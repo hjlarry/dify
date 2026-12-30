@@ -42,3 +42,15 @@ func TestModelAndToolGoogleDependencies(t *testing.T) {
 		t.Fatal(ids)
 	}
 }
+
+func TestWorkflowAgentPackageDependencies(t *testing.T) {
+	soul := map[string]any{"model": map[string]any{"model_provider": "lab/assistant/domestic", "credential_ref": "not-a-plugin"}}
+	d := domain.Document{Workflow: &domain.WorkflowDocument{}, Agents: map[string]any{
+		"agent_1": domain.AgentPackage{Soul: soul},
+		"agent_2": map[string]any{"soul": soul},
+		"agent_3": map[string]any{"soul": map[string]any{"model": map[string]any{"model_provider": "openai"}}},
+	}}
+	if got := d.PluginIDs(); !slices.Equal(got, []string{"lab/assistant", "langgenius/openai"}) {
+		t.Fatal(got)
+	}
+}

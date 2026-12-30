@@ -125,6 +125,18 @@ func (d Document) PluginIDs() []string {
 			}
 		}
 	}
+	for _, raw := range d.Agents {
+		pkg, ok := raw.(AgentPackage)
+		if !ok {
+			pkg.Soul = obj(obj(raw)["soul"])
+		}
+		plugins, err := pkg.PluginIDs()
+		if err == nil {
+			for _, id := range plugins {
+				add(id)
+			}
+		}
+	}
 	slices.Sort(ids)
 	return ids
 }

@@ -1271,6 +1271,9 @@ type Querier interface {
 	// An unavailable Agent falls back to inference from the persisted outputs.
 	WorkflowOutputHeader(ctx context.Context, arg WorkflowOutputHeaderParams) (WorkflowOutputHeaderRow, error)
 	WorkflowOutputRecords(ctx context.Context, arg WorkflowOutputRecordsParams) ([]WorkflowOutputRecordsRow, error)
+	// Export the saved binding at this workflow version, even when the author
+	// has since created a newer draft or republished the roster Agent.
+	WorkflowPackageAgents(ctx context.Context, arg WorkflowPackageAgentsParams) ([]WorkflowPackageAgentsRow, error)
 	WorkflowPreviewCalls(ctx context.Context, arg WorkflowPreviewCallsParams) ([]WorkflowPreviewCallsRow, error)
 	WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error)
 	WorkflowToolCatalog(ctx context.Context, arg WorkflowToolCatalogParams) ([]WorkflowToolCatalogRow, error)

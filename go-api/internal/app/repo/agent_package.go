@@ -54,31 +54,35 @@ func (s *Store) ReadAgentPackage(ctx context.Context, sc domain.Scope, version s
 		if src.Soul == "" {
 			return domain.ErrAgentVersion
 		}
-		if !archive {
-			rows, err := q.AgentYAMLSkills(ctx, sqlc.AgentYAMLSkillsParams{Tenant: sc.Tenant, Agent: sc.Agent, Draft: owner.HasDraft, Snapshot: version})
-			if err != nil {
-				return err
-			}
-			for _, r := range rows {
-				src.WorkspaceSkills = append(src.WorkspaceSkills, domain.PackageSkill{Name: r.Name, DisplayName: r.DisplayName, Description: r.Description, Priority: int(r.Priority)})
-			}
-			return nil
-		}
-		rows, err := q.RuntimeAgentSkills(ctx, sqlc.RuntimeAgentSkillsParams{Tenant: sc.Tenant, Agent: sc.Agent, Draft: owner.HasDraft, Snapshot: version})
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			b := skill.Binding{Name: r.Name, Display: r.DisplayName, Description: r.Description}
-			legacy := !b.ReadManifest(r.Manifest)
-			src.WorkspaceSkills = append(src.WorkspaceSkills, domain.PackageSkill{Name: b.Name, DisplayName: b.Display, Description: b.Description, Priority: int(r.Priority), Key: r.FileKey, Legacy: legacy})
-		}
-		return loadPackageFiles(ctx, q, sc.Tenant, &src)
+		return loadAgentResources(ctx, q, sc, version, owner.HasDraft, archive, &src)
 	})
 	if err != nil {
 		return domain.AgentExportSource{}, err
 	}
 	return src, nil
+}
+
+func loadAgentResources(ctx context.Context, q *sqlc.Queries, sc domain.Scope, version string, draft, archive bool, src *domain.AgentExportSource) error {
+	if !archive {
+		rows, err := q.AgentYAMLSkills(ctx, sqlc.AgentYAMLSkillsParams{Tenant: sc.Tenant, Agent: sc.Agent, Draft: draft, Snapshot: version})
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			src.WorkspaceSkills = append(src.WorkspaceSkills, domain.PackageSkill{Name: r.Name, DisplayName: r.DisplayName, Description: r.Description, Priority: int(r.Priority)})
+		}
+		return nil
+	}
+	rows, err := q.RuntimeAgentSkills(ctx, sqlc.RuntimeAgentSkillsParams{Tenant: sc.Tenant, Agent: sc.Agent, Draft: draft, Snapshot: version})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		b := skill.Binding{Name: r.Name, Display: r.DisplayName, Description: r.Description}
+		legacy := !b.ReadManifest(r.Manifest)
+		src.WorkspaceSkills = append(src.WorkspaceSkills, domain.PackageSkill{Name: b.Name, DisplayName: b.Display, Description: b.Description, Priority: int(r.Priority), Key: r.FileKey, Legacy: legacy})
+	}
+	return loadPackageFiles(ctx, q, sc.Tenant, src)
 }
 
 func loadPackageFiles(ctx context.Context, q *sqlc.Queries, tenant string, src *domain.AgentExportSource) error {

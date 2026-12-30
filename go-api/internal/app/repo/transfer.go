@@ -75,7 +75,10 @@ func (s *Store) Export(ctx context.Context, scope domain.Scope, version string, 
 			return domain.ErrNoVersion
 		}
 		doc.Workflow, err = s.workflowDocument(ctx, q, scope, w, secrets)
-		return err
+		if err != nil {
+			return err
+		}
+		return readWorkflowAgents(ctx, q, scope, w, &doc)
 	})
 	if err != nil {
 		return domain.Document{}, err

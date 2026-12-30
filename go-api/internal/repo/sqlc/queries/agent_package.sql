@@ -34,3 +34,17 @@ FROM upload_files WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.a
 UNION ALL
 SELECT id::text,file_key,mimetype,'',true
 FROM tool_files WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(tools)::text[]::uuid[]);
+
+-- name: WorkflowPackageAgents :many
+-- Export the saved binding at this workflow version, even when the author
+-- has since created a newer draft or republished the roster Agent.
+SELECT b.node_id,b.binding_type,b.node_job_config,g.id::text AS agent_id,
+ v.id::text AS snapshot_id,v.config_snapshot,g.name,g.description,g.role,
+ g.icon_type,g.icon,g.icon_background
+FROM workflow_agent_node_bindings b
+JOIN agents g ON g.id=b.agent_id AND g.tenant_id=b.tenant_id AND g.agent_kind='dify_agent'
+JOIN agent_config_snapshots v ON v.id=b.current_snapshot_id AND v.agent_id=g.id AND v.tenant_id=g.tenant_id
+WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid AND b.app_id=sqlc.arg(app)::text::uuid
+ AND b.workflow_id=sqlc.arg(workflow)::text::uuid AND b.workflow_version=sqlc.arg(version)
+ AND b.node_id=ANY(sqlc.arg(nodes)::text[])
+ORDER BY b.node_id;
