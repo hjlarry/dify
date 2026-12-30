@@ -26,6 +26,8 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+resourceMetadata, c.discoverMCP)
 	mux.HandleFunc("GET "+resourceMetadata+"/{resource_path...}", c.discoverMCP)
 	c.registerMCPOAuth(mux)
+	mux.HandleFunc("GET "+prefix+"mcp/authorize", c.Required(c.mcpConsent))
+	mux.HandleFunc("POST "+prefix+"mcp/authorize", c.browserApproval(c.mcpConsent))
 	c.registerProvider(mux)
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
