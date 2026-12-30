@@ -19,6 +19,7 @@ import (
 )
 
 type Console struct {
+	ReportInstance      domain.ReportInstance
 	FetchClientMetadata domain.ClientMetadataFetcher
 	Social              domain.SocialProviders
 	LookupRelease       domain.ReleaseLookup
@@ -93,11 +94,15 @@ func (c *Console) Install(ctx context.Context, name, email, password, language, 
 		return err
 	}
 	language, zone := domain.LanguageZone(language)
-	return c.Accounts.Install(ctx, domain.Installation{
+	err = c.Accounts.Install(ctx, domain.Installation{
 		AccountID: uuid.NewString(), TenantID: uuid.NewString(), InstanceID: uuid.NewString(),
 		Name: name, Email: strings.ToLower(email), Language: language, Zone: zone, IP: ip,
 		Digest: digest, Salt: base64.StdEncoding.EncodeToString(salt),
 	})
+	if err == nil {
+		_ = c.reportCommunity(ctx, time.Now().UTC(), true)
+	}
+	return err
 }
 
 func (c *Console) RequirePasswordLogin(ctx context.Context) error {
@@ -325,6 +330,34 @@ func (c *Console) CheckAdminKey(token string) error {
 	}
 	if key == "" || !hmac.Equal([]byte(key), []byte(token)) {
 		return domain.Reject(401, "unauthorized", "API key is invalid.")
+	}
+	return nil
+}
+
+func (c *Console) CommunityHeartbeat(ctx context.Context, now time.Time) error {
+	return c.reportCommunity(ctx, now.UTC(), false)
+}
+
+// Install delivery is best effort. A missing receipt is retried at the
+// next eligible heartbeat, without blocking that heartbeat on its success.
+func (c *Console) reportCommunity(ctx context.Context, now time.Time, installOnly bool) error {
+	if c.ReportInstance == nil || c.Config.Edition != "COMMUNITY" {
+		return nil
+	}
+	s, err := c.Accounts.CommunityInstance(ctx)
+	if err != nil || s.ID == "" {
+		return err
+	}
+	if !installOnly && !s.Heartbeat.Before(now.Truncate(24*time.Hour)) {
+		return nil
+	}
+	if !s.Installed && c.ReportInstance(ctx, s, true, now) {
+		if err = c.Accounts.RecordInstanceEvent(ctx, s, true, now); err != nil {
+			return err
+		}
+	}
+	if !installOnly && c.ReportInstance(ctx, s, false, now) {
+		return c.Accounts.RecordInstanceEvent(ctx, s, false, now)
 	}
 	return nil
 }

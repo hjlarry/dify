@@ -158,6 +158,12 @@ Deleting a conversation enqueues cleanup in the same transaction. Workers retry 
 
 The Worker checks plugin subscriptions every `TRIGGER_PROVIDER_REFRESH_INTERVAL` minutes (1 by default). `TRIGGER_PROVIDER_REFRESH_BATCH_SIZE` sets the page size (200). The credential and subscription lookahead settings default to 3,600 seconds each. OAuth credentials rotate within the lookahead window. Provider subscriptions refresh only after expiry. Set `ENABLE_TRIGGER_PROVIDER_REFRESH_TASK=false` to turn off both checks. Keep `TRIGGER_URL`, `CONSOLE_API_URL`, Plugin Daemon and workspace keys consistent across processes.
 
+### Community installation events
+
+The local Compose stack and acceptance tests disable outbound installation telemetry. Standalone processes use the 1.21.1 defaults. Set `DISABLE_TELEMETRY=true`, `DO_NOT_TRACK=true`, `CI=true` or an empty `TELEMETRY_ENDPOINT` on both API and Worker to opt out. This setting is independent of OpenTelemetry tracing.
+
+When enabled in Community, setup posts the instance ID, installation time and version, edition, platform, deployment type, schema version and send time. The Worker checks every `TELEMETRY_HEARTBEAT_INTERVAL_MINUTES` (30 by default) and reports once per UTC day. It retries a missing install receipt before the next heartbeat. The primary endpoint is `https://otel.dify.ai/v1/events`. Network errors can fall back to `https://otel.dify.cn/v1/events`. Set `TELEMETRY_FALLBACK_ENDPOINT` to an empty string to disable fallback. `TELEMETRY_TIMEOUT_SECONDS` defaults to 3 per request.
+
 ### Cloud workflow archives
 
 For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_ENABLED=true`, `ARCHIVE_STORAGE_ENDPOINT`, `ARCHIVE_STORAGE_ACCESS_KEY`, `ARCHIVE_STORAGE_SECRET_KEY`, `ARCHIVE_STORAGE_ARCHIVE_BUCKET` and `ARCHIVE_STORAGE_EXPORT_BUCKET`. Set `ARCHIVE_STORAGE_REGION` and `ARCHIVE_STORAGE_ADDRESS_STYLE` if the endpoint requires them. The local Community stack leaves this feature disabled.

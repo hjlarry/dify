@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -345,4 +346,25 @@ func (s *Store) RefreshAccount(ctx context.Context, id string) error {
 	default:
 		return domain.ErrRefreshAccount
 	}
+}
+
+func (s *Store) CommunityInstance(ctx context.Context) (domain.Instance, error) {
+	q := sqlc.New(s.pool)
+	row, err := q.CommunityInstance(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Instance{}, nil
+	}
+	if err != nil {
+		return domain.Instance{}, err
+	}
+	if row.Instance == "" {
+		row.Instance, err = q.AssignInstance(ctx, sqlc.AssignInstanceParams{Version: row.Version, Instance: uuid.NewString()})
+		if err != nil {
+			return domain.Instance{}, err
+		}
+	}
+	return domain.Instance{ID: row.Instance, Version: row.Version, Setup: row.SetupAt.Time, Installed: row.Reported, Heartbeat: row.LastHeartbeatAt.Time}, nil
+}
+func (s *Store) RecordInstanceEvent(ctx context.Context, v domain.Instance, install bool, at time.Time) error {
+	return sqlc.New(s.pool).RecordInstanceEvent(ctx, sqlc.RecordInstanceEventParams{Version: v.Version, Instance: v.ID, Install: install, At: pgtype.Timestamp{Time: at.UTC(), Valid: true}})
 }

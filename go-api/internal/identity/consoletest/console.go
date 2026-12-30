@@ -43,6 +43,7 @@ func New(t testing.TB, cfg config.Config) *Console {
 	t.Cleanup(func() { cache.Close() })
 	storage := &db.Connections{PG: pgtest.Open(t), Redis: cache}
 	cfg.Edition = "COMMUNITY"
+	cfg.CommunityTelemetry = config.CommunityTelemetry{}
 	cfg.SecretKey = "local-only"
 	cfg.StoragePath = t.TempDir()
 	cfg.PasswordLogin = true

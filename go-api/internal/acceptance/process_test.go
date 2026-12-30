@@ -118,7 +118,7 @@ func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 		cache:   redis,
 		dir:     dir,
 		env: []string{
-			"HOME=" + dir, "PATH=" + dir, "GO_API_ADDR=" + addr, "DATABASE_URL=" + pg.Config().ConnString(),
+			"DISABLE_TELEMETRY=true", "HOME=" + dir, "PATH=" + dir, "GO_API_ADDR=" + addr, "DATABASE_URL=" + pg.Config().ConnString(),
 			"REDIS_URL=redis://" + redis.Addr() + "/0", "SECRET_KEY=" + uuid.NewString(),
 			"CONSOLE_API_URL=" + url, "CONSOLE_WEB_URL=" + url, "SERVICE_API_URL=" + url, "FILES_URL=" + url,
 			"OPENDAL_FS_ROOT=" + dir + "/storage", "STORAGE_LOCAL_PATH=" + dir + "/storage",

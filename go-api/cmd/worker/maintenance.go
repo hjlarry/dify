@@ -61,5 +61,12 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 			})
 		})
 	}
+	if interval := cfg.CommunityTelemetry.Interval; interval > 0 && cfg.Edition == "COMMUNITY" {
+		group.Go(func() error {
+			return schedule.Run(ctx, "community_telemetry_heartbeat", interval, func(work context.Context) error {
+				return b.Console.Auth.CommunityHeartbeat(work, time.Now())
+			})
+		})
+	}
 	return group.Wait()
 }

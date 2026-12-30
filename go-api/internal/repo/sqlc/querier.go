@@ -199,6 +199,7 @@ type Querier interface {
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
 	ArchiveWorkspaceAgents(ctx context.Context, tenant string) error
+	AssignInstance(ctx context.Context, arg AssignInstanceParams) (string, error)
 	AssignSpaceTags(ctx context.Context, arg AssignSpaceTagsParams) error
 	AttachAgentBuild(ctx context.Context, arg AttachAgentBuildParams) (int64, error)
 	AttachAgentRuntimeApp(ctx context.Context, arg AttachAgentRuntimeAppParams) (int64, error)
@@ -341,6 +342,7 @@ type Querier interface {
 	CloseExecutionJob(ctx context.Context, arg CloseExecutionJobParams) (int64, error)
 	CloseTaskCallParents(ctx context.Context, arg CloseTaskCallParentsParams) ([]AgentCallParentRun, error)
 	CloseWorkflowCallParents(ctx context.Context, arg CloseWorkflowCallParentsParams) ([]AgentCallParentRun, error)
+	CommunityInstance(ctx context.Context) (CommunityInstanceRow, error)
 	CompleteCodeLogin(ctx context.Context, arg CompleteCodeLoginParams) (int64, error)
 	CompleteEmptyDelta(ctx context.Context, arg CompleteEmptyDeltaParams) (int64, error)
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
@@ -1145,6 +1147,7 @@ type Querier interface {
 	RecordEndUserHandoff(ctx context.Context, account string) error
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error)
+	RecordInstanceEvent(ctx context.Context, arg RecordInstanceEventParams) error
 	RecordKnowledgeHits(ctx context.Context, arg RecordKnowledgeHitsParams) error
 	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)

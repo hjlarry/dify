@@ -17,6 +17,7 @@ import (
 func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas commercial.SaaSPort, enterprise commercial.EnterprisePort) (transport.Console, transport.ServiceAuth) {
 	accounts := repo.New(store.PG, cfg.StoragePath)
 	console := transport.Console{Auth: &usecase.Console{
+		ReportInstance:      adapter.NewInstanceReporter(cfg.CommunityTelemetry),
 		Social:              adapter.NewSocial(cfg.Console),
 		FetchClientMetadata: adapter.NewMCPMetadataFetcher(),
 		LookupRelease:       adapter.NewReleaseLookup(cfg.CheckUpdateURL),
