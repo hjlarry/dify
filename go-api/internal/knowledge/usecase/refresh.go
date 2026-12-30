@@ -17,6 +17,10 @@ func (s *Service) Refresh(ctx context.Context, j domain.Job) error {
 	if err != nil {
 		return err
 	}
+	if j.Kind == "purge" && j.Details["auto_disable"] == true && w.Source.Enabled {
+		// An explicit enable committed before this delivery.
+		return s.Store.Finish(ctx, j, nil)
+	}
 	var a domain.Scope
 	if w.Current {
 		a, err = s.importActor(ctx, j)

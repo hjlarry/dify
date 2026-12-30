@@ -16,6 +16,8 @@ type Jobs interface {
 	PublishVectors(context.Context, domain.Job, domain.Scope, domain.IndexWork, []string, func(context.Context, []string) error) error
 	PruneLegacyEmbeddings(context.Context, time.Time) error
 	PendingDatasetJobs(context.Context) (int64, error)
+	InactiveDatasets(context.Context, time.Time, string) ([]domain.InactiveDataset, error)
+	DisableInactiveDataset(context.Context, domain.InactiveDataset, time.Time, bool) error
 	QueueDeferredUpgradeCleanup(context.Context) error
 	DetachUploads(context.Context, domain.Job) ([]string, error)
 	IndexWork(context.Context, domain.Job) (domain.IndexWork, error)

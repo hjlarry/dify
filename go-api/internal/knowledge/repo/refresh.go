@@ -40,7 +40,7 @@ func (s *Store) indexWork(ctx context.Context, q *sqlc.Queries, j domain.Job, d 
 		return w, err
 	}
 	w.Index = k
-	if d.Document == "" {
+	if d.Document == "" || j.Kind == "purge" && j.Details["auto_disable"] == true {
 		return w, nil
 	}
 	if j.Kind == "purge" {
@@ -173,7 +173,7 @@ func (s *Store) CommitIndex(ctx context.Context, j domain.Job, a domain.Scope, w
 			}
 		}
 		files := j.IDs("files")
-		if j.Details["settings"] == true {
+		if j.Details["settings"] == true || j.Details["auto_disable"] == true {
 			files = nil
 		}
 		if w.Current && j.Details["rebuild"] == true {

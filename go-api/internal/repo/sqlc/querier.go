@@ -510,6 +510,7 @@ type Querier interface {
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectLogCallOwner(ctx context.Context, arg DirectLogCallOwnerParams) (string, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
+	DisableInactiveDocuments(ctx context.Context, arg DisableInactiveDocumentsParams) (int64, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
 	DisconnectWorkspaceClient(ctx context.Context, arg DisconnectWorkspaceClientParams) (int64, error)
 	DispatchAgentCall(ctx context.Context, arg DispatchAgentCallParams) (AgentCall, error)
@@ -692,6 +693,9 @@ type Querier interface {
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
 	ImportSite(ctx context.Context, arg ImportSiteParams) (int64, error)
+	// Use the same eligibility predicate for discovery and for the locked
+	// recheck. Dataset queries take a shared lock on the parent when recorded.
+	InactiveDatasets(ctx context.Context, arg InactiveDatasetsParams) ([]InactiveDatasetsRow, error)
 	InactiveGuestConnections(ctx context.Context, arg InactiveGuestConnectionsParams) ([]InactiveGuestConnectionsRow, error)
 	InheritChatflowSettings(ctx context.Context, arg InheritChatflowSettingsParams) (InheritChatflowSettingsRow, error)
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
