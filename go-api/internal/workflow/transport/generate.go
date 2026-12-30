@@ -1,18 +1,20 @@
 package transport
 
 import (
+	"errors"
 	"net/http"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
 )
 
 func (a API) editorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /console/api/instruction-generate/template", a.Required(instructionTemplate))
-	for _, route := range []string{"rule-generate", "rule-code-generate", "rule-structured-output-generate"} {
+	for _, route := range []string{"instruction-generate", "rule-generate", "rule-code-generate", "rule-structured-output-generate"} {
 		mux.HandleFunc("POST /console/api/"+route, a.Required(func(w http.ResponseWriter, r *http.Request) { a.generate(w, r, route) }))
 	}
 }
@@ -82,7 +84,11 @@ func (a API) generate(w http.ResponseWriter, r *http.Request, route string) {
 		return
 	}
 	var missing []string
-	for _, key := range []string{"instruction", "model_config"} {
+	fields := []string{"instruction", "model_config"}
+	if route == "instruction-generate" {
+		fields = append([]string{"flow_id"}, fields...)
+	}
+	for _, key := range fields {
 		if _, ok := body[key]; !ok {
 			missing = append(missing, key)
 		}
@@ -111,6 +117,9 @@ func (a API) generate(w http.ResponseWriter, r *http.Request, route string) {
 		}
 	}
 	switch route {
+	case "instruction-generate":
+		a.instruction(w, r, cfg, task, body)
+		return
 	case "rule-generate":
 		out, err = a.Service.GenerateRule(ctx, sc, cfg, "", task, flag)
 	case "rule-code-generate":
@@ -126,6 +135,50 @@ func (a API) generate(w http.ResponseWriter, r *http.Request, route string) {
 	case "rule-structured-output-generate":
 		out, err = a.Service.GenerateSchema(ctx, sc, cfg, task)
 	}
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, out)
+}
+
+func (a API) instruction(w http.ResponseWriter, r *http.Request, cfg workflow.EditorModel, task string, body provider.Object) {
+	ctx := r.Context()
+	flow, _ := body["flow_id"].(string)
+	language := "javascript"
+	for _, k := range []string{"flow_id", "current", "node_id", "language", "ideal_output"} {
+		if raw, present := body[k]; present {
+			if _, ok := raw.(string); !ok {
+				invalidGeneration(w)
+				return
+			}
+		}
+	}
+	if v, ok := body["language"].(string); ok {
+		language = v
+	}
+	node, _ := body["node_id"].(string)
+	current, _ := body["current"].(string)
+	ideal, _ := body["ideal_output"].(string)
+	scene := "app_view_layout"
+	if node == "" {
+		scene = "app_log_and_annotation"
+	}
+	// These requests can copy a draft run or a conversation into a model
+	// prompt. Apply the same scope as the corresponding history reader.
+	sc, err := a.Apps.Authorize(ctx, flow, scene, false)
+	if err != nil {
+		reject(w, err)
+		return
+	}
+	p := domain.Principal{Tenant: sc.Tenant, App: flow, User: sc.Account, Role: "account"}
+	out, err := a.Service.GenerateInstruction(ctx, p, cfg, node, language, generation.Revision{Current: current, Instruction: task, IdealOutput: ideal})
+	var failure workflow.InstructionError
+	if errors.As(err, &failure) {
+		httpserver.WriteJSON(w, 400, provider.Object{"error": failure.Error()})
+		return
+	}
+
 	if err != nil {
 		reject(w, err)
 		return

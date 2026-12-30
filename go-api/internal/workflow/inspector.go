@@ -163,15 +163,7 @@ func (s *Service) ResetVariable(ctx context.Context, p domain.Principal, v domai
 		}
 		raw = []byte(body)
 		if file != "" {
-			store := s.debugFiles(p).Storage
-			if store.Store == nil || store.Objects == nil {
-				return v, ErrVariables
-			}
-			upload, err := store.Store.Upload(ctx, p.Tenant, file)
-			if err != nil || upload.Tenant != p.Tenant || upload.AgentRun != "" {
-				return v, ErrVariables
-			}
-			b, err := store.Bytes(ctx, upload)
+			b, err := s.debugFileBytes(ctx, p, file)
 			var output map[string]json.RawMessage
 			if err != nil || json.Unmarshal(b, &output) != nil {
 				return v, ErrVariables
@@ -203,4 +195,16 @@ func (s *Service) InspectRun(ctx context.Context, p domain.Principal, run, node,
 		return usecase.OutputReport{}, nil, err
 	}
 	return usecase.InspectOutputs(ctx, s.debugFiles(p).Resolve, snap, node, output)
+}
+
+func (s *Service) debugFileBytes(ctx context.Context, p domain.Principal, id string) ([]byte, error) {
+	store := s.debugFiles(p).Storage
+	if store.Store == nil || store.Objects == nil {
+		return nil, ErrVariables
+	}
+	upload, err := store.Store.Upload(ctx, p.Tenant, id)
+	if err != nil || upload.Tenant != p.Tenant || upload.AgentRun != "" {
+		return nil, ErrVariables
+	}
+	return store.Bytes(ctx, upload)
 }

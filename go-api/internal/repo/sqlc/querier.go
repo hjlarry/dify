@@ -1004,6 +1004,10 @@ type Querier interface {
 	// Legacy callers without a managed delegation scope keep their existing
 	// revision. Reattaching an identical file is not a configuration change.
 	ReviseManagedAgentDraft(ctx context.Context, arg ReviseManagedAgentDraftParams) error
+	RevisionChat(ctx context.Context, arg RevisionChatParams) (RevisionChatRow, error)
+	// Keep the original order of JSON input keys and never send unrelated
+	// output, credentials, account details or a whole execution to the editor.
+	RevisionNode(ctx context.Context, arg RevisionNodeParams) (RevisionNodeRow, error)
 	RevokeDatasetKey(ctx context.Context, arg RevokeDatasetKeyParams) (int64, error)
 	RevokeFeedback(ctx context.Context, arg RevokeFeedbackParams) (int64, error)
 	// A key losing its *last* binding would become a tenant-wide credential.

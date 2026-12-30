@@ -61,8 +61,8 @@ func StructuredOutput(raw string) (string, bool) {
 
 func modelJSON(raw string, objectOnly bool) (string, bool) {
 	raw = strings.TrimSpace(raw)
-	if json.Valid([]byte(raw)) {
-		return raw, raw[0] == '{' || !objectOnly && raw[0] == '['
+	if !objectOnly && json.Valid([]byte(raw)) {
+		return raw, raw[0] == '{' || raw[0] == '['
 	}
 	start := strings.IndexByte(raw, '{')
 	if !objectOnly {
