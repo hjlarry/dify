@@ -14,8 +14,8 @@ type Maintenance struct {
 	TriggerBatch                                   int32
 	TriggerCredentialLead, TriggerSubscriptionLead int64
 	Zone                                           string
-	DayStep, OAuthDays, SandboxDays                int
-	OAuth, Embeddings                              bool
+	DayStep, OAuthDays, SandboxDays, ProDays       int
+	OAuth, Embeddings, UnusedDatasets              bool
 	TokenUsage, ConversationInterval               time.Duration
 	ConversationBatch                              int32
 }
@@ -87,16 +87,23 @@ func LoadMaintenance() (Maintenance, error) {
 			}
 		}
 	}
+	if c.UnusedDatasets, err = maintenanceEnabled("ENABLE_CLEAN_UNUSED_DATASETS_TASK", false); err != nil {
+		return c, err
+	}
+	c.ProDays = maintenanceNumber("PLAN_PRO_CLEAN_DAY_SETTING", "7")
+	if c.UnusedDatasets && c.ProDays < 1 {
+		return c, errors.New("PLAN_PRO_CLEAN_DAY_SETTING must be positive")
+	}
 	c.DayStep = maintenanceNumber("CELERY_BEAT_SCHEDULER_TIME", "1")
 	c.OAuthDays = maintenanceNumber("OAUTH_ACCESS_TOKEN_RETENTION_DAYS", "30")
 	c.SandboxDays = maintenanceNumber("PLAN_SANDBOX_CLEAN_DAY_SETTING", "30")
-	if c.DayStep < 1 && (c.OAuth || c.Embeddings) {
+	if c.DayStep < 1 && (c.OAuth || c.Embeddings || c.UnusedDatasets) {
 		return c, errors.New("CELERY_BEAT_SCHEDULER_TIME must be positive")
 	}
 	if c.OAuth && c.OAuthDays <= 0 {
 		return c, errors.New("OAUTH_ACCESS_TOKEN_RETENTION_DAYS must be positive")
 	}
-	if c.Embeddings && c.SandboxDays <= 0 {
+	if (c.Embeddings || c.UnusedDatasets) && c.SandboxDays <= 0 {
 		return c, errors.New("PLAN_SANDBOX_CLEAN_DAY_SETTING must be positive")
 	}
 	return c, nil

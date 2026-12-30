@@ -158,6 +158,15 @@ Deleting a conversation enqueues cleanup in the same transaction. Workers retry 
 
 The Worker checks plugin subscriptions every `TRIGGER_PROVIDER_REFRESH_INTERVAL` minutes (1 by default). `TRIGGER_PROVIDER_REFRESH_BATCH_SIZE` sets the page size (200). The credential and subscription lookahead settings default to 3,600 seconds each. OAuth credentials rotate within the lookahead window. Provider subscriptions refresh only after expiry. Set `ENABLE_TRIGGER_PROVIDER_REFRESH_TASK=false` to turn off both checks. Keep `TRIGGER_URL`, `CONSOLE_API_URL`, Plugin Daemon and workspace keys consistent across processes.
 
+### Inactive legacy knowledge
+
+`ENABLE_CLEAN_UNUSED_DATASETS_TASK` defaults to false. When enabled, the Worker checks at 03:00 on the configured retention days. Check the two settings before enabling this job. The 1.21.1 code applies them in the following order.
+
+1. `PLAN_SANDBOX_CLEAN_DAY_SETTING` applies to **all** workspaces. The default 30-day pass records newly disabled, unarchived documents for notification.
+2. `PLAN_PRO_CLEAN_DAY_SETTING` applies to Sandbox and non-Cloud workspaces. The default 7-day pass adds no notification records. A failed Cloud plan lookup skips that workspace for this pass.
+
+Eligibility requires an older dataset with older active, completed documents, no newer such documents and no newer query. The Worker rechecks the conditions under a dataset lock and skips outstanding indexing work. Disabling retains documents, segments and uploads. Index cleanup runs through retryable jobs for the affected nodes, so a shared vector collection stays available to other datasets. Re-enabling a document schedules index publication again.
+
 ### Dataset queue alerts
 
 Set `ENABLE_DATASETS_QUEUE_MONITOR=true` to check the Go dataset queue every `QUEUE_MONITOR_INTERVAL` minutes (30 by default). A warning is logged when the count reaches `QUEUE_MONITOR_THRESHOLD` (200). This counts due, unfinished PostgreSQL jobs, including expired leases. Delayed retries and live leases are excluded. Pending Celery deliveries must be drained before cutover.

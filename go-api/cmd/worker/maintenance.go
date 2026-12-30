@@ -37,6 +37,11 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 	if c.Embeddings {
 		daily("clean_embedding_cache_task", 2, c.SandboxDays, b.Knowledge.Store.PruneLegacyEmbeddings)
 	}
+	if c.UnusedDatasets {
+		daily("clean_unused_datasets_task", 3, 0, func(work context.Context, now time.Time) error {
+			return b.Knowledge.CleanInactiveDatasets(work, now.AddDate(0, 0, -c.SandboxDays), now.AddDate(0, 0, -c.ProDays))
+		})
+	}
 	if c.TokenUsage > 0 {
 		sessions := identity.NewSessions(b.Storage.Redis, cfg.RedisPrefix)
 		group.Go(func() error {

@@ -1,11 +1,14 @@
 package knowledge_test
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -116,4 +119,78 @@ func TestInactiveDatasetRetention(t *testing.T) {
 			c.expectText(key, ds, "archive", "archive content")
 		})
 	}
+}
+
+type retentionPlans struct {
+	commercial.CommunityPorts
+	plan  map[string]string
+	calls map[string]int
+}
+
+func (p retentionPlans) Subscription(_ context.Context, tenant string, _ bool) (commercial.TenantEntitlements, error) {
+	p.calls[tenant]++
+	plan, ok := p.plan[tenant]
+	if !ok {
+		return commercial.TenantEntitlements{}, errors.New("billing unavailable")
+	}
+	return commercial.TenantEntitlements{Plan: plan, BillingEnabled: true}, nil
+}
+
+func TestInactiveDatasetPlans(t *testing.T) {
+	c := setup(t)
+	ctx, db := t.Context(), c.Storage.PG
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sandbox, paid, unknown := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	plans := retentionPlans{plan: map[string]string{sandbox: "sandbox", paid: "team"}, calls: map[string]int{}}
+	c.svc.Auth.Config.Edition = "CLOUD"
+	c.svc.Auth.SaaS = plans
+	seed := func(tenant, label string, days, n int) {
+		t.Helper()
+		pgtest.Exec(t, db, `WITH base AS (
+            INSERT INTO datasets(tenant_id,name,created_by,indexing_technique,created_at)
+            SELECT $1,$2,gen_random_uuid(),'economy',$3 FROM generate_series(1,$4::int)
+            RETURNING id,tenant_id,created_by,created_at
+        )
+        INSERT INTO documents(tenant_id,dataset_id,"position",data_source_type,batch,name,created_from,created_by,indexing_status,enabled,updated_at)
+        SELECT tenant_id,id,1,'upload_file','fixture',$2,'web',created_by,'completed',true,created_at FROM base`, tenant, label, now.AddDate(0, 0, -days), n)
+	}
+	seed(paid, "old", 31, 53)
+	seed(sandbox, "free", 8, 4)
+	seed(paid, "recent", 15, 2)
+	seed(unknown, "no-billing", 18, 2)
+	seed(paid, "busy", 41, 1)
+	seed(paid, "active", 41, 1)
+	seed(sandbox, "threshold", 7, 1)
+	pgtest.Exec(t, db, `INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind) SELECT tenant_id,id,'ingest' FROM datasets WHERE name='busy'`)
+	pgtest.Exec(t, db, `INSERT INTO documents(tenant_id,dataset_id,"position",data_source_type,batch,name,created_from,created_by,indexing_status,enabled,updated_at)
+        SELECT tenant_id,id,2,'upload_file','second','fresh','web',created_by,'completed',true,$1 FROM datasets WHERE name='active'`, now)
+	run := func() error { return c.svc.CleanInactiveDatasets(ctx, now.AddDate(0, 0, -30), now.AddDate(0, 0, -7)) }
+	if err := run(); err == nil {
+		t.Fatal("missed failed plan lookup")
+	}
+	if plans.calls[sandbox] != 1 || plans.calls[paid] != 1 || plans.calls[unknown] != 1 {
+		t.Fatal("plan calls", plans.calls)
+	}
+	check := func(disabled, logs int) {
+		t.Helper()
+		var total, count int
+		if err := db.QueryRow(ctx, `SELECT count(*),(SELECT count(*) FROM dataset_auto_disable_logs WHERE NOT notified) FROM documents WHERE NOT enabled`).Scan(&total, &count); err != nil || total != disabled || count != logs {
+			t.Fatal("disabled, logs", total, count, err)
+		}
+	}
+	check(57, 53)
+	var ok bool
+	if err := db.QueryRow(ctx, `SELECT bool_and(enabled=(name NOT IN ('old','free'))) FROM documents`).Scan(&ok); err != nil || !ok {
+		t.Fatal("disabled wrong workspace", err)
+	}
+	plans.plan[unknown] = "professional"
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	check(57, 53)
+	c.svc.Auth.Config.Edition = "COMMUNITY"
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	check(61, 53)
 }
