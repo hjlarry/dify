@@ -43,3 +43,14 @@ func (r MCPResource) Paths() []string {
 	}
 	return []string{r.Path}
 }
+
+type KnowledgeConnection struct {
+	Account, Tenant, Grant, Client, Kind string
+	Controls                             []string
+	Enabled                              bool
+}
+
+var (
+	ErrKnowledgeToken     = Reject(401, "invalid_token", "The access token is invalid or expired")
+	ErrKnowledgeAccessOff = Reject(403, "agent_access_disabled", "Agent access is turned off for this workspace")
+)

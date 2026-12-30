@@ -27,3 +27,11 @@ func (s *Store) CountOtherMCPConnections(ctx context.Context, account, tenant, c
 	n, err := sqlc.New(s.pool).CountOtherMCPConnections(ctx, sqlc.CountOtherMCPConnectionsParams{Account: account, Tenant: tenant, ClientRef: clientRef, Resources: resources})
 	return int(n), err
 }
+
+func (s *Store) KnowledgeConnection(ctx context.Context, token, digest string) (domain.KnowledgeConnection, error) {
+	row, err := sqlc.New(s.pool).KnowledgeConnection(ctx, sqlc.KnowledgeConnectionParams{Token: token, Digest: digest, Resource: domain.KnowledgeResource})
+	if err != nil {
+		return domain.KnowledgeConnection{}, notFound(err, domain.ErrKnowledgeToken)
+	}
+	return domain.KnowledgeConnection{Account: row.Account, Tenant: row.Tenant, Grant: row.GrantID, Client: row.ClientName, Kind: row.Kind, Controls: row.Controls, Enabled: row.Enabled}, nil
+}

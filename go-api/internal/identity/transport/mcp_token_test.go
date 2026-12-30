@@ -3,8 +3,10 @@ package transport_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -170,7 +172,8 @@ func TestMCPTokenValidation(t *testing.T) {
 	f.tokenResult(f.tokenForm(tokenPath, f.exchange(code)), 400, "invalid_grant")
 }
 
-func TestMCPTokenKnowledge(t *testing.T) {
+func mintKnowledge(t *testing.T) (*mcpBrowser, string, map[string]any) {
+	t.Helper()
 	f := mcpBrowserFixture(t)
 	f.auth.Config.KnowledgeFS = true
 	f.params.Set("resource", mcpIssuer+domain.OriginalKnowledgeResource)
@@ -179,6 +182,11 @@ func TestMCPTokenKnowledge(t *testing.T) {
 	form := f.exchange(f.authorize(map[string]any{"knowledge_bases": map[string]any{"knowledge_base_ids": []string{id}}}))
 	form.Set("resource", mcpIssuer+domain.OriginalKnowledgeResource)
 	pair := f.tokenResult(f.tokenForm(tokenPath, form), 200, "knowledge:read")
+	return f, id, pair
+}
+
+func TestMCPTokenKnowledge(t *testing.T) {
+	f, id, pair := mintKnowledge(t)
 	f.request("GET", "/workspaces", pair["access_token"].(string), "", 401)
 	var stored string
 	if err := f.db.QueryRow(t.Context(), `select control_space_id::text from knowledge_agent_grant_spaces where tenant_id=$1`, f.tenant).Scan(&stored); err != nil || stored != id {
@@ -189,4 +197,53 @@ func TestMCPTokenKnowledge(t *testing.T) {
 	f.tokenResult(f.tokenForm(oldTokenPath, refresh), 400, "invalid_request")
 	f.auth.Config.DisableKnowledgeMCP = false
 	f.tokenResult(f.tokenForm(oldTokenPath, refresh), 200, "knowledge:read")
+}
+
+func TestMCPKnowledgeConnection(t *testing.T) {
+	f, id, pair := mintKnowledge(t)
+	ctx := t.Context()
+	token := pair["access_token"].(string)
+	conn, err := f.auth.KnowledgeBearer(ctx, token)
+	if err != nil || conn.Account != f.owner || conn.Tenant != f.tenant || conn.Grant == "" || conn.Kind != "oauth" || conn.Client == "" || !slices.Equal(conn.Controls, []string{id}) {
+		t.Fatal(conn, err)
+	}
+	for _, bad := range []string{"dfoa_missing", f.oauth(f.owner, "dfoa_", "openapi:read", f.tenant).secret, f.oauth(f.owner, "dfok_", "", "").secret, f.pat("all", "all")} {
+		if _, err = f.auth.KnowledgeBearer(ctx, bad); !errors.Is(err, domain.ErrKnowledgeToken) {
+			t.Error(err)
+		}
+	}
+	check := func(control string, expected ...string) {
+		t.Helper()
+		got, err := f.auth.AllowedKnowledge(ctx, conn, control)
+		if err != nil || !slices.Equal(got, expected) {
+			t.Error(got, expected, err)
+		}
+	}
+	check("", id)
+	check(id, id)
+	check(f.mcpSpace(f.owner, "all_team_members", false))
+	pgtest.Exec(t, f.db, `insert into knowledge_fs_external_access_policies(tenant_id,control_space_id,personal_agent_enabled) values($1,$2,false)`, f.tenant, id)
+	check(id)
+	pgtest.Exec(t, f.db, `delete from knowledge_fs_external_access_policies where tenant_id=$1`, f.tenant)
+	check("", id)
+	pgtest.Exec(t, f.db, `update knowledge_fs_control_spaces set owner_account_id=gen_random_uuid() where id=$1`, id)
+	check(id)
+	pgtest.Exec(t, f.db, `insert into knowledge_agent_workspace_settings(tenant_id,enabled) values($1,false)`, f.tenant)
+	if _, err = f.auth.KnowledgeBearer(ctx, token); !errors.Is(err, domain.ErrKnowledgeAccessOff) {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, f.db, `delete from knowledge_agent_workspace_settings where tenant_id=$1`, f.tenant)
+	refresh := url.Values{"client_id": {f.client}, "refresh_token": {pair["refresh_token"].(string)}, "grant_type": {"refresh_token"}, "resource": {mcpIssuer + domain.KnowledgeResource}}
+	rotated := f.tokenResult(f.tokenForm(oldTokenPath, refresh), 200, "knowledge:read")
+	if _, err = f.auth.KnowledgeBearer(ctx, token); !errors.Is(err, domain.ErrKnowledgeToken) {
+		t.Fatal("old token", err)
+	}
+	fresh := rotated["access_token"].(string)
+	if _, err = f.auth.KnowledgeBearer(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, f.db, `delete from tenant_account_joins where account_id=$1 and tenant_id=$2`, f.owner, f.tenant)
+	if _, err = f.auth.KnowledgeBearer(ctx, fresh); !errors.Is(err, domain.ErrKnowledgeToken) {
+		t.Fatal("former member", err)
+	}
 }

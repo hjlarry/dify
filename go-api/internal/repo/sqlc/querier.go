@@ -647,6 +647,9 @@ type Querier interface {
 	// simultaneous runs with different input or snapshot grants.
 	KnowledgeChildContext(ctx context.Context, arg KnowledgeChildContextParams) ([]KnowledgeChildContextRow, error)
 	KnowledgeCollection(ctx context.Context, arg KnowledgeCollectionParams) (string, error)
+	// Recheck the token hash and live grant in the same snapshot as membership
+	// and selections. Refresh rotates the hash in place and may race validation.
+	KnowledgeConnection(ctx context.Context, arg KnowledgeConnectionParams) (KnowledgeConnectionRow, error)
 	KnowledgeFileViews(ctx context.Context, arg KnowledgeFileViewsParams) ([]KnowledgeFileViewsRow, error)
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)

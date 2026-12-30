@@ -33,14 +33,8 @@ func (c *Console) OpenBearer(ctx context.Context, token string) (domain.OpenCall
 		return empty, domain.ErrBearerInvalid
 	}
 	digest := domain.OAuthDigest(token)
-	if limit := c.Config.OpenAPIPerMinute; limit > 0 {
-		delay, err := c.Sessions.Reserve(ctx, "token_id:token:"+digest, limit, time.Minute)
-		if err != nil {
-			return empty, err
-		}
-		if delay != 0 {
-			return empty, domain.BearerLimit{RetryAfter: delay}
-		}
+	if err := c.limitBearer(ctx, digest); err != nil {
+		return empty, err
 	}
 	switch {
 	case pat:
@@ -245,6 +239,19 @@ func (c *Console) authorizeBearer(ctx context.Context, caller *domain.OpenCaller
 		}
 		if b.Status != "active" {
 			return domain.Reject(401, "unauthorized", "account is not active")
+		}
+	}
+	return nil
+}
+
+func (c *Console) limitBearer(ctx context.Context, digest string) error {
+	if limit := c.Config.OpenAPIPerMinute; limit > 0 {
+		delay, err := c.Sessions.Reserve(ctx, "token_id:token:"+digest, limit, time.Minute)
+		if err != nil {
+			return err
+		}
+		if delay != 0 {
+			return domain.BearerLimit{RetryAfter: delay}
 		}
 	}
 	return nil

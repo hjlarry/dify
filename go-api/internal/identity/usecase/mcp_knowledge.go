@@ -2,8 +2,10 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 )
@@ -67,7 +69,7 @@ func (c *Console) CheckMCPKnowledge(ctx context.Context, tenant, account string,
 		return nil, err
 	}
 	if !enabled {
-		return nil, domain.Reject(403, "agent_access_disabled", "Agent access is turned off for this workspace")
+		return nil, domain.ErrKnowledgeAccessOff
 	}
 	if len(selected) == 0 || len(selected) > 100 {
 		return nil, domain.Reject(422, "invalid_knowledge_bases", "Choose between 1 and 100 knowledge bases")
@@ -102,4 +104,56 @@ func (c *Console) CheckMCPKnowledge(ctx context.Context, tenant, account string,
 		return nil, &domain.MCPConsentError{Rejection: domain.Reject(422, "knowledge_base_agent_access_blocked", "Agent access is turned off for some knowledge bases"), Details: map[string]any{"knowledge_base_ids": blocked}}
 	}
 	return ids, nil
+}
+
+func (c *Console) KnowledgeBearer(ctx context.Context, token string) (domain.KnowledgeConnection, error) {
+	var empty domain.KnowledgeConnection
+	digest := domain.OAuthDigest(token)
+	if err := c.limitBearer(ctx, digest); err != nil {
+		return empty, err
+	}
+	if !strings.HasPrefix(token, "dfoa_") && !strings.HasPrefix(token, "dfok_") {
+		return empty, domain.ErrKnowledgeToken
+	}
+	b, err := c.Accounts.OAuthBearer(ctx, domain.OAuthCredential{Digest: digest, Resource: domain.KnowledgeResource, AllowGrants: true})
+	if errors.Is(err, domain.ErrBearerInvalid) {
+		return empty, domain.ErrKnowledgeToken
+	}
+	if err != nil {
+		return empty, err
+	}
+	conn, err := c.Accounts.KnowledgeConnection(ctx, b.Token, digest)
+	if err != nil {
+		return empty, err
+	}
+	if !conn.Enabled {
+		return empty, domain.ErrKnowledgeAccessOff
+	}
+	return conn, nil
+}
+
+// Resolve each call against live permissions. A grant can narrow visibility,
+// but it can never restore access lost since consent.
+func (c *Console) AllowedKnowledge(ctx context.Context, conn domain.KnowledgeConnection, requested string) ([]string, error) {
+	controls := conn.Controls
+	if requested != "" {
+		if !slices.Contains(controls, requested) {
+			return nil, nil
+		}
+		controls = []string{requested}
+	}
+	if len(controls) == 0 {
+		return nil, nil
+	}
+	visible, err := c.readableMCPKnowledge(ctx, conn.Tenant, conn.Account, controls)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]string, 0, len(controls))
+	for _, id := range controls {
+		if visible[id] {
+			allowed = append(allowed, id)
+		}
+	}
+	return allowed, nil
 }
