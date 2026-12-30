@@ -10,8 +10,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 func toolDraft(id, marker string) string {
@@ -95,5 +98,73 @@ func TestWorkflowToolBundleExport(t *testing.T) {
 	pgtest.Exec(t, f.db, `UPDATE tool_workflow_providers SET version='unavailable' WHERE id=$1`, second)
 	if got := export(); len(got.Tools) != 1 || got.Tools[0].ProviderID != first {
 		t.Fatal(got.Tools)
+	}
+}
+
+type bundlePolicy struct {
+	commercial.CommunityPorts
+	limit   int64
+	emitted []string
+}
+
+func (p *bundlePolicy) Subscription(_ context.Context, _ string, _ bool) (commercial.TenantEntitlements, error) {
+	return commercial.TenantEntitlements{BillingEnabled: true, Quotas: map[string]commercial.Quota{"apps": {Size: 3, Limit: p.limit}}}, nil
+}
+
+func (p *bundlePolicy) PublishTool(_ context.Context, _ provider.Scope, r provider.StoredProvider) (string, error) {
+	p.emitted = append(p.emitted, r.Workflow.App)
+	return r.Workflow.ImportID, nil
+}
+
+func TestWorkflowToolBundleAdmission(t *testing.T) {
+	f := setup(t)
+	var graph map[string]any
+	if err := dsl.Decode([]byte(`{"nodes":[{"id":"start","data":{"type":"start"}}],"edges":[]}`), &graph); err != nil {
+		t.Fatal(err)
+	}
+	source := domain.Document{Kind: "app", Version: "0.6.0", App: domain.Metadata{Mode: "workflow", Name: "Example"}, Workflow: &domain.WorkflowDocument{Graph: graph, Features: map[string]any{}}}
+	pack := func(doc domain.Document, tools ...dsl.ToolExport) []byte {
+		t.Helper()
+		var b bytes.Buffer
+		if err := f.apps.PackageLimits.WriteAppPackage(t.Context(), &b, doc, domain.AppAssets{}, nil, tools...); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	nested := pack(source)
+	bundle := func(doc domain.Document) []byte {
+		def := domain.PackagedTool{ProviderID: uuid.NewString(), Name: "search", Label: "Search", Labels: []string{}, Icon: map[string]string{"content": "A", "background": "B"}, Parameters: []map[string]string{}}
+		return pack(doc, dsl.ToolExport{Definition: def, Size: int64(len(nested)), Content: bytes.NewReader(nested)})
+	}
+	data := bundle(source)
+	p := &bundlePolicy{limit: 4}
+	f.apps.WorkflowTools = p
+	rbac := &packagePermissions{grant: map[string]bool{"app_import_export_dsl": true}}
+	f.auth.Enterprise = rbac
+	f.auth.Config.RBACEnabled = true
+	f.uploadPackage(data, "Denied", 403)
+	if !slices.Contains(rbac.checks, "tool_manage") {
+		t.Fatal(rbac.checks)
+	}
+	f.auth.Config.RBACEnabled = false
+	f.auth.Config.BillingEnabled = true
+	f.auth.SaaS = p
+	if got := f.uploadPackage(data, "Over quota", 403); got["message"] != domain.ErrQuota.Error() || len(p.emitted) > 0 {
+		t.Fatal(got, p.emitted)
+	}
+	p.limit = 5
+	bad := source
+	bad.Workflow = nil
+	if got := f.uploadPackage(bundle(bad), "Incomplete", 400); got["status"] != "failed" || len(p.emitted) != 1 {
+		t.Fatal(got, p.emitted)
+	}
+	var exists bool
+	if err := f.db.QueryRow(t.Context(), "SELECT EXISTS(SELECT 1 FROM apps WHERE id=$1)", p.emitted[0]).Scan(&exists); err != nil || exists {
+		t.Fatal(err, exists)
+	}
+	got := f.uploadPackage(data, "Restored", 200)
+	warnings := got["warnings"].([]any)
+	if len(p.emitted) != 2 || got["status"] != "completed-with-warnings" || len(warnings) != 2 || warnings[0].(map[string]any)["path"] != "workflow_tools.w_000001.version" || warnings[1].(map[string]any)["path"] != "version" {
+		t.Fatal(got)
 	}
 }

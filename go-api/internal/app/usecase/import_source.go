@@ -135,7 +135,7 @@ func (s *Service) importPackage(ctx context.Context, sc domain.Scope, in Source,
 		return result, err
 	}
 	if len(app.Tools) > 0 {
-		return result, errInvalidAgentPackage
+		return s.importWorkflowTools(ctx, sc, in.ImportOptions, app, result)
 	}
 	return s.apply(ctx, sc, domain.PendingImport{ImportOptions: in.ImportOptions, Content: app.DSL}, result, false, app)
 }

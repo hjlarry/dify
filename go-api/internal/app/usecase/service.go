@@ -23,6 +23,7 @@ type Service struct {
 	Plugins        domain.PluginDependencies
 	Resources      WorkflowResources
 	AgentTools     AgentDeclarations
+	WorkflowTools  WorkflowPublisher
 	Classic        ClassicCatalog
 	Vault          provider.Vault
 	TraceVerifier  TraceVerifier
@@ -66,6 +67,9 @@ func (s *Service) Authorize(ctx context.Context, app, scene string, admin bool) 
 }
 
 func (s *Service) CheckCreation(ctx context.Context, tenant string) error {
+	return s.checkCreation(ctx, tenant, 1)
+}
+func (s *Service) checkCreation(ctx context.Context, tenant string, count int) error {
 	if !s.Auth.Config.BillingEnabled {
 		return nil
 	}
@@ -74,7 +78,7 @@ func (s *Service) CheckCreation(ctx context.Context, tenant string) error {
 		return err
 	}
 	apps := plan.Quotas["apps"]
-	if plan.BillingEnabled && apps.Limit > 0 && apps.Size >= float64(apps.Limit) {
+	if plan.BillingEnabled && apps.Limit > 0 && apps.Size+float64(count) > float64(apps.Limit) {
 		return domain.ErrQuota
 	}
 	return nil

@@ -48,8 +48,9 @@ type ImportOptions struct {
 }
 
 type PendingImport struct {
-	Files    []PackageFile `json:"-"`
-	Warnings []View        `json:"warnings,omitempty"`
+	ToolTargets map[string]ToolTarget `json:"-"`
+	Files       []PackageFile         `json:"-"`
+	Warnings    []View                `json:"warnings,omitempty"`
 	ImportOptions
 	CopySource string  `json:"copy_source,omitempty"`
 	DraftHash  *string `json:"draft_hash,omitempty"`
@@ -114,13 +115,19 @@ func (r *ImportResult) CheckVersion(version string, confirmed bool) error {
 	return nil
 }
 
-func (d *Document) Prepare(o ImportOptions, tenant string) error {
-	m := &d.App
+func (o ImportOptions) ValidateTarget(mode string) error {
 	if o.Target != "" && uuid.Validate(o.Target) != nil {
 		return ErrMissing
 	}
-	if o.ListMode != "" && o.ListMode != "all" && o.ListMode != m.Mode || o.ListMode == "all" && m.Mode == "agent" {
+	if o.ListMode != "" && o.ListMode != "all" && o.ListMode != mode || o.ListMode == "all" && mode == "agent" {
 		return Invalid("App mode does not match this app list.")
+	}
+	return nil
+}
+func (d *Document) Prepare(o ImportOptions, tenant string) error {
+	m := &d.App
+	if err := o.ValidateTarget(m.Mode); err != nil {
+		return err
 	}
 	if o.Name != "" {
 		m.Name = o.Name

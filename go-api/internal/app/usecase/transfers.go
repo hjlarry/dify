@@ -111,6 +111,9 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	if err := result.CheckVersion(doc.Version, confirmed); err != nil {
 		return importFailure(result, err)
 	}
+	if len(pending.ToolTargets) > 0 {
+		doc.RetargetWorkflowTools(pending.ToolTargets)
+	}
 	if doc.App.Mode == "" {
 		return result.Failed("Missing app mode"), nil
 	}
