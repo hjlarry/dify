@@ -1,0 +1,63 @@
+package usecase
+
+import (
+	"context"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
+)
+
+// ProductWrite is defined by a route, never by the submitted JSON.
+type ProductWrite struct {
+	Operation, Input, Reply string
+	Idempotent              bool
+}
+
+func (s *Service) WriteProduct(ctx context.Context, t ProductTarget, cmd ProductWrite, resource string, raw domain.Object, call domain.ProductCall) (domain.Object, error) {
+	op, ok := domain.ProductSpec(cmd.Operation)
+	if !ok || op.Method == "GET" || op.Transport != "json" || call.Payload != nil {
+		return nil, domain.ErrProductRequest
+	}
+	if cmd.Idempotent {
+		if err := domain.ProductIdempotency(call.Idempotency); err != nil {
+			return nil, err
+		}
+	}
+	if cmd.Input != "" {
+		body, err := productPayload(cmd.Input, raw)
+		if err != nil {
+			return nil, productValidation(cmd.Input, raw)
+		}
+		if cmd.Operation == "importSourceWorkflow" && cmd.Input != "SourceWorkflowImportPayload" {
+			body, err = durableImport(body)
+			if err != nil {
+				return nil, err
+			}
+		}
+		call.Payload = body
+	}
+	return s.spaceJSON(ctx, t, cmd.Operation, resource, call, cmd.Reply)
+}
+
+// The Service API page and file shortcuts create durable workflows. The
+// provider ID is a compact JSON pair, including Python's ASCII escaping.
+func durableImport(input domain.Object) (domain.Object, error) {
+	kind, group, key := "online-document-import", "workspaceId", "pageId"
+	items, ok := input["pages"].([]any)
+	if !ok {
+		items, _ = input["files"].([]any)
+		kind, group, key = "online-drive-import", "bucket", "id"
+	}
+	for _, v := range items {
+		item, ok := v.(domain.Object)
+		if !ok {
+			return nil, domain.ErrProductRequest
+		}
+		id, err := pyjson.CompactASCII([]string{productText(item, group), productText(item, key)})
+		if err != nil {
+			return nil, domain.ErrProductRequest
+		}
+		item["providerItemId"] = id
+	}
+	return productPayload("SourceWorkflowImportPayload", domain.Object{"kind": kind, "items": items})
+}

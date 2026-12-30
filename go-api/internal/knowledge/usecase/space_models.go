@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
@@ -293,6 +294,34 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSSourceSyncPolicyPayload"], productModels["KnowledgeFSSourceEditSyncPolicyPayload"], productModels["KnowledgeFSDeferredSyncPolicyPayload"]:
+		return (row["mode"] == "custom") == (row["custom_interval_seconds"] != nil)
+	case productModels["KnowledgeFSOnlineDocumentWorkflowImportPayload"], productModels["KnowledgeFSOnlineDriveWorkflowImportPayload"]:
+		return (row["source_update"] == nil) == (row["desired_sync_policy"] == nil)
+	case productModels["KnowledgeFSCrawlImportPayload"]:
+		if (row["source_update"] == nil) != (row["desired_sync_policy"] == nil) {
+			return false
+		}
+		urls, _ := row["source_urls"].([]any)
+		pages, _ := row["pages"].([]any)
+		if pages != nil && (row["source_update"] != nil || len(pages) != len(urls)) {
+			return false
+		}
+		for i, u := range urls {
+			url, ok := u.(string)
+			url = strings.TrimSpace(url)
+			if !ok || url == "" || utf8.RuneCountInString(url) > 4096 {
+				return false
+			}
+			if pages != nil {
+				page, _ := pages[i].(domain.Object)
+				if page["source_url"] != url {
+					return false
+				}
+			}
+			urls[i] = url
+		}
+		return true
 	case productModels["KnowledgeFSPublicFailureResponse"], productModels["KnowledgeFSSourceCredentialTestResponse"], productModels["KnowledgeFSSourceWorkflowResponse"]:
 		if s.Validate(row) != nil {
 			return false

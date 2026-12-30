@@ -109,7 +109,7 @@ func (c *SpaceClient) productRequest(ctx context.Context, g domain.SpaceGrant, v
 		size += int64(len(data))
 	}
 	if key := v.Idempotency; key != "" {
-		if len(key) < 8 || len(key) > 255 || strings.TrimSpace(key) != key || strings.IndexFunc(key, func(r rune) bool { return r < 32 || r > 126 }) >= 0 {
+		if domain.ProductIdempotency(key) != nil {
 			return nil, 0, domain.ErrProductRequest
 		}
 		size += int64(len("Idempotency-Key") + len(key) + 4)

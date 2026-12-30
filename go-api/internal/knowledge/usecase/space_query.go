@@ -83,6 +83,9 @@ func productValidation(model string, raw domain.Object) error {
 			add(key, "extra_forbidden")
 		}
 	}
+	if len(failure.Violations) == 0 {
+		failure.Violations = []domain.Object{{"field": []string{}, "type": "value_error"}}
+	}
 	return failure
 }
 

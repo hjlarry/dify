@@ -89,3 +89,20 @@ func (e *ProductFailure) Unwrap() error {
 	}
 	return SpaceRejection(e.Status)
 }
+
+func ProductIdempotency(key string) error {
+	code := ""
+	switch {
+	case key == "":
+		code = "string_type"
+	case utf8.RuneCountInString(key) < 8:
+		code = "string_too_short"
+	case utf8.RuneCountInString(key) > 255:
+		code = "string_too_long"
+	case strings.TrimSpace(key) != key || strings.IndexFunc(key, func(r rune) bool { return r < 32 || r > 126 }) >= 0:
+		code = "value_error"
+	default:
+		return nil
+	}
+	return &ProductFailure{Status: 400, Violations: []Object{{"field": []string{"idempotency-key"}, "type": code}}}
+}
