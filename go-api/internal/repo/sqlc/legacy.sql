@@ -1149,3 +1149,17 @@ CREATE TABLE public.exporle_banners (
 );
 ALTER TABLE ONLY public.exporle_banners
     ADD CONSTRAINT exporler_banner_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.oauth_provider_apps (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    app_icon character varying(255) NOT NULL,
+    app_label json DEFAULT '{}'::json NOT NULL,
+    client_id character varying(255) NOT NULL,
+    client_secret character varying(255) NOT NULL,
+    redirect_uris json DEFAULT '[]'::json NOT NULL,
+    scope character varying(255) DEFAULT 'read:name read:email read:avatar read:interface_language read:timezone'::character varying NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    auto_authorize boolean DEFAULT false NOT NULL
+);
+ALTER TABLE ONLY public.oauth_provider_apps
+    ADD CONSTRAINT oauth_provider_app_pkey PRIMARY KEY (id);

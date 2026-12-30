@@ -74,6 +74,8 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	ProviderApplication(context.Context, string) (ProviderApplication, error)
+	ProviderAccount(context.Context, string) (ProviderAccount, error)
 	ExploreBanners(context.Context, string) ([]ExploreBanner, error)
 	AccountTour(context.Context, ConsoleSubject, TourRollout) (TourState, error)
 	PatchAccountTour(context.Context, ConsoleSubject, TourPatch) (TourState, error)
@@ -132,6 +134,10 @@ type AccountStore interface {
 }
 
 type Sessions interface {
+	IssueProviderCode(ctx context.Context, client, account string) (string, error)
+	ExchangeProviderCode(ctx context.Context, client, code string) (ProviderTokens, error)
+	RefreshProviderAccess(ctx context.Context, client, refresh string) (ProviderTokens, error)
+	ResolveProviderAccess(ctx context.Context, client, token string) (string, error)
 	WithWorkspaceQuota(context.Context, func(context.Context, func(context.Context) error) error) error
 	MailQueue
 	AccountDeletionQueue

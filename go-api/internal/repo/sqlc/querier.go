@@ -809,6 +809,7 @@ type Querier interface {
 	NonmemberEmails(ctx context.Context, arg NonmemberEmailsParams) ([]NonmemberEmailsRow, error)
 	NotionBindingExists(ctx context.Context, arg NotionBindingExistsParams) (bool, error)
 	NotionBindings(ctx context.Context, tenant string) ([]NotionBindingsRow, error)
+	OAuthProviderAccount(ctx context.Context, accountID string) (OAuthProviderAccountRow, error)
 	OpaqueFileOwners(ctx context.Context, tenant string) ([]string, error)
 	// Load runtime and permission coordinates together, even for an app with
 	// its Service API switched off. A workspace admin may need to enable it.
@@ -869,6 +870,7 @@ type Querier interface {
 	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
 	PromoteClassicAgent(ctx context.Context, arg PromoteClassicAgentParams) (int64, error)
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
+	ProviderApplications(ctx context.Context, clientID string) ([]ProviderApplicationsRow, error)
 	ProviderModelSettings(ctx context.Context, tenant string) ([]ProviderModelSettingsRow, error)
 	ProviderPreferences(ctx context.Context, tenant string) ([]ProviderPreferencesRow, error)
 	PruneAppTriggers(ctx context.Context, arg PruneAppTriggersParams) error
