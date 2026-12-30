@@ -71,6 +71,9 @@ func (c *Console) CheckMCPKnowledge(ctx context.Context, tenant, account string,
 	if !enabled {
 		return nil, domain.ErrKnowledgeAccessOff
 	}
+	return c.validateKnowledgeSelection(ctx, tenant, account, selected)
+}
+func (c *Console) validateKnowledgeSelection(ctx context.Context, tenant, account string, selected []string) ([]string, error) {
 	if len(selected) == 0 || len(selected) > 100 {
 		return nil, domain.Reject(422, "invalid_knowledge_bases", "Choose between 1 and 100 knowledge bases")
 	}

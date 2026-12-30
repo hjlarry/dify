@@ -52,12 +52,7 @@ func (c Console) mcpConsent(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		redirect, err := c.Auth.DecideMCP(r.Context(), sc, issuer, payload.MCPRequest, payload.MCPAnswer)
 		if err != nil {
-			var detailed *domain.MCPConsentError
-			if errors.As(err, &detailed) {
-				httpserver.WriteJSON(w, detailed.Status, httpserver.ErrorResponse{Status: detailed.Status, Code: detailed.Code, Message: detailed.Message, Details: detailed.Details})
-			} else {
-				WriteError(w, err)
-			}
+			writeConsentError(w, err)
 			return
 		}
 		httpserver.WriteJSON(w, 200, map[string]string{"redirect_to": redirect})
@@ -74,4 +69,13 @@ func (c Console) mcpConsent(w http.ResponseWriter, r *http.Request) {
 		"client":   map[string]string{"kind": page.Client.Kind, "name": page.Client.Name, "redirect_host": page.RedirectHost},
 		"scopes":   page.Scopes, "workspace": map[string]string{"id": sc.ID, "name": sc.Name}, "knowledge_bases": page.Knowledge,
 	})
+}
+
+func writeConsentError(w http.ResponseWriter, err error) {
+	var detailed *domain.MCPConsentError
+	if errors.As(err, &detailed) {
+		httpserver.WriteJSON(w, detailed.Status, httpserver.ErrorResponse{Status: detailed.Status, Code: detailed.Code, Message: detailed.Message, Details: detailed.Details})
+	} else {
+		WriteError(w, err)
+	}
 }

@@ -31,6 +31,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	c.registerProvider(mux)
 	c.registerWeb(mux)
 	c.registerPersonal(mux)
+	c.registerKnowledgeConnections(mux)
 	mux.HandleFunc("GET "+mcpAccountPath, c.personal(c.mcpServer))
 	mux.HandleFunc("GET "+mcpAccountPath+"/connections", c.personal(c.mcpConnections))
 	mux.HandleFunc("DELETE "+mcpAccountPath+"/connections/{grant_id}", c.personal(c.mcpConnections))
