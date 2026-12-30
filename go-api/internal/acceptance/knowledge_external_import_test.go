@@ -259,6 +259,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	d.checkReindexRetry(datasetKey, spacePath, docID)
 	d.checkSmallUpload(datasetKey, spacePath)
 	d.checkDocumentUploads(datasetKey, spacePath)
+	d.checkProfileMigration(datasetKey, spacePath, input["retrieval"].(object))
 
 	// A dataset key must be able to follow its own deletion across a
 	// worker restart. Replay before dispatch must resolve to the same job.
@@ -482,5 +483,36 @@ func (d *deployment) checkQualityReplay(token, space, doc string) {
 	change := object{"expected_revision": report["revision"], "status": "dismissed", "reason": "checked manually"}
 	if row := d.spaceRequest("", "PATCH", path, change, "", 200); row["status"] != "dismissed" {
 		d.T.Fatal(row)
+	}
+}
+
+func (d *deployment) checkProfileMigration(token, space string, profile object) {
+	d.T.Helper()
+	path := space + "/settings"
+	before := d.spaceRequest(token, "GET", path, nil, "", 200)
+	initial := before["active_profile_revisions"].(object)
+	profile["topK"] = 6
+	out := d.spaceRequest("", "PATCH", path, object{"expectedRevision": before["revision"], "retrieval": profile}, "", 200)
+	mid := out["migration"].(object)["id"].(string)
+	if out["settings"].(object)["revision"] != before["revision"] {
+		d.T.Fatal("premature settings update")
+	}
+	stop := d.start("worker")
+	defer stop()
+	d.await("retrieval profile activation", func() bool {
+		migration := d.spaceRequest(token, "GET", path+"/migrations/"+mid, nil, "", 200)
+		switch migration["run_state"] {
+		case "queued", "running":
+			return false
+		}
+		if migration["run_state"] != "succeeded" || migration["checkpoint"] != "activated" {
+			d.T.Fatal(migration)
+		}
+		return true
+	})
+	after := d.spaceRequest("", "GET", path, nil, "", 200)
+	current := after["active_profile_revisions"].(object)
+	if current["retrieval"] == initial["retrieval"] || current["embedding"] != initial["embedding"] || after["retrieval"].(object)["top_k"] != 6.0 {
+		d.T.Fatal(after)
 	}
 }

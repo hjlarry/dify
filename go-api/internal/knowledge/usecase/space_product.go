@@ -112,6 +112,10 @@ func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call dom
 		}
 	}
 	switch model {
+	case "ProfileMigrationResponse":
+		if result["id"] != call.Path["migrationId"] {
+			return nil, domain.ErrRetrieval
+		}
 	case "TraceListResponse", "AnswerTraceResponse":
 		if model == "AnswerTraceResponse" && result["id"] != g.Resource {
 			return nil, domain.ErrRetrieval

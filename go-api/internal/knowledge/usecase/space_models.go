@@ -345,6 +345,13 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSSettingsPayload"]:
+		if row["retrieval"] == nil {
+			return row["embedding"] != nil
+		}
+		profile, _ := row["retrieval"].(domain.Object)
+		rerank, _ := profile["rerank"].(domain.Object)
+		return rerank["enabled"] == true && rerank["model"] != nil
 	case productModels["KnowledgeFSTidySettingsPayload"]:
 		return row["enabled"] != true || row["conflicts"] == false || row["acknowledge_token_usage"] == true
 	case productModels["KnowledgeFSTidyFurtherAction"], productModels["KnowledgeFSTidyActionPayload"]:
