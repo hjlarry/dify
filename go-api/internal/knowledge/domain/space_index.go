@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -314,3 +315,23 @@ func ParseSpaceRequest(data []byte, text bool) (SpaceRequest, error) {
 	}
 	return r, nil
 }
+
+type SpaceMatch struct {
+	ID    string   `json:"id"`
+	Score *float64 `json:"score,omitempty"`
+}
+
+type SpaceIndexResult struct {
+	Points  []SpacePoint   `json:"points"`
+	Matches []SpaceMatch   `json:"matches"`
+	Batches [][]SpaceMatch `json:"match_batches,omitempty"`
+}
+
+// Execute targets one collection and one authorization window. A missing
+// collection is (nil, nil). Any provider failure invalidates all windows.
+type SpaceIndexClient interface {
+	Execute(context.Context, string, SpaceRequest) (*SpaceIndexResult, error)
+	Close() error
+}
+
+type OpenSpaceIndex func(context.Context, SpaceIndex, bool) (SpaceIndexClient, error)

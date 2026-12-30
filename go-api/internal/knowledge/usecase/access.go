@@ -45,6 +45,8 @@ type Access interface {
 }
 
 type Service struct {
+	SpaceBackend      string
+	OpenIndex         domain.OpenSpaceIndex
 	Spaces            *SpaceGateway
 	TiDBSQL           func(context.Context, string) (string, int, error)
 	SendInvestigation domain.SendInvestigation
