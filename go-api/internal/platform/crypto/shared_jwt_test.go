@@ -47,3 +47,37 @@ func TestSharedJWT(t *testing.T) {
 		}
 	}
 }
+
+func TestAudienceJWT(t *testing.T) {
+	now := time.Unix(1780000000, 0)
+	sign := func(payload map[string]any) string {
+		t.Helper()
+		v, err := IssueHS256JWT(payload, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	token := sign(map[string]any{"aud": "one", "exp": now.Unix() + 1})
+	if _, err := VerifyAudienceJWT(token, "test", "one", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyHS256JWT(token, "test", now); err == nil {
+		t.Fatal("audience-bound token accepted as a passport")
+	}
+	if _, err := VerifySharedJWT(token, "test", "one", now); err == nil {
+		t.Fatal("missing key ID accepted for a shared exchange")
+	}
+	if _, err := VerifyAudienceJWT(token, "test", "one", now.Add(time.Second)); !errors.Is(err, ErrExpiredJWT) {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ token, key, aud string }{
+		{token, "wrong", "one"}, {token, "test", "two"}, {token, "test", ""}, {token, "", "one"},
+		{sign(map[string]any{"aud": "one"}), "test", "one"},
+		{sign(map[string]any{"exp": now.Unix() + 30}), "test", "one"},
+	} {
+		if _, err := VerifyAudienceJWT(tc.token, tc.key, tc.aud, now); err == nil {
+			t.Fatal("accepted missing or mismatched claim")
+		}
+	}
+}

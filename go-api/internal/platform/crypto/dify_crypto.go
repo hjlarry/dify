@@ -231,6 +231,15 @@ func VerifySharedJWT(token, secretKey, audience string, now time.Time) (map[stri
 	return verifyHS256(token, secretKey, sharedKeyID, audience, now)
 }
 
+// VerifyAudienceJWT verifies a dated JWT issued by the local API using
+// SECRET_KEY. These tokens carry an audience but no shared service key ID.
+func VerifyAudienceJWT(token, secretKey, audience string, now time.Time) (map[string]any, error) {
+	if secretKey == "" || audience == "" {
+		return nil, ErrInvalidJWT
+	}
+	return verifyHS256(token, secretKey, "", audience, now)
+}
+
 func verifyHS256(token, secretKey, kid, audience string, now time.Time) (map[string]any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
