@@ -12,6 +12,7 @@ import (
 func (a API) registerSpaceUploads(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+spaceRoot+"/uploads", a.consoleSpace(a.stageDocument, true))
 	mux.HandleFunc("DELETE "+spaceRoot+"/uploads/{upload_id}", a.consoleSpace(a.abortStagedDocument, false))
+	mux.HandleFunc("POST "+productSpace+"/documents", a.consoleProduct(a.createSpaceDocument, true))
 	const sessions = productSpace + "/upload-sessions"
 	mux.HandleFunc("POST "+sessions+"/{upload_session_id}/small-file", a.consoleProduct(a.uploadSmallFile, true))
 	create := usecase.ProductWrite{Operation: "createUploadSession", Input: "UploadSessionCreatePayload", Reply: "UploadSessionCreateResponse", Idempotent: true}
@@ -62,4 +63,17 @@ func (a API) abortStagedDocument(w http.ResponseWriter, r *http.Request, user id
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+func (a API) createSpaceDocument(w http.ResponseWriter, r *http.Request, t usecase.ProductTarget) error {
+	if isProductJSON(r) {
+		body, err := productBody(w, r)
+		if err != nil {
+			return err
+		}
+		out, err := a.Service.ClaimStagedDocument(r.Context(), t, body)
+		return respond(w, 202, out, err)
+	}
+	out, err := a.Service.UploadSpaceFile(r.Context(), t, "", spaceUploadReader(w, r))
+	return respond(w, 202, out, err)
 }

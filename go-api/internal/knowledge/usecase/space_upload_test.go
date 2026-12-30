@@ -88,3 +88,48 @@ func TestSpaceSmallUploadConfirmation(t *testing.T) {
 		meta[id] = value
 	}
 }
+
+func TestSpaceAdoptUpload(t *testing.T) {
+	ctx := t.Context()
+	f := Files{Objects: blob.Local{Root: t.TempDir()}}
+	u := domain.StagedUpload{StageKey: domain.StageKey{Tenant: uuid.NewString()}, Remote: uuid.NewString(), Session: uuid.NewString(), Media: "text/markdown", Size: 4, Checksum: "Iw2DWNyOiJC0xY3utikS7i8gNXrpKlzIYbmOaP4xrLU="}
+	u.Key = "upload_files/" + u.Tenant + "/file.md"
+	key := sessionObjectKey(u.Tenant, u.Remote, u.Session)
+	if err := f.Objects.Create(ctx, u.Key, []byte("xxxx")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.adoptStage(ctx, u); !errors.Is(err, domain.ErrSpaceChecksum) {
+		t.Fatal(err)
+	}
+	if _, err := f.SpaceObject(ctx, key); !errors.Is(err, domain.ErrSpaceObjectMissing) {
+		t.Fatal(err)
+	}
+	if err := f.Objects.Replace(ctx, u.Key, []byte("body")); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.adoptStage(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Objects.Remove(ctx, domain.SpaceObjectRoot+key); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.adoptStage(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	other := u
+	other.Key += ".other"
+	if err := f.Objects.Create(ctx, other.Key, []byte("body")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.adoptStage(ctx, other); !errors.Is(err, domain.ErrStageConflict) {
+		t.Fatal(err)
+	}
+	if obj, err := f.SpaceObject(ctx, key); err != nil || obj.Source != u.Key || obj.Metadata["tenant_id"] != u.Tenant || obj.Size != 4 {
+		t.Fatal(obj, err)
+	}
+	if size, err := f.Objects.Size(ctx, domain.SpaceObjectRoot+key); size != 0 || err != nil {
+		t.Fatal(size, err)
+	}
+}

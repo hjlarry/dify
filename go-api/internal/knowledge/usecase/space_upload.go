@@ -118,7 +118,7 @@ func (s *Service) canCompleteSmallUpload(ctx context.Context, g domain.SpaceGran
 	if !errors.As(cause, &failure) || (failure.Status != 0 && failure.Status != 503) || failure.Details["code"] != "KNOWLEDGE_FS_INTERNAL_ERROR" || uuid.Validate(g.Resource) != nil {
 		return false
 	}
-	key := "namespaces/" + g.Tenant + "/spaces/" + g.Space + "/uploads/" + g.Resource + "/source"
+	key := sessionObjectKey(g.Tenant, g.Space, g.Resource)
 	obj, err := s.Files.SpaceObject(ctx, key)
 	if err != nil || obj.Source != "" || obj.Size != int64(len(file.Body)) {
 		return false
@@ -129,12 +129,26 @@ func (s *Service) canCompleteSmallUpload(ctx context.Context, g domain.SpaceGran
 		obj.Metadata["checksum_sha256_base64"] != obj.Checksum {
 		return false
 	}
-	_, stream, err := s.Files.streamSpaceRecord(ctx, obj)
+	return s.Files.verifyUploadBytes(ctx, obj) == nil
+}
+
+func sessionObjectKey(tenant, space, session string) string {
+	return "namespaces/" + tenant + "/spaces/" + space + "/uploads/" + session + "/source"
+}
+
+func (f Files) verifyUploadBytes(ctx context.Context, obj domain.SpaceObject) error {
+	_, stream, err := f.streamSpaceRecord(ctx, obj)
 	if err != nil {
-		return false
+		return err
 	}
 	defer stream.Close()
 	digest := sha256.New()
 	n, err := io.Copy(digest, io.LimitReader(stream, obj.Size+1))
-	return err == nil && n == obj.Size && base64.StdEncoding.EncodeToString(digest.Sum(nil)) == obj.Checksum
+	if err != nil {
+		return domain.ErrSpaceStorage
+	}
+	if n != obj.Size || base64.StdEncoding.EncodeToString(digest.Sum(nil)) != obj.Checksum {
+		return domain.ErrSpaceChecksum
+	}
+	return nil
 }

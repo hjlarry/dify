@@ -51,7 +51,6 @@ PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/knowledge-fs/query-stream
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions/bulk-import
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions/evidence-matches

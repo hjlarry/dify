@@ -247,6 +247,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	docID := d.checkImportedDocument(datasetKey, spacePath)
 	d.checkReindexRetry(datasetKey, spacePath, docID)
 	d.checkSmallUpload(datasetKey, spacePath)
+	d.checkDocumentUploads(datasetKey, spacePath)
 
 	// A dataset key must be able to follow its own deletion across a
 	// worker restart. Replay before dispatch must resolve to the same job.
@@ -377,4 +378,28 @@ func (d *deployment) checkUploadedPublication(token, space, asset, job string, b
 	if !bytes.Equal(got, body) {
 		d.T.Fatalf("downloaded %q, want %q", got, body)
 	}
+}
+
+func (d *deployment) checkDocumentUploads(datasetKey, spacePath string) {
+	d.T.Helper()
+	t := d.T
+	content := []byte("# Stage\n\nClaimed file")
+	staged := d.consoleArchive("knowledge-fs/uploads", "Staged.md", content, 201)
+	claim := func() object {
+		return d.spaceRequest("", "POST", spacePath+"/documents", object{"upload_id": staged["id"]}, "", 202)
+	}
+	accepted := claim()
+	if accepted["status"] != "accepted" || accepted["upload_id"] != staged["id"] {
+		t.Fatal(accepted)
+	}
+	if next := claim(); next["document_asset_id"] != accepted["document_asset_id"] || next["compilation_job_id"] != accepted["compilation_job_id"] {
+		t.Fatal(next)
+	}
+	d.checkUploadedPublication(datasetKey, spacePath, accepted["document_asset_id"].(string), accepted["compilation_job_id"].(string), content)
+	immediate := []byte("# Inline\n\nUploaded directly")
+	direct := d.consoleArchive("knowledge-fs/"+spacePath+"/documents", "Direct.md", immediate, 202)
+	if direct["logical_document_id"] != direct["logical_document"].(object)["id"] || direct["document_revision"] != 1.0 {
+		t.Fatal(direct)
+	}
+	d.checkUploadedPublication(datasetKey, spacePath, direct["asset"].(object)["id"].(string), direct["compilation_job"].(object)["id"].(string), immediate)
 }

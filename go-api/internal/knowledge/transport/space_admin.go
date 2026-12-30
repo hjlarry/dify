@@ -54,9 +54,14 @@ func (a API) registerSpaceAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+productSpace+"/tags", a.consoleSpace(a.spaceTags, true))
 }
 
-func productBody(w http.ResponseWriter, r *http.Request) (object, error) {
+func isProductJSON(r *http.Request) bool {
 	content, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-	if content != "application/json" && !strings.HasSuffix(content, "+json") {
+	content = strings.ToLower(strings.TrimSpace(content))
+	return content == "application/json" || strings.HasPrefix(content, "application/") && strings.HasSuffix(content, "+json")
+}
+
+func productBody(w http.ResponseWriter, r *http.Request) (object, error) {
+	if !isProductJSON(r) {
 		return nil, domain.ErrProductRequest
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
