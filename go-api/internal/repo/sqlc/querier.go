@@ -297,6 +297,7 @@ type Querier interface {
 	ConsoleRunDetail(ctx context.Context, arg ConsoleRunDetailParams) ([]byte, error)
 	ConsoleRunPage(ctx context.Context, arg ConsoleRunPageParams) ([][]byte, error)
 	ConsoleRunPauses(ctx context.Context, arg ConsoleRunPausesParams) ([]ConsoleRunPausesRow, error)
+	ConsoleTraceConfig(ctx context.Context, arg ConsoleTraceConfigParams) (ConsoleTraceConfigRow, error)
 	ConsoleTracePolicy(ctx context.Context, arg ConsoleTracePolicyParams) (string, error)
 	ConsoleWorkflowSandbox(ctx context.Context, arg ConsoleWorkflowSandboxParams) (ConsoleWorkflowSandboxRow, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
@@ -394,6 +395,7 @@ type Querier interface {
 	DeleteTokenRelations(ctx context.Context, arg DeleteTokenRelationsParams) (int64, error)
 	DeleteToolCredential(ctx context.Context, arg DeleteToolCredentialParams) (int64, error)
 	DeleteToolCredentialPermissions(ctx context.Context, arg DeleteToolCredentialPermissionsParams) error
+	DeleteTraceConfig(ctx context.Context, arg DeleteTraceConfigParams) (int64, error)
 	DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) (int64, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
@@ -539,6 +541,7 @@ type Querier interface {
 	InsertSkill(ctx context.Context, arg InsertSkillParams) error
 	InsertSkillFiles(ctx context.Context, arg InsertSkillFilesParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
+	InsertTraceConfig(ctx context.Context, arg InsertTraceConfigParams) (int64, error)
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
@@ -687,6 +690,7 @@ type Querier interface {
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
 	LockToolPublication(ctx context.Context, arg LockToolPublicationParams) (LockToolPublicationRow, error)
+	LockTraceRevision(ctx context.Context, arg LockTraceRevisionParams) (string, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
 	LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error)
 	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
@@ -1010,6 +1014,7 @@ type Querier interface {
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
+	SetTracePolicy(ctx context.Context, arg SetTracePolicyParams) (int64, error)
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
@@ -1114,6 +1119,7 @@ type Querier interface {
 	UpdateSourceCredential(ctx context.Context, arg UpdateSourceCredentialParams) error
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	UpdateToolCredential(ctx context.Context, arg UpdateToolCredentialParams) (int64, error)
+	UpdateTraceConfig(ctx context.Context, arg UpdateTraceConfigParams) (int64, error)
 	UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error
 	UpgradeLegacyAgentMode(ctx context.Context, arg UpgradeLegacyAgentModeParams) (int64, error)
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)

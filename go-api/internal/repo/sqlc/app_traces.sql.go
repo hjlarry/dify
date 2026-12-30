@@ -11,6 +11,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const consoleTraceConfig = `-- name: ConsoleTraceConfig :one
+SELECT coalesce(c.id::text,'')::text AS id,coalesce(c.tracing_config::text,'')::text AS config,
+       coalesce(c.is_active,false)::boolean AS active,c.created_at,c.updated_at
+FROM apps a LEFT JOIN trace_app_config c ON c.app_id=a.id AND c.tracing_provider=$1::text
+WHERE a.id=$2::text::uuid AND a.tenant_id=$3::text::uuid AND a.status='normal'
+ AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+`
+
+type ConsoleTraceConfigParams struct {
+	Provider string `json:"provider"`
+	App      string `json:"app"`
+	Tenant   string `json:"tenant"`
+}
+
+type ConsoleTraceConfigRow struct {
+	ID        string           `json:"id"`
+	Config    string           `json:"config"`
+	Active    bool             `json:"active"`
+	CreatedAt pgtype.Timestamp `json:"created_at"`
+	UpdatedAt pgtype.Timestamp `json:"updated_at"`
+}
+
+func (q *Queries) ConsoleTraceConfig(ctx context.Context, arg ConsoleTraceConfigParams) (ConsoleTraceConfigRow, error) {
+	row := q.db.QueryRow(ctx, consoleTraceConfig, arg.Provider, arg.App, arg.Tenant)
+	var i ConsoleTraceConfigRow
+	err := row.Scan(
+		&i.ID,
+		&i.Config,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const consoleTracePolicy = `-- name: ConsoleTracePolicy :one
 SELECT coalesce(a.tracing,'')::text AS policy
 FROM apps a WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid AND a.status='normal'
@@ -27,6 +62,102 @@ func (q *Queries) ConsoleTracePolicy(ctx context.Context, arg ConsoleTracePolicy
 	var policy string
 	err := row.Scan(&policy)
 	return policy, err
+}
+
+const deleteTraceConfig = `-- name: DeleteTraceConfig :execrows
+DELETE FROM trace_app_config c USING apps a WHERE c.app_id=a.id AND a.id=$1::text::uuid
+ AND a.tenant_id=$2::text::uuid AND c.tracing_provider=$3::text
+`
+
+type DeleteTraceConfigParams struct {
+	App      string `json:"app"`
+	Tenant   string `json:"tenant"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) DeleteTraceConfig(ctx context.Context, arg DeleteTraceConfigParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTraceConfig, arg.App, arg.Tenant, arg.Provider)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertTraceConfig = `-- name: InsertTraceConfig :execrows
+INSERT INTO trace_app_config(app_id,tracing_provider,tracing_config)
+SELECT a.id,$1::text,$2::text::json FROM apps a
+WHERE a.id=$3::text::uuid AND a.tenant_id=$4::text::uuid
+ON CONFLICT(app_id,tracing_provider) DO NOTHING
+`
+
+type InsertTraceConfigParams struct {
+	Provider string `json:"provider"`
+	Config   string `json:"config"`
+	App      string `json:"app"`
+	Tenant   string `json:"tenant"`
+}
+
+func (q *Queries) InsertTraceConfig(ctx context.Context, arg InsertTraceConfigParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertTraceConfig,
+		arg.Provider,
+		arg.Config,
+		arg.App,
+		arg.Tenant,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lockTraceRevision = `-- name: LockTraceRevision :one
+SELECT c.id::text FROM trace_app_config c JOIN apps a ON c.app_id=a.id
+WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+ AND c.id=$3::text::uuid AND c.tracing_provider=$4::text AND c.is_active=$5::boolean
+ AND c.tracing_config::jsonb IS NOT DISTINCT FROM NULLIF($6::text,'')::jsonb
+FOR UPDATE OF c
+`
+
+type LockTraceRevisionParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	Active   bool   `json:"active"`
+	Config   string `json:"config"`
+}
+
+func (q *Queries) LockTraceRevision(ctx context.Context, arg LockTraceRevisionParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockTraceRevision,
+		arg.Tenant,
+		arg.App,
+		arg.ID,
+		arg.Provider,
+		arg.Active,
+		arg.Config,
+	)
+	var c_id string
+	err := row.Scan(&c_id)
+	return c_id, err
+}
+
+const setTracePolicy = `-- name: SetTracePolicy :execrows
+UPDATE apps SET tracing=$1::text,updated_at=now()
+WHERE id=$2::text::uuid AND tenant_id=$3::text::uuid AND status='normal'
+`
+
+type SetTracePolicyParams struct {
+	Policy string `json:"policy"`
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) SetTracePolicy(ctx context.Context, arg SetTracePolicyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setTracePolicy, arg.Policy, arg.App, arg.Tenant)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const traceDestinations = `-- name: TraceDestinations :many
@@ -73,4 +204,35 @@ func (q *Queries) TraceDestinations(ctx context.Context, arg TraceDestinationsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateTraceConfig = `-- name: UpdateTraceConfig :execrows
+UPDATE trace_app_config c SET tracing_config=$1::text::json,
+ is_active=c.is_active OR $2::boolean,updated_at=now()
+FROM apps a WHERE c.app_id=a.id AND a.id=$3::text::uuid AND a.tenant_id=$4::text::uuid
+ AND c.id=$5::text::uuid AND c.tracing_provider=$6::text
+`
+
+type UpdateTraceConfigParams struct {
+	Config   string `json:"config"`
+	Activate bool   `json:"activate"`
+	App      string `json:"app"`
+	Tenant   string `json:"tenant"`
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) UpdateTraceConfig(ctx context.Context, arg UpdateTraceConfigParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateTraceConfig,
+		arg.Config,
+		arg.Activate,
+		arg.App,
+		arg.Tenant,
+		arg.ID,
+		arg.Provider,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

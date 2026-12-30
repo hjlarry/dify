@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -52,4 +53,13 @@ func TraceCapabilities(provider string, collect bool) (View, error) {
 		"agent_spans": true, "session": true, "native_usage": true, "native_cost": true,
 		"trace_url": true, "span_url": true, "export_ack": "accepted",
 	}, nil
+}
+
+type Tracing interface {
+	TracePolicy(context.Context, Scope) (TracePolicy, error)
+	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
+	TraceConfig(ctx context.Context, sc Scope, provider string) (*TraceConfig, error)
+	SaveTraceConfig(ctx context.Context, sc Scope, provider, encrypted string, previous *TraceConfig, activate bool) error
+	DeleteTraceConfig(ctx context.Context, sc Scope, provider string) error
+	SetTracePolicy(ctx context.Context, sc Scope, policy TracePolicy, previous *TraceConfig) error
 }

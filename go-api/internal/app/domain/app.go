@@ -117,8 +117,7 @@ type Store interface {
 	OpenApps(context.Context, OpenAppsFilter) ([]OpenApp, int, error)
 	ExportResults
 	Deletions
-	TracePolicy(ctx context.Context, scope Scope) (TracePolicy, error)
-	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)
+	Tracing
 	SharedSite(context.Context, identity.WebApp) (Site, error)
 	PublicAppInfo(ctx context.Context, tenant, app string) (View, error)
 	SiteByApp(ctx context.Context, tenant, app string) (Site, error)
