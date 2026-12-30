@@ -81,12 +81,23 @@ func (d SpaceDelivery) Valid() bool {
 	return err == nil && attempt.String() == d.Payload[key]
 }
 
-func ParseSpacePublication(data []byte) (SpacePublication, error) {
-	var bad SpacePublication
+func spaceJSON(data []byte) (Object, bool) {
 	var raw Object
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	if len(data) > SpaceFrameBytes || !utf8.Valid(data) || dec.Decode(&raw) != nil || dec.Decode(new(any)) != io.EOF {
+	if !utf8.Valid(data) || dec.Decode(&raw) != nil || raw == nil || dec.Decode(new(any)) != io.EOF {
+		return nil, false
+	}
+	return raw, true
+}
+
+func ParseSpacePublication(data []byte) (SpacePublication, error) {
+	var bad SpacePublication
+	if len(data) > SpaceFrameBytes {
+		return bad, ErrSpaceLocator
+	}
+	raw, ok := spaceJSON(data)
+	if !ok {
 		return bad, ErrSpaceLocator
 	}
 	job := SpacePublication{}
