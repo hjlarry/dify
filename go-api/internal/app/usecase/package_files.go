@@ -54,7 +54,7 @@ func packageFiles(a *dsl.AgentArchive, limits files.UploadLimits) ([]domain.Pack
 	return plan, nil
 }
 
-func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.AgentArchive, f *domain.PackageFile) error {
+func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.ArchiveResources, f *domain.PackageFile) error {
 	if f.Invalid != "" {
 		return nil
 	}
@@ -132,7 +132,7 @@ func (s *Service) importAgentPackage(ctx context.Context, sc domain.Scope, a *ds
 		}
 	}()
 	for i := range plan {
-		if err = s.stagePackageFile(ctx, sc.Tenant, a, &plan[i]); err != nil {
+		if err = s.stagePackageFile(ctx, sc.Tenant, &a.ArchiveResources, &plan[i]); err != nil {
 			return result, err
 		}
 	}

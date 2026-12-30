@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"slices"
+)
 
 type WorkflowAgentSource struct {
 	Ref string
@@ -67,7 +70,7 @@ func (src AppPackageSource) Collect() (Document, AppAssets, error) {
 }
 
 func (a AppAssets) Validate(d Document) error {
-	if d.Kind != "app" {
+	if d.Kind != "app" || validatePackageSite(d.Site) != nil {
 		return ErrInvalid
 	}
 	switch d.App.Mode {
@@ -90,6 +93,9 @@ func (a AppAssets) Validate(d Document) error {
 			if _, ok := a.Agents[ref]; !ok || ref == "" {
 				return ErrInvalid
 			}
+			if _, err := workflowJob(node.Data["agent_job"]); err != nil {
+				return err
+			}
 			used[ref] = true
 		}
 		seen := map[string]bool{}
@@ -110,4 +116,62 @@ func (a AppAssets) Validate(d Document) error {
 		}
 	}
 	return (AgentAssets{Icons: a.Icons}).ValidateIcons(icons...)
+}
+
+func validatePackageSite(site map[string]any) error {
+	for key, v := range site {
+		if _, ok := siteFields[key]; !ok {
+			return ErrInvalid
+		}
+		if v == nil {
+			switch key {
+			case "title", "default_language", "chat_color_theme_inverted", "custom_disclaimer", "show_workflow_steps", "use_icon_as_answer_icon":
+				return ErrInvalid
+			}
+			continue
+		}
+		if key == "default_language" {
+			lang, ok := identity.SupportedLanguage(text(v))
+			if !ok {
+				return ErrInvalid
+			}
+			site[key] = lang
+		}
+		if siteFields[key] == 0 {
+			site[key] = coerceFormScalar(v, "boolean")
+		}
+	}
+	return (&Document{Site: site}).validateSite()
+}
+
+// ReadPackages validates only the envelope and the fields needed to match
+// bundled resources. The DSL importer handles model settings, plugins and
+// version confirmation with the same diagnostics as plain YAML.
+func (a AppAssets) ReadPackages(data map[string]any) (map[string]any, error) {
+	app := obj(data["app"])
+	if app == nil || data["site"] != nil && obj(data["site"]) == nil {
+		return nil, ErrInvalid
+	}
+	kind, icon := text(app["icon_type"]), text(app["icon"])
+	if kind == "image" && app["icon"] != nil {
+		if _, ok := app["icon"].(string); !ok {
+			return nil, ErrInvalid
+		}
+	}
+	doc := Document{Kind: text(data["kind"]), App: Metadata{Mode: text(app["mode"]), IconType: &kind, Icon: &icon}, Site: obj(data["site"])}
+	if len(a.Agents) > 0 {
+		doc.Workflow = &WorkflowDocument{Graph: obj(obj(data["workflow"])["graph"])}
+		doc.Agents = map[string]any{}
+		for ref, raw := range obj(data["agent_packages"]) {
+			pkg, err := ParseAgentPackage(obj(raw))
+			if err != nil {
+				return nil, err
+			}
+			doc.Agents[ref] = pkg
+		}
+	}
+	if err := a.Validate(doc); err != nil {
+		return nil, err
+	}
+	return doc.Agents, nil
 }

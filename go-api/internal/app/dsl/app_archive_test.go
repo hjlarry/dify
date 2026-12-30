@@ -60,3 +60,48 @@ func TestAppPackageResources(t *testing.T) {
 		t.Fatal("accepted unowned resources")
 	}
 }
+
+func TestAppPackageResourceReader(t *testing.T) {
+	for _, count := range []int{0, 1, 2, 5} {
+		d, a, objects, l := sampleAppPackage(t, count)
+		var out bytes.Buffer
+		if err := l.WriteAppPackage(t.Context(), &out, d, a, objects); err != nil {
+			t.Fatal(err)
+		}
+		app, agent, err := l.ReadPackage(t.Context(), bytes.NewReader(out.Bytes()), int64(out.Len()))
+		if err != nil || app == nil || agent != nil || len(app.Assets.Agents) != count || len(app.InvalidSkills) != 0 {
+			t.Fatalf("count %d %v", count, err)
+		}
+		for ref, g := range app.Assets.Agents {
+			if len(g.Skills) != 2 || len(g.Files) != 1 {
+				t.Fatal(ref, g)
+			}
+			var got bytes.Buffer
+			if err = app.CopyAsset(&got, g.Files[0].ID); err != nil || got.String() != "File content" {
+				t.Fatal(ref, err)
+			}
+		}
+	}
+}
+
+func TestAppPackageEnvelope(t *testing.T) {
+	_, _, _, limits := sampleRoster(t, 0)
+	read := func(extra string) (*AppArchive, error) {
+		t.Helper()
+		data, err := Pack([]byte("kind: app\napp: {name: Test, mode: workflow}\n" + extra))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _, err := limits.ReadPackage(t.Context(), bytes.NewReader(data), int64(len(data)))
+		return p, err
+	}
+	for _, bad := range []string{"site: {id: foreign}", "site: {default_language: arbitrary}", "site: {title: null}", "site: {icon_type: image, icon: i_000001}", "site: {show_workflow_steps: not_boolean}"} {
+		if _, err := read(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	p, err := read("site: {default_language: uk-UA, show_workflow_steps: 'false'}\nversion: 0.9.1\n")
+	if err != nil || p.Site["default_language"] != "en-US" || p.Site["show_workflow_steps"] != false {
+		t.Fatal(err, p)
+	}
+}

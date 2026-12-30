@@ -28,19 +28,27 @@ func (m *agentMember) UnmarshalJSON(raw []byte) error {
 // AgentArchive holds only validated metadata and references into the caller's
 // open archive. A damaged skill is reported separately and cannot be copied.
 type AgentArchive struct {
-	Document      domain.AgentDocument
-	Assets        domain.AgentAssets
+	Document domain.AgentDocument
+	Assets   domain.AgentAssets
+	ArchiveResources
+}
+
+// ArchiveResources borrows the seekable archive for the life of the request.
+type ArchiveResources struct {
 	InvalidSkills map[string]string
 	files         packageIndex
 	members       map[string]agentMember
 }
 
-func (p *AgentArchive) ResourceInfo(id string) (size int64, digest string) {
+func newResources(files packageIndex) ArchiveResources {
+	return ArchiveResources{files: files, members: map[string]agentMember{}, InvalidSkills: map[string]string{}}
+}
+func (p *ArchiveResources) ResourceInfo(id string) (size int64, digest string) {
 	item := p.members[id]
 	return item.Size, item.SHA
 }
 
-func (p *AgentArchive) CopyAsset(dst io.Writer, id string) error {
+func (p *ArchiveResources) CopyAsset(dst io.Writer, id string) error {
 	item, exists := p.members[id]
 	if !exists || p.InvalidSkills[id] != "" {
 		return ErrPackage
@@ -64,17 +72,15 @@ func (s archiveSource) ReadAt(b []byte, off int64) (int, error) {
 // roster App may be imported. An optional signature is size checked but
 // conveys no trust or permission to the importer.
 func (l AgentLimits) ReadAgentPackage(ctx context.Context, input io.ReaderAt, size int64) (*AgentArchive, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	files, err := indexPackage(archiveSource{ctx, input}, size, l.Bytes, l.Entries)
+	files, header, err := l.openPackage(ctx, input, size)
 	if err != nil {
 		return nil, err
 	}
-	header, err := readMember(files["manifest.yaml"], int(l.Document))
-	if err != nil {
-		return nil, err
-	}
+	return l.readRoster(ctx, files, header)
+}
+
+func (l AgentLimits) readRoster(ctx context.Context, files packageIndex, header []byte) (*AgentArchive, error) {
+	var err error
 	var index rosterIndex
 	if packageYAML(header, &index) != nil {
 		return nil, ErrPackage
@@ -105,7 +111,7 @@ func (l AgentLimits) ReadAgentPackage(ctx context.Context, input io.ReaderAt, si
 	if result.CheckVersion(doc.Version, false) != nil || result.Status == "pending" {
 		return nil, ErrPackage
 	}
-	p := &AgentArchive{Document: doc, files: files, members: map[string]agentMember{}, InvalidSkills: map[string]string{}}
+	p := &AgentArchive{Document: doc, ArchiveResources: newResources(files)}
 	expected := map[string]bool{"manifest.yaml": true, app.Path: true}
 	if sig := files["signature.sig"]; sig != nil {
 		if err = copyMember(io.Discard, sig, int64(sig.UncompressedSize64), 64<<10, ""); err != nil {
@@ -132,13 +138,13 @@ func (l AgentLimits) ReadAgentPackage(ctx context.Context, input io.ReaderAt, si
 	if len(expected) != len(files) || p.Assets.Validate(pkg) != nil || p.Assets.ValidateIcons(doc.App, doc.Site, pkg.Metadata) != nil {
 		return nil, ErrPackage
 	}
-	if err = l.checkMembers(ctx, p, index); err != nil {
+	if err = l.checkMembers(ctx, &p.ArchiveResources, index); err != nil {
 		return nil, err
 	}
 	return p, nil
 }
 
-func (l AgentLimits) checkMembers(ctx context.Context, p *AgentArchive, index rosterIndex) error {
+func (l AgentLimits) checkMembers(ctx context.Context, p *ArchiveResources, index rosterIndex) error {
 	remaining := l.Bytes
 	for _, member := range index.Skills {
 		if err := ctx.Err(); err != nil {
