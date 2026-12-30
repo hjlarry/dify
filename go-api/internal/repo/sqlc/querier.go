@@ -300,6 +300,7 @@ type Querier interface {
 	ClaimCallObservation(ctx context.Context, arg ClaimCallObservationParams) (ClaimCallObservationRow, error)
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
+	ClaimInitialSource(ctx context.Context, arg ClaimInitialSourceParams) (ClaimInitialSourceRow, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimNetworkCleanup(ctx context.Context) (ClaimNetworkCleanupRow, error)
 	// A fresh lease identity per attempt prevents a late response from
@@ -1292,6 +1293,7 @@ type Querier interface {
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
 	SettleAgentInvestigation(ctx context.Context, arg SettleAgentInvestigationParams) (int64, error)
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
+	SettleInitialSource(ctx context.Context, arg SettleInitialSourceParams) (int64, error)
 	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
 	// Both publication and grant issuance acquire the app before space epochs.
@@ -1332,6 +1334,7 @@ type Querier interface {
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
+	StageInitialSource(ctx context.Context, arg StageInitialSourceParams) (int64, error)
 	StageNetworkCleanup(ctx context.Context, arg StageNetworkCleanupParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error

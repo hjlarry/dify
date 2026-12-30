@@ -22,7 +22,8 @@ func TestSpaceCreation(t *testing.T) {
 		if err := dec.Decode(&v); err != nil {
 			t.Fatal(err)
 		}
-		return ParseSpaceCreation(v)
+		created, err := ParseSpaceCreation(v)
+		return created, created.Initial, err
 	}
 	c, input, err := parse(profile + "," + web)
 	if err != nil {

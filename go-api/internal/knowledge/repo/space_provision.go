@@ -38,7 +38,10 @@ func (s *Store) CreateSpace(ctx context.Context, tenant, owner string, c domain.
 				return domain.ErrProductConflict
 			}
 			result, err = c.Result(existing.Control, existing.State, existing.Payload)
-			return err
+			if err != nil {
+				return err
+			}
+			return stageInitialSource(ctx, q, c, result)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -67,7 +70,10 @@ func (s *Store) CreateSpace(ctx context.Context, tenant, owner string, c domain.
 			return err
 		}
 		result, err = c.Result(r.Control, "provisioning", payload)
-		return err
+		if err != nil {
+			return err
+		}
+		return stageInitialSource(ctx, q, c, result)
 	})
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {

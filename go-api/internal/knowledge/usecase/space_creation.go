@@ -24,24 +24,24 @@ func validRetrievalProfile(v domain.Object) bool {
 	return rerank["enabled"] == true && rerank["model"] != nil && (threshold["enabled"] != true || threshold["value"] != nil)
 }
 
-func ParseSpaceCreation(body domain.Object) (domain.SpaceCreation, domain.Object, error) {
+func ParseSpaceCreation(body domain.Object) (domain.SpaceCreation, error) {
 	var c domain.SpaceCreation
 	data, err := productResponse("KnowledgeFSSpaceCreatePayload", body)
 	if err != nil {
-		return c, nil, domain.ErrProductRequest
+		return c, domain.ErrProductRequest
 	}
 	c.Visibility, _ = data["visibility"].(string)
 	seen := map[string]bool{}
 	for _, item := range data["members"].([]any) {
 		id := item.(domain.Object)["account_id"].(string)
 		if seen[id] {
-			return c, nil, domain.ErrProductRequest
+			return c, domain.ErrProductRequest
 		}
 		seen[id] = true
 		c.Members = append(c.Members, id)
 	}
 	if (c.Visibility == "partial_members") != (len(c.Members) > 0) {
-		return c, nil, domain.ErrProductRequest
+		return c, domain.ErrProductRequest
 	}
 	r := &c.Request
 	r.Name = data["name"].(string)
@@ -54,17 +54,18 @@ func ParseSpaceCreation(body domain.Object) (domain.SpaceCreation, domain.Object
 	}
 	if profile, ok := data["retrieval"].(domain.Object); ok {
 		if r.Model == nil || !validRetrievalProfile(profile) {
-			return c, nil, domain.ErrProductRequest
+			return c, domain.ErrProductRequest
 		}
 		r.Profile = serializeModel(productModels["KnowledgeFSRetrievalProfileIntent"], profile).(domain.Object)
 	}
 	source, _ := data["initial_source"].(domain.Object)
 	if source != nil {
 		if err := validateInitialSource(source); err != nil {
-			return c, nil, err
+			return c, err
 		}
 	}
-	return c, source, nil
+	c.Initial = source
+	return c, nil
 }
 
 func sourceFingerprint(v domain.Object) (string, error) {

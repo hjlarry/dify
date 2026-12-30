@@ -11,6 +11,7 @@ type SpaceCreation struct {
 	Owner, Visibility string
 	Members           []string
 	Request           ProvisionRequest
+	Initial           Object
 }
 
 type SpaceCreated struct {

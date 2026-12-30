@@ -7,6 +7,7 @@ import (
 )
 
 type SpaceAdministration interface {
+	InitialSourceStore
 	CreateSpace(context.Context, string, string, domain.SpaceCreation) (domain.SpaceCreated, error)
 	DeleteSpace(context.Context, domain.SpaceSubject) error
 	SpaceMembers(context.Context, domain.SpaceSubject, []domain.SpaceMember) ([]domain.SpaceMember, error)
@@ -28,4 +29,9 @@ func (s *Service) SpaceSubject(ctx context.Context, tenant, account, id string) 
 	}
 	a.Permissions = keys[id]
 	return a, nil
+}
+
+type InitialSourceStore interface {
+	ClaimInitialSource(context.Context, int) (*domain.InitialSource, error)
+	SettleInitialSource(context.Context, domain.InitialSource, domain.InitialOutcome) error
 }
