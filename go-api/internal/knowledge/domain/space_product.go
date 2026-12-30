@@ -72,11 +72,17 @@ func (a SpaceAccess) productPolicy() (SpacePolicy, error) {
 	return SpacePolicy{Operation: op.Operation, Action: op.Action, ResourceType: op.Resource, Permission: op.Permission}, nil
 }
 
+type SpaceUpload struct {
+	Filename, ContentType string
+	Body                  []byte
+}
+
 // ProductCall carries only values prepared by Dify. The operation named by
 // the grant determines the method, path, space and primary resource.
 type ProductCall struct {
 	Path, Query         map[string]string
 	Payload             any
+	Upload              *SpaceUpload
 	Idempotency, Images string
 }
 

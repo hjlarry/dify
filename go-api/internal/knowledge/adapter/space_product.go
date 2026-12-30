@@ -70,7 +70,7 @@ func productPath(g domain.SpaceGrant, op domain.ProductOperation, v domain.Produ
 		}
 		query.Set(k, val)
 	}
-	if !nested && (op.Resource == "job" || op.Resource == "query" || op.Resource == "research_task") {
+	if !nested && (op.Resource == "job" || op.Resource == "query" || op.Resource == "research_task" || op.Resource == "upload_session" && op.Transport == "binary") {
 		query.Set("knowledgeSpaceId", g.Space)
 	}
 	if len(query) > 0 {
@@ -127,6 +127,14 @@ func (c *SpaceClient) productRequest(ctx context.Context, g domain.SpaceGrant, v
 	if err != nil {
 		return nil, 0, domain.ErrProductOperation
 	}
+	if v.Upload != nil {
+		if v.Payload != nil || v.Idempotency != "" || v.Images != "" || len(v.Path)+len(v.Query) != 0 {
+			return nil, 0, domain.ErrProductRequest
+		}
+		if err := setUploadBody(req, op, *v.Upload); err != nil {
+			return nil, 0, err
+		}
+	}
 	if v.Idempotency != "" {
 		req.Header.Set("Idempotency-Key", v.Idempotency)
 	}
@@ -143,7 +151,18 @@ func (c *SpaceClient) ProductJSON(ctx context.Context, g domain.SpaceGrant, v do
 		ctx, cancel = context.WithTimeout(ctx, c.ProductTimeout)
 		defer cancel()
 	}
-	req, limit, err := c.productRequest(ctx, g, v, "json")
+	transport := "json"
+	if v.Upload != nil {
+		switch g.Operation {
+		case "createDocument":
+			transport = "multipart"
+		case "uploadSmallFile":
+			transport = "binary"
+		default:
+			return nil, domain.ErrProductOperation
+		}
+	}
+	req, limit, err := c.productRequest(ctx, g, v, transport)
 	if err != nil {
 		return nil, err
 	}

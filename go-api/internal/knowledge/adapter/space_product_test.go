@@ -139,3 +139,72 @@ func TestProductJSONReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func TestProductFileRequests(t *testing.T) {
+	const content = "body\x00\xff"
+	var calls atomic.Int32
+	paths := make(chan string, 2)
+	client, g := knowledgeReader(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") != "Bearer short-lived" || r.Header.Get("X-Trace-Id") != "trace" || r.Method != "POST" || r.ContentLength <= 0 {
+			t.Error("wrong file headers")
+		}
+		if r.Header.Get("Content-Type") == "application/octet-stream" {
+			b, err := io.ReadAll(r.Body)
+			if err != nil || string(b) != content || int64(len(content)) != r.ContentLength {
+				t.Error("binary", err)
+			}
+		} else {
+			reader, err := r.MultipartReader()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			part, err := reader.NextPart()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			b, err := io.ReadAll(part)
+			if err != nil || part.FormName() != "file" || part.FileName() != "原文.txt" || part.Header.Get("Content-Type") != "text/plain" || string(b) != content {
+				t.Error("multipart", err)
+			}
+			if _, err := reader.NextPart(); err != io.EOF {
+				t.Error("extra part")
+			}
+		}
+		paths <- r.URL.RequestURI()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}, time.Second)
+	g.Product, g.Connection = true, ""
+	file := domain.SpaceUpload{Filename: "原文.txt", ContentType: "text/plain", Body: []byte(content)}
+	for _, item := range []struct{ op, resource, path string }{
+		{"createDocument", "", "/prefix/knowledge-spaces/" + g.Space + "/documents"},
+		{"uploadSmallFile", "one", "/prefix/upload-sessions/one/small-file?knowledgeSpaceId=" + g.Space},
+	} {
+		g.Operation, g.Resource = item.op, item.resource
+		got, err := client.ProductJSON(t.Context(), g, domain.ProductCall{Upload: &file})
+		if err != nil || got.(domain.Object)["ok"] != true {
+			t.Fatal(got, err)
+		}
+		if path := <-paths; path != item.path {
+			t.Fatal(path)
+		}
+	}
+	g.Operation, g.Resource = "createDocument", ""
+	for _, bad := range []domain.ProductCall{
+		{Upload: &domain.SpaceUpload{Filename: "name\n", ContentType: "text/plain", Body: file.Body}},
+		{Upload: &domain.SpaceUpload{Body: make([]byte, (15<<20)+1)}},
+		{Upload: &file, Query: map[string]string{"knowledgeSpaceId": "other"}},
+		{Upload: &file, Payload: domain.Object{}},
+		{Upload: &domain.SpaceUpload{}},
+		{Payload: domain.Object{}},
+	} {
+		if _, err := client.ProductJSON(t.Context(), g, bad); err == nil {
+			t.Fatal("invalid file accepted")
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatal(calls.Load())
+	}
+}
