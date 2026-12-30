@@ -104,3 +104,7 @@ func (s *Store) CompleteSocialLogin(ctx context.Context, a domain.LoginAccount, 
 	}
 	return nil
 }
+
+func (s *Store) RecordEndUserHandoff(ctx context.Context, id string) error {
+	return sqlc.New(s.pool).RecordEndUserHandoff(ctx, id)
+}

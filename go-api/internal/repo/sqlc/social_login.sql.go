@@ -76,6 +76,17 @@ func (q *Queries) LinkSocialAccount(ctx context.Context, arg LinkSocialAccountPa
 	return result.RowsAffected(), nil
 }
 
+const recordEndUserHandoff = `-- name: RecordEndUserHandoff :exec
+UPDATE accounts SET be_end_user_at=now()
+WHERE id=$1::text::uuid AND status IN ('active','uninitialized')
+  AND (be_end_user_at IS NULL OR be_end_user_at>now())
+`
+
+func (q *Queries) RecordEndUserHandoff(ctx context.Context, account string) error {
+	_, err := q.db.Exec(ctx, recordEndUserHandoff, account)
+	return err
+}
+
 const socialAccount = `-- name: SocialAccount :one
 SELECT a.id::text AS account,a.email,a.name,a.status FROM account_integrates i
 JOIN accounts a ON a.id=i.account_id

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 )
 
 type SocialLogin struct {
@@ -187,4 +189,26 @@ func (c *Console) socialWorkspace(ctx context.Context, a domain.LoginAccount, fr
 		}
 	}
 	return active, err
+}
+
+// PersonalSession gives a direct portal return its own proof with precisely
+// the Console login expiry. A PKCE resume must complete on the initiating tab.
+func (c *Console) PersonalSession(ctx context.Context, access string) (string, time.Time, error) {
+	if !c.Config.WebappAccountLogin {
+		return "", time.Time{}, domain.ErrSession
+	}
+	claims := c.verify(access, passport)
+	id, _ := claims["user_id"].(string)
+	expires, ok := claims["exp"].(float64)
+	if !ok || uuid.Validate(id) != nil || claims["iss"] != c.Config.Edition || claims["token_source"] != nil {
+		return "", time.Time{}, domain.ErrSession
+	}
+	token, err := crypto.IssueHS256JWT(map[string]any{"sub": "Web API Account Login", "token_source": "webapp_account_login", "user_id": id, "auth_type": "internal", "exp": int64(expires)}, c.Config.SecretKey)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if err = c.Accounts.RecordEndUserHandoff(ctx, id); err != nil {
+		return "", time.Time{}, err
+	}
+	return token, time.Unix(int64(expires), 0).UTC(), nil
 }

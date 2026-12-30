@@ -12,6 +12,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -191,5 +192,51 @@ func TestSocialAccountOnly(t *testing.T) {
 	}
 	if active, err := f.auth.Accounts.HasActiveWorkspace(ctx, a.ID); !active || err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSocialPersonalSession(t *testing.T) {
+	f := socialFixture(t)
+	f.auth.Config.AllowRegister = true
+	ctx := t.Context()
+	cmd := socialInput()
+	cmd.EndUser = true
+	out, err := f.auth.CompleteSocial(ctx, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = f.auth.PersonalSession(ctx, out.Tokens.Access); !errors.Is(err, domain.ErrSession) {
+		t.Fatal("disabled", err)
+	}
+	f.auth.Config.WebappAccountLogin = true
+	proof, expiry, err := f.auth.PersonalSession(ctx, out.Tokens.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := func(token string) map[string]any {
+		t.Helper()
+		claims, err := crypto.VerifyHS256JWT(token, f.auth.Config.SecretKey, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return claims
+	}
+	a, p := verify(out.Tokens.Access), verify(proof)
+	if p["token_source"] != "webapp_account_login" || p["auth_type"] != "internal" || p["sub"] != "Web API Account Login" || p["exp"] != a["exp"] || p["exp"] != float64(expiry.Unix()) || p["user_id"] != a["user_id"] {
+		t.Fatal("incorrect portal identity")
+	}
+	var first time.Time
+	if err := f.db.QueryRow(ctx, `select be_end_user_at from accounts where id=$1 and status='uninitialized'`, p["user_id"]).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = f.auth.PersonalSession(ctx, proof); !errors.Is(err, domain.ErrSession) {
+		t.Fatal("accepted Web proof as Console session")
+	}
+	if _, _, err = f.auth.PersonalSession(ctx, out.Tokens.Access); err != nil {
+		t.Fatal(err)
+	}
+	var second time.Time
+	if err := f.db.QueryRow(ctx, `select be_end_user_at from accounts where id=$1`, p["user_id"]).Scan(&second); err != nil || !first.Equal(second) {
+		t.Fatal(err, first, second)
 	}
 }

@@ -21,3 +21,8 @@ UPDATE accounts a SET last_login_at=now(),last_login_ip=sqlc.arg(ip)::text,updat
 WHERE a.id=sqlc.arg(account)::text::uuid AND a.email=sqlc.arg(email) AND a.status IN ('pending','uninitialized','active')
  AND EXISTS(SELECT 1 FROM account_integrates i WHERE i.account_id=a.id AND i.provider=sqlc.arg(provider)
              AND i.open_id=sqlc.arg(subject));
+
+-- name: RecordEndUserHandoff :exec
+UPDATE accounts SET be_end_user_at=now()
+WHERE id=sqlc.arg(account)::text::uuid AND status IN ('active','uninitialized')
+  AND (be_end_user_at IS NULL OR be_end_user_at>now());
