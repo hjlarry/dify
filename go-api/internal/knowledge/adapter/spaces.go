@@ -19,10 +19,11 @@ import (
 // workflow never controls a URL or supplies a bearer token. Keep capability
 // issuance separate from content retrieval and do not follow redirects.
 type SpaceClient struct {
-	endpoint string
-	client   *http.Client
-	issue    domain.IssueRetrieval
-	limit    int64
+	ProductTimeout time.Duration
+	endpoint       string
+	client         *http.Client
+	issue          domain.IssueRetrieval
+	limit          int64
 }
 
 func NewSpaceClient(endpoint string, timeout time.Duration, limit int64, issue domain.IssueRetrieval) (*SpaceClient, error) {

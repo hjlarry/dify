@@ -25,6 +25,7 @@ type SpaceAuthority interface {
 }
 
 type SpaceIssuer struct {
+	Gate             *SpaceGate
 	Store            SpaceAuthority
 	Key              *crypto.RS256Signer
 	Issuer, Audience string
@@ -39,6 +40,9 @@ func (s SpaceIssuer) Issue(ctx context.Context, a domain.SpaceAccess) (domain.Sp
 		return empty, err
 	}
 	if s.Store == nil || s.Key == nil || s.TTL < 1 || s.TTL > 60 || strings.TrimSpace(s.Issuer) == "" || strings.TrimSpace(s.Audience) == "" {
+		return empty, domain.ErrSpaceDisabled
+	}
+	if s.Gate != nil && s.Gate.Require(ctx, a.Tenant) != nil {
 		return empty, domain.ErrSpaceDisabled
 	}
 	if a.Channel == "interactive" {

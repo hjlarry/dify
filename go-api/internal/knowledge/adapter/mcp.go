@@ -124,6 +124,11 @@ func (c *SpaceClient) ReadKnowledge(ctx context.Context, g domain.SpaceGrant, ar
 // The MCP and product APIs have distinct public error contracts. Only a
 // decoded JSON body reaches their sanitizers, never transport errors.
 func (c *SpaceClient) knowledgeJSON(ctx context.Context, g domain.SpaceGrant, method, path string, data []byte, size int64, reject func(int, domain.Object) error) (domain.Object, error) {
+	if c.ProductTimeout > 0 && g.Operation != "retrieveEvidence" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.ProductTimeout)
+		defer cancel()
+	}
 	res, err := c.request(ctx, method, c.endpoint+path, g.Token, g.Trace, "", data)
 	if err != nil {
 		return nil, knowledgeTransportError(ctx, err)

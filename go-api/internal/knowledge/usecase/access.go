@@ -23,6 +23,7 @@ type Access interface {
 	TiDBBinding(context.Context, string, bool) (domain.TiDBBinding, error)
 	SpaceAuthority
 	SpaceAdministration
+	SpaceCutovers
 	ActiveSpaceImageKey(context.Context, string, string) (bool, error)
 	SourceKeys
 	NotionBindings
@@ -46,6 +47,7 @@ type Access interface {
 }
 
 type Service struct {
+	SpaceGate         *SpaceGate
 	SpaceBackend      string
 	OpenIndex         domain.OpenSpaceIndex
 	Spaces            *SpaceGateway

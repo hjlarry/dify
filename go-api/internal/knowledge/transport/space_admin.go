@@ -85,6 +85,9 @@ func (a API) spaceMembers(w http.ResponseWriter, r *http.Request, user identity.
 			members[i] = domain.SpaceMember{Account: id, Role: role}
 		}
 	}
+	if err := a.Service.SpaceGate.Require(r.Context(), user.ID); err != nil {
+		return err
+	}
 	subject, err := a.Service.SpaceSubject(r.Context(), user.ID, user.AccountID, r.PathValue("control_space_id"))
 	if err != nil {
 		return err
@@ -122,6 +125,9 @@ func (a API) externalAccess(w http.ResponseWriter, r *http.Request, user identit
 		if len(body) > 0 {
 			return domain.ErrProductRequest
 		}
+	}
+	if err := a.Service.SpaceGate.Require(r.Context(), user.ID); err != nil {
+		return err
 	}
 	subject, err := a.Service.SpaceSubject(r.Context(), user.ID, user.AccountID, r.PathValue("control_space_id"))
 	if err != nil {

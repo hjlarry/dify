@@ -52,14 +52,16 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	ttl, e1 := strconv.Atoi(option(capPrefix+"MAX_TTL_SECONDS", "60"))
 	maxAge, e2 := strconv.Atoi(option("JWKS_CACHE_MAX_AGE_SECONDS", "300"))
 	timeout, e3 := strconv.ParseFloat(option("RETRIEVAL_TEST_TIMEOUT_SECONDS", "75"), 64)
-	if e1 != nil || e2 != nil || e3 != nil || ttl < 1 || ttl > 60 || maxAge < 1 || maxAge > 86400 || !(timeout > 60 && timeout <= 120) {
+	productTimeout, e4 := strconv.ParseFloat(option("TIMEOUT_SECONDS", "10"), 64)
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || !(productTimeout > 0 && productTimeout <= 60) || ttl < 1 || ttl > 60 || maxAge < 1 || maxAge > 86400 || !(timeout > 60 && timeout <= 120) {
 		return errors.New("invalid KnowledgeFS TTL, cache age or timeout")
 	}
 	signer, err := crypto.NewRS256Signer(option(capPrefix+"SIGNING_KID", ""), []byte(option(capPrefix+"PRIVATE_KEY_PEM", "")), option(capPrefix+"PREVIOUS_PUBLIC_JWKS", ""))
 	if err != nil {
 		return err
 	}
-	issuer := usecase.SpaceIssuer{Store: b.Knowledge.Store, Key: signer, Issuer: option(capPrefix+"ISSUER", "dify-control-plane"), Audience: option(capPrefix+"AUDIENCE", "knowledge-fs"), TTL: ttl,
+	gate := &usecase.SpaceGate{Store: b.Knowledge.Store}
+	issuer := usecase.SpaceIssuer{Gate: gate, Store: b.Knowledge.Store, Key: signer, Issuer: option(capPrefix+"ISSUER", "dify-control-plane"), Audience: option(capPrefix+"AUDIENCE", "knowledge-fs"), TTL: ttl,
 		Preview: func(ctx context.Context, a domain.SpaceAccess, query bool) (bool, error) {
 			if len(a.Batch) > 0 {
 				allowed, err := b.Console.Auth.Enterprise.KnowledgeSpaceBatch(ctx, a.Tenant, a.User, a.Batch, query)
@@ -90,6 +92,9 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	if err != nil {
 		return err
 	}
+	client.ProductTimeout = time.Duration(productTimeout * float64(time.Second))
+	gate.Remote = &adapter.LifecycleClient{Client: client, Issue: issuer.IssueLifecycle, Timeout: client.ProductTimeout}
+	b.Knowledge.SpaceGate = gate
 	b.closeSpace = client.Close
 	b.Knowledge.Spaces = gateway
 	b.Knowledge.SendInvestigation = client.CaptureInvestigation
