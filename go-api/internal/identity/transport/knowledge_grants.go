@@ -12,8 +12,9 @@ import (
 const agentAccess = prefix + "knowledge-fs/agent-access"
 
 func (c Console) registerKnowledgeConnections(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+agentAccess+"/tokens", c.browserApproval(c.knowledgeConnections))
 	for _, route := range []string{
-		"GET " + agentAccess, "POST " + agentAccess + "/tokens",
+		"GET " + agentAccess,
 		"PATCH " + agentAccess + "/grants/{grant_id}", "DELETE " + agentAccess + "/grants/{grant_id}",
 		"GET " + agentAccess + "/workspace", "PATCH " + agentAccess + "/workspace",
 	} {

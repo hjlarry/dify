@@ -32,6 +32,7 @@ func TestMCPKnowledgePersonal(t *testing.T) {
 	for _, body := range []string{"{}", makeBody(""), makeBody(blocked), makeBody(uuid.NewString()), fmt.Sprintf(`{"name":"x","knowledge_base_ids":[%q],"expires_in_days":0}`, a), `{"name":"x","knowledge_base_ids":["x"],"bad":1}`} {
 		f.expect("POST", knowledgeTokens, body, f.jar, 422)
 	}
+	f.rejectNonBrowser(knowledgeTokens, makeBody(b))
 	created := f.expect("POST", knowledgeTokens, makeBody(b), f.jar, 201)
 	data := payload(created)
 	token := data["token"].(string)

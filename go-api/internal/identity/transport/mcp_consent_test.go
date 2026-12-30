@@ -142,9 +142,21 @@ func TestMCPConsent(t *testing.T) {
 	if all["tenant_id"] != nil || !reflect.DeepEqual(all["scopes"], []any{"openapi:read", "openapi:write"}) {
 		t.Fatal(all)
 	}
+	f.rejectNonBrowser(consentPath, f.decisionBody(nil))
+	f.auth.Config.DisableOAuthRegistration = true
+	if p := f.decide(nil, 422); p["code"] != "invalid_client" {
+		t.Fatal(p)
+	}
+}
+
+func (f *openFixture) rejectNonBrowser(path, body string) {
+	t := f.t
+	t.Helper()
+	old := f.auth.Config.AdminAPIKey
+	defer func() { f.auth.Config.AdminAPIKey = old }()
 	f.auth.Config.AdminAPIKey = "admin"
 	for _, admin := range []bool{true, false} {
-		r := httptest.NewRequest("POST", consentPath, strings.NewReader(f.decisionBody(nil)))
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		for name, value := range f.jar {
 			if !admin && strings.HasSuffix(name, "access_token") {
@@ -162,10 +174,6 @@ func TestMCPConsent(t *testing.T) {
 		if w.Code != 401 {
 			t.Fatal("approved without browser", w.Code)
 		}
-	}
-	f.auth.Config.DisableOAuthRegistration = true
-	if p := f.decide(nil, 422); p["code"] != "invalid_client" {
-		t.Fatal(p)
 	}
 }
 
