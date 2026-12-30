@@ -103,3 +103,29 @@ func (s *Service) PluginModels(ctx context.Context, scope domain.Scope, q ModelQ
 	}
 	return page, nil
 }
+
+// PluginModel resolves credentials using only the tenant state. Business
+// attribution is restricted to known values and cannot override user IDs.
+func (s *Service) PluginModel(ctx context.Context, scope domain.Scope, target domain.Target, appType, creator any) (domain.Model, error) {
+	if target.Model == "" || !target.Valid() {
+		return domain.Model{}, domain.ErrInvalid
+	}
+	m, err := s.Resolve(ctx, scope, target)
+	if err != nil {
+		return domain.Model{}, err
+	}
+	m.AppType = "unknown"
+	switch appType {
+	case "chatbot", "chatflow", "workflow", "agent", "agent_v2", "completion", "channel", "rag_pipeline", "new_rag":
+		m.AppType = appType.(string)
+	}
+	switch creator {
+	case nil:
+		m.CreatedBy = "plugin_api"
+	case "app", "agent_node", "build_draft", "skill_builder", "conversation_name", "suggested_questions", "workflow_generation", "workflow_instruction_suggestions", "rule_config", "code_generation", "qa_document", "structured_output", "instruction_modification", "knowledge_retrieval", "knowledge_indexing", "tool", "audio", "moderation", "plugin_api", "evaluation":
+		m.CreatedBy = creator.(string)
+	default:
+		m.CreatedBy = "unknown"
+	}
+	return m, nil
+}

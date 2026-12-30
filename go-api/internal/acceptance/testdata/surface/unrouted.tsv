@@ -285,13 +285,10 @@ POST	/inner/api/invoke/encrypt
 POST	/inner/api/invoke/llm
 POST	/inner/api/invoke/llm/structured-output
 POST	/inner/api/invoke/moderation
-POST	/inner/api/invoke/multimodal-embedding
 POST	/inner/api/invoke/parameter-extractor
 POST	/inner/api/invoke/question-classifier
-POST	/inner/api/invoke/rerank
 POST	/inner/api/invoke/speech2text
 POST	/inner/api/invoke/summary
-POST	/inner/api/invoke/text-embedding
 POST	/inner/api/invoke/tool
 POST	/inner/api/invoke/tts
 POST	/inner/api/knowledge-fs/background/jobs

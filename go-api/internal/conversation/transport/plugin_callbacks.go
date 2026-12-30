@@ -10,6 +10,9 @@ import (
 )
 
 func (a API) pluginCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/invoke/rerank", a.pluginCall(a.pluginRerank))
+	mux.HandleFunc("POST /inner/api/invoke/multimodal-embedding", a.pluginCall(a.pluginEmbedding))
+	mux.HandleFunc("POST /inner/api/invoke/text-embedding", a.pluginCall(a.pluginEmbedding))
 	mux.HandleFunc("POST /inner/api/invoke/model-catalog", a.pluginCall(a.pluginModels))
 	mux.HandleFunc("POST /inner/api/fetch/app/info", a.pluginCall(a.pluginAppInfo))
 	mux.HandleFunc("POST /inner/api/invoke/app", a.pluginCall(a.pluginApp))

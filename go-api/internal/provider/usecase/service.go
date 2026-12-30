@@ -21,6 +21,9 @@ type Daemon interface {
 	ValidateTrigger(context.Context, domain.Dispatch) error
 	DynamicOptions(ctx context.Context, d domain.Dispatch, action, parameter string) ([]domain.Object, error)
 	Moderate(context.Context, domain.Model, string) (bool, error)
+	Embed(context.Context, domain.Model, []string, string) (domain.Object, error)
+	EmbedFiles(context.Context, domain.Model, []domain.Object, string) (domain.Object, error)
+	Rerank(context.Context, domain.Model, string, []string, *float64, *int) (domain.Object, error)
 	domain.Catalog
 	domain.Validator
 	domain.Invoker
