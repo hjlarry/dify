@@ -313,6 +313,9 @@ type Querier interface {
 	// The Python broker must be drained before cutover. Take over a previous
 	// delivery only after its 600s hard limit and the 60s recovery margin.
 	ClaimUpgrade(ctx context.Context, receipt string) (ClaimUpgradeRow, error)
+	// Reconciliation has a separate lease and never changes a successful
+	// handoff back to running. It also adopts expired broker deliveries.
+	ClaimUpgradeReconciliation(ctx context.Context, receipt string) (ClaimUpgradeReconciliationRow, error)
 	ClaimedTrace(ctx context.Context, arg ClaimedTraceParams) (ClaimedTraceRow, error)
 	ClassicConversionSource(ctx context.Context, arg ClassicConversionSourceParams) (ClassicConversionSourceRow, error)
 	ClassicRevision(ctx context.Context, arg ClassicRevisionParams) (ClassicRevisionRow, error)
@@ -1124,6 +1127,7 @@ type Querier interface {
 	RecordSpaceGrant(ctx context.Context, arg RecordSpaceGrantParams) (int64, error)
 	RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreationParams) (int64, error)
 	RecordTraceUsage(ctx context.Context, arg RecordTraceUsageParams) error
+	RecordUpgradeDocument(ctx context.Context, arg RecordUpgradeDocumentParams) (int64, error)
 	RecordWorkflowAppLog(ctx context.Context, arg RecordWorkflowAppLogParams) error
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
 	RecoverPendingTriggers(ctx context.Context, batchSize int32) ([]RecoverPendingTriggersRow, error)
@@ -1142,6 +1146,7 @@ type Querier interface {
 	// Fetch both revisions, surface flags and the last draft test in one snapshot.
 	// Compare timestamps in PostgreSQL before converting to API epoch seconds.
 	ReleaseSnapshot(ctx context.Context, arg ReleaseSnapshotParams) ([]ReleaseSnapshotRow, error)
+	ReleaseUpgradeReconciliation(ctx context.Context, arg ReleaseUpgradeReconciliationParams) (int64, error)
 	// Commit the local stage reference before starting the remote upload.
 	RememberUpgradeStage(ctx context.Context, arg RememberUpgradeStageParams) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
@@ -1460,6 +1465,7 @@ type Querier interface {
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)
 	UndoDeviceInsert(ctx context.Context, arg UndoDeviceInsertParams) (int64, error)
 	UnpublishWorkflowTool(ctx context.Context, arg UnpublishWorkflowToolParams) (int64, error)
+	UnreconciledUpgradeDocuments(ctx context.Context, arg UnreconciledUpgradeDocumentsParams) ([]UnreconciledUpgradeDocumentsRow, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateAccountTour(ctx context.Context, arg UpdateAccountTourParams) (pgtype.Timestamp, error)
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error

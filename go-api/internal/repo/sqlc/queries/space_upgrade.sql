@@ -218,3 +218,57 @@ WITH finished AS (
 )
 UPDATE knowledge_fs_upgrade_jobs j SET completed_documents=completed_documents+1
 FROM finished f WHERE j.id=f.job_id;
+
+-- Reconciliation has a separate lease and never changes a successful
+-- handoff back to running. It also adopts expired broker deliveries.
+-- name: ClaimUpgradeReconciliation :one
+WITH due AS (
+ SELECT j.id FROM knowledge_fs_upgrade_jobs j
+ WHERE j.status='succeeded' AND j.new_control_space_id IS NOT NULL
+ AND (j.reconciliation_lease_expires_at IS NULL OR j.reconciliation_lease_expires_at<=now())
+ AND EXISTS(SELECT 1 FROM knowledge_fs_upgrade_documents d
+  WHERE d.tenant_id=j.tenant_id AND d.job_id=j.id AND d.status='succeeded' AND d.state_reconciled_at IS NULL)
+ ORDER BY j.updated_at,j.id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+UPDATE knowledge_fs_upgrade_jobs j
+SET reconciliation_task_id=sqlc.arg(receipt)::text,reconciliation_started_at=now(),
+ reconciliation_lease_expires_at=now()+interval '660 seconds',updated_at=now()
+FROM due WHERE due.id=j.id
+RETURNING j.id::text AS job,j.tenant_id::text AS tenant,j.owner_account_id::text AS owner,
+ COALESCE(j.new_control_space_id::text,'')::text AS control,j.config_snapshot;
+
+-- name: UnreconciledUpgradeDocuments :many
+SELECT d.id::text AS id,d.data_source_type AS kind,d.data_source_info,d.metadata_snapshot,
+ d.desired_enabled,(d.availability_reconciled_at IS NOT NULL)::boolean AS applied,
+ COALESCE(d.new_document_asset_id::text,'')::text AS asset,
+ COALESCE(d.new_logical_document_id::text,'')::text AS logical,
+ COALESCE(s.new_source_id::text,'')::text AS source
+FROM knowledge_fs_upgrade_documents d LEFT JOIN knowledge_fs_upgrade_sources s
+ ON s.tenant_id=d.tenant_id AND s.job_id=d.job_id AND s.source_key=d.source_key
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.job_id=sqlc.arg(job)::text::uuid
+ AND d.status='succeeded' AND d.state_reconciled_at IS NULL
+ORDER BY d.state_reconcile_attempt_count,d.id;
+
+-- name: RecordUpgradeDocument :execrows
+WITH owned AS (
+ SELECT id FROM knowledge_fs_upgrade_jobs WHERE id=sqlc.arg(job)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND status='succeeded' AND reconciliation_task_id=sqlc.arg(receipt)::text AND reconciliation_lease_expires_at>now() FOR UPDATE
+)
+UPDATE knowledge_fs_upgrade_documents d SET
+ new_logical_document_id=COALESCE(NULLIF(sqlc.arg(logical)::text,'')::uuid,d.new_logical_document_id),
+ availability_reconciled_at=COALESCE(d.availability_reconciled_at,
+   CASE WHEN sqlc.arg(available)::boolean OR sqlc.arg(finished)::boolean THEN now() END),
+ state_reconciled_at=CASE WHEN sqlc.arg(finished)::boolean THEN now() END,
+ state_reconcile_error=CASE WHEN sqlc.arg(finished)::boolean THEN NULL
+   ELSE COALESCE(NULLIF(sqlc.arg(failure)::text,''),d.state_reconcile_error) END,
+ state_reconcile_attempt_count=state_reconcile_attempt_count+
+   CASE WHEN sqlc.arg(finished)::boolean OR sqlc.arg(failure)::text<>'' THEN 1 ELSE 0 END,
+ updated_at=now()
+FROM owned WHERE d.id=sqlc.arg(item)::text::uuid AND d.job_id=owned.id AND d.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND d.status='succeeded' AND d.state_reconciled_at IS NULL;
+
+-- name: ReleaseUpgradeReconciliation :execrows
+UPDATE knowledge_fs_upgrade_jobs SET reconciliation_task_id=NULL,reconciliation_started_at=NULL,
+ reconciliation_lease_expires_at=now()+interval '60 seconds',updated_at=now()
+WHERE id=sqlc.arg(job)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND status='succeeded' AND reconciliation_task_id=sqlc.arg(receipt)::text AND reconciliation_lease_expires_at>now();

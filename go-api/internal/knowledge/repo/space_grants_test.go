@@ -111,7 +111,73 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	a.Operation = "statKnowledgeFs"
 	check(true)
 	a.Operation = "retrieveEvidence"
-	exec(`UPDATE knowledge_fs_upgrade_documents SET availability_reconciled_at=$1 WHERE job_id=$2`, time.Now(), job)
+	exec(`UPDATE knowledge_fs_upgrade_jobs SET status='succeeded',stage='completed' WHERE id=$1`, job)
+	exec(`UPDATE knowledge_fs_upgrade_documents SET status='succeeded' WHERE job_id=$1`, job)
+	claim := func() *domain.UpgradeReconciliation {
+		t.Helper()
+		work, e := store.ClaimUpgradeReconciliation(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return work
+	}
+	firstClaim := claim()
+	if firstClaim == nil || len(firstClaim.Documents) != 1 || claim() != nil {
+		t.Fatal("reconciliation claim")
+	}
+	progress := domain.UpgradeProgress{Item: firstClaim.Documents[0].ID, Logical: uuid.NewString()}
+	if err = store.RecordUpgradeDocument(ctx, firstClaim, progress); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	expire := func() {
+		exec(`UPDATE knowledge_fs_upgrade_jobs SET reconciliation_lease_expires_at=now()-interval '1 second' WHERE id=$1`, job)
+	}
+	expire()
+	next := claim()
+	if next == nil || next.Documents[0].Logical != progress.Logical || next.Documents[0].Applied {
+		t.Fatal(next)
+	}
+	progress.Available = true
+	if err = store.RecordUpgradeDocument(ctx, firstClaim, progress); !errors.Is(err, domain.ErrLifecycleLease) {
+		t.Fatal(err)
+	}
+	check(false)
+	if err = store.RecordUpgradeDocument(ctx, next, progress); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	progress.Available, progress.Failure = false, "metadata pending"
+	if err = store.RecordUpgradeDocument(ctx, next, progress); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.ReleaseUpgradeReconciliation(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if claim() != nil {
+		t.Fatal("ignored retry backoff")
+	}
+	expire()
+	final := claim()
+	if final == nil || !final.Documents[0].Applied {
+		t.Fatal(final)
+	}
+	progress.Failure, progress.Finished = "", true
+	if err = store.RecordUpgradeDocument(ctx, final, progress); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.ReleaseUpgradeReconciliation(ctx, final); err != nil {
+		t.Fatal(err)
+	}
+	expire()
+	if claim() != nil {
+		t.Fatal("repeated successful reconciliation")
+	}
+	var count int
+	if err = pool.QueryRow(ctx, `SELECT state_reconcile_attempt_count FROM knowledge_fs_upgrade_documents WHERE job_id=$1
+ AND state_reconciled_at IS NOT NULL AND state_reconcile_error IS NULL`, job).Scan(&count); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
 	check(true)
 	exec(`UPDATE knowledge_fs_external_access_policies SET agent_enabled=false WHERE tenant_id=$1`, tenant)
 	check(false)
