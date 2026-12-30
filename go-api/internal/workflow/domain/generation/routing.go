@@ -2,6 +2,7 @@ package generation
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
@@ -214,4 +215,40 @@ func (r Request) PromptTools(tools []Tool, answer Object) []Tool {
 		out = append(out, t)
 	}
 	return out
+}
+
+// SearchInstalled scores individual actions without provider-level tags.
+// Canvas discovery also accepts a substring match on the provider name.
+func SearchInstalled(tools []Tool, query string) []string {
+	fold := cases.Fold()
+	needle := fold.String(query)
+	q := normalizeTerms(fmt.Sprintf("%.100s", query))
+	words, chars := terms(q), characters(q)
+	var matches []rankedTool
+	for _, tool := range tools {
+		candidate := searchable(Tool{Provider: tool.Provider, Name: tool.Name, Label: tool.Label, Description: tool.Description})
+		score, confident := candidate.score(q, words, chars)
+		if confident || strings.Contains(fold.String(tool.Provider), needle) {
+			matches = append(matches, rankedTool{tool, score})
+		}
+	}
+	slices.SortStableFunc(matches, func(a, b rankedTool) int { return cmp.Compare(b.score, a.score) })
+	result := []string{}
+	for _, r := range matches[:min(5, len(matches))] {
+		var b strings.Builder
+		writeTool(&b, r.tool)
+		if r.tool.NeedsCredentials {
+			b.WriteString("\nCredentials: required (ensure provider is authorized in workspace)")
+		} else {
+			b.WriteString("\nCredentials: none required")
+		}
+		result = append(result, fmt.Sprintf("%.3500s", b.String()))
+	}
+	return result
+}
+
+// FindInstalled rejects ambiguous identities across provider namespaces.
+func FindInstalled(tools []Tool, provider, name string) *Tool {
+	t, _ := (toolKey{provider: strings.TrimSpace(provider), name: strings.TrimSpace(name)}).lookup(tools)
+	return t
 }

@@ -3,6 +3,7 @@ package fragment
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,14 @@ type Session struct {
 
 func NewSession(r Request, opts EditorOptions, resolver Resolver) (*Session, error) {
 	snapshot := NewSnapshot(r.Canvas, opts.Chat)
+	resolver.Models = maps.Clone(resolver.Models)
+	if resolver.Models == nil {
+		resolver.Models = map[Model]bool{}
+	}
+	if opts.Model.Provider != "" && opts.Model.Name != "" {
+		resolver.Models[opts.Model] = true
+	}
+	resolver.Packages = slices.Clone(resolver.Packages)
 	s := &Session{snapshot: snapshot, view: snapshot, files: NewTaskFiles(r.Canvas), catalog: opts.Catalog, Resolver: resolver, cumulative: emptyPlan()}
 	if r.Draft != nil {
 		opts.Available = r.Types

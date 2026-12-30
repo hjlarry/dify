@@ -144,7 +144,7 @@ func writeTool(out *strings.Builder, t Tool) {
 			if len(options) > 0 {
 				suffix = append(suffix, "options="+compact(options))
 			}
-			if p["default"] != nil {
+			if p["default"] != nil && p["type"] != "secret-input" {
 				suffix = append(suffix, "default="+compact(p["default"]))
 			}
 			if detail := []rune(oneLine(text(p["llm_description"]))); len(detail) > 0 {
