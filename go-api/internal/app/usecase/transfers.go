@@ -19,6 +19,8 @@ type Source struct {
 	YAML        string      `json:"yaml_content"`
 	URL         string      `json:"yaml_url"`
 	PackageURL  string      `json:"package_url"`
+	TemplateID  string      `json:"template_id"`
+	VersionID   string      `json:"version_id"`
 	Package     io.ReaderAt `json:"-"`
 	PackageSize int64       `json:"-"`
 }

@@ -78,3 +78,43 @@ func TestRemoteTemplates(t *testing.T) {
 		t.Fatal("missing local fallback")
 	}
 }
+
+func TestAgentTemplateVersionImport(t *testing.T) {
+	const id = "ffcb9f93-2987-4a2a-8122-b0fdad4c0ba1"
+	const version = "28e31ce8-8b62-4378-8a38-4c9ace1c84f2"
+	var requests atomic.Int32
+	catalog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/apps/"+id {
+			t.Error(r.URL.Path)
+		}
+		fmt.Fprintf(w, `{"id":"%s","name":"Docs","mode":"agent","version_id":"%s","package_url":"https://example.com/flow.yml"}`, id, version)
+	}))
+	defer catalog.Close()
+	t.Setenv("HOSTED_FETCH_APP_TEMPLATES_MODE", "remote")
+	t.Setenv("HOSTED_FETCH_APP_TEMPLATES_REMOTE_DOMAIN", catalog.URL)
+	f := setup(t)
+	remote := &importURL{content: string(rosterPayload(t, f))}
+	f.apps.Remote = remote
+	const path = "/apps/imports"
+	payload := func(v, extra string) string {
+		return fmt.Sprintf(`{"mode":"template","template_id":"%s","version_id":"%s","list_mode":"agent","name":"Imported"%s}`, id, v, extra)
+	}
+	f.call("POST", path, payload(version, `,"package_url":"https://example.com/flow.yml"`), 400)
+	f.call("POST", path, payload(version, `,"app_id":"`+id+`"`), 400)
+	f.auth.Enterprise = &rosterAccess{denied: true}
+	f.auth.Config.RBACEnabled = true
+	f.call("POST", path, payload(version, ""), 403)
+	if requests.Load() != 0 {
+		t.Fatal("fetched before validation")
+	}
+	f.auth.Config.RBACEnabled = false
+	f.call("POST", path, payload(id, ""), 404)
+	if remote.fetches != 0 {
+		t.Fatal("downloaded stale template")
+	}
+	result := f.call("POST", path, payload(version, ""), 200)
+	if remote.fetches != 1 || result["app_mode"] != "agent" || result["status"] != "completed" {
+		t.Fatal(remote.fetches, result)
+	}
+}

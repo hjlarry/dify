@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
 )
@@ -42,20 +44,15 @@ func (s *Service) Import(ctx context.Context, scope domain.Scope, in Source) (do
 	}
 	switch in.Mode {
 	case "yaml-content":
-	case "ifpkg-url", "yaml-url":
+	case "template", "ifpkg-url", "yaml-url":
 		target := in.URL
-		agent := in.Mode == "ifpkg-url"
+		agent := in.Mode != "yaml-url"
 		if agent {
-			if in.PackageURL == "" || in.Target != "" || in.YAML != "" || in.URL != "" {
-				return result, errInvalidAgentPackage
-			}
-			if err := s.requireImport(ctx, scope, "agent"); err != nil {
+			var err error
+			target, err = s.agentPackageURL(ctx, scope, in)
+			if err != nil {
 				return result, err
 			}
-			if in.ListMode != "" && in.ListMode != "agent" {
-				return result, domain.Invalid("App mode does not match this app list.")
-			}
-			target = in.PackageURL
 		} else {
 			if err := s.requireImport(ctx, scope, "url"); err != nil {
 				return result, err
@@ -146,4 +143,46 @@ func (s *Service) importPackage(ctx context.Context, sc domain.Scope, in Source,
 		return result.Failed(err.Error()), nil
 	}
 	return s.importYAML(ctx, sc, in.ImportOptions, string(payload), result)
+}
+
+// Resolve only the version advertised by the configured template catalog.
+// A caller cannot nominate an arbitrary workspace or substitute its own URL.
+func (s *Service) agentPackageURL(ctx context.Context, scope domain.Scope, in Source) (string, error) {
+	if in.Target != "" || in.YAML != "" || in.URL != "" {
+		return "", errInvalidAgentPackage
+	}
+	template := in.Mode == "template"
+	var requested uuid.UUID
+	if template {
+		var err error
+		requested, err = uuid.Parse(in.VersionID)
+		if in.PackageURL != "" || uuid.Validate(in.TemplateID) != nil || err != nil {
+			return "", errInvalidAgentPackage
+		}
+	} else if in.PackageURL == "" {
+		return "", errInvalidAgentPackage
+	}
+	if err := s.requireImport(ctx, scope, "agent"); err != nil {
+		return "", err
+	}
+	if in.ListMode != "" && in.ListMode != "agent" {
+		return "", domain.Invalid("App mode does not match this app list.")
+	}
+	if !template {
+		return in.PackageURL, nil
+	}
+	if s.Templates == nil {
+		return "", domain.ErrTemplateMissing
+	}
+	detail, err := s.Templates.Detail(ctx, in.TemplateID)
+	if err != nil {
+		return "", err
+	}
+	version, _ := detail["version_id"].(string)
+	url, _ := detail["package_url"].(string)
+	actual, err := uuid.Parse(version)
+	if err != nil || actual != requested || detail["mode"] != "agent" || url == "" {
+		return "", domain.ErrTemplateMissing
+	}
+	return url, nil
 }
