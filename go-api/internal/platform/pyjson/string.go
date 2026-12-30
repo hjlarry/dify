@@ -52,3 +52,12 @@ func quote(out *strings.Builder, s string, ascii bool) {
 	}
 	out.WriteByte('"')
 }
+
+// Repr quotes a string for workflow authoring prompts and diagnostics.
+func Repr(s string) string {
+	quote := "'"
+	if strings.Contains(s, "'") && !strings.Contains(s, "\"") {
+		quote = "\""
+	}
+	return quote + strings.NewReplacer("\\", "\\\\", quote, "\\"+quote, "\n", "\\n", "\t", "\\t", "\r", "\\r").Replace(s) + quote
+}

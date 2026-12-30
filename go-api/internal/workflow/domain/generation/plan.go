@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
@@ -254,10 +255,4 @@ func (p Plan) Event() Object {
 	return Object{"event": "plan", "title": p.Title, "description": p.Description, "app_name": p.AppName, "icon": p.Icon, "mode": p.Mode, "nodes": nodes, "start_inputs": inputs}
 }
 
-func repr(s string) string {
-	quote := "'"
-	if strings.Contains(s, "'") && !strings.Contains(s, "\"") {
-		quote = "\""
-	}
-	return quote + strings.NewReplacer("\\", "\\\\", quote, "\\"+quote, "\n", "\\n", "\t", "\\t", "\r", "\\r").Replace(s) + quote
-}
+func repr(s string) string { return pyjson.Repr(s) }
