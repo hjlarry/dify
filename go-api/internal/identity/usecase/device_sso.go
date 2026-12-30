@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"crypto/hmac"
 	"errors"
 	"log/slog"
 	"strconv"
@@ -174,4 +175,72 @@ func (c *Console) CompleteDeviceSSO(ctx context.Context, assertion, inboundError
 		return fail, err
 	}
 	return DeviceSSOCompletion{Grant: grant, UserCode: fail.UserCode}, nil
+}
+
+func (c *Console) ApproveExternalDevice(ctx context.Context, grant, csrf, userCode string) error {
+	claims, ok := c.DeviceApprovalContext(grant)
+	if !ok {
+		return domain.Reject(401, "unauthorized", "invalid_session")
+	}
+	wait, err := c.Sessions.Reserve(ctx, "subject_email:subject:"+claims.Email, 10, time.Hour)
+	if err != nil {
+		return err
+	}
+	if wait > 0 {
+		return domain.Reject(429, "too_many_requests", "rate_limited")
+	}
+	if !hmac.Equal([]byte(csrf), []byte(claims.CSRF)) {
+		return domain.Reject(403, "forbidden", "csrf_mismatch")
+	}
+	if strings.ToUpper(strings.TrimSpace(userCode)) != claims.UserCode {
+		return domain.Reject(400, "bad_request", "user_code_mismatch")
+	}
+	state, err := c.pendingDevice(ctx, claims.UserCode)
+	if err == nil {
+		err = c.withDeviceApproval(ctx, state, claims.Email, claims.Issuer, func(owner string) error {
+			return c.approveExternal(ctx, state, owner, claims)
+		})
+	}
+	switch {
+	case errors.Is(err, domain.ErrDeviceUnknown):
+		return domain.Reject(404, "not_found", "user_code_not_pending")
+	case errors.Is(err, domain.ErrDeviceResolved):
+		return domain.Reject(409, "conflict", "user_code_not_pending")
+	case errors.Is(err, domain.ErrDeviceStateLost):
+		return domain.Reject(409, "conflict", "state_lost")
+	case errors.Is(err, domain.ErrDeviceInProgress):
+		return domain.Reject(409, "conflict", "approve_in_progress")
+	case errors.Is(err, domain.ErrDeviceUncertain):
+		return domain.Reject(503, "service_unavailable", "approval_outcome_unknown")
+	}
+	return err
+}
+
+func (c *Console) approveExternal(ctx context.Context, state *domain.DeviceState, owner string, claims DeviceApprovalContext) error {
+	// The subject could have joined Dify while the browser displayed consent.
+	if active, err := c.deviceEmailConflict(ctx, state, claims.Email); err != nil {
+		return err
+	} else if active {
+		return domain.Reject(403, "forbidden", deviceConflict)
+	}
+	reservation := domain.OAuthDigest("oauth-device-approval\x00" + claims.nonce)
+	ok, err := c.Sessions.ReserveDeviceApproval(ctx, claims.nonce, reservation)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.Reject(401, "unauthorized", "session_already_consumed")
+	}
+	payload := domain.DevicePayload{Subject: "external_sso", Email: claims.Email, Issuer: claims.Issuer, Workspaces: []domain.DeviceWorkspace{}}
+	err = c.issueDevice(ctx, state, owner, &payload)
+	if err == nil {
+		slog.InfoContext(ctx, "oauth external device approved", "client", state.Client, "token_id", payload.TokenID)
+	} else if !errors.Is(err, domain.ErrDeviceUncertain) {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if e := c.Sessions.ReleaseDeviceNonce(cleanup, claims.nonce, reservation); e != nil {
+			slog.WarnContext(ctx, "external approval reservation release failed")
+		}
+	}
+	return err
 }
