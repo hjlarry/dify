@@ -37,16 +37,15 @@ func TestKnowledgeWorkerLease(t *testing.T) {
 	key := c.key()
 	ds := c.highQuality(key, "leasing")
 	v := c.vectors()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := renewals{workerStore: c.svc.Store, seen: make(chan domain.Job, 16)}
 	c.svc.Store = store
-	// Use a short lease only for the deliberately blocked claim. Recovery
-	// and indexing take real PostgreSQL row locks. They must not depend on
-	// finishing a transaction within a 150 ms heartbeat timeout.
+	// Four ticks outlive the original claim. Leave time for each real
+	// PostgreSQL renewal under the full race suite's concurrent load.
 	w := usecase.Worker{Service: c.svc}
 	blocking := w
-	blocking.Lease = 450 * time.Millisecond
+	blocking.Lease = 1800 * time.Millisecond
 	for _, interrupt := range []string{"lease", "shutdown", "success"} {
 		doc := c.createText(key, ds, interrupt, interrupt, nil)
 		for len(store.seen) > 0 {
@@ -82,9 +81,12 @@ func TestKnowledgeWorkerLease(t *testing.T) {
 					stop()
 					t.Fatal(j)
 				}
+			case err := <-done:
+				stop()
+				t.Fatalf("%s worker exited before four renewals: %v", interrupt, err)
 			case <-ctx.Done():
 				stop()
-				t.Fatal("heartbeat", ctx.Err())
+				t.Fatal(interrupt, "heartbeat", ctx.Err())
 			}
 		}
 		if ok, e := w.RunOnce(ctx); ok || e != nil {
