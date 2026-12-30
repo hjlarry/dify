@@ -585,9 +585,11 @@ func (d *deployment) checkClassicHandoff() {
 	ds := d.JSON("POST", "datasets", object{"name": "Legacy 小组", "indexing_technique": "economy", "permission": "only_me"}, 201)["id"].(string)
 	content := []byte("Classic upgrade file with the supported contents.")
 	uf := d.consoleArchive("files/upload", "readme.txt", content, 201)["id"].(string)
-	pgtest.Exec(t, db, `INSERT INTO documents(id,tenant_id,dataset_id,"position",data_source_type,data_source_info,batch,name,created_from,created_by,indexing_status,doc_metadata)
- SELECT gen_random_uuid(),tenant_id,id,1,'upload_file',json_build_object('upload_file_id',$2::text)::text,'batch','readme.txt','upload_file',created_by,'completed','{"city":"Beijing"}'::jsonb FROM datasets WHERE id=$1`, ds, uf)
-	pgtest.Exec(t, db, `INSERT INTO dataset_metadatas(tenant_id,dataset_id,name,type,created_by) SELECT tenant_id,id,'city','string',created_by FROM datasets WHERE id=$1`, ds)
+	disabled := d.consoleArchive("files/upload", "hidden.txt", []byte("Hidden Classic document."), 201)["id"].(string)
+	pgtest.Exec(t, db, `INSERT INTO documents(id,tenant_id,dataset_id,"position",data_source_type,data_source_info,batch,name,created_from,created_by,indexing_status,enabled,doc_metadata)
+ SELECT gen_random_uuid(),tenant_id,id,1,'upload_file',json_build_object('upload_file_id',$2::text)::text,'batch','readme.txt','upload_file',created_by,'completed',true,'{"city":"Beijing","visit":1735689600,"upload_date":1}'::jsonb FROM datasets WHERE id=$1
+ UNION ALL SELECT gen_random_uuid(),tenant_id,id,2,'upload_file',json_build_object('upload_file_id',$3::text)::text,'batch','hidden.txt','upload_file',created_by,'completed',false,'{"city":"Chengdu"}'::jsonb FROM datasets WHERE id=$1`, ds, uf, disabled)
+	pgtest.Exec(t, db, `INSERT INTO dataset_metadatas(tenant_id,dataset_id,name,type,created_by) SELECT tenant_id,id,'city','string',created_by FROM datasets WHERE id=$1 UNION ALL SELECT tenant_id,id,'visit','time',created_by FROM datasets WHERE id=$1`, ds)
 	pick := func(v string) object { return object{"provider": "demo", "model": v} }
 	path := "datasets/" + ds + "/knowledge-fs-upgrades"
 	payload := object{"models": object{"embedding": pick("vector"), "rerank": pick("ranking"), "reasoning": pick("test-chat")}}
@@ -620,7 +622,7 @@ func (d *deployment) checkClassicHandoff() {
 		}
 		return false
 	})
-	if upgradeJob["completed_documents"] != 1.0 || upgradeJob["stage"] != "completed" {
+	if upgradeJob["completed_documents"] != 2.0 || upgradeJob["stage"] != "completed" {
 		t.Fatal(upgradeJob)
 	}
 	space := "spaces/" + upgradeJob["new_control_space_id"].(string)
@@ -632,10 +634,31 @@ func (d *deployment) checkClassicHandoff() {
 		t.Fatal(err)
 	}
 	fields := d.spaceRequest("", "GET", space+"/metadata", nil, "", 200)["data"].([]any)
-	if len(fields) != 1 || fields[0].(object)["name"] != "city" {
+	if len(fields) != 2 {
 		t.Fatal(fields)
 	}
 	d.awaitUploadedPublication("", space, asset, compilation, content)
+	// A successful compilation may complete after the first reconciliation.
+	// Let the real 60-second retry interval elapse in that case.
+	d.awaitFor("upgrade document reconciliation", 90*time.Second, func() bool {
+		var finished int
+		if err := db.QueryRow(t.Context(), `SELECT count(*) FROM knowledge_fs_upgrade_documents WHERE job_id=$1
+  AND availability_reconciled_at IS NOT NULL AND state_reconciled_at IS NOT NULL`, ref).Scan(&finished); err != nil {
+			t.Fatal(err)
+		}
+		return finished == 2
+	})
+	for _, file := range []string{uf, disabled} {
+		var id string
+		if err := db.QueryRow(t.Context(), "SELECT new_logical_document_id::text FROM knowledge_fs_upgrade_documents WHERE job_id=$1 AND old_upload_file_id=$2", ref, file).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		doc := d.spaceRequest("", "GET", space+"/logical-documents/"+id, nil, "", 200)
+		meta := doc["user_metadata"].(object)
+		if doc["enabled"] != (file == uf) || meta["upload_date"] != nil || file == disabled && meta["city"] != "Chengdu" || file == uf && (meta["city"] != "Beijing" || meta["visit"] != "2025-01-01T00:00:00Z") {
+			t.Fatal("migrated document", doc["enabled"], meta)
+		}
+	}
 	if again := d.upgradeRequest(path, "upgrade-classic", payload, 202); again["id"] != ref || again["status"] != "succeeded" {
 		t.Fatal(again)
 	}

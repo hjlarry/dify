@@ -49,7 +49,12 @@ func modelDaemon(t *testing.T) *mock.Daemon {
 
 func (d *deployment) await(what string, ready func() bool) {
 	d.T.Helper()
-	until := time.Now().Add(20 * time.Second)
+	d.awaitFor(what, 20*time.Second, ready)
+}
+
+func (d *deployment) awaitFor(what string, budget time.Duration, ready func() bool) {
+	d.T.Helper()
+	until := time.Now().Add(budget)
 	for !ready() {
 		if time.Now().After(until) {
 			d.T.Fatal("timed out waiting for " + what)

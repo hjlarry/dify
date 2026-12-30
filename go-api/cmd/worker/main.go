@@ -158,6 +158,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		})
 		if b.Knowledge.Spaces != nil {
 			group.Go(func() error {
+				return jobs.Run(work, "go:knowledge_fs:upgrade-reconcile", 2*time.Second, func(ctx context.Context) error {
+					return b.Knowledge.RunUpgradeReconciliation(ctx, cfg.SpaceLifecycle.Batch)
+				})
+			})
+			group.Go(func() error {
 				return jobs.Run(work, "go:knowledge_fs:upgrade", 2*time.Second, func(ctx context.Context) error {
 					return b.Knowledge.RunUpgrades(ctx, cfg.SpaceLifecycle.Batch, b.Providers)
 				})
