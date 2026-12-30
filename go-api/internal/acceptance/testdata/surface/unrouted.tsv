@@ -252,7 +252,6 @@ POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding
 POST	/inner/api/knowledge-fs/vectors
 POST	/mcp/knowledge
-POST	/openapi/v1/mcp
 POST	/openapi/v1/mcp/knowledge
 POST	/openapi/v1/oauth/device/approve
 POST	/openapi/v1/oauth/device/approve-external

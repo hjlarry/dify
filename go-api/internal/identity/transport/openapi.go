@@ -122,6 +122,7 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		// exposing other routes, including MCP itself, to an inner request.
 		o.operations = http.NewServeMux()
 		o.registerOperations(o.operations)
+		mux.HandleFunc("POST "+domain.OpenAPIResource, o.serveMCP)
 	}
 }
 
@@ -211,14 +212,7 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 				return
 			}
 			if errors.Is(err, domain.ErrGrantScope) {
-				base := strings.TrimRight(o.Auth.Config.ServiceAPIURL, "/")
-				if base == "" {
-					base = "http://" + r.Host
-					if r.TLS != nil {
-						base = "https://" + r.Host
-					}
-				}
-				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+base+`/.well-known/oauth-protected-resource`+domain.OpenAPIResource+`", scope="openapi:write", error="insufficient_scope"`)
+				w.Header().Set("WWW-Authenticate", o.mcpChallenge(r, domain.OpenAPIResource, "openapi:write", "insufficient_scope"))
 			}
 			WriteError(w, err)
 			return
