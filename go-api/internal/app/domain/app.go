@@ -84,6 +84,12 @@ type Filter struct {
 	Page, Limit                                 int
 }
 
+type EnterpriseFilter struct {
+	Workspaces, Modes []string
+	Search, Ordering  string
+	Page, Limit       int
+}
+
 type View map[string]any
 type Page struct {
 	Page    int    `json:"page"`
@@ -104,6 +110,7 @@ type Key struct {
 }
 
 type Store interface {
+	EnterpriseApps(ctx context.Context, filter EnterpriseFilter) (Page, error)
 	connection.Store
 	GuestPublication(ctx context.Context, guest connection.Guest, requested, conversation string) (GuestPublication, error)
 	archive.Index

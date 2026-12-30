@@ -507,6 +507,9 @@ type Querier interface {
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
 	EnsureManualTour(ctx context.Context, accountID string) error
 	EnsureOwnerPermission(ctx context.Context, arg EnsureOwnerPermissionParams) error
+	// The page is selected before the per-app publication and usage checks.
+	// Never include private Agent backing apps or archived roster entries.
+	EnterpriseApps(ctx context.Context, arg EnterpriseAppsParams) ([]EnterpriseAppsRow, error)
 	// Merge under the conflict lock so simultaneous exclusions never lose one another.
 	ExcludePluginUpgrade(ctx context.Context, arg ExcludePluginUpgradeParams) error
 	ExcludeSandboxEvents(ctx context.Context, arg ExcludeSandboxEventsParams) error
