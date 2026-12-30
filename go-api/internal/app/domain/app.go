@@ -145,6 +145,7 @@ type Store interface {
 	Remove(context.Context, Scope) error
 	WorkspaceCleanupApps(ctx context.Context, tenant string) ([]string, error)
 	RemoveWorkspaceApp(ctx context.Context, tenant, id string) error
+	RetireWorkspaceAgents(ctx context.Context, tenant string) error
 	Star(context.Context, Scope, bool) error
 	Read(context.Context, Scope, Filter) (Page, error)
 	AgentApplication(ctx context.Context, tenant, agent string) (string, error)

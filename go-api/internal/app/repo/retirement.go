@@ -109,3 +109,34 @@ func archiveAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, ids []
 func (s *Store) PurgeArchivedAgents(ctx context.Context) (int64, error) {
 	return sqlc.New(s.Pool).PurgeArchivedAgents(ctx)
 }
+
+// RetireWorkspaceAgents also covers archived Agents, detached bindings
+// and homes whose original application no longer exists. The collection
+// worker owns remote removal and only then releases the database records.
+func (s *Store) RetireWorkspaceAgents(ctx context.Context, tenant string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockCleanupWorkspace(ctx, tenant); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err := q.LockCleanupAgents(ctx, tenant); err != nil {
+			return err
+		}
+		apps, err := q.OrphanedBackingApps(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		if err = q.ArchiveWorkspaceAgents(ctx, tenant); err != nil {
+			return err
+		}
+		if err = q.RetireWorkspaceResources(ctx, tenant); err != nil {
+			return err
+		}
+		for _, id := range apps {
+			if err = q.StageAppDeletion(ctx, sqlc.StageAppDeletionParams{Tenant: tenant, App: id}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

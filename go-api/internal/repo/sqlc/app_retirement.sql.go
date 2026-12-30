@@ -55,6 +55,16 @@ func (q *Queries) ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsPara
 	return items, nil
 }
 
+const archiveWorkspaceAgents = `-- name: ArchiveWorkspaceAgents :exec
+UPDATE agents SET status='archived',archived_at=now(),updated_at=now()
+WHERE tenant_id=$1::text::uuid AND status<>'archived'
+`
+
+func (q *Queries) ArchiveWorkspaceAgents(ctx context.Context, tenant string) error {
+	_, err := q.db.Exec(ctx, archiveWorkspaceAgents, tenant)
+	return err
+}
+
 const dropAppWorkflowBindings = `-- name: DropAppWorkflowBindings :exec
 DELETE FROM workflow_agent_node_bindings WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
 `
@@ -129,6 +139,15 @@ func (q *Queries) LockAppAgents(ctx context.Context, arg LockAppAgentsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCleanupAgents = `-- name: LockCleanupAgents :exec
+SELECT id FROM agents WHERE tenant_id=$1::text::uuid ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockCleanupAgents(ctx context.Context, tenant string) error {
+	_, err := q.db.Exec(ctx, lockCleanupAgents, tenant)
+	return err
 }
 
 const lockDisplacedInlineAgents = `-- name: LockDisplacedInlineAgents :many
@@ -208,6 +227,36 @@ func (q *Queries) LockWorkspaceCleanupApp(ctx context.Context, arg LockWorkspace
 	var i LockWorkspaceCleanupAppRow
 	err := row.Scan(&i.Mode, &i.Agent)
 	return i, err
+}
+
+const orphanedBackingApps = `-- name: OrphanedBackingApps :many
+SELECT DISTINCT g.backing_app_id::text AS app FROM agents g
+WHERE g.tenant_id=$1::text::uuid AND g.backing_app_id IS NOT NULL
+AND NOT EXISTS(SELECT 1 FROM apps a WHERE a.id=g.backing_app_id)
+AND NOT EXISTS(SELECT 1 FROM go_app_deletions d WHERE d.tenant_id=g.tenant_id AND d.app_id=g.backing_app_id)
+ORDER BY app
+`
+
+// A previous upgrade or interrupted deletion can leave only Agent records.
+// Never infer ownership of an app still present under a different tenant.
+func (q *Queries) OrphanedBackingApps(ctx context.Context, tenant string) ([]string, error) {
+	rows, err := q.db.Query(ctx, orphanedBackingApps, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var app string
+		if err := rows.Scan(&app); err != nil {
+			return nil, err
+		}
+		items = append(items, app)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeArchivedAgents = `-- name: PurgeArchivedAgents :execrows
@@ -359,6 +408,36 @@ type RetireEmptyAgentWorkspacesParams struct {
 
 func (q *Queries) RetireEmptyAgentWorkspaces(ctx context.Context, arg RetireEmptyAgentWorkspacesParams) error {
 	_, err := q.db.Exec(ctx, retireEmptyAgentWorkspaces, arg.Tenant, arg.Workspaces)
+	return err
+}
+
+const retireWorkspaceResources = `-- name: RetireWorkspaceResources :exec
+WITH unbind_nodes AS (
+ DELETE FROM workflow_agent_node_bindings WHERE tenant_id=$1::text::uuid
+), unbind_skills AS (
+ DELETE FROM agent_skill_bindings WHERE tenant_id=$1::text::uuid
+), unbind_snapshots AS (
+ DELETE FROM agent_skill_binding_snapshots WHERE tenant_id=$1::text::uuid
+), untag AS (
+ DELETE FROM tag_bindings b USING tags t WHERE t.id=b.tag_id AND b.tenant_id=$1::text::uuid
+ AND t.tenant_id=b.tenant_id AND t.type='agent'
+), retire_home AS (
+ UPDATE agent_home_snapshots SET status='retired',retired_at=now()
+ WHERE tenant_id=$1::text::uuid AND status='active'
+), retire_spaces AS (
+ UPDATE agent_workspaces SET status='retired',active_guard=NULL,retired_at=now(),updated_at=now()
+ WHERE tenant_id=$1::text::uuid AND status='active'
+), retire_bindings AS (
+ UPDATE agent_workspace_bindings SET status='retired',retired_at=now(),updated_at=now()
+ WHERE tenant_id=$1::text::uuid AND status='active'
+)
+INSERT INTO go_agent_collection(tenant_id,kind,resource_id)
+SELECT tenant_id,'agent',id FROM agents WHERE tenant_id=$1::text::uuid AND status='archived'
+ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) RetireWorkspaceResources(ctx context.Context, tenant string) error {
+	_, err := q.db.Exec(ctx, retireWorkspaceResources, tenant)
 	return err
 }
 

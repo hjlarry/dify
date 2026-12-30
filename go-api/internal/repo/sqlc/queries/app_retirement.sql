@@ -142,3 +142,43 @@ SELECT a.mode,coalesce((SELECT g.id::text FROM agents g
   ORDER BY g.id LIMIT 1),'')::text AS agent
 FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
 FOR UPDATE OF a;
+
+-- name: LockCleanupAgents :exec
+SELECT id FROM agents WHERE tenant_id=sqlc.arg(tenant)::text::uuid ORDER BY id FOR UPDATE;
+
+-- name: OrphanedBackingApps :many
+-- A previous upgrade or interrupted deletion can leave only Agent records.
+-- Never infer ownership of an app still present under a different tenant.
+SELECT DISTINCT g.backing_app_id::text AS app FROM agents g
+WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.backing_app_id IS NOT NULL
+AND NOT EXISTS(SELECT 1 FROM apps a WHERE a.id=g.backing_app_id)
+AND NOT EXISTS(SELECT 1 FROM go_app_deletions d WHERE d.tenant_id=g.tenant_id AND d.app_id=g.backing_app_id)
+ORDER BY app;
+
+-- name: ArchiveWorkspaceAgents :exec
+UPDATE agents SET status='archived',archived_at=now(),updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status<>'archived';
+
+-- name: RetireWorkspaceResources :exec
+WITH unbind_nodes AS (
+ DELETE FROM workflow_agent_node_bindings WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+), unbind_skills AS (
+ DELETE FROM agent_skill_bindings WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+), unbind_snapshots AS (
+ DELETE FROM agent_skill_binding_snapshots WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+), untag AS (
+ DELETE FROM tag_bindings b USING tags t WHERE t.id=b.tag_id AND b.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND t.tenant_id=b.tenant_id AND t.type='agent'
+), retire_home AS (
+ UPDATE agent_home_snapshots SET status='retired',retired_at=now()
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status='active'
+), retire_spaces AS (
+ UPDATE agent_workspaces SET status='retired',active_guard=NULL,retired_at=now(),updated_at=now()
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status='active'
+), retire_bindings AS (
+ UPDATE agent_workspace_bindings SET status='retired',retired_at=now(),updated_at=now()
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status='active'
+)
+INSERT INTO go_agent_collection(tenant_id,kind,resource_id)
+SELECT tenant_id,'agent',id FROM agents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status='archived'
+ON CONFLICT DO NOTHING;

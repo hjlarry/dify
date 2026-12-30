@@ -232,3 +232,37 @@ func TestWorkspaceAppCleanup(t *testing.T) {
 		t.Fatal("cleanup scope", err)
 	}
 }
+
+func TestWorkspaceAgentRetirement(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	exec := func(sql string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, sql, args...) }
+	tenant, id, space, app, other := sc.Tenant, uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO agents(id,tenant_id,name,description,role,scope,source,backing_app_id) VALUES
+ ($1,$2,'Old','','','workflow_only','agent_app',$3),(gen_random_uuid(),$4,'Other','','','roster','agent_app',NULL)`, id, tenant, app, other)
+	exec("INSERT INTO agent_skill_binding_snapshots(id,tenant_id,agent_id,config_snapshot_id,skill_id,priority) VALUES(gen_random_uuid(),$1,$2,gen_random_uuid(),gen_random_uuid(),1)", tenant, id)
+	exec("INSERT INTO agent_home_snapshots(id,tenant_id,agent_id,snapshot_ref) VALUES(gen_random_uuid(),$1,$2,'home')", tenant, id)
+	exec("INSERT INTO agent_workspaces(id,tenant_id,app_id,owner_type,owner_id,owner_scope_key,backend_workspace_ref) VALUES($1,$2,$3,'conversation',gen_random_uuid(),'root','space')", space, tenant, app)
+	exec(`INSERT INTO agent_workspace_bindings(id,tenant_id,app_id,workspace_id,agent_id,agent_config_version_id,agent_config_version_kind,backend_binding_ref)
+ VALUES(gen_random_uuid(),$1,$2,$3,$4,gen_random_uuid(),'snapshot','binding')`, tenant, app, space, id)
+	for range 2 {
+		if err := s.RetireWorkspaceAgents(ctx, tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ok bool
+	err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM agents WHERE id=$1 AND status='archived' AND archived_at IS NOT NULL)
+ AND EXISTS(SELECT 1 FROM agents WHERE tenant_id=$2 AND status='active')
+ AND EXISTS(SELECT 1 FROM agent_workspaces WHERE id=$3 AND status='retired' AND active_guard IS NULL)
+ AND EXISTS(SELECT 1 FROM agent_workspace_bindings WHERE workspace_id=$3 AND status='retired')
+ AND EXISTS(SELECT 1 FROM agent_home_snapshots WHERE agent_id=$1 AND status='retired')
+ AND NOT EXISTS(SELECT 1 FROM agent_skill_binding_snapshots WHERE agent_id=$1)
+ AND (SELECT count(*) FROM go_app_deletions WHERE app_id=$4)=1
+ AND (SELECT count(*) FROM go_agent_collection WHERE resource_id=$1 AND kind='agent')=1`, id, other, space, app).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	if n, err := s.PurgeArchivedAgents(ctx); n != 0 || err != nil {
+		t.Fatal("deleted before remote acknowledgment", n, err)
+	}
+}

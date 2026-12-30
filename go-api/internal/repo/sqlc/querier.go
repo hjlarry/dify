@@ -192,6 +192,7 @@ type Querier interface {
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
+	ArchiveWorkspaceAgents(ctx context.Context, tenant string) error
 	AttachAgentBuild(ctx context.Context, arg AttachAgentBuildParams) (int64, error)
 	AttachAgentRuntimeApp(ctx context.Context, arg AttachAgentRuntimeAppParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
@@ -728,6 +729,7 @@ type Querier interface {
 	LockChildCheckpoint(ctx context.Context, arg LockChildCheckpointParams) (LockChildCheckpointRow, error)
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)
 	LockClassicDatasets(ctx context.Context, arg LockClassicDatasetsParams) ([]string, error)
+	LockCleanupAgents(ctx context.Context, tenant string) error
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	// The administrative request also cleans workspaces already archived.
 	LockCleanupWorkspace(ctx context.Context, tenant string) (string, error)
@@ -919,6 +921,9 @@ type Querier interface {
 	// workflow continuation must belong to the same run and node execution.
 	OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error)
 	OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error)
+	// A previous upgrade or interrupted deletion can leave only Agent records.
+	// Never infer ownership of an app still present under a different tenant.
+	OrphanedBackingApps(ctx context.Context, tenant string) ([]string, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
@@ -1105,6 +1110,7 @@ type Querier interface {
 	RetireFileTransfers(ctx context.Context, arg RetireFileTransfersParams) ([]string, error)
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error
+	RetireWorkspaceResources(ctx context.Context, tenant string) error
 	RetiredAgentHome(ctx context.Context, arg RetiredAgentHomeParams) (string, error)
 	// Terminal children cannot publish new artifacts. Exclude every delivered
 	// file, even if the delivery was consumed or the parent is already closed.
