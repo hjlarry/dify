@@ -79,3 +79,21 @@ func TestAgentArchiveErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentArchiveInspection(t *testing.T) {
+	l := zipLimits
+	l.Readme = 1024
+	readme := strings.ReplaceAll(sampleMD, "\n", "\r\n")
+	data := makePackage(t, "outside.txt", "outside", "agent/SKILL.md", readme, "agent/a.txt", "inside")
+	name, n, err := l.InspectAgentArchive(data, "one.zip")
+	if err != nil || name != "data-export" || n != int64(len(readme)+len("outsideinside")) {
+		t.Fatal(name, n, err)
+	}
+	l.Bytes = n - 1
+	if _, _, err = l.InspectAgentArchive(data, "one.zip"); err == nil {
+		t.Fatal("files outside the root must count against the limit")
+	}
+	if _, _, err = l.InspectAgentArchive([]byte("broken"), "one.zip"); err == nil {
+		t.Fatal("invalid archive")
+	}
+}

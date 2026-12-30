@@ -25,8 +25,26 @@ type AgentArchive struct {
 
 func invalidAgentZip() error { return Fail("invalid_archive", "skill archive is not a valid zip") }
 
-func (l Limits) AgentArchive(data []byte, filename, requested string) (AgentArchive, error) {
-	var out AgentArchive
+type inspectedAgentSkill struct {
+	AgentArchive
+	text  string
+	files map[string]*zip.File
+	size  int64
+}
+
+// InspectAgentArchive reads the skill identity and counts all uncompressed
+// members, including files outside the selected root. An enclosing Agent
+// package must keep the original zip bytes and charge their full size.
+func (l Limits) InspectAgentArchive(data []byte, filename string) (string, int64, error) {
+	v, err := l.inspectAgentSkill(data, filename)
+	if err != nil {
+		return "", 0, err
+	}
+	return v.Name, v.size, nil
+}
+
+func (l Limits) inspectAgentSkill(data []byte, filename string) (inspectedAgentSkill, error) {
+	var out inspectedAgentSkill
 	switch strings.ToLower(path.Ext(filename)) {
 	case ".skill", ".zip":
 	default:
@@ -66,6 +84,21 @@ func (l Limits) AgentArchive(data []byte, filename, requested string) (AgentArch
 	if err = out.readIdentity(text); err != nil {
 		return out, err
 	}
+	out.text, out.files = text, files
+	for _, f := range z.File {
+		if !f.FileInfo().IsDir() {
+			out.size += int64(f.UncompressedSize64)
+		}
+	}
+	return out, nil
+}
+
+func (l Limits) AgentArchive(data []byte, filename, requested string) (AgentArchive, error) {
+	inspected, err := l.inspectAgentSkill(data, filename)
+	if err != nil {
+		return AgentArchive{}, err
+	}
+	out, files, text := inspected.AgentArchive, inspected.files, inspected.text
 	if requested != "" && requested != out.Name {
 		return out, Fail("skill_name_mismatch", "skill package name must match the requested config skill name")
 	}
