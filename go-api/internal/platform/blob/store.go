@@ -3,6 +3,7 @@
 package blob
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -21,6 +22,8 @@ var (
 type Store interface {
 	Kind() string
 	Create(ctx context.Context, key string, content []byte) error
+	// CreateFrom publishes a seekable file without loading its contents into memory.
+	CreateFrom(ctx context.Context, key string, source io.ReadSeeker) error
 	// Replace atomically publishes an updated object at a previously authorized key.
 	Replace(ctx context.Context, key string, content []byte) error
 	// Stream returns an owned reader and the object size (-1 if unknown).
@@ -81,13 +84,28 @@ func (l Local) Kind() string {
 }
 
 func (l Local) Create(ctx context.Context, key string, content []byte) error {
-	return l.put(ctx, key, content, false)
+	return l.CreateFrom(ctx, key, bytes.NewReader(content))
+}
+func (l Local) CreateFrom(ctx context.Context, key string, source io.ReadSeeker) error {
+	return l.put(ctx, key, source, false)
 }
 func (l Local) Replace(ctx context.Context, key string, content []byte) error {
-	return l.put(ctx, key, content, true)
+	return l.put(ctx, key, bytes.NewReader(content), true)
 }
 
-func (l Local) put(ctx context.Context, key string, content []byte, replace bool) error {
+type checkedReader struct {
+	context.Context
+	io.Reader
+}
+
+func (r checkedReader) Read(b []byte) (int, error) {
+	if err := r.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(b)
+}
+
+func (l Local) put(ctx context.Context, key string, content io.Reader, replace bool) error {
 	if err := validate(ctx, key); err != nil {
 		return err
 	}
@@ -109,16 +127,7 @@ func (l Local) put(ctx context.Context, key string, content []byte, replace bool
 		return err
 	}
 	defer root.Remove(staging)
-	for len(content) > 0 {
-		if err = ctx.Err(); err != nil {
-			break
-		}
-		n := min(len(content), 256<<10)
-		if _, err = file.Write(content[:n]); err != nil {
-			break
-		}
-		content = content[n:]
-	}
+	_, err = io.Copy(file, checkedReader{ctx, content})
 	if closed := file.Close(); err == nil {
 		err = closed
 	}

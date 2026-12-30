@@ -56,6 +56,18 @@ func Open(ctx context.Context, root string) (Store, error) {
 		}
 		managed = false
 	}
+	if managed {
+		id, secret = "", ""
+	}
+	return (s3Config{kind: kind, bucket: bucket, region: region, endpoint: endpoint, id: id, secret: secret, style: style, prefix: prefix}).open(ctx)
+}
+
+type s3Config struct {
+	kind, bucket, region, endpoint, id, secret, style, prefix string
+}
+
+func (s s3Config) open(ctx context.Context) (SignedStore, error) {
+	bucket, region, endpoint, id, secret := s.bucket, s.region, s.endpoint, s.id, s.secret
 	if bucket == "" {
 		return nil, errors.New("S3 bucket is required")
 	}
@@ -63,7 +75,7 @@ func Open(ctx context.Context, root string) (Store, error) {
 	if region != "" {
 		options = append(options, config.WithRegion(region))
 	}
-	if !managed && (id != "" || secret != "") {
+	if id != "" || secret != "" {
 		if id == "" || secret == "" {
 			return nil, errors.New("incomplete S3 credentials")
 		}
@@ -80,24 +92,27 @@ func Open(ctx context.Context, root string) (Store, error) {
 		if endpoint != "" {
 			o.BaseEndpoint = aws.String(endpoint)
 		}
-		o.UsePathStyle = style == "path" || style != "virtual" && endpoint != ""
+		o.UsePathStyle = s.style == "path" || s.style != "virtual" && endpoint != ""
 	})
-	return &cloud{client: client, kind: kind, bucket: bucket, prefix: prefix}, nil
+	return &cloud{client: client, kind: s.kind, bucket: bucket, prefix: s.prefix}, nil
 }
 
 func (s *cloud) Kind() string { return s.kind }
 func (s *cloud) Create(ctx context.Context, key string, data []byte) error {
-	return s.put(ctx, key, data, aws.String("*"))
+	return s.CreateFrom(ctx, key, bytes.NewReader(data))
+}
+func (s *cloud) CreateFrom(ctx context.Context, key string, source io.ReadSeeker) error {
+	return s.put(ctx, key, source, aws.String("*"))
 }
 func (s *cloud) Replace(ctx context.Context, key string, data []byte) error {
-	return s.put(ctx, key, data, nil)
+	return s.put(ctx, key, bytes.NewReader(data), nil)
 }
 
-func (s *cloud) put(ctx context.Context, key string, data []byte, condition *string) error {
+func (s *cloud) put(ctx context.Context, key string, data io.ReadSeeker, condition *string) error {
 	if err := validate(ctx, key); err != nil {
 		return err
 	}
-	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key), Body: bytes.NewReader(data), IfNoneMatch: condition})
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key), Body: data, IfNoneMatch: condition})
 	var response interface{ HTTPStatusCode() int }
 	if condition != nil && errors.As(err, &response) && response.HTTPStatusCode() == 412 {
 		return errors.Join(fs.ErrExist, err)
