@@ -18,6 +18,7 @@ type SourcePlugins interface {
 	Datasources(context.Context, string) ([]provider.Datasource, error)
 	Datasource(context.Context, string, provider.ID) (provider.Datasource, error)
 	ValidateDatasource(context.Context, provider.Dispatch) error
+	InvokeDatasource(context.Context, provider.DatasourceRequest, func(domain.Object) error) error
 }
 
 type CredentialInput struct {

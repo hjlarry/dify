@@ -32,21 +32,33 @@ func (s *Service) sourceCredentials(ctx context.Context, a domain.Scope, p domai
 	if err != nil || r.ID == "" {
 		return d, err
 	}
+	var plugin provider.Datasource
+	if r.AuthType == "oauth2" {
+		plugin, err = s.oauthSource(ctx, a.Tenant, d.ID)
+		if err != nil {
+			return d, err
+		}
+	}
+	return s.openSourceCredential(ctx, a, p, stored, r, plugin)
+}
+
+// Legacy API-key sources have one known secret. For installed plugins, use
+// the exact same declaration for decryption, refresh and dispatch.
+func (s *Service) openSourceCredential(ctx context.Context, a domain.Scope, p domain.SourceProvider, stored bool, r domain.SourceCredential, plugin provider.Datasource) (provider.Dispatch, error) {
+	d := provider.Dispatch{Tenant: a.Tenant, User: a.Account, ID: provider.ID{Plugin: p.Plugin, Name: p.Name}, Identifier: plugin.Identifier}
 	if s.Vault == nil {
 		return d, domain.ErrSourceCredential
 	}
 	secrets := []string{p.Secret}
-	if r.AuthType == "oauth2" {
-		plugin, err := s.oauthSource(ctx, a.Tenant, d.ID)
-		if err != nil {
-			return d, err
-		}
-		d.Identifier = plugin.Identifier
-		fields, err := plugin.Fields("oauth2")
-		if err != nil {
+	var err error
+	if plugin.Identifier != "" {
+		fields, e := plugin.Fields(r.AuthType)
+		if e != nil {
 			return d, domain.ErrSourceCredential
 		}
 		secrets = provider.Secrets(fields)
+	}
+	if r.AuthType == "oauth2" {
 		if r.NeedsRefresh() {
 			r, err = s.Store.RefreshSource(ctx, a, p, r.ID, stored, func(ctx context.Context, current domain.SourceCredential) (string, int64, error) {
 				request := d
@@ -63,7 +75,7 @@ func (s *Service) sourceCredentials(ctx context.Context, a domain.Scope, p domai
 					return "", 0, domain.ErrSourceCredential
 				}
 				values, expires, e := s.SourcePlugins.RefreshOAuth(ctx, request, s.sourceRedirect(d.ID.String()), client)
-				if e != nil || domain.Text(values[p.Secret]) == "" {
+				if e != nil || len(values) == 0 || p.Secret != "" && domain.Text(values[p.Secret]) == "" {
 					return "", 0, domain.ErrSourceOAuth
 				}
 				raw, e := s.Vault.Encrypt(ctx, a.Tenant, values, secrets)

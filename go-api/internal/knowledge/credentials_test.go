@@ -42,6 +42,9 @@ func withSources(t *testing.T, dispatch func(http.ResponseWriter, *http.Request,
 			"client_schema":      []object{field("client_id", false), field("client_secret", true)},
 			"credentials_schema": []object{field("integration_secret", true), field("refresh_token", true), field("workspace_id", false)},
 		})
+		declaration := notion["declaration"].(object)
+		declaration["provider_type"] = "online_document"
+		declaration["datasources"] = []object{{"identity": object{"name": "pages"}}}
 		switch call.Path {
 		case "management/datasources":
 			mock.Reply(w, []object{fire, notion})

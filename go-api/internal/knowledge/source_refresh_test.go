@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
@@ -19,11 +20,21 @@ import (
 
 func TestDatasourceRefreshDuringImport(t *testing.T) {
 	ctx := t.Context()
-	var count atomic.Int32
+	var count, dispatched atomic.Int32
+	runtimeUser := uuid.NewString()
 	var intervene atomic.Value
 	intervene.Store(func() {})
 	var actor atomic.Value
 	c := withSources(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "dispatch/datasource/get_online_document_pages" {
+			data := call.Body["data"].(object)
+			if call.Body["user_id"] != runtimeUser || data["credentials"].(object)["integration_secret"] != "private-rotated" || data["datasource"] != "pages" {
+				t.Error("incorrect invocation actor or refreshed credential")
+			}
+			dispatched.Add(1)
+			mock.Send(w, object{"result": []any{}})
+			return
+		}
 		if call.Path != "dispatch/oauth/refresh_credentials" {
 			t.Error(call.Path)
 			return
@@ -56,7 +67,15 @@ func TestDatasourceRefreshDuringImport(t *testing.T) {
 	read := func() (string, error) { return c.svc.NotionText(ctx, c.Tenant, info) }
 	a := domain.Scope{Tenant: c.Tenant, Account: c.Account, Dataset: uuid.NewString()}
 	reset()
+	call := usecase.DatasourceInvocation{Provider: notionID, Name: "pages", Kind: "online_document", Operation: provider.DocumentPages, Credential: id, Input: object{}}
 	var wg sync.WaitGroup
+	for range 6 {
+		wg.Go(func() {
+			if err := c.svc.InvokeDatasource(ctx, c.Tenant, runtimeUser, call, func(object) error { return nil }); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 	for i := range 12 {
 		wg.Go(func() {
 			var text string
@@ -74,7 +93,7 @@ func TestDatasourceRefreshDuringImport(t *testing.T) {
 	wg.Wait()
 	key := "oauth:credential-refresh:datasource:" + c.Tenant + ":" + id
 	latest, err := c.svc.Store.SourceCredential(ctx, a, p, id, false)
-	if count.Load() != 1 || err != nil || c.Storage.Redis.Exists(ctx, key).Val() != 0 || latest.NeedsRefresh() || strings.Contains(latest.Sealed, "private-") {
+	if count.Load() != 1 || dispatched.Load() != 6 || err != nil || c.Storage.Redis.Exists(ctx, key).Val() != 0 || latest.NeedsRefresh() || strings.Contains(latest.Sealed, "private-") {
 		t.Fatal("refresh state", err, count.Load())
 	}
 	reset()
