@@ -2,7 +2,7 @@
 WITH page AS (
     SELECT a.*,count(*) OVER () AS total,(star.id IS NOT NULL) AS is_starred
     FROM apps a
-    LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=sqlc.arg(account)::text::uuid
+    LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=nullif(sqlc.arg(account)::text,'')::uuid
     WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND NOT a.is_universal
       AND (coalesce(cardinality(sqlc.arg(selected_apps)::text[]),0)=0 OR a.id::text=ANY(sqlc.arg(selected_apps)::text[]))
       AND (sqlc.arg(app)::text='' OR a.id=nullif(sqlc.arg(app)::text,'')::uuid)
@@ -10,8 +10,8 @@ WITH page AS (
       AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.status='active'
           AND ((sqlc.arg(agent_id)::text='' AND g.scope='roster' AND g.app_id=a.id)
             OR (g.id=nullif(sqlc.arg(agent_id)::text,'')::uuid AND coalesce(g.backing_app_id,g.app_id)=a.id))))
-      AND (sqlc.arg(unrestricted)::boolean OR a.maintainer=sqlc.arg(account)::text::uuid OR a.id::text=ANY(sqlc.arg(permitted)::text[]))
-      AND (NOT sqlc.arg(only_mine)::boolean OR a.created_by=sqlc.arg(account)::text::uuid)
+      AND (sqlc.arg(unrestricted)::boolean OR a.maintainer=nullif(sqlc.arg(account)::text,'')::uuid OR a.id::text=ANY(sqlc.arg(permitted)::text[]))
+      AND (NOT sqlc.arg(only_mine)::boolean OR a.created_by=nullif(sqlc.arg(account)::text,'')::uuid)
       AND (NOT sqlc.arg(starred)::boolean OR star.id IS NOT NULL)
       AND (NOT sqlc.arg(api_enabled)::boolean OR a.enable_api)
       AND (sqlc.narg(published)::boolean IS NULL OR (a.mode IN ('advanced-chat','workflow') AND

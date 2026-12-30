@@ -115,6 +115,7 @@ type Key struct {
 }
 
 type Store interface {
+	EnterpriseExportScope(ctx context.Context, app, version string) (Scope, error)
 	EnterpriseApps(ctx context.Context, filter EnterpriseFilter) (Page, error)
 	EnterpriseApp(ctx context.Context, id string, endpoints EnterpriseEndpoints) (View, error)
 	connection.Store

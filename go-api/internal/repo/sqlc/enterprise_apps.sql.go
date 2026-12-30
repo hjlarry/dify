@@ -161,6 +161,34 @@ func (q *Queries) EnterpriseApps(ctx context.Context, arg EnterpriseAppsParams) 
 	return items, nil
 }
 
+const enterpriseExportScope = `-- name: EnterpriseExportScope :one
+SELECT a.tenant_id::text AS tenant,a.mode,coalesce(w.version='draft',false)::boolean AS is_draft
+FROM apps a LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.app_id=a.id AND w.tenant_id=a.tenant_id
+ AND w.id=nullif($1::text,'')::uuid
+WHERE a.id=$2::text::uuid AND NOT a.is_universal
+ AND a.mode IN ('workflow','advanced-chat','chat','agent-chat','agent')
+`
+
+type EnterpriseExportScopeParams struct {
+	VersionID string `json:"version_id"`
+	App       string `json:"app"`
+}
+
+type EnterpriseExportScopeRow struct {
+	Tenant  string `json:"tenant"`
+	Mode    string `json:"mode"`
+	IsDraft bool   `json:"is_draft"`
+}
+
+// Resolve the tenant inside the administration boundary. Version selection
+// is still scoped by both tenant and app when the DSL is read.
+func (q *Queries) EnterpriseExportScope(ctx context.Context, arg EnterpriseExportScopeParams) (EnterpriseExportScopeRow, error) {
+	row := q.db.QueryRow(ctx, enterpriseExportScope, arg.VersionID, arg.App)
+	var i EnterpriseExportScopeRow
+	err := row.Scan(&i.Tenant, &i.Mode, &i.IsDraft)
+	return i, err
+}
+
 const enterprisePublication = `-- name: EnterprisePublication :one
 WITH history AS (
  SELECT v.id,row_number() OVER (ORDER BY v.version) AS ordinal

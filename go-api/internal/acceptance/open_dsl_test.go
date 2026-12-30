@@ -10,15 +10,18 @@ import (
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
-func TestOpenDSLExport(t *testing.T) {
-	db := pgtest.Open(t)
-	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+func dslDaemon(t *testing.T) *mock.Daemon {
+	return mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
 		if c.Path != "management/installation/fetch/batch" {
 			t.Errorf("unexpected export lookup %s", c.Path)
 		}
 		mock.Reply(w, []object{})
 	})
-	d := isolated(t, db, daemon)
+}
+
+func TestOpenDSLExport(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, dslDaemon(t))
 	d.start("api")
 	d.Login()
 	app, _ := d.publish(graphLLM)

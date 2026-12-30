@@ -510,6 +510,9 @@ type Querier interface {
 	// The page is selected before the per-app publication and usage checks.
 	// Never include private Agent backing apps or archived roster entries.
 	EnterpriseApps(ctx context.Context, arg EnterpriseAppsParams) ([]EnterpriseAppsRow, error)
+	// Resolve the tenant inside the administration boundary. Version selection
+	// is still scoped by both tenant and app when the DSL is read.
+	EnterpriseExportScope(ctx context.Context, arg EnterpriseExportScopeParams) (EnterpriseExportScopeRow, error)
 	// A save to the current Agent version can advance its publication timestamp
 	// without adding a visible entry to the Studio version history.
 	EnterprisePublication(ctx context.Context, arg EnterprisePublicationParams) (EnterprisePublicationRow, error)

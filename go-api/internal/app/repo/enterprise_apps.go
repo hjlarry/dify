@@ -137,3 +137,18 @@ func (s *Store) EnterpriseApp(ctx context.Context, id string, endpoints domain.E
 	}
 	return item, nil
 }
+
+func (s *Store) EnterpriseExportScope(ctx context.Context, app, version string) (domain.Scope, error) {
+	row, err := sqlc.New(s.Pool).EnterpriseExportScope(ctx, sqlc.EnterpriseExportScopeParams{App: app, VersionID: version})
+	if err != nil {
+		return domain.Scope{}, missing(err, domain.ErrMissing)
+	}
+	if row.IsDraft {
+		return domain.Scope{}, domain.ErrRestoreDraft
+	}
+	sc := domain.Scope{App: app, Tenant: row.Tenant}
+	if row.Mode == "agent" {
+		sc.Agent, err = s.RosterAgentForApp(ctx, sc)
+	}
+	return sc, err
+}

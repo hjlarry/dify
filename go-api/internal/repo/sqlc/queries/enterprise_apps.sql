@@ -97,3 +97,12 @@ FROM app_triggers t LEFT JOIN workflow_webhook_triggers h
  ON t.trigger_type='trigger-webhook' AND h.tenant_id=t.tenant_id AND h.app_id=t.app_id AND h.node_id=t.node_id
 WHERE t.tenant_id=sqlc.arg(tenant)::text::uuid AND t.app_id=sqlc.arg(app)::text::uuid
 ORDER BY t.created_at DESC,t.id DESC;
+
+-- name: EnterpriseExportScope :one
+-- Resolve the tenant inside the administration boundary. Version selection
+-- is still scoped by both tenant and app when the DSL is read.
+SELECT a.tenant_id::text AS tenant,a.mode,coalesce(w.version='draft',false)::boolean AS is_draft
+FROM apps a LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.app_id=a.id AND w.tenant_id=a.tenant_id
+ AND w.id=nullif(sqlc.arg(version_id)::text,'')::uuid
+WHERE a.id=sqlc.arg(app)::text::uuid AND NOT a.is_universal
+ AND a.mode IN ('workflow','advanced-chat','chat','agent-chat','agent');

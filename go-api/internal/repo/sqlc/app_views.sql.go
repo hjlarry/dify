@@ -15,7 +15,7 @@ const readApps = `-- name: ReadApps :many
 WITH page AS (
     SELECT a.id, a.tenant_id, a.name, a.mode, a.icon, a.icon_background, a.app_model_config_id, a.status, a.enable_site, a.enable_api, a.api_rpm, a.api_rph, a.is_demo, a.created_at, a.updated_at, a.is_public, a.is_universal, a.workflow_id, a.description, a.tracing, a.max_active_requests, a.icon_type, a.created_by, a.updated_by, a.use_icon_as_answer_icon, a.maintainer,count(*) OVER () AS total,(star.id IS NOT NULL) AS is_starred
     FROM apps a
-    LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=$4::text::uuid
+    LEFT JOIN app_stars star ON star.tenant_id=a.tenant_id AND star.app_id=a.id AND star.account_id=nullif($4::text,'')::uuid
     WHERE a.tenant_id=$5::text::uuid AND NOT a.is_universal
       AND (coalesce(cardinality($6::text[]),0)=0 OR a.id::text=ANY($6::text[]))
       AND ($7::text='' OR a.id=nullif($7::text,'')::uuid)
@@ -23,8 +23,8 @@ WITH page AS (
       AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.status='active'
           AND (($1::text='' AND g.scope='roster' AND g.app_id=a.id)
             OR (g.id=nullif($1::text,'')::uuid AND coalesce(g.backing_app_id,g.app_id)=a.id))))
-      AND ($9::boolean OR a.maintainer=$4::text::uuid OR a.id::text=ANY($10::text[]))
-      AND (NOT $11::boolean OR a.created_by=$4::text::uuid)
+      AND ($9::boolean OR a.maintainer=nullif($4::text,'')::uuid OR a.id::text=ANY($10::text[]))
+      AND (NOT $11::boolean OR a.created_by=nullif($4::text,'')::uuid)
       AND (NOT $12::boolean OR star.id IS NOT NULL)
       AND (NOT $13::boolean OR a.enable_api)
       AND ($14::boolean IS NULL OR (a.mode IN ('advanced-chat','workflow') AND

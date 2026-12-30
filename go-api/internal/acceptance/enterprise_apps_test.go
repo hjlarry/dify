@@ -12,7 +12,7 @@ import (
 
 func TestEnterpriseAppsJourney(t *testing.T) {
 	db := pgtest.Open(t)
-	d := isolated(t, db, modelDaemon(t))
+	d := isolated(t, db, dslDaemon(t))
 	d.env = append(d.env, "INNER_API=true", "INNER_API_KEY=admin", "INNER_API_KEY_FOR_PLUGIN=plugin",
 		"APP_WEB_URL=https://web.example/sites/", "SERVICE_API_URL=https://svc.example/api/v1/")
 	d.start("api")
@@ -53,5 +53,28 @@ func TestEnterpriseAppsJourney(t *testing.T) {
 	}
 	if result := get("/"+uuid.NewString(), 404); len(result) != 1 || result["message"] != "app not found" {
 		t.Fatal(result)
+	}
+	path := "apps/" + app + "/workflows/draft"
+	secret := "temporary-" + uuid.NewString()
+	d.JSON("POST", path, object{"hash": d.JSON("GET", path, nil, 200)["hash"], "graph": json.RawMessage(graphLLM), "features": object{}, "environment_variable_patch": object{"environment_variables": []object{{"id": "x", "name": "KEY", "value_type": "secret", "value": secret}}}}, 200)
+	draft := d.JSON("GET", path, nil, 200)["id"].(string)
+	dsl := "/" + app + "/dsl"
+	d.service("", "GET", base+dsl+"?include_secret=true", nil, 401, map[string]string{"X-Inner-Api-Key": "plugin"})
+	previous := detail["published_version"].(map[string]any)["id"].(string)
+	for _, query := range []string{"", "?include_secret=1", "?include_secret=true&workflow_id=" + previous} {
+		if data := get(dsl+query, 200)["data"].(string); strings.Contains(data, secret) || !strings.Contains(data, "Journey") {
+			t.Fatal("unexpected export content", query)
+		}
+	}
+	if data := get(dsl+"?include_secret=TrUe", 200)["data"].(string); !strings.Contains(data, secret) {
+		t.Fatal("missing requested secret")
+	}
+	if get(dsl+"?workflow_id=", 400)["code"] != "invalid_workflow_id" || get(dsl+"?workflow_id="+draft, 400)["code"] != "workflow_version_not_published" {
+		t.Fatal("invalid or draft version accepted")
+	}
+	another, _ := d.publish(graphLLM)
+	foreign := get("/"+another, 200)["published_version"].(map[string]any)["id"].(string)
+	if get(dsl+"?workflow_id="+foreign, 404)["code"] != "workflow_version_not_found" {
+		t.Fatal("exported unrelated workflow")
 	}
 }
