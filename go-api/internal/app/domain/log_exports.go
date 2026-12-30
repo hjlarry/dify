@@ -32,7 +32,16 @@ type ExportPage struct {
 	Next    *int           `json:"next_offset"`
 }
 
+type ExportQueue interface {
+	ExportTenants(ctx context.Context, cursor uint64) ([]string, uint64, error)
+	ClaimExport(ctx context.Context, tenant string) (ExportTask, error)
+	RenewExport(ctx context.Context, t ExportTask, progress ExportProgress) (bool, error)
+	FinishExport(ctx context.Context, t ExportTask, ready bool) (ExportTask, error)
+}
+
 type ExportResults interface {
+	ExportQueue
+	CancelExport(ctx context.Context, t ExportTask, account string) (ExportTask, error)
 	SaveExport(ctx context.Context, task ExportTask, retryOf string) error
 	GetExport(ctx context.Context, scope Scope, kind, target, task string) (ExportTask, error)
 	LatestExport(ctx context.Context, scope Scope, kind, target string) (*ExportTask, error)
