@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
+	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	providers "github.com/langgenius/dify/go-api/internal/provider/usecase"
@@ -25,12 +27,16 @@ const personalArtifact = "org/demo:0.1.0@abcdef"
 
 type personalDaemon struct {
 	providers.Daemon
-	reads, assets atomic.Int32
-	upgraded      atomic.Bool
-	checks        atomic.Int32
-	lastCheck     atomic.Pointer[provider.Dispatch]
-	revoked       atomic.Pointer[provider.Dispatch]
-	revocations   atomic.Int32
+	reads, assets         atomic.Int32
+	upgraded              atomic.Bool
+	checks                atomic.Int32
+	lastCheck             atomic.Pointer[provider.Dispatch]
+	revoked               atomic.Pointer[provider.Dispatch]
+	revocations           atomic.Int32
+	exchanges             atomic.Int32
+	issued                atomic.Pointer[provider.Dispatch]
+	exchanged             atomic.Pointer[provider.Dispatch]
+	changedDuringExchange atomic.Bool
 }
 
 func (d *personalDaemon) ToolProvider(_ context.Context, _ string, id provider.ID) (provider.ToolProvider, error) {
@@ -531,5 +537,102 @@ func TestGuestGrantTransactions(t *testing.T) {
 	row, err = store.PersonalConnection(ctx, g, saved.ID)
 	if err != nil || row.Sealed != "renewed" || row.Revision != 3 {
 		t.Fatal("rotated client mutated grant", err)
+	}
+}
+
+func (d *personalDaemon) AuthorizationURL(_ context.Context, dispatch provider.Dispatch, redirect string, client provider.Credentials) (string, error) {
+	if client["client_id"] != "demo" || !strings.HasSuffix(redirect, "/console/api/oauth/plugin/org/demo/search/tool/callback") {
+		return "", errors.New("wrong client or redirect")
+	}
+	d.issued.Store(&dispatch)
+	return "https://provider.example/auth?state=" + uuid.NewString(), nil
+}
+
+func (d *personalDaemon) ExchangeOAuth(_ context.Context, dispatch provider.Dispatch, redirect string, client provider.Credentials, query string) (provider.OAuthGrant, error) {
+	d.exchanged.Store(&dispatch)
+	d.exchanges.Add(1)
+	if d.changedDuringExchange.Load() {
+		d.upgraded.Store(true)
+	}
+	values, _ := url.ParseQuery(query)
+	if values.Get("code") != "example" || client["client_id"] != "demo" || !strings.HasSuffix(redirect, "/console/api/oauth/plugin/org/demo/search/tool/callback") {
+		return provider.OAuthGrant{}, errors.New("exchange failed")
+	}
+	return provider.OAuthGrant{Credentials: provider.Credentials{"access_token": "synthetic", "refresh_token": "offline"}, ExpiresAt: 1893456000, Metadata: obj{"email": "alice@example.com", "name": "undisclosed", "extra": "private"}}, nil
+}
+
+func TestPersonalOAuthRoundTrip(t *testing.T) {
+	h, d := personalHost(t)
+	seedPersonalClient(t, h)
+	g, _, _, _ := seedGuestConnections(t, h)
+	ctx := t.Context()
+	svc := h.svc
+	start := func(id string) (string, string) {
+		t.Helper()
+		path := "parameters"
+		if id != "" {
+			path = "connections/" + id + "/revision"
+		}
+		ref := connection.Reference{Revision: h.web("GET", path, nil, 200)["connection_revision"].(string), Node: "a"}
+		started, err := svc.BeginGuestOAuth(ctx, g, apps.GuestOAuthRequest{Ref: ref, Connection: id, CallbackBase: "https://web.example/api/connections/oauth"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(started.AuthorizationURL)
+		if err != nil || u.Query().Get("state") == "" {
+			t.Fatal(err)
+		}
+		return started.ContextID, u.RawQuery + "&code=example"
+	}
+	const providerName = "org/demo/search"
+	finish := func(key, query string) (connection.Summary, error) {
+		return svc.CompleteGuestOAuth(ctx, providerName, key, query)
+	}
+	for _, suffix := range []string{"&error=denied", "&state=duplicate"} {
+		key, query := start("")
+		if _, err := finish(key, query+suffix); !errors.Is(err, connection.ErrOAuth) {
+			t.Fatal(err)
+		}
+		if _, err := finish(key, query); !errors.Is(err, connection.ErrOAuth) {
+			t.Fatal("reused rejected state", err)
+		}
+	}
+	cookie, _ := start("")
+	if _, err := finish(cookie, "state=other&code=example"); !errors.Is(err, connection.ErrOAuth) || d.exchanges.Load() != 0 {
+		t.Fatal("wrong state exposed grant", err)
+	}
+	d.upgraded.Store(true)
+	cookie, query := start("")
+	d.upgraded.Store(false)
+	saved, err := finish(cookie, query)
+	if err != nil || saved.Kind != "oauth2" || saved.Name != "AUTH 1" || *saved.AccountLabel != "al***@example.com" || *saved.Expires != 1893456000 {
+		t.Fatal(saved, err)
+	}
+	if d.exchanged.Load().Identifier != personalArtifact+"1" || d.exchanged.Load().User != g.User || d.exchanged.Load().Tenant != g.Tenant {
+		t.Fatal("exchanged with upgraded artifact")
+	}
+	if _, err = finish(cookie, query); !errors.Is(err, connection.ErrOAuth) {
+		t.Fatal("replayed", err)
+	}
+	cookie, query = start(saved.ID)
+	renewed, err := finish(cookie, query)
+	if err != nil || renewed.ID != saved.ID || renewed.Name != saved.Name || d.exchanged.Load().Identifier != personalArtifact {
+		t.Fatal(renewed, err)
+	}
+	cookie, query = start(saved.ID)
+	if _, err = svc.EditPersonalConnection(ctx, g, saved.ID, apps.KeyInput{Name: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = finish(cookie, query); !errors.Is(err, connection.ErrConflict) || d.exchanges.Load() != 2 {
+		t.Fatal("stale reauthorization", err)
+	}
+	cookie, query = start("")
+	d.changedDuringExchange.Store(true)
+	if _, err = finish(cookie, query); !errors.Is(err, connection.ErrRevisionChanged) {
+		t.Fatal("exchange ignored upgrade", err)
+	}
+	page, err := svc.Apps.PersonalConnections(ctx, g, connection.Query{Limit: 20})
+	if err != nil || len(page.Data) != 3 {
+		t.Fatal("external call race created a record", err)
 	}
 }
