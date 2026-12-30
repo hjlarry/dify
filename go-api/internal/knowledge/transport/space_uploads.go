@@ -4,12 +4,15 @@ import (
 	"errors"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"io"
+	"mime"
 	"net/http"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 )
 
 func (a API) registerSpaceUploads(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+serviceSpace+"/query-images", a.serviceProduct(a.uploadQueryImage))
 	mux.HandleFunc("POST "+spaceRoot+"/uploads", a.consoleSpace(a.stageDocument, true))
 	mux.HandleFunc("DELETE "+spaceRoot+"/uploads/{upload_id}", a.consoleSpace(a.abortStagedDocument, false))
 	mux.HandleFunc("POST "+productSpace+"/documents", a.consoleProduct(a.createSpaceDocument, true))
@@ -76,4 +79,42 @@ func (a API) createSpaceDocument(w http.ResponseWriter, r *http.Request, t useca
 	}
 	out, err := a.Service.UploadSpaceFile(r.Context(), t, "", spaceUploadReader(w, r))
 	return respond(w, 202, out, err)
+}
+
+func (a API) uploadQueryImage(w http.ResponseWriter, r *http.Request, t usecase.ProductTarget) error {
+	// The service contract reads the first file, including an empty filename.
+	// Parse the original disposition so path components cannot be discarded.
+	r.Body = http.MaxBytesReader(w, r.Body, usecase.QueryImageLimit+(64<<10))
+	reader, err := r.MultipartReader()
+	if err == nil {
+		for {
+			part, err := reader.NextRawPart()
+			if err != nil {
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					return domain.ProductViolation(413, "queryImages", "QUERY_IMAGE_TOO_LARGE")
+				}
+				break
+			}
+			if part.FormName() != "file" {
+				continue
+			}
+			_, params, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+			name, present := params["filename"]
+			if err != nil || !present {
+				continue
+			}
+			data, err := io.ReadAll(io.LimitReader(part, usecase.QueryImageLimit+1))
+			if err != nil {
+				var large *http.MaxBytesError
+				if !errors.As(err, &large) {
+					return domain.ErrProductRequest
+				}
+				return domain.ProductViolation(413, "queryImages", "QUERY_IMAGE_TOO_LARGE")
+			}
+			out, err := a.Service.UploadQueryImage(r.Context(), t, domain.FileInput{Name: name, Media: part.Header.Get("Content-Type"), Data: data})
+			return respond(w, 201, out, err)
+		}
+	}
+	return domain.ProductViolation(400, "file", "missing")
 }

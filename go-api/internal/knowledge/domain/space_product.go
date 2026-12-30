@@ -92,6 +92,10 @@ type ProductFailure struct {
 	Violations []Object
 }
 
+func ProductViolation(status int, field, code string) error {
+	return &ProductFailure{Status: status, Violations: []Object{{"field": []string{field}, "type": code}}}
+}
+
 func (e *ProductFailure) Error() string { return "KnowledgeFS rejected the operation" }
 func (e *ProductFailure) Unwrap() error {
 	if e.Status == 0 {
@@ -114,5 +118,5 @@ func ProductIdempotency(key string) error {
 	default:
 		return nil
 	}
-	return &ProductFailure{Status: 400, Violations: []Object{{"field": []string{"idempotency-key"}, "type": code}}}
+	return ProductViolation(400, "idempotency-key", code)
 }

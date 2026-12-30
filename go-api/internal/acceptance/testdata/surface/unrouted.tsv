@@ -21,7 +21,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/p
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/queries/admission
-POST	/v1/knowledge-fs/spaces/<string:control_space_id>/query-images
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>/resume
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/plan

@@ -42,7 +42,10 @@ SELECT $1::text::uuid,$2::text::uuid,$3,$4,
      nullif($11::text,''),$12::boolean,
      CASE WHEN $12::boolean THEN $10::text::uuid END,
      CASE WHEN $12::boolean THEN now() END,$13::text
-WHERE $9::text='account' OR ($9::text='end_user' AND EXISTS (
+WHERE $9::text='account' OR ($9::text='dataset_api_key' AND EXISTS (
+  SELECT 1 FROM api_tokens k WHERE k.tenant_id=$2::text::uuid AND k.type='dataset'
+    AND k.id=$10::text::uuid FOR SHARE))
+ OR ($9::text='end_user' AND EXISTS (
   SELECT 1 FROM apps a JOIN end_users e ON e.tenant_id=a.tenant_id AND e.app_id=a.id
   WHERE a.tenant_id=$2::text::uuid AND a.id=nullif($14::text,'')::uuid
     AND a.status='normal' AND e.id=$10::text::uuid))

@@ -6,7 +6,10 @@ SELECT sqlc.arg(file_id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(stora
      nullif(sqlc.arg(digest)::text,''),sqlc.arg(used)::boolean,
      CASE WHEN sqlc.arg(used)::boolean THEN sqlc.arg(actor)::text::uuid END,
      CASE WHEN sqlc.arg(used)::boolean THEN now() END,sqlc.arg(source_url)::text
-WHERE sqlc.arg(role)::text='account' OR (sqlc.arg(role)::text='end_user' AND EXISTS (
+WHERE sqlc.arg(role)::text='account' OR (sqlc.arg(role)::text='dataset_api_key' AND EXISTS (
+  SELECT 1 FROM api_tokens k WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.type='dataset'
+    AND k.id=sqlc.arg(actor)::text::uuid FOR SHARE))
+ OR (sqlc.arg(role)::text='end_user' AND EXISTS (
   SELECT 1 FROM apps a JOIN end_users e ON e.tenant_id=a.tenant_id AND e.app_id=a.id
   WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=nullif(sqlc.arg(owner_app)::text,'')::uuid
     AND a.status='normal' AND e.id=sqlc.arg(actor)::text::uuid))

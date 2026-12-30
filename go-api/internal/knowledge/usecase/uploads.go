@@ -61,6 +61,10 @@ func (f Files) save(ctx context.Context, tenant, app, actor, role string, input 
 	if err != nil {
 		return domain.Upload{}, err
 	}
+	return f.persist(ctx, tenant, app, actor, role, u, input)
+}
+
+func (f Files) persist(ctx context.Context, tenant, app, actor, role string, u domain.Upload, input domain.FileInput) (domain.Upload, error) {
 	if uuid.Validate(tenant) != nil || uuid.Validate(actor) != nil {
 		return domain.Upload{}, domain.ErrForbidden
 	}
@@ -71,7 +75,7 @@ func (f Files) save(ctx context.Context, tenant, app, actor, role string, input 
 		sum := sha3.Sum256(input.Data)
 		u.Digest = hex.EncodeToString(sum[:])
 	}
-	if err = f.Objects.Create(ctx, u.Key, input.Data); err != nil {
+	if err := f.Objects.Create(ctx, u.Key, input.Data); err != nil {
 		return domain.Upload{}, err
 	}
 	saved, err := f.Store.InsertUpload(ctx, app, u)

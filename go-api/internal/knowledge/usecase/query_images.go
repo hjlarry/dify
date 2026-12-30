@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -60,6 +62,10 @@ func queryMetadata(u domain.Upload) (domain.QueryImage, error) {
 	if u.AgentRun != "" || uuid.Validate(u.ID) != nil {
 		return domain.QueryImage{}, imageMissing
 	}
+	return imageMetadata(u)
+}
+
+func imageMetadata(u domain.Upload) (domain.QueryImage, error) {
 	media, _, _ := strings.Cut(u.Media, ";")
 	media = strings.ToLower(strings.TrimSpace(media))
 	switch media {
@@ -70,7 +76,7 @@ func queryMetadata(u domain.Upload) (domain.QueryImage, error) {
 	if u.Size < 1 {
 		return domain.QueryImage{}, identity.Reject(400, "query_image_empty", "Query image is empty")
 	}
-	if u.Size > 10<<20 {
+	if u.Size > QueryImageLimit {
 		return domain.QueryImage{}, identity.Reject(413, "query_image_too_large", "Query image exceeds max bytes 10485760")
 	}
 	return domain.QueryImage{Upload: u.ID, Size: u.Size, Media: media}, nil
@@ -179,4 +185,56 @@ func (s *Service) LoadQueryImage(ctx context.Context, tenant, subject, id string
 		return empty, nil, identity.Reject(400, "query_image_mime_mismatch", "Query image content does not match its MIME type")
 	}
 	return image, data, nil
+}
+
+const QueryImageLimit = 10 << 20
+
+func rejectedImage(err error) error {
+	var reason *identity.Rejection
+	if errors.As(err, &reason) {
+		status := 422
+		if reason.Status == 413 {
+			status = 413
+		}
+		return domain.ProductViolation(status, "queryImages", strings.ToUpper(reason.Code))
+	}
+	return err
+}
+
+func (s *Service) UploadQueryImage(ctx context.Context, t ProductTarget, input domain.FileInput) (domain.Object, error) {
+	if t.Channel != "service" || t.Role != "dataset" || t.remote == "" {
+		return nil, domain.ErrProductAccess
+	}
+	if input.Name == "" {
+		input.Name = "query-image"
+	}
+	if !utf8.ValidString(input.Name) || utf8.RuneCountInString(input.Name) > 200 || strings.ContainsAny(input.Name, "/\\\x00") {
+		return nil, domain.ProductViolation(422, "file", "invalid_filename")
+	}
+	// Validate against the same MIME and byte limits as the engine's image reader.
+	u := domain.Upload{Name: input.Name, Media: input.Media, Size: int64(len(input.Data))}
+	image, err := imageMetadata(u)
+	if err != nil {
+		return nil, rejectedImage(err)
+	}
+	detected := domain.DetectQueryImage(input.Data)
+	if detected == "" {
+		return nil, domain.ProductViolation(422, "queryImages", "QUERY_IMAGE_CONTENT_UNSUPPORTED")
+	}
+	if detected != image.Media {
+		return nil, domain.ProductViolation(422, "queryImages", "QUERY_IMAGE_MIME_MISMATCH")
+	}
+	u.Media = image.Media
+	u.Extension = strings.TrimPrefix(u.Media, "image/")
+	if u.Extension == "jpeg" {
+		u.Extension = "jpg"
+	}
+	saved, err := s.Files.persist(ctx, t.Tenant, "", t.User, "dataset_api_key", u, input)
+	if errors.Is(err, domain.ErrForbidden) {
+		return nil, rejectedImage(imageMissing)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return domain.Object{"upload_file_id": saved.ID, "byte_size": saved.Size, "mime_type": saved.Media}, nil
 }
