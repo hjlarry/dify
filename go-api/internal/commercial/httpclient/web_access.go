@@ -43,6 +43,20 @@ func (e *enterpriseClient) WebAppSubjects(ctx context.Context, app string) (comm
 	return out, nil
 }
 
+// InitializeWebAppAccess is only for a new app without existing members or
+// groups. The 1.21.1 initial_access service sets just the mode, including on
+// Enterprise versions predating the subjects API.
+func (e *enterpriseClient) InitializeWebAppAccess(ctx context.Context, app, mode string) error {
+	if !e.enterprise || app == "" || !(commercial.WebAccess{Mode: mode}).Known() {
+		return errScope
+	}
+	return e.writeWebAppAccess(ctx, map[string]any{"appId": app, "accessMode": mode})
+}
+
+func (e *enterpriseClient) writeWebAppAccess(ctx context.Context, body map[string]any) error {
+	return e.main.request(ctx, "POST", "/webapp/access-mode", nil, nil, body, &struct{}{})
+}
+
 func (e *enterpriseClient) SetWebAppAccess(ctx context.Context, app string, a commercial.WebAccess) error {
 	if !e.enterprise || app == "" || !a.Known() {
 		return errScope
@@ -76,8 +90,7 @@ func (e *enterpriseClient) SetWebAppAccess(ctx context.Context, app string, a co
 			return err
 		}
 	}
-	var result struct{}
-	if err := e.main.request(ctx, "POST", "/webapp/access-mode", nil, nil, body, &result); err != nil {
+	if err := e.writeWebAppAccess(ctx, body); err != nil {
 		return err
 	}
 	if a.Mode == "private" {

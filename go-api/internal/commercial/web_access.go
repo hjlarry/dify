@@ -43,3 +43,6 @@ func (CommunityPorts) WebAppSubjects(context.Context, string) (WebSubjects, erro
 func (CommunityPorts) SetWebAppAccess(context.Context, string, WebAccess) error {
 	return ErrWebAppAccess
 }
+func (CommunityPorts) InitializeWebAppAccess(context.Context, string, string) error {
+	return ErrWebAppAccess
+}

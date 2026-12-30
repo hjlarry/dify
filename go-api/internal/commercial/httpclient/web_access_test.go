@@ -77,3 +77,37 @@ func TestWebAppSubjects(t *testing.T) {
 		t.Fatal("unexpected write")
 	}
 }
+
+func TestInitialWebAppAccess(t *testing.T) {
+	var writes atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		if r.Method != "POST" || r.URL.Path != "/inner/api/webapp/access-mode" || r.Header.Get("Enterprise-Api-Secret-Key") != "local" ||
+			json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 2 || body["appId"] != "new" || body["accessMode"] != "private" {
+			t.Error("unexpected initial access request", r.Method, r.URL.Path, body)
+			w.WriteHeader(400)
+			return
+		}
+		if writes.Add(1) > 1 {
+			w.WriteHeader(503)
+			return
+		}
+		fmt.Fprint(w, `{"message":"ok"}`)
+	}))
+	defer srv.Close()
+	_, e, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL, EnterpriseAPISecret: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.InitializeWebAppAccess(t.Context(), "new", "private"); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range [][2]string{{"", "public"}, {"new", "unknown"}, {"new", "private"}} {
+		if err = e.InitializeWebAppAccess(t.Context(), invalid[0], invalid[1]); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+	if writes.Load() != 2 {
+		t.Fatal(writes.Load())
+	}
+}
