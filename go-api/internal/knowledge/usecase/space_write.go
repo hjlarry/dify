@@ -48,7 +48,7 @@ func (s *Service) WriteProduct(ctx context.Context, t ProductTarget, cmd Product
 			body["idempotencyKey"] = call.Idempotency
 			call.Idempotency = ""
 		}
-		call.Payload = body
+		call.Payload = qualityRequest(cmd.Operation, body, raw)
 	}
 	if op.Resource == "upload_session" {
 		g, err := s.productGrant(ctx, t, cmd.Operation, resource)

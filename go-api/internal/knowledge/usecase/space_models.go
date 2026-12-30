@@ -131,6 +131,9 @@ func projectModel(s *jsonschema.Schema, v any, depth int) (any, bool) {
 			}
 			return x, true
 		}
+		if s == productModels["KnowledgeFSGoldenQuestionResponse"] {
+			x = goldenQuestionReply(x)
+		}
 		out := make(domain.Object, len(s.Properties))
 		consumed := 0
 		for name, field := range s.Properties {
@@ -334,6 +337,25 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSGoldenQuestionPayload"]:
+		trimQuality(row, "annotation", "question", "evidence_text")
+		return qualityStrings(row, "expected_evidence_ids") && qualityStrings(row, "tags")
+	case productModels["KnowledgeFSGoldenQuestionBulkImportRowPayload"]:
+		trimQuality(row, "question", "evidence")
+		return qualityStrings(row, "tags")
+	case productModels["KnowledgeFSGoldenQuestionEvidenceMatchPayload"]:
+		trimQuality(row, "evidence")
+		if !qualityStrings(row, "node_ids") {
+			return false
+		}
+		return (row["evidence"] != nil) != (len(row["node_ids"].([]any)) > 0)
+	case productModels["KnowledgeFSBadCaseCreatePayload"]:
+		trimQuality(row, "reason")
+		return qualityStrings(row, "tags")
+	case productModels["KnowledgeFSBadCaseUpdatePayload"]:
+		trimQuality(row, "reason")
+	case productModels["KnowledgeFSQualityReplayPayload"]:
+		return (row["golden_question_ids"] != nil) != (row["selection"] != nil)
 	case productModels["KnowledgeFSDocumentReindexPayload"]:
 		return (row["all"] == true) != (row["document_ids"] != nil)
 	case productModels["KnowledgeFSLogicalDocumentListQuery"]:

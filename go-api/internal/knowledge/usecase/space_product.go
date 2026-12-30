@@ -89,6 +89,12 @@ func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call dom
 	if !ok {
 		return nil, domain.ErrRetrieval
 	}
+	if model == "GoldenQuestionEvidenceMatchResponse" {
+		row, err = evidenceMatchReply(call, row)
+		if err != nil {
+			return nil, err
+		}
+	}
 	result, err := productResponse("KnowledgeFS"+model, row)
 	if err != nil {
 		return nil, err
