@@ -23,6 +23,17 @@ type LanguageModel interface {
 // same final usage and tool calls to streaming hosts. No partial completion is
 // reported as successful after either the daemon or the consumer fails.
 func Complete(ctx context.Context, client LanguageModel, r LLMRequest, emit func(Chunk) error) (ModelResult, error) {
+	return collectCompletion(ctx, client, r, emit, nil)
+}
+
+// StreamCalls observes complete and in-progress tool calls after each
+// provider delta. The view is read-only and valid until the callback
+// returns. Consumers retaining a call must copy the fields they need.
+func StreamCalls(ctx context.Context, client LanguageModel, r LLMRequest, observe func(Chunk, []Object) error) (ModelResult, error) {
+	return collectCompletion(ctx, client, r, nil, observe)
+}
+
+func collectCompletion(ctx context.Context, client LanguageModel, r LLMRequest, emit func(Chunk) error, observe func(Chunk, []Object) error) (ModelResult, error) {
 	var result ModelResult
 	var output strings.Builder
 	calls := map[string]int{}
@@ -72,6 +83,9 @@ func Complete(ctx context.Context, client LanguageModel, r LLMRequest, emit func
 			if err := result.mergeCall(calls, call); err != nil {
 				return err
 			}
+		}
+		if observe != nil {
+			return observe(chunk, result.ToolCalls)
 		}
 		return nil
 	})
