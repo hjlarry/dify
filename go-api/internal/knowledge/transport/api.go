@@ -112,6 +112,7 @@ func (a API) Register(root *http.ServeMux) {
 	a.scoped = http.NewServeMux()
 	a.documentRoutes = http.NewServeMux()
 	a.files(root)
+	a.deploymentFiles(root)
 	a.websites(root)
 	a.notion(root)
 	a.credentials(root)

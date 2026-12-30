@@ -122,8 +122,18 @@ func TestDeploymentFilesJourney(t *testing.T) {
 	if h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename*=UTF-8''%E5%9B%BE%201.svg" {
 		t.Fatal(h)
 	}
+	const remote = "/files/appdeploy/remote-upload"
+	if d.json(token, "POST", remote, object{"url": "file:///local"}, 400)["code"] != "invalid_request" {
+		t.Fatal("remote scheme")
+	}
+	if d.json(uploadOnly, "POST", remote, object{"url": d.URL + "/health"}, 400)["code"] != "remote_file_upload_error" {
+		t.Fatal("private address")
+	}
 	testDeploymentUploads(t, d, token, uploadOnly, other["grant"].(string), resolve)
 	pgtest.Exec(t, db, "DELETE FROM end_users WHERE id=$1", user)
+	if d.json(token, "POST", remote, object{"url": d.URL + "/health"}, 404)["code"] != "file_not_found" {
+		t.Fatal("remote owner")
+	}
 	d.sendParts(token, "/files/appdeploy/upload", 404, uploadPart{"file", "deleted.png", "test"})
 	d.sendParts(token, "/files/appdeploy/produced", 404, uploadPart{"file", "deleted.png", "test"})
 	if d.json(token, "POST", resolve, refs, 404)["code"] != "file_not_found" {

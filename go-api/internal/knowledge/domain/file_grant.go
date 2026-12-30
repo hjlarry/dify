@@ -20,6 +20,7 @@ var (
 	ErrGrantTTL     = identity.Reject(400, "grant_ttl_too_long", "The requested file grant lifetime exceeds its allowed window.")
 	ErrGrantRequest = identity.Reject(400, "invalid_request", "The file grant request is malformed.")
 	ErrGrantCount   = identity.Reject(400, "invalid_request", "A file grant request may contain at most 100 references.")
+	ErrRemoteUpload = identity.Reject(400, "remote_file_upload_error", "Error uploading remote file.")
 	ErrFileRequest  = identity.Reject(400, "invalid_request", "The file request is malformed.")
 )
 

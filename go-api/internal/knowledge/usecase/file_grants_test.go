@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 )
 
@@ -17,6 +18,7 @@ type deploymentFiles struct {
 	owner  domain.DeploymentUser
 	called int
 	known  domain.GrantFileRef
+	saved  domain.Upload
 }
 
 func (d *deploymentFiles) DeploymentUser(context.Context, domain.FileGrantRequest) (domain.DeploymentUser, error) {
@@ -68,5 +70,45 @@ func TestDeploymentGrantFiles(t *testing.T) {
 	user.User = uuid.NewString()
 	if _, err := f.ResolveDeploymentFiles(t.Context(), user, nil, now); !errors.Is(err, domain.ErrGrantFile) {
 		t.Fatal(err)
+	}
+}
+
+func (d *deploymentFiles) InsertUpload(_ context.Context, app string, u domain.Upload) (domain.Upload, error) {
+	if app != d.owner.App || u.Actor != d.owner.User || u.Tenant != d.owner.Tenant {
+		return domain.Upload{}, domain.ErrForbidden
+	}
+	d.saved = u
+	return u, nil
+}
+
+func TestDeploymentFileRemote(t *testing.T) {
+	owner := domain.DeploymentUser{Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString()}
+	store := &deploymentFiles{owner: owner}
+	f := Files{Store: store, Preview: crypto.Preview{Secret: "s", Timeout: time.Minute}, Objects: blob.Local{Root: t.TempDir()}, Limits: domain.UploadLimits{File: 1}}
+	const uri = "https://example.test/remote.txt"
+	var fetchErr error
+	calls := 0
+	fetch := func(_ context.Context, source string, limits domain.UploadLimits) (domain.FileInput, error) {
+		calls++
+		if source != uri || limits.File != 1 {
+			t.Fatal(source, limits)
+		}
+		return domain.FileInput{Name: "remote.txt", Media: "text/plain", Data: []byte("hello")}, fetchErr
+	}
+	result, err := f.DeploymentRemote(t.Context(), owner, uri, fetch)
+	if err != nil || store.saved.Source != uri || result["url"] != result["source_url"] || result["url"] == uri || result["url"] == nil || store.saved.Size != 5 {
+		t.Fatal(err, result, store.saved)
+	}
+	fetchErr = domain.ErrTooLarge
+	if _, err = f.DeploymentRemote(t.Context(), owner, uri, fetch); !errors.Is(err, domain.ErrTooLarge) {
+		t.Fatal(err)
+	}
+	fetchErr = errors.New("unavailable")
+	if _, err = f.DeploymentRemote(t.Context(), owner, uri, fetch); !errors.Is(err, domain.ErrRemoteUpload) {
+		t.Fatal(err)
+	}
+	store.owner = domain.DeploymentUser{}
+	if _, err = f.DeploymentRemote(t.Context(), owner, uri, fetch); !errors.Is(err, domain.ErrGrantFile) || calls != 3 {
+		t.Fatal(err, calls)
 	}
 }

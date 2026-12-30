@@ -13,6 +13,7 @@ import (
 
 type RemoteFiles interface {
 	Info(context.Context, string) (domain.Object, error)
+	FetchDeployment(context.Context, string, domain.UploadLimits) (domain.FileInput, error)
 	Fetch(context.Context, string, domain.UploadLimits) (domain.FileInput, error)
 }
 

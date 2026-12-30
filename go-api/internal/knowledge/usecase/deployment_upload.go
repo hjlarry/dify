@@ -43,10 +43,29 @@ func (f Files) DeploymentLimit(name, media string, produced bool) int64 {
 	return int64(f.Limits.SizeLimit(domain.FileKind(ext))) << 20
 }
 
-func (f Files) DeploymentUpload(ctx context.Context, owner domain.DeploymentUser, in domain.FileInput, remote bool) (domain.Object, error) {
+func (f Files) DeploymentUpload(ctx context.Context, owner domain.DeploymentUser, in domain.FileInput) (domain.Object, error) {
 	if err := f.requireDeploymentUser(ctx, owner); err != nil {
 		return nil, err
 	}
+	return f.storeDeployment(ctx, owner, in)
+}
+
+func (f Files) DeploymentRemote(ctx context.Context, owner domain.DeploymentUser, uri string, fetch func(context.Context, string, domain.UploadLimits) (domain.FileInput, error)) (domain.Object, error) {
+	if err := f.requireDeploymentUser(ctx, owner); err != nil {
+		return nil, err
+	}
+	in, err := fetch(ctx, uri, f.Limits)
+	if errors.Is(err, domain.ErrTooLarge) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, domain.ErrRemoteUpload
+	}
+	in.Source = uri
+	return f.storeDeployment(ctx, owner, in)
+}
+
+func (f Files) storeDeployment(ctx context.Context, owner domain.DeploymentUser, in domain.FileInput) (domain.Object, error) {
 	file, err := f.SaveVisitor(ctx, owner.Tenant, owner.App, owner.User, in, false)
 	if errors.Is(err, domain.ErrForbidden) {
 		return nil, domain.ErrGrantFile
@@ -60,7 +79,7 @@ func (f Files) DeploymentUpload(ctx context.Context, owner domain.DeploymentUser
 	}
 	result := file.Response()
 	result["source_url"] = external
-	if remote {
+	if in.Source != "" {
 		result["url"] = external
 	}
 	return result, nil

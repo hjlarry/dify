@@ -15,8 +15,12 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-func (a API) RegisterDeploymentFiles(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+func (a API) RegisterGrantMint(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("POST /inner/api/enterprise/file-grants", guard(a.mintDeploymentGrant))
+}
+
+func (a API) deploymentFiles(mux *http.ServeMux) {
+	mux.HandleFunc("POST /files/appdeploy/remote-upload", a.deploymentHandler("upload", a.deploymentRemote))
 	mux.HandleFunc("POST /files/appdeploy/resolve", a.deploymentHandler("resolve", a.resolveDeployment))
 	mux.HandleFunc("GET /files/appdeploy/{file}/content", a.deploymentContent)
 	mux.HandleFunc("POST /files/appdeploy/upload", a.deploymentHandler("upload", a.deploymentUpload(false)))
@@ -215,8 +219,25 @@ func (a API) deploymentUpload(produced bool) deploymentAction {
 		if produced {
 			result, err = files.DeploymentProduct(r.Context(), user, *input)
 		} else {
-			result, err = files.DeploymentUpload(r.Context(), user, *input, false)
+			result, err = files.DeploymentUpload(r.Context(), user, *input)
 		}
 		return respond(w, 201, result, err)
 	}
+}
+
+func (a API) deploymentRemote(w http.ResponseWriter, r *http.Request, user domain.DeploymentUser) error {
+	var data object
+	if !httpserver.DecodeJSON(w, r, &data, maxBody) {
+		return nil
+	}
+	raw, _ := data["url"].(string)
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || len(u.String()) > 2083 {
+		return domain.ErrFileRequest
+	}
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	result, err := a.Service.Files.DeploymentRemote(r.Context(), user, u.String(), a.Remote.FetchDeployment)
+	return respond(w, 201, result, err)
 }
