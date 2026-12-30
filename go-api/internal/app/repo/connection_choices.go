@@ -2,11 +2,12 @@ package repo
 
 import (
 	"context"
-	"github.com/google/uuid"
-	"github.com/langgenius/dify/go-api/internal/app/domain"
-	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -112,6 +113,42 @@ func verifyChoiceContract(ctx context.Context, q *sqlc.Queries, g connection.Gue
 	return nodes, nil
 }
 
+func lockGuestChoices(ctx context.Context, q *sqlc.Queries, g connection.Guest, pub domain.GuestPublication, in connection.Selection) error {
+	nodes, err := verifyChoiceContract(ctx, q, g, pub, in.Approval.Revision)
+	if err != nil {
+		return err
+	}
+	for _, choice := range in.Chosen {
+		if nodes[choice.Node] != choice.Provider || choice.Provider == "" {
+			return connection.ErrConflict
+		}
+		_, err = q.LockGuestChoice(ctx, sqlc.LockGuestChoiceParams{Tenant: g.Tenant, Visitor: g.User, Connection: choice.Guard.ID, Expected: choice.Guard.Revision, Provider: choice.Provider})
+		if err != nil {
+			return missing(err, connection.ErrConflict)
+		}
+	}
+	return nil
+}
+
+// A preflight grants consent even when a credential needs reconnecting.
+// It must never overwrite the visitor's saved app or conversation choices.
+func (s *Store) CompleteGuestPreflight(ctx context.Context, g connection.Guest, in connection.Selection) error {
+	if in.Approval.Revision == "" {
+		_, err := s.GuestPublication(ctx, g, in.Workflow, in.Conversation)
+		return err
+	}
+	return s.mutateGuest(ctx, g, func(q *sqlc.Queries, current string) error {
+		pub, err := guestPublication(ctx, q, g, current, in.Workflow, in.Conversation)
+		if err != nil {
+			return err
+		}
+		if err = lockGuestChoices(ctx, q, g, pub, in); err != nil {
+			return err
+		}
+		return recordApproval(ctx, q, g, in.Approval)
+	})
+}
+
 // The app defaults and the targeted conversation are replaced together.
 // Omissions clear previous choices. An empty conversation must stay empty.
 func (s *Store) ReplaceGuestChoices(ctx context.Context, g connection.Guest, in connection.Selection) error {
@@ -126,18 +163,8 @@ func (s *Store) ReplaceGuestChoices(ctx context.Context, g connection.Guest, in 
 				return missing(err, connection.ErrConversation)
 			}
 		}
-		nodes, err := verifyChoiceContract(ctx, q, g, pub, in.Approval.Revision)
-		if err != nil {
+		if err = lockGuestChoices(ctx, q, g, pub, in); err != nil {
 			return err
-		}
-		for _, choice := range in.Chosen {
-			if nodes[choice.Node] != choice.Provider || choice.Provider == "" {
-				return connection.ErrConflict
-			}
-			_, err = q.LockGuestChoice(ctx, sqlc.LockGuestChoiceParams{Tenant: g.Tenant, Visitor: g.User, Connection: choice.Guard.ID, Expected: choice.Guard.Revision, Provider: choice.Provider})
-			if err != nil {
-				return missing(err, connection.ErrConflict)
-			}
 		}
 		if err = q.ClearGuestDefaults(ctx, sqlc.ClearGuestDefaultsParams{Tenant: g.Tenant, App: g.App, Visitor: g.User}); err != nil {
 			return err

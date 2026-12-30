@@ -23,3 +23,17 @@ type RefreshResult struct {
 }
 
 type RefreshOperation func(ensureOwned func() error) (RefreshResult, error)
+
+type PreflightStatus struct {
+	Node     string  `json:"node_id"`
+	Provider string  `json:"-"`
+	ID       *string `json:"connection_id"`
+	State    *string `json:"status"`
+	Check    *Check  `json:"check"`
+}
+type Preflight struct {
+	Workflow    string            `json:"-"`
+	Revision    string            `json:"connection_revision"`
+	Connections []PreflightStatus `json:"connections"`
+	Ready       bool              `json:"ready"`
+}

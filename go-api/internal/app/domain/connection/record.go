@@ -81,6 +81,7 @@ type Store interface {
 	GuestChoices(ctx context.Context, g Guest, conversation string) (Choices, error)
 	GuestRecords(ctx context.Context, g Guest, ids []string) (map[string]Record, error)
 	GuestApprovals(context.Context, Guest) ([]Contract, error)
+	CompleteGuestPreflight(context.Context, Guest, Selection) error
 	ReplaceGuestChoices(context.Context, Guest, Selection) error
 	SaveGuestOAuth(context.Context, Attempt) (string, error)
 	CommitGuestGrant(context.Context, Attempt, Grant, Acceptance) (Summary, error)

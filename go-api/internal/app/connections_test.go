@@ -39,6 +39,9 @@ type personalDaemon struct {
 	issued                atomic.Pointer[provider.Dispatch]
 	exchanged             atomic.Pointer[provider.Dispatch]
 	changedDuringExchange atomic.Bool
+	refreshes             atomic.Int32
+	onCheck               func()
+	refreshMode           string
 }
 
 func (d *personalDaemon) ToolProvider(_ context.Context, _ string, id provider.ID) (provider.ToolProvider, error) {
@@ -348,6 +351,13 @@ func TestGuestConnectionTransactions(t *testing.T) {
 func (d *personalDaemon) CheckTool(_ context.Context, dispatch provider.Dispatch) (provider.CredentialCheck, error) {
 	d.checks.Add(1)
 	d.lastCheck.Store(&dispatch)
+	if d.onCheck != nil {
+		d.onCheck()
+	}
+	if dispatch.Credentials["access_token"] == "expired" {
+		reason := "credential_expired"
+		return provider.CredentialCheck{Status: "invalid", Reason: &reason}, nil
+	}
 	switch dispatch.Credentials["key"] {
 	case "invalid":
 		return provider.CredentialCheck{Status: "invalid"}, nil
@@ -842,4 +852,181 @@ func TestWebGuestConfiguration(t *testing.T) {
 	h.Auth.Config.AnonymousEndUserAuth = false
 	save(obj{"a": first}, 401)
 	get("")
+}
+
+func TestWebPreflight(t *testing.T) {
+	h, d := personalHost(t)
+	g, first, oauth, other := seedGuestConnections(t, h)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"]
+	check := func(choices obj, status int) obj {
+		t.Helper()
+		return h.web("POST", "connections/preflight", obj{"connection_revision": rev, "connections": choices}, status)
+	}
+	item := func(choices obj, state any) obj {
+		t.Helper()
+		v := check(choices, 200)
+		rows := v["connections"].([]any)
+		if v["ready"] != (state == "connected") || v["connection_revision"] != rev || len(rows) != 1 || len(v) != 3 {
+			t.Fatal(v)
+		}
+		node := rows[0].(obj)
+		if len(node) != 4 || node["node_id"] != "a" || node["status"] != state {
+			t.Fatal(node, state)
+		}
+		return node
+	}
+	for _, c := range []obj{{}, {"a": nil}, {"a": other}, {"a": uuid.NewString()}} {
+		if r := item(c, "disconnected"); r["connection_id"] != nil || r["check"] != nil {
+			t.Fatal(r)
+		}
+	}
+	if r := item(obj{"a": oauth}, "reconnect_required"); r["connection_id"] != oauth || r["check"] != nil {
+		t.Fatal(r)
+	}
+	check(obj{"b": first}, 400)
+	check(obj{"a": "not-a-uuid"}, 400)
+	if d.checks.Load() != 0 {
+		t.Fatal("checked a missing or mismatched grant")
+	}
+	if v := h.web("GET", "connections/configuration", nil, 200); v["reauthorization_required"] != false || len(v["connections"].(obj)) != 0 {
+		t.Fatal(v)
+	}
+	id := h.web("POST", "connections", obj{"connection_revision": rev, "node_id": "a", "credentials": obj{"key": "valid"}}, 201)["id"].(string)
+	h.web("PUT", "connections/configuration", obj{"connection_revision": rev, "connections": obj{"a": first}}, 200)
+	item(obj{}, "disconnected")
+	for _, tc := range []struct {
+		key, status string
+		state       any
+		stored      string
+	}{
+		{"valid", "valid", "connected", "connected"}, {"unsupported", "unsupported", "connected", "connected"},
+		{"unavailable", "temporarily_unavailable", nil, "connected"}, {"invalid", "invalid", "invalid", "invalid"},
+		{"unsupported", "unsupported", "invalid", "invalid"}, {"valid", "valid", "connected", "connected"},
+	} {
+		sealed, err := h.svc.Personal.SealTenantString(t.Context(), g.Tenant, fmt.Sprintf(`{"key":"%s"}`, tc.key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pgtest.Exec(t, h.Storage.PG, `UPDATE end_user_connections SET encrypted_credentials=$1,revision=revision+1 WHERE id=$2`, sealed, id)
+		node := item(obj{"a": id}, tc.state)
+		result := node["check"].(obj)
+		if node["connection_id"] != id || result["status"] != tc.status || len(result) != 4 || result["checked_at"].(float64) <= 0 {
+			t.Fatal(node)
+		}
+		if tc.key == "unavailable" && (result["retryable"] != true || result["reason_code"] != "provider_unavailable") {
+			t.Fatal(result)
+		}
+		row, err := h.svc.Apps.PersonalConnection(t.Context(), g, id)
+		if err != nil || row.Info.Status != tc.stored {
+			t.Fatal(err, row.Info)
+		}
+	}
+	if v := h.web("GET", "connections/configuration", nil, 200); v["connections"].(obj)["a"].(obj)["id"] != first {
+		t.Fatal("preflight silently replaced defaults")
+	}
+	d.onCheck = func() {
+		pgtest.Exec(t, h.Storage.PG, `UPDATE end_user_connections SET revision=revision+1 WHERE id=$1`, id)
+	}
+	if r := check(obj{"a": id}, 409); r["code"] != "connection_conflict" {
+		t.Fatal(r)
+	}
+	h.Auth.Config.AnonymousEndUserAuth = false
+	check(obj{}, 401)
+	check(obj{"a": id}, 401)
+}
+
+func TestPreflightWithoutPersonalTools(t *testing.T) {
+	h := shareHost(t, `{"nodes":[{"id":"s","data":{"type":"start","variables":[]}}],"edges":[]}`)
+	h.Auth.Config.AnonymousEndUserAuth = false
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"]
+	v := h.web("POST", "connections/preflight", obj{"connection_revision": rev, "connections": obj{}}, 200)
+	if v["ready"] != true || len(v["connections"].([]any)) != 0 {
+		t.Fatal(v)
+	}
+}
+
+func (d *personalDaemon) RefreshOAuth(_ context.Context, dispatch provider.Dispatch, redirect string, client provider.Credentials) (provider.OAuthGrant, error) {
+	d.refreshes.Add(1)
+	var empty provider.OAuthGrant
+	if dispatch.Credentials["refresh_token"] != "offline" || client["client_id"] != "demo" || dispatch.Identifier != personalArtifact || dispatch.CredentialType != "oauth2" || redirect == "" {
+		return empty, errors.New("unexpected refresh context")
+	}
+	switch d.refreshMode {
+	case "unsupported":
+		return empty, &provider.PluginError{Kind: "NotImplementedError"}
+	case "down":
+		return empty, errors.New("daemon disconnected")
+	case "expired":
+		return provider.OAuthGrant{Credentials: provider.Credentials{"access_token": "expired-again"}, ExpiresAt: 1}, nil
+	}
+	return provider.OAuthGrant{Credentials: provider.Credentials{"access_token": "fresh"}, ExpiresAt: 1999999999}, nil
+}
+
+func TestPreflightRefresh(t *testing.T) {
+	h, d := personalHost(t)
+	g, _, _, _ := seedGuestConnections(t, h)
+	c := seedPersonalClient(t, h)
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	pub, err := h.svc.Apps.GuestPublication(t.Context(), g, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct {
+		expired      bool
+		mode, status string
+		state        any
+		n            int32
+	}{
+		{true, "", "valid", "connected", 1}, {false, "", "valid", "connected", 2}, {true, "unsupported", "invalid", "invalid", 0},
+		{true, "down", "temporarily_unavailable", nil, 0}, {true, "expired", "invalid", "invalid", 0},
+	} {
+		d.refreshMode = tc.mode
+		d.checks.Store(0)
+		sealed, err := h.svc.Personal.SealTenantString(t.Context(), g.Tenant, `{"access_token":"expired","refresh_token":"offline"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := connection.Attempt{Guest: g, Client: c, Provider: "org/demo/search", Callback: "https://web.example/api/connections/oauth/org/demo/search/callback", Digest: connection.StateDigest("state"), Workflow: pub.Workflow, Revision: rev, Target: &connection.Reference{Node: "a", Revision: rev}}
+		exp, label := int64(1999999999), "abc@example.com"
+		if tc.expired {
+			exp = 1
+		}
+		saved, err := h.svc.Apps.CommitGuestGrant(t.Context(), a, connection.Grant{Sealed: sealed, Label: &label, Expires: &exp}, connection.Acceptance{Revision: rev})
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := h.web("POST", "connections/preflight", obj{"connection_revision": rev, "connections": obj{"a": saved.ID}}, 200)
+		v := view["connections"].([]any)[0].(obj)
+		if v["status"] != tc.state || v["check"].(obj)["status"] != tc.status || d.checks.Load() != tc.n || int(d.refreshes.Load()) != i+1 {
+			t.Fatal(tc, v, d.checks.Load(), d.refreshes.Load())
+		}
+		row, err := h.svc.Apps.PersonalConnection(t.Context(), g, saved.ID)
+		if err != nil || row.Artifact != personalArtifact || row.Info.AccountLabel == nil || *row.Info.AccountLabel != *saved.AccountLabel {
+			t.Fatal(err, row.Info)
+		}
+		if tc.mode == "" {
+			last := d.lastCheck.Load()
+			if last.User != g.User || last.Credentials["access_token"] != "fresh" || last.Credentials["refresh_token"] != "offline" || row.Revision != 2 || row.Sealed == sealed {
+				t.Fatal("rotated grant lost credentials or revision")
+			}
+			if *row.Info.Expires != 1999999999 {
+				t.Fatal(row.Info)
+			}
+		}
+	}
+}
+
+func TestPreflightSharedKey(t *testing.T) {
+	graph := strings.Replace(personalGraph, `"credential_source":"reuse_node","reuse_node_id":"a"`, `"credential_source":"end_user","end_user_auth":{"allowed_credential_types":["api-key"],"purpose":"Read"}`, 1)
+	h := shareHost(t, graph)
+	h.Auth.Config.AnonymousEndUserAuth = true
+	d := &personalDaemon{Daemon: h.svc.Personal.Daemon}
+	h.svc.Personal.Daemon = d
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"]
+	id := h.web("POST", "connections", obj{"connection_revision": rev, "node_id": "a", "credentials": obj{"key": "valid"}}, 201)["id"]
+	before := d.checks.Load()
+	v := h.web("POST", "connections/preflight", obj{"connection_revision": rev, "connections": obj{"a": id, "b": id}}, 200)
+	if v["ready"] != true || len(v["connections"].([]any)) != 2 || d.checks.Load() != before+1 {
+		t.Fatal(v, d.checks.Load())
+	}
 }

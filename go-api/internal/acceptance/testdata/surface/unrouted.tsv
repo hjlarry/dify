@@ -195,7 +195,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
-POST	/api/connections/preflight
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/knowledge-fs/agent-access/tokens

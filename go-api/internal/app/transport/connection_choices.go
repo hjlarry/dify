@@ -73,3 +73,11 @@ func (a Share) saveConfiguration(r *http.Request, g connection.Guest, body map[s
 	}
 	return a.Service.SaveGuestConfiguration(r.Context(), g, input)
 }
+
+func (a Share) preflight(r *http.Request, g connection.Guest, body map[string]any) (any, error) {
+	in, ok := parseSelection(body)
+	if !ok {
+		return nil, identity.Reject(400, "invalid_param", "Invalid connection preflight payload.")
+	}
+	return a.Service.GuestPreflight(r.Context(), g, "", in)
+}

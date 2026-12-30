@@ -19,6 +19,7 @@ func (a Share) registerConnections(mux *http.ServeMux) {
 	a.connection(mux, "POST /api/connections/oauth/authorization-url", 200, a.personalOAuth)
 	a.connection(mux, "POST /api/connections/{connection_id}/reauthorize", 200, a.personalOAuth)
 	mux.HandleFunc("GET /api/connections/oauth/{author}/{plugin}/{provider}/callback", a.personalCallback)
+	a.guestRoute(mux, "POST /api/connections/preflight", 200, false, a.preflight)
 	a.guestRoute(mux, "GET /api/connections/configuration", 200, false, a.getConfiguration)
 	a.guestRoute(mux, "PUT /api/connections/configuration", 200, false, a.saveConfiguration)
 	a.connection(mux, "GET /api/connections/credential-schema", 200, a.personalSchema)
