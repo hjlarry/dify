@@ -10,6 +10,7 @@ import (
 // Config holds runtime configuration for go-api and go-worker.
 type Config struct {
 	Console
+	GuestCleanup                          GuestCleanup
 	HTTPAddr                              string
 	TrustedProxyCIDRs                     string
 	DatabaseURL                           string
@@ -81,6 +82,7 @@ func LoadFromEnv() Config {
 	billingURL := envOr("BILLING_API_URL", "")
 	enterpriseURL := envOr("ENTERPRISE_API_URL", "")
 	return Config{
+		GuestCleanup:         loadGuestCleanup(),
 		Console:              loadConsole(edition),
 		HTTPAddr:             envOr("GO_API_ADDR", ":5001"),
 		TrustedProxyCIDRs:    os.Getenv("NETWORK_ACCESS_TRUSTED_PROXY_CIDRS"),

@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -18,6 +19,7 @@ import (
 	apps "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	triggerstore "github.com/langgenius/dify/go-api/internal/trigger/repo"
 	triggers "github.com/langgenius/dify/go-api/internal/trigger/usecase"
 )
@@ -66,12 +68,24 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	n, _ := strconv.Atoi(cmp.Or(os.Getenv("CELERY_WORKER_CONCURRENCY"), os.Getenv("CELERY_WORKER_AMOUNT")))
 	worker := usecase.Worker{Service: b.Knowledge, Logger: logger, Parallelism: max(1, n)}
+	if err := cfg.GuestCleanup.Validate(); err != nil {
+		return err
+	}
 	logger.Info("go-worker starting", "edition", cfg.Edition, "parallelism", worker.Parallelism)
 	graphs := b.Workflows.Worker()
 	graphs.Parallelism = worker.Parallelism
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	if c := cfg.GuestCleanup; c.Enabled {
+		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
+		group.Go(func() error {
+			return jobs.Run(work, "go:retention:guest-connections", time.Duration(c.Minutes)*time.Minute, func(ctx context.Context) error {
+				cutoff := time.Now().UTC().AddDate(0, 0, -c.Days)
+				return b.Apps.SweepGuestConnections(ctx, cutoff, c.Batch, logger)
+			})
+		})
+	}
 	group.Go(func() error { return b.Apps.RunLogExports(work, worker.Parallelism, logger) })
 	if cfg.Edition == "CLOUD" {
 		group.Go(func() error { return b.Apps.RunArchives(work, logger) })

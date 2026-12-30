@@ -40,6 +40,14 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -tags=timetzdata -o ./bin/ ./cmd/
 
 Provide service settings as environment variables, using the shared Go environment in [compose.yaml](compose.yaml) as a reference. Replace Compose hostnames with addresses reachable by each process. Set `GO_API_ADDR`, `OPENDAL_FS_ROOT` and the public URLs explicitly. Run `bin/migrate -mode install`, then `bin/migrate -mode check`, then `bin/api` and `bin/worker` in separate processes. Both validate the schema before accepting stateful work.
 
+### Personal tools in published Web apps
+
+Set `CONSOLE_END_USER_AUTH_ENABLED=true` to expose the tool authorization editor. Guest access uses `END_USER_AUTH_ALLOW_ANONYMOUS`, enabled by default in Community and disabled by default in Cloud and Enterprise. The retained Web flow uses browser guests. It requires the existing tenant encryption keys, shared storage, Redis and matching plugin installations on API and worker hosts. Keep both Web and Console OAuth callback origins reachable.
+
+Runs store connection references and check authorization again before each tool invocation. A resumed run uses the current credentials for the original selection. Deleting that selection prevents further use. Service API callers cannot supply personal grants.
+
+Inactive guest cleanup is opt-in. Set `ENABLE_GUEST_CONNECTION_CLEANUP_TASK=true` to scan every `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` (60 by default), in pages of `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` (100). The worker deletes browser guest credentials inactive for more than `GUEST_CONNECTION_INACTIVITY_DAYS` (30). After committing, it attempts OAuth revocation once using the original grant's client and plugin. If revocation fails, the provider may require manual revocation.
+
 ### Cloud workflow archives
 
 For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_ENABLED=true`, `ARCHIVE_STORAGE_ENDPOINT`, `ARCHIVE_STORAGE_ACCESS_KEY`, `ARCHIVE_STORAGE_SECRET_KEY`, `ARCHIVE_STORAGE_ARCHIVE_BUCKET` and `ARCHIVE_STORAGE_EXPORT_BUCKET`. Set `ARCHIVE_STORAGE_REGION` and `ARCHIVE_STORAGE_ADDRESS_STYLE` if the endpoint requires them. The local Community stack leaves this feature disabled.
