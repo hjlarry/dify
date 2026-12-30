@@ -65,3 +65,20 @@ func writeModelErrors(w http.ResponseWriter, problems ...InvalidInput) {
 	}
 	WriteError(w, 422, "unprocessable_entity", "["+strings.Join(issues, ", ")+"]")
 }
+
+// StrictObject validates a nested object in a model that forbids extra
+// fields. Preserve array indices and discriminators in every issue path.
+func (b *OpenBody) StrictObject(path []any, fields map[string]any, validate func(*OpenBody)) {
+	child := &OpenBody{fields: fields}
+	validate(child)
+	child.rejectExtras()
+	for _, issue := range child.problems {
+		loc := append(path[:len(path):len(path)], issue.Loc...)
+		b.RejectAt(loc, issue.Type, issue.Message)
+	}
+}
+
+func (b *OpenBody) ValidStrictModel(w http.ResponseWriter) bool {
+	b.rejectExtras()
+	return b.ValidModel(w)
+}

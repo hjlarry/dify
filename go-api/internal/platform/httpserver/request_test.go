@@ -43,3 +43,22 @@ func TestModelValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestStrictModelIssues(t *testing.T) {
+	root := &OpenBody{fields: map[string]any{"unknown": "sensitive value"}}
+	root.StrictObject([]any{"list", 0}, map[string]any{"a": false, "nested": "sensitive value"}, func(b *OpenBody) { b.String("a", true, 0); b.String("missing", true, 0) })
+	w := httptest.NewRecorder()
+	if root.ValidStrictModel(w) || w.Code != 422 {
+		t.Fatal(w.Code)
+	}
+	var response struct{ Message string }
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	var issues []InvalidInput
+	if err := json.Unmarshal([]byte(response.Message), &issues); err != nil || len(issues) != 4 ||
+		issues[0].Type != "string_type" || issues[1].Type != "missing" || issues[1].Loc[1] != float64(0) ||
+		issues[2].Loc[2] != "nested" || issues[3].Loc[0] != "unknown" || strings.Contains(response.Message, "sensitive value") {
+		t.Fatal(err, issues)
+	}
+}

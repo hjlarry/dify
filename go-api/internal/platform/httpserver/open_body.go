@@ -138,10 +138,14 @@ func InputBool(raw any) (bool, bool) {
 	return false, false
 }
 
-func (b *OpenBody) Valid(w http.ResponseWriter) bool {
+func (b *OpenBody) rejectExtras() {
 	for _, name := range slices.Sorted(maps.Keys(b.fields)) {
 		b.Reject(name, "extra_forbidden", "Extra inputs are not permitted")
 	}
+}
+
+func (b *OpenBody) Valid(w http.ResponseWriter) bool {
+	b.rejectExtras()
 	return b.ValidFields(w)
 }
 
