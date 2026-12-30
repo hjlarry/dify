@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/adapter"
+	"github.com/langgenius/dify/go-api/internal/app/dsl"
 	apprepo "github.com/langgenius/dify/go-api/internal/app/repo"
 	app "github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
@@ -114,6 +115,8 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		Models: b.Providers, Tags: b.Apps.Apps, Objects: b.Objects, Extractor: b.Documents,
 	})
 	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Readme: cfg.SkillMaxReadme, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
+	b.Apps.PackageStorage = b.Objects
+	b.Apps.PackageLimits = dsl.AgentLimits{Bytes: cfg.AgentPackageBytes, Document: cfg.AgentManifestBytes, Entries: cfg.AgentPackageEntries, Image: int64(b.Knowledge.Files.Limits.Image) << 20, Skill: limits}
 	b.Skills = &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}
 	if err = b.openWorkflow(cfg); err != nil {
 		b.Close()

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/app/dsl"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
@@ -14,18 +15,20 @@ import (
 )
 
 type Service struct {
-	Auth          *accounts.Console
-	Apps          domain.Store
-	Remote        domain.Downloader
-	Plugins       domain.PluginDependencies
-	Resources     WorkflowResources
-	AgentTools    AgentDeclarations
-	Classic       ClassicCatalog
-	Vault         provider.Vault
-	TraceVerifier TraceVerifier
-	ExportStorage blob.Store
-	AgentHomes    run.AgentHomes
-	Templates     domain.Templates
+	Auth           *accounts.Console
+	Apps           domain.Store
+	Remote         domain.Downloader
+	Plugins        domain.PluginDependencies
+	Resources      WorkflowResources
+	AgentTools     AgentDeclarations
+	Classic        ClassicCatalog
+	Vault          provider.Vault
+	TraceVerifier  TraceVerifier
+	ExportStorage  blob.Store
+	PackageStorage dsl.AssetSource
+	PackageLimits  dsl.AgentLimits
+	AgentHomes     run.AgentHomes
+	Templates      domain.Templates
 }
 
 // Authorize is called after authentication and before any request body is read.

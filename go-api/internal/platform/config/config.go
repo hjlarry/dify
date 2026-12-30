@@ -49,6 +49,8 @@ type Config struct {
 	BillingAPISecretKey                   string
 	EnterpriseEnabled                     bool
 	RBACEnabled                           bool
+	AgentPackageBytes, AgentManifestBytes int64
+	AgentPackageEntries                   int
 	SkillMaxEntries                       int
 	SkillMaxBytes                         int64
 	SkillMaxReadme                        int64
@@ -135,6 +137,9 @@ func LoadFromEnv() Config {
 		ScheduleMaxDispatch:  envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK", 0),
 		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
 
+		AgentPackageBytes:      int64(envIntOr("AGENT_PACKAGE_MAX_BYTES", 512<<20)),
+		AgentManifestBytes:     int64(envIntOr("AGENT_PACKAGE_MAX_MANIFEST_BYTES", 5<<20)),
+		AgentPackageEntries:    envIntOr("AGENT_PACKAGE_MAX_ENTRIES", 5000),
 		SkillMaxEntries:        envIntOr("SKILL_PACKAGE_MAX_ENTRIES", 5000),
 		SkillMaxBytes:          int64(envIntOr("SKILL_PACKAGE_MAX_UNCOMPRESSED_BYTES", 200<<20)),
 		SkillMaxReadme:         int64(envIntOr("SKILL_PACKAGE_MAX_SKILL_MD_BYTES", 1<<20)),

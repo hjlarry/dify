@@ -138,3 +138,20 @@ func TestAccountDeletionTTL(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentPackageLimits(t *testing.T) {
+	for _, key := range []string{"AGENT_PACKAGE_MAX_BYTES", "AGENT_PACKAGE_MAX_MANIFEST_BYTES", "AGENT_PACKAGE_MAX_ENTRIES"} {
+		t.Setenv(key, "")
+	}
+	c := LoadFromEnv()
+	if c.AgentPackageBytes != 512<<20 || c.AgentManifestBytes != 5<<20 || c.AgentPackageEntries != 5000 {
+		t.Fatal("Agent package defaults")
+	}
+	t.Setenv("AGENT_PACKAGE_MAX_BYTES", "7000000")
+	t.Setenv("AGENT_PACKAGE_MAX_MANIFEST_BYTES", "1024")
+	t.Setenv("AGENT_PACKAGE_MAX_ENTRIES", "30")
+	c = LoadFromEnv()
+	if c.AgentPackageBytes != 7000000 || c.AgentManifestBytes != 1024 || c.AgentPackageEntries != 30 {
+		t.Fatal("Agent package overrides")
+	}
+}

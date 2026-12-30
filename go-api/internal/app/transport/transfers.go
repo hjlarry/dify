@@ -4,19 +4,21 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"regexp"
+
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/app/domain"
-	"github.com/langgenius/dify/go-api/internal/app/dsl"
+
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (a API) transfers(mux *http.ServeMux) {
 	const scene = "app_import_export_dsl"
-	a.handle(mux, "GET", "/apps/{app}/export", scene, false, a.export)
+	a.handle(mux, "GET", "/apps/{app}/export", "", false, a.export)
 	a.handle(mux, "POST", "/apps/{app}/copy", "app_create_and_management", false, a.copyApp)
 	a.handle(mux, "POST", "/apps/imports", scene, false, a.importApp)
 	// ServeMux can't distinguish a UUID from the literal "imports". Keep
@@ -28,48 +30,46 @@ func (a API) transfers(mux *http.ServeMux) {
 	mux.Handle(prefix+"/apps/", imports)
 }
 
-var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
-
-func (a API) export(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
+func (a API) export(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	sc, err := a.Service.AuthorizeExport(r.Context(), sc, false)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
-	format := q.Get("format")
-	if format != "" && format != "yaml" && format != "ifpkg" {
+	opts := usecase.AppExportOptions{YAML: q.Get("format") == "yaml", WorkflowID: q.Get("workflow_id")}
+	if q.Has("format") && !opts.YAML && q.Get("format") != "ifpkg" {
 		return domain.ErrInvalid
 	}
-	if q.Get("version_id") != "" {
-		return domain.Invalid("version_id is only available for Agent Apps")
+	if q.Has("version_id") {
+		id, err := uuid.Parse(q.Get("version_id"))
+		if err != nil || q.Has("workflow_id") {
+			return domain.ErrInvalid
+		}
+		opts.VersionID = id.String()
 	}
-	secret := false
-	if v := q.Get("include_secret"); v != "" {
-		var err error
-		if secret, err = strconv.ParseBool(v); err != nil {
+	if q.Has("include_secret") {
+		switch strings.ToLower(q.Get("include_secret")) {
+		case "true", "on", "yes", "1", "t", "y":
+			opts.IncludeSecret = true
+		case "false", "off", "no", "0", "f", "n":
+		default:
 			return domain.ErrInvalid
 		}
 	}
-	name, b, err := a.Service.Export(r.Context(), s, q.Get("workflow_id"), secret)
+	result, err := a.Service.ExportApp(r.Context(), sc, opts)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if format == "yaml" {
-		httpserver.WriteJSON(w, 200, domain.View{"data": string(b)})
+	if opts.YAML {
+		httpserver.WriteJSON(w, 200, domain.View{"data": result.YAML})
 		return nil
 	}
-	payload, err := dsl.Pack(b)
-	if err != nil {
-		return err
-	}
-	slug := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
-	if len(slug) > 80 {
-		slug = slug[:80]
-	}
-	if slug == "" {
-		slug = "app"
-	}
+	defer result.Archive.Close()
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": slug + ".ifpkg"}))
-	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
-	_, _ = w.Write(payload)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": result.Filename}))
+	w.Header().Set("Content-Length", strconv.FormatInt(result.Size, 10))
+	_, _ = io.Copy(w, result.Archive)
 	return nil
 }
 

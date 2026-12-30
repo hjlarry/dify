@@ -20,6 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/app/adapter"
+	"github.com/langgenius/dify/go-api/internal/app/dsl"
 	"github.com/langgenius/dify/go-api/internal/app/repo"
 	"github.com/langgenius/dify/go-api/internal/app/transport"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
@@ -32,6 +33,7 @@ import (
 	storage "github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	skill "github.com/langgenius/dify/go-api/internal/skill/domain"
 )
 
 type fixture struct {
@@ -40,6 +42,7 @@ type fixture struct {
 	client          *http.Client
 	db              *pgxpool.Pool
 	store           *repo.Store
+	apps            *usecase.Service
 	auth            *accounts.Console
 	account, tenant string
 }
@@ -69,7 +72,9 @@ func setup(t *testing.T) *fixture {
 	console, check := authhttp.Register(mux, cfg, &storage.Connections{PG: db, Redis: redisDB}, ports, ports)
 	auth := console.Auth
 	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath, Objects: blob.Local{Root: cfg.StoragePath}}
-	transport.API{Service: &usecase.Service{ExportStorage: store.Objects, Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote(), Templates: adapter.NewTemplates(cfg.ConsoleWebURL)}, Required: console.Required}.Register(mux)
+	service := &usecase.Service{ExportStorage: store.Objects, Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote(), Templates: adapter.NewTemplates(cfg.ConsoleWebURL),
+		PackageStorage: store.Objects, PackageLimits: dsl.AgentLimits{Bytes: 8 << 20, Document: 1 << 20, Entries: 64, Image: 1 << 20, Skill: skill.Limits{Bytes: 2 << 20, Archive: 1 << 20, Readme: 1 << 16, Entries: 30}}}
+	transport.API{Service: service, Required: console.Required}.Register(mux)
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())
 		httpserver.WriteJSON(w, 200, map[string]string{"id": sub.AppID, "workflow": sub.WorkflowID})
@@ -80,7 +85,7 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, base: server.URL, client: &http.Client{Jar: jar, Timeout: 15 * time.Second}, db: db, store: store, auth: auth}
+	f := &fixture{t: t, base: server.URL, client: &http.Client{Jar: jar, Timeout: 15 * time.Second}, db: db, store: store, auth: auth, apps: service}
 	f.call("GET", "/apps", "", 401)
 	f.call("POST", "/setup", `{"name":"Owner","email":"owner@example.test","password":"Pass123456!","language":"zh-Hans"}`, 201)
 	f.call("POST", "/login", fmt.Sprintf(`{"email":"owner@example.test","password":%q}`, base64.StdEncoding.EncodeToString([]byte("Pass123456!"))), 200)

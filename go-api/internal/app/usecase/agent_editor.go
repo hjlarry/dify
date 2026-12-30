@@ -63,18 +63,26 @@ func (s *Service) SaveComposer(ctx context.Context, sc domain.Scope, input map[s
 	return s.Apps.SaveComposer(ctx, sc, c, visible)
 }
 
+func (s *Service) requireAgentHistory(ctx context.Context, tenant string) error {
+	if s.Auth.Config.Edition != "CLOUD" {
+		return nil
+	}
+	if s.Auth.SaaS == nil {
+		return identity.Reject(503, "service_unavailable", "Billing entitlement is temporarily unavailable.")
+	}
+	plans, err := s.Auth.SaaS.Plans(ctx, []string{tenant})
+	if err != nil {
+		return err
+	}
+	if plans[tenant] != "professional" && plans[tenant] != "team" {
+		return identity.Reject(403, "forbidden", "This feature requires a paid plan.")
+	}
+	return nil
+}
+
 func (s *Service) RestoreAgentVersion(ctx context.Context, sc domain.Scope, id string) (domain.View, error) {
-	if s.Auth.Config.Edition == "CLOUD" {
-		if s.Auth.SaaS == nil {
-			return nil, identity.Reject(503, "service_unavailable", "Billing entitlement is temporarily unavailable.")
-		}
-		plans, err := s.Auth.SaaS.Plans(ctx, []string{sc.Tenant})
-		if err != nil {
-			return nil, err
-		}
-		if plans[sc.Tenant] != "professional" && plans[sc.Tenant] != "team" {
-			return nil, identity.Reject(403, "forbidden", "This feature requires a paid plan.")
-		}
+	if err := s.requireAgentHistory(ctx, sc.Tenant); err != nil {
+		return nil, err
 	}
 	return s.Apps.RestoreAgentVersion(ctx, sc, id)
 }
