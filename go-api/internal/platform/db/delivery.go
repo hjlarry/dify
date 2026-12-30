@@ -29,7 +29,14 @@ func (q DeliveryQueue) receipt(id string) string { return q.Prefix + ":receipt:"
 func (q DeliveryQueue) keys(id string) []string  { return []string{q.due(), q.key(id), q.receipt(id)} }
 
 func (q DeliveryQueue) Stage(ctx context.Context, p redis.Pipeliner, id string, body any, ttl time.Duration) error {
-	if uuid.Validate(id) != nil || ttl < time.Millisecond {
+	if ttl < time.Millisecond {
+		return ErrDelivery
+	}
+	return q.stageAt(ctx, p, id, body, time.Now(), ttl)
+}
+
+func (q DeliveryQueue) stageAt(ctx context.Context, p redis.Pipeliner, id string, body any, at time.Time, ttl time.Duration) error {
+	if uuid.Validate(id) != nil || q.Prefix == "" {
 		return ErrDelivery
 	}
 	data, err := json.Marshal(body)
@@ -38,7 +45,7 @@ func (q DeliveryQueue) Stage(ctx context.Context, p redis.Pipeliner, id string, 
 	}
 	p.Del(ctx, q.receipt(id))
 	p.Set(ctx, q.key(id), data, ttl)
-	p.ZAdd(ctx, q.due(), redis.Z{Member: id, Score: float64(time.Now().UnixMilli())})
+	p.ZAdd(ctx, q.due(), redis.Z{Member: id, Score: float64(at.UnixMilli())})
 	return nil
 }
 
@@ -49,6 +56,18 @@ func (q DeliveryQueue) Enqueue(ctx context.Context, id string, body any, ttl tim
 	_, err := q.Cache.TxPipelined(ctx, func(p redis.Pipeliner) error { return q.Stage(ctx, p, id, body, ttl) })
 	return err
 }
+
+// Schedule persists an acknowledged delivery until a worker settles it.
+// The caller supplies a unique message ID even for repeated business requests.
+func (q DeliveryQueue) Schedule(ctx context.Context, id string, body any, at time.Time) error {
+	if q.Cache == nil || at.IsZero() {
+		return ErrDelivery
+	}
+	_, err := q.Cache.TxPipelined(ctx, func(p redis.Pipeliner) error { return q.stageAt(ctx, p, id, body, at, 0) })
+	return err
+}
+
+const DeliveryLease = time.Minute
 
 var claimDelivery = redis.NewScript(`
 local score=redis.call("ZSCORE",KEYS[1],ARGV[1])
@@ -71,7 +90,7 @@ func (q DeliveryQueue) Claim(ctx context.Context, body any, valid func(string) b
 		}
 		id := ids[0].Member.(string)
 		lease := uuid.NewString()
-		data, err := claimDelivery.Run(ctx, q.Cache, q.keys(id), id, now.UnixMilli(), now.Add(time.Minute).UnixMilli(), lease, time.Minute.Milliseconds()).Text()
+		data, err := claimDelivery.Run(ctx, q.Cache, q.keys(id), id, now.UnixMilli(), now.Add(DeliveryLease).UnixMilli(), lease, DeliveryLease.Milliseconds()).Text()
 		if errors.Is(err, redis.Nil) {
 			continue
 		}
@@ -116,6 +135,28 @@ func (q DeliveryQueue) Settle(ctx context.Context, id string, lease string, body
 		}
 	}
 	n, err := settleDelivery.Run(ctx, q.Cache, q.keys(id), id, lease, due, data).Int()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrDelivery
+	}
+	return nil
+}
+
+var extendDelivery = redis.NewScript(`
+if redis.call("GET",KEYS[3])~=ARGV[2] or redis.call("EXISTS",KEYS[2])==0 or not redis.call("ZSCORE",KEYS[1],ARGV[1]) then return 0 end
+redis.call("PEXPIRE",KEYS[3],ARGV[3])
+redis.call("ZADD",KEYS[1],ARGV[4],ARGV[1])
+return 1`)
+
+// Renew moves the visibility deadline together with the receipt. It cannot
+// reacquire a job after expiry or extend the lifetime of a transient body.
+func (q DeliveryQueue) Renew(ctx context.Context, id, receipt string) error {
+	if q.Cache == nil || uuid.Validate(id) != nil || receipt == "" {
+		return ErrDelivery
+	}
+	n, err := extendDelivery.Run(ctx, q.Cache, q.keys(id), id, receipt, DeliveryLease.Milliseconds(), time.Now().Add(DeliveryLease).UnixMilli()).Int()
 	if err != nil {
 		return err
 	}

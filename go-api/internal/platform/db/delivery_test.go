@@ -1,0 +1,110 @@
+package db_test
+
+import (
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/langgenius/dify/go-api/internal/platform/db"
+)
+
+func TestScheduledDeliveries(t *testing.T) {
+	ctx := t.Context()
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	defer cache.Close()
+	q := db.DeliveryQueue{Cache: cache, Prefix: "test:queue"}
+	id := uuid.NewString()
+	type job struct {
+		ID    string
+		Value int
+	}
+	check := func(s string) bool { return s == id }
+	now := time.Now()
+	if err := q.Schedule(ctx, id, job{id, 1}, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var body job
+	if token, err := q.Claim(ctx, &body, check); token != "" || err != nil {
+		t.Fatal("future delivery", token, err)
+	}
+	due := func() {
+		if err := cache.ZAddXX(ctx, q.Prefix+":due", redis.Z{Member: id, Score: 0}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	due()
+	var claimed atomic.Int32
+	var group sync.WaitGroup
+	var receipt string
+	for range 16 {
+		group.Go(func() {
+			var b job
+			token, err := q.Claim(ctx, &b, check)
+			if err != nil {
+				t.Error(err)
+			}
+			if token != "" && claimed.Add(1) == 1 {
+				receipt = token
+				if b.ID != id || b.Value != 1 {
+					t.Error(b)
+				}
+			}
+		})
+	}
+	group.Wait()
+	if claimed.Load() != 1 {
+		t.Fatal(claimed.Load())
+	}
+	server.FastForward(db.DeliveryLease - time.Second)
+	due()
+	if q.Renew(ctx, id, receipt) != nil {
+		t.Fatal("renewal failed")
+	}
+	server.FastForward(2 * time.Second)
+	if token, err := q.Claim(ctx, &body, check); token != "" || err != nil {
+		t.Fatal("early claim", token, err)
+	}
+	if err := q.Renew(ctx, id, receipt); err != nil {
+		t.Fatal(err)
+	}
+	server.FastForward(48 * time.Hour)
+	due()
+	next, err := q.Claim(ctx, &body, check)
+	if err != nil || next == "" || next == receipt || body.Value != 1 {
+		t.Fatal("lost durable body", err)
+	}
+	if !errors.Is(q.Renew(ctx, id, receipt), db.ErrDelivery) || !errors.Is(q.Settle(ctx, id, receipt, body, 0), db.ErrDelivery) {
+		t.Fatal("accepted stale receipt")
+	}
+	body.Value++
+	if err := q.Settle(ctx, id, next, body, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	server.FastForward(72 * time.Hour)
+	due()
+	last, err := q.Claim(ctx, &body, check)
+	if err != nil || last == "" || body.Value != 2 {
+		t.Fatal("retry", body, err)
+	}
+	if err := q.Settle(ctx, id, last, nil, 0); err != nil || len(server.Keys()) != 0 {
+		t.Fatal("settle", err, server.Keys())
+	}
+	if q.Enqueue(ctx, id, body, time.Second) != nil {
+		t.Fatal("transient")
+	}
+	token, err := q.Claim(ctx, &body, check)
+	if err != nil || token == "" {
+		t.Fatal(err)
+	}
+	server.FastForward(2 * time.Second)
+	if !errors.Is(q.Renew(ctx, id, token), db.ErrDelivery) {
+		t.Fatal("renewed expired body")
+	}
+}
