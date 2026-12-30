@@ -52,13 +52,13 @@ func (s *Sessions) ReserveMCPCode(ctx context.Context, code, grant string) (bool
 	return n == 1, err
 }
 
-var releaseMCPCode = redis.NewScript(`
+var releaseOwnedKey = redis.NewScript(`
 if redis.call("GET",KEYS[1])==ARGV[1] then return redis.call("DEL",KEYS[1]) end
 return 0
 `)
 
 func (s *Sessions) ReleaseMCPCode(ctx context.Context, code, grant string) error {
-	return releaseMCPCode.Run(ctx, s.client, []string{s.mcpCodeKey("code_used", code)}, grant).Err()
+	return releaseOwnedKey.Run(ctx, s.client, []string{s.mcpCodeKey("code_used", code)}, grant).Err()
 }
 
 var replayMCPCode = redis.NewScript(`

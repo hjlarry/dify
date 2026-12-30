@@ -138,6 +138,7 @@ type AccountStore interface {
 }
 
 type Sessions interface {
+	DeviceSessions
 	WithSocialIdentity(ctx context.Context, provider, subject, email string, action SocialClaim) error
 	WithSocialAccount(ctx context.Context, id string, action SocialClaim) error
 	IssueProviderCode(ctx context.Context, client, account string) (string, error)
