@@ -39,11 +39,40 @@ func TestTraceRecoveryEvidence(t *testing.T) {
 	m.Pending = false
 	check(9, true, "")
 	for _, status := range []string{"succeeded", "partial-succeeded", "failed", "stopped"} {
-		if WorkflowTraceDue(status, time.Time{}, at) || WorkflowTraceDue(status, at, at.Add(time.Second)) || !WorkflowTraceDue(status, at, at.Add(5*time.Second)) {
+		w := WorkflowTerminal{Status: status}
+		if w.TraceDue(at, true) || w.TraceDue(at, false) {
+			t.Fatal("missing end time", status)
+		}
+		w.End = at
+		if !w.TraceDue(at, true) || w.TraceDue(at.Add(time.Second), false) || !w.TraceDue(at.Add(5*time.Second), false) {
 			t.Fatal(status)
 		}
 	}
-	if WorkflowTraceDue("paused", at, at.Add(time.Hour)) {
+	w := WorkflowTerminal{Status: "paused", End: at}
+	if w.TraceDue(at, true) || w.TraceDue(at.Add(time.Hour), false) {
 		t.Fatal("paused workflow")
+	}
+}
+
+func TestTraceDirectMessage(t *testing.T) {
+	for _, v := range []any{nil, "", "   ", "null", `""`, []any{}, map[string]any{}, " [] ", "{}"} {
+		if !emptyTraceInput(v) {
+			t.Errorf("empty prompt %#v", v)
+		}
+	}
+	for _, v := range []any{false, 0, "0", "nulls", `" "`, "prompt", []any{false}, map[string]any{"key": nil}} {
+		if emptyTraceInput(v) {
+			t.Errorf("lost prompt %#v", v)
+		}
+	}
+	m := TraceMessage{Message: MessageTerminal{Outputs: "partial", Inputs: "[]"}, Query: "query"}
+	now := time.Now()
+	got := m.RuntimeTerminal("succeeded", "final", now)
+	if got.End != now || got.Outputs != "final" || got.Inputs.(map[string]any)["query"] != "query" || got.Failure != "" {
+		t.Fatal(got)
+	}
+	got = m.RuntimeTerminal("failed", "uncommitted", now)
+	if got.Outputs != "partial" || got.Failure != "Agent message failed" {
+		t.Fatal(got)
 	}
 }

@@ -25,7 +25,7 @@ func (w TraceWorker) recoverTerminals(ctx context.Context) error {
 			break
 		}
 		group.Go(func() error {
-			tree, code, err := w.recoverTerminal(ctx, snap, time.Now().UTC())
+			tree, code, err := readTerminal(ctx, w.Queue, snap, terminalCheck{now: time.Now().UTC(), wait: w.Wait})
 			if errors.Is(err, domain.ErrTracePayload) {
 				code, err = "business_terminal_recovery_failed", nil
 			}
@@ -40,36 +40,45 @@ func (w TraceWorker) recoverTerminals(ctx context.Context) error {
 	return group.Wait()
 }
 
-func (w TraceWorker) recoverTerminal(ctx context.Context, snap domain.TraceSnapshot, now time.Time) (domain.TraceTree, string, error) {
+type terminalCheck struct {
+	now             time.Time
+	wait            time.Duration
+	direct          bool
+	outcome, answer string
+}
+
+func readTerminal(ctx context.Context, store domain.TraceTerminals, snap domain.TraceSnapshot, check terminalCheck) (domain.TraceTree, string, error) {
 	var tree domain.TraceTree
 	var err error
 	switch snap.Kind {
 	case "message":
-		m, e := w.Queue.TraceMessageRecord(ctx, snap)
+		m, e := store.TraceMessageRecord(ctx, snap)
 		if errors.Is(e, domain.ErrTraceSource) {
 			return tree, "tracing_source_not_found", nil
 		}
 		if e != nil {
 			return tree, "", e
 		}
-		if due, code := m.Progress.Due(now, w.Wait); !due {
+		if check.direct {
+			m.Message = m.RuntimeTerminal(check.outcome, check.answer, check.now)
+		} else if due, code := m.Progress.Due(check.now, check.wait); !due {
 			return tree, code, nil
 		}
 		tree, err = snap.MessageTree(m.Message)
 	case "workflow":
-		data, e := w.Queue.TraceWorkflowRecord(ctx, snap)
+		data, e := store.TraceWorkflowRecord(ctx, snap)
 		if errors.Is(e, domain.ErrTraceSource) {
 			return tree, "", nil
 		}
 		if e != nil {
 			return tree, "", e
 		}
-		if !domain.WorkflowTraceDue(data.Status, data.End, now) {
+		if !data.TraceDue(check.now, check.direct) {
 			return tree, "", nil
 		}
 		tree, err = snap.WorkflowTree(data)
 	case "node":
-		n, e := w.Queue.TracePreviewRecord(ctx, snap)
+		n, e := store.TracePreviewRecord(ctx, snap)
 		if errors.Is(e, domain.ErrTraceSource) {
 			return tree, "", nil
 		}

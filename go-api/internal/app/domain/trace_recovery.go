@@ -2,7 +2,9 @@ package domain
 
 import (
 	"context"
+	"encoding/json"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -70,10 +72,10 @@ func (m TraceCompletion) Due(now time.Time, wait time.Duration) (bool, string) {
 	return false, ""
 }
 
-func WorkflowTraceDue(status string, finished, now time.Time) bool {
-	switch status {
+func (w WorkflowTerminal) TraceDue(now time.Time, direct bool) bool {
+	switch w.Status {
 	case "succeeded", "partial-succeeded", "failed", "stopped":
-		return !finished.IsZero() && !now.Before(finished.Add(traceSettle))
+		return !w.End.IsZero() && (direct || !now.Before(w.End.Add(traceSettle)))
 	}
 	return false
 }
@@ -90,4 +92,47 @@ type TraceTerminals interface {
 	PendingTraceTerminals(context.Context) ([]TraceSnapshot, error)
 	StoreTraceTerminal(ctx context.Context, s TraceSnapshot, tree TraceTree, code string) error
 	TraceMessageRecord(context.Context, TraceSnapshot) (TraceMessage, error)
+}
+
+// The Agent runtime owns the explicit outcome, including a stop observed
+// before the final message update. Preserve the user's query on early
+// failures without fabricating a model prompt.
+func (m TraceMessage) RuntimeTerminal(outcome, answer string, now time.Time) MessageTerminal {
+	v := m.Message
+	v.End = now
+	if m.Query != "" && emptyTraceInput(v.Inputs) {
+		v.Inputs = map[string]any{"query": m.Query}
+	}
+	if v.Attributes == nil {
+		v.Attributes = map[string]any{}
+	}
+	v.Attributes["message_execution_state"] = outcome
+	if outcome == "succeeded" {
+		v.Outputs = answer
+	} else {
+		v.Failure = "Agent message " + outcome
+	}
+	return v
+}
+
+func emptyTraceInput(v any) bool {
+	if s, ok := v.(string); ok {
+		if strings.TrimSpace(s) == "" {
+			return true
+		}
+		if json.Unmarshal([]byte(s), &v) != nil {
+			return false
+		}
+	}
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
 }
