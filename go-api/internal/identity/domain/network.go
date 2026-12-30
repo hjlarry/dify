@@ -54,3 +54,16 @@ type NetworkApp struct {
 	IconBackground *string `json:"icon_background"`
 	BoundAgent     *string `json:"bound_agent_id"`
 }
+
+func (a NetworkApp) AvailablePoints() ([]string, error) {
+	switch a.Mode {
+	case "workflow":
+		return []string{"webapp", "service_api", "mcp", "trigger"}, nil
+	case "chat", "advanced-chat", "agent-chat":
+		return []string{"webapp", "service_api", "mcp"}, nil
+	case "agent":
+		return []string{"webapp", "service_api"}, nil
+	default:
+		return nil, Reject(400, "network_access_unsupported_app_mode", "Network access control is not supported for app mode '"+a.Mode+"'.")
+	}
+}
