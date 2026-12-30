@@ -106,6 +106,16 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		group.Go(func() error { return b.Console.Auth.RunAccountMail(work, logger) })
 	}
 	deletions := apps.DeletionWorker{Apps: b.Apps.Apps, Uploads: b.Knowledge.Store, Objects: b.Objects}
+	switch cfg.Edition {
+	case "ENTERPRISE":
+		deletions.ClearAccess = func(ctx context.Context, _, app string) error {
+			return b.Console.Auth.Enterprise.CleanupWebApp(ctx, app)
+		}
+	case "CLOUD":
+		deletions.ClearAccess = func(ctx context.Context, tenant, _ string) error {
+			return b.Console.Auth.Sessions.InvalidateBilling(ctx, tenant)
+		}
+	}
 	group.Go(func() error { return deletions.Run(work, logger) })
 	if cfg.Edition == "CLOUD" {
 		group.Go(func() error { return deletions.RunNetworkCleanup(work, b.Console.Auth.SaaS, logger) })

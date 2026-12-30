@@ -17,9 +17,10 @@ type UploadCleaner interface {
 }
 
 type DeletionWorker struct {
-	Apps    domain.Deletions
-	Uploads UploadCleaner
-	Objects blob.Store
+	Apps        domain.Deletions
+	Uploads     UploadCleaner
+	Objects     blob.Store
+	ClearAccess func(ctx context.Context, tenant, app string) error
 }
 
 var errTraceBatch = errors.New("trace deletion batch full")
@@ -65,6 +66,12 @@ func (w DeletionWorker) clean(ctx context.Context, job domain.Deletion) (bool, e
 	}
 	if done, err := w.Uploads.CleanDeletionUploads(ctx, job); err != nil || !done {
 		return false, err
+	}
+	// Keep the durable claim until the control plane acknowledges removal.
+	if w.ClearAccess != nil {
+		if err := w.ClearAccess(ctx, job.Tenant, job.App); err != nil {
+			return false, err
+		}
 	}
 	return w.Apps.FinishDeletion(ctx, job)
 }
