@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -231,4 +232,43 @@ func authorizeProduct(ctx context.Context, q *sqlc.Queries, a domain.SpaceAccess
 	}
 	rev.Space, rev.Revision = row.Remote, row.KnowledgeSpaceRevision
 	return rev, nil
+}
+
+// ProductCredential accepts dataset keys only. Legacy resource tokens and
+// per-dataset bindings cannot stand in for a KnowledgeFS space authorization.
+func (s *Store) ProductCredential(ctx context.Context, token string) (domain.Caller, error) {
+	var caller domain.Caller
+	if token == "" {
+		return caller, identity.ErrNoBearer
+	}
+	q := sqlc.New(s.Pool)
+	key, err := q.ProductToken(ctx, token)
+	if err != nil {
+		return caller, missing(err, identity.ErrInvalidKey)
+	}
+	if key.Tenant == "" {
+		return caller, domain.ErrProductCredential
+	}
+	caller = domain.Caller{Tenant: key.Tenant, User: key.Credential, Role: "dataset"}
+	return caller, q.TouchDatasetKey(ctx, sqlc.TouchDatasetKeyParams{Tenant: key.Tenant, Credential: key.Credential})
+}
+
+func (s *Store) ProductSpace(ctx context.Context, key domain.Caller, control string) (string, error) {
+	if id, err := uuid.Parse(control); err != nil || id.String() != control {
+		return "", domain.ErrProductCredential
+	}
+	q := sqlc.New(s.Pool)
+	params := sqlc.AuthorizeProductKeyParams{Tenant: key.Tenant, Control: control, Credential: key.User}
+	row, err := q.AuthorizeProductKey(ctx, params)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return row.Remote, err
+	}
+	known, err := q.ProductKeyRegistration(ctx, sqlc.ProductKeyRegistrationParams{Tenant: key.Tenant, Control: control, Credential: key.User})
+	if err != nil {
+		return "", err
+	}
+	if !known {
+		return "", domain.ErrProductCredential
+	}
+	return "", domain.ErrProductAccess
 }

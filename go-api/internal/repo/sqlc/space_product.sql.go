@@ -12,6 +12,7 @@ import (
 const authorizeProductKey = `-- name: AuthorizeProductKey :one
 SELECT c.knowledge_space_id::text AS remote,c.knowledge_space_revision
 FROM knowledge_fs_control_spaces c
+JOIN knowledge_fs_authorization_revisions r ON r.tenant_id=c.tenant_id AND r.control_space_id=c.id
 JOIN knowledge_fs_external_access_policies p ON p.tenant_id=c.tenant_id AND p.control_space_id=c.id AND p.service_api_enabled
 JOIN api_tokens k ON k.tenant_id=c.tenant_id AND k.type='dataset' AND k.id=$1::text::uuid
 WHERE c.tenant_id=$2::text::uuid AND c.id=$3::text::uuid
@@ -39,5 +40,44 @@ func (q *Queries) AuthorizeProductKey(ctx context.Context, arg AuthorizeProductK
 	row := q.db.QueryRow(ctx, authorizeProductKey, arg.Credential, arg.Tenant, arg.Control)
 	var i AuthorizeProductKeyRow
 	err := row.Scan(&i.Remote, &i.KnowledgeSpaceRevision)
+	return i, err
+}
+
+const productKeyRegistration = `-- name: ProductKeyRegistration :one
+SELECT EXISTS(SELECT 1 FROM knowledge_fs_authorization_revisions r
+ JOIN knowledge_fs_control_spaces c ON c.id=r.control_space_id AND c.tenant_id=r.tenant_id
+ JOIN api_tokens k ON k.tenant_id=r.tenant_id AND k.type='dataset' AND k.id=$1::text::uuid
+ WHERE r.tenant_id=$2::text::uuid AND r.control_space_id=$3::text::uuid)
+`
+
+type ProductKeyRegistrationParams struct {
+	Credential string `json:"credential"`
+	Tenant     string `json:"tenant"`
+	Control    string `json:"control"`
+}
+
+// A valid workspace-scoped key with no matching control space or revision
+// has no Service API profile. A matching but inaccessible space is a 403.
+func (q *Queries) ProductKeyRegistration(ctx context.Context, arg ProductKeyRegistrationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, productKeyRegistration, arg.Credential, arg.Tenant, arg.Control)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const productToken = `-- name: ProductToken :one
+SELECT id::text AS credential,coalesce(tenant_id::text,'')::text AS tenant
+FROM api_tokens WHERE token=$1 AND type='dataset'
+`
+
+type ProductTokenRow struct {
+	Credential string `json:"credential"`
+	Tenant     string `json:"tenant"`
+}
+
+func (q *Queries) ProductToken(ctx context.Context, secret string) (ProductTokenRow, error) {
+	row := q.db.QueryRow(ctx, productToken, secret)
+	var i ProductTokenRow
+	err := row.Scan(&i.Credential, &i.Tenant)
 	return i, err
 }

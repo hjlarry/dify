@@ -1025,9 +1025,13 @@ type Querier interface {
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
 	PrincipalSpaceGrants(ctx context.Context, arg PrincipalSpaceGrantsParams) ([]PrincipalSpaceGrantsRow, error)
 	PriorSpaceCreation(ctx context.Context, arg PriorSpaceCreationParams) (PriorSpaceCreationRow, error)
+	// A valid workspace-scoped key with no matching control space or revision
+	// has no Service API profile. A matching but inaccessible space is a 403.
+	ProductKeyRegistration(ctx context.Context, arg ProductKeyRegistrationParams) (bool, error)
 	// List and detail share the same ordering. Each binding is scoped to the
 	// workspace on both sides of the join.
 	ProductSpaceTags(ctx context.Context, arg ProductSpaceTagsParams) ([]ProductSpaceTagsRow, error)
+	ProductToken(ctx context.Context, secret string) (ProductTokenRow, error)
 	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
 	PromoteClassicAgent(ctx context.Context, arg PromoteClassicAgentParams) (int64, error)
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)

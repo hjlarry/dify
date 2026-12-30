@@ -9,12 +9,13 @@ import (
 )
 
 var (
-	ErrProductSpace     = identity.Reject(404, "knowledge_fs_space_not_found", "Agent Knowledge Base was not found.")
-	ErrProductAccess    = identity.Reject(403, "knowledge_fs_access_denied", "Agent Knowledge Base operation is not allowed.")
-	ErrProductRequest   = identity.Reject(400, "knowledge_fs_invalid_request", "Agent Knowledge Base request is invalid.")
-	ErrProductConflict  = identity.Reject(409, "knowledge_fs_conflict", "Agent Knowledge Base operation conflicts with the current resource state.")
-	ErrProductOperation = identity.Reject(503, "knowledge_fs_operation_unavailable", "Agent Knowledge Base operation is not available.")
-	ErrProductTags      = identity.Reject(422, "unprocessable_entity", "Every tag must exist in the current workspace and have type knowledge")
+	ErrProductCredential = identity.Reject(401, "knowledge_fs_invalid_credential", "Invalid Agent Knowledge Base service credential.")
+	ErrProductSpace      = identity.Reject(404, "knowledge_fs_space_not_found", "Agent Knowledge Base was not found.")
+	ErrProductAccess     = identity.Reject(403, "knowledge_fs_access_denied", "Agent Knowledge Base operation is not allowed.")
+	ErrProductRequest    = identity.Reject(400, "knowledge_fs_invalid_request", "Agent Knowledge Base request is invalid.")
+	ErrProductConflict   = identity.Reject(409, "knowledge_fs_conflict", "Agent Knowledge Base operation conflicts with the current resource state.")
+	ErrProductOperation  = identity.Reject(503, "knowledge_fs_operation_unavailable", "Agent Knowledge Base operation is not available.")
+	ErrProductTags       = identity.Reject(422, "unprocessable_entity", "Every tag must exist in the current workspace and have type knowledge")
 )
 
 type SpaceSubject struct {

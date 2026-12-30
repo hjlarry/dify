@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
@@ -377,5 +378,67 @@ func TestProductGrantFence(t *testing.T) {
 	var count int
 	if err = store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM knowledge_fs_capability_issuance_audits WHERE claims_summary->>'caller_kind'='service'`).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
+	}
+}
+
+func TestProductServiceProfile(t *testing.T) {
+	ctx := t.Context()
+	s, a, _ := spaceAdmin(t)
+	scope := domain.Scope{Tenant: a.Tenant, Account: a.Account, Role: "owner"}
+	key, err := s.CreateKey(ctx, scope, domain.KeyBindings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for token, want := range map[string]error{"": identity.ErrNoBearer, "not-issued": identity.ErrInvalidKey, "sk-resource": identity.ErrInvalidKey} {
+		if _, err = s.ProductCredential(ctx, token); !errors.Is(err, want) {
+			t.Fatal(err)
+		}
+	}
+	caller, err := s.ProductCredential(ctx, key.Token)
+	if err != nil || caller.Role != "dataset" || caller.User != key.ID || caller.Tenant != a.Tenant {
+		t.Fatal(caller, err)
+	}
+	check := func(id string, want error) {
+		t.Helper()
+		remote, err := s.ProductSpace(ctx, caller, id)
+		if !errors.Is(err, want) || (remote != "") != (want == nil) {
+			t.Fatal(remote, err, want)
+		}
+	}
+	check("bad", domain.ErrProductCredential)
+	check(uuid.NewString(), domain.ErrProductCredential)
+	check(a.Control, domain.ErrProductAccess)
+	if _, err = s.SpacePolicy(ctx, a, &domain.SpaceExternalChange{SpaceChannels: domain.SpaceChannels{Service: true}}); err != nil {
+		t.Fatal(err)
+	}
+	check(a.Control, nil)
+	exec := func(query string, params ...any) { t.Helper(); pgtest.Exec(t, s.Pool, query, params...) }
+	dataset := uuid.NewString()
+	exec("INSERT INTO datasets(id,tenant_id,name,created_by) VALUES($1,$2,'A',$3)", dataset, a.Tenant, a.Account)
+	legacy, err := s.CreateKey(ctx, scope, domain.KeyBindings{Datasets: []string{dataset}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller, err = s.ProductCredential(ctx, legacy.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(a.Control, domain.ErrProductAccess)
+	bound, err := s.CreateKey(ctx, scope, domain.KeyBindings{Spaces: []string{a.Control}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller, err = s.ProductCredential(ctx, bound.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(a.Control, nil)
+	exec(`UPDATE knowledge_fs_control_spaces SET state='deleting' WHERE id=$1`, a.Control)
+	check(a.Control, domain.ErrProductAccess)
+	exec(`DELETE FROM knowledge_fs_authorization_revisions WHERE control_space_id=$1`, a.Control)
+	check(a.Control, domain.ErrProductCredential)
+	exec(`DELETE FROM api_tokens WHERE id=$1`, bound.ID)
+	if _, err = s.ProductCredential(ctx, bound.Token); !errors.Is(err, identity.ErrInvalidKey) {
+		t.Fatal(err)
 	}
 }

@@ -8,6 +8,8 @@ import (
 
 type SpaceAdministration interface {
 	InitialSourceStore
+	ProductCredential(context.Context, string) (domain.Caller, error)
+	ProductSpace(context.Context, domain.Caller, string) (string, error)
 	CreateSpace(context.Context, domain.Scope, domain.SpaceCreation) (domain.SpaceCreated, error)
 	DeleteSpace(context.Context, domain.SpaceSubject) error
 	EditableSpace(context.Context, domain.SpaceSubject) (string, error)

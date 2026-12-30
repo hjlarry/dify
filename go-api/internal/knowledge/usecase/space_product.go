@@ -13,6 +13,23 @@ import (
 type ProductTarget struct {
 	domain.SpacePrincipal
 	Control string
+	remote  string
+}
+
+func (s *Service) ServiceProduct(ctx context.Context, token, control string) (ProductTarget, error) {
+	var target ProductTarget
+	caller, err := s.Store.ProductCredential(ctx, token)
+	if err != nil {
+		return target, err
+	}
+	if err = s.CheckKnowledgeRate(ctx, caller.Tenant); err != nil {
+		return target, err
+	}
+	remote, err := s.Store.ProductSpace(ctx, caller, control)
+	if err != nil {
+		return target, err
+	}
+	return ProductTarget{SpacePrincipal: domain.SpacePrincipal{Caller: caller, Channel: "service"}, Control: control, remote: remote}, nil
 }
 
 func ConsoleProduct(tenant, account, control string) ProductTarget {
@@ -40,6 +57,9 @@ func (s *Service) productGrant(ctx context.Context, target ProductTarget, operat
 	case errors.Is(err, domain.ErrSpaceDisabled):
 		return empty, domain.ErrProductOperation
 	case errors.Is(err, domain.ErrSpaceDenied):
+		return empty, domain.ErrProductAccess
+	}
+	if err == nil && target.remote != "" && g.Space != target.remote {
 		return empty, domain.ErrProductAccess
 	}
 	return g, err
