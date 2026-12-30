@@ -89,3 +89,51 @@ func TestToolFileResultsAndIncompleteStream(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPluginToolFileLinks(t *testing.T) {
+	const id = "74fe3d2e-1ad6-445a-8c7f-e9f119caf4a9"
+	ref := engine.FileReference(id)
+	image := engine.File{Type: "image", TransferMethod: "tool_file", Reference: ref, Extension: ".png", Filename: "picture.png"}
+	rt := ToolRuntime{ResolveFile: func(ctx context.Context, m engine.Fields) (engine.File, error) {
+		if m["reference"] == ref || m["tool_file_id"] == id {
+			return image, nil
+		}
+		return engine.File{}, provider.ErrMissing
+	}}
+	var sent []provider.ToolMessage
+	link := "/files/tools/" + id + ".png"
+	file := engine.Fields{"transfer_method": "tool_file", "reference": ref}
+	args := engine.Fields{"file": file}
+	calls := 0
+	rt.Resolve = func(ctx context.Context, spec ToolSpec) (ToolBinding, error) {
+		return ToolBinding{
+			Parameters: map[string]ToolParameter{"file": {Type: "file", Required: true}, "flag": {Type: "boolean", Default: "false"}},
+			Invoke: func(ctx context.Context, values engine.Fields, send func(provider.ToolMessage) error) (engine.Usage, error) {
+				calls++
+				if values["file"] != image || values["flag"] != false {
+					t.Fatal(values)
+				}
+				for _, v := range []provider.ToolMessage{
+					{Type: "file", Meta: engine.Fields{"file": file}},
+					{Type: "image_link", Message: engine.Fields{"text": link + "?a=1"}},
+					{Type: "binary_link", Message: engine.Fields{"text": "https://example.org/resource"}},
+					{Type: "file", Meta: engine.Fields{"tool_file_id": "other"}},
+				} {
+					if err := send(v); err != nil {
+						return engine.Usage{}, err
+					}
+				}
+				return engine.Usage{}, nil
+			},
+		}, nil
+	}
+	emit := func(m provider.ToolMessage) error { sent = append(sent, m); return nil }
+	if err := rt.InvokePlugin(t.Context(), ToolSpec{}, args, emit); err == nil || len(sent) != 3 || sent[0].Type != "image_link" || sent[0].Message["text"] != link || sent[0].Meta["file"] != nil || sent[1].Meta["tool_file_id"] != id || sent[2].Meta["tool_file_id"] != nil {
+		t.Fatal(err, sent)
+	}
+	for _, args := range []engine.Fields{{}, {"file": engine.Fields{"reference": ref}}, {"file": engine.Fields{"transfer_method": "tool_file", "reference": "wrong"}}} {
+		if err := rt.InvokePlugin(t.Context(), ToolSpec{}, args, emit); !errors.Is(err, provider.ErrInvalid) || calls != 1 {
+			t.Fatal(err, calls)
+		}
+	}
+}

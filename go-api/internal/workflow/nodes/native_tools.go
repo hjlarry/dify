@@ -203,13 +203,7 @@ func (t NativeTool) Function(rt ToolRuntime) AgentFunction {
 				}
 				continue
 			}
-			var err error
-			switch p.Type {
-			case "file", "files", "system-files", "system_files":
-				val, err = resolveNativeFiles(ctx, rt, p.Type, val)
-			default:
-				val, err = p.cast(val)
-			}
+			val, err := rt.toolArgument(ctx, p, val)
 			if err != nil {
 				return empty, provider.ErrInvalid
 			}
@@ -219,7 +213,16 @@ func (t NativeTool) Function(rt ToolRuntime) AgentFunction {
 	}}
 }
 
-func resolveNativeFiles(ctx context.Context, rt ToolRuntime, kind string, value any) (any, error) {
+func (rt ToolRuntime) toolArgument(ctx context.Context, p ToolParameter, value any) (any, error) {
+	switch p.Type {
+	case "file", "files", "system-files", "system_files":
+		return resolveToolFiles(ctx, rt, p.Type, value)
+	default:
+		return p.cast(value)
+	}
+}
+
+func resolveToolFiles(ctx context.Context, rt ToolRuntime, kind string, value any) (any, error) {
 	if rt.ResolveFile == nil {
 		return nil, provider.ErrInvalid
 	}

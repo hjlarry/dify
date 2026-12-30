@@ -39,6 +39,8 @@ func toolCatalogDaemon(t *testing.T) *mock.Daemon {
 			mock.Reply(w, []object{})
 		case "management/tools":
 			mock.Reply(w, []object{row("public"), row("oauth"), row("demo")})
+		case "dispatch/tool/invoke":
+			pluginToolReply(t, w, c)
 		case "dispatch/tool/validate_credentials":
 			data := c.Body["data"].(object)
 			mock.Send(w, object{"result": data["credentials"].(object)["api_key"] == "opaque-key"})
