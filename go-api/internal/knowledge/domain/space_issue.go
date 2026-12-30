@@ -6,16 +6,23 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 )
 
 // SpacePolicy maps product operations to the remote service's v2 contract.
 // Account-only MCP tools have a distinct, read-only set of operations.
 type SpacePolicy struct {
 	Operation, Action string
+	ResourceType      string
+	Permission        commercial.SpacePermission
 	Document          bool
 }
 
 func (a SpaceAccess) Valid() bool {
+	if a.Product {
+		_, err := a.productPolicy()
+		return err == nil
+	}
 	if a.Operation == "batchSpaceSummaries" {
 		if !a.interactiveAccount() || a.OpenFiles || a.Resource != "" || len(a.Batch) < 1 || len(a.Batch) > 100 || a.Control != a.Batch[0] {
 			return false
@@ -61,6 +68,9 @@ func (a SpaceAccess) interactiveAccount() bool {
 }
 
 func (a SpaceAccess) Policy() (SpacePolicy, error) {
+	if a.Product {
+		return a.productPolicy()
+	}
 	var p SpacePolicy
 	if !a.Valid() || uuid.Validate(a.Tenant) != nil || a.Connection == "" && !a.OpenFiles && len(a.SummarySpaces) == 0 && uuid.Validate(a.App) != nil || uuid.Validate(a.User) != nil || uuid.Validate(a.Control) != nil {
 		return p, ErrSpaceDenied
@@ -122,12 +132,13 @@ func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	return p, nil
 }
 func (p SpacePolicy) Query() bool {
-	return p.Operation == "runRetrievalTest" || p.Operation == "captureAgentKnowledgeInvestigation"
+	return p.Permission == commercial.SpaceQuery || p.Operation == "createQualityReplay" || p.Operation == "matchGoldenQuestionEvidence" || p.Operation == "runRetrievalTest" || p.Operation == "captureAgentKnowledgeInvestigation"
 }
 
 type SpaceRevision struct {
 	Spaces                            []string
 	Space                             string
+	Revision                          int64
 	Membership, ACL, External, Policy int64
 }
 type SpaceIssuance struct {

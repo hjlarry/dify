@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
@@ -30,6 +31,10 @@ func (p SpacePrincipal) Valid() bool {
 type SpaceAccess struct {
 	SpacePrincipal
 	Control, Operation, Resource string
+	// Product is set by the Console and dataset API handlers. Permissions
+	// come from the workspace's RBAC port, never from request data.
+	Product     bool
+	Permissions []commercial.SpacePermission
 	// OpenFiles runs as a workspace member under both personal-agent switches.
 	OpenFiles bool
 	// Connection is the live OAuth grant for an account-only MCP tool.
@@ -42,12 +47,13 @@ type SpaceAccess struct {
 type SpaceGrant struct {
 	SpaceAccess
 	Space, Trace, Fingerprint string
+	Revision                  int64
 	Spaces                    []string
 	Token                     string `json:"-"`
 }
 
 func (g SpaceGrant) ValidFor(a SpaceAccess) bool {
-	if g.SpacePrincipal != a.SpacePrincipal || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) || !slices.Equal(g.SummarySpaces, a.SummarySpaces) || len(a.SummarySpaces) > 0 && !slices.Equal(g.Spaces, a.SummarySpaces) {
+	if g.SpacePrincipal != a.SpacePrincipal || g.Product != a.Product || !slices.Equal(g.Permissions, a.Permissions) || g.Control != a.Control || g.Operation != a.Operation || g.Resource != a.Resource || g.OpenFiles != a.OpenFiles || g.Connection != a.Connection || !slices.Equal(g.Batch, a.Batch) || !slices.Equal(g.SummarySpaces, a.SummarySpaces) || len(a.SummarySpaces) > 0 && !slices.Equal(g.Spaces, a.SummarySpaces) {
 		return false
 	}
 	return len(g.Spaces) == len(a.Batch) && validResource(g.Space) && g.Trace != "" && g.Token != "" && !strings.ContainsAny(g.Trace+g.Token, "\r\n")

@@ -32,7 +32,7 @@ func (s *Store) IssueSpace(ctx context.Context, a domain.SpaceAccess, sign domai
 		if _, err := q.ActiveSpaceCutover(ctx, a.Tenant); err != nil {
 			return missing(err, domain.ErrSpaceDisabled)
 		}
-		if a.Channel != "interactive" {
+		if a.Channel != "interactive" && a.Channel != "service" {
 			if _, err := q.ShareGrantApp(ctx, sqlc.ShareGrantAppParams{Tenant: a.Tenant, App: a.App}); err != nil {
 				return missing(err, domain.ErrSpaceDenied)
 			}
@@ -98,6 +98,9 @@ func lockGrantRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAcces
 	rev, err := q.LockSpaceRevision(ctx, sqlc.LockSpaceRevisionParams{Tenant: a.Tenant, Control: a.Control})
 	if err != nil {
 		return domain.SpaceRevision{}, missing(err, domain.ErrSpaceDisabled)
+	}
+	if a.Product {
+		return authorizeProduct(ctx, q, a, rev)
 	}
 	if a.OpenFiles {
 		enabled, err := q.MCPKnowledgeSwitch(ctx, a.Tenant)
@@ -198,5 +201,34 @@ func shareSummaryRevision(ctx context.Context, q *sqlc.Queries, a domain.SpaceAc
 		}
 		rev.Spaces = append(rev.Spaces, byControl[id])
 	}
+	return rev, nil
+}
+
+func authorizeProduct(ctx context.Context, q *sqlc.Queries, a domain.SpaceAccess, r sqlc.LockSpaceRevisionRow) (domain.SpaceRevision, error) {
+	var rev = domain.SpaceRevision{Membership: r.MembershipEpoch, ACL: r.SpaceAclEpoch, External: r.ExternalAccessEpoch, Policy: r.ContentPolicyRevision}
+	if a.Channel == "service" {
+		row, err := q.AuthorizeProductKey(ctx, sqlc.AuthorizeProductKeyParams{Tenant: a.Tenant, Control: a.Control, Credential: a.User})
+		if err != nil {
+			return rev, missing(err, domain.ErrProductAccess)
+		}
+		rev.Space, rev.Revision = row.Remote, row.KnowledgeSpaceRevision
+		return rev, nil
+	}
+	row, err := q.AdministerSpace(ctx, sqlc.AdministerSpaceParams{Tenant: a.Tenant, Actor: a.User, Control: a.Control})
+	if err != nil {
+		return rev, missing(err, domain.ErrProductSpace)
+	}
+	policy, err := a.Policy()
+	if err != nil {
+		return rev, err
+	}
+	subject := domain.SpaceSubject{Tenant: a.Tenant, Account: a.User, Control: a.Control, Permissions: a.Permissions}
+	if err := subject.Authorize(row.LocalRole, policy.Permission); err != nil {
+		return rev, err
+	}
+	if row.State != "active" || row.Remote == "" {
+		return rev, domain.ErrProductOperation
+	}
+	rev.Space, rev.Revision = row.Remote, row.KnowledgeSpaceRevision
 	return rev, nil
 }

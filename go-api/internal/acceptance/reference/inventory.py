@@ -127,6 +127,38 @@ def export_documents(app, target: Path) -> None:
         (target / f"{name}.json").write_text(json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
+def space_operations() -> dict:
+    """Authorization, resource and transport contract for KnowledgeFS product calls."""
+    from services.knowledge_fs.product_operations import (
+        KNOWLEDGE_FS_PRODUCT_OPERATIONS,
+        KnowledgeFSOperation,
+        is_operation_ready,
+    )
+    from services.knowledge_fs_capability import KNOWLEDGE_FS_CAPABILITY_OPERATIONS
+
+    result = {}
+    for name, op in KNOWLEDGE_FS_PRODUCT_OPERATIONS.items():
+        if not is_operation_ready(KnowledgeFSOperation(name)):
+            continue
+        cap = KNOWLEDGE_FS_CAPABILITY_OPERATIONS[op.capability_operation_id]
+        assert (op.method.value, op.kfs_path, op.resource_resolver.value) == (cap.method, cap.path, cap.resource_type)
+        callers = sorted(set(cap.allowed_caller_kinds) & {"interactive", "service"})
+        if callers:
+            result[name] = {
+                "method": cap.method,
+                "path": cap.path,
+                "resource": cap.resource_type,
+                "operation": op.capability_operation_id,
+                "permission": op.permission.value,
+                "action": cap.action,
+                "callers": callers,
+                "transport": op.transport.value,
+                "max_request": op.max_request_bytes,
+                "max_response": op.max_response_bytes,
+            }
+    return result
+
+
 def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
     from pydantic import AliasChoices
@@ -189,6 +221,9 @@ def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tupl
     # the invocation examples, not just method and path.
     source = Path(__file__).resolve().parents[2] / "identity/transport/openapi.json"
     shipped = json.loads(source.read_text())["ops"]
+    operations = source.parents[2] / "knowledge/domain/space_operations.json"
+    if space_operations() != json.loads(operations.read_text()):
+        raise ValueError("KnowledgeFS product operation mismatch")
     responses = source.parents[2] / "knowledge/usecase/space_models.json"
     if space_models() != json.loads(responses.read_text()):
         raise ValueError("KnowledgeFS product schema mismatch")

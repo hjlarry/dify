@@ -208,6 +208,10 @@ type Querier interface {
 	// increments and shadow evidence even when doing the local work atomically.
 	AttestEmptyWorkspace(ctx context.Context, arg AttestEmptyWorkspaceParams) (int64, error)
 	AuditSpaceGrant(ctx context.Context, arg AuditSpaceGrantParams) (int64, error)
+	// Service credentials are scoped by the live binding set. A dataset-only
+	// binding also makes this key restricted. Re-check it under the workspace
+	// and authorization locks instead of relying on the initial bearer lookup.
+	AuthorizeProductKey(ctx context.Context, arg AuthorizeProductKeyParams) (AuthorizeProductKeyRow, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)

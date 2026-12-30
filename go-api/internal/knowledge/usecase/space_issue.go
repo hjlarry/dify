@@ -45,7 +45,13 @@ func (s SpaceIssuer) Issue(ctx context.Context, a domain.SpaceAccess) (domain.Sp
 	if s.Gate != nil && s.Gate.Require(ctx, a.Tenant) != nil {
 		return empty, domain.ErrSpaceDisabled
 	}
-	if a.Channel == "interactive" {
+	if a.Product && a.Control == "namespace:"+a.Tenant {
+		trace := uuid.NewString()
+		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify-kfs-namespace:"+a.Tenant+":"+a.User+":"+trace))
+		v, err := s.mint(a, policy, domain.SpaceRevision{Space: a.Tenant}, "dify-account:"+a.User, "dify-console", id.String(), trace)
+		return v.Grant, err
+	}
+	if a.Channel == "interactive" && !a.Product {
 		if s.Preview == nil {
 			return empty, domain.ErrSpaceDenied
 		}
@@ -70,6 +76,8 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	principal, subject, azp := a.App, "dify-app:"+a.App, "dify-"+a.Channel
 	if a.Channel == "interactive" {
 		principal, subject, azp = a.User, "dify-account:"+a.User, "dify-console"
+	} else if a.Channel == "service" {
+		principal, subject, azp = a.User, "dify-dataset-api-key:"+a.User, "dify-service-api"
 	}
 	trace := uuid.NewString()
 	grant := uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify-kfs-capability:"+a.Tenant+":"+a.Channel+":"+principal+":"+trace)).String()
@@ -113,11 +121,13 @@ func (s SpaceIssuer) mint(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	hash := sha256.Sum256([]byte(jti))
 	revision := domain.Object{"membership_epoch": v.Membership, "space_acl_epoch": v.ACL, "external_access_epoch": v.External, "credential_revision": nil}
 	resource := domain.Object{"type": "knowledge_space", "id": v.Space, "parent_id": nil}
-	if a.Channel == "internal_worker" && v.Space == "" {
+	if a.Channel == "internal_worker" && v.Space == "" || p.ResourceType == "namespace" {
 		resource = domain.Object{"type": "namespace", "id": a.Tenant, "parent_id": nil}
 	}
 	if p.Document {
 		resource = domain.Object{"type": "document", "id": a.Resource, "parent_id": v.Space}
+	} else if a.Product && a.Resource != "" {
+		resource = domain.Object{"type": p.ResourceType, "id": a.Resource, "parent_id": v.Space}
 	}
 	scopes := []string{}
 	if len(a.Batch) > 0 {
@@ -168,6 +178,6 @@ func (s SpaceIssuer) mint(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 	if err != nil {
 		return issue, err
 	}
-	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Spaces: v.Spaces, Trace: trace, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
+	return domain.SpaceIssuance{Grant: domain.SpaceGrant{SpaceAccess: a, Space: v.Space, Spaces: v.Spaces, Revision: v.Revision, Trace: trace, Fingerprint: hex.EncodeToString(fingerprint[:]), Token: token},
 		ID: grant, Subject: subject, Hash: "sha256:" + hex.EncodeToString(hash[:]), Issued: now, Expires: expires, Reservation: reservation, Audit: audit}, nil
 }

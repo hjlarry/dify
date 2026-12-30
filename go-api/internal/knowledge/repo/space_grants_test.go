@@ -26,6 +26,19 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
+func grantSigner(t *testing.T) *crypto.RS256Signer {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := crypto.NewRS256Signer("test", pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer
+}
+
 func TestKnowledgeSpaceGrantFence(t *testing.T) {
 	ctx := t.Context()
 	pool := pgtest.Open(t)
@@ -41,14 +54,8 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
  VALUES (gen_random_uuid(),$1,$2,3,5,7,2,0)`, tenant, space)
 	exec(`INSERT INTO app_knowledge_fs_space_joins(id,tenant_id,control_space_id,app_id,join_type,status) VALUES(gen_random_uuid(),$1,$2,$3,'agent','active')`, tenant, space, app)
 	exec(`INSERT INTO knowledge_fs_external_access_policies(id,tenant_id,control_space_id,agent_enabled,workflow_enabled) VALUES(gen_random_uuid(),$1,$2,true,false)`, tenant, space)
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := crypto.NewRS256Signer("test", pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	signer := grantSigner(t)
+	var err error
 	store := &repo.Store{Pool: pool}
 	issuer := usecase.SpaceIssuer{Store: store, Key: signer, Issuer: "dify-control-plane", Audience: "knowledge-fs", TTL: 30, Preview: func(context.Context, domain.SpaceAccess, bool) (bool, error) { return true, nil }}
 	a := domain.SpaceAccess{SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: tenant, App: app, User: account, Role: "account"}, Channel: "agent"}, Control: space, Operation: "retrieveEvidence"}
@@ -264,4 +271,111 @@ func TestSpaceLifecycleAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	audit(true)
+}
+
+func TestProductGrantFence(t *testing.T) {
+	ctx := t.Context()
+	store, a, member := spaceAdmin(t)
+	issuer := usecase.SpaceIssuer{Store: store, Key: grantSigner(t), Issuer: "dify-control-plane", Audience: "knowledge-fs", TTL: 30}
+	x := domain.SpaceAccess{Product: true, SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: a.Tenant, User: a.Account, Role: "account"}, Channel: "interactive"}, Control: a.Control, Operation: "getSource", Resource: "source-123", Permissions: a.Permissions}
+	check := func(access domain.SpaceAccess, want error) domain.SpaceGrant {
+		t.Helper()
+		g, err := issuer.Issue(ctx, access)
+		if !errors.Is(err, want) || (want == nil) != g.ValidFor(access) || (want != nil && g.Token != "") {
+			t.Fatalf("grant %s %s, got %v, want %v", access.Channel, access.Operation, err, want)
+		}
+		return g
+	}
+	g := check(x, nil)
+	claims := func(g domain.SpaceGrant) domain.Object {
+		t.Helper()
+		data, err := base64.RawURLEncoding.DecodeString(strings.Split(g.Token, ".")[1])
+		var payload domain.Object
+		if err != nil || json.Unmarshal(data, &payload) != nil {
+			t.Fatal("bad claims")
+		}
+		return payload
+	}
+	r := claims(g)["resource"].(map[string]any)
+	if r["type"] != "source" || r["parent_id"] != g.Space || r["id"] != x.Resource {
+		t.Fatal(r)
+	}
+	view := x
+	view.User = member
+	check(view, domain.ErrProductSpace)
+	if _, err := store.SpaceMembers(ctx, a, []domain.SpaceMember{{Account: member, Role: "viewer"}}); err != nil {
+		t.Fatal(err)
+	}
+	check(view, domain.ErrProductSpace)
+	pgtest.Exec(t, store.Pool, `UPDATE knowledge_fs_control_spaces SET visibility='partial_members' WHERE id=$1`, a.Control)
+	check(view, nil)
+	view.Operation = "deleteSource"
+	check(view, domain.ErrProductAccess)
+	view.User = a.Account
+	view.Permissions = nil
+	check(view, domain.ErrProductSpace)
+	ns := x
+	ns.Operation, ns.Control, ns.Resource = "listSourceProviders", "namespace:"+a.Tenant, ""
+	if n := check(ns, nil); claims(n)["resource"].(map[string]any)["id"] != a.Tenant {
+		t.Fatal("wrong namespace")
+	}
+	ns.Operation = "listSources"
+	check(ns, domain.ErrSpaceDenied)
+	scope := domain.Scope{Tenant: a.Tenant, Account: a.Account, Role: "owner"}
+	key, err := store.CreateKey(ctx, scope, domain.KeyBindings{Spaces: []string{a.Control}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := x
+	svc.Channel, svc.Role, svc.User, svc.Permissions = "service", "dataset", key.ID, nil
+	check(svc, domain.ErrProductAccess)
+	if _, err = store.SpacePolicy(ctx, a, &domain.SpaceExternalChange{SpaceChannels: domain.SpaceChannels{Service: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := claims(check(svc, nil)); c["sub"] != "dify-dataset-api-key:"+key.ID || c["azp"] != "dify-service-api" || c["caller_kind"] != "service" {
+		t.Fatal("wrong service subject")
+	}
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, store.Pool, q, args...) }
+	other := uuid.NewString()
+	exec(`INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state) VALUES($1,$2,$3,'second',gen_random_uuid(),'active')`, other, a.Tenant, a.Account)
+	exec(`UPDATE dataset_api_token_bindings SET control_space_id=$2 WHERE api_token_id=$1`, key.ID, other)
+	check(svc, domain.ErrProductAccess)
+	exec(`UPDATE dataset_api_token_bindings SET control_space_id=$1 WHERE api_token_id=$2`, a.Control, key.ID)
+	tx, err := store.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT id FROM tenants WHERE id=$1 FOR UPDATE`, a.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	go func() { _, err := issuer.Issue(ctx, svc); finished <- err }()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var blocked bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("issuer did not wait on tenant lock")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err = tx.Exec(ctx, `UPDATE knowledge_fs_external_access_policies SET service_api_enabled=false WHERE control_space_id=$1`, a.Control); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-finished; !errors.Is(err, domain.ErrProductAccess) {
+		t.Fatal(err)
+	}
+	var count int
+	if err = store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM knowledge_fs_capability_issuance_audits WHERE claims_summary->>'caller_kind'='service'`).Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
 }
