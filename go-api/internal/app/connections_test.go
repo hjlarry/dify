@@ -470,3 +470,66 @@ func TestDisconnectOriginalOAuthGrant(t *testing.T) {
 		t.Fatal("did not revoke through the original client")
 	}
 }
+
+func seedPersonalClient(t *testing.T, h *shared) connection.ClientRef {
+	t.Helper()
+	const params = `{"client_id":"demo"}`
+	id, client := uuid.NewString(), "demo"
+	pgtest.Exec(t, h.Storage.PG, `INSERT INTO tool_oauth_tenant_clients(id,tenant_id,plugin_id,provider,enabled,encrypted_oauth_params) VALUES($1,$2,'org/demo','search',true,$3)`, id, h.Tenant, params)
+	return connection.ClientRef{Source: "workspace", Configuration: id, ClientID: &client, Fingerprint: *connection.NewClient("workspace", id, params).Fingerprint, Artifact: personalArtifact}
+}
+
+func TestGuestGrantTransactions(t *testing.T) {
+	h, _ := personalHost(t)
+	g, _, _, _ := seedGuestConnections(t, h)
+	client := seedPersonalClient(t, h)
+	ctx := t.Context()
+	store := h.svc.Apps
+	pub, err := store.GuestPublication(ctx, g, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
+	a := connection.Attempt{Guest: g, Provider: "org/demo/search", Client: client, Callback: "https://web.example/api/connections/oauth/org/demo/search/callback", Digest: connection.StateDigest("state"),
+		Revision: rev, Target: &connection.Reference{Node: "a", Revision: rev}, Workflow: pub.Workflow}
+	approval := connection.Acceptance{Revision: rev}
+	label, expiry := "alice@test.org", int64(1893456000)
+	saved, err := store.CommitGuestGrant(ctx, a, connection.Grant{Sealed: "grant", Label: &label, Expires: &expiry}, approval)
+	if err != nil || saved.Name != "AUTH 1" || *saved.AccountLabel != "al***@test.org" || *saved.Expires != expiry {
+		t.Fatal(saved, err)
+	}
+	check := connection.OAuthCheck{Guard: connection.Guard{ID: saved.ID, Revision: 1}, Client: client, State: "connected", Provider: a.Provider}
+	row, err := store.CheckGuestGrant(ctx, g, check)
+	if err != nil || row.Revision != 1 || row.Sealed != "grant" || !row.ClientRef.SameCredentials(client) {
+		t.Fatal(row.Info, err)
+	}
+	check.Refresh = connection.Grant{Sealed: "fresh"}
+	row, err = store.CheckGuestGrant(ctx, g, check)
+	if err != nil || row.Revision != 2 || row.Sealed != "fresh" || row.Info.Expires != nil || *row.Info.AccountLabel != "al***@test.org" {
+		t.Fatal(row.Info, err)
+	}
+	if _, err = store.CheckGuestGrant(ctx, g, check); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal("stale refresh", err)
+	}
+	a.Target, a.Workflow, a.Guard = nil, "", &check.Guard
+	if _, err = store.CommitGuestGrant(ctx, a, connection.Grant{Sealed: "old"}, approval); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal(err)
+	}
+	check.Guard = row.Guard()
+	renewed, err := store.CommitGuestGrant(ctx, a, connection.Grant{Sealed: "renewed"}, approval)
+	if err != nil || renewed.ID != saved.ID || renewed.AccountLabel != nil || renewed.Name != saved.Name {
+		t.Fatal(renewed, err)
+	}
+	check.Guard.Revision = 3
+	pgtest.Exec(t, h.Storage.PG, `UPDATE tool_oauth_tenant_clients SET encrypted_oauth_params='{}' WHERE id=$1`, client.Configuration)
+	if _, err = store.CommitGuestGrant(ctx, a, connection.Grant{Sealed: "stale"}, approval); !errors.Is(err, connection.ErrReconnect) {
+		t.Fatal(err)
+	}
+	if _, err = store.CheckGuestGrant(ctx, g, check); !errors.Is(err, connection.ErrReconnect) {
+		t.Fatal(err)
+	}
+	row, err = store.PersonalConnection(ctx, g, saved.ID)
+	if err != nil || row.Sealed != "renewed" || row.Revision != 3 {
+		t.Fatal("rotated client mutated grant", err)
+	}
+}

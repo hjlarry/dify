@@ -79,6 +79,8 @@ type Change struct {
 
 type Store interface {
 	SaveGuestOAuth(context.Context, Attempt) (string, error)
+	CommitGuestGrant(context.Context, Attempt, Grant, Acceptance) (Summary, error)
+	CheckGuestGrant(context.Context, Guest, OAuthCheck) (Record, error)
 	TakeGuestOAuth(context.Context, string) (Attempt, error)
 	GuestOAuthRoute(ctx context.Context, state, provider string) (string, error)
 	CreatePersonalKey(context.Context, Guest, NewKey) (Summary, error)

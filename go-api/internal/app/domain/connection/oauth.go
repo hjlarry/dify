@@ -87,3 +87,17 @@ func (a Attempt) Valid() bool {
 	}
 	return a.Target != nil && a.Target.Node != "" && a.Target.Revision == a.Revision && uuid.Validate(a.Workflow) == nil
 }
+
+type Grant struct {
+	Sealed  string `json:"-"`
+	Expires *int64
+	Label   *string
+}
+
+type OAuthCheck struct {
+	Guard    Guard
+	Provider string
+	Client   ClientRef
+	State    string
+	Refresh  Grant
+}

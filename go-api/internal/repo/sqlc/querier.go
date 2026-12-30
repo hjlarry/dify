@@ -58,6 +58,7 @@ type Querier interface {
 	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
 	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
 	AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) (EndUserConnection, error)
+	AddGuestGrant(ctx context.Context, arg AddGuestGrantParams) (EndUserConnection, error)
 	AddMCPConfiguration(ctx context.Context, arg AddMCPConfigurationParams) (string, error)
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
 	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
@@ -260,6 +261,7 @@ type Querier interface {
 	ChatflowReply(ctx context.Context, arg ChatflowReplyParams) (ChatflowReplyRow, error)
 	CheckDatasetCredential(ctx context.Context, arg CheckDatasetCredentialParams) (bool, error)
 	CheckDirectPin(ctx context.Context, arg CheckDirectPinParams) (string, error)
+	CheckGuestGrant(ctx context.Context, arg CheckGuestGrantParams) (EndUserConnection, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildAgentReceipt(ctx context.Context, arg ChildAgentReceiptParams) (string, error)
@@ -717,6 +719,8 @@ type Querier interface {
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
 	LockFormExecution(ctx context.Context, arg LockFormExecutionParams) (LockFormExecutionRow, error)
 	LockFreeProvider(ctx context.Context, arg LockFreeProviderParams) (LockFreeProviderRow, error)
+	LockGuestPlatformClient(ctx context.Context, arg LockGuestPlatformClientParams) (string, error)
+	LockGuestWorkspaceClient(ctx context.Context, arg LockGuestWorkspaceClientParams) (string, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockInviter(ctx context.Context, arg LockInviterParams) (LockInviterRow, error)
@@ -993,6 +997,7 @@ type Querier interface {
 	RenameMetadataField(ctx context.Context, arg RenameMetadataFieldParams) error
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	RenewExecution(ctx context.Context, arg RenewExecutionParams) (bool, error)
+	RenewGuestGrant(ctx context.Context, arg RenewGuestGrantParams) (EndUserConnection, error)
 	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
 	RenewTraceDelivery(ctx context.Context, arg RenewTraceDeliveryParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error

@@ -94,6 +94,150 @@ func (q *Queries) AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) 
 	return i, err
 }
 
+const addGuestGrant = `-- name: AddGuestGrant :one
+INSERT INTO end_user_connections
+(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status,
+ oauth_client_source,oauth_client_configuration_id,oauth_client_id,oauth_client_fingerprint,
+ oauth_plugin_unique_identifier,expires_at,account_label)
+VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4,'oauth2',$5,$6,'connected',
+ $7::text,$8::text::uuid,$9::text,$10::text,
+ $11::text,$12::timestamp,$13::text)
+RETURNING id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at
+`
+
+type AddGuestGrantParams struct {
+	ID            string           `json:"id"`
+	Tenant        string           `json:"tenant"`
+	Visitor       string           `json:"visitor"`
+	Provider      string           `json:"provider"`
+	Name          string           `json:"name"`
+	Sealed        string           `json:"sealed"`
+	Source        string           `json:"source"`
+	Configuration string           `json:"configuration"`
+	Client        *string          `json:"client"`
+	Fingerprint   string           `json:"fingerprint"`
+	Artifact      string           `json:"artifact"`
+	Expires       pgtype.Timestamp `json:"expires"`
+	Label         *string          `json:"label"`
+}
+
+func (q *Queries) AddGuestGrant(ctx context.Context, arg AddGuestGrantParams) (EndUserConnection, error) {
+	row := q.db.QueryRow(ctx, addGuestGrant,
+		arg.ID,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Provider,
+		arg.Name,
+		arg.Sealed,
+		arg.Source,
+		arg.Configuration,
+		arg.Client,
+		arg.Fingerprint,
+		arg.Artifact,
+		arg.Expires,
+		arg.Label,
+	)
+	var i EndUserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.EndUserID,
+		&i.Provider,
+		&i.CredentialType,
+		&i.Name,
+		&i.EncryptedCredentials,
+		&i.Status,
+		&i.OauthClientSource,
+		&i.OauthClientConfigurationID,
+		&i.OauthClientID,
+		&i.OauthClientFingerprint,
+		&i.OauthPluginUniqueIdentifier,
+		&i.ExpiresAt,
+		&i.AccountLabel,
+		&i.Revision,
+		&i.LastActiveAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const checkGuestGrant = `-- name: CheckGuestGrant :one
+UPDATE end_user_connections SET
+ encrypted_credentials=coalesce(nullif($1::text,''),encrypted_credentials),
+ expires_at=CASE WHEN $1::text='' THEN expires_at ELSE $2::timestamp END,
+ account_label=coalesce($3::text,account_label),
+ status=$4::text,
+ revision=revision+CASE WHEN $1::text<>'' OR status<>$4::text THEN 1 ELSE 0 END,
+ updated_at=CASE WHEN $1::text<>'' OR status<>$4::text THEN clock_timestamp() AT TIME ZONE 'UTC' ELSE updated_at END
+WHERE id=$5::text::uuid AND tenant_id=$6::text::uuid
+ AND account_id IS NULL AND end_user_id=$7::text::uuid AND revision=$8
+ AND provider=$9 AND credential_type='oauth2'
+ AND oauth_client_source=$10::text AND oauth_client_configuration_id=$11::text::uuid
+ AND oauth_client_id IS NOT DISTINCT FROM $12::text AND oauth_client_fingerprint=$13::text
+RETURNING id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at
+`
+
+type CheckGuestGrantParams struct {
+	Sealed        string           `json:"sealed"`
+	Expires       pgtype.Timestamp `json:"expires"`
+	Label         *string          `json:"label"`
+	State         string           `json:"state"`
+	Connection    string           `json:"connection"`
+	Tenant        string           `json:"tenant"`
+	Visitor       string           `json:"visitor"`
+	Expected      int32            `json:"expected"`
+	Provider      string           `json:"provider"`
+	Source        string           `json:"source"`
+	Configuration string           `json:"configuration"`
+	Client        *string          `json:"client"`
+	Fingerprint   string           `json:"fingerprint"`
+}
+
+func (q *Queries) CheckGuestGrant(ctx context.Context, arg CheckGuestGrantParams) (EndUserConnection, error) {
+	row := q.db.QueryRow(ctx, checkGuestGrant,
+		arg.Sealed,
+		arg.Expires,
+		arg.Label,
+		arg.State,
+		arg.Connection,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Expected,
+		arg.Provider,
+		arg.Source,
+		arg.Configuration,
+		arg.Client,
+		arg.Fingerprint,
+	)
+	var i EndUserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.EndUserID,
+		&i.Provider,
+		&i.CredentialType,
+		&i.Name,
+		&i.EncryptedCredentials,
+		&i.Status,
+		&i.OauthClientSource,
+		&i.OauthClientConfigurationID,
+		&i.OauthClientID,
+		&i.OauthClientFingerprint,
+		&i.OauthPluginUniqueIdentifier,
+		&i.ExpiresAt,
+		&i.AccountLabel,
+		&i.Revision,
+		&i.LastActiveAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const deleteGuestConnection = `-- name: DeleteGuestConnection :execrows
 DELETE FROM end_user_connections
 WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid
@@ -297,6 +441,51 @@ func (q *Queries) LockConnectionGuest(ctx context.Context, arg LockConnectionGue
 	return workflow, err
 }
 
+const lockGuestPlatformClient = `-- name: LockGuestPlatformClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_system_clients
+WHERE id=$1::text::uuid AND plugin_id=$2 AND provider=$3
+FOR UPDATE
+`
+
+type LockGuestPlatformClientParams struct {
+	Configuration string `json:"configuration"`
+	Plugin        string `json:"plugin"`
+	Provider      string `json:"provider"`
+}
+
+func (q *Queries) LockGuestPlatformClient(ctx context.Context, arg LockGuestPlatformClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockGuestPlatformClient, arg.Configuration, arg.Plugin, arg.Provider)
+	var encrypted_oauth_params string
+	err := row.Scan(&encrypted_oauth_params)
+	return encrypted_oauth_params, err
+}
+
+const lockGuestWorkspaceClient = `-- name: LockGuestWorkspaceClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_tenant_clients
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+ AND plugin_id=$3 AND provider=$4 AND enabled
+FOR UPDATE
+`
+
+type LockGuestWorkspaceClientParams struct {
+	Tenant        string `json:"tenant"`
+	Configuration string `json:"configuration"`
+	Plugin        string `json:"plugin"`
+	Provider      string `json:"provider"`
+}
+
+func (q *Queries) LockGuestWorkspaceClient(ctx context.Context, arg LockGuestWorkspaceClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockGuestWorkspaceClient,
+		arg.Tenant,
+		arg.Configuration,
+		arg.Plugin,
+		arg.Provider,
+	)
+	var encrypted_oauth_params string
+	err := row.Scan(&encrypted_oauth_params)
+	return encrypted_oauth_params, err
+}
+
 const ownedGuestConnection = `-- name: OwnedGuestConnection :one
 SELECT id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at FROM end_user_connections
 WHERE id=$1::text::uuid AND tenant_id=$2::text::uuid
@@ -311,6 +500,77 @@ type OwnedGuestConnectionParams struct {
 
 func (q *Queries) OwnedGuestConnection(ctx context.Context, arg OwnedGuestConnectionParams) (EndUserConnection, error) {
 	row := q.db.QueryRow(ctx, ownedGuestConnection, arg.Connection, arg.Tenant, arg.Visitor)
+	var i EndUserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AccountID,
+		&i.EndUserID,
+		&i.Provider,
+		&i.CredentialType,
+		&i.Name,
+		&i.EncryptedCredentials,
+		&i.Status,
+		&i.OauthClientSource,
+		&i.OauthClientConfigurationID,
+		&i.OauthClientID,
+		&i.OauthClientFingerprint,
+		&i.OauthPluginUniqueIdentifier,
+		&i.ExpiresAt,
+		&i.AccountLabel,
+		&i.Revision,
+		&i.LastActiveAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const renewGuestGrant = `-- name: RenewGuestGrant :one
+UPDATE end_user_connections SET encrypted_credentials=$1,status='connected',
+ oauth_client_source=$2::text,oauth_client_configuration_id=$3::text::uuid,
+ oauth_client_id=$4::text,oauth_client_fingerprint=$5::text,
+ oauth_plugin_unique_identifier=$6::text,expires_at=$7::timestamp,account_label=$8::text,
+ revision=revision+1,updated_at=clock_timestamp() AT TIME ZONE 'UTC',
+ last_active_at=greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC')
+WHERE id=$9::text::uuid AND tenant_id=$10::text::uuid
+ AND account_id IS NULL AND end_user_id=$11::text::uuid AND revision=$12
+ AND provider=$13 AND credential_type='oauth2'
+RETURNING id, tenant_id, account_id, end_user_id, provider, credential_type, name, encrypted_credentials, status, oauth_client_source, oauth_client_configuration_id, oauth_client_id, oauth_client_fingerprint, oauth_plugin_unique_identifier, expires_at, account_label, revision, last_active_at, created_at, updated_at
+`
+
+type RenewGuestGrantParams struct {
+	Sealed        string           `json:"sealed"`
+	Source        string           `json:"source"`
+	Configuration string           `json:"configuration"`
+	Client        *string          `json:"client"`
+	Fingerprint   string           `json:"fingerprint"`
+	Artifact      string           `json:"artifact"`
+	Expires       pgtype.Timestamp `json:"expires"`
+	Label         *string          `json:"label"`
+	Connection    string           `json:"connection"`
+	Tenant        string           `json:"tenant"`
+	Visitor       string           `json:"visitor"`
+	Expected      int32            `json:"expected"`
+	Provider      string           `json:"provider"`
+}
+
+func (q *Queries) RenewGuestGrant(ctx context.Context, arg RenewGuestGrantParams) (EndUserConnection, error) {
+	row := q.db.QueryRow(ctx, renewGuestGrant,
+		arg.Sealed,
+		arg.Source,
+		arg.Configuration,
+		arg.Client,
+		arg.Fingerprint,
+		arg.Artifact,
+		arg.Expires,
+		arg.Label,
+		arg.Connection,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Expected,
+		arg.Provider,
+	)
 	var i EndUserConnection
 	err := row.Scan(
 		&i.ID,

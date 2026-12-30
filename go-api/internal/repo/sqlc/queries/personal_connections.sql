@@ -76,3 +76,52 @@ RETURNING *;
 DELETE FROM end_user_connections
 WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
  AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid AND revision=sqlc.arg(expected);
+
+-- name: LockGuestWorkspaceClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_tenant_clients
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(configuration)::text::uuid
+ AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider) AND enabled
+FOR UPDATE;
+
+-- name: LockGuestPlatformClient :one
+SELECT encrypted_oauth_params FROM tool_oauth_system_clients
+WHERE id=sqlc.arg(configuration)::text::uuid AND plugin_id=sqlc.arg(plugin) AND provider=sqlc.arg(provider)
+FOR UPDATE;
+
+-- name: AddGuestGrant :one
+INSERT INTO end_user_connections
+(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status,
+ oauth_client_source,oauth_client_configuration_id,oauth_client_id,oauth_client_fingerprint,
+ oauth_plugin_unique_identifier,expires_at,account_label)
+VALUES (sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(visitor)::text::uuid,
+ sqlc.arg(provider),'oauth2',sqlc.arg(name),sqlc.arg(sealed),'connected',
+ sqlc.arg(source)::text,sqlc.arg(configuration)::text::uuid,sqlc.narg(client)::text,sqlc.arg(fingerprint)::text,
+ sqlc.arg(artifact)::text,sqlc.narg(expires)::timestamp,sqlc.narg(label)::text)
+RETURNING *;
+
+-- name: RenewGuestGrant :one
+UPDATE end_user_connections SET encrypted_credentials=sqlc.arg(sealed),status='connected',
+ oauth_client_source=sqlc.arg(source)::text,oauth_client_configuration_id=sqlc.arg(configuration)::text::uuid,
+ oauth_client_id=sqlc.narg(client)::text,oauth_client_fingerprint=sqlc.arg(fingerprint)::text,
+ oauth_plugin_unique_identifier=sqlc.arg(artifact)::text,expires_at=sqlc.narg(expires)::timestamp,account_label=sqlc.narg(label)::text,
+ revision=revision+1,updated_at=clock_timestamp() AT TIME ZONE 'UTC',
+ last_active_at=greatest(last_active_at,clock_timestamp() AT TIME ZONE 'UTC')
+WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid AND revision=sqlc.arg(expected)
+ AND provider=sqlc.arg(provider) AND credential_type='oauth2'
+RETURNING *;
+
+-- name: CheckGuestGrant :one
+UPDATE end_user_connections SET
+ encrypted_credentials=coalesce(nullif(sqlc.arg(sealed)::text,''),encrypted_credentials),
+ expires_at=CASE WHEN sqlc.arg(sealed)::text='' THEN expires_at ELSE sqlc.narg(expires)::timestamp END,
+ account_label=coalesce(sqlc.narg(label)::text,account_label),
+ status=sqlc.arg(state)::text,
+ revision=revision+CASE WHEN sqlc.arg(sealed)::text<>'' OR status<>sqlc.arg(state)::text THEN 1 ELSE 0 END,
+ updated_at=CASE WHEN sqlc.arg(sealed)::text<>'' OR status<>sqlc.arg(state)::text THEN clock_timestamp() AT TIME ZONE 'UTC' ELSE updated_at END
+WHERE id=sqlc.arg(connection)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND account_id IS NULL AND end_user_id=sqlc.arg(visitor)::text::uuid AND revision=sqlc.arg(expected)
+ AND provider=sqlc.arg(provider) AND credential_type='oauth2'
+ AND oauth_client_source=sqlc.arg(source)::text AND oauth_client_configuration_id=sqlc.arg(configuration)::text::uuid
+ AND oauth_client_id IS NOT DISTINCT FROM sqlc.narg(client)::text AND oauth_client_fingerprint=sqlc.arg(fingerprint)::text
+RETURNING *;
