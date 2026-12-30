@@ -10,10 +10,21 @@ func (a API) registerSourceActions(mux *http.ServeMux) {
 	const source = "/sources/{source_id}"
 	const run = "/source-workflows/{run_id}"
 	const workflow = "SourceWorkflowResponse"
+	for _, route := range []struct{ path, operation, model, reply string }{
+		{"/sources", "createSource", "SourceCreatePayload", "SourceResponse"},
+		{"/source-connections", "createSourceConnection", "SourceConnectionCreatePayload", "SourceConnectionResponse"},
+	} {
+		cmd := usecase.ProductWrite{Operation: route.operation, Input: route.model, Reply: route.reply}
+		mux.HandleFunc("POST "+productSpace+route.path, a.consoleProduct(a.productWrite("", 201, cmd), true))
+		cmd.Input = "Service" + route.model
+		mux.HandleFunc("POST "+serviceSpace+route.path, a.serviceProduct(a.productWrite("", 201, cmd)))
+	}
+	mux.HandleFunc("PATCH "+serviceSpace+source, a.serviceProduct(a.productWrite("source_id", 200, usecase.ProductWrite{Operation: "updateSource", Input: "ServiceSourceUpdatePayload", Reply: "SourceResponse"})))
 	for _, route := range []struct {
 		method, path, operation, resource, input, reply string
 		status                                          int
 	}{
+		{"POST", "/source-connections/{connection_id}/refresh", "refreshSourceConnection", "", "SourceConnectionRefreshPayload", "SourceConnectionResponse", 200},
 		{"POST", source + "/test", "testSource", "source_id", "", "SourceCredentialTestResponse", 200},
 		{"POST", source + "/sync", "syncSource", "source_id", "", workflow, 202},
 		{"POST", source + "/crawl-preview", "previewSourceCrawl", "source_id", "", workflow, 202},

@@ -294,6 +294,14 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSSourceCreatePayload"]:
+		return row["connection_id"] == nil || row["credentials"] == nil
+	case productModels["KnowledgeFSServiceSourceCreatePayload"]:
+		metadata, _ := row["metadata"].(domain.Object)
+		_, policy := metadata["syncPolicy"]
+		return !policy
+	case productModels["KnowledgeFSServiceSourceUpdatePayload"], productModels["KnowledgeFSSourceUpdatePayload"]:
+		return validSourceEdit(row, s == productModels["KnowledgeFSServiceSourceUpdatePayload"])
 	case productModels["KnowledgeFSSourceSyncPolicyPayload"], productModels["KnowledgeFSSourceEditSyncPolicyPayload"], productModels["KnowledgeFSDeferredSyncPolicyPayload"]:
 		return (row["mode"] == "custom") == (row["custom_interval_seconds"] != nil)
 	case productModels["KnowledgeFSOnlineDocumentWorkflowImportPayload"], productModels["KnowledgeFSOnlineDriveWorkflowImportPayload"]:
@@ -351,4 +359,29 @@ func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 		}
 	}
 	return true
+}
+
+func validSourceEdit(row domain.Object, service bool) bool {
+	metadata, _ := row["metadata"].(domain.Object)
+	if _, found := metadata["parameters"]; found {
+		return false
+	}
+	if _, found := metadata["syncPolicy"]; found && service {
+		return false
+	}
+	if row["selection"] != nil && row["sync_policy"] == nil {
+		return false
+	}
+	params, _ := row["provider_parameters"].(domain.Object)
+	for key := range params {
+		if key == "" || utf8.RuneCountInString(key) > 255 {
+			return false
+		}
+	}
+	for _, key := range []string{"name", "metadata", "provider_parameters", "status", "uri", "selection", "sync_policy"} {
+		if row[key] != nil {
+			return true
+		}
+	}
+	return false
 }

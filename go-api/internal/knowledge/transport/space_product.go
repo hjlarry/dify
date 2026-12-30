@@ -51,7 +51,7 @@ func (a API) productRead(operation, resource, query, reply string) productAction
 		if err != nil {
 			return err
 		}
-		out, err := a.Service.ReadProduct(r.Context(), target, operation, r.PathValue(resource), domain.ProductCall{Query: params}, reply)
+		out, err := a.Service.ReadProduct(r.Context(), target, operation, r.PathValue(resource), domain.ProductCall{Query: params, Path: productSelectors(r)}, reply)
 		return respond(w, 200, out, err)
 	}
 }
@@ -86,11 +86,20 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 				return err
 			}
 		}
-		call := domain.ProductCall{}
+		call := domain.ProductCall{Path: productSelectors(r)}
 		if cmd.Idempotent {
 			call.Idempotency = r.Header.Get("Idempotency-Key")
 		}
 		out, err := a.Service.WriteProduct(r.Context(), target, cmd, r.PathValue(resource), body, call)
 		return respond(w, status, out, err)
 	}
+}
+
+// Only secondary identifiers belong in Path. Primary resources are taken
+// from the signed grant by the remote adapter.
+func productSelectors(r *http.Request) map[string]string {
+	if id := r.PathValue("connection_id"); id != "" {
+		return map[string]string{"connectionId": id}
+	}
+	return nil
 }
