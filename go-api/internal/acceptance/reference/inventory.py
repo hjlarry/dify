@@ -93,6 +93,20 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     if json.loads(guide.read_text()) != knowledge:
         raise RuntimeError("Knowledge MCP definitions have drifted")
 
+    from typing import get_args
+    from services.knowledge_fs.retrieval_contracts import KnowledgeFSPublicErrorCode, KnowledgeFSPublicFailureResponse
+
+    failures = {
+        "codes": sorted(get_args(KnowledgeFSPublicErrorCode)),
+        "parameters": sorted(KnowledgeFSPublicFailureResponse._SAFE_PARAMETER_KEYS),
+        "by_category": KnowledgeFSPublicFailureResponse._SAFE_MESSAGE_BY_CATEGORY,
+        "by_code": KnowledgeFSPublicFailureResponse._SAFE_MESSAGE_BY_CODE,
+        "by_status": {str(k): v for k, v in mcp_server._REJECTED_BY_STATUS.items()},
+        "unreadable": mcp_server._UNREADABLE,
+    }
+    if json.loads(guide.with_name("mcp_failures.json").read_text()) != failures:
+        raise RuntimeError("Knowledge MCP public messages have drifted")
+
     reference = build_catalog(app)["ops"]
     # Excluded app types must also disappear from the CLI's filter schema.
     reference["get.console_app"]["input"]["properties"]["mode"]["anyOf"][0]["enum"].remove("completion")
