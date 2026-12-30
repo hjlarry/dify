@@ -111,3 +111,10 @@ func (e *enterpriseClient) SetWebAppAccess(ctx context.Context, app string, a co
 	}
 	return nil
 }
+
+func (e *enterpriseClient) CleanupWebApp(ctx context.Context, app string) error {
+	if !e.enterprise || app == "" {
+		return errScope
+	}
+	return e.main.request(ctx, "DELETE", "/webapp/clean", url.Values{"appId": {app}}, nil, nil, &struct{}{})
+}

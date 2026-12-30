@@ -115,6 +115,7 @@ type EnterprisePort interface {
 	CheckAccess(ctx context.Context, tenantID, accountID, scene, kind, id string) (bool, error)
 	CheckPermission(ctx context.Context, tenantID, accountID, permissionKey, resourceID string) (bool, error)
 	WebAppAccessMode(ctx context.Context, appID string) (string, error)
+	CleanupWebApp(ctx context.Context, appID string) error
 	WebAppSubjects(ctx context.Context, appID string) (WebSubjects, error)
 	InitializeWebAppAccess(ctx context.Context, appID, mode string) error
 	SetWebAppAccess(ctx context.Context, appID string, change WebAccess) error

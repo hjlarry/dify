@@ -46,3 +46,4 @@ func (CommunityPorts) SetWebAppAccess(context.Context, string, WebAccess) error 
 func (CommunityPorts) InitializeWebAppAccess(context.Context, string, string) error {
 	return ErrWebAppAccess
 }
+func (CommunityPorts) CleanupWebApp(context.Context, string) error { return ErrWebAppAccess }

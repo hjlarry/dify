@@ -111,3 +111,31 @@ func TestInitialWebAppAccess(t *testing.T) {
 		t.Fatal(writes.Load())
 	}
 }
+
+func TestCleanupWebApp(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "DELETE" || r.URL.RequestURI() != "/inner/api/webapp/clean?appId=app" || r.Header.Get("Enterprise-Api-Secret-Key") != "local" {
+			t.Error("bad cleanup scope")
+		}
+		if calls.Add(1) == 1 {
+			fmt.Fprint(w, "{}")
+			return
+		}
+		w.WriteHeader(503)
+	}))
+	defer srv.Close()
+	_, p, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL, EnterpriseAPISecret: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CleanupWebApp(t.Context(), ""); err == nil {
+		t.Fatal("unscoped cleanup")
+	}
+	if err := p.CleanupWebApp(t.Context(), "app"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CleanupWebApp(t.Context(), "app"); err == nil || calls.Load() != 2 {
+		t.Fatal(err)
+	}
+}
