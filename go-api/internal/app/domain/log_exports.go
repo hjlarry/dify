@@ -39,7 +39,14 @@ type ExportQueue interface {
 	FinishExport(ctx context.Context, t ExportTask, ready bool) (ExportTask, error)
 }
 
+type ExportCounts struct{ Logs, Rows int64 }
+
+// Pass a nil visitor to count the matching logs without reading their
+// payloads. A nil result indicates that the preview timed out.
+type ExportVisitor func(LogRow) error
+
 type ExportResults interface {
+	WorkflowExport(ctx context.Context, sc Scope, f ExportFilters, visit ExportVisitor) (*ExportCounts, error)
 	ExportQueue
 	CancelExport(ctx context.Context, t ExportTask, account string) (ExportTask, error)
 	SaveExport(ctx context.Context, task ExportTask, retryOf string) error

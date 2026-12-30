@@ -471,6 +471,9 @@ type Querier interface {
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
 	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
+	// First apply the identity and date filters, then take the first matching
+	// log per run. The keyset cursor must not change which log wins.
+	ExportWorkflowLogs(ctx context.Context, arg ExportWorkflowLogsParams) ([]ExportWorkflowLogsRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	// The Enterprise page establishes both IDs and their order. A stale or
 	// inconsistent pair must not supply fields from a different workspace.

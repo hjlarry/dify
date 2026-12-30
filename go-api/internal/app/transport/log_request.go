@@ -290,3 +290,42 @@ func (a API) createExport(w http.ResponseWriter, r *http.Request, sc domain.Scop
 	httpserver.WriteJSON(w, http.StatusAccepted, domain.View{"task_id": task.ID, "status": task.Status, "estimated_rows": task.Estimated})
 	return nil
 }
+
+func (a API) previewExport(w http.ResponseWriter, r *http.Request, sc domain.Scope, kind, target, _ string) error {
+	ctx := r.Context()
+	app, err := a.Service.AdmitExport(ctx, sc, kind, target)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query()
+	data := map[string]any{}
+	for key, values := range q {
+		switch key {
+		case "identity_labels", "estimated_rows":
+			return identity.Reject(422, "unprocessable_entity", "Invalid log export filters.")
+		case "end_user_ids", "account_ids":
+			items := make([]any, len(values))
+			for i, v := range values {
+				items[i] = v
+			}
+			data[key] = items
+		default:
+			data[key] = q.Get(key)
+		}
+	}
+	var in exportInput
+	if err = in.parse(kind, data); err != nil {
+		return err
+	}
+	sc.App = app.App
+	count, err := a.Service.Apps.WorkflowExport(ctx, sc, in.filters, nil)
+	if err != nil {
+		return err
+	}
+	var rows *int64
+	if count != nil {
+		rows = &count.Rows
+	}
+	httpserver.WriteJSON(w, http.StatusOK, domain.View{"row_count": rows})
+	return nil
+}

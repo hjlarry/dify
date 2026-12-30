@@ -59,7 +59,6 @@ GET	/console/api/apps/<uuid:app_id>/conversation-log-exports/preview
 GET	/console/api/apps/<uuid:app_id>/network-access-group
 GET	/console/api/apps/<uuid:app_id>/network-access-group/status
 GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>
-GET	/console/api/apps/<uuid:app_id>/workflow-log-exports/preview
 GET	/console/api/billing/invoices
 GET	/console/api/billing/subscription
 GET	/console/api/code-based-extension
