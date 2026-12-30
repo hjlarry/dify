@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -75,8 +76,21 @@ func TestAgentAppExport(t *testing.T) {
 	t.Setenv("TMPDIR", temp)
 	checkClean := func() {
 		t.Helper()
-		if files, err := os.ReadDir(temp); err != nil || len(files) > 0 {
-			t.Fatal(files, err)
+		// Content-Length lets the client finish reading before the handler's
+		// deferred archive close runs. Allow that handler to return.
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			files, err := os.ReadDir(temp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(files) == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("temporary export still present: %v", files)
+			}
+			time.Sleep(time.Millisecond)
 		}
 	}
 	if body := f.call("GET", path, "", 500); body["code"] != "roster_agent_package_export_failed" || strings.Contains(body["message"].(string), "private/data") {
