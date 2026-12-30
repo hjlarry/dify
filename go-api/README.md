@@ -82,6 +82,12 @@ The read-only knowledge endpoint is `/openapi/v1/mcp/knowledge`. The older `/mcp
 
 KnowledgeFS runs externally. For a Community development setup, enable `KNOWLEDGE_FS_ENABLED`, `KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED` and `KNOWLEDGE_FS_CAPABILITY_V2_ENABLED`. Configure the service origin, a signing key ID and a private RSA PEM of at least 2048 bits for the API and worker. Use HTTPS outside local testing. Configure KnowledgeFS to trust the issuer, audience and keys published at `/console/api/knowledge-fs/.well-known/jwks.json`. Use the contract pinned by Dify 1.21.1, including the three Tidy read operations. Existing workspaces require active space mappings, authorization revisions and a completed capability-v2 cutover before reads are issued. Setting these environment variables alone does not migrate any data.
 
+#### KnowledgeFS index callbacks
+
+The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/inner/api/knowledge-fs/texts` callbacks with the configured `VECTOR_STORE` and the shared inner API key. Grant access only to trusted processes. The Go bridge uses the HTTP endpoints of Qdrant and Weaviate. Keep both generations of vector collections available until their points have been retired. Packed search IDs share a single deadline across windows.
+
+When using Weaviate for `database-fts@2`, enable `ENABLE_TOKENIZER_GSE_CH=true` and verify the Chinese dictionary actually loads before indexing. With the Linux 1.39.13 image, we mounted the matching go-ego/gse v0.80.3 `data/dict/zh` directory read-only at `/github.com/go-ego/gse@v0.80.3/data/dict/zh`. Check the path in your image's startup log and verify a Chinese-only search. An accepted schema and a successful mixed-language search can both mask a missing dictionary. Retest previously indexed content after correcting a tokenizer installation.
+
 #### Optional KnowledgeFS background jobs
 
 The sample Community stack leaves this off. In Enterprise and Cloud, the Go worker owns the Redis queues, leases, retries and periodic scans. The external KnowledgeFS runtime still owns execution. Each queue starts a private Node process on demand. The upstream filename and wire mode contain `celery`, but these queues require no Celery service. Drain previous publishers and consumers before switching.

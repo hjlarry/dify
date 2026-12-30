@@ -31,6 +31,14 @@ type weaviateClass struct {
 
 var weaviateName = regexp.MustCompile(`^[A-Z][_A-Za-z0-9]{0,254}$`)
 
+func (v Weaviate) client() (vectorHTTP, error) {
+	endpoint := v.Endpoint
+	if endpoint.Key != "" {
+		endpoint.Key = "Bearer " + endpoint.Key
+	}
+	return newVectorHTTP(endpoint, "Authorization", 60*time.Second)
+}
+
 func (v Weaviate) open(ctx context.Context, k domain.Index, create bool) (weaviateClass, error) {
 	var c weaviateClass
 	if len(k.Collection) > 0 && k.Collection[0] >= 'a' && k.Collection[0] <= 'z' {
@@ -39,11 +47,7 @@ func (v Weaviate) open(ctx context.Context, k domain.Index, create bool) (weavia
 	if k.Backend != "weaviate" || k.Dataset == "" || k.Tenant == "" || !weaviateName.MatchString(k.Collection) {
 		return c, domain.ErrVectorRoute
 	}
-	endpoint := v.Endpoint
-	if endpoint.Key != "" {
-		endpoint.Key = "Bearer " + endpoint.Key
-	}
-	client, err := newVectorHTTP(endpoint, "Authorization", 60*time.Second)
+	client, err := v.client()
 	if err != nil {
 		return c, err
 	}
@@ -143,9 +147,13 @@ func (c weaviateClass) get(ctx context.Context, args, additional string) ([]weav
 		}
 	}
 	query := "{Get{" + c.class + "(" + args + "){" + strings.Join(names, " ") + " _additional{id " + additional + "}}}}"
+	return weaviateGet[weaviateRow](ctx, c, query)
+}
+
+func weaviateGet[T any](ctx context.Context, c weaviateClass, query string) ([]T, error) {
 	var result struct {
 		Data struct {
-			Get map[string][]weaviateRow `json:"Get"`
+			Get map[string][]T `json:"Get"`
 		} `json:"data"`
 		Errors []json.RawMessage `json:"errors"`
 	}

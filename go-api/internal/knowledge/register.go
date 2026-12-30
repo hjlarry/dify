@@ -126,7 +126,12 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		s.Transfers = usecase.NewTransfers(store, deps.Objects, transferLimits())
 	}
 	s.SpaceBackend = store.VectorStore
-	if q, ok := s.Vectors[store.VectorStore].(adapter.Qdrant); ok {
+	switch q := s.Vectors[store.VectorStore].(type) {
+	case adapter.Weaviate:
+		s.OpenIndex = func(context.Context, domain.SpaceIndex, bool) (domain.SpaceIndexClient, error) {
+			return q.SpaceClient()
+		}
+	case adapter.Qdrant:
 		s.OpenIndex = func(ctx context.Context, scope domain.SpaceIndex, write bool) (domain.SpaceIndexClient, error) {
 			return q.SpaceClient(ctx, scope, write, store.Cache, store.Prefix)
 		}
