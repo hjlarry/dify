@@ -44,7 +44,7 @@ func (s *Store) StoredProviders(ctx context.Context, tenant, kind string) ([]dom
 		for _, p := range rows {
 			out = append(out, domain.StoredProvider{
 				ID: p.ID, Author: p.Author, Name: p.Name, Label: p.Name, Icon: p.Icon, UpdatedAt: p.Changed, UploadedIcon: p.Uploaded,
-				MCP: domain.MCPTool{Server: p.ServerIdentifier, URL: p.ServerUrl, Mode: p.IdentityMode, Authed: p.Authed, Tools: p.Tools, Timeout: p.Timeout, ReadTimeout: p.SseReadTimeout},
+				MCP: domain.MCPTool{Server: p.ServerIdentifier, URL: p.ServerUrl, Mode: p.IdentityMode, Headers: p.Headers, Credentials: p.Credentials, Authed: p.Authed, Tools: p.Tools, Timeout: p.Timeout, ReadTimeout: p.SseReadTimeout},
 			})
 		}
 	default:

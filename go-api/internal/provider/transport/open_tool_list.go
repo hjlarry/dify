@@ -22,22 +22,11 @@ func (a API) openBuiltinTools(r *http.Request, sc domain.Scope) ([]object, error
 	if domain.IsBundled(only) {
 		return rows, nil
 	}
-	tools, err := a.Service.Daemon.ToolProviders(r.Context(), sc.Tenant)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]domain.ID, len(tools))
-	for i, t := range tools {
-		ids[i] = t.ID
-	}
-	saved, err := a.Service.Store.ToolDefaults(r.Context(), sc, ids)
+	tools, saved, err := a.catalogPlugins(r, sc)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range tools {
-		if !a.Service.ShowBuiltin(p.ID.String()) {
-			continue
-		}
 		meta, _ := p.Declaration["identity"].(object)
 		_, ready := saved[p.ID]
 		rows = append(rows, object{"id": p.ID.String(), "name": p.ID.String(), "type": "builtin", "label": meta["label"],

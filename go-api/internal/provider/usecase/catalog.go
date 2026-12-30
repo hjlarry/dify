@@ -27,6 +27,42 @@ func toolIcon(raw string) any {
 	return Object{"content": "😁", "background": "#252525"}
 }
 
+func storedView(p domain.StoredProvider, kind string) Object {
+	return Object{
+		"id": p.ID, "author": p.Author, "name": p.Label, "type": kind,
+		"label": localized(p.Label), "description": localized(p.Description), "icon": toolIcon(p.Icon), "icon_dark": "",
+		"team_credentials": domain.Credentials{}, "is_team_authorization": true, "allow_delete": true,
+		"labels": append([]string{}, p.Labels...), "plugin_id": nil, "plugin_unique_identifier": nil,
+	}
+}
+
+// The provider picker only expands MCP servers. API and workflow entries
+// omit their action schemas and never need to open stored API keys.
+func (s *Service) StoredProviderSummaries(ctx context.Context, sc domain.Scope, kind string) ([]Object, error) {
+	list, err := s.Store.StoredProviders(ctx, sc.Tenant, kind)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Object, 0, len(list))
+	for _, p := range list {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if kind == "mcp" {
+			v, err := s.mcpDetails(ctx, sc, p)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, v)
+			continue
+		}
+		v := storedView(p, kind)
+		v["tools"] = []Object{}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
 func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string, includeSettings bool) ([]Object, error) {
 	list, err := s.Store.StoredProviders(ctx, sc.Tenant, kind)
 	if err != nil {
@@ -37,12 +73,7 @@ func (s *Service) StoredTools(ctx context.Context, sc domain.Scope, kind string,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		v := Object{
-			"id": p.ID, "author": p.Author, "name": p.Label, "type": kind,
-			"label": localized(p.Label), "description": localized(p.Description), "icon": toolIcon(p.Icon), "icon_dark": "",
-			"team_credentials": domain.Credentials{}, "is_team_authorization": true, "allow_delete": true,
-			"labels": append([]string{}, p.Labels...), "plugin_id": nil, "plugin_unique_identifier": nil,
-		}
+		v := storedView(p, kind)
 		switch kind {
 		case "api":
 			if err := s.apiTools(ctx, sc.Tenant, p, v, includeSettings); err != nil {

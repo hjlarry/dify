@@ -27,6 +27,8 @@ ORDER BY p.created_at,p.id;
 
 -- name: MCPToolCatalog :many
 SELECT p.id::text AS id,p.name,p.server_identifier,p.server_url,p.authed,p.tools,
+       coalesce(p.encrypted_credentials,'')::text AS credentials,
+       coalesce(p.encrypted_headers,'')::text AS headers,
        p.timeout,p.sse_read_timeout,p.identity_mode,
        coalesce(u.name,'Anonymous')::text AS author,
        coalesce(p.icon,'')::text AS icon,extract(epoch FROM p.updated_at)::bigint AS changed,

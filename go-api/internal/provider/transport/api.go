@@ -61,6 +61,7 @@ func (a API) Register(mux *http.ServeMux) {
 	a.plugins(mux)
 	a.registerBundledIcons(mux)
 	a.handle(mux, "GET", "tool-labels", "", a.toolLabels)
+	a.handle(mux, "GET", "tool-providers", "", a.toolProviders)
 	a.registerEndpoints(mux)
 	a.registerTriggerDrafts(mux)
 	a.registerOAuthClients(mux)

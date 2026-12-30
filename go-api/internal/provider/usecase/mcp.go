@@ -173,10 +173,13 @@ func (s *Service) MCPDetails(ctx context.Context, sc domain.Scope, id string) (O
 	if err != nil {
 		return nil, err
 	}
-	v := Object{"id": p.ID, "type": "mcp", "name": p.Name, "author": p.Author, "icon": toolIcon(p.Icon), "icon_dark": "",
-		"label": localized(p.Name), "description": localized(""), "labels": []string{}, "team_credentials": Object{}, "allow_delete": true,
-		"is_team_authorization": p.MCP.Authed, "server_identifier": p.MCP.Server, "tools": mcpTools(p)}
-	if err = s.mcpSettings(ctx, sc.Tenant, p, v); err != nil {
+	return s.mcpDetails(ctx, sc, p)
+}
+
+func (s *Service) mcpDetails(ctx context.Context, sc domain.Scope, p domain.StoredProvider) (Object, error) {
+	v := storedView(p, "mcp")
+	v["is_team_authorization"], v["server_identifier"], v["tools"] = p.MCP.Authed, p.MCP.Server, mcpTools(p)
+	if err := s.mcpSettings(ctx, sc.Tenant, p, v); err != nil {
 		return nil, err
 	}
 	headers, err := s.mcpHeaders(ctx, sc.Tenant, p.MCP.Headers)

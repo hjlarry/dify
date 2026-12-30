@@ -115,6 +115,8 @@ func (q *Queries) LogToolIcons(ctx context.Context, arg LogToolIconsParams) ([]L
 
 const mCPToolCatalog = `-- name: MCPToolCatalog :many
 SELECT p.id::text AS id,p.name,p.server_identifier,p.server_url,p.authed,p.tools,
+       coalesce(p.encrypted_credentials,'')::text AS credentials,
+       coalesce(p.encrypted_headers,'')::text AS headers,
        p.timeout,p.sse_read_timeout,p.identity_mode,
        coalesce(u.name,'Anonymous')::text AS author,
        coalesce(p.icon,'')::text AS icon,extract(epoch FROM p.updated_at)::bigint AS changed,
@@ -132,6 +134,8 @@ type MCPToolCatalogRow struct {
 	ServerUrl        string  `json:"server_url"`
 	Authed           bool    `json:"authed"`
 	Tools            string  `json:"tools"`
+	Credentials      string  `json:"credentials"`
+	Headers          string  `json:"headers"`
 	Timeout          float64 `json:"timeout"`
 	SseReadTimeout   float64 `json:"sse_read_timeout"`
 	IdentityMode     string  `json:"identity_mode"`
@@ -157,6 +161,8 @@ func (q *Queries) MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolC
 			&i.ServerUrl,
 			&i.Authed,
 			&i.Tools,
+			&i.Credentials,
+			&i.Headers,
 			&i.Timeout,
 			&i.SseReadTimeout,
 			&i.IdentityMode,

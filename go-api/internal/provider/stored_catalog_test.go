@@ -98,6 +98,33 @@ func TestStoredToolCatalog(t *testing.T) {
 		}
 		return rows
 	}
+	const picker = "/console/api/" + ws + "tool-providers?type="
+	for _, kind := range []string{"", "other"} {
+		c.Do("GET", picker+kind, "", nil, 422)
+	}
+	if raw := c.Do("GET", picker+"model", "", nil, 200); strings.TrimSpace(string(raw)) != "[]" {
+		t.Fatal(string(raw))
+	}
+	headers, err := s.Vault.Encrypt(ctx, c.Tenant, domain.Credentials{"X-API-Key": secret}, []string{"X-API-Key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, db, "UPDATE tool_mcp_providers SET encrypted_headers=$1 WHERE id=$2", headers, mcp)
+	for kind, id := range map[string]string{"api": api, "workflow": flow, "mcp": mcp} {
+		raw := c.Do("GET", picker+kind, "", nil, 200)
+		var list []obj
+		if json.Unmarshal(raw, &list) != nil || len(list) != 1 || list[0]["id"] != id || list[0]["type"] != kind || strings.Contains(string(raw), secret) || strings.Contains(string(raw), "private.test") {
+			t.Fatal("invalid provider", kind)
+		}
+		v := list[0]
+		if kind == "mcp" {
+			if v["masked_headers"].(obj)["X-API-Key"] != "ca***************et" || v["original_headers"] != nil || v["identity_mode"] != "idp_token" || v["server_url"] != "https://mcp.test/******" || len(v["tools"].([]any)) != 1 {
+				t.Fatal("unexpected server settings")
+			}
+		} else if len(v["tools"].([]any)) != 0 || len(v["team_credentials"].(obj)) != 0 || v["workflow_app_id"] != nil {
+			t.Fatal("unexpected provider detail", kind)
+		}
+	}
 	a := fetch("api", 1)[0]
 	if a["id"] != api || a["icon"].(obj)["content"] != "🔎" || a["team_credentials"].(obj)["api_key_value"] != "ca***************et" || len(a["labels"].([]any)) != 1 || a["tools"].([]any)[0].(obj)["name"] != "lookup" {
 		t.Fatal(a)

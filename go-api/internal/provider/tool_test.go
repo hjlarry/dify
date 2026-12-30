@@ -98,6 +98,21 @@ func TestToolCredentialRuntime(t *testing.T) {
 				t.Fatal(list[i])
 			}
 		}
+		for _, suffix := range []string{"", "?type=builtin&provider=audio"} {
+			raw := c.Do("GET", "/console/api/"+ws+"tool-providers"+suffix, "", nil, 200)
+			var providers []obj
+			if json.Unmarshal(raw, &providers) != nil || len(providers) != len(list) || strings.Contains(string(raw), secret) || strings.Contains(string(raw), "01******89") {
+				t.Fatal("invalid provider list")
+			}
+			for i, row := range providers {
+				if row["id"] != list[i]["id"] || len(row["tools"].([]any)) != 0 || row["is_team_authorization"] != list[i]["is_team_authorization"] || row["allow_delete"] != list[i]["allow_delete"] {
+					t.Fatal(row)
+				}
+			}
+			if providers[4]["team_credentials"].(obj)[key] != "" || providers[4]["plugin_unique_identifier"] != mock.Identifier {
+				t.Fatal("missing blank credential field or version")
+			}
+		}
 		current, public := list[4], list[5]
 		if current["id"] != mock.Provider || current["team_credentials"].(obj)[key] != want || current["is_team_authorization"] != (want != "") ||
 			current["tools"].([]any)[0].(obj)["labels"].([]any)[0] != "search" || !strings.Contains(current["icon"].(string), c.Tenant) ||

@@ -138,17 +138,24 @@ func (a API) builtinTools(w http.ResponseWriter, r *http.Request, sc domain.Scop
 }
 
 func (a API) builtinView(tenant string, p domain.ToolProvider, masked domain.Credentials) object {
+	v := a.builtinSummary(tenant, p, "api-key", masked != nil)
+	v["tools"] = toolList(p)
+	if masked != nil {
+		v["team_credentials"] = masked
+	}
+	return v
+}
+
+func (a API) builtinSummary(tenant string, p domain.ToolProvider, kind string, saved bool) object {
 	id := p.ID
 	identity, _ := p.Declaration["identity"].(object)
 	needs := len(p.Schema("api-key"))+len(p.Schema("oauth2")) > 0
-	authorized := !needs || masked != nil
-	if masked == nil {
-		masked = domain.Credentials{}
-		for _, v := range p.Schema("api-key") {
-			field, _ := v.(object)
-			if key, _ := field["name"].(string); key != "" {
-				masked[key] = ""
-			}
+	authorized := !needs || saved
+	masked := domain.Credentials{}
+	for _, v := range p.Schema(kind) {
+		field, _ := v.(object)
+		if key, _ := field["name"].(string); key != "" {
+			masked[key] = ""
 		}
 	}
 	dark := a.icon(tenant, identity["icon_dark"])
@@ -162,7 +169,7 @@ func (a API) builtinView(tenant string, p domain.ToolProvider, masked domain.Cre
 		"icon": a.icon(tenant, identity["icon"]), "icon_dark": dark,
 		"plugin_id": id.Plugin, "plugin_unique_identifier": p.Identifier,
 		"is_team_authorization": authorized, "allow_delete": needs, "team_credentials": masked,
-		"tools": toolList(p), "labels": append([]any{}, tags...),
+		"tools": []object{}, "labels": append([]any{}, tags...),
 	}
 }
 
