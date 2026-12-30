@@ -227,6 +227,7 @@ type Console struct {
 	TourStartedAt                                                                              *time.Time
 	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
 	DisableKnowledgeMCP, DisableOAuthRegistration                                              bool
+	DeviceStartsPerIP, DeviceApprovalsPerSession                                               int
 	KnownDeviceClients                                                                         string
 	OAuthDeviceTTL                                                                             time.Duration
 	OAuthRefreshTTL                                                                            time.Duration
@@ -270,23 +271,25 @@ func loadConsole(edition string) Console {
 		perMinute = 500
 	}
 	return Console{
-		DeployEnv:                envOr("DEPLOY_ENV", "PRODUCTION"),
-		LicenseExpiryNotice:      envBool("ENABLE_LICENSE_EXPIRY_NOTICE", true),
-		DisableOpenAPI:           !envBool("OPENAPI_ENABLED", true),
-		DisableOpenMCP:           !envBool("OPENAPI_MCP_ENABLED", true),
-		DisableKnowledgeMCP:      !envBool("KNOWLEDGE_AGENT_ACCESS_ENABLED", true),
-		DisableOAuthRegistration: !envBool("OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", true),
-		DisableBearer:            !envBool("ENABLE_OAUTH_BEARER", true),
-		KnownDeviceClients:       clients,
-		OAuthDeviceTTL:           oauthDays("OAUTH_TTL_DAYS", 14),
-		OAuthRefreshTTL:          oauthDays("OAUTH_REFRESH_TOKEN_IDLE_DAYS", 30),
-		MCPClientMetadataHosts:   os.Getenv("OAUTH_CLIENT_METADATA_ALLOWED_HOSTS"),
-		MCPRegistrationPerIP:     envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR", 20),
-		MCPRegistrationGlobal:    envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR", 400),
-		OpenAPIPerMinute:         perMinute,
-		OpenMCPResultLimit:       envIntOr("OPENAPI_MCP_RESULT_MAX_CHARS", 40000),
-		CheckUpdateURL:           updateURL,
-		ExploreBanner:            envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
+		DeployEnv:                 envOr("DEPLOY_ENV", "PRODUCTION"),
+		LicenseExpiryNotice:       envBool("ENABLE_LICENSE_EXPIRY_NOTICE", true),
+		DisableOpenAPI:            !envBool("OPENAPI_ENABLED", true),
+		DisableOpenMCP:            !envBool("OPENAPI_MCP_ENABLED", true),
+		DisableKnowledgeMCP:       !envBool("KNOWLEDGE_AGENT_ACCESS_ENABLED", true),
+		DisableOAuthRegistration:  !envBool("OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", true),
+		DisableBearer:             !envBool("ENABLE_OAUTH_BEARER", true),
+		KnownDeviceClients:        clients,
+		DeviceStartsPerIP:         envIntOr("DEVICE_FLOW_RATE_LIMIT_PER_IP_PER_HOUR", 60),
+		DeviceApprovalsPerSession: envIntOr("DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR", 10),
+		OAuthDeviceTTL:            oauthDays("OAUTH_TTL_DAYS", 14),
+		OAuthRefreshTTL:           oauthDays("OAUTH_REFRESH_TOKEN_IDLE_DAYS", 30),
+		MCPClientMetadataHosts:    os.Getenv("OAUTH_CLIENT_METADATA_ALLOWED_HOSTS"),
+		MCPRegistrationPerIP:      envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR", 20),
+		MCPRegistrationGlobal:     envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR", 400),
+		OpenAPIPerMinute:          perMinute,
+		OpenMCPResultLimit:        envIntOr("OPENAPI_MCP_RESULT_MAX_CHARS", 40000),
+		CheckUpdateURL:            updateURL,
+		ExploreBanner:             envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
 		KnowledgeFS:          envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)),
 		PointAndTalk:         envBool("WORKFLOW_POINT_AND_TALK_ENABLED", true),
 		EndUserAuth:          envBool("CONSOLE_END_USER_AUTH_ENABLED", false),

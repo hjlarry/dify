@@ -116,6 +116,7 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(o.document)
 	})
+	o.registerDevices(mux)
 	o.registerOperations(mux)
 	if !o.Auth.Config.DisableOpenMCP {
 		// Only catalog operations can ever be dispatched by tools. Avoid

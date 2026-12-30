@@ -70,10 +70,7 @@ func (c Console) registerMCPClient(w http.ResponseWriter, r *http.Request) {
 		writeMCPOAuthError(w, domain.Reject(400, "invalid_client_metadata", "Body must be a JSON object"))
 		return
 	}
-	ip := httpserver.ParseTrustedProxies(c.Auth.Config.TrustedProxyCIDRs).ClientIP(r)
-	if ip == "" {
-		ip = remoteIP(r)
-	}
+	ip := c.authIP(r)
 	client, err := c.Auth.RegisterMCPClient(r.Context(), body, ip)
 	if err != nil {
 		writeMCPOAuthError(w, err)
