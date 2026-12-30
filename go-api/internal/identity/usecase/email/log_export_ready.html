@@ -1,0 +1,8 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.subject }}</h1>
+      <p class="text">{{ if .Values.app_name }}{{ .Copy.app_ready }}{{ else }}{{ .Copy.ready }}{{ end }}</p>
+      <div class="action">
+        <a href="{{ .Values.download_url }}" class="button">{{ .Copy.button }}</a>
+      </div>
+      <p class="tips">{{ .Copy.expiration }}</p>
+{{ end }}

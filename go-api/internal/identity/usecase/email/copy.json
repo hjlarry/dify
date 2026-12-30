@@ -38,6 +38,14 @@
       "permissions": "بصفتك المالك الجديد، لديك الآن جميع صلاحيات إدارة مساحة العمل هذه.",
       "support": "إذا كانت لديك أي أسئلة، فتواصل مع support@dify.ai.",
       "branded_support": "إذا كانت لديك أي أسئلة، فتواصل مع فريق الدعم."
+    },
+    "log_export_ready": {
+      "subject": "تصدير السجلات جاهز",
+      "logo_alt": "شعار Dify",
+      "ready": "ملف CSV للسجلات جاهز للتنزيل.",
+      "app_ready": "ملف CSV لسجلات «{app_name}» جاهز للتنزيل.",
+      "button": "تنزيل CSV",
+      "expiration": "متاح حتى {expires_at}."
     }
   },
   "de-DE": {
@@ -79,6 +87,14 @@
       "permissions": "Damit hast du jetzt sämtliche Verwaltungsrechte für diesen Arbeitsbereich.",
       "support": "Bei Fragen wende dich bitte an support@dify.ai.",
       "branded_support": "Bei Fragen wende dich bitte an den Support."
+    },
+    "log_export_ready": {
+      "subject": "Ihr Protokollexport ist fertig",
+      "logo_alt": "Dify-Logo",
+      "ready": "Ihr CSV-Export steht zum Download bereit.",
+      "app_ready": "Ihr CSV-Export für „{app_name}“ steht zum Download bereit.",
+      "button": "CSV herunterladen",
+      "expiration": "Verfügbar bis {expires_at}."
     }
   },
   "en-US": {
@@ -120,6 +136,14 @@
       "permissions": "As the new owner, you now have full administrative privileges for this workspace.",
       "support": "If you have any questions, please contact support@dify.ai.",
       "branded_support": "If you have any questions, please contact support."
+    },
+    "log_export_ready": {
+      "subject": "Your log export is ready",
+      "logo_alt": "Dify Logo",
+      "ready": "Your CSV export is ready to download.",
+      "app_ready": "Your CSV export for {app_name} is ready to download.",
+      "button": "Download CSV",
+      "expiration": "Available until {expires_at}."
     }
   },
   "es-ES": {
@@ -161,6 +185,14 @@
       "permissions": "Ahora tienes todos los permisos de administración de este espacio de trabajo.",
       "support": "Si tienes alguna pregunta, escribe a support@dify.ai.",
       "branded_support": "Si tienes alguna pregunta, ponte en contacto con el equipo de soporte."
+    },
+    "log_export_ready": {
+      "subject": "La exportación de registros está lista",
+      "logo_alt": "Logotipo de Dify",
+      "ready": "Ya puedes descargar el archivo CSV con los registros.",
+      "app_ready": "Ya puedes descargar el archivo CSV con los registros de «{app_name}».",
+      "button": "Descargar CSV",
+      "expiration": "Disponible hasta el {expires_at}."
     }
   },
   "fr-FR": {
@@ -202,6 +234,14 @@
       "permissions": "Vous disposez désormais de tous les droits d’administration sur cet espace de travail.",
       "support": "Pour toute question, écrivez à support@dify.ai.",
       "branded_support": "Pour toute question, contactez l’assistance."
+    },
+    "log_export_ready": {
+      "subject": "Votre export des journaux est prêt",
+      "logo_alt": "Logo de Dify",
+      "ready": "Votre fichier CSV est prêt à être téléchargé.",
+      "app_ready": "Votre fichier CSV pour « {app_name} » est prêt à être téléchargé.",
+      "button": "Télécharger le CSV",
+      "expiration": "Disponible jusqu’au {expires_at}."
     }
   },
   "id-ID": {
@@ -243,6 +283,14 @@
       "permissions": "Sebagai pemilik baru, Anda kini memiliki hak administrasi penuh atas ruang kerja ini.",
       "support": "Jika ada pertanyaan, silakan hubungi support@dify.ai.",
       "branded_support": "Jika ada pertanyaan, silakan hubungi tim dukungan."
+    },
+    "log_export_ready": {
+      "subject": "Ekspor log Anda sudah siap",
+      "logo_alt": "Logo Dify",
+      "ready": "File CSV log Anda siap diunduh.",
+      "app_ready": "File CSV log untuk “{app_name}” siap diunduh.",
+      "button": "Unduh CSV",
+      "expiration": "Tersedia hingga {expires_at}."
     }
   },
   "it-IT": {
@@ -284,6 +332,14 @@
       "permissions": "Ora disponi di tutti i privilegi di amministrazione per questo spazio di lavoro.",
       "support": "Per qualsiasi domanda, scrivi a support@dify.ai.",
       "branded_support": "Per qualsiasi domanda, contatta l’assistenza."
+    },
+    "log_export_ready": {
+      "subject": "L’esportazione dei log è pronta",
+      "logo_alt": "Logo di Dify",
+      "ready": "Il file CSV dei log è pronto per il download.",
+      "app_ready": "Il file CSV dei log di «{app_name}» è pronto per il download.",
+      "button": "Scarica CSV",
+      "expiration": "Disponibile fino al {expires_at}."
     }
   },
   "ja-JP": {
@@ -325,6 +381,14 @@
       "permissions": "新しいオーナーとして、本ワークスペースのすべての管理権限をご利用いただけます。",
       "support": "ご不明な点がございましたら、support@dify.ai までお問い合わせください。",
       "branded_support": "ご不明な点がございましたら、サポートまでお問い合わせください。"
+    },
+    "log_export_ready": {
+      "subject": "ログのエクスポートが完了しました",
+      "logo_alt": "Dify のロゴ",
+      "ready": "ログの CSV エクスポートが完了いたしました。以下よりダウンロードいただけます。",
+      "app_ready": "「{app_name}」のログの CSV エクスポートが完了いたしました。以下よりダウンロードいただけます。",
+      "button": "CSV をダウンロード",
+      "expiration": "ダウンロード期限は {expires_at} です。"
     }
   },
   "ko-KR": {
@@ -366,6 +430,14 @@
       "permissions": "이제 이 워크스페이스에 대한 모든 관리 권한을 갖습니다.",
       "support": "궁금한 점이 있으시면 support@dify.ai로 문의하세요.",
       "branded_support": "궁금한 점이 있으시면 지원팀에 문의하세요."
+    },
+    "log_export_ready": {
+      "subject": "로그 내보내기가 완료되었습니다",
+      "logo_alt": "Dify 로고",
+      "ready": "로그를 CSV 파일로 다운로드할 수 있습니다.",
+      "app_ready": "‘{app_name}’의 로그를 CSV 파일로 다운로드할 수 있습니다.",
+      "button": "CSV 다운로드",
+      "expiration": "{expires_at}까지 다운로드할 수 있습니다."
     }
   },
   "nl-NL": {
@@ -407,6 +479,14 @@
       "permissions": "Je hebt nu alle beheerdersrechten voor deze werkruimte.",
       "support": "Heb je vragen? Mail naar support@dify.ai.",
       "branded_support": "Heb je vragen? Neem contact op met support."
+    },
+    "log_export_ready": {
+      "subject": "De export van je logboeken is klaar",
+      "logo_alt": "Dify-logo",
+      "ready": "Je CSV-bestand is klaar om te downloaden.",
+      "app_ready": "Je CSV-bestand met de logboeken van ‘{app_name}’ is klaar om te downloaden.",
+      "button": "CSV downloaden",
+      "expiration": "Beschikbaar tot {expires_at}."
     }
   },
   "pl-PL": {
@@ -448,6 +528,14 @@
       "permissions": "Masz teraz pełne uprawnienia do zarządzania tym obszarem roboczym.",
       "support": "W razie pytań napisz na adres support@dify.ai.",
       "branded_support": "W razie pytań skontaktuj się z pomocą techniczną."
+    },
+    "log_export_ready": {
+      "subject": "Eksport dzienników jest gotowy",
+      "logo_alt": "Logo Dify",
+      "ready": "Plik CSV z dziennikami jest gotowy do pobrania.",
+      "app_ready": "Plik CSV z dziennikami aplikacji „{app_name}” jest gotowy do pobrania.",
+      "button": "Pobierz CSV",
+      "expiration": "Dostępny do {expires_at}."
     }
   },
   "pt-BR": {
@@ -489,6 +577,14 @@
       "permissions": "Agora você tem todas as permissões administrativas deste espaço de trabalho.",
       "support": "Se tiver alguma dúvida, escreva para support@dify.ai.",
       "branded_support": "Se tiver alguma dúvida, entre em contato com o suporte."
+    },
+    "log_export_ready": {
+      "subject": "Sua exportação de logs está pronta",
+      "logo_alt": "Logotipo do Dify",
+      "ready": "O arquivo CSV com os logs está pronto para baixar.",
+      "app_ready": "O arquivo CSV com os logs de “{app_name}” está pronto para baixar.",
+      "button": "Baixar CSV",
+      "expiration": "Disponível até {expires_at}."
     }
   },
   "ro-RO": {
@@ -530,6 +626,14 @@
       "permissions": "Acum ai toate drepturile de administrare pentru acest spațiu de lucru.",
       "support": "Dacă ai întrebări, scrie la support@dify.ai.",
       "branded_support": "Dacă ai întrebări, contactează echipa de asistență."
+    },
+    "log_export_ready": {
+      "subject": "Exportul jurnalelor este gata",
+      "logo_alt": "Sigla Dify",
+      "ready": "Fișierul CSV cu jurnale este gata de descărcare.",
+      "app_ready": "Fișierul CSV cu jurnalele aplicației „{app_name}” este gata de descărcare.",
+      "button": "Descarcă CSV",
+      "expiration": "Disponibil până la {expires_at}."
     }
   },
   "ru-RU": {
@@ -571,6 +675,14 @@
       "permissions": "Как новый владелец, вы получили все права на управление этим рабочим пространством.",
       "support": "Если у вас есть вопросы, напишите на support@dify.ai.",
       "branded_support": "Если у вас есть вопросы, обратитесь в службу поддержки."
+    },
+    "log_export_ready": {
+      "subject": "Экспорт журналов готов",
+      "logo_alt": "Логотип Dify",
+      "ready": "CSV-файл с журналами готов к скачиванию.",
+      "app_ready": "CSV-файл с журналами приложения «{app_name}» готов к скачиванию.",
+      "button": "Скачать CSV",
+      "expiration": "Файл доступен до {expires_at}."
     }
   },
   "th-TH": {
@@ -612,6 +724,14 @@
       "permissions": "ในฐานะเจ้าของคนใหม่ คุณมีสิทธิ์ดูแลเวิร์กสเปซนี้ทั้งหมด",
       "support": "หากมีคำถาม โปรดติดต่อ support@dify.ai",
       "branded_support": "หากมีคำถาม โปรดติดต่อทีมช่วยเหลือ"
+    },
+    "log_export_ready": {
+      "subject": "ส่งออกบันทึกเรียบร้อยแล้ว",
+      "logo_alt": "โลโก้ Dify",
+      "ready": "ไฟล์ CSV ของบันทึกพร้อมให้ดาวน์โหลดแล้ว",
+      "app_ready": "ไฟล์ CSV ของบันทึกจาก «{app_name}» พร้อมให้ดาวน์โหลดแล้ว",
+      "button": "ดาวน์โหลด CSV",
+      "expiration": "ดาวน์โหลดได้จนถึง {expires_at}"
     }
   },
   "tr-TR": {
@@ -653,6 +773,14 @@
       "permissions": "Yeni sahip olarak bu çalışma alanında tüm yönetim yetkilerine sahipsiniz.",
       "support": "Sorunuz varsa support@dify.ai adresine yazabilirsiniz.",
       "branded_support": "Sorunuz varsa destek ekibiyle iletişime geçebilirsiniz."
+    },
+    "log_export_ready": {
+      "subject": "Günlük dışa aktarımı hazır",
+      "logo_alt": "Dify logosu",
+      "ready": "Günlüklerinizi CSV dosyası olarak indirebilirsiniz.",
+      "app_ready": "«{app_name}» uygulamasının günlüklerini CSV dosyası olarak indirebilirsiniz.",
+      "button": "CSV dosyasını indir",
+      "expiration": "Dosya {expires_at} tarihine kadar indirilebilir."
     }
   },
   "vi-VN": {
@@ -694,6 +822,14 @@
       "permissions": "Với vai trò chủ sở hữu mới, bạn có toàn quyền quản trị không gian làm việc này.",
       "support": "Nếu có câu hỏi, vui lòng liên hệ support@dify.ai.",
       "branded_support": "Nếu có câu hỏi, vui lòng liên hệ bộ phận hỗ trợ."
+    },
+    "log_export_ready": {
+      "subject": "Đã xuất nhật ký",
+      "logo_alt": "Biểu trưng Dify",
+      "ready": "Tệp CSV chứa nhật ký đã sẵn sàng để tải xuống.",
+      "app_ready": "Tệp CSV chứa nhật ký của ứng dụng “{app_name}” đã sẵn sàng để tải xuống.",
+      "button": "Tải xuống CSV",
+      "expiration": "Có thể tải xuống đến {expires_at}."
     }
   },
   "zh-Hans": {
@@ -735,6 +871,14 @@
       "permissions": "作为新所有者，您现在对该工作空间拥有完全的管理权限。",
       "support": "如果您有任何问题，请联系 support@dify.ai。",
       "branded_support": "如果您有任何问题，请联系支持团队。"
+    },
+    "log_export_ready": {
+      "subject": "日志导出已完成",
+      "logo_alt": "Dify 标志",
+      "ready": "日志已导出为 CSV，可以下载了。",
+      "app_ready": "应用「{app_name}」的日志已导出为 CSV，可以下载了。",
+      "button": "下载 CSV",
+      "expiration": "有效期至 {expires_at}。"
     }
   },
   "zh-Hant": {
@@ -776,6 +920,14 @@
       "permissions": "身為新擁有者，您現在擁有此工作區的完整管理權限。",
       "support": "如有任何問題，請聯絡 support@dify.ai。",
       "branded_support": "如有任何問題，請聯絡支援團隊。"
+    },
+    "log_export_ready": {
+      "subject": "日誌匯出已完成",
+      "logo_alt": "Dify 標誌",
+      "ready": "日誌已匯出為 CSV，可供下載。",
+      "app_ready": "應用程式「{app_name}」的日誌已匯出為 CSV，可供下載。",
+      "button": "下載 CSV",
+      "expiration": "有效期限為 {expires_at}。"
     }
   }
 }

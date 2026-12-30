@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
@@ -43,6 +44,29 @@ func (c *Console) RunAccountMail(ctx context.Context, logger *slog.Logger) error
 }
 
 func (c *Console) deliverAccountMail(ctx context.Context, item domain.AccountMail) error {
+	if n := item.Export; n != nil {
+		if !n.Expires.After(time.Now()) || c.Config.ConsoleWebURL == "" {
+			return nil
+		}
+		profile, err := c.Accounts.Profile(ctx, n.Account)
+		if errors.Is(err, domain.ErrSession) || err == nil && profile.Email == "" {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		brand, err := c.mailBrand(ctx)
+		if err != nil {
+			return err
+		}
+		message, err := brand.message("log_export_ready", profileLanguage(profile), c.Config.EmailLocales, profile.Email, map[string]string{
+			"app_name": n.AppName, "expires_at": n.Expires.UTC().Format("2006-01-02 15:04 UTC"), "download_url": strings.TrimRight(c.Config.ConsoleWebURL, "/") + n.Path,
+		})
+		if err != nil {
+			return err
+		}
+		return c.Mail.Send(ctx, item.ID, message.To, message.Subject, message.HTML)
+	}
 	if item.Token != "" {
 		t, err := c.Sessions.ReadEmailToken(ctx, item.TokenType, item.Token)
 		if errors.Is(err, domain.ErrInvite) || err == nil && t.Email != item.To {

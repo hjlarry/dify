@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -12,7 +13,12 @@ import (
 func (s *Sessions) mailQueue() deliveryQueue {
 	return deliveryQueue{s.client, s.prefix + "go:account_mail"}
 }
-func validMail(m domain.AccountMail) bool { return m.To != "" && m.Subject != "" && m.HTML != "" }
+func validMail(m domain.AccountMail) bool {
+	if n := m.Export; n != nil {
+		return n.Account != "" && !n.Expires.IsZero() && strings.HasPrefix(n.Path, "/log-exports/") && m.Token == "" && m.Invitation == ""
+	}
+	return m.To != "" && m.Subject != "" && m.HTML != ""
+}
 
 func (s *Sessions) stageMail(ctx context.Context, p redis.Pipeliner, m domain.AccountMail, ttl time.Duration) error {
 	if !validMail(m) {

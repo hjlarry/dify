@@ -10,7 +10,7 @@ func TestAccountMailTemplates(t *testing.T) {
 	if err != nil || len(messages) != 19 {
 		t.Fatal(len(messages), err)
 	}
-	values := map[string]string{"inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
+	values := map[string]string{"app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
 	for locale := range messages {
 		for kind := range messages["en-US"] {
 			msg, err := (mailBrand{Title: "Dify"}).message(kind, locale, "", "account@example.org", values)

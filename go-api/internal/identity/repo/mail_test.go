@@ -97,3 +97,27 @@ func exerciseMailQueue(t *testing.T, db *redis.Client, advance func(time.Duratio
 		t.Fatal("expired", err)
 	}
 }
+
+func TestAccountMailExportNotice(t *testing.T) {
+	server := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	defer db.Close()
+	queue := repo.NewSessions(db, "export")
+	n := &domain.LogExportNotice{Account: uuid.NewString(), Path: "/log-exports/tenant/agent/target/task", Expires: time.Now().UTC().Add(time.Hour)}
+	item := domain.AccountMail{ID: uuid.NewString(), Export: n}
+	ctx := t.Context()
+	if err := queue.QueueAccountMail(ctx, item, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	saved, ok, err := queue.ClaimAccountMail(ctx)
+	if err != nil || !ok || saved.ID != item.ID || saved.Export == nil || *saved.Export != *n || saved.To != "" {
+		t.Fatal(saved, err)
+	}
+	if err := queue.SettleAccountMail(ctx, saved, 0); err != nil {
+		t.Fatal(err)
+	}
+	n.Path = "https://example.org/external"
+	if err := queue.QueueAccountMail(ctx, item, time.Hour); err == nil {
+		t.Fatal("accepted external link")
+	}
+}
