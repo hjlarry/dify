@@ -35,7 +35,16 @@ func (s *Store) TakeOAuthAttempt(ctx context.Context, id string) (domain.OAuthAt
 	if err != nil {
 		return state, err
 	}
-	if json.Unmarshal(data, &state) != nil || uuid.Validate(state.Tenant) != nil || uuid.Validate(state.Actor) != nil ||
+	// Web OAuth uses the same Redis namespace with a distinct purpose.
+	var proxy struct {
+		domain.OAuthAttempt
+		Purpose string `json:"purpose"`
+	}
+	if json.Unmarshal(data, &proxy) != nil || proxy.Purpose != "" {
+		return state, domain.ErrOAuthContext
+	}
+	state = proxy.OAuthAttempt
+	if uuid.Validate(state.Tenant) != nil || uuid.Validate(state.Actor) != nil ||
 		state.Credential != "" || state.Draft != "" && uuid.Validate(state.Draft) != nil {
 		return domain.OAuthAttempt{}, domain.ErrOAuthContext
 	}

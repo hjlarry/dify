@@ -148,7 +148,10 @@ func (c Contract) Compatible(previous Contract, trusted func(string) bool) bool 
 	return err == nil && old == current
 }
 
-type Reference struct{ Node, Revision string }
+type Reference struct {
+	Node     string `json:"node_id"`
+	Revision string `json:"connection_revision"`
+}
 
 type RevisionChange struct{ Current string }
 

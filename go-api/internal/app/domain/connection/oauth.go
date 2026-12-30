@@ -1,6 +1,16 @@
 package connection
 
-import "errors"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/url"
+	"strings"
+
+	"github.com/google/uuid"
+
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+)
 
 var ErrReconnect = errors.New("OAuth client changed or unavailable")
 
@@ -27,4 +37,53 @@ func (c ClientRef) In(p Provider) bool {
 		}
 	}
 	return false
+}
+
+var ErrOAuth = errors.New("could not complete OAuth authorization")
+
+type Attempt struct {
+	Guest    Guest
+	Provider string
+	Callback string
+	Client   ClientRef
+	Digest   string
+	Target   *Reference
+	Workflow string
+	Name     string
+	Guard    *Guard
+	Revision string
+}
+
+func StateDigest(state string) string {
+	hash := sha256.Sum256([]byte(state))
+	return hex.EncodeToString(hash[:])
+}
+
+func CallbackURL(value, providerName string) bool {
+	u, err := url.Parse(value)
+	return err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http") && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && u.RawPath == "" && strings.HasSuffix(u.Path, "/api/connections/oauth/"+providerName+"/callback")
+}
+
+func (a Attempt) Valid() bool {
+	id, err := provider.ToolID(a.Provider)
+	if err != nil || id.String() != a.Provider || a.Client.Artifact == "" || id.Check(a.Client.Artifact) != nil || !CallbackURL(a.Callback, a.Provider) {
+		return false
+	}
+	for _, key := range []string{a.Guest.Tenant, a.Guest.App, a.Guest.User, a.Client.Configuration, a.Revision} {
+		if uuid.Validate(key) != nil {
+			return false
+		}
+	}
+	if a.Client.Source != "workspace" && a.Client.Source != "platform" {
+		return false
+	}
+	for _, digest := range []string{a.Client.Fingerprint, a.Digest} {
+		if b, err := hex.DecodeString(digest); err != nil || len(b) != sha256.Size {
+			return false
+		}
+	}
+	if a.Guard != nil {
+		return a.Target == nil && a.Workflow == "" && uuid.Validate(a.Guard.ID) == nil && a.Guard.Revision > 0
+	}
+	return a.Target != nil && a.Target.Node != "" && a.Target.Revision == a.Revision && uuid.Validate(a.Workflow) == nil
 }

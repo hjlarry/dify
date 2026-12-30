@@ -17,7 +17,11 @@ var (
 
 // The retained Web passport identifies a browser guest within a single app.
 // Session IDs, external IDs and membership are not proof of ownership.
-type Guest struct{ Tenant, App, User string }
+type Guest struct {
+	Tenant string `json:"tenant_id"`
+	App    string `json:"app_id"`
+	User   string `json:"end_user_id"`
+}
 
 type Query struct {
 	Provider, Cursor string
@@ -74,6 +78,9 @@ type Change struct {
 }
 
 type Store interface {
+	SaveGuestOAuth(context.Context, Attempt) (string, error)
+	TakeGuestOAuth(context.Context, string) (Attempt, error)
+	GuestOAuthRoute(ctx context.Context, state, provider string) (string, error)
 	CreatePersonalKey(context.Context, Guest, NewKey) (Summary, error)
 	UpdatePersonalConnection(context.Context, Guest, Guard, Change) (Record, error)
 	DeletePersonalConnection(context.Context, Guest, Guard) error

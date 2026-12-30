@@ -55,6 +55,13 @@ func TestOAuthAttemptAndToolGrant(t *testing.T) {
 	if _, err := s.TakeOAuthAttempt(ctx, nonce); !errors.Is(err, domain.ErrOAuthContext) {
 		t.Fatal("expired attempt survived")
 	}
+	foreign := uuid.NewString()
+	if err := cache.Set(ctx, "test:oauth_proxy_context:"+foreign, `{"tenant_id":"`+sc.Tenant+`","user_id":"`+sc.Account+`","purpose":"end_user_connection"}`, domain.OAuthTTL).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TakeOAuthAttempt(ctx, foreign); !errors.Is(err, domain.ErrOAuthContext) {
+		t.Fatal("personal attempt accepted by workspace callback")
+	}
 	for _, name := range []string{"AUTH 1", "AUTH 2"} {
 		key, err := s.CreateOAuthTool(ctx, sc, id, "encrypted", "only_me", 4321666222)
 		if err != nil {
