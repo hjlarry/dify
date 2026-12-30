@@ -18,6 +18,7 @@ import (
 
 type Store struct {
 	Objects             blob.Store
+	Cloud               bool
 	Pool                *pgxpool.Pool
 	Cache               *redis.Client
 	Prefix, StoragePath string
@@ -186,7 +187,15 @@ func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
 				return err
 			}
 		}
-		return deleteAndEnqueue(ctx, q, scope.Tenant, scope.App)
+		if err := deleteAndEnqueue(ctx, q, scope.Tenant, scope.App); err != nil {
+			return err
+		}
+		// Workflow-only backing apps cannot have a policy. Only an independently
+		// managed Cloud application has a control-plane binding to remove.
+		if s.Cloud {
+			return q.StageNetworkCleanup(ctx, sqlc.StageNetworkCleanupParams{Tenant: scope.Tenant, App: scope.App})
+		}
+		return nil
 	})
 }
 

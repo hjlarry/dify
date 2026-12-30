@@ -13,6 +13,8 @@ type Deletion struct {
 }
 
 type Deletions interface {
+	ClaimNetworkCleanup(context.Context) (Deletion, error)
+	SettleNetworkCleanup(ctx context.Context, job Deletion, retrySeconds int32) error
 	PurgeArchivedAgents(context.Context) (int64, error)
 	OwnsTraceFiles(context.Context, Deletion) (bool, error)
 	FinishDeletion(context.Context, Deletion) (bool, error)

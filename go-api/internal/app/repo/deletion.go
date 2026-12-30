@@ -189,3 +189,29 @@ func (s *Store) FinishDeletion(ctx context.Context, job domain.Deletion) (bool, 
 	})
 	return done && err == nil, err
 }
+
+func (s *Store) ClaimNetworkCleanup(ctx context.Context) (domain.Deletion, error) {
+	r, err := sqlc.New(s.Pool).ClaimNetworkCleanup(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Deletion{}, nil
+	}
+	if err != nil {
+		return domain.Deletion{}, err
+	}
+	return domain.Deletion{Tenant: r.Tenant, App: r.App, Lease: r.Lease, Attempt: int(r.Attempt)}, nil
+}
+
+func (s *Store) SettleNetworkCleanup(ctx context.Context, j domain.Deletion, retrySeconds int32) error {
+	q := sqlc.New(s.Pool)
+	var n int64
+	var err error
+	if retrySeconds == 0 {
+		n, err = q.CompleteNetworkCleanup(ctx, sqlc.CompleteNetworkCleanupParams{Tenant: j.Tenant, App: j.App, Lease: j.Lease})
+	} else {
+		n, err = q.RetryNetworkCleanup(ctx, sqlc.RetryNetworkCleanupParams{Tenant: j.Tenant, App: j.App, Lease: j.Lease, DelaySeconds: retrySeconds})
+	}
+	if err == nil && n != 1 {
+		return domain.ErrDeletionExpired
+	}
+	return err
+}

@@ -262,6 +262,7 @@ type Querier interface {
 	ClaimExecution(ctx context.Context, arg ClaimExecutionParams) (ClaimExecutionRow, error)
 	ClaimFileTransfer(ctx context.Context, arg ClaimFileTransferParams) (int64, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
+	ClaimNetworkCleanup(ctx context.Context) (ClaimNetworkCleanupRow, error)
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
@@ -289,6 +290,7 @@ type Querier interface {
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
+	CompleteNetworkCleanup(ctx context.Context, arg CompleteNetworkCleanupParams) (int64, error)
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
 	ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error)
@@ -998,6 +1000,7 @@ type Querier interface {
 	RetryDocument(ctx context.Context, arg RetryDocumentParams) error
 	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
+	RetryNetworkCleanup(ctx context.Context, arg RetryNetworkCleanupParams) (int64, error)
 	// Legacy callers without a managed delegation scope keep their existing
 	// revision. Reattaching an identical file is not a configuration change.
 	ReviseManagedAgentDraft(ctx context.Context, arg ReviseManagedAgentDraftParams) error
@@ -1109,6 +1112,7 @@ type Querier interface {
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)
 	StageIndexSegments(ctx context.Context, arg StageIndexSegmentsParams) error
+	StageNetworkCleanup(ctx context.Context, arg StageNetworkCleanupParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)

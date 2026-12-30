@@ -274,3 +274,73 @@ func TestDeletionOwnershipAndFinalization(t *testing.T) {
 		t.Fatal("foreign end user", count, err)
 	}
 }
+
+func TestNetworkCleanupTransaction(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	exec := func(q string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, q, args...) }
+	create := func() {
+		sc.App = uuid.NewString()
+		exec(`insert into apps(id,tenant_id,name,mode,enable_api,enable_site) values ($1,$2,'remove','chat',true,true)`, sc.App, sc.Tenant)
+	}
+	create()
+	if err := s.Remove(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	s.Cloud = true
+	create()
+	check := func(wantApp, wantLocal, wantNetwork bool) {
+		t.Helper()
+		var app, local, network bool
+		err := s.Pool.QueryRow(ctx, `select exists(select 1 from apps where id=$1),
+   exists(select 1 from go_app_deletions where app_id=$1),
+   exists(select 1 from go_network_binding_cleanups where app_id=$1)`, sc.App).Scan(&app, &local, &network)
+		if err != nil || app != wantApp || local != wantLocal || network != wantNetwork {
+			t.Fatal(app, local, network, err)
+		}
+	}
+	exec(`alter table go_network_binding_cleanups add constraint fail_stage check(false)`)
+	if err := s.Remove(ctx, sc); err == nil {
+		t.Fatal("failed staging committed deletion")
+	}
+	check(true, false, false)
+	exec("alter table go_network_binding_cleanups drop constraint fail_stage")
+	if err := s.Remove(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	check(false, true, true)
+	claim := func(expect bool) domain.Deletion {
+		t.Helper()
+		j, err := s.ClaimNetworkCleanup(ctx)
+		if err != nil || (j.Lease != "") != expect {
+			t.Fatal(j, err)
+		}
+		return j
+	}
+	claim(false)
+	due := func() { exec("update go_network_binding_cleanups set available_at=now()") }
+	due()
+	first := claim(true)
+	if first.Tenant != sc.Tenant || first.App != sc.App || first.Attempt != 1 {
+		t.Fatal(first)
+	}
+	claim(false)
+	due()
+	next := claim(true)
+	if next.Lease == first.Lease || next.Attempt != 2 {
+		t.Fatal(next)
+	}
+	if err := s.SettleNetworkCleanup(ctx, first, 0); !errors.Is(err, domain.ErrDeletionExpired) {
+		t.Fatal(err)
+	}
+	if err := s.SettleNetworkCleanup(ctx, next, 15); err != nil {
+		t.Fatal(err)
+	}
+	claim(false)
+	due()
+	if err := s.SettleNetworkCleanup(ctx, claim(true), 0); err != nil {
+		t.Fatal(err)
+	}
+	check(false, true, false)
+	claim(false)
+}
