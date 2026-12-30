@@ -70,7 +70,10 @@ func copyMember(dst io.Writer, f *zip.File, expected, limit int64, digest string
 	}
 	defer r.Close()
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(dst, h), io.LimitReader(r, expected+1))
+	if digest != "" {
+		dst = io.MultiWriter(dst, h)
+	}
+	n, err := io.Copy(dst, io.LimitReader(r, expected+1))
 	if err != nil || n != expected {
 		return ErrPackage
 	}
