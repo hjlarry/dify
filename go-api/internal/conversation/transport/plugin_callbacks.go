@@ -1,0 +1,58 @@
+package transport
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+)
+
+func (a API) pluginCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/fetch/app/info", a.pluginCall(a.pluginAppInfo))
+}
+
+func (a API) pluginCall(next func(http.ResponseWriter, *http.Request, domain.FileOwner, fields)) http.HandlerFunc {
+	return httpserver.PluginInner(a.InnerKey, func(w http.ResponseWriter, r *http.Request) {
+		var body fields
+		if !httpserver.DecodeJSON(w, r, &body, 64<<20) {
+			return
+		}
+		tenant, hasTenant := body["tenant_id"].(string)
+		user, hasUser := body["user_id"].(string)
+		if !hasTenant || !hasUser || tenant == "" {
+			httpserver.WriteError(w, 400, "invalid_param", "tenant_id and user_id are required")
+			return
+		}
+		caller, err := a.Service.ResolvePluginUser(r.Context(), tenant, user)
+		if err != nil {
+			pluginFailure(w, err)
+			return
+		}
+		next(w, r, caller, body)
+	})
+}
+
+func pluginFailure(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrFileTenant), errors.Is(err, domain.ErrFileUser):
+		httpserver.WriteError(w, 400, "invalid_param", err.Error())
+	case errors.Is(err, identity.ErrAppMissing):
+		httpserver.WriteError(w, 400, "invalid_param", "app not found")
+	case errors.Is(err, identity.ErrAppBroken):
+		httpserver.WriteError(w, 400, "invalid_param", "unexpected app type")
+	default:
+		httpserver.WriteError(w, 500, "internal_server_error", "Plugin invocation failed.")
+	}
+}
+
+func (a API) pluginAppInfo(w http.ResponseWriter, r *http.Request, caller domain.FileOwner, body fields) {
+	app, _ := body["app_id"].(string)
+	data, err := a.Apps.PluginParameters(r.Context(), caller.Tenant, app)
+	if err != nil {
+		pluginFailure(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, fields{"data": fields{"data": data}, "error": ""})
+}

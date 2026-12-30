@@ -64,6 +64,7 @@ func (a API) Register(mux *http.ServeMux) {
 		a.RegisterWeb(mux)
 	}
 	a.agentCallbacks(mux)
+	a.pluginCallbacks(mux)
 	a.conversationRoutes(mux)
 	mux.HandleFunc("GET /v1/messages", a.query(a.messages))
 	mux.HandleFunc("GET /v1/messages/{answer}/suggested", a.query(a.suggested))

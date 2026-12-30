@@ -174,3 +174,12 @@ func (s *Service) AgentDownload(ctx context.Context, r domain.AgentDownload) (ob
 	}
 	return object{"filename": u.Name, "mime_type": u.Media, "size": u.Size, "download_uri": uri}, nil
 }
+
+// ResolvePluginUser never interprets a plugin-supplied ID as an account.
+func (s *Service) ResolvePluginUser(ctx context.Context, tenant, session string) (domain.FileOwner, error) {
+	id, err := uuid.Parse(tenant)
+	if err != nil {
+		return domain.FileOwner{}, domain.ErrFileTenant
+	}
+	return s.Store.FileOwner(ctx, domain.FileOwner{Tenant: id.String(), User: session}, true)
+}

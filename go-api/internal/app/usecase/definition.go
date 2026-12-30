@@ -161,3 +161,28 @@ func (s *Service) OpenParameters(ctx context.Context, app identity.OpenAppTarget
 	d.Agent = ""
 	return publishedParameters(d, limits)
 }
+
+// PluginApp admits only a tenant-local publication. API token and shared
+// site availability are independent of the internal plugin channel.
+func (s *Service) PluginApp(ctx context.Context, tenant, id string) (identity.ServiceSubject, error) {
+	app, err := uuid.Parse(id)
+	if err != nil {
+		return identity.ServiceSubject{}, identity.ErrAppMissing
+	}
+	return s.Apps.PluginApp(ctx, tenant, app.String())
+}
+
+func (s *Service) PluginParameters(ctx context.Context, tenant, id string) (domain.View, error) {
+	target, err := s.PluginApp(ctx, tenant, id)
+	if err != nil {
+		return nil, err
+	}
+	def, err := s.Apps.PluginDefinition(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	if def.Graph == nil && len(def.Model) == 0 {
+		return nil, identity.ErrAppBroken
+	}
+	return publishedParameters(def, s.PackageUploads)
+}

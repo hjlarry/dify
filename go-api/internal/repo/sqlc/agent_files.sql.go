@@ -11,17 +11,18 @@ import (
 
 const agentEndUser = `-- name: AgentEndUser :one
 SELECT id::text FROM end_users
-WHERE tenant_id=$1::text::uuid AND (id::text=$2::text OR session_id=$2::text)
-ORDER BY (id::text=$2::text) DESC,created_at,id LIMIT 1
+WHERE tenant_id=$1::text::uuid AND (id=nullif($2::text,'')::uuid OR session_id=$3::text)
+ORDER BY (id=nullif($2::text,'')::uuid) DESC,created_at,id LIMIT 1
 `
 
 type AgentEndUserParams struct {
 	Tenant  string `json:"tenant"`
+	KnownID string `json:"known_id"`
 	Session string `json:"session"`
 }
 
 func (q *Queries) AgentEndUser(ctx context.Context, arg AgentEndUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, agentEndUser, arg.Tenant, arg.Session)
+	row := q.db.QueryRow(ctx, agentEndUser, arg.Tenant, arg.KnownID, arg.Session)
 	var id string
 	err := row.Scan(&id)
 	return id, err

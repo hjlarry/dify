@@ -43,7 +43,7 @@ LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workf
 LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
  AND a.status='normal' AND (
-  (sqlc.arg(service)::boolean AND a.enable_api)
+  sqlc.arg(plugin)::boolean OR (sqlc.arg(service)::boolean AND a.enable_api)
   OR (NOT sqlc.arg(service)::boolean AND a.enable_site AND EXISTS(
     SELECT 1 FROM sites s WHERE s.id=nullif(sqlc.arg(site)::text,'')::uuid AND s.app_id=a.id
      AND s.code=sqlc.arg(code)::text AND s.status='normal')))
@@ -62,3 +62,12 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uui
 INSERT INTO end_user_connection_revisions(id,tenant_id,app_id,fingerprint,snapshot)
 VALUES(sqlc.arg(id)::text::uuid,sqlc.arg(tenant)::text::uuid,sqlc.arg(app)::text::uuid,sqlc.arg(fingerprint),sqlc.arg(snapshot))
 ON CONFLICT(tenant_id,app_id,fingerprint) DO NOTHING;
+
+-- name: PluginApp :one
+SELECT a.mode,a.name,a.max_active_requests,coalesce(a.maintainer::text,'')::text AS owner_id,
+ coalesce(a.workflow_id::text,'')::text AS workflow_id,
+ coalesce(a.app_model_config_id::text,'')::text AS model_config_id
+FROM apps a
+WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND a.status='normal' AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
+ AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only');

@@ -52,6 +52,44 @@ func (q *Queries) FindConnectionRevision(ctx context.Context, arg FindConnection
 	return id, err
 }
 
+const pluginApp = `-- name: PluginApp :one
+SELECT a.mode,a.name,a.max_active_requests,coalesce(a.maintainer::text,'')::text AS owner_id,
+ coalesce(a.workflow_id::text,'')::text AS workflow_id,
+ coalesce(a.app_model_config_id::text,'')::text AS model_config_id
+FROM apps a
+WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
+ AND a.status='normal' AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
+ AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+`
+
+type PluginAppParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+type PluginAppRow struct {
+	Mode              string `json:"mode"`
+	Name              string `json:"name"`
+	MaxActiveRequests *int32 `json:"max_active_requests"`
+	OwnerID           string `json:"owner_id"`
+	WorkflowID        string `json:"workflow_id"`
+	ModelConfigID     string `json:"model_config_id"`
+}
+
+func (q *Queries) PluginApp(ctx context.Context, arg PluginAppParams) (PluginAppRow, error) {
+	row := q.db.QueryRow(ctx, pluginApp, arg.App, arg.Tenant)
+	var i PluginAppRow
+	err := row.Scan(
+		&i.Mode,
+		&i.Name,
+		&i.MaxActiveRequests,
+		&i.OwnerID,
+		&i.WorkflowID,
+		&i.ModelConfigID,
+	)
+	return i, err
+}
+
 const sharedDefinition = `-- name: SharedDefinition :one
 SELECT a.mode,coalesce(w.graph,'')::text AS graph,coalesce(w.features,'')::text AS features,
  coalesce((SELECT c.config_snapshot
@@ -73,17 +111,18 @@ LEFT JOIN workflows w ON a.mode IN ('workflow','advanced-chat') AND w.id=a.workf
 LEFT JOIN app_model_configs m ON a.mode IN ('chat','agent-chat','agent') AND m.id=a.app_model_config_id AND m.app_id=a.id
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
  AND a.status='normal' AND (
-  ($3::boolean AND a.enable_api)
-  OR (NOT $3::boolean AND a.enable_site AND EXISTS(
-    SELECT 1 FROM sites s WHERE s.id=nullif($4::text,'')::uuid AND s.app_id=a.id
-     AND s.code=$5::text AND s.status='normal')))
- AND coalesce(a.workflow_id::text,'')=$6::text
- AND coalesce(a.app_model_config_id::text,'')=$7::text
+  $3::boolean OR ($4::boolean AND a.enable_api)
+  OR (NOT $4::boolean AND a.enable_site AND EXISTS(
+    SELECT 1 FROM sites s WHERE s.id=nullif($5::text,'')::uuid AND s.app_id=a.id
+     AND s.code=$6::text AND s.status='normal')))
+ AND coalesce(a.workflow_id::text,'')=$7::text
+ AND coalesce(a.app_model_config_id::text,'')=$8::text
 `
 
 type SharedDefinitionParams struct {
 	Tenant      string `json:"tenant"`
 	App         string `json:"app"`
+	Plugin      bool   `json:"plugin"`
 	Service     bool   `json:"service"`
 	Site        string `json:"site"`
 	Code        string `json:"code"`
@@ -103,6 +142,7 @@ func (q *Queries) SharedDefinition(ctx context.Context, arg SharedDefinitionPara
 	row := q.db.QueryRow(ctx, sharedDefinition,
 		arg.Tenant,
 		arg.App,
+		arg.Plugin,
 		arg.Service,
 		arg.Site,
 		arg.Code,

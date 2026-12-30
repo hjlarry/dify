@@ -868,6 +868,7 @@ type Querier interface {
 	PersonalWorkspaceSnapshots(ctx context.Context, arg PersonalWorkspaceSnapshotsParams) ([]PersonalWorkspaceSnapshotsRow, error)
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
+	PluginApp(ctx context.Context, arg PluginAppParams) (PluginAppRow, error)
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PluginTriggerGraph(ctx context.Context, arg PluginTriggerGraphParams) (string, error)

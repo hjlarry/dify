@@ -43,7 +43,11 @@ func (s Store) FileOwner(ctx context.Context, o domain.FileOwner, provision bool
 			if err = q.LockEndUser(ctx, "agent:"+o.Tenant+":"+session); err != nil {
 				return err
 			}
-			o.User, err = q.AgentEndUser(ctx, sqlc.AgentEndUserParams{Tenant: o.Tenant, Session: session})
+			var knownID string
+			if id, parseErr := uuid.Parse(session); parseErr == nil {
+				knownID = id.String()
+			}
+			o.User, err = q.AgentEndUser(ctx, sqlc.AgentEndUserParams{Tenant: o.Tenant, KnownID: knownID, Session: session})
 			if errors.Is(err, pgx.ErrNoRows) && o.Conversation == "" {
 				o.User, err = q.NewAgentEndUser(ctx, sqlc.NewAgentEndUserParams{Tenant: o.Tenant, Session: session, Anonymous: session == "DEFAULT-USER"})
 			}

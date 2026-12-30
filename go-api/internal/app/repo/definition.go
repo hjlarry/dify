@@ -41,7 +41,23 @@ func (s *Store) SharedDefinition(ctx context.Context, app identity.WebApp) (doma
 }
 
 func (s *Store) ServiceDefinition(ctx context.Context, subject identity.ServiceSubject) (domain.WebDefinition, error) {
-	r, err := sqlc.New(s.Pool).SharedDefinition(ctx, sqlc.SharedDefinitionParams{Service: true, Tenant: subject.TenantID, App: subject.AppID, Workflow: subject.WorkflowID, ModelConfig: subject.ModelConfigID})
+	return s.definition(ctx, subject, false)
+}
+
+func (s *Store) PluginApp(ctx context.Context, tenant, id string) (identity.ServiceSubject, error) {
+	row, err := sqlc.New(s.Pool).PluginApp(ctx, sqlc.PluginAppParams{Tenant: tenant, App: id})
+	if err != nil {
+		return identity.ServiceSubject{}, missing(err, identity.ErrAppMissing)
+	}
+	return identity.ServiceSubject{TenantID: tenant, AppID: id, Mode: row.Mode, Name: row.Name, MaxActiveRequests: row.MaxActiveRequests, OwnerID: row.OwnerID, WorkflowID: row.WorkflowID, ModelConfigID: row.ModelConfigID}, nil
+}
+
+func (s *Store) PluginDefinition(ctx context.Context, subject identity.ServiceSubject) (domain.WebDefinition, error) {
+	return s.definition(ctx, subject, true)
+}
+
+func (s *Store) definition(ctx context.Context, subject identity.ServiceSubject, plugin bool) (domain.WebDefinition, error) {
+	r, err := sqlc.New(s.Pool).SharedDefinition(ctx, sqlc.SharedDefinitionParams{Service: true, Plugin: plugin, Tenant: subject.TenantID, App: subject.AppID, Workflow: subject.WorkflowID, ModelConfig: subject.ModelConfigID})
 	if err != nil {
 		return domain.WebDefinition{}, missing(err, identity.ErrAppMissing)
 	}

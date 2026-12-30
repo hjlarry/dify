@@ -3,8 +3,8 @@ SELECT EXISTS(SELECT 1 FROM tenants WHERE id=sqlc.arg(tenant)::text::uuid AND st
 
 -- name: AgentEndUser :one
 SELECT id::text FROM end_users
-WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND (id::text=sqlc.arg(session)::text OR session_id=sqlc.arg(session)::text)
-ORDER BY (id::text=sqlc.arg(session)::text) DESC,created_at,id LIMIT 1;
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND (id=nullif(sqlc.arg(known_id)::text,'')::uuid OR session_id=sqlc.arg(session)::text)
+ORDER BY (id=nullif(sqlc.arg(known_id)::text,'')::uuid) DESC,created_at,id LIMIT 1;
 
 -- name: NewAgentEndUser :one
 INSERT INTO end_users(tenant_id,type,session_id,is_anonymous)
