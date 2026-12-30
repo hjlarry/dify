@@ -72,6 +72,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	group.Go(func() error { return b.Apps.RunLogExports(work, worker.Parallelism, logger) })
 	if cfg.Console.Trace {
 		traces := apps.TraceWorker{
 			Queue: b.Apps.Apps, Vault: b.Apps.Vault, Exporter: adapter.NewTraceExporter(),
