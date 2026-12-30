@@ -146,6 +146,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			return calls.Run(work, worker.Parallelism, logger)
 		})
 	}
+	if b.SpaceJobs != nil {
+		group.Go(func() error { return runSpaceJobs(work, cfg.SpaceBackground, b.SpaceJobs, logger) })
+	}
 	if b.Knowledge.Spaces != nil {
 		group.Go(func() error { return b.Chats.RunInvestigations(work, logger) })
 	}

@@ -82,6 +82,17 @@ The read-only knowledge endpoint is `/openapi/v1/mcp/knowledge`. The older `/mcp
 
 KnowledgeFS runs externally. For a Community development setup, enable `KNOWLEDGE_FS_ENABLED`, `KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED` and `KNOWLEDGE_FS_CAPABILITY_V2_ENABLED`. Configure the service origin, a signing key ID and a private RSA PEM of at least 2048 bits for the API and worker. Use HTTPS outside local testing. Configure KnowledgeFS to trust the issuer, audience and keys published at `/console/api/knowledge-fs/.well-known/jwks.json`. Use the contract pinned by Dify 1.21.1, including the three Tidy read operations. Existing workspaces require active space mappings, authorization revisions and a completed capability-v2 cutover before reads are issued. Setting these environment variables alone does not migrate any data.
 
+#### Optional KnowledgeFS background jobs
+
+The sample Community stack leaves this off. In Enterprise and Cloud, the Go worker owns the Redis queues, leases, retries and periodic scans. The external KnowledgeFS runtime still owns execution. Each queue starts a private Node process on demand. The upstream filename and wire mode contain `celery`, but these queues require no Celery service. Drain previous publishers and consumers before switching.
+
+* Use the standard build pinned in `../api/knowledge-fs-contract/source-provenance.json`. Supply Node >=22.19, the complete KnowledgeFS distribution, native modules and parser dependencies in the worker image. One option is to copy `/app/worker` from the Go worker image into the matching KnowledgeFS image and run it as the entrypoint.
+* Enable `KNOWLEDGE_FS_BACKGROUND_WORKER_ENABLED=true` on both API and worker. Use the same Redis database and prefix. On the worker set `KNOWLEDGE_FS_BACKGROUND_ENGINE_PATH` to the absolute path of `celery-worker.mjs` and `KNOWLEDGE_FS_BACKGROUND_DATABASE_URL` to the migrated KnowledgeFS database. Only the child receives that URL as `DATABASE_URL`. Keep the parent on the Dify database.
+* Set the KnowledgeFS service and worker's `DIFY_INNER_API_URL` to the Dify API origin and `DIFY_INNER_API_KEY` to the API's `INNER_API_KEY_FOR_PLUGIN`. Match the service's execution settings including its document, deletion, model and vector configuration. Set `DEPLOYMENT_EDITION` explicitly to `ENTERPRISE` or `CLOUD`. Cloud scheduling needs `BILLING_API_URL` and `BILLING_API_SECRET_KEY`.
+* The default scan interval is 5 seconds (`KNOWLEDGE_FS_BACKGROUND_POLL_INTERVAL_SECONDS`, 1–60). The execution timeout defaults to 7200 seconds (`KNOWLEDGE_FS_BACKGROUND_TASK_TIMEOUT_SECONDS`, 300–14400). An authenticated 204 from `/inner/api/knowledge-fs/background/health` checks publication readiness only.
+
+To verify real execution, set `KNOWLEDGE_FS_TEST_DIST` to the absolute path of the standard `apps/api/dist` build, make PostgreSQL with pgvector available for tests, and run `go test -race -tags knowledgeinterop -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternalWorker$'`. The test migrates a disposable database.
+
 ### Personal tools in published Web apps
 
 Set `CONSOLE_END_USER_AUTH_ENABLED=true` to expose the tool authorization editor. Guest access uses `END_USER_AUTH_ALLOW_ANONYMOUS`, enabled by default in Community and disabled by default in Cloud and Enterprise. The retained Web flow uses browser guests. It requires the existing tenant encryption keys, shared storage, Redis and matching plugin installations on API and worker hosts. Keep both Web and Console OAuth callback origins reachable.
