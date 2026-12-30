@@ -74,6 +74,8 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	SocialAccount(ctx context.Context, provider, subject string) (LoginAccount, error)
+	LinkSocialAccount(ctx context.Context, a LoginAccount, provider, subject string) error
 	ProviderApplication(context.Context, string) (ProviderApplication, error)
 	ProviderAccount(context.Context, string) (ProviderAccount, error)
 	ExploreBanners(context.Context, string) ([]ExploreBanner, error)
@@ -134,6 +136,8 @@ type AccountStore interface {
 }
 
 type Sessions interface {
+	WithSocialIdentity(ctx context.Context, provider, subject, email string, action SocialClaim) error
+	WithSocialAccount(ctx context.Context, id string, action SocialClaim) error
 	IssueProviderCode(ctx context.Context, client, account string) (string, error)
 	ExchangeProviderCode(ctx context.Context, client, code string) (ProviderTokens, error)
 	RefreshProviderAccess(ctx context.Context, client, refresh string) (ProviderTokens, error)

@@ -20,3 +20,7 @@ type SocialProviders interface {
 	AuthorizationURL(provider, state string) (string, error)
 	Identity(ctx context.Context, provider, code string) (SocialIdentity, error)
 }
+
+var ErrSocialClaim = errors.New("OAuth identity claim unavailable")
+
+type SocialClaim func(ctx context.Context, ensureOwned func() error) error

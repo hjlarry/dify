@@ -657,6 +657,7 @@ type Querier interface {
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
 	LinkOwner(ctx context.Context, arg LinkOwnerParams) error
+	LinkSocialAccount(ctx context.Context, arg LinkSocialAccountParams) (int64, error)
 	// Called with the application locked in the run admission transaction.
 	LinkTriggerRun(ctx context.Context, arg LinkTriggerRunParams) (int64, error)
 	ListAppKeys(ctx context.Context, arg ListAppKeysParams) ([]ListAppKeysRow, error)
@@ -1170,6 +1171,7 @@ type Querier interface {
 	SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error)
 	SkillVersions(ctx context.Context, arg SkillVersionsParams) ([]SkillVersionsRow, error)
 	SnapshotAgentSkills(ctx context.Context, arg SnapshotAgentSkillsParams) error
+	SocialAccount(ctx context.Context, arg SocialAccountParams) (SocialAccountRow, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
