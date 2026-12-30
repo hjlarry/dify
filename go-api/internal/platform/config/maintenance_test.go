@@ -55,15 +55,17 @@ func TestMaintenanceSettings(t *testing.T) {
 }
 
 func TestInactiveDatasetSettings(t *testing.T) {
+	t.Setenv("ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK", "")
 	t.Setenv("ENABLE_CLEAN_UNUSED_DATASETS_TASK", "")
 	t.Setenv("PLAN_PRO_CLEAN_DAY_SETTING", "")
 	t.Setenv("PLAN_SANDBOX_CLEAN_DAY_SETTING", "")
-	if c, err := LoadMaintenance(); err != nil || c.UnusedDatasets || c.ProDays != 7 || c.SandboxDays != 30 {
+	if c, err := LoadMaintenance(); err != nil || c.UnusedDatasets || c.NotifyDocuments || c.ProDays != 7 || c.SandboxDays != 30 {
 		t.Fatal(c, err)
 	}
+	t.Setenv("ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK", "true")
 	t.Setenv("ENABLE_CLEAN_UNUSED_DATASETS_TASK", "on")
 	t.Setenv("PLAN_PRO_CLEAN_DAY_SETTING", "10")
-	if c, err := LoadMaintenance(); err != nil || !c.UnusedDatasets || c.ProDays != 10 {
+	if c, err := LoadMaintenance(); err != nil || !c.UnusedDatasets || !c.NotifyDocuments || c.ProDays != 10 {
 		t.Fatal(c, err)
 	}
 	for _, k := range []string{"PLAN_PRO_CLEAN_DAY_SETTING", "PLAN_SANDBOX_CLEAN_DAY_SETTING", "CELERY_BEAT_SCHEDULER_TIME"} {

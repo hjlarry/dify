@@ -9,15 +9,15 @@ import (
 )
 
 type Maintenance struct {
-	Monitor                                        QueueMonitor
-	TriggerInterval                                time.Duration
-	TriggerBatch                                   int32
-	TriggerCredentialLead, TriggerSubscriptionLead int64
-	Zone                                           string
-	DayStep, OAuthDays, SandboxDays, ProDays       int
-	OAuth, Embeddings, UnusedDatasets              bool
-	TokenUsage, ConversationInterval               time.Duration
-	ConversationBatch                              int32
+	Monitor                                            QueueMonitor
+	TriggerInterval                                    time.Duration
+	TriggerBatch                                       int32
+	TriggerCredentialLead, TriggerSubscriptionLead     int64
+	Zone                                               string
+	DayStep, OAuthDays, SandboxDays, ProDays           int
+	OAuth, Embeddings, UnusedDatasets, NotifyDocuments bool
+	TokenUsage, ConversationInterval                   time.Duration
+	ConversationBatch                                  int32
 }
 
 func maintenanceEnabled(name string, defaultValue bool) (bool, error) {
@@ -86,6 +86,9 @@ func LoadMaintenance() (Maintenance, error) {
 				return c, errors.New("invalid " + name)
 			}
 		}
+	}
+	if c.NotifyDocuments, err = maintenanceEnabled("ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK", false); err != nil {
+		return c, err
 	}
 	if c.UnusedDatasets, err = maintenanceEnabled("ENABLE_CLEAN_UNUSED_DATASETS_TASK", false); err != nil {
 		return c, err

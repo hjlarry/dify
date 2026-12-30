@@ -167,6 +167,8 @@ The Worker checks plugin subscriptions every `TRIGGER_PROVIDER_REFRESH_INTERVAL`
 
 Eligibility requires an older dataset with older active, completed documents, no newer such documents and no newer query. The Worker rechecks the conditions under a dataset lock and skips outstanding indexing work. Disabling retains documents, segments and uploads. Index cleanup runs through retryable jobs for the affected nodes, so a shared vector collection stays available to other datasets. Re-enabling a document schedules index publication again.
 
+Set `ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK=true` to send a weekly digest on Monday at 10:00 in `LOG_TZ` (UTC by default). The job is off by default and requires a mail transport. It sends one localized digest to each active Cloud Team or Professional owner. Sandbox and non-Cloud records are marked handled without mail. Failed deliveries, missing owners and failed subscription checks remain pending for the next run. The Worker acknowledges only the records it read. A crash after sending and before acknowledgement may cause a duplicate.
+
 ### Dataset queue alerts
 
 Set `ENABLE_DATASETS_QUEUE_MONITOR=true` to check the Go dataset queue every `QUEUE_MONITOR_INTERVAL` minutes (30 by default). A warning is logged when the count reaches `QUEUE_MONITOR_THRESHOLD` (200). This counts due, unfinished PostgreSQL jobs, including expired leases. Delayed retries and live leases are excluded. Pending Celery deliveries must be drained before cutover.
