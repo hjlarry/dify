@@ -17,13 +17,18 @@ type entry struct {
 	SHA  string `json:"sha256"`
 }
 
+type agentGroup struct {
+	Skills []agentMember `json:"skills,omitempty"`
+	Files  []agentMember `json:"files,omitempty"`
+}
+
 type manifest struct {
-	Format  string         `json:"format"`
-	Version int            `json:"format_version"`
-	Apps    []entry        `json:"apps"`
-	Agents  map[string]any `json:"agent_resources,omitempty"`
-	Icons   []any          `json:"icons,omitempty"`
-	Tools   []any          `json:"workflow_tools,omitempty"`
+	Format  string                `json:"format"`
+	Version int                   `json:"format_version"`
+	Apps    []entry               `json:"apps"`
+	Agents  map[string]agentGroup `json:"agent_resources,omitempty"`
+	Icons   []agentMember         `json:"icons,omitempty"`
+	Tools   []any                 `json:"workflow_tools,omitempty"`
 }
 
 func (app entry) validPath() bool {

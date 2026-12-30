@@ -96,11 +96,15 @@ func (l AgentLimits) WriteAgentPackage(ctx context.Context, dst io.Writer, doc d
 	if idx.Icons, err = a.writeAssets(ctx, assets.Icons, l.Image); err != nil {
 		return err
 	}
+	return a.finish(ctx, raw, idx)
+}
+
+func (a *agentWriter) finish(ctx context.Context, raw []byte, idx any) error {
 	header, err := Encode(idx)
 	if err != nil {
 		return err
 	}
-	if int64(len(header)) > l.Document || int64(len(header)) > a.left {
+	if int64(len(header)) > a.limits.Document || int64(len(header)) > a.left {
 		return ErrAgentSize
 	}
 	for _, file := range []struct {
