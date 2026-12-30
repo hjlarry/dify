@@ -16,7 +16,14 @@ type PackageSkill struct {
 	Description string `json:"description"`
 	Priority    int    `json:"priority"`
 	Key         string `json:"-"`
+	Legacy      bool   `json:"-"`
 }
+type AgentExportSource struct {
+	App  Metadata
+	Site map[string]any
+	AgentPackageSource
+}
+
 type AgentPackageSource struct {
 	Metadata           AgentMetadata
 	Soul               string

@@ -34,9 +34,9 @@ func (s *Store) PrepareAgentDebug(ctx context.Context, sc domain.Scope, build bo
 	var result domain.AgentDebug
 	byApp := sc.Agent == ""
 	if byApp {
-		id, err := sqlc.New(s.Pool).RosterDebugAgent(ctx, sqlc.RosterDebugAgentParams{Tenant: sc.Tenant, App: sc.App})
+		id, err := s.RosterAgentForApp(ctx, sc)
 		if err != nil {
-			return result, missing(err, domain.ErrAgentMissing)
+			return result, err
 		}
 		sc.Agent = id
 	}

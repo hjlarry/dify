@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"strings"
 	"unicode"
 )
@@ -39,6 +40,15 @@ type Bindings struct {
 	Agent string    `json:"agent_id"`
 	IDs   []string  `json:"skill_ids"`
 	Data  []Binding `json:"data"`
+}
+
+func (b *Binding) ReadManifest(raw string) bool {
+	var m Manifest
+	if json.Unmarshal([]byte(raw), &m) != nil || m.Name == "" {
+		return false
+	}
+	b.Name, b.Display, b.Description = m.Name, DisplayName(m.Name, m.Display), m.Description
+	return true
 }
 
 // Old releases may have no manifest identity. Resolve from the original

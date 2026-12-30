@@ -156,7 +156,7 @@ WITH owner AS (
  AND b.config_snapshot_id=coalesce(nullif($4::text,'')::uuid,o.active_config_snapshot_id)
 )
 SELECT s.id::text AS skill_id,s.name,s.display_name,s.description,
- v.manifest,v.archive_size,v.hash_code,f.id::text AS archive_id
+ v.manifest,v.archive_size,v.hash_code,f.id::text AS archive_id,b.priority,f.file_key
 FROM selected b
 JOIN skills s ON s.id=b.skill_id AND s.tenant_id=b.tenant_id
 JOIN skill_versions v ON v.id=s.latest_published_version_id AND v.skill_id=s.id
@@ -180,6 +180,8 @@ type RuntimeAgentSkillsRow struct {
 	ArchiveSize int64  `json:"archive_size"`
 	HashCode    string `json:"hash_code"`
 	ArchiveID   string `json:"archive_id"`
+	Priority    int32  `json:"priority"`
+	FileKey     string `json:"file_key"`
 }
 
 // Snapshot membership is immutable. The bound skill itself always resolves
@@ -207,6 +209,8 @@ func (q *Queries) RuntimeAgentSkills(ctx context.Context, arg RuntimeAgentSkills
 			&i.ArchiveSize,
 			&i.HashCode,
 			&i.ArchiveID,
+			&i.Priority,
+			&i.FileKey,
 		); err != nil {
 			return nil, err
 		}

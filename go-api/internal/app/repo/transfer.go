@@ -17,19 +17,30 @@ import (
 
 // A repeatable read keeps the exported app, site, model and requested workflow
 // consistent even when the editor publishes a new version during the export.
+func readExportApp(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string) (sqlc.ReadAppsRow, error) {
+	rows, err := q.ReadApps(ctx, sqlc.ReadAppsParams{App: scope.App, Tenant: scope.Tenant, Account: scope.Account, Mode: mode, Detail: true, Unrestricted: true, PageLimit: 1})
+	if err != nil {
+		return sqlc.ReadAppsRow{}, err
+	}
+	if len(rows) != 1 || rows[0].ID != scope.App {
+		return sqlc.ReadAppsRow{}, domain.ErrMissing
+	}
+	return rows[0], nil
+}
+
+func exportAppMetadata(a sqlc.ReadAppsRow) domain.Metadata {
+	return domain.Metadata{Mode: a.Mode, Name: a.Name, Description: a.Description, IconType: a.IconType, Icon: a.Icon, IconBackground: a.IconBackground, AnswerIcon: a.UseIconAsAnswerIcon}
+}
+
 func (s *Store) Export(ctx context.Context, scope domain.Scope, version string, secrets bool) (domain.Document, error) {
 	var doc domain.Document
 	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		rows, err := q.ReadApps(ctx, sqlc.ReadAppsParams{App: scope.App, Tenant: scope.Tenant, Account: scope.Account, Mode: "all", Detail: true, Unrestricted: true, PageLimit: 1})
+		a, err := readExportApp(ctx, q, scope, "all")
 		if err != nil {
 			return err
 		}
-		if len(rows) != 1 || rows[0].ID != scope.App {
-			return domain.ErrMissing
-		}
-		a := rows[0]
-		doc.App = domain.Metadata{Mode: a.Mode, Name: a.Name, Description: a.Description, IconType: a.IconType, Icon: a.Icon, IconBackground: a.IconBackground, AnswerIcon: a.UseIconAsAnswerIcon}
+		doc.App = exportAppMetadata(a)
 		site, err := record(a.Site)
 		if err != nil {
 			return err

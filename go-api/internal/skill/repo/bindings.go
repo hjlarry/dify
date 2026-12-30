@@ -150,9 +150,7 @@ func (s *Store) References(ctx context.Context, sc domain.Scope, id string) ([]d
 }
 
 func (s *Store) publishedIdentity(ctx context.Context, tenant, id, manifest string, b *domain.Binding) error {
-	var m domain.Manifest
-	if json.Unmarshal([]byte(manifest), &m) == nil && m.Name != "" {
-		b.Name, b.Display, b.Description = m.Name, domain.DisplayName(m.Name, m.Display), m.Description
+	if b.ReadManifest(manifest) {
 		return nil
 	}
 	data, err := s.content(ctx, tenant, id, true)

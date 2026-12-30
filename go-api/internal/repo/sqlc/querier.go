@@ -143,6 +143,8 @@ type Querier interface {
 	// Only a completed Agent node can publish its validated top-level files.
 	// A workflow can replay a node or retry structured output with another run.
 	AgentOutputPublications(ctx context.Context, arg AgentOutputPublicationsParams) ([]AgentOutputPublicationsRow, error)
+	AgentPackageFiles(ctx context.Context, arg AgentPackageFilesParams) ([]AgentPackageFilesRow, error)
+	AgentPackageOwner(ctx context.Context, arg AgentPackageOwnerParams) (AgentPackageOwnerRow, error)
 	// Only an acknowledged, successful direct child of the exact message may
 	// publish a card. Re-read this chain for downloads as well as history.
 	AgentReplyDeliveries(ctx context.Context, arg AgentReplyDeliveriesParams) ([]AgentReplyDeliveriesRow, error)
@@ -160,6 +162,9 @@ type Querier interface {
 	AgentVersionHistory(ctx context.Context, arg AgentVersionHistoryParams) (string, error)
 	AgentVersionOwner(ctx context.Context, arg AgentVersionOwnerParams) (string, error)
 	AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error)
+	// YAML carries metadata only. An empty shared selection falls back to its
+	// published bindings. Binary packages use RuntimeAgentSkills instead.
+	AgentYAMLSkills(ctx context.Context, arg AgentYAMLSkillsParams) ([]AgentYAMLSkillsRow, error)
 	AllWorkspaces(ctx context.Context, arg AllWorkspacesParams) ([]AllWorkspacesRow, error)
 	// The source rows are the durable object manifest. Never delete cross-app
 	// references, or delete database evidence before object storage acknowledges.
