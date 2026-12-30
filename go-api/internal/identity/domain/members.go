@@ -73,3 +73,18 @@ func (m MemberTarget) CanRemove(rbac bool) error {
 	}
 	return nil
 }
+
+type InnerMember struct {
+	Tenant, Account, Email, Role, Operator string
+}
+
+func (m InnerMember) ValidateRole() error {
+	switch m.Role {
+	case "admin", "editor", "normal", "dataset_operator":
+		return nil
+	case "owner":
+		return Reject(400, "invalid_role", "cannot join workspace as owner.")
+	default:
+		return Reject(400, "invalid_role", "invalid workspace member role.")
+	}
+}

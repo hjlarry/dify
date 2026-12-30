@@ -117,3 +117,75 @@ func TestMemberChange(t *testing.T) {
 		t.Fatal("RBAC role invalidation", total, err)
 	}
 }
+
+func TestJoinWorkspaceMember(t *testing.T) {
+	db := pgtest.Open(t)
+	ctx := t.Context()
+	s := repo.New(db, t.TempDir())
+	tenant, owner, id, space := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, db, query, args...) }
+	exec("INSERT INTO tenants(id,name) VALUES($1,'Office')", tenant)
+	exec("INSERT INTO accounts(id,name,email,status) VALUES($1,'Owner','owner@example.org','active'),($2,'New','New@example.org','uninitialized')", owner, id)
+	exec("INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'owner')", tenant, owner)
+	exec(`INSERT INTO knowledge_fs_control_spaces(id,tenant_id,knowledge_space_id,knowledge_space_revision,owner_account_id,state,resource_version,provisioning_key)
+ VALUES($1,$2,$3,9,$4,'active',20,'space')`, space, tenant, uuid.NewString(), owner)
+	input := domain.InnerMember{Tenant: tenant, Account: id, Email: "new@example.org", Role: "normal"}
+	if _, err := s.JoinWorkspaceMember(ctx, input); !errors.Is(err, domain.ErrAccountMissing) {
+		t.Fatal(err)
+	}
+	input.Email = "New@example.org"
+	if created, err := s.JoinWorkspaceMember(ctx, input); !errors.Is(err, domain.ErrUnavailable) || created {
+		t.Fatal("missing authorization state", created, err)
+	}
+	var ok bool
+	if err := db.QueryRow(ctx, `SELECT status='uninitialized' AND NOT EXISTS(SELECT 1 FROM tenant_account_joins WHERE account_id=$1) FROM accounts WHERE id=$1`, id).Scan(&ok); err != nil || !ok {
+		t.Fatal("partial mutation", err)
+	}
+	exec("INSERT INTO knowledge_fs_authorization_revisions(tenant_id,control_space_id,membership_epoch,revoke_sequence) VALUES($1,$2,3,10)", tenant, space)
+	type reply struct {
+		added bool
+		err   error
+	}
+	done := make(chan reply, 8)
+	for range cap(done) {
+		go func() { added, err := s.JoinWorkspaceMember(ctx, input); done <- reply{added, err} }()
+	}
+	count := 0
+	for range cap(done) {
+		r := <-done
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		if r.added {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatal(count)
+	}
+	check := func(role string, epoch, outbox int) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `SELECT a.status='active' AND a.initialized_at IS NOT NULL AND NOT j.current AND j.role=$3 AND r.membership_epoch=$4
+ AND (SELECT count(*) FROM knowledge_fs_lifecycle_outbox WHERE tenant_id=$1)=$5
+ FROM tenant_account_joins j JOIN accounts a ON j.account_id=a.id JOIN knowledge_fs_authorization_revisions r ON r.tenant_id=j.tenant_id
+ WHERE j.tenant_id=$1 AND j.account_id=$2`, tenant, id, role, epoch, outbox).Scan(&ok); err != nil || !ok {
+			t.Fatal("membership mismatch", role, err)
+		}
+	}
+	check("normal", 4, 0)
+	claims, _ := json.Marshal(map[string]string{"subject": "dify-account:" + id, "caller_kind": "interactive", "grant_id": uuid.NewString()})
+	exec("INSERT INTO knowledge_fs_capability_issuance_audits(tenant_id,control_space_id,trace_id,jti_hash,claims_summary) VALUES($1,$2,'trace','key',$3)", tenant, space, claims)
+	input.Role = "editor"
+	if created, err := s.JoinWorkspaceMember(ctx, input); err != nil || created {
+		t.Fatal(created, err)
+	}
+	check("editor", 5, 1)
+	exec("DELETE FROM knowledge_fs_authorization_revisions WHERE tenant_id=$1", tenant)
+	input.Role = "admin"
+	if _, err := s.JoinWorkspaceMember(ctx, input); !errors.Is(err, domain.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if target, err := s.MemberTarget(ctx, tenant, owner, id); err != nil || target.Role != "editor" {
+		t.Fatal("failed rollback", err)
+	}
+}

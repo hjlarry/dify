@@ -112,3 +112,73 @@ func (s *Store) InvalidateRoles(ctx context.Context, tenant, member string) erro
 		return queueMemberRevokes(ctx, q, tenant, spaces, nil, "workspace_rbac_role_changed")
 	})
 }
+
+// JoinWorkspaceMember serializes the upsert with removal and invitations.
+// The administrative endpoint never changes the user's current workspace.
+func (s *Store) JoinWorkspaceMember(ctx context.Context, m domain.InnerMember) (bool, error) {
+	if err := m.ValidateRole(); err != nil {
+		return false, err
+	}
+	tenant, err := uuid.Parse(m.Tenant)
+	if err != nil {
+		return false, domain.ErrNoWorkspace
+	}
+	m.Tenant = tenant.String()
+	created := false
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockInvitedWorkspace(ctx, m.Tenant); err != nil {
+			return notFound(err, domain.ErrNoWorkspace)
+		}
+		id, err := uuid.Parse(m.Account)
+		if err != nil {
+			return domain.ErrAccountMissing
+		}
+		m.Account = id.String()
+		account, err := q.LockActivationAccount(ctx, m.Account)
+		if err != nil {
+			return notFound(err, domain.ErrAccountMissing)
+		}
+		if account.Email != m.Email {
+			return domain.ErrAccountMissing
+		}
+		rows, err := q.LockMemberMutation(ctx, sqlc.LockMemberMutationParams{Tenant: m.Tenant, Accounts: []string{m.Account}})
+		if err != nil {
+			return err
+		}
+		var join, previous string
+		for _, row := range rows {
+			if row.Account == m.Account {
+				join, previous = row.Membership, row.Role
+				break
+			}
+		}
+		if account.Status == "uninitialized" {
+			if err = q.ActivateJoinedAccount(ctx, m.Account); err != nil {
+				return err
+			}
+		}
+		created = join == ""
+		switch {
+		case created:
+			err = q.AcceptMembership(ctx, sqlc.AcceptMembershipParams{Tenant: m.Tenant, Account: m.Account, Role: m.Role})
+		case previous == m.Role:
+			return nil
+		default:
+			var n int64
+			n, err = q.ChangeWorkspaceRole(ctx, sqlc.ChangeWorkspaceRoleParams{Tenant: m.Tenant, Account: m.Account, Membership: join, Previous: previous, NewRole: m.Role})
+			if err == nil && n != 1 {
+				return domain.ErrMembershipChanged
+			}
+		}
+		if err != nil {
+			return err
+		}
+		spaces, err := advanceMembership(ctx, q, m.Tenant)
+		if err != nil || created {
+			return err
+		}
+		return queueMemberRevokes(ctx, q, m.Tenant, spaces, []string{m.Account}, "workspace_role_changed")
+	})
+	return created && err == nil, err
+}

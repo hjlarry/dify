@@ -101,6 +101,7 @@ type AccountStore interface {
 	PrepareInvitation(context.Context, ConsoleSubject, PrepareInvitation) (PreparedInvitation, error)
 	CountMembers(context.Context, string) (int64, error)
 	NonmemberEmails(context.Context, string, []string) (map[string]string, error)
+	JoinWorkspaceMember(ctx context.Context, member InnerMember) (created bool, err error)
 	MemberTarget(context.Context, string, string, string) (MemberTarget, error)
 	InvalidateRoles(context.Context, string, string) error
 	ChangeMemberRole(context.Context, MemberTarget, string, bool) error
