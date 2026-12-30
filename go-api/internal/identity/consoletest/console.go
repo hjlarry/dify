@@ -90,7 +90,13 @@ func (c *Console) Do(method, path, media string, body io.Reader, want int) []byt
 			req.Header.Set("X-CSRF-Token", cookie.Value)
 		}
 	}
-	r, err := c.Client.Do(req)
+	client := *c.Client
+	// Setup creates both workspace and deployment keys. The full race suite
+	// runs many independent installations concurrently on the same host.
+	if method == http.MethodPost && path == "/console/api/setup" {
+		client.Timeout = 30 * time.Second
+	}
+	r, err := client.Do(req)
 	if err != nil {
 		c.T.Fatal(err)
 	}
