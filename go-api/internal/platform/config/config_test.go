@@ -140,18 +140,19 @@ func TestAccountDeletionTTL(t *testing.T) {
 }
 
 func TestAgentPackageLimits(t *testing.T) {
-	for _, key := range []string{"AGENT_PACKAGE_MAX_BYTES", "AGENT_PACKAGE_MAX_MANIFEST_BYTES", "AGENT_PACKAGE_MAX_ENTRIES"} {
+	for _, key := range []string{"AGENT_PACKAGE_MAX_BYTES", "AGENT_PACKAGE_MAX_MANIFEST_BYTES", "AGENT_PACKAGE_MAX_ENTRIES", "APP_PACKAGE_MAX_WORKFLOW_TOOLS"} {
 		t.Setenv(key, "")
 	}
 	c := LoadFromEnv()
-	if c.AgentPackageBytes != 512<<20 || c.AgentManifestBytes != 5<<20 || c.AgentPackageEntries != 5000 {
+	if c.AgentPackageBytes != 512<<20 || c.AgentManifestBytes != 5<<20 || c.AgentPackageEntries != 5000 || c.AgentPackageTools != 20 {
 		t.Fatal("Agent package defaults")
 	}
 	t.Setenv("AGENT_PACKAGE_MAX_BYTES", "7000000")
 	t.Setenv("AGENT_PACKAGE_MAX_MANIFEST_BYTES", "1024")
+	t.Setenv("APP_PACKAGE_MAX_WORKFLOW_TOOLS", "3")
 	t.Setenv("AGENT_PACKAGE_MAX_ENTRIES", "30")
 	c = LoadFromEnv()
-	if c.AgentPackageBytes != 7000000 || c.AgentManifestBytes != 1024 || c.AgentPackageEntries != 30 {
+	if c.AgentPackageBytes != 7000000 || c.AgentManifestBytes != 1024 || c.AgentPackageEntries != 30 || c.AgentPackageTools != 3 {
 		t.Fatal("Agent package overrides")
 	}
 }

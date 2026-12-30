@@ -17,7 +17,7 @@ const rosterFormat = "dify.roster-agent"
 
 type AgentLimits struct {
 	Bytes, Document, Image int64
-	Entries                int
+	Entries, Tools         int
 	Skill                  skill.Limits
 }
 

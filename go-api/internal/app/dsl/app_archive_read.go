@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"maps"
+	"os"
 	"slices"
 	"unicode/utf8"
 
@@ -13,6 +14,8 @@ import (
 
 type AppArchive struct {
 	DSL    string
+	Tools  []domain.PackagedTool
+	source *os.File
 	Agents map[string]any
 	Site   map[string]any
 	Assets domain.AppAssets
@@ -42,14 +45,17 @@ func (l AgentLimits) ReadPackage(ctx context.Context, r io.ReaderAt, size int64)
 	if err != nil || agent != nil {
 		return nil, agent, err
 	}
-	app, err := l.readApp(ctx, files, header)
+	app, err := l.readApp(ctx, files, header, false)
 	return app, nil, err
 }
 
-func (l AgentLimits) readApp(ctx context.Context, files packageIndex, header []byte) (*AppArchive, error) {
+func (l AgentLimits) readApp(ctx context.Context, files packageIndex, header []byte, bundled bool) (*AppArchive, error) {
 	var m manifest
-	if packageYAML(header, &m) != nil || m.Format != "dify.app" || m.Version != 1 && m.Version != 2 || len(m.Apps) != 1 || len(m.Tools) != 0 {
+	if packageYAML(header, &m) != nil || m.Format != "dify.app" || m.Version != 1 && m.Version != 2 || len(m.Apps) != 1 || len(m.Tools) > 0 && (bundled || m.Version == 1) {
 		return nil, ErrPackage
+	}
+	if len(m.Tools) > l.Tools {
+		return nil, ErrAgentSize
 	}
 	app := m.Apps[0]
 	if !app.validPath() || utf8.RuneCountInString(app.Path) > 255 || app.Size < 1 || !packageDigest.MatchString(app.SHA) {
@@ -60,6 +66,7 @@ func (l AgentLimits) readApp(ctx context.Context, files packageIndex, header []b
 		return nil, err
 	}
 	p := &AppArchive{ArchiveResources: newResources(files), Assets: domain.AppAssets{Agents: map[string]domain.AgentAssets{}}}
+	p.Tools = m.Tools
 	p.DSL = b.String()
 	var raw map[string]any
 	if packageYAML(b.Bytes(), &raw) != nil {
@@ -94,11 +101,26 @@ func (l AgentLimits) readApp(ctx context.Context, files packageIndex, header []b
 	agents, err := p.Assets.ReadPackages(raw)
 	p.Agents = agents
 	p.Site, _ = raw["site"].(map[string]any)
+	for _, tool := range p.Tools {
+		if expected[tool.Path] || files[tool.Path] == nil || p.members[tool.ID].ID != "" {
+			return nil, ErrPackage
+		}
+		expected[tool.Path] = true
+	}
+	data, _ := raw["app"].(map[string]any)
+	if bundled && data["mode"] != "workflow" || (bundled || len(p.Tools) > 0) && !confirmedPackageVersion(raw["version"]) {
+		return nil, ErrPackage
+	}
 	if len(expected) != len(files) || err != nil {
 		return nil, ErrPackage
 	}
 	if err := l.checkMembers(ctx, &p.ArchiveResources, all); err != nil {
 		return nil, err
+	}
+	if len(p.Tools) > 0 {
+		if err := l.checkTools(ctx, p); err != nil {
+			return nil, err
+		}
 	}
 	return p, nil
 }

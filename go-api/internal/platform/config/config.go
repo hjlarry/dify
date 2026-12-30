@@ -51,6 +51,7 @@ type Config struct {
 	RBACEnabled                           bool
 	AgentPackageBytes, AgentManifestBytes int64
 	AgentPackageEntries                   int
+	AgentPackageTools                     int
 	SkillMaxEntries                       int
 	SkillMaxBytes                         int64
 	SkillMaxReadme                        int64
@@ -139,6 +140,7 @@ func LoadFromEnv() Config {
 
 		AgentPackageBytes:      int64(envIntOr("AGENT_PACKAGE_MAX_BYTES", 512<<20)),
 		AgentManifestBytes:     int64(envIntOr("AGENT_PACKAGE_MAX_MANIFEST_BYTES", 5<<20)),
+		AgentPackageTools:      envIntOr("APP_PACKAGE_MAX_WORKFLOW_TOOLS", 20),
 		AgentPackageEntries:    envIntOr("AGENT_PACKAGE_MAX_ENTRIES", 5000),
 		SkillMaxEntries:        envIntOr("SKILL_PACKAGE_MAX_ENTRIES", 5000),
 		SkillMaxBytes:          int64(envIntOr("SKILL_PACKAGE_MAX_UNCOMPRESSED_BYTES", 200<<20)),

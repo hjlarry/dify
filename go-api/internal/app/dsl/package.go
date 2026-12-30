@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
 )
 
 var ErrPackage = errors.New("Invalid App package")
@@ -28,7 +30,7 @@ type manifest struct {
 	Apps    []entry               `json:"apps"`
 	Agents  map[string]agentGroup `json:"agent_resources,omitempty"`
 	Icons   []agentMember         `json:"icons,omitempty"`
-	Tools   []any                 `json:"workflow_tools,omitempty"`
+	Tools   []domain.PackagedTool `json:"workflow_tools,omitempty"`
 }
 
 func (app entry) validPath() bool {

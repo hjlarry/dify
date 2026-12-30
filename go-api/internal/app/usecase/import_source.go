@@ -134,6 +134,9 @@ func (s *Service) importPackage(ctx context.Context, sc domain.Scope, in Source,
 	if err = s.requireImport(ctx, sc, "dsl"); err != nil {
 		return result, err
 	}
+	if len(app.Tools) > 0 {
+		return result, errInvalidAgentPackage
+	}
 	return s.apply(ctx, sc, domain.PendingImport{ImportOptions: in.ImportOptions, Content: app.DSL}, result, false, app)
 }
 
