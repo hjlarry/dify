@@ -78,6 +78,46 @@ func (q *Queries) ClaimUpgrade(ctx context.Context, receipt string) (ClaimUpgrad
 	return i, err
 }
 
+const completeUpgradeDocument = `-- name: CompleteUpgradeDocument :execrows
+WITH finished AS (
+ UPDATE knowledge_fs_upgrade_documents d SET status='succeeded',updated_at=now(),
+ new_document_asset_id=$1::text::uuid,new_logical_document_id=$2::text::uuid,
+ compilation_job_id=NULLIF($3::text,'')::uuid
+ WHERE d.id=$4::text::uuid AND d.job_id=$5::text::uuid AND d.status='processing'
+ AND d.staged_upload_id IS NOT NULL
+ RETURNING d.job_id,d.id,d.old_upload_file_id
+), released AS (
+ UPDATE knowledge_fs_upgrade_file_leases l SET status='released',released_at=now(),updated_at=now()
+ FROM finished f WHERE l.job_id=f.job_id AND l.old_upload_file_id=f.old_upload_file_id AND l.released_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM knowledge_fs_upgrade_documents i
+  WHERE i.job_id=f.job_id AND i.old_upload_file_id=f.old_upload_file_id AND i.id<>f.id AND i.status<>'succeeded')
+)
+UPDATE knowledge_fs_upgrade_jobs j SET completed_documents=completed_documents+1
+FROM finished f WHERE j.id=f.job_id
+`
+
+type CompleteUpgradeDocumentParams struct {
+	Asset       string `json:"asset"`
+	Logical     string `json:"logical"`
+	Compilation string `json:"compilation"`
+	Item        string `json:"item"`
+	Job         string `json:"job"`
+}
+
+func (q *Queries) CompleteUpgradeDocument(ctx context.Context, arg CompleteUpgradeDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeUpgradeDocument,
+		arg.Asset,
+		arg.Logical,
+		arg.Compilation,
+		arg.Item,
+		arg.Job,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const completeUpgradeSource = `-- name: CompleteUpgradeSource :execrows
 WITH source AS (
  UPDATE knowledge_fs_upgrade_sources SET status='succeeded',updated_at=now(),
@@ -164,6 +204,32 @@ func (q *Queries) CreateUpgrade(ctx context.Context, arg CreateUpgradeParams) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const failUpgradeDocument = `-- name: FailUpgradeDocument :execrows
+UPDATE knowledge_fs_upgrade_documents SET status='failed',last_error_code=$1::text,
+ last_error_message=$2::text,updated_at=now()
+ WHERE id=$3::text::uuid AND job_id=$4::text::uuid AND status='processing'
+`
+
+type FailUpgradeDocumentParams struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Item    string `json:"item"`
+	Job     string `json:"job"`
+}
+
+func (q *Queries) FailUpgradeDocument(ctx context.Context, arg FailUpgradeDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failUpgradeDocument,
+		arg.Code,
+		arg.Message,
+		arg.Item,
+		arg.Job,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const failUpgradeSource = `-- name: FailUpgradeSource :execrows
@@ -323,6 +389,40 @@ func (q *Queries) LockRetryUpgrade(ctx context.Context, arg LockRetryUpgradePara
 	return i, err
 }
 
+const rememberUpgradeStage = `-- name: RememberUpgradeStage :execrows
+WITH owned AS (
+ SELECT id FROM knowledge_fs_upgrade_jobs WHERE tenant_id=$3::text::uuid
+ AND id=$4::text::uuid AND status='running' AND stage='submitting_documents'
+ AND celery_task_id=$5::text AND updated_at>now()-interval '660 seconds' FOR UPDATE
+)
+UPDATE knowledge_fs_upgrade_documents d SET staged_upload_id=$1::text::uuid,updated_at=now()
+FROM owned WHERE d.job_id=owned.id AND d.id=$2::text::uuid AND d.status='processing'
+ AND d.staged_upload_id IS NULL
+`
+
+type RememberUpgradeStageParams struct {
+	Upload  string `json:"upload"`
+	Item    string `json:"item"`
+	Tenant  string `json:"tenant"`
+	Job     string `json:"job"`
+	Receipt string `json:"receipt"`
+}
+
+// Commit the local stage reference before starting the remote upload.
+func (q *Queries) RememberUpgradeStage(ctx context.Context, arg RememberUpgradeStageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rememberUpgradeStage,
+		arg.Upload,
+		arg.Item,
+		arg.Tenant,
+		arg.Job,
+		arg.Receipt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renewUpgradeFiles = `-- name: RenewUpgradeFiles :exec
 UPDATE knowledge_fs_upgrade_file_leases SET status='active',expires_at=now()+interval '7 days'
 WHERE job_id=$1::text::uuid AND released_at IS NULL
@@ -392,6 +492,34 @@ func (q *Queries) SnapshotUpgradeSources(ctx context.Context, arg SnapshotUpgrad
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const startUpgradeDocument = `-- name: StartUpgradeDocument :one
+UPDATE knowledge_fs_upgrade_documents d SET status='processing',updated_at=now()
+WHERE d.id=(SELECT i.id FROM knowledge_fs_upgrade_documents i
+ WHERE i.job_id=$1::text::uuid AND i.tenant_id=$2::text::uuid
+ AND i.data_source_type='upload_file' AND i.status IN ('pending','processing')
+ ORDER BY i.id LIMIT 1 FOR UPDATE)
+RETURNING d.id::text AS id,COALESCE(d.old_upload_file_id::text,'')::text AS upload_id,
+ COALESCE(d.staged_upload_id::text,'')::text AS staged_id
+`
+
+type StartUpgradeDocumentParams struct {
+	Job    string `json:"job"`
+	Tenant string `json:"tenant"`
+}
+
+type StartUpgradeDocumentRow struct {
+	ID       string `json:"id"`
+	UploadID string `json:"upload_id"`
+	StagedID string `json:"staged_id"`
+}
+
+func (q *Queries) StartUpgradeDocument(ctx context.Context, arg StartUpgradeDocumentParams) (StartUpgradeDocumentRow, error) {
+	row := q.db.QueryRow(ctx, startUpgradeDocument, arg.Job, arg.Tenant)
+	var i StartUpgradeDocumentRow
+	err := row.Scan(&i.ID, &i.UploadID, &i.StagedID)
+	return i, err
 }
 
 const startUpgradeSource = `-- name: StartUpgradeSource :one

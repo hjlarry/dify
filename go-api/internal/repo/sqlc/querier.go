@@ -347,6 +347,7 @@ type Querier interface {
 	// Recheck the binding before issuing any session for this subject.
 	CompleteSocialLogin(ctx context.Context, arg CompleteSocialLoginParams) (int64, error)
 	CompleteStagedUpload(ctx context.Context, arg CompleteStagedUploadParams) (int64, error)
+	CompleteUpgradeDocument(ctx context.Context, arg CompleteUpgradeDocumentParams) (int64, error)
 	CompleteUpgradeSource(ctx context.Context, arg CompleteUpgradeSourceParams) (int64, error)
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
@@ -604,6 +605,7 @@ type Querier interface {
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FailArchiveDeletion(ctx context.Context, arg FailArchiveDeletionParams) (int64, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
+	FailUpgradeDocument(ctx context.Context, arg FailUpgradeDocumentParams) (int64, error)
 	FailUpgradeSource(ctx context.Context, arg FailUpgradeSourceParams) (int64, error)
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
@@ -1140,6 +1142,8 @@ type Querier interface {
 	// Fetch both revisions, surface flags and the last draft test in one snapshot.
 	// Compare timestamps in PostgreSQL before converting to API epoch seconds.
 	ReleaseSnapshot(ctx context.Context, arg ReleaseSnapshotParams) ([]ReleaseSnapshotRow, error)
+	// Commit the local stage reference before starting the remote upload.
+	RememberUpgradeStage(ctx context.Context, arg RememberUpgradeStageParams) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
@@ -1385,6 +1389,7 @@ type Querier interface {
 	StartSpaceDeletion(ctx context.Context, arg StartSpaceDeletionParams) (int64, error)
 	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)
 	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
+	StartUpgradeDocument(ctx context.Context, arg StartUpgradeDocumentParams) (StartUpgradeDocumentRow, error)
 	// The parent delivery holds the job lock, including during item selection.
 	StartUpgradeSource(ctx context.Context, arg StartUpgradeSourceParams) (StartUpgradeSourceRow, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error)

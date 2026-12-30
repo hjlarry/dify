@@ -169,3 +169,83 @@ func TestUpgradeSourceHandoff(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestUpgradeDocumentHandoff(t *testing.T) {
+	s, a, _ := spaceAdmin(t)
+	ctx := t.Context()
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, query, args...) }
+	job, file := uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
+ idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot,stage,new_control_space_id,total_documents)
+ VALUES($1,$2,gen_random_uuid(),$3,$3,'doc-job',now(),'{}','{}','[]','[]','submitting_documents',$4,2)`, job, a.Tenant, a.Account, a.Control)
+	exec(`INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,old_document_id,old_upload_file_id,name,data_source_type,
+ data_source_info,metadata_snapshot,desired_enabled,legacy_archived,legacy_indexing_status)
+ SELECT gen_random_uuid(),$1,$2,gen_random_uuid(),$3,'file','upload_file','{}','{}',true,false,'completed' FROM generate_series(1,2)`, job, a.Tenant, file)
+	exec(`INSERT INTO knowledge_fs_upgrade_file_leases(id,job_id,old_upload_file_id,expires_at)
+ VALUES(gen_random_uuid(),$1,$2,now()+interval '7 days')`, job, file)
+	var remote string
+	if err := s.Pool.QueryRow(ctx, `SELECT knowledge_space_id::text FROM knowledge_fs_control_spaces WHERE id=$1`, a.Control).Scan(&remote); err != nil {
+		t.Fatal(err)
+	}
+	claim := func() domain.UpgradeStep {
+		t.Helper()
+		j, err := s.ClaimUpgrade(ctx)
+		if err != nil || j == nil {
+			t.Fatal(err)
+		}
+		return *j
+	}
+	reclaim := func() domain.UpgradeStep {
+		exec(`UPDATE knowledge_fs_upgrade_jobs SET updated_at=now()-interval '12 minutes' WHERE id=$1`, job)
+		return claim()
+	}
+	for n := 0; n < 2; n++ {
+		j := claim()
+		if j.File != file || j.Staged != "" || int(j.CompletedDocuments) != n {
+			t.Fatal(j)
+		}
+		stage := newStage(t, s, a)
+		if err := s.RememberUpgradeStage(ctx, j, stage.ID); err != nil {
+			t.Fatal(err)
+		}
+		resumed := reclaim()
+		if resumed.Staged != stage.ID || resumed.Item != j.Item {
+			t.Fatal(resumed)
+		}
+		if err := s.RememberUpgradeStage(ctx, j, uuid.NewString()); !errors.Is(err, domain.ErrLifecycleLease) {
+			t.Fatal(err)
+		}
+		opened, err := s.BeginStageClaim(ctx, stage.StageKey, a.Control)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := s.PrepareStage(ctx, opened, remote, uuid.NewString())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done, err := s.FinishStage(ctx, prepared, uuid.NewString(), uuid.NewString())
+		if err != nil {
+			t.Fatal(err)
+		}
+		newer := reclaim()
+		after, err := s.BeginStageClaim(ctx, stage.StageKey, a.Control)
+		if err != nil || newer.Staged != stage.ID || after != done || after.Status != "claimed" {
+			t.Fatal(after, err)
+		}
+		out := domain.UpgradeOutcome{Asset: after.Asset, Compilation: after.Job, Document: uuid.NewString()}
+		if err := s.SettleUpgrade(ctx, resumed, out); !errors.Is(err, domain.ErrLifecycleLease) {
+			t.Fatal(err)
+		}
+		if err := s.SettleUpgrade(ctx, newer, out); err != nil {
+			t.Fatal(err)
+		}
+		var released bool
+		err = s.Pool.QueryRow(ctx, `SELECT released_at IS NOT NULL AND status='released' FROM knowledge_fs_upgrade_file_leases WHERE job_id=$1`, job).Scan(&released)
+		if err != nil || released != (n == 1) {
+			t.Fatal(n, err, released)
+		}
+	}
+	if v := claim(); v.Item != "" || v.CompletedDocuments != 2 {
+		t.Fatal(v)
+	}
+}

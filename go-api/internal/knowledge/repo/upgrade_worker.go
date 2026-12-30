@@ -49,6 +49,13 @@ func (s *Store) ClaimUpgrade(ctx context.Context) (*domain.UpgradeStep, error) {
 				return err
 			}
 		}
+		if j.Stage == "submitting_documents" {
+			doc, err := q.StartUpgradeDocument(ctx, sqlc.StartUpgradeDocumentParams{Job: j.Job, Tenant: j.Tenant})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			j.Item, j.File, j.Staged = doc.ID, doc.UploadID, doc.StagedID
+		}
 		return q.RenewUpgradeFiles(ctx, j.Job)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -98,6 +105,13 @@ func (s *Store) SettleUpgrade(ctx context.Context, j domain.UpgradeStep, out dom
 			return upgradeChanged(q.CompleteUpgradeSource(ctx, sqlc.CompleteUpgradeSourceParams{Job: j.Job, Item: j.Item,
 				ConnectionID: out.Connection, SourceID: out.Source, Workflow: out.Workflow, Warning: out.Warning}))
 		}
+		if j.Stage == "submitting_documents" {
+			if p.Failure != "" {
+				return upgradeChanged(q.FailUpgradeDocument(ctx, sqlc.FailUpgradeDocumentParams{Job: j.Job, Item: j.Item, Code: p.Failure, Message: p.Reason}))
+			}
+			return upgradeChanged(q.CompleteUpgradeDocument(ctx, sqlc.CompleteUpgradeDocumentParams{Job: j.Job, Item: j.Item,
+				Asset: out.Asset, Logical: out.Document, Compilation: out.Compilation}))
+		}
 		return domain.ErrLifecycleLease
 	})
 }
@@ -128,4 +142,9 @@ func startUpgradeSource(ctx context.Context, q *sqlc.Queries, j *domain.UpgradeS
 	delete(j.Source, "legacy_credential_id")
 	delete(j.Source, "legacy_workspace_id")
 	return nil
+}
+
+func (s *Store) RememberUpgradeStage(ctx context.Context, j domain.UpgradeStep, id string) error {
+	return upgradeChanged(sqlc.New(s.Pool).RememberUpgradeStage(ctx, sqlc.RememberUpgradeStageParams{
+		Tenant: j.Tenant, Job: j.Job, Item: j.Item, Receipt: j.Receipt, Upload: id}))
 }

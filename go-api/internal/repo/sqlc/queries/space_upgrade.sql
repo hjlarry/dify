@@ -176,3 +176,45 @@ WITH source AS (
 UPDATE knowledge_fs_upgrade_jobs j SET completed_sources=completed_sources+1,
  completed_documents=completed_documents+(SELECT count(*)::int FROM docs)
 FROM source s WHERE j.id=s.job_id;
+
+-- name: StartUpgradeDocument :one
+UPDATE knowledge_fs_upgrade_documents d SET status='processing',updated_at=now()
+WHERE d.id=(SELECT i.id FROM knowledge_fs_upgrade_documents i
+ WHERE i.job_id=sqlc.arg(job)::text::uuid AND i.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND i.data_source_type='upload_file' AND i.status IN ('pending','processing')
+ ORDER BY i.id LIMIT 1 FOR UPDATE)
+RETURNING d.id::text AS id,COALESCE(d.old_upload_file_id::text,'')::text AS upload_id,
+ COALESCE(d.staged_upload_id::text,'')::text AS staged_id;
+
+-- Commit the local stage reference before starting the remote upload.
+-- name: RememberUpgradeStage :execrows
+WITH owned AS (
+ SELECT id FROM knowledge_fs_upgrade_jobs WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+ AND id=sqlc.arg(job)::text::uuid AND status='running' AND stage='submitting_documents'
+ AND celery_task_id=sqlc.arg(receipt)::text AND updated_at>now()-interval '660 seconds' FOR UPDATE
+)
+UPDATE knowledge_fs_upgrade_documents d SET staged_upload_id=sqlc.arg(upload)::text::uuid,updated_at=now()
+FROM owned WHERE d.job_id=owned.id AND d.id=sqlc.arg(item)::text::uuid AND d.status='processing'
+ AND d.staged_upload_id IS NULL;
+
+-- name: FailUpgradeDocument :execrows
+UPDATE knowledge_fs_upgrade_documents SET status='failed',last_error_code=sqlc.arg(code)::text,
+ last_error_message=sqlc.arg(message)::text,updated_at=now()
+ WHERE id=sqlc.arg(item)::text::uuid AND job_id=sqlc.arg(job)::text::uuid AND status='processing';
+
+-- name: CompleteUpgradeDocument :execrows
+WITH finished AS (
+ UPDATE knowledge_fs_upgrade_documents d SET status='succeeded',updated_at=now(),
+ new_document_asset_id=sqlc.arg(asset)::text::uuid,new_logical_document_id=sqlc.arg(logical)::text::uuid,
+ compilation_job_id=NULLIF(sqlc.arg(compilation)::text,'')::uuid
+ WHERE d.id=sqlc.arg(item)::text::uuid AND d.job_id=sqlc.arg(job)::text::uuid AND d.status='processing'
+ AND d.staged_upload_id IS NOT NULL
+ RETURNING d.job_id,d.id,d.old_upload_file_id
+), released AS (
+ UPDATE knowledge_fs_upgrade_file_leases l SET status='released',released_at=now(),updated_at=now()
+ FROM finished f WHERE l.job_id=f.job_id AND l.old_upload_file_id=f.old_upload_file_id AND l.released_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM knowledge_fs_upgrade_documents i
+  WHERE i.job_id=f.job_id AND i.old_upload_file_id=f.old_upload_file_id AND i.id<>f.id AND i.status<>'succeeded')
+)
+UPDATE knowledge_fs_upgrade_jobs j SET completed_documents=completed_documents+1
+FROM finished f WHERE j.id=f.job_id;

@@ -15,6 +15,9 @@ import (
 type Datasets interface {
 	History(context.Context, domain.Scope, domain.FilterPage) (domain.Page, error)
 	RelatedApps(context.Context, domain.Scope) ([]domain.Object, error)
+	ClaimUpgrade(context.Context) (*domain.UpgradeStep, error)
+	SettleUpgrade(context.Context, domain.UpgradeStep, domain.UpgradeOutcome) error
+	RememberUpgradeStage(context.Context, domain.UpgradeStep, string) error
 	ReplayUpgrade(context.Context, domain.Scope, string, *domain.UpgradeModels) (*domain.UpgradeJob, error)
 	SnapshotUpgrade(context.Context, domain.Scope, string, domain.UpgradeModels) (*domain.UpgradeJob, error)
 	RetryUpgrade(context.Context, domain.Scope, string) error
