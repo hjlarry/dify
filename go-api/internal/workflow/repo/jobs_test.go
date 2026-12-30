@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
@@ -154,5 +156,59 @@ func TestConcurrentExecutionAdmission(t *testing.T) {
 	}
 	if admitted != 2 {
 		t.Fatal(admitted)
+	}
+}
+
+func TestGuestRunReferences(t *testing.T) {
+	pool, ctx := pgtest.Open(t), t.Context()
+	api, worker := repo.Runs{Pool: pool}, repo.Runs{Pool: pool}
+	e := execution(t, api)
+	o, id := e.Owner, uuid.NewString()
+	e.Connections = &connection.Execution{Guest: o.Guest(), Workflow: o.Workflow, Revision: uuid.NewString(), Selections: []connection.Binding{{Node: "tool", Provider: "org/demo/search", ID: id}}}
+	if e.Valid() {
+		t.Fatal("service key accepted Web authorization")
+	}
+	e.Origin = "web-app"
+	if err := api.Schedule(ctx, e, 0); !errors.Is(err, connection.ErrIdentity) {
+		t.Fatal("non-browser accepted", err)
+	}
+	pgtest.Exec(t, pool, `UPDATE end_users SET type='browser' WHERE id=$1`, o.User)
+	if err := api.Schedule(ctx, e, 0); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal("missing selection", err)
+	}
+	pgtest.Exec(t, pool, `INSERT INTO end_user_connections(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status)
+ VALUES($1,$2,$3,'org/demo/search','api-key','My key','opaque-key-material','connected')`, id, o.Tenant, o.User)
+	if err := api.Schedule(ctx, e, 0); err != nil {
+		t.Fatal(err)
+	}
+	j, found, err := worker.Claim(ctx, o.Run, time.Minute)
+	if err != nil || !found || !reflect.DeepEqual(j.Connections, e.Connections) {
+		t.Fatal("queue handoff", err)
+	}
+	if err = worker.ValidateGuestRun(ctx, j.Execution); err != nil {
+		t.Fatal(err)
+	}
+	var data string
+	if err = pool.QueryRow(ctx, `SELECT connection_context FROM workflow_runs WHERE id=$1`, o.Run).Scan(&data); err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if json.Unmarshal([]byte(data), &fields) != nil || len(fields) != 7 || fields["account_id"] != nil || len(fields["selections"].([]any)[0].(map[string]any)) != 3 {
+		t.Fatal("unexpected connection context")
+	}
+	wrong := *j.Connections
+	wrong.Revision = uuid.NewString()
+	copy := j.Execution
+	copy.Connections = &wrong
+	if err = worker.ValidateGuestRun(ctx, copy); !errors.Is(err, domain.ErrRunConflict) {
+		t.Fatal("mismatched persisted revision", err)
+	}
+	wrong.User = uuid.NewString()
+	if copy.Valid() {
+		t.Fatal("mismatched principal")
+	}
+	pgtest.Exec(t, pool, `UPDATE end_user_connections SET status='invalid' WHERE id=$1`, id)
+	if err = worker.ValidateGuestRun(ctx, j.Execution); !errors.Is(err, connection.ErrConflict) {
+		t.Fatal("revoked", err)
 	}
 }

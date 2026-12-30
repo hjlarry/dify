@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/guestaccess"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -180,6 +181,14 @@ func Begin(ctx context.Context, q *sqlc.Queries, t *domain.Turn) error {
 	if n != 1 {
 		return domain.ErrConversation
 	}
+	if t.Fresh && t.Connections != nil {
+		if t.Mode != "advanced-chat" || t.Origin != "web-app" || t.Role != "end-user" || !t.Connections.ValidFor(t.Owner().Guest(), t.Connections.Workflow) {
+			return domain.ErrChanged
+		}
+		if err = guestaccess.Initialize(ctx, q, *t.Connections, t.Conversation); err != nil {
+			return err
+		}
+	}
 	// A new debug conversation supersedes the editor's previous workspaces.
 	// Keep retirement in the message transaction so a rejected run cannot
 	// discard the previous sandbox.
@@ -237,6 +246,14 @@ func (s Store) SavePreset(ctx context.Context, t *domain.Turn, workflow string) 
 		}
 		if row.ID != workflow || row.Features != t.Overrides {
 			return domain.ErrChanged
+		}
+		if t.Connections != nil {
+			if t.Connections.Workflow != workflow {
+				return domain.ErrChanged
+			}
+			if err = guestaccess.Lock(ctx, q, *t.Connections); err != nil {
+				return err
+			}
 		}
 		return Begin(ctx, q, t)
 	})

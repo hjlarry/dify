@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/repo/guestaccess"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
@@ -107,6 +108,18 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 				return domain.ErrActiveLimit
 			}
 		}
+		var connectionContext *string
+		if e.Connections != nil {
+			if err := guestaccess.Lock(ctx, q, *e.Connections); err != nil {
+				return err
+			}
+			data, err := json.Marshal(e.Connections)
+			if err != nil {
+				return err
+			}
+			encoded := string(data)
+			connectionContext = &encoded
+		}
 		if s.beginMessage != nil {
 			if err = s.beginMessage(ctx, q); err != nil {
 				return err
@@ -117,7 +130,7 @@ func (s Runs) Schedule(ctx context.Context, e domain.Execution, limit int) error
 				return err
 			}
 		}
-		if err = expectOne(q.CreateScheduledRun(ctx, sqlc.CreateScheduledRunParams{RunID: o.Run, Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Principal().StoredRole(),
+		if err = expectOne(q.CreateScheduledRun(ctx, sqlc.CreateScheduledRunParams{ConnectionContext: connectionContext, RunID: o.Run, Tenant: o.Tenant, App: o.App, Actor: o.User, ActorRole: o.Principal().StoredRole(),
 			Task: e.Task, Workflow: o.Workflow, Graph: v.Graph, PinnedVersion: v.Version, Env: v.Environment, Variables: v.Conversation, Features: v.Features, Origin: e.Trigger, Inputs: string(e.Inputs)})); err != nil {
 			return err
 		}

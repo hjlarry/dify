@@ -28,9 +28,9 @@ SELECT count(*) FROM go_workflow_jobs j WHERE j.tenant_id=sqlc.arg(tenant)::text
 AND j.app_id=sqlc.arg(app)::text::uuid AND j.state IN ('ready','running');
 
 -- name: CreateScheduledRun :execrows
-INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id,created_at)
+INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id,created_at,connection_context)
 SELECT sqlc.arg(run_id)::text::uuid,w.tenant_id,w.app_id,w.id,w.type,sqlc.arg(origin),w.version,w.graph,sqlc.arg(inputs)::text,'scheduled',
-       sqlc.arg(actor_role),sqlc.arg(actor)::text::uuid,sqlc.arg(task)::text::uuid,statement_timestamp()
+       sqlc.arg(actor_role),sqlc.arg(actor)::text::uuid,sqlc.arg(task)::text::uuid,statement_timestamp(),sqlc.narg(connection_context)::text
 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid AND w.id=sqlc.arg(workflow)::text::uuid
  AND w.version=sqlc.arg(pinned_version) AND w.graph=sqlc.arg(graph) AND w.features=sqlc.arg(features)
  AND w.environment_variables=sqlc.arg(env) AND w.conversation_variables=sqlc.arg(variables)
@@ -124,3 +124,17 @@ FROM apps a JOIN tenant_account_joins j ON j.tenant_id=a.tenant_id
 JOIN accounts u ON u.id=j.account_id AND u.status='active'
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
   AND u.id=sqlc.arg(actor)::text::uuid AND a.status='normal';
+
+-- name: LockRunGuestChoice :one
+SELECT c.id::text AS id FROM end_user_connections c
+WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.account_id IS NULL
+ AND c.end_user_id=sqlc.arg(visitor)::text::uuid AND c.id=sqlc.arg(connection)::text::uuid
+ AND c.status='connected' AND c.provider=sqlc.arg(provider)
+FOR SHARE;
+
+-- name: ReadRunGuestContext :one
+SELECT r.connection_context FROM workflow_runs r
+WHERE r.tenant_id=sqlc.arg(tenant)::text::uuid AND r.app_id=sqlc.arg(app)::text::uuid
+ AND r.id=sqlc.arg(run_id)::text::uuid AND r.workflow_id=sqlc.arg(workflow)::text::uuid
+ AND r.created_by=sqlc.arg(visitor)::text::uuid AND replace(r.created_by_role,'_','-')='end-user'
+ AND r.version<>'draft';

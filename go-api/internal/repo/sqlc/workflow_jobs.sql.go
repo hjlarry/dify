@@ -130,30 +130,31 @@ func (q *Queries) ConfirmWorkflowCharge(ctx context.Context, arg ConfirmWorkflow
 }
 
 const createScheduledRun = `-- name: CreateScheduledRun :execrows
-INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id,created_at)
+INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,graph,inputs,status,created_by_role,created_by,task_id,created_at,connection_context)
 SELECT $1::text::uuid,w.tenant_id,w.app_id,w.id,w.type,$2,w.version,w.graph,$3::text,'scheduled',
-       $4,$5::text::uuid,$6::text::uuid,statement_timestamp()
-FROM workflows w WHERE w.tenant_id=$7::text::uuid AND w.app_id=$8::text::uuid AND w.id=$9::text::uuid
- AND w.version=$10 AND w.graph=$11 AND w.features=$12
- AND w.environment_variables=$13 AND w.conversation_variables=$14
+       $4,$5::text::uuid,$6::text::uuid,statement_timestamp(),$7::text
+FROM workflows w WHERE w.tenant_id=$8::text::uuid AND w.app_id=$9::text::uuid AND w.id=$10::text::uuid
+ AND w.version=$11 AND w.graph=$12 AND w.features=$13
+ AND w.environment_variables=$14 AND w.conversation_variables=$15
 ON CONFLICT (id) DO NOTHING
 `
 
 type CreateScheduledRunParams struct {
-	RunID         string `json:"run_id"`
-	Origin        string `json:"origin"`
-	Inputs        string `json:"inputs"`
-	ActorRole     string `json:"actor_role"`
-	Actor         string `json:"actor"`
-	Task          string `json:"task"`
-	Tenant        string `json:"tenant"`
-	App           string `json:"app"`
-	Workflow      string `json:"workflow"`
-	PinnedVersion string `json:"pinned_version"`
-	Graph         string `json:"graph"`
-	Features      string `json:"features"`
-	Env           string `json:"env"`
-	Variables     string `json:"variables"`
+	RunID             string  `json:"run_id"`
+	Origin            string  `json:"origin"`
+	Inputs            string  `json:"inputs"`
+	ActorRole         string  `json:"actor_role"`
+	Actor             string  `json:"actor"`
+	Task              string  `json:"task"`
+	ConnectionContext *string `json:"connection_context"`
+	Tenant            string  `json:"tenant"`
+	App               string  `json:"app"`
+	Workflow          string  `json:"workflow"`
+	PinnedVersion     string  `json:"pinned_version"`
+	Graph             string  `json:"graph"`
+	Features          string  `json:"features"`
+	Env               string  `json:"env"`
+	Variables         string  `json:"variables"`
 }
 
 func (q *Queries) CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error) {
@@ -164,6 +165,7 @@ func (q *Queries) CreateScheduledRun(ctx context.Context, arg CreateScheduledRun
 		arg.ActorRole,
 		arg.Actor,
 		arg.Task,
+		arg.ConnectionContext,
 		arg.Tenant,
 		arg.App,
 		arg.Workflow,
@@ -384,6 +386,33 @@ func (q *Queries) LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (L
 	return i, err
 }
 
+const lockRunGuestChoice = `-- name: LockRunGuestChoice :one
+SELECT c.id::text AS id FROM end_user_connections c
+WHERE c.tenant_id=$1::text::uuid AND c.account_id IS NULL
+ AND c.end_user_id=$2::text::uuid AND c.id=$3::text::uuid
+ AND c.status='connected' AND c.provider=$4
+FOR SHARE
+`
+
+type LockRunGuestChoiceParams struct {
+	Tenant     string `json:"tenant"`
+	Visitor    string `json:"visitor"`
+	Connection string `json:"connection"`
+	Provider   string `json:"provider"`
+}
+
+func (q *Queries) LockRunGuestChoice(ctx context.Context, arg LockRunGuestChoiceParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockRunGuestChoice,
+		arg.Tenant,
+		arg.Visitor,
+		arg.Connection,
+		arg.Provider,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const ownedExecution = `-- name: OwnedExecution :one
 SELECT r.id::text AS id,r.workflow_id::text AS workflow,r.type,r.version,a.mode,r.triggered_from,r.status,r.created_at,r.finished_at,r.elapsed_time,
  coalesce(r.total_steps,0)::int AS steps,r.total_tokens,coalesce(r.exceptions_count,0)::int AS exceptions,coalesce(r.task_id::text,'')::text AS task,
@@ -456,6 +485,35 @@ func (q *Queries) OwnedExecution(ctx context.Context, arg OwnedExecutionParams) 
 		&i.Conversation,
 	)
 	return i, err
+}
+
+const readRunGuestContext = `-- name: ReadRunGuestContext :one
+SELECT r.connection_context FROM workflow_runs r
+WHERE r.tenant_id=$1::text::uuid AND r.app_id=$2::text::uuid
+ AND r.id=$3::text::uuid AND r.workflow_id=$4::text::uuid
+ AND r.created_by=$5::text::uuid AND replace(r.created_by_role,'_','-')='end-user'
+ AND r.version<>'draft'
+`
+
+type ReadRunGuestContextParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	RunID    string `json:"run_id"`
+	Workflow string `json:"workflow"`
+	Visitor  string `json:"visitor"`
+}
+
+func (q *Queries) ReadRunGuestContext(ctx context.Context, arg ReadRunGuestContextParams) (*string, error) {
+	row := q.db.QueryRow(ctx, readRunGuestContext,
+		arg.Tenant,
+		arg.App,
+		arg.RunID,
+		arg.Workflow,
+		arg.Visitor,
+	)
+	var connection_context *string
+	err := row.Scan(&connection_context)
+	return connection_context, err
 }
 
 const renewExecution = `-- name: RenewExecution :one

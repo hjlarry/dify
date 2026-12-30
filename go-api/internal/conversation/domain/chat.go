@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -82,6 +83,7 @@ type Request struct {
 // message. Model selection and the original conversation's inputs may differ.
 type Turn struct {
 	Caller
+	Connections                                           *connection.Execution `json:"-"`
 	Trace                                                 string
 	Conversation, Message, Task, Run, Parent, Query       string
 	Fresh                                                 bool
@@ -146,6 +148,7 @@ func (t *Turn) BindExecution(e run.Execution) error {
 		t.Introduction = features.Opening
 	}
 	t.Overrides = e.Definition.Features
+	t.Connections = e.Connections
 	t.Defaults = e.DefaultUploads
 	t.Run = e.Owner.Run
 	var err error

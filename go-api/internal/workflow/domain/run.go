@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
@@ -63,9 +64,10 @@ type Target struct {
 // changes. Graph bytes live in workflow_runs, model credentials stay at
 // their providers, and nested tools are pinned before the first attempt.
 type Execution struct {
-	TraceParent                                    string `json:",omitempty"`
-	TriggerLog, TriggerReservation                 string `json:",omitempty"`
-	LegacyDigest                                   []byte `json:",omitempty"`
+	Connections                                    *connection.Execution `json:"connection_context,omitempty"`
+	TraceParent                                    string                `json:",omitempty"`
+	TriggerLog, TriggerReservation                 string                `json:",omitempty"`
+	LegacyDigest                                   []byte                `json:",omitempty"`
 	Owner                                          RunOwner
 	Task, Origin, Trigger, Session, Entry, Message string
 	Definition                                     Version
@@ -82,12 +84,19 @@ type Execution struct {
 	Trace                                          string                           `json:",omitempty"`
 }
 
+func (o RunOwner) Guest() connection.Guest {
+	return connection.Guest{Tenant: o.Tenant, App: o.App, User: o.User}
+}
+
 func (e Execution) Valid() bool {
 	o, v := e.Owner, e.Definition
 	if !o.Valid() || !o.Principal().Valid() || uuid.Validate(o.Run) != nil || uuid.Validate(o.Workflow) != nil || uuid.Validate(e.Task) != nil || o.Conversation != "" && uuid.Validate(o.Conversation) != nil || e.Message != "" && uuid.Validate(e.Message) != nil || !json.Valid(e.Inputs) {
 		return false
 	}
 	if v.ID != o.Workflow || v.App != o.App || v.Tenant != o.Tenant || v.Mode != o.Mode || v.Version == "" || v.Graph == "" || v.Type != "workflow" && o.Mode == "workflow" || v.Type != "chat" && o.Mode == "advanced-chat" {
+		return false
+	}
+	if e.Connections != nil && (e.Origin != "web-app" || o.Role != "end-user" || !e.Connections.ValidFor(o.Guest(), o.Workflow)) {
 		return false
 	}
 	if e.DebugContainer && (e.Origin != "debugger" || e.Entry == "" || !json.Valid(e.Arguments)) {
