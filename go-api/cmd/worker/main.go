@@ -151,6 +151,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		group.Go(func() error {
 			return jobs.Run(work, "knowledge_fs_lifecycle_worker", cfg.SpaceLifecycle.Interval, b.Lifecycle.RunBatch)
 		})
+		group.Go(func() error {
+			return jobs.Run(work, "knowledge_fs_staged_upload_cleanup", cfg.SpaceLifecycle.Interval, func(ctx context.Context) error {
+				return b.Knowledge.CleanupStagedDocuments(ctx, cfg.SpaceLifecycle.Batch)
+			})
+		})
 		if b.Knowledge.Spaces != nil {
 			group.Go(func() error {
 				return jobs.Run(work, "go:knowledge_fs:first-source", 2*time.Second, func(ctx context.Context) error {

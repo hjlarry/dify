@@ -56,6 +56,7 @@ type FileInput struct {
 type UploadLimits struct {
 	File            int      `json:"file_size_limit"`
 	Knowledge       int      `json:"knowledge_file_size_limit"`
+	PaidKnowledge   int      `json:"-"`
 	BatchCount      int      `json:"batch_count_limit"`
 	Batch           int      `json:"file_upload_limit"`
 	Image           int      `json:"image_file_size_limit"`

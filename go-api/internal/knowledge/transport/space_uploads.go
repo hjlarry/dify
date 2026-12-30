@@ -2,6 +2,7 @@ package transport
 
 import (
 	"errors"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"net/http"
 
@@ -9,6 +10,8 @@ import (
 )
 
 func (a API) registerSpaceUploads(mux *http.ServeMux) {
+	mux.HandleFunc("POST "+spaceRoot+"/uploads", a.consoleSpace(a.stageDocument, true))
+	mux.HandleFunc("DELETE "+spaceRoot+"/uploads/{upload_id}", a.consoleSpace(a.abortStagedDocument, false))
 	const sessions = productSpace + "/upload-sessions"
 	mux.HandleFunc("POST "+sessions+"/{upload_session_id}/small-file", a.consoleProduct(a.uploadSmallFile, true))
 	create := usecase.ProductWrite{Operation: "createUploadSession", Input: "UploadSessionCreatePayload", Reply: "UploadSessionCreateResponse", Idempotent: true}
@@ -44,4 +47,19 @@ func spaceUploadReader(w http.ResponseWriter, r *http.Request) usecase.ReadSpace
 func (a API) uploadSmallFile(w http.ResponseWriter, r *http.Request, t usecase.ProductTarget) error {
 	out, err := a.Service.UploadSpaceFile(r.Context(), t, r.PathValue("upload_session_id"), spaceUploadReader(w, r))
 	return respond(w, 200, out, err)
+}
+
+func (a API) stageDocument(w http.ResponseWriter, r *http.Request, user identity.ConsoleSubject) error {
+	u, err := a.Service.StageDocument(r.Context(), domain.Scope{Tenant: user.ID, Account: user.AccountID}, spaceUploadReader(w, r))
+	if err != nil {
+		return err
+	}
+	return respond(w, 201, object{"id": u.ID, "status": u.Status, "file_name": u.Name, "content_type": u.Media, "size_bytes": u.Size, "expires_at": u.Expires.UTC().Format("2006-01-02T15:04:05.000000")}, nil)
+}
+func (a API) abortStagedDocument(w http.ResponseWriter, r *http.Request, user identity.ConsoleSubject) error {
+	if err := a.Service.AbortStagedDocument(r.Context(), domain.StageKey{Tenant: user.ID, Account: user.AccountID, ID: r.PathValue("upload_id")}); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

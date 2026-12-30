@@ -22,6 +22,7 @@ type Access interface {
 	ClaimSpaceNonce(context.Context, string) error
 	TiDBBinding(context.Context, string, bool) (domain.TiDBBinding, error)
 	SpaceAuthority
+	SpaceStaging
 	SpaceAdministration
 	SpaceDirectory
 	SpaceCutovers

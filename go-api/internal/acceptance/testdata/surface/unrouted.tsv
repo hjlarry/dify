@@ -1,7 +1,6 @@
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings/<string:caller_kind>/<string:app_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions/<string:question_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
-DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
@@ -66,7 +65,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/p
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/findings/<string:finding_id>/actions
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/retry
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
-POST	/console/api/knowledge-fs/uploads
 POST	/v1/knowledge-fs/query-stream
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/queries/admission
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/query-images

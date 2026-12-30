@@ -64,7 +64,7 @@ func transferLimits() usecase.TransferLimits {
 func uploadLimits() domain.UploadLimits {
 	size := setting("UPLOAD_FILE_SIZE_LIMIT", 15)
 	l := domain.UploadLimits{
-		File: size, Knowledge: size, BatchCount: setting("UPLOAD_FILE_BATCH_LIMIT", 5), Batch: setting("BATCH_UPLOAD_LIMIT", 20),
+		File: size, Knowledge: size, PaidKnowledge: setting("KNOWLEDGE_UPLOAD_FILE_SIZE_LIMIT_FOR_PAID_PLAN", 15), BatchCount: setting("UPLOAD_FILE_BATCH_LIMIT", 5), Batch: setting("BATCH_UPLOAD_LIMIT", 20),
 		Image: setting("UPLOAD_IMAGE_FILE_SIZE_LIMIT", 10), Audio: setting("UPLOAD_AUDIO_FILE_SIZE_LIMIT", 50), Video: setting("UPLOAD_VIDEO_FILE_SIZE_LIMIT", 100),
 		Skill: setting("UPLOAD_SKILL_FILE_SIZE_LIMIT", 50), Workflow: setting("WORKFLOW_FILE_UPLOAD_LIMIT", 10), ImageBatch: setting("IMAGE_FILE_BATCH_LIMIT", 10),
 		Attachments: setting("SINGLE_CHUNK_ATTACHMENT_LIMIT", 10), AttachmentImage: setting("ATTACHMENT_IMAGE_FILE_SIZE_LIMIT", 2),
