@@ -198,6 +198,7 @@ type Querier interface {
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
 	ArchiveWorkspaceAgents(ctx context.Context, tenant string) error
+	AssignSpaceTags(ctx context.Context, arg AssignSpaceTagsParams) error
 	AttachAgentBuild(ctx context.Context, arg AttachAgentBuildParams) (int64, error)
 	AttachAgentRuntimeApp(ctx context.Context, arg AttachAgentRuntimeAppParams) (int64, error)
 	AttachAgentSession(ctx context.Context, arg AttachAgentSessionParams) (int64, error)
@@ -987,6 +988,9 @@ type Querier interface {
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
 	PrincipalSpaceGrants(ctx context.Context, arg PrincipalSpaceGrantsParams) ([]PrincipalSpaceGrantsRow, error)
+	// List and detail share the same ordering. Each binding is scoped to the
+	// workspace on both sides of the join.
+	ProductSpaceTags(ctx context.Context, arg ProductSpaceTagsParams) ([]ProductSpaceTagsRow, error)
 	ProjectTriggerRun(ctx context.Context, arg ProjectTriggerRunParams) error
 	PromoteClassicAgent(ctx context.Context, arg PromoteClassicAgentParams) (int64, error)
 	PromoteKnowledgeJob(ctx context.Context, arg PromoteKnowledgeJobParams) (int64, error)
@@ -1084,6 +1088,7 @@ type Querier interface {
 	RemoveSegments(ctx context.Context, arg RemoveSegmentsParams) (int64, error)
 	RemoveSkillVersion(ctx context.Context, arg RemoveSkillVersionParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
+	RemoveSpaceTags(ctx context.Context, arg RemoveSpaceTagsParams) error
 	RemoveToolClient(ctx context.Context, arg RemoveToolClientParams) (string, error)
 	RemoveTriggerBindings(ctx context.Context, arg RemoveTriggerBindingsParams) error
 	RemoveTriggerClient(ctx context.Context, arg RemoveTriggerClientParams) (string, error)
@@ -1225,6 +1230,7 @@ type Querier interface {
 	SegmentViews(ctx context.Context, arg SegmentViewsParams) ([]SegmentViewsRow, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	SelectedSkills(ctx context.Context, arg SelectedSkillsParams) ([]SelectedSkillsRow, error)
+	SelectedSpaceTags(ctx context.Context, arg SelectedSpaceTagsParams) ([]SelectedSpaceTagsRow, error)
 	ServiceEndUser(ctx context.Context, arg ServiceEndUserParams) (ServiceEndUserRow, error)
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SessionGrantID(ctx context.Context, arg SessionGrantIDParams) (string, error)
