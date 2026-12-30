@@ -6,12 +6,15 @@ import (
 
 	"github.com/google/uuid"
 
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/provider/usecase"
 )
 
 func (a API) RegisterEnterprise(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("POST /inner/api/enterprise/model-credentials/activate", guard(a.innerActivate))
+	mux.HandleFunc("POST /inner/api/enterprise/credentials/resolve", guard(a.innerResolve))
 }
 
 func innerUUID(b *httpserver.OpenBody, name string) string {
@@ -101,4 +104,52 @@ func (a API) innerActivate(w http.ResponseWriter, r *http.Request) {
 	default:
 		failure(w, err)
 	}
+}
+
+func (a API) innerResolve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	b, ok := httpserver.ReadModel(w, r, "InnerRuntimeCredentialsResolvePayload", bodyLimit)
+	if !ok {
+		return
+	}
+	tenant := b.String("tenant_id", true, 0)
+	raw, exists := b.Take("credentials", false)
+	items, ok := raw.([]any)
+	if exists && !ok {
+		b.Reject("credentials", "list_type", "Input should be a valid list")
+	}
+	refs := make([]usecase.RuntimeCredential, len(items))
+	for i, item := range items {
+		path := []any{"credentials", i}
+		fields, ok := item.(map[string]any)
+		if !ok {
+			b.RejectAt(path, "model_type", "Input should be a valid dictionary or instance of InnerRuntimeCredentialResolveItem")
+			continue
+		}
+		b.StrictObject(path, fields, func(c *httpserver.OpenBody) {
+			if v := c.String("credential_id", true, 0); v != nil {
+				refs[i].ID = *v
+			}
+			if v := c.String("provider", true, 0); v != nil {
+				refs[i].Provider = *v
+			}
+			if v := c.String("kind", true, 0); v != nil {
+				refs[i].Kind = *v
+			}
+		})
+	}
+	if !b.ValidStrictModel(w) {
+		return
+	}
+	resolved, err := a.Service.ResolveRuntimeCredentials(r.Context(), *tenant, refs)
+	var rejected *identity.Rejection
+	if errors.As(err, &rejected) {
+		httpserver.WriteJSON(w, rejected.Status, object{"message": rejected.Message})
+		return
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, object{"credentials": resolved})
 }
