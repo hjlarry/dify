@@ -49,3 +49,9 @@ type LogExportNotice struct {
 	Path    string    `json:"path"`
 	Expires time.Time `json:"expires"`
 }
+
+// A single localized line in the workspace owner's weekly notification.
+type DisabledDocuments struct {
+	Dataset string
+	Count   int
+}

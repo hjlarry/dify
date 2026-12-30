@@ -1,0 +1,18 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.heading }}</h1>
+      <p class="text">{{ .Copy.greeting }}</p>
+      <p class="text">{{ .Copy.reason }}</p>
+      <ul class="card-list">
+        {{ range .Details }}
+        <li>{{ . }}</li>
+        {{ end }}
+      </ul>
+      <p class="text">{{ .Copy.reenable_hint }}</p>
+      <div class="action">
+        <a href="{{ .Values.url }}" class="button">{{ .Copy.button }}</a>
+      </div>
+      <div class="signoff">
+        <p class="text">{{ .Copy.signoff }}</p>
+        <p class="text">{{ .Copy.team }}</p>
+      </div>
+{{ end }}

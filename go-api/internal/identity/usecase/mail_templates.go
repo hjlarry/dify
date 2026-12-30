@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -95,7 +96,7 @@ func (c *Console) mailBrand(ctx context.Context) (mailBrand, error) {
 
 var mailPlaceholder = regexp.MustCompile(`\{[a-zA-Z_]+\}`)
 
-func (b mailBrand) message(kind, lang, enabled, to string, values map[string]string) (domain.AccountMail, error) {
+func (b mailBrand) message(kind, lang, enabled, to string, values map[string]string, documents ...domain.DisabledDocuments) (domain.AccountMail, error) {
 	var out domain.AccountMail
 	text, err := accountCopy()
 	if err != nil {
@@ -111,6 +112,9 @@ func (b mailBrand) message(kind, lang, enabled, to string, values map[string]str
 	}
 	localized := make(map[string]string, len(messages))
 	for key, message := range messages {
+		if kind == "document_clean_notify" && key == "knowledge_detail" {
+			continue
+		}
 		localized[key] = mailPlaceholder.ReplaceAllStringFunc(message, func(field string) string {
 			name := field[1 : len(field)-1]
 			switch name {
@@ -136,6 +140,9 @@ func (b mailBrand) message(kind, lang, enabled, to string, values map[string]str
 		kind = "change_email_new"
 	}
 	var details []string
+	for _, d := range documents {
+		details = append(details, strings.NewReplacer("{{dataset_name}}", d.Dataset, "{{document_count}}", strconv.Itoa(d.Count)).Replace(messages["knowledge_detail"]))
+	}
 	if kind == "change_email_new" {
 		key := "details"
 		if b.Enabled {
@@ -153,4 +160,21 @@ func (b mailBrand) message(kind, lang, enabled, to string, values map[string]str
 	}
 	out = domain.AccountMail{ID: uuid.NewString(), To: to, Subject: strings.NewReplacer("\r", " ", "\n", " ").Replace(localized["subject"]), HTML: body.String()}
 	return out, nil
+}
+
+func (c *Console) SendDisabledDocuments(ctx context.Context, to, language string, documents []domain.DisabledDocuments) error {
+	if c.Mail == nil {
+		return domain.ErrUnavailable
+	}
+	brand, err := c.mailBrand(ctx)
+	if err != nil {
+		return err
+	}
+	msg, err := brand.message("document_clean_notify", language, c.Config.EmailLocales, to, map[string]string{
+		"userName": to, "url": strings.TrimRight(c.Config.ConsoleWebURL, "/") + "/datasets",
+	}, documents...)
+	if err != nil {
+		return err
+	}
+	return c.Mail.Send(ctx, msg.ID, msg.To, msg.Subject, msg.HTML)
 }

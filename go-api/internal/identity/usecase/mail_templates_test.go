@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,7 @@ func TestAccountMailTemplates(t *testing.T) {
 	if err != nil || len(messages) != 19 {
 		t.Fatal(len(messages), err)
 	}
-	values := map[string]string{"queue_name": "dataset", "queue_length": "201", "threshold": "200", "alert_time": "2026-01-02 18:30:00", "email": "future@example.org", "account_name": "Alice", "login_url": "https://console.example.org/signin", "reset_password_url": "https://console.example.org/reset-password", "sign_up_url": "https://console.example.org/signup", "app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
+	values := map[string]string{"userName": "owner@example.org", "queue_name": "dataset", "queue_length": "201", "threshold": "200", "alert_time": "2026-01-02 18:30:00", "email": "future@example.org", "account_name": "Alice", "login_url": "https://console.example.org/signin", "reset_password_url": "https://console.example.org/reset-password", "sign_up_url": "https://console.example.org/signup", "app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
 	for locale := range messages {
 		for kind := range messages["en-US"] {
 			branded, err := (mailBrand{Title: "Sample", Enabled: true}).message(kind, locale, "", "account@example.org", values)
@@ -69,5 +70,19 @@ func TestDeletionTemplates(t *testing.T) {
 				t.Error(kind, locale, err)
 			}
 		}
+	}
+}
+
+func TestDisabledDocumentsMail(t *testing.T) {
+	sink := &exportSink{}
+	c := Console{Mail: sink}
+	c.Config.ConsoleWebURL = "https://example.org/"
+	list := []domain.DisabledDocuments{{Dataset: "<script>{{document_count}}", Count: 3}, {Dataset: "研发文档", Count: 17}}
+	if err := c.SendDisabledDocuments(t.Context(), "admin@example.org", "zh_CN", list); err != nil || len(sink.mails) != 1 {
+		t.Fatal(err)
+	}
+	m := sink.mails[0]
+	if m.Subject != "Dify 知识库自动禁用通知" || !strings.Contains(m.HTML, "<title>文档已禁用通知</title>") || !strings.Contains(m.HTML, "&lt;script&gt;{{document_count}}：3 篇文档") || !strings.Contains(m.HTML, "研发文档：17 篇文档") || !strings.Contains(m.HTML, "https://example.org/datasets") {
+		t.Fatal("bad localized document details")
 	}
 }

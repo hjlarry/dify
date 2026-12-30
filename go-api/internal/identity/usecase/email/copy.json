@@ -165,6 +165,19 @@
       "step_scale": "فكّر في زيادة عدد مثيلات المعالجة عند الحاجة.",
       "additional": "معلومات إضافية:",
       "timestamp": "وقت إطلاق التنبيه: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "إشعار بتعطيل مستندات قاعدة المعرفة تلقائيًا في Dify",
+      "logo_alt": "شعار Dify",
+      "document_title": "إشعار بتعطيل المستندات",
+      "heading": "تم تعطيل بعض المستندات في قاعدة معارفك",
+      "greeting": "تحية طيبة، {userName}،",
+      "reason": "نعتذر عن الإزعاج. للحفاظ على الأداء، عطّلنا المستندات التي لم تُحدّث ولم يُصل إليها خلال آخر 30 يومًا في قواعد معارفك:",
+      "knowledge_detail": "قاعدة المعرفة «{{dataset_name}}» — عدد المستندات: {{document_count}}",
+      "reenable_hint": "يمكنك إعادة تفعيل هذه المستندات في أي وقت.",
+      "button": "إعادة التفعيل في Dify",
+      "signoff": "مع أطيب التحيات،",
+      "team": "فريق Dify"
     }
   },
   "de-DE": {
@@ -333,6 +346,19 @@
       "step_scale": "Erwäge bei Bedarf, weitere Worker bereitzustellen.",
       "additional": "Weitere Informationen:",
       "timestamp": "Zeitpunkt der Warnung: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: Automatische Deaktivierung von Dokumenten in Wissensdatenbanken",
+      "logo_alt": "Dify-Logo",
+      "document_title": "Benachrichtigung zu deaktivierten Dokumenten",
+      "heading": "Einige Dokumente in deiner Wissensdatenbank wurden deaktiviert",
+      "greeting": "Hallo {userName},",
+      "reason": "Wir bitten um Entschuldigung für die Unannehmlichkeiten. Damit deine Wissensdatenbanken leistungsfähig bleiben, haben wir Dokumente deaktiviert, die in den letzten 30 Tagen weder aktualisiert noch geöffnet wurden:",
+      "knowledge_detail": "Wissensdatenbank {{dataset_name}} – Anzahl der Dokumente: {{document_count}}",
+      "reenable_hint": "Du kannst die Dokumente jederzeit wieder aktivieren.",
+      "button": "In Dify wieder aktivieren",
+      "signoff": "Viele Grüße",
+      "team": "Das Dify-Team"
     }
   },
   "en-US": {
@@ -501,6 +527,19 @@
       "step_scale": "Consider scaling up workers if needed",
       "additional": "Additional Information:",
       "timestamp": "Alert triggered at: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify Knowledge Base auto disable notification",
+      "logo_alt": "Dify Logo",
+      "document_title": "Documents Disabled Notification",
+      "heading": "Some Documents in Your Knowledge Base Have Been Disabled",
+      "greeting": "Dear {userName},",
+      "reason": "We're sorry for the inconvenience. To ensure optimal performance, documents that haven’t been updated or accessed in the past 30 days have been disabled in your knowledge bases:",
+      "knowledge_detail": "Knowledge base {{dataset_name}}: {{document_count}} document(s)",
+      "reenable_hint": "You can re-enable them anytime.",
+      "button": "Re-enable in Dify",
+      "signoff": "Best regards,",
+      "team": "Dify Team"
     }
   },
   "es-ES": {
@@ -669,6 +708,19 @@
       "step_scale": "Si es necesario, valora aumentar el número de procesos de trabajo.",
       "additional": "Información adicional:",
       "timestamp": "Hora de activación de la alerta: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: Desactivación automática de documentos de la base de conocimientos",
+      "logo_alt": "Logotipo de Dify",
+      "document_title": "Aviso de documentos desactivados",
+      "heading": "Se han desactivado algunos documentos de tu base de conocimientos",
+      "greeting": "Hola, {userName}:",
+      "reason": "Lamentamos las molestias. Para mantener un rendimiento óptimo, hemos desactivado en tus bases de conocimientos los documentos que no se han actualizado ni consultado en los últimos 30 días:",
+      "knowledge_detail": "Base de conocimientos {{dataset_name}}. Número de documentos: {{document_count}}",
+      "reenable_hint": "Puedes volver a activarlos en cualquier momento.",
+      "button": "Volver a activar en Dify",
+      "signoff": "Un saludo,",
+      "team": "El equipo de Dify"
     }
   },
   "fr-FR": {
@@ -837,6 +889,19 @@
       "step_scale": "Si nécessaire, augmentez le nombre de processus de traitement.",
       "additional": "Informations complémentaires :",
       "timestamp": "Alerte déclenchée à : {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify : désactivation automatique de documents dans les bases de connaissances",
+      "logo_alt": "Logo de Dify",
+      "document_title": "Avis de désactivation de documents",
+      "heading": "Certains documents de votre base de connaissances ont été désactivés",
+      "greeting": "Bonjour {userName},",
+      "reason": "Nous vous prions de nous excuser pour la gêne occasionnée. Pour maintenir des performances optimales, nous avons désactivé les documents de vos bases de connaissances qui n’ont été ni modifiés ni consultés depuis 30 jours :",
+      "knowledge_detail": "Base de connaissances {{dataset_name}} – nombre de documents : {{document_count}}",
+      "reenable_hint": "Vous pouvez les réactiver à tout moment.",
+      "button": "Réactiver dans Dify",
+      "signoff": "Cordialement,",
+      "team": "L’équipe Dify"
     }
   },
   "id-ID": {
@@ -1005,6 +1070,19 @@
       "step_scale": "Pertimbangkan menambah jumlah proses pekerja jika diperlukan",
       "additional": "Informasi tambahan:",
       "timestamp": "Waktu peringatan dipicu: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Pemberitahuan penonaktifan otomatis dokumen di basis pengetahuan Dify",
+      "logo_alt": "Logo Dify",
+      "document_title": "Pemberitahuan tentang dokumen yang dinonaktifkan",
+      "heading": "Beberapa dokumen di basis pengetahuan Anda telah dinonaktifkan",
+      "greeting": "Yth. {userName},",
+      "reason": "Mohon maaf atas ketidaknyamanan ini. Untuk menjaga kinerja, kami menonaktifkan dokumen dalam basis pengetahuan Anda yang tidak diperbarui atau diakses selama 30 hari terakhir:",
+      "knowledge_detail": "Basis pengetahuan {{dataset_name}}: {{document_count}} dokumen",
+      "reenable_hint": "Anda dapat mengaktifkannya kembali kapan saja.",
+      "button": "Aktifkan kembali di Dify",
+      "signoff": "Salam,",
+      "team": "Tim Dify"
     }
   },
   "it-IT": {
@@ -1173,6 +1251,19 @@
       "step_scale": "Valuta se è necessario aumentare il numero di worker.",
       "additional": "Informazioni aggiuntive:",
       "timestamp": "Ora dell’avviso: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: disattivazione automatica di documenti nelle basi di conoscenza",
+      "logo_alt": "Logo di Dify",
+      "document_title": "Avviso di disattivazione dei documenti",
+      "heading": "Alcuni documenti nella tua base di conoscenza sono stati disattivati",
+      "greeting": "Ciao {userName},",
+      "reason": "Ci scusiamo per il disagio. Per garantire prestazioni ottimali, abbiamo disattivato nelle tue basi di conoscenza i documenti che non sono stati aggiornati né consultati negli ultimi 30 giorni:",
+      "knowledge_detail": "Base di conoscenza {{dataset_name}}. Numero di documenti: {{document_count}}",
+      "reenable_hint": "Puoi riattivarli in qualsiasi momento.",
+      "button": "Riattiva in Dify",
+      "signoff": "Cordiali saluti,",
+      "team": "Il team di Dify"
     }
   },
   "ja-JP": {
@@ -1341,6 +1432,19 @@
       "step_scale": "必要に応じてワーカーの増強を検討します",
       "additional": "追加情報",
       "timestamp": "アラートの発生時刻：{alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify ナレッジベースのドキュメント自動無効化のお知らせ",
+      "logo_alt": "Dify のロゴ",
+      "document_title": "ドキュメントの無効化のお知らせ",
+      "heading": "ナレッジベース内の一部のドキュメントが自動的に無効化されました",
+      "greeting": "{userName} 様",
+      "reason": "ご不便をおかけし、申し訳ございません。パフォーマンスを維持するため、過去 30 日間に更新やアクセスのなかった以下のドキュメントを無効化いたしました。",
+      "knowledge_detail": "ナレッジベース「{{dataset_name}}」：ドキュメント {{document_count}} 件",
+      "reenable_hint": "これらのドキュメントは、いつでも再度有効化していただけます。",
+      "button": "Dify で再度有効にする",
+      "signoff": "どうぞよろしくお願いいたします。",
+      "team": "Dify チーム"
     }
   },
   "ko-KR": {
@@ -1509,6 +1613,19 @@
       "step_scale": "필요하면 워커를 늘리세요.",
       "additional": "추가 정보:",
       "timestamp": "알림 발생 시각: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify 지식 베이스 문서 자동 비활성화 알림",
+      "logo_alt": "Dify 로고",
+      "document_title": "문서 비활성화 알림",
+      "heading": "지식 베이스의 일부 문서가 비활성화되었습니다",
+      "greeting": "{userName} 님, 안녕하세요.",
+      "reason": "불편을 드려 죄송합니다. 시스템 성능을 유지하기 위해 지난 30일 동안 업데이트하거나 열어 보지 않은 아래 지식 베이스 문서를 비활성화했습니다.",
+      "knowledge_detail": "지식 베이스 {{dataset_name}}: 문서 {{document_count}}개",
+      "reenable_hint": "문서는 언제든지 다시 활성화할 수 있습니다.",
+      "button": "Dify에서 다시 활성화",
+      "signoff": "감사합니다.",
+      "team": "Dify 팀"
     }
   },
   "nl-NL": {
@@ -1677,6 +1794,19 @@
       "step_scale": "Overweeg zo nodig extra workers in te zetten.",
       "additional": "Aanvullende informatie:",
       "timestamp": "Tijdstip van de waarschuwing: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: documenten in kennisbanken automatisch uitgeschakeld",
+      "logo_alt": "Dify-logo",
+      "document_title": "Melding over uitgeschakelde documenten",
+      "heading": "Sommige documenten in je kennisbank zijn uitgeschakeld",
+      "greeting": "Hallo {userName},",
+      "reason": "Onze excuses voor het ongemak. Om de prestaties op peil te houden, hebben we documenten in je kennisbanken uitgeschakeld die de afgelopen 30 dagen niet zijn bijgewerkt of geopend:",
+      "knowledge_detail": "Kennisbank {{dataset_name}}. Aantal documenten: {{document_count}}",
+      "reenable_hint": "Je kunt ze op elk moment weer inschakelen.",
+      "button": "Weer inschakelen in Dify",
+      "signoff": "Met vriendelijke groet,",
+      "team": "Het Dify-team"
     }
   },
   "pl-PL": {
@@ -1845,6 +1975,19 @@
       "step_scale": "W razie potrzeby zwiększ liczbę procesów roboczych.",
       "additional": "Dodatkowe informacje:",
       "timestamp": "Czas wyzwolenia alertu: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: powiadomienie o automatycznym wyłączeniu dokumentów w bazie wiedzy",
+      "logo_alt": "Logo Dify",
+      "document_title": "Powiadomienie o wyłączeniu dokumentów",
+      "heading": "Część dokumentów w Twojej bazie wiedzy została wyłączona",
+      "greeting": "Dzień dobry, {userName}!",
+      "reason": "Przepraszamy za niedogodności. Aby zapewnić odpowiednią wydajność, wyłączyliśmy dokumenty, których w ciągu ostatnich 30 dni nie zaktualizowano ani nie otwarto w Twoich bazach wiedzy:",
+      "knowledge_detail": "Baza wiedzy „{{dataset_name}}” — liczba dokumentów: {{document_count}}",
+      "reenable_hint": "Możesz w każdej chwili ponownie włączyć te dokumenty.",
+      "button": "Włącz ponownie w Dify",
+      "signoff": "Z pozdrowieniami,",
+      "team": "Zespół Dify"
     }
   },
   "pt-BR": {
@@ -2013,6 +2156,19 @@
       "step_scale": "Se necessário, considere aumentar o número de processos de trabalho.",
       "additional": "Informações adicionais:",
       "timestamp": "Horário do alerta: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: desativação automática de documentos nas bases de conhecimento",
+      "logo_alt": "Logotipo do Dify",
+      "document_title": "Aviso sobre documentos desativados",
+      "heading": "Alguns documentos da sua base de conhecimento foram desativados",
+      "greeting": "Olá, {userName}!",
+      "reason": "Pedimos desculpas pelo transtorno. Para manter o desempenho, desativamos nas suas bases de conhecimento os documentos que não foram atualizados nem acessados nos últimos 30 dias:",
+      "knowledge_detail": "Base de conhecimento {{dataset_name}}. Número de documentos: {{document_count}}",
+      "reenable_hint": "Você pode reativá-los a qualquer momento.",
+      "button": "Reativar no Dify",
+      "signoff": "Atenciosamente,",
+      "team": "Equipe do Dify"
     }
   },
   "ro-RO": {
@@ -2181,6 +2337,19 @@
       "step_scale": "Dacă este necesar, ia în considerare suplimentarea proceselor de lucru.",
       "additional": "Informații suplimentare:",
       "timestamp": "Ora declanșării alertei: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: dezactivare automată a documentelor din bazele de cunoștințe",
+      "logo_alt": "Sigla Dify",
+      "document_title": "Notificare privind dezactivarea documentelor",
+      "heading": "Unele documente din baza ta de cunoștințe au fost dezactivate",
+      "greeting": "Bună, {userName}!",
+      "reason": "Ne cerem scuze pentru neplăceri. Pentru a menține performanța, am dezactivat din bazele tale de cunoștințe documentele care nu au fost actualizate sau accesate în ultimele 30 de zile:",
+      "knowledge_detail": "Baza de cunoștințe {{dataset_name}}. Număr de documente: {{document_count}}",
+      "reenable_hint": "Le poți reactiva oricând.",
+      "button": "Reactivează în Dify",
+      "signoff": "Cu stimă,",
+      "team": "Echipa Dify"
     }
   },
   "ru-RU": {
@@ -2349,6 +2518,19 @@
       "step_scale": "При необходимости увеличьте число обработчиков.",
       "additional": "Дополнительная информация:",
       "timestamp": "Время срабатывания: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify: уведомление об автоматическом отключении документов базы знаний",
+      "logo_alt": "Логотип Dify",
+      "document_title": "Уведомление об отключении документов",
+      "heading": "Некоторые документы в вашей базе знаний отключены",
+      "greeting": "Здравствуйте, {userName}!",
+      "reason": "Извините за неудобства. Для поддержания производительности мы отключили документы, которые не обновлялись и не использовались в ваших базах знаний последние 30 дней:",
+      "knowledge_detail": "База знаний «{{dataset_name}}» — количество документов: {{document_count}}",
+      "reenable_hint": "Вы можете включить эти документы в любое время.",
+      "button": "Включить в Dify",
+      "signoff": "С уважением,",
+      "team": "Команда Dify"
     }
   },
   "th-TH": {
@@ -2517,6 +2699,19 @@
       "step_scale": "พิจารณาเพิ่มจำนวนตัวประมวลผลหากจำเป็น",
       "additional": "ข้อมูลเพิ่มเติม:",
       "timestamp": "แจ้งเตือนเมื่อ: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "การแจ้งเตือนการปิดใช้งานเอกสารในฐานความรู้ Dify โดยอัตโนมัติ",
+      "logo_alt": "โลโก้ Dify",
+      "document_title": "การแจ้งเตือนเอกสารที่ถูกปิดใช้งาน",
+      "heading": "เอกสารบางรายการในฐานความรู้ของคุณถูกปิดใช้งาน",
+      "greeting": "สวัสดี {userName}",
+      "reason": "ขออภัยในความไม่สะดวก เพื่อรักษาประสิทธิภาพของระบบ เราปิดใช้งานเอกสารในฐานความรู้ของคุณที่ไม่ได้อัปเดตหรือเข้าถึงในช่วง 30 วันที่ผ่านมา:",
+      "knowledge_detail": "ฐานความรู้ {{dataset_name}}: เอกสาร {{document_count}} รายการ",
+      "reenable_hint": "คุณสามารถเปิดใช้งานเอกสารเหล่านี้อีกครั้งได้ทุกเมื่อ",
+      "button": "เปิดใช้งานอีกครั้งใน Dify",
+      "signoff": "ขอแสดงความนับถือ",
+      "team": "ทีม Dify"
     }
   },
   "tr-TR": {
@@ -2685,6 +2880,19 @@
       "step_scale": "Gerekirse işleyici sayısını artırmayı değerlendirin",
       "additional": "Ek bilgiler:",
       "timestamp": "Uyarı zamanı: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify bilgi tabanında otomatik devre dışı bırakma bildirimi",
+      "logo_alt": "Dify logosu",
+      "document_title": "Belgelerin devre dışı bırakılmasıyla ilgili bildirim",
+      "heading": "Bilgi tabanınızdaki bazı belgeler devre dışı bırakıldı",
+      "greeting": "Sayın {userName},",
+      "reason": "Verdiğimiz rahatsızlık için üzgünüz. Performansı korumak için bilgi tabanlarınızda son 30 gündür güncellenmeyen veya erişilmeyen belgeler devre dışı bırakıldı:",
+      "knowledge_detail": "Bilgi tabanı: {{dataset_name}} · Belge sayısı: {{document_count}}",
+      "reenable_hint": "Bu belgeleri istediğiniz zaman yeniden etkinleştirebilirsiniz.",
+      "button": "Dify’da yeniden etkinleştir",
+      "signoff": "Saygılarımızla,",
+      "team": "Dify ekibi"
     }
   },
   "vi-VN": {
@@ -2853,6 +3061,19 @@
       "step_scale": "Cân nhắc tăng số tiến trình xử lý nếu cần",
       "additional": "Thông tin bổ sung:",
       "timestamp": "Thời điểm phát cảnh báo: {alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Thông báo tự động vô hiệu hóa tài liệu trong cơ sở tri thức Dify",
+      "logo_alt": "Biểu trưng Dify",
+      "document_title": "Thông báo tài liệu bị vô hiệu hóa",
+      "heading": "Một số tài liệu trong cơ sở tri thức của bạn đã bị vô hiệu hóa",
+      "greeting": "Xin chào {userName},",
+      "reason": "Chúng tôi xin lỗi vì sự bất tiện này. Để duy trì hiệu năng, hệ thống đã vô hiệu hóa các tài liệu trong cơ sở tri thức của bạn chưa được cập nhật hoặc truy cập trong 30 ngày qua:",
+      "knowledge_detail": "Cơ sở tri thức {{dataset_name}}: {{document_count}} tài liệu",
+      "reenable_hint": "Bạn có thể bật lại các tài liệu này bất cứ lúc nào.",
+      "button": "Bật lại trong Dify",
+      "signoff": "Trân trọng,",
+      "team": "Nhóm Dify"
     }
   },
   "zh-Hans": {
@@ -3021,6 +3242,19 @@
       "step_scale": "如有需要，考虑增加 Worker 数量",
       "additional": "其他信息：",
       "timestamp": "警报触发时间：{alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify 知识库自动禁用通知",
+      "logo_alt": "Dify 标志",
+      "document_title": "文档已禁用通知",
+      "heading": "您的知识库中有部分文档已被禁用",
+      "greeting": "尊敬的 {userName}：",
+      "reason": "给您带来不便，敬请谅解。为保持良好的运行性能，您的知识库中在过去 30 天内未更新或访问的文档已被禁用：",
+      "knowledge_detail": "知识库 {{dataset_name}}：{{document_count}} 篇文档",
+      "reenable_hint": "您可以随时重新启用这些文档。",
+      "button": "在 Dify 中重新启用",
+      "signoff": "此致",
+      "team": "Dify 团队"
     }
   },
   "zh-Hant": {
@@ -3189,6 +3423,19 @@
       "step_scale": "如有需要，請考慮增加工作程序的數量",
       "additional": "其他資訊：",
       "timestamp": "警示觸發時間：{alert_time}"
+    },
+    "document_clean_notify": {
+      "subject": "Dify 知識庫文件自動停用通知",
+      "logo_alt": "Dify 標誌",
+      "document_title": "文件停用通知",
+      "heading": "您知識庫中的部分文件已停用",
+      "greeting": "{userName} 您好：",
+      "reason": "很抱歉造成不便。為維持系統效能，您知識庫中 30 天內未更新或存取的文件已停用：",
+      "knowledge_detail": "知識庫 {{dataset_name}}：{{document_count}} 份文件",
+      "reenable_hint": "您可以隨時重新啟用這些文件。",
+      "button": "前往 Dify 重新啟用",
+      "signoff": "敬祝順心",
+      "team": "Dify 團隊"
     }
   }
 }
