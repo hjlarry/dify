@@ -101,7 +101,42 @@ func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call dom
 			return nil, domain.ErrRetrieval
 		}
 	}
+	switch model {
+	case "DurableDeletionAcceptedResponse", "BulkDeletionAcceptedResponse":
+		if !validDeletionJobs(result, g.Space) {
+			return nil, domain.ErrRetrieval
+		}
+	case "DurableDeletionJobResponse":
+		if result["id"] != g.Resource {
+			return nil, domain.ErrRetrieval
+		}
+	}
 	return result, nil
+}
+
+// The grant scopes the outer request. Validate the engine's nested jobs
+// before exposing any of their status links or metadata.
+func validDeletionJobs(result domain.Object, space string) bool {
+	valid := func(item domain.Object) bool {
+		job, _ := item["job"].(domain.Object)
+		return job == nil || job["knowledge_space_id"] == space && domain.ValidProductResource(productText(job, "id"))
+	}
+	if !valid(result) {
+		return false
+	}
+	if batch := productText(result, "batch_id"); batch != "" && !domain.ValidProductResource(batch) {
+		return false
+	}
+	for _, key := range []string{"items", "results"} {
+		rows, _ := result[key].([]any)
+		for _, v := range rows {
+			item, _ := v.(domain.Object)
+			if !valid(item) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func productItems(row domain.Object) []any             { items, _ := row["data"].([]any); return items }

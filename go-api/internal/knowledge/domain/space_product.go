@@ -36,6 +36,10 @@ func ProductSpec(name string) (ProductOperation, bool) {
 	return op, ok
 }
 
+func ValidProductResource(id string) bool {
+	return validResource(id) && utf8.RuneCountInString(id) <= 255 && strings.TrimSpace(id) == id
+}
+
 func (a SpaceAccess) productPolicy() (SpacePolicy, error) {
 	var p SpacePolicy
 	op, ok := productOperations[a.Operation]
@@ -59,7 +63,7 @@ func (a SpaceAccess) productPolicy() (SpacePolicy, error) {
 			return p, ErrSpaceDenied
 		}
 	case "document", "job", "query", "research_task", "source", "upload_session":
-		if !validResource(a.Resource) || utf8.RuneCountInString(a.Resource) > 255 || strings.TrimSpace(a.Resource) != a.Resource {
+		if !ValidProductResource(a.Resource) {
 			return p, ErrProductRequest
 		}
 	default:

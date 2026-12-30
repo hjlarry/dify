@@ -235,4 +235,37 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 		return final["status"] == "active" && meta["modified"] == true && last["workflowId"] == started["id"] && last["state"] == "completed"
 	})
 	finish()
+
+	// A dataset key must be able to follow its own deletion across a
+	// worker restart. Replay before dispatch must resolve to the same job.
+	control := created["control_space_id"].(string)
+	root := "knowledge-fs/spaces/" + control
+	d.JSON("PUT", root+"/external-access", object{"agent_enabled": false, "workflow_enabled": true, "service_api_enabled": true, "personal_agent_enabled": false}, 200)
+	datasetKey := d.JSON("POST", "datasets/api-keys", object{"knowledge_space_ids": []string{control}}, 200)["token"].(string)
+	v1 := "/v1/" + root
+	spacePath := "spaces/" + control
+
+	current := d.spaceRequest(datasetKey, "GET", sourcePath, nil, "", 200)
+	rev := object{"expectedRevision": current["version"]}
+	issue := func() object { return d.spaceRequest(datasetKey, "DELETE", sourcePath, rev, "source-cleanup-key", 202) }
+	first := issue()
+	job := first["job"].(object)
+	if first["status_url"] != d.URL+v1+"/deletion-jobs/"+job["id"].(string) || job["target_id"] != id || job["mode"] != "cascade" {
+		t.Fatal(first)
+	}
+	if issue()["job"].(object)["id"] != job["id"] {
+		t.Fatal("duplicate deletion")
+	}
+	stopDelete := d.start("worker")
+	d.await("durable deletion", func() bool {
+		row := d.spaceRequest(datasetKey, "GET", spacePath+"/deletion-jobs/"+job["id"].(string), nil, "", 200)
+		if row["run_state"] == "failed" {
+			t.Fatal(row)
+		}
+		return row["run_state"] == "completed"
+	})
+	stopDelete()
+	if list := d.spaceRequest(datasetKey, "GET", base, nil, "", 200); len(list["data"].([]any)) != 0 {
+		t.Fatal("source still present")
+	}
 }
