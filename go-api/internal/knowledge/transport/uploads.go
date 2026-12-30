@@ -22,6 +22,7 @@ func (a API) files(mux *http.ServeMux) {
 	a.handle(mux, "GET", "/console/api/remote-files/{uri...}", "", false, remote.consoleRemote)
 	a.handle(mux, "POST", "/console/api/remote-files/upload", "", false, remote.consoleRemote)
 	mux.HandleFunc("GET /files/workspaces/{tenant}/webapp-logo", a.logo)
+	a.handle(mux, "POST", "/console/api/workspaces/custom-config/webapp-logo/upload", "", false, a.uploadLogo)
 	for _, method := range []string{"GET", "POST"} {
 		a.handle(mux, method, base+"upload", "", false, a.upload)
 	}
@@ -221,4 +222,25 @@ func (a API) logo(w http.ResponseWriter, r *http.Request) {
 	}
 	fileHeaders(w.Header(), u, false)
 	_, _ = w.Write(data)
+}
+
+func (a API) uploadLogo(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+	if err := a.Service.Auth.RequireWorkspaceCustom(r.Context(), scope.Tenant); err != nil {
+		return err
+	}
+	files := a.Service.Files
+	input, _, err := multipartInput(w, r, int64(files.Limits.Image)<<20)
+	if err != nil {
+		return err
+	}
+	if input == nil {
+		return domain.ErrNoFile
+	}
+	switch strings.ToLower(path.Ext(input.Name)) {
+	case ".svg", ".png":
+	default:
+		return domain.ErrType
+	}
+	u, err := files.Save(r.Context(), scope, *input, false)
+	return respond(w, http.StatusCreated, object{"id": u.ID}, err)
 }
