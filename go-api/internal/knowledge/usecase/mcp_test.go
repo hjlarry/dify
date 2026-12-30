@@ -1,0 +1,171 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+type knowledgeChoices struct {
+	identity.AccountStore
+	conn    identity.KnowledgeConnection
+	blocked string
+}
+
+func (m *knowledgeChoices) MCPKnowledgeChoices(_ context.Context, tenant, account string, ids []string) ([]identity.MCPKnowledgeChoice, error) {
+	if tenant != m.conn.Tenant || account != m.conn.Account {
+		return nil, domain.ErrSpaceDenied
+	}
+	rows := []identity.MCPKnowledgeChoice{}
+	for _, id := range ids {
+		if slices.Contains(m.conn.Controls, id) {
+			rows = append(rows, identity.MCPKnowledgeChoice{ID: id, Enabled: id != m.blocked})
+		}
+	}
+	return rows, nil
+}
+
+func knowledgeCaller() (*Service, *knowledgeChoices) {
+	choices := &knowledgeChoices{conn: identity.KnowledgeConnection{Tenant: uuid.NewString(), Account: uuid.NewString(), Enabled: true, Controls: []string{uuid.NewString()}, Grant: uuid.NewString()}}
+	s := &Service{Auth: &accounts.Console{Accounts: choices}, Spaces: &SpaceGateway{}}
+	return s, choices
+}
+
+func TestKnowledgeReadBoundaries(t *testing.T) {
+	s, m := knowledgeCaller()
+	id := m.conn.Controls[0]
+	var issued []string
+	var sent []string
+	var revoke, remap bool
+	s.Spaces.issue = func(_ context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
+		if _, err := a.Policy(); err != nil || a.Connection != m.conn.Grant || a.User != m.conn.Account || a.Control != id || a.App != "" {
+			t.Fatal(a, err)
+		}
+		issued = append(issued, a.Operation+":"+a.Resource)
+		if revoke && len(issued) > 1 {
+			return domain.SpaceGrant{}, domain.ErrSpaceDenied
+		}
+		space := "s"
+		if remap && len(issued) > 1 {
+			space = "other"
+		}
+		return domain.SpaceGrant{SpaceAccess: a, Space: space, Token: a.Operation, Trace: "t"}, nil
+	}
+	s.ReadKnowledge = func(_ context.Context, g domain.SpaceGrant, args domain.Object) (domain.Object, error) {
+		sent = append(sent, g.Token)
+		switch g.Operation {
+		case "getLogicalDocument":
+			return domain.Object(knowledgeJSON(t, `{"id":"d","title":"guide","status":"ready","knowledgeSpaceId":"s","active":{"documentId":"d","documentAssetId":"asset","knowledgeSpaceId":"s","revision":4,"mimeType":"text/plain","sizeBytes":1},"rowVersion":3,"userMetadata":{},"updatedAt":"2026-01-01T11:00:00Z","createdAt":"2026-01-01T11:00:00Z"}`)), nil
+		case "getDocumentOutline":
+			return domain.Object{"knowledgeSpaceId": "s", "documentAssetId": "asset", "nodes": []any{}}, nil
+		case "listDocumentChunks":
+			if args["revision"] != 4 && args["revision"] != 2 {
+				t.Fatal(args)
+			}
+			return domain.Object{"items": []any{}}, nil
+		case "getTidySummary":
+			return domain.Object{}, nil
+		}
+		return nil, errors.New("private diagnostic")
+	}
+	args := domain.Object{"knowledgeBaseId": id, "documentId": "d"}
+	call := func(tool string, a domain.Object) (domain.Object, string) {
+		issued = nil
+		sent = nil
+		return s.CallKnowledge(t.Context(), m.conn, "https://console/", tool, a)
+	}
+	for _, bad := range []domain.Object{{}, {"knowledgeBaseId": "another", "documentId": "d"}, {"knowledgeBaseId": id, "documentId": "d", "resource": "asset"}} {
+		if _, msg := call("read_document", bad); msg == "" || len(issued) != 0 {
+			t.Fatal(msg, issued)
+		}
+	}
+	m.blocked = id
+	if _, msg := call("read_document", args); !strings.Contains(msg, "not available to this connection") || len(issued) > 0 {
+		t.Fatal(msg)
+	}
+	m.blocked = ""
+	for _, tool := range []string{"read_document", "get_document_outline", "list_tidy_findings"} {
+		for mode := range 2 {
+			revoke = mode == 0
+			remap = mode == 1
+			input := args
+			if tool == "list_tidy_findings" {
+				input = domain.Object{"knowledgeBaseId": id}
+			}
+			out, msg := call(tool, input)
+			if msg != "Your account may not do this in that knowledge base." || out != nil || len(issued) != 2 || len(sent) != 1 {
+				t.Fatal(tool, msg, issued, sent)
+			}
+		}
+	}
+	revoke, remap = false, false
+	out, msg := call("read_document", args)
+	if msg != "" || out["revision"] != 4 || !slices.Equal(issued, []string{"getLogicalDocument:d", "listDocumentChunks:d"}) {
+		t.Fatal(msg, issued)
+	}
+	if _, msg := call("get_document_outline", args); msg != "" || !slices.Equal(issued, []string{"getLogicalDocument:d", "getDocumentOutline:asset"}) {
+		t.Fatal(msg, issued)
+	}
+	args["revision"] = 2
+	out, msg = call("read_document", args)
+	if msg != "" || out["revision"] != 2 || !slices.Equal(issued, []string{"listDocumentChunks:d"}) {
+		t.Fatal(msg, issued)
+	}
+	if _, msg := call("search", domain.Object{"knowledgeBaseId": id, "query": "test"}); msg == "" || strings.Contains(msg, "private") {
+		t.Fatal(msg)
+	}
+}
+
+func TestKnowledgeListAndErrors(t *testing.T) {
+	s, m := knowledgeCaller()
+	var sent int
+	ids := []string{"33333333-3333-3333-3333-333333333333", "22222222-2222-2222-2222-222222222222", "11111111-1111-1111-1111-111111111111"}
+	m.conn.Controls = ids
+	m.blocked = ids[1]
+	s.Spaces.issue = func(_ context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
+		if _, err := a.Policy(); err != nil || !slices.Equal(a.Batch, []string{ids[2], ids[0]}) {
+			t.Fatal(a, err)
+		}
+		return domain.SpaceGrant{SpaceAccess: a, Space: "a", Spaces: []string{"a", "b"}, Token: "token", Trace: "trace"}, nil
+	}
+	s.ReadKnowledge = func(_ context.Context, g domain.SpaceGrant, args domain.Object) (domain.Object, error) {
+		sent++
+		if sent > 1 {
+			return nil, errors.New("private diagnostic")
+		}
+		return domain.Object{"items": []any{domain.Object{"knowledgeSpaceId": "b", "name": "newest"}}}, nil
+	}
+	for _, name := range []string{"newest", ""} {
+		out, msg := s.CallKnowledge(t.Context(), m.conn, "https://local/", "list_knowledge_bases", domain.Object{})
+		if msg != "" || out["note"] == nil {
+			t.Fatal(out, msg)
+		}
+		items := out["knowledgeBases"].([]domain.Object)
+		if len(items) != 2 || items[0]["id"] != ids[0] || items[0]["name"] != name || items[1]["id"] != ids[2] {
+			t.Fatal(items)
+		}
+	}
+	m.conn.Controls = ids[1:2]
+	out, msg := s.CallKnowledge(t.Context(), m.conn, "", "list_knowledge_bases", domain.Object{})
+	if sent != 2 || msg != "" || len(out["knowledgeBases"].([]domain.Object)) != 0 {
+		t.Fatal(out, msg)
+	}
+	for _, status := range []int{400, 403, 404, 409, 413, 422, 429, 503, 504} {
+		for _, mode := range []string{"", "fast", "deep", "research"} {
+			msg := knowledgeMessage(domain.KnowledgeRejection(status, nil), mode)
+			if strings.Contains(msg, "mode 'fast'") != (slices.Contains([]int{429, 503, 504}, status) && slices.Contains([]string{"deep", "research"}, mode)) {
+				t.Fatal(mode, status, msg)
+			}
+		}
+	}
+	if !strings.Contains(knowledgeMessage(context.DeadlineExceeded, ""), "took too long") {
+		t.Error("timeout")
+	}
+}
