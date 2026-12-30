@@ -470,6 +470,11 @@ type Querier interface {
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
+	// Page by conversation creation even when the date filter targets
+	// updated_at. Keep candidate IDs on sparse pages so a keyword miss cannot
+	// terminate the scan or reorder the next 500 conversations.
+	ExportConversationLogs(ctx context.Context, arg ExportConversationLogsParams) ([]ExportConversationLogsRow, error)
+	ExportConversationMessages(ctx context.Context, arg ExportConversationMessagesParams) ([]ExportConversationMessagesRow, error)
 	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
 	// First apply the identity and date filters, then take the first matching
 	// log per run. The keyset cursor must not change which log wins.

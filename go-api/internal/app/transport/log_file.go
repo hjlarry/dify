@@ -19,7 +19,7 @@ func (a API) exportRoutes(mux *http.ServeMux) {
 		"workflow":     "/apps/{app}/workflow-log-exports",
 		"agent":        "/agent/{agent}/log-exports",
 	} {
-		if kind == "workflow" {
+		if kind != "agent" {
 			a.handle(mux, "GET", path+"/preview", "", false, exportAction(kind, a.previewExport))
 		}
 		a.handle(mux, "POST", path, "", false, exportAction(kind, a.createExport))

@@ -318,6 +318,21 @@ func (a API) previewExport(w http.ResponseWriter, r *http.Request, sc domain.Sco
 		return err
 	}
 	sc.App = app.App
+	if err = a.Service.ResolveExportFilters(ctx, sc, kind, &in.filters, in.start, in.end); err != nil {
+		return err
+	}
+	if kind == "conversation" {
+		count, err := a.Service.Apps.ConversationExport(ctx, sc, app.Mode, in.filters, nil)
+		if err != nil {
+			return err
+		}
+		var counts domain.View
+		if count != nil {
+			counts = domain.View{"conversation_count": count.Logs, "message_count": count.Rows}
+		}
+		httpserver.WriteJSON(w, http.StatusOK, domain.View{"counts": counts})
+		return nil
+	}
 	count, err := a.Service.Apps.WorkflowExport(ctx, sc, in.filters, nil)
 	if err != nil {
 		return err
