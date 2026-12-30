@@ -56,6 +56,7 @@ func TraceCapabilities(provider string, collect bool) (View, error) {
 }
 
 type TraceQueue interface {
+	TraceTerminals
 	PendingTraces(ctx context.Context, wait, lease time.Duration, reconcile bool) ([]TraceRunRef, error)
 	ClaimTrace(ctx context.Context, ref TraceRunRef, token string, wait, lease time.Duration) (bool, error)
 	ClaimedTrace(ctx context.Context, ref TraceRunRef, token string) (TraceEnvelope, error)

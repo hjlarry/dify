@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"math"
 	"time"
 )
@@ -75,4 +76,16 @@ func WorkflowTraceDue(status string, finished, now time.Time) bool {
 		return !finished.IsZero() && !now.Before(finished.Add(traceSettle))
 	}
 	return false
+}
+
+type TraceMessage struct {
+	Message  MessageTerminal
+	Progress TraceCompletion
+	Query    string
+}
+
+type TraceTerminals interface {
+	PendingTraceTerminals(context.Context) ([]TraceSnapshot, error)
+	StoreTraceTerminal(ctx context.Context, s TraceSnapshot, tree TraceTree, code string) error
+	TraceMessageRecord(context.Context, TraceSnapshot) (TraceMessage, error)
 }

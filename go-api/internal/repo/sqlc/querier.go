@@ -800,6 +800,7 @@ type Querier interface {
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
+	PendingTraceTerminals(ctx context.Context) ([]ApplicationTraceRun, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
 	PersonalCreationByKey(ctx context.Context, arg PersonalCreationByKeyParams) (PersonalCreationByKeyRow, error)
 	PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsParams) ([]PersonalGrantRowsRow, error)
@@ -1005,6 +1006,7 @@ type Querier interface {
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	SaveToolClient(ctx context.Context, arg SaveToolClientParams) (int64, error)
 	SaveTraceDelivery(ctx context.Context, arg SaveTraceDeliveryParams) error
+	SaveTraceTerminal(ctx context.Context, arg SaveTraceTerminalParams) error
 	SaveTriggerClient(ctx context.Context, arg SaveTriggerClientParams) (int64, error)
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
@@ -1117,6 +1119,7 @@ type Querier interface {
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
 	TraceIngestionOwner(ctx context.Context, arg TraceIngestionOwnerParams) (TraceIngestionOwnerRow, error)
 	TraceInvocations(ctx context.Context, run string) ([]TraceInvocationsRow, error)
+	TraceMessageRecord(ctx context.Context, arg TraceMessageRecordParams) (TraceMessageRecordRow, error)
 	// Resolve a message or node through its owning app, never through the
 	// tracking table alone. A direct trace takes precedence over a parent run.
 	TraceRunStatus(ctx context.Context, arg TraceRunStatusParams) (TraceRunStatusRow, error)

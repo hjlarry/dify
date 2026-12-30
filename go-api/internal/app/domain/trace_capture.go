@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -27,6 +28,7 @@ type TraceOrigin struct {
 }
 
 type TraceSnapshot struct {
+	Observed                                 time.Time
 	Ref                                      TraceRunRef
 	Kind, Source, Session                    string
 	State, TraceID, Root                     string

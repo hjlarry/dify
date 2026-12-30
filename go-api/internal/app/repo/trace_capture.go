@@ -16,8 +16,9 @@ import (
 
 func traceSnapshot(r sqlc.ApplicationTraceRun) domain.TraceSnapshot {
 	return domain.TraceSnapshot{
-		Ref:  domain.TraceRunRef{Tenant: r.TenantID.String(), App: r.AppID.String(), ID: r.ID.String()},
-		Kind: r.SourceKind, Source: r.SourceID.String(), Session: r.SessionID, TraceID: r.TraceID, Root: r.RootSpanID, State: r.State,
+		Observed: r.UpdatedAt.Time,
+		Ref:      domain.TraceRunRef{Tenant: r.TenantID.String(), App: r.AppID.String(), ID: r.ID.String()},
+		Kind:     r.SourceKind, Source: r.SourceID.String(), Session: r.SessionID, TraceID: r.TraceID, Root: r.RootSpanID, State: r.State,
 		Provider: r.Provider, Revision: r.ConfigRevision, Config: r.ProviderConfig, Content: r.CaptureContent, Agent: r.CaptureAgent,
 		CallEnabled: r.CallCaptureEnabled != nil && *r.CallCaptureEnabled, CallContent: r.CallCaptureContent != nil && *r.CallCaptureContent,
 	}

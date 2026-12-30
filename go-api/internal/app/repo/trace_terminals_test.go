@@ -1,0 +1,89 @@
+package repo_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+)
+
+func TestTraceTerminalCAS(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	id := uuid.NewString
+	app, err := s.Create(ctx, sc, domain.Metadata{Name: "Recovery", Mode: "chat"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.App = app
+	if err = s.SaveTraceConfig(ctx, sc, "langsmith", `{"api_key":"sealed"}`, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	user, conv, msg := id(), id(), id()
+	exec := func(sql string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, sql, args...) }
+	exec(`INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'service_api','public-user')`, user, sc.Tenant, app)
+	exec(`INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source) VALUES($1,$2,'chat','C','{}','normal','api')`, conv, app)
+	exec(`INSERT INTO messages(id,app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source,from_end_user_id,status,created_at,updated_at,message_metadata)
+ VALUES($1,$2,$3,'{}','prompt','[]',0,'reply',0,'USD','api',$4,'normal',now()-interval '2 min',now()-interval '1 min',
+ '{"annotation_reply":null,"retriever_resources":[],"reasoning":null,"usage":{"prompt_tokens":1,"completion_tokens":2}}')`, msg, app, conv, user)
+	origin := domain.TraceOrigin{Tenant: sc.Tenant, App: app, Kind: "message", Source: msg, Session: conv}
+	snap, err := s.FreezeTrace(ctx, origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, inv, err := s.OpenTraceInvocation(ctx, sc.Tenant, snap.Ref.ID, domain.TraceAttempt{Agent: id()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := s.PendingTraceTerminals(ctx)
+	if err != nil || len(pending) != 1 || pending[0].Ref != snap.Ref {
+		t.Fatal(len(pending), err)
+	}
+	before := pending[0]
+	record, err := s.TraceMessageRecord(ctx, before)
+	if err != nil || !record.Progress.Pending || record.Message.User != "public-user" || record.Message.Outputs != "reply" {
+		t.Fatal(err, record)
+	}
+	b, err := domain.ParseTraceBatch(map[string]any{"run_id": snap.Ref.ID, "invocation_id": inv.ID, "batch_id": id(), "spans": []any{}, "final": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.IngestTrace(ctx, b, 10, 4096); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StoreTraceTerminal(ctx, before, domain.TraceTree{}, "agent_trace_collection_incomplete"); err != nil {
+		t.Fatal(err)
+	}
+	current, err := s.FrozenTrace(ctx, origin)
+	if err != nil || current.State != "collecting" || current.Observed.Equal(before.Observed) {
+		t.Fatal("stale failure", err)
+	}
+	record, err = s.TraceMessageRecord(ctx, current)
+	if err != nil || record.Progress.Pending {
+		t.Fatal(err)
+	}
+	if ok, reason := record.Progress.Due(time.Now().Add(time.Minute), 3*time.Minute); !ok || reason != "" {
+		t.Fatal(reason)
+	}
+	tree, err := current.MessageTree(record.Message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StoreTraceTerminal(ctx, current, tree, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StoreTraceTerminal(ctx, current, domain.TraceTree{}, "late_failure"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = s.PendingTraceTerminals(ctx)
+	if err != nil || len(pending) != 0 {
+		t.Fatal(len(pending), err)
+	}
+	refs, err := s.PendingTraces(ctx, time.Hour, time.Hour, false)
+	if err != nil || len(refs) != 1 || refs[0] != snap.Ref {
+		t.Fatal(refs, err)
+	}
+}
