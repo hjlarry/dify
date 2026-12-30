@@ -243,9 +243,6 @@ POST	/api/connections
 POST	/api/connections/<uuid:connection_id>/reauthorize
 POST	/api/connections/oauth/authorization-url
 POST	/api/connections/preflight
-POST	/console/api/account/change-email
-POST	/console/api/account/change-email/reset
-POST	/console/api/account/change-email/validity
 POST	/console/api/account/delete
 POST	/console/api/account/delete/feedback
 POST	/console/api/account/education

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -78,4 +79,93 @@ func TestChangeEmailRollback(t *testing.T) {
 	if bindings, err := f.auth.Accounts.Integrations(ctx, id); err != nil || len(bindings) != 0 {
 		t.Fatal(bindings, err)
 	}
+}
+
+func TestChangeEmailJourney(t *testing.T) {
+	f := mailFixture(t)
+	jar := f.setup()
+	cfg := &f.auth.Config
+	cfg.ChangeEmail = false
+	f.expect("POST", changeEmailPath, ownerBody, jar, 403)
+	cfg.ChangeEmail = true
+	cfg.ChangeEmailTTL = 5 * time.Minute
+	cfg.ChangeEmailLockout = 24 * time.Hour
+	ctx := t.Context()
+	id := payload(f.expect("GET", "/identity", "", jar, 200))["account"].(string)
+	pgtest.Exec(t, f.db, `insert into account_integrates(account_id,provider,open_id,encrypted_token)values($1,'github','ext','token')`, id)
+	const validity = changeEmailPath + "/validity"
+	const reset = changeEmailPath + "/reset"
+	promote := func(body, phase string) string {
+		t.Helper()
+		d := payload(f.expect("POST", changeEmailPath, body, jar, 200))
+		p, err := f.auth.Sessions.ReadEmailToken(ctx, "change_email", d["data"].(string))
+		if err != nil || p.ChangePhase != phase || p.Account == nil || *p.Account != id || len(p.Code) != 6 || p.OldEmail != "alice@example.org" {
+			t.Fatal(phase, err, p.ChangePhase, p.OldEmail)
+		}
+		if m := f.readMail(); m.To != p.Email || m.Token != p.Token || !strings.Contains(m.HTML, p.Code) {
+			t.Fatal(m.To)
+		}
+		if _, err = f.auth.VerifyChangeEmail(ctx, uuid.NewString(), p.Email, p.Token, p.Code); !errors.Is(err, domain.ErrEmailToken) {
+			t.Fatal(err)
+		}
+		f.expect("POST", validity, proofBody(p, "wrong"), jar, 400)
+		proof := proofBody(p, p.Code)
+		next := payload(f.expect("POST", validity, proof, jar, 200))
+		if next["email"] != strings.ToLower(p.Email) || next["is_valid"] != true || next["token"] == p.Token {
+			t.Fatal(next)
+		}
+		f.expect("POST", validity, proof, jar, 400)
+		if attempts, err := f.auth.Sessions.EmailFailures(ctx, "change_email_error_rate_limit", strings.ToLower(p.Email)); err != nil || attempts != 0 {
+			t.Fatal(err, attempts)
+		}
+		return next["token"].(string)
+	}
+	newBody := func(token string) string {
+		return fmt.Sprintf(`{"email":"New@example.org","phase":"new_email","token":%q}`, token)
+	}
+	apply := func(token, email string, status int) map[string]any {
+		t.Helper()
+		return payload(f.expect("POST", reset, fmt.Sprintf(`{"new_email":%q,"token":%q}`, email, token), jar, status))
+	}
+	f.expect("POST", changeEmailPath, `{"email":"wrong@example.org"}`, jar, 400)
+	f.expect("POST", changeEmailPath, newBody(""), jar, 400)
+	old := promote(ownerBody, "old_email")
+	f.expect("POST", changeEmailPath, ownerBody, jar, 429)
+	apply(old, "alice@example.org", 400)
+	next := promote(newBody(old), "new_email")
+	f.expect("POST", changeEmailPath, newBody(old), jar, 400)
+	apply(next, "other@example.org", 400)
+	if _, err := f.auth.ResetEmail(ctx, domain.ConsoleSubject{AccountID: uuid.NewString()}, "new@example.org", next); !errors.Is(err, domain.ErrEmailToken) {
+		t.Fatal(err)
+	}
+	if p := apply(next, "NEW@example.org", 200); p["email"] != "new@example.org" || p["id"] != id {
+		t.Fatal(p)
+	}
+	if mail := f.readMail(); mail.To != "new@example.org" || !strings.Contains(mail.HTML, mail.To) {
+		t.Fatal(mail.To)
+	}
+	apply(next, "new@example.org", 400)
+	if bound, err := f.auth.Accounts.Integrations(ctx, id); err != nil || len(bound) != 0 {
+		t.Fatal(err, bound)
+	}
+	f.expect("POST", "/console/api/login", loginJSON(testPassword), nil, 401)
+	f.expect("POST", "/console/api/login", strings.Replace(loginJSON(testPassword), "Alice@", "new@", 1), nil, 200)
+}
+
+func TestChangeEmailLockout(t *testing.T) {
+	f := mailFixture(t)
+	jar := f.setup()
+	cfg := &f.auth.Config
+	cfg.ChangeEmail = true
+	cfg.ChangeEmailTTL = 5 * time.Minute
+	cfg.ChangeEmailLockout = 24 * time.Hour
+	token := payload(f.expect("POST", changeEmailPath, ownerBody, jar, 200))["data"].(string)
+	proof, err := f.auth.Sessions.ReadEmailToken(t.Context(), "change_email", token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 6 {
+		f.expect("POST", changeEmailPath+"/validity", proofBody(proof, "wrong"), jar, 400)
+	}
+	f.expect("POST", changeEmailPath+"/validity", proofBody(proof, proof.Code), jar, 429)
 }

@@ -53,3 +53,54 @@ func (c Console) accountIntegrations(w http.ResponseWriter, r *http.Request) {
 	}
 	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"data": data})
 }
+
+func (c Console) changeEmail(w http.ResponseWriter, r *http.Request) {
+	if c.Auth.Config.EnterpriseEnabled || !c.Auth.Config.ChangeEmail {
+		WriteError(w, domain.Reject(http.StatusForbidden, "forbidden", "Forbidden"))
+		return
+	}
+	sc, _ := domain.Console(r.Context())
+	switch r.URL.Path {
+	case prefix + "account/change-email/validity":
+		var f verifyCodeForm
+		if !decodeConsoleForm(w, r, &f) {
+			return
+		}
+		if !f.valid() {
+			invalid(w, "Invalid request parameters.")
+			return
+		}
+		token, err := c.Auth.VerifyChangeEmail(r.Context(), sc.AccountID, f.Email, f.Token, *f.Code)
+		respond(w, map[string]any{"is_valid": true, "email": strings.ToLower(f.Email), "token": token}, err)
+	case prefix + "account/change-email/reset":
+		var f struct {
+			Email string `json:"new_email"`
+			Token string `json:"token"`
+		}
+		if !decodeConsoleForm(w, r, &f) {
+			return
+		}
+		email := strings.TrimSpace(f.Email)
+		if !validEmail(email) || f.Token == "" {
+			invalid(w, "Invalid request parameters.")
+			return
+		}
+		p, err := c.Auth.ResetEmail(r.Context(), sc, email, f.Token)
+		respond(w, p, err)
+	default:
+		var f struct {
+			sendCodeForm
+			Phase string `json:"phase"`
+			Token string `json:"token"`
+		}
+		if !decodeConsoleForm(w, r, &f) {
+			return
+		}
+		if !f.valid() {
+			invalid(w, "Invalid email.")
+			return
+		}
+		token, err := c.Auth.SendChangeEmail(r.Context(), sc.AccountID, f.Email, f.Language, f.Phase, f.Token, remoteIP(r))
+		respond(w, map[string]string{"result": "success", "data": token}, err)
+	}
+}

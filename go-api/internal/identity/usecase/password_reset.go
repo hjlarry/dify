@@ -144,6 +144,19 @@ func proofError(err error) error {
 	return err
 }
 
+func (c *Console) matchEmailCode(ctx context.Context, proof domain.EmailToken, code, email, bucket string, lockout time.Duration) error {
+	if email != strings.ToLower(proof.Email) {
+		return domain.ErrEmailMismatch
+	}
+	if subtle.ConstantTimeCompare([]byte(proof.Code), []byte(code)) != 1 {
+		if err := c.Sessions.RecordEmailFailure(ctx, bucket, email, lockout); err != nil {
+			return err
+		}
+		return domain.ErrEmailCode
+	}
+	return nil
+}
+
 func (c *Console) VerifyEmailCode(ctx context.Context, email, token, code string, registration bool) (string, error) {
 	kind, phase, bucket := resetType, "reset", resetFailures
 	ttl, lockout, limitErr := c.Config.ResetTTL, c.Config.ResetLockout, domain.ErrResetLimited
@@ -166,14 +179,8 @@ func (c *Console) VerifyEmailCode(ctx context.Context, email, token, code string
 	if proof.Phase != "" && !(registration && proof.Phase == "register") {
 		return "", domain.ErrEmailToken
 	}
-	if email != strings.ToLower(proof.Email) {
-		return "", domain.ErrEmailMismatch
-	}
-	if subtle.ConstantTimeCompare([]byte(proof.Code), []byte(code)) != 1 {
-		if err = c.Sessions.RecordEmailFailure(ctx, bucket, email, lockout); err != nil {
-			return "", err
-		}
-		return "", domain.ErrEmailCode
+	if err = c.matchEmailCode(ctx, proof, code, email, bucket, lockout); err != nil {
+		return "", err
 	}
 	next := proof
 	next.Token, next.Phase = uuid.NewString(), phase
