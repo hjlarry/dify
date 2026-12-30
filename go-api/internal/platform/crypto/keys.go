@@ -19,7 +19,7 @@ import (
 )
 
 // LocalKeys follows the on-disk paths used by libs/rsa.py and
-// libs/key_providers/deployment_local.py. Only setup provisions new keys.
+// libs/key_providers/deployment_local.py.
 type LocalKeys struct {
 	Root   string
 	Cache  *redis.Client
@@ -83,6 +83,28 @@ func (k LocalKeys) Create(ctx context.Context, id string, deployment bool) (stri
 		return "", err
 	}
 	return strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}))), nil
+}
+
+// DiscardUncommitted removes a freshly created workspace key only after
+// PostgreSQL has definitively rejected or rolled back its transaction.
+func (k LocalKeys) DiscardUncommitted(id, public string) error {
+	path, err := pathFor(id, false)
+	if err != nil {
+		return err
+	}
+	if _, err = (LocalKeys{Root: k.Root}).Load(context.Background(), id, false, public); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(k.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err = root.Remove(path); err != nil {
+		return err
+	}
+	_ = root.Remove(filepath.Dir(path))
+	return nil
 }
 
 func (k LocalKeys) Load(ctx context.Context, id string, deployment bool, reference string) (*rsa.PrivateKey, error) {

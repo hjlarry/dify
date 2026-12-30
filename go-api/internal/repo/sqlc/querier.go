@@ -331,6 +331,8 @@ type Querier interface {
 	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
 	CreateMessageTask(ctx context.Context, arg CreateMessageTaskParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
+	CreateOwnerMembership(ctx context.Context, arg CreateOwnerMembershipParams) error
+	CreateRegisteredAccount(ctx context.Context, arg CreateRegisteredAccountParams) (int64, error)
 	CreateScheduledRun(ctx context.Context, arg CreateScheduledRunParams) (int64, error)
 	CreateSetupAccount(ctx context.Context, arg CreateSetupAccountParams) error
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
@@ -340,6 +342,7 @@ type Querier interface {
 	CreateWebVisitor(ctx context.Context, arg CreateWebVisitorParams) (string, error)
 	CreateWorkflowAgent(ctx context.Context, arg CreateWorkflowAgentParams) (string, error)
 	CreateWorkflowForm(ctx context.Context, arg CreateWorkflowFormParams) error
+	CreateWorkspaceUpgradeDefaults(ctx context.Context, arg CreateWorkspaceUpgradeDefaultsParams) error
 	Credentials(ctx context.Context, account string) (CredentialsRow, error)
 	CustomAPITool(ctx context.Context, arg CustomAPIToolParams) (CustomAPIToolRow, error)
 	// Cross-tenant totals only, for the offline worker handoff. Only retained
@@ -684,6 +687,8 @@ type Querier interface {
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
 	LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error)
 	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
+	// Upgraded databases may have duplicate legacy rows and no unique index.
+	LockNormalizedEmail(ctx context.Context, normalized string) error
 	LockNotionDocuments(ctx context.Context, arg LockNotionDocumentsParams) ([]LockNotionDocumentsRow, error)
 	LockOAuthGrant(ctx context.Context, arg LockOAuthGrantParams) (string, error)
 	LockOAuthSession(ctx context.Context, arg LockOAuthSessionParams) (string, error)
@@ -744,6 +749,7 @@ type Querier interface {
 	MarkAgentRestore(ctx context.Context, arg MarkAgentRestoreParams) error
 	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
 	MarkChatLogRead(ctx context.Context, arg MarkChatLogReadParams) error
+	MarkFirstWorkspace(ctx context.Context, arg MarkFirstWorkspaceParams) error
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)

@@ -40,6 +40,11 @@ func (s *Store) PrepareInvitation(ctx context.Context, sc domain.ConsoleSubject,
 				return notFound(err, domain.ErrMembershipChanged)
 			}
 		}
+		if in.Account.ID == "" {
+			if err = q.LockNormalizedEmail(ctx, domain.NormalizedEmail(in.Email)); err != nil {
+				return err
+			}
+		}
 		a, err := inviteAccount(ctx, q, sc.ID, in.Email)
 		if err != nil {
 			return err

@@ -57,6 +57,9 @@ func (s *Store) Install(ctx context.Context, in domain.Installation) error {
 		if err = q.LinkOwner(ctx, sqlc.LinkOwnerParams{Tenant: in.TenantID, Account: in.AccountID}); err != nil {
 			return err
 		}
+		if err = initializePluginUpgrades(ctx, q, in.TenantID); err != nil {
+			return err
+		}
 		deployment, err := s.keys.Create(ctx, in.InstanceID, true)
 		if err != nil {
 			return err

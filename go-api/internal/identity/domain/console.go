@@ -74,6 +74,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	RegisterAccount(context.Context, Registration) error
 	PersonalStore
 	OpenStore
 	OAuthStore

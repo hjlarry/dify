@@ -131,10 +131,16 @@ type UpgradeSettings struct {
 // Missing rows present a disabled policy and a stable tenant slot. A read
 // must not opt workspaces into automatic upgrades.
 func AbsentUpgrade(tenant string) UpgradeSettings {
+	return UpgradeSettings{Setting: "disabled", Time: DefaultUpgradeTime(tenant), Mode: "exclude", Exclude: []string{}, Include: []string{}}
+}
+
+// DefaultUpgradeTime assigns the same 15-minute UTC slot as the release.
+func DefaultUpgradeTime(tenant string) int32 {
 	digest := sha256.Sum256([]byte(tenant))
 	slot := binary.BigEndian.Uint64(digest[:8]) % 96
-	return UpgradeSettings{Setting: "disabled", Time: int32(slot) * 900, Mode: "exclude", Exclude: []string{}, Include: []string{}}
+	return int32(slot) * 900
 }
+
 func (u UpgradeSettings) Valid() bool {
 	if u.Setting != "latest" && u.Setting != "disabled" && u.Setting != "fix_only" || u.Mode != "exclude" && u.Mode != "all" && u.Mode != "partial" {
 		return false
