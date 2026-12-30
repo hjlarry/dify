@@ -467,6 +467,7 @@ type Querier interface {
 	ExpireOAuthBearer(ctx context.Context, arg ExpireOAuthBearerParams) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
+	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
 	ExportTarget(ctx context.Context, arg ExportTargetParams) (ExportTargetRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
 	// The Enterprise page establishes both IDs and their order. A stale or
@@ -690,6 +691,7 @@ type Querier interface {
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
 	LockToolPublication(ctx context.Context, arg LockToolPublicationParams) (LockToolPublicationRow, error)
+	LockTraceDelivery(ctx context.Context, arg LockTraceDeliveryParams) (LockTraceDeliveryRow, error)
 	LockTraceRevision(ctx context.Context, arg LockTraceRevisionParams) (string, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
 	LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error)
@@ -788,6 +790,7 @@ type Querier interface {
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
+	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
 	PersonalCreationByKey(ctx context.Context, arg PersonalCreationByKeyParams) (PersonalCreationByKeyRow, error)
 	PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsParams) ([]PersonalGrantRowsRow, error)
@@ -832,6 +835,9 @@ type Querier interface {
 	// itself is not a request to delete anything. The remote cleanup worker
 	// removes bindings and home rows only after the backend acknowledges them.
 	PurgeArchivedAgents(ctx context.Context) (int64, error)
+	PurgeTraceBatches(ctx context.Context, ids []string) error
+	PurgeTraceInvocations(ctx context.Context, ids []string) error
+	PurgeTraceRuns(ctx context.Context, ids []string) error
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	QueueFormMail(ctx context.Context, arg QueueFormMailParams) error
@@ -900,6 +906,7 @@ type Querier interface {
 	RenameResourceToken(ctx context.Context, arg RenameResourceTokenParams) error
 	RenewExecution(ctx context.Context, arg RenewExecutionParams) (bool, error)
 	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
+	RenewTraceDelivery(ctx context.Context, arg RenewTraceDeliveryParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReplaceWorkflowTool(ctx context.Context, arg ReplaceWorkflowToolParams) (int64, error)
@@ -987,6 +994,7 @@ type Querier interface {
 	SaveSandboxUsageEvent(ctx context.Context, arg SaveSandboxUsageEventParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
 	SaveToolClient(ctx context.Context, arg SaveToolClientParams) (int64, error)
+	SaveTraceDelivery(ctx context.Context, arg SaveTraceDeliveryParams) error
 	SaveTriggerClient(ctx context.Context, arg SaveTriggerClientParams) (int64, error)
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
@@ -1092,6 +1100,9 @@ type Querier interface {
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	// Read children after acquiring the run lock, including the final batch of
+	// any concurrent collector that committed while the claimant was blocked.
+	TraceCollectionState(ctx context.Context, arg TraceCollectionStateParams) (TraceCollectionStateRow, error)
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
 	// Resolve a message or node through its owning app, never through the
 	// tracking table alone. A direct trace takes precedence over a parent run.

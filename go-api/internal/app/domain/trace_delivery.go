@@ -14,6 +14,8 @@ var (
 	ErrTraceDuplicate  = identity.Reject(409, "tracing_duplicate_acknowledgement_required", "Acknowledge possible duplicates before retrying an uncertain export.")
 )
 
+type TraceRunRef struct{ Tenant, App, ID string }
+
 type TraceDelivery struct {
 	State, Code, Token       string
 	Attempts                 int32
