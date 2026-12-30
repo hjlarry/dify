@@ -61,6 +61,7 @@ func (c Console) Register(mux *http.ServeMux) {
 		"PATCH /console/api/account/profile":                                                  c.patchProfile,
 		"POST /console/api/account/password":                                                  c.changePassword,
 		"POST /console/api/account/init":                                                      c.initializeAccount,
+		"GET /console/api/workspaces/current/permission":                                      c.workspacePermission,
 		"GET /console/api/workspaces/custom-config":                                           c.workspaceConfig,
 		"POST /console/api/workspaces/custom-config":                                          c.workspaceConfig,
 		"POST /console/api/workspaces/info":                                                   c.workspaceInfo,

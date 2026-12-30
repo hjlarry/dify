@@ -67,3 +67,21 @@ func TestCloudWorkspaceBranding(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestWorkspaceEditionAdmission(t *testing.T) {
+	f := fixture(t)
+	const path = "/console/api/workspaces/current/permission"
+	jar := f.setup()
+	f.expect("GET", path, "", nil, 401)
+	f.expect("GET", path, "", jar, 404)
+	f.expect("POST", activateWorkspacePath, activateWorkspaceBody, jar, 404)
+	f.auth.Config.Edition = "ENTERPRISE"
+	f.auth.Config.EnterpriseEnabled = true
+	f.auth.Enterprise = &enterpriseInvitations{allowed: true}
+	jar = collect(f.expect("POST", "/console/api/login", loginJSON(testPassword), nil, 200))
+	d := payload(f.expect("GET", path, "", jar, 200))
+	ws := payload(f.expect("GET", "/console/api/workspaces/current/summary", "", jar, 200))
+	if len(d) != 3 || d["workspace_id"] != ws["id"] || d["allow_member_invite"] != true || d["allow_owner_transfer"] != false {
+		t.Fatal(d)
+	}
+}

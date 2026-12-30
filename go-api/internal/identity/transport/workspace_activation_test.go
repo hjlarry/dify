@@ -28,7 +28,7 @@ func (f *consoleFixture) cloudRegistration() cookies {
 
 func TestWorkspaceActivation(t *testing.T) {
 	f := mailFixture(t)
-	f.expect("POST", activateWorkspacePath, activateWorkspaceBody, nil, 404)
+	f.expect("POST", activateWorkspacePath, activateWorkspaceBody, nil, 401)
 	jar := f.cloudRegistration()
 	f.expect("POST", activateWorkspacePath, activateWorkspaceBody, nil, 401)
 	if r := f.send("POST", activateWorkspacePath, activateWorkspaceBody, jar, false); r.Code != 401 {

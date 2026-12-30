@@ -274,3 +274,17 @@ func (c *Console) WorkspaceBrand(s domain.ConsoleSubject) (domain.WorkspaceBrand
 	}
 	return brand, nil
 }
+
+func (c *Console) WorkspacePermission(ctx context.Context, tenant string) (fields, error) {
+	if c.Config.Edition != "ENTERPRISE" {
+		return nil, domain.Reject(404, "not_found", "Not Found")
+	}
+	p, err := c.Enterprise.WorkspacePolicy(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	if p.Tenant != tenant {
+		return nil, domain.ErrUnavailable
+	}
+	return fields{"workspace_id": tenant, "allow_member_invite": p.AllowInvite, "allow_owner_transfer": p.AllowTransfer}, nil
+}

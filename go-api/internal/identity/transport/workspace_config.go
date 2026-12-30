@@ -52,3 +52,9 @@ func (c Console) editWorkspace(w http.ResponseWriter, r *http.Request, sc domain
 	data, err := c.Auth.Summary(r.Context(), next, true)
 	respond(w, map[string]any{"result": "success", "tenant": data}, err)
 }
+
+func (c Console) workspacePermission(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	data, err := c.Auth.WorkspacePermission(r.Context(), sc.ID)
+	respond(w, data, err)
+}
