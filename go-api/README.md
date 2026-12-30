@@ -98,6 +98,16 @@ A first website, online document or drive import is queued in PostgreSQL with it
 
 The queue retries a pending run, rate limit or transport interruption up to 180 times. A failed compilation can also temporarily block the source update while KnowledgeFS cleans up its document. The worker waits for that cleanup using the same workflow ID. Completed and failed tasks discard the queued source payload, retaining the selection digest and outcome for replay. Reusing a creation key with a different first selection returns a conflict.
 
+#### Classic dataset upgrades
+
+Enable both the lifecycle worker and background execution described below. Drain the old broker before starting the Go worker. The Console upgrade endpoints use the 1.21.1 job, document, source and file-lease tables directly. A repeated `Idempotency-Key` retrieves the original snapshot. The worker reclaims abandoned deliveries after 660 seconds. A checkpoint has a 600-second execution budget. A retry of a failed job resumes its current step and preserves completed items.
+
+The worker creates a private space under the recorded maintainer, hands off files, website selections and Notion pages, then copies access settings and tags. Existing apps continue to reference their original dataset. A successful handoff does not imply publication. Check the new space's import and compilation tasks. An active source whose first sync could not be submitted can be retried from the space.
+
+Retrieval stays blocked until all documents marked disabled at snapshot time have their availability restored or confirmed deletion receipts. KnowledgeFS can report `DOCUMENT_DISABLED` when that change interrupts compilation. A metadata retry preserves subsequent user edits to availability. For enabled documents with an unpublished pending revision, the worker defers the metadata patch to avoid invalidating the compiler's row version. Unfinished reconciliation is eligible again after 60 seconds.
+
+While a migration needs a file, a seven-day renewable lease defers cleanup. Release follows the last successful handoff of that file within a job. The lifecycle sweep requeues outstanding requests only after all protections expire or release. The normal cleanup worker then rechecks references before removing any objects.
+
 #### KnowledgeFS index callbacks
 
 The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/inner/api/knowledge-fs/texts` callbacks with the configured `VECTOR_STORE` and the shared inner API key. Grant access only to trusted processes. The Go bridge uses the HTTP endpoints of Qdrant, Weaviate and Elasticsearch. Keep both generations of vector collections available until their points have been retired. Packed search IDs share a single deadline across windows.
@@ -123,7 +133,7 @@ The sample Community stack leaves this off. In Enterprise and Cloud, the Go work
 
 To verify real execution, set `KNOWLEDGE_FS_TEST_DIST` to the absolute path of the standard `apps/api/dist` build, make PostgreSQL with pgvector available for tests, and run `go test -race -tags knowledgeinterop -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternalWorker$'`. The test migrates a disposable database.
 
-To test a full website import, additionally set `KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST` and `KNOWLEDGE_FS_TEST_ELASTICSEARCH_PASSWORD` for a **disposable** Elasticsearch 8 cluster with the `elastic` user. Run `go test -race -tags 'knowledgeinterop elasticinterop' -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternalImport$'`. This starts the Go API and worker, runs the pinned KnowledgeFS server with capability verification and checks publication, upload and download integrity, quality replay, trace visibility, bad case updates and durable deletion. Only datasource and model plugins return fixture data. Discard the cluster afterwards to remove test indexes.
+To test a full website import, additionally set `KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST` and `KNOWLEDGE_FS_TEST_ELASTICSEARCH_PASSWORD` for a **disposable** Elasticsearch 8 cluster with the `elastic` user. Run `go test -race -tags 'knowledgeinterop elasticinterop' -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternalImport$'`. This starts the Go API and worker, runs the pinned KnowledgeFS server with capability verification and checks publication, upload and download integrity, quality replay, trace visibility, bad case updates and durable deletion. It upgrades Classic files, a website and a Notion selection, restarts the worker and checks the resulting document identities, availability and custom metadata. Allow time for the one-minute reconciliation intervals. Only datasource and model plugins return fixture data. Discard the cluster afterwards to remove test indexes.
 
 ### Personal tools in published Web apps
 

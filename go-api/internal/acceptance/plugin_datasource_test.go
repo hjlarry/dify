@@ -72,19 +72,31 @@ func TestPluginDefaultCredential(t *testing.T) {
 
 const sourcePluginID = "org/sources"
 
+func sourceIdentity(name string) (string, string) {
+	switch name {
+	case "firecrawl":
+		return "langgenius/firecrawl_datasource", "crawl"
+	case "notion_datasource":
+		return "langgenius/notion_datasource", "notion_datasource"
+	default:
+		return sourcePluginID, "entry"
+	}
+}
+
 func sourceDaemon(t *testing.T) *mock.Daemon {
 	t.Helper()
-	kinds := map[string]string{"docs": "online_document", "drive": "online_drive", "web": "website_crawl"}
+	kinds := map[string]string{"docs": "online_document", "drive": "online_drive", "web": "website_crawl", "firecrawl": "website_crawl", "notion_datasource": "online_document"}
 	return mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
 		if c.Path == "management/datasource" {
 			name := c.Query.Get("provider")
-			if c.Query.Get("plugin_id") != sourcePluginID || kinds[name] == "" {
+			plugin, entry := sourceIdentity(name)
+			if c.Query.Get("plugin_id") != plugin || kinds[name] == "" {
 				http.NotFound(w, r)
 				return
 			}
-			mock.Reply(w, object{"tenant_id": c.Tenant, "provider": name, "plugin_id": sourcePluginID, "plugin_unique_identifier": sourcePluginID + ":1.0@abc",
+			mock.Reply(w, object{"tenant_id": c.Tenant, "provider": name, "plugin_id": plugin, "plugin_unique_identifier": plugin + ":1.0@abc",
 				"declaration": object{"identity": object{"name": name}, "provider_type": kinds[name],
-					"datasources":        []object{{"identity": object{"name": "entry"}}},
+					"datasources":        []object{{"identity": object{"name": entry}}},
 					"credentials_schema": []object{{"type": "secret-input", "name": "token", "required": true}, {"type": "secret-input", "name": "second", "required": true}}}})
 			return
 		}
@@ -98,7 +110,8 @@ func sourceDaemon(t *testing.T) *mock.Daemon {
 		name := data["provider"].(string)
 		user, _ := c.Body["user_id"].(string)
 		creds, _ := data["credentials"].(object)
-		if uuid.Validate(user) != nil || c.Plugin != sourcePluginID || c.Identifier != sourcePluginID+":1.0@abc" || creds["token"] != "hidden-"+name || creds["second"] != "secret-"+name {
+		plugin, entry := sourceIdentity(name)
+		if uuid.Validate(user) != nil || c.Plugin != plugin || c.Identifier != plugin+":1.0@abc" || creds["token"] != "hidden-"+name || creds["second"] != "secret-"+name {
 			t.Error("wrong plugin, actor or credentials")
 			http.NotFound(w, r)
 			return
@@ -107,7 +120,7 @@ func sourceDaemon(t *testing.T) *mock.Daemon {
 			mock.Send(w, object{"result": true})
 			return
 		}
-		if data["datasource"] != "entry" || len(data) != 4 {
+		if data["datasource"] != entry || len(data) != 4 {
 			t.Error("unexpected source payload")
 		}
 		switch c.Path {
@@ -146,7 +159,8 @@ func sourceDaemon(t *testing.T) *mock.Daemon {
 
 func (d *deployment) bindSource(name string) string {
 	d.T.Helper()
-	route := "auth/plugin/datasource/" + sourcePluginID + "/" + name
+	plugin, _ := sourceIdentity(name)
+	route := "auth/plugin/datasource/" + plugin + "/" + name
 	d.JSON("POST", route, object{"name": "Main", "credentials": object{"token": "hidden-" + name, "second": "secret-" + name}}, 200)
 	row := d.JSON("GET", route, nil, 200)["result"].([]any)[0].(object)
 	return row["id"].(string)

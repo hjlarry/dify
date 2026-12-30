@@ -263,6 +263,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	d.checkDocumentUploads(datasetKey, spacePath)
 	d.checkProfileMigration(datasetKey, spacePath, input["retrieval"].(object))
 	d.checkClassicHandoff()
+	d.checkUpgradedSources()
 
 	// A dataset key must be able to follow its own deletion across a
 	// worker restart. Replay before dispatch must resolve to the same job.
@@ -662,4 +663,68 @@ func (d *deployment) checkClassicHandoff() {
 	if again := d.upgradeRequest(path, "upgrade-classic", payload, 202); again["id"] != ref || again["status"] != "succeeded" {
 		t.Fatal(again)
 	}
+}
+
+func (d *deployment) checkUpgradedSources() {
+	t, db := d.T, d.Storage.PG
+	d.bindSource("firecrawl")
+	selected := d.bindSource("notion_datasource")
+	ds := d.JSON("POST", "datasets", object{"name": "Classic sites", "indexing_technique": "economy"}, 201)["id"].(string)
+	pgtest.Exec(t, db, `INSERT INTO documents(id,tenant_id,dataset_id,"position",data_source_type,data_source_info,batch,name,created_from,created_by,indexing_status)
+ SELECT gen_random_uuid(),tenant_id,id,1,'website_crawl','{"provider":"firecrawl","url":"https://unit.test"}','batch','site','upload_file',created_by,'completed' FROM datasets WHERE id=$1
+ UNION ALL SELECT gen_random_uuid(),tenant_id,id,2,'notion_import',json_build_object('credential_id',$2::text,'notion_page_id','a','notion_workspace_id','s')::text,'batch','doc','upload_file',created_by,'completed' FROM datasets WHERE id=$1`, ds, selected)
+	pick := func(v string) object { return object{"provider": "demo", "model": v} }
+	path := "datasets/" + ds + "/knowledge-fs-upgrades"
+	payload := object{"models": object{"embedding": pick("vector"), "rerank": pick("ranking"), "reasoning": pick("test-chat")}}
+	ref := d.upgradeRequest(path, "upgrade-sources", payload, 202)["id"].(string)
+	stop := d.start("worker")
+	defer stop()
+	var control string
+	d.await("upgrade sites", func() bool {
+		view := d.JSON("GET", path+"/"+ref, nil, 200)
+		if view["status"] == "failed" {
+			t.Fatal(view)
+		}
+		if view["status"] != "succeeded" {
+			return false
+		}
+		control = view["new_control_space_id"].(string)
+		if view["completed_sources"] != 2.0 || view["completed_documents"] != 2.0 {
+			t.Fatal(view)
+		}
+		return true
+	})
+	var completed int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM knowledge_fs_upgrade_sources WHERE job_id=$1 AND new_source_id IS NOT NULL AND new_connection_id IS NOT NULL AND initial_sync_task_id IS NOT NULL AND last_error_code IS NULL", ref).Scan(&completed); err != nil || completed != 2 {
+		t.Fatal("submissions", err, completed)
+	}
+	space := "spaces/" + control
+	d.awaitFor("website and Notion identity reconciliation", 100*time.Second, func() bool {
+		var n int
+		if err := db.QueryRow(t.Context(), "SELECT count(*) FROM knowledge_fs_upgrade_documents WHERE job_id=$1 AND state_reconciled_at IS NOT NULL", ref).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 2
+	})
+	d.await("both upgraded sources", func() bool {
+		page := d.spaceRequest("", "GET", space+"/logical-documents", nil, "", 200)
+		records := page["data"].([]any)
+		if len(records) != 2 {
+			return false
+		}
+		for _, raw := range records {
+			doc := raw.(object)
+			if doc["status"] != "ready" {
+				return false
+			}
+			var original string
+			err := db.QueryRow(t.Context(), `SELECT d.name FROM knowledge_fs_upgrade_documents d
+    JOIN knowledge_fs_upgrade_sources s ON d.job_id=s.job_id AND s.source_key=d.source_key
+    WHERE d.job_id=$1 AND d.new_logical_document_id=$2 AND s.new_source_id=$3`, ref, doc["id"], doc["source_id"]).Scan(&original)
+			if err != nil || doc["title"] != original {
+				t.Fatal("mismatched legacy source", err, doc["title"], original)
+			}
+		}
+		return true
+	})
 }
