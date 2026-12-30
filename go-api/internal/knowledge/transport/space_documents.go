@@ -1,8 +1,12 @@
 package transport
 
-import "net/http"
+import (
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+	"net/http"
+)
 
 func (a API) registerSpaceDocuments(mux *http.ServeMux) {
+	a.registerDocumentChanges(mux)
 	for _, route := range []struct{ path, operation, resource, query, reply string }{
 		{"/documents", "listDocuments", "", "CursorQuery", "DocumentListResponse"},
 		{"/documents/{document_id}", "getDocument", "document_id", "", "DocumentResponse"},
@@ -23,4 +27,27 @@ func (a API) registerSpaceDocuments(mux *http.ServeMux) {
 	const tasks = serviceSpace + "/logical-documents/{document_id}/processing-tasks"
 	mux.HandleFunc("GET "+tasks, a.serviceProduct(a.productRead("listDocumentProcessingTasks", "document_id", "CursorQuery", "DocumentProcessingTaskListResponse")))
 	mux.HandleFunc("GET "+tasks+"/{task_id}", a.serviceProduct(a.productRead("getDocumentProcessingTask", "task_id", "", "DocumentProcessingTaskResponse")))
+}
+func (a API) registerDocumentChanges(mux *http.ServeMux) {
+	const fields = productSpace + "/metadata"
+	mux.HandleFunc("GET "+fields, a.consoleProduct(a.productRead("listMetadataFields", "", "MetadataFieldListQuery", "MetadataFieldListResponse"), false))
+	for _, route := range []struct {
+		method, path, resource, op, body, reply string
+		status                                  int
+	}{
+		{"POST", "/metadata", "", "createMetadataField", "MetadataFieldCreatePayload", "MetadataFieldResponse", 201},
+		{"PATCH", "/metadata/{field_id}", "", "updateMetadataField", "MetadataFieldUpdatePayload", "MetadataFieldResponse", 200},
+		{"DELETE", "/metadata/{field_id}", "", "deleteMetadataField", "", "MetadataFieldDeleteResponse", 200},
+		{"PATCH", "/logical-documents/{document_id}", "document_id", "updateLogicalDocumentAvailability", "DocumentAvailabilityPayload", "LogicalDocumentResponse", 200},
+		{"PATCH", "/logical-documents", "", "bulkUpdateLogicalDocumentAvailability", "BulkDocumentAvailabilityPayload", "BulkDocumentAvailabilityResponse", 200},
+	} {
+		cmd := usecase.ProductWrite{Operation: route.op, Input: route.body, Reply: route.reply}
+		mux.HandleFunc(route.method+" "+productSpace+route.path, a.consoleProduct(a.productWrite(route.resource, route.status, cmd), true))
+	}
+	edit := a.productWrite("document_id", 200, usecase.ProductWrite{Operation: "updateDocumentMetadata", Input: "DocumentMetadataPayload", Reply: "LogicalDocumentResponse"})
+	mux.HandleFunc("PATCH "+productSpace+"/documents/{document_id}", a.consoleProduct(edit, true))
+	mux.HandleFunc("PATCH "+serviceSpace+"/documents/{document_id}", a.serviceProduct(edit))
+	reindex := usecase.ProductWrite{Operation: "reindexDocuments", Input: "DocumentReindexPayload", Reply: "DocumentReindexResponse"}
+	mux.HandleFunc("POST "+productSpace+"/documents/reindex", a.consoleProduct(a.productWrite("", 200, reindex), true))
+	mux.HandleFunc("POST "+serviceSpace+"/documents/reindex", a.serviceProduct(a.productWrite("", 202, reindex)))
 }

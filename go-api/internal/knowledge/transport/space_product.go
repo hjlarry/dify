@@ -114,10 +114,21 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 			}
 		}
 		call := domain.ProductCall{Path: productSelectors(r)}
-		if cmd.Idempotent {
-			call.Idempotency = r.Header.Get("Idempotency-Key")
+		if cmd.Operation == "deleteMetadataField" {
+			call.Query, err = usecase.ProductQuery("MetadataFieldDeleteQuery", queryObject(r))
+			if err != nil {
+				return err
+			}
 		}
-		out, err := a.Service.WriteProduct(r.Context(), target, cmd, r.PathValue(resource), body, call)
+		write := cmd
+		key := r.Header.Get("Idempotency-Key")
+		if cmd.Operation == "reindexDocuments" && target.Channel == "service" && key != "" {
+			write.Idempotent = true
+		}
+		if write.Idempotent {
+			call.Idempotency = key
+		}
+		out, err := a.Service.WriteProduct(r.Context(), target, write, r.PathValue(resource), body, call)
 		return respond(w, status, out, err)
 	}
 }
@@ -137,6 +148,9 @@ func productSelectors(r *http.Request) map[string]string {
 	}
 	if kind := r.PathValue("task_kind"); kind != "" {
 		return map[string]string{"taskKind": kind}
+	}
+	if id := r.PathValue("field_id"); id != "" {
+		return map[string]string{"fieldId": id}
 	}
 	if id := r.PathValue("connection_id"); id != "" {
 		return map[string]string{"connectionId": id}

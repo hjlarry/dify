@@ -95,10 +95,13 @@ func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call dom
 	if id, ok := result["knowledge_space_id"].(string); ok && id != g.Space {
 		return nil, domain.ErrRetrieval
 	}
-	for _, v := range productItems(result) {
-		item, _ := v.(domain.Object)
-		if id, ok := item["knowledge_space_id"].(string); ok && id != g.Space {
-			return nil, domain.ErrRetrieval
+	for _, field := range []string{"data", "items"} {
+		rows, _ := result[field].([]any)
+		for _, v := range rows {
+			item, _ := v.(domain.Object)
+			if id, ok := item["knowledge_space_id"].(string); ok && id != g.Space {
+				return nil, domain.ErrRetrieval
+			}
 		}
 	}
 	switch model {

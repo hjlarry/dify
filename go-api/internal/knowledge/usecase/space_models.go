@@ -104,8 +104,8 @@ func projectModel(s *jsonschema.Schema, v any, depth int) (any, bool) {
 	if len(s.AnyOf) == 2 && s.AnyOf[1].Types != nil && slices.Equal(s.AnyOf[1].Types.ToStrings(), []string{"null"}) {
 		return projectModel(s.AnyOf[0], v, depth)
 	}
-	if len(s.OneOf) > 0 {
-		for _, option := range s.OneOf {
+	if choices := objectChoices(s); len(choices) > 0 {
+		for _, option := range choices {
 			if out, ok := projectModel(option, v, depth+1); ok && option.Validate(out) == nil {
 				return out, true
 			}
@@ -177,6 +177,15 @@ func projectModel(s *jsonschema.Schema, v any, depth int) (any, bool) {
 	return modelScalar(s, v)
 }
 
+// Bulk results may mix document rows with per-item errors. Scalar unions
+// retain the caller's JSON type and are checked by schema validation.
+func objectChoices(s *jsonschema.Schema) []*jsonschema.Schema {
+	if len(s.AnyOf) > 1 && s.AnyOf[0].Ref != nil && s.AnyOf[1].Ref != nil {
+		return s.AnyOf
+	}
+	return s.OneOf
+}
+
 func modelScalar(s *jsonschema.Schema, v any) (any, bool) {
 	if s.Types == nil {
 		return v, true
@@ -234,7 +243,7 @@ func renderModel(s *jsonschema.Schema, v any, omitNull bool) any {
 	if len(s.AnyOf) == 2 && s.AnyOf[1].Types != nil && slices.Equal(s.AnyOf[1].Types.ToStrings(), []string{"null"}) {
 		return renderModel(s.AnyOf[0], v, omitNull)
 	}
-	for _, option := range s.OneOf {
+	for _, option := range objectChoices(s) {
 		if option.Validate(v) == nil {
 			return renderModel(option, v, omitNull)
 		}
@@ -307,6 +316,8 @@ func productTimestamp(v any) (string, bool) {
 
 func normalizeProductModel(s *jsonschema.Schema, row domain.Object) bool {
 	switch s {
+	case productModels["KnowledgeFSDocumentReindexPayload"]:
+		return (row["all"] == true) != (row["document_ids"] != nil)
 	case productModels["KnowledgeFSLogicalDocumentListQuery"]:
 		if q, ok := row["query"].(string); ok {
 			q = strings.TrimSpace(q)

@@ -110,3 +110,24 @@ func TestSpaceDocumentRevisionNumbers(t *testing.T) {
 		}
 	}
 }
+func TestSpaceReindexTarget(t *testing.T) {
+	for _, all := range []any{nil, false, true} {
+		for _, ids := range []any{nil, []any{}, []any{"doc"}} {
+			in := domain.Object{"all": all, "documentIds": ids}
+			_, err := productPayload("DocumentReindexPayload", in)
+			values, _ := ids.([]any)
+			want := all == true && ids == nil || all != true && len(values) > 0
+			if (err == nil) != want {
+				t.Fatal(in, err)
+			}
+		}
+	}
+	result := domain.Object{"items": []any{domain.Object{"documentId": "doc", "status": "conflict"}}, "total": 1}
+	if _, err := productResponse("KnowledgeFSBulkDocumentAvailabilityResponse", result); err != nil {
+		t.Fatal(err)
+	}
+	result["items"].([]any)[0].(domain.Object)["status"] = "ready"
+	if _, err := productResponse("KnowledgeFSBulkDocumentAvailabilityResponse", result); err == nil {
+		t.Fatal("incomplete success accepted")
+	}
+}

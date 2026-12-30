@@ -167,6 +167,7 @@ def space_models() -> dict:
     from controllers.console.knowledge_fs import source_imports
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
+    from services.knowledge_fs.remote_replies import either_spelling
 
     models = {
         name: cls
@@ -181,9 +182,16 @@ def space_models() -> dict:
         name: cls for name, cls in vars(console_documents).items()
         if name.startswith("KnowledgeFS") and name not in models
         and isinstance(cls, type) and issubclass(cls, BaseModel)
-        and cls.__module__ == console_documents.__name__ and not name.endswith("Response")
+        and cls.__module__ == console_documents.__name__ and cls is not console_documents.KnowledgeFSBulkDocumentAvailabilityResponse
     })
     _, spec = models_json_schema([(model, "validation") for model in models.values()], by_alias=False)
+    # Reuse the product DTO for logical documents in bulk results. Importing
+    # both Python classes in a single schema would create two conflicting refs.
+    bulk = console_documents.KnowledgeFSBulkDocumentAvailabilityResponse
+    definition = bulk.model_json_schema(by_alias=False)
+    definition.pop("$defs")
+    models[bulk.__name__] = bulk
+    spec["$defs"][bulk.__name__] = definition
     # This is an already-decoded JSON payload. Don't recurse into user metadata.
     spec["$defs"]["JsonValue"] = {}
     # RE2 caps nested repeat counts. Each UUID takes 36 characters plus
@@ -197,6 +205,8 @@ def space_models() -> dict:
             model = models[name]
             field = model.model_fields[key]
             alias = field.validation_alias
+            if model.__module__ == console_documents.__name__ and name.endswith("Response") and "_" in key:
+                alias = either_spelling(key)
             if field.default_factory in (list, dict):
                 prop["default"] = field.default_factory()
             if field.serialization_alias:
