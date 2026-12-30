@@ -91,6 +91,21 @@ func Queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, cha
 	if channel == "" || len(subjects) == 0 && !(channel == "interactive" && reason == "workspace_rbac_role_changed") {
 		return ErrInconsistent
 	}
+	return queue(ctx, q, tenant, space, channel, subjects, reason)
+}
+
+// QueueDisabledChannel revokes every principal in one external channel.
+// The empty array selects every subject in the channel, including service keys.
+func QueueDisabledChannel(ctx context.Context, q *sqlc.Queries, tenant string, space Space, channel string) error {
+	switch channel {
+	case "service", "agent", "workflow", "mcp":
+		return queue(ctx, q, tenant, space, channel, []string{}, "external_access_revoked")
+	default:
+		return ErrInconsistent
+	}
+}
+
+func queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, channel string, subjects []string, reason string) error {
 	rows, err := q.PrincipalSpaceGrants(ctx, sqlc.PrincipalSpaceGrantsParams{Tenant: tenant, Control: space.ID, Channel: channel, Subjects: subjects})
 	if err != nil {
 		return err

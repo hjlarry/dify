@@ -282,7 +282,10 @@ CREATE TABLE public.knowledge_fs_control_space_permissions (
 );
 CREATE TABLE public.knowledge_fs_external_access_policies (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, control_space_id uuid NOT NULL,
-    agent_enabled boolean NOT NULL, workflow_enabled boolean NOT NULL,
+    service_api_enabled boolean DEFAULT false NOT NULL, agent_enabled boolean DEFAULT false NOT NULL,
+    workflow_enabled boolean DEFAULT false NOT NULL, mcp_enabled boolean DEFAULT false NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL, updated_by_account_id uuid,
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,
     personal_agent_enabled boolean DEFAULT true NOT NULL, UNIQUE(tenant_id,control_space_id)
 );
 CREATE TABLE public.app_knowledge_fs_space_joins (

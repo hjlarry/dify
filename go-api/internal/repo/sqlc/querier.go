@@ -87,6 +87,9 @@ type Querier interface {
 	AddSourceKeyBinding(ctx context.Context, arg AddSourceKeyBindingParams) error
 	AddTriggerSubscription(ctx context.Context, arg AddTriggerSubscriptionParams) error
 	AdjustDocumentWords(ctx context.Context, arg AdjustDocumentWordsParams) error
+	// The console authorizes against the current Dify owner and sharing mode.
+	// Private spaces keep explicit selections but those selections are dormant.
+	AdministerSpace(ctx context.Context, arg AdministerSpaceParams) (AdministerSpaceRow, error)
 	AdmitTriggerInvocation(ctx context.Context, arg AdmitTriggerInvocationParams) (int64, error)
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceBindingEpoch(ctx context.Context, arg AdvanceBindingEpochParams) (AdvanceBindingEpochRow, error)
@@ -94,6 +97,7 @@ type Querier interface {
 	AdvanceComposerRevision(ctx context.Context, arg AdvanceComposerRevisionParams) error
 	AdvanceMemberSpaceACL(ctx context.Context, arg AdvanceMemberSpaceACLParams) (int64, error)
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
+	AdvanceSpacePolicy(ctx context.Context, arg AdvanceSpacePolicyParams) (int64, error)
 	AdvanceWorkflowJob(ctx context.Context, arg AdvanceWorkflowJobParams) (int64, error)
 	AdvanceWorkflowSchedule(ctx context.Context, arg AdvanceWorkflowScheduleParams) error
 	// Publication counters retain all other filters. A separate selected CTE
@@ -271,6 +275,7 @@ type Querier interface {
 	CheckDirectPin(ctx context.Context, arg CheckDirectPinParams) (string, error)
 	CheckGuestGrant(ctx context.Context, arg CheckGuestGrantParams) (EndUserConnection, error)
 	CheckScheduledExecution(ctx context.Context, arg CheckScheduledExecutionParams) (CheckScheduledExecutionRow, error)
+	CheckSpaceMembers(ctx context.Context, arg CheckSpaceMembersParams) (int64, error)
 	CheckTokenOwner(ctx context.Context, arg CheckTokenOwnerParams) (string, error)
 	ChildAgentReceipt(ctx context.Context, arg ChildAgentReceiptParams) (string, error)
 	ChildChunkPage(ctx context.Context, arg ChildChunkPageParams) (ChildChunkPageRow, error)
@@ -603,6 +608,7 @@ type Querier interface {
 	GetResourceKey(ctx context.Context, token string) (GetResourceKeyRow, error)
 	GetTagPool(ctx context.Context, arg GetTagPoolParams) (string, error)
 	GlobalFormStop(ctx context.Context, arg GlobalFormStopParams) (int64, error)
+	GrantSpaceMembers(ctx context.Context, arg GrantSpaceMembersParams) error
 	GrantedApps(ctx context.Context, arg GrantedAppsParams) ([]string, error)
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	GuestApprovedContracts(ctx context.Context, arg GuestApprovedContractsParams) ([]GuestApprovedContractsRow, error)
@@ -702,6 +708,7 @@ type Querier interface {
 	ListOAuthSessions(ctx context.Context, arg ListOAuthSessionsParams) ([]ListOAuthSessionsRow, error)
 	ListProviderBindings(ctx context.Context, tenant string) ([]ListProviderBindingsRow, error)
 	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
+	ListSpaceMembers(ctx context.Context, arg ListSpaceMembersParams) ([]ListSpaceMembersRow, error)
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LiveChildApp(ctx context.Context, arg LiveChildAppParams) (string, error)
@@ -1162,6 +1169,7 @@ type Querier interface {
 	RevokePersonalToken(ctx context.Context, arg RevokePersonalTokenParams) (int64, error)
 	RevokeResourceToken(ctx context.Context, arg RevokeResourceTokenParams) error
 	RevokeSpaceMember(ctx context.Context, arg RevokeSpaceMemberParams) (int64, error)
+	RevokeSpaceMembers(ctx context.Context, arg RevokeSpaceMembersParams) error
 	RosterAgentApplication(ctx context.Context, arg RosterAgentApplicationParams) (string, error)
 	RosterDebugAgent(ctx context.Context, arg RosterDebugAgentParams) (string, error)
 	// Draft and published workflow bindings count once per app. Ignore stale
@@ -1198,6 +1206,7 @@ type Querier interface {
 	SaveSandboxExecution(ctx context.Context, arg SaveSandboxExecutionParams) (int64, error)
 	SaveSandboxUsageEvent(ctx context.Context, arg SaveSandboxUsageEventParams) (int64, error)
 	SaveSourceClient(ctx context.Context, arg SaveSourceClientParams) (int64, error)
+	SaveSpaceExternalPolicy(ctx context.Context, arg SaveSpaceExternalPolicyParams) error
 	SaveToolClient(ctx context.Context, arg SaveToolClientParams) (int64, error)
 	SaveTraceDelivery(ctx context.Context, arg SaveTraceDeliveryParams) error
 	SaveTraceTerminal(ctx context.Context, arg SaveTraceTerminalParams) error
@@ -1262,6 +1271,7 @@ type Querier interface {
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
 	SpaceAvailabilityPending(ctx context.Context, arg SpaceAvailabilityPendingParams) (bool, error)
+	SpaceExternalPolicy(ctx context.Context, arg SpaceExternalPolicyParams) (SpaceExternalPolicyRow, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)
