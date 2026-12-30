@@ -159,11 +159,14 @@ func (s *Store) EditTriggerSubscription(ctx context.Context, sc domain.Scope, id
 	if err != nil {
 		return triggerWriteError(err)
 	}
-	for _, prefix := range []string{"trigger_credentials:tenant_id:" + sc.Tenant + ":provider_id:" + before.Provider + ":credential_id:",
-		"trigger_properties:tenant_id:" + sc.Tenant + ":provider_id:" + before.Provider + ":subscription_id:"} {
+	s.clearTrigger(ctx, before.Tenant, before.Provider, key)
+	return nil
+}
+func (s *Store) clearTrigger(ctx context.Context, tenant, provider, key string) {
+	for _, prefix := range []string{"trigger_credentials:tenant_id:" + tenant + ":provider_id:" + provider + ":credential_id:",
+		"trigger_properties:tenant_id:" + tenant + ":provider_id:" + provider + ":subscription_id:"} {
 		for _, suffix := range []string{"", ":snapshot"} {
 			s.Cache.Del(ctx, s.key(prefix+key+suffix))
 		}
 	}
-	return nil
 }

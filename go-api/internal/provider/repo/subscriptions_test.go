@@ -124,3 +124,98 @@ func TestTriggerSubscriptionWrites(t *testing.T) {
 		t.Fatal(len(rows), err)
 	}
 }
+
+func TestTriggerRenewalLease(t *testing.T) {
+	ctx, db := t.Context(), pgtest.Open(t)
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	defer cache.Close()
+	s := repo.Store{Pool: db, Cache: cache, Prefix: "case"}
+	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
+	create := func(id string, cred, exp int32, scope domain.Scope) {
+		t.Helper()
+		row := domain.TriggerSubscription{ID: id, Name: id, Tenant: scope.Tenant, Owner: scope.Account, Provider: "org/test/demo", Endpoint: id,
+			Kind: "oauth2", Credentials: `{"token":"sealed"}`, Properties: "{}", Parameters: domain.Object{"n": 7}, Expires: exp, CredentialExpires: cred}
+		if err := s.CreateTriggerSubscription(ctx, scope, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := "00000000-0000-4000-8000-000000000001"
+	create(id, 1000, -1, sc)
+	create("00000000-0000-4000-8000-000000000002", -1, -1, sc)
+	create("00000000-0000-4000-8000-000000000003", 1001, 2001, sc)
+	other := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
+	create("00000000-0000-4000-8000-000000000004", -1, 2000, other)
+	ref := domain.TriggerRef{Tenant: sc.Tenant, ID: id}
+	page, err := s.DueTriggers(ctx, 1000, 2000, "", 1)
+	if err != nil || len(page) != 1 || page[0] != ref {
+		t.Fatal(page, err)
+	}
+	suffix := ref.Tenant + "_" + id
+	reserved := "case:trigger_provider_refresh_lock:" + suffix
+	lock := "case:trigger_subscription_update_lock:" + suffix
+	set := func(k, v string) {
+		if err := cache.Set(ctx, k, v, time.Hour).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(reserved, "1")
+	if err = s.RenewTrigger(ctx, ref, func(context.Context, domain.TriggerRenewal) error { t.Fatal("ignored old publisher"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	server.Del(reserved)
+	stale := "case:trigger_credentials:tenant_id:" + ref.Tenant + ":provider_id:org/test/demo:credential_id:" + id + ":snapshot"
+	set(stale, "old")
+	err = s.RenewTrigger(ctx, ref, func(ctx context.Context, r domain.TriggerRenewal) error {
+		if _, err := r.Load(ctx); err != nil {
+			return err
+		}
+		if err := s.RenewTrigger(ctx, ref, func(context.Context, domain.TriggerRenewal) error { t.Fatal("duplicate renewal"); return nil }); err != nil {
+			return err
+		}
+		pgtest.Exec(t, db, `UPDATE trigger_subscriptions SET name='edited',parameters='{"n":42}' WHERE id=$1`, id)
+		if err := r.SaveCredentials(ctx, `{"token":"rotated"}`, 3000); err != nil {
+			return err
+		}
+		if server.Exists(stale) {
+			t.Fatal("old credential still cached")
+		}
+		renewed, err := r.Load(ctx)
+		if err != nil || renewed.Credentials != `{"token":"rotated"}` || renewed.CredentialExpires != 3000 || fmt.Sprint(renewed.Parameters["n"]) != "42" {
+			t.Fatal("wrong credential", err)
+		}
+		pgtest.Exec(t, db, "UPDATE trigger_subscriptions SET properties='{\"k\":1}' WHERE id=$1", id)
+		if err = r.SaveProperties(ctx, "{}", 5000); !errors.Is(err, domain.ErrSubscriptionChanged) {
+			t.Fatal("overwrote edit", err)
+		}
+		if _, err = r.Load(ctx); err != nil {
+			return err
+		}
+		pgtest.Exec(t, db, "UPDATE trigger_subscriptions SET name='kept' WHERE id=$1", id)
+		return r.SaveProperties(ctx, `{"k":2}`, 4000)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err = s.DueTriggers(ctx, 1000, 2000, id, 10)
+	if err != nil || len(page) != 1 || page[0].Tenant != other.Tenant {
+		t.Fatal(page, err)
+	}
+	for _, key := range []string{lock, reserved} {
+		err = s.RenewTrigger(ctx, ref, func(ctx context.Context, r domain.TriggerRenewal) error {
+			if _, err := r.Load(ctx); err != nil {
+				return err
+			}
+			set(key, "replacement")
+			return r.SaveCredentials(ctx, "{}", 0)
+		})
+		if !errors.Is(err, domain.ErrSubscriptionChanged) || cache.Get(ctx, key).Val() != "replacement" {
+			t.Fatal("lost lease", err)
+		}
+		server.Del(key)
+	}
+	var ok bool
+	if err = db.QueryRow(ctx, `SELECT name='kept' AND expires_at=4000 AND properties->>'k'='2' AND credential_expires_at=3000 AND credentials->>'token'='rotated' FROM trigger_subscriptions WHERE id=$1`, id).Scan(&ok); err != nil || !ok {
+		t.Fatal("renewal state", err)
+	}
+}

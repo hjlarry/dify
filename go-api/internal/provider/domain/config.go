@@ -209,6 +209,8 @@ type Store interface {
 	ClearEndpointCache(ctx context.Context, tenant, identity string) error
 	TriggerValidationStore
 	TriggerLogs(ctx context.Context, sc Scope, id ID, key string) ([]TriggerLog, error)
+	DueTriggers(ctx context.Context, credentialsDue, subscriptionDue int64, after string, batch int32) ([]TriggerRef, error)
+	RenewTrigger(ctx context.Context, ref TriggerRef, renew func(context.Context, TriggerRenewal) error) error
 	CreateTriggerSubscription(ctx context.Context, sc Scope, sub TriggerSubscription) error
 	EditTriggerSubscription(ctx context.Context, sc Scope, id ID, key string, remove bool, mutate TriggerMutation) error
 	CreateTriggerDraft(ctx context.Context, sc Scope, id ID, draft TriggerDraft) error

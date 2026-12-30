@@ -536,6 +536,7 @@ type Querier interface {
 	DropProviderGrants(ctx context.Context, arg DropProviderGrantsParams) error
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
 	DueAgentCalls(ctx context.Context, leaseMs int64) ([]string, error)
+	DueTriggerSubscriptions(ctx context.Context, arg DueTriggerSubscriptionsParams) ([]DueTriggerSubscriptionsRow, error)
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
@@ -1203,6 +1204,8 @@ type Querier interface {
 	// only if both authorization and the bound resource are still identical.
 	RenewSpaceGrant(ctx context.Context, arg RenewSpaceGrantParams) (int64, error)
 	RenewTraceDelivery(ctx context.Context, arg RenewTraceDeliveryParams) (int64, error)
+	RenewTriggerCredentials(ctx context.Context, arg RenewTriggerCredentialsParams) (int64, error)
+	RenewTriggerProperties(ctx context.Context, arg RenewTriggerPropertiesParams) (int64, error)
 	RenewUpgradeFiles(ctx context.Context, job string) error
 	ReplaceDeviceToken(ctx context.Context, arg ReplaceDeviceTokenParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
@@ -1483,6 +1486,7 @@ type Querier interface {
 	TransferMemberDatasets(ctx context.Context, arg TransferMemberDatasetsParams) error
 	TransferMemberSpace(ctx context.Context, arg TransferMemberSpaceParams) (int64, error)
 	TriggerCallback(ctx context.Context, arg TriggerCallbackParams) (TriggerCallbackRow, error)
+	TriggerRenewalSnapshot(ctx context.Context, arg TriggerRenewalSnapshotParams) (TriggerRenewalSnapshotRow, error)
 	TrimTriggerCallbacks(ctx context.Context) error
 	TrimTriggerDeliveries(ctx context.Context) error
 	UnbindAccountIntegrations(ctx context.Context, account string) error

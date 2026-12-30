@@ -17,6 +17,17 @@ var (
 	ErrSubscriptionInvalid  = identity.Reject(400, "trigger_subscription_invalid", "The trigger subscription configuration or credentials are invalid.")
 )
 
+type TriggerRef struct{ Tenant, ID string }
+
+// A refresh holds a single subscription's lease across both provider calls.
+// Reload after rotating the credential before extending the subscription.
+type TriggerRenewal interface {
+	Ensure() error
+	Load(context.Context) (TriggerSubscription, error)
+	SaveCredentials(context.Context, string, int32) error
+	SaveProperties(context.Context, string, int32) error
+}
+
 type TriggerMutation func(ctx context.Context, sub *TriggerSubscription, ensure func() error) error
 
 // TriggerProvider has separate schemas for subscription credentials and
