@@ -20,6 +20,9 @@ func (a Share) registerConnections(mux *http.ServeMux) {
 	a.connection(mux, "GET /api/connections", 200, a.personalList)
 	a.connection(mux, "POST /api/connections", 201, a.personalWrite)
 	a.connection(mux, "PATCH /api/connections/{connection_id}", 200, a.personalWrite)
+	a.connection(mux, "DELETE /api/connections/{connection_id}", 204, func(r *http.Request, g connection.Guest, _ map[string]any) (any, error) {
+		return nil, a.Service.DeletePersonalConnection(r.Context(), g, r.PathValue("connection_id"))
+	})
 	a.connection(mux, "GET /api/connections/{connection_id}", 200, a.personalGet)
 	a.connection(mux, "GET /api/connections/{connection_id}/revision", 200, a.personalRevision)
 }
@@ -77,6 +80,8 @@ func (a Share) connectionError(w http.ResponseWriter, r *http.Request, err error
 		return
 	case errors.Is(err, connection.ErrCheckUnavailable):
 		err = identity.Reject(503, "credential_check_unavailable", "Credential validation is temporarily unavailable.")
+	case errors.Is(err, connection.ErrReconnect):
+		err = identity.Reject(409, "connection_reauthorization_required", "The OAuth client changed or is unavailable. Start authorization again.")
 	case errors.Is(err, connection.ErrCredentials):
 		err = identity.Reject(400, "connection_credentials_invalid", "Invalid credentials for this provider.")
 	case errors.Is(err, connection.ErrConflict):

@@ -44,7 +44,7 @@ func guestRecord(c sqlc.EndUserConnection) connection.Record {
 		}
 		return *s
 	}
-	return connection.Record{Info: info, Revision: c.Revision, Sealed: c.EncryptedCredentials, Source: value(c.OauthClientSource), ClientID: value(c.OauthClientID), Configuration: c.OauthClientConfigurationID.String(), Fingerprint: value(c.OauthClientFingerprint), Artifact: value(c.OauthPluginUniqueIdentifier)}
+	return connection.Record{Info: info, Revision: c.Revision, Sealed: c.EncryptedCredentials, ClientRef: connection.ClientRef{Source: value(c.OauthClientSource), ClientID: c.OauthClientID, Configuration: c.OauthClientConfigurationID.String(), Fingerprint: value(c.OauthClientFingerprint), Artifact: value(c.OauthPluginUniqueIdentifier)}}
 }
 
 func (s *Store) PersonalConnections(ctx context.Context, g connection.Guest, filter connection.Query) (connection.Page, error) {

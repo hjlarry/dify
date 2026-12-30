@@ -47,14 +47,10 @@ type Page struct {
 }
 
 type Record struct {
-	Info          Summary
-	Revision      int32
-	Sealed        string `json:"-"`
-	Source        string `json:"-"`
-	ClientID      string `json:"-"`
-	Configuration string `json:"-"`
-	Fingerprint   string `json:"-"`
-	Artifact      string `json:"-"`
+	Info      Summary
+	Revision  int32
+	Sealed    string `json:"-"`
+	ClientRef `json:"-"`
 }
 
 type Guard struct {

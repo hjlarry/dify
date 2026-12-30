@@ -29,6 +29,8 @@ type personalDaemon struct {
 	upgraded      atomic.Bool
 	checks        atomic.Int32
 	lastCheck     atomic.Pointer[provider.Dispatch]
+	revoked       atomic.Pointer[provider.Dispatch]
+	revocations   atomic.Int32
 }
 
 func (d *personalDaemon) ToolProvider(_ context.Context, _ string, id provider.ID) (provider.ToolProvider, error) {
@@ -44,7 +46,7 @@ func (d *personalDaemon) ToolProvider(_ context.Context, _ string, id provider.I
 }
 
 func (d *personalDaemon) Manifest(_ context.Context, _, id string) (obj, error) {
-	return obj{"verified": id == personalArtifact}, nil
+	return obj{"verified": id == personalArtifact, "tool": obj{"identity": obj{"name": "search"}, "oauth_schema": obj{"client_schema": []any{obj{"type": "text-input", "name": "client_id"}}}}}, nil
 }
 func (d *personalDaemon) Readme(_ context.Context, _, id, language string) (string, error) {
 	d.reads.Add(1)
@@ -416,5 +418,55 @@ func TestWebPersonalKeyLifecycle(t *testing.T) {
 	}
 	if out := h.web("PATCH", path, obj{"name": "renamed"}, 200); out["name"] != "renamed" || read().Sealed != latest.Sealed || d.checks.Load() != checks {
 		t.Fatal(out)
+	}
+}
+
+func (d *personalDaemon) RevokeOAuth(_ context.Context, dispatch provider.Dispatch, params provider.Credentials) (provider.CredentialCheck, error) {
+	d.revocations.Add(1)
+	if params["client_id"] != "demo" {
+		return provider.CredentialCheck{}, errors.New("wrong client")
+	}
+	d.revoked.Store(&dispatch)
+	return provider.CredentialCheck{Status: "failed"}, nil
+}
+
+func TestDisconnectOriginalOAuthGrant(t *testing.T) {
+	h, d := personalHost(t)
+	g, first, legacy, other := seedGuestConnections(t, h)
+	db := h.Storage.PG
+	drop := func(key string, status int) { h.web("DELETE", "connections/"+key, nil, status) }
+	drop(other, 404)
+	drop(first, 204)
+	drop(first, 404)
+	drop(legacy, 204)
+	if d.revocations.Load() != 0 {
+		t.Fatal("contacted provider without provenance")
+	}
+	const params = `{"client_id":"demo"}`
+	client := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO tool_oauth_tenant_clients(id,tenant_id,plugin_id,provider,enabled,encrypted_oauth_params) VALUES($1,$2,'org/demo','search',false,$3)`, client, g.Tenant, params)
+	blob, err := h.svc.Personal.SealTenantString(t.Context(), g.Tenant, `{"refresh_token":"grant"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(artifact, fingerprint string) string {
+		id := uuid.NewString()
+		pgtest.Exec(t, db, `INSERT INTO end_user_connections(id,tenant_id,end_user_id,provider,credential_type,name,encrypted_credentials,status,oauth_client_source,oauth_client_id,oauth_client_configuration_id,oauth_client_fingerprint,oauth_plugin_unique_identifier)
+  VALUES($1,$2,$3,'org/demo/search','oauth2','OAuth',$4,'connected','workspace','demo',$5,$6,$7)`, id, g.Tenant, g.User, blob, client, fingerprint, artifact)
+		return id
+	}
+	fp := *connection.NewClient("workspace", client, params).Fingerprint
+	d.upgraded.Store(true)
+	drop(add(personalArtifact, "different"), 204)
+	drop(add("org/other:1.0.0@a", fp), 204)
+	if d.revocations.Load() != 0 {
+		t.Fatal("used a different client or plugin")
+	}
+	id := add(personalArtifact, fp)
+	drop(id, 204)
+	h.web("GET", "connections/"+id, nil, 404)
+	used := d.revoked.Load()
+	if used == nil || used.Tenant != g.Tenant || used.User != g.User || used.ID.String() != "org/demo/search" || used.Identifier != personalArtifact || used.Credentials["refresh_token"] != "grant" || d.revocations.Load() != 1 {
+		t.Fatal("did not revoke through the original client")
 	}
 }

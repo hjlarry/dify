@@ -1,4 +1,3 @@
-DELETE	/api/connections/<uuid:connection_id>
 DELETE	/console/api/account/mcp-server/connections/<string:grant_id>
 DELETE	/console/api/knowledge-fs/agent-access/grants/<string:grant_id>
 DELETE	/console/api/knowledge-fs/source-provider-preview/jobs/<string:job_id>
