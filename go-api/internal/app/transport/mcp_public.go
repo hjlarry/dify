@@ -11,6 +11,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
+	"github.com/langgenius/dify/go-api/internal/platform/mcp"
 )
 
 const opaqueLimit = 64 << 10
@@ -51,9 +52,9 @@ func (a API) mcpRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	version := r.Header.Get("MCP-Protocol-Version")
 	if version == "" || req.Method == "initialize" || req.Notification() {
-		version = domain.MCPDefault
-	} else if !domain.SupportedProtocol(version) {
-		httpserver.WriteJSON(w, 200, req.Error(domain.MCPInvalidRequest, "Unsupported MCP-Protocol-Version: "+version))
+		version = mcp.Default
+	} else if !mcp.SupportedProtocol(version) {
+		httpserver.WriteJSON(w, 200, req.Error(mcp.InvalidRequest, "Unsupported MCP-Protocol-Version: "+version))
 		return
 	}
 	p, err := a.Service.Apps.MCPPublication(ctx, id)
@@ -71,18 +72,18 @@ func (a API) mcpRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.ID) == 0 || string(req.ID) == "null" {
-		httpserver.WriteJSON(w, 400, req.Error(domain.MCPInvalidRequest, "Request ID is required"))
+		httpserver.WriteJSON(w, 400, req.Error(mcp.InvalidRequest, "Request ID is required"))
 		return
 	}
 	httpserver.WriteJSON(w, 200, a.Service.HandleMCP(ctx, a.MCP, p, req, version, r.Header.Get("X-Dify-SSO-Token")))
 }
 
-func rpcPayload(w http.ResponseWriter, b []byte) (domain.RPCRequest, bool) {
+func rpcPayload(w http.ResponseWriter, b []byte) (mcp.Request, bool) {
 	var fields map[string]json.RawMessage
-	var req domain.RPCRequest
-	invalid := func() (domain.RPCRequest, bool) {
+	var req mcp.Request
+	invalid := func() (mcp.Request, bool) {
 		httpserver.WriteError(w, 422, "unprocessable_entity", "Invalid MCP request payload.")
-		return domain.RPCRequest{}, false
+		return mcp.Request{}, false
 	}
 	if json.Unmarshal(b, &fields) != nil {
 		return invalid()
@@ -126,7 +127,7 @@ func serverMissing(w http.ResponseWriter, raw []byte) {
 			id = parseRPCID(fields["id"])
 		}
 	}
-	httpserver.WriteAccessJSON(w, 404, domain.View{"error": domain.View{"code": domain.MCPInvalidRequest, "message": "Server Not Found"}, "id": id, "jsonrpc": "2.0"})
+	httpserver.WriteAccessJSON(w, 404, domain.View{"error": domain.View{"code": mcp.InvalidRequest, "message": "Server Not Found"}, "id": id, "jsonrpc": "2.0"})
 }
 
 func boundedDepth(b []byte) bool {

@@ -12,6 +12,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation"
 	chat "github.com/langgenius/dify/go-api/internal/conversation/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/mcp"
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -27,9 +28,9 @@ type MCP struct {
 	Launcher *execution.Launcher
 }
 
-func (s *Service) HandleMCP(ctx context.Context, m MCP, p domain.Publication, r domain.RPCRequest, version, token string) domain.View {
+func (s *Service) HandleMCP(ctx context.Context, m MCP, p domain.Publication, r mcp.Request, version, token string) domain.View {
 	if !p.Ready() {
-		return r.Error(domain.MCPInvalidRequest, "App is unavailable")
+		return r.Error(mcp.InvalidRequest, "App is unavailable")
 	}
 	switch r.Method {
 	case "initialize":
@@ -42,7 +43,7 @@ func (s *Service) HandleMCP(ctx context.Context, m MCP, p domain.Publication, r 
 	case "tools/list":
 		tools, err := p.Tools(version)
 		if err != nil {
-			return r.Error(domain.MCPInvalidParams, err.Error())
+			return r.Error(mcp.InvalidParams, err.Error())
 		}
 		return r.Result(tools)
 	case "ping":
@@ -52,7 +53,7 @@ func (s *Service) HandleMCP(ctx context.Context, m MCP, p domain.Publication, r 
 		if token != "" && s.Auth.Config.Edition == "ENTERPRISE" {
 			email, err := s.Auth.Enterprise.VerifyMCPIdentity(ctx, token, p.App)
 			if err != nil || email == "" {
-				return r.Error(domain.MCPInvalidRequest, "Forwarded identity rejected: "+commercial.ErrMCPIdentity.Error())
+				return r.Error(mcp.InvalidRequest, "Forwarded identity rejected: "+commercial.ErrMCPIdentity.Error())
 			}
 			session, name = email, email
 		}
@@ -61,7 +62,7 @@ func (s *Service) HandleMCP(ctx context.Context, m MCP, p domain.Publication, r 
 			return rpcFailure(r, err)
 		}
 		if user.EndUserID == "" {
-			return r.Error(domain.MCPInvalidParams, "End user not found")
+			return r.Error(mcp.InvalidParams, "End user not found")
 		}
 		args, _ := r.Params["arguments"].(map[string]any)
 		if args == nil {
@@ -72,30 +73,30 @@ func (s *Service) HandleMCP(ctx context.Context, m MCP, p domain.Publication, r 
 			return rpcFailure(r, err)
 		}
 		result := domain.View{"content": []domain.View{{"type": "text", "text": text}}, "isError": false}
-		if version >= domain.MCPLatest && data != nil {
+		if version >= mcp.Latest && data != nil {
 			result["structuredContent"] = data
 		}
 		return r.Result(result)
 	default:
-		return r.Error(domain.MCPUnknownMethod, "Method not found: "+r.Unsupported())
+		return r.Error(mcp.UnknownMethod, "Method not found: "+r.Unsupported())
 	}
 }
 
-func rpcFailure(r domain.RPCRequest, err error) domain.View {
+func rpcFailure(r mcp.Request, err error) domain.View {
 	var rejection *identity.Rejection
 	switch {
 	case errors.Is(err, run.ErrTriggerEntry):
-		out := r.Error(domain.MCPInvalidRequest, run.ErrTriggerEntry.Error())
-		out["error"].(domain.View)["data"] = domain.View{"code": "trigger_workflow_service_mode_unavailable"}
+		out := r.Error(mcp.InvalidRequest, run.ErrTriggerEntry.Error())
+		out["error"].(map[string]any)["data"] = domain.View{"code": "trigger_workflow_service_mode_unavailable"}
 		return out
 	case errors.As(err, &rejection) && rejection.Status < 500:
-		return r.Error(domain.MCPInvalidParams, rejection.Message)
+		return r.Error(mcp.InvalidParams, rejection.Message)
 	case errors.Is(err, chat.ErrInvalid), errors.Is(err, run.ErrActiveLimit):
-		return r.Error(domain.MCPInvalidParams, err.Error())
+		return r.Error(mcp.InvalidParams, err.Error())
 	case errors.Is(err, run.ErrNoWorkflow), errors.Is(err, run.ErrRunConflict):
-		return r.Error(domain.MCPInvalidRequest, "App is unavailable")
+		return r.Error(mcp.InvalidRequest, "App is unavailable")
 	default:
-		return r.Error(domain.MCPInternal, "Internal server error")
+		return r.Error(mcp.Internal, "Internal server error")
 	}
 }
 
