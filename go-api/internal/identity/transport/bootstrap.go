@@ -126,21 +126,6 @@ func (c Console) patchProfile(w http.ResponseWriter, r *http.Request) {
 			}
 			changes.Name = v
 		case "avatar":
-			if *v != "" && !strings.HasPrefix(*v, "https://") && !strings.HasPrefix(*v, "http://") {
-				if uuid.Validate(*v) != nil {
-					invalid(w, "Invalid avatar.")
-					return
-				}
-				ok, err := c.Auth.Accounts.OwnAvatar(r.Context(), s, *v)
-				if err != nil {
-					WriteError(w, err)
-					return
-				}
-				if !ok {
-					httpserver.WriteError(w, 403, "forbidden", "Access denied.")
-					return
-				}
-			}
 			changes.Avatar = v
 		case "interface_language":
 			lang, ok := domain.SupportedLanguage(*v)
@@ -261,4 +246,15 @@ func (c Console) allWorkspaces(w http.ResponseWriter, r *http.Request) {
 	}
 	data, total, err := c.Auth.Accounts.AllWorkspaces(r.Context(), page, limit)
 	respond(w, map[string]any{"data": data, "total": total, "page": page, "limit": limit, "has_more": int64(page*limit) < total}, err)
+}
+
+func (c Console) avatarURL(w http.ResponseWriter, r *http.Request) {
+	sc, _ := domain.Console(r.Context())
+	query := r.URL.Query()
+	if !query.Has("avatar") {
+		invalid(w, "Avatar is required.")
+		return
+	}
+	url, err := c.Auth.ResolveAvatar(r.Context(), sc.AccountID, query.Get("avatar"))
+	respond(w, map[string]string{"avatar_url": url}, err)
 }

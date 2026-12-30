@@ -101,7 +101,7 @@ type AccountStore interface {
 	Initialize(context.Context, ConsoleSubject, string, string, string) error
 	Credentials(context.Context, string) (LoginAccount, error)
 	ChangePassword(context.Context, string, string, string, string) error
-	OwnAvatar(context.Context, ConsoleSubject, string) (bool, error)
+	AvatarTenant(ctx context.Context, owner, file string, assigned bool) (string, error)
 	InvitationDetails(context.Context, Invitation) (Invitation, error)
 	Activate(context.Context, Invitation, Activation, int64) error
 	Setup(context.Context) (SetupState, error)

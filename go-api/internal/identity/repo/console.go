@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -206,14 +207,55 @@ func (s *Store) Profile(ctx context.Context, account string) (domain.AccountProf
 }
 
 func (s *Store) UpdateProfile(ctx context.Context, account string, changes domain.ProfileUpdate) error {
-	n, err := sqlc.New(s.pool).UpdateProfile(ctx, sqlc.UpdateProfileParams{Account: account, Name: changes.Name, Avatar: changes.Avatar, Language: changes.Language, Theme: changes.Theme, Zone: changes.Zone})
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if changes.Avatar != nil && *changes.Avatar != "" && !domain.ExternalAvatar(*changes.Avatar) {
+			if _, err := q.LockAccount(ctx, account); err != nil {
+				return notFound(err, domain.ErrSession)
+			}
+			id, err := uuid.Parse(*changes.Avatar)
+			if err != nil {
+				return domain.ErrAvatar
+			}
+			canonical := id.String()
+			f, err := q.AccountAvatar(ctx, sqlc.AccountAvatarParams{Account: account, FileID: canonical})
+			if err != nil {
+				return notFound(err, domain.ErrAvatar)
+			}
+			if !domain.RasterAvatar(f.Extension, f.Media, false) {
+				return domain.ErrAvatar
+			}
+			changes.Avatar = &canonical
+		}
+		n, err := q.UpdateProfile(ctx, sqlc.UpdateProfileParams{Account: account, Name: changes.Name, Avatar: changes.Avatar, Language: changes.Language, Theme: changes.Theme, Zone: changes.Zone})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return domain.ErrSession
+		}
+		return nil
+	})
+}
+
+func (s *Store) AvatarTenant(ctx context.Context, owner, file string, assigned bool) (string, error) {
+	row, err := sqlc.New(s.pool).AccountAvatar(ctx, sqlc.AccountAvatarParams{Account: owner, FileID: file})
 	if err != nil {
-		return err
+		return "", notFound(err, domain.ErrAvatarNotFound)
 	}
-	if n != 1 {
-		return domain.ErrSession
+	if !domain.RasterAvatar(row.Extension, row.Media, true) {
+		return "", domain.ErrAvatarNotFound
 	}
-	return nil
+	if assigned {
+		if row.Avatar == nil {
+			return "", domain.ErrAvatarNotFound
+		}
+		id, err := uuid.Parse(*row.Avatar)
+		if err != nil || id.String() != file {
+			return "", domain.ErrAvatarNotFound
+		}
+	}
+	return row.Tenant, nil
 }
 
 func (s *Store) Workspaces(ctx context.Context, account string) ([]domain.Workspace, error) {
@@ -243,9 +285,6 @@ func (s *Store) ChangePassword(ctx context.Context, id, previous, digest, salt s
 	return nil
 }
 
-func (s *Store) OwnAvatar(ctx context.Context, actor domain.ConsoleSubject, file string) (bool, error) {
-	return sqlc.New(s.pool).OwnAvatar(ctx, sqlc.OwnAvatarParams{Tenant: actor.ID, Account: actor.AccountID, File: file})
-}
 func (s *Store) Initialize(ctx context.Context, actor domain.ConsoleSubject, lang, zone, code string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)

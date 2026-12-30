@@ -390,7 +390,7 @@ func TestConsoleBootstrap(t *testing.T) {
 	}
 	f.expect("PATCH", profile, `{"email":"changed@example.org"}`, jar, 422)
 	f.expect("PATCH", profile, `{"name":null}`, jar, 422)
-	f.expect("PATCH", profile, fmt.Sprintf(`{"avatar":%q}`, appA), jar, 403)
+	f.expect("PATCH", profile, fmt.Sprintf(`{"avatar":%q}`, appA), jar, 400)
 	pgtest.Exec(t, f.db, "INSERT INTO tenants(id,name) VALUES($1,'second'),($2,'not joined')", tenant, other)
 	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", tenant, id)
 	choose := func(value string) string { return fmt.Sprintf(`{"tenant_id":%q}`, value) }

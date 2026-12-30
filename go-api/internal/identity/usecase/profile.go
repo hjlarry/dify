@@ -1,10 +1,13 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -52,18 +55,38 @@ func (c *Console) ReadProfile(ctx context.Context, s domain.ConsoleSubject, full
 	}
 	if p.Avatar != nil {
 		ref := *p.Avatar
-		if strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
+		if domain.ExternalAvatar(ref) {
 			p.AvatarURL = &ref
-		} else if uuid.Validate(ref) == nil {
-			ok, err := c.Accounts.OwnAvatar(ctx, s, ref)
-			if err != nil {
+		} else if id, parseErr := uuid.Parse(ref); parseErr == nil {
+			_, err := c.Accounts.AvatarTenant(ctx, p.ID, id.String(), true)
+			if err == nil {
+				u := strings.TrimRight(c.Config.ConsoleAPIURL, "/") + "/console/api/accounts/" + p.ID + "/avatars/" + id.String()
+				p.AvatarURL = &u
+			} else if !errors.Is(err, domain.ErrAvatarNotFound) {
 				return p, err
 			}
-			if ok {
-				u := strings.TrimRight(c.Config.ConsoleAPIURL, "/") + "/console/api/accounts/" + p.ID + "/avatars/" + ref
-				p.AvatarURL = &u
-			}
+		}
+		if p.AvatarURL == nil {
+			p.Avatar = nil
 		}
 	}
 	return p, nil
+}
+
+func (c *Console) ResolveAvatar(ctx context.Context, owner, avatar string) (string, error) {
+	if domain.ExternalAvatar(avatar) {
+		return avatar, nil
+	}
+	id, err := uuid.Parse(avatar)
+	if err != nil {
+		return "", domain.ErrAvatarNotFound
+	}
+	if _, err = c.Accounts.AvatarTenant(ctx, owner, id.String(), false); err != nil {
+		return "", err
+	}
+	uri, err := (crypto.Preview{Secret: c.Config.SecretKey}).URI("file", id.String(), false, time.Now())
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(cmp.Or(c.Config.FilesURL, c.Config.ConsoleAPIURL), "/") + uri, nil
 }

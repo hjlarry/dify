@@ -28,6 +28,41 @@ func (q *Queries) AcceptMembership(ctx context.Context, arg AcceptMembershipPara
 	return err
 }
 
+const accountAvatar = `-- name: AccountAvatar :one
+SELECT f.tenant_id::text AS tenant, a.avatar, lower(f.extension)::text AS extension,
+       lower(coalesce(f.mime_type,''))::text AS media
+FROM upload_files f JOIN accounts a ON a.id=f.created_by
+WHERE f.created_by_role='account' AND f.id=$1::text::uuid
+  AND a.id=$2::text::uuid
+FOR SHARE OF f
+`
+
+type AccountAvatarParams struct {
+	FileID  string `json:"file_id"`
+	Account string `json:"account"`
+}
+
+type AccountAvatarRow struct {
+	Tenant    string  `json:"tenant"`
+	Avatar    *string `json:"avatar"`
+	Extension string  `json:"extension"`
+	Media     string  `json:"media"`
+}
+
+// Avatars are account-scoped, including when the uploader later switches
+// workspaces. Lock the file through profile changes to serialize cleanup.
+func (q *Queries) AccountAvatar(ctx context.Context, arg AccountAvatarParams) (AccountAvatarRow, error) {
+	row := q.db.QueryRow(ctx, accountAvatar, arg.FileID, arg.Account)
+	var i AccountAvatarRow
+	err := row.Scan(
+		&i.Tenant,
+		&i.Avatar,
+		&i.Extension,
+		&i.Media,
+	)
+	return i, err
+}
+
 const accountProfile = `-- name: AccountProfile :one
 SELECT a.id::text AS id, a.name, a.email, a.avatar, (a.password IS NOT NULL)::bool AS is_password_set,
        a.interface_language, a.interface_theme, a.timezone, a.last_login_at, a.last_login_ip,
@@ -502,24 +537,6 @@ func (q *Queries) LoginCandidates(ctx context.Context, email string) ([]LoginCan
 		return nil, err
 	}
 	return items, nil
-}
-
-const ownAvatar = `-- name: OwnAvatar :one
-SELECT EXISTS(SELECT FROM upload_files f WHERE f.id=$1::text::uuid
-    AND f.tenant_id=$2::text::uuid AND f.created_by_role='account' AND f.created_by=$3::text::uuid)
-`
-
-type OwnAvatarParams struct {
-	File    string `json:"file"`
-	Tenant  string `json:"tenant"`
-	Account string `json:"account"`
-}
-
-func (q *Queries) OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error) {
-	row := q.db.QueryRow(ctx, ownAvatar, arg.File, arg.Tenant, arg.Account)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const setCurrentWorkspace = `-- name: SetCurrentWorkspace :execrows

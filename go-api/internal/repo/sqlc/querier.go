@@ -18,6 +18,9 @@ type Querier interface {
 	AcceptTriggerCallback(ctx context.Context, arg AcceptTriggerCallbackParams) (int64, error)
 	AccessSyncMemberIDs(ctx context.Context, arg AccessSyncMemberIDsParams) ([]string, error)
 	AccessSyncResourceIDs(ctx context.Context, arg AccessSyncResourceIDsParams) ([]string, error)
+	// Avatars are account-scoped, including when the uploader later switches
+	// workspaces. Lock the file through profile changes to serialize cleanup.
+	AccountAvatar(ctx context.Context, arg AccountAvatarParams) (AccountAvatarRow, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
@@ -816,7 +819,6 @@ type Querier interface {
 	// workflow continuation must belong to the same run and node execution.
 	OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error)
 	OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error)
-	OwnAvatar(ctx context.Context, arg OwnAvatarParams) (bool, error)
 	OwnDocumentUpload(ctx context.Context, arg OwnDocumentUploadParams) (OwnDocumentUploadRow, error)
 	OwnedConversation(ctx context.Context, arg OwnedConversationParams) (OwnedConversationRow, error)
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)

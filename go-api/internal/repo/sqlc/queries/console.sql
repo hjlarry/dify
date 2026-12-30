@@ -123,9 +123,15 @@ UPDATE accounts SET password=sqlc.arg(digest)::text,password_salt=sqlc.arg(salt)
 WHERE id=sqlc.arg(account)::text::uuid AND status='active'
 AND coalesce(password,'')=sqlc.arg(previous)::text;
 
--- name: OwnAvatar :one
-SELECT EXISTS(SELECT FROM upload_files f WHERE f.id=sqlc.arg(file)::text::uuid
-    AND f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.created_by_role='account' AND f.created_by=sqlc.arg(account)::text::uuid);
+-- name: AccountAvatar :one
+-- Avatars are account-scoped, including when the uploader later switches
+-- workspaces. Lock the file through profile changes to serialize cleanup.
+SELECT f.tenant_id::text AS tenant, a.avatar, lower(f.extension)::text AS extension,
+       lower(coalesce(f.mime_type,''))::text AS media
+FROM upload_files f JOIN accounts a ON a.id=f.created_by
+WHERE f.created_by_role='account' AND f.id=sqlc.arg(file_id)::text::uuid
+  AND a.id=sqlc.arg(account)::text::uuid
+FOR SHARE OF f;
 
 -- name: ConsumeInvitationCode :execrows
 UPDATE invitation_codes SET status='used',used_at=now(),
