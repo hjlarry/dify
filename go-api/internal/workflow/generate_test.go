@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -20,6 +23,10 @@ type editorHost struct {
 func newEditor(t *testing.T) *editorHost {
 	h := &editorHost{calls: make(chan engine.Fields, 12), replies: make(chan string, 12)}
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path == "management/tools" {
+			http.Error(w, "unavailable", 503)
+			return
+		}
 		if call.Path == "dispatch/llm/invoke" {
 			data := call.Body["data"].(engine.Fields)
 			if call.Tenant != h.c.Tenant || data["stream"] != false || data["model"] != "test-chat" {
@@ -151,5 +158,41 @@ func TestGenerateCodeAndSchema(t *testing.T) {
 	h.replies <- "null"
 	if v = c.JSON("POST", "rule-structured-output-generate", b, 200); v["output"] != "" || v["error"] == "" {
 		t.Fatal(v)
+	}
+}
+
+func TestWorkflowSuggestions(t *testing.T) {
+	h := newEditor(t)
+	c := h.c
+	const path = "workflow-generate/suggestions"
+	for _, bad := range []engine.Fields{{}, {"mode": "auto"}, {"mode": "workflow", "count": 0}, {"mode": "workflow", "count": 7}, {"mode": "workflow", "count": 1.2}, {"mode": "advanced-chat", "language": 1}} {
+		c.JSON("POST", path, bad, 422)
+	}
+	b := engine.Fields{"mode": "advanced-chat", "language": "zh-Hans", "count": "2"}
+	if got := c.JSON("POST", path, b, 200); len(got["suggestions"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	h.configure()
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO datasets(tenant_id,name,created_by,permission,maintainer) VALUES($1,'Public data',$2,'all_team_members',$2),($1,'Hidden',$2,'only_me',$3),($4,'Other workspace',$2,'all_team_members',$2)`, c.Tenant, c.Account, uuid.NewString(), uuid.NewString())
+	h.replies <- "Ideas:\n[' Straße ', 'STRASSE', 3, '生成周报', 'extra',]"
+	v := c.JSON("POST", path, b, 200)
+	list := v["suggestions"].([]any)
+	if len(list) != 2 || list[0] != "Straße" || list[1] != "生成周报" {
+		t.Fatal(v)
+	}
+	data := h.next()
+	msgs := data["prompt_messages"].([]any)
+	text := msgs[1].(engine.Fields)["content"].(string)
+	if !strings.Contains(text, "Chatflow — conversational multi-turn") || !strings.Contains(text, "Knowledge bases:\n- Public data") || strings.Contains(text, "Hidden") || strings.Contains(text, "Other workspace") || !strings.Contains(text, "time/current_time") || !strings.Contains(text, "Return exactly 2") || !strings.HasSuffix(text, "zh-Hans.") || data["model_parameters"].(engine.Fields)["max_tokens"] != float64(512) {
+		t.Fatal(text)
+	}
+	for _, reply := range []string{"fail", "null", "not an array"} {
+		h.replies <- reply
+		if got := c.JSON("POST", path, engine.Fields{"mode": "workflow"}, 200); len(got["suggestions"].([]any)) != 0 {
+			t.Fatal(got)
+		}
+		if !strings.Contains(h.next()["prompt_messages"].([]any)[1].(engine.Fields)["content"].(string), "Return exactly 4") {
+			t.Fatal("default count")
+		}
 	}
 }

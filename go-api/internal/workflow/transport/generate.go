@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -13,6 +14,7 @@ import (
 )
 
 func (a API) editorRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /console/api/workflow-generate/suggestions", a.Required(a.workflowSuggestions))
 	mux.HandleFunc("POST /console/api/instruction-generate/template", a.Required(instructionTemplate))
 	for _, route := range []string{"instruction-generate", "rule-generate", "rule-code-generate", "rule-structured-output-generate"} {
 		mux.HandleFunc("POST /console/api/"+route, a.Required(func(w http.ResponseWriter, r *http.Request) { a.generate(w, r, route) }))
@@ -184,4 +186,49 @@ func (a API) instruction(w http.ResponseWriter, r *http.Request, cfg workflow.Ed
 		return
 	}
 	httpserver.WriteJSON(w, 200, out)
+}
+
+func (a API) workflowSuggestions(w http.ResponseWriter, r *http.Request) {
+	user, ok := identity.Console(r.Context())
+	if !ok {
+		reject(w, identity.ErrSession)
+		return
+	}
+	var body provider.Object
+	if !httpserver.DecodeJSON(w, r, &body, 1<<20) {
+		return
+	}
+	if _, exists := body["mode"]; !exists {
+		httpserver.MissingFields(w, "mode")
+		return
+	}
+	mode, _ := body["mode"].(string)
+	lang, ok := body["language"].(string)
+	if mode != "workflow" && mode != "advanced-chat" || body["language"] != nil && !ok {
+		invalidGeneration(w)
+		return
+	}
+	count := 4
+	if raw, exists := body["count"]; exists {
+		count = 0
+		switch v := raw.(type) {
+		case json.Number:
+			if n, err := v.Float64(); err == nil && n == float64(int(n)) {
+				count = int(n)
+			}
+		case string:
+			count, _ = httpserver.OpenInteger(v)
+		case bool:
+			if v {
+				count = 1
+			}
+		}
+		if count < 1 || count > 6 {
+			invalidGeneration(w)
+			return
+		}
+	}
+	sc := provider.Scope{Tenant: user.ID, Account: user.AccountID}
+	list := a.Service.WorkflowSuggestions(r.Context(), sc, mode, lang, count)
+	httpserver.WriteJSON(w, 200, provider.Object{"suggestions": list})
 }
