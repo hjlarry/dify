@@ -258,3 +258,13 @@ func (c Console) avatarURL(w http.ResponseWriter, r *http.Request) {
 	url, err := c.Auth.ResolveAvatar(r.Context(), sc.AccountID, query.Get("avatar"))
 	respond(w, map[string]string{"avatar_url": url}, err)
 }
+
+func (c Console) banners(w http.ResponseWriter, r *http.Request) {
+	if c.Auth.Config.Edition != "CLOUD" || !c.Auth.Config.ExploreBanner {
+		respond(w, []domain.ExploreBanner{}, nil)
+		return
+	}
+	language, _ := domain.LanguageZone(r.URL.Query().Get("language"))
+	data, err := c.Auth.Accounts.ExploreBanners(r.Context(), language)
+	respond(w, data, err)
+}

@@ -65,13 +65,15 @@ func (s *Store) PatchAccountTour(ctx context.Context, sc domain.ConsoleSubject, 
 		if err != nil {
 			return state, err
 		}
-		state.UpdatedAt = tourTimestamp(at.Time)
+		updated := naiveTimestamp(at.Time)
+		state.UpdatedAt = &updated
 	}
 	return state, tx.Commit(ctx)
 }
 
 func decodeTour(row sqlc.AccountStepByStepTourState) (domain.TourState, error) {
-	state := domain.TourState{Skipped: row.Skipped, UpdatedAt: tourTimestamp(row.UpdatedAt.Time)}
+	updated := naiveTimestamp(row.UpdatedAt.Time)
+	state := domain.TourState{Skipped: row.Skipped, UpdatedAt: &updated}
 	if row.FirstWorkspaceID.Valid {
 		id := row.FirstWorkspaceID.String()
 		state.FirstWorkspace = &id
@@ -90,11 +92,10 @@ func decodeTour(row sqlc.AccountStepByStepTourState) (domain.TourState, error) {
 
 // The release stores a naive UTC datetime and serializes its nonzero
 // fractional part to six digits.
-func tourTimestamp(t time.Time) *string {
+func naiveTimestamp(t time.Time) string {
 	layout := "2006-01-02T15:04:05"
 	if t.Nanosecond() != 0 {
 		layout += ".000000"
 	}
-	value := t.UTC().Format(layout)
-	return &value
+	return t.UTC().Format(layout)
 }

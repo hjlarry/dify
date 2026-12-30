@@ -492,6 +492,7 @@ type Querier interface {
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
+	ExploreBanners(ctx context.Context, language string) ([]ExploreBannersRow, error)
 	// Materialize only the requested hundred IDs. Agent binding and the
 	// runtime app are validated again before reading any response payload.
 	ExportAgentRows(ctx context.Context, arg ExportAgentRowsParams) ([]ExportAgentRowsRow, error)

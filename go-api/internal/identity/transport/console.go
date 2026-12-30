@@ -56,6 +56,7 @@ func (c Console) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+prefix+"activate", c.activate)
 	mux.HandleFunc("POST "+prefix+"logout", c.logout)
 	mux.HandleFunc("POST "+prefix+"refresh-token", c.refresh)
+	mux.HandleFunc("GET "+prefix+"explore/banners", c.banners)
 	mux.HandleFunc("GET "+prefix+"system-features", c.systemFeatures)
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"POST /console/api/workspaces/{workspace}/members/pending-invitations/revoke":           c.revokePending,

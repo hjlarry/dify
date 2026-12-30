@@ -74,6 +74,7 @@ func Console(ctx context.Context) (ConsoleSubject, bool) {
 }
 
 type AccountStore interface {
+	ExploreBanners(context.Context, string) ([]ExploreBanner, error)
 	AccountTour(context.Context, ConsoleSubject, TourRollout) (TourState, error)
 	PatchAccountTour(context.Context, ConsoleSubject, TourPatch) (TourState, error)
 	RegisterAccount(context.Context, Registration) error

@@ -1137,3 +1137,15 @@ ALTER TABLE ONLY public.account_step_by_step_tour_states
     ADD CONSTRAINT account_step_by_step_tour_state_account_id_key UNIQUE (account_id);
 ALTER TABLE ONLY public.account_step_by_step_tour_states
     ADD CONSTRAINT account_step_by_step_tour_state_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.exporle_banners (
+    id uuid NOT NULL,
+    content json NOT NULL,
+    link character varying(255) NOT NULL,
+    sort integer NOT NULL,
+    status character varying(255) DEFAULT 'enabled'::character varying NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    language character varying(255) DEFAULT 'en-US'::character varying NOT NULL
+);
+ALTER TABLE ONLY public.exporle_banners
+    ADD CONSTRAINT exporler_banner_pkey PRIMARY KEY (id);

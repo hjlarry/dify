@@ -46,7 +46,6 @@ GET	/console/api/code-based-extension
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs
-GET	/console/api/explore/banners
 GET	/console/api/knowledge-fs/.well-known/jwks.json
 GET	/console/api/knowledge-fs/agent-access
 GET	/console/api/knowledge-fs/agent-access/workspace
