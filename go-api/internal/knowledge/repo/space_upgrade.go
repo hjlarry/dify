@@ -125,18 +125,8 @@ func (s *Store) UpgradePreferences(ctx context.Context, a domain.Scope) (domain.
 			"text-embedding": {Provider: value(d.EmbeddingModelProvider), Model: value(d.EmbeddingModel)},
 			"rerank":         {Provider: domain.Text(rerank["reranking_provider_name"]), Model: domain.Text(rerank["reranking_model_name"])},
 		}
-		defaults, err := q.WorkspaceDefaultModels(ctx, a.Tenant)
-		if err != nil {
-			return err
-		}
-		p.Defaults = map[string]domain.UpgradeModel{}
-		for _, v := range defaults {
-			model := domain.UpgradeModel{Provider: v.ProviderName, Model: v.ModelName}
-			if model.Present() {
-				p.Defaults[v.ModelType] = model
-			}
-		}
-		return nil
+		p.Defaults, err = upgradeDefaults(ctx, q, a.Tenant)
+		return err
 	})
 	return p, err
 }
@@ -163,4 +153,19 @@ func (s *Store) RetryUpgrade(ctx context.Context, a domain.Scope, id string) err
 		}
 		return q.RenewUpgradeFiles(ctx, id)
 	})
+}
+
+func upgradeDefaults(ctx context.Context, q *sqlc.Queries, tenant string) (map[string]domain.UpgradeModel, error) {
+	defaults, err := q.WorkspaceDefaultModels(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]domain.UpgradeModel{}
+	for _, v := range defaults {
+		model := domain.UpgradeModel{Provider: v.ProviderName, Model: v.ModelName}
+		if model.Present() {
+			out[v.ModelType] = model
+		}
+	}
+	return out, nil
 }

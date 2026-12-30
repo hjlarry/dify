@@ -3,6 +3,7 @@ package domain
 // UpgradeStep is claimed by one delivery. The snapshot remains authoritative
 // even if the old dataset is changed or deleted before this step runs.
 type UpgradeStep struct {
+	Defaults                                                           map[string]UpgradeModel
 	Job, Receipt, Tenant, Dataset, Owner                               string
 	Stage, Control, SpaceState                                         string
 	Retries                                                            int

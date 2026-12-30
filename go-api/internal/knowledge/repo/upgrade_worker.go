@@ -38,6 +38,12 @@ func (s *Store) ClaimUpgrade(ctx context.Context) (*domain.UpgradeStep, error) {
 		if err = json.Unmarshal(row.TagIdsSnapshot, &j.Tags); err != nil {
 			return err
 		}
+		if j.Stage == "validating" && len(j.Profile) == 0 {
+			j.Defaults, err = upgradeDefaults(ctx, q, j.Tenant)
+			if err != nil {
+				return err
+			}
+		}
 		return q.RenewUpgradeFiles(ctx, j.Job)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

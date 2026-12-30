@@ -118,9 +118,17 @@ func (s *Service) StartUpgrade(ctx context.Context, a domain.Scope, catalog Mode
 		p.Legacy = choices
 		p.Defaults = nil
 	}
-	rec, err := upgradeSuggestions(ctx, a, catalog, p)
+	models, err := resolveUpgrade(ctx, a, catalog, p)
 	if err != nil {
 		return nil, err
+	}
+	return s.Store.SnapshotUpgrade(ctx, a, key, models)
+}
+
+func resolveUpgrade(ctx context.Context, a domain.Scope, catalog ModelCatalog, p domain.UpgradePreferences) (domain.UpgradeModels, error) {
+	rec, err := upgradeSuggestions(ctx, a, catalog, p)
+	if err != nil {
+		return domain.UpgradeModels{}, err
 	}
 	chosen := map[string]domain.UpgradeModel{}
 	var issues UpgradeIssues
@@ -138,7 +146,7 @@ func (s *Service) StartUpgrade(ctx context.Context, a domain.Scope, catalog Mode
 		issues = append(issues, issue)
 	}
 	if len(issues) > 0 {
-		return nil, issues
+		return domain.UpgradeModels{}, issues
 	}
-	return s.Store.SnapshotUpgrade(ctx, a, key, upgradeIntents(chosen))
+	return upgradeIntents(chosen), nil
 }
