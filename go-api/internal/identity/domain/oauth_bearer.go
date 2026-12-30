@@ -17,6 +17,10 @@ type OAuthSession struct {
 }
 
 type OAuthStore interface {
+	ConnectMCP(ctx context.Context, in MCPConnect) (MCPTokenUpdate, error)
+	MCPRefreshGrant(ctx context.Context, digest string) (grantID, path string, err error)
+	RotateMCP(ctx context.Context, in MCPRotation) (MCPTokenUpdate, error)
+	RevokeMCP(ctx context.Context, grant, digest string) ([]string, error)
 	MCPKnowledgeSwitch(ctx context.Context, tenant string) (bool, error)
 	MCPKnowledgeChoices(ctx context.Context, tenant, account string, ids []string) ([]MCPKnowledgeChoice, error)
 	CountOtherMCPConnections(ctx context.Context, account, tenant, clientRef string, resources []string) (int, error)

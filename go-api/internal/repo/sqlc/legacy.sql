@@ -1226,3 +1226,11 @@ CREATE TABLE public.knowledge_agent_workspace_settings (
 );
 ALTER TABLE ONLY public.knowledge_agent_workspace_settings
     ADD CONSTRAINT knowledge_agent_workspace_setting_pkey PRIMARY KEY (tenant_id);
+
+CREATE TABLE public.knowledge_agent_grant_spaces (
+    grant_id uuid NOT NULL,
+    control_space_id uuid NOT NULL,
+    tenant_id uuid NOT NULL
+);
+ALTER TABLE ONLY public.knowledge_agent_grant_spaces
+    ADD CONSTRAINT knowledge_agent_grant_space_pkey PRIMARY KEY (grant_id, control_space_id);

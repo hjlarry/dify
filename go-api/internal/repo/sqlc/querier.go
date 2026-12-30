@@ -62,6 +62,7 @@ type Querier interface {
 	AddGuestDefault(ctx context.Context, arg AddGuestDefaultParams) error
 	AddGuestGrant(ctx context.Context, arg AddGuestGrantParams) (EndUserConnection, error)
 	AddMCPConfiguration(ctx context.Context, arg AddMCPConfigurationParams) (string, error)
+	AddMCPKnowledgeSpaces(ctx context.Context, arg AddMCPKnowledgeSpacesParams) error
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
 	AddMetadataField(ctx context.Context, arg AddMetadataFieldParams) error
 	AddModelBinding(ctx context.Context, arg AddModelBindingParams) error
@@ -363,6 +364,9 @@ type Querier interface {
 	CreateDebugConversation(ctx context.Context, arg CreateDebugConversationParams) (string, error)
 	CreateExternalTemplate(ctx context.Context, arg CreateExternalTemplateParams) error
 	CreateFeedback(ctx context.Context, arg CreateFeedbackParams) error
+	CreateMCPBearer(ctx context.Context, arg CreateMCPBearerParams) error
+	CreateMCPGrant(ctx context.Context, arg CreateMCPGrantParams) error
+	CreateMCPRefresh(ctx context.Context, arg CreateMCPRefreshParams) error
 	CreateMessageTask(ctx context.Context, arg CreateMessageTaskParams) error
 	CreateModelConfig(ctx context.Context, arg CreateModelConfigParams) (string, error)
 	CreateOwnerMembership(ctx context.Context, arg CreateOwnerMembershipParams) error
@@ -529,6 +533,7 @@ type Querier interface {
 	// log per run. The keyset cursor must not change which log wins.
 	ExportWorkflowLogs(ctx context.Context, arg ExportWorkflowLogsParams) ([]ExportWorkflowLogsRow, error)
 	ExtendKnowledgeLease(ctx context.Context, arg ExtendKnowledgeLeaseParams) (int64, error)
+	ExtendMCPGrant(ctx context.Context, arg ExtendMCPGrantParams) error
 	// The Enterprise page establishes both IDs and their order. A stale or
 	// inconsistent pair must not supply fields from a different workspace.
 	ExternalApps(ctx context.Context, page []byte) ([]ExternalAppsRow, error)
@@ -546,6 +551,7 @@ type Querier interface {
 	FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindMCPClient(ctx context.Context, arg FindMCPClientParams) (FindMCPClientRow, error)
+	FindMCPTokenGrant(ctx context.Context, digest string) (string, error)
 	// No positive cache for grant-bound logins. Every verification checks the
 	// current grant, resource audience and expiration together with its bearer.
 	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
@@ -746,7 +752,11 @@ type Querier interface {
 	LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error)
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
+	LockMCPAuthorizingAccount(ctx context.Context, arg LockMCPAuthorizingAccountParams) (LockMCPAuthorizingAccountRow, error)
+	LockMCPBearer(ctx context.Context, grantID string) (LockMCPBearerRow, error)
 	LockMCPConnection(ctx context.Context, arg LockMCPConnectionParams) (string, error)
+	LockMCPGrant(ctx context.Context, grantID string) (LockMCPGrantRow, error)
+	LockMCPRefresh(ctx context.Context, arg LockMCPRefreshParams) (LockMCPRefreshRow, error)
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
 	LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error)
 	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
@@ -763,6 +773,7 @@ type Querier interface {
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
 	LockPreviewWorkspace(ctx context.Context, arg LockPreviewWorkspaceParams) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
+	LockReplacedMCPGrants(ctx context.Context, arg LockReplacedMCPGrantsParams) ([]string, error)
 	LockResourceApp(ctx context.Context, arg LockResourceAppParams) (bool, error)
 	LockResourceDataset(ctx context.Context, arg LockResourceDatasetParams) (bool, error)
 	LockResourceToken(ctx context.Context, arg LockResourceTokenParams) (string, error)
@@ -813,6 +824,7 @@ type Querier interface {
 	MCPKnowledgeChoices(ctx context.Context, arg MCPKnowledgeChoicesParams) ([]MCPKnowledgeChoicesRow, error)
 	MCPKnowledgeSwitch(ctx context.Context, tenant string) (bool, error)
 	MCPPublication(ctx context.Context, arg MCPPublicationParams) (MCPPublicationRow, error)
+	MCPRefreshGrant(ctx context.Context, digest string) (MCPRefreshGrantRow, error)
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
@@ -823,6 +835,7 @@ type Querier interface {
 	MarkAgentSkillDraft(ctx context.Context, arg MarkAgentSkillDraftParams) (string, error)
 	MarkChatLogRead(ctx context.Context, arg MarkChatLogReadParams) error
 	MarkFirstWorkspace(ctx context.Context, arg MarkFirstWorkspaceParams) error
+	MarkMCPRefreshUsed(ctx context.Context, arg MarkMCPRefreshUsedParams) error
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
@@ -949,6 +962,7 @@ type Querier interface {
 	// itself is not a request to delete anything. The remote cleanup worker
 	// removes bindings and home rows only after the backend acknowledges them.
 	PurgeArchivedAgents(ctx context.Context) (int64, error)
+	PurgeExpiredMCPRefresh(ctx context.Context, grantID string) error
 	PurgeIdleMCPClients(ctx context.Context) error
 	PurgeTraceBatches(ctx context.Context, ids []string) error
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
@@ -1103,6 +1117,7 @@ type Querier interface {
 	// caller's shared draft or published config, never its personal Build copy.
 	RosterReferences(ctx context.Context, arg RosterReferencesParams) ([]RosterReferencesRow, error)
 	RotateAppMCP(ctx context.Context, arg RotateAppMCPParams) (AppMcpServer, error)
+	RotateMCPBearer(ctx context.Context, arg RotateMCPBearerParams) error
 	RunConversationValues(ctx context.Context, arg RunConversationValuesParams) ([]RunConversationValuesRow, error)
 	// Snapshot membership is immutable. The bound skill itself always resolves
 	// to its most recent published content, even for a Build draft.
@@ -1234,6 +1249,7 @@ type Querier interface {
 	TouchAccount(ctx context.Context, account string) error
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
+	TouchMCPClient(ctx context.Context, arg TouchMCPClientParams) (int64, error)
 	TouchOAuthBearer(ctx context.Context, arg TouchOAuthBearerParams) (int64, error)
 	// Follow the same lock order as refresh and revocation: grant before bearer.
 	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)

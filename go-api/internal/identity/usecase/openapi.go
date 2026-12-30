@@ -2,8 +2,6 @@ package usecase
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"strings"
 	"time"
@@ -34,8 +32,7 @@ func (c *Console) OpenBearer(ctx context.Context, token string) (domain.OpenCall
 	if !pat && !key && !strings.HasPrefix(token, "dfoa_") && !strings.HasPrefix(token, "dfok_") && !strings.HasPrefix(token, "dfoe_") {
 		return empty, domain.ErrBearerInvalid
 	}
-	hash := sha256.Sum256([]byte(token))
-	digest := hex.EncodeToString(hash[:])
+	digest := domain.OAuthDigest(token)
 	if limit := c.Config.OpenAPIPerMinute; limit > 0 {
 		delay, err := c.Sessions.Reserve(ctx, "token_id:token:"+digest, limit, time.Minute)
 		if err != nil {

@@ -20,7 +20,7 @@ func (s *Sessions) SaveMCPCode(ctx context.Context, code string, payload domain.
 }
 
 func (s *Sessions) mcpCodeKey(kind, code string) string {
-	return s.prefix + "authorization_server:" + kind + ":" + mcpDigest(code)
+	return s.prefix + "authorization_server:" + kind + ":" + domain.OAuthDigest(code)
 }
 
 func (s *Sessions) LoadMCPCode(ctx context.Context, code string) (*domain.MCPAuthorizationCode, error) {
