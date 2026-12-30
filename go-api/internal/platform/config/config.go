@@ -230,7 +230,7 @@ type Console struct {
 	OAuthRefreshTTL                                                                            time.Duration
 	MCPClientMetadataHosts                                                                     string
 	MCPRegistrationPerIP, MCPRegistrationGlobal                                                int
-	OpenAPIPerMinute                                                                           int
+	OpenAPIPerMinute, OpenMCPResultLimit                                                       int
 	ConsoleOrigins, WebOrigins, OpenAPIOrigins                                                 string
 	ExploreBanner, Skill, KnowledgeFS, PointAndTalk                                            bool
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education              bool
@@ -276,6 +276,7 @@ func loadConsole(edition string) Console {
 		MCPRegistrationPerIP:     envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR", 20),
 		MCPRegistrationGlobal:    envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR", 400),
 		OpenAPIPerMinute:         perMinute,
+		OpenMCPResultLimit:       envIntOr("OPENAPI_MCP_RESULT_MAX_CHARS", 40000),
 		CheckUpdateURL:           updateURL,
 		ExploreBanner:            envBool("ENABLE_EXPLORE_BANNER", false), Skill: envBool("ENABLE_SKILL", true),
 		KnowledgeFS:          envBool("KNOWLEDGE_FS_ENABLED", false) && (edition == "CLOUD" || edition == "ENTERPRISE" || envBool("KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED", false)),
