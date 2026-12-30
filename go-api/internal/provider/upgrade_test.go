@@ -42,6 +42,15 @@ func TestAutoUpgradeSettings(t *testing.T) {
 			t.Fatal("exclude")
 		}
 	}
+	if got := get("model"); got["strategy_setting"] != "latest" || got["upgrade_mode"] != "exclude" {
+		t.Fatal("fresh workspace model setting", got)
+	}
+	if got := get("tool"); got["strategy_setting"] != "fix_only" {
+		t.Fatal("fresh workspace tool setting", got)
+	}
+	// Older workspaces may predate per-category settings. Reads must
+	// return the disabled fallback without materializing defaults.
+	pgtest.Exec(t, c.Storage.PG, "DELETE FROM tenant_plugin_auto_upgrade_strategies WHERE tenant_id=$1", c.Tenant)
 	if get("model")["strategy_setting"] != "disabled" {
 		t.Fatal("non-disabled default")
 	}
