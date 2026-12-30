@@ -65,6 +65,22 @@ def catalog(api: Path) -> dict[str, list[tuple[str, ...]]]:
     # the invocation examples, not just method and path.
     source = Path(__file__).resolve().parents[2] / "identity/transport/openapi.json"
     shipped = json.loads(source.read_text())["ops"]
+    # MCP advertises fixed tool contracts and bundles the release's CLI
+    # guide. Keep both available in the Go-only image.
+    from controllers.openapi import _mcp_tools as tools
+    from controllers.openapi._mcp_protocol import _DUMP_OPTIONS
+
+    mcp = {
+        "instructions": tools.MCP_INSTRUCTIONS,
+        "tools": [tool.model_dump(**_DUMP_OPTIONS) for tool in tools.tool_list()],
+        "skill": tools.skill_bundle(),
+        "upload": tools.UPLOAD_ID_SCHEMA,
+        "folder": tools.FOLDER_UPLOAD_ID_SCHEMA,
+        "properties": tools._KIND_INPUTS,
+    }
+    if json.loads(source.with_name("open_mcp.json").read_text()) != mcp:
+        raise RuntimeError("OpenAPI MCP tool definitions or CLI guide have drifted")
+
     reference = build_catalog(app)["ops"]
     # Excluded app types must also disappear from the CLI's filter schema.
     reference["get.console_app"]["input"]["properties"]["mode"]["anyOf"][0]["enum"].remove("completion")

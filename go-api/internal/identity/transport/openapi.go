@@ -24,7 +24,13 @@ const catalogHeader = "X-Dify-Catalog"
 //go:embed openapi.json
 var catalogSource []byte
 
-type openOperation struct{ Method, Path, Effect string }
+type openOperation struct {
+	Method, Path, Effect, Summary, Kind string
+	Internal, Deprecated                bool
+	Bind                                map[string]string
+	definition                          json.RawMessage
+	policy                              domain.OpenPolicy
+}
 
 type OpenAPI struct {
 	ops map[string]openOperation
@@ -35,7 +41,7 @@ type OpenAPI struct {
 }
 
 func NewOpenAPI(c Console) *OpenAPI {
-	o := &OpenAPI{Console: c, routes: map[string]http.HandlerFunc{}}
+	o := &OpenAPI{Console: c, ops: map[string]openOperation{}, routes: map[string]http.HandlerFunc{}}
 	o.Handle("get.account.session", domain.OpenPolicy{}, o.openSessions)
 	o.Handle("delete.account.current_session", domain.OpenPolicy{}, o.revokeSession)
 	o.Handle("delete.account.session", domain.OpenPolicy{}, o.revokeSession)
@@ -79,12 +85,12 @@ func (o *OpenAPI) Register(mux *http.ServeMux) {
 			delete(catalog.Ops, name)
 		}
 	}
-	o.ops = make(map[string]openOperation, len(o.routes))
 	for name := range o.routes {
-		var def openOperation
+		def := o.ops[name]
 		if err := json.Unmarshal(catalog.Ops[name], &def); err != nil {
 			panic("missing OpenAPI definition " + name)
 		}
+		def.definition = catalog.Ops[name]
 		o.ops[name] = def
 	}
 	var buf bytes.Buffer
@@ -143,6 +149,7 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 	if next == nil || o.routes[name] != nil {
 		panic("invalid OpenAPI handler " + name)
 	}
+	o.ops[name] = openOperation{policy: policy}
 	o.routes[name] = func(w http.ResponseWriter, r *http.Request) {
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		if !strings.EqualFold(scheme, "Bearer") {
