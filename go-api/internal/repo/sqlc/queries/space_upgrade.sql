@@ -99,3 +99,36 @@ UPDATE knowledge_fs_upgrade_jobs SET status='queued',last_error_code=NULL,last_e
 -- name: RenewUpgradeFiles :exec
 UPDATE knowledge_fs_upgrade_file_leases SET status='active',expires_at=now()+interval '7 days'
 WHERE job_id=sqlc.arg(job)::text::uuid AND released_at IS NULL;
+
+-- The Python broker must be drained before cutover. Take over a previous
+-- delivery only after its 600s hard limit and the 60s recovery margin.
+-- name: ClaimUpgrade :one
+WITH due AS (
+ SELECT j.id,COALESCE(c.state,'')::text AS space_state,COALESCE(j.celery_task_id,'')::text AS prior
+ FROM knowledge_fs_upgrade_jobs j LEFT JOIN knowledge_fs_control_spaces c
+ ON c.tenant_id=j.tenant_id AND c.id=j.new_control_space_id
+ WHERE j.status IN ('queued','running')
+ AND (j.updated_at<=now()-interval '660 seconds' OR
+      j.status='queued' AND (j.celery_task_id IS NULL OR
+       (j.celery_task_id LIKE 'go:retry:%' AND j.updated_at<=now()-interval '5 seconds')))
+ ORDER BY j.updated_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+)
+UPDATE knowledge_fs_upgrade_jobs j SET status='running',updated_at=now(),
+ celery_task_id=sqlc.arg(receipt)::text,attempt_count=attempt_count+1
+FROM due WHERE j.id=due.id
+RETURNING j.id::text AS job,j.tenant_id::text AS tenant,j.owner_account_id::text AS owner,
+ j.old_dataset_id::text AS dataset,j.stage,COALESCE(j.new_control_space_id::text,'')::text AS control,
+ j.config_snapshot,j.resolved_configuration,j.permission_snapshot,j.app_binding_snapshot,j.tag_ids_snapshot,
+ j.total_sources,j.completed_sources,j.total_documents,j.completed_documents,due.space_state,due.prior;
+
+-- name: FinishUpgradeStep :execrows
+UPDATE knowledge_fs_upgrade_jobs SET status=sqlc.arg(outcome)::text,stage=sqlc.arg(next_stage)::text,
+ celery_task_id=NULLIF(sqlc.arg(retry)::text,''),updated_at=now(),
+ new_control_space_id=COALESCE(new_control_space_id,NULLIF(sqlc.arg(control)::text,'')::uuid),
+ resolved_configuration=COALESCE(resolved_configuration,sqlc.narg(profile)::json),
+ last_error_code=NULLIF(sqlc.arg(failure)::text,''),last_error_message=NULLIF(sqlc.arg(reason)::text,''),
+ completed_at=CASE WHEN sqlc.arg(outcome)::text IN ('succeeded','failed') THEN now() ELSE NULL END
+WHERE id=sqlc.arg(job)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND status='running' AND celery_task_id=sqlc.arg(receipt)::text AND stage=sqlc.arg(stage)::text
+ AND updated_at>now()-interval '660 seconds'
+ AND (sqlc.arg(outcome)::text<>'succeeded' OR (completed_sources=total_sources AND completed_documents=total_documents));

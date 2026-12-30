@@ -310,6 +310,9 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	// The Python broker must be drained before cutover. Take over a previous
+	// delivery only after its 600s hard limit and the 60s recovery margin.
+	ClaimUpgrade(ctx context.Context, receipt string) (ClaimUpgradeRow, error)
 	ClaimedTrace(ctx context.Context, arg ClaimedTraceParams) (ClaimedTraceRow, error)
 	ClassicConversionSource(ctx context.Context, arg ClassicConversionSourceParams) (ClassicConversionSourceRow, error)
 	ClassicRevision(ctx context.Context, arg ClassicRevisionParams) (ClassicRevisionRow, error)
@@ -629,6 +632,7 @@ type Querier interface {
 	FinishSpaceDeletion(ctx context.Context, arg FinishSpaceDeletionParams) (int64, error)
 	FinishSpaceLifecycle(ctx context.Context, arg FinishSpaceLifecycleParams) (int64, error)
 	FinishToolModel(ctx context.Context, arg FinishToolModelParams) (int64, error)
+	FinishUpgradeStep(ctx context.Context, arg FinishUpgradeStepParams) (int64, error)
 	ForgetAppDeletionObjects(ctx context.Context, arg ForgetAppDeletionObjectsParams) error
 	ForgetRetiredAgentHome(ctx context.Context, arg ForgetRetiredAgentHomeParams) (int64, error)
 	ForgetRetiredBindings(ctx context.Context, arg ForgetRetiredBindingsParams) (int64, error)

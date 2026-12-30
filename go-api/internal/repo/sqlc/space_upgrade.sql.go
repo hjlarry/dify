@@ -11,6 +11,73 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimUpgrade = `-- name: ClaimUpgrade :one
+WITH due AS (
+ SELECT j.id,COALESCE(c.state,'')::text AS space_state,COALESCE(j.celery_task_id,'')::text AS prior
+ FROM knowledge_fs_upgrade_jobs j LEFT JOIN knowledge_fs_control_spaces c
+ ON c.tenant_id=j.tenant_id AND c.id=j.new_control_space_id
+ WHERE j.status IN ('queued','running')
+ AND (j.updated_at<=now()-interval '660 seconds' OR
+      j.status='queued' AND (j.celery_task_id IS NULL OR
+       (j.celery_task_id LIKE 'go:retry:%' AND j.updated_at<=now()-interval '5 seconds')))
+ ORDER BY j.updated_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+)
+UPDATE knowledge_fs_upgrade_jobs j SET status='running',updated_at=now(),
+ celery_task_id=$1::text,attempt_count=attempt_count+1
+FROM due WHERE j.id=due.id
+RETURNING j.id::text AS job,j.tenant_id::text AS tenant,j.owner_account_id::text AS owner,
+ j.old_dataset_id::text AS dataset,j.stage,COALESCE(j.new_control_space_id::text,'')::text AS control,
+ j.config_snapshot,j.resolved_configuration,j.permission_snapshot,j.app_binding_snapshot,j.tag_ids_snapshot,
+ j.total_sources,j.completed_sources,j.total_documents,j.completed_documents,due.space_state,due.prior
+`
+
+type ClaimUpgradeRow struct {
+	Job                   string `json:"job"`
+	Tenant                string `json:"tenant"`
+	Owner                 string `json:"owner"`
+	Dataset               string `json:"dataset"`
+	Stage                 string `json:"stage"`
+	Control               string `json:"control"`
+	ConfigSnapshot        []byte `json:"config_snapshot"`
+	ResolvedConfiguration []byte `json:"resolved_configuration"`
+	PermissionSnapshot    []byte `json:"permission_snapshot"`
+	AppBindingSnapshot    []byte `json:"app_binding_snapshot"`
+	TagIdsSnapshot        []byte `json:"tag_ids_snapshot"`
+	TotalSources          int32  `json:"total_sources"`
+	CompletedSources      int32  `json:"completed_sources"`
+	TotalDocuments        int32  `json:"total_documents"`
+	CompletedDocuments    int32  `json:"completed_documents"`
+	SpaceState            string `json:"space_state"`
+	Prior                 string `json:"prior"`
+}
+
+// The Python broker must be drained before cutover. Take over a previous
+// delivery only after its 600s hard limit and the 60s recovery margin.
+func (q *Queries) ClaimUpgrade(ctx context.Context, receipt string) (ClaimUpgradeRow, error) {
+	row := q.db.QueryRow(ctx, claimUpgrade, receipt)
+	var i ClaimUpgradeRow
+	err := row.Scan(
+		&i.Job,
+		&i.Tenant,
+		&i.Owner,
+		&i.Dataset,
+		&i.Stage,
+		&i.Control,
+		&i.ConfigSnapshot,
+		&i.ResolvedConfiguration,
+		&i.PermissionSnapshot,
+		&i.AppBindingSnapshot,
+		&i.TagIdsSnapshot,
+		&i.TotalSources,
+		&i.CompletedSources,
+		&i.TotalDocuments,
+		&i.CompletedDocuments,
+		&i.SpaceState,
+		&i.Prior,
+	)
+	return i, err
+}
+
 const createUpgrade = `-- name: CreateUpgrade :one
 INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
  idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot,
@@ -54,6 +121,53 @@ func (q *Queries) CreateUpgrade(ctx context.Context, arg CreateUpgradeParams) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const finishUpgradeStep = `-- name: FinishUpgradeStep :execrows
+UPDATE knowledge_fs_upgrade_jobs SET status=$1::text,stage=$2::text,
+ celery_task_id=NULLIF($3::text,''),updated_at=now(),
+ new_control_space_id=COALESCE(new_control_space_id,NULLIF($4::text,'')::uuid),
+ resolved_configuration=COALESCE(resolved_configuration,$5::json),
+ last_error_code=NULLIF($6::text,''),last_error_message=NULLIF($7::text,''),
+ completed_at=CASE WHEN $1::text IN ('succeeded','failed') THEN now() ELSE NULL END
+WHERE id=$8::text::uuid AND tenant_id=$9::text::uuid
+ AND status='running' AND celery_task_id=$10::text AND stage=$11::text
+ AND updated_at>now()-interval '660 seconds'
+ AND ($1::text<>'succeeded' OR (completed_sources=total_sources AND completed_documents=total_documents))
+`
+
+type FinishUpgradeStepParams struct {
+	Outcome   string `json:"outcome"`
+	NextStage string `json:"next_stage"`
+	Retry     string `json:"retry"`
+	Control   string `json:"control"`
+	Profile   []byte `json:"profile"`
+	Failure   string `json:"failure"`
+	Reason    string `json:"reason"`
+	Job       string `json:"job"`
+	Tenant    string `json:"tenant"`
+	Receipt   string `json:"receipt"`
+	Stage     string `json:"stage"`
+}
+
+func (q *Queries) FinishUpgradeStep(ctx context.Context, arg FinishUpgradeStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishUpgradeStep,
+		arg.Outcome,
+		arg.NextStage,
+		arg.Retry,
+		arg.Control,
+		arg.Profile,
+		arg.Failure,
+		arg.Reason,
+		arg.Job,
+		arg.Tenant,
+		arg.Receipt,
+		arg.Stage,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const knownUpgrade = `-- name: KnownUpgrade :one
