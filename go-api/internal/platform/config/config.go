@@ -31,6 +31,7 @@ type Config struct {
 	PluginDaemonKey                       string
 	PluginInnerKey                        string
 	AgentShellEnabled                     bool
+	Tracing                               Tracing
 	AgentMeteringEnabled                  bool
 	AgentMeteringProject                  string
 	AgentMeteringStart                    string
@@ -100,6 +101,7 @@ func LoadFromEnv() Config {
 		PluginDaemonKey:      envOr("PLUGIN_DAEMON_KEY", ""),
 		PluginInnerKey:       os.Getenv("INNER_API_KEY_FOR_PLUGIN"),
 		AgentShellEnabled:    envBool("AGENT_SHELL_ENABLED", true),
+		Tracing:              loadTracing(),
 		AgentMeteringEnabled: envBool("AGENT_SANDBOX_METERING_ENABLED", false),
 		AgentMeteringProject: strings.TrimSpace(os.Getenv("AGENT_SANDBOX_METERING_PROJECT_ID")),
 		AgentMeteringStart:   os.Getenv("AGENT_SANDBOX_METERING_START_AT"),
@@ -175,6 +177,26 @@ func envIntOr(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+type Tracing struct {
+	MaxSpans, MaxBytes, BatchMaxBytes int
+	Wait, Lease                       time.Duration
+	MaxAttempts, RetentionDays        int
+	Reconcile                         bool
+}
+
+func loadTracing() Tracing {
+	return Tracing{
+		MaxSpans:      envIntOr("OPS_AGENT_TRACE_MAX_SPANS", 4096),
+		MaxBytes:      envIntOr("OPS_AGENT_TRACE_MAX_BYTES", 16777216),
+		BatchMaxBytes: envIntOr("OPS_AGENT_TRACE_BATCH_MAX_BYTES", 2097152),
+		Wait:          time.Duration(envIntOr("OPS_AGENT_TRACE_COLLECTION_TIMEOUT", 180)) * time.Second,
+		Lease:         time.Duration(envIntOr("OPS_AGENT_TRACE_EXPORT_LEASE_SECONDS", 120)) * time.Second,
+		MaxAttempts:   envIntOr("OPS_AGENT_TRACE_MAX_ATTEMPTS", 8),
+		RetentionDays: envIntOr("OPS_AGENT_TRACE_RETENTION_DAYS", 7),
+		Reconcile:     envBool("ENABLE_APPLICATION_TRACE_RECONCILE_TASK", true),
+	}
 }
 
 type Console struct {
