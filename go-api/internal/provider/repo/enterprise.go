@@ -54,3 +54,19 @@ func (s *Store) ActivateForEnterprise(ctx context.Context, tenant string, t doma
 	}
 	return nil
 }
+
+func (s *Store) RuntimeProviderCredential(ctx context.Context, tenant string, provider domain.ID, id string) (string, error) {
+	value, err := sqlc.New(s.Pool).RuntimeProviderCredential(ctx, sqlc.RuntimeProviderCredentialParams{Tenant: tenant, Names: provider.Names(), Credential: id})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && value == "" {
+		return "", domain.ErrCredentialMissing
+	}
+	return value, err
+}
+
+func (s *Store) RuntimeBuiltinCredential(ctx context.Context, tenant, provider, id string) (domain.ToolCredential, error) {
+	row, err := sqlc.New(s.Pool).RuntimeBuiltinCredential(ctx, sqlc.RuntimeBuiltinCredentialParams{Tenant: tenant, Provider: provider, Credential: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ToolCredential{}, domain.ErrCredentialMissing
+	}
+	return domain.ToolCredential{ID: id, Provider: provider, Kind: row.CredentialType, Sealed: row.Sealed}, err
+}

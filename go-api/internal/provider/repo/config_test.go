@@ -259,3 +259,38 @@ func TestEnterpriseActivation(t *testing.T) {
 		t.Fatal("duplicate bindings", err)
 	}
 }
+
+func TestEnterpriseCredentialScope(t *testing.T) {
+	ctx := t.Context()
+	s := &repo.Store{Pool: pgtest.Open(t)}
+	tenant, other, a, b := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	p, _ := domain.ParseID("demo")
+	wrong, _ := domain.ParseID("elsewhere")
+	pgtest.Exec(t, s.Pool, `INSERT INTO provider_credentials(id,tenant_id,provider_name,credential_name,encrypted_config,visibility)
+ VALUES($1,$2,'demo','private','sealed','partial_members')`, a, tenant)
+	pgtest.Exec(t, s.Pool, `INSERT INTO tool_builtin_providers(id,tenant_id,user_id,provider,credential_type,encrypted_credentials)
+ VALUES($1,$2,gen_random_uuid(),$3,'api-key','tool-sealed')`, b, tenant, p.String())
+	if value, err := s.RuntimeProviderCredential(ctx, tenant, p, a); err != nil || value != "sealed" {
+		t.Fatal(err)
+	}
+	if row, err := s.RuntimeBuiltinCredential(ctx, tenant, p.String(), b); err != nil || row.Kind != "api-key" || row.Sealed != "tool-sealed" {
+		t.Fatal(err)
+	}
+	for _, sc := range []struct {
+		tenant   string
+		p        domain.ID
+		one, two string
+	}{
+		{other, p, a, b}, {tenant, wrong, a, b}, {tenant, p, b, a},
+	} {
+		if _, err := s.RuntimeProviderCredential(ctx, sc.tenant, sc.p, sc.one); !errors.Is(err, domain.ErrCredentialMissing) {
+			t.Fatal(err)
+		}
+		if _, err := s.RuntimeBuiltinCredential(ctx, sc.tenant, sc.p.String(), sc.two); !errors.Is(err, domain.ErrCredentialMissing) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.RuntimeBuiltinCredential(ctx, tenant, "demo", b); !errors.Is(err, domain.ErrCredentialMissing) {
+		t.Fatal("tool provider did not match literally", err)
+	}
+}

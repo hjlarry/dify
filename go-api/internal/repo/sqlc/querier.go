@@ -1168,8 +1168,10 @@ type Querier interface {
 	// Snapshot membership is immutable. The bound skill itself always resolves
 	// to its most recent published content, even for a Build draft.
 	RuntimeAgentSkills(ctx context.Context, arg RuntimeAgentSkillsParams) ([]RuntimeAgentSkillsRow, error)
+	RuntimeBuiltinCredential(ctx context.Context, arg RuntimeBuiltinCredentialParams) (RuntimeBuiltinCredentialRow, error)
 	RuntimeForm(ctx context.Context, arg RuntimeFormParams) (RuntimeFormRow, error)
 	RuntimeFormRecipients(ctx context.Context, formID string) ([]RuntimeFormRecipientsRow, error)
+	RuntimeProviderCredential(ctx context.Context, arg RuntimeProviderCredentialParams) (string, error)
 	SandboxMeteringState(ctx context.Context, project string) (SandboxMeteringStateRow, error)
 	SaveAgentSession(ctx context.Context, arg SaveAgentSessionParams) (int64, error)
 	SaveAgentThought(ctx context.Context, arg SaveAgentThoughtParams) (pgtype.Timestamp, error)

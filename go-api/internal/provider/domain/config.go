@@ -203,6 +203,8 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	RuntimeProviderCredential(ctx context.Context, tenant string, provider ID, credential string) (string, error)
+	RuntimeBuiltinCredential(ctx context.Context, tenant, provider, credential string) (ToolCredential, error)
 	ActivateForEnterprise(ctx context.Context, tenant string, target Target, credential string) error
 	ClearEndpointCache(ctx context.Context, tenant, identity string) error
 	TriggerValidationStore

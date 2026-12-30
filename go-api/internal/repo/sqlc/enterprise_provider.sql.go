@@ -59,3 +59,46 @@ func (q *Queries) LockEnterpriseProviderCredential(ctx context.Context, arg Lock
 	err := row.Scan(&id)
 	return id, err
 }
+
+const runtimeBuiltinCredential = `-- name: RuntimeBuiltinCredential :one
+SELECT credential_type,coalesce(encrypted_credentials,'')::text AS sealed FROM tool_builtin_providers
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+ AND provider=$3::text
+`
+
+type RuntimeBuiltinCredentialParams struct {
+	Tenant     string `json:"tenant"`
+	Credential string `json:"credential"`
+	Provider   string `json:"provider"`
+}
+
+type RuntimeBuiltinCredentialRow struct {
+	CredentialType string `json:"credential_type"`
+	Sealed         string `json:"sealed"`
+}
+
+func (q *Queries) RuntimeBuiltinCredential(ctx context.Context, arg RuntimeBuiltinCredentialParams) (RuntimeBuiltinCredentialRow, error) {
+	row := q.db.QueryRow(ctx, runtimeBuiltinCredential, arg.Tenant, arg.Credential, arg.Provider)
+	var i RuntimeBuiltinCredentialRow
+	err := row.Scan(&i.CredentialType, &i.Sealed)
+	return i, err
+}
+
+const runtimeProviderCredential = `-- name: RuntimeProviderCredential :one
+SELECT encrypted_config FROM provider_credentials
+WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid
+ AND provider_name=ANY($3::text[])
+`
+
+type RuntimeProviderCredentialParams struct {
+	Tenant     string   `json:"tenant"`
+	Credential string   `json:"credential"`
+	Names      []string `json:"names"`
+}
+
+func (q *Queries) RuntimeProviderCredential(ctx context.Context, arg RuntimeProviderCredentialParams) (string, error) {
+	row := q.db.QueryRow(ctx, runtimeProviderCredential, arg.Tenant, arg.Credential, arg.Names)
+	var encrypted_config string
+	err := row.Scan(&encrypted_config)
+	return encrypted_config, err
+}
