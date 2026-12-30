@@ -729,6 +729,8 @@ type Querier interface {
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)
 	LockClassicDatasets(ctx context.Context, arg LockClassicDatasetsParams) ([]string, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
+	// The administrative request also cleans workspaces already archived.
+	LockCleanupWorkspace(ctx context.Context, tenant string) (string, error)
 	LockComposerBinding(ctx context.Context, arg LockComposerBindingParams) (LockComposerBindingRow, error)
 	LockConfigSources(ctx context.Context, arg LockConfigSourcesParams) ([]LockConfigSourcesRow, error)
 	// The app cannot change publication or be disabled while the visitor's
@@ -1383,6 +1385,7 @@ type Querier interface {
 	WorkflowToolStatus(ctx context.Context, arg WorkflowToolStatusParams) (bool, error)
 	WorkflowWebhook(ctx context.Context, arg WorkflowWebhookParams) (WorkflowWebhookRow, error)
 	WorkspaceActivation(ctx context.Context, account string) (WorkspaceActivationRow, error)
+	WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)

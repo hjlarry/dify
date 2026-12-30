@@ -169,25 +169,52 @@ func (s *Store) RemoveDataset(ctx context.Context, a domain.Scope) error {
 		if d.AppCount > 0 {
 			return domain.ErrInUse
 		}
-		if err = q.RevokeLastDatasetKeys(ctx, sqlc.RevokeLastDatasetKeysParams{Tenant: a.Tenant, Dataset: a.Dataset}); err != nil {
-			return err
-		}
-		if err = s.queueRemoval(ctx, q, a, nil); err != nil {
-			return err
-		}
-		kw, e := q.LegacyKeywordIndex(ctx, sqlc.LegacyKeywordIndexParams{Tenant: a.Tenant, Dataset: a.Dataset})
-		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-			return e
-		}
-		if e == nil && kw.DataSourceType != "database" {
-			if err = queue(ctx, q, a, "", "files", object{"keyword": true}); err != nil {
-				return err
-			}
-		}
-		n, err := q.RemoveDataset(ctx, sqlc.RemoveDatasetParams{Tenant: a.Tenant, Dataset: a.Dataset})
-		if err == nil && n != 1 {
-			return domain.ErrMissing
-		}
-		return err
+		return s.removeDataset(ctx, q, a)
 	})
+}
+
+func (s *Store) WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error) {
+	return sqlc.New(s.Pool).WorkspaceDatasetIDs(ctx, tenant)
+}
+
+// RemoveWorkspaceDataset runs only as part of authenticated tenant-wide
+// cleanup. The app deletion worker may not have removed its joins yet.
+func (s *Store) RemoveWorkspaceDataset(ctx context.Context, tenant, id string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockCleanupWorkspace(ctx, tenant); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		_, err := q.LockKnowledgeDataset(ctx, sqlc.LockKnowledgeDatasetParams{Tenant: tenant, Dataset: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.removeDataset(ctx, q, domain.Scope{Tenant: tenant, Dataset: id})
+	})
+}
+
+func (s *Store) removeDataset(ctx context.Context, q *sqlc.Queries, a domain.Scope) error {
+	if err := q.RevokeLastDatasetKeys(ctx, sqlc.RevokeLastDatasetKeysParams{Tenant: a.Tenant, Dataset: a.Dataset}); err != nil {
+		return err
+	}
+	if err := s.queueRemoval(ctx, q, a, nil); err != nil {
+		return err
+	}
+	kw, e := q.LegacyKeywordIndex(ctx, sqlc.LegacyKeywordIndexParams{Tenant: a.Tenant, Dataset: a.Dataset})
+	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+		return e
+	}
+	if e == nil && kw.DataSourceType != "database" {
+		if err := queue(ctx, q, a, "", "files", object{"keyword": true}); err != nil {
+			return err
+		}
+	}
+	n, err := q.RemoveDataset(ctx, sqlc.RemoveDatasetParams{Tenant: a.Tenant, Dataset: a.Dataset})
+	if err == nil && n != 1 {
+		return domain.ErrMissing
+	}
+	return err
 }

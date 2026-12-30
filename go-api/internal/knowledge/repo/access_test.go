@@ -125,3 +125,46 @@ func TestKnowledgeKeyIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWorkspaceDatasetCleanup(t *testing.T) {
+	db := pgtest.Open(t)
+	ctx := t.Context()
+	s := &repo.Store{Pool: db}
+	tenant, other, account := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	dataset, foreign, document, app := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, db, query, args...) }
+	exec("INSERT INTO tenants(id,name) VALUES($1,'A'),($2,'B')", tenant, other)
+	exec("INSERT INTO accounts(id,name,email,status) VALUES($1,'Owner','owner@test.com','active')", account)
+	exec("INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'owner')", tenant, account)
+	exec("INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site) VALUES($1,$2,'App','chat',true,true)", app, tenant)
+	exec("INSERT INTO datasets(id,tenant_id,name,created_by) VALUES($1,$2,'A',$3),($4,$5,'B',$3)", dataset, tenant, account, foreign, other)
+	exec("INSERT INTO app_dataset_joins(app_id,dataset_id) VALUES($1,$2)", app, dataset)
+	exec(`INSERT INTO documents(id,tenant_id,dataset_id,"position",data_source_type,batch,name,created_from,created_by)
+ VALUES($1,$2,$3,1,'upload_file','batch','document','web',$4)`, document, tenant, dataset, account)
+	sc := domain.Scope{Tenant: tenant, Dataset: dataset, Account: account, Role: "owner"}
+	key, err := s.CreateKey(ctx, sc, domain.KeyBindings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveDataset(ctx, sc); !errors.Is(err, domain.ErrInUse) {
+		t.Fatal("ordinary removal skipped usage check", err)
+	}
+	if ids, err := s.WorkspaceDatasetIDs(ctx, tenant); err != nil || !slices.Equal(ids, []string{dataset}) {
+		t.Fatal(ids, err)
+	}
+	exec("UPDATE tenants SET status='archive' WHERE id=$1", tenant)
+	for _, id := range []string{foreign, dataset, dataset} {
+		if err := s.RemoveWorkspaceDataset(ctx, tenant, id); err != nil {
+			t.Fatal(id, err)
+		}
+	}
+	var ok bool
+	err = db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM datasets WHERE tenant_id=$1)
+  AND NOT EXISTS(SELECT 1 FROM documents WHERE id=$2)
+  AND NOT EXISTS(SELECT 1 FROM api_tokens WHERE id=$3)
+  AND EXISTS(SELECT 1 FROM datasets WHERE tenant_id=$4 AND id=$5)
+  AND (SELECT count(*) FROM go_knowledge_jobs WHERE tenant_id=$1 AND document_id=$2 AND kind='purge')=1`, tenant, document, key.ID, other, foreign).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("tenant isolation, key revocation or purge count", err)
+	}
+}

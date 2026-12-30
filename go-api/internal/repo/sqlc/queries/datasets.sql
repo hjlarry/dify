@@ -202,3 +202,10 @@ FROM upload_files f WHERE f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.id::tex
 SELECT a.id::text AS id,a.name,a.description,a.mode,a.icon_type,a.icon_background,a.icon
 FROM apps a JOIN app_dataset_joins j ON j.app_id=a.id JOIN datasets d ON d.id=j.dataset_id AND d.tenant_id=a.tenant_id
 WHERE d.id=sqlc.arg(dataset)::text::uuid AND d.tenant_id=sqlc.arg(tenant)::text::uuid ORDER BY j.created_at DESC;
+
+-- name: WorkspaceDatasetIDs :many
+SELECT id::text FROM datasets WHERE tenant_id=sqlc.arg(tenant)::text::uuid ORDER BY id;
+
+-- name: LockCleanupWorkspace :one
+-- The administrative request also cleans workspaces already archived.
+SELECT id::text FROM tenants WHERE id=sqlc.arg(tenant)::text::uuid FOR UPDATE;

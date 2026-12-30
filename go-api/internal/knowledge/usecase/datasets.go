@@ -19,6 +19,8 @@ type Datasets interface {
 	Dataset(context.Context, domain.Scope) (domain.Object, error)
 	SaveDataset(context.Context, domain.Scope, domain.DatasetChange) (string, error)
 	RemoveDataset(context.Context, domain.Scope) error
+	WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error)
+	RemoveWorkspaceDataset(ctx context.Context, tenant, dataset string) error
 }
 type ModelCatalog interface {
 	Models

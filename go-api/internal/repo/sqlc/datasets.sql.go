@@ -659,6 +659,18 @@ func (q *Queries) LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledge
 	return err
 }
 
+const lockCleanupWorkspace = `-- name: LockCleanupWorkspace :one
+SELECT id::text FROM tenants WHERE id=$1::text::uuid FOR UPDATE
+`
+
+// The administrative request also cleans workspaces already archived.
+func (q *Queries) LockCleanupWorkspace(ctx context.Context, tenant string) (string, error) {
+	row := q.db.QueryRow(ctx, lockCleanupWorkspace, tenant)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockKnowledgeCollection = `-- name: LockKnowledgeCollection :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))
 `
@@ -777,4 +789,28 @@ type UnbindExternalDatasetParams struct {
 func (q *Queries) UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error {
 	_, err := q.db.Exec(ctx, unbindExternalDataset, arg.Tenant, arg.Dataset)
 	return err
+}
+
+const workspaceDatasetIDs = `-- name: WorkspaceDatasetIDs :many
+SELECT id::text FROM datasets WHERE tenant_id=$1::text::uuid ORDER BY id
+`
+
+func (q *Queries) WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error) {
+	rows, err := q.db.Query(ctx, workspaceDatasetIDs, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
