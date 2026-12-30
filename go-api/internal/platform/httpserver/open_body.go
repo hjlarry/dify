@@ -9,7 +9,8 @@ import (
 	"mime"
 	"net/http"
 	"slices"
-	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 	"unicode/utf8"
 )
 
@@ -119,24 +120,7 @@ func (b *OpenBody) Bool(name string, required bool) *bool {
 }
 
 // InputBool accepts Pydantic's boolean spellings in JSON request fields.
-func InputBool(raw any) (bool, bool) {
-	switch v := raw.(type) {
-	case bool:
-		return v, true
-	case string:
-		switch strings.ToLower(v) {
-		case "1", "on", "t", "true", "y", "yes":
-			return true, true
-		case "0", "off", "f", "false", "n", "no":
-			return false, true
-		}
-	case json.Number:
-		if n, err := v.Float64(); err == nil && (n == 1 || n == 0) {
-			return n == 1, true
-		}
-	}
-	return false, false
-}
+func InputBool(raw any) (bool, bool) { return pyjson.InputBool(raw) }
 
 func (b *OpenBody) rejectExtras() {
 	for _, name := range slices.Sorted(maps.Keys(b.fields)) {

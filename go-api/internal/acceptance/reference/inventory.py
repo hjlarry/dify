@@ -127,13 +127,14 @@ def export_documents(app, target: Path) -> None:
         (target / f"{name}.json").write_text(json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
-def space_responses() -> dict:
+def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
     from pydantic import AliasChoices
     from pydantic.json_schema import models_json_schema
     from services.knowledge_fs import product_dto as dto
 
     models = (
+        dto.KnowledgeFSSpaceCreatePayload,
         dto.KnowledgeFSBatchTechnicalSummaryResponse,
         dto.KnowledgeFSListResponse,
         dto.KnowledgeFSTreeResponse,
@@ -148,12 +149,20 @@ def space_responses() -> dict:
     # by_alias=False describes the public response. Preserve the accepted wire names separately.
     for name, definition in spec["$defs"].items():
         for key, prop in definition.get("properties", {}).items():
-            alias = getattr(dto, name).model_fields[key].validation_alias
+            model = getattr(dto, name)
+            field = model.model_fields[key]
+            alias = field.validation_alias
+            if field.default_factory in (list, dict):
+                prop["default"] = field.default_factory()
+            if field.serialization_alias:
+                prop["x-serialized"] = field.serialization_alias
             if isinstance(alias, AliasChoices):
                 assert all(isinstance(k, str) for k in alias.choices)
                 prop["x-wire-names"] = alias.choices
             elif isinstance(alias, str):
                 prop["x-wire-names"] = [alias]
+                if model.model_config.get("validate_by_name") and key != alias:
+                    prop["x-wire-names"].append(key)
     return spec
 
 
@@ -180,9 +189,9 @@ def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tupl
     # the invocation examples, not just method and path.
     source = Path(__file__).resolve().parents[2] / "identity/transport/openapi.json"
     shipped = json.loads(source.read_text())["ops"]
-    responses = source.parents[2] / "knowledge/usecase/space_responses.json"
-    if space_responses() != json.loads(responses.read_text()):
-        raise ValueError("KnowledgeFS product response schema mismatch")
+    responses = source.parents[2] / "knowledge/usecase/space_models.json"
+    if space_models() != json.loads(responses.read_text()):
+        raise ValueError("KnowledgeFS product schema mismatch")
     # MCP advertises fixed tool contracts and bundles the release's CLI
     # guide. Keep both available in the Go-only image.
     from controllers.openapi import _mcp_tools as tools

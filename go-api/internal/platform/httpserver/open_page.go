@@ -3,10 +3,9 @@ package httpserver
 import (
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
-	"strconv"
-	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
 type InvalidInput struct {
@@ -23,20 +22,8 @@ func ValidationFailed(w http.ResponseWriter, details ...InvalidInput) {
 // reject extra fields. Duplicate keys retain their first value.
 type OpenPage struct{ Page, Limit int }
 
-var groupedInteger = regexp.MustCompile(`^[+-]?[0-9]+(_[0-9]+)+$`)
-
-// OpenInteger accepts integer strings, digit separators and decimal zero suffixes used
-// by OpenAPI query and header validation.
-func OpenInteger(value string) (int, error) {
-	s := strings.TrimSpace(value)
-	if i, frac, ok := strings.Cut(s, "."); ok && len(frac) > 0 && strings.Trim(frac, "0") == "" {
-		s = i
-	}
-	if strings.Contains(s, "_") && groupedInteger.MatchString(s) {
-		s = strings.ReplaceAll(s, "_", "")
-	}
-	return strconv.Atoi(s)
-}
+// OpenInteger accepts integer strings in OpenAPI query and header validation.
+func OpenInteger(value string) (int, error) { return pyjson.InputInteger(value) }
 
 func ParseOpenPage(w http.ResponseWriter, r *http.Request, defaultLimit int, strict bool, extra ...string) (OpenPage, bool) {
 	p := OpenPage{1, defaultLimit}
