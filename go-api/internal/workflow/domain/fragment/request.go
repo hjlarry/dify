@@ -58,6 +58,7 @@ type Canvas struct {
 }
 
 type Node struct {
+	order     fieldOrder
 	ID        string   `json:"id"`
 	Parent    string   `json:"parent"`
 	Data      Object   `json:"data"`
@@ -105,11 +106,24 @@ func nonNil[T any](v []T) []T {
 }
 
 func ParseRequest(body Object) (Request, error) {
-	if err := contracts().validators["request"].Validate(body); err != nil {
-		return Request{}, err
-	}
 	data, err := json.Marshal(body)
 	if err != nil {
+		return Request{}, err
+	}
+	return parseRequest(body, data)
+}
+
+// DecodeRequest retains the wire order of nested node settings.
+func DecodeRequest(data []byte) (Request, error) {
+	var body Object
+	if err := json.Unmarshal(data, &body); err != nil {
+		return Request{}, err
+	}
+	return parseRequest(body, data)
+}
+
+func parseRequest(body Object, data []byte) (Request, error) {
+	if err := contracts().validators["request"].Validate(body); err != nil {
 		return Request{}, err
 	}
 	r := Request{Effort: "low", Canvas: Canvas{Settings: Object{}, Types: []string{}, Environment: []VariableSummary{}, Conversation: []VariableSummary{}}}
