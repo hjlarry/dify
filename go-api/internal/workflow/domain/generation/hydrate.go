@@ -80,9 +80,18 @@ func bindTool(data Object, t Tool, nodes []Object) {
 		}
 	}
 	data["params"], data["tool_parameters"], data["tool_configurations"] = names, params, form
-	if id, err := uuid.Parse(t.Provider); err == nil && id.String() == t.Provider && t.Kind == "api" && data["type"] == "tool" {
+	if nativeAPI(data) {
 		normalizeStringBindings(params, t.Parameters, nodes)
 	}
+}
+
+func nativeAPI(data Object) bool {
+	if data["type"] != "tool" || data["provider_type"] != "api" {
+		return false
+	}
+	provider := text(data["provider_id"])
+	id, err := uuid.Parse(provider)
+	return err == nil && id.String() == provider
 }
 
 func nameCounts(rows []Object, key string) map[string]int {
