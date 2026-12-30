@@ -15,6 +15,10 @@ type ProductTarget struct {
 	Control string
 }
 
+func ConsoleProduct(tenant, account, control string) ProductTarget {
+	return ProductTarget{SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: tenant, User: account, Role: "account"}, Channel: "interactive"}, Control: control}
+}
+
 func (s *Service) productGrant(ctx context.Context, target ProductTarget, operation, resource string) (domain.SpaceGrant, error) {
 	var empty domain.SpaceGrant
 	a := domain.SpaceAccess{SpacePrincipal: target.SpacePrincipal, Product: true, Control: target.Control, Operation: operation, Resource: resource}

@@ -41,7 +41,7 @@ func (s *Service) importInitial(ctx context.Context, job *domain.InitialSource) 
 	if err != nil {
 		return domain.SourceFailed
 	}
-	target := ProductTarget{SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: job.Tenant, User: job.Account, Role: "account"}, Channel: "interactive"}, Control: job.Control}
+	target := ConsoleProduct(job.Tenant, job.Account, job.Control)
 	err = (initialImport{s, target, plan}).execute(ctx, job)
 	if err == nil {
 		return domain.SourceImported

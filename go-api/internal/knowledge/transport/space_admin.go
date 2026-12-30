@@ -44,6 +44,7 @@ func (a API) registerSpaceAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+spaceRoot+"/spaces", a.consoleSpace(a.listSpaces, false))
 	mux.HandleFunc("POST "+spaceRoot+"/spaces", a.consoleSpace(a.createSpace, true))
 	mux.HandleFunc("GET "+productSpace, a.consoleSpace(a.getSpace, false))
+	mux.HandleFunc("PATCH "+productSpace, a.consoleSpace(a.updateSpace, true))
 	mux.HandleFunc("DELETE "+productSpace, a.consoleSpace(a.deleteSpace, true))
 	mux.HandleFunc("GET "+productSpace+"/permissions", a.consoleSpace(a.spaceMembers, false))
 	mux.HandleFunc("PUT "+productSpace+"/members", a.consoleSpace(a.spaceMembers, true))
@@ -173,6 +174,15 @@ func (a API) spaceTags(w http.ResponseWriter, r *http.Request, user identity.Con
 	}
 	tags, err := a.Service.Store.SpaceTags(r.Context(), subject, ids)
 	return respond(w, 200, object{"data": tags}, err)
+}
+
+func (a API) updateSpace(w http.ResponseWriter, r *http.Request, user identity.ConsoleSubject) error {
+	body, err := productBody(w, r)
+	if err != nil {
+		return err
+	}
+	result, err := a.Service.UpdateSpace(r.Context(), user.ID, user.AccountID, r.PathValue("control_space_id"), body)
+	return respond(w, 200, result, err)
 }
 
 func (a API) deleteSpace(w http.ResponseWriter, r *http.Request, user identity.ConsoleSubject) error {
