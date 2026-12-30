@@ -86,6 +86,10 @@ The external KnowledgeFS API must also enable `KNOWLEDGE_INTEGRATED_MODE_ENABLED
 
 The pinned service returns an accepted deletion before its durable cleanup finishes. Run both deletion sweeps and keep object-storage callbacks available. A new worker credential for the same operation can receive HTTP 403 while its previous grant still exists. This can also affect a lost revoke response. Only an explicit completion or matching terminal deletion evidence can settle that work.
 
+A first website, online document or drive import is queued in PostgreSQL with its space creation. Enable both the lifecycle worker and external background execution. The Go worker checks for due imports every two seconds and resumes a returned workflow ID on restart. It rechecks the owner's permissions and the visible datasource credential, and sends only the credential reference to the connector. Configure the embedding, reasoning and reranking models and a supported index backend before importing. A missing model can fail compilation after a source was created.
+
+The queue retries a pending run, rate limit or transport interruption up to 180 times. A failed compilation can also temporarily block the source update while KnowledgeFS cleans up its document. The worker waits for that cleanup using the same workflow ID. Completed and failed tasks discard the queued source payload, retaining the selection digest and outcome for replay. Reusing a creation key with a different first selection returns a conflict.
+
 #### KnowledgeFS index callbacks
 
 The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/inner/api/knowledge-fs/texts` callbacks with the configured `VECTOR_STORE` and the shared inner API key. Grant access only to trusted processes. The Go bridge uses the HTTP endpoints of Qdrant, Weaviate and Elasticsearch. Keep both generations of vector collections available until their points have been retired. Packed search IDs share a single deadline across windows.
