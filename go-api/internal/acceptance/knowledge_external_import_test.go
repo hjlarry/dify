@@ -236,8 +236,6 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	})
 	finish()
 
-	// A dataset key must be able to follow its own deletion across a
-	// worker restart. Replay before dispatch must resolve to the same job.
 	control := created["control_space_id"].(string)
 	root := "knowledge-fs/spaces/" + control
 	d.JSON("PUT", root+"/external-access", object{"agent_enabled": false, "workflow_enabled": true, "service_api_enabled": true, "personal_agent_enabled": false}, 200)
@@ -245,6 +243,10 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	v1 := "/v1/" + root
 	spacePath := "spaces/" + control
 
+	d.checkImportedDocument(datasetKey, spacePath)
+
+	// A dataset key must be able to follow its own deletion across a
+	// worker restart. Replay before dispatch must resolve to the same job.
 	current := d.spaceRequest(datasetKey, "GET", sourcePath, nil, "", 200)
 	rev := object{"expectedRevision": current["version"]}
 	issue := func() object { return d.spaceRequest(datasetKey, "DELETE", sourcePath, rev, "source-cleanup-key", 202) }
@@ -267,5 +269,42 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	stopDelete()
 	if list := d.spaceRequest(datasetKey, "GET", base, nil, "", 200); len(list["data"].([]any)) != 0 {
 		t.Fatal("source still present")
+	}
+}
+func (d *deployment) checkImportedDocument(token, space string) {
+	d.T.Helper()
+	get := func(path string) object { return d.spaceRequest(token, "GET", space+path, nil, "", 200) }
+	first := func(path string) object {
+		rows := get(path)["data"].([]any)
+		if len(rows) == 0 {
+			d.T.Fatalf("missing %s after publication", path)
+		}
+		return rows[0].(object)
+	}
+	asset := first("/documents")["id"].(string)
+	doc := first("/logical-documents")["id"].(string)
+	ref := get("/document-references/resolve?document_asset_id=" + asset + "&document_asset_version=1")
+	if ref["document_id"] != doc || ref["revision"] != 1.0 {
+		d.T.Fatal(ref)
+	}
+	if get("/documents/" + asset + "/outline")["document_asset_id"] != asset {
+		d.T.Fatal("unrelated outline")
+	}
+	path := "/documents/" + doc + "/revisions"
+	if rev := first(path); rev["document_asset_id"] != asset || rev["state"] != "active" {
+		d.T.Fatal(rev)
+	}
+	chunks := path + "/1/chunks"
+	chunk := get(chunks + "/" + first(chunks)["id"].(string))
+	if chunk["document_id"] != doc || chunk["ordinal"] != 0.0 || chunk["kind"] != "chunk" {
+		d.T.Fatal(chunk)
+	}
+	tasks := "/logical-documents/" + doc + "/processing-tasks"
+	task := get(tasks + "/" + first(tasks)["id"].(string))
+	if task["stage"] != "published" || task["state"] != "succeeded" {
+		d.T.Fatal(task)
+	}
+	if len(get("/background-tasks")["data"].([]any)) < 1 {
+		d.T.Fatal("no background tasks")
 	}
 }

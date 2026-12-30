@@ -6,6 +6,10 @@ func (a API) registerSpaceDocuments(mux *http.ServeMux) {
 	for _, route := range []struct{ path, operation, resource, query, reply string }{
 		{"/documents", "listDocuments", "", "CursorQuery", "DocumentListResponse"},
 		{"/documents/{document_id}", "getDocument", "document_id", "", "DocumentResponse"},
+		{"/documents/{document_id}/outline", "getDocumentOutline", "document_id", "", "DocumentOutlineResponse"},
+		{"/documents/{document_id}/revisions", "listDocumentRevisions", "document_id", "CursorQuery", "DocumentRevisionListResponse"},
+		{"/documents/{document_id}/revisions/{revision}/chunks", "listDocumentChunks", "document_id", "DocumentChunkListQuery", "DocumentChunkListResponse"},
+		{"/documents/{document_id}/revisions/{revision}/chunks/{chunk_id}", "getDocumentChunk", "document_id", "", "DocumentChunkResponse"},
 		{"/logical-documents/{document_id}", "getLogicalDocument", "document_id", "", "LogicalDocumentResponse"},
 		{"/document-references/resolve", "resolveDocumentReference", "", "DocumentReferenceQuery", "ResolvedDocumentReferenceResponse"},
 		{"/bulk-jobs/{job_id}", "getBulkJob", "job_id", "", "BulkJobResponse"},

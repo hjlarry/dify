@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net/http"
+	"strings"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -47,12 +48,23 @@ func queryObject(r *http.Request) object {
 
 func (a API) productRead(operation, resource, query, reply string) productAction {
 	return func(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+		if rev := r.PathValue("revision"); rev != "" {
+			// Werkzeug's integer route converter accepts only unsigned decimal paths.
+			if strings.Trim(rev, "0123456789") != "" {
+				return domain.SpaceRejection(404)
+			}
+			if n := strings.TrimLeft(rev, "0"); n != "" {
+				r.SetPathValue("revision", n)
+			} else {
+				r.SetPathValue("revision", "0")
+			}
+		}
 		params, err := usecase.ProductQuery(query, queryObject(r))
 		if err != nil {
 			return err
 		}
 		switch operation {
-		case "listDocuments":
+		case "listDocuments", "listDocumentRevisions", "listDocumentChunks":
 			// Console validates the requested limit, but the engine chooses
 			// its page size. The public Service API forwards both fields.
 			if target.Channel == "interactive" {
@@ -113,6 +125,13 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 // Only secondary identifiers belong in Path. Primary resources are taken
 // from the signed grant by the remote adapter.
 func productSelectors(r *http.Request) map[string]string {
+	if rev := r.PathValue("revision"); rev != "" {
+		path := map[string]string{"revision": rev}
+		if chunk := r.PathValue("chunk_id"); chunk != "" {
+			path["chunkId"] = chunk
+		}
+		return path
+	}
 	if doc := r.PathValue("document_id"); doc != "" && r.PathValue("task_id") != "" {
 		return map[string]string{"documentId": doc}
 	}

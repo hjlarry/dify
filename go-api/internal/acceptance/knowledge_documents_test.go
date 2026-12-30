@@ -118,3 +118,83 @@ func TestKnowledgeDocumentReads(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+func TestKnowledgeRevisionChunks(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	control, remote := uuid.NewString(), uuid.NewString()
+	asset, document, chunkID := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	const at = "2026-05-01T08:00:00Z"
+	revision := object{"contentHash": "checksum", "createdAt": at, "documentAssetId": asset, "documentAssetVersion": 3, "documentId": document, "knowledgeSpaceId": remote, "mimeType": "text/plain", "revision": 3, "sizeBytes": 42, "state": "active"}
+	chunk := object{"createdAt": at, "id": chunkID, "documentId": document, "documentRevision": 3, "enabled": true, "knowledgeSpaceId": remote, "ordinal": 0, "parseElementIds": []string{"p"}, "text": "content", "tokenCount": 1, "userMetadata": object{}}
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		path, ok := strings.CutPrefix(r.URL.Path, "/knowledge-spaces/"+remote+"/documents/")
+		if !ok || r.Method != "GET" {
+			t.Error(r.URL)
+		}
+		q := r.URL.Query()
+		if q.Get("cursor") == "web" && q.Has("limit") || q.Get("cursor") == "v1" && q.Get("limit") != "3" {
+			t.Error(r.URL)
+		}
+		var out object
+		switch path {
+		case asset + "/outline":
+			out = object{"artifactHash": "hash", "createdAt": at, "documentAssetId": asset, "id": "outline", "knowledgeSpaceId": remote, "metadata": object{}, "nodes": []any{}, "outlineVersion": "v1", "parseArtifactId": "parsed", "version": 3}
+		case document + "/revisions":
+			out = object{"data": []object{revision}}
+		case document + "/revisions/3/chunks":
+			if q.Get("query") != "hello world" {
+				t.Error(r.URL)
+			}
+			out = object{"data": []object{chunk}, "nextCursor": "more"}
+		case document + "/revisions/3/chunks/" + chunkID:
+			out = chunk
+		default:
+			t.Error(r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	d.start("api")
+	d.Login()
+	d.seedSpace(db, control, remote)
+	d.cutoverSpaces(db)
+	root := "knowledge-fs/spaces/" + control
+
+	d.JSON("PUT", root+"/external-access", object{"agent_enabled": false, "workflow_enabled": true, "service_api_enabled": true, "personal_agent_enabled": false}, 200)
+	datasetKey := d.JSON("POST", "datasets/api-keys", object{"knowledge_space_ids": []string{control}}, 200)["token"].(string)
+
+	base := "spaces/" + control
+	path := base + "/documents/" + document + "/revisions"
+	for _, token := range []string{"", datasetKey} {
+		d.spaceRequest(token, "GET", path+"/1/chunks?query=", nil, "", 400)
+		d.spaceRequest(token, "GET", path+"/-2/chunks", nil, "", 404)
+	}
+	if calls.Load() != 0 {
+		t.Fatal("forwarded invalid revision or query")
+	}
+	for _, token := range []string{"", datasetKey} {
+		cursor := "v1"
+		if token == "" {
+			cursor = "web"
+		}
+		q := "?limit=3&cursor=" + cursor
+		if row := d.spaceRequest(token, "GET", base+"/documents/"+asset+"/outline", nil, "", 200); row["document_asset_id"] != asset {
+			t.Fatal(row)
+		}
+		if row := d.spaceRequest(token, "GET", path+q, nil, "", 200)["data"].([]any)[0].(object); row["revision"] != 3.0 {
+			t.Fatal(row)
+		}
+		if row := d.spaceRequest(token, "GET", path+"/003/chunks"+q+"&query=hello+world", nil, "", 200); row["next_cursor"] != "more" || row["data"].([]any)[0].(object)["kind"] != "chunk" {
+			t.Fatal(row)
+		}
+		if row := d.spaceRequest(token, "GET", path+"/3/chunks/"+chunkID, nil, "", 200); row["text"] != "content" || row["document_revision"] != 3.0 {
+			t.Fatal(row)
+		}
+	}
+}

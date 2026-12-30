@@ -13,10 +13,6 @@ GET	/console/api/knowledge-fs/research-tasks/<string:task_id>/events
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/multimodal
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/multimodal/<path:item_id>/asset
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/outline
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions/<int:revision>/chunks
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions/<int:revision>/chunks/<string:chunk_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/jobs/<string:job_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/logical-documents/<string:document_id>/download
@@ -46,10 +42,6 @@ GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:tr
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/conflicts
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/evidence
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/traces/<string:trace_id>/missing
-GET	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/outline
-GET	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions
-GET	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions/<int:revision>/chunks
-GET	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>/revisions/<int:revision>/chunks/<string:chunk_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/jobs/<string:job_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
