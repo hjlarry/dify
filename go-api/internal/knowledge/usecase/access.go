@@ -19,6 +19,7 @@ type Metadata interface {
 }
 
 type Access interface {
+	ClaimSpaceNonce(context.Context, string) error
 	TiDBBinding(context.Context, string, bool) (domain.TiDBBinding, error)
 	SpaceAuthority
 	ActiveSpaceImageKey(context.Context, string, string) (bool, error)
@@ -45,6 +46,7 @@ type Access interface {
 
 type Service struct {
 	Spaces            *SpaceGateway
+	TiDBSQL           func(context.Context, string) (string, int, error)
 	SendInvestigation domain.SendInvestigation
 	ReadKnowledge     func(context.Context, domain.SpaceGrant, domain.Object) (domain.Object, error)
 	Rank              domain.Rerank

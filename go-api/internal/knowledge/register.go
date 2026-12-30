@@ -109,6 +109,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 	s := &usecase.Service{
 		Rank:             adapter.Reranker{Resolver: deps.Models, Client: deps.RankClient}.RankDataset,
 		Vectors:          deps.Vectors,
+		TiDBSQL:          adapter.NewTiDBSQL(os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY")),
 		VectorThresholds: os.Getenv("TIDB_ON_QDRANT_ESTIMATED_STORAGE_LIMITS_MB"),
 		NotionOAuth: usecase.NotionConfig{
 			Gateway: notion, ClientID: os.Getenv("NOTION_CLIENT_ID"), ClientSecret: os.Getenv("NOTION_CLIENT_SECRET"),

@@ -116,3 +116,19 @@ func (s *Store) claimTiDB(ctx context.Context, tenant string) error {
 	}
 	return domain.ErrVectorPending
 }
+
+// A request dated at the upper skew boundary is admissible for two skew
+// windows. The nonce key and expiry are shared with 1.21.1 during cutover.
+func (s *Store) ClaimSpaceNonce(ctx context.Context, nonce string) error {
+	if s.Cache == nil {
+		return domain.ErrBindingAuthUnavailable
+	}
+	ok, err := s.Cache.SetNX(ctx, s.cacheKey("knowledge_fs:tidb_nonce:v1:"+nonce), "1", (2*domain.SpaceBindingSkew+1)*time.Second).Result()
+	if err != nil {
+		return domain.ErrBindingAuthUnavailable
+	}
+	if !ok {
+		return domain.ErrSpaceSignature
+	}
+	return nil
+}

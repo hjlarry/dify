@@ -166,7 +166,22 @@ func (s *Service) admitVectors(ctx context.Context, a domain.Scope, d domain.Ind
 }
 
 func (s *Service) reservePoints(ctx context.Context, a domain.Scope, document string, n int, sample string, m provider.Model) error {
-	sub, err := s.Auth.SaaS.Subscription(ctx, a.Tenant, true)
+	return s.reserveBatch(ctx, a.Tenant, document, n, func() (int, error) {
+		vectors, err := s.embed(ctx, m, "document", []string{sample}, nil)
+		if err != nil {
+			return 0, err
+		}
+		if len(vectors) == 0 {
+			return 0, domain.ErrVectorUsage
+		}
+		return len(vectors[0]), nil
+	})
+}
+
+// Resolve the dimension lazily. Only legacy documents need a model probe,
+// and plans without an estimated limit need no probe at all.
+func (s *Service) reserveBatch(ctx context.Context, tenant, document string, n int, dimension func() (int, error)) error {
+	sub, err := s.Auth.SaaS.Subscription(ctx, tenant, true)
 	if err != nil {
 		return domain.ErrVectorUsage
 	}
@@ -174,17 +189,17 @@ func (s *Service) reservePoints(ctx context.Context, a domain.Scope, document st
 	if err != nil || threshold == 0 {
 		return err
 	}
-	usage, err := s.Auth.SaaS.VectorSpace(ctx, a.Tenant)
+	usage, err := s.Auth.SaaS.VectorSpace(ctx, tenant)
 	if err != nil || usage.UsageUnknown {
 		return domain.ErrVectorUsage
 	}
-	vectors, err := s.embed(ctx, m, "document", []string{sample}, nil)
+	dim, err := dimension()
 	if err != nil {
 		return err
 	}
-	b, err := domain.NewVectorBudget(usage.Size, usage.Limit, threshold, n, len(vectors[0]))
+	b, err := domain.NewVectorBudget(usage.Size, usage.Limit, threshold, n, dim)
 	if err != nil {
 		return err
 	}
-	return s.Store.ReserveVectorSpace(ctx, a.Tenant, document, b)
+	return s.Store.ReserveVectorSpace(ctx, tenant, document, b)
 }

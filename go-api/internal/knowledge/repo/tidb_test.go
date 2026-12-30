@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
@@ -102,5 +103,38 @@ func TestReserveVectorClusterOnce(t *testing.T) {
 	}
 	if err = pool.QueryRow(ctx, `SELECT count(*) FROM tidb_auth_bindings WHERE tenant_id=$1 AND status='FAILED'`, c).Scan(&n); err != nil || n != 1 || p.calls.Load() != 2 {
 		t.Fatal(n, err, p.calls.Load())
+	}
+}
+
+func TestSpaceBindingNonce(t *testing.T) {
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	defer cache.Close()
+	store := repo.Store{Cache: cache, Prefix: "secret"}
+	var won atomic.Int32
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Go(func() {
+			err := store.ClaimSpaceNonce(t.Context(), "123")
+			if err == nil {
+				won.Add(1)
+			} else if err != domain.ErrSpaceSignature {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if won.Load() != 1 || server.TTL("secret:knowledge_fs:tidb_nonce:v1:123") != 121*time.Second {
+		t.Fatal(won.Load(), server.Keys())
+	}
+	server.FastForward(121 * time.Second)
+	if err := store.ClaimSpaceNonce(t.Context(), "123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ClaimSpaceNonce(t.Context(), "other"); err != domain.ErrBindingAuthUnavailable {
+		t.Fatal(err)
 	}
 }

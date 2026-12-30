@@ -22,6 +22,7 @@ const SpaceBindingBytes = 4096
 const SpaceBindingSkew = 60
 
 var ErrSpaceSignature = errors.New("invalid KnowledgeFS binding signature")
+var ErrBindingAuthUnavailable = errors.New("tenant binding authorization unavailable")
 var ErrSpaceBinding = errors.New("invalid KnowledgeFS tenant binding request")
 
 type SpaceBindingKey struct{ key []byte }
