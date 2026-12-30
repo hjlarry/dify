@@ -128,3 +128,16 @@ type SpaceTag struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
+
+type SpaceAppBindingChange struct {
+	App, Channel string
+	Revoke       bool
+}
+
+type SpaceAppBinding struct {
+	ID       string `json:"id"`
+	App      string `json:"app_id"`
+	Channel  string `json:"caller_kind"`
+	Status   string `json:"status"`
+	Revision int64  `json:"revision"`
+}

@@ -33,3 +33,19 @@ SET status=excluded.status,revision=app_knowledge_fs_space_joins.revision+1,upda
  revoked_at=CASE WHEN excluded.status='revoked' THEN CURRENT_TIMESTAMP END,
  revoked_by_account_id=CASE WHEN excluded.status='revoked' THEN excluded.created_by_account_id END
 WHERE app_knowledge_fs_space_joins.status<>excluded.status;
+
+-- name: SpaceAppBindings :many
+SELECT id::text AS id,app_id::text AS app_id,join_type,status,revision
+FROM app_knowledge_fs_space_joins
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND control_space_id=sqlc.arg(control)::text::uuid
+ AND (sqlc.arg(channel)::text='' OR (app_id=nullif(sqlc.arg(app)::text,'')::uuid AND join_type=sqlc.arg(channel)::text))
+ORDER BY app_id,join_type;
+
+-- A publisher may hold the app lock while waiting for the workspace.
+-- Access settings already hold the workspace exclusively. Check eligibility
+-- here without waiting on the app. Grant issuance rechecks the live app.
+-- name: EligibleSpaceBindingApp :one
+SELECT id::text FROM apps WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+ AND id=sqlc.arg(app)::text::uuid AND status='normal'
+ AND ((sqlc.arg(channel)::text='agent' AND mode IN ('agent','agent-chat'))
+   OR (sqlc.arg(channel)::text='workflow' AND mode IN ('workflow','advanced-chat')));

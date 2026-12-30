@@ -46,6 +46,9 @@ func (a API) registerSpaceAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+productSpace, a.consoleSpace(a.getSpace, false))
 	mux.HandleFunc("PATCH "+productSpace, a.consoleSpace(a.updateSpace, true))
 	mux.HandleFunc("DELETE "+productSpace, a.consoleSpace(a.deleteSpace, true))
+	mux.HandleFunc("GET "+productSpace+"/app-bindings", a.consoleSpace(a.spaceBindings, false))
+	mux.HandleFunc("PUT "+productSpace+"/app-bindings", a.consoleSpace(a.spaceBindings, true))
+	mux.HandleFunc("DELETE "+productSpace+"/app-bindings/{caller_kind}/{app_id}", a.consoleSpace(a.spaceBindings, true))
 	mux.HandleFunc("GET "+productSpace+"/permissions", a.consoleSpace(a.spaceMembers, false))
 	mux.HandleFunc("PUT "+productSpace+"/members", a.consoleSpace(a.spaceMembers, true))
 	mux.HandleFunc("GET "+productSpace+"/external-access", a.consoleSpace(a.externalAccess, false))
@@ -212,4 +215,46 @@ func (a API) createSpace(w http.ResponseWriter, r *http.Request, _ identity.Cons
 	}
 	result, err := a.Service.CreateProductSpace(r.Context(), actor, body)
 	return respond(w, http.StatusAccepted, result, err)
+}
+
+func (a API) spaceBindings(w http.ResponseWriter, r *http.Request, user identity.ConsoleSubject) error {
+	var change *domain.SpaceAppBindingChange
+	switch r.Method {
+	case "PUT":
+		body, err := productBody(w, r)
+		if err != nil {
+			return err
+		}
+		app, _ := body["app_id"].(string)
+		channel, _ := body["caller_kind"].(string)
+		change = &domain.SpaceAppBindingChange{App: app, Channel: channel}
+	case "DELETE":
+		change = &domain.SpaceAppBindingChange{App: r.PathValue("app_id"), Channel: r.PathValue("caller_kind"), Revoke: true}
+	}
+	if change != nil && (change.App == "" || change.Channel != "workflow" && change.Channel != "agent") {
+		return domain.ErrProductRequest
+	}
+	ctx := r.Context()
+	if err := a.Service.SpaceGate.Require(ctx, user.ID); err != nil {
+		return err
+	}
+	subject, err := a.Service.SpaceSubject(ctx, user.ID, user.AccountID, r.PathValue("control_space_id"))
+	if err != nil {
+		return err
+	}
+	rows, err := a.Service.Store.SpaceAppBindings(ctx, subject, change)
+	if err != nil {
+		return err
+	}
+	if change == nil {
+		return respond(w, 200, object{"data": rows}, nil)
+	}
+	if change.Revoke {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	if len(rows) != 1 {
+		return domain.ErrProductOperation
+	}
+	return respond(w, 200, rows[0], nil)
 }

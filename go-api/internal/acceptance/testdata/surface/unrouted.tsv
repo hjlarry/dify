@@ -1,11 +1,9 @@
-DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings/<string:caller_kind>/<string:app_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 GET	/console/api/datasets/knowledge-fs-upgrade-jobs
 GET	/console/api/knowledge-fs/research-tasks/<string:task_id>/events
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>/partials
@@ -27,4 +25,3 @@ POST	/v1/knowledge-fs/spaces/<string:control_space_id>/query-images
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>/resume
 POST	/v1/knowledge-fs/spaces/<string:control_space_id>/research-tasks/plan
-PUT	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings

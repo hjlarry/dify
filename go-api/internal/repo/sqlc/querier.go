@@ -525,6 +525,10 @@ type Querier interface {
 	EditSkillVersion(ctx context.Context, arg EditSkillVersionParams) (int64, error)
 	EditorDraft(ctx context.Context, arg EditorDraftParams) (EditorDraftRow, error)
 	EditorToolApps(ctx context.Context, arg EditorToolAppsParams) ([]string, error)
+	// A publisher may hold the app lock while waiting for the workspace.
+	// Access settings already hold the workspace exclusively. Check eligibility
+	// here without waiting on the app. Grant issuance rechecks the live app.
+	EligibleSpaceBindingApp(ctx context.Context, arg EligibleSpaceBindingAppParams) (string, error)
 	// An exact address wins over the oldest normalized alias. Code delivery
 	// always uses the stored address when a matching account exists.
 	EmailAccount(ctx context.Context, arg EmailAccountParams) (EmailAccountRow, error)
@@ -1339,6 +1343,7 @@ type Querier interface {
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
+	SpaceAppBindings(ctx context.Context, arg SpaceAppBindingsParams) ([]SpaceAppBindingsRow, error)
 	SpaceAvailabilityPending(ctx context.Context, arg SpaceAvailabilityPendingParams) (bool, error)
 	// A greenfield initialization is only legal with one current owner, no
 	// existing spaces, and no unresolved evidence from a prior migration.

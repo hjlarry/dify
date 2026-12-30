@@ -206,3 +206,65 @@ func (s *Store) LinkedAppCount(ctx context.Context, a domain.SpaceSubject, remot
 	})
 	return count, err
 }
+
+// The exclusive workspace lock serializes manual changes with SyncApp,
+// publication and grant issuance. Deleting an absent join must never create it.
+func (s *Store) SpaceAppBindings(ctx context.Context, a domain.SpaceSubject, change *domain.SpaceAppBindingChange) ([]domain.SpaceAppBinding, error) {
+	var out []domain.SpaceAppBinding
+	err := s.administer(ctx, a, commercial.SpaceConfigure, change != nil, func(q *sqlc.Queries, row sqlc.AdministerSpaceRow) error {
+		p := sqlc.SpaceAppBindingsParams{Tenant: a.Tenant, Control: a.Control}
+		if change != nil {
+			id, err := uuid.Parse(change.App)
+			if err != nil || (change.Channel != "agent" && change.Channel != "workflow") {
+				return domain.ErrProductRequest
+			}
+			p.App, p.Channel = id.String(), change.Channel
+			if !change.Revoke {
+				if _, err = q.EligibleSpaceBindingApp(ctx, sqlc.EligibleSpaceBindingAppParams{Tenant: a.Tenant, App: p.App, Channel: p.Channel}); err != nil {
+					return missing(err, domain.ErrProductRequest)
+				}
+			}
+		}
+		rows, err := q.SpaceAppBindings(ctx, p)
+		if err != nil {
+			return err
+		}
+		if change != nil {
+			state := "active"
+			if change.Revoke {
+				if len(rows) == 0 {
+					return domain.ErrProductRequest
+				}
+				state = "revoked"
+			}
+			if len(rows) == 0 || rows[0].Status != state {
+				if err = advancePolicy(ctx, q, a, 0, 1); err != nil {
+					return err
+				}
+				n, err := q.SaveAppSpaceBinding(ctx, sqlc.SaveAppSpaceBindingParams{Tenant: a.Tenant, Control: a.Control, App: p.App, Channel: p.Channel, State: state, Actor: a.Account})
+				if err != nil {
+					return err
+				}
+				if n != 1 {
+					return spaceaccess.ErrInconsistent
+				}
+				if change.Revoke {
+					return spaceaccess.Queue(ctx, q, a.Tenant, revocationSpace(row), p.Channel, []string{"dify-app:" + p.App}, "app_binding_revoked")
+				}
+				rows, err = q.SpaceAppBindings(ctx, p)
+				if err != nil {
+					return err
+				}
+				if len(rows) != 1 {
+					return spaceaccess.ErrInconsistent
+				}
+			}
+		}
+		out = make([]domain.SpaceAppBinding, len(rows))
+		for i, b := range rows {
+			out[i] = domain.SpaceAppBinding{ID: b.ID, App: b.AppID, Channel: b.JoinType, Status: b.Status, Revision: b.Revision}
+		}
+		return nil
+	})
+	return out, err
+}

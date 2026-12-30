@@ -87,3 +87,76 @@ func TestKnowledgeSpaceAdministration(t *testing.T) {
 		t.Fatal(page)
 	}
 }
+
+func TestKnowledgeSpaceAppBindings(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	stop := d.start("api")
+	d.Login()
+	control, second := uuid.NewString(), uuid.NewString()
+	d.seedSpace(db, control, uuid.NewString())
+	d.seedSpace(db, second, uuid.NewString())
+	d.cutoverSpaces(db)
+	root := "knowledge-fs/spaces/" + control + "/app-bindings"
+	if got := d.JSON("GET", root, nil, 200); len(got["data"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	add := func(mode, tenant string) string {
+		app := uuid.NewString()
+		pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Assistant',$3,true,true)`, app, tenant, mode)
+		return app
+	}
+	agent := add("agent-chat", d.Tenant)
+	flow := add("advanced-chat", d.Tenant)
+	for _, v := range []object{
+		{}, {"app_id": agent, "caller_kind": "other"}, {"app_id": agent, "caller_kind": "workflow"},
+		{"app_id": flow, "caller_kind": "agent"}, {"app_id": add("chat", d.Tenant), "caller_kind": "agent"},
+		{"app_id": add("agent", uuid.NewString()), "caller_kind": "agent"},
+	} {
+		d.JSON("PUT", root, v, 400)
+	}
+	remove := root + "/agent/" + agent
+	d.JSON("DELETE", remove, nil, 400)
+	d.JSON("DELETE", root+"/app/"+agent, nil, 400)
+	input := object{"app_id": agent, "caller_kind": "agent"}
+	b := d.JSON("PUT", root, input, 200)
+	if b["id"] == "" || b["status"] != "active" || b["caller_kind"] != "agent" || b["app_id"] != agent || b["revision"] != 0.0 || len(b) != 5 {
+		t.Fatal(b)
+	}
+	if got := d.JSON("PUT", root, input, 200); !reflect.DeepEqual(b, got) {
+		t.Fatal(got)
+	}
+	other := d.JSON("PUT", root, object{"app_id": flow, "caller_kind": "workflow"}, 200)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_capability_issuance_audits(tenant_id,control_space_id,trace_id,jti_hash,claims_summary)
+ VALUES ($1,$2,gen_random_uuid()::text,gen_random_uuid()::text,json_build_object('subject',$3::text,'caller_kind','agent','grant_id',gen_random_uuid()::text))`, d.Tenant, control, "dify-app:"+agent)
+	for range 2 {
+		d.JSON("DELETE", remove, nil, 204)
+	}
+	stop()
+	d.start("api")
+	b["status"], b["revision"] = "revoked", 1.0
+	list := d.JSON("GET", root, nil, 200)["data"].([]any)
+	if len(list) != 2 {
+		t.Fatal(list)
+	}
+	if agent > flow {
+		list[0], list[1] = list[1], list[0]
+	}
+	if !reflect.DeepEqual(list, []any{b, other}) {
+		t.Fatal(list)
+	}
+	b["status"], b["revision"] = "active", 2.0
+	if got := d.JSON("PUT", root, input, 200); !reflect.DeepEqual(b, got) {
+		t.Fatal(got)
+	}
+	var epoch, jobs int
+	if err := db.QueryRow(t.Context(), `SELECT external_access_epoch,(SELECT count(*) FROM knowledge_fs_lifecycle_outbox
+ WHERE tenant_id=$1 AND control_space_id=$2 AND command_payload->>'reason_code'='app_binding_revoked'
+ AND command_payload->>'principal'=$3) FROM knowledge_fs_authorization_revisions WHERE tenant_id=$1 AND control_space_id=$2`, d.Tenant, control, "dify-app:"+agent).Scan(&epoch, &jobs); err != nil || epoch != 11 || jobs != 1 {
+		t.Fatal(err, epoch, jobs)
+	}
+	if got := d.JSON("GET", "knowledge-fs/spaces/"+second+"/app-bindings", nil, 200); len(got["data"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+}

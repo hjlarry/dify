@@ -43,6 +43,29 @@ func (q *Queries) AdvanceBindingEpoch(ctx context.Context, arg AdvanceBindingEpo
 	return i, err
 }
 
+const eligibleSpaceBindingApp = `-- name: EligibleSpaceBindingApp :one
+SELECT id::text FROM apps WHERE tenant_id=$1::text::uuid
+ AND id=$2::text::uuid AND status='normal'
+ AND (($3::text='agent' AND mode IN ('agent','agent-chat'))
+   OR ($3::text='workflow' AND mode IN ('workflow','advanced-chat')))
+`
+
+type EligibleSpaceBindingAppParams struct {
+	Tenant  string `json:"tenant"`
+	App     string `json:"app"`
+	Channel string `json:"channel"`
+}
+
+// A publisher may hold the app lock while waiting for the workspace.
+// Access settings already hold the workspace exclusively. Check eligibility
+// here without waiting on the app. Grant issuance rechecks the live app.
+func (q *Queries) EligibleSpaceBindingApp(ctx context.Context, arg EligibleSpaceBindingAppParams) (string, error) {
+	row := q.db.QueryRow(ctx, eligibleSpaceBindingApp, arg.Tenant, arg.App, arg.Channel)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockAppSpaceBindings = `-- name: LockAppSpaceBindings :many
 SELECT control_space_id::text AS control,status FROM app_knowledge_fs_space_joins
 WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
@@ -152,4 +175,58 @@ func (q *Queries) ShareGrantApp(ctx context.Context, arg ShareGrantAppParams) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const spaceAppBindings = `-- name: SpaceAppBindings :many
+SELECT id::text AS id,app_id::text AS app_id,join_type,status,revision
+FROM app_knowledge_fs_space_joins
+WHERE tenant_id=$1::text::uuid AND control_space_id=$2::text::uuid
+ AND ($3::text='' OR (app_id=nullif($4::text,'')::uuid AND join_type=$3::text))
+ORDER BY app_id,join_type
+`
+
+type SpaceAppBindingsParams struct {
+	Tenant  string `json:"tenant"`
+	Control string `json:"control"`
+	Channel string `json:"channel"`
+	App     string `json:"app"`
+}
+
+type SpaceAppBindingsRow struct {
+	ID       string `json:"id"`
+	AppID    string `json:"app_id"`
+	JoinType string `json:"join_type"`
+	Status   string `json:"status"`
+	Revision int64  `json:"revision"`
+}
+
+func (q *Queries) SpaceAppBindings(ctx context.Context, arg SpaceAppBindingsParams) ([]SpaceAppBindingsRow, error) {
+	rows, err := q.db.Query(ctx, spaceAppBindings,
+		arg.Tenant,
+		arg.Control,
+		arg.Channel,
+		arg.App,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpaceAppBindingsRow{}
+	for rows.Next() {
+		var i SpaceAppBindingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppID,
+			&i.JoinType,
+			&i.Status,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

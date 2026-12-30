@@ -7,6 +7,7 @@ import (
 )
 
 type SpaceAdministration interface {
+	SpaceAppBindings(context.Context, domain.SpaceSubject, *domain.SpaceAppBindingChange) ([]domain.SpaceAppBinding, error)
 	LinkedAppCount(context.Context, domain.SpaceSubject, string) (int64, error)
 	InitialSourceStore
 	EnqueueSourceFinish(context.Context, domain.SourceFinish) error
