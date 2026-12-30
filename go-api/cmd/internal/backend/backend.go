@@ -96,6 +96,16 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		return nil, err
 	}
 	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Resources: b.Providers, AgentTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: &apprepo.Store{Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
+	if cfg.Edition == "CLOUD" {
+		archive, archiveErr := blob.OpenArchive(ctx, os.Getenv("ARCHIVE_STORAGE_EXPORT_BUCKET"))
+		if archiveErr != nil {
+			slog.Warn("log export archive storage unavailable")
+		} else {
+			b.Apps.ExportStorage = archive
+		}
+	} else {
+		b.Apps.ExportStorage = b.Objects
+	}
 	if mux != nil {
 		b.Apps.Templates = adapter.NewTemplates(cfg.ConsoleWebURL)
 	}

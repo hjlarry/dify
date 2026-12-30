@@ -27,6 +27,7 @@ import (
 	authhttp "github.com/langgenius/dify/go-api/internal/identity"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	storage "github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
@@ -67,8 +68,8 @@ func setup(t *testing.T) *fixture {
 	mux := httpserver.NewMux()
 	console, check := authhttp.Register(mux, cfg, &storage.Connections{PG: db, Redis: redisDB}, ports, ports)
 	auth := console.Auth
-	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath}
-	transport.API{Service: &usecase.Service{Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote(), Templates: adapter.NewTemplates(cfg.ConsoleWebURL)}, Required: console.Required}.Register(mux)
+	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath, Objects: blob.Local{Root: cfg.StoragePath}}
+	transport.API{Service: &usecase.Service{ExportStorage: store.Objects, Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote(), Templates: adapter.NewTemplates(cfg.ConsoleWebURL)}, Required: console.Required}.Register(mux)
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())
 		httpserver.WriteJSON(w, 200, map[string]string{"id": sub.AppID, "workflow": sub.WorkflowID})

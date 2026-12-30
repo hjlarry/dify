@@ -162,7 +162,6 @@ GET	/fastopenapi/openapi.json
 GET	/fastopenapi/redoc
 GET	/files/
 GET	/files/appdeploy/<uuid:file_id>/content
-GET	/files/log-exports/<string:export_kind>/<uuid:task_id>
 GET	/files/openapi.json
 GET	/files/swagger-ui.html
 GET	/inner/api/
@@ -268,15 +267,12 @@ POST	/console/api/account/delete/feedback
 POST	/console/api/account/education
 POST	/console/api/agent/<uuid:agent_id>/log-exports
 POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/cancel
-POST	/console/api/agent/<uuid:agent_id>/log-exports/<uuid:task_id>/download-url
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports
 POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/cancel
-POST	/console/api/apps/<uuid:app_id>/conversation-log-exports/<uuid:task_id>/download-url
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
 POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports
 POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/cancel
-POST	/console/api/apps/<uuid:app_id>/workflow-log-exports/<uuid:task_id>/download-url
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/email-code-login

@@ -11,6 +11,7 @@ import (
 )
 
 func (a API) exportResults(mux *http.ServeMux) {
+	a.exportRoutes(mux)
 	const root = "/workspaces/current/log-exports/results"
 	a.handle(mux, "GET", root, "", false, a.readExports)
 	a.handle(mux, "DELETE", root+"/{kind}/{target}/{task}", "", false, a.dismissExport)
