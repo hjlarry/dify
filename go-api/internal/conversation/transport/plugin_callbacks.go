@@ -11,6 +11,7 @@ import (
 )
 
 func (a API) pluginCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/invoke/datasource", a.pluginCall(a.pluginDatasource))
 	mux.HandleFunc("POST /inner/api/invoke/encrypt", a.pluginCall(a.pluginEncrypt))
 	mux.HandleFunc("POST /inner/api/invoke/tool", a.pluginCall(a.pluginTool))
 	mux.HandleFunc("POST /inner/api/download/file/request", httpserver.PluginInner(a.InnerKey, a.pluginDownloadRequest))
