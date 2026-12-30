@@ -211,6 +211,7 @@ func loadTracing() Tracing {
 }
 
 type Console struct {
+	GitHubClientID, GitHubClientSecret, GoogleClientID, GoogleClientSecret                     string
 	DeployEnv                                                                                  string
 	CreatorsURL, CreatorsOAuthClient                                                           string
 	LicenseExpiryNotice                                                                        bool
@@ -297,6 +298,8 @@ func loadConsole(edition string) Console {
 		InviteTTL:               time.Duration(envIntOr("INVITE_EXPIRY_HOURS", 72)) * time.Hour,
 		LoginLockout:            time.Duration(envIntOr("LOGIN_LOCKOUT_DURATION", 86400)) * time.Second,
 		PasswordLogin:           envBool("ENABLE_EMAIL_PASSWORD_LOGIN", true), CodeLogin: envBool("ENABLE_EMAIL_CODE_LOGIN", false),
+		GitHubClientID: os.Getenv("GITHUB_CLIENT_ID"), GitHubClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
+		GoogleClientID: os.Getenv("GOOGLE_CLIENT_ID"), GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
 		SocialLogin: envBool("ENABLE_SOCIAL_OAUTH_LOGIN", false), AllowRegister: envBool("ALLOW_REGISTER", false),
 		AllowCreateWorkspace: envBool("ALLOW_CREATE_WORKSPACE", false),
 		MailConfigured:       os.Getenv("MAIL_TYPE") != "", ChangeEmail: envBool("ENABLE_CHANGE_EMAIL", true),
