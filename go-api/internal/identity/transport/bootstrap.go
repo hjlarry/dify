@@ -273,3 +273,21 @@ func (c Console) licenseDetail(w http.ResponseWriter, r *http.Request) {
 	data, err := c.Auth.LicenseDetail(r.Context())
 	respond(w, data, err)
 }
+
+// The 1.21.1 registry has two modules, both entirely built in. Studio asks
+// for custom schemas only. A known module with no custom entries succeeds,
+// while an unknown module raises a different error from a missing parameter.
+func (c Console) codeExtensions(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	if !query.Has("module") {
+		invalid(w, "Invalid request parameters.")
+		return
+	}
+	module := query.Get("module")
+	switch module {
+	case "moderation", "external_data_tool":
+		respond(w, map[string]any{"module": module, "data": []any{}}, nil)
+	default:
+		WriteError(w, domain.Reject(400, "invalid_param", "Extension Module "+module+" not found"))
+	}
+}
