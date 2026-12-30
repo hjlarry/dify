@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,5 +96,47 @@ func TestKnowledgeUploadSessions(t *testing.T) {
 	}
 	if res := post(path+"/abort", object{}, "", 200); res["session"].(object)["status"] != "aborted" {
 		t.Fatal(res)
+	}
+}
+func TestKnowledgeSmallUploads(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	control, remote := uuid.NewString(), uuid.NewString()
+	id := uuid.NewString()
+	const data = "文档\x00\xff"
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/upload-sessions/"+id+"/small-file" || r.URL.Query().Get("knowledgeSpaceId") != remote || r.Header.Get("Content-Type") != "application/octet-stream" {
+			t.Error(r.URL)
+		}
+		body, err := io.ReadAll(r.Body)
+		if string(body) != data || err != nil {
+			t.Error("bad bytes", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(object{"session": object{"id": id, "mode": "small_fallback", "status": "completed", "expectedSizeBytes": len(data), "expiresAt": 120, "documentAssetId": "asset"}})
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	d.env = append(d.env, "KNOWLEDGE_FS_CAPABILITY_V2_MAX_TTL_SECONDS=10")
+	d.start("api")
+	d.Login()
+	d.seedSpace(db, control, remote)
+	d.cutoverSpaces(db)
+	path := "knowledge-fs/spaces/" + control + "/upload-sessions/" + id + "/small-file"
+	d.consoleArchive(path, "a.txt", nil, 422)
+	d.Do("POST", "/console/api/"+path, "text/plain", strings.NewReader(data), 422)
+	d.Do("POST", "/console/api/"+path, "multipart/form-data; boundary=x", strings.NewReader(strings.Repeat("x", 16<<20)), 413)
+	if calls.Load() != 0 {
+		t.Fatal("invalid upload reached storage")
+	}
+	got := d.consoleArchive(path, "a.txt", []byte(data), 200)["session"].(object)
+	if got["document_asset_id"] != "asset" || got["status"] != "completed" || calls.Load() != 1 {
+		t.Fatal(got)
+	}
+	var renewals int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM knowledge_fs_capability_issuance_reservations WHERE control_space_id=$1 AND row_version=3`, control).Scan(&renewals); err != nil || renewals != 1 {
+		t.Fatal(renewals, err)
 	}
 }

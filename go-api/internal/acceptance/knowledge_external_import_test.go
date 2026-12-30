@@ -5,6 +5,7 @@ package acceptance_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -106,7 +107,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	d.enableSpaces("http://"+addr, spaceKey(t))
 	d.enableLifecycle()
 	runtimeEnv := []string{"PATH=" + os.Getenv("PATH"),
-		"KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on", "KNOWLEDGE_INTEGRATED_MODE_ENABLED=true",
+		"KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on", "KNOWLEDGE_INTEGRATED_MODE_ENABLED=true", "KNOWLEDGE_DIRECT_UPLOAD_ENABLED=true",
 		"DURABLE_DELETION_ENABLED=on", "DURABLE_DELETION_HMAC_KEY_BASE64=" + base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(uuid.NewString(), "-", ""))),
 		"DIFY_INNER_API_URL=" + d.URL, "DIFY_INNER_API_KEY=local-inner",
 	}
@@ -245,6 +246,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 
 	docID := d.checkImportedDocument(datasetKey, spacePath)
 	d.checkReindexRetry(datasetKey, spacePath, docID)
+	d.checkSmallUpload(datasetKey, spacePath)
 
 	// A dataset key must be able to follow its own deletion across a
 	// worker restart. Replay before dispatch must resolve to the same job.
@@ -343,5 +345,36 @@ func (d *deployment) checkReindexRetry(token, space, doc string) {
 	})
 	if row := d.spaceRequest(token, "GET", path, nil, "", 200); row["stage"] != "published" {
 		d.T.Fatal(row)
+	}
+}
+
+func (d *deployment) checkSmallUpload(token, space string) {
+	d.T.Helper()
+	body := []byte("body")
+	sum := sha256.Sum256(body)
+	root := space + "/upload-sessions"
+	session := d.spaceRequest("", "POST", root, object{"fileName": "file.md", "expectedSizeBytes": len(body), "contentType": "text/markdown", "checksumSha256Base64": base64.StdEncoding.EncodeToString(sum[:])}, "create-upload-key", 201)["session"].(object)
+	id := session["id"].(string)
+	sent := d.consoleArchive("knowledge-fs/"+root+"/"+id+"/small-file", "file.md", body, 200)["session"].(object)
+	if sent["status"] != "completed" || sent["id"] != id {
+		d.T.Fatal(sent)
+	}
+	d.checkUploadedPublication(token, space, sent["document_asset_id"].(string), sent["compilation_job_id"].(string), body)
+}
+func (d *deployment) checkUploadedPublication(token, space, asset, job string, body []byte) {
+	d.T.Helper()
+	stop := d.start("worker")
+	defer stop()
+	d.await("uploaded file publication", func() bool {
+		row := d.spaceRequest(token, "GET", space+"/jobs/"+job, nil, "", 200)
+		if row["stage"] == "failed" || row["stage"] == "canceled" {
+			d.T.Fatal(row)
+		}
+		return row["stage"] == "published"
+	})
+	ref := d.spaceRequest(token, "GET", space+"/document-references/resolve?document_asset_id="+asset+"&document_asset_version=1", nil, "", 200)
+	got, _ := d.spaceHTTP("", "GET", space+"/logical-documents/"+ref["document_id"].(string)+"/download", nil, "", 200)
+	if !bytes.Equal(got, body) {
+		d.T.Fatalf("downloaded %q, want %q", got, body)
 	}
 }

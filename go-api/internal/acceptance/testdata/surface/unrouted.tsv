@@ -65,7 +65,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/plan
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/findings/<string:finding_id>/actions
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/retry
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/<string:upload_session_id>/small-file
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
 POST	/v1/knowledge-fs/query-stream
