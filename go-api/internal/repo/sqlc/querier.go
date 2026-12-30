@@ -413,6 +413,7 @@ type Querier interface {
 	CreateSetupTenant(ctx context.Context, arg CreateSetupTenantParams) error
 	CreateSourceCredential(ctx context.Context, arg CreateSourceCredentialParams) error
 	CreateToolCredential(ctx context.Context, arg CreateToolCredentialParams) (string, error)
+	CreateUpgrade(ctx context.Context, arg CreateUpgradeParams) (string, error)
 	CreateUpload(ctx context.Context, arg CreateUploadParams) (pgtype.Timestamp, error)
 	CreateWebVisitor(ctx context.Context, arg CreateWebVisitorParams) (string, error)
 	CreateWorkflowAgent(ctx context.Context, arg CreateWorkflowAgentParams) (string, error)
@@ -721,12 +722,14 @@ type Querier interface {
 	KnowledgeGrantOwner(ctx context.Context, arg KnowledgeGrantOwnerParams) (KnowledgeGrantOwnerRow, error)
 	KnowledgeJobActor(ctx context.Context, arg KnowledgeJobActorParams) (string, error)
 	KnowledgeOwner(ctx context.Context, tenant string) (string, error)
+	KnownUpgrade(ctx context.Context, arg KnownUpgradeParams) (KnownUpgradeRow, error)
 	LastAgentCallSupplement(ctx context.Context, arg LastAgentCallSupplementParams) (int32, error)
 	LastSkillVersion(ctx context.Context, skill string) (string, error)
 	LatestProcessRule(ctx context.Context, arg LatestProcessRuleParams) (LatestProcessRuleRow, error)
 	LatestProcessRuleID(ctx context.Context, arg LatestProcessRuleIDParams) (string, error)
 	LeaseAgentResource(ctx context.Context, token string) (LeaseAgentResourceRow, error)
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
+	LeaseUpgradeFiles(ctx context.Context, arg LeaseUpgradeFilesParams) error
 	LegacyAgentLog(ctx context.Context, arg LegacyAgentLogParams) (LegacyAgentLogRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
 	// Scan all retained paused runs. Check ownership, backing state, stop
@@ -1340,6 +1343,8 @@ type Querier interface {
 	SkillToolSizes(ctx context.Context, arg SkillToolSizesParams) ([]SkillToolSizesRow, error)
 	SkillVersions(ctx context.Context, arg SkillVersionsParams) ([]SkillVersionsRow, error)
 	SnapshotAgentSkills(ctx context.Context, arg SnapshotAgentSkillsParams) error
+	SnapshotUpgradeDocuments(ctx context.Context, arg SnapshotUpgradeDocumentsParams) (int64, error)
+	SnapshotUpgradeSources(ctx context.Context, arg SnapshotUpgradeSourcesParams) (int64, error)
 	SocialAccount(ctx context.Context, arg SocialAccountParams) (SocialAccountRow, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
@@ -1460,9 +1465,11 @@ type Querier interface {
 	UpdateTraceConfig(ctx context.Context, arg UpdateTraceConfigParams) (int64, error)
 	UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error
 	UpgradeLegacyAgentMode(ctx context.Context, arg UpgradeLegacyAgentModeParams) (int64, error)
+	UpgradeOriginals(ctx context.Context, arg UpgradeOriginalsParams) ([]UpgradeOriginalsRow, error)
 	// Public progress excludes the captured permissions, source credentials
 	// and model configuration. Active jobs take priority in discovery.
 	UpgradeProgress(ctx context.Context, arg UpgradeProgressParams) ([]UpgradeProgressRow, error)
+	UpgradeScope(ctx context.Context, arg UpgradeScopeParams) (UpgradeScopeRow, error)
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)

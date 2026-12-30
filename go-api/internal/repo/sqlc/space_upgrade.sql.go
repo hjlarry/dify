@@ -11,6 +11,206 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createUpgrade = `-- name: CreateUpgrade :one
+INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
+ idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot,
+ resolved_configuration,total_documents,total_sources)
+VALUES(gen_random_uuid(),$1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4::text::uuid,$5::text,now(),$6::json,$7::json,
+ $8::json,$9::json,$10::json,$11,$12)
+RETURNING id::text
+`
+
+type CreateUpgradeParams struct {
+	Tenant      string `json:"tenant"`
+	Dataset     string `json:"dataset"`
+	Actor       string `json:"actor"`
+	OwnerID     string `json:"owner_id"`
+	OpKey       string `json:"op_key"`
+	Config      []byte `json:"config"`
+	Permissions []byte `json:"permissions"`
+	Bindings    []byte `json:"bindings"`
+	Tags        []byte `json:"tags"`
+	Resolved    []byte `json:"resolved"`
+	Documents   int32  `json:"documents"`
+	Sources     int32  `json:"sources"`
+}
+
+func (q *Queries) CreateUpgrade(ctx context.Context, arg CreateUpgradeParams) (string, error) {
+	row := q.db.QueryRow(ctx, createUpgrade,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Actor,
+		arg.OwnerID,
+		arg.OpKey,
+		arg.Config,
+		arg.Permissions,
+		arg.Bindings,
+		arg.Tags,
+		arg.Resolved,
+		arg.Documents,
+		arg.Sources,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const knownUpgrade = `-- name: KnownUpgrade :one
+SELECT id::text AS id,old_dataset_id::text AS dataset,resolved_configuration,
+ (idempotency_key=$1::text)::boolean AS replay
+FROM knowledge_fs_upgrade_jobs WHERE tenant_id=$2::text::uuid
+ AND (idempotency_key=$1::text OR ($3::boolean
+  AND old_dataset_id=$4::text::uuid AND status IN ('queued','running')))
+ORDER BY (idempotency_key=$1::text) DESC,created_at DESC,id DESC LIMIT 1
+`
+
+type KnownUpgradeParams struct {
+	OpKey         string `json:"op_key"`
+	Tenant        string `json:"tenant"`
+	IncludeActive bool   `json:"include_active"`
+	Dataset       string `json:"dataset"`
+}
+
+type KnownUpgradeRow struct {
+	ID                    string `json:"id"`
+	Dataset               string `json:"dataset"`
+	ResolvedConfiguration []byte `json:"resolved_configuration"`
+	Replay                bool   `json:"replay"`
+}
+
+func (q *Queries) KnownUpgrade(ctx context.Context, arg KnownUpgradeParams) (KnownUpgradeRow, error) {
+	row := q.db.QueryRow(ctx, knownUpgrade,
+		arg.OpKey,
+		arg.Tenant,
+		arg.IncludeActive,
+		arg.Dataset,
+	)
+	var i KnownUpgradeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Dataset,
+		&i.ResolvedConfiguration,
+		&i.Replay,
+	)
+	return i, err
+}
+
+const leaseUpgradeFiles = `-- name: LeaseUpgradeFiles :exec
+INSERT INTO knowledge_fs_upgrade_file_leases(id,job_id,old_upload_file_id,expires_at)
+SELECT gen_random_uuid(),d.job_id,d.old_upload_file_id,now()+interval '7 days' FROM knowledge_fs_upgrade_documents d
+WHERE d.tenant_id=$1::text::uuid AND d.job_id=$2::text::uuid AND d.old_upload_file_id IS NOT NULL
+GROUP BY d.job_id,d.old_upload_file_id ORDER BY d.old_upload_file_id
+`
+
+type LeaseUpgradeFilesParams struct {
+	Tenant string `json:"tenant"`
+	Job    string `json:"job"`
+}
+
+func (q *Queries) LeaseUpgradeFiles(ctx context.Context, arg LeaseUpgradeFilesParams) error {
+	_, err := q.db.Exec(ctx, leaseUpgradeFiles, arg.Tenant, arg.Job)
+	return err
+}
+
+const snapshotUpgradeDocuments = `-- name: SnapshotUpgradeDocuments :execrows
+INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,old_document_id,name,data_source_type,
+ data_source_info,metadata_snapshot,desired_enabled,legacy_archived,legacy_indexing_status,
+ legacy_display_status,old_upload_file_id,source_key)
+SELECT gen_random_uuid(),$1::text::uuid,$2::text::uuid,d.id,d.name,d.kind,
+ d.info,d.metadata,d.enabled AND NOT d.archived,d.archived,d.indexing,NULLIF(d.display,''),NULLIF(d.upload,'')::uuid,NULLIF(d.source,'')
+FROM json_to_recordset($3::json) AS d(id uuid,name text,kind text,info json,metadata json,
+ enabled boolean,archived boolean,indexing text,display text,upload text,source text)
+`
+
+type SnapshotUpgradeDocumentsParams struct {
+	Job    string `json:"job"`
+	Tenant string `json:"tenant"`
+	Docs   []byte `json:"docs"`
+}
+
+func (q *Queries) SnapshotUpgradeDocuments(ctx context.Context, arg SnapshotUpgradeDocumentsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, snapshotUpgradeDocuments, arg.Job, arg.Tenant, arg.Docs)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const snapshotUpgradeSources = `-- name: SnapshotUpgradeSources :execrows
+INSERT INTO knowledge_fs_upgrade_sources(id,job_id,tenant_id,source_key,payload_snapshot)
+SELECT gen_random_uuid(),$1::text::uuid,$2::text::uuid,s.key,s.payload
+FROM json_to_recordset($3::json) AS s(key text,payload json)
+`
+
+type SnapshotUpgradeSourcesParams struct {
+	Job     string `json:"job"`
+	Tenant  string `json:"tenant"`
+	Sources []byte `json:"sources"`
+}
+
+func (q *Queries) SnapshotUpgradeSources(ctx context.Context, arg SnapshotUpgradeSourcesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, snapshotUpgradeSources, arg.Job, arg.Tenant, arg.Sources)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const upgradeOriginals = `-- name: UpgradeOriginals :many
+SELECT id::text AS id,name,data_source_type,coalesce(data_source_info,'')::text AS info,doc_metadata,
+ indexing_status,coalesce(is_paused,false)::boolean AS paused,enabled,archived
+FROM documents WHERE tenant_id=$1::text::uuid AND dataset_id=$2::text::uuid
+ORDER BY position,id FOR SHARE
+`
+
+type UpgradeOriginalsParams struct {
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+}
+
+type UpgradeOriginalsRow struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	DataSourceType string `json:"data_source_type"`
+	Info           string `json:"info"`
+	DocMetadata    []byte `json:"doc_metadata"`
+	IndexingStatus string `json:"indexing_status"`
+	Paused         bool   `json:"paused"`
+	Enabled        bool   `json:"enabled"`
+	Archived       bool   `json:"archived"`
+}
+
+func (q *Queries) UpgradeOriginals(ctx context.Context, arg UpgradeOriginalsParams) ([]UpgradeOriginalsRow, error) {
+	rows, err := q.db.Query(ctx, upgradeOriginals, arg.Tenant, arg.Dataset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UpgradeOriginalsRow{}
+	for rows.Next() {
+		var i UpgradeOriginalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DataSourceType,
+			&i.Info,
+			&i.DocMetadata,
+			&i.IndexingStatus,
+			&i.Paused,
+			&i.Enabled,
+			&i.Archived,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upgradeProgress = `-- name: UpgradeProgress :many
 WITH progress AS (
  SELECT tenant_id, old_dataset_id, requested_by_account_id, owner_account_id, idempotency_key, snapshot_at, config_snapshot, permission_snapshot, app_binding_snapshot, tag_ids_snapshot, status, stage, new_control_space_id, resolved_configuration, total_documents, completed_documents, total_sources, completed_sources, attempt_count, celery_task_id, last_error_code, last_error_message, completed_at, id, created_at, updated_at, reconciliation_task_id, reconciliation_started_at, reconciliation_lease_expires_at,row_number() OVER(PARTITION BY old_dataset_id ORDER BY
@@ -90,4 +290,51 @@ func (q *Queries) UpgradeProgress(ctx context.Context, arg UpgradeProgressParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const upgradeScope = `-- name: UpgradeScope :one
+SELECT a.id::text AS owner,
+ ARRAY(SELECT p.account_id::text FROM dataset_permissions p JOIN accounts m ON m.id=p.account_id
+   JOIN tenant_account_joins j ON j.tenant_id=p.tenant_id AND j.account_id=m.id
+   WHERE p.tenant_id=o.tenant_id AND p.dataset_id=$1::text::uuid
+    AND p.has_permission AND m.status<>'banned' ORDER BY p.account_id)::text[] AS members,
+ ARRAY(SELECT b.tag_id::text FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
+   WHERE b.tenant_id=o.tenant_id AND b.target_id=$1::text::uuid AND t.type='knowledge'
+   ORDER BY b.tag_id)::text[] AS tags,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id',apps.id,'caller_kind',
+    CASE WHEN apps.mode IN ('agent','agent-chat') THEN 'agent' ELSE 'workflow' END) ORDER BY apps.id)
+   FROM app_dataset_joins j JOIN apps ON apps.id=j.app_id AND apps.tenant_id=o.tenant_id
+   WHERE j.dataset_id=$1::text::uuid AND apps.mode IN ('agent','agent-chat','workflow','advanced-chat')),'[]')::jsonb AS bindings,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('name',f.name,'type',f.type) ORDER BY f.created_at,f.id)
+   FROM dataset_metadatas f WHERE f.tenant_id=o.tenant_id AND f.dataset_id=$1::text::uuid),'[]')::jsonb AS fields
+FROM accounts a JOIN tenant_account_joins o ON o.account_id=a.id
+WHERE o.tenant_id=$2::text::uuid AND a.id=$3::text::uuid AND a.status<>'banned'
+FOR SHARE OF a,o
+`
+
+type UpgradeScopeParams struct {
+	Dataset string `json:"dataset"`
+	Tenant  string `json:"tenant"`
+	OwnerID string `json:"owner_id"`
+}
+
+type UpgradeScopeRow struct {
+	Owner    string   `json:"owner"`
+	Members  []string `json:"members"`
+	Tags     []string `json:"tags"`
+	Bindings []byte   `json:"bindings"`
+	Fields   []byte   `json:"fields"`
+}
+
+func (q *Queries) UpgradeScope(ctx context.Context, arg UpgradeScopeParams) (UpgradeScopeRow, error) {
+	row := q.db.QueryRow(ctx, upgradeScope, arg.Dataset, arg.Tenant, arg.OwnerID)
+	var i UpgradeScopeRow
+	err := row.Scan(
+		&i.Owner,
+		&i.Members,
+		&i.Tags,
+		&i.Bindings,
+		&i.Fields,
+	)
+	return i, err
 }

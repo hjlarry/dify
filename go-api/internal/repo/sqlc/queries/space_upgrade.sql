@@ -15,3 +15,65 @@ SELECT id::text AS id,old_dataset_id::text AS dataset,COALESCE(new_control_space
  last_error_code,last_error_message
 FROM progress WHERE sqlc.arg(recoverable)::boolean OR position=1
 ORDER BY created_at DESC,id DESC;
+
+-- name: KnownUpgrade :one
+SELECT id::text AS id,old_dataset_id::text AS dataset,resolved_configuration,
+ (idempotency_key=sqlc.arg(op_key)::text)::boolean AS replay
+FROM knowledge_fs_upgrade_jobs WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+ AND (idempotency_key=sqlc.arg(op_key)::text OR (sqlc.arg(include_active)::boolean
+  AND old_dataset_id=sqlc.arg(dataset)::text::uuid AND status IN ('queued','running')))
+ORDER BY (idempotency_key=sqlc.arg(op_key)::text) DESC,created_at DESC,id DESC LIMIT 1;
+
+-- name: UpgradeScope :one
+SELECT a.id::text AS owner,
+ ARRAY(SELECT p.account_id::text FROM dataset_permissions p JOIN accounts m ON m.id=p.account_id
+   JOIN tenant_account_joins j ON j.tenant_id=p.tenant_id AND j.account_id=m.id
+   WHERE p.tenant_id=o.tenant_id AND p.dataset_id=sqlc.arg(dataset)::text::uuid
+    AND p.has_permission AND m.status<>'banned' ORDER BY p.account_id)::text[] AS members,
+ ARRAY(SELECT b.tag_id::text FROM tag_bindings b JOIN tags t ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
+   WHERE b.tenant_id=o.tenant_id AND b.target_id=sqlc.arg(dataset)::text::uuid AND t.type='knowledge'
+   ORDER BY b.tag_id)::text[] AS tags,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id',apps.id,'caller_kind',
+    CASE WHEN apps.mode IN ('agent','agent-chat') THEN 'agent' ELSE 'workflow' END) ORDER BY apps.id)
+   FROM app_dataset_joins j JOIN apps ON apps.id=j.app_id AND apps.tenant_id=o.tenant_id
+   WHERE j.dataset_id=sqlc.arg(dataset)::text::uuid AND apps.mode IN ('agent','agent-chat','workflow','advanced-chat')),'[]')::jsonb AS bindings,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('name',f.name,'type',f.type) ORDER BY f.created_at,f.id)
+   FROM dataset_metadatas f WHERE f.tenant_id=o.tenant_id AND f.dataset_id=sqlc.arg(dataset)::text::uuid),'[]')::jsonb AS fields
+FROM accounts a JOIN tenant_account_joins o ON o.account_id=a.id
+WHERE o.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(owner_id)::text::uuid AND a.status<>'banned'
+FOR SHARE OF a,o;
+
+-- name: UpgradeOriginals :many
+SELECT id::text AS id,name,data_source_type,coalesce(data_source_info,'')::text AS info,doc_metadata,
+ indexing_status,coalesce(is_paused,false)::boolean AS paused,enabled,archived
+FROM documents WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid
+ORDER BY position,id FOR SHARE;
+
+-- name: CreateUpgrade :one
+INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
+ idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot,
+ resolved_configuration,total_documents,total_sources)
+VALUES(gen_random_uuid(),sqlc.arg(tenant)::text::uuid,sqlc.arg(dataset)::text::uuid,sqlc.arg(actor)::text::uuid,
+ sqlc.arg(owner_id)::text::uuid,sqlc.arg(op_key)::text,now(),sqlc.arg(config)::json,sqlc.arg(permissions)::json,
+ sqlc.arg(bindings)::json,sqlc.arg(tags)::json,sqlc.arg(resolved)::json,sqlc.arg(documents),sqlc.arg(sources))
+RETURNING id::text;
+
+-- name: SnapshotUpgradeDocuments :execrows
+INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,old_document_id,name,data_source_type,
+ data_source_info,metadata_snapshot,desired_enabled,legacy_archived,legacy_indexing_status,
+ legacy_display_status,old_upload_file_id,source_key)
+SELECT gen_random_uuid(),sqlc.arg(job)::text::uuid,sqlc.arg(tenant)::text::uuid,d.id,d.name,d.kind,
+ d.info,d.metadata,d.enabled AND NOT d.archived,d.archived,d.indexing,NULLIF(d.display,''),NULLIF(d.upload,'')::uuid,NULLIF(d.source,'')
+FROM json_to_recordset(sqlc.arg(docs)::json) AS d(id uuid,name text,kind text,info json,metadata json,
+ enabled boolean,archived boolean,indexing text,display text,upload text,source text);
+
+-- name: SnapshotUpgradeSources :execrows
+INSERT INTO knowledge_fs_upgrade_sources(id,job_id,tenant_id,source_key,payload_snapshot)
+SELECT gen_random_uuid(),sqlc.arg(job)::text::uuid,sqlc.arg(tenant)::text::uuid,s.key,s.payload
+FROM json_to_recordset(sqlc.arg(sources)::json) AS s(key text,payload json);
+
+-- name: LeaseUpgradeFiles :exec
+INSERT INTO knowledge_fs_upgrade_file_leases(id,job_id,old_upload_file_id,expires_at)
+SELECT gen_random_uuid(),d.job_id,d.old_upload_file_id,now()+interval '7 days' FROM knowledge_fs_upgrade_documents d
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.job_id=sqlc.arg(job)::text::uuid AND d.old_upload_file_id IS NOT NULL
+GROUP BY d.job_id,d.old_upload_file_id ORDER BY d.old_upload_file_id;

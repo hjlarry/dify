@@ -48,7 +48,11 @@ func (s *Store) UpgradeJob(ctx context.Context, a domain.Scope, id string) (*dom
 	if uuid.Validate(id) != nil {
 		return nil, domain.ErrUpgradeMissing
 	}
-	rows, err := sqlc.New(s.Pool).UpgradeProgress(ctx, sqlc.UpgradeProgressParams{Tenant: a.Tenant, Datasets: []string{a.Dataset}, Job: id})
+	return readUpgrade(ctx, sqlc.New(s.Pool), a, id)
+}
+
+func readUpgrade(ctx context.Context, q *sqlc.Queries, a domain.Scope, id string) (*domain.UpgradeJob, error) {
+	rows, err := q.UpgradeProgress(ctx, sqlc.UpgradeProgressParams{Tenant: a.Tenant, Datasets: []string{a.Dataset}, Job: id})
 	if err != nil {
 		return nil, err
 	}
