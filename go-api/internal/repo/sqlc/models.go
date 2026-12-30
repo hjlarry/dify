@@ -163,6 +163,55 @@ type AppTrigger struct {
 	UpdatedAt    pgtype.Timestamp `json:"updated_at"`
 }
 
+type ApplicationTraceInvocation struct {
+	ID              pgtype.UUID      `json:"id"`
+	RunID           pgtype.UUID      `json:"run_id"`
+	AgentID         pgtype.UUID      `json:"agent_id"`
+	ParentSpanID    string           `json:"parent_span_id"`
+	SpanID          string           `json:"span_id"`
+	NodeExecutionID pgtype.UUID      `json:"node_execution_id"`
+	Attempt         int32            `json:"attempt"`
+	Finalized       bool             `json:"finalized"`
+	CreatedAt       pgtype.Timestamp `json:"created_at"`
+	FinalizedAt     pgtype.Timestamp `json:"finalized_at"`
+	AgentCallID     pgtype.UUID      `json:"agent_call_id"`
+}
+
+type ApplicationTraceRun struct {
+	ID                 pgtype.UUID      `json:"id"`
+	TenantID           pgtype.UUID      `json:"tenant_id"`
+	AppID              pgtype.UUID      `json:"app_id"`
+	SourceKind         string           `json:"source_kind"`
+	SourceID           pgtype.UUID      `json:"source_id"`
+	Provider           string           `json:"provider"`
+	ConfigRevision     string           `json:"config_revision"`
+	ProviderConfig     []byte           `json:"provider_config"`
+	TraceID            string           `json:"trace_id"`
+	RootSpanID         string           `json:"root_span_id"`
+	SessionID          string           `json:"session_id"`
+	CaptureContent     bool             `json:"capture_content"`
+	CaptureAgent       bool             `json:"capture_agent"`
+	State              string           `json:"state"`
+	OuterTrace         []byte           `json:"outer_trace"`
+	SpanCount          int32            `json:"span_count"`
+	PayloadBytes       int64            `json:"payload_bytes"`
+	Attempts           int32            `json:"attempts"`
+	ErrorCode          *string          `json:"error_code"`
+	TraceUrl           *string          `json:"trace_url"`
+	ProviderTraceID    *string          `json:"provider_trace_id"`
+	SpanUrls           []byte           `json:"span_urls"`
+	ExportToken        pgtype.UUID      `json:"export_token"`
+	ExportStartedAt    pgtype.Timestamp `json:"export_started_at"`
+	ExportHeartbeatAt  pgtype.Timestamp `json:"export_heartbeat_at"`
+	NextAttemptAt      pgtype.Timestamp `json:"next_attempt_at"`
+	AcceptedAt         pgtype.Timestamp `json:"accepted_at"`
+	TerminalAt         pgtype.Timestamp `json:"terminal_at"`
+	CreatedAt          pgtype.Timestamp `json:"created_at"`
+	UpdatedAt          pgtype.Timestamp `json:"updated_at"`
+	CallCaptureEnabled *bool            `json:"call_capture_enabled"`
+	CallCaptureContent *bool            `json:"call_capture_content"`
+}
+
 type Workflow struct {
 	ID                    pgtype.UUID      `json:"id"`
 	TenantID              pgtype.UUID      `json:"tenant_id"`

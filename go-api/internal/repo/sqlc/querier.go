@@ -507,6 +507,8 @@ type Querier interface {
 	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
 	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
+	FrozenInvocation(ctx context.Context, arg FrozenInvocationParams) (ApplicationTraceInvocation, error)
+	FrozenTrace(ctx context.Context, arg FrozenTraceParams) (ApplicationTraceRun, error)
 	GetAPIApp(ctx context.Context, arg GetAPIAppParams) (GetAPIAppRow, error)
 	GetAppKey(ctx context.Context, token string) (GetAppKeyRow, error)
 	GetDatasetKey(ctx context.Context, secret string) (GetDatasetKeyRow, error)
@@ -546,6 +548,8 @@ type Querier interface {
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InsertTraceBatch(ctx context.Context, arg InsertTraceBatchParams) (int64, error)
 	InsertTraceConfig(ctx context.Context, arg InsertTraceConfigParams) (int64, error)
+	InsertTraceInvocation(ctx context.Context, arg InsertTraceInvocationParams) error
+	InsertTraceSnapshot(ctx context.Context, arg InsertTraceSnapshotParams) error
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
@@ -697,6 +701,7 @@ type Querier interface {
 	LockTraceDelivery(ctx context.Context, arg LockTraceDeliveryParams) (LockTraceDeliveryRow, error)
 	LockTraceIngestion(ctx context.Context, run string) (LockTraceIngestionRow, error)
 	LockTraceRevision(ctx context.Context, arg LockTraceRevisionParams) (string, error)
+	LockTraceSnapshot(ctx context.Context, arg LockTraceSnapshotParams) (ApplicationTraceRun, error)
 	LockTransferOwner(ctx context.Context, ownerID string) error
 	LockTriggerSubscription(ctx context.Context, arg LockTriggerSubscriptionParams) (string, error)
 	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
@@ -1115,6 +1120,7 @@ type Querier interface {
 	// Resolve a message or node through its owning app, never through the
 	// tracking table alone. A direct trace takes precedence over a parent run.
 	TraceRunStatus(ctx context.Context, arg TraceRunStatusParams) (TraceRunStatusRow, error)
+	TraceSourceSettings(ctx context.Context, arg TraceSourceSettingsParams) ([]TraceSourceSettingsRow, error)
 	TransferMemberApps(ctx context.Context, arg TransferMemberAppsParams) error
 	TransferMemberDatasets(ctx context.Context, arg TransferMemberDatasetsParams) error
 	TransferMemberSpace(ctx context.Context, arg TransferMemberSpaceParams) (int64, error)

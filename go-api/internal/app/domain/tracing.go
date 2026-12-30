@@ -67,6 +67,9 @@ type TraceQueue interface {
 
 type Tracing interface {
 	TraceQueue
+	FrozenTrace(context.Context, TraceOrigin) (TraceSnapshot, error)
+	FreezeTrace(context.Context, TraceOrigin) (TraceSnapshot, error)
+	OpenTraceInvocation(ctx context.Context, tenant, run string, a TraceAttempt) (TraceSnapshot, TraceInvocation, error)
 	IngestTrace(ctx context.Context, batch AgentTraceBatch, maxSpans, maxBytes int) error
 	TraceRun(ctx context.Context, sc Scope, source TraceSource) (TraceRunStatus, error)
 	TracePolicy(context.Context, Scope) (TracePolicy, error)
