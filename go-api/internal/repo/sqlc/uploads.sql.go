@@ -94,6 +94,7 @@ AND f.created_by=$3::text::uuid AND f.key=$4
 AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.tenant_id=f.tenant_id AND (d.file_id=f.id::text OR strpos(d.data_source_info,f.id::text)>0))
 AND NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=f.tenant_id AND b.attachment_id=f.id)
 AND NOT EXISTS(SELECT 1 FROM human_input_form_upload_files h WHERE h.tenant_id=f.tenant_id AND h.upload_file_id=f.id)
+AND NOT EXISTS(SELECT 1 FROM knowledge_fs_staged_uploads s WHERE s.tenant_id=f.tenant_id AND s.upload_file_id=f.id)
 `
 
 type DiscardNewUploadParams struct {

@@ -326,6 +326,7 @@ type Querier interface {
 	ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error
 	ClearSkillFiles(ctx context.Context, skill string) error
 	ClearSkillTags(ctx context.Context, arg ClearSkillTagsParams) error
+	ClearStageReleases(ctx context.Context, stages []string) error
 	ClearStoredToolLabels(ctx context.Context, arg ClearStoredToolLabelsParams) error
 	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
 	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
@@ -342,6 +343,7 @@ type Querier interface {
 	// A link may have been replaced while OAuth workspace provisioning ran.
 	// Recheck the binding before issuing any session for this subject.
 	CompleteSocialLogin(ctx context.Context, arg CompleteSocialLoginParams) (int64, error)
+	CompleteStagedUpload(ctx context.Context, arg CompleteStagedUploadParams) (int64, error)
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
 	ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error)
@@ -567,6 +569,7 @@ type Querier interface {
 	ExpireMessageTasks(ctx context.Context, arg ExpireMessageTasksParams) error
 	ExpireOAuthBearer(ctx context.Context, arg ExpireOAuthBearerParams) error
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
+	ExpireStagedUploads(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
 	ExploreBanners(ctx context.Context, language string) ([]ExploreBannersRow, error)
@@ -874,6 +877,7 @@ type Querier interface {
 	LockSpaceRegistration(ctx context.Context, arg LockSpaceRegistrationParams) (int64, error)
 	LockSpaceRepair(ctx context.Context, arg LockSpaceRepairParams) (string, error)
 	LockSpaceRevision(ctx context.Context, arg LockSpaceRevisionParams) (LockSpaceRevisionRow, error)
+	LockStagedUpload(ctx context.Context, arg LockStagedUploadParams) (LockStagedUploadRow, error)
 	LockSyncSources(ctx context.Context, arg LockSyncSourcesParams) ([]LockSyncSourcesRow, error)
 	LockTagPool(ctx context.Context, scope string) error
 	LockTagTarget(ctx context.Context, arg LockTagTargetParams) (bool, error)
@@ -1022,6 +1026,7 @@ type Querier interface {
 	PolicyMemberProfiles(ctx context.Context, arg PolicyMemberProfilesParams) ([]PolicyMemberProfilesRow, error)
 	PolicyResourceMaintainer(ctx context.Context, arg PolicyResourceMaintainerParams) (string, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
+	PrepareStageSession(ctx context.Context, arg PrepareStageSessionParams) (int64, error)
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
 	PrincipalSpaceGrants(ctx context.Context, arg PrincipalSpaceGrantsParams) ([]PrincipalSpaceGrantsRow, error)
 	PriorSpaceCreation(ctx context.Context, arg PriorSpaceCreationParams) (PriorSpaceCreationRow, error)
@@ -1298,6 +1303,7 @@ type Querier interface {
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
 	SetSpaceBackground(ctx context.Context, arg SetSpaceBackgroundParams) error
 	SetSpaceVisibility(ctx context.Context, arg SetSpaceVisibilityParams) error
+	SetStageStatus(ctx context.Context, arg SetStageStatusParams) (int64, error)
 	SetTracePolicy(ctx context.Context, arg SetTracePolicyParams) (int64, error)
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)
@@ -1348,6 +1354,8 @@ type Querier interface {
 	StageInitialSource(ctx context.Context, arg StageInitialSourceParams) (int64, error)
 	StageNetworkCleanup(ctx context.Context, arg StageNetworkCleanupParams) error
 	StageSegmentSummary(ctx context.Context, arg StageSegmentSummaryParams) (int64, error)
+	StageSpaceUpload(ctx context.Context, arg StageSpaceUploadParams) (pgtype.Timestamp, error)
+	StagedFilesToRelease(ctx context.Context, arg StagedFilesToReleaseParams) ([]StagedFilesToReleaseRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error

@@ -226,9 +226,6 @@ CREATE TABLE whitelists (
 );
 
 -- File ownership projections. api/models/{knowledge_fs,agent}.py
-CREATE TABLE public.knowledge_fs_staged_uploads (
-    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, upload_file_id uuid NOT NULL
-);
 CREATE TABLE public.knowledge_fs_upgrade_jobs (
     id uuid PRIMARY KEY, tenant_id uuid NOT NULL, new_control_space_id uuid
 );
@@ -1309,3 +1306,35 @@ CREATE TABLE public.knowledge_agent_grant_spaces (
 );
 ALTER TABLE ONLY public.knowledge_agent_grant_spaces
     ADD CONSTRAINT knowledge_agent_grant_space_pkey PRIMARY KEY (grant_id, control_space_id);
+
+CREATE TABLE public.knowledge_fs_staged_uploads (
+    tenant_id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    upload_file_id uuid NOT NULL,
+    file_name character varying(512) NOT NULL,
+    content_type character varying(255) NOT NULL,
+    size_bytes bigint NOT NULL,
+    checksum_sha256_base64 character varying(255) NOT NULL,
+    expires_at timestamp without time zone NOT NULL,
+    status character varying(16) DEFAULT 'uploaded'::character varying NOT NULL,
+    control_space_id uuid,
+    knowledge_space_id uuid,
+    upload_session_id uuid,
+    document_asset_id uuid,
+    compilation_job_id uuid,
+    claimed_at timestamp without time zone,
+    last_error_code character varying(128),
+    row_version bigint DEFAULT 0 NOT NULL,
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT knowledge_fs_staged_uploads_kfs_staged_upload_claimed_f_5070 CHECK (((((status)::text = 'claimed'::text) AND (control_space_id IS NOT NULL) AND (knowledge_space_id IS NOT NULL) AND (upload_session_id IS NOT NULL) AND (document_asset_id IS NOT NULL) AND (compilation_job_id IS NOT NULL) AND (claimed_at IS NOT NULL)) OR (((status)::text <> 'claimed'::text) AND (claimed_at IS NULL)))),
+    CONSTRAINT knowledge_fs_staged_uploads_kfs_staged_upload_session_s_7525 CHECK ((((upload_session_id IS NULL) AND (knowledge_space_id IS NULL)) OR ((upload_session_id IS NOT NULL) AND (knowledge_space_id IS NOT NULL) AND (control_space_id IS NOT NULL)))),
+    CONSTRAINT knowledge_fs_staged_uploads_kfs_staged_upload_size_ck_check CHECK ((size_bytes > 0)),
+    CONSTRAINT knowledge_fs_staged_uploads_kfs_staged_upload_status_ck_check CHECK (((status)::text = ANY ((ARRAY['uploaded'::character varying, 'claiming'::character varying, 'claimed'::character varying, 'failed'::character varying, 'aborted'::character varying, 'expired'::character varying])::text[]))),
+    CONSTRAINT knowledge_fs_staged_uploads_kfs_staged_upload_version_ck_check CHECK ((row_version >= 0))
+);
+ALTER TABLE ONLY public.knowledge_fs_staged_uploads
+    ADD CONSTRAINT kfs_staged_upload_file_uq UNIQUE (upload_file_id);
+ALTER TABLE ONLY public.knowledge_fs_staged_uploads
+    ADD CONSTRAINT kfs_staged_upload_pkey PRIMARY KEY (id);
