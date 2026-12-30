@@ -129,15 +129,26 @@ func (b mailBrand) message(kind, lang, enabled, to string, values map[string]str
 	if err != nil {
 		return out, err
 	}
-	if kind == "owner_transfer_old_notify" {
+	switch kind {
+	case "owner_transfer_old_notify":
 		kind = "owner_transfer_new_notify"
+	case "change_email_old":
+		kind = "change_email_new"
+	}
+	var details []string
+	if kind == "change_email_new" {
+		key := "details"
+		if b.Enabled {
+			key = "branded_details"
+		}
+		details = strings.Split(localized[key], "\n")
 	}
 	tpl, err := template.New("base.html").Option("missingkey=error").ParseFS(accountTemplates, "email/base.html", "email/"+kind+".html")
 	if err != nil {
 		return out, err
 	}
 	var body strings.Builder
-	if err = tpl.Execute(&body, fields{"Direction": direction, "Locale": locale, "Branded": b.Enabled, "Copy": localized, "Values": values}); err != nil {
+	if err = tpl.Execute(&body, fields{"Direction": direction, "Locale": locale, "Branded": b.Enabled, "Copy": localized, "Values": values, "Details": details}); err != nil {
 		return out, err
 	}
 	out = domain.AccountMail{ID: uuid.NewString(), To: to, Subject: strings.NewReplacer("\r", " ", "\n", " ").Replace(localized["subject"]), HTML: body.String()}

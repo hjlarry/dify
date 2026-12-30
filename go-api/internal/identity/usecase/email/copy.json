@@ -103,6 +103,33 @@
       "title": "رمز تسجيل دخولك إلى {application_title}",
       "description": "انسخ هذا الرمز والصقه. تنتهي صلاحيته بعد 5 دقائق.",
       "tips": "إذا لم تطلب تسجيل الدخول، يمكنك تجاهل هذه الرسالة بأمان."
+    },
+    "change_email_completed": {
+      "subject": "تم تغيير عنوان البريد الإلكتروني لتسجيل دخولك",
+      "logo_alt": "شعار Dify",
+      "title": "تم تغيير عنوان البريد الإلكتروني لتسجيل دخولك",
+      "description": "يمكنك الآن تسجيل الدخول إلى {application_title} باستخدام عنوان بريدك الإلكتروني الجديد:",
+      "support_prefix": "إذا لم تُجرِ هذا التغيير، فأرسل رسالة إلى ",
+      "support_suffix": ".",
+      "branded_tips": "إذا لم تُجرِ هذا التغيير، فتجاهل هذه الرسالة أو اتصل بالدعم فورًا."
+    },
+    "change_email_old": {
+      "subject": "التحقق من عنوان بريدك الإلكتروني الحالي",
+      "logo_alt": "شعار Dify",
+      "title": "تأكيد طلب تغيير عنوان البريد الإلكتروني",
+      "details": "تلقّينا طلبًا لتغيير عنوان البريد الإلكتروني المرتبط بحسابك على {application_title}.\nلتأكيد هذا الإجراء، استخدم رمز التحقق أدناه.",
+      "branded_details": "تلقّينا طلبًا لتغيير عنوان البريد الإلكتروني المرتبط بحسابك.\nلتأكيد هذا الإجراء، استخدم رمز التحقق أدناه.",
+      "validity": "تنتهي صلاحية هذا الرمز بعد 5 دقائق:",
+      "tips": "إذا لم تقدّم هذا الطلب، فتجاهل هذه الرسالة أو اتصل بالدعم فورًا."
+    },
+    "change_email_new": {
+      "subject": "تأكيد عنوان بريدك الإلكتروني الجديد",
+      "logo_alt": "شعار Dify",
+      "title": "أكّد عنوان بريدك الإلكتروني الجديد",
+      "details": "أنت بصدد تغيير عنوان البريد الإلكتروني المرتبط بحسابك على {application_title}.\nلتأكيد هذا الإجراء، استخدم رمز التحقق أدناه.",
+      "branded_details": "أنت بصدد تغيير عنوان البريد الإلكتروني المرتبط بحسابك.\nلتأكيد هذا الإجراء، استخدم رمز التحقق أدناه.",
+      "validity": "تنتهي صلاحية هذا الرمز بعد 5 دقائق:",
+      "tips": "إذا لم تقدّم هذا الطلب، فتجاهل هذه الرسالة أو اتصل بالدعم فورًا."
     }
   },
   "de-DE": {
@@ -209,6 +236,33 @@
       "title": "Dein Anmeldecode für {application_title}",
       "description": "Kopiere diesen Code und füge ihn ein. Er ist nur 5 Minuten lang gültig.",
       "tips": "Wenn du keine Anmeldung angefordert hast, kannst du diese E-Mail einfach ignorieren."
+    },
+    "change_email_completed": {
+      "subject": "Deine E-Mail-Adresse für die Anmeldung wurde geändert",
+      "logo_alt": "Dify-Logo",
+      "title": "Deine E-Mail-Adresse für die Anmeldung wurde geändert",
+      "description": "Du kannst dich jetzt mit deiner neuen E-Mail-Adresse bei {application_title} anmelden:",
+      "support_prefix": "Wenn du diese Änderung nicht vorgenommen hast, schreibe an ",
+      "support_suffix": ".",
+      "branded_tips": "Wenn du diese Änderung nicht vorgenommen hast, ignoriere diese E-Mail oder kontaktiere umgehend den Support."
+    },
+    "change_email_old": {
+      "subject": "Bestätige deine aktuelle E-Mail-Adresse",
+      "logo_alt": "Dify-Logo",
+      "title": "Bestätige die Änderung deiner E-Mail-Adresse",
+      "details": "Wir haben eine Anfrage erhalten, die mit deinem Konto bei {application_title} verknüpfte E-Mail-Adresse zu ändern.\nVerwende zur Bestätigung den folgenden Bestätigungscode.",
+      "branded_details": "Wir haben eine Anfrage erhalten, die mit deinem Konto verknüpfte E-Mail-Adresse zu ändern.\nVerwende zur Bestätigung den folgenden Bestätigungscode.",
+      "validity": "Dieser Code ist nur 5 Minuten lang gültig:",
+      "tips": "Wenn du diese Änderung nicht angefordert hast, ignoriere diese E-Mail oder kontaktiere umgehend den Support."
+    },
+    "change_email_new": {
+      "subject": "Bestätige deine neue E-Mail-Adresse",
+      "logo_alt": "Dify-Logo",
+      "title": "Bestätige deine neue E-Mail-Adresse",
+      "details": "Du änderst gerade die E-Mail-Adresse für dein Konto bei {application_title}.\nVerwende zur Bestätigung den folgenden Bestätigungscode.",
+      "branded_details": "Du änderst gerade die E-Mail-Adresse für dein Konto.\nVerwende zur Bestätigung den folgenden Bestätigungscode.",
+      "validity": "Dieser Code ist nur 5 Minuten lang gültig:",
+      "tips": "Wenn du diese Änderung nicht angefordert hast, ignoriere diese E-Mail oder kontaktiere umgehend den Support."
     }
   },
   "en-US": {
@@ -315,6 +369,33 @@
       "title": "Your login code for {application_title}",
       "description": "Copy and paste this code, this code will only be valid for the next 5 minutes.",
       "tips": "If you didn't request a login, don't worry. You can safely ignore this email."
+    },
+    "change_email_completed": {
+      "subject": "Your login email has been changed",
+      "logo_alt": "Dify Logo",
+      "title": "Your login email has been changed",
+      "description": "You can now log into {application_title} with your new email address:",
+      "support_prefix": "If you did not make this change, email ",
+      "support_suffix": ".",
+      "branded_tips": "If you did not make this change, please ignore this email or contact support immediately."
+    },
+    "change_email_old": {
+      "subject": "Check your current email",
+      "logo_alt": "Dify Logo",
+      "title": "Verify Your Request to Change Email",
+      "details": "We received a request to change the email address associated with your {application_title} account.\nTo confirm this action, please use the verification code below.",
+      "branded_details": "We received a request to change the email address associated with your account.\nTo confirm this action, please use the verification code below.",
+      "validity": "This code will only be valid for the next 5 minutes:",
+      "tips": "If you didn’t make this request, please ignore this email or contact support immediately."
+    },
+    "change_email_new": {
+      "subject": "Confirm your new email address",
+      "logo_alt": "Dify Logo",
+      "title": "Confirm Your New Email Address",
+      "details": "You’re updating the email address linked to your {application_title} account.\nTo confirm this action, please use the verification code below.",
+      "branded_details": "You're updating the email address linked to your account.\nTo confirm this action, please use the verification code below.",
+      "validity": "This code will only be valid for the next 5 minutes:",
+      "tips": "If you didn’t make this request, please ignore this email or contact support immediately."
     }
   },
   "es-ES": {
@@ -421,6 +502,33 @@
       "title": "Tu código de acceso a {application_title}",
       "description": "Copia y pega este código. Solo es válido durante 5 minutos.",
       "tips": "Si no has solicitado iniciar sesión, puedes ignorar este correo."
+    },
+    "change_email_completed": {
+      "subject": "Se ha cambiado la dirección de correo con la que inicias sesión",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Se ha cambiado la dirección de correo con la que inicias sesión",
+      "description": "Ya puedes iniciar sesión en {application_title} con tu nueva dirección de correo:",
+      "support_prefix": "Si no has hecho este cambio, escribe a ",
+      "support_suffix": ".",
+      "branded_tips": "Si no has hecho este cambio, ignora este correo o ponte en contacto con el equipo de soporte de inmediato."
+    },
+    "change_email_old": {
+      "subject": "Verifica tu dirección de correo actual",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Verifica tu solicitud de cambio de correo electrónico",
+      "details": "Hemos recibido una solicitud para cambiar la dirección de correo asociada a tu cuenta de {application_title}.\nPara confirmar el cambio, usa el código de verificación que aparece a continuación.",
+      "branded_details": "Hemos recibido una solicitud para cambiar la dirección de correo asociada a tu cuenta.\nPara confirmar el cambio, usa el código de verificación que aparece a continuación.",
+      "validity": "Este código solo es válido durante 5 minutos:",
+      "tips": "Si no has solicitado el cambio, ignora este correo o ponte en contacto con el equipo de soporte de inmediato."
+    },
+    "change_email_new": {
+      "subject": "Confirma tu nueva dirección de correo electrónico",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Confirma tu nueva dirección de correo electrónico",
+      "details": "Estás cambiando la dirección de correo asociada a tu cuenta de {application_title}.\nPara confirmar el cambio, usa el código de verificación que aparece a continuación.",
+      "branded_details": "Estás cambiando la dirección de correo asociada a tu cuenta.\nPara confirmar el cambio, usa el código de verificación que aparece a continuación.",
+      "validity": "Este código solo es válido durante 5 minutos:",
+      "tips": "Si no has solicitado el cambio, ignora este correo o ponte en contacto con el equipo de soporte de inmediato."
     }
   },
   "fr-FR": {
@@ -527,6 +635,33 @@
       "title": "Votre code de connexion à {application_title}",
       "description": "Copiez et collez ce code. Il n’est valable que pendant 5 minutes.",
       "tips": "Si vous n’avez pas demandé à vous connecter, vous pouvez ignorer cet e-mail."
+    },
+    "change_email_completed": {
+      "subject": "Votre adresse e-mail de connexion a été modifiée",
+      "logo_alt": "Logo de Dify",
+      "title": "Votre adresse e-mail de connexion a été modifiée",
+      "description": "Vous pouvez désormais vous connecter à {application_title} avec votre nouvelle adresse e-mail :",
+      "support_prefix": "Si vous n’avez pas effectué cette modification, écrivez à ",
+      "support_suffix": ".",
+      "branded_tips": "Si vous n’avez pas effectué cette modification, ignorez cet e-mail ou contactez immédiatement l’assistance."
+    },
+    "change_email_old": {
+      "subject": "Vérifiez votre adresse e-mail actuelle",
+      "logo_alt": "Logo de Dify",
+      "title": "Confirmez votre demande de changement d’adresse e-mail",
+      "details": "Nous avons reçu une demande de modification de l’adresse e-mail associée à votre compte {application_title}.\nPour confirmer cette modification, utilisez le code de vérification ci-dessous.",
+      "branded_details": "Nous avons reçu une demande de modification de l’adresse e-mail associée à votre compte.\nPour confirmer cette modification, utilisez le code de vérification ci-dessous.",
+      "validity": "Ce code n’est valable que pendant 5 minutes :",
+      "tips": "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail ou contactez immédiatement l’assistance."
+    },
+    "change_email_new": {
+      "subject": "Confirmez votre nouvelle adresse e-mail",
+      "logo_alt": "Logo de Dify",
+      "title": "Confirmez votre nouvelle adresse e-mail",
+      "details": "Vous êtes en train de modifier l’adresse e-mail associée à votre compte {application_title}.\nPour confirmer cette modification, utilisez le code de vérification ci-dessous.",
+      "branded_details": "Vous êtes en train de modifier l’adresse e-mail associée à votre compte.\nPour confirmer cette modification, utilisez le code de vérification ci-dessous.",
+      "validity": "Ce code n’est valable que pendant 5 minutes :",
+      "tips": "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail ou contactez immédiatement l’assistance."
     }
   },
   "id-ID": {
@@ -633,6 +768,33 @@
       "title": "Kode untuk masuk ke {application_title}",
       "description": "Salin dan tempel kode ini. Kode hanya berlaku selama 5 menit.",
       "tips": "Jika Anda tidak meminta untuk masuk, Anda dapat mengabaikan email ini."
+    },
+    "change_email_completed": {
+      "subject": "Alamat email untuk masuk telah diubah",
+      "logo_alt": "Logo Dify",
+      "title": "Alamat email untuk masuk telah diubah",
+      "description": "Kini Anda dapat masuk ke {application_title} dengan alamat email baru berikut:",
+      "support_prefix": "Jika Anda tidak melakukan perubahan ini, kirim email ke ",
+      "support_suffix": ".",
+      "branded_tips": "Jika Anda tidak melakukan perubahan ini, abaikan email ini atau segera hubungi tim dukungan."
+    },
+    "change_email_old": {
+      "subject": "Periksa alamat email Anda saat ini",
+      "logo_alt": "Logo Dify",
+      "title": "Verifikasi permintaan perubahan alamat email",
+      "details": "Kami menerima permintaan untuk mengubah alamat email yang terhubung ke akun {application_title} Anda.\nUntuk mengonfirmasi perubahan ini, gunakan kode verifikasi di bawah.",
+      "branded_details": "Kami menerima permintaan untuk mengubah alamat email yang terhubung ke akun Anda.\nUntuk mengonfirmasi perubahan ini, gunakan kode verifikasi di bawah.",
+      "validity": "Kode ini hanya berlaku selama 5 menit:",
+      "tips": "Jika Anda tidak mengajukan permintaan ini, abaikan email ini atau segera hubungi tim dukungan."
+    },
+    "change_email_new": {
+      "subject": "Konfirmasi alamat email baru Anda",
+      "logo_alt": "Logo Dify",
+      "title": "Konfirmasi alamat email baru",
+      "details": "Anda sedang mengubah alamat email yang terhubung ke akun {application_title} Anda.\nUntuk mengonfirmasi perubahan ini, gunakan kode verifikasi di bawah.",
+      "branded_details": "Anda sedang mengubah alamat email yang terhubung ke akun Anda.\nUntuk mengonfirmasi perubahan ini, gunakan kode verifikasi di bawah.",
+      "validity": "Kode ini hanya berlaku selama 5 menit:",
+      "tips": "Jika Anda tidak mengajukan permintaan ini, abaikan email ini atau segera hubungi tim dukungan."
     }
   },
   "it-IT": {
@@ -739,6 +901,33 @@
       "title": "Il tuo codice di accesso a {application_title}",
       "description": "Copia e incolla questo codice. È valido solo per 5 minuti.",
       "tips": "Se non hai richiesto l’accesso, puoi ignorare questa email."
+    },
+    "change_email_completed": {
+      "subject": "Il tuo indirizzo email di accesso è stato modificato",
+      "logo_alt": "Logo di Dify",
+      "title": "Il tuo indirizzo email di accesso è stato modificato",
+      "description": "Ora puoi accedere a {application_title} con il tuo nuovo indirizzo email:",
+      "support_prefix": "Se non hai apportato questa modifica, scrivi a ",
+      "support_suffix": ".",
+      "branded_tips": "Se non hai apportato questa modifica, ignora questa email o contatta subito l’assistenza."
+    },
+    "change_email_old": {
+      "subject": "Verifica il tuo indirizzo email attuale",
+      "logo_alt": "Logo di Dify",
+      "title": "Verifica la richiesta di modifica dell’indirizzo email",
+      "details": "Abbiamo ricevuto una richiesta di modifica dell’indirizzo email associato al tuo account su {application_title}.\nPer confermare la modifica, usa il codice di verifica qui sotto.",
+      "branded_details": "Abbiamo ricevuto una richiesta di modifica dell’indirizzo email associato al tuo account.\nPer confermare la modifica, usa il codice di verifica qui sotto.",
+      "validity": "Questo codice è valido solo per 5 minuti:",
+      "tips": "Se non hai fatto questa richiesta, ignora questa email o contatta subito l’assistenza."
+    },
+    "change_email_new": {
+      "subject": "Conferma il tuo nuovo indirizzo email",
+      "logo_alt": "Logo di Dify",
+      "title": "Conferma il tuo nuovo indirizzo email",
+      "details": "Stai modificando l’indirizzo email associato al tuo account su {application_title}.\nPer confermare la modifica, usa il codice di verifica qui sotto.",
+      "branded_details": "Stai modificando l’indirizzo email associato al tuo account.\nPer confermare la modifica, usa il codice di verifica qui sotto.",
+      "validity": "Questo codice è valido solo per 5 minuti:",
+      "tips": "Se non hai fatto questa richiesta, ignora questa email o contatta subito l’assistenza."
     }
   },
   "ja-JP": {
@@ -845,6 +1034,33 @@
       "title": "{application_title} のログイン認証コード",
       "description": "このコードをコピーし、画面の入力欄に貼り付けてください。有効期限は 5 分です。",
       "tips": "このログイン操作にお心当たりがない場合は、本メールへの対応は不要です。"
+    },
+    "change_email_completed": {
+      "subject": "ログイン用メールアドレスが変更されました",
+      "logo_alt": "Dify のロゴ",
+      "title": "ログイン用メールアドレスが変更されました",
+      "description": "今後は、以下の新しいメールアドレスで {application_title} にログインできます。",
+      "support_prefix": "この変更にお心当たりがない場合は、すぐに ",
+      "support_suffix": " までご連絡ください。",
+      "branded_tips": "この変更にお心当たりがない場合は、すぐにサポートへお問い合わせください。"
+    },
+    "change_email_old": {
+      "subject": "現在のメールアドレスの確認",
+      "logo_alt": "Dify のロゴ",
+      "title": "メールアドレスの変更手続きのご確認",
+      "details": "{application_title} アカウントに登録されているメールアドレスの変更リクエストを受け付けました。\n現在のメールアドレスを確認するため、以下の確認コードを入力してください。",
+      "branded_details": "アカウントに登録されているメールアドレスの変更リクエストを受け付けました。\n現在のメールアドレスを確認するため、以下の確認コードを入力してください。",
+      "validity": "コードの有効期限は 5 分です。",
+      "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。ご不安な場合は、すぐにサポートへお問い合わせください。"
+    },
+    "change_email_new": {
+      "subject": "新しいメールアドレスの確認",
+      "logo_alt": "Dify のロゴ",
+      "title": "新しいメールアドレスのご確認",
+      "details": "{application_title} アカウントの新しいメールアドレスとして、このアドレスを登録するリクエストを受け付けました。\n新しいメールアドレスを確認するため、以下の確認コードを入力してください。",
+      "branded_details": "アカウントの新しいメールアドレスとして、このアドレスを登録するリクエストを受け付けました。\n新しいメールアドレスを確認するため、以下の確認コードを入力してください。",
+      "validity": "コードの有効期限は 5 分です。",
+      "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。ご不安な場合は、すぐにサポートへお問い合わせください。"
     }
   },
   "ko-KR": {
@@ -951,6 +1167,33 @@
       "title": "{application_title}에 로그인할 때 사용할 인증 코드",
       "description": "이 코드를 복사하여 붙여넣으세요. 코드는 5분 동안만 유효합니다.",
       "tips": "로그인을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다."
+    },
+    "change_email_completed": {
+      "subject": "로그인 이메일 주소가 변경되었습니다",
+      "logo_alt": "Dify 로고",
+      "title": "로그인 이메일 주소가 변경되었습니다",
+      "description": "이제 아래의 새 이메일 주소로 {application_title}에 로그인할 수 있습니다.",
+      "support_prefix": "직접 변경하지 않으셨다면 ",
+      "support_suffix": "로 이메일을 보내 주세요.",
+      "branded_tips": "직접 변경하지 않으셨다면 이 이메일을 무시하거나 즉시 지원팀에 문의하세요."
+    },
+    "change_email_old": {
+      "subject": "현재 이메일 주소 확인",
+      "logo_alt": "Dify 로고",
+      "title": "이메일 주소 변경 요청을 확인하세요",
+      "details": "{application_title} 계정에 연결된 이메일 주소를 변경해 달라는 요청을 받았습니다.\n변경을 확인하려면 아래 인증 코드를 입력하세요.",
+      "branded_details": "계정에 연결된 이메일 주소를 변경해 달라는 요청을 받았습니다.\n변경을 확인하려면 아래 인증 코드를 입력하세요.",
+      "validity": "이 코드는 5분 동안만 유효합니다.",
+      "tips": "이 요청을 하지 않으셨다면 이 이메일을 무시하거나 즉시 지원팀에 문의하세요."
+    },
+    "change_email_new": {
+      "subject": "새 이메일 주소를 확인하세요",
+      "logo_alt": "Dify 로고",
+      "title": "새 이메일 주소 확인",
+      "details": "{application_title} 계정에 연결된 이메일 주소를 변경하고 있습니다.\n변경을 확인하려면 아래 인증 코드를 입력하세요.",
+      "branded_details": "계정에 연결된 이메일 주소를 변경하고 있습니다.\n변경을 확인하려면 아래 인증 코드를 입력하세요.",
+      "validity": "이 코드는 5분 동안만 유효합니다.",
+      "tips": "이 요청을 하지 않으셨다면 이 이메일을 무시하거나 즉시 지원팀에 문의하세요."
     }
   },
   "nl-NL": {
@@ -1057,6 +1300,33 @@
       "title": "Je inlogcode voor {application_title}",
       "description": "Kopieer en plak deze code. Hij is maar 5 minuten geldig.",
       "tips": "Als je niet hebt geprobeerd in te loggen, kun je deze e-mail negeren."
+    },
+    "change_email_completed": {
+      "subject": "Je e-mailadres voor inloggen is gewijzigd",
+      "logo_alt": "Dify-logo",
+      "title": "Je e-mailadres voor inloggen is gewijzigd",
+      "description": "Je kunt nu met je nieuwe e-mailadres inloggen bij {application_title}:",
+      "support_prefix": "Als je deze wijziging niet hebt doorgevoerd, stuur dan een e-mail naar ",
+      "support_suffix": ".",
+      "branded_tips": "Als je deze wijziging niet hebt doorgevoerd, negeer deze e-mail dan of neem direct contact op met support."
+    },
+    "change_email_old": {
+      "subject": "Verifieer je huidige e-mailadres",
+      "logo_alt": "Dify-logo",
+      "title": "Bevestig je verzoek om je e-mailadres te wijzigen",
+      "details": "We hebben een verzoek ontvangen om het e-mailadres van je account bij {application_title} te wijzigen.\nGebruik de onderstaande verificatiecode om deze wijziging te bevestigen.",
+      "branded_details": "We hebben een verzoek ontvangen om het e-mailadres van je account te wijzigen.\nGebruik de onderstaande verificatiecode om deze wijziging te bevestigen.",
+      "validity": "Deze code blijft nog 5 minuten geldig:",
+      "tips": "Als je dit niet hebt aangevraagd, negeer deze e-mail dan of neem direct contact op met support."
+    },
+    "change_email_new": {
+      "subject": "Bevestig je nieuwe e-mailadres",
+      "logo_alt": "Dify-logo",
+      "title": "Bevestig je nieuwe e-mailadres",
+      "details": "Je wijzigt het e-mailadres van je account bij {application_title}.\nGebruik de onderstaande verificatiecode om deze wijziging te bevestigen.",
+      "branded_details": "Je wijzigt het e-mailadres van je account.\nGebruik de onderstaande verificatiecode om deze wijziging te bevestigen.",
+      "validity": "Deze code blijft nog 5 minuten geldig:",
+      "tips": "Als je dit niet hebt aangevraagd, negeer deze e-mail dan of neem direct contact op met support."
     }
   },
   "pl-PL": {
@@ -1163,6 +1433,33 @@
       "title": "Twój kod logowania do {application_title}",
       "description": "Skopiuj i wklej ten kod. Jest on ważny przez 5 minut.",
       "tips": "Jeśli próba logowania nie pochodzi od Ciebie, możesz zignorować tę wiadomość."
+    },
+    "change_email_completed": {
+      "subject": "Zmieniono adres e-mail używany do logowania",
+      "logo_alt": "Logo Dify",
+      "title": "Zmieniono adres e-mail używany do logowania",
+      "description": "Możesz już zalogować się do {application_title} przy użyciu nowego adresu e-mail:",
+      "support_prefix": "Jeśli ta zmiana nie pochodzi od Ciebie, napisz na adres ",
+      "support_suffix": ".",
+      "branded_tips": "Jeśli ta zmiana nie pochodzi od Ciebie, zignoruj tę wiadomość lub niezwłocznie skontaktuj się z pomocą techniczną."
+    },
+    "change_email_old": {
+      "subject": "Sprawdź obecny adres e-mail",
+      "logo_alt": "Logo Dify",
+      "title": "Potwierdź prośbę o zmianę adresu e-mail",
+      "details": "Otrzymaliśmy prośbę o zmianę adresu e-mail powiązanego z Twoim kontem w {application_title}.\nAby potwierdzić tę czynność, użyj poniższego kodu.",
+      "branded_details": "Otrzymaliśmy prośbę o zmianę adresu e-mail powiązanego z Twoim kontem.\nAby potwierdzić tę czynność, użyj poniższego kodu.",
+      "validity": "Ten kod jest ważny przez 5 minut:",
+      "tips": "Jeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość lub niezwłocznie skontaktuj się z pomocą techniczną."
+    },
+    "change_email_new": {
+      "subject": "Potwierdź nowy adres e-mail",
+      "logo_alt": "Logo Dify",
+      "title": "Potwierdź nowy adres e-mail",
+      "details": "Zmieniasz adres e-mail powiązany z Twoim kontem w {application_title}.\nAby potwierdzić tę czynność, użyj poniższego kodu.",
+      "branded_details": "Zmieniasz adres e-mail powiązany z Twoim kontem.\nAby potwierdzić tę czynność, użyj poniższego kodu.",
+      "validity": "Ten kod jest ważny przez 5 minut:",
+      "tips": "Jeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość lub niezwłocznie skontaktuj się z pomocą techniczną."
     }
   },
   "pt-BR": {
@@ -1269,6 +1566,33 @@
       "title": "Seu código de acesso ao {application_title}",
       "description": "Copie e cole este código. Ele só é válido pelos próximos 5 minutos.",
       "tips": "Se você não solicitou o acesso, pode ignorar este e-mail."
+    },
+    "change_email_completed": {
+      "subject": "Seu e-mail de acesso foi alterado",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Seu e-mail de acesso foi alterado",
+      "description": "Agora você pode entrar no {application_title} com seu novo endereço de e-mail:",
+      "support_prefix": "Se você não fez essa alteração, escreva para ",
+      "support_suffix": ".",
+      "branded_tips": "Se você não fez essa alteração, ignore este e-mail ou entre em contato com o suporte imediatamente."
+    },
+    "change_email_old": {
+      "subject": "Verifique seu endereço de e-mail atual",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Confirme a solicitação de alteração de e-mail",
+      "details": "Recebemos uma solicitação para alterar o e-mail vinculado à sua conta no {application_title}.\nPara confirmar a alteração, use o código de verificação abaixo.",
+      "branded_details": "Recebemos uma solicitação para alterar o e-mail vinculado à sua conta.\nPara confirmar a alteração, use o código de verificação abaixo.",
+      "validity": "Este código só é válido pelos próximos 5 minutos:",
+      "tips": "Se você não fez essa solicitação, ignore este e-mail ou entre em contato com o suporte imediatamente."
+    },
+    "change_email_new": {
+      "subject": "Confirme seu novo endereço de e-mail",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Confirme seu novo endereço de e-mail",
+      "details": "Você está alterando o e-mail vinculado à sua conta no {application_title}.\nPara confirmar a alteração, use o código de verificação abaixo.",
+      "branded_details": "Você está alterando o e-mail vinculado à sua conta.\nPara confirmar a alteração, use o código de verificação abaixo.",
+      "validity": "Este código só é válido pelos próximos 5 minutos:",
+      "tips": "Se você não fez essa solicitação, ignore este e-mail ou entre em contato com o suporte imediatamente."
     }
   },
   "ro-RO": {
@@ -1375,6 +1699,33 @@
       "title": "Codul tău de autentificare în {application_title}",
       "description": "Copiază și inserează acest cod. Este valabil doar 5 minute.",
       "tips": "Dacă nu ai solicitat autentificarea, poți ignora acest e-mail."
+    },
+    "change_email_completed": {
+      "subject": "Adresa de e-mail folosită la autentificare a fost schimbată",
+      "logo_alt": "Sigla Dify",
+      "title": "Adresa de e-mail folosită la autentificare a fost schimbată",
+      "description": "Acum te poți autentifica în {application_title} cu noua adresă de e-mail:",
+      "support_prefix": "Dacă nu ai făcut această schimbare, scrie la ",
+      "support_suffix": ".",
+      "branded_tips": "Dacă nu ai făcut această schimbare, ignoră acest e-mail sau contactează imediat echipa de asistență."
+    },
+    "change_email_old": {
+      "subject": "Verifică adresa de e-mail actuală",
+      "logo_alt": "Sigla Dify",
+      "title": "Verifică solicitarea de schimbare a adresei de e-mail",
+      "details": "Am primit o solicitare de schimbare a adresei de e-mail asociate contului tău din {application_title}.\nPentru a confirma schimbarea, folosește codul de verificare de mai jos.",
+      "branded_details": "Am primit o solicitare de schimbare a adresei de e-mail asociate contului tău.\nPentru a confirma schimbarea, folosește codul de verificare de mai jos.",
+      "validity": "Acest cod este valabil doar 5 minute:",
+      "tips": "Dacă nu ai făcut această solicitare, ignoră acest e-mail sau contactează imediat echipa de asistență."
+    },
+    "change_email_new": {
+      "subject": "Confirmă noua adresă de e-mail",
+      "logo_alt": "Sigla Dify",
+      "title": "Confirmă noua adresă de e-mail",
+      "details": "Ești pe cale să schimbi adresa de e-mail asociată contului tău din {application_title}.\nPentru a confirma schimbarea, folosește codul de verificare de mai jos.",
+      "branded_details": "Ești pe cale să schimbi adresa de e-mail asociată contului tău.\nPentru a confirma schimbarea, folosește codul de verificare de mai jos.",
+      "validity": "Acest cod este valabil doar 5 minute:",
+      "tips": "Dacă nu ai făcut această solicitare, ignoră acest e-mail sau contactează imediat echipa de asistență."
     }
   },
   "ru-RU": {
@@ -1481,6 +1832,33 @@
       "title": "Ваш код входа в {application_title}",
       "description": "Скопируйте и вставьте этот код. Он действует 5 минут.",
       "tips": "Если вы не пытались войти, просто проигнорируйте это письмо."
+    },
+    "change_email_completed": {
+      "subject": "Адрес электронной почты для входа изменён",
+      "logo_alt": "Логотип Dify",
+      "title": "Адрес электронной почты для входа изменён",
+      "description": "Теперь вы можете войти в {application_title}, используя новый адрес электронной почты:",
+      "support_prefix": "Если вы не вносили это изменение, напишите по адресу ",
+      "support_suffix": ".",
+      "branded_tips": "Если вы не вносили это изменение, проигнорируйте письмо или сразу обратитесь в службу поддержки."
+    },
+    "change_email_old": {
+      "subject": "Проверьте текущий адрес электронной почты",
+      "logo_alt": "Логотип Dify",
+      "title": "Подтвердите запрос на смену адреса электронной почты",
+      "details": "Мы получили запрос на смену адреса электронной почты вашей учётной записи в {application_title}.\nДля подтверждения используйте код ниже.",
+      "branded_details": "Мы получили запрос на смену адреса электронной почты вашей учётной записи.\nДля подтверждения используйте код ниже.",
+      "validity": "Код действует 5 минут:",
+      "tips": "Если вы не отправляли этот запрос, проигнорируйте письмо или сразу обратитесь в службу поддержки."
+    },
+    "change_email_new": {
+      "subject": "Подтвердите новый адрес электронной почты",
+      "logo_alt": "Логотип Dify",
+      "title": "Подтвердите новый адрес электронной почты",
+      "details": "Вы меняете адрес электронной почты своей учётной записи в {application_title}.\nДля подтверждения используйте код ниже.",
+      "branded_details": "Вы меняете адрес электронной почты своей учётной записи.\nДля подтверждения используйте код ниже.",
+      "validity": "Код действует 5 минут:",
+      "tips": "Если вы не отправляли этот запрос, проигнорируйте письмо или сразу обратитесь в службу поддержки."
     }
   },
   "th-TH": {
@@ -1587,6 +1965,33 @@
       "title": "รหัสสำหรับเข้าสู่ระบบ {application_title} ของคุณ",
       "description": "คัดลอกและวางรหัสนี้ รหัสมีอายุเพียง 5 นาที",
       "tips": "หากไม่ได้ขอเข้าสู่ระบบ คุณสามารถละเว้นอีเมลนี้ได้"
+    },
+    "change_email_completed": {
+      "subject": "เปลี่ยนที่อยู่อีเมลสำหรับเข้าสู่ระบบของคุณแล้ว",
+      "logo_alt": "โลโก้ Dify",
+      "title": "เปลี่ยนที่อยู่อีเมลสำหรับเข้าสู่ระบบของคุณแล้ว",
+      "description": "คุณสามารถใช้ที่อยู่อีเมลใหม่ด้านล่างเพื่อเข้าสู่ระบบ {application_title} ได้แล้ว:",
+      "support_prefix": "หากไม่ได้เปลี่ยนที่อยู่อีเมลนี้ โปรดส่งอีเมลถึง ",
+      "support_suffix": " เพื่อขอความช่วยเหลือ",
+      "branded_tips": "หากไม่ได้เปลี่ยนที่อยู่อีเมลนี้ โปรดละเว้นอีเมลนี้หรือติดต่อทีมช่วยเหลือทันที"
+    },
+    "change_email_old": {
+      "subject": "ยืนยันที่อยู่อีเมลปัจจุบันของคุณ",
+      "logo_alt": "โลโก้ Dify",
+      "title": "ยืนยันคำขอเปลี่ยนที่อยู่อีเมล",
+      "details": "เราได้รับคำขอเปลี่ยนที่อยู่อีเมลที่เชื่อมโยงกับบัญชี {application_title} ของคุณ\nโปรดใช้รหัสยืนยันด้านล่างเพื่อยืนยันการเปลี่ยนแปลง",
+      "branded_details": "เราได้รับคำขอเปลี่ยนที่อยู่อีเมลที่เชื่อมโยงกับบัญชีของคุณ\nโปรดใช้รหัสยืนยันด้านล่างเพื่อยืนยันการเปลี่ยนแปลง",
+      "validity": "รหัสนี้มีอายุเพียง 5 นาที:",
+      "tips": "หากไม่ได้ส่งคำขอนี้ โปรดละเว้นอีเมลนี้หรือติดต่อทีมช่วยเหลือทันที"
+    },
+    "change_email_new": {
+      "subject": "ยืนยันที่อยู่อีเมลใหม่ของคุณ",
+      "logo_alt": "โลโก้ Dify",
+      "title": "ยืนยันที่อยู่อีเมลใหม่",
+      "details": "คุณกำลังเปลี่ยนที่อยู่อีเมลที่เชื่อมโยงกับบัญชี {application_title} ของคุณ\nโปรดใช้รหัสยืนยันด้านล่างเพื่อยืนยันการเปลี่ยนแปลง",
+      "branded_details": "คุณกำลังเปลี่ยนที่อยู่อีเมลที่เชื่อมโยงกับบัญชีของคุณ\nโปรดใช้รหัสยืนยันด้านล่างเพื่อยืนยันการเปลี่ยนแปลง",
+      "validity": "รหัสนี้มีอายุเพียง 5 นาที:",
+      "tips": "หากไม่ได้ส่งคำขอนี้ โปรดละเว้นอีเมลนี้หรือติดต่อทีมช่วยเหลือทันที"
     }
   },
   "tr-TR": {
@@ -1693,6 +2098,33 @@
       "title": "{application_title} için giriş kodunuz",
       "description": "Bu kodu kopyalayıp yapıştırın. Kod 5 dakika geçerlidir.",
       "tips": "Giriş isteği size ait değilse bu e-postayı güvenle yok sayabilirsiniz."
+    },
+    "change_email_completed": {
+      "subject": "Giriş e-posta adresiniz değiştirildi",
+      "logo_alt": "Dify logosu",
+      "title": "Giriş e-posta adresiniz değiştirildi",
+      "description": "Artık yeni e-posta adresinizle {application_title} hesabınıza giriş yapabilirsiniz:",
+      "support_prefix": "Bu değişikliği siz yapmadıysanız şu adrese e-posta gönderin: ",
+      "support_suffix": ".",
+      "branded_tips": "Bu değişikliği siz yapmadıysanız e-postayı yok sayın veya hemen destek ekibiyle iletişime geçin."
+    },
+    "change_email_old": {
+      "subject": "Mevcut e-posta adresinizi doğrulayın",
+      "logo_alt": "Dify logosu",
+      "title": "E-posta adresi değişikliği isteğinizi doğrulayın",
+      "details": "{application_title} hesabınıza bağlı e-posta adresini değiştirme isteği aldık.\nİşlemi onaylamak için aşağıdaki doğrulama kodunu kullanın.",
+      "branded_details": "Hesabınıza bağlı e-posta adresini değiştirme isteği aldık.\nİşlemi onaylamak için aşağıdaki doğrulama kodunu kullanın.",
+      "validity": "Bu kod 5 dakika geçerlidir:",
+      "tips": "Bu isteği siz göndermediyseniz e-postayı yok sayın veya hemen destek ekibiyle iletişime geçin."
+    },
+    "change_email_new": {
+      "subject": "Yeni e-posta adresinizi onaylayın",
+      "logo_alt": "Dify logosu",
+      "title": "Yeni e-posta adresinizi onaylayın",
+      "details": "{application_title} hesabınıza bağlı e-posta adresini güncelliyorsunuz.\nİşlemi onaylamak için aşağıdaki doğrulama kodunu kullanın.",
+      "branded_details": "Hesabınıza bağlı e-posta adresini güncelliyorsunuz.\nİşlemi onaylamak için aşağıdaki doğrulama kodunu kullanın.",
+      "validity": "Bu kod 5 dakika geçerlidir:",
+      "tips": "Bu isteği siz göndermediyseniz e-postayı yok sayın veya hemen destek ekibiyle iletişime geçin."
     }
   },
   "vi-VN": {
@@ -1799,6 +2231,33 @@
       "title": "Mã đăng nhập của bạn vào {application_title}",
       "description": "Hãy sao chép và dán mã này. Mã chỉ có hiệu lực trong 5 phút tới.",
       "tips": "Nếu bạn không yêu cầu đăng nhập, bạn có thể bỏ qua email này."
+    },
+    "change_email_completed": {
+      "subject": "Địa chỉ email đăng nhập của bạn đã thay đổi",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Địa chỉ email đăng nhập của bạn đã thay đổi",
+      "description": "Giờ đây bạn có thể đăng nhập vào {application_title} bằng địa chỉ email mới sau đây:",
+      "support_prefix": "Nếu bạn không thực hiện thay đổi này, hãy gửi email đến ",
+      "support_suffix": ".",
+      "branded_tips": "Nếu bạn không thực hiện thay đổi này, hãy bỏ qua email hoặc liên hệ ngay với bộ phận hỗ trợ."
+    },
+    "change_email_old": {
+      "subject": "Xác minh địa chỉ email hiện tại của bạn",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Xác minh yêu cầu đổi địa chỉ email",
+      "details": "Chúng tôi nhận được yêu cầu đổi địa chỉ email liên kết với tài khoản {application_title} của bạn.\nĐể xác nhận, vui lòng sử dụng mã xác minh bên dưới.",
+      "branded_details": "Chúng tôi nhận được yêu cầu đổi địa chỉ email liên kết với tài khoản của bạn.\nĐể xác nhận, vui lòng sử dụng mã xác minh bên dưới.",
+      "validity": "Mã này chỉ có hiệu lực trong 5 phút tới:",
+      "tips": "Nếu bạn không gửi yêu cầu này, hãy bỏ qua email hoặc liên hệ ngay với bộ phận hỗ trợ."
+    },
+    "change_email_new": {
+      "subject": "Xác nhận địa chỉ email mới của bạn",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Xác nhận địa chỉ email mới",
+      "details": "Bạn đang đổi địa chỉ email liên kết với tài khoản {application_title}.\nĐể xác nhận, vui lòng sử dụng mã xác minh bên dưới.",
+      "branded_details": "Bạn đang đổi địa chỉ email liên kết với tài khoản của mình.\nĐể xác nhận, vui lòng sử dụng mã xác minh bên dưới.",
+      "validity": "Mã này chỉ có hiệu lực trong 5 phút tới:",
+      "tips": "Nếu bạn không gửi yêu cầu này, hãy bỏ qua email hoặc liên hệ ngay với bộ phận hỗ trợ."
     }
   },
   "zh-Hans": {
@@ -1905,6 +2364,33 @@
       "title": "{application_title} 的登录验证码",
       "description": "复制并粘贴此验证码，注意验证码仅在接下来的 5 分钟内有效。",
       "tips": "如果您没有请求登录，请不要担心。您可以安全地忽略此电子邮件。"
+    },
+    "change_email_completed": {
+      "subject": "您的登录邮箱已更改",
+      "logo_alt": "Dify 标志",
+      "title": "您的登录邮箱已更改",
+      "description": "您现在可以使用新的电子邮件地址登录 {application_title}：",
+      "support_prefix": "如果您没有进行此更改，请发送电子邮件至 ",
+      "support_suffix": "。",
+      "branded_tips": "如果您没有进行此更改，请忽略此邮件或立即联系支持团队。"
+    },
+    "change_email_old": {
+      "subject": "确认您当前的邮箱",
+      "logo_alt": "Dify 标志",
+      "title": "验证您的邮箱变更请求",
+      "details": "我们收到了一个变更您 {application_title} 账户关联邮箱地址的请求。\n为了确认此操作，请使用以下验证码。",
+      "branded_details": "我们收到了一个变更您账户关联邮箱地址的请求。\n为了确认此操作，请使用以下验证码。",
+      "validity": "此验证码仅在接下来的 5 分钟内有效：",
+      "tips": "如果您没有请求变更邮箱地址，请忽略此邮件或立即联系支持团队。"
+    },
+    "change_email_new": {
+      "subject": "确认您的邮箱地址变更",
+      "logo_alt": "Dify 标志",
+      "title": "确认您的邮箱地址变更",
+      "details": "您正在更新与您的 {application_title} 账户关联的邮箱地址。\n为了确认此操作，请使用以下验证码。",
+      "branded_details": "您正在更新与您的账户关联的邮箱地址。\n为了确认此操作，请使用以下验证码。",
+      "validity": "此验证码仅在接下来的 5 分钟内有效：",
+      "tips": "如果您没有请求变更邮箱地址，请忽略此邮件或立即联系支持团队。"
     }
   },
   "zh-Hant": {
@@ -2011,6 +2497,33 @@
       "title": "您的 {application_title} 登入驗證碼",
       "description": "請複製並貼上這組驗證碼。驗證碼僅在接下來 5 分鐘內有效。",
       "tips": "如果您未要求登入，可忽略這封郵件。"
+    },
+    "change_email_completed": {
+      "subject": "您的登入電子郵件地址已變更",
+      "logo_alt": "Dify 標誌",
+      "title": "您的登入電子郵件地址已變更",
+      "description": "您現在可以使用下方的新電子郵件地址登入 {application_title}：",
+      "support_prefix": "如果您未進行這項變更，請寄信至 ",
+      "support_suffix": "。",
+      "branded_tips": "如果您未進行這項變更，請忽略這封郵件或立即聯絡支援團隊。"
+    },
+    "change_email_old": {
+      "subject": "確認您目前的電子郵件地址",
+      "logo_alt": "Dify 標誌",
+      "title": "確認電子郵件地址變更申請",
+      "details": "我們收到變更您 {application_title} 帳號所綁定的電子郵件地址的申請。\n請輸入下方的驗證碼以確認這項操作。",
+      "branded_details": "我們收到變更您帳號所綁定的電子郵件地址的申請。\n請輸入下方的驗證碼以確認這項操作。",
+      "validity": "此驗證碼在接下來 5 分鐘內有效：",
+      "tips": "如果您未提出這項申請，請忽略這封郵件或立即聯絡支援團隊。"
+    },
+    "change_email_new": {
+      "subject": "確認您的新電子郵件地址",
+      "logo_alt": "Dify 標誌",
+      "title": "請確認新的電子郵件地址",
+      "details": "您正在變更 {application_title} 帳號所綁定的電子郵件地址。\n請輸入下方的驗證碼以確認這項操作。",
+      "branded_details": "您正在變更帳號所綁定的電子郵件地址。\n請輸入下方的驗證碼以確認這項操作。",
+      "validity": "此驗證碼在接下來 5 分鐘內有效：",
+      "tips": "如果您未提出這項申請，請忽略這封郵件或立即聯絡支援團隊。"
     }
   }
 }

@@ -1,0 +1,11 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.title }}</h1>
+      {{ range .Details }}
+      <p class="text">{{ . }}</p>
+      {{ end }}
+      <p class="text">{{ .Copy.validity }}</p>
+      <div class="code-box">
+        <span class="code" dir="ltr">{{ .Values.code }}</span>
+      </div>
+      <p class="tips">{{ .Copy.tips }}</p>
+{{ end }}

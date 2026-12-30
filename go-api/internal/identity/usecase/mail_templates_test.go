@@ -10,7 +10,7 @@ func TestAccountMailTemplates(t *testing.T) {
 	if err != nil || len(messages) != 19 {
 		t.Fatal(len(messages), err)
 	}
-	values := map[string]string{"account_name": "Alice", "login_url": "https://console.example.org/signin", "reset_password_url": "https://console.example.org/reset-password", "sign_up_url": "https://console.example.org/signup", "app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
+	values := map[string]string{"email": "future@example.org", "account_name": "Alice", "login_url": "https://console.example.org/signin", "reset_password_url": "https://console.example.org/reset-password", "sign_up_url": "https://console.example.org/signup", "app_name": "<script>", "expires_at": "2026-01-01 00:01 UTC", "download_url": "https://console.example.org/log-exports/task", "inviter_name": "<img onerror='x'>", "url": "https://console.example.org/activate?token=special", "code": "123456", "WorkspaceName": "<script>", "NewOwnerEmail": "a@example.org"}
 	for locale := range messages {
 		for kind := range messages["en-US"] {
 			branded, err := (mailBrand{Title: "Sample", Enabled: true}).message(kind, locale, "", "account@example.org", values)
@@ -38,5 +38,25 @@ func TestAccountMailTemplates(t *testing.T) {
 	}
 	if got, _ := messages.resolve("invite_member", "zh_HK", ""); got != "zh-Hant" {
 		t.Fatal(got)
+	}
+}
+
+func TestChangeEmailTemplates(t *testing.T) {
+	values := map[string]string{"code": "001234", "email": "new@example.org"}
+	for _, branded := range []bool{true, false} {
+		b := mailBrand{Title: "Studio", Enabled: branded}
+		for _, kind := range []string{"change_email_old", "change_email_new", "change_email_completed"} {
+			m, err := b.message(kind, "en-US", "", values["email"], values)
+			if err != nil {
+				t.Fatal(kind, err)
+			}
+			if kind == "change_email_completed" {
+				if !strings.Contains(m.HTML, values["email"]) || strings.Contains(m.HTML, "mailto:support@dify.ai") == branded {
+					t.Error("completion notice", branded)
+				}
+			} else if !strings.Contains(m.HTML, values["code"]) || strings.Count(m.HTML, `<p class="text">`) < 3 {
+				t.Error(kind, branded)
+			}
+		}
 	}
 }

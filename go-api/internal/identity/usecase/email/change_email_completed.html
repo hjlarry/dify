@@ -1,0 +1,12 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.title }}</h1>
+      <p class="text">{{ .Copy.description }}</p>
+      <div class="code-box">
+        <span class="code-email" dir="ltr">{{ .Values.email }}</span>
+      </div>
+      {{ if .Branded }}
+      <p class="tips">{{ .Copy.branded_tips }}</p>
+      {{ else }}
+      <p class="tips">{{ .Copy.support_prefix }}<a class="link" dir="ltr" href="mailto:support@dify.ai">support@dify.ai</a>{{ .Copy.support_suffix }}</p>
+      {{ end }}
+{{ end }}
