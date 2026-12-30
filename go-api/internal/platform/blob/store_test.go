@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,9 @@ func roundTrip(t *testing.T, s blob.Store) {
 	}
 	if err := s.Create(ctx, key, []byte("bad")); !errors.Is(err, os.ErrExist) {
 		t.Fatal("missing create conflict", err)
+	}
+	if size, err := s.Size(ctx, key); err != nil || size != int64(len(data)) {
+		t.Fatal(size, err)
 	}
 	if got, err := s.Read(ctx, key, int64(len(data))); err != nil || string(got) != string(data) {
 		t.Fatal(string(got), err)
@@ -55,6 +59,9 @@ func roundTrip(t *testing.T, s blob.Store) {
 	if err := s.Remove(ctx, key); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.Size(ctx, key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
 	if _, err := s.Read(ctx, key, 128); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("still present")
 	}
@@ -67,6 +74,9 @@ func roundTrip(t *testing.T, s blob.Store) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{".", "../file", "files/../../a", "/root", "a\\b", "a\x00b", ""} {
+		if _, err := s.Size(ctx, bad); !errors.Is(err, blob.ErrKey) {
+			t.Fatal(bad, err)
+		}
 		if _, err := s.Read(ctx, bad, 4); !errors.Is(err, blob.ErrKey) {
 			t.Fatalf("%q %v", bad, err)
 		}
@@ -97,6 +107,7 @@ func TestObjectStoreProtocol(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			var mu sync.Mutex
 			var data []byte
+			var heads int
 			prefix := ""
 			if kind == "opendal" {
 				prefix = "objects/"
@@ -135,6 +146,13 @@ func TestObjectStoreProtocol(t *testing.T) {
 					if err != nil {
 						t.Error(err)
 					}
+				case "HEAD":
+					heads++
+					if data == nil {
+						w.WriteHeader(404)
+						return
+					}
+					w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 				case "GET":
 					if data == nil {
 						w.WriteHeader(404)
@@ -169,6 +187,11 @@ func TestObjectStoreProtocol(t *testing.T) {
 				t.Fatal(err)
 			}
 			roundTrip(t, s)
+			mu.Lock()
+			if heads != 2 {
+				t.Errorf("metadata lookups: %d", heads)
+			}
+			mu.Unlock()
 			var names []string
 			err = s.Visit(t.Context(), "upload_files", func(page []string) error { names = append(names, page...); return nil })
 			if err != nil || strings.Join(names, ",") != "a,b" {

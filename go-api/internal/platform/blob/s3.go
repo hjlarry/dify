@@ -123,22 +123,40 @@ func (s *cloud) Read(ctx context.Context, key string, limit int64) ([]byte, erro
 	return readBounded(ctx, s, key, limit)
 }
 
+func objectError(err error) error {
+	var response interface{ HTTPStatusCode() int }
+	if errors.As(err, &response) {
+		switch response.HTTPStatusCode() {
+		case 404:
+			return errors.Join(fs.ErrNotExist, err)
+		case 403:
+			return errors.Join(fs.ErrPermission, err)
+		}
+	}
+	return err
+}
+
+func (s *cloud) Size(ctx context.Context, key string) (int64, error) {
+	if err := validate(ctx, key); err != nil {
+		return 0, err
+	}
+	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
+	if err != nil {
+		return 0, objectError(err)
+	}
+	if out.ContentLength == nil || *out.ContentLength < 0 {
+		return 0, errors.New("missing S3 object size")
+	}
+	return *out.ContentLength, nil
+}
+
 func (s *cloud) Stream(ctx context.Context, key string) (io.ReadCloser, int64, error) {
 	if err := validate(ctx, key); err != nil {
 		return nil, 0, err
 	}
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: aws.String(s.prefix + key)})
 	if err != nil {
-		var response interface{ HTTPStatusCode() int }
-		if errors.As(err, &response) {
-			switch response.HTTPStatusCode() {
-			case 404:
-				err = errors.Join(fs.ErrNotExist, err)
-			case 403:
-				err = errors.Join(fs.ErrPermission, err)
-			}
-		}
-		return nil, 0, err
+		return nil, 0, objectError(err)
 	}
 	size := int64(-1)
 	if out.ContentLength != nil {

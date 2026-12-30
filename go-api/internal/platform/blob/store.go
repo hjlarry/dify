@@ -26,6 +26,8 @@ type Store interface {
 	CreateFrom(ctx context.Context, key string, source io.ReadSeeker) error
 	// Replace atomically publishes an updated object at a previously authorized key.
 	Replace(ctx context.Context, key string, content []byte) error
+	// Size checks a stored object without fetching its contents.
+	Size(ctx context.Context, key string) (int64, error)
 	// Stream returns an owned reader and the object size (-1 if unknown).
 	// The caller closes it and enforces the download's byte limit.
 	Stream(ctx context.Context, key string) (io.ReadCloser, int64, error)
@@ -147,6 +149,25 @@ func (l Local) put(ctx context.Context, key string, content io.Reader, replace b
 }
 func (l Local) Read(ctx context.Context, key string, limit int64) ([]byte, error) {
 	return readBounded(ctx, l, key, limit)
+}
+
+func (l Local) Size(ctx context.Context, key string) (int64, error) {
+	if err := validate(ctx, key); err != nil {
+		return 0, err
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	st, err := root.Stat(key)
+	if err != nil {
+		return 0, err
+	}
+	if !st.Mode().IsRegular() {
+		return 0, ErrKey
+	}
+	return st.Size(), nil
 }
 
 func (l Local) Stream(ctx context.Context, key string) (io.ReadCloser, int64, error) {
