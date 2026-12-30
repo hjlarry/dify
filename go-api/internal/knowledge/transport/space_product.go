@@ -75,3 +75,22 @@ func (a API) registerSourceReads(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+serviceSpace+"/sources", a.serviceProduct(a.productRead("listSources", "", "CursorQuery", "SourceListResponse")))
 	mux.HandleFunc("GET "+serviceSpace+"/source-workflows", a.serviceProduct(a.productRead("listSourceWorkflows", "", "SourceWorkflowListQuery", "SourceWorkflowListResponse")))
 }
+
+func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite) productAction {
+	return func(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+		var body domain.Object
+		var err error
+		if cmd.Input != "" {
+			body, err = productBody(w, r)
+			if err != nil {
+				return err
+			}
+		}
+		call := domain.ProductCall{}
+		if cmd.Idempotent {
+			call.Idempotency = r.Header.Get("Idempotency-Key")
+		}
+		out, err := a.Service.WriteProduct(r.Context(), target, cmd, r.PathValue(resource), body, call)
+		return respond(w, status, out, err)
+	}
+}

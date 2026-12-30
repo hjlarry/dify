@@ -1,0 +1,43 @@
+package transport
+
+import (
+	"net/http"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
+)
+
+func (a API) registerSourceActions(mux *http.ServeMux) {
+	const source = "/sources/{source_id}"
+	const run = "/source-workflows/{run_id}"
+	const workflow = "SourceWorkflowResponse"
+	for _, route := range []struct {
+		method, path, operation, resource, input, reply string
+		status                                          int
+	}{
+		{"POST", source + "/test", "testSource", "source_id", "", "SourceCredentialTestResponse", 200},
+		{"POST", source + "/sync", "syncSource", "source_id", "", workflow, 202},
+		{"POST", source + "/crawl-preview", "previewSourceCrawl", "source_id", "", workflow, 202},
+		{"POST", source + "/crawl-import", "importSelectedSourceCrawl", "source_id", "CrawlImportPayload", workflow, 202},
+		{"POST", source + "/workflow-imports", "importSourceWorkflow", "source_id", "SourceWorkflowImportPayload", workflow, 202},
+		{"PUT", source + "/sync-policy", "updateSourceSyncPolicy", "source_id", "SourceSyncPolicyPayload", "SourceSyncPolicyResponse", 200},
+		{"POST", run + "/cancel", "cancelSourceWorkflow", "run_id", "SourceWorkflowCancelPayload", workflow, 200},
+		{"POST", run + "/selection", "selectCrawlPreviewPages", "run_id", "CrawlPreviewSelectionPayload", workflow, 202},
+	} {
+		cmd := usecase.ProductWrite{Operation: route.operation, Input: route.input, Reply: route.reply, Idempotent: route.status == 202}
+		action := a.productWrite(route.resource, route.status, cmd)
+		mux.HandleFunc(route.method+" "+productSpace+route.path, a.consoleProduct(action, true))
+		mux.HandleFunc(route.method+" "+serviceSpace+route.path, a.serviceProduct(action))
+	}
+	mux.HandleFunc("POST "+serviceSpace+source+"/crawl", a.serviceProduct(a.productWrite("source_id", 202, usecase.ProductWrite{Operation: "previewSourceCrawl", Reply: workflow, Idempotent: true})))
+	mux.HandleFunc("POST "+serviceSpace+run+"/retry", a.serviceProduct(a.productWrite("run_id", 200, usecase.ProductWrite{Operation: "retrySourceWorkflow", Reply: workflow})))
+
+	for _, route := range []struct{ suffix, operation, model string }{
+		{"/import", "importSourcePages", "SourceImportPagesPayload"},
+		{"/import-files", "importSourceFiles", "SourceImportFilesPayload"},
+	} {
+		console := usecase.ProductWrite{Operation: route.operation, Input: route.model, Reply: "SourceImportResponse"}
+		service := usecase.ProductWrite{Operation: "importSourceWorkflow", Input: route.model, Reply: workflow, Idempotent: true}
+		mux.HandleFunc("POST "+productSpace+source+route.suffix, a.consoleProduct(a.productWrite("source_id", 200, console), true))
+		mux.HandleFunc("POST "+serviceSpace+source+route.suffix, a.serviceProduct(a.productWrite("source_id", 202, service)))
+	}
+}
