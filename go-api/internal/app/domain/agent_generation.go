@@ -3,23 +3,12 @@ package domain
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
-
-	"github.com/santhosh-tekuri/jsonschema/v6"
-	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 )
 
-// AgentConfigError is the only part of a validation failure sent back to
-// the node builder. Never include model inputs, bindings or credentials.
-type AgentConfigError struct {
-	Location []any  `json:"loc"`
-	Type     string `json:"type"`
-}
-
-func AgentGenerationErrors(config map[string]any) []AgentConfigError {
+func AgentGenerationErrors(config map[string]any) []SettingError {
 	if config["agent_node_kind"] != "dify_agent" && fmt.Sprint(config["version"]) != "2" && obj(config["agent_binding"])["binding_type"] != "roster_agent" {
 		return nil
 	}
@@ -27,15 +16,15 @@ func AgentGenerationErrors(config map[string]any) []AgentConfigError {
 	maps.Copy(data, config)
 	data["type"] = "agent"
 	validator := nodeValidators[NodeType{"agent", "2"}]()
-	found := agentSchemaErrors(validator.schema, data)
+	found := settingErrors(validator.schema, data)
 	if len(found) == 0 {
 		if loc := invalidRoute(obj(data["agent_output_routes"])); loc != nil {
-			found = append(found, AgentConfigError{append([]any{"agent_output_routes"}, loc...), "value_error"})
+			found = append(found, SettingError{append([]any{"agent_output_routes"}, loc...), "value_error"})
 		} else if data["version"] != "2" {
-			found = append(found, AgentConfigError{[]any{}, "value_error"})
+			found = append(found, SettingError{[]any{}, "value_error"})
 		}
 	}
-	slices.SortStableFunc(found, func(a, b AgentConfigError) int {
+	slices.SortStableFunc(found, func(a, b SettingError) int {
 		if len(a.Location) == 0 || len(b.Location) == 0 {
 			return cmp.Compare(len(a.Location), len(b.Location))
 		}
@@ -45,7 +34,7 @@ func AgentGenerationErrors(config map[string]any) []AgentConfigError {
 	// Normalize on a private copy. Builder checks must not write defaults
 	// into a configuration returned to the editor.
 	invalid := !normalizeNodeJob(job)
-	issues := agentSchemaErrors(composerValidator().Properties["node_job"], job)
+	issues := settingErrors(composerValidator().Properties["node_job"], job)
 	if invalid && len(issues) == 0 {
 		path := []any{"declared_outputs"}
 		if loc := invalidRoute(obj(job["output_routes"])); loc != nil {
@@ -58,7 +47,7 @@ func AgentGenerationErrors(config map[string]any) []AgentConfigError {
 				}
 			}
 		}
-		issues = append(issues, AgentConfigError{path, "value_error"})
+		issues = append(issues, SettingError{path, "value_error"})
 	}
 	return append(found, issues...)
 }
@@ -75,72 +64,6 @@ func agentGenerationJob(data map[string]any) map[string]any {
 	var clone map[string]any
 	_ = json.Unmarshal(raw, &clone)
 	return clone
-}
-
-func agentSchemaErrors(schema *jsonschema.Schema, data map[string]any) []AgentConfigError {
-	err := schema.Validate(data)
-	if err == nil {
-		return nil
-	}
-	var failure *jsonschema.ValidationError
-	if !errors.As(err, &failure) {
-		return []AgentConfigError{{[]any{}, "value_error"}}
-	}
-	var result []AgentConfigError
-	var walk func(*jsonschema.ValidationError)
-	walk = func(v *jsonschema.ValidationError) {
-		if len(v.Causes) > 0 {
-			for _, c := range v.Causes {
-				walk(c)
-			}
-			return
-		}
-		path := issuePath(v, data)
-		add := func(kind string, tail ...any) {
-			result = append(result, AgentConfigError{append(append([]any{}, path...), tail...), kind})
-		}
-		switch problem := v.ErrorKind.(type) {
-		case *kind.Required:
-			for _, key := range problem.Missing {
-				add("missing", key)
-			}
-		case *kind.AdditionalProperties:
-			for _, key := range slices.Sorted(slices.Values(problem.Properties)) {
-				add("extra_forbidden", key)
-			}
-		case *kind.Type:
-			if len(path) == 1 && path[0] == "agent_node_kind" {
-				add("literal_error")
-				return
-			}
-			switch problem.Want[0] {
-			case "null":
-				return
-			case "object":
-				add("model_type")
-			case "array":
-				add("list_type")
-			case "boolean":
-				add("bool_type")
-			default:
-				add(problem.Want[0] + "_type")
-			}
-		case *kind.Const:
-			add("literal_error")
-		case *kind.Enum:
-			add("enum")
-		case *kind.Pattern:
-			add("string_pattern_mismatch")
-		case *kind.MaxLength:
-			add("string_too_long")
-		case *kind.MinLength:
-			add("string_too_short")
-		default:
-			add("value_error")
-		}
-	}
-	walk(failure)
-	return result
 }
 
 // DeclaresAgentOutput follows caller declarations, not the Agent's private
