@@ -50,7 +50,9 @@ const (
 		"  reference. Use an existing declared source, not an invented Start field.\n" +
 		"  During repair, fix the binding and any missing upstream transformation;\n" +
 		"  changing the spelling of a reference-like constant does not resolve it.\n" +
-		"\n" +
+		toolChannels
+
+	toolChannels = "\n" +
 		"Native Tool message channels:\n" +
 		"- text concatenates emitted text; files contains emitted files; json is a collection of JSON messages,\n" +
 		"  not automatic JSON parsing of text. When no JSON messages are emitted, json may contain a runtime\n" +
