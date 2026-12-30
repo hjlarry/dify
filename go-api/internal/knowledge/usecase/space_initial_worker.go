@@ -70,7 +70,9 @@ func (i initialImport) execute(ctx context.Context, job *domain.InitialSource) e
 		}
 		source = productText(run, "source_id")
 	} else {
-		source, err = i.sourceID(ctx)
+		var row domain.Object
+		row, err = i.ensureSource(ctx)
+		source = productText(row, "id")
 		if err != nil {
 			return err
 		}

@@ -132,3 +132,47 @@ WHERE id=sqlc.arg(job)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
  AND status='running' AND celery_task_id=sqlc.arg(receipt)::text AND stage=sqlc.arg(stage)::text
  AND updated_at>now()-interval '660 seconds'
  AND (sqlc.arg(outcome)::text<>'succeeded' OR (completed_sources=total_sources AND completed_documents=total_documents));
+
+-- The parent delivery holds the job lock, including during item selection.
+-- name: StartUpgradeSource :one
+UPDATE knowledge_fs_upgrade_sources s SET status='processing',updated_at=now()
+WHERE s.id=(SELECT i.id FROM knowledge_fs_upgrade_sources i
+ WHERE i.job_id=sqlc.arg(job)::text::uuid AND i.tenant_id=sqlc.arg(tenant)::text::uuid
+ AND i.status IN ('pending','processing') ORDER BY i.id LIMIT 1 FOR UPDATE)
+RETURNING s.id::text AS id,s.payload_snapshot;
+
+-- Resolve the legacy reference within its workspace. The regular import
+-- path still checks credential visibility for the owner before using it.
+-- name: UpgradeNotionCredential :one
+WITH choices AS (
+ SELECT id::text AS id,COALESCE(encrypted_credentials->>'workspace_id','') AS workspace,
+ is_default,created_at,count(*) OVER() AS candidates
+ FROM datasource_providers
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND plugin_id='langgenius/notion_datasource'
+ AND provider='notion_datasource'
+)
+SELECT id FROM choices WHERE id=sqlc.arg(legacy)::text OR workspace=sqlc.arg(workspace_id)::text OR candidates=1
+ORDER BY (id=sqlc.arg(legacy)::text) DESC,is_default DESC,created_at,id LIMIT 1;
+
+-- name: FailUpgradeSource :execrows
+UPDATE knowledge_fs_upgrade_sources SET status='failed',last_error_code=sqlc.arg(code)::text,
+ last_error_message=sqlc.arg(message)::text,updated_at=now()
+ WHERE id=sqlc.arg(item)::text::uuid AND job_id=sqlc.arg(job)::text::uuid AND status='processing';
+
+-- name: CompleteUpgradeSource :execrows
+WITH source AS (
+ UPDATE knowledge_fs_upgrade_sources SET status='succeeded',updated_at=now(),
+ new_connection_id=sqlc.arg(connection_id)::text::uuid,new_source_id=sqlc.arg(source_id)::text::uuid,
+ initial_sync_task_id=NULLIF(sqlc.arg(workflow)::text,'')::uuid,
+ last_error_code=NULLIF(sqlc.arg(warning)::text,''),
+ last_error_message=CASE WHEN sqlc.arg(warning)::text<>'' THEN 'The Source exists; retry its first import in KnowledgeFS' END
+ WHERE id=sqlc.arg(item)::text::uuid AND job_id=sqlc.arg(job)::text::uuid AND status='processing'
+ RETURNING job_id,source_key
+), docs AS (
+ UPDATE knowledge_fs_upgrade_documents d SET status='succeeded',updated_at=now()
+ FROM source s WHERE d.job_id=s.job_id AND d.source_key=s.source_key AND d.status<>'succeeded'
+ RETURNING d.id
+)
+UPDATE knowledge_fs_upgrade_jobs j SET completed_sources=completed_sources+1,
+ completed_documents=completed_documents+(SELECT count(*)::int FROM docs)
+FROM source s WHERE j.id=s.job_id;

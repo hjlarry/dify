@@ -44,6 +44,11 @@ func (s *Store) ClaimUpgrade(ctx context.Context) (*domain.UpgradeStep, error) {
 				return err
 			}
 		}
+		if j.Stage == "creating_sources" {
+			if err = startUpgradeSource(ctx, q, &j); err != nil {
+				return err
+			}
+		}
 		return q.RenewUpgradeFiles(ctx, j.Job)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -78,9 +83,49 @@ func (s *Store) SettleUpgrade(ctx context.Context, j domain.UpgradeStep, out dom
 	case out.Next == "completed" && j.Stage == "finalizing":
 		p.Outcome = "succeeded"
 	}
-	n, err := sqlc.New(s.Pool).FinishUpgradeStep(ctx, p)
-	if err == nil && n == 0 {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := upgradeChanged(q.FinishUpgradeStep(ctx, p)); err != nil {
+			return err
+		}
+		if j.Item == "" || p.Retry != "" {
+			return nil
+		}
+		if j.Stage == "creating_sources" {
+			if p.Failure != "" {
+				return upgradeChanged(q.FailUpgradeSource(ctx, sqlc.FailUpgradeSourceParams{Job: j.Job, Item: j.Item, Code: p.Failure, Message: p.Reason}))
+			}
+			return upgradeChanged(q.CompleteUpgradeSource(ctx, sqlc.CompleteUpgradeSourceParams{Job: j.Job, Item: j.Item,
+				ConnectionID: out.Connection, SourceID: out.Source, Workflow: out.Workflow, Warning: out.Warning}))
+		}
+		return domain.ErrLifecycleLease
+	})
+}
+
+func upgradeChanged(n int64, err error) error {
+	if err == nil && n != 1 {
 		return domain.ErrLifecycleLease
 	}
 	return err
+}
+
+func startUpgradeSource(ctx context.Context, q *sqlc.Queries, j *domain.UpgradeStep) error {
+	row, err := q.StartUpgradeSource(ctx, sqlc.StartUpgradeSourceParams{Job: j.Job, Tenant: j.Tenant})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	j.Item, j.Source = row.ID, upgradeObject(row.PayloadSnapshot)
+	if j.Source["kind"] == "online_document" {
+		id, err := q.UpgradeNotionCredential(ctx, sqlc.UpgradeNotionCredentialParams{Tenant: j.Tenant, Legacy: domain.Text(j.Source["legacy_credential_id"]), WorkspaceID: domain.Text(j.Source["legacy_workspace_id"])})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		j.Source["credential_id"] = id
+	}
+	delete(j.Source, "legacy_credential_id")
+	delete(j.Source, "legacy_workspace_id")
+	return nil
 }

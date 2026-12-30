@@ -70,9 +70,14 @@ func (i initialImport) activate(ctx context.Context, source string) error {
 	if err != nil {
 		return err
 	}
+	return i.activateSource(ctx, row, domain.Object{"preview": false})
+}
+func (i initialImport) activateSource(ctx context.Context, row, metadata domain.Object) error {
+	source := productText(row, "id")
+	var err error
 	meta, _ := row["metadata"].(domain.Object)
 	if row["status"] != "active" || meta["preview"] != false {
-		row, err = i.update(ctx, source, row["version"], "active", domain.Object{"preview": false})
+		row, err = i.update(ctx, source, row["version"], "active", metadata)
 		if err != nil {
 			return err
 		}

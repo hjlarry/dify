@@ -78,6 +78,49 @@ func (q *Queries) ClaimUpgrade(ctx context.Context, receipt string) (ClaimUpgrad
 	return i, err
 }
 
+const completeUpgradeSource = `-- name: CompleteUpgradeSource :execrows
+WITH source AS (
+ UPDATE knowledge_fs_upgrade_sources SET status='succeeded',updated_at=now(),
+ new_connection_id=$1::text::uuid,new_source_id=$2::text::uuid,
+ initial_sync_task_id=NULLIF($3::text,'')::uuid,
+ last_error_code=NULLIF($4::text,''),
+ last_error_message=CASE WHEN $4::text<>'' THEN 'The Source exists; retry its first import in KnowledgeFS' END
+ WHERE id=$5::text::uuid AND job_id=$6::text::uuid AND status='processing'
+ RETURNING job_id,source_key
+), docs AS (
+ UPDATE knowledge_fs_upgrade_documents d SET status='succeeded',updated_at=now()
+ FROM source s WHERE d.job_id=s.job_id AND d.source_key=s.source_key AND d.status<>'succeeded'
+ RETURNING d.id
+)
+UPDATE knowledge_fs_upgrade_jobs j SET completed_sources=completed_sources+1,
+ completed_documents=completed_documents+(SELECT count(*)::int FROM docs)
+FROM source s WHERE j.id=s.job_id
+`
+
+type CompleteUpgradeSourceParams struct {
+	ConnectionID string `json:"connection_id"`
+	SourceID     string `json:"source_id"`
+	Workflow     string `json:"workflow"`
+	Warning      string `json:"warning"`
+	Item         string `json:"item"`
+	Job          string `json:"job"`
+}
+
+func (q *Queries) CompleteUpgradeSource(ctx context.Context, arg CompleteUpgradeSourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeUpgradeSource,
+		arg.ConnectionID,
+		arg.SourceID,
+		arg.Workflow,
+		arg.Warning,
+		arg.Item,
+		arg.Job,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createUpgrade = `-- name: CreateUpgrade :one
 INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
  idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot,
@@ -121,6 +164,32 @@ func (q *Queries) CreateUpgrade(ctx context.Context, arg CreateUpgradeParams) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const failUpgradeSource = `-- name: FailUpgradeSource :execrows
+UPDATE knowledge_fs_upgrade_sources SET status='failed',last_error_code=$1::text,
+ last_error_message=$2::text,updated_at=now()
+ WHERE id=$3::text::uuid AND job_id=$4::text::uuid AND status='processing'
+`
+
+type FailUpgradeSourceParams struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Item    string `json:"item"`
+	Job     string `json:"job"`
+}
+
+func (q *Queries) FailUpgradeSource(ctx context.Context, arg FailUpgradeSourceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failUpgradeSource,
+		arg.Code,
+		arg.Message,
+		arg.Item,
+		arg.Job,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const finishUpgradeStep = `-- name: FinishUpgradeStep :execrows
@@ -323,6 +392,59 @@ func (q *Queries) SnapshotUpgradeSources(ctx context.Context, arg SnapshotUpgrad
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const startUpgradeSource = `-- name: StartUpgradeSource :one
+UPDATE knowledge_fs_upgrade_sources s SET status='processing',updated_at=now()
+WHERE s.id=(SELECT i.id FROM knowledge_fs_upgrade_sources i
+ WHERE i.job_id=$1::text::uuid AND i.tenant_id=$2::text::uuid
+ AND i.status IN ('pending','processing') ORDER BY i.id LIMIT 1 FOR UPDATE)
+RETURNING s.id::text AS id,s.payload_snapshot
+`
+
+type StartUpgradeSourceParams struct {
+	Job    string `json:"job"`
+	Tenant string `json:"tenant"`
+}
+
+type StartUpgradeSourceRow struct {
+	ID              string `json:"id"`
+	PayloadSnapshot []byte `json:"payload_snapshot"`
+}
+
+// The parent delivery holds the job lock, including during item selection.
+func (q *Queries) StartUpgradeSource(ctx context.Context, arg StartUpgradeSourceParams) (StartUpgradeSourceRow, error) {
+	row := q.db.QueryRow(ctx, startUpgradeSource, arg.Job, arg.Tenant)
+	var i StartUpgradeSourceRow
+	err := row.Scan(&i.ID, &i.PayloadSnapshot)
+	return i, err
+}
+
+const upgradeNotionCredential = `-- name: UpgradeNotionCredential :one
+WITH choices AS (
+ SELECT id::text AS id,COALESCE(encrypted_credentials->>'workspace_id','') AS workspace,
+ is_default,created_at,count(*) OVER() AS candidates
+ FROM datasource_providers
+ WHERE tenant_id=$3::text::uuid AND plugin_id='langgenius/notion_datasource'
+ AND provider='notion_datasource'
+)
+SELECT id FROM choices WHERE id=$1::text OR workspace=$2::text OR candidates=1
+ORDER BY (id=$1::text) DESC,is_default DESC,created_at,id LIMIT 1
+`
+
+type UpgradeNotionCredentialParams struct {
+	Legacy      string `json:"legacy"`
+	WorkspaceID string `json:"workspace_id"`
+	Tenant      string `json:"tenant"`
+}
+
+// Resolve the legacy reference within its workspace. The regular import
+// path still checks credential visibility for the owner before using it.
+func (q *Queries) UpgradeNotionCredential(ctx context.Context, arg UpgradeNotionCredentialParams) (string, error) {
+	row := q.db.QueryRow(ctx, upgradeNotionCredential, arg.Legacy, arg.WorkspaceID, arg.Tenant)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const upgradeOriginals = `-- name: UpgradeOriginals :many

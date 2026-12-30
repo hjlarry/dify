@@ -347,6 +347,7 @@ type Querier interface {
 	// Recheck the binding before issuing any session for this subject.
 	CompleteSocialLogin(ctx context.Context, arg CompleteSocialLoginParams) (int64, error)
 	CompleteStagedUpload(ctx context.Context, arg CompleteStagedUploadParams) (int64, error)
+	CompleteUpgradeSource(ctx context.Context, arg CompleteUpgradeSourceParams) (int64, error)
 	ComposerCallTargets(ctx context.Context, arg ComposerCallTargetsParams) ([]string, error)
 	ComposerCandidateReceipt(ctx context.Context, arg ComposerCandidateReceiptParams) (ComposerCandidateReceiptRow, error)
 	ComposerDatasets(ctx context.Context, arg ComposerDatasetsParams) ([]ComposerDatasetsRow, error)
@@ -603,6 +604,7 @@ type Querier interface {
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FailArchiveDeletion(ctx context.Context, arg FailArchiveDeletionParams) (int64, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
+	FailUpgradeSource(ctx context.Context, arg FailUpgradeSourceParams) (int64, error)
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
@@ -1383,6 +1385,8 @@ type Querier interface {
 	StartSpaceDeletion(ctx context.Context, arg StartSpaceDeletionParams) (int64, error)
 	StartToolModel(ctx context.Context, arg StartToolModelParams) (string, error)
 	StartTriggerInvocation(ctx context.Context, arg StartTriggerInvocationParams) (int64, error)
+	// The parent delivery holds the job lock, including during item selection.
+	StartUpgradeSource(ctx context.Context, arg StartUpgradeSourceParams) (StartUpgradeSourceRow, error)
 	StopMessageTask(ctx context.Context, arg StopMessageTaskParams) (int64, error)
 	StoreCallSlots(ctx context.Context, arg StoreCallSlotsParams) (int64, error)
 	StoreFileCleanup(ctx context.Context, arg StoreFileCleanupParams) (int64, error)
@@ -1472,6 +1476,9 @@ type Querier interface {
 	UpdateTraceConfig(ctx context.Context, arg UpdateTraceConfigParams) (int64, error)
 	UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error
 	UpgradeLegacyAgentMode(ctx context.Context, arg UpgradeLegacyAgentModeParams) (int64, error)
+	// Resolve the legacy reference within its workspace. The regular import
+	// path still checks credential visibility for the owner before using it.
+	UpgradeNotionCredential(ctx context.Context, arg UpgradeNotionCredentialParams) (string, error)
 	UpgradeOriginals(ctx context.Context, arg UpgradeOriginalsParams) ([]UpgradeOriginalsRow, error)
 	// Public progress excludes the captured permissions, source credentials
 	// and model configuration. Active jobs take priority in discovery.

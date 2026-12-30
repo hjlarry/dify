@@ -99,16 +99,16 @@ func TestInitialSourceBinding(t *testing.T) {
 		t.Fatal(g.Operation)
 		return nil, nil
 	}
-	if id, err := run.sourceID(ctx); err != nil || id != "s" || !slices.Equal(calls, []string{"listSources", "listSourceProviders", "listSourceConnections", "listSourceConnections", "createSourceConnection", "createSource"}) {
+	if id, err := run.ensureSource(ctx); err != nil || productText(id, "id") != "s" || !slices.Equal(calls, []string{"listSources", "listSourceProviders", "listSourceConnections", "listSourceConnections", "createSourceConnection", "createSource"}) {
 		t.Fatal(id, calls, err)
 	}
 	calls = nil
-	if id, err := run.sourceID(ctx); err != nil || id != "s" || store.credentials != 1 || !slices.Equal(calls, []string{"listSources"}) {
+	if id, err := run.ensureSource(ctx); err != nil || productText(id, "id") != "s" || store.credentials != 1 || !slices.Equal(calls, []string{"listSources"}) {
 		t.Fatal(id, calls, err)
 	}
 	for state, want := range map[string]error{"loop": domain.ErrRetrieval, "provisioning": errInitialPending, "active": nil, "revoked": domain.ErrSourceCredential} {
 		calls, status, existing = nil, state, nil
-		if _, err := run.sourceID(ctx); !errors.Is(err, want) || slices.Contains(calls, "createSourceConnection") {
+		if _, err := run.ensureSource(ctx); !errors.Is(err, want) || slices.Contains(calls, "createSourceConnection") {
 			t.Fatal(state, err, calls)
 		}
 	}

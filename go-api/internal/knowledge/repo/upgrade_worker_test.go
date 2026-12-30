@@ -105,3 +105,67 @@ func TestUpgradeWorkerLease(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestUpgradeSourceHandoff(t *testing.T) {
+	s, owner, _ := spaceAdmin(t)
+	ctx := t.Context()
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, query, args...) }
+	id, item, match, other := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec(`INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
+ idempotency_key,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot,
+ stage,new_control_space_id,total_sources,total_documents,completed_documents)
+ VALUES($1,$2,gen_random_uuid(),$3,$3,'source-job',now(),'{}','{}','[]','[]','creating_sources',$4,1,3,1)`, id, owner.Tenant, owner.Account, owner.Control)
+	exec(`INSERT INTO knowledge_fs_upgrade_sources(id,job_id,tenant_id,source_key,payload_snapshot)
+ VALUES($1,$2,$3,'notion','{"kind":"online_document","legacy_workspace_id":"team","legacy_credential_id":"missing"}')`, item, id, owner.Tenant)
+	exec(`INSERT INTO knowledge_fs_upgrade_documents(id,job_id,tenant_id,old_document_id,source_key,name,data_source_type,
+ data_source_info,metadata_snapshot,desired_enabled,legacy_archived,legacy_indexing_status,status)
+ SELECT gen_random_uuid(),$1,$2,gen_random_uuid(),'notion','doc','notion_import','{}','{}',true,false,'completed',
+ CASE WHEN i=1 THEN 'succeeded' ELSE 'pending' END FROM generate_series(1,3) i`, id, owner.Tenant)
+	exec(`INSERT INTO datasource_providers(id,tenant_id,plugin_id,provider,name,auth_type,encrypted_credentials,is_default,expires_at,visibility) VALUES
+ ($1,$3,'langgenius/notion_datasource','notion_datasource','match','oauth','{"workspace_id":"team"}',false,0,'all_team_members'),
+ ($2,$3,'langgenius/notion_datasource','notion_datasource','other','oauth','{"workspace_id":"other"}',true,0,'all_team_members')`, match, other, owner.Tenant)
+	claim := func() domain.UpgradeStep {
+		t.Helper()
+		j, err := s.ClaimUpgrade(ctx)
+		if err != nil || j == nil {
+			t.Fatal(err)
+		}
+		return *j
+	}
+	j := claim()
+	if j.Item != item || j.Source["credential_id"] != match || len(j.Source) != 2 {
+		t.Fatal(j)
+	}
+	if err := s.SettleUpgrade(ctx, j, domain.UpgradeFailure("temporarily unavailable")); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE knowledge_fs_upgrade_sources SET payload_snapshot=jsonb_set(payload_snapshot::jsonb,'{legacy_credential_id}',to_jsonb($1::text)) WHERE id=$2 AND status='failed'`, other, item)
+	exec(`UPDATE knowledge_fs_upgrade_sources SET status='pending' WHERE id=$1`, item)
+	exec(`UPDATE knowledge_fs_upgrade_jobs SET status='queued' WHERE id=$1`, id)
+	j = claim()
+	if j.Source["credential_id"] != other {
+		t.Fatal(j.Source)
+	}
+	out := domain.UpgradeOutcome{Source: uuid.NewString(), Connection: uuid.NewString(), Warning: "SyncUnavailable"}
+	exec(`ALTER TABLE knowledge_fs_upgrade_sources ADD CONSTRAINT block_finish CHECK (status<>'succeeded') NOT VALID`)
+	if err := s.SettleUpgrade(ctx, j, out); err == nil {
+		t.Fatal("lost item on failed write")
+	}
+	exec(`ALTER TABLE knowledge_fs_upgrade_sources DROP CONSTRAINT block_finish`)
+	if err := s.SettleUpgrade(ctx, j, out); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SettleUpgrade(ctx, j, out); !errors.Is(err, domain.ErrLifecycleLease) {
+		t.Fatal(err)
+	}
+	j = claim()
+	if j.Item != "" || j.CompletedDocuments != 3 || j.CompletedSources != 1 {
+		t.Fatal(j)
+	}
+	var n int
+	err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM knowledge_fs_upgrade_sources WHERE id=$1 AND status='succeeded'
+ AND new_source_id=$2 AND new_connection_id=$3 AND initial_sync_task_id IS NULL AND last_error_code='SyncUnavailable'`, item, out.Source, out.Connection).Scan(&n)
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}

@@ -102,33 +102,29 @@ func (i initialImport) connection(ctx context.Context, credential domain.SourceC
 	}
 }
 
-func (i initialImport) sourceID(ctx context.Context) (string, error) {
+func (i initialImport) ensureSource(ctx context.Context) (domain.Object, error) {
 	p := i.plan
 	source, err := i.find(ctx, "listSources", "SourceListResponse", func(row domain.Object) bool {
 		metadata, _ := row["metadata"].(domain.Object)
 		return metadata["clientRequestId"] == p.request
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if source != nil {
-		return productText(source, "id"), nil
+		return source, nil
 	}
 	credential, err := i.service.Store.SourceCredential(ctx, domain.Scope{Tenant: i.target.Tenant, Account: i.target.User}, p.provider, productText(p.data, "credential_id"), false)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	connection, err := i.connection(ctx, credential)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	body, err := p.source(credential.ID, connection)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	source, err = i.service.spaceJSON(ctx, i.target, "createSource", "", domain.ProductCall{Payload: body}, "SourceResponse")
-	if err != nil {
-		return "", err
-	}
-	return productText(source, "id"), nil
+	return i.service.spaceJSON(ctx, i.target, "createSource", "", domain.ProductCall{Payload: body}, "SourceResponse")
 }
