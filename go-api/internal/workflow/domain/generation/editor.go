@@ -152,3 +152,30 @@ func writeJSON(out *bytes.Buffer, n *yaml.Node, depth int) bool {
 	}
 	return true
 }
+
+// ResultObject accepts fenced model output and selects the first object
+// from an array, as the structured-output plugin contract requires.
+func ResultObject(raw string) Object {
+	text, ok := modelJSON(raw, false)
+	if !ok {
+		return nil
+	}
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var value any
+	if decoder.Decode(&value) != nil {
+		return nil
+	}
+	switch v := value.(type) {
+	case Object:
+		return v
+	case []any:
+		for _, item := range v {
+			if o, ok := item.(Object); ok {
+				return o
+			}
+		}
+		return Object{}
+	}
+	return nil
+}

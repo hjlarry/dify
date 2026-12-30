@@ -147,6 +147,22 @@ func pluginDelta(c provider.Chunk, stream bool) (fields, error) {
 }
 
 func (a API) pluginLLM(w http.ResponseWriter, r *http.Request, actor domain.FileOwner, b fields) {
+	a.pluginCompletion(w, r, actor, b, nil)
+}
+
+func (a API) pluginStructured(w http.ResponseWriter, r *http.Request, actor domain.FileOwner, b fields) {
+	schema := fields{}
+	if raw, set := b["structured_output_schema"]; set {
+		var ok bool
+		if schema, ok = raw.(fields); !ok {
+			pluginResult(w, nil, provider.ErrInvalid, false)
+			return
+		}
+	}
+	a.pluginCompletion(w, r, actor, b, schema)
+}
+
+func (a API) pluginCompletion(w http.ResponseWriter, r *http.Request, actor domain.FileOwner, b, schema fields) {
 	req, ok := pluginCompletion(b)
 	if !ok {
 		pluginResult(w, nil, provider.ErrInvalid, false)
@@ -166,24 +182,16 @@ func (a API) pluginLLM(w http.ResponseWriter, r *http.Request, actor domain.File
 		if err != nil {
 			return err
 		}
+		if schema != nil {
+			data["structured_output"] = c.Structured
+		} else {
+			delete(data, "structured_output")
+		}
 		writeErr = out.send(data)
 		return writeErr
 	}
 	if err == nil {
-		client := a.Service.Workflows.Providers.Daemon
-		if req.Stream {
-			err = client.InvokeLLM(ctx, req, send)
-		} else {
-			var result provider.ModelResult
-			result, err = provider.Complete(ctx, client, req, nil)
-			if err == nil {
-				chunk := provider.Chunk{Model: m.Name, Fingerprint: result.Fingerprint}
-				chunk.Delta.Index = new(int)
-				chunk.Delta.Message = result.Assistant()
-				chunk.Delta.Usage = result.Usage
-				err = send(chunk)
-			}
-		}
+		err = a.Service.Workflows.InvokePluginModel(ctx, req, schema, send)
 	}
 	if err != nil && writeErr == nil && ctx.Err() == nil {
 		_ = out.frame(nil, "Model invocation failed.")

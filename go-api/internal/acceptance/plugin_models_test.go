@@ -306,3 +306,75 @@ func TestPluginLLM(t *testing.T) {
 		t.Fatal(sent.Load())
 	}
 }
+
+func pluginStructuredDaemon(t *testing.T) *mock.Daemon {
+	return mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		if c.Path != "dispatch/llm/invoke" {
+			if !mock.Model(w, c) {
+				t.Errorf("unexpected %s", c.Path)
+			}
+			return
+		}
+		data := c.Body["data"].(object)
+		prompts := data["prompt_messages"].([]any)
+		system := prompts[0].(object)["content"].(string)
+		if len(prompts) != 2 || !strings.Contains(system, "answer") || !strings.HasSuffix(system, "\n\nfirst") || strings.Contains(system, "discarded") {
+			t.Error("schema not merged with first system message")
+		}
+		mock.Send(w, mock.Delta(0, `<think>{"answer":"ignored"}</think>`, "", nil))
+		if prompts[1].(object)["content"] == "no answer" {
+			return
+		}
+		chunk := mock.Delta(1, "```json\n{\"answer\":\"蓝色\"}\n```", "stop", object{"total_tokens": 9})
+		chunk["system_fingerprint"] = "demo"
+		mock.Send(w, chunk)
+	})
+}
+
+func structuredPluginInput() object {
+	return object{"model": "test-chat", "provider": "demo", "mode": "chat", "model_type": "llm", "completion_params": object{},
+		"prompt_messages":          []object{{"role": "system", "content": "first"}, {"role": "user", "content": "color"}, {"role": "system", "content": "discarded"}},
+		"structured_output_schema": object{"type": "object", "properties": object{"answer": object{"type": "string"}}}}
+}
+
+func TestPluginLLMStructured(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), pluginStructuredDaemon(t))
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=gateway-key")
+	d.start("api")
+	d.Login()
+	d.openModel()
+	const route = "invoke/llm/structured-output"
+	for _, stream := range []bool{true, false} {
+		body := structuredPluginInput()
+		body["tenant_id"], body["user_id"], body["stream"] = d.Tenant, "caller", stream
+		events := d.pluginStream(route, body)
+		if stream && len(events) != 3 || !stream && len(events) != 1 {
+			t.Fatal(events)
+		}
+		for _, e := range events[:len(events)-1] {
+			v := e["data"].(object)
+			if val, ok := v["structured_output"]; !ok || val != nil || len(v["prompt_messages"].([]any)) != 0 {
+				t.Fatal(e)
+			}
+		}
+		last := events[len(events)-1]["data"].(object)
+		delta := last["delta"].(object)
+		if last["structured_output"].(object)["answer"] != "蓝色" || last["system_fingerprint"] != "demo" || delta["index"] != 0.0 {
+			t.Fatal(last)
+		}
+		if stream {
+			if delta["usage"] != nil || delta["message"].(object)["content"] != "" || events[1]["data"].(object)["delta"].(object)["usage"].(object)["total_tokens"] != 9.0 {
+				t.Fatal(events)
+			}
+		} else if delta["usage"].(object)["total_tokens"] != 9.0 {
+			t.Fatal(last)
+		}
+		body["prompt_messages"].([]object)[1]["content"] = "no answer"
+		events = d.pluginStream(route, body)
+		if end := events[len(events)-1]; end["error"] == "" || end["data"] != nil {
+			t.Fatal(events)
+		}
+		body["structured_output_schema"] = nil
+		d.plugin(route, body, 400)
+	}
+}

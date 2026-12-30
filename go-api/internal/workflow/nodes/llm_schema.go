@@ -6,6 +6,8 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -22,6 +24,32 @@ func (c *modelCall) outputSchema(output engine.Fields) (*jsonschema.Schema, erro
 	if err != nil {
 		return nil, llmError("Invalid structured output schema (stage=schema, path=$.schema)")
 	}
+	if err := c.prepareStructured(raw); err != nil {
+		return nil, err
+	}
+	return schema, nil
+}
+
+// PrepareStructuredOutput uses the model's declared formats just as a
+// workflow does. A plugin supplies a prompt constraint, while a workflow
+// also compiles that constraint for validation of downstream variables.
+func PrepareStructuredOutput(req *provider.LLMRequest, declaration, raw engine.Fields) error {
+	data, err := json.Marshal(declaration)
+	c := modelCall{req: *req}
+	if c.req.Parameters == nil {
+		c.req.Parameters = engine.Fields{}
+	}
+	if err != nil || declaration == nil || json.Unmarshal(data, &c.schema) != nil {
+		return provider.ErrProtocol
+	}
+	if err = c.prepareStructured(raw); err != nil {
+		return err
+	}
+	*req = c.req
+	return nil
+}
+
+func (c *modelCall) prepareStructured(raw engine.Fields) error {
 	if c.schema.supports("structured-output") {
 		form := raw
 		switch {
@@ -32,13 +60,13 @@ func (c *modelCall) outputSchema(output engine.Fields) (*jsonschema.Schema, erro
 		}
 		data, err := json.Marshal(form)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		c.req.Parameters["json_schema"] = string(data)
 		if c.schema.allows("response_format", "json_schema") {
 			c.req.Parameters["response_format"] = "json_schema"
 		}
-		return schema, nil
+		return nil
 	}
 	for _, format := range []string{"JSON", "json_object"} {
 		if c.schema.allows("response_format", format) {
@@ -48,28 +76,31 @@ func (c *modelCall) outputSchema(output engine.Fields) (*jsonschema.Schema, erro
 	}
 	data, err := json.Marshal(raw)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	base := strings.ReplaceAll(structuredPrompt, "{{schema}}", string(data))
-	content, logged := base, base
-	filtered := []engine.Fields{nil}
-	logs := []engine.Fields{nil}
-	for i, m := range c.req.Messages {
-		if m["role"] == "system" {
-			if text, ok := m["content"].(string); ok && content == base {
-				content += "\n\n" + text
-				old, _ := c.prompts[i]["text"].(string)
-				logged += "\n\n" + old
-			}
-		} else {
-			filtered = append(filtered, m)
-			logs = append(logs, c.prompts[i])
-		}
+	c.req.Messages = structuredMessages(c.req.Messages, "content", base)
+	if c.prompts != nil {
+		c.prompts = structuredMessages(c.prompts, "text", base)
 	}
-	filtered[0] = engine.Fields{"role": "system", "content": content}
-	logs[0] = engine.Fields{"role": "system", "text": logged}
-	c.req.Messages, c.prompts = filtered, logs
-	return schema, nil
+	return nil
+}
+
+func structuredMessages(messages []engine.Fields, key, base string) []engine.Fields {
+	first := true
+	out := []engine.Fields{nil}
+	for _, m := range messages {
+		if m["role"] != "system" {
+			out = append(out, m)
+			continue
+		}
+		if text, ok := m[key].(string); ok && first {
+			base += "\n\n" + text
+		}
+		first = false
+	}
+	out[0] = engine.Fields{"role": "system", key: base}
+	return out
 }
 
 func geminiSchema(raw any) any {
@@ -94,12 +125,27 @@ func geminiSchema(raw any) any {
 
 // Model plugins may return Markdown fences or a leading reasoning block.
 // Never select an object from the reasoning prefix as the actual answer.
-func answerObject(text string) engine.Fields {
+func structuredText(text string) string {
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {
 		stream := modelStream{separate: true}
 		_ = stream.feed(text)
 		text, _, _ = stream.finish()
 	}
+	return text
+}
+
+// StructuredAnswer strips reasoning before attempting any JSON recovery.
+func StructuredAnswer(text string) engine.Fields {
+	text = structuredText(text)
+	if data := generation.ResultObject(text); data != nil {
+		return data
+	}
+	return firstObject(text)
+}
+
+func answerObject(text string) engine.Fields { return firstObject(structuredText(text)) }
+
+func firstObject(text string) engine.Fields {
 	begin := strings.IndexByte(text, '{')
 	if begin < 0 {
 		return nil

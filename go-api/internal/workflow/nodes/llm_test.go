@@ -220,3 +220,52 @@ func TestCompletionHistoryAndModelFailures(t *testing.T) {
 func (*modelFixture) LLMTokens(_ context.Context, _ provider.Model, messages, _ []provider.Object) (int, error) {
 	return len(messages), nil
 }
+
+func TestPluginOutputSchema(t *testing.T) {
+	schema := engine.Fields{"type": "object", "additionalProperties": false, "items": []any{engine.Fields{"additionalProperties": true}}}
+	rule := []engine.Fields{{"name": "json_schema"}, {"name": "response_format", "options": []string{"json_schema", "json_object"}}}
+	for _, tc := range []struct {
+		provider, model, format string
+		features                []string
+	}{
+		{"demo", "test", "json_schema", nil},
+		{"demo", "test", "json_object", []string{}},
+		{"ollama", "llama", "json_schema", []string{"structured-output"}},
+		{"demo", "gemini-pro", "json_schema", nil},
+	} {
+		var r provider.LLMRequest
+		r.Name = tc.model
+		r.ID.Name = tc.provider
+		decl := engine.Fields{"parameter_rules": rule, "features": tc.features}
+		if err := nodes.PrepareStructuredOutput(&r, decl, schema); err != nil || r.Parameters["response_format"] != tc.format {
+			t.Fatal(tc, err, r.Parameters)
+		}
+		raw, _ := r.Parameters["json_schema"].(string)
+		switch {
+		case tc.format == "json_object":
+			if raw != "" || len(r.Messages) != 1 {
+				t.Fatal(r)
+			}
+		case tc.model == "gemini-pro":
+			if strings.Contains(raw, "additionalProperties") || !strings.Contains(raw, "items") {
+				t.Fatal(raw)
+			}
+		case tc.provider == "ollama":
+			if strings.Contains(raw, "llm_response") || !strings.Contains(raw, "additionalProperties") {
+				t.Fatal(raw)
+			}
+		default:
+			if !strings.Contains(raw, "llm_response") {
+				t.Fatal(raw)
+			}
+		}
+	}
+	if schema["additionalProperties"] != false {
+		t.Fatal("mutated schema")
+	}
+	for _, text := range []string{`[null,{"x":"ok"}]`, `{'x': 'ok',}`, `<think>{"x":"bad"}</think>{"x":"ok"}`} {
+		if got := nodes.StructuredAnswer(text); got["x"] != "ok" {
+			t.Fatal(text, got)
+		}
+	}
+}
