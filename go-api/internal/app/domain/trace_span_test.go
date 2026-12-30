@@ -8,7 +8,7 @@ import (
 func TestTraceSpanNormalization(t *testing.T) {
 	parent := "bbbbbbbbbbbbbbbb"
 	msg := "provider token=private"
-	raw := AgentSpan{ID: "1111222233334444", Parent: &parent, Name: "model", Start: 1788880000000000550, End: 1788880000000555550, Status: "error", Message: &msg,
+	raw := AgentSpan{ID: "1111222233334444", Parent: &parent, Name: "model", Start: 1788880000000000550, End: 1788880000000555550, Status: "error", Message: msg,
 		Attributes: map[string]any{"gen_ai.operation.name": "chat", "gen_ai.response.model": "fast", "gen_ai.request.model": "auto",
 			"dify.llm.total_price": "0.01234", "gen_ai.usage.input_tokens": 30, "gen_ai.usage.output_tokens": 11, "gen_ai.usage.input_tokens.cached": 12,
 			"gen_ai.input.messages": `[{"secret":"private","content":"ok"}]`, "gen_ai.completion": "answer", "dify.agent_id": "x", "customer_id": "private", "gen_ai.response.time_to_first_token": 0.056}}

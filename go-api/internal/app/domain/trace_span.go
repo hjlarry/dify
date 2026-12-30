@@ -114,12 +114,12 @@ type AgentSpan struct {
 	TraceID    string         `json:"trace_id"`
 	ID         string         `json:"span_id"`
 	Parent     *string        `json:"parent_span_id"`
-	Name       string         `json:"name"`
+	Name       any            `json:"name"`
 	Start      int64          `json:"start_time_ns"`
 	End        int64          `json:"end_time_ns"`
 	Attributes map[string]any `json:"attributes"`
 	Status     string         `json:"status"`
-	Message    *string        `json:"status_message"`
+	Message    any            `json:"status_message"`
 	Events     []any          `json:"events"`
 }
 
@@ -214,13 +214,26 @@ func traceInstant(ns int64) time.Time {
 	return time.Unix(int64(seconds), int64(math.RoundToEven(frac*1e6))*1000).UTC()
 }
 
+// Runtime names and status messages are strings. The stored sanitizer also
+// expands embedded JSON into redacted objects or arrays.
+func agentCaption(v any) string {
+	if text, ok := v.(string); ok {
+		return traceText(text)
+	}
+	if v == nil {
+		return ""
+	}
+	raw, _ := json.Marshal(v)
+	return traceText(string(raw))
+}
+
 func (raw AgentSpan) normalized(content bool) TraceSpan {
 	a := safeTraceAttributes(raw.Attributes, content)
-	s := TraceSpan{ID: raw.ID, Parent: raw.Parent, Name: traceText(raw.Name), Status: "ok", Start: traceInstant(raw.Start), End: traceInstant(raw.End), Kind: agentSpanKind(a)}
+	s := TraceSpan{ID: raw.ID, Parent: raw.Parent, Name: agentCaption(raw.Name), Status: "ok", Start: traceInstant(raw.Start), End: traceInstant(raw.End), Kind: agentSpanKind(a)}
 	if raw.Status == "error" {
 		msg := "Agent operation failed"
-		if content && raw.Message != nil && *raw.Message != "" {
-			msg = traceText(*raw.Message)
+		if detail := agentCaption(raw.Message); content && detail != "" {
+			msg = detail
 		}
 		s.Status, s.Error = "error", &msg
 	}
