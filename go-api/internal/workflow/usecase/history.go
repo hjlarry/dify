@@ -17,7 +17,10 @@ import (
 type EventStore interface {
 	Record(context.Context, domain.Job, domain.Change) error
 }
-type lineage struct{ iteration, loop, workflow, execution string }
+type lineage struct {
+	iteration, loop, workflow, execution string
+	iterationIndex, loopIndex            int
+}
 
 // History belongs to one dispatcher. Both sinks are called synchronously on
 // its event loop. Only Visible receives chunks eligible for the response.
@@ -81,9 +84,9 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 		parent := h.active[e.ContainerInvocationID]
 		switch parent.Type {
 		case "iteration":
-			path.iteration = parent.Node
+			path.iteration, path.iterationIndex = parent.Node, e.Index
 		case "loop":
-			path.loop = parent.Node
+			path.loop, path.loopIndex = parent.Node, e.Index
 		case "tool":
 			path = lineage{workflow: parent.Workflow, execution: parent.Execution}
 		}
@@ -243,11 +246,11 @@ func (h *History) finishNode(c *domain.Change, e engine.Event) error {
 			meta = engine.Fields{}
 		}
 		path := h.frames[e.FrameID]
-		if path.iteration != "" {
-			meta["iteration_id"] = path.iteration
+		if _, set := meta["iteration_id"]; !set && path.iteration != "" {
+			meta["iteration_id"], meta["iteration_index"] = path.iteration, path.iterationIndex
 		}
-		if path.loop != "" {
-			meta["loop_id"] = path.loop
+		if _, set := meta["loop_id"]; !set && path.loop != "" {
+			meta["loop_id"], meta["loop_index"] = path.loop, path.loopIndex
 		}
 	}
 	for _, field := range []struct {
