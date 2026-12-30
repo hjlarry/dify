@@ -15,6 +15,7 @@ import (
 )
 
 type API struct {
+	BindingKey     *domain.SpaceBindingKey
 	Background     SpacePublisher
 	Catalog        usecase.ModelCatalog
 	Remote         RemoteFiles

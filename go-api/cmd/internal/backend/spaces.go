@@ -102,7 +102,8 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 		b.SpaceJobs = &repo.SpaceJobs{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Cloud: cfg.Edition == "CLOUD", Timeout: cfg.SpaceBackground.Timeout}
 	}
 	if mux != nil {
-		callbacks := transport.API{Service: b.Knowledge, Remote: adapter.NewRemoteFiles()}
+		callbacks := transport.API{Service: b.Knowledge, Remote: adapter.NewRemoteFiles(),
+			BindingKey: domain.NewSpaceBindingKey(os.Getenv("VECTOR_STORE"), os.Getenv("KNOWLEDGE_TIDB_BINDING_KEY"))}
 		if b.SpaceJobs != nil {
 			callbacks.Background = b.SpaceJobs
 		}
