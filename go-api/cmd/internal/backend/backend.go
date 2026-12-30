@@ -18,6 +18,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity"
 	auth "github.com/langgenius/dify/go-api/internal/identity/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
+	knowledgestore "github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	datasets "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -45,6 +46,7 @@ type Backend struct {
 	Apps       *app.Service
 	Skills     *skillrepo.Store
 	Knowledge  *datasets.Service
+	SpaceJobs  *knowledgestore.SpaceJobs
 	Objects    blob.Store
 	Documents  document.Extractor
 	Workflows  *workflow.Service

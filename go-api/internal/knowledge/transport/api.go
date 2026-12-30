@@ -15,6 +15,7 @@ import (
 )
 
 type API struct {
+	Background     SpacePublisher
 	Catalog        usecase.ModelCatalog
 	Remote         RemoteFiles
 	scoped         *http.ServeMux

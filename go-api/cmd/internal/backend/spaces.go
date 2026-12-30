@@ -16,6 +16,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -94,8 +95,18 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	b.Knowledge.SendInvestigation = client.CaptureInvestigation
 	b.Knowledge.ReadKnowledge = client.ReadKnowledge
 	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
+	if cfg.SpaceBackground.Enabled {
+		if err := cfg.SpaceBackground.Validate(); err != nil {
+			return err
+		}
+		b.SpaceJobs = &repo.SpaceJobs{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Cloud: cfg.Edition == "CLOUD", Timeout: cfg.SpaceBackground.Timeout}
+	}
 	if mux != nil {
-		transport.API{Service: b.Knowledge,Remote:adapter.NewRemoteFiles()}.RegisterSpaceCallbacks(mux, cfg.PluginInnerKey)
+		callbacks := transport.API{Service: b.Knowledge, Remote: adapter.NewRemoteFiles()}
+		if b.SpaceJobs != nil {
+			callbacks.Background = b.SpaceJobs
+		}
+		callbacks.RegisterSpaceCallbacks(mux, cfg.PluginInnerKey)
 		data, err := json.Marshal(map[string]any{"keys": signer.PublicKeys()})
 		if err != nil {
 			return err
