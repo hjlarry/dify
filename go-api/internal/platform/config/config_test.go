@@ -201,3 +201,18 @@ func TestCreatorsSettings(t *testing.T) {
 		t.Fatal("creators overrides")
 	}
 }
+
+func TestDeviceTokenSettings(t *testing.T) {
+	t.Setenv("OPENAPI_KNOWN_CLIENT_IDS", "")
+	for raw, want := range map[string]int{"": 14, "n/a": 14, "-10": 1, "0": 1, " 58 ": 58, "366": 365} {
+		t.Setenv("OAUTH_TTL_DAYS", raw)
+		cfg := LoadFromEnv()
+		if cfg.KnownDeviceClients != "" || cfg.OAuthDeviceTTL != time.Duration(want)*24*time.Hour {
+			t.Fatal(raw, cfg.OAuthDeviceTTL)
+		}
+	}
+	t.Setenv("OPENAPI_KNOWN_CLIENT_IDS", "difyctl,client2")
+	if got := LoadFromEnv().KnownDeviceClients; got != "difyctl,client2" {
+		t.Fatal(got)
+	}
+}

@@ -33,10 +33,9 @@ type DeviceAccount struct {
 	Name  string `json:"name"`
 }
 type DeviceWorkspace struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Role    string `json:"role"`
-	Current bool   `json:"-"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 type DevicePayload struct {
 	Token      string            `json:"token"`

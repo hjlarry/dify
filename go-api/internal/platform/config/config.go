@@ -181,10 +181,10 @@ func meteringInterval() time.Duration {
 	return time.Duration(n) * time.Second
 }
 
-func oauthRefreshTTL() time.Duration {
-	days, err := strconv.Atoi(strings.TrimSpace(os.Getenv("OAUTH_REFRESH_TOKEN_IDLE_DAYS")))
+func oauthDays(key string, fallback int) time.Duration {
+	days, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
 	if err != nil {
-		days = 30
+		days = fallback
 	}
 	return time.Duration(min(365, max(days, 1))) * 24 * time.Hour
 }
@@ -227,6 +227,8 @@ type Console struct {
 	TourStartedAt                                                                              *time.Time
 	DisableOpenAPI, DisableBearer, DisableOpenMCP                                              bool
 	DisableKnowledgeMCP, DisableOAuthRegistration                                              bool
+	KnownDeviceClients                                                                         string
+	OAuthDeviceTTL                                                                             time.Duration
 	OAuthRefreshTTL                                                                            time.Duration
 	MCPClientMetadataHosts                                                                     string
 	MCPRegistrationPerIP, MCPRegistrationGlobal                                                int
@@ -251,6 +253,10 @@ type Console struct {
 }
 
 func loadConsole(edition string) Console {
+	clients, present := os.LookupEnv("OPENAPI_KNOWN_CLIENT_IDS")
+	if !present {
+		clients = "difyctl"
+	}
 	updateURL, ok := os.LookupEnv("CHECK_UPDATE_URL")
 	if !ok {
 		updateURL = "https://updates.dify.ai"
@@ -271,7 +277,9 @@ func loadConsole(edition string) Console {
 		DisableKnowledgeMCP:      !envBool("KNOWLEDGE_AGENT_ACCESS_ENABLED", true),
 		DisableOAuthRegistration: !envBool("OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", true),
 		DisableBearer:            !envBool("ENABLE_OAUTH_BEARER", true),
-		OAuthRefreshTTL:          oauthRefreshTTL(),
+		KnownDeviceClients:       clients,
+		OAuthDeviceTTL:           oauthDays("OAUTH_TTL_DAYS", 14),
+		OAuthRefreshTTL:          oauthDays("OAUTH_REFRESH_TOKEN_IDLE_DAYS", 30),
 		MCPClientMetadataHosts:   os.Getenv("OAUTH_CLIENT_METADATA_ALLOWED_HOSTS"),
 		MCPRegistrationPerIP:     envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR", 20),
 		MCPRegistrationGlobal:    envIntOr("OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR", 400),
