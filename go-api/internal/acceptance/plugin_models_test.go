@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
@@ -376,5 +377,69 @@ func TestPluginLLMStructured(t *testing.T) {
 		}
 		body["structured_output_schema"] = nil
 		d.plugin(route, body, 400)
+	}
+}
+
+func pluginSummaryDaemon(t *testing.T) *mock.Daemon {
+	return mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
+		switch c.Path {
+		case "dispatch/model/schema":
+			mock.Send(w, object{"model_schema": object{"model": "test-chat", "model_type": "llm", "model_properties": object{"context_size": 20}}})
+		case "dispatch/llm/num_tokens", "dispatch/llm/invoke":
+			data := c.Body["data"].(object)
+			messages := data["prompt_messages"].([]any)
+			text := messages[len(messages)-1].(object)["content"].(string)
+			if len(messages) > 1 && !strings.HasSuffix(messages[0].(object)["content"].(string), "\n\nHere is the extra instruction you need to follow:\n<extra_instruction>\nsummarize\n</extra_instruction>\n") {
+				t.Error("missing summary instruction")
+			}
+			if c.Path == "dispatch/llm/num_tokens" {
+				mock.Send(w, object{"num_tokens": utf8.RuneCountInString(text) + 2*(len(messages)-1)})
+				return
+			}
+			if data["model"] != "test-chat" || data["model_parameters"].(object)["temperature"] != 0.8 || data["stream"] != false || len(messages) != 2 {
+				t.Error("summary dispatch")
+			}
+			if strings.HasPrefix(text, "fail") {
+				mock.Send(w, object{"error": "private"})
+				return
+			}
+			mock.Send(w, mock.Delta(0, "简", "stop", object{"completion_tokens": 1, "total_price": "0.002", "currency": "CNY"}))
+		default:
+			if !mock.Model(w, c) {
+				t.Errorf("unexpected %s", c.Path)
+			}
+		}
+	})
+}
+
+func TestPluginSummary(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, pluginSummaryDaemon(t))
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=gateway-key")
+	d.start("api")
+	d.Login()
+	d.openModel()
+	const route = "invoke/summary"
+	body := object{"tenant_id": d.Tenant, "user_id": "tester", "provider": "other", "instruction": "summarize"}
+	for text, want := range map[string]string{"短文\n": "短文\n", strings.Repeat("文", 24): "简\n简\n简"} {
+		body["text"] = text
+		got := d.plugin(route, body, 200)
+		if got["error"] != "" || got["data"].(object)["summary"] != want {
+			t.Fatal(got)
+		}
+	}
+	body["text"] = "failabcdefgh"
+	if got := d.plugin(route, body, 200); got["error"] != "Model invocation failed." || got["data"] != nil {
+		t.Fatal(got)
+	}
+	delete(body, "instruction")
+	d.plugin(route, body, 400)
+	var ok bool
+	err := db.QueryRow(t.Context(), `SELECT count(*)=4 AND count(*) FILTER(WHERE model_response='简' AND answer_tokens=1 AND total_price=0.002 AND currency='CNY')=3
+ AND count(*) FILTER(WHERE model_response='' AND answer_tokens=0)=1
+ FROM tool_model_invokes i JOIN end_users u ON i.tenant_id=u.tenant_id AND i.user_id=u.id
+ WHERE i.tenant_id=$1 AND u.session_id='tester' AND i.tool_type='plugin' AND i.tool_name='plugin'`, d.Tenant).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(err, ok)
 	}
 }

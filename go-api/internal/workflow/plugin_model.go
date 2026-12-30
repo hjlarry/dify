@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
@@ -61,4 +62,9 @@ func (s *Service) InvokePluginModel(ctx context.Context, req provider.LLMRequest
 		}
 	}
 	return emit(final)
+}
+
+func (s *Service) PluginSummary(ctx context.Context, scope provider.Scope, text, instruction string) (string, error) {
+	t := adapter.ToolProviders{Models: s.Client, Store: s.Providers.Store, Resolver: s.Providers}
+	return t.PluginSummary(ctx, scope, text, instruction)
 }

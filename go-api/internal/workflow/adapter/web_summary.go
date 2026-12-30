@@ -49,7 +49,8 @@ func (t ToolProviders) webTool(ctx context.Context, client *http.Client, args en
 	return usage, emit(toolText(content))
 }
 
-type webSummary struct {
+type toolSummary struct {
+	kind, name, prompt   string
 	model                provider.Model
 	client               nodes.ModelClient
 	logs                 provider.ToolStore
@@ -57,10 +58,10 @@ type webSummary struct {
 	usage                engine.Usage
 }
 
-var errSummaryLimit = errors.New("web summary exceeded model budget")
+var errSummaryLimit = errors.New("summary exceeded model budget")
 
 func (t ToolProviders) summarize(ctx context.Context, content string) (string, engine.Usage, error) {
-	s := webSummary{client: t.Models, logs: t.Store}
+	s := toolSummary{client: t.Models, logs: t.Store, kind: "builtin", name: "webscraper", prompt: summaryPrompt}
 	if s.client == nil || s.logs == nil {
 		return "", s.usage, provider.ErrMissing
 	}
@@ -69,7 +70,26 @@ func (t ToolProviders) summarize(ctx context.Context, content string) (string, e
 		return "", s.usage, err
 	}
 	s.model = m
-	schema, err := s.client.Schema(ctx, m)
+	return s.summarize(ctx, content)
+}
+
+func (t ToolProviders) PluginSummary(ctx context.Context, scope provider.Scope, content, instruction string) (string, error) {
+	m, err := t.Resolver.Resolve(ctx, scope, provider.Target{Type: "llm"})
+	if err != nil {
+		return "", err
+	}
+	if m.Tenant != scope.Tenant || m.User != scope.Account || m.Name == "" || m.Type != "llm" || m.ID.Check(m.Identifier) != nil {
+		return "", provider.ErrPluginIdentity
+	}
+	m.AppType, m.CreatedBy = "unknown", "tool"
+	prompt := summaryPrompt + "\nHere is the extra instruction you need to follow:\n<extra_instruction>\n" + instruction + "\n</extra_instruction>\n"
+	s := toolSummary{model: m, client: t.Models, logs: t.Store, kind: "plugin", name: "plugin", prompt: prompt}
+	result, _, err := s.summarize(ctx, content)
+	return result, err
+}
+
+func (s *toolSummary) summarize(ctx context.Context, content string) (string, engine.Usage, error) {
+	schema, err := s.client.Schema(ctx, s.model)
 	if err != nil {
 		return "", s.usage, err
 	}
@@ -125,15 +145,15 @@ func (t ToolProviders) summarize(ctx context.Context, content string) (string, e
 	}
 }
 
-func summaryMessages(text string, system bool) []provider.Object {
+func (s *toolSummary) messages(text string, system bool) []provider.Object {
 	user := provider.Object{"role": "user", "content": text, "name": nil}
 	if !system {
 		return []provider.Object{user}
 	}
-	return []provider.Object{{"role": "system", "content": summaryPrompt, "name": nil}, user}
+	return []provider.Object{{"role": "system", "content": s.prompt, "name": nil}, user}
 }
 
-func (s *webSummary) count(ctx context.Context, content string, system bool) (int, error) {
+func (s *toolSummary) count(ctx context.Context, content string, system bool) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -141,7 +161,7 @@ func (s *webSummary) count(ctx context.Context, content string, system bool) (in
 		return 0, errSummaryLimit
 	}
 	s.probes++
-	n, err := s.client.LLMTokens(ctx, s.model, summaryMessages(content, system), nil)
+	n, err := s.client.LLMTokens(ctx, s.model, s.messages(content, system), nil)
 	if n < 0 {
 		return 0, errSummaryLimit
 	}
@@ -150,7 +170,7 @@ func (s *webSummary) count(ctx context.Context, content string, system bool) (in
 
 // Match the original character thresholds and concatenate adjacent nonblank
 // lines without separators. Token checks include the system message.
-func (s *webSummary) split(ctx context.Context, content string) ([]string, error) {
+func (s *toolSummary) split(ctx context.Context, content string) ([]string, error) {
 	var parts []string
 	var part strings.Builder
 	chars := 0
@@ -214,14 +234,14 @@ func (s *webSummary) split(ctx context.Context, content string) ([]string, error
 	return parts, nil
 }
 
-func (s *webSummary) invoke(ctx context.Context, text string) (string, error) {
+func (s *toolSummary) invoke(ctx context.Context, text string) (string, error) {
 	tokens, err := s.count(ctx, text, true)
 	if err != nil {
 		return "", err
 	}
-	req := provider.LLMRequest{Model: s.model, Messages: summaryMessages(text, true),
+	req := provider.LLMRequest{Model: s.model, Messages: s.messages(text, true),
 		Parameters: provider.Object{"temperature": 0.8, "top_p": 0.8}, Tools: []provider.Object{}, Stop: []string{}}
-	id, err := s.logs.StartToolModel(ctx, req, "builtin", "webscraper", tokens)
+	id, err := s.logs.StartToolModel(ctx, req, s.kind, s.name, tokens)
 	if err != nil {
 		return "", err
 	}

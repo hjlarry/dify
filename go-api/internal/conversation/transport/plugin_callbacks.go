@@ -11,6 +11,7 @@ import (
 )
 
 func (a API) pluginCallbacks(mux *http.ServeMux) {
+	mux.HandleFunc("POST /inner/api/invoke/summary", a.pluginCall(a.pluginSummary))
 	mux.HandleFunc("POST /inner/api/invoke/llm/structured-output", a.pluginCall(a.pluginStructured))
 	mux.HandleFunc("POST /inner/api/invoke/llm", a.pluginCall(a.pluginLLM))
 	mux.HandleFunc("POST /inner/api/invoke/moderation", a.pluginCall(a.pluginModerate))

@@ -284,7 +284,6 @@ POST	/inner/api/invoke/datasource
 POST	/inner/api/invoke/encrypt
 POST	/inner/api/invoke/parameter-extractor
 POST	/inner/api/invoke/question-classifier
-POST	/inner/api/invoke/summary
 POST	/inner/api/invoke/tool
 POST	/inner/api/knowledge-fs/background/jobs
 POST	/inner/api/knowledge-fs/texts

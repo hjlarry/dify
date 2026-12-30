@@ -197,3 +197,14 @@ func (a API) pluginCompletion(w http.ResponseWriter, r *http.Request, actor doma
 		_ = out.frame(nil, "Model invocation failed.")
 	}
 }
+
+func (a API) pluginSummary(w http.ResponseWriter, r *http.Request, actor domain.FileOwner, b fields) {
+	text, ok := b["text"].(string)
+	instruction, valid := b["instruction"].(string)
+	if !ok || !valid {
+		pluginResult(w, nil, provider.ErrInvalid, false)
+		return
+	}
+	result, err := a.Service.Workflows.PluginSummary(r.Context(), provider.Scope{Tenant: actor.Tenant, Account: actor.User}, text, instruction)
+	pluginResult(w, fields{"summary": result}, err, false)
+}
