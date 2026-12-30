@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"net/http"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
@@ -10,6 +11,8 @@ func (a API) registerSourceActions(mux *http.ServeMux) {
 	const source = "/sources/{source_id}"
 	const run = "/source-workflows/{run_id}"
 	const workflow = "SourceWorkflowResponse"
+	mux.HandleFunc("POST "+productSpace+source+"/async-import", a.consoleProduct(a.asyncSourceImport, true))
+	mux.HandleFunc("POST "+productSpace+run+"/retry", a.consoleProduct(a.retrySourceImport, true))
 	for _, route := range []struct{ path, operation, model, reply string }{
 		{"/sources", "createSource", "SourceCreatePayload", "SourceResponse"},
 		{"/source-connections", "createSourceConnection", "SourceConnectionCreatePayload", "SourceConnectionResponse"},
@@ -51,4 +54,22 @@ func (a API) registerSourceActions(mux *http.ServeMux) {
 		mux.HandleFunc("POST "+productSpace+source+route.suffix, a.consoleProduct(a.productWrite("source_id", 200, console), true))
 		mux.HandleFunc("POST "+serviceSpace+source+route.suffix, a.serviceProduct(a.productWrite("source_id", 202, service)))
 	}
+}
+
+func (a API) asyncSourceImport(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+	body, err := productBody(w, r)
+	if err != nil {
+		return err
+	}
+	key := r.Header.Get("Idempotency-Key")
+	if domain.ProductIdempotency(key) != nil {
+		return domain.ErrProductRequest
+	}
+	row, err := a.Service.ImportSource(r.Context(), target, r.PathValue("source_id"), key, body)
+	return respond(w, 202, row, err)
+}
+
+func (a API) retrySourceImport(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+	row, err := a.Service.RetrySourceImport(r.Context(), target, r.PathValue("run_id"))
+	return respond(w, 200, row, err)
 }

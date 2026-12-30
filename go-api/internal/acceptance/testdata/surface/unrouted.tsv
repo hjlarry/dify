@@ -123,8 +123,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/queries/admissio
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/query-stream-capability
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/plan
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/source-workflows/<string:run_id>/retry
-POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>/async-import
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/findings/<string:finding_id>/actions
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/retry
 POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions

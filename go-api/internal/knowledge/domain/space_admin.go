@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	ErrPreviewSource     = identity.Reject(400, "invalid_param", "KnowledgeFS crawl preview workflow does not belong to this Source")
 	ErrProductCredential = identity.Reject(401, "knowledge_fs_invalid_credential", "Invalid Agent Knowledge Base service credential.")
 	ErrProductSpace      = identity.Reject(404, "knowledge_fs_space_not_found", "Agent Knowledge Base was not found.")
 	ErrProductAccess     = identity.Reject(403, "knowledge_fs_access_denied", "Agent Knowledge Base operation is not allowed.")

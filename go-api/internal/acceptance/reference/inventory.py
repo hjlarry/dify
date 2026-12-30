@@ -163,14 +163,16 @@ def space_models() -> dict:
     """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
     from pydantic import AliasChoices, BaseModel
     from pydantic.json_schema import models_json_schema
+    from controllers.console.knowledge_fs import source_imports
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
 
     models = {
         name: cls
-        for module in (common, documents, sources, dto)
+        for module in (common, documents, sources, source_imports, dto)
         for name, cls in vars(module).items()
         if name.startswith("KnowledgeFS") and isinstance(cls, type) and issubclass(cls, BaseModel)
+        and (module is not source_imports or name.startswith("KnowledgeFSAsync"))
     }
     _, spec = models_json_schema([(model, "validation") for model in models.values()], by_alias=False)
     # This is an already-decoded JSON payload. Don't recurse into user metadata.

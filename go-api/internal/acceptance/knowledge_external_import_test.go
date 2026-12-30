@@ -185,4 +185,30 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	if again := d.JSON("POST", "knowledge-fs/spaces", input, 202); again["state"] != "active" || again["operation_id"] != created["operation_id"] {
 		t.Fatal(again)
 	}
+
+	base := "spaces/" + created["control_space_id"].(string) + "/sources"
+	list := d.spaceRequest("", "GET", base, nil, "", 200)
+	id := list["data"].([]any)[0].(object)["id"].(string)
+	sourcePath := base + "/" + id
+	run := d.spaceRequest("", "POST", sourcePath+"/async-import", object{"kind": "website-crawl-import", "sourceUrls": []string{"https://unit.test"}, "syncPolicy": object{"enabled": false, "mode": "manual"}}, "new-import-key", 202)
+
+	src := d.spaceRequest("", "GET", sourcePath, nil, "", 200)
+	pending, _ := src["metadata"].(object)["pendingImport"].(object)
+	if pending["workflowId"] != run["id"] || src["status"] != "syncing" {
+		t.Fatal(pending)
+	}
+	restart := d.start("worker")
+	d.await("second import and saved sync policy", func() bool {
+		src = d.spaceRequest("", "GET", sourcePath, nil, "", 200)
+		last, _ := src["metadata"].(object)["lastImport"].(object)
+		if last != nil && last["state"] != "completed" {
+			t.Fatal(last)
+		}
+		if src["status"] != "active" || last["workflowId"] != run["id"] {
+			return false
+		}
+		saved := d.spaceRequest("", "GET", sourcePath+"/sync-policy", nil, "", 200)
+		return saved["enabled"] == false && saved["mode"] == "manual" && saved["revision"].(float64) > last["policyRevision"].(float64)
+	})
+	restart()
 }
