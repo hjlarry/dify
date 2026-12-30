@@ -26,6 +26,36 @@ func (s *SpaceJobs) queue(name string) db.DeliveryQueue {
 	return db.DeliveryQueue{Cache: s.Cache, Prefix: prefix}
 }
 
+func (s *Store) sourceFinishes() db.DeliveryQueue {
+	return (&SpaceJobs{Cache: s.Cache, Prefix: s.Prefix}).queue("source-finish")
+}
+
+func (s *Store) EnqueueSourceFinish(ctx context.Context, f domain.SourceFinish) error {
+	if !f.Valid() || f.Attempts != 0 {
+		return domain.ErrProductRequest
+	}
+	return s.sourceFinishes().Schedule(ctx, f.ID(), f, time.Now())
+}
+
+func (s *Store) ClaimSourceFinish(ctx context.Context) (*domain.SourceFinish, error) {
+	var f domain.SourceFinish
+	receipt, err := s.sourceFinishes().Claim(ctx, &f, func(id string) bool { return f.Valid() && f.ID() == id })
+	if err != nil || receipt == "" {
+		return nil, err
+	}
+	f.Receipt = receipt
+	return &f, nil
+}
+
+func (s *Store) SettleSourceFinish(ctx context.Context, f domain.SourceFinish, retry bool) error {
+	var delay time.Duration
+	if retry && f.Attempts < 300 {
+		delay = 2 * time.Second
+		f.Attempts++
+	}
+	return s.sourceFinishes().Settle(ctx, f.ID(), f.Receipt, f, delay)
+}
+
 func (s *SpaceJobs) Ready(ctx context.Context) error {
 	if s.Cache == nil {
 		return db.ErrDelivery

@@ -8,6 +8,9 @@ import (
 
 type SpaceAdministration interface {
 	InitialSourceStore
+	EnqueueSourceFinish(context.Context, domain.SourceFinish) error
+	ClaimSourceFinish(context.Context) (*domain.SourceFinish, error)
+	SettleSourceFinish(context.Context, domain.SourceFinish, bool) error
 	ProductCredential(context.Context, string) (domain.Caller, error)
 	ProductSpace(context.Context, domain.Caller, string) (string, error)
 	CreateSpace(context.Context, domain.Scope, domain.SpaceCreation) (domain.SpaceCreated, error)

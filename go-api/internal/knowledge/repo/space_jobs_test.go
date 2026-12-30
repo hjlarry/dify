@@ -97,3 +97,93 @@ func TestSpaceDeliverySweeps(t *testing.T) {
 		t.Fatal(ops, server.Keys())
 	}
 }
+
+func TestSourceFinishReceipt(t *testing.T) {
+	ctx := t.Context()
+	redisServer := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
+	defer cache.Close()
+	s := &Store{Cache: cache, Prefix: "one"}
+	f := domain.SourceFinish{Tenant: uuid.NewString(), Account: uuid.NewString(), Control: uuid.NewString(), Source: "source", Workflow: "workflow"}
+	bad := f
+	bad.Workflow = "../wrong"
+	if err := s.EnqueueSourceFinish(ctx, bad); !errors.Is(err, domain.ErrProductRequest) {
+		t.Fatal(err)
+	}
+	publish := func() {
+		t.Helper()
+		if err := s.EnqueueSourceFinish(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish()
+	other := &Store{Cache: cache, Prefix: "two"}
+	if job, err := other.ClaimSourceFinish(ctx); err != nil || job != nil {
+		t.Fatal(job, err)
+	}
+	type result struct {
+		f   *domain.SourceFinish
+		err error
+	}
+	ch := make(chan result, 16)
+	for range 16 {
+		go func() { job, err := s.ClaimSourceFinish(ctx); ch <- result{job, err} }()
+	}
+	var first *domain.SourceFinish
+	for range 16 {
+		r := <-ch
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		if r.f != nil {
+			if first != nil {
+				t.Fatal("two leases")
+			}
+			first = r.f
+		}
+	}
+	if first == nil || first.Receipt == "" || first.ID() != f.ID() {
+		t.Fatal(first)
+	}
+	publish()
+	if job, err := s.ClaimSourceFinish(ctx); err != nil || job != nil {
+		t.Fatal(job, err)
+	}
+	claim := func() *domain.SourceFinish {
+		t.Helper()
+		if err := cache.ZAdd(ctx, s.sourceFinishes().Prefix+":due", redis.Z{Score: 0, Member: f.ID()}).Err(); err != nil {
+			t.Fatal(err)
+		}
+		job, err := s.ClaimSourceFinish(ctx)
+		if err != nil || job == nil {
+			t.Fatal(job, err)
+		}
+		return job
+	}
+	second := claim()
+	if second.Receipt == first.Receipt {
+		t.Fatal("stale lease")
+	}
+	if err := s.SettleSourceFinish(ctx, *first, false); !errors.Is(err, db.ErrDelivery) {
+		t.Fatal(err)
+	}
+	if err := s.SettleSourceFinish(ctx, *second, true); err != nil {
+		t.Fatal(err)
+	}
+	publish()
+	if job, err := s.ClaimSourceFinish(ctx); err != nil || job != nil {
+		t.Fatal(job, err)
+	}
+	third := claim()
+	if third.Attempts != 1 {
+		t.Fatal(third)
+	}
+	third.Attempts = 300
+	if err := s.SettleSourceFinish(ctx, *third, true); err != nil || len(redisServer.Keys()) != 0 {
+		t.Fatal(err, redisServer.Keys())
+	}
+	publish()
+	if job, err := s.ClaimSourceFinish(ctx); err != nil || job == nil || job.Attempts != 0 {
+		t.Fatal(job, err)
+	}
+}
