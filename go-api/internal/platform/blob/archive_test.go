@@ -107,3 +107,58 @@ func TestArchiveObjectStore(t *testing.T) {
 		t.Fatal("invalid link")
 	}
 }
+
+func TestArchiveListTree(t *testing.T) {
+	ctx := t.Context()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		prefix := q.Get("prefix")
+		if q.Get("delimiter") != "" || q.Get("list-type") != "2" {
+			t.Error("not a recursive listing")
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		if q.Get("continuation-token") == "" {
+			io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken><Contents><Key>`+prefix+`manifest.json</Key></Contents></ListBucketResult>`)
+			return
+		}
+		second := prefix + "task/run.zip"
+		switch prefix {
+		case "wrong/":
+			second = "another/run.zip"
+		case "unsafe/":
+			second = prefix + "../another/run.zip"
+		case "truncated/":
+			io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken></ListBucketResult>`)
+			return
+		}
+		io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`+second+`</Key></Contents></ListBucketResult>`)
+	}))
+	defer server.Close()
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+	t.Setenv("ARCHIVE_STORAGE_ENABLED", "true")
+	t.Setenv("ARCHIVE_STORAGE_ENDPOINT", server.URL)
+	t.Setenv("ARCHIVE_STORAGE_ACCESS_KEY", "archive")
+	t.Setenv("ARCHIVE_STORAGE_SECRET_KEY", "synthetic")
+	t.Setenv("ARCHIVE_STORAGE_ADDRESS_STYLE", "path")
+	remote, err := blob.OpenArchive(ctx, "archives")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := blob.Local{Root: t.TempDir()}
+	for _, key := range []string{"month/manifest.json", "month/task/run.zip", "month2/wrong.zip"} {
+		if err := local.Create(ctx, key, []byte(key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, store := range []blob.Store{remote, local} {
+		keys, err := store.ListTree(ctx, "month")
+		if err != nil || strings.Join(keys, ",") != "month/manifest.json,month/task/run.zip" {
+			t.Fatal(keys, err)
+		}
+	}
+	for _, dir := range []string{"wrong", "unsafe", "truncated", ""} {
+		if keys, err := remote.ListTree(ctx, dir); !errors.Is(err, blob.ErrKey) || keys != nil {
+			t.Fatal(dir, err)
+		}
+	}
+}

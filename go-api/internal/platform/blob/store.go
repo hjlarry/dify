@@ -33,6 +33,9 @@ type Store interface {
 	Remove(ctx context.Context, key string) error
 	// Visit batches the names of immediate files under a directory, excluding subdirectories.
 	Visit(ctx context.Context, dir string, visit func([]string) error) error
+	// ListTree returns complete keys for a bounded prefix, including nested files.
+	// A malformed listing must fail before a caller can start deleting files.
+	ListTree(ctx context.Context, dir string) ([]string, error)
 }
 
 func validate(ctx context.Context, key string) error {
@@ -231,4 +234,42 @@ func (l Local) Visit(ctx context.Context, dir string, visit func([]string) error
 			}
 		}
 	}
+}
+
+func (l Local) ListTree(ctx context.Context, dir string) ([]string, error) {
+	if err := validate(ctx, dir); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(l.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	var keys []string
+	err = fs.WalkDir(root.FS(), dir, func(key string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if key == dir && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if err := validate(ctx, key); err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if !entry.Type().IsRegular() || key == dir {
+			return ErrKey
+		}
+		keys = append(keys, key)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return keys, nil
 }

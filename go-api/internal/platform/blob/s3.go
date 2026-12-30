@@ -156,20 +156,48 @@ func (s *cloud) Remove(ctx context.Context, key string) error {
 }
 
 func (s *cloud) Visit(ctx context.Context, dir string, visit func([]string) error) error {
+	return s.list(ctx, dir, false, visit)
+}
+
+func (s *cloud) ListTree(ctx context.Context, dir string) ([]string, error) {
+	var keys []string
+	err := s.list(ctx, dir, true, func(batch []string) error {
+		keys = append(keys, batch...)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
+func (s *cloud) list(ctx context.Context, dir string, recursive bool, visit func([]string) error) error {
 	if err := validate(ctx, dir); err != nil {
 		return err
 	}
 	prefix := s.prefix + dir + "/"
-	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: &s.bucket, Prefix: &prefix, Delimiter: aws.String("/"), MaxKeys: aws.Int32(100)}, func(o *s3.ListObjectsV2PaginatorOptions) { o.StopOnDuplicateToken = true })
+	var delimiter *string
+	if !recursive {
+		delimiter = aws.String("/")
+	}
+	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: &s.bucket, Prefix: &prefix, Delimiter: delimiter, MaxKeys: aws.Int32(100)}, func(o *s3.ListObjectsV2PaginatorOptions) { o.StopOnDuplicateToken = true })
 	for pages.HasMorePages() {
 		page, err := pages.NextPage(ctx)
 		if err != nil {
 			return err
 		}
+		if recursive && (len(page.CommonPrefixes) > 0 || aws.ToBool(page.IsTruncated) && !pages.HasMorePages()) {
+			return ErrKey
+		}
 		var names []string
 		for _, item := range page.Contents {
 			name, ok := strings.CutPrefix(aws.ToString(item.Key), prefix)
-			if ok && !strings.Contains(name, "/") && validate(ctx, name) == nil {
+			if recursive {
+				if !ok || validate(ctx, name) != nil {
+					return ErrKey
+				}
+				names = append(names, dir+"/"+name)
+			} else if ok && !strings.Contains(name, "/") && validate(ctx, name) == nil {
 				names = append(names, name)
 			}
 		}
