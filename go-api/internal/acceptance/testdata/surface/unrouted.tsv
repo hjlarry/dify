@@ -8,12 +8,6 @@ GET	/console/api/datasets/knowledge-fs-upgrade-jobs
 GET	/console/api/knowledge-fs/research-tasks/<string:task_id>/events
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/app-bindings
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/golden-questions
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/activity
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/attention
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/health
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/inventory
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/query-outcomes
-GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/overview/stats
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases/<string:bad_case_id>
 GET	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases/<string:bad_case_id>/trace-reference

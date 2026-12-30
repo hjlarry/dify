@@ -170,6 +170,7 @@ def space_models() -> dict:
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
     from services.knowledge_fs.document_detail import adapters as document_adapter
+    from services.knowledge_fs.space_overview import adapters as overview_adapter
     from services.knowledge_fs.remote_replies import ITEMS_OR_DATA, either_spelling
 
     models = {
@@ -197,6 +198,9 @@ def space_models() -> dict:
         document_adapter._MultimodalItemReply,
         document_adapter._AssetReferenceReply,
         document_adapter._StoredFileReply,
+        overview_adapter._BaseStatsReply,
+        overview_adapter._CurrentStatsReply,
+        overview_adapter._StatsWindowReply,
         document_detail.KnowledgeFSDocumentMultimodalManifestResponse,
         document_detail.KnowledgeFSDocumentMultimodalItemResponse,
         document_detail.KnowledgeFSDocumentMultimodalAssetQuery,
@@ -226,6 +230,8 @@ def space_models() -> dict:
             if model.__module__ in (quality.__name__, space_overview.__name__) and issubclass(model, ResponseModel):
                 if key == "data":
                     alias = ITEMS_OR_DATA
+                elif key == "added_last_7d":
+                    alias = AliasChoices(key, "addedLast7d")
                 elif key == "question" and name == "KnowledgeFSBadCaseResponse":
                     alias = AliasChoices("question", "query")
                 elif "_" in key:

@@ -7,6 +7,7 @@ import (
 )
 
 type SpaceAdministration interface {
+	LinkedAppCount(context.Context, domain.SpaceSubject, string) (int64, error)
 	InitialSourceStore
 	EnqueueSourceFinish(context.Context, domain.SourceFinish) error
 	ClaimSourceFinish(context.Context) (*domain.SourceFinish, error)

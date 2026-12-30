@@ -191,3 +191,18 @@ func replaceMembers(ctx context.Context, q *sqlc.Queries, a domain.SpaceSubject,
 	}
 	return nil
 }
+
+func (s *Store) LinkedAppCount(ctx context.Context, a domain.SpaceSubject, remote string) (int64, error) {
+	var count int64
+	err := s.administer(ctx, a, commercial.SpaceRead, false, func(q *sqlc.Queries, row sqlc.AdministerSpaceRow) error {
+		if row.Remote != remote || row.State != "active" {
+			return domain.ErrProductSpace
+		}
+		rows, err := q.LinkedSpaceApps(ctx, sqlc.LinkedSpaceAppsParams{Tenant: a.Tenant, Controls: []string{a.Control}})
+		if err == nil && len(rows) > 0 {
+			count = rows[0].Apps
+		}
+		return err
+	})
+	return count, err
+}
