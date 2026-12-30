@@ -765,6 +765,10 @@ type Querier interface {
 	LockDueWorkflowSchedules(ctx context.Context, arg LockDueWorkflowSchedulesParams) ([]LockDueWorkflowSchedulesRow, error)
 	LockEditableAgent(ctx context.Context, arg LockEditableAgentParams) (string, error)
 	LockEndUser(ctx context.Context, scope string) error
+	LockEnterpriseModelCredential(ctx context.Context, arg LockEnterpriseModelCredentialParams) (string, error)
+	// Administration requests identify a specific workspace and credential.
+	// Console visibility filters stay in ListProviderCredentials.
+	LockEnterpriseProviderCredential(ctx context.Context, arg LockEnterpriseProviderCredentialParams) (string, error)
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
 	LockFormExecution(ctx context.Context, arg LockFormExecutionParams) (LockFormExecutionRow, error)

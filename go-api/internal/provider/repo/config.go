@@ -51,20 +51,7 @@ func read(ctx context.Context, q *sqlc.Queries, s domain.Scope) (domain.Configur
 	if err != nil {
 		return c, err
 	}
-	canonical := map[domain.Target]bool{}
-	for _, r := range bindings {
-		key, ok := target(r.ProviderName, r.ModelName, r.ModelType)
-		if !ok {
-			continue
-		}
-		b := domain.Binding{ID: r.ID, CredentialID: r.CredentialID, Valid: r.IsValid}
-		if r.ProviderType == "system" {
-			c.System[key.Provider] = append(c.System[key.Provider], domain.Quota{Binding: b, Name: r.QuotaType, Limit: r.QuotaLimit, Used: r.QuotaUsed})
-		} else if r.ProviderType == "custom" && !canonical[key] {
-			c.Custom[key] = b
-			canonical[key] = r.ProviderName == key.Provider.String() && r.ModelType == key.Type
-		}
-	}
+	applyBindings(c, bindings)
 	prefs, err := q.ProviderPreferences(ctx, s.Tenant)
 	if err != nil {
 		return c, err
@@ -179,4 +166,21 @@ func (s *Store) ReplaceDefaults(ctx context.Context, scope domain.Scope, models 
 // endpoint data is not written back to the shared Redis cache.
 func (s *Store) ClearEndpointCache(ctx context.Context, tenant, identity string) error {
 	return s.Cache.Del(ctx, s.key("endpoint_credentials:tenant_id:"+tenant+":id:endpoint."+identity)).Err()
+}
+
+func applyBindings(c domain.Configuration, bindings []sqlc.ListProviderBindingsRow) {
+	canonical := map[domain.Target]bool{}
+	for _, r := range bindings {
+		key, ok := target(r.ProviderName, r.ModelName, r.ModelType)
+		if !ok {
+			continue
+		}
+		b := domain.Binding{ID: r.ID, CredentialID: r.CredentialID, Valid: r.IsValid}
+		if r.ProviderType == "system" {
+			c.System[key.Provider] = append(c.System[key.Provider], domain.Quota{Binding: b, Name: r.QuotaType, Limit: r.QuotaLimit, Used: r.QuotaUsed})
+		} else if r.ProviderType == "custom" && !canonical[key] {
+			c.Custom[key] = b
+			canonical[key] = r.ProviderName == key.Provider.String() && r.ModelType == key.Type
+		}
+	}
 }

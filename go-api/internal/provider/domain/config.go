@@ -203,6 +203,7 @@ func (e Edit) Validate(c Configuration) (string, error) {
 }
 
 type Store interface {
+	ActivateForEnterprise(ctx context.Context, tenant string, target Target, credential string) error
 	ClearEndpointCache(ctx context.Context, tenant, identity string) error
 	TriggerValidationStore
 	TriggerLogs(ctx context.Context, sc Scope, id ID, key string) ([]TriggerLog, error)

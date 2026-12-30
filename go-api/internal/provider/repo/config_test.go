@@ -203,3 +203,59 @@ func TestLegacyAndPrivateProviderBindings(t *testing.T) {
 		t.Fatal("revoked credential still resolved")
 	}
 }
+
+func TestEnterpriseActivation(t *testing.T) {
+	ctx := t.Context()
+	s := &repo.Store{Pool: pgtest.Open(t)}
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, query, args...) }
+	tenant, owner, providerID, modelID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	provider, _ := domain.ParseID("openai")
+	base := domain.Target{Provider: provider}
+	model := domain.Target{Provider: provider, Type: "llm", Model: "alpha"}
+	exec(`INSERT INTO provider_credentials(id,tenant_id,provider_name,credential_name,encrypted_config,user_id,visibility)
+ VALUES($1,$2,'openai','private','{}',$3,'partial_members')`, providerID, tenant, owner)
+	exec(`INSERT INTO provider_model_credentials(id,tenant_id,provider_name,model_name,model_type,credential_name,encrypted_config)
+ VALUES($1,$2,'openai','alpha','text-generation','A','{}')`, modelID, tenant)
+	if _, err := s.Edit(ctx, domain.Scope{Tenant: tenant, Account: owner}, domain.Edit{Action: domain.Activate, Target: base, ID: providerID}); !errors.Is(err, domain.ErrMissing) {
+		t.Fatal("console initialized a new binding", err)
+	}
+	for _, test := range []struct {
+		tenant string
+		t      domain.Target
+		id     string
+	}{
+		{uuid.NewString(), base, providerID}, {tenant, base, modelID}, {tenant, model, providerID},
+		{tenant, domain.Target{Provider: provider, Type: "tts", Model: "alpha"}, modelID},
+		{tenant, domain.Target{Provider: provider, Type: "llm", Model: "beta"}, modelID},
+	} {
+		if err := s.ActivateForEnterprise(ctx, test.tenant, test.t, test.id); !errors.Is(err, domain.ErrCredentialMissing) {
+			t.Fatal(test, err)
+		}
+	}
+	var group sync.WaitGroup
+	for range 8 {
+		for target, id := range map[domain.Target]string{base: providerID, model: modelID} {
+			group.Go(func() {
+				if err := s.ActivateForEnterprise(ctx, tenant, target, id); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	group.Wait()
+	exec("UPDATE providers SET is_valid=false,credential_id=NULL")
+	exec("UPDATE provider_models SET is_valid=false,credential_id=NULL")
+	for target, id := range map[domain.Target]string{base: providerID, model: modelID} {
+		if err := s.ActivateForEnterprise(ctx, tenant, target, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state, err := s.Read(ctx, domain.Scope{Tenant: tenant, Account: uuid.NewString()})
+	if err != nil || len(state.Saved[base]) != 0 || !state.Custom[base].Valid || state.Custom[base].CredentialID != providerID || state.Preferred[provider] != "custom" || !state.Custom[model].Valid || state.Custom[model].CredentialID != modelID {
+		t.Fatal("binding or visibility", err)
+	}
+	var ok bool
+	if err := s.Pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM providers)=1 AND (SELECT count(*) FROM provider_models)=1").Scan(&ok); err != nil || !ok {
+		t.Fatal("duplicate bindings", err)
+	}
+}
