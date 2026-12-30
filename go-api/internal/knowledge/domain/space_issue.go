@@ -32,14 +32,18 @@ func (a SpaceAccess) Valid() bool {
 		if a.Connection != "" || a.Resource != "" {
 			return false
 		}
-		switch a.Operation {
-		case "listKnowledgeFs", "treeKnowledgeFs", "grepKnowledgeFs", "findKnowledgeFs", "catKnowledgeFs", "statKnowledgeFs", "diffKnowledgeFs":
-		default:
-			return false
+		for _, operation := range fileOperations {
+			if operation == a.Operation {
+				return a.interactiveAccount()
+			}
 		}
+		return false
 	} else if a.Connection == "" {
 		return a.SpacePrincipal.Valid()
 	}
+	return a.interactiveAccount()
+}
+func (a SpaceAccess) interactiveAccount() bool {
 	return a.Channel == "interactive" && a.Role == "account" && a.App == "" && a.SourceApp == "" && a.User != "" && a.Tenant != "" && (a.OpenFiles || uuid.Validate(a.Connection) == nil)
 }
 

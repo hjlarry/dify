@@ -118,6 +118,12 @@ func (c *SpaceClient) ReadKnowledge(ctx context.Context, g domain.SpaceGrant, ar
 		}
 		path += "?" + q
 	}
+	return c.knowledgeJSON(ctx, g, method, path, data, size, domain.KnowledgeRejection)
+}
+
+// The MCP and product APIs have distinct public error contracts. Only a
+// decoded JSON body reaches their sanitizers, never transport errors.
+func (c *SpaceClient) knowledgeJSON(ctx context.Context, g domain.SpaceGrant, method, path string, data []byte, size int64, reject func(int, domain.Object) error) (domain.Object, error) {
 	res, err := c.request(ctx, method, c.endpoint+path, g.Token, g.Trace, "", data)
 	if err != nil {
 		return nil, knowledgeTransportError(ctx, err)
@@ -146,7 +152,7 @@ func (c *SpaceClient) ReadKnowledge(ctx context.Context, g domain.SpaceGrant, ar
 		return nil, domain.ErrRetrieval
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, domain.KnowledgeRejection(res.StatusCode, result)
+		return nil, reject(res.StatusCode, result)
 	}
 	if result == nil {
 		return nil, domain.ErrRetrieval
