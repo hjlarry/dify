@@ -1124,6 +1124,10 @@ type Querier interface {
 	// tracking table alone. A direct trace takes precedence over a parent run.
 	TraceRunStatus(ctx context.Context, arg TraceRunStatusParams) (TraceRunStatusRow, error)
 	TraceSourceSettings(ctx context.Context, arg TraceSourceSettingsParams) ([]TraceSourceSettingsRow, error)
+	// Follow verified workflow tool edges. A shared run identifier alone must
+	// never expose the nodes or offloaded objects of another application.
+	TraceWorkflowNodes(ctx context.Context, arg TraceWorkflowNodesParams) ([]TraceWorkflowNodesRow, error)
+	TraceWorkflowRecord(ctx context.Context, arg TraceWorkflowRecordParams) (TraceWorkflowRecordRow, error)
 	TransferMemberApps(ctx context.Context, arg TransferMemberAppsParams) error
 	TransferMemberDatasets(ctx context.Context, arg TransferMemberDatasetsParams) error
 	TransferMemberSpace(ctx context.Context, arg TransferMemberSpaceParams) (int64, error)

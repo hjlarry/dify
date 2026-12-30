@@ -85,6 +85,8 @@ type TraceMessage struct {
 }
 
 type TraceTerminals interface {
+	TraceWorkflowRecord(context.Context, TraceSnapshot) (WorkflowTerminal, error)
+	TracePreviewRecord(context.Context, TraceSnapshot) (TraceNode, error)
 	PendingTraceTerminals(context.Context) ([]TraceSnapshot, error)
 	StoreTraceTerminal(ctx context.Context, s TraceSnapshot, tree TraceTree, code string) error
 	TraceMessageRecord(context.Context, TraceSnapshot) (TraceMessage, error)
