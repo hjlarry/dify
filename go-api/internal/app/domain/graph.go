@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -18,6 +19,15 @@ type Graph struct {
 	edges        []any
 	Triggers     int
 	Native       []string
+}
+
+func onlyKeys(m map[string]any, allowed ...string) bool {
+	for k := range m {
+		if !slices.Contains(allowed, k) {
+			return false
+		}
+	}
+	return true
 }
 
 func text(v any) string        { s, _ := v.(string); return s }

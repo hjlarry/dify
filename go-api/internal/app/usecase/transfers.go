@@ -3,7 +3,6 @@ package usecase
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -150,7 +149,7 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	if err := doc.Prepare(opts, scope.Tenant); err != nil {
 		return importFailure(result, err)
 	}
-	if err := validateDependencies(doc.Dependencies); err != nil {
+	if err := domain.ValidateDependencies(doc.Dependencies); err != nil {
 		return importFailure(result, err)
 	}
 	scope.App = opts.Target
@@ -227,29 +226,6 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 	}
 	result.Keys = append(result.Keys, perms.App.For(id)...)
 	return result, nil
-}
-
-func validateDependencies(deps []map[string]any) error {
-	for _, d := range deps {
-		var fields []string
-		switch d["type"] {
-		case "marketplace":
-			fields = []string{"marketplace_plugin_unique_identifier"}
-		case "github":
-			fields = []string{"github_plugin_unique_identifier", "repo", "version", "package"}
-		case "package":
-			fields = []string{"plugin_unique_identifier"}
-		default:
-			return domain.Invalid("Invalid plugin dependency.")
-		}
-		values, _ := d["value"].(map[string]any)
-		for _, k := range fields {
-			if v, ok := values[k].(string); !ok || strings.TrimSpace(v) == "" {
-				return domain.Invalid("Invalid plugin dependency.")
-			}
-		}
-	}
-	return nil
 }
 
 func (s *Service) MissingDependencies(ctx context.Context, scope domain.Scope) ([]map[string]any, error) {

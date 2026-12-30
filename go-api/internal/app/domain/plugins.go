@@ -186,3 +186,26 @@ func (p AgentPackage) PluginIDs() ([]string, error) {
 	}
 	return ids, nil
 }
+
+func ValidateDependencies(deps []map[string]any) error {
+	for _, d := range deps {
+		var fields []string
+		switch d["type"] {
+		case "marketplace":
+			fields = []string{"marketplace_plugin_unique_identifier"}
+		case "github":
+			fields = []string{"github_plugin_unique_identifier", "repo", "version", "package"}
+		case "package":
+			fields = []string{"plugin_unique_identifier"}
+		default:
+			return Invalid("Invalid plugin dependency.")
+		}
+		values, _ := d["value"].(map[string]any)
+		for _, k := range fields {
+			if v, ok := values[k].(string); !ok || strings.TrimSpace(v) == "" {
+				return Invalid("Invalid plugin dependency.")
+			}
+		}
+	}
+	return nil
+}

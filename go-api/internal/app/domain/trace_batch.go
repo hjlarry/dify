@@ -39,15 +39,6 @@ type AgentTraceBatch struct {
 	Bytes      int64       `json:"-"`
 }
 
-func traceKeys(m map[string]any, allowed ...string) bool {
-	for k := range m {
-		if !slices.Contains(allowed, k) {
-			return false
-		}
-	}
-	return true
-}
-
 var traceInteger = regexp.MustCompile(`^[+-]?[0-9](_?[0-9])*(?:\.0+)?$`)
 
 func traceNS(v any) (int64, bool) {
@@ -88,7 +79,7 @@ func traceAttrs(m map[string]any) (map[string]any, bool) {
 
 func parseAgentSpan(m map[string]any) (AgentSpan, bool) {
 	var s AgentSpan
-	if !traceKeys(m, "trace_id", "span_id", "parent_span_id", "name", "start_time_ns", "end_time_ns", "attributes", "status", "status_message", "events") {
+	if !onlyKeys(m, "trace_id", "span_id", "parent_span_id", "name", "start_time_ns", "end_time_ns", "attributes", "status", "status_message", "events") {
 		return s, false
 	}
 	s.TraceID, _ = m["trace_id"].(string)
@@ -132,7 +123,7 @@ func parseAgentSpan(m map[string]any) (AgentSpan, bool) {
 		}
 		for _, item := range events {
 			event, ok := item.(map[string]any)
-			if !ok || !traceKeys(event, "name", "timestamp_ns", "attributes") {
+			if !ok || !onlyKeys(event, "name", "timestamp_ns", "attributes") {
 				return s, false
 			}
 			name, ok := event["name"].(string)
@@ -157,7 +148,7 @@ func parseAgentSpan(m map[string]any) (AgentSpan, bool) {
 // before masking. This permits exact retries across a Python to Go upgrade.
 func ParseTraceBatch(m map[string]any) (AgentTraceBatch, error) {
 	var b AgentTraceBatch
-	if !traceKeys(m, "run_id", "invocation_id", "batch_id", "spans", "final") {
+	if !onlyKeys(m, "run_id", "invocation_id", "batch_id", "spans", "final") {
 		return b, InvalidTraceBatch
 	}
 	for key, dest := range map[string]*string{"run_id": &b.Run, "invocation_id": &b.Invocation, "batch_id": &b.ID} {
