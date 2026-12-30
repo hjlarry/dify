@@ -44,6 +44,8 @@ Provide service settings as environment variables, using the shared Go environme
 
 `INNER_API` defaults to false. If Enterprise or billing needs internal administration, enable it only behind a private ingress, configure `INNER_API_KEY` and supply that value as `X-Inner-Api-Key`. Keep this key separate from `INNER_API_KEY_FOR_PLUGIN`. The sample Compose installation leaves these endpoints disabled.
 
+Workspace resource deletion keeps the workspace and its members. It removes applications and legacy datasets independently and retires Agents. After a partial failure retry the same request. A 202 response means that background cleanup was accepted. Run the worker with the same storage, Enterprise and billing settings as the API. Enterprise WebApp access removal and Cloud billing cache invalidation happen in the deletion job, so they can finish after the HTTP response. Pending cleanup survives worker restarts.
+
 Use the same mail settings on API and worker. With no provider configured, inner mail is acknowledged without delivery. A configured worker sends one message per recipient list. Billing can send pre-rendered HTML. For Jinja substitutions the worker uses `CODE_EXECUTION_ENDPOINT` and `CODE_EXECUTION_API_KEY`, with network access disabled during rendering. `MAIL_TEMPLATING_TIMEOUT` defaults to three seconds. Use `MAIL_TEMPLATING_MODE=disabled` to pass the body unchanged. The legacy `unsafe` setting gets the same isolated rendering as `sandbox`. Provider retries reuse the message ID. A provider that accepts the email and loses its response could deliver duplicates.
 
 ### Console OAuth sign-in

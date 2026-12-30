@@ -11,7 +11,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/metadata/<stri
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
-DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 DELETE	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/bulk
