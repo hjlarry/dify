@@ -40,6 +40,12 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -tags=timetzdata -o ./bin/ ./cmd/
 
 Provide service settings as environment variables, using the shared Go environment in [compose.yaml](compose.yaml) as a reference. Replace Compose hostnames with addresses reachable by each process. Set `GO_API_ADDR`, `OPENDAL_FS_ROOT` and the public URLs explicitly. Run `bin/migrate -mode install`, then `bin/migrate -mode check`, then `bin/api` and `bin/worker` in separate processes. Both validate the schema before accepting stateful work.
 
+### Internal administration and mail
+
+`INNER_API` defaults to false. If Enterprise or billing needs internal administration, enable it only behind a private ingress, configure `INNER_API_KEY` and supply that value as `X-Inner-Api-Key`. Keep this key separate from `INNER_API_KEY_FOR_PLUGIN`. The sample Compose installation leaves these endpoints disabled.
+
+Use the same mail settings on API and worker. With no provider configured, inner mail is acknowledged without delivery. A configured worker sends one message per recipient list. Billing can send pre-rendered HTML. For Jinja substitutions the worker uses `CODE_EXECUTION_ENDPOINT` and `CODE_EXECUTION_API_KEY`, with network access disabled during rendering. `MAIL_TEMPLATING_TIMEOUT` defaults to three seconds. Use `MAIL_TEMPLATING_MODE=disabled` to pass the body unchanged. The legacy `unsafe` setting gets the same isolated rendering as `sandbox`. Provider retries reuse the message ID. A provider that accepts the email and loses its response could deliver duplicates.
+
 ### Console OAuth sign-in
 
 Set `ENABLE_SOCIAL_OAUTH_LOGIN=true` and supply the client ID and secret for GitHub, Google, or both in the API environment. Use `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for GitHub and `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for Google. Register `<CONSOLE_API_URL>/console/api/oauth/authorize/github` or `<CONSOLE_API_URL>/console/api/oauth/authorize/google` with the corresponding provider. Use HTTPS for both Console URLs outside local development. Keep `SECRET_KEY` and the Redis database and prefix consistent across instances during upgrades.

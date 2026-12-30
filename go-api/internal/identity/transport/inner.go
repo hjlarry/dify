@@ -49,6 +49,9 @@ func (c Console) innerSetup(next http.HandlerFunc) http.HandlerFunc {
 
 func (c Console) registerInner(mux *http.ServeMux) {
 	// The account and mail endpoints authenticate before checking bootstrap.
+	mail := c.innerKey(c.innerSetup(c.innerSendMail))
+	mux.HandleFunc("POST /inner/api/enterprise/mail", mail)
+	mux.HandleFunc("POST /inner/api/billing/mail", mail)
 	reset := c.innerKey(c.innerSetup(c.innerResetPassword))
 	mux.HandleFunc("POST /inner/api/enterprise/accounts/{action}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := strings.CutSuffix(r.PathValue("action"), ":resetPassword")
@@ -82,4 +85,40 @@ func (c Console) innerResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpserver.WriteJSON(w, status, map[string]string{"message": message})
+}
+
+func (c Console) innerSendMail(w http.ResponseWriter, r *http.Request) {
+	b, ok := httpserver.ReadModel(w, r, "InnerMailPayload", bodyLimit)
+	if !ok {
+		return
+	}
+	raw, present := b.Take("to", true)
+	to, valid := raw.([]any)
+	if present && !valid {
+		b.Reject("to", "list_type", "Input should be a valid list")
+	} else if valid && len(to) == 0 {
+		b.Reject("to", "too_short", "List should have at least 1 item after validation, not 0")
+	}
+	addresses := make([]string, len(to))
+	for i, v := range to {
+		if addresses[i], ok = v.(string); !ok {
+			b.RejectAt([]any{"to", i}, "string_type", "Input should be a valid string")
+		}
+	}
+	subject := b.String("subject", true, 0)
+	body := b.String("body", true, 0)
+	raw, _ = b.Take("substitutions", false)
+	substitutions, ok := raw.(map[string]any)
+	if raw != nil && !ok {
+		b.Reject("substitutions", "dict_type", "Input should be a valid dictionary")
+	}
+	if !b.ValidModel(w) {
+		return
+	}
+	message := domain.InnerMail{To: addresses, Subject: *subject, Body: *body, Substitutions: substitutions}
+	if err := c.Auth.QueueInnerMail(r.Context(), message); err != nil {
+		WriteError(w, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, map[string]string{"message": "success"})
 }

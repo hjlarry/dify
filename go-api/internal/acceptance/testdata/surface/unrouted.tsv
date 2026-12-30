@@ -223,10 +223,8 @@ POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
 POST	/files/appdeploy/upload
-POST	/inner/api/billing/mail
 POST	/inner/api/enterprise/credentials/resolve
 POST	/inner/api/enterprise/file-grants
-POST	/inner/api/enterprise/mail
 POST	/inner/api/enterprise/model-credentials/activate
 POST	/inner/api/enterprise/workspace
 POST	/inner/api/enterprise/workspace/member
