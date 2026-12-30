@@ -196,15 +196,8 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 			doc.Dependencies = deps
 		}
 	}
-	if len(doc.Site) > 0 && s.Auth.Config.BillingEnabled {
-		sub, err := s.Auth.SaaS.Subscription(ctx, scope.Tenant, false)
-		if err != nil {
-			return result, err
-		}
-		if sub.Plan != "team" && sub.Plan != "professional" {
-			delete(doc.Site, "copyright")
-			delete(doc.Site, "input_placeholder")
-		}
+	if err := s.filterImportSite(ctx, scope.Tenant, doc.Site); err != nil {
+		return result, err
 	}
 	if agent != nil {
 		return s.importAgent(ctx, scope, *agent, doc.Dependencies, result)
@@ -225,6 +218,20 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 		s.bindAppCreator(ctx, scope, id)
 	}
 	return s.completeImport(ctx, scope, doc.Dependencies, result, created)
+}
+
+func (s *Service) filterImportSite(ctx context.Context, tenant string, site map[string]any) error {
+	if len(site) > 0 && s.Auth.Config.BillingEnabled {
+		sub, err := s.Auth.SaaS.Subscription(ctx, tenant, false)
+		if err != nil {
+			return err
+		}
+		if sub.Plan != "team" && sub.Plan != "professional" {
+			delete(site, "copyright")
+			delete(site, "input_placeholder")
+		}
+	}
+	return nil
 }
 
 func (s *Service) completeImport(ctx context.Context, scope domain.Scope, deps []map[string]any, result domain.ImportResult, includePermissions bool) (domain.ImportResult, error) {
@@ -287,6 +294,12 @@ func (s *Service) CopyApp(ctx context.Context, sc domain.Scope, options domain.I
 func (s *Service) importAgent(ctx context.Context, sc domain.Scope, in domain.AgentImport, deps []map[string]any, result domain.ImportResult) (domain.ImportResult, error) {
 	created, warnings, err := s.Apps.ImportAgent(ctx, sc, in)
 	if err != nil {
+		if in.Archive {
+			if errors.Is(err, domain.ErrIcon) || errors.Is(err, domain.ErrInvalid) {
+				return result, errInvalidAgentPackage
+			}
+			return result, errAgentPackageImport
+		}
 		return importFailure(result, err)
 	}
 	mode := "agent"

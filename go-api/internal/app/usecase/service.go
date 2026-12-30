@@ -9,6 +9,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -26,7 +27,8 @@ type Service struct {
 	Vault          provider.Vault
 	TraceVerifier  TraceVerifier
 	ExportStorage  blob.Store
-	PackageStorage dsl.AssetSource
+	PackageStorage blob.Store
+	PackageUploads files.UploadLimits
 	PackageLimits  dsl.AgentLimits
 	AgentHomes     run.AgentHomes
 	Templates      domain.Templates

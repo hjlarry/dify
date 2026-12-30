@@ -35,6 +35,11 @@ type AgentArchive struct {
 	members       map[string]agentMember
 }
 
+func (p *AgentArchive) ResourceInfo(id string) (size int64, digest string) {
+	item := p.members[id]
+	return item.Size, item.SHA
+}
+
 func (p *AgentArchive) CopyAsset(dst io.Writer, id string) error {
 	item, exists := p.members[id]
 	if !exists || p.InvalidSkills[id] != "" {

@@ -28,6 +28,7 @@ import (
 	authhttp "github.com/langgenius/dify/go-api/internal/identity"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
+	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	storage "github.com/langgenius/dify/go-api/internal/platform/db"
@@ -73,7 +74,7 @@ func setup(t *testing.T) *fixture {
 	auth := console.Auth
 	store := &repo.Store{Pool: db, Cache: redisDB, StoragePath: cfg.StoragePath, Objects: blob.Local{Root: cfg.StoragePath}}
 	service := &usecase.Service{ExportStorage: store.Objects, Apps: store, Auth: auth, Plugins: emptyInstallation{}, Remote: adapter.NewRemote(), Templates: adapter.NewTemplates(cfg.ConsoleWebURL),
-		PackageStorage: store.Objects, PackageLimits: dsl.AgentLimits{Bytes: 8 << 20, Document: 1 << 20, Entries: 64, Image: 1 << 20, Skill: skill.Limits{Bytes: 2 << 20, Archive: 1 << 20, Readme: 1 << 16, Entries: 30}}}
+		PackageStorage: store.Objects, PackageUploads: files.UploadLimits{File: 2, Audio: 2, Image: 1, Video: 3, Blocked: []string{"exe"}}, PackageLimits: dsl.AgentLimits{Bytes: 8 << 20, Document: 1 << 20, Entries: 64, Image: 1 << 20, Skill: skill.Limits{Bytes: 2 << 20, Archive: 1 << 20, Readme: 1 << 16, Entries: 30}}}
 	transport.API{Service: service, Required: console.Required}.Register(mux)
 	mux.HandleFunc("GET /v1/identity", check.Handler(false, nil, func(w http.ResponseWriter, r *http.Request) {
 		sub, _ := identity.Service(r.Context())

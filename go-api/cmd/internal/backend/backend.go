@@ -117,6 +117,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Readme: cfg.SkillMaxReadme, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
 	b.Apps.Creators = adapter.NewCreators(cfg.CreatorsURL)
 	b.Apps.PackageStorage = b.Objects
+	b.Apps.PackageUploads = b.Knowledge.Files.Limits
 	b.Apps.PackageLimits = dsl.AgentLimits{Bytes: cfg.AgentPackageBytes, Document: cfg.AgentManifestBytes, Entries: cfg.AgentPackageEntries, Image: int64(b.Knowledge.Files.Limits.Image) << 20, Skill: limits}
 	b.Skills = &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}
 	if err = b.openWorkflow(cfg); err != nil {
