@@ -17,6 +17,7 @@ type Daemon interface {
 	AuthorizationURL(context.Context, domain.Dispatch, string, domain.Credentials) (string, error)
 	ExchangeOAuth(context.Context, domain.Dispatch, string, domain.Credentials, string) (domain.OAuthGrant, error)
 	Subscribe(ctx context.Context, d domain.Dispatch, endpoint string, params domain.Object) (domain.TriggerRegistration, error)
+	RefreshTrigger(ctx context.Context, d domain.Dispatch, sub domain.TriggerRegistration) (domain.TriggerRegistration, error)
 	Unsubscribe(ctx context.Context, d domain.Dispatch, sub domain.TriggerRegistration) error
 	ValidateTrigger(context.Context, domain.Dispatch) error
 	DynamicOptions(ctx context.Context, d domain.Dispatch, action, parameter string) ([]domain.Object, error)

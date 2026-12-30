@@ -47,6 +47,15 @@ func (c *Client) TriggerProviders(ctx context.Context, tenant string) ([]domain.
 }
 
 func (c *Client) Subscribe(ctx context.Context, d domain.Dispatch, endpoint string, params domain.Object) (domain.TriggerRegistration, error) {
+	return c.triggerRegistration(ctx, d, "trigger/subscribe", domain.Object{"endpoint": endpoint, "parameters": params})
+}
+
+func (c *Client) RefreshTrigger(ctx context.Context, d domain.Dispatch, sub domain.TriggerRegistration) (domain.TriggerRegistration, error) {
+	d.User, d.App = "system", ""
+	return c.triggerRegistration(ctx, d, "trigger/refresh", domain.Object{"subscription": sub})
+}
+
+func (c *Client) triggerRegistration(ctx context.Context, d domain.Dispatch, route string, data domain.Object) (domain.TriggerRegistration, error) {
 	var reply struct {
 		Subscription struct {
 			Endpoint   string             `json:"endpoint"`
@@ -55,8 +64,8 @@ func (c *Client) Subscribe(ctx context.Context, d domain.Dispatch, endpoint stri
 			Expires    *int32             `json:"expires_at"`
 		} `json:"subscription"`
 	}
-	data := domain.Object{"endpoint": endpoint, "parameters": params, "credential_type": d.CredentialType}
-	if err := c.first(ctx, d, "trigger/subscribe", data, &reply); err != nil {
+	data["credential_type"] = d.CredentialType
+	if err := c.first(ctx, d, route, data, &reply); err != nil {
 		return domain.TriggerRegistration{}, err
 	}
 	registered := reply.Subscription

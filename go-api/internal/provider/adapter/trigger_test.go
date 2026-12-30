@@ -69,3 +69,35 @@ func TestTriggerDeclarations(t *testing.T) {
 		}
 	}
 }
+
+func TestTriggerRefreshProtocol(t *testing.T) {
+	type obj = domain.Object
+	d := dispatch()
+	old := domain.TriggerRegistration{Endpoint: "https://host/triggers/plugin/abc", Parameters: obj{"region": "eu"}, Properties: domain.Credentials{"signature": "old"}, Expires: 120}
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		if call.Path != "dispatch/trigger/refresh" || call.Tenant != d.Tenant || call.Body["user_id"] != "system" || call.Body["app_id"] != nil || call.Identifier != d.Identifier || call.Plugin != d.ID.Plugin {
+			t.Error("incorrect refresh context")
+		}
+		data := call.Body["data"].(obj)
+		sub := data["subscription"].(obj)
+		if data["provider"] != d.ID.Name || data["credential_type"] != d.CredentialType || data["credentials"].(obj)["api_key"] != d.Credentials["api_key"] || sub["parameters"].(obj)["region"] != "eu" || sub["properties"].(obj)["signature"] != "old" || sub["endpoint"] != old.Endpoint || sub["expires_at"] != float64(120) {
+			t.Error("bad refresh payload")
+		}
+		mock.Send(w, obj{"subscription": obj{"endpoint": sub["endpoint"], "properties": obj{"signature": "new"}, "expires_at": 3600}})
+	})
+	fresh, err := c.RefreshTrigger(t.Context(), d, old)
+	if err != nil || fresh.Expires != 3600 || fresh.Properties["signature"] != "new" || fresh.Endpoint != old.Endpoint {
+		t.Fatal("unexpected refreshed subscription", err)
+	}
+	for _, sub := range []obj{
+		{"endpoint": old.Endpoint, "properties": obj{}},
+		{"endpoint": old.Endpoint, "expires_at": 3600},
+		{"properties": obj{}, "expires_at": 3600},
+		{"properties": obj{}, "endpoint": old.Endpoint, "expires_at": 1 << 32},
+	} {
+		broken, _ := newClient(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) { mock.Send(w, obj{"subscription": sub}) })
+		if _, err := broken.RefreshTrigger(t.Context(), d, old); !errors.Is(err, domain.ErrProtocol) {
+			t.Fatal("malformed renewal accepted", err)
+		}
+	}
+}
