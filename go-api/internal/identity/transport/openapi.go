@@ -165,19 +165,9 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 	}
 	o.ops[name] = openOperation{policy: policy}
 	o.routes[name] = func(w http.ResponseWriter, r *http.Request) {
-		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		if !strings.EqualFold(scheme, "Bearer") {
-			token = ""
-		}
-		caller, err := o.Auth.OpenBearer(r.Context(), strings.TrimSpace(token))
+		caller, err := o.Auth.OpenBearer(r.Context(), openToken(r))
 		if err != nil {
-			var limit domain.BearerLimit
-			if errors.As(err, &limit) {
-				w.Header().Set("Retry-After", strconv.Itoa(limit.RetryAfter))
-				httpserver.WriteError(w, 429, "too_many_requests", limit.Error())
-			} else {
-				WriteError(w, err)
-			}
+			openAuthError(w, err)
 			return
 		}
 		if caller.Key != nil && !policy.Resource || caller.External() && !policy.External {
@@ -234,5 +224,23 @@ func (o *OpenAPI) Handle(name string, policy domain.OpenPolicy, next func(http.R
 			return
 		}
 		next(w, r, caller)
+	}
+}
+
+func openToken(r *http.Request) string {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
+func openAuthError(w http.ResponseWriter, err error) {
+	var limit domain.BearerLimit
+	if errors.As(err, &limit) {
+		w.Header().Set("Retry-After", strconv.Itoa(limit.RetryAfter))
+		httpserver.WriteError(w, 429, "too_many_requests", limit.Error())
+	} else {
+		WriteError(w, err)
 	}
 }
