@@ -1,0 +1,19 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.subject }}</h1>
+      <p class="text">{{ .Copy.instructions }}</p>
+      <div class="code-box">
+        <span class="code" dir="ltr">{{ .Values.code }}</span>
+      </div>
+      <p class="section-title">{{ .Copy.steps_title }}</p>
+      <ol class="list">
+        <li>{{ .Copy.step_return }}</li>
+        <li>{{ .Copy.step_enter }}</li>
+        <li>{{ .Copy.step_confirm }}</li>
+      </ol>
+      <p class="section-title">{{ .Copy.warning }}</p>
+      <ul class="list">
+        <li>{{ .Copy.expiration }}</li>
+        <li>{{ .Copy.workspaces }}</li>
+        <li>{{ .Copy.user_data }}</li>
+      </ul>
+{{ end }}

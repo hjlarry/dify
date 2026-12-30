@@ -60,3 +60,14 @@ func TestChangeEmailTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletionTemplates(t *testing.T) {
+	for _, kind := range []string{"account_deletion_verification", "account_deletion_success"} {
+		for _, locale := range []string{"en-US", "zh-Hans", "ar"} {
+			m, err := (mailBrand{Title: "Dify"}).message(kind, locale, "", "alice@example.org", map[string]string{"code": "000032", "email": "alice@example.org"})
+			if err != nil || m.Subject == "" || strings.Contains(m.HTML, "000032") != (kind == "account_deletion_verification") {
+				t.Error(kind, locale, err)
+			}
+		}
+	}
+}

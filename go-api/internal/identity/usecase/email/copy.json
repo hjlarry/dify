@@ -130,6 +130,27 @@
       "branded_details": "أنت بصدد تغيير عنوان البريد الإلكتروني المرتبط بحسابك.\nلتأكيد هذا الإجراء، استخدم رمز التحقق أدناه.",
       "validity": "تنتهي صلاحية هذا الرمز بعد 5 دقائق:",
       "tips": "إذا لم تقدّم هذا الطلب، فتجاهل هذه الرسالة أو اتصل بالدعم فورًا."
+    },
+    "account_deletion_verification": {
+      "subject": "تأكيد طلب حذف حساب Dify.AI",
+      "logo_alt": "شعار Dify",
+      "instructions": "تلقّينا طلبًا لحذف حسابك على Dify. لحماية حسابك وتأكيد هذا الإجراء، استخدم رمز التحقق أدناه:",
+      "steps_title": "لإكمال حذف الحساب:",
+      "step_return": "ارجع إلى صفحة حذف الحساب على موقعنا.",
+      "step_enter": "أدخل رمز التحقق أعلاه.",
+      "step_confirm": "انقر على «تأكيد الحذف».",
+      "warning": "يُرجى الانتباه:",
+      "expiration": "هذا الرمز صالح لمدة 5 دقائق.",
+      "workspaces": "ستُدرج مساحات العمل التي تملكها في قائمة الانتظار لحذفها نهائيًا.",
+      "user_data": "ستُدرج جميع بياناتك في قائمة الانتظار لحذفها نهائيًا."
+    },
+    "account_deletion_success": {
+      "subject": "تم حذف حسابك على Dify.AI بنجاح",
+      "logo_alt": "شعار Dify",
+      "confirmation": "نؤكد لك حذف حسابك على Dify.AI بناءً على طلبك. لم يعد بإمكانك الوصول إليه أو تسجيل الدخول باستخدام بيانات اعتمادك السابقة. إذا رغبت في استخدام خدمات Dify.AI مستقبلًا، فستحتاج إلى إنشاء حساب جديد بعد 30 يومًا. نشكرك على الوقت الذي قضيته معنا، ونأسف لمغادرتك. إذا كانت لديك أي أسئلة أو مخاوف بشأن عملية الحذف، فلا تتردد في التواصل مع فريق الدعم.",
+      "thanks": "شكرًا لك على مشاركتك في مجتمع Dify.AI.",
+      "signoff": "مع أطيب التحيات،",
+      "team": "فريق Dify.AI"
     }
   },
   "de-DE": {
@@ -263,6 +284,27 @@
       "branded_details": "Du änderst gerade die E-Mail-Adresse für dein Konto.\nVerwende zur Bestätigung den folgenden Bestätigungscode.",
       "validity": "Dieser Code ist nur 5 Minuten lang gültig:",
       "tips": "Wenn du diese Änderung nicht angefordert hast, ignoriere diese E-Mail oder kontaktiere umgehend den Support."
+    },
+    "account_deletion_verification": {
+      "subject": "Löschung deines Dify.AI-Kontos bestätigen",
+      "logo_alt": "Dify-Logo",
+      "instructions": "Wir haben eine Anfrage zur Löschung deines Dify-Kontos erhalten. Verwende zum Schutz deines Kontos und zur Bestätigung den folgenden Bestätigungscode:",
+      "steps_title": "So schließt du die Kontolöschung ab:",
+      "step_return": "Kehre auf unserer Website zur Seite für die Kontolöschung zurück.",
+      "step_enter": "Gib den oben angezeigten Bestätigungscode ein.",
+      "step_confirm": "Klicke auf „Löschung bestätigen“.",
+      "warning": "Bitte beachte:",
+      "expiration": "Der Code ist 5 Minuten lang gültig.",
+      "workspaces": "Alle Arbeitsbereiche, deren Inhaberschaft bei dir liegt, werden zur endgültigen Löschung vorgemerkt.",
+      "user_data": "Alle deine Benutzerdaten werden zur endgültigen Löschung vorgemerkt."
+    },
+    "account_deletion_success": {
+      "subject": "Dein Dify.AI-Konto wurde gelöscht",
+      "logo_alt": "Dify-Logo",
+      "confirmation": "Wir bestätigen, dass dein Dify.AI-Konto wie gewünscht gelöscht wurde. Du hast keinen Zugriff mehr darauf und kannst dich mit deinen bisherigen Zugangsdaten nicht mehr anmelden. Wenn du Dify.AI künftig wieder nutzen möchtest, musst du nach Ablauf von 30 Tagen ein neues Konto erstellen. Danke für deine Zeit bei Dify.AI. Wir bedauern, dass du gehst. Bei Fragen oder Bedenken zur Löschung hilft dir unser Support gerne weiter.",
+      "thanks": "Danke, dass du Teil der Dify.AI-Community warst.",
+      "signoff": "Viele Grüße",
+      "team": "Das Dify.AI-Team"
     }
   },
   "en-US": {
@@ -396,6 +438,27 @@
       "branded_details": "You're updating the email address linked to your account.\nTo confirm this action, please use the verification code below.",
       "validity": "This code will only be valid for the next 5 minutes:",
       "tips": "If you didn’t make this request, please ignore this email or contact support immediately."
+    },
+    "account_deletion_verification": {
+      "subject": "Dify Account Deletion and Verification",
+      "logo_alt": "Dify Logo",
+      "instructions": "We received a request to delete your Dify account. To ensure the security of your account and confirm this action, please use the verification code below:",
+      "steps_title": "To complete the account deletion process:",
+      "step_return": "Return to the account deletion page on our website",
+      "step_enter": "Enter the verification code above",
+      "step_confirm": "Click \"Permanently Delete Account\"",
+      "warning": "Please note:",
+      "expiration": "This code is valid for 5 minutes",
+      "workspaces": "As the Owner of any Workspaces, your workspaces will be scheduled in a queue for permanent deletion.",
+      "user_data": "All your user data will be queued for permanent deletion."
+    },
+    "account_deletion_success": {
+      "subject": "Your Dify Account Has Been Successfully Deleted",
+      "logo_alt": "Dify Logo",
+      "confirmation": "We're writing to confirm that your Dify account has been successfully deleted as per your request. Your account is no longer accessible, and you can't log in using your previous credentials. If you decide to use Dify services in the future, you'll need to create a new account after 30 days. We appreciate the time you spent with Dify and are sorry to see you go. If you have any questions or concerns about the deletion process, please don't hesitate to reach out to our support team.",
+      "thanks": "Thank you for being a part of the Dify community.",
+      "signoff": "Best regards,",
+      "team": "Dify Team"
     }
   },
   "es-ES": {
@@ -529,6 +592,27 @@
       "branded_details": "Estás cambiando la dirección de correo asociada a tu cuenta.\nPara confirmar el cambio, usa el código de verificación que aparece a continuación.",
       "validity": "Este código solo es válido durante 5 minutos:",
       "tips": "Si no has solicitado el cambio, ignora este correo o ponte en contacto con el equipo de soporte de inmediato."
+    },
+    "account_deletion_verification": {
+      "subject": "Confirma la eliminación de tu cuenta de Dify.AI",
+      "logo_alt": "Logotipo de Dify",
+      "instructions": "Hemos recibido una solicitud para eliminar tu cuenta de Dify. Para proteger tu cuenta y confirmar esta acción, usa el siguiente código de verificación:",
+      "steps_title": "Para completar la eliminación de la cuenta:",
+      "step_return": "Vuelve a la página de eliminación de cuenta en nuestro sitio web.",
+      "step_enter": "Introduce el código de verificación que aparece arriba.",
+      "step_confirm": "Haz clic en «Confirmar eliminación».",
+      "warning": "Ten en cuenta lo siguiente:",
+      "expiration": "Este código es válido durante 5 minutos.",
+      "workspaces": "Los espacios de trabajo de los que eres propietario quedarán programados para su eliminación definitiva.",
+      "user_data": "Todos tus datos de usuario quedarán programados para su eliminación definitiva."
+    },
+    "account_deletion_success": {
+      "subject": "Tu cuenta de Dify.AI se ha eliminado",
+      "logo_alt": "Logotipo de Dify",
+      "confirmation": "Te confirmamos que tu cuenta de Dify.AI se ha eliminado como solicitaste. Ya no puedes acceder a ella ni iniciar sesión con tus credenciales anteriores. Si quieres volver a usar los servicios de Dify.AI, tendrás que crear otra cuenta una vez transcurridos 30 días. Agradecemos el tiempo que has pasado en Dify.AI y lamentamos que te vayas. Si tienes alguna duda sobre la eliminación de la cuenta, ponte en contacto con el equipo de soporte.",
+      "thanks": "Gracias por haber formado parte de la comunidad de Dify.AI.",
+      "signoff": "Un saludo,",
+      "team": "El equipo de Dify.AI"
     }
   },
   "fr-FR": {
@@ -662,6 +746,27 @@
       "branded_details": "Vous êtes en train de modifier l’adresse e-mail associée à votre compte.\nPour confirmer cette modification, utilisez le code de vérification ci-dessous.",
       "validity": "Ce code n’est valable que pendant 5 minutes :",
       "tips": "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail ou contactez immédiatement l’assistance."
+    },
+    "account_deletion_verification": {
+      "subject": "Confirmez la suppression de votre compte Dify.AI",
+      "logo_alt": "Logo de Dify",
+      "instructions": "Nous avons reçu une demande de suppression de votre compte Dify. Pour protéger votre compte et confirmer cette action, utilisez le code de vérification ci-dessous :",
+      "steps_title": "Pour terminer la suppression de votre compte :",
+      "step_return": "Retournez à la page de suppression de compte sur notre site.",
+      "step_enter": "Saisissez le code de vérification ci-dessus.",
+      "step_confirm": "Cliquez sur « Confirmer la suppression ».",
+      "warning": "À noter :",
+      "expiration": "Ce code est valable pendant 5 minutes.",
+      "workspaces": "Les espaces de travail dont vous êtes propriétaire seront placés en file d’attente pour suppression définitive.",
+      "user_data": "Toutes vos données utilisateur seront placées en file d’attente pour suppression définitive."
+    },
+    "account_deletion_success": {
+      "subject": "Votre compte Dify.AI a été supprimé",
+      "logo_alt": "Logo de Dify",
+      "confirmation": "Nous vous confirmons que votre compte Dify.AI a été supprimé à votre demande. Il n’est plus accessible et vos anciens identifiants ne vous permettent plus de vous connecter. Si vous souhaitez à nouveau utiliser les services de Dify.AI, vous devrez attendre 30 jours avant de créer un nouveau compte. Merci pour le temps passé avec Dify.AI. Nous sommes désolés de vous voir partir. Pour toute question ou préoccupation concernant la suppression du compte, contactez notre équipe d’assistance.",
+      "thanks": "Merci d’avoir fait partie de la communauté Dify.AI.",
+      "signoff": "Cordialement,",
+      "team": "L’équipe Dify.AI"
     }
   },
   "id-ID": {
@@ -795,6 +900,27 @@
       "branded_details": "Anda sedang mengubah alamat email yang terhubung ke akun Anda.\nUntuk mengonfirmasi perubahan ini, gunakan kode verifikasi di bawah.",
       "validity": "Kode ini hanya berlaku selama 5 menit:",
       "tips": "Jika Anda tidak mengajukan permintaan ini, abaikan email ini atau segera hubungi tim dukungan."
+    },
+    "account_deletion_verification": {
+      "subject": "Verifikasi penghapusan akun Dify.AI",
+      "logo_alt": "Logo Dify",
+      "instructions": "Kami menerima permintaan untuk menghapus akun Dify Anda. Untuk melindungi akun dan mengonfirmasi tindakan ini, gunakan kode verifikasi di bawah:",
+      "steps_title": "Untuk menyelesaikan penghapusan akun:",
+      "step_return": "Kembali ke halaman penghapusan akun di situs web kami",
+      "step_enter": "Masukkan kode verifikasi di atas",
+      "step_confirm": "Klik “Konfirmasi penghapusan”",
+      "warning": "Perhatian:",
+      "expiration": "Kode ini berlaku selama 5 menit",
+      "workspaces": "Semua ruang kerja yang Anda miliki akan dijadwalkan untuk dihapus secara permanen.",
+      "user_data": "Semua data pengguna Anda akan dijadwalkan untuk dihapus secara permanen."
+    },
+    "account_deletion_success": {
+      "subject": "Akun Dify.AI Anda telah dihapus",
+      "logo_alt": "Logo Dify",
+      "confirmation": "Kami mengonfirmasi bahwa akun Dify.AI Anda telah dihapus sesuai permintaan. Akun ini tidak lagi dapat diakses dan Anda tidak dapat masuk dengan informasi akun lama. Jika kelak ingin menggunakan layanan Dify.AI lagi, Anda perlu menunggu 30 hari untuk membuat akun baru. Terima kasih telah menggunakan Dify.AI. Kami menyesal harus berpisah dengan Anda. Jika memiliki pertanyaan atau kekhawatiran tentang proses penghapusan, silakan hubungi tim dukungan kami.",
+      "thanks": "Terima kasih telah menjadi bagian dari komunitas Dify.AI.",
+      "signoff": "Salam,",
+      "team": "Tim Dify.AI"
     }
   },
   "it-IT": {
@@ -928,6 +1054,27 @@
       "branded_details": "Stai modificando l’indirizzo email associato al tuo account.\nPer confermare la modifica, usa il codice di verifica qui sotto.",
       "validity": "Questo codice è valido solo per 5 minuti:",
       "tips": "Se non hai fatto questa richiesta, ignora questa email o contatta subito l’assistenza."
+    },
+    "account_deletion_verification": {
+      "subject": "Conferma l’eliminazione del tuo account Dify.AI",
+      "logo_alt": "Logo di Dify",
+      "instructions": "Abbiamo ricevuto una richiesta di eliminazione del tuo account Dify. Per proteggere il tuo account e confermare questa operazione, usa il codice di verifica qui sotto:",
+      "steps_title": "Per completare l’eliminazione dell’account:",
+      "step_return": "Torna alla pagina di eliminazione dell’account sul nostro sito.",
+      "step_enter": "Inserisci il codice di verifica indicato sopra.",
+      "step_confirm": "Fai clic su «Conferma eliminazione».",
+      "warning": "Nota:",
+      "expiration": "Questo codice è valido per 5 minuti.",
+      "workspaces": "Gli spazi di lavoro di cui hai la titolarità verranno messi in coda per l’eliminazione definitiva.",
+      "user_data": "Tutti i tuoi dati utente verranno messi in coda per l’eliminazione definitiva."
+    },
+    "account_deletion_success": {
+      "subject": "Il tuo account Dify.AI è stato eliminato",
+      "logo_alt": "Logo di Dify",
+      "confirmation": "Ti confermiamo che il tuo account Dify.AI è stato eliminato come richiesto. Non è più accessibile e non puoi più usare le credenziali precedenti per accedere. Se vorrai utilizzare nuovamente i servizi di Dify.AI, dovrai attendere 30 giorni prima di creare un nuovo account. Ti ringraziamo per il tempo che hai trascorso con Dify.AI. Ci dispiace vederti andare via. Per qualsiasi domanda o dubbio sull’eliminazione, contatta il nostro team di assistenza.",
+      "thanks": "Grazie per aver fatto parte della community di Dify.AI.",
+      "signoff": "Cordiali saluti,",
+      "team": "Il team di Dify.AI"
     }
   },
   "ja-JP": {
@@ -1061,6 +1208,27 @@
       "branded_details": "アカウントの新しいメールアドレスとして、このアドレスを登録するリクエストを受け付けました。\n新しいメールアドレスを確認するため、以下の確認コードを入力してください。",
       "validity": "コードの有効期限は 5 分です。",
       "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。ご不安な場合は、すぐにサポートへお問い合わせください。"
+    },
+    "account_deletion_verification": {
+      "subject": "Dify アカウント削除の確認",
+      "logo_alt": "Dify のロゴ",
+      "instructions": "Dify アカウントの削除リクエストを受け付けました。ご本人によるお手続きであることを確認するため、以下の認証コードを入力してください。",
+      "steps_title": "アカウント削除を完了するには、以下の手順をお進めください。",
+      "step_return": "Dify のアカウント削除画面に戻ります",
+      "step_enter": "上記の認証コードを入力します",
+      "step_confirm": "「アカウントを完全に削除」をクリックします",
+      "warning": "ご注意ください",
+      "expiration": "このコードの有効期限は 5 分です",
+      "workspaces": "お客様がオーナーを務めるワークスペースは、順次完全に削除されます。",
+      "user_data": "お客様のユーザーデータも、順次完全に削除されます。"
+    },
+    "account_deletion_success": {
+      "subject": "Dify アカウントの削除が完了しました",
+      "logo_alt": "Dify のロゴ",
+      "confirmation": "ご依頼のとおり、Dify アカウントの削除が完了しました。削除されたアカウントにはアクセスできず、以前の認証情報でログインすることもできません。再度 Dify をご利用になる際は、削除から 30 日が経過してから新しいアカウントを作成してください。これまで Dify をご利用いただき、誠にありがとうございました。削除手続きについてご不明な点がございましたら、サポートまでお問い合わせください。",
+      "thanks": "Dify コミュニティにご参加いただき、ありがとうございました。",
+      "signoff": "またの機会がございましたら幸いです。",
+      "team": "Dify チーム"
     }
   },
   "ko-KR": {
@@ -1194,6 +1362,27 @@
       "branded_details": "계정에 연결된 이메일 주소를 변경하고 있습니다.\n변경을 확인하려면 아래 인증 코드를 입력하세요.",
       "validity": "이 코드는 5분 동안만 유효합니다.",
       "tips": "이 요청을 하지 않으셨다면 이 이메일을 무시하거나 즉시 지원팀에 문의하세요."
+    },
+    "account_deletion_verification": {
+      "subject": "Dify.AI 계정 삭제 인증",
+      "logo_alt": "Dify 로고",
+      "instructions": "Dify 계정을 삭제해 달라는 요청을 받았습니다. 계정을 보호하고 이 작업을 확인하려면 아래 인증 코드를 사용하세요.",
+      "steps_title": "계정 삭제를 완료하려면 다음 단계를 따르세요.",
+      "step_return": "웹사이트의 계정 삭제 페이지로 돌아갑니다",
+      "step_enter": "위 인증 코드를 입력합니다",
+      "step_confirm": "“삭제 확인”을 클릭합니다",
+      "warning": "안내 사항",
+      "expiration": "인증 코드는 5분 동안 유효합니다",
+      "workspaces": "회원님이 소유한 모든 워크스페이스는 영구 삭제 대상으로 등록됩니다.",
+      "user_data": "모든 사용자 데이터는 영구 삭제 대상으로 등록됩니다."
+    },
+    "account_deletion_success": {
+      "subject": "Dify.AI 계정 삭제 완료",
+      "logo_alt": "Dify 로고",
+      "confirmation": "요청하신 대로 Dify.AI 계정이 삭제되었습니다. 계정에는 더 이상 접속할 수 없으며 기존 로그인 정보도 사용할 수 없습니다. 나중에 Dify.AI 서비스를 다시 이용하시려면 30일이 지난 후 새 계정을 만들어야 합니다. 그동안 Dify.AI를 이용해 주셔서 감사하며, 떠나시게 되어 아쉽습니다. 삭제 절차에 대해 궁금한 점이 있으시면 언제든지 지원팀에 문의하세요.",
+      "thanks": "Dify.AI 커뮤니티와 함께해 주셔서 감사합니다.",
+      "signoff": "감사합니다.",
+      "team": "Dify.AI 팀"
     }
   },
   "nl-NL": {
@@ -1327,6 +1516,27 @@
       "branded_details": "Je wijzigt het e-mailadres van je account.\nGebruik de onderstaande verificatiecode om deze wijziging te bevestigen.",
       "validity": "Deze code blijft nog 5 minuten geldig:",
       "tips": "Als je dit niet hebt aangevraagd, negeer deze e-mail dan of neem direct contact op met support."
+    },
+    "account_deletion_verification": {
+      "subject": "Bevestig de verwijdering van je Dify.AI-account",
+      "logo_alt": "Dify-logo",
+      "instructions": "We hebben een verzoek ontvangen om je Dify-account te verwijderen. Gebruik de onderstaande verificatiecode om je account te beveiligen en deze actie te bevestigen:",
+      "steps_title": "Zo rond je het verwijderen van je account af:",
+      "step_return": "Ga terug naar de pagina voor het verwijderen van je account op onze website.",
+      "step_enter": "Voer de bovenstaande verificatiecode in.",
+      "step_confirm": "Klik op ‘Verwijdering bevestigen’.",
+      "warning": "Let op:",
+      "expiration": "Deze code is 5 minuten geldig.",
+      "workspaces": "Werkruimten waarvan je eigenaar bent, worden ingepland voor definitieve verwijdering.",
+      "user_data": "Al je gebruikersgegevens worden ingepland voor definitieve verwijdering."
+    },
+    "account_deletion_success": {
+      "subject": "Je Dify.AI-account is verwijderd",
+      "logo_alt": "Dify-logo",
+      "confirmation": "We bevestigen dat je Dify.AI-account op je verzoek is verwijderd. Je hebt geen toegang meer tot je account en kunt niet meer inloggen met je oude gegevens. Wil je de diensten van Dify.AI later weer gebruiken? Dan moet je 30 dagen wachten voordat je een nieuw account kunt maken. Bedankt voor de tijd die je bij Dify.AI hebt doorgebracht. We vinden het jammer dat je vertrekt. Heb je vragen of zorgen over de verwijdering? Neem dan contact op met ons supportteam.",
+      "thanks": "Bedankt dat je deel uitmaakte van de Dify.AI-community.",
+      "signoff": "Met vriendelijke groet,",
+      "team": "Het Dify.AI-team"
     }
   },
   "pl-PL": {
@@ -1460,6 +1670,27 @@
       "branded_details": "Zmieniasz adres e-mail powiązany z Twoim kontem.\nAby potwierdzić tę czynność, użyj poniższego kodu.",
       "validity": "Ten kod jest ważny przez 5 minut:",
       "tips": "Jeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość lub niezwłocznie skontaktuj się z pomocą techniczną."
+    },
+    "account_deletion_verification": {
+      "subject": "Potwierdź usunięcie konta Dify.AI",
+      "logo_alt": "Logo Dify",
+      "instructions": "Otrzymaliśmy prośbę o usunięcie Twojego konta Dify. Aby zabezpieczyć Twoje konto i potwierdzić tę czynność, użyj poniższego kodu weryfikacyjnego:",
+      "steps_title": "Aby usunąć konto:",
+      "step_return": "Wróć na stronę usuwania konta w naszej witrynie.",
+      "step_enter": "Wprowadź powyższy kod weryfikacyjny.",
+      "step_confirm": "Kliknij „Potwierdź usunięcie”.",
+      "warning": "Pamiętaj:",
+      "expiration": "Ten kod jest ważny przez 5 minut.",
+      "workspaces": "Obszary robocze, do których masz prawa właściciela, trafią do kolejki trwałego usuwania.",
+      "user_data": "Wszystkie Twoje dane użytkownika trafią do kolejki trwałego usuwania."
+    },
+    "account_deletion_success": {
+      "subject": "Twoje konto Dify.AI zostało usunięte",
+      "logo_alt": "Logo Dify",
+      "confirmation": "Potwierdzamy, że Twoje konto Dify.AI zostało usunięte na Twoją prośbę. Konto jest już niedostępne i nie można się zalogować przy użyciu dotychczasowych danych. Jeśli zechcesz ponownie skorzystać z usług Dify.AI, nowe konto będzie można założyć po 30 dniach. Dziękujemy za korzystanie z naszych usług. Przykro nam, że odchodzisz. W razie pytań lub wątpliwości dotyczących usunięcia konta skontaktuj się z naszą pomocą techniczną.",
+      "thanks": "Dziękujemy za udział w społeczności Dify.AI.",
+      "signoff": "Z pozdrowieniami,",
+      "team": "Zespół Dify.AI"
     }
   },
   "pt-BR": {
@@ -1593,6 +1824,27 @@
       "branded_details": "Você está alterando o e-mail vinculado à sua conta.\nPara confirmar a alteração, use o código de verificação abaixo.",
       "validity": "Este código só é válido pelos próximos 5 minutos:",
       "tips": "Se você não fez essa solicitação, ignore este e-mail ou entre em contato com o suporte imediatamente."
+    },
+    "account_deletion_verification": {
+      "subject": "Confirme a exclusão da sua conta do Dify.AI",
+      "logo_alt": "Logotipo do Dify",
+      "instructions": "Recebemos uma solicitação de exclusão da sua conta do Dify. Para proteger sua conta e confirmar a solicitação, use o código de verificação abaixo:",
+      "steps_title": "Para concluir a exclusão da conta:",
+      "step_return": "Volte à página de exclusão da conta no nosso site.",
+      "step_enter": "Digite o código de verificação acima.",
+      "step_confirm": "Clique em “Confirmar exclusão”.",
+      "warning": "Atenção:",
+      "expiration": "Este código é válido por 5 minutos.",
+      "workspaces": "Os espaços de trabalho dos quais você é proprietário entrarão na fila para exclusão permanente.",
+      "user_data": "Todos os seus dados de usuário entrarão na fila para exclusão permanente."
+    },
+    "account_deletion_success": {
+      "subject": "Sua conta do Dify.AI foi excluída",
+      "logo_alt": "Logotipo do Dify",
+      "confirmation": "Confirmamos que sua conta do Dify.AI foi excluída conforme solicitado. Você não tem mais acesso à conta e não pode entrar com suas credenciais anteriores. Se quiser voltar a usar os serviços do Dify.AI, será necessário aguardar 30 dias para criar uma nova conta. Agradecemos pelo tempo que você passou com o Dify.AI e lamentamos a sua saída. Se tiver dúvidas sobre a exclusão da conta, entre em contato com nossa equipe de suporte.",
+      "thanks": "Agradecemos por ter feito parte da comunidade do Dify.AI.",
+      "signoff": "Atenciosamente,",
+      "team": "Equipe do Dify.AI"
     }
   },
   "ro-RO": {
@@ -1726,6 +1978,27 @@
       "branded_details": "Ești pe cale să schimbi adresa de e-mail asociată contului tău.\nPentru a confirma schimbarea, folosește codul de verificare de mai jos.",
       "validity": "Acest cod este valabil doar 5 minute:",
       "tips": "Dacă nu ai făcut această solicitare, ignoră acest e-mail sau contactează imediat echipa de asistență."
+    },
+    "account_deletion_verification": {
+      "subject": "Confirmă ștergerea contului tău Dify.AI",
+      "logo_alt": "Sigla Dify",
+      "instructions": "Am primit o solicitare de ștergere a contului tău Dify. Pentru a-ți proteja contul și a confirma acțiunea, folosește codul de verificare de mai jos:",
+      "steps_title": "Pentru a finaliza ștergerea contului:",
+      "step_return": "Revino la pagina de ștergere a contului de pe site-ul nostru.",
+      "step_enter": "Introdu codul de verificare de mai sus.",
+      "step_confirm": "Apasă pe „Confirmă ștergerea”.",
+      "warning": "Reține:",
+      "expiration": "Codul este valabil 5 minute.",
+      "workspaces": "Spațiile de lucru pentru care ai rolul de proprietar vor fi puse în coadă pentru ștergere definitivă.",
+      "user_data": "Toate datele tale de utilizator vor fi puse în coadă pentru ștergere definitivă."
+    },
+    "account_deletion_success": {
+      "subject": "Contul tău Dify.AI a fost șters",
+      "logo_alt": "Sigla Dify",
+      "confirmation": "Îți confirmăm că am șters contul tău Dify.AI, conform solicitării tale. Nu mai poți accesa contul și nu te mai poți autentifica folosind datele anterioare. Dacă vrei să folosești din nou serviciile Dify.AI, va trebui să îți creezi un cont nou după 30 de zile. Îți mulțumim pentru timpul petrecut alături de Dify.AI și ne pare rău că pleci. Dacă ai întrebări despre ștergerea contului, contactează echipa noastră de asistență.",
+      "thanks": "Îți mulțumim că ai făcut parte din comunitatea Dify.AI.",
+      "signoff": "Cu stimă,",
+      "team": "Echipa Dify.AI"
     }
   },
   "ru-RU": {
@@ -1859,6 +2132,27 @@
       "branded_details": "Вы меняете адрес электронной почты своей учётной записи.\nДля подтверждения используйте код ниже.",
       "validity": "Код действует 5 минут:",
       "tips": "Если вы не отправляли этот запрос, проигнорируйте письмо или сразу обратитесь в службу поддержки."
+    },
+    "account_deletion_verification": {
+      "subject": "Подтвердите удаление учётной записи Dify.AI",
+      "logo_alt": "Логотип Dify",
+      "instructions": "Мы получили запрос на удаление вашей учётной записи Dify. Чтобы защитить её и подтвердить действие, используйте код ниже:",
+      "steps_title": "Чтобы завершить удаление учётной записи:",
+      "step_return": "Вернитесь на страницу удаления учётной записи на нашем сайте.",
+      "step_enter": "Введите указанный выше код подтверждения.",
+      "step_confirm": "Нажмите «Подтвердить удаление».",
+      "warning": "Обратите внимание:",
+      "expiration": "Код действует 5 минут.",
+      "workspaces": "Рабочие пространства, которыми вы владеете, будут поставлены в очередь на окончательное удаление.",
+      "user_data": "Все ваши пользовательские данные будут поставлены в очередь на окончательное удаление."
+    },
+    "account_deletion_success": {
+      "subject": "Ваша учётная запись Dify.AI успешно удалена",
+      "logo_alt": "Логотип Dify",
+      "confirmation": "Подтверждаем, что ваша учётная запись Dify.AI удалена по вашему запросу. Она больше недоступна, и прежние данные для входа не работают. Если в будущем вы решите снова воспользоваться Dify.AI, через 30 дней сможете создать новую учётную запись. Спасибо, что пользовались нашими сервисами. Нам жаль с вами расставаться. Если у вас возникнут вопросы о процедуре удаления, свяжитесь с нашей службой поддержки.",
+      "thanks": "Спасибо, что были частью сообщества Dify.AI.",
+      "signoff": "С уважением,",
+      "team": "Команда Dify.AI"
     }
   },
   "th-TH": {
@@ -1992,6 +2286,27 @@
       "branded_details": "คุณกำลังเปลี่ยนที่อยู่อีเมลที่เชื่อมโยงกับบัญชีของคุณ\nโปรดใช้รหัสยืนยันด้านล่างเพื่อยืนยันการเปลี่ยนแปลง",
       "validity": "รหัสนี้มีอายุเพียง 5 นาที:",
       "tips": "หากไม่ได้ส่งคำขอนี้ โปรดละเว้นอีเมลนี้หรือติดต่อทีมช่วยเหลือทันที"
+    },
+    "account_deletion_verification": {
+      "subject": "ยืนยันคำขอลบบัญชี Dify.AI",
+      "logo_alt": "โลโก้ Dify",
+      "instructions": "เราได้รับคำขอลบบัญชี Dify ของคุณ เพื่อความปลอดภัยของบัญชีและเพื่อยืนยันการดำเนินการ โปรดใช้รหัสยืนยันด้านล่าง:",
+      "steps_title": "ทำตามขั้นตอนต่อไปนี้เพื่อลบบัญชีให้เสร็จสิ้น:",
+      "step_return": "กลับไปที่หน้าลบบัญชีบนเว็บไซต์ของเรา",
+      "step_enter": "กรอกรหัสยืนยันด้านบน",
+      "step_confirm": "คลิก “ยืนยันการลบ”",
+      "warning": "โปรดทราบ:",
+      "expiration": "รหัสนี้มีอายุ 5 นาที",
+      "workspaces": "เวิร์กสเปซทั้งหมดที่คุณเป็นเจ้าของจะถูกจัดคิวเพื่อลบอย่างถาวร",
+      "user_data": "ข้อมูลผู้ใช้ทั้งหมดของคุณจะถูกจัดคิวเพื่อลบอย่างถาวร"
+    },
+    "account_deletion_success": {
+      "subject": "ลบบัญชี Dify.AI ของคุณเรียบร้อยแล้ว",
+      "logo_alt": "โลโก้ Dify",
+      "confirmation": "เราขอยืนยันว่าลบบัญชี Dify.AI ของคุณตามคำขอเรียบร้อยแล้ว คุณจะเข้าถึงบัญชีนี้หรือเข้าสู่ระบบด้วยข้อมูลเดิมไม่ได้อีก หากต้องการกลับมาใช้บริการ Dify.AI ในอนาคต คุณจะต้องรอ 30 วันจึงจะสร้างบัญชีใหม่ได้ ขอบคุณที่ใช้บริการ Dify.AI เราเสียดายที่คุณจากไป หากมีคำถามหรือข้อกังวลเกี่ยวกับการลบบัญชี โปรดติดต่อทีมช่วยเหลือของเราได้ทุกเมื่อ",
+      "thanks": "ขอบคุณที่เป็นส่วนหนึ่งของชุมชน Dify.AI",
+      "signoff": "ขอแสดงความนับถือ",
+      "team": "ทีม Dify.AI"
     }
   },
   "tr-TR": {
@@ -2125,6 +2440,27 @@
       "branded_details": "Hesabınıza bağlı e-posta adresini güncelliyorsunuz.\nİşlemi onaylamak için aşağıdaki doğrulama kodunu kullanın.",
       "validity": "Bu kod 5 dakika geçerlidir:",
       "tips": "Bu isteği siz göndermediyseniz e-postayı yok sayın veya hemen destek ekibiyle iletişime geçin."
+    },
+    "account_deletion_verification": {
+      "subject": "Dify.AI hesabı silme isteğini doğrulayın",
+      "logo_alt": "Dify logosu",
+      "instructions": "Dify hesabınızı silme isteği aldık. Hesabınızın güvenliği için bu işlemi aşağıdaki doğrulama koduyla onaylayın:",
+      "steps_title": "Hesap silme işlemini tamamlamak için:",
+      "step_return": "Web sitemizdeki hesap silme sayfasına dönün",
+      "step_enter": "Yukarıdaki doğrulama kodunu girin",
+      "step_confirm": "“Silmeyi onayla” düğmesine tıklayın",
+      "warning": "Lütfen dikkat:",
+      "expiration": "Bu kod 5 dakika geçerlidir",
+      "workspaces": "Sahibi olduğunuz çalışma alanları kalıcı olarak silinmek üzere sıraya alınacaktır.",
+      "user_data": "Tüm kullanıcı verileriniz kalıcı olarak silinmek üzere sıraya alınacaktır."
+    },
+    "account_deletion_success": {
+      "subject": "Dify.AI hesabınız silindi",
+      "logo_alt": "Dify logosu",
+      "confirmation": "İsteğiniz üzerine Dify.AI hesabınızın silindiğini onaylıyoruz. Hesabınıza artık erişemez ve eski bilgilerinizle giriş yapamazsınız. Gelecekte Dify.AI hizmetlerini yeniden kullanmak isterseniz 30 gün sonra yeni bir hesap oluşturmanız gerekir. Dify.AI ile geçirdiğiniz zaman için teşekkür ederiz. Ayrılmanıza üzüldük. Silme işlemiyle ilgili bir sorunuz veya endişeniz varsa destek ekibimizle iletişime geçebilirsiniz.",
+      "thanks": "Dify.AI topluluğunun bir parçası olduğunuz için teşekkür ederiz.",
+      "signoff": "Saygılarımızla,",
+      "team": "Dify.AI ekibi"
     }
   },
   "vi-VN": {
@@ -2258,6 +2594,27 @@
       "branded_details": "Bạn đang đổi địa chỉ email liên kết với tài khoản của mình.\nĐể xác nhận, vui lòng sử dụng mã xác minh bên dưới.",
       "validity": "Mã này chỉ có hiệu lực trong 5 phút tới:",
       "tips": "Nếu bạn không gửi yêu cầu này, hãy bỏ qua email hoặc liên hệ ngay với bộ phận hỗ trợ."
+    },
+    "account_deletion_verification": {
+      "subject": "Xác minh yêu cầu xóa tài khoản Dify.AI",
+      "logo_alt": "Biểu trưng Dify",
+      "instructions": "Chúng tôi nhận được yêu cầu xóa tài khoản Dify của bạn. Để bảo vệ tài khoản và xác nhận thao tác này, hãy dùng mã xác minh bên dưới:",
+      "steps_title": "Để hoàn tất việc xóa tài khoản:",
+      "step_return": "Quay lại trang xóa tài khoản trên trang web của chúng tôi",
+      "step_enter": "Nhập mã xác minh ở trên",
+      "step_confirm": "Nhấn “Xác nhận xóa”",
+      "warning": "Lưu ý:",
+      "expiration": "Mã này có hiệu lực trong 5 phút",
+      "workspaces": "Tất cả không gian làm việc do bạn sở hữu sẽ được đưa vào hàng đợi để xóa vĩnh viễn.",
+      "user_data": "Toàn bộ dữ liệu người dùng của bạn sẽ được đưa vào hàng đợi để xóa vĩnh viễn."
+    },
+    "account_deletion_success": {
+      "subject": "Tài khoản Dify.AI của bạn đã được xóa",
+      "logo_alt": "Biểu trưng Dify",
+      "confirmation": "Chúng tôi xác nhận đã xóa tài khoản Dify.AI theo yêu cầu của bạn. Bạn không còn truy cập được tài khoản và không thể sử dụng thông tin đăng nhập cũ. Nếu muốn sử dụng lại dịch vụ Dify.AI, bạn cần đợi 30 ngày rồi tạo một tài khoản mới. Cảm ơn bạn đã đồng hành cùng Dify.AI. Chúng tôi rất tiếc khi phải chia tay bạn. Nếu có câu hỏi về quy trình xóa tài khoản, xin vui lòng liên hệ với nhóm hỗ trợ.",
+      "thanks": "Cảm ơn bạn đã là thành viên của cộng đồng Dify.AI.",
+      "signoff": "Trân trọng,",
+      "team": "Nhóm Dify.AI"
     }
   },
   "zh-Hans": {
@@ -2391,6 +2748,27 @@
       "branded_details": "您正在更新与您的账户关联的邮箱地址。\n为了确认此操作，请使用以下验证码。",
       "validity": "此验证码仅在接下来的 5 分钟内有效：",
       "tips": "如果您没有请求变更邮箱地址，请忽略此邮件或立即联系支持团队。"
+    },
+    "account_deletion_verification": {
+      "subject": "Dify 账户删除验证",
+      "logo_alt": "Dify 标志",
+      "instructions": "我们收到了删除您的 Dify 账户的请求。为了保障账户安全并确认此操作，请使用以下验证码：",
+      "steps_title": "要完成账户删除，请按以下步骤操作：",
+      "step_return": "返回网站上的账户删除页面",
+      "step_enter": "输入上方的验证码",
+      "step_confirm": "点击“永久删除”",
+      "warning": "请注意：",
+      "expiration": "此验证码的有效期为 5 分钟",
+      "workspaces": "您拥有的工作空间将进入队列，等待永久删除。",
+      "user_data": "您的所有用户数据将进入队列，等待永久删除。"
+    },
+    "account_deletion_success": {
+      "subject": "您的 Dify 账户已成功删除",
+      "logo_alt": "Dify 标志",
+      "confirmation": "特此确认，您的 Dify 账户已按您的申请完成删除。您的账户已无法访问，您也不能再使用之前的凭据登录。如果您将来希望继续使用 Dify 服务，需要在 30 天后重新创建账户。感谢您曾使用 Dify，也对您的离开感到遗憾。有关删除流程的任何问题或疑虑，请随时联系我们的支持团队。",
+      "thanks": "感谢您曾是 Dify 社区的一员。",
+      "signoff": "此致",
+      "team": "Dify 团队"
     }
   },
   "zh-Hant": {
@@ -2524,6 +2902,27 @@
       "branded_details": "您正在變更帳號所綁定的電子郵件地址。\n請輸入下方的驗證碼以確認這項操作。",
       "validity": "此驗證碼在接下來 5 分鐘內有效：",
       "tips": "如果您未提出這項申請，請忽略這封郵件或立即聯絡支援團隊。"
+    },
+    "account_deletion_verification": {
+      "subject": "Dify.AI 帳號刪除驗證",
+      "logo_alt": "Dify 標誌",
+      "instructions": "我們收到刪除您 Dify 帳號的申請。為了保障帳號安全並確認這項操作，請使用下方的驗證碼：",
+      "steps_title": "請按照以下步驟完成帳號刪除：",
+      "step_return": "回到我們網站上的帳號刪除頁面",
+      "step_enter": "輸入上方的驗證碼",
+      "step_confirm": "點選「確認刪除」",
+      "warning": "請注意：",
+      "expiration": "這組驗證碼的有效期限為 5 分鐘",
+      "workspaces": "您擁有的所有工作區都將排入佇列，等待永久刪除。",
+      "user_data": "您的所有使用者資料都將排入佇列，等待永久刪除。"
+    },
+    "account_deletion_success": {
+      "subject": "您的 Dify.AI 帳號已成功刪除",
+      "logo_alt": "Dify 標誌",
+      "confirmation": "您的 Dify.AI 帳號已依照您的要求刪除。您現在無法再存取該帳號，也不能使用原有的登入資料登入。如果您日後想使用 Dify.AI 的服務，請於 30 天後重新註冊。感謝您曾使用 Dify.AI，我們很遺憾您要離開。如對刪除流程有任何疑問，歡迎聯絡我們的支援團隊。",
+      "thanks": "感謝您曾是 Dify.AI 社群的一員。",
+      "signoff": "敬祝順心",
+      "team": "Dify.AI 團隊"
     }
   }
 }

@@ -129,3 +129,12 @@ func TestMeteringInterval(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountDeletionTTL(t *testing.T) {
+	for minutes, want := range map[string]time.Duration{"": 5 * time.Minute, "12": 12 * time.Minute} {
+		t.Setenv("ACCOUNT_DELETION_TOKEN_EXPIRY_MINUTES", minutes)
+		if got := LoadFromEnv().DeletionTTL; got != want {
+			t.Fatal(minutes, got)
+		}
+	}
+}

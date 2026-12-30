@@ -211,7 +211,7 @@ type Console struct {
 	TurnstileVerifyRequired                                                                    bool
 	LoginCodeTTL                                                                               time.Duration
 	LoginCodeAttempts                                                                          int
-	ChangeEmailTTL, ChangeEmailLockout                                                         time.Duration
+	DeletionTTL, ChangeEmailTTL, ChangeEmailLockout                                            time.Duration
 	RegisterTTL, RegisterLockout                                                               time.Duration
 	ResetTTL, ResetLockout                                                                     time.Duration
 	TransferTTL, TransferLockout                                                               time.Duration
@@ -262,6 +262,7 @@ func loadConsole(edition string) Console {
 		TurnstileVerifyRequired: envBool("TURNSTILE_EMAIL_CODE_VERIFY_REQUIRED", false),
 		LoginCodeTTL:            time.Duration(envIntOr("EMAIL_CODE_LOGIN_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
 		LoginCodeAttempts:       envIntOr("EMAIL_CODE_LOGIN_MAX_ATTEMPTS", 5),
+		DeletionTTL:             time.Duration(envIntOr("ACCOUNT_DELETION_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
 		ChangeEmailTTL:          time.Duration(envIntOr("CHANGE_EMAIL_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
 		ChangeEmailLockout:      time.Duration(envIntOr("CHANGE_EMAIL_LOCKOUT_DURATION", 86400)) * time.Second,
 		RegisterTTL:             time.Duration(envIntOr("EMAIL_REGISTER_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
