@@ -55,7 +55,18 @@ func TraceCapabilities(provider string, collect bool) (View, error) {
 	}, nil
 }
 
+type TraceQueue interface {
+	PendingTraces(ctx context.Context, wait, lease time.Duration) ([]TraceRunRef, error)
+	ClaimTrace(ctx context.Context, ref TraceRunRef, token string, wait, lease time.Duration) (bool, error)
+	ClaimedTrace(ctx context.Context, ref TraceRunRef, token string) (TraceEnvelope, error)
+	RenewTrace(ctx context.Context, ref TraceRunRef, token string) (bool, error)
+	FinishTrace(ctx context.Context, ref TraceRunRef, token string, result TraceExportResult, maxAttempts int) error
+	ReleaseTrace(ctx context.Context, ref TraceRunRef, ack bool) error
+	PurgeTraces(ctx context.Context, cutoff time.Time) error
+}
+
 type Tracing interface {
+	TraceQueue
 	TraceRun(ctx context.Context, sc Scope, source TraceSource) (TraceRunStatus, error)
 	TracePolicy(context.Context, Scope) (TracePolicy, error)
 	TraceDestination(ctx context.Context, tenant, app string) (TraceDestination, error)

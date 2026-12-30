@@ -117,3 +117,43 @@ func (s *Store) PurgeTraces(ctx context.Context, cutoff time.Time) error {
 		return q.PurgeTraceRuns(ctx, ids)
 	})
 }
+
+// Read one complete capture in a single snapshot. Release the connection
+// before opening the vault or contacting a provider.
+func (s *Store) ClaimedTrace(ctx context.Context, ref domain.TraceRunRef, token string) (domain.TraceEnvelope, error) {
+	var e domain.TraceEnvelope
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.Pool, opts, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		row, err := q.ClaimedTrace(ctx, sqlc.ClaimedTraceParams{Run: ref.ID, Tenant: ref.Tenant, App: ref.App, Token: token})
+		if err != nil {
+			return missing(err, domain.ErrTraceRunMissing)
+		}
+		invs, err := q.TraceInvocations(ctx, ref.ID)
+		if err != nil {
+			return err
+		}
+		batches, err := q.TraceBatches(ctx, ref.ID)
+		if err != nil {
+			return err
+		}
+		e = domain.TraceEnvelope{
+			Ref: ref, Provider: row.Provider, Config: row.ProviderConfig, TraceID: row.TraceID,
+			SourceID: row.Source, Session: row.SessionID, Content: row.CaptureContent, Outer: row.OuterTrace,
+		}
+		for _, v := range invs {
+			e.Invocations = append(e.Invocations, domain.TraceInvocation{
+				ID: v.Invocation, Agent: v.Agent, Parent: v.ParentSpanID, Span: v.SpanID,
+				Node: v.Node, Call: v.AgentCall, Attempt: v.Attempt, Final: v.Finalized,
+			})
+		}
+		for _, b := range batches {
+			e.Batches = append(e.Batches, domain.TraceBatch{Invocation: b.Invocation, Spans: b.Spans})
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.TraceEnvelope{}, err
+	}
+	return e, nil
+}

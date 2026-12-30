@@ -21,7 +21,7 @@ func TestTraceDeliveryClaims(t *testing.T) {
 	ref := domain.TraceRunRef{Tenant: sc.Tenant, App: app, ID: uuid.NewString()}
 	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, query, args...) }
 	exec(`INSERT INTO application_trace_runs(id,tenant_id,app_id,source_kind,source_id,provider,config_revision,provider_config,trace_id,root_span_id,session_id,capture_content,capture_agent,state,span_count,payload_bytes,attempts,span_urls,created_at,updated_at,outer_trace,terminal_at)
- VALUES($1,$2,$3,'workflow',gen_random_uuid(),'langfuse','revision-1','{}','11112222333344445555666677778888','aaaaaaaaaaaaaaaa','session',false,true,'collecting',5,99,0,'{}',now(),now(),'{}',now())`, ref.ID, sc.Tenant, app)
+ VALUES($1,$2,$3,'workflow',gen_random_uuid(),'langfuse','revision-1','{"public_key":"frozen"}','11112222333344445555666677778888','aaaaaaaaaaaaaaaa','session',false,true,'collecting',5,99,0,'{}',now(),now(),'{}',now())`, ref.ID, sc.Tenant, app)
 	inv := uuid.NewString()
 	exec(`INSERT INTO application_trace_invocations(id,run_id,agent_id,parent_span_id,span_id,attempt,finalized,created_at)
  VALUES($1,$2,gen_random_uuid(),'aaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbb',1,false,now())`, inv, ref.ID)
@@ -75,6 +75,23 @@ func TestTraceDeliveryClaims(t *testing.T) {
 		return winners[0]
 	}
 	token := claim()
+	if err := s.SaveTraceConfig(ctx, domain.Scope{Tenant: ref.Tenant, App: ref.App, Account: sc.Account}, "langfuse", `{"public_key":"new"}`, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []struct {
+		ref   domain.TraceRunRef
+		token string
+	}{{ref, uuid.NewString()}, {foreign, token}} {
+		if e, err := s.ClaimedTrace(ctx, wrong.ref, wrong.token); !errors.Is(err, domain.ErrTraceRunMissing) || len(e.Config) != 0 {
+			t.Fatal("stale access", err)
+		}
+	}
+	snapshot, err := s.ClaimedTrace(ctx, ref, token)
+	if err != nil || snapshot.Ref != ref || snapshot.Provider != "langfuse" || string(snapshot.Config) != `{"public_key":"frozen"}` || snapshot.Session != "session" ||
+		len(snapshot.Invocations) != 1 || snapshot.Invocations[0].ID != inv || !snapshot.Invocations[0].Final ||
+		len(snapshot.Batches) != 1 || snapshot.Batches[0].Invocation != inv {
+		t.Fatal("snapshot", err)
+	}
 	if ok, err := s.RenewTrace(ctx, ref, uuid.NewString()); err != nil || ok {
 		t.Fatal("wrong heartbeat", err)
 	}

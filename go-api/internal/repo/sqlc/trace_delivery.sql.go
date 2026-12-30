@@ -11,6 +11,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimedTrace = `-- name: ClaimedTrace :one
+SELECT provider,provider_config,trace_id,session_id,source_id::text AS source,
+       capture_content,outer_trace
+FROM application_trace_runs
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+  AND id=$3::text::uuid AND state='exporting' AND export_token=$4::text::uuid
+`
+
+type ClaimedTraceParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Run    string `json:"run"`
+	Token  string `json:"token"`
+}
+
+type ClaimedTraceRow struct {
+	Provider       string `json:"provider"`
+	ProviderConfig []byte `json:"provider_config"`
+	TraceID        string `json:"trace_id"`
+	SessionID      string `json:"session_id"`
+	Source         string `json:"source"`
+	CaptureContent bool   `json:"capture_content"`
+	OuterTrace     []byte `json:"outer_trace"`
+}
+
+func (q *Queries) ClaimedTrace(ctx context.Context, arg ClaimedTraceParams) (ClaimedTraceRow, error) {
+	row := q.db.QueryRow(ctx, claimedTrace,
+		arg.Tenant,
+		arg.App,
+		arg.Run,
+		arg.Token,
+	)
+	var i ClaimedTraceRow
+	err := row.Scan(
+		&i.Provider,
+		&i.ProviderConfig,
+		&i.TraceID,
+		&i.SessionID,
+		&i.Source,
+		&i.CaptureContent,
+		&i.OuterTrace,
+	)
+	return i, err
+}
+
 const expiredTraceDeliveries = `-- name: ExpiredTraceDeliveries :many
 SELECT id::text AS run FROM application_trace_runs WHERE created_at<$1::timestamp
 ORDER BY created_at,id LIMIT 100 FOR UPDATE SKIP LOCKED
@@ -225,6 +270,37 @@ func (q *Queries) SaveTraceDelivery(ctx context.Context, arg SaveTraceDeliveryPa
 	return err
 }
 
+const traceBatches = `-- name: TraceBatches :many
+SELECT invocation_id::text AS invocation,spans
+FROM application_trace_batches WHERE run_id=$1::text::uuid
+ORDER BY created_at,id
+`
+
+type TraceBatchesRow struct {
+	Invocation string `json:"invocation"`
+	Spans      []byte `json:"spans"`
+}
+
+func (q *Queries) TraceBatches(ctx context.Context, run string) ([]TraceBatchesRow, error) {
+	rows, err := q.db.Query(ctx, traceBatches, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TraceBatchesRow{}
+	for rows.Next() {
+		var i TraceBatchesRow
+		if err := rows.Scan(&i.Invocation, &i.Spans); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const traceCollectionState = `-- name: TraceCollectionState :one
 SELECT EXISTS(SELECT 1 FROM apps WHERE tenant_id=$1::text::uuid
                   AND id=$2::text::uuid)::boolean AS owner_exists,
@@ -252,4 +328,52 @@ func (q *Queries) TraceCollectionState(ctx context.Context, arg TraceCollectionS
 	var i TraceCollectionStateRow
 	err := row.Scan(&i.OwnerExists, &i.Pending, &i.RequiredPending)
 	return i, err
+}
+
+const traceInvocations = `-- name: TraceInvocations :many
+SELECT id::text AS invocation,agent_id::text AS agent,parent_span_id,span_id,
+       coalesce(node_execution_id::text,'')::text AS node,
+       coalesce(agent_call_id::text,'')::text AS agent_call,attempt,finalized
+FROM application_trace_invocations WHERE run_id=$1::text::uuid
+ORDER BY attempt,created_at,id
+`
+
+type TraceInvocationsRow struct {
+	Invocation   string `json:"invocation"`
+	Agent        string `json:"agent"`
+	ParentSpanID string `json:"parent_span_id"`
+	SpanID       string `json:"span_id"`
+	Node         string `json:"node"`
+	AgentCall    string `json:"agent_call"`
+	Attempt      int32  `json:"attempt"`
+	Finalized    bool   `json:"finalized"`
+}
+
+func (q *Queries) TraceInvocations(ctx context.Context, run string) ([]TraceInvocationsRow, error) {
+	rows, err := q.db.Query(ctx, traceInvocations, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TraceInvocationsRow{}
+	for rows.Next() {
+		var i TraceInvocationsRow
+		if err := rows.Scan(
+			&i.Invocation,
+			&i.Agent,
+			&i.ParentSpanID,
+			&i.SpanID,
+			&i.Node,
+			&i.AgentCall,
+			&i.Attempt,
+			&i.Finalized,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

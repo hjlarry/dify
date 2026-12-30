@@ -55,3 +55,22 @@ DELETE FROM application_trace_invocations WHERE run_id=ANY(sqlc.arg(ids)::text[]
 
 -- name: PurgeTraceRuns :exec
 DELETE FROM application_trace_runs WHERE id=ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: ClaimedTrace :one
+SELECT provider,provider_config,trace_id,session_id,source_id::text AS source,
+       capture_content,outer_trace
+FROM application_trace_runs
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+  AND id=sqlc.arg(run)::text::uuid AND state='exporting' AND export_token=sqlc.arg(token)::text::uuid;
+
+-- name: TraceInvocations :many
+SELECT id::text AS invocation,agent_id::text AS agent,parent_span_id,span_id,
+       coalesce(node_execution_id::text,'')::text AS node,
+       coalesce(agent_call_id::text,'')::text AS agent_call,attempt,finalized
+FROM application_trace_invocations WHERE run_id=sqlc.arg(run)::text::uuid
+ORDER BY attempt,created_at,id;
+
+-- name: TraceBatches :many
+SELECT invocation_id::text AS invocation,spans
+FROM application_trace_batches WHERE run_id=sqlc.arg(run)::text::uuid
+ORDER BY created_at,id;

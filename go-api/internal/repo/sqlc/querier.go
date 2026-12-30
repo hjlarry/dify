@@ -254,6 +254,7 @@ type Querier interface {
 	ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, error)
 	ClaimTriggerDelivery(ctx context.Context, arg ClaimTriggerDeliveryParams) (ClaimTriggerDeliveryRow, error)
 	ClaimTriggerRefund(ctx context.Context) (ClaimTriggerRefundRow, error)
+	ClaimedTrace(ctx context.Context, arg ClaimedTraceParams) (ClaimedTraceRow, error)
 	ClassicConversionSource(ctx context.Context, arg ClassicConversionSourceParams) (ClassicConversionSourceRow, error)
 	ClassicRevision(ctx context.Context, arg ClassicRevisionParams) (ClassicRevisionRow, error)
 	ClearAgentPreview(ctx context.Context, arg ClearAgentPreviewParams) (int64, error)
@@ -1100,10 +1101,12 @@ type Querier interface {
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error
+	TraceBatches(ctx context.Context, run string) ([]TraceBatchesRow, error)
 	// Read children after acquiring the run lock, including the final batch of
 	// any concurrent collector that committed while the claimant was blocked.
 	TraceCollectionState(ctx context.Context, arg TraceCollectionStateParams) (TraceCollectionStateRow, error)
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
+	TraceInvocations(ctx context.Context, run string) ([]TraceInvocationsRow, error)
 	// Resolve a message or node through its owning app, never through the
 	// tracking table alone. A direct trace takes precedence over a parent run.
 	TraceRunStatus(ctx context.Context, arg TraceRunStatusParams) (TraceRunStatusRow, error)
