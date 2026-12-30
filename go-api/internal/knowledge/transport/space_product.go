@@ -56,7 +56,7 @@ func (a API) productRead(operation, resource, query, reply string) productAction
 			return err
 		}
 		switch operation {
-		case "listDocuments", "listDocumentRevisions", "listDocumentChunks":
+		case "listDocuments", "listDocumentRevisions", "listDocumentChunks", "listTraces":
 			// Console validates the requested limit, but the engine chooses
 			// its page size. The public Service API forwards both fields.
 			if target.Channel == "interactive" {

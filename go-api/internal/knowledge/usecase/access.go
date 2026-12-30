@@ -23,6 +23,7 @@ type Access interface {
 	TiDBBinding(context.Context, string, bool) (domain.TiDBBinding, error)
 	SpaceAuthority
 	SpaceStaging
+	QueryImagePreviews(context.Context, string, string, []string) ([]domain.Upload, error)
 	SpaceAdministration
 	SpaceDirectory
 	SpaceCutovers

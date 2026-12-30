@@ -106,6 +106,13 @@ func (s *Service) readProduct(ctx context.Context, g domain.SpaceGrant, call dom
 		}
 	}
 	switch model {
+	case "TraceListResponse", "AnswerTraceResponse":
+		if model == "AnswerTraceResponse" && result["id"] != g.Resource {
+			return nil, domain.ErrRetrieval
+		}
+		if err := s.showQueryImages(ctx, g, result); err != nil {
+			return nil, err
+		}
 	case "DurableDeletionAcceptedResponse", "BulkDeletionAcceptedResponse":
 		if !validDeletionJobs(result, g.Space) {
 			return nil, domain.ErrRetrieval

@@ -165,11 +165,12 @@ def space_models() -> dict:
     from pydantic.json_schema import models_json_schema
     from controllers.console.knowledge_fs import document_detail
     from controllers.console.knowledge_fs import documents as console_documents
-    from controllers.console.knowledge_fs import source_imports, uploads
+    from controllers.console.knowledge_fs import quality, source_imports, space_overview, uploads
+    from fields.base import ResponseModel
     from fields.knowledge_fs import common, documents, sources
     from services.knowledge_fs import product_dto as dto
     from services.knowledge_fs.document_detail import adapters as document_adapter
-    from services.knowledge_fs.remote_replies import either_spelling
+    from services.knowledge_fs.remote_replies import ITEMS_OR_DATA, either_spelling
 
     models = {
         name: cls
@@ -182,7 +183,7 @@ def space_models() -> dict:
     # bulk deletion which accepts revision zero unlike asset deletion.
     models.update({
         name: cls
-        for module in (console_documents, uploads)
+        for module in (console_documents, uploads, quality, space_overview)
         for name, cls in vars(module).items()
         if name.startswith("KnowledgeFS") and name not in models
         and isinstance(cls, type) and issubclass(cls, BaseModel)
@@ -222,6 +223,16 @@ def space_models() -> dict:
             model = models[name]
             field = model.model_fields[key]
             alias = field.validation_alias
+            if model.__module__ in (quality.__name__, space_overview.__name__) and issubclass(model, ResponseModel):
+                if key == "data":
+                    alias = ITEMS_OR_DATA
+                elif key == "question" and name == "KnowledgeFSBadCaseResponse":
+                    alias = AliasChoices("question", "query")
+                elif "_" in key:
+                    alias = either_spelling(key)
+            if field.exclude_if and key == "query_images":
+                assert field.exclude_if([]) and not field.exclude_if([{}])
+                prop["x-omit-empty"] = True
             if model.__module__ in (console_documents.__name__, uploads.__name__) and name.endswith("Response") and "_" in key:
                 alias = either_spelling(key)
             if field.default_factory in (list, dict):

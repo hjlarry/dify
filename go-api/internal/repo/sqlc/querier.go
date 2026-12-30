@@ -1347,6 +1347,7 @@ type Querier interface {
 	SpaceDeletionPending(ctx context.Context, arg SpaceDeletionPendingParams) (bool, error)
 	SpaceExternalPolicy(ctx context.Context, arg SpaceExternalPolicyParams) (SpaceExternalPolicyRow, error)
 	SpaceLifecycleTarget(ctx context.Context, arg SpaceLifecycleTargetParams) (SpaceLifecycleTargetRow, error)
+	SpaceQueryImagePreviews(ctx context.Context, arg SpaceQueryImagePreviewsParams) ([]SpaceQueryImagePreviewsRow, error)
 	SplittingDocument(ctx context.Context, arg SplittingDocumentParams) error
 	StageAppDeletion(ctx context.Context, arg StageAppDeletionParams) error
 	StageAppUploads(ctx context.Context, arg StageAppUploadsParams) (int64, error)

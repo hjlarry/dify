@@ -25,6 +25,7 @@ type fieldNames struct {
 	input     []string
 	output    string
 	timestamp bool
+	omitEmpty bool
 }
 
 var productModels, productWireNames = compileProductModels()
@@ -51,7 +52,7 @@ func compileProductModels() (map[string]*jsonschema.Schema, map[*jsonschema.Sche
 			if output == "" {
 				output = name
 			}
-			spec := fieldNames{output: output, timestamp: prop["format"] == "date-time"}
+			spec := fieldNames{output: output, timestamp: prop["format"] == "date-time", omitEmpty: prop["x-omit-empty"] == true}
 			if choices, ok := prop["anyOf"].([]any); ok {
 				for _, choice := range choices {
 					if m, ok := choice.(domain.Object); ok && m["format"] == "date-time" {
@@ -269,7 +270,11 @@ func renderModel(s *jsonschema.Schema, v any, omitNull bool) any {
 		data := domain.Object{}
 		for name, field := range s.Properties {
 			if value, ok := x[name]; ok && (!omitNull || value != nil) {
-				data[productWireNames[field].output] = renderModel(field, value, omitNull)
+				names := productWireNames[field]
+				if list, ok := value.([]any); ok && names.omitEmpty && len(list) == 0 {
+					continue
+				}
+				data[names.output] = renderModel(field, value, omitNull)
 			}
 		}
 		return data
