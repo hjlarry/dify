@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
@@ -55,13 +57,36 @@ func (c *Client) ExchangeOAuth(ctx context.Context, d domain.Dispatch, redirect 
 	return out, nil
 }
 
-func (c *Client) RefreshOAuth(ctx context.Context, d domain.Dispatch, redirect string, client domain.Credentials) (domain.Credentials, int64, error) {
+func (c *Client) RefreshOAuth(ctx context.Context, d domain.Dispatch, redirect string, client domain.Credentials) (domain.OAuthGrant, error) {
 	out := domain.OAuthGrant{ExpiresAt: -1}
 	if err := c.first(ctx, d, "oauth/refresh_credentials", domain.Object{"redirect_uri": redirect, "system_credentials": client}, &out); err != nil {
-		return nil, 0, err
+		return domain.OAuthGrant{}, err
 	}
 	if len(out.Credentials) == 0 {
-		return nil, 0, domain.ErrProtocol
+		return domain.OAuthGrant{}, domain.ErrProtocol
 	}
-	return out.Credentials, out.ExpiresAt, nil
+	return out, nil
+}
+
+// Revoke only the exact artifact that issued a personal OAuth grant. A
+// replacement plugin must never receive another artifact's refresh token.
+func (c *Client) RevokeOAuth(ctx context.Context, d domain.Dispatch, client domain.Credentials) (domain.CredentialCheck, error) {
+	if d.Identifier == "" || d.ID.Check(d.Identifier) != nil {
+		return domain.CredentialCheck{}, domain.ErrPluginIdentity
+	}
+	if len(d.Credentials) == 0 {
+		return domain.CredentialCheck{}, domain.ErrCredentials
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var reply domain.Object
+	err := c.first(ctx, d, "oauth/revoke_credentials", domain.Object{"system_credentials": client}, &reply)
+	if err != nil {
+		var plugin *domain.PluginError
+		if errors.As(err, &plugin) && plugin.Kind == "NotImplementedError" {
+			return domain.CredentialCheck{Status: "unsupported"}, nil
+		}
+		return domain.CredentialCheck{}, err
+	}
+	return credentialResult(reply, "revoked", "unsupported", "temporarily_unavailable", "failed")
 }

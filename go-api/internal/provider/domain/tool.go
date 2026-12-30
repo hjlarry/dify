@@ -73,7 +73,8 @@ func (t ID) ToolNames() []string {
 
 type ToolCatalog interface {
 	ToolProviders(context.Context, string) ([]ToolProvider, error)
-	RefreshOAuth(ctx context.Context, d Dispatch, redirect string, client Credentials) (Credentials, int64, error)
+	RefreshOAuth(ctx context.Context, d Dispatch, redirect string, client Credentials) (OAuthGrant, error)
+	RevokeOAuth(ctx context.Context, d Dispatch, client Credentials) (CredentialCheck, error)
 	ToolProvider(context.Context, string, ID) (ToolProvider, error)
 	ValidateTool(context.Context, Dispatch) error
 	CheckTool(context.Context, Dispatch) (CredentialCheck, error)

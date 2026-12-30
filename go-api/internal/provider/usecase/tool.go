@@ -292,10 +292,11 @@ func (s *Service) refreshTool(ctx context.Context, sc domain.Scope, p domain.Too
 		return "", 0, err
 	}
 	redirect := strings.TrimRight(s.Auth.Config.ConsoleAPIURL, "/") + "/console/api/oauth/plugin/" + p.ID.String() + "/tool/callback"
-	refreshed, expires, err := s.Daemon.RefreshOAuth(ctx, domain.Dispatch{ID: p.ID, Identifier: p.Identifier, Tenant: sc.Tenant, User: current.Owner, Credentials: data}, redirect, client)
+	grant, err := s.Daemon.RefreshOAuth(ctx, domain.Dispatch{ID: p.ID, Identifier: p.Identifier, Tenant: sc.Tenant, User: current.Owner, Credentials: data}, redirect, client)
 	if err != nil {
 		return "", 0, err
 	}
+	refreshed, expires := grant.Credentials, grant.ExpiresAt
 	if _, err = domain.Form(refreshed, fields, true); err != nil {
 		return "", 0, domain.ErrCredentials
 	}

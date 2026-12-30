@@ -74,7 +74,8 @@ func (s *Service) openSourceCredential(ctx context.Context, a domain.Scope, p do
 				if e != nil {
 					return "", 0, domain.ErrSourceCredential
 				}
-				values, expires, e := s.SourcePlugins.RefreshOAuth(ctx, request, s.sourceRedirect(d.ID.String()), client)
+				grant, e := s.SourcePlugins.RefreshOAuth(ctx, request, s.sourceRedirect(d.ID.String()), client)
+				values, expires := grant.Credentials, grant.ExpiresAt
 				if e != nil || len(values) == 0 || p.Secret != "" && domain.Text(values[p.Secret]) == "" {
 					return "", 0, domain.ErrSourceOAuth
 				}

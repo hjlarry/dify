@@ -51,3 +51,37 @@ func TestDetailedToolCredentialChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestRevokeOAuthGrant(t *testing.T) {
+	for _, tc := range []struct{ body, status string }{
+		{`{"status":"revoked","reason_code":null,"retryable":false}`, "revoked"},
+		{`{"status":"failed","reason_code":"credential_revoked","retryable":false}`, "failed"},
+		{`{"status":"temporarily_unavailable","reason_code":"provider_timeout","retryable":true}`, "temporarily_unavailable"},
+		{"", "unsupported"},
+		{`{"status":"valid","reason_code":null,"retryable":false}`, ""},
+		{`{"status":"revoked","reason_code":"sensitive","retryable":false}`, ""},
+		{`{"status":"revoked","retryable":false}`, ""},
+	} {
+		d := dispatch()
+		d.Credentials = domain.Credentials{"refresh_token": "grant"}
+		c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request, call mock.Call) {
+			m := call.Body["data"].(domain.Object)
+			if call.Path != "dispatch/oauth/revoke_credentials" || call.Identifier != d.Identifier || d.Tenant != call.Tenant || call.Body["user_id"] != d.User || m["provider"] != d.ID.Name || len(m) != 3 || m["credentials"].(domain.Object)["refresh_token"] != "grant" || m["system_credentials"].(domain.Object)["client_id"] != "client" {
+				t.Error("wrong OAuth revoke request")
+			}
+			if tc.body == "" {
+				fmt.Fprintln(w, `{"code":-1,"message":"{\"error_type\":\"NotImplementedError\"}"}`)
+				return
+			}
+			fmt.Fprintf(w, "data: {\"code\":0,\"data\":%s}\n", tc.body)
+		})
+		got, err := c.RevokeOAuth(t.Context(), d, domain.Credentials{"client_id": "client"})
+		if got.Status != tc.status || (err != nil) != (tc.status == "") {
+			t.Fatal(tc, got, err)
+		}
+		d.Identifier = "other/plugin:1@hash"
+		if _, err = c.RevokeOAuth(t.Context(), d, nil); !errors.Is(err, domain.ErrPluginIdentity) {
+			t.Fatal("unrelated artifact contacted", err)
+		}
+	}
+}

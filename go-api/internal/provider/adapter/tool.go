@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
@@ -120,15 +121,18 @@ func (c *Client) CheckTool(ctx context.Context, d domain.Dispatch) (domain.Crede
 	if len(reply) == 1 && reply["result"] == true {
 		return domain.CredentialCheck{Status: "valid"}, nil
 	}
+	return credentialResult(reply, "valid", "invalid", "temporarily_unavailable", "unsupported")
+}
+
+func credentialResult(reply domain.Object, allowed ...string) (domain.CredentialCheck, error) {
+	var check domain.CredentialCheck
 	status, _ := reply["status"].(string)
 	retryable, ok := reply["retryable"].(bool)
 	reason, present := reply["reason_code"]
 	if len(reply) != 3 || !ok || !present {
 		return check, domain.ErrProtocol
 	}
-	switch status {
-	case "valid", "invalid", "temporarily_unavailable", "unsupported":
-	default:
+	if !slices.Contains(allowed, status) {
 		return check, domain.ErrProtocol
 	}
 	switch reason {

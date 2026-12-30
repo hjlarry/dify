@@ -11,7 +11,7 @@ import (
 )
 
 type SourcePlugins interface {
-	RefreshOAuth(context.Context, provider.Dispatch, string, provider.Credentials) (provider.Credentials, int64, error)
+	RefreshOAuth(context.Context, provider.Dispatch, string, provider.Credentials) (provider.OAuthGrant, error)
 	Manifest(context.Context, string, string) (provider.Object, error)
 	AuthorizationURL(context.Context, provider.Dispatch, string, provider.Credentials) (string, error)
 	ExchangeOAuth(context.Context, provider.Dispatch, string, provider.Credentials, string) (provider.OAuthGrant, error)
