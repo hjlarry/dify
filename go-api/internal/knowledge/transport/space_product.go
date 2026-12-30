@@ -48,16 +48,8 @@ func queryObject(r *http.Request) object {
 
 func (a API) productRead(operation, resource, query, reply string) productAction {
 	return func(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
-		if rev := r.PathValue("revision"); rev != "" {
-			// Werkzeug's integer route converter accepts only unsigned decimal paths.
-			if strings.Trim(rev, "0123456789") != "" {
-				return domain.SpaceRejection(404)
-			}
-			if n := strings.TrimLeft(rev, "0"); n != "" {
-				r.SetPathValue("revision", n)
-			} else {
-				r.SetPathValue("revision", "0")
-			}
+		if !decimalPath(r, "revision") {
+			return domain.SpaceRejection(404)
 		}
 		params, err := usecase.ProductQuery(query, queryObject(r))
 		if err != nil {
@@ -105,6 +97,9 @@ func (a API) registerSourceReads(mux *http.ServeMux) {
 
 func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite) productAction {
 	return func(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+		if !decimalPath(r, "part_number") {
+			return domain.SpaceRejection(404)
+		}
 		var body domain.Object
 		var err error
 		if cmd.Input != "" {
@@ -136,6 +131,9 @@ func (a API) productWrite(resource string, status int, cmd usecase.ProductWrite)
 // Only secondary identifiers belong in Path. Primary resources are taken
 // from the signed grant by the remote adapter.
 func productSelectors(r *http.Request) map[string]string {
+	if n := r.PathValue("part_number"); n != "" {
+		return map[string]string{"partNumber": n}
+	}
 	if rev := r.PathValue("revision"); rev != "" {
 		path := map[string]string{"revision": rev}
 		if chunk := r.PathValue("chunk_id"); chunk != "" {
@@ -166,4 +164,21 @@ func (a API) registerSpaceTasks(mux *http.ServeMux) {
 		cmd := usecase.ProductWrite{Operation: action + "BackgroundTask", Reply: "BackgroundTaskResponse"}
 		mux.HandleFunc("POST "+productSpace+path+"/{task_kind}/{task_id}/"+action, a.consoleProduct(a.productWrite("task_id", 200, cmd), true))
 	}
+}
+
+// Werkzeug's integer route converter accepts unsigned decimal paths.
+func decimalPath(r *http.Request, key string) bool {
+	v := r.PathValue(key)
+	if v == "" {
+		return true
+	}
+	if strings.Trim(v, "0123456789") != "" {
+		return false
+	}
+	n := strings.TrimLeft(v, "0")
+	if n == "" {
+		n = "0"
+	}
+	r.SetPathValue(key, n)
+	return true
 }

@@ -39,7 +39,35 @@ func (s *Service) WriteProduct(ctx context.Context, t ProductTarget, cmd Product
 				return nil, err
 			}
 		}
+		// Session creation carries its idempotency key in the signed space's
+		// request body. Later calls name that space in the body as well.
+		if cmd.Operation == "createUploadSession" {
+			if !cmd.Idempotent {
+				return nil, domain.ErrProductRequest
+			}
+			body["idempotencyKey"] = call.Idempotency
+			call.Idempotency = ""
+		}
 		call.Payload = body
+	}
+	if op.Resource == "upload_session" {
+		g, err := s.productGrant(ctx, t, cmd.Operation, resource)
+		if err != nil {
+			return nil, err
+		}
+		body, ok := call.Payload.(domain.Object)
+		if !ok {
+			return nil, domain.ErrProductRequest
+		}
+		body["knowledgeSpaceId"] = g.Space
+		result, err := s.readProduct(ctx, g, call, cmd.Reply)
+		if err != nil {
+			return nil, err
+		}
+		if session, ok := result["session"].(domain.Object); ok && session["id"] != resource {
+			return nil, domain.ErrRetrieval
+		}
+		return result, nil
 	}
 	return s.spaceJSON(ctx, t, cmd.Operation, resource, call, cmd.Reply)
 }
