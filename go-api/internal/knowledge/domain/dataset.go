@@ -38,6 +38,7 @@ func (f FilterPage) Result(total int64, rows []Object) Page {
 type DatasetFilter struct {
 	FilterPage
 	IDs, Tags, Creators []string
+	UpgradesEnabled     bool
 	All                 bool
 }
 type Member struct {

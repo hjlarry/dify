@@ -145,6 +145,8 @@ func (a API) Register(root *http.ServeMux) {
 	a.both(mux, "POST", "/{dataset}/hit-testing", "dataset_retrieval_recall", a.hitTest)
 	a.handle(mux, "POST", service+"/{dataset}/retrieve", "", false, a.hitTest)
 	a.datasetInfo(mux)
+	a.handle(mux, "GET", console+"/knowledge-fs-upgrade-jobs", "", false, a.recoverableUpgrades)
+	a.handle(mux, "GET", console+"/{dataset}/knowledge-fs-upgrades/{upgrade}", "dataset_readonly", false, a.upgradeStatus)
 	a.metadata(mux)
 	a.external(mux)
 	a.tags(mux)

@@ -1460,6 +1460,9 @@ type Querier interface {
 	UpdateTraceConfig(ctx context.Context, arg UpdateTraceConfigParams) (int64, error)
 	UpgradeAppSessionUser(ctx context.Context, arg UpgradeAppSessionUserParams) error
 	UpgradeLegacyAgentMode(ctx context.Context, arg UpgradeLegacyAgentModeParams) (int64, error)
+	// Public progress excludes the captured permissions, source credentials
+	// and model configuration. Active jobs take priority in discovery.
+	UpgradeProgress(ctx context.Context, arg UpgradeProgressParams) ([]UpgradeProgressRow, error)
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)

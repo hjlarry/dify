@@ -40,13 +40,17 @@ func list[T any](v []T) []T {
 	return v
 }
 
+func datasetPage(ctx context.Context, q *sqlc.Queries, a domain.Scope, filter domain.DatasetFilter) (sqlc.DatasetPageRow, error) {
+	return q.DatasetPage(ctx, sqlc.DatasetPageParams{Tenant: a.Tenant, Account: a.Account, ActorRole: a.Role, Service: a.Service(), Restricted: a.Resource,
+		Rbac: a.RBAC, Preview: a.Preview, IncludeOwn: a.IncludeOwn, Grants: list(a.Grants), Keyword: filter.Keyword, Ids: list(filter.IDs), Tags: list(filter.Tags), Creators: list(filter.Creators),
+		IncludeAll: filter.All, PageSize: int32(filter.Limit), StartAt: filter.Offset()})
+}
+
 func (s *Store) Datasets(ctx context.Context, a domain.Scope, filter domain.DatasetFilter) (domain.Page, error) {
 	var page domain.Page
 	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		p, err := q.DatasetPage(ctx, sqlc.DatasetPageParams{Tenant: a.Tenant, Account: a.Account, ActorRole: a.Role, Service: a.Service(), Restricted: a.Resource,
-			Rbac: a.RBAC, Preview: a.Preview, IncludeOwn: a.IncludeOwn, Grants: list(a.Grants), Keyword: filter.Keyword, Ids: list(filter.IDs), Tags: list(filter.Tags), Creators: list(filter.Creators),
-			IncludeAll: filter.All, PageSize: int32(filter.Limit), StartAt: filter.Offset()})
+		p, err := datasetPage(ctx, q, a, filter)
 		if err != nil {
 			return err
 		}
@@ -57,6 +61,15 @@ func (s *Store) Datasets(ctx context.Context, a domain.Scope, filter domain.Data
 		data := make([]object, 0, len(rows))
 		for _, row := range rows {
 			data = append(data, view(a, row, true))
+		}
+		if !a.Service() && len(rows) > 0 {
+			latest, err := latestUpgrades(ctx, q, a.Tenant, p.Results)
+			if err != nil {
+				return err
+			}
+			for i, row := range rows {
+				data[i]["knowledge_fs_upgrade"] = domain.DiscoverUpgrade(latest[row.ID], filter.UpgradesEnabled, row.Provider)
+			}
 		}
 		page = filter.Result(p.Total, data)
 		return nil
@@ -124,7 +137,6 @@ func view(a domain.Scope, r sqlc.DatasetViewsRow, listing bool) object {
 		out["keyword_number"] = r.KeywordNumber
 		if listing {
 			out["partial_member_list"] = []string{}
-			out["knowledge_fs_upgrade"] = object{"job": nil, "can_upgrade": false, "can_retry": false, "block_reason": "feature_disabled"}
 		} else {
 			out["partial_member_list"] = nil
 		}

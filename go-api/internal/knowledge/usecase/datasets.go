@@ -15,6 +15,8 @@ import (
 type Datasets interface {
 	History(context.Context, domain.Scope, domain.FilterPage) (domain.Page, error)
 	RelatedApps(context.Context, domain.Scope) ([]domain.Object, error)
+	UpgradeJob(context.Context, domain.Scope, string) (*domain.UpgradeJob, error)
+	RecoverableUpgrades(context.Context, domain.Scope) ([]domain.UpgradeJob, error)
 	Datasets(context.Context, domain.Scope, domain.DatasetFilter) (domain.Page, error)
 	Dataset(context.Context, domain.Scope) (domain.Object, error)
 	SaveDataset(context.Context, domain.Scope, domain.DatasetChange) (string, error)
@@ -72,6 +74,7 @@ func (s *Service) List(ctx context.Context, a domain.Scope, f domain.DatasetFilt
 	if err := s.Visibility(ctx, &a, true); err != nil {
 		return domain.Page{}, err
 	}
+	f.UpgradesEnabled = s.Spaces != nil
 	page, err := s.Store.Datasets(ctx, a, f)
 	if err == nil {
 		s.available(ctx, a, page.Data, true)

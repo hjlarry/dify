@@ -1,5 +1,3 @@
 GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
-GET	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
-GET	/console/api/datasets/knowledge-fs-upgrade-jobs
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>

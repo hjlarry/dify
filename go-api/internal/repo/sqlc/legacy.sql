@@ -227,12 +227,60 @@ CREATE TABLE whitelists (
 
 -- File ownership projections. api/models/{knowledge_fs,agent}.py
 CREATE TABLE public.knowledge_fs_upgrade_jobs (
-    id uuid PRIMARY KEY, tenant_id uuid NOT NULL, new_control_space_id uuid
+    tenant_id uuid NOT NULL,
+    old_dataset_id uuid NOT NULL,
+    requested_by_account_id uuid NOT NULL,
+    owner_account_id uuid NOT NULL,
+    idempotency_key character varying(255) NOT NULL,
+    snapshot_at timestamp without time zone NOT NULL,
+    config_snapshot json NOT NULL,
+    permission_snapshot json NOT NULL,
+    app_binding_snapshot json NOT NULL,
+    tag_ids_snapshot json NOT NULL,
+    status character varying(16) DEFAULT 'queued'::character varying NOT NULL,
+    stage character varying(32) DEFAULT 'validating'::character varying NOT NULL,
+    new_control_space_id uuid,
+    resolved_configuration json,
+    total_documents integer DEFAULT 0 NOT NULL,
+    completed_documents integer DEFAULT 0 NOT NULL,
+    total_sources integer DEFAULT 0 NOT NULL,
+    completed_sources integer DEFAULT 0 NOT NULL,
+    attempt_count integer DEFAULT 0 NOT NULL,
+    celery_task_id character varying(255),
+    last_error_code character varying(128),
+    last_error_message text,
+    completed_at timestamp without time zone,
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    reconciliation_task_id character varying(255),
+    reconciliation_started_at timestamp without time zone,
+    reconciliation_lease_expires_at timestamp without time zone,
+    CONSTRAINT knowledge_fs_upgrade_jobs_kfs_upgrade_job_attempt_count_324f CHECK ((attempt_count >= 0)),
+    CONSTRAINT knowledge_fs_upgrade_jobs_kfs_upgrade_job_document_done_5c17 CHECK ((completed_documents >= 0)),
+    CONSTRAINT knowledge_fs_upgrade_jobs_kfs_upgrade_job_document_tota_b0ec CHECK ((total_documents >= 0)),
+    CONSTRAINT knowledge_fs_upgrade_jobs_kfs_upgrade_job_source_done_ck_check CHECK ((completed_sources >= 0)),
+    CONSTRAINT knowledge_fs_upgrade_jobs_kfs_upgrade_job_source_total_ck_check CHECK ((total_sources >= 0))
 );
+ALTER TABLE ONLY public.knowledge_fs_upgrade_jobs
+    ADD CONSTRAINT kfs_upgrade_job_idempotency_uq UNIQUE (tenant_id, idempotency_key);
+ALTER TABLE ONLY public.knowledge_fs_upgrade_jobs
+    ADD CONSTRAINT kfs_upgrade_job_pkey PRIMARY KEY (id);
 CREATE TABLE public.knowledge_fs_upgrade_file_leases (
-    id uuid PRIMARY KEY, job_id uuid NOT NULL, old_upload_file_id uuid NOT NULL,
-    expires_at timestamp NOT NULL, status varchar(16) NOT NULL DEFAULT 'active'
+    job_id uuid NOT NULL,
+    old_upload_file_id uuid NOT NULL,
+    status character varying(16) DEFAULT 'active'::character varying NOT NULL,
+    expires_at timestamp without time zone NOT NULL,
+    released_at timestamp without time zone,
+    cleanup_requested_at timestamp without time zone,
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+ALTER TABLE ONLY public.knowledge_fs_upgrade_file_leases
+    ADD CONSTRAINT kfs_upgrade_file_lease_identity_uq UNIQUE (job_id, old_upload_file_id);
+ALTER TABLE ONLY public.knowledge_fs_upgrade_file_leases
+    ADD CONSTRAINT kfs_upgrade_file_lease_pkey PRIMARY KEY (id);
 CREATE TABLE public.agent_config_drafts (
     id uuid PRIMARY KEY,
     tenant_id uuid NOT NULL,
@@ -261,9 +309,39 @@ CREATE TABLE public.tidb_auth_bindings (
 -- Read-side projections of Dify's existing KnowledgeFS authorization data.
 -- api/models/knowledge_fs.py and api/models/knowledge_fs_cutover.py.
 CREATE TABLE public.knowledge_fs_upgrade_documents (
-    id uuid PRIMARY KEY, job_id uuid NOT NULL, tenant_id uuid NOT NULL,
-    desired_enabled boolean NOT NULL, availability_reconciled_at timestamp
+    job_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    old_document_id uuid NOT NULL,
+    name character varying(255) NOT NULL,
+    data_source_type character varying(32) NOT NULL,
+    data_source_info json NOT NULL,
+    metadata_snapshot json NOT NULL,
+    desired_enabled boolean NOT NULL,
+    legacy_archived boolean NOT NULL,
+    legacy_indexing_status character varying(32) NOT NULL,
+    legacy_display_status character varying(32),
+    old_upload_file_id uuid,
+    source_key character varying(255),
+    status character varying(16) DEFAULT 'pending'::character varying NOT NULL,
+    staged_upload_id uuid,
+    new_document_asset_id uuid,
+    new_logical_document_id uuid,
+    compilation_job_id uuid,
+    state_reconcile_attempt_count integer DEFAULT 0 NOT NULL,
+    state_reconciled_at timestamp without time zone,
+    state_reconcile_error text,
+    last_error_code character varying(128),
+    last_error_message text,
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    availability_reconciled_at timestamp without time zone,
+    CONSTRAINT knowledge_fs_upgrade_documents_kfs_upgrade_document_rec_2bcb CHECK ((state_reconcile_attempt_count >= 0))
 );
+ALTER TABLE ONLY public.knowledge_fs_upgrade_documents
+    ADD CONSTRAINT kfs_upgrade_document_identity_uq UNIQUE (job_id, old_document_id);
+ALTER TABLE ONLY public.knowledge_fs_upgrade_documents
+    ADD CONSTRAINT kfs_upgrade_document_pkey PRIMARY KEY (id);
 CREATE TABLE public.knowledge_fs_migration_issues (
     tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, status varchar(32) NOT NULL
 );
@@ -1338,3 +1416,23 @@ ALTER TABLE ONLY public.knowledge_fs_staged_uploads
     ADD CONSTRAINT kfs_staged_upload_file_uq UNIQUE (upload_file_id);
 ALTER TABLE ONLY public.knowledge_fs_staged_uploads
     ADD CONSTRAINT kfs_staged_upload_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.knowledge_fs_upgrade_sources (
+    job_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    source_key character varying(255) NOT NULL,
+    payload_snapshot json NOT NULL,
+    status character varying(16) DEFAULT 'pending'::character varying NOT NULL,
+    new_connection_id uuid,
+    new_source_id uuid,
+    initial_sync_task_id uuid,
+    last_error_code character varying(128),
+    last_error_message text,
+    id uuid NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.knowledge_fs_upgrade_sources
+    ADD CONSTRAINT kfs_upgrade_source_identity_uq UNIQUE (job_id, source_key);
+ALTER TABLE ONLY public.knowledge_fs_upgrade_sources
+    ADD CONSTRAINT kfs_upgrade_source_pkey PRIMARY KEY (id);
