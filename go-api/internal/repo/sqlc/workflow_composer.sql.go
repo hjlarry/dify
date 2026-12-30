@@ -93,9 +93,9 @@ INSERT INTO agents(tenant_id,app_id,workflow_id,workflow_node_id,name,descriptio
  icon_type,icon,icon_background,agent_kind,scope,source,status,created_by,updated_by)
 SELECT w.tenant_id,w.app_id,w.id,$1,$2,$3,$4,
  $5::text,$6::text,$7::text,
- 'dify_agent','workflow_only','workflow','active',$8::text::uuid,$8::text::uuid
-FROM workflows w WHERE w.tenant_id=$9::text::uuid AND w.app_id=$10::text::uuid
- AND w.id=$11::text::uuid AND w.version='draft'
+ 'dify_agent','workflow_only',CASE WHEN $8::boolean THEN 'imported' ELSE 'workflow' END,'active',$9::text::uuid,$9::text::uuid
+FROM workflows w WHERE w.tenant_id=$10::text::uuid AND w.app_id=$11::text::uuid
+ AND w.id=$12::text::uuid AND w.version='draft'
 RETURNING id::text
 `
 
@@ -107,6 +107,7 @@ type CreateWorkflowAgentParams struct {
 	IconType    *string `json:"icon_type"`
 	Icon        *string `json:"icon"`
 	Background  *string `json:"background"`
+	Imported    bool    `json:"imported"`
 	Actor       string  `json:"actor"`
 	Tenant      string  `json:"tenant"`
 	App         string  `json:"app"`
@@ -122,6 +123,7 @@ func (q *Queries) CreateWorkflowAgent(ctx context.Context, arg CreateWorkflowAge
 		arg.IconType,
 		arg.Icon,
 		arg.Background,
+		arg.Imported,
 		arg.Actor,
 		arg.Tenant,
 		arg.App,

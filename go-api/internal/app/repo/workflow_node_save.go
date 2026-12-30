@@ -39,7 +39,7 @@ func (n nodeEditor) version(ctx context.Context, id string) (sqlc.NodeEditorVers
 	return v, missing(err, domain.ErrAgentVersion)
 }
 
-func (n nodeEditor) newInline(ctx context.Context, m domain.AgentMetadata, config string) (domain.AgentReference, error) {
+func (n nodeEditor) newInline(ctx context.Context, m domain.AgentMetadata, config string, imported bool) (domain.AgentReference, error) {
 	var ref domain.AgentReference
 	if m.Name == "" {
 		m.Name = "Workflow Agent " + n.node
@@ -49,7 +49,7 @@ func (n nodeEditor) newInline(ctx context.Context, m domain.AgentMetadata, confi
 	}
 	sc, q := n.sc, n.q
 	role := m.AgentRole()
-	agent, err := q.CreateWorkflowAgent(ctx, sqlc.CreateWorkflowAgentParams{Tenant: sc.Tenant, App: sc.App, Workflow: n.workflow.ID.String(), Node: &n.node,
+	agent, err := q.CreateWorkflowAgent(ctx, sqlc.CreateWorkflowAgentParams{Imported: imported, Tenant: sc.Tenant, App: sc.App, Workflow: n.workflow.ID.String(), Node: &n.node,
 		Name: m.Name, Description: m.Description, Role: &role, Icon: m.Icon, IconType: m.IconType, Background: m.IconBackground, Actor: sc.Account})
 	if err != nil {
 		return ref, err
@@ -70,7 +70,11 @@ func (n nodeEditor) newInline(ctx context.Context, m domain.AgentMetadata, confi
 	if err != nil {
 		return ref, err
 	}
-	v, err := e.writeVersion(ctx, versionWrite{Config: config, HasModel: c.Soul["model"] != nil, Operation: "create_version"})
+	op := "create_version"
+	if imported {
+		op = "import_package"
+	}
+	v, err := e.writeVersion(ctx, versionWrite{Config: config, HasModel: c.Soul["model"] != nil, Operation: op})
 	if err != nil {
 		return ref, err
 	}
@@ -247,7 +251,7 @@ func (n *nodeEditor) stageNodeJob(ctx context.Context, c domain.AgentComposer, o
 			}
 			config = string(data)
 		}
-		ref, err = n.newInline(ctx, domain.AgentMetadata{}, config)
+		ref, err = n.newInline(ctx, domain.AgentMetadata{}, config, false)
 		if err != nil {
 			return err
 		}

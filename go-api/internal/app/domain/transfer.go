@@ -333,7 +333,7 @@ type Transfers interface {
 	DiscardPackageFiles(context.Context, Scope, []PackageFile)
 	ImportAgent(context.Context, Scope, AgentImport) (Scope, []View, error)
 	Export(context.Context, Scope, string, bool) (Document, error)
-	Import(context.Context, Scope, Document, *string) (string, string, error)
+	Import(context.Context, Scope, Document, *string) (string, string, []View, error)
 	Remember(context.Context, string, PendingImport) error
 	Take(context.Context, string, Scope) (PendingImport, error)
 	SaveDependencies(context.Context, Scope, []map[string]any) error

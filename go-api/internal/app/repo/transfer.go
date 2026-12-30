@@ -152,12 +152,20 @@ func decodeObject(raw string, obj *map[string]any) error {
 	return dec.Decode(obj)
 }
 
-func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Document, expected *string) (string, string, error) {
+func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Document, expected *string) (string, string, []domain.View, error) {
 	if expected != nil && scope.App == "" {
-		return "", "", domain.ErrImportStale
+		return "", "", nil, domain.ErrImportStale
 	}
 	mode := doc.App.Mode
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	nodes, err := doc.PrepareWorkflowPackages()
+	if err != nil {
+		return "", "", nil, err
+	}
+	var imported *workflowImport
+	if nodes != nil {
+		imported = &workflowImport{nodes: nodes, local: map[string]localizedPackage{}}
+	}
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		var old sqlc.Workflow
 		m := doc.App
@@ -217,15 +225,19 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 		if err != nil {
 			return err
 		}
-		if _, err := save(ctx, q, scope, mode, old, draft); err != nil {
+		if _, err := saveDraft(ctx, q, scope, mode, old, draft, imported); err != nil {
 			return err
 		}
 		return q.ClearAppDraftVariables(ctx, sqlc.ClearAppDraftVariablesParams{Tenant: scope.Tenant, App: scope.App})
 	})
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	return scope.App, mode, nil
+	var warnings []domain.View
+	if imported != nil {
+		warnings = imported.warnings
+	}
+	return scope.App, mode, warnings, nil
 }
 
 func importSite(ctx context.Context, q *sqlc.Queries, s domain.Scope, m domain.Metadata, site map[string]any) error {

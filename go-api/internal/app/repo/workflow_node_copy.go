@@ -83,7 +83,7 @@ func (n *nodeEditor) copyRoster(ctx context.Context, req domain.NodeCopy) error 
 	if err != nil {
 		return err
 	}
-	ref, err := n.newInline(ctx, m, string(data))
+	ref, err := n.newInline(ctx, m, string(data), false)
 	if err != nil {
 		return err
 	}

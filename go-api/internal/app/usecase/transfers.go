@@ -164,11 +164,15 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 		return s.importAgent(ctx, scope, *agent, doc.Dependencies, result)
 	}
 	doc.App.HoldAccess = created && s.Auth.Config.Edition == "ENTERPRISE"
-	id, mode, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
+	id, mode, warnings, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
 	if err != nil {
 		return importFailure(result, err)
 	}
 	scope.App = id
+	result.Warnings = append(result.Warnings, warnings...)
+	if len(result.Warnings) > 0 {
+		result.Status = "completed-with-warnings"
+	}
 	result.AppID, result.Mode = &id, &mode
 	if doc.App.HoldAccess {
 		if err = s.initializeWebAccess(ctx, scope, mode, pending.CopySource, true, true); err != nil {

@@ -44,7 +44,7 @@ INSERT INTO agents(tenant_id,app_id,workflow_id,workflow_node_id,name,descriptio
  icon_type,icon,icon_background,agent_kind,scope,source,status,created_by,updated_by)
 SELECT w.tenant_id,w.app_id,w.id,sqlc.arg(node),sqlc.arg(name),sqlc.arg(description),sqlc.arg(role),
  sqlc.narg(icon_type)::text,sqlc.narg(icon)::text,sqlc.narg(background)::text,
- 'dify_agent','workflow_only','workflow','active',sqlc.arg(actor)::text::uuid,sqlc.arg(actor)::text::uuid
+ 'dify_agent','workflow_only',CASE WHEN sqlc.arg(imported)::boolean THEN 'imported' ELSE 'workflow' END,'active',sqlc.arg(actor)::text::uuid,sqlc.arg(actor)::text::uuid
 FROM workflows w WHERE w.tenant_id=sqlc.arg(tenant)::text::uuid AND w.app_id=sqlc.arg(app)::text::uuid
  AND w.id=sqlc.arg(workflow)::text::uuid AND w.version='draft'
 RETURNING id::text;

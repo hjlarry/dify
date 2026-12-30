@@ -7,6 +7,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
 func packageWorkflow(t *testing.T, f *fixture) (string, string, string) {
@@ -50,6 +51,76 @@ func TestWorkflowAgentPackageExport(t *testing.T) {
 			if b["binding_type"] != "roster_agent" || b["package_ref"] != "agent_1" || len(b) != 2 || job["workflow_prompt"] != "Task "+node.ID || job["session_generation"] == "" {
 				t.Fatal(node)
 			}
+		}
+	}
+}
+
+func TestWorkflowAgentPackageImport(t *testing.T) {
+	f := setup(t)
+	root, version, src := packageWorkflow(t, f)
+	data := f.call("GET", root+"/export?format=yaml&workflow_id="+version, "", 200)["data"].(string)
+	result := f.importDSL(data, "Copy", "", 200)
+	if result["status"] != "completed" {
+		t.Fatal(result)
+	}
+	app := result["app_id"].(string)
+	check := func() string {
+		t.Helper()
+		var count, agents, snapshots, gens int
+		var ids string
+		if err := f.db.QueryRow(t.Context(), `SELECT count(*),count(distinct b.agent_id),count(distinct b.current_snapshot_id),
+  count(distinct b.node_job_config::jsonb->>'session_generation'),string_agg(b.agent_id::text,',' ORDER BY b.node_id)
+ FROM workflow_agent_node_bindings b
+ JOIN agents a ON a.id=b.agent_id AND a.tenant_id=b.tenant_id AND a.app_id=b.app_id AND a.workflow_node_id=b.node_id
+ JOIN agent_config_revisions r ON r.agent_id=a.id AND r.current_snapshot_id=b.current_snapshot_id
+ WHERE b.app_id=$1 AND b.tenant_id=$2 AND b.workflow_version='draft' AND b.binding_type='inline_agent'
+  AND a.scope='workflow_only' AND a.status='active' AND a.source='imported' AND r.operation='import_package'`, app, f.tenant).Scan(&count, &agents, &snapshots, &gens, &ids); err != nil || count != 2 || agents != 2 || snapshots != 2 || gens != 2 || strings.Contains(ids, src) {
+			t.Fatal(count, agents, snapshots, gens, ids, err)
+		}
+		return ids
+	}
+	before := check()
+	path := "/apps/" + app + "/workflows"
+	draft := f.call("GET", path+"/draft", "", 200)
+	for _, id := range []string{"a", "z"} {
+		editor := f.call("GET", path+"/draft/nodes/"+id+"/agent-composer", "", 200)
+		if job := editor["node_job"].(map[string]any); job["workflow_prompt"] != "Task "+id || strings.Contains(data, job["session_generation"].(string)) {
+			t.Fatal(job)
+		}
+	}
+	pgtest.Exec(t, f.db, `ALTER TABLE agents ADD CONSTRAINT fail_second CHECK (source!='imported' OR workflow_node_id!='a') NOT VALID`)
+	f.importDSL(data, "Rejected", app, 503)
+	if check() != before || f.call("GET", path+"/draft", "", 200)["hash"] != draft["hash"] {
+		t.Fatal("failed overwrite changed draft")
+	}
+	pgtest.Exec(t, f.db, "ALTER TABLE agents DROP CONSTRAINT fail_second")
+	if r := f.importDSL(data, "Updated", app, 200); r["app_id"] != app || check() == before {
+		t.Fatal(r)
+	}
+	var active int
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM agents WHERE app_id=$1 AND status='active' AND scope='workflow_only'`, app).Scan(&active); err != nil || active != 2 {
+		t.Fatalf("left %d active Agents: %v", active, err)
+	}
+	f.call("POST", path+"/publish", "{}", 200)
+	var portable domain.Document
+	if err := dsl.Decode([]byte(data), &portable); err != nil {
+		t.Fatal(err)
+	}
+	pkg := portable.Agents["agent_1"].(map[string]any)
+	pkg["workspace_skills"] = []any{map[string]any{"name": "absent", "priority": 1}}
+	pkg["omitted_assets"] = []any{map[string]any{"kind": "file", "name": "lost.txt"}}
+	raw, err := dsl.Encode(portable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := f.importDSL(string(raw), "Warnings", "", 200)
+	w := r["warnings"].([]any)
+	if r["status"] != "completed-with-warnings" || len(w) != 4 {
+		t.Fatal(r)
+	}
+	for i, item := range w {
+		if item.(map[string]any)["code"] != []string{"agent_file_omitted", "agent_workspace_skill_unresolved"}[i%2] {
+			t.Fatal(w)
 		}
 	}
 }

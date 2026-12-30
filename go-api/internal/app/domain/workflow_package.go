@@ -127,3 +127,54 @@ func (g Graph) InstallBinding(id string, ref AgentReference, job map[string]any)
 	raw, err := json.Marshal(job)
 	return string(raw), err
 }
+
+// PrepareWorkflowPackages validates all definitions once. A package can be
+// referenced by several nodes, each of which receives its own local Agent.
+func (d Document) PrepareWorkflowPackages() (map[string]NodePackage, error) {
+	if d.Workflow == nil {
+		return nil, nil
+	}
+	packages := map[string]AgentPackage{}
+	for ref, raw := range d.Agents {
+		p, ok := raw.(AgentPackage)
+		if !ok {
+			var err error
+			p, err = ParseAgentPackage(obj(raw))
+			if err != nil {
+				return nil, err
+			}
+		}
+		packages[ref] = p
+	}
+	var nodes map[string]NodePackage
+	if len(packages) != 0 {
+		nodes = map[string]NodePackage{}
+	}
+	for _, n := range d.Workflow.AgentNodes() {
+		binding := obj(n.Data["agent_binding"])
+		if _, ok := binding["package_ref"]; !ok {
+			if len(packages) > 0 && binding["agent_id"] != nil {
+				return nil, Invalid("Cannot mix workflow Agent packages with existing Agent IDs.")
+			}
+			continue
+		}
+		node, err := n.ImportBinding(packages)
+		if err != nil {
+			return nil, err
+		}
+		if _, dup := nodes[n.ID]; dup || n.ID == "" {
+			return nil, ErrInvalid
+		}
+		nodes[n.ID] = node
+	}
+	return nodes, nil
+}
+
+func (p AgentPackage) WorkflowMetadata() (AgentMetadata, error) {
+	raw, err := json.Marshal(p.Metadata)
+	var meta AgentMetadata
+	if err != nil || json.Unmarshal(raw, &meta) != nil {
+		return meta, ErrInvalid
+	}
+	return meta, nil
+}

@@ -30,7 +30,7 @@ func resolveAgent(ctx context.Context, q *sqlc.Queries, s domain.Scope, draft, i
 	return q.ResolveGraphAgent(ctx, sqlc.ResolveGraphAgentParams{Tenant: s.Tenant, App: s.App, Draft: draft, Node: &id, Kind: ref.Kind, Agent: ref.Agent, Snapshot: ref.Snapshot})
 }
 
-func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.Workflow, g domain.Graph, update bool) error {
+func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.Workflow, g domain.Graph, update bool, imports *workflowImport) error {
 	if !update && len(g.Native) == 0 {
 		return nil
 	}
@@ -40,11 +40,22 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 	}
 	if update {
 		keep := append([]string{}, g.Native...)
+		if imports != nil {
+			keep = []string{}
+		}
 		if err := q.PruneDraftBindings(ctx, sqlc.PruneDraftBindingsParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Nodes: keep}); err != nil {
 			return err
 		}
 	}
 	for _, id := range g.Native {
+		if imports != nil {
+			if item, ok := imports.nodes[id]; ok {
+				if err = imports.materialize(ctx, nodeEditor{sc: s, q: q, node: id, workflow: *w}, g, item); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		ref, err := g.AgentReference(id)
 		if err != nil {
 			return err
