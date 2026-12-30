@@ -104,6 +104,7 @@ type Key struct {
 
 type Store interface {
 	archive.Index
+	archive.Queue
 	ClassicRevision(context.Context, Scope) (ClassicRevision, error)
 	ConvertChat(context.Context, Scope, ChatConversion) (ConvertedChat, error)
 	SaveClassicRevision(context.Context, Scope, ClassicRevision, ClassicModel) error
