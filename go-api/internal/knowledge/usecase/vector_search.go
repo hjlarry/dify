@@ -11,23 +11,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/keyword"
 )
 
-func cosine(query, document []float64) float64 {
-	if len(query) != len(document) {
-		return 0
-	}
-	var dot, x, y float64
-	for i, v := range query {
-		w := document[i]
-		dot += v * w
-		x += v * v
-		y += w * w
-	}
-	if x == 0 || y == 0 {
-		return 0
-	}
-	return dot / (math.Sqrt(x) * math.Sqrt(y))
-}
-
 func (s *Service) vectorCandidates(ctx context.Context, caller domain.Caller, k domain.Index, documents []string, text, file string, o domain.Options) ([]domain.Point, error) {
 	hybrid := o.Method == "hybrid_search"
 	semantic := (hybrid || o.Method == "semantic_search") && (file == "" || k.Multimodal)
@@ -89,7 +72,7 @@ func (s *Service) vectorCandidates(ctx context.Context, caller domain.Caller, k 
 		// Qdrant scroll returns stored vectors without scores.
 		for i, p := range byText {
 			if len(p.Vector) > 0 {
-				byText[i].Score = cosine(vector, p.Vector)
+				byText[i].Score = domain.Cosine(vector, p.Vector)
 			}
 		}
 	}

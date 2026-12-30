@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -132,13 +131,7 @@ func executeSpaceWindow(ctx context.Context, client domain.SpaceIndexClient, r d
 		for id, score := range scores {
 			result.Matches = append(result.Matches, domain.SpaceMatch{ID: id, Score: &score})
 		}
-		slices.SortFunc(result.Matches, func(a, b domain.SpaceMatch) int {
-			if diff := cmp.Compare(*b.Score, *a.Score); diff != 0 {
-				return diff
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
-		result.Matches = result.Matches[:min(r.Limit, len(result.Matches))]
+		result.Matches = domain.TopSpaceMatches(result.Matches, r.Limit)
 	}
 	return result, nil
 }

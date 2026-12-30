@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -162,7 +163,7 @@ func spaceVector(value any) ([]float64, bool) {
 	return result, true
 }
 
-func (s SpaceIndex) validVector(v []float64) bool {
+func (s SpaceIndex) ValidVector(v []float64) bool {
 	if s.Text() || len(v) != s.Dimension {
 		return false
 	}
@@ -189,7 +190,7 @@ func (p SpacePoint) Valid(scope SpaceIndex) bool {
 		digest := sha256.Sum256([]byte(p.Text))
 		return hex.EncodeToString(digest[:]) == p.Hash
 	}
-	return p.Text == "" && scope.validVector(p.Vector)
+	return p.Text == "" && scope.ValidVector(p.Vector)
 }
 
 func parseSpaceScope(v any, text bool) (SpaceIndex, bool) {
@@ -307,7 +308,7 @@ func ParseSpaceRequest(data []byte, text bool) (SpaceRequest, error) {
 			if n > 32000 || r.Scope.Raw() && n > 16000 || strings.TrimSpace(r.Query) == "" {
 				return bad, ErrSpaceIndex
 			}
-		} else if !r.Scope.validVector(r.Vector) {
+		} else if !r.Scope.ValidVector(r.Vector) {
 			return bad, ErrSpaceIndex
 		}
 	default:
@@ -335,3 +336,13 @@ type SpaceIndexClient interface {
 }
 
 type OpenSpaceIndex func(context.Context, SpaceIndex, bool) (SpaceIndexClient, error)
+
+func TopSpaceMatches(hits []SpaceMatch, limit int) []SpaceMatch {
+	slices.SortFunc(hits, func(a, b SpaceMatch) int {
+		if diff := cmp.Compare(*b.Score, *a.Score); diff != 0 {
+			return diff
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return hits[:min(limit, len(hits))]
+}

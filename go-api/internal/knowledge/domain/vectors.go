@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"math"
 )
 
 var ErrVectorStore = errors.New("vector store request failed")
@@ -54,4 +55,21 @@ type TiDBBinding struct {
 type TiDBClusters interface {
 	Create(ctx context.Context, name, password string) (string, error)
 	Ready(ctx context.Context, id string) (account, endpoint string, err error)
+}
+
+func Cosine(query, document []float64) float64 {
+	if len(query) != len(document) {
+		return 0
+	}
+	var dot, x, y float64
+	for i, v := range query {
+		w := document[i]
+		dot += v * w
+		x += v * v
+		y += w * w
+	}
+	if x == 0 || y == 0 {
+		return 0
+	}
+	return dot / (math.Sqrt(x) * math.Sqrt(y))
 }
