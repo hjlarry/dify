@@ -258,3 +258,46 @@ func TestPluginFileRequests(t *testing.T) {
 	input["conversation_id"] = uuid.NewString()
 	d.plugin(up, input, 404)
 }
+
+func TestPluginEndpointConfig(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=gateway-key", "REDIS_KEY_PREFIX=endpoint-test")
+	d.start("api")
+	d.Login()
+	const route = "invoke/encrypt"
+	body := object{"tenant_id": d.Tenant, "user_id": "caller", "namespace": "endpoint", "identity": "demo", "config": []object{{"name": "token", "type": "secret-input"}, {"name": "mode", "type": "text-input"}}}
+	call := func(op string, data object) object {
+		t.Helper()
+		body["opt"], body["data"] = op, data
+		got := d.plugin(route, body, 200)
+		if got["error"] != "" {
+			t.Fatal("endpoint callback failed")
+		}
+		return got["data"].(object)["data"].(object)
+	}
+	sample := strings.Repeat("测试样本", 80)
+	sealed := call("encrypt", object{"token": sample, "mode": "local", "extra": []any{true}})
+	if sealed["token"] == sample || sealed["token"] == "" || sealed["mode"] != "local" || sealed["extra"].([]any)[0] != true {
+		t.Fatal("incorrect endpoint fields")
+	}
+	key := "endpoint-test:endpoint_credentials:tenant_id:" + d.Tenant + ":id:endpoint.demo"
+	if err := d.cache.Set(key, `{"token":"stale"}`); err != nil {
+		t.Fatal(err)
+	}
+	if call("decrypt", sealed)["token"] != sample {
+		t.Fatal("ignored current endpoint input")
+	}
+	if call("clear", object{}) == nil || d.cache.Exists(key) {
+		t.Fatal("stale endpoint cache remains")
+	}
+	if call("decrypt", sealed)["token"] != sample || d.cache.Exists(key) {
+		t.Fatal("unexpected plaintext cache")
+	}
+	body["namespace"] = "other"
+	d.plugin(route, body, 400)
+	body["namespace"] = "endpoint"
+	body["data"] = object{"token": "not-a-config"}
+	if got := d.plugin(route, body, 200); got["error"] == "" || got["data"] != nil {
+		t.Fatal("invalid endpoint data returned")
+	}
+}

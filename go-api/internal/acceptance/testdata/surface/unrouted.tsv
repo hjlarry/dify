@@ -280,7 +280,6 @@ POST	/inner/api/enterprise/workspace/member
 POST	/inner/api/enterprise/workspace/ownerless
 POST	/inner/api/enterprise/workspaces/<string:workspace_id>/dsl/import
 POST	/inner/api/invoke/datasource
-POST	/inner/api/invoke/encrypt
 POST	/inner/api/knowledge-fs/background/jobs
 POST	/inner/api/knowledge-fs/texts
 POST	/inner/api/knowledge-fs/tidb-binding

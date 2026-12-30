@@ -174,3 +174,9 @@ func (s *Store) ReplaceDefaults(ctx context.Context, scope domain.Scope, models 
 		return nil
 	})
 }
+
+// ClearEndpointCache removes a legacy entry during upgrades. Decrypted
+// endpoint data is not written back to the shared Redis cache.
+func (s *Store) ClearEndpointCache(ctx context.Context, tenant, identity string) error {
+	return s.Cache.Del(ctx, s.key("endpoint_credentials:tenant_id:"+tenant+":id:endpoint."+identity)).Err()
+}
