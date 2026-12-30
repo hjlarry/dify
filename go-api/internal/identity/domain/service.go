@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -47,7 +48,17 @@ type AppUsers interface {
 	MCPUser(ctx context.Context, tenant, app, session, client string) (ServiceSubject, error)
 }
 
+type ServiceEndUser struct {
+	ID, Tenant, App, Type, Session string
+	ExternalID, Name               *string
+	Anonymous                      bool
+	Created, Updated               time.Time
+}
+
+var ErrEndUserMissing = Reject(404, "end_user_not_found", "End user not found.")
+
 type ServiceStore interface {
+	EndUser(context.Context, ServiceSubject, string) (ServiceEndUser, error)
 	AppUsers
 	Resolve(context.Context, ServiceKey, bool) (ServiceSubject, error)
 	Provision(context.Context, ServiceKey, ServiceSubject, string) (ServiceSubject, error)

@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createAppSessionUser = `-- name: CreateAppSessionUser :one
@@ -210,6 +212,51 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 func (q *Queries) LockEndUser(ctx context.Context, scope string) error {
 	_, err := q.db.Exec(ctx, lockEndUser, scope)
 	return err
+}
+
+const serviceEndUser = `-- name: ServiceEndUser :one
+SELECT id::text AS id,tenant_id::text AS tenant_id,app_id::text AS app_id,
+       type,external_user_id,name,is_anonymous,session_id,created_at,updated_at
+FROM end_users
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND id=$3::text::uuid
+`
+
+type ServiceEndUserParams struct {
+	Tenant  string `json:"tenant"`
+	App     string `json:"app"`
+	EndUser string `json:"end_user"`
+}
+
+type ServiceEndUserRow struct {
+	ID             string           `json:"id"`
+	TenantID       string           `json:"tenant_id"`
+	AppID          string           `json:"app_id"`
+	Type           string           `json:"type"`
+	ExternalUserID *string          `json:"external_user_id"`
+	Name           *string          `json:"name"`
+	IsAnonymous    bool             `json:"is_anonymous"`
+	SessionID      string           `json:"session_id"`
+	CreatedAt      pgtype.Timestamp `json:"created_at"`
+	UpdatedAt      pgtype.Timestamp `json:"updated_at"`
+}
+
+func (q *Queries) ServiceEndUser(ctx context.Context, arg ServiceEndUserParams) (ServiceEndUserRow, error) {
+	row := q.db.QueryRow(ctx, serviceEndUser, arg.Tenant, arg.App, arg.EndUser)
+	var i ServiceEndUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.AppID,
+		&i.Type,
+		&i.ExternalUserID,
+		&i.Name,
+		&i.IsAnonymous,
+		&i.SessionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const servicePublication = `-- name: ServicePublication :one

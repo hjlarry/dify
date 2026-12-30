@@ -23,8 +23,10 @@ func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas
 	if cfg.Edition == "CLOUD" {
 		console.Auth.Human = adapter.NewTurnstile(cfg.TurnstileSecret, cfg.TurnstileHosts)
 	}
+	service := transport.ServiceAuth{Store: accounts}
 	if mux != nil {
 		console.Register(mux)
+		service.Register(mux)
 	}
-	return console, transport.ServiceAuth{Store: accounts}
+	return console, service
 }

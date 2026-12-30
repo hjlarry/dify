@@ -168,7 +168,6 @@ GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<
 GET	/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree
 GET	/swaggerui/<path:filename>
 GET	/threads
-GET	/v1/end-users/<uuid:end_user_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/background-tasks
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/bulk-jobs/<string:job_id>
 GET	/v1/knowledge-fs/spaces/<string:control_space_id>/deletion-batches/<string:batch_id>

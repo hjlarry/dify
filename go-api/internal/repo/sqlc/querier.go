@@ -1065,6 +1065,7 @@ type Querier interface {
 	SegmentViews(ctx context.Context, arg SegmentViewsParams) ([]SegmentViewsRow, error)
 	SelectToolCredential(ctx context.Context, arg SelectToolCredentialParams) error
 	SelectedSkills(ctx context.Context, arg SelectedSkillsParams) ([]SelectedSkillsRow, error)
+	ServiceEndUser(ctx context.Context, arg ServiceEndUserParams) (ServiceEndUserRow, error)
 	ServicePublication(ctx context.Context, arg ServicePublicationParams) (string, error)
 	SessionGrantID(ctx context.Context, arg SessionGrantIDParams) (string, error)
 	SetActiveWorkflow(ctx context.Context, arg SetActiveWorkflowParams) (int64, error)

@@ -66,3 +66,10 @@ RETURNING id::text;
 -- name: ServicePublication :one
 SELECT graph FROM workflows WHERE id=sqlc.arg(workflow)::text::uuid
 AND tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid AND version<>'draft';
+
+-- name: ServiceEndUser :one
+SELECT id::text AS id,tenant_id::text AS tenant_id,app_id::text AS app_id,
+       type,external_user_id,name,is_anonymous,session_id,created_at,updated_at
+FROM end_users
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND app_id=sqlc.arg(app)::text::uuid
+ AND id=sqlc.arg(end_user)::text::uuid;

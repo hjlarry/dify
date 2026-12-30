@@ -204,3 +204,11 @@ func appSessionUser(ctx context.Context, q *sqlc.Queries, tenant, app, kind, ses
 	}
 	return found.ID, err
 }
+
+func (s *Store) EndUser(ctx context.Context, sub domain.ServiceSubject, id string) (domain.ServiceEndUser, error) {
+	r, err := sqlc.New(s.pool).ServiceEndUser(ctx, sqlc.ServiceEndUserParams{Tenant: sub.TenantID, App: sub.AppID, EndUser: id})
+	if err != nil {
+		return domain.ServiceEndUser{}, notFound(err, domain.ErrEndUserMissing)
+	}
+	return domain.ServiceEndUser{ID: r.ID, Tenant: r.TenantID, App: r.AppID, Type: r.Type, ExternalID: r.ExternalUserID, Name: r.Name, Anonymous: r.IsAnonymous, Session: r.SessionID, Created: r.CreatedAt.Time, Updated: r.UpdatedAt.Time}, nil
+}
