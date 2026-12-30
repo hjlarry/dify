@@ -1,0 +1,46 @@
+package domain
+
+import (
+	"net/netip"
+	"strconv"
+	"strings"
+)
+
+var ErrNetworkPolicy = Reject(503, "service_unavailable", "Network access policy cannot be evaluated.")
+
+// Evaluate all entries, even after a match. A malformed network anywhere
+// in a policy invalidates the result of the current-IP check.
+func AllowsClientIP(cidrs []string, clientIP string) (bool, error) {
+	client, err := netip.ParseAddr(clientIP)
+	if err != nil || client.Zone() != "" || len(cidrs) == 0 {
+		return false, ErrNetworkPolicy
+	}
+	client = client.Unmap()
+	allowed := false
+	for _, raw := range cidrs {
+		host, suffix, explicit := strings.Cut(raw, "/")
+		addr, err := netip.ParseAddr(host)
+		if err != nil || addr.Zone() != "" {
+			return false, ErrNetworkPolicy
+		}
+		bits := addr.BitLen()
+		if explicit {
+			n, err := strconv.ParseUint(suffix, 10, 8)
+			if err != nil || int(n) > bits {
+				return false, ErrNetworkPolicy
+			}
+			bits = int(n)
+		}
+		if addr.Is4In6() {
+			if bits < 96 {
+				return false, ErrNetworkPolicy
+			}
+			addr = addr.Unmap()
+			bits -= 96
+		}
+		if netip.PrefixFrom(addr, bits).Contains(client) {
+			allowed = true
+		}
+	}
+	return allowed, nil
+}
