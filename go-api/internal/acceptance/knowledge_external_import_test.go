@@ -262,6 +262,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 	d.checkSmallUpload(datasetKey, spacePath)
 	d.checkDocumentUploads(datasetKey, spacePath)
 	d.checkProfileMigration(datasetKey, spacePath, input["retrieval"].(object))
+	d.checkClassicHandoff()
 
 	// A dataset key must be able to follow its own deletion across a
 	// worker restart. Replay before dispatch must resolve to the same job.
@@ -385,6 +386,11 @@ func (d *deployment) checkUploadedPublication(token, space, asset, job string, b
 	d.T.Helper()
 	stop := d.start("worker")
 	defer stop()
+	d.awaitUploadedPublication(token, space, asset, job, body)
+}
+
+func (d *deployment) awaitUploadedPublication(token, space, asset, job string, body []byte) {
+	d.T.Helper()
 	d.await("uploaded file publication", func() bool {
 		row := d.spaceRequest(token, "GET", space+"/jobs/"+job, nil, "", 200)
 		if row["stage"] == "failed" || row["stage"] == "canceled" {
@@ -570,5 +576,67 @@ func (d *deployment) checkQueryStreams(datasetKey, space string) {
 		if !strings.HasPrefix(h.Get("Content-Type"), "text/event-stream") || !bytes.Contains(body, []byte("event: answer.delta")) || !bytes.Contains(body, []byte("event: answer.done")) || h.Get("X-Trace-Id") != trace || h.Get("X-Query-Run-Id") == "" || !bytes.Contains(body, []byte(h.Get("X-Query-Run-Id"))) {
 			d.T.Fatal("incomplete KnowledgeFS query stream", len(body), h.Get("X-Trace-Id") == trace, h.Get("X-Query-Run-Id") != "", regexp.MustCompile("event: [^\\n]+").FindAllString(string(body), -1))
 		}
+	}
+}
+
+func (d *deployment) checkClassicHandoff() {
+	d.T.Helper()
+	t, db := d.T, d.Storage.PG
+	ds := d.JSON("POST", "datasets", object{"name": "Legacy 小组", "indexing_technique": "economy", "permission": "only_me"}, 201)["id"].(string)
+	content := []byte("Classic upgrade file with the supported contents.")
+	uf := d.consoleArchive("files/upload", "readme.txt", content, 201)["id"].(string)
+	pgtest.Exec(t, db, `INSERT INTO documents(id,tenant_id,dataset_id,"position",data_source_type,data_source_info,batch,name,created_from,created_by,indexing_status,doc_metadata)
+ SELECT gen_random_uuid(),tenant_id,id,1,'upload_file',json_build_object('upload_file_id',$2::text)::text,'batch','readme.txt','upload_file',created_by,'completed','{"city":"Beijing"}'::jsonb FROM datasets WHERE id=$1`, ds, uf)
+	pgtest.Exec(t, db, `INSERT INTO dataset_metadatas(tenant_id,dataset_id,name,type,created_by) SELECT tenant_id,id,'city','string',created_by FROM datasets WHERE id=$1`, ds)
+	pick := func(v string) object { return object{"provider": "demo", "model": v} }
+	path := "datasets/" + ds + "/knowledge-fs-upgrades"
+	payload := object{"models": object{"embedding": pick("vector"), "rerank": pick("ranking"), "reasoning": pick("test-chat")}}
+	upgradeJob := d.upgradeRequest(path, "upgrade-classic", payload, 202)
+	ref := upgradeJob["id"].(string)
+	stopUp := d.start("worker")
+	d.await("upgrade provisioned", func() bool {
+		v := d.JSON("GET", path+"/"+ref, nil, 200)
+		if v["status"] == "failed" {
+			t.Fatal(v)
+		}
+		if v["stage"] != "waiting_for_space" {
+			return false
+		}
+		var active bool
+		err := db.QueryRow(t.Context(), "SELECT state='active' FROM knowledge_fs_control_spaces WHERE id=$1", v["new_control_space_id"]).Scan(&active)
+		return err == nil && active
+	})
+	stopUp()
+	resume := d.start("worker")
+	defer resume()
+	d.await("upgrade initial handoff", func() bool {
+		view := d.JSON("GET", path+"/"+ref, nil, 200)
+		if view["status"] == "failed" {
+			t.Fatal("upgrade failed", view)
+		}
+		if view["status"] == "succeeded" {
+			upgradeJob = view
+			return true
+		}
+		return false
+	})
+	if upgradeJob["completed_documents"] != 1.0 || upgradeJob["stage"] != "completed" {
+		t.Fatal(upgradeJob)
+	}
+	space := "spaces/" + upgradeJob["new_control_space_id"].(string)
+	var asset, compilation string
+	if err := db.QueryRow(t.Context(), `SELECT d.new_document_asset_id::text,d.compilation_job_id::text FROM knowledge_fs_upgrade_documents d
+ JOIN knowledge_fs_upgrade_file_leases l ON l.job_id=d.job_id AND l.old_upload_file_id=d.old_upload_file_id
+ JOIN upload_files f ON f.id=l.old_upload_file_id AND f.tenant_id=d.tenant_id
+ WHERE d.job_id=$1 AND d.old_upload_file_id=$2 AND d.status='succeeded' AND l.status='released'`, ref, uf).Scan(&asset, &compilation); err != nil {
+		t.Fatal(err)
+	}
+	fields := d.spaceRequest("", "GET", space+"/metadata", nil, "", 200)["data"].([]any)
+	if len(fields) != 1 || fields[0].(object)["name"] != "city" {
+		t.Fatal(fields)
+	}
+	d.awaitUploadedPublication("", space, asset, compilation, content)
+	if again := d.upgradeRequest(path, "upgrade-classic", payload, 202); again["id"] != ref || again["status"] != "succeeded" {
+		t.Fatal(again)
 	}
 }
