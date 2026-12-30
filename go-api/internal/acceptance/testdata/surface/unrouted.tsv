@@ -45,7 +45,6 @@ GET	/console/api/account/delete/verify
 GET	/console/api/account/education
 GET	/console/api/account/education/autocomplete
 GET	/console/api/account/education/verify
-GET	/console/api/account/integrates
 GET	/console/api/account/mcp-server
 GET	/console/api/account/mcp-server/connections
 GET	/console/api/app/prompt-templates
@@ -245,7 +244,6 @@ POST	/api/connections/<uuid:connection_id>/reauthorize
 POST	/api/connections/oauth/authorization-url
 POST	/api/connections/preflight
 POST	/console/api/account/change-email
-POST	/console/api/account/change-email/check-email-unique
 POST	/console/api/account/change-email/reset
 POST	/console/api/account/change-email/validity
 POST	/console/api/account/delete

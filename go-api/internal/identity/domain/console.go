@@ -110,6 +110,9 @@ type AccountStore interface {
 	Setup(context.Context) (SetupState, error)
 	Install(context.Context, Installation) error
 	EmailAccount(context.Context, string) (EmailAccount, error)
+	EmailInUse(ctx context.Context, account, email string) (bool, error)
+	ResetEmail(ctx context.Context, account, expected, email string) error
+	Integrations(ctx context.Context, account string) (map[string]int64, error)
 	ResetAccountPassword(context.Context, string, string, string, string) error
 	Candidates(context.Context, string) ([]LoginAccount, error)
 	CompleteLogin(context.Context, LoginAccount, string) error

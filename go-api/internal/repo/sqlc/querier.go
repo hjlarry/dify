@@ -21,6 +21,8 @@ type Querier interface {
 	// Avatars are account-scoped, including when the uploader later switches
 	// workspaces. Lock the file through profile changes to serialize cleanup.
 	AccountAvatar(ctx context.Context, arg AccountAvatarParams) (AccountAvatarRow, error)
+	AccountEmailInUse(ctx context.Context, arg AccountEmailInUseParams) (bool, error)
+	AccountIntegrations(ctx context.Context, account string) ([]AccountIntegrationsRow, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
@@ -220,6 +222,7 @@ type Querier interface {
 	// binding. Only the selected node needs a detached Soul.
 	CandidateNodeJobs(ctx context.Context, arg CandidateNodeJobsParams) ([]CandidateNodeJobsRow, error)
 	CandidateWorkflow(ctx context.Context, arg CandidateWorkflowParams) (CandidateWorkflowRow, error)
+	ChangeAccountEmail(ctx context.Context, arg ChangeAccountEmailParams) error
 	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
 	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
 	ChangeModelBinding(ctx context.Context, arg ChangeModelBindingParams) (int64, error)
@@ -1172,6 +1175,7 @@ type Querier interface {
 	TriggerCallback(ctx context.Context, arg TriggerCallbackParams) (TriggerCallbackRow, error)
 	TrimTriggerCallbacks(ctx context.Context) error
 	TrimTriggerDeliveries(ctx context.Context) error
+	UnbindAccountIntegrations(ctx context.Context, account string) error
 	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)

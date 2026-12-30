@@ -58,6 +58,8 @@ func (c Console) Register(mux *http.ServeMux) {
 		"POST /console/api/resource-access-tokens":                                            c.resourceTokens,
 		"PATCH /console/api/resource-access-tokens/{tokenID}":                                 c.resourceTokens,
 		"DELETE /console/api/resource-access-tokens/{tokenID}/relations/{relationID}":         c.resourceTokens,
+		"GET /console/api/account/integrates":                                                 c.accountIntegrations,
+		"POST /console/api/account/change-email/check-email-unique":                           c.checkEmailAvailable,
 		"GET /console/api/account/avatar":                                                     c.avatarURL,
 		"GET /console/api/account/profile":                                                    c.profile,
 		"PATCH /console/api/account/profile":                                                  c.patchProfile,
