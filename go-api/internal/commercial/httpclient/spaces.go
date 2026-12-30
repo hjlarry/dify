@@ -3,6 +3,7 @@ package httpclient
 import (
 	"context"
 	"encoding/json"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"slices"
 )
 
@@ -12,13 +13,26 @@ func (e *enterpriseClient) KnowledgeSpaceAccess(ctx context.Context, tenant, acc
 }
 
 func (e *enterpriseClient) KnowledgeSpaceBatch(ctx context.Context, tenant, account string, ids []string, query bool) (map[string]bool, error) {
-	allowed := make(map[string]bool, len(ids))
-	if !e.rbacEnabled {
-		for _, id := range ids {
-			allowed[id] = true
-		}
-		return allowed, nil
+	keys, err := e.KnowledgeSpacePermissions(ctx, tenant, account, ids)
+	if err != nil {
+		return nil, err
 	}
+	point := commercial.SpaceRead
+	if query {
+		point = commercial.SpaceQuery
+	}
+	allowed := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		allowed[id] = slices.Contains(keys[id], point)
+	}
+	return allowed, nil
+}
+
+func (e *enterpriseClient) KnowledgeSpacePermissions(ctx context.Context, tenant, account string, ids []string) (map[string][]commercial.SpacePermission, error) {
+	if !e.rbacEnabled {
+		return (commercial.CommunityPorts{}).KnowledgeSpacePermissions(ctx, tenant, account, ids)
+	}
+	allowed := make(map[string][]commercial.SpacePermission, len(ids))
 	if tenant == "" || account == "" || slices.Contains(ids, "") {
 		return nil, errScope
 	}
@@ -33,11 +47,7 @@ func (e *enterpriseClient) KnowledgeSpaceBatch(ctx context.Context, tenant, acco
 			return nil, err
 		}
 		for _, id := range batch {
-			if query {
-				allowed[id] = slices.Contains(keys[id], "dataset_retrieval_recall") || slices.Contains(keys[id], "knowledge_space_query")
-			} else {
-				allowed[id] = slices.Contains(keys[id], "dataset_readonly") || slices.Contains(keys[id], "knowledge_space_read")
-			}
+			allowed[id] = commercial.SpacePermissions(keys[id])
 		}
 	}
 	return allowed, nil

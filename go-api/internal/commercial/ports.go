@@ -100,6 +100,7 @@ type EnterprisePort interface {
 	MemberRoles(ctx context.Context, tenant, actor string, ids []string, language string) (map[string][]MemberRole, error)
 	IssueMCPIdentity(context.Context, MCPPrincipal) (string, error)
 	VerifyMCPIdentity(ctx context.Context, token, app string) (string, error)
+	KnowledgeSpacePermissions(ctx context.Context, tenantID, accountID string, ids []string) (map[string][]SpacePermission, error)
 	KnowledgeSpaceBatch(ctx context.Context, tenantID, accountID string, ids []string, query bool) (map[string]bool, error)
 	KnowledgeSpaceAccess(ctx context.Context, tenantID, accountID, controlSpaceID string, query bool) (bool, error)
 	DatasetWhitelist(ctx context.Context, tenantID, accountID string) (Whitelist, error)
