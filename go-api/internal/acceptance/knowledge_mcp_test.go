@@ -23,11 +23,21 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
-func TestKnowledgeMCPJourney(t *testing.T) {
+func spaceKey(t *testing.T) *rsa.PrivateKey {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return key
+}
+
+func (d *deployment) enableSpaces(url string, key *rsa.PrivateKey) {
+	secret := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	d.env = append(d.env, "KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED=true", "KNOWLEDGE_FS_ENABLED=true", "KNOWLEDGE_FS_BASE_URL="+url, "KNOWLEDGE_FS_CAPABILITY_V2_ENABLED=true", "KNOWLEDGE_FS_CAPABILITY_V2_SIGNING_KID=test", "KNOWLEDGE_FS_CAPABILITY_V2_PRIVATE_KEY_PEM="+string(secret))
+}
+
+func TestKnowledgeMCPJourney(t *testing.T) {
+	key := spaceKey(t)
 	db := pgtest.Open(t)
 	d := isolated(t, db, modelDaemon(t))
 	control, remote := uuid.NewString(), uuid.NewString()
@@ -107,8 +117,7 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 		}
 	}))
 	defer kfs.Close()
-	secret := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-	d.env = append(d.env, "KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED=true", "KNOWLEDGE_FS_ENABLED=true", "KNOWLEDGE_FS_BASE_URL="+kfs.URL, "KNOWLEDGE_FS_CAPABILITY_V2_ENABLED=true", "KNOWLEDGE_FS_CAPABILITY_V2_SIGNING_KID=test", "KNOWLEDGE_FS_CAPABILITY_V2_PRIVATE_KEY_PEM="+string(secret))
+	d.enableSpaces(kfs.URL, key)
 	stop := d.start("api")
 	d.Login()
 	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,state) VALUES($1,$2,$3,'seed',$4,'active')`, control, d.Tenant, d.Account, remote)
@@ -179,7 +188,7 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	d.JSON("DELETE", base+"/grants/"+issued["grant"].(object)["id"].(string), nil, 204)
 	_, headers := d.service(token, "POST", path, object{"method": "ping", "id": 1}, 401)
 	var issuedCount, uniqueTraces, reservations int
-	err = db.QueryRow(t.Context(), `SELECT count(*),count(distinct trace_id),(SELECT count(*) FROM knowledge_fs_capability_issuance_reservations WHERE control_space_id=$1)
+	err := db.QueryRow(t.Context(), `SELECT count(*),count(distinct trace_id),(SELECT count(*) FROM knowledge_fs_capability_issuance_reservations WHERE control_space_id=$1)
  FROM knowledge_fs_capability_issuance_audits WHERE control_space_id=$1 AND claims_summary->>'caller_kind'='interactive'`, control).Scan(&issuedCount, &uniqueTraces, &reservations)
 	if err != nil || issuedCount != 5 || uniqueTraces != 5 || reservations != 4 {
 		t.Fatal("knowledge authorization audit", issuedCount, uniqueTraces, reservations, err)
@@ -187,4 +196,43 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	if !strings.Contains(headers.Get("WWW-Authenticate"), "invalid_token") || calls.Load() != 5 {
 		t.Fatal("revocation or upstream call count", calls.Load())
 	}
+}
+
+func TestKnowledgeFSDiscovery(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	const jwks = "/console/api/knowledge-fs/.well-known/jwks.json"
+	const features = "knowledge-fs/features"
+	const callback = "/inner/api/knowledge-fs/query-image"
+	key := spaceKey(t)
+	d.enableSpaces("http://127.0.0.1:1", key)
+	d.env = append(d.env, "KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED=false", "INNER_API_KEY_FOR_PLUGIN=callback")
+	stop := d.start("api")
+	if d.json("", "GET", jwks, nil, 404)["code"] != "not_found" {
+		t.Fatal("disabled keys")
+	}
+	d.service("", "GET", "/console/api/"+features, nil, 401)
+	d.Login()
+	check := func(upload, agent bool) {
+		t.Helper()
+		got := d.JSON("GET", features, nil, 200)
+		if !reflect.DeepEqual(got, object{"upload_enabled": upload, "agent_enabled": agent}) {
+			t.Fatal(got)
+		}
+	}
+	check(false, false)
+	stop()
+	d.env = append(d.env, "KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED=true", "AGENT_SHELL_ENABLED=false", "KNOWLEDGE_FS_JWKS_CACHE_MAX_AGE_SECONDS=72")
+	stop = d.start("api")
+	check(true, false)
+	raw, headers := d.service("", "GET", jwks, nil, 200)
+	var keys struct{ Keys []object }
+	if json.Unmarshal(raw, &keys) != nil || len(keys.Keys) != 1 || len(keys.Keys[0]) != 6 || keys.Keys[0]["n"] != base64.RawURLEncoding.EncodeToString(key.N.Bytes()) || headers.Get("Cache-Control") != "public, max-age=72, must-revalidate" {
+		t.Fatal("unexpected public key set")
+	}
+	d.service("", "GET", callback, nil, 404)
+	d.service("", "GET", callback, nil, 400, map[string]string{"X-Inner-Api-Key": "callback"})
+	stop()
+	d.env = append(d.env, "AGENT_SHELL_ENABLED=true")
+	d.start("api")
+	check(true, true)
 }

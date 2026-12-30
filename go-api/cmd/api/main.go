@@ -89,7 +89,8 @@ func main() {
 	providerAdmin.RegisterOpenAPI(open.Handle)
 	providerAdmin.RegisterEnterprise(mux, b.Console.Inner)
 	chats.RegisterOpenAPI(open.Handle)
-	kb := knowledgehttp.API{Service: b.Knowledge}
+	kb := knowledgehttp.API{Service: b.Knowledge, Required: b.Console.Required}
+	kb.RegisterSpaces(mux, cfg.AgentShellEnabled)
 	kb.RegisterOpenAPI(mux, open.Handle)
 	kb.RegisterGrantMint(mux, b.Console.Inner)
 	b.Console.RegisterKnowledgeMCP(mux, kb.ServeMCP)

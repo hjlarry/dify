@@ -137,6 +137,7 @@ func TestReferenceAdmissions(t *testing.T) {
 	rules := exclusions(t)
 	d := isolated(t, pgtest.Open(t), modelDaemon(t))
 	d.env = append(d.env, "ENABLE_COLLABORATION_MODE=true", "ENABLE_EVALUATION=true", "FILE_SCAN_ENABLED=true")
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
 	d.start("api")
 	d.Login()
 	features := d.JSON("GET", "features", nil, 200)
