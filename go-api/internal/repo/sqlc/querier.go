@@ -227,6 +227,7 @@ type Querier interface {
 	ChangeToolClient(ctx context.Context, arg ChangeToolClientParams) (int64, error)
 	ChangeTriggerClient(ctx context.Context, arg ChangeTriggerClientParams) (int64, error)
 	ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error)
+	ChangeWorkspaceConfig(ctx context.Context, arg ChangeWorkspaceConfigParams) error
 	ChangeWorkspaceRole(ctx context.Context, arg ChangeWorkspaceRoleParams) (int64, error)
 	// Select IDs before aggregating messages. Keep a count on empty pages too.
 	ChatLogIndex(ctx context.Context, arg ChatLogIndexParams) ([]ChatLogIndexRow, error)
@@ -541,6 +542,7 @@ type Querier interface {
 	GrantedKnowledgeTags(ctx context.Context, arg GrantedKnowledgeTagsParams) ([]GrantedKnowledgeTagsRow, error)
 	HasLiveAgentCalls(ctx context.Context, arg HasLiveAgentCallsParams) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
+	HasWorkspaceManager(ctx context.Context, tenant string) (bool, error)
 	HistoryCallContents(ctx context.Context, arg HistoryCallContentsParams) ([]HistoryCallContentsRow, error)
 	HistoryCallMessages(ctx context.Context, arg HistoryCallMessagesParams) ([]AgentCallMessage, error)
 	HistoryMessageRoots(ctx context.Context, arg HistoryMessageRootsParams) ([]string, error)
@@ -731,6 +733,8 @@ type Querier interface {
 	LockUnownedBackingApp(ctx context.Context, arg LockUnownedBackingAppParams) (string, error)
 	LockWebSite(ctx context.Context, arg LockWebSiteParams) (string, error)
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
+	LockWorkspaceConfig(ctx context.Context, arg LockWorkspaceConfigParams) (LockWorkspaceConfigRow, error)
+	LockWorkspaceLogo(ctx context.Context, arg LockWorkspaceLogoParams) (string, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LogCallContents(ctx context.Context, arg LogCallContentsParams) (LogCallContentsRow, error)
 	LogCallerNode(ctx context.Context, arg LogCallerNodeParams) ([]LogCallerNodeRow, error)

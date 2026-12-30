@@ -145,7 +145,6 @@ GET	/console/api/workspaces/current/network-access-groups/current-ip
 GET	/console/api/workspaces/current/permission
 GET	/console/api/workspaces/current/tool-labels
 GET	/console/api/workspaces/current/tool-providers
-GET	/console/api/workspaces/custom-config
 GET	/db-pool-stat
 GET	/fastopenapi/docs
 GET	/fastopenapi/openapi.json
@@ -322,9 +321,7 @@ POST	/console/api/workflow-generate/stream
 POST	/console/api/workflow-generate/suggestions
 POST	/console/api/workflow-run-archives/downloads
 POST	/console/api/workspaces/current/network-access-groups
-POST	/console/api/workspaces/custom-config
 POST	/console/api/workspaces/custom-config/webapp-logo/upload
-POST	/console/api/workspaces/info
 POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve

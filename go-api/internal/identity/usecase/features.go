@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -151,7 +152,7 @@ func (c *Console) WorkspaceFeatures(ctx context.Context, tenant string) (fields,
 		"evaluation_enabled":           false,
 		"evaluation_upgrade_available": false, "members": e.Quotas["members"], "apps": e.Quotas["apps"],
 		"documents_upload_quota":   e.Quotas["documents_upload_quota"],
-		"can_replace_logo":         cfg.ReplaceLogo && !cfg.BillingEnabled || e.FeatureFlags["can_replace_logo"],
+		"can_replace_logo":         c.canReplaceLogo(e),
 		"webapp_copyright_enabled": cfg.EnterpriseEnabled || cfg.BillingEnabled && paid,
 		"workspace_members":        members, "is_allow_transfer_workspace": paid,
 		"trigger_event": meter(commercial.Trigger), "api_rate_limit": meter(commercial.Workflow), "app_runs": meter("app_runs"),
@@ -176,12 +177,28 @@ func (c *Console) Summary(ctx context.Context, s domain.ConsoleSubject, full boo
 			data[k] = nil
 		}
 	}
+	var ent commercial.TenantEntitlements
+	var err error
+	if c.Config.BillingEnabled {
+		ent, err = c.SaaS.Subscription(ctx, s.ID, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if full && c.canReplaceLogo(ent) {
+		privileged, err := c.Accounts.HasWorkspaceManager(ctx, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		if privileged {
+			data["custom_config"], err = c.WorkspaceBrand(s)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if !c.Config.BillingEnabled {
 		return data, nil
-	}
-	ent, err := c.SaaS.Subscription(ctx, s.ID, true)
-	if err != nil {
-		return nil, err
 	}
 	data["plan"] = ent.Plan
 	if full {
@@ -224,4 +241,36 @@ func (c *Console) ListWorkspaces(ctx context.Context, s domain.ConsoleSubject) (
 			"created_at": ws.CreatedAt, "last_opened_at": ws.LastOpened, "current": ws.ID == s.ID})
 	}
 	return list, nil
+}
+
+func (c *Console) canReplaceLogo(e commercial.TenantEntitlements) bool {
+	return c.Config.ReplaceLogo && !c.Config.BillingEnabled || e.FeatureFlags["can_replace_logo"]
+}
+
+func (c *Console) RequireWorkspaceCustom(ctx context.Context, tenant string) error {
+	if c.Config.Edition != "CLOUD" {
+		return nil
+	}
+	ent, err := c.SaaS.Subscription(ctx, tenant, true)
+	if err != nil {
+		return err
+	}
+	if !c.canReplaceLogo(ent) {
+		return domain.Reject(403, "forbidden", "The workspace custom feature has reached the limit of your subscription.")
+	}
+	return nil
+}
+
+func (c *Console) WorkspaceBrand(s domain.ConsoleSubject) (domain.WorkspaceBrand, error) {
+	brand, err := s.Brand()
+	if err != nil {
+		return domain.WorkspaceBrand{}, err
+	}
+	if brand.Logo != nil && *brand.Logo != "" {
+		url := strings.TrimRight(cmp.Or(c.Config.FilesURL, c.Config.ConsoleAPIURL), "/") + "/files/workspaces/" + s.ID + "/webapp-logo"
+		brand.Logo = &url
+	} else {
+		brand.Logo = nil
+	}
+	return brand, nil
 }

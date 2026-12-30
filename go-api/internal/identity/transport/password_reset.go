@@ -57,10 +57,10 @@ type passwordForm struct {
 	Confirm  string `json:"password_confirm"`
 }
 
-func validEmailForm(w http.ResponseWriter, r *http.Request, dest any) bool {
+func decodeConsoleForm(w http.ResponseWriter, r *http.Request, dest any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, bodyLimit))
 	if err := dec.Decode(dest); err != nil || dec.Decode(new(any)) != io.EOF {
-		invalid(w, "Invalid account parameters.")
+		invalid(w, "Invalid request parameters.")
 		return false
 	}
 	return true
@@ -82,7 +82,7 @@ func (f passwordForm) valid() bool {
 
 func (c Console) sendAccountCode(w http.ResponseWriter, r *http.Request) {
 	var f sendCodeForm
-	if !validEmailForm(w, r, &f) {
+	if !decodeConsoleForm(w, r, &f) {
 		return
 	}
 	if !f.valid() {
@@ -105,7 +105,7 @@ func (c Console) sendAccountCode(w http.ResponseWriter, r *http.Request) {
 
 func (c Console) verifyAccountCode(w http.ResponseWriter, r *http.Request) {
 	var f verifyCodeForm
-	if !validEmailForm(w, r, &f) {
+	if !decodeConsoleForm(w, r, &f) {
 		return
 	}
 	if !f.valid() {
@@ -122,7 +122,7 @@ func (c Console) verifyAccountCode(w http.ResponseWriter, r *http.Request) {
 
 func (c Console) resetPassword(w http.ResponseWriter, r *http.Request) {
 	var f passwordForm
-	if !validEmailForm(w, r, &f) {
+	if !decodeConsoleForm(w, r, &f) {
 		return
 	}
 	if !f.valid() {
@@ -142,7 +142,7 @@ func (c Console) registerAccount(w http.ResponseWriter, r *http.Request) {
 		Language string  `json:"language"`
 		Timezone *string `json:"timezone"`
 	}
-	if !validEmailForm(w, r, &f) {
+	if !decodeConsoleForm(w, r, &f) {
 		return
 	}
 	if !f.valid() {
