@@ -48,6 +48,14 @@ Each protected login uses a separate browser cookie and a signed state valid for
 
 Go rejects an explicitly unverified primary address from GitHub's email list and an explicitly unverified Google email. Provider error details are omitted from redirects. The local tests use simulated GitHub and Google responses.
 
+### CLI device login
+
+For this loopback-only setup, run `difyctl login --server http://127.0.0.1:5001 --no-wait --no-browser --insecure`, open the verification URL in the Console and approve the displayed user code. Use `difyctl login --resume` and `difyctl get workspace` to check access. Use HTTPS and omit `--insecure` on a remote server. The default client is `difyctl`. An approval for the same user, issuer, client and device label replaces that device's earlier token. `OAUTH_TTL_DAYS` defaults to 14 days. The API keeps a device code for 15 minutes with a five-second poll interval.
+
+The default limits are 60 starts per address and 10 approval or denial attempts per browser session each hour. The approval counter uses a digest of the authenticated Console cookie, so browser sessions without a Flask session ID have independent limits. Invalid request errors omit submitted values.
+
+To exercise the existing CLI against an isolated Go API, install Bun and the repository's CLI dependencies, then run `go test -tags cliinterop -race -count=1 -run '^TestDeviceCLIJourney$' ./internal/acceptance`. This test uses a temporary configuration directory with the OS keyring disabled. It checks resume after an API restart, workspace discovery, logout and rejection.
+
 ### MCP connections
 
 The general MCP endpoint is `/openapi/v1/mcp`. Keep `OPENAPI_ENABLED`, `OPENAPI_MCP_ENABLED` and `ENABLE_OAUTH_BEARER` enabled for OAuth discovery. Register an OAuth client or allow dynamic registration with `OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED`. The defaults allow 20 registrations per IP and 400 total per hour. Metadata URL clients require a host in `OAUTH_CLIENT_METADATA_ALLOWED_HOSTS`. Set the public service API and Console Web origins to the actual URLs used by clients.
