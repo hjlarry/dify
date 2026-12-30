@@ -22,6 +22,9 @@ const prefix = "/console/api/"
 const bodyLimit = 1 << 20
 
 func (c Console) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+serverMetadata, c.discoverMCP)
+	mux.HandleFunc("GET "+resourceMetadata, c.discoverMCP)
+	mux.HandleFunc("GET "+resourceMetadata+"/{resource_path...}", c.discoverMCP)
 	c.registerProvider(mux)
 	c.registerWeb(mux)
 	c.registerPersonal(mux)

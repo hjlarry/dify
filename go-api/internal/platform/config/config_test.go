@@ -87,10 +87,10 @@ func TestWebPassportDefaults(t *testing.T) {
 }
 
 func TestOpenAPIOptions(t *testing.T) {
-	for _, k := range []string{"OPENAPI_ENABLED", "OPENAPI_MCP_ENABLED", "ENABLE_OAUTH_BEARER", "OPENAPI_RATE_LIMIT_PER_TOKEN"} {
+	for _, k := range []string{"OPENAPI_ENABLED", "OPENAPI_MCP_ENABLED", "OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", "KNOWLEDGE_AGENT_ACCESS_ENABLED", "ENABLE_OAUTH_BEARER", "OPENAPI_RATE_LIMIT_PER_TOKEN"} {
 		t.Setenv(k, "")
 	}
-	if cfg := LoadFromEnv(); cfg.DisableOpenAPI || cfg.DisableOpenMCP || cfg.DisableBearer || cfg.OpenAPIPerMinute != 500 {
+	if cfg := LoadFromEnv(); cfg.DisableOpenAPI || cfg.DisableOpenMCP || cfg.DisableKnowledgeMCP || cfg.DisableOAuthRegistration || cfg.DisableBearer || cfg.OpenAPIPerMinute != 500 {
 		t.Fatal("default OpenAPI configuration")
 	}
 	t.Setenv("OPENAPI_ENABLED", "false")
@@ -98,10 +98,12 @@ func TestOpenAPIOptions(t *testing.T) {
 	if cfg := LoadFromEnv(); !cfg.DisableOpenAPI || cfg.DisableBearer || cfg.OpenAPIPerMinute != 0 {
 		t.Fatal("turning off OpenAPI must preserve the shared login feature")
 	}
+	t.Setenv("OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", "false")
+	t.Setenv("KNOWLEDGE_AGENT_ACCESS_ENABLED", "false")
 	t.Setenv("OPENAPI_MCP_ENABLED", "false")
 	t.Setenv("ENABLE_OAUTH_BEARER", "false")
 	t.Setenv("OPENAPI_RATE_LIMIT_PER_TOKEN", "42")
-	if cfg := LoadFromEnv(); !cfg.DisableBearer || !cfg.DisableOpenMCP || cfg.OpenAPIPerMinute != 42 {
+	if cfg := LoadFromEnv(); !cfg.DisableBearer || !cfg.DisableOpenMCP || !cfg.DisableKnowledgeMCP || !cfg.DisableOAuthRegistration || cfg.OpenAPIPerMinute != 42 {
 		t.Fatal("explicit bearer settings")
 	}
 }
