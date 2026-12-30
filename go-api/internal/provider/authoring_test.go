@@ -38,7 +38,7 @@ func TestAuthoringTools(t *testing.T) {
 	db := c.Storage.PG
 	id := uuid.NewString()
 	const api = `INSERT INTO tool_api_providers(id,tenant_id,user_id,name,schema,schema_type_str,tools_str,icon,credentials_str,description,custom_disclaimer) VALUES($1,$2,$3,'Reports','private','openapi',$4,'{}','private','Daily','')`
-	pgtest.Exec(t, db, api, id, c.Tenant, c.Account, `[false,{"method":"GET","server_url":"https://private.test","author":"team","summary":"Read","operation_id":"read","openapi":{"description":"Daily reports","headers":"private"}}]`)
+	pgtest.Exec(t, db, api, id, c.Tenant, c.Account, `[false,{"method":"GET","server_url":"https://private.test","author":"team","summary":"Read","operation_id":"read","openapi":{"description":"Daily reports","headers":"private","responses":{"200":{"content":{"application/json":{"schema":{"type":"array"}}}}}}}]`)
 	pgtest.Exec(t, db, strings.Replace(api, "'Reports'", "'Invalid'", 1), uuid.NewString(), c.Tenant, c.Account, "broken")
 	pgtest.Exec(t, db, api, uuid.NewString(), uuid.NewString(), c.Account, `[{"method":"GET","server_url":"x","author":"x","operation_id":"private","openapi":{}}]`)
 	pgtest.Exec(t, db, `INSERT INTO tool_mcp_providers(tenant_id,user_id,name,server_identifier,server_url,server_url_hash,encrypted_headers,authed,tools) VALUES($1,$2,'Docs','server','private','hash','private',true,$3)`, c.Tenant, c.Account, `[{"name":"skip"},{"name":"fetch","title":"Fetch","inputSchema":{"type":"object","properties":{"tag":{"type":"string"}},"required":["tag"]}}]`)
@@ -63,9 +63,9 @@ func TestAuthoringTools(t *testing.T) {
 			case mock.Provider:
 				plugin = item.Label == "Search" && item.ProviderLabel == "工具" && item.NeedsCredentials && item.Description == "Search for a topic"
 			case id:
-				api = item.Name == "read" && item.Description == "Read — Daily reports" && item.NeedsCredentials
+				api = item.Name == "read" && item.Description == "Read — Daily reports" && item.NeedsCredentials && item.Responses.State == "declared" && item.Responses.Schemas[0].Schema["type"] == "array"
 			case "server":
-				mcp = item.Kind == "mcp" && item.CachedAuth && item.Name == "fetch" && len(item.Parameters) == 1 && item.Parameters[0]["required"] == true
+				mcp = strings.Contains(string(item.Input), `"required":["tag"]`) && item.Kind == "mcp" && item.CachedAuth && item.Name == "fetch" && len(item.Parameters) == 1 && item.Parameters[0]["required"] == true
 			}
 		}
 		if !builtin || plugin == down || !api || !mcp {

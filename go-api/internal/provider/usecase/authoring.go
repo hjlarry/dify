@@ -104,6 +104,7 @@ func nativeAuthoringTools(p domain.ToolDeclarations) []domain.AuthoringTool {
 			t.Name = cmp.Or(op.Operation, "default_tool")
 			t.Label = t.Name
 			t.Parameters = op.Parameters
+			t.Responses = domain.ActionResponses(op.OpenAPI)
 			t.Description = strings.TrimSpace(op.Summary)
 			extra, _ := op.OpenAPI["description"].(string)
 			if extra = strings.TrimSpace(extra); extra != "" && extra != t.Description {
@@ -117,6 +118,11 @@ func nativeAuthoringTools(p domain.ToolDeclarations) []domain.AuthoringTool {
 			if json.Unmarshal(raw, &m) != nil || strings.TrimSpace(m.Name) == "" || m.InputSchema.Type != "object" {
 				continue
 			}
+			var decl struct{ InputSchema json.RawMessage }
+			if json.Unmarshal(raw, &decl) != nil {
+				continue
+			}
+			t.Input = decl.InputSchema
 			t.Parameters = m.parameters()
 			t.Output = m.OutputSchema
 			t.Name, t.Label, t.Description = m.Name, cmp.Or(m.Title, m.Name), m.Description
