@@ -284,7 +284,6 @@ POST	/inner/api/invoke/datasource
 POST	/inner/api/invoke/encrypt
 POST	/inner/api/invoke/llm
 POST	/inner/api/invoke/llm/structured-output
-POST	/inner/api/invoke/model-catalog
 POST	/inner/api/invoke/moderation
 POST	/inner/api/invoke/multimodal-embedding
 POST	/inner/api/invoke/parameter-extractor

@@ -173,10 +173,13 @@ func (w Workspace) DefaultView(typ string) Object {
 }
 
 func (s *Service) Models(ctx context.Context, w Workspace, p domain.Provider, typ string) ([]Object, error) {
+	return s.models(ctx, w, p, typ, false)
+}
+func (s *Service) models(ctx context.Context, w Workspace, p domain.Provider, typ string, includeDeprecated bool) ([]Object, error) {
 	result := []Object{}
 	simple := w.Simple(p)
 	add := func(key domain.Target, m Object, source string) {
-		if typ != "" && (key.Type != typ || m["deprecated"] == true) {
+		if typ != "" && (key.Type != typ || !includeDeprecated && m["deprecated"] == true) {
 			return
 		}
 		status := "no-configure"
