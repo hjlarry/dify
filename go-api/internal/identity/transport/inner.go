@@ -62,21 +62,15 @@ func (c Console) registerInner(mux *http.ServeMux) {
 }
 
 func (c Console) innerResetPassword(w http.ResponseWriter, r *http.Request) {
-	var input map[string]any
-	if !httpserver.DecodeJSON(w, r, &input, bodyLimit) {
-		return
-	}
-	raw, ok := input["new_password"]
+	b, ok := httpserver.ReadModel(w, r, "AccountPasswordResetPayload", bodyLimit)
 	if !ok {
-		httpserver.MissingFields(w, "new_password")
 		return
 	}
-	password, ok := raw.(string)
-	if !ok {
-		httpserver.WriteError(w, 422, "unprocessable_entity", `[{"type": "string_type", "loc": ["new_password"], "msg": "Input should be a valid string"}]`)
+	password := b.String("new_password", true, 0)
+	if !b.ValidModel(w) {
 		return
 	}
-	err := c.Auth.ResetInnerPassword(r.Context(), r.PathValue("account"), password)
+	err := c.Auth.ResetInnerPassword(r.Context(), r.PathValue("account"), *password)
 	status, message := 200, "success"
 	switch {
 	case errors.Is(err, domain.ErrAccountMissing):

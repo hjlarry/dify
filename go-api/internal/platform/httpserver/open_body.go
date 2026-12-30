@@ -24,6 +24,10 @@ func ReadOpenBody(w http.ResponseWriter, r *http.Request, model string, limit in
 	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media == "multipart/form-data" {
 		return readOpenMultipart(w, r, limit, fileFields)
 	}
+	return readJSONObject(w, r, model, limit, ValidationFailed)
+}
+
+func readJSONObject(w http.ResponseWriter, r *http.Request, model string, limit int64, reject func(http.ResponseWriter, ...InvalidInput)) (*OpenBody, bool) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.UseNumber()
 	var value any
@@ -66,7 +70,7 @@ func ReadOpenBody(w http.ResponseWriter, r *http.Request, model string, limit in
 			return &OpenBody{}, true
 		}
 	}
-	ValidationFailed(w, InvalidInput{"model_type", []any{}, "Input should be a valid dictionary or instance of " + model})
+	reject(w, InvalidInput{"model_type", []any{}, "Input should be a valid dictionary or instance of " + model})
 	return nil, false
 }
 

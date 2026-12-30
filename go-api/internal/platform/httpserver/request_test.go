@@ -1,0 +1,45 @@
+package httpserver
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestModelValidation(t *testing.T) {
+	const missing = `[{"type": "missing", "loc": ["name"], "msg": "Field required"}]`
+	for _, test := range []struct{ method, path, header, body, want string }{
+		{"POST", "/", "application/json", "{", missing},
+		{"POST", "/", "text/plain", `{"name":"ignored"}`, missing},
+		{"POST", "/", "application/json", "{}{}", missing},
+		{"POST", "/", "application/json", "false", missing},
+		{"POST", "/", "application/json", "[1]", `[{"type": "model_type", "loc": [], "msg": "Input should be a valid dictionary or instance of Form"}]`},
+		{"POST", "/", "application/json", `{"name":["private"],"to":[0]}`, `[{"type": "string_type", "loc": ["name"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["to", 0], "msg": "Input should be a valid string"}]`},
+		{"POST", "/", "application/test+json", `{"name":"first","ignore":42}`, ""},
+		{"GET", "/?name=first&name=other", "", "", ""},
+		{"DELETE", "/?name=first", "application/json", `{"name":"other"}`, ""},
+		{"DELETE", "/", "application/json", `{"name":"first"}`, ""},
+	} {
+		r := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
+		r.Header.Set("Content-Type", test.header)
+		w := httptest.NewRecorder()
+		b, ok := ReadModel(w, r, "Form", 256)
+		if ok {
+			v := b.String("name", true, 0)
+			if _, bad := b.Take("to", false); bad {
+				b.RejectAt([]any{"to", 0}, "string_type", "Input should be a valid string")
+			}
+			if b.ValidModel(w) {
+				if test.want != "" || v == nil || *v != "first" {
+					t.Fatal("wrong field", test)
+				}
+				continue
+			}
+		}
+		var result map[string]any
+		if w.Code != 422 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result["code"] != "unprocessable_entity" || result["message"] != test.want {
+			t.Fatalf("%+v got %s", test, w.Body)
+		}
+	}
+}
