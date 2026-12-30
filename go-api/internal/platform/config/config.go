@@ -207,6 +207,7 @@ type Console struct {
 	EndUserAuth, WebappAccountLogin, AnonymousEndUserAuth, ReplaceLogo, Education bool
 	ConsoleWebURL, ConsoleAPIURL, AppWebURL, ServiceAPIURL, CookieDomain          string
 	RedisPrefix, StoragePath, InitPassword, EmailLocales                          string
+	RegisterTTL, RegisterLockout                                                  time.Duration
 	ResetTTL, ResetLockout                                                        time.Duration
 	TransferTTL, TransferLockout                                                  time.Duration
 	EmailIPLimit                                                                  int
@@ -249,6 +250,8 @@ func loadConsole(edition string) Console {
 		AccessTTL:       time.Duration(envIntOr("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) * time.Minute,
 		RefreshTTL:      time.Duration(days * float64(24*time.Hour)),
 		EmailIPLimit:    envIntOr("EMAIL_SEND_IP_LIMIT_PER_MINUTE", 50),
+		RegisterTTL:     time.Duration(envIntOr("EMAIL_REGISTER_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
+		RegisterLockout: time.Duration(envIntOr("EMAIL_REGISTER_LOCKOUT_DURATION", 86400)) * time.Second,
 		ResetTTL:        time.Duration(envIntOr("RESET_PASSWORD_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,
 		ResetLockout:    time.Duration(envIntOr("FORGOT_PASSWORD_LOCKOUT_DURATION", 86400)) * time.Second,
 		TransferTTL:     time.Duration(envIntOr("OWNER_TRANSFER_TOKEN_EXPIRY_MINUTES", 5)) * time.Minute,

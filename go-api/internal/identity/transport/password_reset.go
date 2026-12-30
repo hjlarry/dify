@@ -9,12 +9,14 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
-func (c Console) registerPasswordReset(mux *http.ServeMux) {
+func (c Console) registerPasswordFlows(mux *http.ServeMux) {
 	for path, handler := range map[string]http.HandlerFunc{
-		"forgot-password":          c.sendReset,
-		"reset-password":           c.sendReset,
-		"forgot-password/validity": c.verifyReset,
-		"forgot-password/resets":   c.resetPassword,
+		"email-register/send-email": c.sendAccountCode,
+		"email-register/validity":   c.verifyAccountCode,
+		"forgot-password":           c.sendAccountCode,
+		"reset-password":            c.sendAccountCode,
+		"forgot-password/validity":  c.verifyAccountCode,
+		"forgot-password/resets":    c.resetPassword,
 	} {
 		mux.HandleFunc("POST "+prefix+path, func(w http.ResponseWriter, r *http.Request) {
 			if err := c.Auth.RequireInstalled(r.Context()); err != nil {
@@ -24,6 +26,12 @@ func (c Console) registerPasswordReset(mux *http.ServeMux) {
 			if err := c.Auth.RequirePasswordLogin(r.Context()); err != nil {
 				WriteError(w, err)
 				return
+			}
+			if strings.HasPrefix(path, "email-register") {
+				if err := c.Auth.RequireRegistration(r.Context()); err != nil {
+					WriteError(w, err)
+					return
+				}
 			}
 			handler(w, r)
 		})
@@ -70,7 +78,7 @@ func (f passwordForm) valid() bool {
 	return f.Token != "" && validPassword(f.Password) && validPassword(f.Confirm)
 }
 
-func (c Console) sendReset(w http.ResponseWriter, r *http.Request) {
+func (c Console) sendAccountCode(w http.ResponseWriter, r *http.Request) {
 	var f sendCodeForm
 	if !validEmailForm(w, r, &f) {
 		return
@@ -79,7 +87,13 @@ func (c Console) sendReset(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "Invalid email.")
 		return
 	}
-	id, err := c.Auth.SendPasswordReset(r.Context(), f.Email, f.Language, remoteIP(r), r.URL.Path == prefix+"reset-password")
+	var id string
+	var err error
+	if r.URL.Path == prefix+"email-register/send-email" {
+		id, err = c.Auth.SendRegistrationCode(r.Context(), f.Email, f.Language, remoteIP(r))
+	} else {
+		id, err = c.Auth.SendPasswordReset(r.Context(), f.Email, f.Language, remoteIP(r), r.URL.Path == prefix+"reset-password")
+	}
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -87,7 +101,7 @@ func (c Console) sendReset(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, 200, map[string]any{"result": "success", "data": id})
 }
 
-func (c Console) verifyReset(w http.ResponseWriter, r *http.Request) {
+func (c Console) verifyAccountCode(w http.ResponseWriter, r *http.Request) {
 	var f verifyCodeForm
 	if !validEmailForm(w, r, &f) {
 		return
@@ -96,7 +110,7 @@ func (c Console) verifyReset(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "Invalid verification parameters.")
 		return
 	}
-	token, err := c.Auth.VerifyPasswordReset(r.Context(), f.Email, f.Token, *f.Code)
+	token, err := c.Auth.VerifyEmailCode(r.Context(), f.Email, f.Token, *f.Code, r.URL.Path == prefix+"email-register/validity")
 	if err != nil {
 		WriteError(w, err)
 		return

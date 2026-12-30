@@ -21,6 +21,8 @@ func (accountSink) Send(context.Context, string, string, string, string) error {
 func mailFixture(t *testing.T) *consoleFixture {
 	f := fixture(t)
 	f.auth.Config.EmailIPLimit = 50
+	f.auth.Config.RegisterTTL = 5 * time.Minute
+	f.auth.Config.RegisterLockout = 24 * time.Hour
 	f.auth.Config.ResetTTL = 5 * time.Minute
 	f.auth.Config.ResetLockout = 24 * time.Hour
 	f.auth.Mail = accountSink{}

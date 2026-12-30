@@ -139,34 +139,43 @@ func proofError(err error) error {
 	return err
 }
 
-func (c *Console) VerifyPasswordReset(ctx context.Context, email, token, code string) (string, error) {
+func (c *Console) VerifyEmailCode(ctx context.Context, email, token, code string, registration bool) (string, error) {
+	kind, phase, bucket := resetType, "reset", resetFailures
+	ttl, lockout, limitErr := c.Config.ResetTTL, c.Config.ResetLockout, domain.ErrResetLimited
+	if registration {
+		kind, phase, bucket = registrationType, "register", "email_register_error_rate_limit"
+		ttl, lockout, limitErr = c.Config.RegisterTTL, c.Config.RegisterLockout, domain.ErrRegisterLimited
+	}
 	email = strings.ToLower(email)
-	failures, err := c.Sessions.EmailFailures(ctx, resetFailures, email)
+	failures, err := c.Sessions.EmailFailures(ctx, bucket, email)
 	if err != nil {
 		return "", err
 	}
 	if failures > 5 {
-		return "", domain.ErrResetLimited
+		return "", limitErr
 	}
-	proof, err := c.Sessions.ReadEmailToken(ctx, resetType, token)
+	proof, err := c.Sessions.ReadEmailToken(ctx, kind, token)
 	if err != nil {
 		return "", proofError(err)
 	}
-	if proof.Phase != "" {
+	if proof.Phase != "" && !(registration && proof.Phase == "register") {
 		return "", domain.ErrEmailToken
 	}
 	if email != strings.ToLower(proof.Email) {
 		return "", domain.ErrEmailMismatch
 	}
 	if subtle.ConstantTimeCompare([]byte(proof.Code), []byte(code)) != 1 {
-		if err = c.Sessions.RecordEmailFailure(ctx, resetFailures, email, c.Config.ResetLockout); err != nil {
+		if err = c.Sessions.RecordEmailFailure(ctx, bucket, email, lockout); err != nil {
 			return "", err
 		}
 		return "", domain.ErrEmailCode
 	}
 	next := proof
-	next.Token, next.Phase = uuid.NewString(), "reset"
-	if err = c.Sessions.ExchangeEmailToken(ctx, proof, &next, c.Config.ResetTTL, resetFailures); err != nil {
+	next.Token, next.Phase = uuid.NewString(), phase
+	if registration {
+		next.Email = email
+	}
+	if err = c.Sessions.ExchangeEmailToken(ctx, proof, &next, ttl, bucket); err != nil {
 		return "", proofError(err)
 	}
 	return next.Token, nil

@@ -73,6 +73,29 @@
       "description": "لاحظنا أنك حاولت إعادة تعيين كلمة المرور، لكن عنوان البريد الإلكتروني هذا غير مرتبط بأي حساب.",
       "tips": "إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذه الرسالة بأمان.",
       "footer": "أرسل النظام هذه الرسالة تلقائيًا. يُرجى عدم الرد عليها مباشرةً."
+    },
+    "email_register": {
+      "subject": "إنشاء حساب على {application_title}",
+      "logo_alt": "شعار Dify",
+      "title": "رمز التسجيل في {application_title}",
+      "description": "رمز تسجيلك في {application_title}",
+      "branded_description": "رمز التسجيل الخاص بك",
+      "validity": "انسخ هذا الرمز والصقه. تنتهي صلاحيته بعد 5 دقائق.",
+      "tips": "إذا لم تطلب هذا الرمز، يمكنك تجاهل هذه الرسالة بأمان.",
+      "branded_tips": "إذا لم تطلب هذا الرمز، يمكنك تجاهل هذه الرسالة بأمان."
+    },
+    "email_register_when_account_exist": {
+      "subject": "إنشاء حساب على {application_title}",
+      "logo_alt": "شعار Dify",
+      "title": "يبدو أنك تحاول التسجيل باستخدام حساب موجود",
+      "greeting": "مرحبًا، {account_name}،",
+      "description": "لاحظنا أنك حاولت التسجيل، لكن عنوان البريد الإلكتروني هذا مرتبط بالفعل بحساب موجود. يمكنك تسجيل الدخول هنا:",
+      "button": "تسجيل الدخول",
+      "fallback": "إذا لم يعمل الزر، انسخ هذا الرابط والصقه في المتصفح:",
+      "reset_prompt": "إذا نسيت كلمة المرور، يمكنك إعادة تعيينها هنا:",
+      "reset_button": "إعادة تعيين كلمة المرور",
+      "tips": "إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذه الرسالة بأمان.",
+      "footer": "أرسل النظام هذه الرسالة تلقائيًا. يُرجى عدم الرد عليها مباشرةً."
     }
   },
   "de-DE": {
@@ -147,6 +170,29 @@
       "title": "Diese E-Mail-Adresse ist nicht registriert",
       "greeting": "Hallo,",
       "description": "Du hast versucht, dein Passwort zurückzusetzen. Diese E-Mail-Adresse ist jedoch keinem Konto zugeordnet.",
+      "tips": "Wenn du diese Aktion nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.",
+      "footer": "Diese E-Mail wurde automatisch versendet. Bitte antworte nicht darauf."
+    },
+    "email_register": {
+      "subject": "Konto bei {application_title} erstellen",
+      "logo_alt": "Dify-Logo",
+      "title": "Registrierungscode für {application_title}",
+      "description": "Dein Registrierungscode für {application_title}",
+      "branded_description": "Dein Registrierungscode",
+      "validity": "Kopiere diesen Code und füge ihn ein. Er ist nur 5 Minuten lang gültig.",
+      "tips": "Wenn du diesen Code nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.",
+      "branded_tips": "Wenn du diesen Code nicht angefordert hast, kannst du diese E-Mail einfach ignorieren."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Konto bei {application_title} erstellen",
+      "logo_alt": "Dify-Logo",
+      "title": "Für diese E-Mail-Adresse gibt es bereits ein Konto",
+      "greeting": "Hallo {account_name},",
+      "description": "Du hast versucht, ein Konto zu erstellen. Diese E-Mail-Adresse ist aber bereits registriert. Melde dich hier an:",
+      "button": "Anmelden",
+      "fallback": "Wenn die Schaltfläche nicht funktioniert, kopiere diesen Link und füge ihn in deinen Browser ein:",
+      "reset_prompt": "Wenn du dein Passwort vergessen hast, kannst du es hier zurücksetzen:",
+      "reset_button": "Passwort zurücksetzen",
       "tips": "Wenn du diese Aktion nicht angefordert hast, kannst du diese E-Mail einfach ignorieren.",
       "footer": "Diese E-Mail wurde automatisch versendet. Bitte antworte nicht darauf."
     }
@@ -225,6 +271,29 @@
       "description": "We noticed you tried to reset your password, but this email is not associated with any account.",
       "tips": "If you didn’t request this action, you can safely ignore this email.",
       "footer": "Please do not reply directly to this email, it is automatically sent by the system."
+    },
+    "email_register": {
+      "subject": "Register Your {application_title} Account",
+      "logo_alt": "Dify Logo",
+      "title": "{application_title} Sign-up Code",
+      "description": "Your sign-up code for {application_title}",
+      "branded_description": "Your sign-up code",
+      "validity": "Copy and paste this code, this code will only be valid for the next 5 minutes.",
+      "tips": "If you didn't request this code, don't worry. You can safely ignore this email.",
+      "branded_tips": "If you didn't request this code, don't worry. You can safely ignore this email."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Register Your {application_title} Account",
+      "logo_alt": "Dify Logo",
+      "title": "It looks like you’re signing up with an existing account",
+      "greeting": "Hi, {account_name}",
+      "description": "We noticed you tried to sign up, but this email is already registered with an existing account. Please log in here:",
+      "button": "Log In",
+      "fallback": "If the button doesn't work, copy and paste this link into your browser:",
+      "reset_prompt": "If you forgot your password, you can reset it here:",
+      "reset_button": "Reset Password",
+      "tips": "If you didn’t request this action, you can safely ignore this email.",
+      "footer": "Please do not reply directly to this email, it is automatically sent by the system."
     }
   },
   "es-ES": {
@@ -299,6 +368,29 @@
       "title": "Esta dirección de correo no está registrada",
       "greeting": "Hola:",
       "description": "Hemos recibido una solicitud para restablecer tu contraseña, pero esta dirección de correo no está asociada a ninguna cuenta.",
+      "tips": "Si no has solicitado esta acción, puedes ignorar este correo.",
+      "footer": "Este correo se ha enviado automáticamente. No respondas a este mensaje."
+    },
+    "email_register": {
+      "subject": "Crea tu cuenta de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Código de registro de {application_title}",
+      "description": "Tu código de registro en {application_title}",
+      "branded_description": "Tu código de registro",
+      "validity": "Copia y pega este código. Solo es válido durante 5 minutos.",
+      "tips": "Si no has solicitado este código, puedes ignorar este correo.",
+      "branded_tips": "Si no has solicitado este código, puedes ignorar este correo."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Crea tu cuenta de {application_title}",
+      "logo_alt": "Logotipo de Dify",
+      "title": "Ya existe una cuenta con esta dirección de correo",
+      "greeting": "Hola, {account_name}:",
+      "description": "Hemos recibido una solicitud de registro, pero esta dirección de correo ya está asociada a una cuenta. Inicia sesión aquí:",
+      "button": "Iniciar sesión",
+      "fallback": "Si el botón no funciona, copia este enlace y pégalo en tu navegador:",
+      "reset_prompt": "Si has olvidado tu contraseña, puedes restablecerla aquí:",
+      "reset_button": "Restablecer contraseña",
       "tips": "Si no has solicitado esta acción, puedes ignorar este correo.",
       "footer": "Este correo se ha enviado automáticamente. No respondas a este mensaje."
     }
@@ -377,6 +469,29 @@
       "description": "Nous avons reçu une demande de réinitialisation de votre mot de passe, mais cette adresse e-mail n’est associée à aucun compte.",
       "tips": "Si vous n’avez pas demandé cette action, vous pouvez ignorer cet e-mail.",
       "footer": "Cet e-mail est envoyé automatiquement. Merci de ne pas y répondre."
+    },
+    "email_register": {
+      "subject": "Créez votre compte {application_title}",
+      "logo_alt": "Logo de Dify",
+      "title": "Code d’inscription à {application_title}",
+      "description": "Votre code d’inscription à {application_title}",
+      "branded_description": "Votre code d’inscription",
+      "validity": "Copiez et collez ce code. Il n’est valable que pendant 5 minutes.",
+      "tips": "Si vous n’avez pas demandé ce code, vous pouvez ignorer cet e-mail.",
+      "branded_tips": "Si vous n’avez pas demandé ce code, vous pouvez ignorer cet e-mail."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Créez votre compte {application_title}",
+      "logo_alt": "Logo de Dify",
+      "title": "Un compte existe déjà pour cette adresse e-mail",
+      "greeting": "Bonjour {account_name},",
+      "description": "Nous avons reçu une demande d’inscription, mais cette adresse e-mail est déjà associée à un compte. Connectez-vous ici :",
+      "button": "Se connecter",
+      "fallback": "Si le bouton ne fonctionne pas, copiez ce lien et collez-le dans votre navigateur :",
+      "reset_prompt": "Si vous avez oublié votre mot de passe, vous pouvez le réinitialiser ici :",
+      "reset_button": "Réinitialiser le mot de passe",
+      "tips": "Si vous n’avez pas demandé cette action, vous pouvez ignorer cet e-mail.",
+      "footer": "Cet e-mail est envoyé automatiquement. Merci de ne pas y répondre."
     }
   },
   "id-ID": {
@@ -451,6 +566,29 @@
       "title": "Anda mencoba mengatur ulang kata sandi dengan alamat email yang belum terdaftar",
       "greeting": "Halo,",
       "description": "Kami menerima permintaan untuk mengatur ulang kata sandi, tetapi alamat email ini tidak terhubung ke akun mana pun.",
+      "tips": "Jika Anda tidak meminta tindakan ini, Anda dapat mengabaikan email ini.",
+      "footer": "Email ini dikirim secara otomatis oleh sistem. Jangan membalas email ini."
+    },
+    "email_register": {
+      "subject": "Daftarkan akun {application_title} Anda",
+      "logo_alt": "Logo Dify",
+      "title": "Kode pendaftaran {application_title}",
+      "description": "Kode pendaftaran akun {application_title} Anda",
+      "branded_description": "Kode pendaftaran Anda",
+      "validity": "Salin dan tempel kode ini. Kode hanya berlaku selama 5 menit.",
+      "tips": "Jika Anda tidak meminta kode ini, Anda dapat mengabaikan email ini.",
+      "branded_tips": "Jika Anda tidak meminta kode ini, Anda dapat mengabaikan email ini."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Daftarkan akun {application_title} Anda",
+      "logo_alt": "Logo Dify",
+      "title": "Alamat email ini sudah terdaftar",
+      "greeting": "Halo, {account_name},",
+      "description": "Kami menerima permintaan pendaftaran, tetapi alamat email ini sudah terdaftar pada sebuah akun. Silakan masuk di sini:",
+      "button": "Masuk",
+      "fallback": "Jika tombol tidak berfungsi, salin dan tempel tautan berikut ke peramban Anda:",
+      "reset_prompt": "Jika Anda lupa kata sandi, Anda dapat mengatur ulang di sini:",
+      "reset_button": "Atur ulang kata sandi",
       "tips": "Jika Anda tidak meminta tindakan ini, Anda dapat mengabaikan email ini.",
       "footer": "Email ini dikirim secara otomatis oleh sistem. Jangan membalas email ini."
     }
@@ -529,6 +667,29 @@
       "description": "Abbiamo ricevuto una richiesta di reimpostazione della password, ma questo indirizzo email non è associato a nessun account.",
       "tips": "Se non hai richiesto questa operazione, puoi ignorare questa email.",
       "footer": "Questo messaggio è stato inviato automaticamente. Non rispondere a questa email."
+    },
+    "email_register": {
+      "subject": "Crea il tuo account su {application_title}",
+      "logo_alt": "Logo di Dify",
+      "title": "Codice di registrazione per {application_title}",
+      "description": "Il tuo codice di registrazione per {application_title}",
+      "branded_description": "Il tuo codice di registrazione",
+      "validity": "Copia e incolla questo codice. È valido solo per 5 minuti.",
+      "tips": "Se non hai richiesto questo codice, puoi ignorare questa email.",
+      "branded_tips": "Se non hai richiesto questo codice, puoi ignorare questa email."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Crea il tuo account su {application_title}",
+      "logo_alt": "Logo di Dify",
+      "title": "Esiste già un account associato a questo indirizzo email",
+      "greeting": "Ciao {account_name},",
+      "description": "Abbiamo ricevuto una richiesta di registrazione, ma questo indirizzo email è già associato a un account. Accedi qui:",
+      "button": "Accedi",
+      "fallback": "Se il pulsante non funziona, copia questo link e incollalo nel browser:",
+      "reset_prompt": "Se hai dimenticato la password, puoi reimpostarla qui:",
+      "reset_button": "Reimposta la password",
+      "tips": "Se non hai richiesto questa operazione, puoi ignorare questa email.",
+      "footer": "Questo messaggio è stato inviato automaticamente. Non rispondere a questa email."
     }
   },
   "ja-JP": {
@@ -603,6 +764,29 @@
       "title": "このメールアドレスは登録されていません",
       "greeting": "いつもご利用いただきありがとうございます。",
       "description": "パスワードの再設定を受け付けましたが、このメールアドレスに紐づくアカウントが見つかりませんでした。",
+      "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。",
+      "footer": "このメールは自動送信されています。返信はご遠慮ください。"
+    },
+    "email_register": {
+      "subject": "{application_title} のアカウント登録",
+      "logo_alt": "Dify のロゴ",
+      "title": "{application_title} の登録認証コード",
+      "description": "{application_title} のアカウント登録に必要な認証コードをお送りします。",
+      "branded_description": "アカウント登録に必要な認証コードをお送りします。",
+      "validity": "このコードをコピーし、画面の入力欄に貼り付けてください。有効期限は 5 分です。",
+      "tips": "この認証コードの発行にお心当たりがない場合は、本メールへの対応は不要です。",
+      "branded_tips": "この認証コードの発行にお心当たりがない場合は、本メールへの対応は不要です。"
+    },
+    "email_register_when_account_exist": {
+      "subject": "{application_title} のアカウント登録",
+      "logo_alt": "Dify のロゴ",
+      "title": "このメールアドレスはすでに登録されています",
+      "greeting": "{account_name} 様",
+      "description": "アカウント登録のリクエストを受け付けましたが、このメールアドレスはすでに登録されています。以下からログインしてください。",
+      "button": "ログイン",
+      "fallback": "ボタンが機能しない場合は、以下のリンクをコピーしてブラウザで開いてください。",
+      "reset_prompt": "パスワードをお忘れの場合は、こちらから再設定できます。",
+      "reset_button": "パスワードを再設定",
       "tips": "このお手続きにお心当たりがない場合は、本メールへの対応は不要です。",
       "footer": "このメールは自動送信されています。返信はご遠慮ください。"
     }
@@ -681,6 +865,29 @@
       "description": "비밀번호 재설정 요청을 받았지만 이 이메일 주소에 연결된 계정이 없습니다.",
       "tips": "이 작업을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다.",
       "footer": "이 이메일은 시스템에서 자동으로 발송되었습니다. 이 메일에 직접 회신하지 마세요."
+    },
+    "email_register": {
+      "subject": "{application_title} 계정 가입",
+      "logo_alt": "Dify 로고",
+      "title": "{application_title} 가입 인증 코드",
+      "description": "{application_title}에 가입할 때 사용할 인증 코드",
+      "branded_description": "가입 인증 코드",
+      "validity": "이 코드를 복사하여 붙여넣으세요. 코드는 5분 동안만 유효합니다.",
+      "tips": "이 코드를 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다.",
+      "branded_tips": "이 코드를 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다."
+    },
+    "email_register_when_account_exist": {
+      "subject": "{application_title} 계정 가입",
+      "logo_alt": "Dify 로고",
+      "title": "이미 가입된 이메일 주소입니다",
+      "greeting": "{account_name} 님, 안녕하세요.",
+      "description": "가입 요청을 받았지만 이 이메일 주소는 이미 기존 계정에 등록되어 있습니다. 아래에서 로그인하세요.",
+      "button": "로그인",
+      "fallback": "버튼이 작동하지 않으면 아래 링크를 복사해 브라우저 주소창에 붙여넣으세요.",
+      "reset_prompt": "비밀번호를 잊으셨다면 아래에서 재설정할 수 있습니다.",
+      "reset_button": "비밀번호 재설정",
+      "tips": "이 작업을 요청하지 않으셨다면 이 이메일은 무시하셔도 됩니다.",
+      "footer": "이 이메일은 시스템에서 자동으로 발송되었습니다. 이 메일에 직접 회신하지 마세요."
     }
   },
   "nl-NL": {
@@ -755,6 +962,29 @@
       "title": "Dit e-mailadres is niet geregistreerd",
       "greeting": "Hallo,",
       "description": "Er is gevraagd om je wachtwoord opnieuw in te stellen, maar dit e-mailadres is niet aan een account gekoppeld.",
+      "tips": "Als je deze actie niet hebt aangevraagd, kun je deze e-mail negeren.",
+      "footer": "Dit bericht is automatisch verzonden. Reageer niet op deze e-mail."
+    },
+    "email_register": {
+      "subject": "Maak je account bij {application_title} aan",
+      "logo_alt": "Dify-logo",
+      "title": "Registratiecode voor {application_title}",
+      "description": "Je registratiecode voor {application_title}",
+      "branded_description": "Je registratiecode",
+      "validity": "Kopieer en plak deze code. Hij is maar 5 minuten geldig.",
+      "tips": "Als je deze code niet hebt aangevraagd, kun je deze e-mail negeren.",
+      "branded_tips": "Als je deze code niet hebt aangevraagd, kun je deze e-mail negeren."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Maak je account bij {application_title} aan",
+      "logo_alt": "Dify-logo",
+      "title": "Er bestaat al een account voor dit e-mailadres",
+      "greeting": "Hallo {account_name},",
+      "description": "Er is een registratie aangevraagd, maar dit e-mailadres is al aan een account gekoppeld. Log hier in:",
+      "button": "Inloggen",
+      "fallback": "Werkt de knop niet? Kopieer dan deze link en plak hem in je browser:",
+      "reset_prompt": "Ben je je wachtwoord vergeten? Je kunt het hier opnieuw instellen:",
+      "reset_button": "Wachtwoord opnieuw instellen",
       "tips": "Als je deze actie niet hebt aangevraagd, kun je deze e-mail negeren.",
       "footer": "Dit bericht is automatisch verzonden. Reageer niet op deze e-mail."
     }
@@ -833,6 +1063,29 @@
       "description": "Otrzymaliśmy prośbę o zresetowanie hasła, ale ten adres e-mail nie jest powiązany z żadnym kontem.",
       "tips": "Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość.",
       "footer": "Ta wiadomość została wysłana automatycznie. Prosimy na nią nie odpowiadać."
+    },
+    "email_register": {
+      "subject": "Rejestracja konta w {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Kod rejestracji w {application_title}",
+      "description": "Twój kod rejestracji w {application_title}",
+      "branded_description": "Twój kod rejestracji",
+      "validity": "Skopiuj i wklej ten kod. Jest on ważny przez 5 minut.",
+      "tips": "Jeśli prośba o ten kod nie pochodzi od Ciebie, możesz zignorować tę wiadomość.",
+      "branded_tips": "Jeśli prośba o ten kod nie pochodzi od Ciebie, możesz zignorować tę wiadomość."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Rejestracja konta w {application_title}",
+      "logo_alt": "Logo Dify",
+      "title": "Wygląda na to, że próbujesz zarejestrować istniejące konto",
+      "greeting": "Dzień dobry, {account_name}!",
+      "description": "Otrzymaliśmy prośbę o rejestrację, ale ten adres e-mail jest już powiązany z kontem. Zaloguj się pod poniższym linkiem:",
+      "button": "Zaloguj się",
+      "fallback": "Jeśli przycisk nie działa, skopiuj ten link i wklej go w pasku adresu przeglądarki:",
+      "reset_prompt": "Jeśli nie pamiętasz hasła, możesz je zresetować tutaj:",
+      "reset_button": "Zresetuj hasło",
+      "tips": "Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość.",
+      "footer": "Ta wiadomość została wysłana automatycznie. Prosimy na nią nie odpowiadać."
     }
   },
   "pt-BR": {
@@ -907,6 +1160,29 @@
       "title": "Este e-mail não está cadastrado",
       "greeting": "Olá!",
       "description": "Recebemos uma solicitação de redefinição de senha, mas este endereço de e-mail não está vinculado a nenhuma conta.",
+      "tips": "Se você não solicitou essa ação, pode ignorar este e-mail.",
+      "footer": "Este e-mail foi enviado automaticamente. Não responda a esta mensagem."
+    },
+    "email_register": {
+      "subject": "Crie sua conta no {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Código de cadastro do {application_title}",
+      "description": "Seu código de cadastro no {application_title}",
+      "branded_description": "Seu código de cadastro",
+      "validity": "Copie e cole este código. Ele só é válido pelos próximos 5 minutos.",
+      "tips": "Se você não solicitou este código, pode ignorar este e-mail.",
+      "branded_tips": "Se você não solicitou este código, pode ignorar este e-mail."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Crie sua conta no {application_title}",
+      "logo_alt": "Logotipo do Dify",
+      "title": "Já existe uma conta com este e-mail",
+      "greeting": "Olá, {account_name}!",
+      "description": "Recebemos uma solicitação de cadastro, mas este endereço de e-mail já está vinculado a uma conta. Entre aqui:",
+      "button": "Entrar",
+      "fallback": "Se o botão não funcionar, copie e cole este link no navegador:",
+      "reset_prompt": "Se você esqueceu sua senha, pode redefini-la aqui:",
+      "reset_button": "Redefinir senha",
       "tips": "Se você não solicitou essa ação, pode ignorar este e-mail.",
       "footer": "Este e-mail foi enviado automaticamente. Não responda a esta mensagem."
     }
@@ -985,6 +1261,29 @@
       "description": "Am primit o solicitare de resetare a parolei, dar această adresă de e-mail nu este asociată niciunui cont.",
       "tips": "Dacă nu ai solicitat această acțiune, poți ignora acest e-mail.",
       "footer": "Acest e-mail a fost trimis automat. Te rugăm să nu răspunzi la acest mesaj."
+    },
+    "email_register": {
+      "subject": "Creează-ți contul în {application_title}",
+      "logo_alt": "Sigla Dify",
+      "title": "Cod de înregistrare în {application_title}",
+      "description": "Codul tău de înregistrare în {application_title}",
+      "branded_description": "Codul tău de înregistrare",
+      "validity": "Copiază și inserează acest cod. Este valabil doar 5 minute.",
+      "tips": "Dacă nu ai solicitat acest cod, poți ignora acest e-mail.",
+      "branded_tips": "Dacă nu ai solicitat acest cod, poți ignora acest e-mail."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Creează-ți contul în {application_title}",
+      "logo_alt": "Sigla Dify",
+      "title": "Există deja un cont asociat acestei adrese de e-mail",
+      "greeting": "Bună, {account_name}!",
+      "description": "Am primit o solicitare de înregistrare, dar această adresă de e-mail este deja asociată unui cont. Autentifică-te aici:",
+      "button": "Autentifică-te",
+      "fallback": "Dacă butonul nu funcționează, copiază acest link și inserează-l în browser:",
+      "reset_prompt": "Dacă ai uitat parola, o poți reseta aici:",
+      "reset_button": "Resetează parola",
+      "tips": "Dacă nu ai solicitat această acțiune, poți ignora acest e-mail.",
+      "footer": "Acest e-mail a fost trimis automat. Te rugăm să nu răspunzi la acest mesaj."
     }
   },
   "ru-RU": {
@@ -1059,6 +1358,29 @@
       "title": "Похоже, для сброса пароля указан незарегистрированный адрес электронной почты",
       "greeting": "Здравствуйте!",
       "description": "Мы получили запрос на сброс пароля, но этот адрес электронной почты не привязан ни к одной учётной записи.",
+      "tips": "Если вы не запрашивали это действие, просто проигнорируйте письмо.",
+      "footer": "Это письмо отправлено автоматически. Пожалуйста, не отвечайте на него."
+    },
+    "email_register": {
+      "subject": "Регистрация учётной записи в {application_title}",
+      "logo_alt": "Логотип Dify",
+      "title": "Код регистрации в {application_title}",
+      "description": "Ваш код регистрации в {application_title}",
+      "branded_description": "Ваш код регистрации",
+      "validity": "Скопируйте и вставьте этот код. Он действует 5 минут.",
+      "tips": "Если вы не запрашивали этот код, просто проигнорируйте письмо.",
+      "branded_tips": "Если вы не запрашивали этот код, просто проигнорируйте письмо."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Регистрация учётной записи в {application_title}",
+      "logo_alt": "Логотип Dify",
+      "title": "Похоже, у вас уже есть учётная запись",
+      "greeting": "Здравствуйте, {account_name}!",
+      "description": "Мы получили запрос на регистрацию, но этот адрес электронной почты уже привязан к существующей учётной записи. Войдите по ссылке ниже:",
+      "button": "Войти",
+      "fallback": "Если кнопка не работает, скопируйте эту ссылку и вставьте её в адресную строку браузера:",
+      "reset_prompt": "Если вы забыли пароль, его можно сбросить по этой ссылке:",
+      "reset_button": "Сбросить пароль",
       "tips": "Если вы не запрашивали это действие, просто проигнорируйте письмо.",
       "footer": "Это письмо отправлено автоматически. Пожалуйста, не отвечайте на него."
     }
@@ -1137,6 +1459,29 @@
       "description": "เราได้รับคำขอรีเซ็ตรหัสผ่าน แต่ที่อยู่อีเมลนี้ไม่ได้เชื่อมโยงกับบัญชีใด",
       "tips": "หากไม่ได้ขอดำเนินการนี้ คุณสามารถละเว้นอีเมลนี้ได้",
       "footer": "ระบบส่งอีเมลนี้โดยอัตโนมัติ โปรดอย่าตอบกลับอีเมลนี้"
+    },
+    "email_register": {
+      "subject": "สมัครบัญชี {application_title}",
+      "logo_alt": "โลโก้ Dify",
+      "title": "รหัสสมัครใช้งาน {application_title}",
+      "description": "รหัสสำหรับสมัครบัญชี {application_title} ของคุณ",
+      "branded_description": "รหัสสมัครใช้งานของคุณ",
+      "validity": "คัดลอกและวางรหัสนี้ รหัสมีอายุเพียง 5 นาที",
+      "tips": "หากไม่ได้ขอรหัสนี้ คุณสามารถละเว้นอีเมลนี้ได้",
+      "branded_tips": "หากไม่ได้ขอรหัสนี้ คุณสามารถละเว้นอีเมลนี้ได้"
+    },
+    "email_register_when_account_exist": {
+      "subject": "สมัครบัญชี {application_title}",
+      "logo_alt": "โลโก้ Dify",
+      "title": "ที่อยู่อีเมลนี้ลงทะเบียนแล้ว",
+      "greeting": "สวัสดี {account_name}",
+      "description": "เราได้รับคำขอสมัครใช้งาน แต่ที่อยู่อีเมลนี้ลงทะเบียนกับบัญชีอยู่แล้ว โปรดเข้าสู่ระบบที่นี่:",
+      "button": "เข้าสู่ระบบ",
+      "fallback": "หากปุ่มใช้งานไม่ได้ ให้คัดลอกลิงก์ด้านล่างไปวางในเบราว์เซอร์:",
+      "reset_prompt": "หากลืมรหัสผ่าน คุณสามารถรีเซ็ตได้ที่นี่:",
+      "reset_button": "รีเซ็ตรหัสผ่าน",
+      "tips": "หากไม่ได้ขอดำเนินการนี้ คุณสามารถละเว้นอีเมลนี้ได้",
+      "footer": "ระบบส่งอีเมลนี้โดยอัตโนมัติ โปรดอย่าตอบกลับอีเมลนี้"
     }
   },
   "tr-TR": {
@@ -1211,6 +1556,29 @@
       "title": "Kayıtlı olmayan bir e-posta adresiyle parola sıfırlamayı denediniz",
       "greeting": "Merhaba,",
       "description": "Parolanızı sıfırlamayı denediniz ancak bu e-posta adresine bağlı bir hesap bulunamadı.",
+      "tips": "Bu işlemi siz istemediyseniz e-postayı güvenle yok sayabilirsiniz.",
+      "footer": "Bu e-posta sistem tarafından otomatik olarak gönderilmiştir. Lütfen yanıtlamayın."
+    },
+    "email_register": {
+      "subject": "{application_title} hesabınızı oluşturun",
+      "logo_alt": "Dify logosu",
+      "title": "{application_title} kayıt kodu",
+      "description": "{application_title} için kayıt kodunuz",
+      "branded_description": "Kayıt kodunuz",
+      "validity": "Bu kodu kopyalayıp yapıştırın. Kod 5 dakika geçerlidir.",
+      "tips": "Bu kodu siz istemediyseniz e-postayı güvenle yok sayabilirsiniz.",
+      "branded_tips": "Bu kodu siz istemediyseniz e-postayı güvenle yok sayabilirsiniz."
+    },
+    "email_register_when_account_exist": {
+      "subject": "{application_title} hesabınızı oluşturun",
+      "logo_alt": "Dify logosu",
+      "title": "Bu e-posta adresiyle zaten bir hesap açılmış",
+      "greeting": "Merhaba {account_name},",
+      "description": "Kaydolmayı denediniz ancak bu e-posta adresi mevcut bir hesaba bağlı. Buradan giriş yapabilirsiniz:",
+      "button": "Giriş yap",
+      "fallback": "Düğme çalışmazsa bu bağlantıyı kopyalayıp tarayıcınıza yapıştırın:",
+      "reset_prompt": "Parolanızı unuttuysanız buradan sıfırlayabilirsiniz:",
+      "reset_button": "Parolayı sıfırla",
       "tips": "Bu işlemi siz istemediyseniz e-postayı güvenle yok sayabilirsiniz.",
       "footer": "Bu e-posta sistem tarafından otomatik olarak gönderilmiştir. Lütfen yanıtlamayın."
     }
@@ -1289,6 +1657,29 @@
       "description": "Chúng tôi nhận được yêu cầu đặt lại mật khẩu, nhưng địa chỉ email này không liên kết với tài khoản nào.",
       "tips": "Nếu bạn không yêu cầu thao tác này, bạn có thể bỏ qua email.",
       "footer": "Email này được hệ thống gửi tự động. Vui lòng không trả lời trực tiếp."
+    },
+    "email_register": {
+      "subject": "Đăng ký tài khoản {application_title}",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Mã đăng ký {application_title}",
+      "description": "Mã đăng ký tài khoản {application_title}",
+      "branded_description": "Mã đăng ký của bạn",
+      "validity": "Hãy sao chép và dán mã này. Mã chỉ có hiệu lực trong 5 phút tới.",
+      "tips": "Nếu bạn không yêu cầu mã này, bạn có thể bỏ qua email.",
+      "branded_tips": "Nếu bạn không yêu cầu mã này, bạn có thể bỏ qua email."
+    },
+    "email_register_when_account_exist": {
+      "subject": "Đăng ký tài khoản {application_title}",
+      "logo_alt": "Biểu trưng Dify",
+      "title": "Địa chỉ email này đã được đăng ký",
+      "greeting": "Xin chào {account_name},",
+      "description": "Chúng tôi nhận được yêu cầu đăng ký, nhưng địa chỉ email này đã liên kết với một tài khoản. Vui lòng đăng nhập tại đây:",
+      "button": "Đăng nhập",
+      "fallback": "Nếu nút không hoạt động, hãy sao chép và dán liên kết dưới đây vào trình duyệt:",
+      "reset_prompt": "Nếu quên mật khẩu, bạn có thể đặt lại tại đây:",
+      "reset_button": "Đặt lại mật khẩu",
+      "tips": "Nếu bạn không yêu cầu thao tác này, bạn có thể bỏ qua email.",
+      "footer": "Email này được hệ thống gửi tự động. Vui lòng không trả lời trực tiếp."
     }
   },
   "zh-Hans": {
@@ -1365,6 +1756,29 @@
       "description": "我们注意到您尝试重置密码，但该邮箱尚未关联任何账户。",
       "tips": "如果您没有请求此操作，您可以安全地忽略此电子邮件。",
       "footer": "请不要直接回复此电子邮件，它是由系统自动发送的。"
+    },
+    "email_register": {
+      "subject": "注册您的 {application_title} 账户",
+      "logo_alt": "Dify 标志",
+      "title": "{application_title} 注册验证码",
+      "description": "您的 {application_title} 注册验证码",
+      "branded_description": "您的注册验证码",
+      "validity": "复制并粘贴此验证码，注意验证码仅在接下来的 5 分钟内有效。",
+      "tips": "如果您未发起此请求，请不必担心，可直接忽略此邮件。",
+      "branded_tips": "如果您未发起此请求，请不必担心，可直接忽略此邮件。"
+    },
+    "email_register_when_account_exist": {
+      "subject": "注册您的 {application_title} 账户",
+      "logo_alt": "Dify 标志",
+      "title": "该邮箱已注册账户",
+      "greeting": "您好，{account_name}",
+      "description": "我们注意到您尝试注册，但该邮箱已关联现有账户。请在此登录：",
+      "button": "登录",
+      "fallback": "如果按钮无法使用，请将以下链接复制到浏览器打开：",
+      "reset_prompt": "如果您忘记了密码，可以在此重置：",
+      "reset_button": "重置密码",
+      "tips": "如果您没有请求此操作，您可以安全地忽略此电子邮件。",
+      "footer": "请不要直接回复此电子邮件，它是由系统自动发送的。"
     }
   },
   "zh-Hant": {
@@ -1439,6 +1853,29 @@
       "title": "您似乎使用尚未註冊的電子郵件地址重設密碼",
       "greeting": "您好：",
       "description": "我們收到您的密碼重設申請，但這個電子郵件地址並未與任何帳號連結。",
+      "tips": "如果您未要求執行這項操作，可忽略這封郵件。",
+      "footer": "這封郵件由系統自動寄出，請勿直接回覆。"
+    },
+    "email_register": {
+      "subject": "註冊您的 {application_title} 帳號",
+      "logo_alt": "Dify 標誌",
+      "title": "{application_title} 註冊驗證碼",
+      "description": "您的 {application_title} 註冊驗證碼",
+      "branded_description": "您的註冊驗證碼",
+      "validity": "請複製並貼上這組驗證碼。驗證碼僅在接下來 5 分鐘內有效。",
+      "tips": "如果您未要求取得驗證碼，可忽略這封郵件。",
+      "branded_tips": "如果您未要求取得驗證碼，可忽略這封郵件。"
+    },
+    "email_register_when_account_exist": {
+      "subject": "註冊您的 {application_title} 帳號",
+      "logo_alt": "Dify 標誌",
+      "title": "這個電子郵件地址似乎已註冊",
+      "greeting": "{account_name} 您好：",
+      "description": "我們收到您的註冊申請，但這個電子郵件地址已綁定現有帳號。請點選此處登入：",
+      "button": "登入",
+      "fallback": "如果按鈕無法使用，請將下方連結複製並貼到瀏覽器：",
+      "reset_prompt": "如果您忘記密碼，可在此重設：",
+      "reset_button": "重設密碼",
       "tips": "如果您未要求執行這項操作，可忽略這封郵件。",
       "footer": "這封郵件由系統自動寄出，請勿直接回覆。"
     }

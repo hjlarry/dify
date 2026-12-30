@@ -9,6 +9,8 @@ type EmailAccount struct{ ID, Email, Name, Status, Language string }
 
 var (
 	ErrAccountMissing   = Reject(400, "account_not_found", "Account not found.")
+	ErrRegisterRate     = Reject(429, "email_register_rate_limit_exceeded", "Too many email register emails have been sent. Please try again in 1 minutes.")
+	ErrRegisterLimited  = Reject(429, "email_register_limit", "Too many failed email register attempts. Please try again in 24 hours.")
 	ErrEmailToken       = Reject(400, "invalid_or_expired_token", "The token is invalid or has expired.")
 	ErrPasswordMismatch = Reject(400, "password_mismatch", "The passwords do not match.")
 	ErrResetRate        = Reject(429, "password_reset_rate_limit_exceeded", "Too many password reset emails have been sent. Please try again in 1 minutes.")

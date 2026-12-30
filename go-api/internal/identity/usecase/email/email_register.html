@@ -1,0 +1,9 @@
+{{ define "content" }}
+      <h1 class="title">{{ .Copy.title }}</h1>
+      <p class="text">{{ if .Branded }}{{ .Copy.branded_description }}{{ else }}{{ .Copy.description }}{{ end }}</p>
+      <p class="text">{{ .Copy.validity }}</p>
+      <div class="code-box">
+        <span class="code" dir="ltr">{{ .Values.code }}</span>
+      </div>
+      <p class="tips">{{ if .Branded }}{{ .Copy.branded_tips }}{{ else }}{{ .Copy.tips }}{{ end }}</p>
+{{ end }}
