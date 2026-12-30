@@ -81,6 +81,9 @@ func (s *Store) ImportAgent(ctx context.Context, sc domain.Scope, in domain.Agen
 	var warnings []domain.View
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if err := s.registerPackageFiles(ctx, q, sc, in.Files); err != nil {
+			return err
+		}
 		name, err := freeRosterName(ctx, q, sc.Tenant, domain.AgentImportNames(in.Agent.Name))
 		if err != nil {
 			return err
@@ -89,7 +92,7 @@ func (s *Store) ImportAgent(ctx context.Context, sc domain.Scope, in domain.Agen
 			in.App.Name = name
 		}
 		if err = checkIcon(ctx, q, sc.Tenant, in.App.IconType, in.App.Icon); err != nil {
-			if !errors.Is(err, domain.ErrIcon) {
+			if in.RequireIcon || !errors.Is(err, domain.ErrIcon) {
 				return err
 			}
 			in.App.FallbackIcon()
@@ -122,7 +125,7 @@ func (s *Store) ImportAgent(ctx context.Context, sc domain.Scope, in domain.Agen
 			err = checkIcon(ctx, q, sc.Tenant, in.Agent.IconType, in.Agent.Icon)
 			if err == nil {
 				args.RosterIconType, args.RosterIcon, args.RosterBackground = in.Agent.IconType, in.Agent.Icon, in.Agent.IconBackground
-			} else if !errors.Is(err, domain.ErrIcon) {
+			} else if in.RequireIcon || !errors.Is(err, domain.ErrIcon) {
 				return err
 			}
 		}

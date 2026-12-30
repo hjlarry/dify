@@ -169,11 +169,13 @@ func packageInteger(v any) int {
 }
 
 type AgentImport struct {
-	App     Metadata
-	Agent   AgentMetadata
-	Package AgentPackage
-	Site    map[string]any
-	Archive bool
+	App         Metadata
+	Agent       AgentMetadata
+	Package     AgentPackage
+	Site        map[string]any
+	Archive     bool
+	Files       []PackageFile
+	RequireIcon bool
 }
 
 // A standalone YAML App takes its visual identity from the App header.
@@ -257,7 +259,7 @@ func (d AgentDocument) PrepareImport(o ImportOptions, archive bool) (AgentImport
 	if err = agent.Validate(); err != nil {
 		return in, err
 	}
-	return AgentImport{App: app, Agent: agent, Package: p, Site: d.Site, Archive: archive}, nil
+	return AgentImport{App: app, Agent: agent, Package: p, Site: d.Site, Archive: archive, RequireIcon: archive && o.Icon != nil}, nil
 }
 
 // YAML imports use the App importer's version and confirmation policy.

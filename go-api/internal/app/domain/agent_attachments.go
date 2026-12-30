@@ -25,12 +25,19 @@ func (f PackageFile) IsUpload() bool { return f.Kind == "upload_file" || f.Kind 
 
 func (f *PackageFile) Allocate(tenant string) {
 	f.ID = uuid.NewString()
+	f.Key = f.storageKey(tenant)
+}
+
+func (f PackageFile) OwnedBy(tenant string) bool {
+	return uuid.Validate(f.ID) == nil && f.Key == f.storageKey(tenant)
+}
+
+func (f PackageFile) storageKey(tenant string) string {
 	suffix := assetExtension(f.Name)
 	if f.IsUpload() {
-		f.Key = "upload_files/" + tenant + "/" + f.ID + suffix
-	} else {
-		f.Key = "tools/" + tenant + "/" + strings.ReplaceAll(f.ID, "-", "") + suffix
+		return "upload_files/" + tenant + "/" + f.ID + suffix
 	}
+	return "tools/" + tenant + "/" + strings.ReplaceAll(f.ID, "-", "") + suffix
 }
 
 func (p AgentPackage) PlanAttachments(assets AgentAssets) ([]PackageFile, error) {

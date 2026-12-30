@@ -33,3 +33,14 @@ WITH selected AS (
  RETURNING skill_id
 )
 SELECT s.name FROM selected s JOIN published p ON p.skill_id=s.id;
+
+-- name: LockPackageImport :exec
+-- Wait for a possibly disconnected COMMIT before deciding which files to remove.
+SELECT pg_advisory_xact_lock(hashtextextended('app-package:' || sqlc.arg(file_id)::text, 0));
+
+-- name: RegisteredPackageFiles :many
+SELECT key::text AS object_key FROM upload_files WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+ AND id=ANY(sqlc.arg(ids)::text[]::uuid[])
+UNION ALL
+SELECT file_key::text AS object_key FROM tool_files WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+ AND id=ANY(sqlc.arg(ids)::text[]::uuid[]);

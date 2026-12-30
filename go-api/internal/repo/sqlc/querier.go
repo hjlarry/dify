@@ -721,6 +721,8 @@ type Querier interface {
 	LockOAuthSession(ctx context.Context, arg LockOAuthSessionParams) (string, error)
 	LockOpenAgent(ctx context.Context, arg LockOpenAgentParams) (string, error)
 	LockOwnedTask(ctx context.Context, arg LockOwnedTaskParams) (LockOwnedTaskRow, error)
+	// Wait for a possibly disconnected COMMIT before deciding which files to remove.
+	LockPackageImport(ctx context.Context, fileID string) error
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
 	LockPreviewWorkspace(ctx context.Context, arg LockPreviewWorkspaceParams) (string, error)
@@ -938,6 +940,7 @@ type Querier interface {
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
+	RegisteredPackageFiles(ctx context.Context, arg RegisteredPackageFilesParams) ([]string, error)
 	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
 	// A shared workspace stays live while it has an active sibling binding.

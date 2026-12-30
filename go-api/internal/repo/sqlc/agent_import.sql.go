@@ -64,6 +64,49 @@ func (q *Queries) AgentImportReferences(ctx context.Context, arg AgentImportRefe
 	return items, nil
 }
 
+const lockPackageImport = `-- name: LockPackageImport :exec
+SELECT pg_advisory_xact_lock(hashtextextended('app-package:' || $1::text, 0))
+`
+
+// Wait for a possibly disconnected COMMIT before deciding which files to remove.
+func (q *Queries) LockPackageImport(ctx context.Context, fileID string) error {
+	_, err := q.db.Exec(ctx, lockPackageImport, fileID)
+	return err
+}
+
+const registeredPackageFiles = `-- name: RegisteredPackageFiles :many
+SELECT key::text AS object_key FROM upload_files WHERE tenant_id=$1::text::uuid
+ AND id=ANY($2::text[]::uuid[])
+UNION ALL
+SELECT file_key::text AS object_key FROM tool_files WHERE tenant_id=$1::text::uuid
+ AND id=ANY($2::text[]::uuid[])
+`
+
+type RegisteredPackageFilesParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+func (q *Queries) RegisteredPackageFiles(ctx context.Context, arg RegisteredPackageFilesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, registeredPackageFiles, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const restoreAgentImportSkills = `-- name: RestoreAgentImportSkills :many
 WITH selected AS (
  SELECT s.id,s.name,s.tenant_id,(b.value->>'priority')::integer AS priority FROM jsonb_array_elements($1::jsonb) AS b
