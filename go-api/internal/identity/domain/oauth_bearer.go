@@ -17,6 +17,9 @@ type OAuthSession struct {
 }
 
 type OAuthStore interface {
+	RotateDeviceToken(ctx context.Context, in DeviceToken) (DeviceRotation, error)
+	UndoDeviceToken(ctx context.Context, rotation DeviceRotation) (bool, error)
+	DeviceTokenLive(ctx context.Context, id, digest string) (bool, error)
 	ConnectMCP(ctx context.Context, in MCPConnect) (MCPTokenUpdate, error)
 	MCPRefreshGrant(ctx context.Context, digest string) (grantID, path string, err error)
 	RotateMCP(ctx context.Context, in MCPRotation) (MCPTokenUpdate, error)

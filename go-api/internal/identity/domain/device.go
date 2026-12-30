@@ -77,3 +77,14 @@ type DeviceSessions interface {
 	ClaimDeviceApproval(ctx context.Context, guard, owner string, ttl time.Duration) (bool, error)
 	ReleaseDeviceApproval(ctx context.Context, guard, owner string) error
 }
+
+// DeviceToken and its rollback snapshot carry only the stored digest.
+type DeviceToken struct {
+	ID, Email, Issuer, Account, Client, Label, Prefix, Digest string
+	Expires, Created, LastUsed, Revoked                       time.Time
+}
+
+type DeviceRotation struct {
+	ID, Digest string
+	Previous   *DeviceToken
+}

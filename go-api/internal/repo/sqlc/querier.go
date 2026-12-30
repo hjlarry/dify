@@ -446,6 +446,7 @@ type Querier interface {
 	DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) (int64, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DetachEditorBuild(ctx context.Context, arg DetachEditorBuildParams) error
+	DeviceTokenLive(ctx context.Context, arg DeviceTokenLiveParams) (bool, error)
 	DirectCount(ctx context.Context, arg DirectCountParams) (int64, error)
 	DirectLogCallOwner(ctx context.Context, arg DirectLogCallOwnerParams) (string, error)
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
@@ -615,6 +616,7 @@ type Querier interface {
 	InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (pgtype.Timestamp, error)
 	InsertDataset(ctx context.Context, arg InsertDatasetParams) (string, error)
 	InsertDebugToolFile(ctx context.Context, arg InsertDebugToolFileParams) (int64, error)
+	InsertDeviceToken(ctx context.Context, arg InsertDeviceTokenParams) error
 	InsertDocumentSegment(ctx context.Context, arg InsertDocumentSegmentParams) error
 	InsertDraft(ctx context.Context, arg InsertDraftParams) (Workflow, error)
 	InsertGrantedToolFile(ctx context.Context, arg InsertGrantedToolFileParams) (int64, error)
@@ -736,6 +738,9 @@ type Querier interface {
 	// Lock the editor generation before the conversation, as on refresh/apply.
 	LockDebugAgentGeneration(ctx context.Context, arg LockDebugAgentGenerationParams) (LockDebugAgentGenerationRow, error)
 	LockDebugUploads(ctx context.Context, arg LockDebugUploadsParams) ([]string, error)
+	// Device tokens alone can rotate in place. A grant-backed token may
+	// share the client name and label but belongs to a separate lifecycle.
+	LockDeviceToken(ctx context.Context, arg LockDeviceTokenParams) (LockDeviceTokenRow, error)
 	LockDisplacedInlineAgents(ctx context.Context, arg LockDisplacedInlineAgentsParams) ([]string, error)
 	LockDocumentSegments(ctx context.Context, arg LockDocumentSegmentsParams) ([]LockDocumentSegmentsRow, error)
 	LockDocuments(ctx context.Context, arg LockDocumentsParams) ([]LockDocumentsRow, error)
@@ -1054,6 +1059,7 @@ type Querier interface {
 	RenewGuestGrant(ctx context.Context, arg RenewGuestGrantParams) (EndUserConnection, error)
 	RenewMessageTask(ctx context.Context, arg RenewMessageTaskParams) (bool, error)
 	RenewTraceDelivery(ctx context.Context, arg RenewTraceDeliveryParams) (int64, error)
+	ReplaceDeviceToken(ctx context.Context, arg ReplaceDeviceTokenParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error
 	ReplaceWorkflowTool(ctx context.Context, arg ReplaceWorkflowToolParams) (int64, error)
@@ -1296,6 +1302,7 @@ type Querier interface {
 	UnbindExternalDataset(ctx context.Context, arg UnbindExternalDatasetParams) error
 	UnbindTags(ctx context.Context, arg UnbindTagsParams) error
 	UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error)
+	UndoDeviceInsert(ctx context.Context, arg UndoDeviceInsertParams) (int64, error)
 	UnpublishWorkflowTool(ctx context.Context, arg UnpublishWorkflowToolParams) (int64, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateAccountTour(ctx context.Context, arg UpdateAccountTourParams) (pgtype.Timestamp, error)
