@@ -181,6 +181,54 @@ func (q *Queries) MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolC
 	return items, nil
 }
 
+const publicToolDeclarations = `-- name: PublicToolDeclarations :many
+SELECT 'api'::text AS kind,id::text AS provider,name AS label,description,
+       tools_str AS actions,false::boolean AS authed
+FROM tool_api_providers WHERE tenant_id=$1::text::uuid
+UNION ALL
+SELECT 'mcp'::text,server_identifier,name,''::text,tools,authed
+FROM tool_mcp_providers WHERE tenant_id=$1::text::uuid
+ORDER BY kind,provider
+`
+
+type PublicToolDeclarationsRow struct {
+	Kind        string `json:"kind"`
+	Provider    string `json:"provider"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Actions     string `json:"actions"`
+	Authed      bool   `json:"authed"`
+}
+
+// No account, credential, connection or request-header columns. Both tool
+// formats keep their action list as text, so one malformed row can be skipped.
+func (q *Queries) PublicToolDeclarations(ctx context.Context, tenant string) ([]PublicToolDeclarationsRow, error) {
+	rows, err := q.db.Query(ctx, publicToolDeclarations, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PublicToolDeclarationsRow{}
+	for rows.Next() {
+		var i PublicToolDeclarationsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Provider,
+			&i.Label,
+			&i.Description,
+			&i.Actions,
+			&i.Authed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const workflowToolCatalog = `-- name: WorkflowToolCatalog :many
 SELECT p.id::text AS id,p.name,p.label,p.description,p.icon,p.app_id::text AS app_id,
        p.parameter_configuration,w.graph,w.features,coalesce(p.privacy_policy,'')::text AS privacy,p.version,

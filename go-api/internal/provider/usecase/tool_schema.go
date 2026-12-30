@@ -10,16 +10,41 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
-func mcpTools(p domain.StoredProvider) []Object {
-	var entries []struct {
-		Name, Title, Description string
-		InputSchema              struct {
-			Type       string
-			Properties map[string]Object
-			Required   []string
-		}
-		OutputSchema Object
+type mcpDeclaration struct {
+	Name, Title, Description string
+	InputSchema              struct {
+		Type       string
+		Properties map[string]Object
+		Required   []string
 	}
+	OutputSchema Object
+}
+
+func (t mcpDeclaration) parameters() []Object {
+	params := make([]Object, 0, len(t.InputSchema.Properties))
+	for _, key := range slices.Sorted(maps.Keys(t.InputSchema.Properties)) {
+		prop := t.InputSchema.Properties[key]
+		kinds := domain.MCPInputTypes(prop)
+		kind := "string"
+		if len(kinds) != 0 {
+			kind = kinds[0]
+		}
+		description, _ := prop["description"].(string)
+		param := Object{
+			"name": key, "type": kind, "form": "llm", "required": slices.Contains(t.InputSchema.Required, key),
+			"label": localized(key), "human_description": localized(description), "llm_description": description,
+		}
+		if len(kinds) > 1 || kind == "array" || kind == "object" {
+			param["input_schema"] = prop
+		}
+		params = append(params, param)
+	}
+
+	return params
+}
+
+func mcpTools(p domain.StoredProvider) []Object {
+	var entries []mcpDeclaration
 	if json.Unmarshal([]byte(p.MCP.Tools), &entries) != nil {
 		return []Object{}
 	}
@@ -28,24 +53,7 @@ func mcpTools(p domain.StoredProvider) []Object {
 		if t.Name == "" || t.InputSchema.Type != "object" {
 			continue
 		}
-		params := make([]Object, 0, len(t.InputSchema.Properties))
-		for _, key := range slices.Sorted(maps.Keys(t.InputSchema.Properties)) {
-			prop := t.InputSchema.Properties[key]
-			kinds := domain.MCPInputTypes(prop)
-			kind := "string"
-			if len(kinds) != 0 {
-				kind = kinds[0]
-			}
-			description, _ := prop["description"].(string)
-			param := Object{
-				"name": key, "type": kind, "form": "llm", "required": slices.Contains(t.InputSchema.Required, key),
-				"label": localized(key), "human_description": localized(description), "llm_description": description,
-			}
-			if len(kinds) > 1 || kind == "array" || kind == "object" {
-				param["input_schema"] = prop
-			}
-			params = append(params, param)
-		}
+		params := t.parameters()
 		if t.OutputSchema == nil {
 			t.OutputSchema = Object{}
 		}

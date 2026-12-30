@@ -871,6 +871,9 @@ type Querier interface {
 	PruneResourceBindings(ctx context.Context, arg PruneResourceBindingsParams) error
 	PruneSkillFiles(ctx context.Context, arg PruneSkillFilesParams) error
 	PublicAppInfo(ctx context.Context, arg PublicAppInfoParams) (PublicAppInfoRow, error)
+	// No account, credential, connection or request-header columns. Both tool
+	// formats keep their action list as text, so one malformed row can be skipped.
+	PublicToolDeclarations(ctx context.Context, tenant string) ([]PublicToolDeclarationsRow, error)
 	// Classify all direct references in a single snapshot. A missing tenant
 	// target is a confirmed deletion, distinct from a failed catalog read.
 	PublicationTargets(ctx context.Context, arg PublicationTargetsParams) ([]PublicationTargetsRow, error)

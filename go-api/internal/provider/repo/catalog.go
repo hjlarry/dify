@@ -93,3 +93,15 @@ func (s *Store) LogToolIcons(ctx context.Context, tenant string, refs []domain.T
 	}
 	return out, nil
 }
+
+func (s *Store) PublicToolDeclarations(ctx context.Context, tenant string) ([]domain.ToolDeclarations, error) {
+	rows, err := sqlc.New(s.Pool).PublicToolDeclarations(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.ToolDeclarations, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, domain.ToolDeclarations{Kind: r.Kind, Provider: r.Provider, Label: r.Label, Description: r.Description, Actions: r.Actions, Authed: r.Authed})
+	}
+	return out, nil
+}

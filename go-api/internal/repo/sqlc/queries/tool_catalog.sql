@@ -49,3 +49,14 @@ SELECT 'mcp',m.id::text,m.server_identifier,coalesce(m.icon,''),
  EXISTS(SELECT 1 FROM upload_files f WHERE f.tenant_id=m.tenant_id AND f.id::text=m.icon)
 FROM tool_mcp_providers m WHERE m.tenant_id=sqlc.arg(tenant)::text::uuid
  AND (m.id=ANY(sqlc.arg(ids)::text[]::uuid[]) OR m.server_identifier=ANY(sqlc.arg(aliases)::text[]));
+
+-- name: PublicToolDeclarations :many
+-- No account, credential, connection or request-header columns. Both tool
+-- formats keep their action list as text, so one malformed row can be skipped.
+SELECT 'api'::text AS kind,id::text AS provider,name AS label,description,
+       tools_str AS actions,false::boolean AS authed
+FROM tool_api_providers WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+UNION ALL
+SELECT 'mcp'::text,server_identifier,name,''::text,tools,authed
+FROM tool_mcp_providers WHERE tenant_id=sqlc.arg(tenant)::text::uuid
+ORDER BY kind,provider;
