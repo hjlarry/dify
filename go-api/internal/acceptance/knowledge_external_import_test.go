@@ -1,0 +1,188 @@
+//go:build knowledgeinterop && elasticinterop
+
+package acceptance_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
+)
+
+// The mock plugin returns one selected website page and one semantic
+// chunk. The real API, compiler, storage and vector adapters handle both.
+func importDaemon(t *testing.T) *mock.Daemon {
+	t.Helper()
+	src, vec := sourceDaemon(t), pluginVectorDaemon(t)
+	sources, _ := url.Parse(src.URL)
+	models, _ := url.Parse(vec.URL)
+	sourceProxy := httputil.NewSingleHostReverseProxy(sources)
+	modelProxy := httputil.NewSingleHostReverseProxy(models)
+	unit := regexp.MustCompile(`u-[0-9]{6}-[0-9]{6}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "datasource") {
+			sourceProxy.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/dispatch/llm/invoke") {
+			b, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			ids := unit.FindAllString(string(b), -1)
+			if len(ids) > 0 {
+				payload, _ := json.Marshal(object{"chunks": []object{{"startUnitId": ids[0], "endUnitId": ids[len(ids)-1], "entities": []any{}, "relations": []any{}, "sectionPath": nil, "sectionSummary": nil}}})
+				mock.Send(w, mock.Delta(0, string(payload), "stop", object{"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}))
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(b))
+		}
+		modelProxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	src.URL = server.URL
+	return src
+}
+
+// Keep the pinned Hono server on loopback even though its production
+// entrypoint omits the hostname. No changes to the external bundle.
+const localKnowledgeListener = `
+import { Server } from 'node:net'
+const listen = Server.prototype.listen
+Server.prototype.listen = function(port, host, callback) {
+  if (port !== Number(process.env.PORT) || host !== undefined) throw new Error('Unexpected listen arguments')
+  return listen.call(this, port, '127.0.0.1', callback)
+}
+await import('./server.mjs')
+`
+
+func TestKnowledgeFSExternalImport(t *testing.T) {
+	dir := os.Getenv("KNOWLEDGE_FS_TEST_DIST")
+	if dir == "" {
+		t.Fatal("set KNOWLEDGE_FS_TEST_DIST to the standard apps/api/dist build")
+	}
+	dist, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dist, err = filepath.Abs(dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := os.Getenv("KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST")
+	if host == "" {
+		t.Fatal("set KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST to an isolated Elasticsearch cluster")
+	}
+	pool := pgtest.Empty(t)
+	pgtest.Exec(t, pool, "CREATE EXTENSION vector")
+	dsn := "postgres://postgres@localhost:5432/postgres?sslmode=disable&host=" + url.QueryEscape(pool.Config().ConnConfig.Host)
+	db := pgtest.Open(t)
+	d := isolated(t, db, importDaemon(t))
+	socket, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := socket.Addr().String()
+	_, port, _ := net.SplitHostPort(addr)
+	_ = socket.Close()
+	d.enableSpaces("http://"+addr, spaceKey(t))
+	d.enableLifecycle()
+	runtimeEnv := []string{"PATH=" + os.Getenv("PATH"),
+		"KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on", "KNOWLEDGE_INTEGRATED_MODE_ENABLED=true",
+		"DURABLE_DELETION_ENABLED=on", "DURABLE_DELETION_HMAC_KEY_BASE64=" + base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(uuid.NewString(), "-", ""))),
+		"DIFY_INNER_API_URL=" + d.URL, "DIFY_INNER_API_KEY=local-inner",
+	}
+	d.env = append(d.env, runtimeEnv...)
+	d.env = append(d.env, "INNER_API_KEY_FOR_PLUGIN=local-inner", "VECTOR_STORE=elasticsearch", "ELASTICSEARCH_HOST="+host, "ELASTICSEARCH_PASSWORD="+os.Getenv("KNOWLEDGE_FS_TEST_ELASTICSEARCH_PASSWORD"),
+		"KNOWLEDGE_FS_BACKGROUND_WORKER_ENABLED=true", "KNOWLEDGE_FS_BACKGROUND_ENGINE_PATH="+filepath.Join(dist, "celery-worker.mjs"), "KNOWLEDGE_FS_BACKGROUND_DATABASE_URL="+dsn, "KNOWLEDGE_FS_BACKGROUND_POLL_INTERVAL_SECONDS=2")
+	d.start("api")
+	d.Login()
+	d.openModel()
+	d.bindSource("web")
+	keys, _ := d.service("", "GET", "/console/api/knowledge-fs/.well-known/jwks.json", nil, 200)
+	external := append(runtimeEnv, "DATABASE_URL="+dsn, "NODE_ENV=production", "DEPLOYMENT_EDITION=ENTERPRISE",
+		"KNOWLEDGE_BACKGROUND_EXECUTION=celery", "DIFY_ROOT_KNOWLEDGE_BACKGROUND_EXECUTION_OVERRIDE=celery", "PORT="+port,
+		"KNOWLEDGE_FS_CAPABILITY_V2_ENABLED=true", "KNOWLEDGE_FS_CAPABILITY_V2_PUBLIC_JWKS="+string(keys))
+	migrate := exec.CommandContext(t.Context(), "node", filepath.Join(dist, "migrate.mjs"))
+	migrate.Dir, migrate.Env = dist, external
+	if out, err := migrate.CombinedOutput(); err != nil {
+		t.Fatalf("KnowledgeFS migration: %v %s", err, out)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	server := exec.CommandContext(ctx, "node", "--input-type=module", "-e", localKnowledgeListener)
+	server.Dir, server.Env = dist, external
+	var logs bytes.Buffer
+	server.Stdout, server.Stderr = &logs, &logs
+	if err := server.Start(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	defer func() {
+		cancel()
+		_ = server.Wait()
+		if t.Failed() {
+			t.Log(logs.String())
+		}
+	}()
+	d.await("KnowledgeFS service", func() bool {
+		conn, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	})
+	model := func(name string) object {
+		return object{"pluginId": "langgenius/demo", "provider": "demo", "model": name}
+	}
+	input := object{"name": "Source import", "slug": "initial-import", "idempotency_key": "first-page",
+		"embedding": model("vector"), "retrieval": object{"defaultMode": "fast", "topK": 10, "reasoningModel": model("test-chat"), "rerank": object{"enabled": true, "model": model("ranking")}, "scoreThreshold": object{"enabled": false}},
+		"initial_source": object{"kind": "website_crawl", "name": "Demo", "provider": "web", "pluginId": sourcePluginID, "datasource": "entry", "parameters": object{"url": "https://unit.test"}, "root_url": "https://unit.test", "crawl_options": object{}, "selection": []object{{"source_url": "https://unit.test"}}},
+	}
+	created := d.JSON("POST", "knowledge-fs/spaces", input, 202)
+	if created["model_setup_required"] != false || created["state"] != "provisioning" {
+		t.Fatal(created)
+	}
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL=http://127.0.0.1:1", "ENTERPRISE_API_SECRET_KEY=local-enterprise")
+	stop := d.start("worker")
+	var state, workflow, remote string
+	wait := func(what string, check func() bool) {
+		t.Helper()
+		d.await(what, func() bool {
+			err := db.QueryRow(t.Context(), `SELECT j.state,j.workflow_id,coalesce(c.knowledge_space_id::text,'')
+    FROM go_knowledge_fs_initial_sources j JOIN knowledge_fs_control_spaces c ON c.id=j.control_space_id WHERE j.operation_id=$1`, created["operation_id"]).Scan(&state, &workflow, &remote)
+			if err != nil || state == "failed" {
+				t.Fatal(what, err, state, workflow)
+			}
+			return check()
+		})
+	}
+	wait("initial source submission", func() bool { return workflow != "" })
+	wait("compiled website", func() bool { return state == "completed" })
+	stop()
+	var published int
+	if err = pool.QueryRow(t.Context(), `SELECT count(*) FROM document_compilation_attempts WHERE knowledge_space_id=$1 AND run_state='succeeded' AND checkpoint='published'`, remote).Scan(&published); err != nil || published != 1 {
+		t.Fatal(err, published)
+	}
+	if again := d.JSON("POST", "knowledge-fs/spaces", input, 202); again["state"] != "active" || again["operation_id"] != created["operation_id"] {
+		t.Fatal(again)
+	}
+}

@@ -115,6 +115,8 @@ The sample Community stack leaves this off. In Enterprise and Cloud, the Go work
 
 To verify real execution, set `KNOWLEDGE_FS_TEST_DIST` to the absolute path of the standard `apps/api/dist` build, make PostgreSQL with pgvector available for tests, and run `go test -race -tags knowledgeinterop -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternalWorker$'`. The test migrates a disposable database.
 
+To test a full website import, additionally set `KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST` and `KNOWLEDGE_FS_TEST_ELASTICSEARCH_PASSWORD` for a **disposable** Elasticsearch 8 cluster with the `elastic` user. Run `go test -race -tags 'knowledgeinterop elasticinterop' -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternalImport$'`. This starts the Go API and worker, runs the pinned KnowledgeFS server with capability verification and checks publication and idempotent replay. Only datasource and model plugins return fixture data. Discard the cluster afterwards to remove test indexes.
+
 ### Personal tools in published Web apps
 
 Set `CONSOLE_END_USER_AUTH_ENABLED=true` to expose the tool authorization editor. Guest access uses `END_USER_AUTH_ALLOW_ANONYMOUS`, enabled by default in Community and disabled by default in Cloud and Enterprise. The retained Web flow uses browser guests. It requires the existing tenant encryption keys, shared storage, Redis and matching plugin installations on API and worker hosts. Keep both Web and Console OAuth callback origins reachable.
