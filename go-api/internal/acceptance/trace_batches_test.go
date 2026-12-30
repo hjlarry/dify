@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -19,11 +20,17 @@ func TestTraceBatchJourney(t *testing.T) {
 	tenant, app, run, inv, batch := id(), id(), id(), id(), id()
 	pgtest.Exec(t, db, `INSERT INTO tenants(id,name) VALUES($1,'Trace')`, tenant)
 	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Trace','workflow',true,true)`, app, tenant)
-	pgtest.Exec(t, db, `INSERT INTO application_trace_runs(id,tenant_id,app_id,source_kind,source_id,provider,config_revision,provider_config,trace_id,root_span_id,session_id,capture_content,capture_agent,state,span_count,payload_bytes,attempts,span_urls,created_at,updated_at,outer_trace,terminal_at)
- VALUES($1,$2,$3,'workflow',gen_random_uuid(),'langsmith','v1','{}','11112222333344445555666677778888','aaaaaaaaaaaaaaaa','session',false,true,'collecting',0,0,0,'{}',now(),now(),
- '{"trace_id":"11112222333344445555666677778888","root_span_id":"aaaaaaaaaaaaaaaa","spans":[{"id":"aaaaaaaaaaaaaaaa","parent_id":null,"name":"Start","kind":"chain","status":"ok","start_time":"2026-05-01T01:02:03Z"}]}',now())`, run, tenant, app)
-	pgtest.Exec(t, db, `INSERT INTO application_trace_invocations(id,run_id,agent_id,parent_span_id,span_id,attempt,finalized,created_at)
- VALUES($1,$2,gen_random_uuid(),'aaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbb',0,false,now())`, inv, run)
+	// The business commit survived, but the producer died before saving the
+	// outer trace. Only the persisted node and the runtime batch remain.
+	source, wf, node, user := id(), id(), id(), id()
+	pgtest.Exec(t, db, `INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,status,created_by_role,created_by,created_at,finished_at)
+ VALUES($1,$2,$3,$4,'workflow','app-run','one','succeeded','account',$5,now()-interval '30 seconds',now()-interval '15 seconds')`, source, tenant, app, wf, user)
+	pgtest.Exec(t, db, `INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,workflow_run_id,triggered_from,index,node_id,node_type,title,status,created_by_role,created_by,created_at,finished_at)
+ VALUES($1,$2,$3,$4,$5,'workflow-run',1,'n','agent','Agent','succeeded','account',$6,now()-interval '29 seconds',now()-interval '16 seconds')`, node, tenant, app, wf, source, user)
+	pgtest.Exec(t, db, `INSERT INTO application_trace_runs(id,tenant_id,app_id,source_kind,source_id,provider,config_revision,provider_config,trace_id,root_span_id,session_id,capture_content,capture_agent,state,span_count,payload_bytes,attempts,span_urls,created_at,updated_at)
+ VALUES($1,$2,$3,'workflow',$4,'langsmith','v1','{}','11112222333344445555666677778888',$5,'session',false,true,'collecting',0,0,0,'{}',now(),now())`, run, tenant, app, source, domain.TraceSpanID(source))
+	pgtest.Exec(t, db, `INSERT INTO application_trace_invocations(id,run_id,agent_id,parent_span_id,span_id,attempt,finalized,created_at,node_execution_id)
+ VALUES($1,$2,gen_random_uuid(),$3,'bbbbbbbbbbbbbbbb',0,false,now(),$4)`, inv, run, domain.TraceSpanID(node), node)
 	const path = "/inner/api/agent/tracing/batches"
 	stop := d.start("api")
 	call := func(body any, code int, message string) object {

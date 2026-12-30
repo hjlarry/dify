@@ -55,9 +55,13 @@ func (w TraceWorker) Run(ctx context.Context, logger *slog.Logger) error {
 // Poll commits each claim independently. Neither the polling connection nor
 // a row lock remains held while waiting on the remote service.
 func (w TraceWorker) Poll(ctx context.Context, full bool) error {
+	var recovery error
+	if full {
+		recovery = w.recoverTerminals(ctx)
+	}
 	refs, err := w.Queue.PendingTraces(ctx, w.Wait, w.Lease, full)
 	if err != nil {
-		return err
+		return errors.Join(recovery, err)
 	}
 	var group errgroup.Group
 	group.SetLimit(max(1, w.Parallelism))
@@ -67,7 +71,7 @@ func (w TraceWorker) Poll(ctx context.Context, full bool) error {
 		}
 		group.Go(func() error { return w.deliver(ctx, ref) })
 	}
-	err = group.Wait()
+	err = errors.Join(recovery, group.Wait())
 	if full && ctx.Err() == nil {
 		err = errors.Join(err, w.Queue.PurgeTraces(ctx, time.Now().UTC().AddDate(0, 0, -w.RetentionDays)))
 	}
