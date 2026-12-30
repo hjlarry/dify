@@ -14,6 +14,7 @@ import (
 )
 
 func (a API) editorRoutes(mux *http.ServeMux) {
+	a.console(mux, "POST", "/workflow-fragment", "app_edit", a.generateFragment)
 	mux.HandleFunc("POST /console/api/workflow-generate", a.Required(a.generateWorkflow))
 	mux.HandleFunc("POST /console/api/workflow-generate/stream", a.Required(a.generateWorkflow))
 	mux.HandleFunc("POST /console/api/workflow-generate/suggestions", a.Required(a.workflowSuggestions))

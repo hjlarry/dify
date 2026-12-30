@@ -225,7 +225,6 @@ POST	/api/connections/<uuid:connection_id>/reauthorize
 POST	/api/connections/oauth/authorization-url
 POST	/api/connections/preflight
 POST	/console/api/apps/<uuid:app_id>/publish-to-creators-platform
-POST	/console/api/apps/<uuid:app_id>/workflow-fragment
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades
 POST	/console/api/datasets/<uuid:dataset_id>/knowledge-fs-upgrades/<string:job_id>
 POST	/console/api/knowledge-fs/agent-access/tokens
