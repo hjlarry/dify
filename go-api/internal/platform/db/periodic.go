@@ -54,3 +54,30 @@ func (p Periodic) Run(ctx context.Context, name string, interval time.Duration, 
 		}
 	}
 }
+
+// RunCalendar shares a lease across workers for each calendar job. Include
+// the current minute on startup. A second worker or a restart in that
+// minute will find the same Redis slot marker.
+func (p Periodic) RunCalendar(ctx context.Context, name string, next func(time.Time) (time.Time, error), job func(context.Context) error) error {
+	if p.Cache == nil || name == "" || next == nil || job == nil {
+		return errors.New("invalid calendar job configuration")
+	}
+	after := time.Now().Truncate(time.Minute).Add(-time.Minute)
+	for {
+		at, err := next(after)
+		if err != nil || !at.After(after) {
+			return errors.New("invalid schedule for " + name)
+		}
+		timer := time.NewTimer(time.Until(at))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+			if err = p.runSlot(ctx, name, time.Minute, at, job); err != nil && ctx.Err() == nil {
+				p.Logger.WarnContext(ctx, "calendar job failed", "job", name)
+			}
+			after = time.Now()
+		}
+	}
+}

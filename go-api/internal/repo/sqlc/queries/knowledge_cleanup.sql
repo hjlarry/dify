@@ -114,3 +114,9 @@ WITH due AS (
 INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind,details)
 SELECT tenant_id,old_dataset_id,'files',jsonb_build_object('files',jsonb_agg(DISTINCT old_upload_file_id ORDER BY old_upload_file_id))
 FROM detached GROUP BY tenant_id,old_dataset_id;
+
+-- name: DeleteLegacyEmbeddings :execrows
+DELETE FROM embeddings e WHERE e.id IN (
+ SELECT t.id FROM embeddings t WHERE t.created_at<sqlc.arg(cutoff)::timestamp
+ ORDER BY t.created_at,t.id LIMIT 100 FOR UPDATE SKIP LOCKED
+);

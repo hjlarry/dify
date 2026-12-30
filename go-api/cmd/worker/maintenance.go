@@ -1,0 +1,40 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/db"
+	trigger "github.com/langgenius/dify/go-api/internal/trigger/domain"
+	"golang.org/x/sync/errgroup"
+)
+
+func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, logger *slog.Logger) error {
+	c, err := config.LoadMaintenance()
+	if err != nil {
+		return err
+	}
+	group, ctx := errgroup.WithContext(ctx)
+	schedule := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
+	daily := func(name string, hour, days int, prune func(context.Context, time.Time) error) {
+		pattern := fmt.Sprintf("0 %d */%d * *", hour, c.DayStep)
+		group.Go(func() error {
+			return schedule.RunCalendar(ctx, name, func(base time.Time) (time.Time, error) {
+				return trigger.Next(pattern, c.Zone, base)
+			}, func(work context.Context) error {
+				return prune(work, time.Now().UTC().AddDate(0, 0, -days))
+			})
+		})
+	}
+	if c.OAuth {
+		daily("clean_oauth_access_tokens_task", 5, c.OAuthDays, b.Console.Auth.Accounts.PruneOAuthSessions)
+	}
+	if c.Embeddings {
+		daily("clean_embedding_cache_task", 2, c.SandboxDays, b.Knowledge.Store.PruneLegacyEmbeddings)
+	}
+	return group.Wait()
+}

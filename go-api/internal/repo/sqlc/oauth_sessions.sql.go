@@ -23,6 +23,23 @@ func (q *Queries) CountOAuthSessions(ctx context.Context, account string) (int64
 	return count, err
 }
 
+const deleteExpiredOAuthSessions = `-- name: DeleteExpiredOAuthSessions :execrows
+DELETE FROM oauth_access_tokens o WHERE o.id IN (
+ SELECT t.id FROM oauth_access_tokens t
+ WHERE t.revoked_at<$1::timestamptz
+ OR (t.revoked_at IS NULL AND t.expires_at<$1::timestamptz)
+ ORDER BY t.id LIMIT 500 FOR UPDATE SKIP LOCKED
+)
+`
+
+func (q *Queries) DeleteExpiredOAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredOAuthSessions, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteGrantRefreshTokens = `-- name: DeleteGrantRefreshTokens :exec
 DELETE FROM oauth_refresh_tokens WHERE grant_id=$1::text::uuid
 `

@@ -474,9 +474,11 @@ type Querier interface {
 	DeleteArchiveCatalog(ctx context.Context, arg DeleteArchiveCatalogParams) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
+	DeleteExpiredOAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
 	DeleteGrantRefreshTokens(ctx context.Context, grantID string) error
 	DeleteGuestConnection(ctx context.Context, arg DeleteGuestConnectionParams) (int64, error)
+	DeleteLegacyEmbeddings(ctx context.Context, cutoff pgtype.Timestamp) (int64, error)
 	DeleteOwnedConversation(ctx context.Context, arg DeleteOwnedConversationParams) (string, error)
 	DeletePersonalResource(ctx context.Context, arg DeletePersonalResourceParams) error
 	DeletePersonalWorkspace(ctx context.Context, arg DeletePersonalWorkspaceParams) error

@@ -77,6 +77,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	graphs.Drain = cfg.ShutdownTimeout
 	group, work := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(work) })
+	group.Go(func() error { return runMaintenance(work, b, cfg, logger) })
 	if c := cfg.GuestCleanup; c.Enabled {
 		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
 		group.Go(func() error {

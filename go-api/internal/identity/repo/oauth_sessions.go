@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
@@ -139,4 +140,14 @@ func (s *Store) RevokeMCPConnection(ctx context.Context, account, grant string, 
 		return nil, err
 	}
 	return hashes, nil
+}
+
+func (s *Store) PruneOAuthSessions(ctx context.Context, cutoff time.Time) error {
+	q := sqlc.New(s.pool)
+	for {
+		n, err := q.DeleteExpiredOAuthSessions(ctx, pgtype.Timestamptz{Time: cutoff.UTC(), Valid: true})
+		if err != nil || n == 0 {
+			return err
+		}
+	}
 }

@@ -53,3 +53,11 @@ FOR UPDATE;
 -- name: OAuthGrantDigests :many
 SELECT coalesce(token_hash,'')::text AS digest FROM oauth_access_tokens
 WHERE grant_id=sqlc.arg(grant_id)::text::uuid AND token_hash IS NOT NULL;
+
+-- name: DeleteExpiredOAuthSessions :execrows
+DELETE FROM oauth_access_tokens o WHERE o.id IN (
+ SELECT t.id FROM oauth_access_tokens t
+ WHERE t.revoked_at<sqlc.arg(cutoff)::timestamptz
+ OR (t.revoked_at IS NULL AND t.expires_at<sqlc.arg(cutoff)::timestamptz)
+ ORDER BY t.id LIMIT 500 FOR UPDATE SKIP LOCKED
+);

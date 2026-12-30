@@ -9,9 +9,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/keyword"
@@ -180,4 +182,15 @@ func (s *Store) DetachUploads(ctx context.Context, j domain.Job) ([]string, erro
 func (s *Store) QueueDeferredUpgradeCleanup(ctx context.Context) error {
 	_, err := sqlc.New(s.Pool).QueueDeferredUpgradeCleanup(ctx, 100)
 	return err
+}
+
+// Only the old SQL cache is eligible. Do not remove vector records.
+func (s *Store) PruneLegacyEmbeddings(ctx context.Context, cutoff time.Time) error {
+	q := sqlc.New(s.Pool)
+	for {
+		n, err := q.DeleteLegacyEmbeddings(ctx, pgtype.Timestamp{Time: cutoff.UTC(), Valid: true})
+		if err != nil || n == 0 {
+			return err
+		}
+	}
 }

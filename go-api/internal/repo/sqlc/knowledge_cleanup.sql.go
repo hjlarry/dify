@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deferUpgradeCleanup = `-- name: DeferUpgradeCleanup :exec
@@ -26,6 +28,21 @@ type DeferUpgradeCleanupParams struct {
 func (q *Queries) DeferUpgradeCleanup(ctx context.Context, arg DeferUpgradeCleanupParams) error {
 	_, err := q.db.Exec(ctx, deferUpgradeCleanup, arg.Tenant, arg.Files)
 	return err
+}
+
+const deleteLegacyEmbeddings = `-- name: DeleteLegacyEmbeddings :execrows
+DELETE FROM embeddings e WHERE e.id IN (
+ SELECT t.id FROM embeddings t WHERE t.created_at<$1::timestamp
+ ORDER BY t.created_at,t.id LIMIT 100 FOR UPDATE SKIP LOCKED
+)
+`
+
+func (q *Queries) DeleteLegacyEmbeddings(ctx context.Context, cutoff pgtype.Timestamp) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLegacyEmbeddings, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const fileHistoryOverflow = `-- name: FileHistoryOverflow :one

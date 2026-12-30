@@ -61,3 +61,40 @@ func TestPeriodicOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCalendarOwnership(t *testing.T) {
+	cache := miniredis.RunT(t)
+	conn := redis.NewClient(&redis.Options{Addr: cache.Addr()})
+	t.Cleanup(func() { conn.Close() })
+	p := Periodic{Cache: conn, Prefix: "calendar", Logger: slog.Default()}
+	var count atomic.Int32
+	at := time.Now().Truncate(time.Minute)
+	run := func() {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		first := true
+		err := p.RunCalendar(ctx, "midnight", func(base time.Time) (time.Time, error) {
+			if first {
+				first = false
+				return at, nil
+			}
+			cancel()
+			return base.Add(24 * time.Hour), nil
+		}, func(context.Context) error { count.Add(1); return nil })
+		if !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(run)
+	}
+	wg.Wait()
+	run()
+	if count.Load() != 1 {
+		t.Fatal("duplicate calendar slot", count.Load())
+	}
+	if err := p.RunCalendar(t.Context(), "bad", func(base time.Time) (time.Time, error) { return base, nil }, func(context.Context) error { return nil }); err == nil {
+		t.Fatal("accepted non-advancing clock")
+	}
+}
