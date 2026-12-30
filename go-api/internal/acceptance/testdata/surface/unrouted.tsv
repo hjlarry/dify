@@ -31,11 +31,9 @@ GET	/api/
 GET	/api/connections
 GET	/api/connections/<uuid:connection_id>
 GET	/api/connections/<uuid:connection_id>/revision
-GET	/api/connections/asset
 GET	/api/connections/configuration
 GET	/api/connections/credential-schema
 GET	/api/connections/oauth/<path:provider>/callback
-GET	/api/connections/readme
 GET	/api/openapi.json
 GET	/api/swagger-ui.html
 GET	/console/api/

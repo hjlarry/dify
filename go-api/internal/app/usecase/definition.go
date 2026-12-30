@@ -53,21 +53,13 @@ func (s *Service) webParameters(ctx context.Context, sub identity.WebSubject, d 
 	out["connection_requirements"] = []any{}
 	out["requires_end_user_connections"] = false
 	if d.Graph != nil {
-		for _, n := range d.Graph.Nodes {
-			if n.Type != "custom-note" && n.Data["type"] == "tool" && n.Data["credential_source"] == "end_user" {
-				// Never authorize a personal tool under an empty connection contract.
-				return nil, identity.ErrAppBroken
-			}
-		}
-		snapshot, err := json.Marshal(domain.View{"tenant_id": sub.Tenant, "app_id": sub.App, "providers": []any{}, "requirements": []any{}})
+		c, err := s.resolveContract(ctx, sub.Tenant, sub.App, d.Graph)
 		if err != nil {
-			return nil, err
+			return nil, identity.ErrAppBroken
 		}
-		rev, err := s.Apps.ConnectionRevision(ctx, sub.Tenant, sub.App, string(snapshot))
-		if err != nil {
-			return nil, err
-		}
-		out["connection_revision"] = rev
+		out["requires_end_user_connections"] = len(c.Requirements) > 0
+		out["connection_requirements"] = s.webRequirements(ctx, c, d.Language)
+		out["connection_revision"] = c.revision
 	}
 	return out, nil
 }

@@ -20,7 +20,7 @@ func Register(c *consoletest.Console, w *workflow.Service, users identity.AppUse
 	c.T.Cleanup(chats.Close)
 	launch := execution.NewLauncher(w.Worker(), 4)
 	c.T.Cleanup(func() { launch.Close(5 * time.Second) })
-	svc := &usecase.Service{Auth: c.Auth, Apps: &repo.Store{Pool: c.Storage.PG, Cache: c.Storage.Redis, StoragePath: c.Auth.Config.StoragePath}, Plugins: w.Providers, Resources: w.Providers, Classic: w.Providers}
+	svc := &usecase.Service{Auth: c.Auth, Apps: &repo.Store{Pool: c.Storage.PG, Cache: c.Storage.Redis, StoragePath: c.Auth.Config.StoragePath}, Plugins: w.Providers, Personal: w.Providers, Resources: w.Providers, Classic: w.Providers}
 	if w.Providers != nil {
 		svc.Vault = w.Providers.Vault
 	}

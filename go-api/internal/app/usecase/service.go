@@ -13,6 +13,7 @@ import (
 	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
+	providers "github.com/langgenius/dify/go-api/internal/provider/usecase"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
@@ -22,6 +23,7 @@ type Service struct {
 	Apps           domain.Store
 	Remote         domain.Downloader
 	Plugins        domain.PluginDependencies
+	Personal       *providers.Service
 	Resources      WorkflowResources
 	AgentTools     AgentDeclarations
 	WorkflowTools  WorkflowPublisher
