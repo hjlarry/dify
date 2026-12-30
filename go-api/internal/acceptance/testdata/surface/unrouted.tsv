@@ -97,7 +97,6 @@ PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/logical-documen
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/metadata/<string:field_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/quality/bad-cases/<string:bad_case_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/settings
-PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 PATCH	/console/api/knowledge-fs/spaces/<string:control_space_id>/tidy/settings
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/documents/<string:document_id>
 PATCH	/v1/knowledge-fs/spaces/<string:control_space_id>/settings

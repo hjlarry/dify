@@ -139,7 +139,8 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 		cancel()
 		_ = server.Wait()
 		if t.Failed() {
-			t.Log(logs.String())
+			data := logs.Bytes()
+			t.Log(string(data[max(0, len(data)-4096):]))
 		}
 	}()
 	d.await("KnowledgeFS service", func() bool {
@@ -211,4 +212,27 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 		return saved["enabled"] == false && saved["mode"] == "manual" && saved["revision"].(float64) > last["policyRevision"].(float64)
 	})
 	restart()
+
+	// Moving only the trailing slash leaves the selected website unchanged.
+	edit := object{"name": "已改名", "selection": object{"kind": "website_crawl", "sourceUrls": []string{"https://unit.test/"}}, "sync_policy": object{"mode": "manual", "enabled": false}}
+	plain := d.spaceRequest("", "PATCH", sourcePath, edit, "", 200)
+	if plain["name"] != "已改名" || plain["sync_workflow"] != nil {
+		t.Fatal("rename started another crawl")
+	}
+	// The fixture datasource expects the same exact URL it advertises.
+	edit["selection"].(object)["sourceUrls"] = []string{"https://unit.test"}
+	edit["metadata"] = object{"modified": true}
+	updated := d.spaceRequest("", "PATCH", sourcePath, edit, "", 200)
+	started, ok := updated["sync_workflow"].(object)
+	if !ok || started["id"] == run["id"] {
+		t.Fatal("content change did not start another run")
+	}
+	finish := d.start("worker")
+	d.await("updated selection import", func() bool {
+		final := d.spaceRequest("", "GET", sourcePath, nil, "", 200)
+		meta := final["metadata"].(object)
+		last, _ := meta["lastImport"].(object)
+		return final["status"] == "active" && meta["modified"] == true && last["workflowId"] == started["id"] && last["state"] == "completed"
+	})
+	finish()
 }

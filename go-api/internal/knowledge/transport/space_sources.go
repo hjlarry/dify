@@ -22,6 +22,7 @@ func (a API) registerSourceActions(mux *http.ServeMux) {
 		cmd.Input = "Service" + route.model
 		mux.HandleFunc("POST "+serviceSpace+route.path, a.serviceProduct(a.productWrite("", 201, cmd)))
 	}
+	mux.HandleFunc("PATCH "+productSpace+source, a.consoleProduct(a.editSource, true))
 	mux.HandleFunc("PATCH "+serviceSpace+source, a.serviceProduct(a.productWrite("source_id", 200, usecase.ProductWrite{Operation: "updateSource", Input: "ServiceSourceUpdatePayload", Reply: "SourceResponse"})))
 	for _, route := range []struct {
 		method, path, operation, resource, input, reply string
@@ -71,5 +72,14 @@ func (a API) asyncSourceImport(w http.ResponseWriter, r *http.Request, target us
 
 func (a API) retrySourceImport(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
 	row, err := a.Service.RetrySourceImport(r.Context(), target, r.PathValue("run_id"))
+	return respond(w, 200, row, err)
+}
+
+func (a API) editSource(w http.ResponseWriter, r *http.Request, target usecase.ProductTarget) error {
+	raw, err := productBody(w, r)
+	if err != nil {
+		return err
+	}
+	row, err := a.Service.EditSource(r.Context(), target, r.PathValue("source_id"), raw)
 	return respond(w, 200, row, err)
 }
