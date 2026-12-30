@@ -82,6 +82,7 @@ func canEdit(r *http.Request) bool {
 func (a API) Register(mux *http.ServeMux) {
 	a.roster(mux)
 	a.exportResults(mux)
+	a.registerArchives(mux)
 	a.statistics(mux)
 	a.tracing(mux)
 	a.identitySearch(mux)

@@ -183,6 +183,8 @@ func (c Console) tokens(w http.ResponseWriter, t usecase.Tokens) {
 	c.setCookie(w, "refresh_token", t.Refresh, c.Auth.Config.RefreshTTL)
 }
 
+var archiveDownloadFile = regexp.MustCompile(`^/console/api/workflow-run-archives/downloads/[a-f0-9]+/file$`)
+
 var beaconDraft = regexp.MustCompile(`^/console/api/apps/[a-f0-9-]+/workflows/draft$`)
 
 func (c Console) accessToken(r *http.Request) string {
@@ -195,7 +197,8 @@ func (c Console) accessToken(r *http.Request) string {
 func (c Console) Required(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := c.accessToken(r)
-		exempt := beaconDraft.MatchString(r.URL.Path)
+		// Native browser navigation to the signed download cannot add a CSRF header.
+		exempt := beaconDraft.MatchString(r.URL.Path) || r.Method == http.MethodGet && archiveDownloadFile.MatchString(r.URL.Path)
 		sub, err := c.Auth.Authenticate(r.Context(), token, r.Header.Get("X-CSRF-Token"), c.cookie(r, "csrf_token"), !exempt)
 		if err != nil {
 			WriteError(w, err)

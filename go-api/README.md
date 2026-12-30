@@ -40,6 +40,12 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -tags=timetzdata -o ./bin/ ./cmd/
 
 Provide service settings as environment variables, using the shared Go environment in [compose.yaml](compose.yaml) as a reference. Replace Compose hostnames with addresses reachable by each process. Set `GO_API_ADDR`, `OPENDAL_FS_ROOT` and the public URLs explicitly. Run `bin/migrate -mode install`, then `bin/migrate -mode check`, then `bin/api` and `bin/worker` in separate processes. Both validate the schema before accepting stateful work.
 
+### Cloud workflow archives
+
+For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_ENABLED=true`, `ARCHIVE_STORAGE_ENDPOINT`, `ARCHIVE_STORAGE_ACCESS_KEY`, `ARCHIVE_STORAGE_SECRET_KEY`, `ARCHIVE_STORAGE_ARCHIVE_BUCKET` and `ARCHIVE_STORAGE_EXPORT_BUCKET`. Set `ARCHIVE_STORAGE_REGION` and `ARCHIVE_STORAGE_ADDRESS_STYLE` if the endpoint requires them. The local Community stack leaves this feature disabled.
+
+The Worker reads indexed V2 Parquet bundles and writes a temporary ZIP containing one CSV per table. Provision temporary disk for a monthly ZIP and the largest compressed table object. Configure the export bucket lifecycle to expire temporary files under `workflow-runs/downloads/v1/` after the 24-hour download window. Never apply that lifecycle to the archive bucket. An owner deletion request immediately hides the month’s downloads. Previously signed URLs can remain usable until their objects are deleted or the signatures expire. The Worker removes the catalog rows after verifying object removal.
+
 ## Rehearse an upgrade and rollback
 
 Use an **isolated copy**. Database compatibility alone does not establish a safe cutover. Read the [migration prerequisites](migrations/README.md) and the [Graphon cutover checks](spec/GRAPHON.md#g10-comparison-and-s14-cutover) first.

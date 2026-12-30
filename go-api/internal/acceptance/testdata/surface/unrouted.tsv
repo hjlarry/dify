@@ -14,7 +14,6 @@ DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/metadata/<stri
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/research-tasks/<string:task_id>
 DELETE	/console/api/knowledge-fs/spaces/<string:control_space_id>/sources/<string:source_id>
 DELETE	/console/api/knowledge-fs/uploads/<string:upload_id>
-DELETE	/console/api/workflow-run-archives/<int:year>/<int:month>
 DELETE	/inner/api/enterprise/workspace/<uuid:workspace_id>/resources
 DELETE	/inner/api/knowledge-fs/storage/object
 DELETE	/mcp/knowledge
@@ -113,9 +112,6 @@ GET	/console/api/oauth/authorize/<provider>
 GET	/console/api/oauth/login/<provider>
 GET	/console/api/openapi.json
 GET	/console/api/swagger-ui.html
-GET	/console/api/workflow-run-archives
-GET	/console/api/workflow-run-archives/downloads/<string:download_id>
-GET	/console/api/workflow-run-archives/downloads/<string:download_id>/file
 GET	/fastopenapi/docs
 GET	/fastopenapi/openapi.json
 GET	/fastopenapi/redoc
@@ -261,7 +257,6 @@ POST	/console/api/knowledge-fs/spaces/<string:control_space_id>/upload-sessions/
 POST	/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability
 POST	/console/api/knowledge-fs/uploads
 POST	/console/api/mcp/authorize
-POST	/console/api/workflow-run-archives/downloads
 POST	/files/appdeploy/produced
 POST	/files/appdeploy/remote-upload
 POST	/files/appdeploy/resolve
