@@ -127,6 +127,25 @@ def export_documents(app, target: Path) -> None:
         (target / f"{name}.json").write_text(json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
+def space_responses() -> dict:
+    """Keep the product-facing KnowledgeFS shapes, independent of the external engine."""
+    from pydantic.json_schema import models_json_schema
+    from services.knowledge_fs import product_dto as dto
+
+    models = (
+        dto.KnowledgeFSListResponse,
+        dto.KnowledgeFSTreeResponse,
+        dto.KnowledgeFSGrepResponse,
+        dto.KnowledgeFSCatResponse,
+        dto.KnowledgeFSStatResponse,
+        dto.KnowledgeFSDiffResponse,
+    )
+    _, spec = models_json_schema([(model, "validation") for model in models], by_alias=False)
+    # This is an already-decoded JSON payload. Don't recurse into user metadata.
+    spec["$defs"]["JsonValue"] = {}
+    return spec
+
+
 def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tuple[str, ...]]]:
     from core.db.session_factory import configure_session_factory
     from sqlalchemy import create_engine
@@ -150,6 +169,9 @@ def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tupl
     # the invocation examples, not just method and path.
     source = Path(__file__).resolve().parents[2] / "identity/transport/openapi.json"
     shipped = json.loads(source.read_text())["ops"]
+    responses = source.parents[2] / "knowledge/usecase/space_responses.json"
+    if space_responses() != json.loads(responses.read_text()):
+        raise ValueError("KnowledgeFS product response schema mismatch")
     # MCP advertises fixed tool contracts and bundles the release's CLI
     # guide. Keep both available in the Go-only image.
     from controllers.openapi import _mcp_tools as tools

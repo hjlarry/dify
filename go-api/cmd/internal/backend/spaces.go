@@ -94,6 +94,7 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 	b.Knowledge.Spaces = gateway
 	b.Knowledge.SendInvestigation = client.CaptureInvestigation
 	b.Knowledge.ReadKnowledge = client.ReadKnowledge
+	b.Knowledge.ReadFiles = client.ReadFiles
 	b.Workflows.Runtime.Retrieval.Space = client.Retrieve
 	if cfg.SpaceBackground.Enabled {
 		if err := cfg.SpaceBackground.Validate(); err != nil {
