@@ -169,3 +169,21 @@ func SpaceOperations() map[string]string {
 		"quality.replay": research, "tidy.scan": research,
 	}
 }
+
+type SpaceOutcome struct {
+	Outcome  string `json:"outcome"`
+	RunAfter *int64 `json:"runAfter"`
+}
+
+func (out SpaceOutcome) Valid(delivery bool) bool {
+	switch out.Outcome {
+	case "completed", "failed":
+		return true
+	case "retry":
+		return out.RunAfter != nil && *out.RunAfter >= 0 && *out.RunAfter <= MaxSpaceTime
+	case "unavailable":
+		return !delivery
+	default:
+		return false
+	}
+}
