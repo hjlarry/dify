@@ -59,7 +59,9 @@ const knowledgeConnection = `-- name: KnowledgeConnection :one
 SELECT g.id::text AS grant_id, g.account_id::text AS account, j.tenant_id::text AS tenant,
  g.kind, coalesce(nullif(c.name,''),g.name)::text AS client_name, coalesce(ws.enabled,true)::boolean AS enabled,
  ARRAY(SELECT s.control_space_id::text FROM knowledge_agent_grant_spaces s
-       WHERE s.grant_id=g.id AND s.tenant_id=j.tenant_id ORDER BY s.control_space_id)::text[] AS controls
+       LEFT JOIN knowledge_fs_control_spaces d ON d.id=s.control_space_id AND d.tenant_id=s.tenant_id
+       WHERE s.grant_id=g.id AND s.tenant_id=j.tenant_id
+       ORDER BY d.created_at DESC NULLS LAST,s.control_space_id DESC)::text[] AS controls
 FROM oauth_access_tokens k
 JOIN oauth_grants g ON k.grant_id=g.id AND k.account_id=g.account_id
 JOIN accounts a ON a.id=g.account_id AND a.status='active'

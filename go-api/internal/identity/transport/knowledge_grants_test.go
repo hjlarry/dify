@@ -59,6 +59,13 @@ func TestMCPKnowledgePersonal(t *testing.T) {
 		}
 	}
 	auth(nil, 2)
+	for _, newest := range []string{a, b} {
+		pgtest.Exec(t, f.db, `UPDATE knowledge_fs_control_spaces SET created_at=CASE WHEN id=$1 THEN '2026-01-02'::timestamp ELSE '2026-01-01'::timestamp END WHERE tenant_id=$2`, newest, f.tenant)
+		conn, err := f.auth.KnowledgeBearer(t.Context(), token)
+		if err != nil || len(conn.Controls) != 2 || conn.Controls[0] != newest {
+			t.Fatal("knowledge list order", conn.Controls, err)
+		}
+	}
 	f.request("GET", "/workspaces", token, "", 401)
 	f.expect("PATCH", path, fmt.Sprintf(`{"knowledge_base_ids":[%q]}`, a), f.jar, 200)
 	auth(nil, 1)
