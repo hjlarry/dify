@@ -65,6 +65,9 @@ type Plan struct {
 	Nodes, Edges, StartInputs               []Object
 	Outputs                                 map[string][]string
 	Contracts                               Object
+	Topology                                string
+	nodeTypes                               map[string]string
+	outputOrder, contractOrder              []string
 }
 
 func text(v any) string      { s, _ := v.(string); return s }
@@ -77,6 +80,11 @@ var thinkClose = regexp.MustCompile(`(?i)</think>`)
 // Leading reasoning may contain plausible JSON. Only the answer is a
 // candidate. Do not alter literal tags inside generated code or strings.
 func ModelObject(stage, raw string) (Object, *Issue) {
+	r, e := DecodeReply(stage, raw)
+	return r.Data, e
+}
+
+func DecodeReply(stage, raw string) (Reply, *Issue) {
 	answer := strings.TrimSpace(raw)
 	for thinkOpen.MatchString(answer) {
 		closeTag := thinkClose.FindStringIndex(answer)
@@ -97,7 +105,7 @@ func ModelObject(stage, raw string) (Object, *Issue) {
 	if json.Valid([]byte(value)) && d.Decode(&decoded) == nil {
 		switch v := decoded.(type) {
 		case Object:
-			return v, nil
+			return Reply{Data: v, source: value}, nil
 		case []any:
 			kind = "list"
 		case nil:
@@ -111,7 +119,7 @@ func ModelObject(stage, raw string) (Object, *Issue) {
 			}
 		}
 	}
-	return nil, &Issue{Code: "INVALID_JSON", Detail: stage + " JSON invalid: Non-object JSON: " + kind}
+	return Reply{}, &Issue{Code: "INVALID_JSON", Detail: stage + " JSON invalid: Non-object JSON: " + kind}
 }
 
 func selectMode(requested string, raw Object, nodes []Object) string {
@@ -192,6 +200,7 @@ func ParsePlan(requested string, raw Object) (Plan, *Issue) {
 			plan.StartInputs = append(plan.StartInputs, input)
 		}
 	}
+	plan.nodeTypes = ids
 	plan.Outputs = declaredOutputs(ids, obj(raw["node_outputs"]))
 	return plan, nil
 }

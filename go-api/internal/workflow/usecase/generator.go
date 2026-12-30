@@ -67,7 +67,7 @@ func stageMessages(system, user string) []provider.Object {
 
 // JSON and schema corrections for one node share a single retry. Send only
 // the failure category and detail, never an untrusted prior model reply.
-func (g Generator) stage(ctx context.Context, stage string, params provider.Object, messages []provider.Object, validate func(provider.Object) *generation.Issue) (provider.Object, *generation.Issue) {
+func (g Generator) stage(ctx context.Context, stage string, params provider.Object, messages []provider.Object, validate func(provider.Object) *generation.Issue) (generation.Reply, *generation.Issue) {
 	var failure *generation.Issue
 	for range 2 {
 		attempt := messages
@@ -80,18 +80,18 @@ func (g Generator) stage(ctx context.Context, stage string, params provider.Obje
 			if stage == "Planner" {
 				detail = "Failed to plan workflow"
 			}
-			return nil, &generation.Issue{Code: "MODEL_ERROR", Detail: detail + ": Completion request failed."}
+			return generation.Reply{}, &generation.Issue{Code: "MODEL_ERROR", Detail: detail + ": Completion request failed."}
 		}
-		var out provider.Object
-		out, failure = generation.ModelObject(stage, raw)
+		var out generation.Reply
+		out, failure = generation.DecodeReply(stage, raw)
 		if failure == nil && validate != nil {
-			failure = validate(out)
+			failure = validate(out.Data)
 		}
 		if failure == nil {
 			return out, nil
 		}
 	}
-	return nil, failure
+	return generation.Reply{}, failure
 }
 
 func (g Generator) Plan(ctx context.Context, r generation.Request, tools string) (generation.Plan, *generation.Issue) {
@@ -107,7 +107,7 @@ func (g Generator) Plan(ctx context.Context, r generation.Request, tools string)
 		if failure != nil {
 			return generation.Plan{}, failure
 		}
-		plan, failure := generation.ParsePlan(r.Mode, raw)
+		plan, failure := raw.Plan(r.Mode)
 		if failure == nil || failure.Code != "INVALID_SCHEMA" || pass != 0 {
 			return plan, failure
 		}
