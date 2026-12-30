@@ -168,3 +168,91 @@ func exerciseResetToken(t *testing.T, db *redis.Client) {
 		t.Fatal(successful.Load())
 	}
 }
+
+func TestRegistrationClaim(t *testing.T) {
+	r := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
+	defer db.Close()
+	ctx := t.Context()
+	s := repo.NewSessions(db, "env")
+	token := domain.EmailToken{Token: uuid.NewString(), Type: "email_register", Email: "new@example.org", Code: "587310"}
+	read := func() domain.EmailToken {
+		t.Helper()
+		v, err := s.ReadEmailToken(ctx, token.Type, token.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if err := s.CreateEmailToken(ctx, token, time.Minute, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClaimRegistration(ctx, read()); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	next := token
+	next.Phase, next.Token = "register", uuid.NewString()
+	if err := s.ExchangeEmailToken(ctx, read(), &next, time.Minute, ""); err != nil {
+		t.Fatal(err)
+	}
+	token = next
+	verified := read()
+	got := make(chan string, 12)
+	var wg sync.WaitGroup
+	for range cap(got) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if id, err := s.ClaimRegistration(ctx, verified); err == nil {
+				got <- id
+			} else if !errors.Is(err, domain.ErrInvite) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if len(got) != 1 {
+		t.Fatal(len(got))
+	}
+	owner := <-got
+	key := "env:email_register:token:" + token.Token
+	if r.TTL(key+":registration_claim") != r.TTL(key) {
+		t.Fatal("inconsistent expiry")
+	}
+	if err := s.ExchangeEmailToken(ctx, verified, nil, 0, ""); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	if err := s.SettleRegistration(ctx, verified, "stale", true); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	if err := s.SettleRegistration(ctx, verified, owner, false); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.ClaimRegistration(ctx, read())
+	if err != nil || id == owner {
+		t.Fatal(err)
+	}
+	if err = s.SettleRegistration(ctx, verified, owner, false); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	if err = s.SettleRegistration(ctx, verified, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.Exists(key) || r.Exists(key+":registration_claim") {
+		t.Fatal("registration token survived consumption")
+	}
+	if _, err = s.ClaimRegistration(ctx, verified); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+	if err = s.CreateEmailToken(ctx, token, time.Minute, nil); err != nil {
+		t.Fatal(err)
+	}
+	id, err = s.ClaimRegistration(ctx, read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.FastForward(time.Minute)
+	if err = s.SettleRegistration(ctx, verified, id, true); !errors.Is(err, domain.ErrInvite) {
+		t.Fatal(err)
+	}
+}

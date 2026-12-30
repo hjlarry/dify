@@ -134,6 +134,9 @@ func (s *Sessions) ReadEmailToken(ctx context.Context, kind, token string) (doma
 	if json.Unmarshal([]byte(raw), &t) != nil || t.Type != kind || t.Email == "" {
 		return domain.EmailToken{}, domain.ErrInvite
 	}
+	if kind == "email_register" && (t.Code == "" || t.Phase != "" && t.Phase != "register" || t.Account != nil) {
+		return domain.EmailToken{}, domain.ErrInvite
+	}
 	if kind == "reset_password" {
 		// Legacy password-reset proofs are bound to the current account
 		// pointer. A stale record without its pointer is not sufficient.
@@ -161,7 +164,8 @@ func (s *Sessions) ReadEmailToken(ctx context.Context, kind, token string) (doma
 // counter reset and invalidation are a single Redis operation.
 var exchangeEmailToken = redis.NewScript(`
 if redis.call("GET",KEYS[1])~=ARGV[1] then return 0 end
-if KEYS[2]~="" then
+if KEYS[6] and redis.call("EXISTS",KEYS[6])==1 then return 0 end
+ if KEYS[2]~="" then
  local current=redis.call("GET",KEYS[2])
  if (current or ARGV[6]=='reset_password') and current~=ARGV[2] then return 0 end
  redis.call("DEL",KEYS[2])
@@ -194,10 +198,13 @@ func (s *Sessions) ExchangeEmailToken(ctx context.Context, old domain.EmailToken
 	}
 	if reset != "" {
 		email := old.Email
-		if old.Type == "reset_password" {
+		if old.Type == "reset_password" || old.Type == "email_register" {
 			email = strings.ToLower(email)
 		}
 		keys[4] = s.prefix + reset + ":" + email
+	}
+	if old.Type == "email_register" {
+		keys = append(keys, keys[0]+":registration_claim")
 	}
 	n, err := exchangeEmailToken.Run(ctx, s.client, keys, old.Snapshot, old.Token, token, data, ttl.Milliseconds(), old.Type).Int()
 	if err != nil {
@@ -207,4 +214,51 @@ func (s *Sessions) ExchangeEmailToken(ctx context.Context, old domain.EmailToken
 		return domain.ErrInvite
 	}
 	return nil
+}
+
+// Match the legacy registration_claim key. Registration spans Redis and
+// PostgreSQL, so a pre-commit rejection must not burn the verified proof.
+var registrationClaim = redis.NewScript(`
+local value=redis.call('GET',KEYS[1])
+local current=redis.call('GET',KEYS[2])
+if ARGV[3]=='claim' then
+ local ttl=redis.call('PTTL',KEYS[1])
+ if ttl<=0 or value~=ARGV[1] or (current and current~=ARGV[2]) then return 0 end
+ redis.call('PSETEX',KEYS[2],ttl,ARGV[2])
+ return 1
+end
+if current~=ARGV[2] then return 0 end
+if ARGV[3]=='consume' and value==ARGV[1] then redis.call('DEL',KEYS[1]) end
+redis.call('DEL',KEYS[2])
+return 1`)
+
+func (s *Sessions) registerTransition(ctx context.Context, t domain.EmailToken, id, op string) error {
+	if t.Type != "email_register" || t.Phase != "register" || t.Snapshot == "" || t.Token == "" || id == "" {
+		return domain.ErrInvite
+	}
+	key := s.prefix + "email_register:token:" + t.Token
+	ok, err := registrationClaim.Run(ctx, s.client, []string{key, key + ":registration_claim"}, t.Snapshot, id, op).Int()
+	if err != nil {
+		return err
+	}
+	if ok != 1 {
+		return domain.ErrInvite
+	}
+	return nil
+}
+
+func (s *Sessions) ClaimRegistration(ctx context.Context, t domain.EmailToken) (string, error) {
+	id := uuid.NewString()
+	if err := s.registerTransition(ctx, t, id, "claim"); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (s *Sessions) SettleRegistration(ctx context.Context, t domain.EmailToken, id string, consume bool) error {
+	op := "release"
+	if consume {
+		op = "consume"
+	}
+	return s.registerTransition(ctx, t, id, op)
 }

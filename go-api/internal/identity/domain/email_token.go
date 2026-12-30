@@ -38,6 +38,8 @@ type EmailToken struct {
 }
 
 type EmailTokens interface {
+	ClaimRegistration(context.Context, EmailToken) (string, error)
+	SettleRegistration(context.Context, EmailToken, string, bool) error
 	EmailIPLimited(context.Context, string, int) (bool, error)
 	ReserveEmail(context.Context, string, string, int, time.Duration) (int, error)
 	EmailFailures(context.Context, string, string) (int, error)
