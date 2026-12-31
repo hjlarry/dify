@@ -14,7 +14,8 @@ import (
 	ots "github.com/aliyun/aliyun-tablestore-go-sdk/tablestore"
 	"github.com/aliyun/aliyun-tablestore-go-sdk/tablestore/otsprotocol"
 	"github.com/aliyun/aliyun-tablestore-go-sdk/tablestore/search"
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/protoadapt"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
@@ -39,11 +40,11 @@ func (t otsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	// v1.9.5 calls log.Fatal on a row/score count mismatch, and assumes
 	// these optional protobuf fields are present. Reject partial results first.
-	defer resp.Body.Close()
 	const limit = 64 << 20
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	closeErr := resp.Body.Close()
 	var data otsprotocol.SearchResponse
-	if err != nil || len(raw) > limit || proto.Unmarshal(raw, &data) != nil || data.TotalHits == nil || !data.GetIsAllSucceeded() || len(data.SearchHits) != len(data.Rows) {
+	if err != nil || closeErr != nil || len(raw) > limit || proto.Unmarshal(raw, protoadapt.MessageV2Of(&data)) != nil || data.TotalHits == nil || !data.GetIsAllSucceeded() || len(data.SearchHits) != len(data.Rows) {
 		return nil, domain.ErrVectorStore
 	}
 	for i, row := range data.Rows {

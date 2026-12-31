@@ -1,8 +1,10 @@
 package adapter
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -10,7 +12,8 @@ import (
 
 	ots "github.com/aliyun/aliyun-tablestore-go-sdk/tablestore"
 	"github.com/aliyun/aliyun-tablestore-go-sdk/tablestore/otsprotocol"
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/protoadapt"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
@@ -47,7 +50,8 @@ func TestTableStorePartialSearch(t *testing.T) {
 		}
 	}
 	// The SDK calls log.Fatal if it sees this response.
-	raw, err := proto.Marshal(&otsprotocol.SearchResponse{TotalHits: proto.Int64(1), IsAllSucceeded: proto.Bool(true), SearchHits: []*otsprotocol.SearchHit{{Score: proto.Float64(1)}}})
+	data := &otsprotocol.SearchResponse{TotalHits: proto.Int64(1), IsAllSucceeded: proto.Bool(true), SearchHits: []*otsprotocol.SearchHit{{Score: proto.Float64(1)}}}
+	raw, err := proto.Marshal(protoadapt.MessageV2Of(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +59,7 @@ func TestTableStorePartialSearch(t *testing.T) {
 		if r.URL.Path != "/Search" || r.Header.Get("x-ots-signature") == "" {
 			t.Error("missing signature or wrong path")
 		}
-		w.Write(raw)
+		_, _ = w.Write(raw)
 	}))
 	defer s.Close()
 	v.Endpoint = s.URL
@@ -66,5 +70,27 @@ func TestTableStorePartialSearch(t *testing.T) {
 	cancel()
 	if _, err = v.Search(canceled, k, q); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestTableStoreSearchReplay(t *testing.T) {
+	// Wire fields total_hits=0, is_all_succeeded=true, next_token="n".
+	// The SDK must receive the original response after validation.
+	wire := []byte{0x08, 0x00, 0x18, 0x01, 0x32, 0x01, 'n'}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(wire)
+	}))
+	defer server.Close()
+	req, err := http.NewRequestWithContext(t.Context(), "POST", server.URL+"/Search", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := (otsTransport{ctx: t.Context()}).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(resp.Body)
+	if closeErr := resp.Body.Close(); err != nil || closeErr != nil || !bytes.Equal(got, wire) {
+		t.Fatal(got, err, closeErr)
 	}
 }

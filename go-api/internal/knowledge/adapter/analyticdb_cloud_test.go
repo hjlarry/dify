@@ -16,6 +16,15 @@ func analyticCloudTest() (AnalyticCloud, domain.Index) {
 	return AnalyticCloud{Region: "cn-hangzhou", Instance: "gp-local", Namespace: "dify", Account: "test", KeyID: "local", KeySecret: "local-only", Password: "test-only", NamespacePassword: "local-ns"}, domain.Index{Backend: "analyticdb", Tenant: "test", Dataset: "own", Collection: "LegacyCollection"}
 }
 
+// The SDK supplies lowercase keys before net/http serializes the request.
+func analyticHeaders(raw http.Header) http.Header {
+	headers := make(http.Header)
+	for name, values := range raw {
+		headers[http.CanonicalHeaderKey(name)] = values
+	}
+	return headers
+}
+
 func TestAnalyticCloudQuery(t *testing.T) {
 	v, k := analyticCloudTest()
 	ctx := t.Context()
@@ -23,12 +32,7 @@ func TestAnalyticCloudQuery(t *testing.T) {
 	called := false
 	v.Transport = sourceRoundTrip(func(r *http.Request) (*http.Response, error) {
 		called = true
-		// The SDK supplies lowercase keys before net/http serializes the request.
-		headers := make(http.Header)
-		for name, values := range r.Header {
-			headers[http.CanonicalHeaderKey(name)] = values
-		}
-		r.Header = headers
+		r.Header = analyticHeaders(r.Header)
 		if err := r.ParseForm(); err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +93,7 @@ func TestAnalyticCloudRejectsIncompletePages(t *testing.T) {
 		v, k := analyticCloudTest()
 		pages := 0
 		v.Transport = sourceRoundTrip(func(r *http.Request) (*http.Response, error) {
-			if len(r.Header["x-acs-action"]) == 0 || r.Header["x-acs-action"][0] != "QueryCollectionData" {
+			if analyticHeaders(r.Header).Get("X-Acs-Action") != "QueryCollectionData" {
 				t.Fatal("delete attempted")
 			}
 			data := tc.first
