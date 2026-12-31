@@ -14,7 +14,7 @@ export const waitForAgentsConsole = async (page: Page, timeout?: number) => {
   )
   await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible(options)
 
-  const roster = page.getByRole('region', { name: 'Agent list' })
+  const roster = page.getByRole('region', { name: 'Agents', exact: true })
   await expect(roster).toBeVisible(options)
   await expect(roster).not.toHaveAttribute('aria-busy', 'true', options)
 }

@@ -438,6 +438,8 @@ Then(
       dialog.getByRole('checkbox', { name: 'Include details', exact: true }),
     ).not.toBeChecked()
     const panel = dialog.getByRole('tabpanel')
+    // The outgoing panel stays mounted and inert until its exit animation ends.
+    await expect(panel).toHaveCount(1)
     await expect(panel).toBeVisible()
     await expect(panel).toContainText(/https?:\/\//)
     const copy = panel.getByRole('button', { name: 'Copy', exact: true })

@@ -15,7 +15,7 @@ Feature: App access point automated WCAG checks
       | workflow      | A     |
       | advanced-chat | A     |
       | chat          | A     |
-      | completion    | A     |
+      | agent-chat    | A     |
 
     @wcag-aa @wcag-page-app-access-point
     Examples: Unpublished apps at Level AA
@@ -23,7 +23,7 @@ Feature: App access point automated WCAG checks
       | workflow      | AA    |
       | advanced-chat | AA    |
       | chat          | AA    |
-      | completion    | AA    |
+      | agent-chat    | AA    |
 
   Scenario Outline: Published workflow access points have no automatically detectable WCAG Level <level> violations
     Given I am signed in as the default E2E admin
