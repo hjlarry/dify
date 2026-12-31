@@ -92,6 +92,10 @@ func (s *Service) installDefaultPlugins(ctx context.Context, j *domain.PluginDef
 	if err != nil {
 		return "", err
 	}
+	return installTaskID(out)
+}
+
+func installTaskID(out domain.Object) (string, error) {
 	all, ok := out["all_installed"].(bool)
 	id, _ := out["task_id"].(string)
 	if !ok || !all && uuid.Validate(id) != nil {
