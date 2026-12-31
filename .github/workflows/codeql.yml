@@ -45,7 +45,6 @@ jobs:
               - '!**/__tests__/**'
               - '!**/__mocks__/**'
               - '!**/test-utils/**'
-              - '!**/conftest.py'
               - '!**/*.test.*'
               - '!**/*.spec.*'
               - '!**/*_test.go'

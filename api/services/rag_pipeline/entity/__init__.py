@@ -1,1 +1,0 @@
-"""Shared RAG pipeline contracts."""

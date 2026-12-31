@@ -1,1 +1,0 @@
-"""Generic OpenTelemetry trace provider."""
