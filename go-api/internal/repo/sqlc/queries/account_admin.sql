@@ -18,3 +18,10 @@ FROM accounts a JOIN (
  GROUP BY normalized_email COLLATE "C" HAVING count(*)>1
 ) d ON a.normalized_email COLLATE "C"=d.key
 ORDER BY a.normalized_email COLLATE "C",a.created_at,a.id;
+
+-- name: OperatorAccounts :many
+-- An exact duplicate must fail the operator lookup. When only delivery
+-- aliases exist the release uses the oldest matching account.
+SELECT id::text AS id,email FROM accounts
+WHERE email=sqlc.arg(email)::text OR normalized_email=sqlc.arg(normalized)::text
+ORDER BY (email=sqlc.arg(email)::text) DESC,created_at,id LIMIT 2;

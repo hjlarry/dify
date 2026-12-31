@@ -1076,6 +1076,9 @@ type Querier interface {
 	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
 	OpenSettings(ctx context.Context, arg OpenSettingsParams) (OpenSettingsRow, error)
 	OpenWorkspace(ctx context.Context, arg OpenWorkspaceParams) (OpenWorkspaceRow, error)
+	// An exact duplicate must fail the operator lookup. When only delivery
+	// aliases exist the release uses the oldest matching account.
+	OperatorAccounts(ctx context.Context, arg OperatorAccountsParams) ([]OperatorAccountsRow, error)
 	// Trusted operator only. Resolve the actual tenant once. The CSV reader
 	// then rechecks the normal export binding for that tenant and target.
 	OperatorLogTargets(ctx context.Context, arg OperatorLogTargetsParams) ([]OperatorLogTargetsRow, error)

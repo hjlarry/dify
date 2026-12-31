@@ -233,6 +233,11 @@ func (c *Console) ResetInnerPassword(ctx context.Context, id, password string) e
 	if err != nil {
 		return err
 	}
+	return c.ResetManagedPassword(ctx, id, email, password)
+}
+
+// ResetManagedPassword uses the original stored address as a write precondition.
+func (c *Console) ResetManagedPassword(ctx context.Context, id, email, password string) error {
 	if !domain.ValidPassword(password) {
 		return domain.ErrInvalidPassword
 	}

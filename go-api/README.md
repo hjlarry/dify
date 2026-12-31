@@ -325,6 +325,16 @@ The local Compose stack and acceptance tests disable outbound installation telem
 
 When enabled in Community, setup posts the instance ID, installation time and version, edition, platform, deployment type, schema version and send time. The Worker checks every `TELEMETRY_HEARTBEAT_INTERVAL_MINUTES` (30 by default) and reports once per UTC day. It retries a missing install receipt before the next heartbeat. The primary endpoint is `https://otel.dify.ai/v1/events`. Network errors can fall back to `https://otel.dify.cn/v1/events`. Set `TELEMETRY_FALLBACK_ENDPOINT` to an empty string to disable fallback. `TELEMETRY_TIMEOUT_SECONDS` defaults to 3 per request.
 
+### Maintain console accounts
+
+Run these commands from a trusted operator terminal with the same database, Redis and password settings as the API.
+
+- `docker compose exec worker /app/worker reset-password --email user@example.com` prompts twice with terminal echo disabled. Use the prompts or protected standard input to keep passwords out of process listings. The CLI also accepts the 1.21.1 flags `--new-password` and `--password-confirm`. Successful resets clear the stored address's login failure counter.
+- `docker compose exec worker /app/worker reset-email --email user@example.com` prompts for the address and confirmation or accepts `--new-email` and `--email-confirm`. It preserves account status and third-party integrations. It refuses another account's address or delivery alias.
+- `docker compose exec worker /app/worker backfill-account-normalized-email --batch-size 1000` previews changes. Add `--apply` to update accounts in pages. Concurrent address changes are skipped. The duplicate report contains personal data and reflects stored values, including during preview. Review duplicate groups separately. The command never merges accounts.
+
+Both reset commands prefer an exact address. Duplicate exact matches fail. If there is no exact match, the oldest normalized match wins as in 1.21.1. Use the exact stored address for accounts sharing a delivery alias.
+
 ### Back up and clear free-plan logs
 
 ```sh

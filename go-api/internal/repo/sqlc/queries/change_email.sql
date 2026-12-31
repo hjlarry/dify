@@ -1,6 +1,6 @@
 -- name: AccountEmailInUse :one
 SELECT EXISTS(SELECT FROM accounts
-WHERE (id=sqlc.arg(account)::text::uuid AND lower(email)=sqlc.arg(email)::text)
+WHERE (sqlc.arg(reject_same)::boolean AND id=sqlc.arg(account)::text::uuid AND lower(email)=sqlc.arg(email)::text)
    OR (id<>sqlc.arg(account)::text::uuid AND (email=sqlc.arg(email)::text
        OR normalized_email=sqlc.arg(normalized)::text
        OR (normalized_email IS NULL AND lower(email)=sqlc.arg(email)::text))));

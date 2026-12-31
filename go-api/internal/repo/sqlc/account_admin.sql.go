@@ -94,6 +94,44 @@ func (q *Queries) DuplicateAccountEmails(ctx context.Context) ([]DuplicateAccoun
 	return items, nil
 }
 
+const operatorAccounts = `-- name: OperatorAccounts :many
+SELECT id::text AS id,email FROM accounts
+WHERE email=$1::text OR normalized_email=$2::text
+ORDER BY (email=$1::text) DESC,created_at,id LIMIT 2
+`
+
+type OperatorAccountsParams struct {
+	Email      string `json:"email"`
+	Normalized string `json:"normalized"`
+}
+
+type OperatorAccountsRow struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+// An exact duplicate must fail the operator lookup. When only delivery
+// aliases exist the release uses the oldest matching account.
+func (q *Queries) OperatorAccounts(ctx context.Context, arg OperatorAccountsParams) ([]OperatorAccountsRow, error) {
+	rows, err := q.db.Query(ctx, operatorAccounts, arg.Email, arg.Normalized)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OperatorAccountsRow{}
+	for rows.Next() {
+		var i OperatorAccountsRow
+		if err := rows.Scan(&i.ID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const repairAccountNormalization = `-- name: RepairAccountNormalization :execrows
 UPDATE accounts a SET normalized_email=x.value->>'normalized'
 FROM jsonb_array_elements($1::jsonb) x

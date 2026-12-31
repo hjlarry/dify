@@ -13,20 +13,26 @@ import (
 
 const accountEmailInUse = `-- name: AccountEmailInUse :one
 SELECT EXISTS(SELECT FROM accounts
-WHERE (id=$1::text::uuid AND lower(email)=$2::text)
-   OR (id<>$1::text::uuid AND (email=$2::text
-       OR normalized_email=$3::text
-       OR (normalized_email IS NULL AND lower(email)=$2::text))))
+WHERE ($1::boolean AND id=$2::text::uuid AND lower(email)=$3::text)
+   OR (id<>$2::text::uuid AND (email=$3::text
+       OR normalized_email=$4::text
+       OR (normalized_email IS NULL AND lower(email)=$3::text))))
 `
 
 type AccountEmailInUseParams struct {
+	RejectSame bool   `json:"reject_same"`
 	Account    string `json:"account"`
 	Email      string `json:"email"`
 	Normalized string `json:"normalized"`
 }
 
 func (q *Queries) AccountEmailInUse(ctx context.Context, arg AccountEmailInUseParams) (bool, error) {
-	row := q.db.QueryRow(ctx, accountEmailInUse, arg.Account, arg.Email, arg.Normalized)
+	row := q.db.QueryRow(ctx, accountEmailInUse,
+		arg.RejectSame,
+		arg.Account,
+		arg.Email,
+		arg.Normalized,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
