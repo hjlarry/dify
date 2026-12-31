@@ -599,6 +599,7 @@ type Querier interface {
 	ExpireRunForms(ctx context.Context, arg ExpireRunFormsParams) error
 	ExpireStagedUploads(ctx context.Context, batchSize int32) ([]string, error)
 	ExpiredFileTransfers(ctx context.Context, batchSize int32) ([]string, error)
+	ExpiredMessages(ctx context.Context, arg ExpiredMessagesParams) ([]ExpiredMessagesRow, error)
 	ExpiredTraceDeliveries(ctx context.Context, cutoff pgtype.Timestamp) ([]string, error)
 	ExploreBanners(ctx context.Context, language string) ([]ExploreBannersRow, error)
 	// Materialize only the requested hundred IDs. Agent binding and the
@@ -862,6 +863,7 @@ type Querier interface {
 	// Console visibility filters stay in ListProviderCredentials.
 	LockEnterpriseProviderCredential(ctx context.Context, arg LockEnterpriseProviderCredentialParams) (string, error)
 	LockExecutionApp(ctx context.Context, arg LockExecutionAppParams) (int32, error)
+	LockExpiredMessages(ctx context.Context, arg LockExpiredMessagesParams) ([]string, error)
 	LockFeedbackTarget(ctx context.Context, arg LockFeedbackTargetParams) (string, error)
 	// Serialize first use with the Python implementation and application removal.
 	LockFileGrantApp(ctx context.Context, arg LockFileGrantAppParams) (string, error)
@@ -1118,6 +1120,7 @@ type Querier interface {
 	// removes bindings and home rows only after the backend acknowledges them.
 	PurgeArchivedAgents(ctx context.Context) (int64, error)
 	PurgeExpiredMCPRefresh(ctx context.Context, grantID string) error
+	PurgeExpiredMessages(ctx context.Context, ids []string) (int64, error)
 	PurgeIdleMCPClients(ctx context.Context) error
 	PurgeTraceBatches(ctx context.Context, ids []string) error
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
