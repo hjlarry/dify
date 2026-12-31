@@ -164,3 +164,8 @@ func (v Weaviate) VerifyAndPrune(ctx context.Context, k domain.Index, nodes []st
 	}
 	return c.remove(ctx, remove)
 }
+
+// PGVector uses the source UUID directly and never deletes aliases on upsert.
+func (v *PGVector) StageMigrationPoints(ctx context.Context, k domain.Index, points []domain.Point) error {
+	return v.Upsert(ctx, k, points)
+}

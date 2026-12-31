@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	"github.com/langgenius/dify/go-api/internal/knowledge"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
@@ -75,4 +78,34 @@ func runQdrantIndex(ctx context.Context, cfg config.Config, logger *slog.Logger,
 		return errors.New("failed to index one or more Qdrant collections")
 	}
 	return nil
+}
+
+func runVectorMigration(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	scope := f.String("scope", "all", "knowledge or all")
+	dry := f.Bool("dry-run", false, "validate source points without embedding or writing indexes")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *scope != "knowledge" && *scope != "all" {
+		return errors.New("expected --scope knowledge or all")
+	}
+	b, err := backend.Open(ctx, cfg, nil)
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	target := b.Knowledge.SpaceBackend
+	switch target {
+	case "qdrant", "pgvector", "weaviate":
+	default:
+		return errors.New("unsupported VECTOR_STORE for legacy knowledge migration")
+	}
+	store := &repo.Store{Pool: b.Storage.PG, VectorStore: target, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
+	out, err := b.Knowledge.MigrateVectors(ctx, store, *dry, func(e usecase.VectorMigrationEvent) {
+		logger.Info("dataset vector migration", "tenant", e.Tenant, "dataset", e.Dataset, "source", e.Source, "target", e.Target, "stage", e.Stage, "points", e.Points)
+	})
+	logger.Info("vector migration", "dry_run", *dry, "scanned", out.Scanned, "skipped", out.Skipped, "migrated", out.Migrated, "failed", out.Failed, "points", out.Points)
+	return err
 }

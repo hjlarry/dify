@@ -341,6 +341,14 @@ Like 1.21.1, the job targets ended runs, independently of Sandbox retention. It 
 
 Plan these cutoffs together. When midnight retention deletes a run first, the 02:00 job can no longer find it to remove the messages. The independent 04:00 job uses message creation time and its own subscription checks.
 
+### Migrate legacy knowledge vectors
+
+Choose the target via `VECTOR_STORE` (`qdrant`, `weaviate` or `pgvector`). Configure the target, the Plugin Daemon and the original embedding providers. Run `/app/worker vdb-migrate --scope knowledge --dry-run` to inspect the high-quality datasets and validate source IDs without model calls or index writes. It does not test target credentials or vector dimensions. The default `--scope all` covers the same retained data. The removed annotation feature is out of scope.
+
+Pause indexing and source edits, drain outstanding knowledge jobs and back up the database and target collections. Removing `--dry-run` starts migration and can incur model charges. The command skips datasets already pinned to that backend. It uses the Qdrant collection binding when present, otherwise the configured vector prefix and dataset ID. It embeds enabled, completed segments of active completed documents and the child chunks of hierarchical documents with an applicable parent rule.
+
+The worker writes in pages of 256 and defers stale-point cleanup until it has rechecked the source and verified the target IDs. Cleanup is dataset-scoped, including when the correct set is empty. A final check under the dataset lock precedes the `index_struct` change. It leaves the old backend in place. The command continues to other datasets on individual errors and exits nonzero if any failed. Target writes and model charges cannot be rolled back. For an unpinned dataset the environment may already point readers at the target. Keep traffic paused until verification. Resolve the reported stage and rerun to finish incomplete migrations.
+
 ### Add Qdrant payload indexes
 
 Run `/app/worker add-qdrant-index` to create a keyword index for `metadata.doc_id` on each collection in `dataset_collection_bindings`. Override the field with `--field metadata.document_id`. The worker uses the configured HTTP(S) `QDRANT_URL`, `QDRANT_API_KEY` and `QDRANT_CLIENT_TIMEOUT`. Embedded local paths and gRPC-only deployments are unsupported. It waits for completion, skips missing collections without provisioning them and reports other failures with a nonzero exit after processing the remaining bindings.

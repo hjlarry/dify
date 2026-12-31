@@ -21,10 +21,10 @@ def ports():
         sockets = []
         try:
             with socket.socket() as first:
-                first.bind(("127.0.0.1", 0))
-                base = first.getsockname()[1]
-                if base > 65528:
-                    continue
+                # Weaviate starts six listeners in sequence. Avoid the OS
+                # ephemeral range while parallel tests open client connections.
+                base = 18000 + secrets.randbelow(14000)
+                first.bind(("127.0.0.1", base))
                 for offset in range(1, 6):
                     session = socket.socket()
                     sockets.append(session)

@@ -21,7 +21,7 @@ func exerciseMigration(t *testing.T, store domain.MigrationIndex, k domain.Index
 	stale.Vector = []float64{0, 1}
 	stale.Content = "stale"
 	points[len(points)-1] = stale
-	if err := store.Upsert(ctx, k, points); err != nil {
+	if err := store.StageMigrationPoints(ctx, k, points); err != nil {
 		t.Fatal("migration setup", err)
 	}
 	foreign := k

@@ -173,6 +173,14 @@ func qdrantPointID(dataset, node string) string {
 }
 
 func (v Qdrant) Upsert(ctx context.Context, k domain.Index, points []domain.Point) error {
+	return v.upsert(ctx, k, points, true)
+}
+
+func (v Qdrant) StageMigrationPoints(ctx context.Context, k domain.Index, points []domain.Point) error {
+	return v.upsert(ctx, k, points, false)
+}
+
+func (v Qdrant) upsert(ctx context.Context, k domain.Index, points []domain.Point, removeAliases bool) error {
 	if len(points) == 0 {
 		return nil
 	}
@@ -196,7 +204,7 @@ func (v Qdrant) Upsert(ctx context.Context, k domain.Index, points []domain.Poin
 			id := p.Node
 			if !c.tidb {
 				id = qdrantPointID(k.Dataset, p.Node)
-				if parsed, e := uuid.Parse(p.Node); e == nil {
+				if parsed, e := uuid.Parse(p.Node); removeAliases && e == nil {
 					legacy = append(legacy, parsed.String())
 				}
 			}

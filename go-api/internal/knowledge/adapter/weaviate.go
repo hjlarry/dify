@@ -298,6 +298,14 @@ func weaviatePointID(collection, node string) string {
 }
 
 func (v Weaviate) Upsert(ctx context.Context, k domain.Index, points []domain.Point) error {
+	return v.upsert(ctx, k, points, true)
+}
+
+func (v Weaviate) StageMigrationPoints(ctx context.Context, k domain.Index, points []domain.Point) error {
+	return v.upsert(ctx, k, points, false)
+}
+
+func (v Weaviate) upsert(ctx context.Context, k domain.Index, points []domain.Point, removeAliases bool) error {
 	if len(points) == 0 {
 		return nil
 	}
@@ -328,16 +336,19 @@ func (v Weaviate) Upsert(ctx context.Context, k domain.Index, points []domain.Po
 			objects[i] = item
 			ids[i] = p.Node
 		}
-		aliases, e := c.aliases(ctx, k.Dataset, ids)
-		if e != nil {
-			return e
+		var aliases []string
+		if removeAliases {
+			aliases, err = c.aliases(ctx, k.Dataset, ids)
+			if err != nil {
+				return err
+			}
 		}
 		var rows []struct {
 			Result struct {
 				Status string `json:"status"`
 			} `json:"result"`
 		}
-		if e = c.request(ctx, "POST", "/v1/batch/objects", fields{"objects": objects}, &rows); e != nil {
+		if e := c.request(ctx, "POST", "/v1/batch/objects", fields{"objects": objects}, &rows); e != nil {
 			return e
 		}
 		if len(rows) != len(batch) {
@@ -356,7 +367,7 @@ func (v Weaviate) Upsert(ctx context.Context, k domain.Index, points []domain.Po
 			}
 			return false
 		})
-		if e = c.remove(ctx, aliases); e != nil {
+		if e := c.remove(ctx, aliases); e != nil {
 			return e
 		}
 	}

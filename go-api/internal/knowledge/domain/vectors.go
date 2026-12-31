@@ -78,6 +78,7 @@ func Cosine(query, document []float64) float64 {
 // obsolete rows in the same dataset. A regular segment edit must never prune.
 type MigrationIndex interface {
 	VectorStore
+	StageMigrationPoints(context.Context, Index, []Point) error
 	VerifyAndPrune(context.Context, Index, []string) error
 }
 
