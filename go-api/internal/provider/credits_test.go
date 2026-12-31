@@ -31,7 +31,7 @@ func TestModelProviderCredits(t *testing.T) {
 		opt := state.Load().(string)
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/v1/account/in-freeze" {
-			fmt.Fprint(w, `{"data":false,"freezeType":""}`)
+			_, _ = fmt.Fprint(w, `{"data":false,"freezeType":""}`)
 			return
 		}
 		if r.URL.Query().Get("tenant_id") != c.Tenant {
@@ -50,7 +50,7 @@ func TestModelProviderCredits(t *testing.T) {
 			if opt == "trial" {
 				plan = "sandbox"
 			}
-			fmt.Fprintf(w, `{"enabled":true,"subscription":{"plan":%q},"members":{"size":1,"limit":10},"apps":{"size":0,"limit":10},"knowledge_rate_limit":{"size":0,"limit":100},"documents_upload_quota":{"size":0,"limit":10},"next_credit_reset_date":"0","workflow_max_tree_depth":"8"}`, plan)
+			_, _ = fmt.Fprintf(w, `{"enabled":true,"subscription":{"plan":%q},"members":{"size":1,"limit":10},"apps":{"size":0,"limit":10},"knowledge_rate_limit":{"size":0,"limit":100},"documents_upload_quota":{"size":0,"limit":10},"next_credit_reset_date":"0","workflow_max_tree_depth":"8"}`, plan)
 		case "/v1/quota/balance":
 			reads.Add(1)
 			bucket := "paid"
@@ -66,7 +66,7 @@ func TestModelProviderCredits(t *testing.T) {
 				http.Error(w, "down", http.StatusServiceUnavailable)
 				return
 			case "malformed":
-				fmt.Fprint(w, `{"quota":"0"}`)
+				_, _ = fmt.Fprint(w, `{"quota":"0"}`)
 				return
 			case "unlimited":
 				quota = -1
@@ -75,7 +75,7 @@ func TestModelProviderCredits(t *testing.T) {
 			case "zero":
 				quota = 0
 			}
-			fmt.Fprintf(w, `{"quota":"%d","usage":"%d","available":"2","reserved":"6","exhausted_at":"44"}`, quota, usage)
+			_, _ = fmt.Fprintf(w, `{"quota":"%d","usage":"%d","available":"2","reserved":"6","exhausted_at":"44"}`, quota, usage)
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

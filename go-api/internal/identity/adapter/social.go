@@ -80,7 +80,7 @@ func (s *Social) request(ctx context.Context, address string, form url.Values, a
 	if err != nil {
 		return domain.ErrSocialRequest
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		if form != nil {
 			return domain.ErrSocialDenied

@@ -14,7 +14,7 @@ import (
 func TestMCPCodeRedemption(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := NewSessions(db, "shared")
 	ctx := t.Context()
 	const code = "proof"

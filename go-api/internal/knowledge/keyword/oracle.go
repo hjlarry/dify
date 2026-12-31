@@ -38,7 +38,7 @@ var loadPOS = sync.OnceValues(func() (*posModel, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	m := new(posModel)
 	if err = json.NewDecoder(z).Decode(m); err != nil {
 		return nil, err

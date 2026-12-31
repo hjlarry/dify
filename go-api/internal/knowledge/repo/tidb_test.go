@@ -41,7 +41,7 @@ func TestReserveVectorClusterOnce(t *testing.T) {
 	ctx := t.Context()
 	pool := pgtest.Open(t)
 	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	p := &clusters{}
 	s := repo.Store{Pool: pool, Cache: cache, Clusters: p}
 	workspace := func() string {
@@ -109,7 +109,7 @@ func TestReserveVectorClusterOnce(t *testing.T) {
 func TestSpaceBindingNonce(t *testing.T) {
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	store := repo.Store{Cache: cache, Prefix: "secret"}
 	var won atomic.Int32
 	var wg sync.WaitGroup

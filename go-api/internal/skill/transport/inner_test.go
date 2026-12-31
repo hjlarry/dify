@@ -29,7 +29,7 @@ func TestSkillPublishedPull(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		data, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != status || !bytes.Contains(data, []byte(code)) {
 			t.Fatal(res.Status, string(data), err)

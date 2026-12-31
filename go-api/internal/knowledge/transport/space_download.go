@@ -17,7 +17,7 @@ func (a API) spaceDocumentDownload(w http.ResponseWriter, r *http.Request, t use
 	if err != nil {
 		return err
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	mime := file.ContentType
 	if mime == "" {
 		mime = "application/octet-stream"
@@ -42,8 +42,8 @@ func (a API) spaceDocumentArchive(w http.ResponseWriter, r *http.Request, t usec
 	if err != nil {
 		return domain.ErrDocumentObjectStorage
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	if err = a.Service.ArchiveSpaceDocuments(r.Context(), t, raw, f); err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (a API) spaceMedia(w http.ResponseWriter, r *http.Request, t usecase.Produc
 	if err != nil {
 		return err
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	h := w.Header()
 	switch media.ContentType {
 	case "image/gif", "image/jpeg", "image/png", "image/webp":

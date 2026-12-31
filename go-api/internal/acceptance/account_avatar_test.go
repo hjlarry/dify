@@ -65,7 +65,7 @@ func TestAccountAvatarJourney(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, err := io.ReadAll(r.Body)
-		r.Body.Close()
+		_ = r.Body.Close()
 		if err != nil || r.StatusCode != status {
 			t.Fatalf("status %d wanted %d: %v %q", r.StatusCode, status, err, data)
 		}

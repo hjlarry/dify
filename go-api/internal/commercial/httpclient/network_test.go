@@ -93,29 +93,29 @@ func TestNetworkContract(t *testing.T) {
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET " + groups:
-			fmt.Fprintf(w, `{"tenantId":%q,"entitled":true,"groups":[%s]}`, networkTenant, record)
+			_, _ = fmt.Fprintf(w, `{"tenantId":%q,"entitled":true,"groups":[%s]}`, networkTenant, record)
 		case "GET " + item, "POST " + groups, "PUT " + item:
 			if r.Method == "PUT" && (body["groupId"] != networkID || body["expectedVersion"] != float64(71)) {
 				t.Error(body)
 			}
-			fmt.Fprintf(w, `{"group":%s}`, record)
+			_, _ = fmt.Fprintf(w, `{"group":%s}`, record)
 		case "DELETE " + item:
 			if q.Get("expectedVersion") != "71" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"deleted":true}`)
+			_, _ = fmt.Fprint(w, `{"deleted":true}`)
 		case "DELETE " + binding + "-binding":
 			if len(q) != 0 {
 				t.Error("cleanup must have no actor")
 			}
-			fmt.Fprint(w, `{"deleted":true}`)
+			_, _ = fmt.Fprint(w, `{"deleted":true}`)
 		case "GET " + binding, "PUT " + binding:
 			if r.Method == "PUT" && (body["appId"] != networkApp || body["groupId"] != networkID || body["expectedVersion"] != float64(31) || body["enabled"] != true) {
 				t.Error(body)
 			}
-			fmt.Fprintf(w, `{"tenantId":%q,"appId":%q,"entitled":true,"effectiveEnabled":true,"binding":%s}`, networkTenant, networkApp, policy)
+			_, _ = fmt.Fprintf(w, `{"tenantId":%q,"appId":%q,"entitled":true,"effectiveEnabled":true,"binding":%s}`, networkTenant, networkApp, policy)
 		case "GET " + binding + "/status":
-			fmt.Fprint(w, `{"entitled":true,"configured":true,"enabled":true,"accessPoints":["webapp"]}`)
+			_, _ = fmt.Fprint(w, `{"entitled":true,"configured":true,"enabled":true,"accessPoints":["webapp"]}`)
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -128,11 +128,11 @@ func TestNetworkContractFailure(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reason := r.URL.Query().Get("actorAccountId")
 		if reason == "invalid" {
-			fmt.Fprint(w, `{"tenantId":"other","entitled":true,"groups":[]}`)
+			_, _ = fmt.Fprint(w, `{"tenantId":"other","entitled":true,"groups":[]}`)
 			return
 		}
 		w.WriteHeader(400)
-		fmt.Fprintf(w, `{"reason":%q}`, reason)
+		_, _ = fmt.Fprintf(w, `{"reason":%q}`, reason)
 	}))
 	defer srv.Close()
 	p, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})

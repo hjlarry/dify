@@ -80,7 +80,7 @@ func httpRequest(options HTTPOptions, clientFor func(outbound.Timeouts) *http.Cl
 			unknown := req.Method != "GET" && req.Method != "HEAD" && req.Method != "OPTIONS"
 			return out, &engine.NodeError{Type: "HttpRequestNodeError", Message: "HTTP request failed", Uncertain: unknown}
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		out.Outputs, err = options.outputs(ctx, req.URL, res)
 		if err != nil {
 			if ctx.Err() != nil {

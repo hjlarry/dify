@@ -33,9 +33,9 @@ func TestOBSVersioningAndRequestContext(t *testing.T) {
 				case "missing":
 					w.WriteHeader(403)
 				case "wrong":
-					io.WriteString(w, "<Other/>")
+					_, _ = io.WriteString(w, "<Other/>")
 				default:
-					fmt.Fprintf(w, "<VersioningConfiguration><Status>%s</Status></VersioningConfiguration>", state)
+					_, _ = fmt.Fprintf(w, "<VersioningConfiguration><Status>%s</Status></VersioningConfiguration>", state)
 				}
 			}))
 			defer server.Close()
@@ -62,7 +62,7 @@ func TestOBSVersioningAndRequestContext(t *testing.T) {
 			}
 		} else {
 			w.Header().Set("Content-Length", "4")
-			io.WriteString(w, "data")
+			_, _ = io.WriteString(w, "data")
 		}
 	}))
 	defer srv.Close()

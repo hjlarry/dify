@@ -29,16 +29,16 @@ func TestNotificationContract(t *testing.T) {
 				t.Error("wrong account")
 			}
 			if dismissed.Load() {
-				fmt.Fprint(w, `{"shouldShow":false,"notifications":[]}`)
+				_, _ = fmt.Fprint(w, `{"shouldShow":false,"notifications":[]}`)
 				return
 			}
-			fmt.Fprintf(w, `{"shouldShow":true,"notifications":[{"notificationId":%q,"contents":{"en-US":{"lang":"en-US","title":"News","subtitle":"","body":"Body","titlePicUrl":"image"}},"isGlobal":false,"frequency":"once"}]}`, notificationID)
+			_, _ = fmt.Fprintf(w, `{"shouldShow":true,"notifications":[{"notificationId":%q,"contents":{"en-US":{"lang":"en-US","title":"News","subtitle":"","body":"Body","titlePicUrl":"image"}},"isGlobal":false,"frequency":"once"}]}`, notificationID)
 		case "POST /v1/notifications/" + notificationID + "/dismiss":
 			var payload map[string]string
 			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || len(payload) != 2 || payload["accountId"] != notifyAccount || payload["notificationId"] != notificationID || dismissed.Swap(true) {
 				t.Error("wrong notification dismissal")
 			}
-			fmt.Fprint(w, `{"success":true}`)
+			_, _ = fmt.Fprint(w, `{"success":true}`)
 		default:
 			t.Error("unexpected request", r.URL.Path)
 		}
@@ -77,11 +77,11 @@ func TestNotificationOrder(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("account_id") {
 		case "snake":
-			fmt.Fprint(w, `{"should_show":true,"notifications":[{"notification_id":"id","frequency":"every_page_load","is_global":true,"contents":{"zh-Hans":{"title":"标题","lang":"zh-Hans","subtitle":"","body":"","title_pic_url":"图"},"de-DE":{"lang":"","title":"","subtitle":"","body":"","title_pic_url":""}}}]}`)
+			_, _ = fmt.Fprint(w, `{"should_show":true,"notifications":[{"notification_id":"id","frequency":"every_page_load","is_global":true,"contents":{"zh-Hans":{"title":"标题","lang":"zh-Hans","subtitle":"","body":"","title_pic_url":"图"},"de-DE":{"lang":"","title":"","subtitle":"","body":"","title_pic_url":""}}}]}`)
 		case "broken":
-			fmt.Fprint(w, `{"shouldShow":true,"notifications":[{"notificationId":"id","frequency":"once","isGlobal":false,"contents":{"en-US":{}}}]}`)
+			_, _ = fmt.Fprint(w, `{"shouldShow":true,"notifications":[{"notificationId":"id","frequency":"once","isGlobal":false,"contents":{"en-US":{}}}]}`)
 		case "missing":
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		default:
 			http.Error(w, "private upstream detail", http.StatusServiceUnavailable)
 		}

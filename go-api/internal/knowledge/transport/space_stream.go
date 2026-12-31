@@ -123,7 +123,7 @@ func (a API) proxyStream(service bool) http.HandlerFunc {
 			}
 			return
 		}
-		defer stream.Body.Close()
+		defer func() { _ = stream.Body.Close() }()
 		if stream.Status >= 200 && stream.Status < 300 {
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Header().Set("X-Accel-Buffering", "no")

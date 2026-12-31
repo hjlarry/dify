@@ -70,7 +70,7 @@ func TestAgentSessionPersistence(t *testing.T) {
 				ref = "workspace-" + req.Workspace
 			}
 			w.WriteHeader(201)
-			json.NewEncoder(w).Encode(domain.AgentAllocation{BindingRef: "private-" + req.Binding, WorkspaceRef: ref})
+			_ = json.NewEncoder(w).Encode(domain.AgentAllocation{BindingRef: "private-" + req.Binding, WorkspaceRef: ref})
 		case "/execution-bindings/destroy":
 			var req map[string]any
 			if json.NewDecoder(r.Body).Decode(&req) != nil || req["destroy_workspace"] != true || req["binding_ref"] == nil || req["workspace_ref"] == nil {

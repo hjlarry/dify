@@ -33,13 +33,13 @@ func TestCOSBucketVersioningAndSettings(t *testing.T) {
 					switch status {
 					case "Denied":
 						w.WriteHeader(403)
-						io.WriteString(w, `<Error><Code>AccessDenied</Code></Error>`)
+						_, _ = io.WriteString(w, `<Error><Code>AccessDenied</Code></Error>`)
 					case "Missing":
 						w.WriteHeader(200)
 					case "Disabled":
-						io.WriteString(w, `<VersioningConfiguration/>`)
+						_, _ = io.WriteString(w, `<VersioningConfiguration/>`)
 					default:
-						io.WriteString(w, "<VersioningConfiguration><Status>"+status+"</Status></VersioningConfiguration>")
+						_, _ = io.WriteString(w, "<VersioningConfiguration><Status>"+status+"</Status></VersioningConfiguration>")
 					}
 					return
 				}
@@ -47,7 +47,7 @@ func TestCOSBucketVersioningAndSettings(t *testing.T) {
 					t.Error("unsafe request", r.Method)
 				}
 				w.WriteHeader(409)
-				io.WriteString(w, `<Error><Code>FileAlreadyExists</Code></Error>`)
+				_, _ = io.WriteString(w, `<Error><Code>FileAlreadyExists</Code></Error>`)
 			}))
 			defer srv.Close()
 			t.Setenv("TENCENT_COS_SCHEME", "http")

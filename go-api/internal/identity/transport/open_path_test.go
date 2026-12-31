@@ -21,7 +21,7 @@ func TestOpenPathSuffixes(t *testing.T) {
 		{"DELETE", "/workspaces/{workspace_id}/plugins/{plugin_id}", "delete"},
 	} {
 		if !paths.add(openOperation{Method: op.method, Path: op.path}, func(w http.ResponseWriter, r *http.Request) {
-			fmt.Fprint(w, op.label, " ", r.PathValue("workspace_id"), "/", r.PathValue("provider"), r.PathValue("plugin_id"), "/", r.PathValue("credential_id"))
+			_, _ = fmt.Fprint(w, op.label, " ", r.PathValue("workspace_id"), "/", r.PathValue("provider"), r.PathValue("plugin_id"), "/", r.PathValue("credential_id"))
 		}) {
 			t.Fatal(op)
 		}

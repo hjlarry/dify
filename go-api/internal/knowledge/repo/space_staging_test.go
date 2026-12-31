@@ -33,7 +33,7 @@ func TestSpaceStaging(t *testing.T) {
 	ctx := t.Context()
 	s, a, other := spaceAdmin(t)
 	s.Cache = redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	defer s.Cache.Close()
+	defer func() { _ = s.Cache.Close() }()
 	var remote string
 	if err := s.Pool.QueryRow(ctx, "SELECT knowledge_space_id::text FROM knowledge_fs_control_spaces WHERE id=$1", a.Control).Scan(&remote); err != nil {
 		t.Fatal(err)

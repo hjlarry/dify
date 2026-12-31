@@ -17,7 +17,7 @@ func TestOAuthAttemptAndToolGrant(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Pool: pgtest.Open(t), Cache: cache, Prefix: "test"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	id, _ := domain.ParseID("langgenius/demo/demo")
@@ -78,7 +78,7 @@ func TestMCPAttempt(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Cache: cache, Prefix: "test"}
 	state := domain.MCPAttempt{Tenant: uuid.NewString(), Actor: uuid.NewString(), Provider: uuid.NewString(), Verifier: "proof", Redirect: "/callback", Revision: 1}
 	state.Metadata.Token = "https://issuer.example.org/token"

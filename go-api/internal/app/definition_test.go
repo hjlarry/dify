@@ -77,7 +77,7 @@ func TestSharedParametersAndIcons(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			var result obj
 			if err = json.NewDecoder(resp.Body).Decode(&result); err != nil || resp.StatusCode != 200 {
 				t.Error(err, resp.StatusCode)

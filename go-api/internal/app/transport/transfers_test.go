@@ -47,7 +47,7 @@ func (f *fixture) uploadPackage(data []byte, name string, want int) map[string]a
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != want {
 		f.t.Fatalf("upload %d want %d %s %v", res.StatusCode, want, b, err)

@@ -46,7 +46,7 @@ func TestAgentResumeAndCancel(t *testing.T) {
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Key != "once" || len(body.Composition.Layers) != 1 || body.Composition.Layers[0].Config["user"] != "你好" {
 				t.Errorf("request %#v", body)
 			}
-			fmt.Fprint(w, `{"run_id":"r","status":"running"}`)
+			_, _ = fmt.Fprint(w, `{"run_id":"r","status":"running"}`)
 		case "GET /internal/runs/r/events/sse":
 			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 			n := int(streams.Add(1))
@@ -55,12 +55,12 @@ func TestAgentResumeAndCancel(t *testing.T) {
 				w.WriteHeader(400)
 				return
 			}
-			fmt.Fprint(w, ": heartbeat\n\n")
+			_, _ = fmt.Fprint(w, ": heartbeat\n\n")
 			switch n {
 			case 1:
-				fmt.Fprint(w, "id: 1-0\nevent: run_started\ndata: {\"type\":\"run_started\",\"run_id\":\"r\"}\n\ndata: {\"interrupted\":")
+				_, _ = fmt.Fprint(w, "id: 1-0\nevent: run_started\ndata: {\"type\":\"run_started\",\"run_id\":\"r\"}\n\ndata: {\"interrupted\":")
 			case 3:
-				fmt.Fprint(w, `data: {"id":"1-0","type":"run_started","run_id":"r"}
+				_, _ = fmt.Fprint(w, `data: {"id":"1-0","type":"run_started","run_id":"r"}
 
 id: 2-0
 data: {"id":"2-0","type":"pydantic_ai_event","run_id":"r",
@@ -68,7 +68,7 @@ data: "agent_message_delta":"你好","data":{}}
 
 `)
 			case 4:
-				fmt.Fprint(w, `data: {"id":"3-0","type":"run_succeeded","run_id":"r","data":{"session_snapshot":{"schema_version":2,"layers":{}},"output":"你好"}}
+				_, _ = fmt.Fprint(w, `data: {"id":"3-0","type":"run_succeeded","run_id":"r","data":{"session_snapshot":{"schema_version":2,"layers":{}},"output":"你好"}}
 
 data: bad
 
@@ -80,7 +80,7 @@ data: bad
 			if json.NewDecoder(r.Body).Decode(&reason) != nil || reason["reason"] != "user" {
 				t.Error(reason)
 			}
-			fmt.Fprint(w, `{"run_id":"r","status":"cancelled"}`)
+			_, _ = fmt.Fprint(w, `{"run_id":"r","status":"cancelled"}`)
 		default:
 			t.Error(r.URL)
 			http.NotFound(w, r)
@@ -131,7 +131,7 @@ data: {"run_id":"r","type":"run_cancelled"}`, domain.ErrAgentStream, 1},
 		client := testAgent(t, func(w http.ResponseWriter, r *http.Request) {
 			calls.Add(1)
 			w.Header().Set("Content-Type", "text/event-stream")
-			fmt.Fprint(w, tc.frame+"\n\n")
+			_, _ = fmt.Fprint(w, tc.frame+"\n\n")
 		}, 2)
 		err := client.Events(t.Context(), "r", "0-0", func(e domain.AgentEvent) error {
 			if tc.want == domain.ErrAgentStream {

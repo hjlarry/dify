@@ -50,7 +50,7 @@ func (f RemoteFiles) request(ctx context.Context, uri, method string) (*http.Res
 	if resp.StatusCode == 200 {
 		return resp, nil
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if method == http.MethodHead {
 		return f.request(ctx, uri, http.MethodGet)
 	}
@@ -69,7 +69,7 @@ func (f RemoteFiles) Info(ctx context.Context, uri string) (domain.Object, error
 	if err != nil {
 		return nil, err
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	media := r.Header.Get("Content-Type")
 	if media == "" {
 		media = "application/octet-stream"
@@ -101,12 +101,12 @@ func (f RemoteFiles) fetch(ctx context.Context, uri string, limits domain.Upload
 	if deployment {
 		in, limit, err = deploymentMetadata(resp, limits)
 		if err != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			return in, err
 		}
 	}
 	if resp.Request.Method == http.MethodHead {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if !deployment {
 			if _, _, err = remoteMetadata(resp, limits); err != nil {
 				return in, err
@@ -116,7 +116,7 @@ func (f RemoteFiles) fetch(ctx context.Context, uri string, limits domain.Upload
 			return in, err
 		}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if encoding := resp.Header.Get("Content-Encoding"); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return in, invalidRemote
 	}

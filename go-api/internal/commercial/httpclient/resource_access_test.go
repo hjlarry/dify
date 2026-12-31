@@ -21,13 +21,13 @@ func TestMigrationPolicyBatch(t *testing.T) {
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /inner/api/rbac/datasets/whitelist":
-			fmt.Fprint(w, `{"account_ids":null,"rbac_whitelist_scope":"only_me","scope":"specific"}`)
+			_, _ = fmt.Fprint(w, `{"account_ids":null,"rbac_whitelist_scope":"only_me","scope":"specific"}`)
 		case "PUT /inner/api/rbac/datasets/user-access-policies":
 			var body map[string][]string
 			if json.NewDecoder(r.Body).Decode(&body) != nil || !slices.Equal(body["access_policy_ids"], []string{"default"}) || !slices.Equal(body["account_ids"], []string{"a", "b"}) {
 				t.Error(body)
 			}
-			fmt.Fprint(w, `{"data":[]}`)
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
 		default:
 			t.Error(r.Method, r.URL)
 		}

@@ -23,12 +23,16 @@ func TestDeleteAppKeyCommit(t *testing.T) {
 	}
 	m := miniredis.RunT(t)
 	s.Cache = redis.NewClient(&redis.Options{Addr: m.Addr()})
-	t.Cleanup(func() { s.Cache.Close() })
+	t.Cleanup(func() { _ = s.Cache.Close() })
 	s.Prefix = "test"
 	raw := "api_token:app:" + key.Token
 	index := "test:tenant_tokens:" + sc.Tenant
-	m.Set("test:"+raw, "cached")
-	m.Set(raw, "other")
+	if err := m.Set("test:"+raw, "cached"); err != nil {
+		t.Error(err)
+	}
+	if err := m.Set(raw, "other"); err != nil {
+		t.Error(err)
+	}
 	if _, err := m.SAdd(index, raw, "other"); err != nil {
 		t.Fatal(err)
 	}

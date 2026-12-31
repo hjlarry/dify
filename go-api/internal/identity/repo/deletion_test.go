@@ -19,7 +19,7 @@ import (
 func TestAccountDeletionQueue(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	exerciseAccountDeletion(t, db)
 }
 

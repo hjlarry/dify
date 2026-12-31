@@ -43,7 +43,7 @@ func (v *MySQLVector) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.pool != nil {
-		v.pool.Close()
+		_ = v.pool.Close()
 		v.pool = nil
 	}
 }
@@ -124,7 +124,7 @@ func (v *MySQLVector) connect(ctx context.Context, write bool) (*sql.Conn, error
 			return nil, domain.ErrVectorRoute
 		}
 		init := sql.OpenDB(connector)
-		defer init.Close()
+		defer func() { _ = init.Close() }()
 		if _, e = init.ExecContext(ctx, "CREATE DATABASE IF NOT EXISTS `"+v.Database+"`"); e != nil {
 			return nil, vectorDBError(ctx, e)
 		}
@@ -252,7 +252,7 @@ func (v *MySQLVector) Upsert(ctx context.Context, k domain.Index, points []domai
 	if err != nil {
 		return err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	if err = c.ensure(ctx, len(points[0].Vector)); err != nil {
 		return err
 	}
@@ -260,7 +260,7 @@ func (v *MySQLVector) Upsert(ctx context.Context, k domain.Index, points []domai
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// A colliding ID belonging to another dataset is left in place. Its
 	// primary key rejects the insert and rolls back the entire replacement.
 	if err = c.remove(ctx, tx, ids); err != nil {
@@ -306,12 +306,12 @@ func (v *MySQLVector) Delete(ctx context.Context, k domain.Index, ids []string) 
 	if err != nil {
 		return err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	tx, err := c.BeginTx(ctx, nil)
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = c.remove(ctx, tx, ids); err != nil {
 		if errors.Is(err, errNoCollection) {
 			return nil
@@ -332,12 +332,12 @@ func (v *MySQLVector) Search(ctx context.Context, k domain.Index, q domain.Vecto
 	if err != nil {
 		return nil, err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	rows, err := c.searchRows(ctx, q)
 	if err != nil || rows == nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []domain.Point
 	for rows.Next() {
 		var p domain.Point
@@ -378,12 +378,12 @@ func (v *MySQLVector) VerifyAndPrune(ctx context.Context, k domain.Index, nodes 
 	if err != nil {
 		return err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	tx, err := c.BeginTx(ctx, nil)
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	rows, err := tx.QueryContext(ctx, "SELECT id,"+c.meta+" FROM "+c.table+" WHERE "+c.datasetFilter(), c.dataset)
 	if err != nil {
 		if len(nodes) == 0 && c.missingTable(err) {
@@ -391,7 +391,7 @@ func (v *MySQLVector) VerifyAndPrune(ctx context.Context, k domain.Index, nodes 
 		}
 		return vectorDBError(ctx, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var stale []string
 	for rows.Next() {
 		var id string

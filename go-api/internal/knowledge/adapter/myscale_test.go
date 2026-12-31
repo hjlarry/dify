@@ -19,7 +19,7 @@ func myScaleTest(t *testing.T, handler func(string, *http.Request) string) (MySc
 			t.Error("invalid headers or missing write settings")
 		}
 		body, _ := io.ReadAll(r.Body)
-		io.WriteString(w, handler(string(body), r))
+		_, _ = io.WriteString(w, handler(string(body), r))
 	}))
 	t.Cleanup(s.Close)
 	u, _ := url.Parse(s.URL)

@@ -23,33 +23,33 @@ func TestEducationBilling(t *testing.T) {
 		case "GET /v1/education/verify":
 			switch q.Get("account_id") {
 			case "a":
-				fmt.Fprint(w, `{"status":"eligible","token":"proof"}`)
+				_, _ = fmt.Fprint(w, `{"status":"eligible","token":"proof"}`)
 			case "b":
-				fmt.Fprint(w, `{"status":"not_eligible","token":"ignore"}`)
+				_, _ = fmt.Fprint(w, `{"status":"not_eligible","token":"ignore"}`)
 			case "malformed":
-				fmt.Fprint(w, `{"status":"eligible"}`)
+				_, _ = fmt.Fprint(w, `{"status":"eligible"}`)
 			case "down":
 				w.WriteHeader(503)
 			default:
 				w.WriteHeader(400)
-				fmt.Fprintf(w, `{"reason":%q}`, q.Get("account_id"))
+				_, _ = fmt.Fprintf(w, `{"reason":%q}`, q.Get("account_id"))
 			}
 		case "POST /v1/education":
 			var body map[string]string
 			if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 5 || body["account_id"] != "a" || body["curr_tenant_id"] != "t" || body["token"] != "proof" || body["institution"] != "大学" || body["role"] != "student" {
 				t.Error("wrong application")
 			}
-			fmt.Fprint(w, `{"message":"done"}`)
+			_, _ = fmt.Fprint(w, `{"message":"done"}`)
 		case "GET /v1/education/status":
 			if q.Get("account_id") != "a" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"is_student":true,"result":true,"expire_at":"2026-01-01T08:00:00+08:00","allow_refresh":false,"can_redeem_discount":true}`)
+			_, _ = fmt.Fprint(w, `{"is_student":true,"result":true,"expire_at":"2026-01-01T08:00:00+08:00","allow_refresh":false,"can_redeem_discount":true}`)
 		case "GET /v1/education/autocomplete":
 			if q.Get("keywords") != "大 + 学" || q.Get("page") != "2" || q.Get("limit") != "5" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"data":["大学"],"curr_page":2,"has_next":false}`)
+			_, _ = fmt.Fprint(w, `{"data":["大学"],"curr_page":2,"has_next":false}`)
 		default:
 			t.Error(r.URL.Path)
 		}

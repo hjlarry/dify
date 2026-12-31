@@ -49,9 +49,9 @@ func TestRemoteTemplates(t *testing.T) {
 		}
 		switch r.RequestURI {
 		case "/apps?language=ja-JP":
-			fmt.Fprintf(w, `{"categories":["Docs"],"recommended_apps":[{"app_id":"%s","app":{"id":"%s","mode":"agent","name":"Docs","extra":"hidden"},"can_trial":true}]}`, id, id)
+			_, _ = fmt.Fprintf(w, `{"categories":["Docs"],"recommended_apps":[{"app_id":"%s","app":{"id":"%s","mode":"agent","name":"Docs","extra":"hidden"},"can_trial":true}]}`, id, id)
 		case "/apps/" + id:
-			fmt.Fprintf(w, `{"id":"%s","name":"Docs","mode":"agent","package_url":"https://example.org/template.ifpkg","extra":"hidden"}`, id)
+			_, _ = fmt.Fprintf(w, `{"id":"%s","name":"Docs","mode":"agent","package_url":"https://example.org/template.ifpkg","extra":"hidden"}`, id)
 		default:
 			http.NotFound(w, r)
 		}
@@ -88,7 +88,7 @@ func TestAgentTemplateVersionImport(t *testing.T) {
 		if r.URL.Path != "/apps/"+id {
 			t.Error(r.URL.Path)
 		}
-		fmt.Fprintf(w, `{"id":"%s","name":"Docs","mode":"agent","version_id":"%s","package_url":"https://example.com/flow.yml"}`, id, version)
+		_, _ = fmt.Fprintf(w, `{"id":"%s","name":"Docs","mode":"agent","version_id":"%s","package_url":"https://example.com/flow.yml"}`, id, version)
 	}))
 	defer catalog.Close()
 	t.Setenv("HOSTED_FETCH_APP_TEMPLATES_MODE", "remote")

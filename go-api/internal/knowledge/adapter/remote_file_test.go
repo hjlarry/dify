@@ -29,7 +29,7 @@ func TestRemoteFiles(t *testing.T) {
 			return
 		case "/chunked":
 			w.(http.Flusher).Flush()
-			fmt.Fprint(w, strings.Repeat("x", (1<<20)+1))
+			_, _ = fmt.Fprint(w, strings.Repeat("x", (1<<20)+1))
 			return
 		case "/encoding":
 			w.Header().Set("Content-Encoding", "other")
@@ -46,7 +46,7 @@ func TestRemoteFiles(t *testing.T) {
 		w.Header().Set("Content-Disposition", `attachment; filename="demo.png"`)
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Content-Length", "4")
-		fmt.Fprint(w, "abcd")
+		_, _ = fmt.Fprint(w, "abcd")
 	}))
 	defer server.Close()
 	f := RemoteFiles{client: server.Client()}
@@ -95,7 +95,7 @@ func TestRemoteDeploymentFiles(t *testing.T) {
 		case "/chunk.png":
 			if r.Method == "GET" {
 				w.(http.Flusher).Flush()
-				fmt.Fprint(w, strings.Repeat("x", 1048577))
+				_, _ = fmt.Fprint(w, strings.Repeat("x", 1048577))
 			}
 			return
 		case "/fallback/":
@@ -113,7 +113,7 @@ func TestRemoteDeploymentFiles(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		fmt.Fprint(w, "remote")
+		_, _ = fmt.Fprint(w, "remote")
 	}))
 	defer server.Close()
 	remote := RemoteFiles{client: server.Client()}
@@ -162,7 +162,7 @@ func TestRemoteImages(t *testing.T) {
 			w.(http.Flusher).Flush()
 			_, _ = w.Write(make([]byte, (10<<20)+1))
 		case "/html":
-			fmt.Fprint(w, "<html>")
+			_, _ = fmt.Fprint(w, "<html>")
 		case "/404":
 			w.WriteHeader(404)
 		case "/410":
@@ -174,7 +174,7 @@ func TestRemoteImages(t *testing.T) {
 		case "/502":
 			w.WriteHeader(502)
 		default:
-			fmt.Fprint(w, valid[r.URL.Path[1:]])
+			_, _ = fmt.Fprint(w, valid[r.URL.Path[1:]])
 		}
 	}))
 	defer server.Close()

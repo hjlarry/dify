@@ -57,7 +57,7 @@ func SendTrace(ctx context.Context, client *http.Client, provider string, dest D
 		}
 		return TraceRetryable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	code := resp.StatusCode
 	if code == 408 || code == 425 || code == 429 || code >= 500 && code != 501 {
 		return TraceRetryable

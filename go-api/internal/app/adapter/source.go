@@ -48,7 +48,7 @@ func (f *Remote) Download(ctx context.Context, raw string, dst io.Writer, limit 
 	if err != nil {
 		return 0, errFetch
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return 0, errFetch
 	}

@@ -170,7 +170,7 @@ func (c *SpaceClient) ProductJSON(ctx context.Context, g domain.SpaceGrant, v do
 	if err != nil {
 		return nil, knowledgeTransportError(ctx, err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	return productReply(ctx, res, limit)
 }
 

@@ -18,7 +18,7 @@ import (
 func TestEmailTokenExchange(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	exerciseEmailToken(t, db)
 }
 
@@ -105,7 +105,7 @@ func exerciseEmailToken(t *testing.T, db *redis.Client) {
 func TestResetTokenExchange(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	exerciseResetToken(t, db)
 }
 
@@ -172,7 +172,7 @@ func exerciseResetToken(t *testing.T, db *redis.Client) {
 func TestRegistrationClaim(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	ctx := t.Context()
 	s := repo.NewSessions(db, "env")
 	token := domain.EmailToken{Token: uuid.NewString(), Type: "email_register", Email: "new@example.org", Code: "587310"}

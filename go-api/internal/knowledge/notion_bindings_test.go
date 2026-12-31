@@ -111,7 +111,7 @@ func TestNotionCodeRedirect(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 		if res.StatusCode != 302 || res.Header.Get("Location") != "https://studio.example/home?target=settings&type=notion&"+want+"#fragment" {
 			t.Fatal(res.StatusCode, res.Header.Get("Location"))
 		}

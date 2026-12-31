@@ -71,7 +71,7 @@ func TestOceanBaseIndexOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	m.ExpectQuery("SELECT @@version_comment").WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow("OceanBase 4.3.5.3"))
 	m.ExpectExec("CREATE TABLE IF NOT EXISTS .shared. .*metadata JSON.*DISTANCE=cosine,M=12,EF_CONSTRUCTION=90,TYPE=HNSW.*idx_metadata_doc_id.*FULLTEXT.*PARSER ngram").WillReturnResult(sqlmock.NewResult(0, 0))
 	m.ExpectQuery("SELECT COUNT.*INFORMATION_SCHEMA.STATISTICS").WithArgs("shared", "fulltext_index_for_col_text").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))

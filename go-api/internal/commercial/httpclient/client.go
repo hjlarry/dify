@@ -133,7 +133,7 @@ func (u upstream) request(ctx context.Context, method, path string, query url.Va
 		// Query strings may contain login addresses.
 		return fmt.Errorf("commercial service unavailable: %s %s", method, path)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	const maxBody = 4 << 20
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {

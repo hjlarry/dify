@@ -18,7 +18,7 @@ import (
 func TestAccountMailLease(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	exerciseMailQueue(t, db, r.FastForward)
 }
 
@@ -102,7 +102,7 @@ func exerciseMailQueue(t *testing.T, db *redis.Client, advance func(time.Duratio
 func TestAccountMailExportNotice(t *testing.T) {
 	server := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	queue := repo.NewSessions(db, "export")
 	n := &domain.LogExportNotice{Account: uuid.NewString(), Path: "/log-exports/tenant/agent/target/task", Expires: time.Now().UTC().Add(time.Hour)}
 	item := domain.AccountMail{ID: uuid.NewString(), Export: n}
@@ -126,7 +126,7 @@ func TestAccountMailExportNotice(t *testing.T) {
 func TestInnerMailRecovery(t *testing.T) {
 	server := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	ctx := t.Context()
 	s := repo.NewSessions(db, "shared")
 	n := json.Number("9007199254740993")

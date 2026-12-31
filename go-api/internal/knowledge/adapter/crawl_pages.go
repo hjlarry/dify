@@ -241,7 +241,7 @@ func (c *CrawlClient) waterScrape(ctx context.Context, a domain.WebAccess, targe
 	if err != nil {
 		return page, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
 		return page, badCrawl
 	}

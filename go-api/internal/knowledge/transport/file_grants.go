@@ -184,7 +184,7 @@ func (a API) deploymentContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	h.Set("X-Content-Type-Options", "nosniff")
 	kind, _, _ := strings.Cut(file.Media, ";")
 	media := strings.ToLower(strings.TrimSpace(kind))

@@ -60,7 +60,7 @@ func TestVerifyBeforePrune(t *testing.T) {
 				default:
 					t.Error(r.URL)
 				}
-				json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
+				_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
 			}))
 			defer api.Close()
 			client := Qdrant{Endpoint: domain.VectorEndpoint{URL: api.URL}}

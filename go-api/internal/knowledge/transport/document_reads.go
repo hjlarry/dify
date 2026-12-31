@@ -107,8 +107,8 @@ func (a API) archive(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	if err = a.Service.Archive(r.Context(), s, body.IDs, f); err != nil {
 		return err
 	}

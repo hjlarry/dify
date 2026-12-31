@@ -229,7 +229,7 @@ func TestPreciseRunLocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `UPDATE conversations SET updated_at=now() WHERE id=$1`, c.conversation); err != nil {
 		t.Fatal(err)
 	}

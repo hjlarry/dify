@@ -122,9 +122,9 @@ func TestObjectStoreProtocol(t *testing.T) {
 					}
 					w.Header().Set("Content-Type", "application/xml")
 					if r.URL.Query().Get("continuation-token") == "" {
-						io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken><Contents><Key>`+prefix+`upload_files/a</Key></Contents></ListBucketResult>`)
+						_, _ = io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken><Contents><Key>`+prefix+`upload_files/a</Key></Contents></ListBucketResult>`)
 					} else {
-						io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`+prefix+`upload_files/b</Key></Contents><Contents><Key>other/no</Key></Contents><Contents><Key>`+prefix+`upload_files/a/nested</Key></Contents></ListBucketResult>`)
+						_, _ = io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`+prefix+`upload_files/b</Key></Contents><Contents><Key>other/no</Key></Contents><Contents><Key>`+prefix+`upload_files/a/nested</Key></Contents></ListBucketResult>`)
 					}
 					return
 				}

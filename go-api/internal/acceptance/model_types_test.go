@@ -150,7 +150,7 @@ func TestModelMigrationLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SELECT id FROM provider_model_settings WHERE model_name='blocked' FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}

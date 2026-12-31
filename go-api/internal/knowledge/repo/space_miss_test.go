@@ -24,7 +24,7 @@ func TestWorkflowMissDelivery(t *testing.T) {
 			ctx := t.Context()
 			broker := miniredis.RunT(t)
 			cache := redis.NewClient(&redis.Options{Addr: broker.Addr()})
-			defer cache.Close()
+			defer func() { _ = cache.Close() }()
 			request := domain.SpaceQuery{Caller: domain.Caller{Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString(), Role: "end-user", SourceApp: uuid.NewString()}, ControlSpace: uuid.NewString(), Images: []domain.QueryImage{{Grant: "secret-grant"}}, Filters: domain.Object{"private": "secret-filter"}}
 			result := domain.SpaceResult{Mode: "fast", Trace: " fallback ", AnswerTrace: " history "}
 			if scenario == "retry" {

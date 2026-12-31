@@ -157,7 +157,7 @@ func (s *Service) exportAppBundle(ctx context.Context, sc domain.Scope, doc doma
 			if err != nil {
 				return AppExport{}, err
 			}
-			defer file.Archive.Close()
+			defer func() { _ = file.Archive.Close() }()
 			if file.Size > left {
 				return AppExport{}, packageExportError(dsl.ErrAgentSize)
 			}
@@ -184,11 +184,13 @@ func (s *Service) resolveLegacySkills(ctx context.Context, skills []domain.Packa
 		}
 		limit := s.PackageLimits.Skill.Archive
 		if size > limit {
-			r.Close()
+			_ = r.Close()
 			return dsl.ErrAgentSize
 		}
 		data, err := io.ReadAll(io.LimitReader(r, limit+1))
-		r.Close()
+		if closeErr := r.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			return err
 		}
@@ -274,7 +276,7 @@ func spoolPackage(filename string, write func(io.Writer) error) (AppExport, erro
 		}
 	}
 	if err != nil {
-		archive.Close()
+		_ = archive.Close()
 		return AppExport{}, packageExportError(err)
 	}
 	return AppExport{Filename: filename, Archive: archive, Size: size}, nil
@@ -301,7 +303,7 @@ func (s *Service) PublishToCreators(ctx context.Context, sc domain.Scope) (strin
 	if err != nil {
 		return "", err
 	}
-	defer artifact.Archive.Close()
+	defer func() { _ = artifact.Archive.Close() }()
 	claim, err := s.Creators.Upload(ctx, artifact.Filename, artifact.Archive, artifact.Size)
 	if err != nil {
 		return "", err

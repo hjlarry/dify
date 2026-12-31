@@ -29,7 +29,7 @@ func TestDatasetMonitorJourney(t *testing.T) {
 			return
 		}
 		deliveries <- m
-		fmt.Fprint(w, `{"id":"accepted"}`)
+		_, _ = fmt.Fprint(w, `{"id":"accepted"}`)
 	}))
 	defer sink.Close()
 	d.env = append(d.env, "ENABLE_DATASETS_QUEUE_MONITOR=true", "QUEUE_MONITOR_INTERVAL=0.025", "QUEUE_MONITOR_THRESHOLD=1", "QUEUE_MONITOR_ALERT_EMAILS=operator@example.org",

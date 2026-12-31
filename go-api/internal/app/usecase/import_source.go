@@ -65,7 +65,7 @@ func (s *Service) Import(ctx context.Context, scope domain.Scope, in Source) (do
 		if err != nil {
 			return result, errAgentPackageWrite
 		}
-		defer temporaryPackage{tmp}.Close()
+		defer func() { _ = temporaryPackage{tmp}.Close() }()
 		n, err := s.Remote.Download(ctx, target, tmp, max(s.PackageLimits.Bytes, dsl.MaxSize))
 		if err != nil {
 			if agent {

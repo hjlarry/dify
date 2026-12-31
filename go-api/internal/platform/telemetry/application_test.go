@@ -95,7 +95,7 @@ func TestApplicationExportRejectsRedirect(t *testing.T) {
 	a.transport = srv.Client().Transport
 	// Exercise the actual exporter with a non-empty batch.
 	tp := sdk.NewTracerProvider()
-	defer tp.Shutdown(t.Context())
+	defer func() { _ = tp.Shutdown(t.Context()) }()
 	_, span := tp.Tracer("test").Start(t.Context(), "node")
 	span.End()
 	s, ok := span.(sdk.ReadOnlySpan)

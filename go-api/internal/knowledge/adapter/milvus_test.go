@@ -44,7 +44,7 @@ func TestMilvusReplacementRequiresAcknowledgement(t *testing.T) {
 		case "/v2/vectordb/entities/insert":
 			inserted.Add(1)
 			if mode.Load() == 1 {
-				fmt.Fprint(w, `{"code":1100,"message":"private failure"}`)
+				_, _ = fmt.Fprint(w, `{"code":1100,"message":"private failure"}`)
 				return
 			}
 			reply = fields{"insertCount": mode.Load() - 2}

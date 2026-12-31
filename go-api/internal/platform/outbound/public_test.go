@@ -30,14 +30,14 @@ func TestPublicDialer(t *testing.T) {
 			t.Fatalf("unexpected address %s", addr)
 		}
 		a, b := net.Pipe()
-		b.Close()
+		_ = b.Close()
 		return a, nil
 	}}
 	conn, err := d.dial(t.Context(), "tcp", "example.org:443")
 	if err != nil || calls != 1 || lookups != 1 {
 		t.Fatal(err, calls, lookups)
 	}
-	conn.Close()
+	_ = conn.Close()
 	addrs = append(addrs, netip.MustParseAddr("10.0.0.1"))
 	if _, err := d.dial(t.Context(), "tcp", "example.org:443"); !errors.Is(err, ErrDestination) || calls != 1 {
 		t.Fatal(err, calls)
@@ -54,7 +54,7 @@ func TestPublicRedirects(t *testing.T) {
 		}
 		if resp, err := c.Do(req); !errors.Is(err, ErrDestination) {
 			if resp != nil {
-				resp.Body.Close()
+				_ = resp.Body.Close()
 			}
 			t.Fatalf("restricted URL not blocked: %v", err)
 		}
@@ -80,8 +80,8 @@ func TestRedirectChainAndTimeouts(t *testing.T) {
 		t.Fatal("restored private header", err)
 	}
 	x, y := net.Pipe()
-	defer x.Close()
-	defer y.Close()
+	defer func() { _ = x.Close() }()
+	defer func() { _ = y.Close() }()
 	conn := timedConn{Conn: x, read: 10 * time.Millisecond, write: 10 * time.Millisecond}
 	for _, op := range []func([]byte) (int, error){conn.Read, conn.Write} {
 		_, err := op([]byte{1})

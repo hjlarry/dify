@@ -29,10 +29,10 @@ func TestKnowledgeFSActivation(t *testing.T) {
 		if r.URL.Path == "/knowledge-spaces" {
 			lists++
 			if lists == 1 {
-				io.WriteString(w, `{"items":[{"id":"11111111-1111-1111-1111-111111111111","slug":"in-use","revision":1,"tenantId":"`+tenant+`"}]}`)
+				_, _ = io.WriteString(w, `{"items":[{"id":"11111111-1111-1111-1111-111111111111","slug":"in-use","revision":1,"tenantId":"`+tenant+`"}]}`)
 				return
 			}
-			io.WriteString(w, `{"items":[]}`)
+			_, _ = io.WriteString(w, `{"items":[]}`)
 			return
 		}
 		var data object
@@ -48,7 +48,7 @@ func TestKnowledgeFSActivation(t *testing.T) {
 			if freezes == 1 {
 				freezeID = trace
 				w.WriteHeader(503)
-				io.WriteString(w, `{}`)
+				_, _ = io.WriteString(w, `{}`)
 				return
 			}
 			if freezeID != trace || data["freezeId"] != trace || data["freezeRevision"] != float64(5) {
@@ -60,7 +60,7 @@ func TestKnowledgeFSActivation(t *testing.T) {
 			if activations == 1 {
 				activationID = trace
 				w.WriteHeader(503)
-				io.WriteString(w, `{}`)
+				_, _ = io.WriteString(w, `{}`)
 				return
 			}
 			if activationID != trace || data["activationId"] != trace || data["activationRevision"] != float64(7) {

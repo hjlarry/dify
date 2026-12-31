@@ -26,8 +26,8 @@ func writeOperatorFile(ctx context.Context, filename string, storage blob.Store,
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
-	defer file.Close()
+	defer func() { _ = os.Remove(file.Name()) }()
+	defer func() { _ = file.Close() }()
 	if err = write(file); err != nil {
 		return err
 	}

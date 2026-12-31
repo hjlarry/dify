@@ -123,7 +123,7 @@ func TestKnowledgeSpaceDownload(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := io.ReadAll(f)
-		f.Close()
+		_ = f.Close()
 		if err != nil || string(got) != data || entry.Name != name {
 			t.Fatal(entry.Name, err)
 		}

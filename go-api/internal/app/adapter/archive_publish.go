@@ -144,8 +144,8 @@ func (a ArchiveFiles) publishTable(ctx context.Context, prefix, name string, row
 	if err != nil {
 		return bad, err
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	digest := md5.New()
 	if err = encodeArchiveTable(ctx, io.MultiWriter(f, digest), name, rows); err != nil {
 		return bad, err

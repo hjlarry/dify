@@ -93,7 +93,7 @@ func (a *AgentBackend) request(ctx context.Context, path string, payload any, ac
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return res, nil
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusNotFound:
 		if payload == nil && accept == "application/json" {
@@ -114,7 +114,7 @@ func (a *AgentBackend) post(ctx context.Context, path string, payload any) (doma
 	if err != nil {
 		return domain.AgentRun{}, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var run domain.AgentRun
 	data, err := io.ReadAll(io.LimitReader(res.Body, 65537))
 	if err != nil || len(data) > 65536 || json.Unmarshal(data, &run) != nil || !validRun(run.ID) {
@@ -273,7 +273,7 @@ func (a *AgentBackend) stream(ctx context.Context, run, after string, receive fu
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); media != "text/event-stream" {
 		return nil, domain.ErrAgentStream
 	}
@@ -316,7 +316,7 @@ func (a *AgentBackend) Allocate(ctx context.Context, in domain.AllocateAgentBind
 	if err != nil {
 		return domain.AgentAllocation{}, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 65537))
 	var out domain.AgentAllocation
 	if err != nil || len(raw) > 65536 || json.Unmarshal(raw, &out) != nil || strings.TrimSpace(out.BindingRef) == "" || strings.TrimSpace(out.WorkspaceRef) == "" || in.Existing != "" && out.WorkspaceRef != in.Existing {
@@ -339,6 +339,6 @@ func (a *AgentBackend) Destroy(ctx context.Context, in domain.AgentAllocation, w
 	if err != nil {
 		return err
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	return nil
 }

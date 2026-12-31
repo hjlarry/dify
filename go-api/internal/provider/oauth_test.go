@@ -106,7 +106,7 @@ func TestPluginOAuthGrant(t *testing.T) {
 			t.Error(err)
 			return response{}
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		raw, _ := io.ReadAll(res.Body)
 		if strings.Contains(string(raw), grant) || strings.Contains(string(raw), secret) {
 			t.Error("callback leaked a credential")

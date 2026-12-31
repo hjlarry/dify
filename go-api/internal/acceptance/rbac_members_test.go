@@ -67,7 +67,7 @@ func TestMemberRoleMigration(t *testing.T) {
 			for _, tag := range tags {
 				data = append(data, object{"id": tenant + "-" + tag, "role_tag": tag, "is_builtin": true, "tenant_id": tenant, "category": "global_system_default", "name": tag})
 			}
-			json.NewEncoder(w).Encode(object{"data": data})
+			_ = json.NewEncoder(w).Encode(object{"data": data})
 		case "POST /inner/api/rbac/members/rbac-roles/batch":
 			checks++
 			var body map[string][]string
@@ -83,7 +83,7 @@ func TestMemberRoleMigration(t *testing.T) {
 				}
 				results[member] = roles(member)
 			}
-			json.NewEncoder(w).Encode(results)
+			_ = json.NewEncoder(w).Encode(results)
 		case "PUT /inner/api/rbac/members/rbac-roles":
 			member := r.URL.Query().Get("account_id")
 			var body map[string][]string
@@ -93,7 +93,7 @@ func TestMemberRoleMigration(t *testing.T) {
 			}
 			bound[member] = body["role_ids"]
 			writes++
-			json.NewEncoder(w).Encode(object{"account_id": member, "roles": roles(member)})
+			_ = json.NewEncoder(w).Encode(object{"account_id": member, "roles": roles(member)})
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

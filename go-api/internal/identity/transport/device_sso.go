@@ -31,7 +31,7 @@ func deviceSSOError(w http.ResponseWriter, err error) {
 	title := http.StatusText(status)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, "<!doctype html>\n<html lang=en>\n<title>%d %s</title>\n<h1>%s</h1>\n<p>%s</p>\n", status, title, title, html.EscapeString(message))
+	_, _ = fmt.Fprintf(w, "<!doctype html>\n<html lang=en>\n<title>%d %s</title>\n<h1>%s</h1>\n<p>%s</p>\n", status, title, title, html.EscapeString(message))
 }
 
 func (o *OpenAPI) deviceSSO(next http.HandlerFunc) http.HandlerFunc {

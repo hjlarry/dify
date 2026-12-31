@@ -77,7 +77,7 @@ func (s *Service) ExportLink(ctx context.Context, sc domain.Scope, workspace, ki
 	if err != nil {
 		return empty, err
 	}
-	stream.Close()
+	_ = stream.Close()
 	return file.Signed(s.Auth.Config.SecretKey, now, remaining)
 }
 
@@ -99,7 +99,7 @@ func (s *Service) openCSV(ctx context.Context, key string) (io.ReadCloser, error
 	}
 	reader := bufio.NewReader(r)
 	if _, err = reader.Peek(1); err != nil {
-		r.Close()
+		_ = r.Close()
 		if errors.Is(err, io.EOF) {
 			return nil, domain.ErrExportFile
 		}

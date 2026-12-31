@@ -78,7 +78,7 @@ func TestSandboxRefusals(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Location", "/elsewhere")
 			w.WriteHeader(tc.code)
-			fmt.Fprint(w, tc.body)
+			_, _ = fmt.Fprint(w, tc.body)
 		}))
 		c, err := NewSandbox(server.URL, "private", time.Second)
 		if err != nil {
@@ -164,7 +164,7 @@ func TestSandboxImmutableTemplate(t *testing.T) {
 		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Language != "python3" || req.Network || !strings.Contains(req.Preload, "ImmutableSandboxedEnvironment") || !strings.Contains(req.Code, "ImmutableSandboxedEnvironment().from_string") || strings.Contains(req.Code, "Mail fixture") {
 			t.Error("expected isolated rendering")
 		}
-		fmt.Fprint(w, `{"code":0,"data":{"stdout":"<<RESULT>>Mail fixture\n<<RESULT>>"}}`)
+		_, _ = fmt.Fprint(w, `{"code":0,"data":{"stdout":"<<RESULT>>Mail fixture\n<<RESULT>>"}}`)
 	}))
 	defer srv.Close()
 	c, err := NewSandbox(srv.URL, "sandbox", time.Second)

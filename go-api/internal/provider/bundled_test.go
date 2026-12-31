@@ -44,7 +44,7 @@ func TestBundledToolCategory(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, err := io.ReadAll(res.Body)
-		res.Body.Close()
+		_ = res.Body.Close()
 		if err != nil || res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/svg+xml" || !strings.Contains(res.Header.Get("Cache-Control"), "max-age=120") || !strings.Contains(string(b), "<svg") {
 			t.Fatal(name, res.StatusCode, res.Header, err)
 		}

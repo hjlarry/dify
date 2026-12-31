@@ -42,16 +42,24 @@ func writeArchiveTable(ctx context.Context, src io.ReaderAt, size int64, open fu
 	if header {
 		for i, f := range fields {
 			if i != 0 {
-				out.WriteByte(',')
+				if err := out.WriteByte(','); err != nil {
+					return false, err
+				}
 			}
-			quotedArchiveCell(out, f.Name(), false)
+			if err := quotedArchiveCell(out, f.Name(), false); err != nil {
+				return false, err
+			}
 		}
-		out.WriteByte('\n')
+		if err := out.WriteByte('\n'); err != nil {
+			return false, err
+		}
 	}
 	err = visitArchiveRows(ctx, file, func(row parquet.Row) error {
 		for i, v := range row {
 			if i > 0 {
-				out.WriteByte(',')
+				if err := out.WriteByte(','); err != nil {
+					return err
+				}
 			}
 			if !v.IsNull() {
 				if err := archiveCell(out, v, fields[i].Type().LogicalType()); err != nil {
@@ -69,13 +77,19 @@ func writeArchiveTable(ctx context.Context, src io.ReaderAt, size int64, open fu
 
 // Arrow CSV quotes the header and every non-null string. Only string
 // columns get the formula escape. Signed numbers keep their numeric type.
-func quotedArchiveCell(out *bufio.Writer, s string, protect bool) {
-	out.WriteByte('"')
-	if protect && len(s) > 0 && strings.IndexByte("=+-@\t\r", s[0]) >= 0 {
-		out.WriteByte('\'')
+func quotedArchiveCell(out *bufio.Writer, s string, protect bool) error {
+	if err := out.WriteByte('"'); err != nil {
+		return err
 	}
-	out.WriteString(strings.ReplaceAll(s, `"`, `""`))
-	out.WriteByte('"')
+	if protect && len(s) > 0 && strings.IndexByte("=+-@\t\r", s[0]) >= 0 {
+		if err := out.WriteByte('\''); err != nil {
+			return err
+		}
+	}
+	if _, err := out.WriteString(strings.ReplaceAll(s, `"`, `""`)); err != nil {
+		return err
+	}
+	return out.WriteByte('"')
 }
 
 func archiveCell(out *bufio.Writer, v parquet.Value, typ *format.LogicalType) error {
@@ -130,8 +144,7 @@ func archiveCell(out *bufio.Writer, v parquet.Value, typ *format.LogicalType) er
 		if !utf8.Valid(data) {
 			return errArchiveTable
 		}
-		quotedArchiveCell(out, string(data), typ != nil && typ.UTF8 != nil)
-		return nil
+		return quotedArchiveCell(out, string(data), typ != nil && typ.UTF8 != nil)
 	default:
 		return errArchiveTable
 	}
@@ -177,7 +190,9 @@ func archiveDecimal(out *bufio.Writer, v parquet.Value, scale int32) error {
 		return errArchiveTable
 	}
 	if n.Sign() < 0 {
-		out.WriteByte('-')
+		if err := out.WriteByte('-'); err != nil {
+			return err
+		}
 		n.Abs(&n)
 	}
 	s := n.String()

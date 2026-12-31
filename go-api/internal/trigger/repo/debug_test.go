@@ -17,7 +17,7 @@ import (
 func TestInspectorFanout(t *testing.T) {
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	events := DebugEvents{Redis: client, Prefix: "test"}
 	ctx := t.Context()
 	p := run.Principal{App: uuid.NewString(), User: uuid.NewString(), Tenant: uuid.NewString(), Role: "account"}

@@ -48,7 +48,7 @@ func (h *host) connectAgent(handle http.HandlerFunc) {
 func agentEvent(w http.ResponseWriter, runID, id, kind, text string, data obj) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	b, _ := json.Marshal(run.AgentEvent{ID: id, Run: runID, Type: kind, Delta: text, Data: data})
-	fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", id, kind, b)
+	_, _ = fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", id, kind, b)
 	w.(http.Flusher).Flush()
 }
 
@@ -172,7 +172,7 @@ func TestNativeAgentStop(t *testing.T) {
 				}
 			})
 			resp := h.request("POST", chatPath, chatBody(), 200)
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			reader := bufio.NewReader(resp.Body)
 			line, err := reader.ReadBytes('\n')
 			if err != nil {

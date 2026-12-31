@@ -63,7 +63,7 @@ func TestQdrantSelection(t *testing.T) {
 		default:
 			t.Error(r.URL.Path)
 		}
-		json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
+		_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
 	}))
 	defer server.Close()
 	v := Qdrant{Endpoint: domain.VectorEndpoint{URL: server.URL, Key: "fixture"}}
@@ -113,7 +113,7 @@ func TestTiDBBoundQdrant(t *testing.T) {
 		case "/collections/Dedicated":
 			result = fields{}
 		}
-		json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
+		_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})
 	}))
 	defer server.Close()
 	v := Qdrant{TenantBinding: func(ctx context.Context, tenant string, allocate bool) (domain.VectorEndpoint, error) {

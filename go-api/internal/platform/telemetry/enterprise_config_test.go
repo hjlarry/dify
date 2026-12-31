@@ -97,7 +97,7 @@ func (c metricCollector) start(protocol string) {
 		}
 		server := grpc.NewServer()
 		collect.RegisterMetricsServiceServer(server, c)
-		go server.Serve(lis)
+		go func() { _ = server.Serve(lis) }()
 		t.Cleanup(server.Stop)
 		enableEnterprise(t, protocol, lis.Addr().String())
 	} else {

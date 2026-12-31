@@ -53,8 +53,8 @@ func (s *Store) AgentExport(ctx context.Context, sc domain.Scope, f domain.LogSe
 	if err != nil {
 		return err
 	}
-	defer os.Remove(ids.Name())
-	defer ids.Close()
+	defer func() { _ = os.Remove(ids.Name()) }()
+	defer func() { _ = ids.Close() }()
 	remaining, err := exportRead(ctx, false, func(ctx context.Context) (int64, error) {
 		if err := ids.Truncate(0); err != nil {
 			return 0, err

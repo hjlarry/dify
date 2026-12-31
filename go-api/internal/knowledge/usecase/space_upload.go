@@ -141,7 +141,7 @@ func (f Files) verifyUploadBytes(ctx context.Context, obj domain.SpaceObject) er
 	if err != nil {
 		return err
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	digest := sha256.New()
 	n, err := io.Copy(digest, io.LimitReader(stream, obj.Size+1))
 	if err != nil {

@@ -33,14 +33,14 @@ func TestExternalKnowledgeProtocol(t *testing.T) {
 			if body["knowledge_id"] != "db" || len(body) != 4 || opts["top_k"] != 2.0 || opts["score_threshold"] != 0.7 || domain.Child(body["metadata_condition"])["logic"] != "or" {
 				t.Error(body)
 			}
-			fmt.Fprint(w, `{"records":[{"content":"答案","score":0.8,"metadata":{"tags":["q"]}},{"content":"","title":"hello"}]}`)
+			_, _ = fmt.Fprint(w, `{"records":[{"content":"答案","score":0.8,"metadata":{"tags":["q"]}},{"content":"","title":"hello"}]}`)
 		case "failed":
 			w.WriteHeader(403)
 		default:
 			if opts["score_threshold"] != 0.0 {
 				t.Error(body)
 			}
-			fmt.Fprint(w, body["query"])
+			_, _ = fmt.Fprint(w, body["query"])
 		}
 	}))
 	defer srv.Close()

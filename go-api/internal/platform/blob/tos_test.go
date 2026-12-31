@@ -24,10 +24,10 @@ func TestTOSOverwritesAndContinuation(t *testing.T) {
 				t.Error("missing precondition")
 			}
 			w.WriteHeader(409)
-			io.WriteString(w, `{"Code":"FileAlreadyExists","Message":"exists"}`)
+			_, _ = io.WriteString(w, `{"Code":"FileAlreadyExists","Message":"exists"}`)
 		case "/tenant-bucket/locked":
 			w.WriteHeader(403)
-			io.WriteString(w, `{"Code":"AccessDenied","Message":"locked"}`)
+			_, _ = io.WriteString(w, `{"Code":"AccessDenied","Message":"locked"}`)
 		case "/tenant-bucket":
 			q := r.URL.Query()
 			if q.Get("prefix") != "items/" || q.Get("max-keys") != "100" {
@@ -36,7 +36,7 @@ func TestTOSOverwritesAndContinuation(t *testing.T) {
 			if token := q.Get("continuation-token"); token != "" && token != "opaque+/=" {
 				t.Error("incorrect token")
 			}
-			io.WriteString(w, `{"IsTruncated":true,"NextContinuationToken":"opaque+/=","Contents":[{"Key":"items/first","Size":1}]}`)
+			_, _ = io.WriteString(w, `{"IsTruncated":true,"NextContinuationToken":"opaque+/=","Contents":[{"Key":"items/first","Size":1}]}`)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(400)

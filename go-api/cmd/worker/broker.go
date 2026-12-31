@@ -57,7 +57,7 @@ func checkBroker(ctx context.Context, url, prefix string, logger *slog.Logger) e
 		prefix += ":"
 	}
 	client := redis.NewClient(opts)
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	p := client.TxPipeline()
 	lengths := map[string][]*redis.IntCmd{}
 	var bindings []string

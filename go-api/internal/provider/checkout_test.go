@@ -41,7 +41,7 @@ func TestModelProviderCheckout(t *testing.T) {
 			t.Error(r.URL)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"url":"https://billing.example.test/pay"}`)
+		_, _ = fmt.Fprint(w, `{"url":"https://billing.example.test/pay"}`)
 	}))
 	defer server.Close()
 	port, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: server.URL + "/v1", BillingAPISecretKey: "local"})

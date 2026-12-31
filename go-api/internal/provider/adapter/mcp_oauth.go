@@ -50,7 +50,7 @@ func (m *MCPOAuth) request(ctx context.Context, endpoint string, body []byte, ou
 	if err != nil {
 		return errMCPAuth
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		return errMCPAuth
 	}

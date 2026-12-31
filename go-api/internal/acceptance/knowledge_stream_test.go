@@ -188,7 +188,7 @@ func TestKnowledgeEventStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	line, err := bufio.NewReader(res.Body).ReadString('\n')
-	res.Body.Close()
+	_ = res.Body.Close()
 	if err != nil || line != "event: delta\n" {
 		t.Fatal(err, line)
 	}

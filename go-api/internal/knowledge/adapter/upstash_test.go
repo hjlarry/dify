@@ -40,17 +40,17 @@ func TestUpstashDefaultNamespace(t *testing.T) {
 				rows = append(rows, fields{"id": "old", "metadata": m, "data": "legacy", "score": .5})
 			}
 			rows = append(rows, fields{"id": "old", "metadata": point.VectorMetadata, "data": "low", "score": .49})
-			json.NewEncoder(w).Encode(fields{"result": rows})
+			_ = json.NewEncoder(w).Encode(fields{"result": rows})
 		case "/upsert":
 			var rows []upstashRecord
 			if err := json.NewDecoder(r.Body).Decode(&rows); err != nil || len(rows) != 1 || !rows[0].Metadata.Stable || rows[0].Metadata.Node != "p" || rows[0].ID == "" {
 				t.Error(err, rows)
 			}
 			if writes.Add(1) == 1 {
-				w.Write([]byte(`{"error":"sensitive upstream detail"}`))
+				_, _ = w.Write([]byte(`{"error":"sensitive upstream detail"}`))
 				return
 			}
-			w.Write([]byte(`{"result":"Success"}`))
+			_, _ = w.Write([]byte(`{"result":"Success"}`))
 		case "/delete":
 			want := "dataset_id = 'own' AND doc_id IN ('p')"
 			if deletes.Add(1) == 1 {
@@ -59,7 +59,7 @@ func TestUpstashDefaultNamespace(t *testing.T) {
 			if req["filter"] != want || req["ids"] != nil {
 				t.Error(req)
 			}
-			w.Write([]byte(`{"result":{"deleted":1}}`))
+			_, _ = w.Write([]byte(`{"result":{"deleted":1}}`))
 		default:
 			t.Error("unexpected operation", r.URL.Path)
 		}
@@ -108,7 +108,7 @@ func TestUpstashIncompleteInventoryCannotPrune(t *testing.T) {
 						t.Error(ids)
 					}
 					removed.Add(1)
-					w.Write([]byte(`{"result":{"deleted":1}}`))
+					_, _ = w.Write([]byte(`{"result":{"deleted":1}}`))
 					return
 				}
 				if r.URL.Path != "/range" || req["includeMetadata"] != true {
@@ -131,7 +131,7 @@ func TestUpstashIncompleteInventoryCannotPrune(t *testing.T) {
 						page["vectors"] = []fields{{"id": id, "metadata": fields{"dataset_id": "own", "document_id": "doc", "doc_id": "target", "dify_stable_id": mode == "ready"}}}
 					}
 				}
-				json.NewEncoder(w).Encode(fields{"result": page})
+				_ = json.NewEncoder(w).Encode(fields{"result": page})
 			}))
 			t.Cleanup(server.Close)
 			v := Upstash{Endpoint: domain.VectorEndpoint{URL: server.URL, Key: "local"}}

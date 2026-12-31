@@ -96,7 +96,7 @@ func (f Files) openDocument(ctx context.Context, file SpaceDownload) (io.ReadClo
 	}
 	checksum, _ := hex.DecodeString(file.Checksum)
 	if obj.Size != file.Size || obj.Source != "" && obj.Metadata["tenant_id"] != file.tenant || obj.Checksum != base64.StdEncoding.EncodeToString(checksum) {
-		body.Close()
+		_ = body.Close()
 		return nil, domain.ErrDocumentObjectMissing
 	}
 	return body, nil
@@ -147,7 +147,9 @@ func (s *Service) ArchiveSpaceDocuments(ctx context.Context, t ProductTarget, ra
 		if err == nil {
 			_, err = io.CopyN(entry, body, file.Size)
 		}
-		body.Close()
+		if closeErr := body.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			return domain.ErrDocumentObjectStorage
 		}

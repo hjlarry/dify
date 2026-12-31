@@ -39,7 +39,7 @@ func TestHuaweiCloudFilterAndHosts(t *testing.T) {
 				t.Error(field)
 			}
 		}
-		io.WriteString(w, `{"_shards":{"failed":0},"hits":{"hits":[
+		_, _ = io.WriteString(w, `{"_shards":{"failed":0},"hits":{"hits":[
  {"_id":"a","_score":0.9,"_source":{"page_content":"hit","metadata":{"doc_id":"a","dataset_id":"ds","document_id":"doc"}}},
  {"_id":"b","_score":0.99,"_source":{"metadata":{"doc_id":"b","dataset_id":"foreign","document_id":"doc"}}}]}}`)
 	}))

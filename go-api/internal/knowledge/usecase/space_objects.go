@@ -112,7 +112,7 @@ func (f Files) streamSpaceRecord(ctx context.Context, obj domain.SpaceObject) (d
 		return domain.SpaceObject{}, nil, domain.ErrSpaceStorage
 	}
 	if size >= 0 && size != obj.Size {
-		body.Close()
+		_ = body.Close()
 		return domain.SpaceObject{}, nil, domain.ErrSpaceCorrupt
 	}
 	return obj, body, nil

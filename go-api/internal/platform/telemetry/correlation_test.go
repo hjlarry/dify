@@ -89,8 +89,8 @@ func TestAppSpanLateActivity(t *testing.T) {
 	sys, app := tracetest.NewSpanRecorder(), tracetest.NewSpanRecorder()
 	system := sdk.NewTracerProvider(sdk.WithSpanProcessor(sys))
 	vendor := sdk.NewTracerProvider(sdk.WithIDGenerator(executionGenerator{}), sdk.WithSpanProcessor(app))
-	defer system.Shutdown(ctx)
-	defer vendor.Shutdown(ctx)
+	defer func() { _ = system.Shutdown(ctx) }()
+	defer func() { _ = vendor.Shutdown(ctx) }()
 	p := Provider{appTracer: vendor.Tracer("app"), tracer: system.Tracer("system")}
 	o := Operation{Scope: Scope{Tenant: "tenant", App: "app"}, Message: "message-2", Trace: "reply-中文"}
 	_, message := p.Start(ctx, "chat.generate", o)

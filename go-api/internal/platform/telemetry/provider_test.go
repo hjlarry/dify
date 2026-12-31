@@ -87,7 +87,7 @@ func TestTraceExport(t *testing.T) {
 				server := grpc.NewServer()
 				defer server.Stop()
 				otlp.RegisterTraceServiceServer(server, c)
-				go server.Serve(l)
+				go func() { _ = server.Serve(l) }()
 				t.Setenv("OTLP_BASE_ENDPOINT", "http://"+l.Addr().String())
 				path = ""
 			} else {

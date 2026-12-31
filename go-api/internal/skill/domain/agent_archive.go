@@ -73,7 +73,9 @@ func (l Limits) inspectAgentSkill(data []byte, filename string) (inspectedAgentS
 		return out, invalidAgentZip()
 	}
 	raw, err := io.ReadAll(io.LimitReader(r, int64(doc.UncompressedSize64)+1))
-	r.Close()
+	if closeErr := r.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil || uint64(len(raw)) != doc.UncompressedSize64 {
 		return out, invalidAgentZip()
 	}
@@ -118,7 +120,9 @@ func (l Limits) AgentArchive(data []byte, filename, requested string) (AgentArch
 				return out, invalidAgentZip()
 			}
 			n, e := io.Copy(w, io.LimitReader(src, int64(f.UncompressedSize64)+1))
-			src.Close()
+			if closeErr := src.Close(); e == nil {
+				e = closeErr
+			}
 			if e != nil || uint64(n) != f.UncompressedSize64 {
 				return out, invalidAgentZip()
 			}

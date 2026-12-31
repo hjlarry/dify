@@ -21,7 +21,7 @@ func TestEnterpriseChatActivities(t *testing.T) {
 		e.cfg.content = content
 		e.queue.Prefix = "events"
 		e.queue.Cache = redis.NewClient(&redis.Options{Addr: server.Addr()})
-		t.Cleanup(func() { e.queue.Cache.Close() })
+		t.Cleanup(func() { _ = e.queue.Cache.Close() })
 		id := uuid.NewString
 		sc := Scope{Tenant: id(), App: id()}
 		const secret = "private-data"

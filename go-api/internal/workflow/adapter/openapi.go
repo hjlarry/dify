@@ -117,7 +117,7 @@ func (c apiCall) invoke(ctx context.Context, client *http.Client, args engine.Fi
 	if err != nil {
 		return toolRequestError(ctx, err, changed)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 400 {
 		return toolStatusError(res.StatusCode)
 	}

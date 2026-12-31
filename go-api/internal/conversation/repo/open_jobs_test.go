@@ -20,7 +20,7 @@ import (
 func TestOpenJobStore(t *testing.T) {
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	store := OpenJobs{Cache: client, Prefix: "one", TTL: time.Hour}
 	ctx := t.Context()
 	p := run.Principal{Tenant: "11111111-1111-4111-8111-111111111111", App: "22222222-2222-4222-8222-222222222222", User: "33333333-3333-4333-8333-333333333333", Role: "end-user"}
@@ -132,7 +132,7 @@ func TestOpenJobStore(t *testing.T) {
 func TestOpenJobReadsLegacyHash(t *testing.T) {
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	store := OpenJobs{Cache: client, TTL: 24 * time.Hour}
 	p := run.Principal{Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString(), Role: "account"}
 	id, rid := uuid.NewString(), uuid.NewString()

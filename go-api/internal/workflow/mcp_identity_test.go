@@ -34,12 +34,12 @@ func TestMCPForwardedIdentity(t *testing.T) {
 		}
 		switch v["audience"] {
 		case "https://tools.example/mcp":
-			fmt.Fprint(w, `{"expires_at":2030030232.2,"token":"bound-token"}`)
+			_, _ = fmt.Fprint(w, `{"expires_at":2030030232.2,"token":"bound-token"}`)
 		case "https://tools.example/missing":
-			fmt.Fprint(w, `{"token":"never-forward"}`)
+			_, _ = fmt.Fprint(w, `{"token":"never-forward"}`)
 		default:
 			w.WriteHeader(428)
-			fmt.Fprint(w, `{"message":"sensitive"}`)
+			_, _ = fmt.Fprint(w, `{"message":"sensitive"}`)
 		}
 	}))
 	defer srv.Close()

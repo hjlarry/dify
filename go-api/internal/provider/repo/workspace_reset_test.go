@@ -37,7 +37,7 @@ func TestWorkspaceResetRecovery(t *testing.T) {
 	db := pgtest.Open(t)
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	disk := blob.Local{Root: t.TempDir(), SyncBeforePublish: true}
 	v := repo.Vault{Pool: db, Keys: crypto.CredentialKeys{Objects: disk, Cache: client, Prefix: "check"}}
 	prior := map[string]string{}

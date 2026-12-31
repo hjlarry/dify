@@ -171,7 +171,7 @@ func (d *deployment) guestPassport(code string, want int) {
 	if err != nil {
 		d.T.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var data object
 	if err = json.NewDecoder(res.Body).Decode(&data); err != nil || res.StatusCode != want || (data["access_token"] != nil) != (want == 200) {
 		d.T.Fatal(res.StatusCode, err)

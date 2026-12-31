@@ -80,9 +80,21 @@ func TestProvisionWorkspaceAdmission(t *testing.T) {
 	}
 	// A failed notification must not turn an already committed workspace
 	// into an apparent provisioning failure.
-	f.redis.Set(queue, "unavailable")
-	if out, err := c.ProvisionWorkspace(ctx, "", "created", nil); err != nil || out.ID == "" {
+	// miniredis's direct Set rejects an existing list instead of replacing it.
+	f.redis.Del(queue)
+	if err := f.redis.Set(queue, "unavailable"); err != nil {
 		t.Fatal(err)
+	}
+	if err := c.Sessions.QueueWorkspaceSync(ctx, id); err == nil || !strings.Contains(err.Error(), "WRONGTYPE") {
+		t.Fatal("expected the queue to reject LPUSH", err)
+	}
+	out, err := c.ProvisionWorkspace(ctx, "", "created", nil)
+	if err != nil || out.ID == "" {
+		t.Fatal("workspace creation failed", err)
+	}
+	var committed bool
+	if err := f.db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM tenants WHERE id=$1 AND name='created')", out.ID).Scan(&committed); err != nil || !committed {
+		t.Fatal("workspace missing after notification failure", err)
 	}
 }
 
@@ -170,7 +182,9 @@ func TestInnerWorkspaceMember(t *testing.T) {
 	call(404, "account not found.")
 	body["email"] = "new@example.org"
 	key := "isolated:tenant:" + tenant + ":billing_info"
-	f.redis.Set(key, "stale")
+	if err := f.redis.Set(key, "stale"); err != nil {
+		t.Error(err)
+	}
 	result := call(200, "enterprise workspace member joined.")["member"].(map[string]any)
 	if len(result) != 3 || result["workspace_id"] != tenant || result["account_id"] != id || result["role"] != "normal" || f.redis.Exists(key) {
 		t.Fatal(result)
@@ -187,7 +201,9 @@ func TestInnerWorkspaceMember(t *testing.T) {
 	if err = f.db.QueryRow(ctx, "SELECT current FROM tenant_account_joins WHERE id=$1", j.Join).Scan(&current); err != nil || current {
 		t.Fatal("changed current workspace", err)
 	}
-	f.redis.Set(key, "stale")
+	if err := f.redis.Set(key, "stale"); err != nil {
+		t.Error(err)
+	}
 	body["role"] = "admin"
 	body["operator_account_id"] = owner
 	call(200, "")

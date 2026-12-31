@@ -68,7 +68,7 @@ func (h *workflowHTTP) request(method, path string, body any, want int) *http.Re
 		h.t.Fatal(path, err)
 	}
 	if resp.StatusCode != want {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 600))
 		h.t.Fatalf("%s want %d, got %d %s", path, want, resp.StatusCode, b)
 	}
@@ -77,7 +77,7 @@ func (h *workflowHTTP) request(method, path string, body any, want int) *http.Re
 func (h *workflowHTTP) json(method, path string, body any, want int) engine.Fields {
 	h.t.Helper()
 	resp := h.request(method, path, body, want)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var b engine.Fields
 	if err := json.NewDecoder(resp.Body).Decode(&b); err != nil {
 		h.t.Fatal(path, err)
@@ -87,7 +87,7 @@ func (h *workflowHTTP) json(method, path string, body any, want int) engine.Fiel
 func (h *workflowHTTP) stream(method, path string, body any) []engine.Fields {
 	h.t.Helper()
 	resp := h.request(method, path, body, 200)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.Header.Get("Content-Type") != "text/event-stream; charset=utf-8" || resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("X-Accel-Buffering") != "no" {
 		h.t.Fatal(resp.Header)
 	}
@@ -209,7 +209,7 @@ func TestPinnedVersionAndReconnect(t *testing.T) {
 		t.Fatal(loaded)
 	}
 	stream := h.request("GET", events+"A&continue_on_pause=true", nil, 200)
-	defer stream.Body.Close()
+	defer func() { _ = stream.Body.Close() }()
 	reader := sse.NewReader(stream.Body, 1<<20)
 	next := func() engine.Fields {
 		t.Helper()
@@ -284,7 +284,7 @@ func TestDisconnectAndExplicitWorkflowStop(t *testing.T) {
 		resp := h.request("POST", "/v1/workflows/run", engine.Fields{"user": "Alice", "inputs": engine.Fields{}, "response_mode": "streaming"}, 200)
 		var event engine.Fields
 		frame, err := sse.NewReader(resp.Body, 0).Next()
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil || json.Unmarshal(frame.Data, &event) != nil || event["event"] != "workflow_started" {
 			t.Fatal(event, err)
 		}
@@ -332,7 +332,7 @@ func TestDisconnectAndExplicitWorkflowStop(t *testing.T) {
 				finished++
 			}
 		}
-		sub.Body.Close()
+		_ = sub.Body.Close()
 		if finished != 1 || len(sandbox.running) != 0 {
 			t.Fatal(finished)
 		}

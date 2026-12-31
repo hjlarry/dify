@@ -11,8 +11,8 @@ func TestManagedTraceKeepsSystemSpans(t *testing.T) {
 	system, app := tracetest.NewSpanRecorder(), tracetest.NewSpanRecorder()
 	platform := sdk.NewTracerProvider(sdk.WithSpanProcessor(system))
 	vendor := sdk.NewTracerProvider(sdk.WithSpanProcessor(app))
-	defer platform.Shutdown(t.Context())
-	defer vendor.Shutdown(t.Context())
+	defer func() { _ = platform.Shutdown(t.Context()) }()
+	defer func() { _ = vendor.Shutdown(t.Context()) }()
 	p := &Provider{tracer: platform.Tracer("platform"), appTracer: vendor.Tracer("app")}
 	op := Operation{Scope: Scope{Tenant: "tenant", App: "app"}, SkipApplication: true}
 	ctx, root := p.Start(t.Context(), "workflow.run", op)

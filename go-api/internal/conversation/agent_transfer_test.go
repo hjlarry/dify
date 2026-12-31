@@ -28,7 +28,7 @@ func (c parentClient) downloadTicket(authority obj, ref string, status int) obj 
 func (h *host) readTicket(uri, want string) {
 	h.t.Helper()
 	resp := h.request("GET", uri, nil, 200)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil || string(data) != want || resp.Header.Get("Cache-Control") != "private, no-store" || resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
 		h.t.Fatal("unexpected attachment", err, resp.Header)
@@ -82,8 +82,8 @@ func TestAgentCallFileTransfers(t *testing.T) {
 		t.Fatal("metadata")
 	}
 	h.readTicket(uri, "原文")
-	h.request("GET", uri+"x", nil, 403).Body.Close()
-	h.request("GET", strings.Replace(upload, "/upload?", "/download?", 1), nil, 403).Body.Close()
+	_ = h.request("GET", uri+"x", nil, 403).Body.Close()
+	_ = h.request("GET", strings.Replace(upload, "/upload?", "/download?", 1), nil, 403).Body.Close()
 	parentUpload := c.uploadTicket(parent, c.owner.Conversation, name, mime, 6)
 	parentRef := h.sendFile(parentUpload, name, mime, "父级", 201)["reference"].(string)
 	if c.downloadTicket(parent, parentRef, 200)["allow_model_media"] != true {
@@ -104,7 +104,7 @@ func TestAgentCallFileTransfers(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.sendFile(upload, name, mime, "原文", 403)
-	h.request("GET", uri, nil, 403).Body.Close()
+	_ = h.request("GET", uri, nil, 403).Body.Close()
 	h.readTicket(delivered["download_uri"].(string), "原文")
 }
 
@@ -169,8 +169,8 @@ func TestAgentReplyDeliveries(t *testing.T) {
 	h.readTicket(url, "document")
 	h.exec("UPDATE messages SET error='generation failed' WHERE id=$1", c.owner.Message)
 	cards(0)
-	h.request("GET", url, nil, 403).Body.Close()
+	_ = h.request("GET", url, nil, 403).Body.Close()
 	h.exec("UPDATE messages SET error=NULL WHERE id=$1", c.owner.Message)
 	h.exec("UPDATE conversations SET is_deleted=true WHERE id=$1", c.owner.Conversation)
-	h.request("GET", url, nil, 403).Body.Close()
+	_ = h.request("GET", url, nil, 403).Body.Close()
 }

@@ -53,7 +53,7 @@ func TestOpenKnowledgeFiles(t *testing.T) {
 		q := r.URL.Query()
 		if q.Get("path") == "/knowledge/reject" {
 			w.WriteHeader(409)
-			io.WriteString(w, `{"message":"private"}`)
+			_, _ = io.WriteString(w, `{"message":"private"}`)
 			return
 		}
 		switch cmd {
@@ -64,29 +64,29 @@ func TestOpenKnowledgeFiles(t *testing.T) {
 			if cmd == "ls" && (q.Get("cursor") != "x+" || q.Get("limit") != "3") {
 				t.Error(q)
 			}
-			io.WriteString(w, `{"items":[],"path":"/knowledge","nextCursor":"n","truncated":false,"internal":1}`)
+			_, _ = io.WriteString(w, `{"items":[],"path":"/knowledge","nextCursor":"n","truncated":false,"internal":1}`)
 		case "tree":
 			if q.Get("depth") != "3" {
 				t.Error(q)
 			}
-			io.WriteString(w, `{"root":{"metadata":{},"kind":"directory","name":"knowledge","path":"/knowledge"},"path":"/knowledge","truncated":true}`)
+			_, _ = io.WriteString(w, `{"root":{"metadata":{},"kind":"directory","name":"knowledge","path":"/knowledge"},"path":"/knowledge","truncated":true}`)
 		case "grep":
 			if q.Get("q") != "apple" || q.Get("timeoutMs") != "4000" {
 				t.Error(q)
 			}
-			io.WriteString(w, `{"matches":[],"path":"/knowledge","truncated":false}`)
+			_, _ = io.WriteString(w, `{"matches":[],"path":"/knowledge","truncated":false}`)
 		case "cat":
 			if q.Get("limit") != "100" {
 				t.Error(q)
 			}
-			io.WriteString(w, `{"text":"apple","contentType":"text/plain","path":"/knowledge/a","truncated":false}`)
+			_, _ = io.WriteString(w, `{"text":"apple","contentType":"text/plain","path":"/knowledge/a","truncated":false}`)
 		case "stat":
-			io.WriteString(w, `{"metadata":{},"resourceType":"source","targetId":"x","path":"/sources/x"}`)
+			_, _ = io.WriteString(w, `{"metadata":{},"resourceType":"source","targetId":"x","path":"/sources/x"}`)
 		case "diff":
 			if q.Get("oldPath") != "/knowledge/a" || q.Get("newPath") != "/knowledge/b" || q.Get("semantic") != "true" {
 				t.Error(q)
 			}
-			io.WriteString(w, `{"mode":"word","newPath":"/knowledge/b","oldPath":"/knowledge/a","operations":[],"stats":{"insert":0,"delete":0,"equal":0}}`)
+			_, _ = io.WriteString(w, `{"mode":"word","newPath":"/knowledge/b","oldPath":"/knowledge/a","operations":[],"stats":{"insert":0,"delete":0,"equal":0}}`)
 		default:
 			t.Error("unexpected operation", cmd)
 			w.WriteHeader(404)

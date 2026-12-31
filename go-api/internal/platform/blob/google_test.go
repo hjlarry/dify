@@ -42,7 +42,7 @@ func TestGoogleStorageContinuationAndErrors(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path != "/storage/v1/b/private/o" {
 			w.WriteHeader(http.StatusForbidden)
-			io.WriteString(w, `{"error":{"code":403,"message":"private"}}`)
+			_, _ = io.WriteString(w, `{"error":{"code":403,"message":"private"}}`)
 			return
 		}
 		q := r.URL.Query()
@@ -52,16 +52,16 @@ func TestGoogleStorageContinuationAndErrors(t *testing.T) {
 		switch q.Get("pageToken") {
 		case "":
 			if q.Get("prefix") == "repeat/" {
-				io.WriteString(w, `{"nextPageToken":"n /+%","items":[{"name":"repeat/file"}]}`)
+				_, _ = io.WriteString(w, `{"nextPageToken":"n /+%","items":[{"name":"repeat/file"}]}`)
 			} else {
-				io.WriteString(w, `{"nextPageToken":"n /+%","items":[{"name":"data/file"}]}`)
+				_, _ = io.WriteString(w, `{"nextPageToken":"n /+%","items":[{"name":"data/file"}]}`)
 			}
 		case "n /+%":
 			switch q.Get("prefix") {
 			case "data/":
-				io.WriteString(w, `{"items":[{"name":"data/nested/file"}]}`)
+				_, _ = io.WriteString(w, `{"items":[{"name":"data/nested/file"}]}`)
 			case "repeat/":
-				io.WriteString(w, `{"nextPageToken":"n /+%"}`)
+				_, _ = io.WriteString(w, `{"nextPageToken":"n /+%"}`)
 			default:
 				t.Error("bad prefix")
 			}

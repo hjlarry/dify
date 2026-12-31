@@ -28,34 +28,34 @@ func TestRoleDirectory(t *testing.T) {
 			if q.Has("billing_enabled") != (r.URL.Path == base+"role-permissions/catalog") {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"groups":[{"group_key":"a","group_name":"App","permissions":[{"key":"k","name":"Read"}]}]}`)
+			_, _ = fmt.Fprint(w, `{"groups":[{"group_key":"a","group_name":"App","permissions":[{"key":"k","name":"Read"}]}]}`)
 		case "GET " + base + "roles/item":
 			if q.Get("billing_enabled") != "true" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, role)
+			_, _ = fmt.Fprint(w, role)
 		case "POST " + base + "roles", "PUT " + base + "roles/item":
 			var payload commercial.RoleMutation
 			if json.NewDecoder(r.Body).Decode(&payload) != nil || payload.Name != "Example" || payload.Type != "workspace" || payload.Keys == nil || q.Has("id") != (r.Method == "PUT") {
 				t.Error(q, payload)
 			}
-			fmt.Fprint(w, role)
+			_, _ = fmt.Fprint(w, role)
 		case "POST " + base + "roles/copy":
 			var payload map[string]bool
 			if json.NewDecoder(r.Body).Decode(&payload) != nil || !payload["copy_member"] || q.Get("id") != "source" {
 				t.Error(q, payload)
 			}
-			fmt.Fprint(w, role)
+			_, _ = fmt.Fprint(w, role)
 		case "GET " + base + "roles/members":
 			if q.Get("page_number") != "2" || q.Get("role_id") == "" || q.Get("results_per_page") != "3" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"role_id":"r","data":[{"account_id":"member","account_name":"Alice","email":"private"}],"pagination":{"current_page":2}}`)
+			_, _ = fmt.Fprint(w, `{"role_id":"r","data":[{"account_id":"member","account_name":"Alice","email":"private"}],"pagination":{"current_page":2}}`)
 		case "DELETE " + base + "roles/item":
 			if q.Get("id") != "r" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"message":"success"}`)
+			_, _ = fmt.Fprint(w, `{"message":"success"}`)
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

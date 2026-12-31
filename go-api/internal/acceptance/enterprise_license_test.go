@@ -29,7 +29,7 @@ func TestEnterpriseLicenseAdmission(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(raw))
+		_, _ = w.Write([]byte(raw))
 	}))
 	t.Cleanup(upstream.Close)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+upstream.URL, "ENTERPRISE_API_SECRET_KEY=local", "REDIS_KEY_PREFIX=restricted", "WEB_API_CORS_ALLOW_ORIGINS="+d.URL, "OPENAPI_CORS_ALLOW_ORIGINS="+d.URL)
@@ -102,7 +102,9 @@ func TestEnterpriseLicenseAdmission(t *testing.T) {
 		{`{"License":{"expiredAt":"today"}}`, "inactive"},
 		{`{"License":{"status":"lost"}}`, "lost"},
 	} {
-		d.cache.Set(key, "invalid")
+		if err := d.cache.Set(key, "invalid"); err != nil {
+			t.Error(err)
+		}
 		reply.Store(record.raw)
 		check("GET", "/console/api/apps", 401, "unauthorized_and_force_logout", "Enterprise license is "+record.status+". Please contact your administrator.")
 		if d.cache.TTL(key) != 30*time.Second {

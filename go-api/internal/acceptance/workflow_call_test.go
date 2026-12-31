@@ -45,7 +45,7 @@ func TestWorkflowCallPreview(t *testing.T) {
 	f.exec(`INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at,stop_confirmed_at)
  VALUES($1,$2,$3,$4,'dify',$5,'call2','b','stopped','[]',now(),'2026-05-02 10:20:31')`, second, f.Tenant, f.parent, f.run, f.agent)
 	resp := f.read(f.preview)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.Header.Get("Cache-Control") != "private, no-store" {
 		t.Fatal(resp.Status, resp.Header)
 	}
@@ -203,7 +203,7 @@ func (f callRunFixture) delivery() string {
 func (f callRunFixture) download(path string) {
 	f.T.Helper()
 	res := f.read(path)
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	data, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != 200 || string(data) != "file" {
 		f.T.Fatal(res.Status, string(data), err)

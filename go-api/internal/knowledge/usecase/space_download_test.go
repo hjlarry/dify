@@ -110,7 +110,7 @@ func TestSpaceMediaFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream.Close()
+	_ = stream.Close()
 	if file.Checksum != obj.Checksum || file.ContentType != media || file.Size != 4 {
 		t.Fatal(file)
 	}

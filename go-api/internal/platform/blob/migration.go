@@ -68,7 +68,7 @@ func CopyVerified(ctx context.Context, source Store, target MigrationTarget, key
 	if err != nil {
 		return err
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	digest := sha256.New()
 	reader, seekable := stream.(io.ReadSeeker)
 	var output io.Writer = digest
@@ -77,7 +77,7 @@ func CopyVerified(ctx context.Context, source Store, target MigrationTarget, key
 		if err != nil {
 			return err
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		if err = os.Remove(file.Name()); err != nil {
 			return err
 		}
@@ -103,7 +103,7 @@ func CopyVerified(ctx context.Context, source Store, target MigrationTarget, key
 	if err != nil {
 		return err
 	}
-	defer written.Close()
+	defer func() { _ = written.Close() }()
 	if stored >= 0 && stored != size {
 		return errors.New("storage object size mismatch")
 	}

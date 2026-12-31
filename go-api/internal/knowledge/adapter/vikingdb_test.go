@@ -31,7 +31,7 @@ func TestVikingDBCompleteIndex(t *testing.T) {
 			t.Error("unexpected signature scope")
 		}
 		if r.URL.Path == "/api/collection/info" {
-			fmt.Fprint(w, `{"code":0,"data":{"primary_key":"id","fields":[{"field_name":"vector","field_type":"vector","dim":2}]}}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"data":{"primary_key":"id","fields":[{"field_name":"vector","field_type":"vector","dim":2}]}}`)
 			return
 		}
 		var q struct {
@@ -54,7 +54,7 @@ func TestVikingDBCompleteIndex(t *testing.T) {
 			for _, id := range q.Keys {
 				rows = append(rows, row(id))
 			}
-			json.NewEncoder(w).Encode(fields{"code": 0, "data": rows})
+			_ = json.NewEncoder(w).Encode(fields{"code": 0, "data": rows})
 		case "/api/index/search":
 			start := len(q.Search.Excluded)
 			hits := []vikingHit{}
@@ -65,13 +65,13 @@ func TestVikingDBCompleteIndex(t *testing.T) {
 			for i := start; i < min(q.Search.Limit+start, end); i++ {
 				hits = append(hits, vikingHit{ID: ids[i], Fields: row(ids[i])})
 			}
-			json.NewEncoder(w).Encode(fields{"code": 0, "data": [][]vikingHit{hits}})
+			_ = json.NewEncoder(w).Encode(fields{"code": 0, "data": [][]vikingHit{hits}})
 		case "/api/collection/del_data":
 			if !slices.Equal(q.Keys, ids[5000:]) || behind.Load() {
 				t.Error("premature or incorrect deletion")
 			}
 			removed.Store(true)
-			fmt.Fprint(w, `{"code":0}`)
+			_, _ = fmt.Fprint(w, `{"code":0}`)
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -92,7 +92,7 @@ func TestVikingDBCompleteIndex(t *testing.T) {
 
 func TestVikingDBRejectsPartialFetch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"code":0,"data":[{"id":"first","message":"no data found"}]}`)
+		_, _ = fmt.Fprint(w, `{"code":0,"data":[{"id":"first","message":"no data found"}]}`)
 	}))
 	defer srv.Close()
 	v := VikingDB{Host: strings.TrimPrefix(srv.URL, "http://"), Scheme: "http", Region: "region", AccessKey: "test", Secret: "test-only", SocketTimeout: time.Second}

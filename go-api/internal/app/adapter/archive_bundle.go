@@ -97,7 +97,7 @@ func (a ArchiveFiles) inspectEntry(ctx context.Context, entry archiveEntry, visi
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	if size >= 0 && size != entry.Size {
 		return errArchiveData
 	}
@@ -105,8 +105,8 @@ func (a ArchiveFiles) inspectEntry(ctx context.Context, entry archiveEntry, visi
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	hash := md5.New()
 	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(src, entry.Size+1))
 	if err != nil {
@@ -181,8 +181,8 @@ func (a ArchiveFiles) Prepare(ctx context.Context, t archive.Task, rows []archiv
 	if err != nil {
 		return 0, err
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	z := zip.NewWriter(f)
 	if err := a.pack(ctx, z, t, selected, check); err != nil {
 		return 0, err

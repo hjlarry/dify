@@ -29,11 +29,11 @@ func TestWebAppSubjects(t *testing.T) {
 			case 0:
 				w.WriteHeader(404)
 			case 1:
-				fmt.Fprint(w, `{"groups":[],"members":[{"id":"m"}]}`)
+				_, _ = fmt.Fprint(w, `{"groups":[],"members":[{"id":"m"}]}`)
 			case 2:
-				fmt.Fprint(w, `{"groups":[],"members":[]}`)
+				_, _ = fmt.Fprint(w, `{"groups":[],"members":[]}`)
 			default:
-				fmt.Fprint(w, `{"groups":[{"id":"g","name":"Design","groupSize":6}],"members":[{"id":"m","name":"Owner","email":"owner@example.org","avatar":"","other":1}]}`)
+				_, _ = fmt.Fprint(w, `{"groups":[{"id":"g","name":"Design","groupSize":6}],"members":[{"id":"m","name":"Owner","email":"owner@example.org","avatar":"","other":1}]}`)
 			}
 		case "POST /inner/api/webapp/access-mode":
 			var body struct {
@@ -51,7 +51,7 @@ func TestWebAppSubjects(t *testing.T) {
 				t.Error(body)
 			}
 			writes.Add(1)
-			fmt.Fprint(w, `{"message":"success"}`)
+			_, _ = fmt.Fprint(w, `{"message":"success"}`)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(404)
@@ -92,7 +92,7 @@ func TestInitialWebAppAccess(t *testing.T) {
 			w.WriteHeader(503)
 			return
 		}
-		fmt.Fprint(w, `{"message":"ok"}`)
+		_, _ = fmt.Fprint(w, `{"message":"ok"}`)
 	}))
 	defer srv.Close()
 	_, e, err := httpclient.New(config.Config{Edition: "ENTERPRISE", EnterpriseAPIURL: srv.URL, EnterpriseAPISecret: "local"})
@@ -119,7 +119,7 @@ func TestCleanupWebApp(t *testing.T) {
 			t.Error("bad cleanup scope")
 		}
 		if calls.Add(1) == 1 {
-			fmt.Fprint(w, "{}")
+			_, _ = fmt.Fprint(w, "{}")
 			return
 		}
 		w.WriteHeader(503)

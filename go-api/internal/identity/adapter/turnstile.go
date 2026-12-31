@@ -55,7 +55,7 @@ func (v *Turnstile) Verify(ctx context.Context, token, ip, action string) error 
 	if err != nil {
 		return domain.ErrVerificationUnavailable
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return domain.ErrVerificationUnavailable
 	}

@@ -71,7 +71,7 @@ func TestAgentModeAndCallbacks(t *testing.T) {
 	}
 	delete(body, "response_mode")
 	response := h.request("POST", chatPath, body, 200)
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatal("omitted mode must stream")
 	}

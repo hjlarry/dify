@@ -73,7 +73,7 @@ func TestWorkflowMissJourney(t *testing.T) {
 				http.Error(w, "unavailable", http.StatusServiceUnavailable)
 				return
 			}
-			fmt.Fprint(w, `{"mode":"deep","traceId":"transport","answerTraceId":"history","items":[],"metrics":{"totalMs":9}}`)
+			_, _ = fmt.Fprint(w, `{"mode":"deep","traceId":"transport","answerTraceId":"history","items":[],"metrics":{"totalMs":9}}`)
 		case "/knowledge-spaces/" + remote + "/failed-queries/workflow-retrieval-misses":
 			id, _ := body["eventId"].(string)
 			_, seen := events.LoadOrStore(id, true)
@@ -85,7 +85,7 @@ func TestWorkflowMissJourney(t *testing.T) {
 				w.WriteHeader(429)
 				return
 			}
-			fmt.Fprintf(w, `{"failedQueryId":"%s","verdict":"uncertain"}`, id)
+			_, _ = fmt.Fprintf(w, `{"failedQueryId":"%s","verdict":"uncertain"}`, id)
 		default:
 			t.Error("unexpected request")
 			w.WriteHeader(404)

@@ -59,7 +59,7 @@ func NewInstanceReporter(c config.CommunityTelemetry) domain.ReportInstance {
 				continue
 			}
 			// Only a transport failure warrants retrying at a second host.
-			res.Body.Close()
+			_ = res.Body.Close()
 			return res.StatusCode >= 200 && res.StatusCode < 300
 		}
 		return false

@@ -110,7 +110,7 @@ func TestOAuthBearerUseWindow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tx.Rollback(ctx)
+			defer func() { _ = tx.Rollback(ctx) }()
 			var first time.Time
 			if err := tx.QueryRow(ctx, `UPDATE oauth_grants SET last_used_at=now() WHERE id=$1 RETURNING last_used_at`, in.GrantID).Scan(&first); err != nil {
 				t.Fatal(err)

@@ -28,7 +28,7 @@ func TestEnterprisePublishPolicy(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/inner/api/info":
-			json.NewEncoder(w).Encode(object{"License": object{"status": "active"}})
+			_ = json.NewEncoder(w).Encode(object{"License": object{"status": "active"}})
 		case "/v1/plugin-manager/inner/check-credential-policy-compliance":
 			checks.Add(1)
 			var b object
@@ -46,7 +46,7 @@ func TestEnterprisePublishPolicy(t *testing.T) {
 					t.Error("policy check blocked draft changes", err)
 				}
 			}
-			json.NewEncoder(w).Encode(object{"result": mode.Load() != 0})
+			_ = json.NewEncoder(w).Encode(object{"result": mode.Load() != 0})
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

@@ -143,9 +143,9 @@ func (q *quotaServer) endpoint(t *testing.T, tenant string) string {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/v1/account/in-freeze":
-			fmt.Fprint(w, `{"data":false,"freezeType":""}`)
+			_, _ = fmt.Fprint(w, `{"data":false,"freezeType":""}`)
 		case "/v1/subscription/plan/batch":
-			json.NewEncoder(w).Encode(object{"data": object{tenant: object{"plan": "team"}}})
+			_ = json.NewEncoder(w).Encode(object{"data": object{tenant: object{"plan": "team"}}})
 		case "/v1/quota/reserve", "/v1/quota/commit":
 			var b object
 			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&b) != nil || b["tenant_id"] != tenant || b["feature_key"] != "api_rate_limit" {
@@ -157,10 +157,10 @@ func (q *quotaServer) endpoint(t *testing.T, tenant string) string {
 			defer q.mu.Unlock()
 			if r.URL.Path == "/v1/quota/reserve" {
 				q.reservations = append(q.reservations, b)
-				fmt.Fprint(w, `{"reservation_id":"one-workflow","available":9,"reserved":1}`)
+				_, _ = fmt.Fprint(w, `{"reservation_id":"one-workflow","available":9,"reserved":1}`)
 			} else {
 				q.commits = append(q.commits, b)
-				fmt.Fprint(w, `{"available":9,"reserved":0,"refunded":0}`)
+				_, _ = fmt.Fprint(w, `{"available":9,"reserved":0,"refunded":0}`)
 			}
 		default:
 			t.Error("unexpected commercial request", r.URL.Path)

@@ -42,7 +42,7 @@ func TestWorkflowMissProtocol(t *testing.T) {
 				t.Error("invalid workflow miss request")
 			}
 			w.WriteHeader(tc.status)
-			io.WriteString(w, tc.result)
+			_, _ = io.WriteString(w, tc.result)
 		}))
 		c, err := adapter.NewSpaceClient(srv.URL, 0, 0, func(context.Context, domain.Caller, string) (domain.RetrievalCapability, error) {
 			return domain.RetrievalCapability{}, domain.ErrSpaceDenied

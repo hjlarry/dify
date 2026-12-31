@@ -24,7 +24,7 @@ func FetchAPISchema(ctx context.Context, target string) (string, error) {
 	if err != nil {
 		return "", domain.ErrInvalid
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return "", domain.ErrInvalid
 	}

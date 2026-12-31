@@ -79,7 +79,7 @@ func TestOpenMultipartBody(t *testing.T) {
 				t.Fatal(err)
 			}
 			data, err := io.ReadAll(f)
-			f.Close()
+			_ = f.Close()
 			if err != nil || !bytes.Equal(data, []byte{byte(i)}) {
 				t.Fatal(i, data, err)
 			}

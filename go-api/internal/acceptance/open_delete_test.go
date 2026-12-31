@@ -46,7 +46,7 @@ func TestOpenDeleteApp(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/inner/api/info":
-			json.NewEncoder(w).Encode(object{"License": object{"status": "active"}})
+			_ = json.NewEncoder(w).Encode(object{"License": object{"status": "active"}})
 		case "/inner/api/app-deploy/lifecycle/app-deletable":
 			var body object
 			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["appId"] != deployed {
@@ -58,7 +58,7 @@ func TestOpenDeleteApp(t *testing.T) {
 				http.Error(w, "offline", http.StatusServiceUnavailable)
 				return
 			}
-			json.NewEncoder(w).Encode(object{"deletable": status.Load() == 200})
+			_ = json.NewEncoder(w).Encode(object{"deletable": status.Load() == 200})
 		default:
 			t.Error("unexpected enterprise call", r.URL.Path)
 			http.NotFound(w, r)

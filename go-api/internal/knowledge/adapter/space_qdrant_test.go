@@ -19,13 +19,13 @@ func TestSpaceQdrantSchema(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	var indexes atomic.Int32
 	var points atomic.Int32
 	const lock = "some:knowledge_fs:vector_init:ws:col"
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{"points_count": points.Load(), "config": fields{"params": fields{"vectors": fields{"size": 2, "distance": "Cosine"}}}}})
+			_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{"points_count": points.Load(), "config": fields{"params": fields{"vectors": fields{"size": 2, "distance": "Cosine"}}}}})
 			return
 		}
 		var v fields
@@ -33,7 +33,7 @@ func TestSpaceQdrantSchema(t *testing.T) {
 			t.Error("unexpected DDL", r.Method, r.URL.Path, v)
 		}
 		indexes.Add(1)
-		w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
+		_, _ = w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
 	}))
 	defer host.Close()
 	h, _ := newVectorHTTP(domain.VectorEndpoint{URL: host.URL}, "api-key", 0)
@@ -46,7 +46,9 @@ func TestSpaceQdrantSchema(t *testing.T) {
 			t.Fatal(err, indexes.Load())
 		}
 	}
-	server.Set(lock, "other")
+	if err := server.Set(lock, "other"); err != nil {
+		t.Error(err)
+	}
 	check(domain.ErrVectorPending, 0)
 	server.Del(lock)
 	check(nil, 1)
@@ -109,13 +111,13 @@ func TestSpaceQdrantLegacyGateway(t *testing.T) {
 			} else if undeleted.Load() {
 				rows = append(rows, fields{"id": "127"})
 			}
-			json.NewEncoder(w).Encode(fields{"status": "ok", "result": rows})
+			_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": rows})
 		case "/collections/old/points/delete":
 			if len(body.Points) != 1 || r.URL.Query().Get("wait") != "true" {
 				t.Error("legacy delete selector")
 			}
 			deletes.Add(1)
-			w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
+			_, _ = w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
 		default:
 			t.Error("unfiltered search", r.URL.Path)
 		}
@@ -164,7 +166,7 @@ func TestSpaceQdrantIndexedGateway(t *testing.T) {
 			if wrongSchema.Load() {
 				kind = "text"
 			}
-			json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{
+			_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{
 				"payload_schema": fields{spacePointID: fields{"data_type": kind}},
 				"config":         fields{"params": fields{"vectors": fields{"size": 2, "distance": "Cosine"}}},
 			}})
@@ -189,9 +191,9 @@ func TestSpaceQdrantIndexedGateway(t *testing.T) {
 				t.Error("unscoped deletion check")
 			}
 			if pending.Load() {
-				w.Write([]byte(`{"status":"ok","result":[{"id":"q"}]}`))
+				_, _ = w.Write([]byte(`{"status":"ok","result":[{"id":"q"}]}`))
 			} else {
-				w.Write([]byte(`{"status":"ok","result":[]}`))
+				_, _ = w.Write([]byte(`{"status":"ok","result":[]}`))
 			}
 			return
 		}
@@ -205,13 +207,13 @@ func TestSpaceQdrantIndexedGateway(t *testing.T) {
 			if !request.WithPayload {
 				t.Error("TiDB requires payload in filtered queries")
 			}
-			w.Write([]byte(`{"status":"ok","result":[{"id":"q","score":0.8}]}`))
+			_, _ = w.Write([]byte(`{"status":"ok","result":[{"id":"q","score":0.8}]}`))
 		case "/collections/col/points/delete":
 			deletes.Add(1)
 			if r.URL.Query().Get("wait") != "true" {
 				t.Error("missing acknowledgement")
 			}
-			w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
+			_, _ = w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -244,7 +246,7 @@ func TestSpaceQdrantIndexedGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	wrongSchema.Store(true)
 	if _, err := client.Execute(ctx, "col", r); err != domain.ErrVectorStore {
 		t.Fatal(err)
@@ -272,7 +274,7 @@ func TestSpaceQdrantIndexRace(t *testing.T) {
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
-		json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{
+		_ = json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{
 			"config":         fields{"params": fields{"vectors": fields{}}},
 			"payload_schema": fields{"terms": fields{"data_type": field.Load()}},
 		}})

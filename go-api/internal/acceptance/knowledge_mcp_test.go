@@ -98,7 +98,7 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 			if string(body) != fmt.Sprintf(`{"knowledgeSpaceIds":[%q]}`, remote) || claims["action"] != "knowledge_spaces.status.batch" {
 				t.Error("batch request")
 			}
-			fmt.Fprintf(w, `{"items":[{"knowledgeSpaceId":%q,"name":"项目文档","description":"目录","slug":"manual","revision":1}]}`, remote)
+			_, _ = fmt.Fprintf(w, `{"items":[{"knowledgeSpaceId":%q,"name":"项目文档","description":"目录","slug":"manual","revision":1}]}`, remote)
 		case "/knowledge-spaces/" + remote + "/retrieval-tests":
 			var req object
 			if json.NewDecoder(r.Body).Decode(&req) != nil || req["query"] != "query" || req["includeText"] != true || claims["action"] != "queries.retrieval_test" {
@@ -106,10 +106,10 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 			}
 			if req["mode"] == "research" {
 				w.WriteHeader(503)
-				io.WriteString(w, `{"error":"private diagnostic"}`)
+				_, _ = io.WriteString(w, `{"error":"private diagnostic"}`)
 				return
 			}
-			io.WriteString(w, `{"items":[{"nodeId":"n","score":0.90812,"sources":["dense"],"projectionIds":[],"text":"证据<&>","citation":{"documentAssetId":"asset","documentVersion":7,"logicalDocumentId":"doc","artifactHash":"abc","sectionPath":["正文"]}}],"metrics":{"totalMs":5},"mode":"fast","traceId":"t"}`)
+			_, _ = io.WriteString(w, `{"items":[{"nodeId":"n","score":0.90812,"sources":["dense"],"projectionIds":[],"text":"证据<&>","citation":{"documentAssetId":"asset","documentVersion":7,"logicalDocumentId":"doc","artifactHash":"abc","sectionPath":["正文"]}}],"metrics":{"totalMs":5},"mode":"fast","traceId":"t"}`)
 		case "/knowledge-spaces/" + remote + "/logical-documents/doc":
 			if claims["action"] != "logical_documents.read" {
 				t.Error("document request")
@@ -117,26 +117,26 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 			switch documentState.Load() {
 			case "missing":
 				w.WriteHeader(404)
-				io.WriteString(w, `{"error":"private diagnostic"}`)
+				_, _ = io.WriteString(w, `{"error":"private diagnostic"}`)
 				return
 			case "pending":
-				fmt.Fprintf(w, `{"knowledgeSpaceId":%q,"id":"doc","status":"pending","title":"手册","createdAt":"2026-01-01T00:00:01Z","updatedAt":"2026-01-01T00:00:02Z","rowVersion":1,"userMetadata":{},"active":null}`, remote)
+				_, _ = fmt.Fprintf(w, `{"knowledgeSpaceId":%q,"id":"doc","status":"pending","title":"手册","createdAt":"2026-01-01T00:00:01Z","updatedAt":"2026-01-01T00:00:02Z","rowVersion":1,"userMetadata":{},"active":null}`, remote)
 				return
 			case "unavailable":
 				w.WriteHeader(500)
-				io.WriteString(w, `{"error":"private diagnostic"}`)
+				_, _ = io.WriteString(w, `{"error":"private diagnostic"}`)
 				return
 			}
-			fmt.Fprintf(w, `{"knowledgeSpaceId":%q,"id":"doc","status":"ready","title":"手册","createdAt":"2026-01-01T00:00:01Z","updatedAt":"2026-01-01T00:00:02Z","rowVersion":1,"userMetadata":{},"active":{"documentAssetId":"asset","documentId":"doc","knowledgeSpaceId":%q,"mimeType":"text/plain","revision":7,"sizeBytes":8}}`, remote, remote)
+			_, _ = fmt.Fprintf(w, `{"knowledgeSpaceId":%q,"id":"doc","status":"ready","title":"手册","createdAt":"2026-01-01T00:00:01Z","updatedAt":"2026-01-01T00:00:02Z","rowVersion":1,"userMetadata":{},"active":{"documentAssetId":"asset","documentId":"doc","knowledgeSpaceId":%q,"mimeType":"text/plain","revision":7,"sizeBytes":8}}`, remote, remote)
 		case "/knowledge-spaces/" + remote + "/documents/doc/revisions/7/chunks":
 			if claims["action"] != "documents.chunks.list" {
 				t.Error("chunks request")
 			}
 			if r.URL.Query().Get("cursor") == "c" {
-				fmt.Fprintf(w, `{"items":[{"id":"p2","knowledgeSpaceId":%q,"documentId":"doc","documentRevision":7,"enabled":true,"text":"second"}]}`, remote)
+				_, _ = fmt.Fprintf(w, `{"items":[{"id":"p2","knowledgeSpaceId":%q,"documentId":"doc","documentRevision":7,"enabled":true,"text":"second"}]}`, remote)
 				return
 			}
-			fmt.Fprintf(w, `{"items":[{"id":"p","knowledgeSpaceId":%q,"documentId":"doc","documentRevision":7,"enabled":true,"text":"passage"}],"nextCursor":"c"}`, remote)
+			_, _ = fmt.Fprintf(w, `{"items":[{"id":"p","knowledgeSpaceId":%q,"documentId":"doc","documentRevision":7,"enabled":true,"text":"passage"}],"nextCursor":"c"}`, remote)
 		default:
 			t.Errorf("unexpected operation %s", r.URL.Path)
 			w.WriteHeader(404)
@@ -326,7 +326,7 @@ func TestKnowledgeMCPAccessChanges(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(object{"items": items})
 		case "/knowledge-spaces/" + remote + "/logical-documents":
 			reads.Add(1)
-			io.WriteString(w, `{"data":[]}`)
+			_, _ = io.WriteString(w, `{"data":[]}`)
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

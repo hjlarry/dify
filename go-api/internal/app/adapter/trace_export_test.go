@@ -41,19 +41,19 @@ func TestTraceExportResponses(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			conn.Close()
+			_ = conn.Close()
 		case "redirect":
 			http.Redirect(w, r, "/unexpected", http.StatusTemporaryRedirect)
 		case "unexpected":
 			t.Error("followed redirect")
 		case "ok", "partial", "broken":
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			fmt.Fprint(w, map[string]string{"ok": `{"partialSuccess":{"rejectedSpans":"0"}}`, "partial": `{"partialSuccess":{"rejectedSpans":"1"}}`, "broken": `{"broken":true}`}[path])
+			_, _ = fmt.Fprint(w, map[string]string{"ok": `{"partialSuccess":{"rejectedSpans":"0"}}`, "partial": `{"partialSuccess":{"rejectedSpans":"1"}}`, "broken": `{"broken":true}`}[path])
 		case "protobuf":
 			data, _ := proto.Marshal(&collector.ExportTraceServiceResponse{PartialSuccess: &collector.ExportTracePartialSuccess{RejectedSpans: 2}})
-			w.Write(data)
+			_, _ = w.Write(data)
 		case "huge":
-			io.WriteString(w, strings.Repeat(" ", (1<<20)+1))
+			_, _ = io.WriteString(w, strings.Repeat(" ", (1<<20)+1))
 		default:
 			code, _ := strconv.Atoi(path)
 			w.WriteHeader(code)

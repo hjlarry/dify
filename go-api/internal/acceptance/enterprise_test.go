@@ -35,9 +35,9 @@ func TestEnterpriseDeployment(t *testing.T) {
 			if expired.Load() {
 				status = "expired"
 			}
-			json.NewEncoder(w).Encode(object{"License": object{"status": status}, "EnableEmailPasswordLogin": true, "Branding": object{"applicationTitle": "Edition test"}})
+			_ = json.NewEncoder(w).Encode(object{"License": object{"status": status}, "EnableEmailPasswordLogin": true, "Branding": object{"applicationTitle": "Edition test"}})
 		case "/inner/api/workspace/" + d.Tenant + "/info":
-			json.NewEncoder(w).Encode(object{"WorkspaceMembers": object{"enabled": true, "used": 1, "limit": 15}})
+			_ = json.NewEncoder(w).Encode(object{"WorkspaceMembers": object{"enabled": true, "used": 1, "limit": 15}})
 		default:
 			t.Error("unexpected enterprise call", r.URL.Path)
 			http.NotFound(w, r)
@@ -59,7 +59,7 @@ func TestEnterpriseDeployment(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(object{"allowed": allowed.Load()})
+		_ = json.NewEncoder(w).Encode(object{"allowed": allowed.Load()})
 	}))
 	t.Cleanup(rbac.Close)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+enterprise.URL,
@@ -127,9 +127,9 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 		reply := json.NewEncoder(w)
 		switch r.Method + " " + r.URL.Path {
 		case "GET /inner/api/info":
-			reply.Encode(object{"License": object{"status": "active"}, "EnableEmailPasswordLogin": true})
+			_ = reply.Encode(object{"License": object{"status": "active"}, "EnableEmailPasswordLogin": true})
 		case "GET /inner/api/workspace/" + d.Tenant + "/info":
-			reply.Encode(object{})
+			_ = reply.Encode(object{})
 		case "GET /inner/api/webapp/access-mode/id":
 			if r.URL.Query().Get("appId") != src {
 				t.Errorf("wrong source %v", r.URL.Query())
@@ -139,7 +139,7 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 				w.WriteHeader(503)
 				return
 			}
-			reply.Encode(object{"accessMode": policy.Load()})
+			_ = reply.Encode(object{"accessMode": policy.Load()})
 		case "POST /inner/api/webapp/access-mode":
 			var body object
 			if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 2 || body["appId"] == src {
@@ -157,7 +157,7 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 				w.WriteHeader(503)
 				return
 			}
-			reply.Encode(object{"message": "ok"})
+			_ = reply.Encode(object{"message": "ok"})
 		default:
 			t.Error("unexpected enterprise call", r.Method, r.URL.Path)
 			w.WriteHeader(400)
@@ -226,7 +226,7 @@ func TestEnterpriseLoginAfterLastWorkspaceRemoval(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(object{"EnableEmailPasswordLogin": true, "IsAllowCreateWorkspace": allow.Load(), "License": object{"status": "active", "workspaces": object{"enabled": true, "limit": 1, "used": used.Load()}}})
+		_ = json.NewEncoder(w).Encode(object{"EnableEmailPasswordLogin": true, "IsAllowCreateWorkspace": allow.Load(), "License": object{"status": "active", "workspaces": object{"enabled": true, "limit": 1, "used": used.Load()}}})
 	}))
 	t.Cleanup(ee.Close)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=local", "WEBAPP_ACCOUNT_PASSPORT_ENABLED=true")

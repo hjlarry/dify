@@ -80,7 +80,7 @@ func TestVectorMigrationCommand(t *testing.T) {
 		default:
 			t.Error(r.URL)
 		}
-		json.NewEncoder(w).Encode(object{"status": "ok", "result": result})
+		_ = json.NewEncoder(w).Encode(object{"status": "ok", "result": result})
 	}))
 	defer api.Close()
 	d.env = append(d.env, "VECTOR_STORE=qdrant", "QDRANT_URL="+api.URL)
@@ -157,7 +157,7 @@ func TestLindormEmptyMigration(t *testing.T) {
 				t.Error(want, string(body))
 			}
 		}
-		w.Write([]byte(`{"hits":{"hits":[]}}`))
+		_, _ = w.Write([]byte(`{"hits":{"hits":[]}}`))
 	}))
 	defer srv.Close()
 	d.env = append(d.env, "VECTOR_STORE=lindorm", "LINDORM_URL="+srv.URL, "LINDORM_USERNAME=test", "LINDORM_PASSWORD=local", "LINDORM_USING_UGC=true", "LINDORM_INDEX_TYPE=flat", "LINDORM_DISTANCE_TYPE=innerproduct")

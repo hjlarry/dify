@@ -97,7 +97,7 @@ func TestTencentPartialWriteAndScan(t *testing.T) {
 			return domain.ErrVectorStore
 		}
 	}))
-	go srv.Serve(ln)
+	go func() { _ = srv.Serve(ln) }()
 	defer srv.Stop()
 	v := Tencent{Endpoint: "http://" + ln.Addr().String(), Username: "test", Key: "local", Database: "db", Timeout: 5 * time.Second}
 	k := domain.Index{Dataset: "d", Collection: "Existing"}

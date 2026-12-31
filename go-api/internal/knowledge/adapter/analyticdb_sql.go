@@ -40,7 +40,7 @@ func (v *AnalyticSQL) ensureDatabase(ctx context.Context, db *pgxpool.Pool) erro
 	if err != nil {
 		return err
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	_, err = conn.Exec(ctx, "CREATE DATABASE knowledgebase")
 	if errors.As(err, &code) && code.Code == "42P04" {
 		return nil

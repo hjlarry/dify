@@ -85,7 +85,9 @@ func TestMCPDisconnectTransaction(t *testing.T) {
 			pgtest.Exec(t, f.db, `create trigger hold before delete on oauth_refresh_tokens for each row execute function hold_refresh()`)
 			const cache = "isolated:auth:token:"
 			for _, key := range []oauthLogin{self, first, other} {
-				f.redis.Set(cache+key.digest, "live")
+				if err := f.redis.Set(cache+key.digest, "live"); err != nil {
+					t.Error(err)
+				}
 			}
 			check := func(live bool) {
 				t.Helper()

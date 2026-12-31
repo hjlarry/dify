@@ -41,7 +41,7 @@ func TestSharedKnowledgeTags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer r.Body.Close()
+		defer func() { _ = r.Body.Close() }()
 		b, err = io.ReadAll(r.Body)
 		if err != nil || r.StatusCode != want {
 			t.Fatalf("%s %s got %d: %s %v", method, path, r.StatusCode, b, err)

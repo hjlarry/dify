@@ -150,7 +150,7 @@ func (a *agentWriter) writeAsset(ctx context.Context, item domain.AgentAsset, li
 	if err != nil {
 		return empty, err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	if size > limit {
 		return empty, ErrAgentSize
 	}

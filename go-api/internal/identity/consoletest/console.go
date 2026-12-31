@@ -40,7 +40,7 @@ type Console struct {
 func New(t testing.TB, cfg config.Config) *Console {
 	t.Helper()
 	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	storage := &db.Connections{PG: pgtest.Open(t), Redis: cache}
 	cfg.Edition = "COMMUNITY"
 	cfg.CommunityTelemetry = config.CommunityTelemetry{}
@@ -101,7 +101,7 @@ func (c *Console) Do(method, path, media string, body io.Reader, want int) []byt
 	if err != nil {
 		c.T.Fatal(err)
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	b, err := io.ReadAll(r.Body)
 	if err != nil || r.StatusCode != want {
 		c.T.Fatalf("%s %s returned %d, want %d, %s %v", method, path, r.StatusCode, want, b, err)

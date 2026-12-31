@@ -72,7 +72,7 @@ func TestLogExportWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(t.Context())
+	defer func() { _ = tx.Rollback(t.Context()) }()
 	if _, err = tx.Exec(t.Context(), "LOCK TABLE workflow_app_logs IN ACCESS EXCLUSIVE MODE"); err != nil {
 		t.Fatal(err)
 	}

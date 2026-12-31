@@ -42,11 +42,11 @@ func TestCredentialPolicyContract(t *testing.T) {
 		}
 		switch id {
 		case "model", "tool":
-			json.NewEncoder(w).Encode(map[string]bool{"result": true})
+			_ = json.NewEncoder(w).Encode(map[string]bool{"result": true})
 		case "denied":
-			json.NewEncoder(w).Encode(map[string]bool{"result": false})
+			_ = json.NewEncoder(w).Encode(map[string]bool{"result": false})
 		case "missing":
-			w.Write([]byte("{}"))
+			_, _ = w.Write([]byte("{}"))
 		case "unavailable":
 			http.Error(w, `{"reason":"private"}`, http.StatusServiceUnavailable)
 		default:

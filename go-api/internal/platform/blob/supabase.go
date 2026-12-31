@@ -88,7 +88,7 @@ func (s supabaseBucket) send(ctx context.Context, method, path string, src io.Re
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return res, nil
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var reason struct{ Code, Error string }
 	_ = json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&reason)
 	switch {
@@ -125,7 +125,7 @@ func (s supabaseBucket) json(ctx context.Context, method, path string, input, ou
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if output == nil {
 		return nil
 	}

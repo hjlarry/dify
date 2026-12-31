@@ -54,8 +54,8 @@ func (l AgentLimits) OpenWorkflowTool(ctx context.Context, app *AppArchive, inde
 	}
 	defer func() {
 		if err != nil {
-			f.Close()
-			os.Remove(f.Name())
+			_ = f.Close()
+			_ = os.Remove(f.Name())
 		}
 	}()
 	if err = copyMember(f, app.files[tool.Path], tool.Size, l.Bytes, tool.SHA); err != nil {

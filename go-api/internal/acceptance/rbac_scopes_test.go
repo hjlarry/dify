@@ -47,7 +47,7 @@ func TestWhitelistScopeMigration(t *testing.T) {
 			if scopes[id] == "" {
 				t.Errorf("unknown resource %s", id)
 			}
-			json.NewEncoder(w).Encode(object{"scope": scopes[id], "automatic_include_workspace_members": scopes[id] == "all", "account_ids": []string{"z", "a", "z"}})
+			_ = json.NewEncoder(w).Encode(object{"scope": scopes[id], "automatic_include_workspace_members": scopes[id] == "all", "account_ids": []string{"z", "a", "z"}})
 		case "PUT /inner/api/rbac/apps/whitelist":
 			var data map[string]bool
 			if q.Get("app_id") != app || json.NewDecoder(r.Body).Decode(&data) != nil || !data["automatic_include_workspace_members"] {
@@ -55,7 +55,7 @@ func TestWhitelistScopeMigration(t *testing.T) {
 			}
 			toggles++
 			scopes[app] = "all"
-			json.NewEncoder(w).Encode(object{"automatic_include_workspace_members": true, "scope": "all"})
+			_ = json.NewEncoder(w).Encode(object{"automatic_include_workspace_members": true, "scope": "all"})
 		case "POST /inner/api/rbac/members/rbac-roles/batch":
 			checks++
 			var body map[string][]string
@@ -65,7 +65,7 @@ func TestWhitelistScopeMigration(t *testing.T) {
 			role := func(tag string, builtin bool) []object {
 				return []object{{"id": "role", "name": "role", "role_tag": tag, "is_builtin": builtin, "category": "global_system_default"}}
 			}
-			json.NewEncoder(w).Encode(object{owner: role("owner", true), admin: role("admin", true), member: []object{}, custom: role("admin", false)})
+			_ = json.NewEncoder(w).Encode(object{owner: role("owner", true), admin: role("admin", true), member: []object{}, custom: role("admin", false)})
 		case "PUT /inner/api/rbac/apps/user-access-policies":
 			policies++
 			var data map[string][]string
@@ -77,7 +77,7 @@ func TestWhitelistScopeMigration(t *testing.T) {
 				w.WriteHeader(400)
 				return
 			}
-			w.Write([]byte("{}"))
+			_, _ = w.Write([]byte("{}"))
 		default:
 			t.Error("unexpected", r.Method, r.URL)
 		}

@@ -64,7 +64,7 @@ func setup(t *testing.T) *fixture {
 	t.Helper()
 	db := pgtest.Open(t)
 	redisDB := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { redisDB.Close() })
+	t.Cleanup(func() { _ = redisDB.Close() })
 	cfg := config.Config{Edition: "COMMUNITY", EncryptDatasetIDs: true, SecretKey: "test-secret", Console: config.Console{
 		StoragePath: t.TempDir(), AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, PasswordLogin: true, LoginLockout: 24 * time.Hour,
 		ServiceAPIURL: "https://api.example.test/v1/", AppWebURL: "https://web.example.test"}}
@@ -111,7 +111,7 @@ func (f *fixture) send(method, path, body string) (int, []byte, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	return res.StatusCode, b, err
 }
@@ -146,7 +146,7 @@ func (f *fixture) service(token string, want int) map[string]any {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var doc map[string]any
 	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil || res.StatusCode != want {
 		f.t.Fatalf("Service status %d, want %d, %v %v", res.StatusCode, want, doc, err)

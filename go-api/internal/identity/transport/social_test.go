@@ -130,7 +130,9 @@ func (f *consoleFixture) socialInvite() string {
 	id := uuid.NewString()
 	pgtest.Exec(f.t, f.db, `insert into accounts(id,email,name,status) values($1,'guest@example.org','Guest','pending')`, id)
 	key := "isolated:member_invite:token:link"
-	f.redis.Set(key, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":"guest@example.org","role":"editor","requires_setup":true}`, id, workspace))
+	if err := f.redis.Set(key, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":"guest@example.org","role":"editor","requires_setup":true}`, id, workspace)); err != nil {
+		f.t.Error(err)
+	}
 	f.redis.SetTTL(key, time.Hour)
 	return id
 }

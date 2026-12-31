@@ -83,7 +83,7 @@ func TestKnowledgeAndAgentNodes(t *testing.T) {
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "POST /execution-bindings":
-			fmt.Fprint(w, `{"binding_ref":"private-ref","workspace_ref":"private-workspace"}`)
+			_, _ = fmt.Fprint(w, `{"binding_ref":"private-ref","workspace_ref":"private-workspace"}`)
 		case "POST /runs":
 			native.Add(1)
 			var req domain.AgentRunRequest
@@ -94,10 +94,10 @@ func TestKnowledgeAndAgentNodes(t *testing.T) {
 			if !strings.Contains(string(b), "wanted fact") || strings.Contains(string(b), "untrusted") || strings.Contains(string(b), "ignore me") || strings.Contains(string(b), "synthetic-unit-secret") || req.Metadata["agent_id"] != agent || req.Metadata["workflow_run_id"] != owner.Run {
 				t.Error("native snapshot, authority or retrieval mismatch")
 			}
-			fmt.Fprint(w, `{"run_id":"child","status":"running"}`)
+			_, _ = fmt.Fprint(w, `{"run_id":"child","status":"running"}`)
 		case "GET /runs/child/events/sse":
 			w.Header().Set("Content-Type", "text/event-stream")
-			fmt.Fprint(w, `id: 1-0
+			_, _ = fmt.Fprint(w, `id: 1-0
 data: {"type":"pydantic_ai_event","run_id":"child","agent_message_delta":"first","data":{}}
 
 id: 2-0

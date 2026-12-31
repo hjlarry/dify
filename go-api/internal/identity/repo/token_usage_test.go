@@ -17,7 +17,7 @@ func TestLegacyTokenUsage(t *testing.T) {
 	ctx := t.Context()
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	s := NewSessions(client, "app")
 	prefix := "app:api_token_active:"
 	const stamp = "2026-07-01T03:04:05.000123"

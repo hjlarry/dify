@@ -16,7 +16,7 @@ import (
 func TestChangeEmailCredential(t *testing.T) {
 	server := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	exerciseChangeEmail(t, db)
 }
 

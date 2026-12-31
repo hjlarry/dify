@@ -58,7 +58,7 @@ func sourceCallback(t *testing.T, c *fixture, nonce string, cookie bool) int {
 		t.Error(err)
 		return 0
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode == 302 && res.Header.Get("Location") != "/oauth-callback" {
 		t.Error("redirect")
 	}

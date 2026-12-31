@@ -116,7 +116,7 @@ func (h configHost) checkInspectorStream(app, run, version string, live bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != 200 || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatal(response.Status, response.Header)
 	}

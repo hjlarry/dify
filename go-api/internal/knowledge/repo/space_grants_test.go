@@ -444,7 +444,7 @@ func TestProductGrantFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SELECT id FROM tenants WHERE id=$1 FOR UPDATE`, a.Tenant); err != nil {
 		t.Fatal(err)
 	}

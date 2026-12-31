@@ -22,7 +22,7 @@ func (h *host) activityQueue() func(map[string]int) {
 	t.Setenv("ENTERPRISE_OTLP_ENDPOINT", "http://127.0.0.1:1")
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	events := telemetry.NewEnterprise(t.Context(), "ENTERPRISE", "", client, nil, false, slog.Default())
 	if events == nil {
 		t.Fatal("missing Enterprise recorder")

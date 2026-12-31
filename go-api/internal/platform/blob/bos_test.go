@@ -23,10 +23,10 @@ func TestBOSAtomicWriteAndCancellation(t *testing.T) {
 				t.Error("missing BOS precondition")
 			}
 			w.WriteHeader(409)
-			io.WriteString(w, `{"code":"ObjectAlreadyExists","message":"exists"}`)
+			_, _ = io.WriteString(w, `{"code":"ObjectAlreadyExists","message":"exists"}`)
 		case "/tenant-bucket/private":
 			w.WriteHeader(403)
-			io.WriteString(w, `{"code":"AccessDenied","message":"denied"}`)
+			_, _ = io.WriteString(w, `{"code":"AccessDenied","message":"denied"}`)
 		case "/tenant-bucket/slow":
 			if r.Method != http.MethodDelete {
 				t.Error(r.Method)

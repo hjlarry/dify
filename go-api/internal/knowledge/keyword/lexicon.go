@@ -38,7 +38,7 @@ var load = sync.OnceValues(func() (*lexicon, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	r := bufio.NewReader(z)
 	lex := &lexicon{words: make(map[string]float64, 350000), idf: make(map[string]float64, 271000), widths: map[rune]int{}, stops: map[string]bool{}}
 	header, err := r.ReadString('\n')

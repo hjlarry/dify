@@ -18,7 +18,7 @@ func TestCutoverBroker(t *testing.T) {
 	url := "redis://" + srv.Addr() + "/3"
 	ctx := t.Context()
 	client := redis.NewClient(&redis.Options{Addr: srv.Addr(), DB: 3})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	require := func(err error) {
 		t.Helper()
 		if err != nil {

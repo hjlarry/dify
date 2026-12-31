@@ -53,7 +53,7 @@ func TestGuestConnectionExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SELECT id FROM end_user_connections WHERE id=$1 FOR UPDATE`, first); err != nil {
 		t.Fatal(err)
 	}

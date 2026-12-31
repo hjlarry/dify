@@ -24,24 +24,24 @@ func TestOSSPrivatePrefixAndErrors(t *testing.T) {
 				t.Error("unconditional write")
 			}
 			w.WriteHeader(409)
-			io.WriteString(w, `<Error><Code>FileAlreadyExists</Code></Error>`)
+			_, _ = io.WriteString(w, `<Error><Code>FileAlreadyExists</Code></Error>`)
 		case "/tenant-bucket/root/other":
 			w.WriteHeader(409)
-			io.WriteString(w, `<Error><Code>OperationAborted</Code></Error>`)
+			_, _ = io.WriteString(w, `<Error><Code>OperationAborted</Code></Error>`)
 		case "/tenant-bucket/root/private":
 			w.WriteHeader(403)
-			io.WriteString(w, `<Error><Code>AccessDenied</Code></Error>`)
+			_, _ = io.WriteString(w, `<Error><Code>AccessDenied</Code></Error>`)
 		case "/tenant-bucket/root/missing":
 			w.WriteHeader(404)
-			io.WriteString(w, `<Error><Code>NoSuchKey</Code></Error>`)
+			_, _ = io.WriteString(w, `<Error><Code>NoSuchKey</Code></Error>`)
 		case "/tenant-bucket/root/bucket":
 			w.WriteHeader(404)
-			io.WriteString(w, `<Error><Code>NoSuchBucket</Code></Error>`)
+			_, _ = io.WriteString(w, `<Error><Code>NoSuchBucket</Code></Error>`)
 		case "/tenant-bucket/":
 			if r.URL.Query().Get("prefix") != "root/data/" {
 				t.Error("prefix lost")
 			}
-			io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>root/data/item</Key></Contents></ListBucketResult>`)
+			_, _ = io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>root/data/item</Key></Contents></ListBucketResult>`)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(400)

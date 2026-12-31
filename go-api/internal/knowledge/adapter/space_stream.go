@@ -65,7 +65,7 @@ func (c *SpaceClient) ProductStream(ctx context.Context, input domain.ProductStr
 		valid = media == "application/json" || strings.HasSuffix(media, "+json")
 	}
 	if !valid || len(h.Values("Content-Type")) != 1 || len(h.Values("Content-Encoding")) > 1 || encoding != "" && encoding != "identity" {
-		res.Body.Close()
+		_ = res.Body.Close()
 		return empty, domain.ErrRetrieval
 	}
 	headers := map[string]string{}

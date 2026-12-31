@@ -100,7 +100,7 @@ func (c vectorHTTP) send(ctx context.Context, method, path, contentType string, 
 		if res.StatusCode != 429 && res.StatusCode != 502 && res.StatusCode != 503 && res.StatusCode != 504 {
 			break
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -108,7 +108,7 @@ func (c vectorHTTP) send(ctx context.Context, method, path, contentType string, 
 		}
 		return domain.ErrVectorStore
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	switch res.StatusCode {
 	case http.StatusNotFound:
 		return errNoCollection

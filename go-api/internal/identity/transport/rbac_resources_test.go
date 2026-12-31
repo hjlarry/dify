@@ -50,14 +50,14 @@ func verifyResourceAccess(t *testing.T, f *consoleFixture, jar cookies) {
 		path := strings.TrimPrefix(r.URL.Path, "/inner/api/rbac/")
 		switch path {
 		case "check-access":
-			fmt.Fprint(w, `{"allowed":true}`)
+			_, _ = fmt.Fprint(w, `{"allowed":true}`)
 			return
 		case "access-policy-bindings/lock", "access-policy-bindings/unlock":
 			var v commercial.BindingState
 			if json.NewDecoder(r.Body).Decode(&v) != nil || v.ID != binding {
 				t.Error(v)
 			}
-			fmt.Fprintf(w, `{"binding_id":%q,"is_locked":%t}`, binding, strings.HasSuffix(path, "/lock"))
+			_, _ = fmt.Fprintf(w, `{"binding_id":%q,"is_locked":%t}`, binding, strings.HasSuffix(path, "/lock"))
 			return
 		}
 		scope := strings.HasPrefix(path, "workspace/")
@@ -77,18 +77,18 @@ func verifyResourceAccess(t *testing.T, f *consoleFixture, jar cookies) {
 			if scope && q.Get("results_per_page") != "7" {
 				t.Error(q)
 			}
-			fmt.Fprintf(w, `{"resource_id":%q,"items":[{"policy":%s,"accounts":[{"account_id":%q},{"account_id":%q},{"account_id":%q,"account_name":"Alias"}]}]}`, id, p, member, outside, member)
+			_, _ = fmt.Fprintf(w, `{"resource_id":%q,"items":[{"policy":%s,"accounts":[{"account_id":%q},{"account_id":%q},{"account_id":%q,"account_name":"Alias"}]}]}`, id, p, member, outside, member)
 		case "access-policy/bindings":
 			var v commercial.BindingReplacement
 			if !scope || q.Get("policy_id") != policy || json.NewDecoder(r.Body).Decode(&v) != nil || len(v.Accounts) != 1 || v.Accounts[0] != member || v.Roles == nil {
 				t.Error(q, v)
 			}
-			fmt.Fprintf(w, `{"policy":%s}`, p)
+			_, _ = fmt.Fprintf(w, `{"policy":%s}`, p)
 		case "access-policy/role-bindings", "access-policy/member-bindings":
 			if q.Get("policy_id") != policy && (scope || q.Get("policy_id") != "all") {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"data":[]}`)
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
 		default:
 			t.Error(path)
 			http.NotFound(w, r)
@@ -147,14 +147,14 @@ func verifyResourcePolicyUsers(t *testing.T, f *consoleFixture, jar cookies) {
 			if q.Get("page_number") != "2" || q.Get("results_per_page") != "3" {
 				t.Error(q)
 			}
-			fmt.Fprintf(w, `{"data":[{"account":{"account_id":%q}},{"account":{"account_id":%q}}],"pagination":{"total_count":7}}`, owner, member)
+			_, _ = fmt.Fprintf(w, `{"data":[{"account":{"account_id":%q}},{"account":{"account_id":%q}}],"pagination":{"total_count":7}}`, owner, member)
 			return
 		}
 		var data map[string][]string
 		if q.Get("account_id") != member || json.NewDecoder(r.Body).Decode(&data) != nil || data["access_policy_ids"] == nil || (data["account_ids"] == nil) != (kind == "dataset") {
 			t.Error(q, data)
 		}
-		fmt.Fprint(w, `{}`)
+		_, _ = fmt.Fprint(w, `{}`)
 	})
 	for _, kind := range []string{"app", "dataset", "agent"} {
 		base := accessBase + kind + "s/" + resource

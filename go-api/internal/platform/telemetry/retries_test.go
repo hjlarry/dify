@@ -41,7 +41,7 @@ func TestApplicationRetry(t *testing.T) {
 			ctx := t.Context()
 			store := miniredis.RunT(t)
 			cache := redis.NewClient(&redis.Options{Addr: store.Addr()})
-			defer cache.Close()
+			defer func() { _ = cache.Close() }()
 			var sends atomic.Int32
 			var sent []byte
 			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -62,10 +62,10 @@ func TestApplicationRetry(t *testing.T) {
 							t.Error(err)
 							return
 						}
-						c.Close()
+						_ = c.Close()
 					case "partial":
 						w.Header().Set("Content-Type", "application/json")
-						io.WriteString(w, `{"partialSuccess":{"rejectedSpans":"1"}}`)
+						_, _ = io.WriteString(w, `{"partialSuccess":{"rejectedSpans":"1"}}`)
 					case "rejected":
 						w.WriteHeader(400)
 					default:
@@ -100,7 +100,7 @@ func TestApplicationRetry(t *testing.T) {
 			}
 			a := makeExporter()
 			tp := sdk.NewTracerProvider()
-			defer tp.Shutdown(ctx)
+			defer func() { _ = tp.Shutdown(ctx) }()
 			p := Provider{appTracer: tp.Tracer("test")}
 			_, span := p.Start(ctx, "chat.generate", Operation{Scope: scope})
 			span.End(Outcome{Status: "succeeded"})

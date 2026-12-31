@@ -51,7 +51,7 @@ func TestSpaceObjectLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := io.ReadAll(r)
-	r.Close()
+	_ = r.Close()
 	if err != nil || string(raw) != key || obj.Metadata["stage"] != "loaded" {
 		t.Fatal(obj, err)
 	}
@@ -117,7 +117,7 @@ func TestSpaceObjectLegacyUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, err := io.ReadAll(r)
-	r.Close()
+	_ = r.Close()
 	if err != nil || string(body) != "content" {
 		t.Fatal(err, string(body))
 	}

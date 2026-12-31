@@ -18,12 +18,12 @@ func TestPluginAssets(t *testing.T) {
 			p := obj{"provider": "demo", "icon_small": obj{"en_US": "main.svg", "zh_Hans": "cn.png"}, "icon_small_dark": obj{"en_US": "dark.svg"}}
 			mock.Reply(w, []obj{{"tenant_id": c.Tenant, "provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": p}})
 		case "asset/main.svg", "asset/cn.png", "asset/dark.svg":
-			io.WriteString(w, c.Path)
+			_, _ = io.WriteString(w, c.Path)
 		case "extract-asset/":
 			if c.Query.Get("plugin_unique_identifier") != id || c.Query.Get("file_path") != "assets/file.txt" {
 				t.Error("invalid package request")
 			}
-			io.WriteString(w, "binary\x00asset")
+			_, _ = io.WriteString(w, "binary\x00asset")
 		default:
 			t.Error(c.Path)
 			http.NotFound(w, r)
@@ -41,7 +41,7 @@ func TestPluginAssets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		raw, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != status {
 			t.Fatal(path, res.StatusCode, err)

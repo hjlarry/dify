@@ -54,7 +54,7 @@ func (c *fixture) send(key, method, path, media string, body io.Reader, want int
 	if err != nil {
 		c.T.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != want || res.Header.Get("Cache-Control") != "no-store" {
 		c.T.Fatalf("%s %s status=%d want %d: %s %v", method, path, res.StatusCode, want, b, err)

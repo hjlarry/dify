@@ -96,7 +96,7 @@ func TestOpenEnvironment(t *testing.T) {
 				statuses <- 0
 				return
 			}
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			statuses <- resp.StatusCode
 		}()
 	}

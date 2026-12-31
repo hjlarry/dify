@@ -67,7 +67,7 @@ func TestPluginMigrationInstall(t *testing.T) {
 				return
 			}
 			body, err := io.ReadAll(file)
-			file.Close()
+			_ = file.Close()
 			if err != nil || c.Tenant != temporary || r.FormValue("verify_signature") != "true" {
 				t.Error("signature request", err)
 			}

@@ -117,7 +117,7 @@ func TestWebFormScopedUploads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		var data obj
 		if err = json.NewDecoder(res.Body).Decode(&data); err != nil || res.StatusCode != status {
 			t.Fatal(res.Status, data, err)

@@ -57,9 +57,9 @@ func (d *deployment) editionServices(t *testing.T, edition string) {
 			w.Header().Set("Content-Type", "application/json")
 			switch r.URL.Path {
 			case "/inner/api/info":
-				fmt.Fprint(w, `{"License":{"status":"active"},"EnableEmailPasswordLogin":true}`)
+				_, _ = fmt.Fprint(w, `{"License":{"status":"active"},"EnableEmailPasswordLogin":true}`)
 			case "/inner/api/workspace/" + d.Tenant + "/info":
-				fmt.Fprint(w, `{"WorkspaceMembers":{"enabled":true,"used":1,"limit":10}}`)
+				_, _ = fmt.Fprint(w, `{"WorkspaceMembers":{"enabled":true,"used":1,"limit":10}}`)
 			default:
 				t.Error("unexpected enterprise request", r.URL.Path)
 				http.NotFound(w, r)

@@ -30,7 +30,7 @@ func TestWorkflowToolPublicationLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(t.Context())
+	defer func() { _ = tx.Rollback(t.Context()) }()
 	if _, err = tx.Exec(ctx, "UPDATE apps SET workflow_id=$1 WHERE id=$2", next, app); err != nil {
 		t.Fatal(err)
 	}

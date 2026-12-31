@@ -19,12 +19,12 @@ func TestCallBackendRead(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/internal/runs/admissions/470d8d3a70d2e0c3cda408d46012533f132b67909e60a5df37c05d39fb39b0fc":
-			fmt.Fprintf(w, `{"run_id":%q,"status":"succeeded"}`, callTestRun)
+			_, _ = fmt.Fprintf(w, `{"run_id":%q,"status":"succeeded"}`, callTestRun)
 		case "/internal/runs/" + callTestRun + "/events":
 			if r.URL.Query().Get("after") != "1-1" || r.URL.Query().Get("limit") != "100" {
 				t.Error(r.URL)
 			}
-			fmt.Fprintf(w, `{"run_id":%[1]q,"events":[{"id":"2-0","run_id":%[1]q,"type":"pydantic_ai_event","data":{},"agent_message_delta":"好"},{"id":"2-1","run_id":%[1]q,"type":"run_succeeded","data":{"output":"好","session_snapshot":{}}}],"next_cursor":"2-1"}`, callTestRun)
+			_, _ = fmt.Fprintf(w, `{"run_id":%[1]q,"events":[{"id":"2-0","run_id":%[1]q,"type":"pydantic_ai_event","data":{},"agent_message_delta":"好"},{"id":"2-1","run_id":%[1]q,"type":"run_succeeded","data":{"output":"好","session_snapshot":{}}}],"next_cursor":"2-1"}`, callTestRun)
 		default:
 			http.NotFound(w, r)
 		}
@@ -56,7 +56,7 @@ func TestCallBackendIsolation(t *testing.T) {
 		{`{"run_id":"` + callTestRun + `","events":[{"run_id":"` + callTestRun + `","type":"run_succeeded","data":{"output":"no snapshot"}}]}`, 200, domain.ErrAgentStream},
 		{"bad", 200, domain.ErrAgentUnavailable}, {"gone", 404, domain.ErrAgentMissing}, {"retry", 500, domain.ErrAgentUnavailable},
 	} {
-		client := testAgent(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); fmt.Fprint(w, tc.body) }, 0)
+		client := testAgent(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); _, _ = fmt.Fprint(w, tc.body) }, 0)
 		page, err := client.CallEvents(t.Context(), callTestRun, "0-0")
 		if !errors.Is(err, tc.want) || len(page.Events) != 0 || page.Next != "" {
 			t.Fatal(tc, err, page)

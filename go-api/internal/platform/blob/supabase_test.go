@@ -19,9 +19,9 @@ func TestSupabaseStoragePolicies(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/storage/v1/bucket/public":
-			io.WriteString(w, `{"id":"public","public":true}`)
+			_, _ = io.WriteString(w, `{"id":"public","public":true}`)
 		case "/storage/v1/bucket/private":
-			io.WriteString(w, `{"id":"private","public":false}`)
+			_, _ = io.WriteString(w, `{"id":"private","public":false}`)
 		case "/storage/v1/object/private/key":
 			switch r.Method {
 			case http.MethodPost:
@@ -29,14 +29,14 @@ func TestSupabaseStoragePolicies(t *testing.T) {
 					t.Error("invalid empty conditional write")
 				}
 				w.WriteHeader(400)
-				io.WriteString(w, `{"statusCode":"409","error":"Duplicate","code":"KeyAlreadyExists"}`)
+				_, _ = io.WriteString(w, `{"statusCode":"409","error":"Duplicate","code":"KeyAlreadyExists"}`)
 			case http.MethodGet:
 				w.WriteHeader(403)
-				io.WriteString(w, `{"error":"not_found"}`)
+				_, _ = io.WriteString(w, `{"error":"not_found"}`)
 			}
 		case "/storage/v1/object/info/private/key":
 			w.WriteHeader(400)
-			io.WriteString(w, `{"statusCode":"404","error":"not_found","code":"NoSuchKey"}`)
+			_, _ = io.WriteString(w, `{"statusCode":"404","error":"not_found","code":"NoSuchKey"}`)
 		case "/storage/v1/object/list/private":
 			var request struct {
 				Prefix string
@@ -47,9 +47,9 @@ func TestSupabaseStoragePolicies(t *testing.T) {
 			}
 			switch request.Prefix {
 			case "files":
-				io.WriteString(w, `[{"name":"one","id":"1"},{"name":"folder","id":null}]`)
+				_, _ = io.WriteString(w, `[{"name":"one","id":"1"},{"name":"folder","id":null}]`)
 			case "files/folder":
-				io.WriteString(w, `[{"name":"../outside","id":"other"}]`)
+				_, _ = io.WriteString(w, `[{"name":"../outside","id":"other"}]`)
 			default:
 				t.Error("wrong prefix")
 			}

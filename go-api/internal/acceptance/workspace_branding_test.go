@@ -39,7 +39,7 @@ func TestWorkspaceLogoJourney(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if err != nil || resp.StatusCode != 200 || !bytes.Equal(raw, b) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("response %d %v (%v)", resp.StatusCode, resp.Header, err)
 	}

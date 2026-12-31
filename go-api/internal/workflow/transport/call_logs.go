@@ -110,7 +110,7 @@ func (a API) callLogFile(w http.ResponseWriter, r *http.Request, p domain.Princi
 		denyCallFile(w)
 		return
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	writeLogDelivery(w, file, reader, size)
 }
 

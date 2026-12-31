@@ -119,7 +119,7 @@ func (a API) downloadLogFile(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	w.Header().Set("Content-Type", domain.LogCSVContentType)
 	w.Header().Set("Content-Disposition", "attachment; filename="+file.Filename())
 	w.Header().Set("Cache-Control", "no-store")

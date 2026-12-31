@@ -16,7 +16,7 @@ import (
 func TestWorkspaceQuotaFence(t *testing.T) {
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	exerciseWorkspaceQuota(t, client)
 }
 

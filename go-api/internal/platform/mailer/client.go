@@ -140,7 +140,7 @@ func (c *Client) SendMany(ctx context.Context, id string, to []string, subject, 
 	if err != nil {
 		return ErrDelivery
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 16<<10))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("%w (HTTP %d)", ErrDelivery, resp.StatusCode)
@@ -156,7 +156,7 @@ func (c *Client) smtpSend(ctx context.Context, id string, from *mail.Address, to
 	if err != nil {
 		return ErrDelivery
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	deadline, _ := ctx.Deadline()
@@ -172,7 +172,7 @@ func (c *Client) smtpSend(ctx context.Context, id string, from *mail.Address, to
 	if err != nil {
 		return ErrDelivery
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	if c.local != "" && client.Hello(c.local) != nil {
 		return ErrDelivery
 	}

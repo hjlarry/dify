@@ -36,7 +36,7 @@ func TestInnerMailJourney(t *testing.T) {
 				return
 			}
 			rendered.Add(1)
-			json.NewEncoder(w).Encode(object{"code": 0, "data": object{"stdout": "<<RESULT>><b>Dify</b><<RESULT>>\n"}})
+			_ = json.NewEncoder(w).Encode(object{"code": 0, "data": object{"stdout": "<<RESULT>><b>Dify</b><<RESULT>>\n"}})
 		case "/emails":
 			var m message
 			if r.Header.Get("Authorization") != "Bearer local" || uuid.Validate(r.Header.Get("Idempotency-Key")) != nil || json.NewDecoder(r.Body).Decode(&m) != nil {

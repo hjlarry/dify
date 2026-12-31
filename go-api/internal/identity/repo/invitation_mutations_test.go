@@ -19,7 +19,7 @@ func TestWorkspaceInvitationAdmission(t *testing.T) {
 	ctx := t.Context()
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s, peer := repo.NewSessions(db, "env"), repo.NewSessions(db, "env")
 	tenant, account := uuid.NewString(), uuid.NewString()
 	index := "env:member_invite:pending:" + tenant

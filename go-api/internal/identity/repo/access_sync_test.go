@@ -16,7 +16,7 @@ import (
 func TestAccessSyncLease(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	exerciseAccessSync(t, db)
 }
 

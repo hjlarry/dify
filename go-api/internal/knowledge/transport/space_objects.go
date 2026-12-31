@@ -84,7 +84,7 @@ func (a API) spaceStorage(w http.ResponseWriter, r *http.Request, path string) e
 	w.Header().Set("Content-Length", strconv.FormatInt(obj.Size, 10))
 	w.Header().Set(checksumHeader, obj.Checksum)
 	if body != nil {
-		defer body.Close()
+		defer func() { _ = body.Close() }()
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.CopyN(w, body, obj.Size)
 	}

@@ -67,7 +67,7 @@ func TestOfficeDocuments(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 	book := excelize.NewFile()
-	defer book.Close()
+	defer func() { _ = book.Close() }()
 	for cell, val := range map[string]any{"A1": "Header", "B1": "价格", "A2": "item", "B2": 25} {
 		if err := book.SetCellValue("Sheet1", cell, val); err != nil {
 			t.Fatal(err)
@@ -130,12 +130,12 @@ func TestUnstructuredPartition(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		data, err := io.ReadAll(f)
 		if err != nil || string(data) != "input" || h.Filename != "upload.doc" {
 			t.Error(h, err)
 		}
-		io.WriteString(w, `[{"text":"part A"},{"text":"part B"}]`)
+		_, _ = io.WriteString(w, `[{"text":"part A"},{"text":"part B"}]`)
 	}))
 	defer server.Close()
 	for _, url := range []string{server.URL + "/root", server.URL + "/root/general/v0/general/"} {

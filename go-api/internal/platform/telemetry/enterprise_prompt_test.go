@@ -17,7 +17,7 @@ func TestEnterprisePromptSignals(t *testing.T) {
 	e, spans, reader, logs := testRecorder(t)
 	server := miniredis.RunT(t)
 	e.queue.Cache = redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { e.queue.Cache.Close() })
+	t.Cleanup(func() { _ = e.queue.Cache.Close() })
 	e.queue.Prefix = "prompt"
 	e.objects = blob.Local{Root: t.TempDir()}
 	ctx := t.Context()

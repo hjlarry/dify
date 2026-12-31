@@ -25,7 +25,7 @@ func checkDatabase(ctx context.Context, url string, logger *slog.Logger) error {
 	if err != nil {
 		return errors.New("cannot connect to cutover database")
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	var w sqlc.CutoverWorkRow
 	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL search_path TO pg_catalog, public"); err != nil {

@@ -23,9 +23,9 @@ func TestLegacyElasticWrites(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET /vector_index_node/_mapping":
-			fmt.Fprint(w, `{"vector_index_node":{"mappings":{"properties":{"page_content":{"type":"text"},"vector":{"type":"dense_vector","dims":2,"index":true,"similarity":"cosine"}}}}}`)
+			_, _ = fmt.Fprint(w, `{"vector_index_node":{"mappings":{"properties":{"page_content":{"type":"text"},"vector":{"type":"dense_vector","dims":2,"index":true,"similarity":"cosine"}}}}}`)
 		case "POST /vector_index_node/_mget":
-			fmt.Fprint(w, `{"docs":[{"_index":"vector_index_node","_id":"a","found":true,"_seq_no":0,"_primary_term":3,"_source":{"metadata":{"dataset_id":"ds","doc_id":"a","document_id":"d"}}},{"_index":"vector_index_node","_id":"b","found":false}]}`)
+			_, _ = fmt.Fprint(w, `{"docs":[{"_index":"vector_index_node","_id":"a","found":true,"_seq_no":0,"_primary_term":3,"_source":{"metadata":{"dataset_id":"ds","doc_id":"a","document_id":"d"}}},{"_index":"vector_index_node","_id":"b","found":false}]}`)
 		case "POST /_bulk":
 			if r.URL.Query().Get("refresh") != "wait_for" || r.Header.Get("Content-Type") != "application/x-ndjson" {
 				t.Error("unsafe bulk settings")
@@ -48,11 +48,11 @@ func TestLegacyElasticWrites(t *testing.T) {
 			}
 			switch calls.Add(1) {
 			case 1:
-				fmt.Fprint(w, `{"items":[{"index":{"_id":"a","status":200}},{"create":{"_id":"b","status":409,"error":"conflict"}}]}`)
+				_, _ = fmt.Fprint(w, `{"items":[{"index":{"_id":"a","status":200}},{"create":{"_id":"b","status":409,"error":"conflict"}}]}`)
 			case 2:
-				fmt.Fprint(w, `{"items":[{"index":{"_id":"a","status":200}},{"index":{"_id":"b","status":201}}]}`)
+				_, _ = fmt.Fprint(w, `{"items":[{"index":{"_id":"a","status":200}},{"index":{"_id":"b","status":201}}]}`)
 			default:
-				fmt.Fprint(w, `{"items":[{"index":{"_id":"a","status":200}},{"create":{"_id":"b","status":201}}]}`)
+				_, _ = fmt.Fprint(w, `{"items":[{"index":{"_id":"a","status":200}},{"create":{"_id":"b","status":201}}]}`)
 			}
 		default:
 			t.Error(r.URL)
@@ -85,7 +85,7 @@ func TestLegacyElasticReads(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/_mget") {
-			fmt.Fprint(w, `{"docs":[{"_id":"x","_index":"old","error":{"type":"index_not_found_exception"}},{"_id":"y","_index":"old","found":false}]}`)
+			_, _ = fmt.Fprint(w, `{"docs":[{"_id":"x","_index":"old","error":{"type":"index_not_found_exception"}},{"_id":"y","_index":"old","found":false}]}`)
 			return
 		}
 		var query struct {
@@ -100,11 +100,11 @@ func TestLegacyElasticReads(t *testing.T) {
 		}
 		switch calls.Add(1) {
 		case 1:
-			fmt.Fprint(w, `{"_shards":{"failed":1},"hits":{"hits":[]}}`)
+			_, _ = fmt.Fprint(w, `{"_shards":{"failed":1},"hits":{"hits":[]}}`)
 		case 2:
-			fmt.Fprint(w, `{"timed_out":true,"hits":{"hits":[]}}`)
+			_, _ = fmt.Fprint(w, `{"timed_out":true,"hits":{"hits":[]}}`)
 		default:
-			fmt.Fprint(w, `{"hits":{"hits":[
+			_, _ = fmt.Fprint(w, `{"hits":{"hits":[
    {"_id":"x","_score":1,"_source":{"metadata":{"doc_id":"x","document_id":"d","dataset_id":"foreign"}}},
    {"_id":"y","_score":1,"_source":{"metadata":{"doc_id":"y","document_id":"other","dataset_id":"own"}}},
    {"_id":"z","_score":0.8,"_source":{"metadata":{"doc_id":"z","document_id":"d","dataset_id":"own"},"page_content":"retained","vector":[0.6,0.8]}}
@@ -149,7 +149,7 @@ func TestLindormSelection(t *testing.T) {
 				t.Error(string(b))
 			}
 		}
-		fmt.Fprint(w, `{"hits":{"hits":[
+		_, _ = fmt.Fprint(w, `{"hits":{"hits":[
  {"_id":"node","_score":0.9,"_source":{"routing_field":"vector_old","metadata":{"dataset_id":"ds","document_id":"document","doc_id":"node"}}},
  {"_id":"bad","_score":0.95,"_source":{"routing_field":"other","metadata":{"dataset_id":"ds","document_id":"document","doc_id":"bad"}}}
  ]}}`)

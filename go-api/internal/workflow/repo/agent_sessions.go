@@ -35,7 +35,7 @@ func (a AgentSessions) BindAgent(ctx context.Context, scope domain.AgentScope, a
 	if err != nil {
 		return domain.AgentSession{}, domain.AgentTarget{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	s, target, err := a.bindAgent(ctx, sqlc.New(tx), scope, allocated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = domain.ErrAgentBinding

@@ -50,7 +50,7 @@ func TestRetryResourceAccessCommand(t *testing.T) {
 			if owners[id] != item["resource_type"] || owners[id] == "" {
 				t.Error("resource scope")
 			}
-			json.NewEncoder(w).Encode(object{"data": []object{{"resource_type": owners[id], "resource_id": id, "automatic_include_workspace_members": id != dataset}}})
+			_ = json.NewEncoder(w).Encode(object{"data": []object{{"resource_type": owners[id], "resource_id": id, "automatic_include_workspace_members": id != dataset}}})
 			return
 		}
 		var body struct {
@@ -77,7 +77,7 @@ func TestRetryResourceAccessCommand(t *testing.T) {
 			}
 			members[id][account] = true
 		}
-		json.NewEncoder(w).Encode(object{})
+		_ = json.NewEncoder(w).Encode(object{})
 	}))
 	defer api.Close()
 	d.env = append(d.env, "REDIS_KEY_PREFIX=custom", "ENTERPRISE_API_SECRET_KEY=test-enterprise", "RBAC_ENABLED=true", "ENTERPRISE_RBAC_API_URL="+api.URL)

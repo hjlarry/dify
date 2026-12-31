@@ -134,7 +134,7 @@ func (s *Store) Activate(ctx context.Context, i domain.Invitation, cmd domain.Ac
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	q := sqlc.New(tx)
 	if _, err = q.LockInvitedWorkspace(ctx, i.WorkspaceID); err != nil {
 		return notFound(err, domain.ErrInvite)

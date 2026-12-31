@@ -32,7 +32,7 @@ func datasetPost(t *testing.T, c *consoletest.Console, key, path string, payload
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	var out engine.Fields
 	if err != nil || res.StatusCode != 200 || json.Unmarshal(b, &out) != nil {

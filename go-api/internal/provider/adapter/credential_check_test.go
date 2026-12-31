@@ -36,10 +36,10 @@ func TestDetailedToolCredentialChecks(t *testing.T) {
 				t.Error("wrong validation request")
 			}
 			if tc.reply == "" {
-				fmt.Fprintln(w, `{"code":-1,"message":"{\"error_type\":\"NotImplementedError\"}"}`)
+				_, _ = fmt.Fprintln(w, `{"code":-1,"message":"{\"error_type\":\"NotImplementedError\"}"}`)
 				return
 			}
-			fmt.Fprintf(w, "data: {\"code\":0,\"data\":%s}\n", tc.reply)
+			_, _ = fmt.Fprintf(w, "data: {\"code\":0,\"data\":%s}\n", tc.reply)
 		})
 		got, err := client.CheckTool(t.Context(), d)
 		reason := ""
@@ -70,10 +70,10 @@ func TestRevokeOAuthGrant(t *testing.T) {
 				t.Error("wrong OAuth revoke request")
 			}
 			if tc.body == "" {
-				fmt.Fprintln(w, `{"code":-1,"message":"{\"error_type\":\"NotImplementedError\"}"}`)
+				_, _ = fmt.Fprintln(w, `{"code":-1,"message":"{\"error_type\":\"NotImplementedError\"}"}`)
 				return
 			}
-			fmt.Fprintf(w, "data: {\"code\":0,\"data\":%s}\n", tc.body)
+			_, _ = fmt.Fprintf(w, "data: {\"code\":0,\"data\":%s}\n", tc.body)
 		})
 		got, err := c.RevokeOAuth(t.Context(), d, domain.Credentials{"client_id": "client"})
 		if got.Status != tc.status || (err != nil) != (tc.status == "") {

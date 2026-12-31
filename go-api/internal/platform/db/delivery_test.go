@@ -18,7 +18,7 @@ func TestScheduledDeliveries(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	q := db.DeliveryQueue{Cache: cache, Prefix: "test:queue"}
 	id := uuid.NewString()
 	type job struct {
@@ -119,7 +119,7 @@ func TestScheduledExpiry(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	q := db.DeliveryQueue{Cache: cache, Prefix: "trace", ScheduleTTL: time.Hour}
 	id := uuid.NewString()
 	at := time.Now()

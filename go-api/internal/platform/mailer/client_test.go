@@ -28,7 +28,7 @@ func testSMTP(t *testing.T, multiple bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	for k, v := range map[string]string{"MAIL_TYPE": "smtp", "MAIL_DEFAULT_SEND_FROM": "Dify <dify@example.org>", "SMTP_SERVER": "127.0.0.1", "SMTP_PORT": port, "SMTP_LOCAL_HOSTNAME": "client.local", "SMTP_USE_TLS": "false", "SMTP_OPPORTUNISTIC_TLS": "false", "SMTP_USERNAME": "", "SMTP_PASSWORD": ""} {
 		t.Setenv(k, v)
@@ -44,10 +44,18 @@ func testSMTP(t *testing.T, multiple bool) {
 			result <- ""
 			return
 		}
-		defer conn.Close()
-		conn.SetDeadline(time.Now().Add(4 * time.Second))
+		defer func() { _ = conn.Close() }()
+		if err := conn.SetDeadline(time.Now().Add(4 * time.Second)); err != nil {
+			t.Error(err)
+			result <- ""
+			return
+		}
 		r := textproto.NewReader(bufio.NewReader(conn))
-		fmt.Fprint(conn, "220 test.local ESMTP\r\n")
+		if _, err := fmt.Fprint(conn, "220 test.local ESMTP\r\n"); err != nil {
+			t.Error(err)
+			result <- ""
+			return
+		}
 		commands := []string{"EHLO client.local", "MAIL FROM:<dify@example.org>", "RCPT TO:<test@example.org>"}
 		if multiple {
 			commands = append(commands, "RCPT TO:<two@example.org>")
@@ -59,13 +67,25 @@ func testSMTP(t *testing.T, multiple bool) {
 				return
 			}
 			if prefix == "DATA" {
-				fmt.Fprint(conn, "354 data\r\n")
+				if _, err := fmt.Fprint(conn, "354 data\r\n"); err != nil {
+					t.Error(err)
+					result <- ""
+					return
+				}
 			} else {
-				fmt.Fprint(conn, "250 OK\r\n")
+				if _, err := fmt.Fprint(conn, "250 OK\r\n"); err != nil {
+					t.Error(err)
+					result <- ""
+					return
+				}
 			}
 		}
 		raw, _ := r.ReadDotBytes()
-		fmt.Fprint(conn, "250 accepted\r\n")
+		if _, err := fmt.Fprint(conn, "250 accepted\r\n"); err != nil {
+			t.Error(err)
+			result <- ""
+			return
+		}
 		result <- string(raw)
 		// Deliberate disconnect before QUIT.
 	}()

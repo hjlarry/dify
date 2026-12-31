@@ -56,7 +56,7 @@ func (o *officePreview) walk(name string, visit func(xml.Token, string) error) e
 	if err != nil {
 		return ErrInvalid
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	decoder := xml.NewDecoder(io.LimitReader(r, int64(f.UncompressedSize64)+1))
 	var stack []string
 	for {

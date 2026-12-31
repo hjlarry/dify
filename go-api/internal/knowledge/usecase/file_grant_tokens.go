@@ -66,7 +66,7 @@ func (f Files) contentURLs(ref domain.GrantFileRef, now time.Time) (string, stri
 	path := "/files/appdeploy/" + ref.ID + "/content?token="
 	sign := func(base string) (string, error) {
 		var nonce [8]byte
-		rand.Read(nonce[:])
+		_, _ = rand.Read(nonce[:])
 		token, err := crypto.IssueHS256JWT(domain.Object{"aud": contentAudience, "kind": ref.Kind, "file_id": ref.ID, "nonce": hex.EncodeToString(nonce[:]), "exp": now.Add(f.Preview.Timeout).Unix()}, f.Preview.Secret)
 		if err != nil {
 			return "", err

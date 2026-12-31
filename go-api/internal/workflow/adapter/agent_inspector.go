@@ -40,7 +40,7 @@ func (a *AgentBackend) inspectBinding(ctx context.Context, op string, payload ma
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= 400 {
 		raw, _ := io.ReadAll(io.LimitReader(res.Body, 65537))
 		failure := agentFailure(res.StatusCode, raw)
@@ -141,7 +141,7 @@ func (a *AgentBackend) CollectSandboxUsage(ctx context.Context, project string) 
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return domain.ErrAgentUnavailable
 	}

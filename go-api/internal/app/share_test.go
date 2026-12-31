@@ -74,7 +74,7 @@ func (h *shared) request(method, path, media string, data io.Reader, service boo
 	if err != nil {
 		h.T.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != status {
 		h.T.Fatalf("%s %s: %d, want %d, %.1000s %v", method, path, resp.StatusCode, status, raw, err)

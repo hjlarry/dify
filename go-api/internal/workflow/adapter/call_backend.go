@@ -25,7 +25,7 @@ func (a *AgentBackend) readCall(ctx context.Context, path string, limit int64, o
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil || int64(len(raw)) > limit || json.Unmarshal(raw, out) != nil {
 		return domain.ErrAgentUnavailable

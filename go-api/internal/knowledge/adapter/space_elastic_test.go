@@ -33,9 +33,9 @@ func TestSpaceElasticCloud(t *testing.T) {
 			return
 		}
 		if mismatch.Load() {
-			w.Write([]byte(`{"items":[{"index":{"_id":"one","status":201}},{"index":{"_id":"two","status":400,"error":"private"}}]}`))
+			_, _ = w.Write([]byte(`{"items":[{"index":{"_id":"one","status":201}},{"index":{"_id":"two","status":400,"error":"private"}}]}`))
 		} else {
-			w.Write([]byte(`{"items":[{"index":{"_id":"one","status":200}},{"index":{"_id":"two","status":201}}]}`))
+			_, _ = w.Write([]byte(`{"items":[{"index":{"_id":"one","status":200}},{"index":{"_id":"two","status":201}}]}`))
 		}
 	}))
 	defer server.Close()
@@ -75,7 +75,7 @@ func TestSpaceElasticQuery(t *testing.T) {
 			t.Error("missing authentication")
 		}
 		if strings.HasSuffix(r.URL.Path, "/_mget") {
-			w.Write([]byte(`{"docs":[{"_id":"one","found":false}]}`))
+			_, _ = w.Write([]byte(`{"docs":[{"_id":"one","found":false}]}`))
 			return
 		}
 		var query fields
@@ -86,7 +86,7 @@ func TestSpaceElasticQuery(t *testing.T) {
 		if knn["num_candidates"] != 128.0 || knn["filter"].(fields)["ids"].(fields)["values"].([]any)[0] != "one" {
 			t.Error("unexpected nearest-neighbor filter")
 		}
-		w.Write([]byte(responses[i.Add(1)-1]))
+		_, _ = w.Write([]byte(responses[i.Add(1)-1]))
 	}))
 	defer server.Close()
 	c, err := (Elasticsearch{Host: strings.TrimPrefix(server.URL, "http://"), Port: 9200, User: "user", Password: "password"}).client()

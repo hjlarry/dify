@@ -30,11 +30,11 @@ func enterpriseSignalsAPI(t *testing.T, tenant string) *httptest.Server {
 		enc := json.NewEncoder(w)
 		switch r.Method + " " + r.URL.Path {
 		case "GET /inner/api/info":
-			enc.Encode(object{"License": object{"status": "active"}, "EnableEmailPasswordLogin": true})
+			_ = enc.Encode(object{"License": object{"status": "active"}, "EnableEmailPasswordLogin": true})
 		case "GET /inner/api/workspace/" + tenant + "/info", "POST /inner/api/webapp/access-mode", "DELETE /inner/api/webapp/clean":
-			enc.Encode(object{})
+			_ = enc.Encode(object{})
 		case "POST /inner/api/app-deploy/lifecycle/app-deletable":
-			enc.Encode(object{"deletable": true})
+			_ = enc.Encode(object{"deletable": true})
 		default:
 			t.Error("unexpected enterprise call", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -279,7 +279,7 @@ func TestEnterpriseChatTelemetryJourney(t *testing.T) {
 		}
 		checks.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(object{"result": allow.Load()})
+		_ = json.NewEncoder(w).Encode(object{"result": allow.Load()})
 	}))
 	t.Cleanup(pm.Close)
 	const secret = "telemetry-test-private"

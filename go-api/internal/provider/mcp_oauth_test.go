@@ -115,7 +115,7 @@ func TestMCPAuthorization(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		if res.StatusCode != want || want == 302 && res.Header.Get("Location") != "https://app.example/oauth-callback" {
 			t.Fatal("callback", res.StatusCode)
 		}

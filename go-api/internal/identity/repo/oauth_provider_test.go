@@ -39,7 +39,7 @@ func TestProviderApplicationIsolation(t *testing.T) {
 func TestConsoleProviderGrants(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := repo.NewSessions(db, "v1")
 	ctx := t.Context()
 	account := uuid.NewString()

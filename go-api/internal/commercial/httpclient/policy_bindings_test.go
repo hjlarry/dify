@@ -22,11 +22,11 @@ func TestBindingScope(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/inner/api/rbac/datasets/access-policy":
-			fmt.Fprint(w, `{"resource_id":"other","items":[]}`)
+			_, _ = fmt.Fprint(w, `{"resource_id":"other","items":[]}`)
 		case "/inner/api/rbac/datasets/access-policy/role-bindings":
-			fmt.Fprint(w, `{"data":[{"id":"b","tenant_id":"t","resource_type":"dataset","resource_id":"d","access_policy_id":"other","role_id":"r"}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"id":"b","tenant_id":"t","resource_type":"dataset","resource_id":"d","access_policy_id":"other","role_id":"r"}]}`)
 		case "/inner/api/rbac/datasets/access-policy/member-bindings":
-			fmt.Fprint(w, `{"data":[{"id":"b","tenant_id":"other","resource_type":"dataset","resource_id":"d","access_policy_id":"p","account_id":"a"}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"id":"b","tenant_id":"other","resource_type":"dataset","resource_id":"d","access_policy_id":"p","account_id":"a"}]}`)
 		default:
 			t.Error(r.URL.Path)
 		}

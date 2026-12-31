@@ -33,7 +33,7 @@ func (f RemoteFiles) FetchImage(ctx context.Context, uri string) (domain.FileInp
 		}
 		return empty, unavailable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	switch status := resp.StatusCode; {
 	case status == 404 || status == 410:
 		return empty, identity.Reject(404, "remote_image_not_found", "Remote image was not found.")

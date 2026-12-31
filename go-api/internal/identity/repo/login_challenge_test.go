@@ -19,7 +19,7 @@ import (
 func TestLoginChallenge(t *testing.T) {
 	r := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	exerciseLoginChallenge(t, client)
 }
 

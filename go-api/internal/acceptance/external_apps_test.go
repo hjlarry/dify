@@ -39,22 +39,22 @@ func TestExternalSSOAppDiscovery(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/inner/api/info":
-			fmt.Fprint(w, `{"License":{"status":"active"}}`)
+			_, _ = fmt.Fprint(w, `{"License":{"status":"active"}}`)
 		case "/inner/api/sso/app/last-update-time":
 			switch mode.Load() {
 			case 1:
-				fmt.Fprint(w, `"2024-03-01T00:00:00.000001Z"`)
+				_, _ = fmt.Fprint(w, `"2024-03-01T00:00:00.000001Z"`)
 			case 2:
 				w.WriteHeader(503)
 			default:
-				fmt.Fprint(w, `"2024-03-01T00:00:00Z"`)
+				_, _ = fmt.Fprint(w, `"2024-03-01T00:00:00Z"`)
 			}
 		case "/inner/api/webapp/access-mode/id":
 			switch r.URL.Query().Get("appId") {
 			case one:
-				fmt.Fprint(w, `{"accessMode":"sso_verified"}`)
+				_, _ = fmt.Fprint(w, `{"accessMode":"sso_verified"}`)
 			case two:
-				fmt.Fprint(w, `{"accessMode":"private"}`)
+				_, _ = fmt.Fprint(w, `{"accessMode":"private"}`)
 			default:
 				t.Error("policy queried for disabled app")
 				w.WriteHeader(500)
@@ -128,26 +128,26 @@ func TestEnterpriseWebAccess(t *testing.T) {
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /inner/api/info":
-			fmt.Fprint(w, `{"License":{"status":"active"}}`)
+			_, _ = fmt.Fprint(w, `{"License":{"status":"active"}}`)
 		case "GET /inner/api/webapp/access-mode/id":
 			if broken.Load() {
 				w.WriteHeader(503)
 				return
 			}
-			fmt.Fprint(w, `{"accessMode":"private_all"}`)
+			_, _ = fmt.Fprint(w, `{"accessMode":"private_all"}`)
 		case "GET /inner/api/webapp/subjects":
 			if r.URL.Query().Get("appId") != app || broken.Load() {
 				w.WriteHeader(503)
 				return
 			}
-			fmt.Fprint(w, `{"groups":[{"id":"a","name":"Ops","groupSize":3}],"members":[],"more":"hidden"}`)
+			_, _ = fmt.Fprint(w, `{"groups":[{"id":"a","name":"Ops","groupSize":3}],"members":[],"more":"hidden"}`)
 		case "POST /inner/api/webapp/access-mode":
 			var body object
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body["appId"] != app && body["appId"] != agent || body["accessMode"] == "public" {
 				t.Error("bad request")
 			}
 			writes.Add(1)
-			fmt.Fprint(w, `{"message":"success"}`)
+			_, _ = fmt.Fprint(w, `{"message":"success"}`)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(404)

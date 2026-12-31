@@ -151,7 +151,7 @@ func TestSandboxMeteringWorkers(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		if res.StatusCode != 200 {
 			t.Error(res.Status)
 			return

@@ -31,7 +31,7 @@ func TestDeploymentKeyFence(t *testing.T) {
 	db := pgtest.Open(t)
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	sessions := NewSessions(client, "dify")
 	s := New(db, t.TempDir())
 	for _, fault := range []string{"lease", "identity", "reference", "second setup"} {

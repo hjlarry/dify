@@ -72,9 +72,9 @@ func TestSpaceKnowledgeRequests(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/vnd.knowledge+json; charset=utf-8")
 				if tt.op == "retrieveEvidence" {
-					io.WriteString(w, `{"ok":true,"traceId":"t","items":[],"mode":"deep","metrics":{"totalMs":1}}`)
+					_, _ = io.WriteString(w, `{"ok":true,"traceId":"t","items":[],"mode":"deep","metrics":{"totalMs":1}}`)
 				} else {
-					io.WriteString(w, `{"ok":true}`)
+					_, _ = io.WriteString(w, `{"ok":true}`)
 				}
 			}, 0)
 			g.Space = space
@@ -99,7 +99,7 @@ func TestSpaceKnowledgeBoundaries(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Query().Get("cursor") {
 		case "bad":
-			io.WriteString(w, `{"leaked":true}[]`)
+			_, _ = io.WriteString(w, `{"leaked":true}[]`)
 		case "missing":
 			w.WriteHeader(404)
 		case "html":
@@ -107,9 +107,9 @@ func TestSpaceKnowledgeBoundaries(t *testing.T) {
 			w.WriteHeader(404)
 		case "rejected":
 			w.WriteHeader(429)
-			io.WriteString(w, `{"error":"private"}`)
+			_, _ = io.WriteString(w, `{"error":"private"}`)
 		case "huge":
-			io.WriteString(w, `{"secret":"`+strings.Repeat("x", 1<<20)+`"}`)
+			_, _ = io.WriteString(w, `{"secret":"`+strings.Repeat("x", 1<<20)+`"}`)
 		case "redirect":
 			http.Redirect(w, r, "/unexpected", http.StatusFound)
 		default:

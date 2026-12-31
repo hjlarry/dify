@@ -33,15 +33,15 @@ func archiveBilling(t *testing.T, tenant string, paid *atomic.Bool) string {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/v1/account/in-freeze":
-			fmt.Fprint(w, `{"data":false,"freezeType":""}`)
+			_, _ = fmt.Fprint(w, `{"data":false,"freezeType":""}`)
 		case "/v1/subscription/cleanup/whitelist":
-			fmt.Fprint(w, `{"data":[]}`)
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
 		case "/v1/subscription/plan/batch":
 			plan := "sandbox"
 			if paid.Load() {
 				plan = "team"
 			}
-			json.NewEncoder(w).Encode(object{"data": object{tenant: object{"plan": plan, "expiration_date": -1}}})
+			_ = json.NewEncoder(w).Encode(object{"data": object{tenant: object{"plan": plan, "expiration_date": -1}}})
 		case "/v1/subscription/info":
 			if r.URL.Query().Get("tenant_id") != tenant {
 				t.Error("billing tenant")
@@ -51,7 +51,7 @@ func archiveBilling(t *testing.T, tenant string, paid *atomic.Bool) string {
 				plan = "team"
 			}
 			q := object{"size": 0, "limit": 100}
-			json.NewEncoder(w).Encode(object{"enabled": true, "subscription": object{"plan": plan, "interval": "month"}, "members": q, "apps": q, "knowledge_rate_limit": q, "documents_upload_quota": q, "vector_space": q, "next_credit_reset_date": 100, "workflow_max_tree_depth": 8})
+			_ = json.NewEncoder(w).Encode(object{"enabled": true, "subscription": object{"plan": plan, "interval": "month"}, "members": q, "apps": q, "knowledge_rate_limit": q, "documents_upload_quota": q, "vector_space": q, "next_credit_reset_date": 100, "workflow_max_tree_depth": 8})
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(404)
@@ -76,13 +76,13 @@ func archiveObjects(t *testing.T, objects map[string][]byte) string {
 		if q.Get("list-type") == "2" {
 			bucket := strings.TrimSuffix(r.URL.Path, "/") + "/"
 			w.Header().Set("Content-Type", "application/xml")
-			fmt.Fprint(w, "<ListBucketResult><IsTruncated>false</IsTruncated>")
+			_, _ = fmt.Fprint(w, "<ListBucketResult><IsTruncated>false</IsTruncated>")
 			for key := range objects {
 				if strings.HasPrefix(key, bucket+q.Get("prefix")) {
-					fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", strings.TrimPrefix(key, bucket))
+					_, _ = fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", strings.TrimPrefix(key, bucket))
 				}
 			}
-			fmt.Fprint(w, "</ListBucketResult>")
+			_, _ = fmt.Fprint(w, "</ListBucketResult>")
 			return
 		}
 		key := r.URL.Path
@@ -95,7 +95,7 @@ func archiveObjects(t *testing.T, objects map[string][]byte) string {
 			}
 			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 			if r.Method == "GET" {
-				w.Write(data)
+				_, _ = w.Write(data)
 			}
 		case "PUT":
 			archive := strings.HasPrefix(key, "/archives/workflow-runs/v2/")
@@ -209,7 +209,7 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain.Body.Close()
+	_ = plain.Body.Close()
 	if plain.StatusCode != 401 {
 		t.Fatal("unexpected CSRF exemption", plain.StatusCode)
 	}
@@ -217,7 +217,7 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	link, err := resp.Location()
 	if err != nil || resp.StatusCode != 302 || link.Query().Get("X-Amz-Expires") != "3600" || link.Query().Get("X-Amz-Signature") == "" {
 		t.Fatal("invalid signed redirect", resp.StatusCode, err)
@@ -228,7 +228,7 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		raw, err := io.ReadAll(resp.Body)
 		if err != nil || resp.StatusCode != status {
 			t.Fatal(resp.StatusCode, err)
@@ -245,7 +245,7 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 		t.Fatal(err)
 	}
 	csv, err := io.ReadAll(f)
-	f.Close()
+	_ = f.Close()
 	if err != nil || !bytes.Contains(csv, []byte("'=danger")) {
 		t.Fatal(string(csv), err)
 	}

@@ -21,11 +21,11 @@ func TestTiDBProvisioning(t *testing.T) {
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body["displayName"] != "demo" || body["rootPassword"] != "generated" || body["spendingLimit"].(fields)["monthly"] != 12.0 || body["labels"].(fields)["tidb.cloud/project"] != "id" || body["region"].(fields)["name"] != "region" {
 				t.Error("unexpected create payload")
 			}
-			w.Write([]byte(`{"clusterId":"test-id"}`))
+			_, _ = w.Write([]byte(`{"clusterId":"test-id"}`))
 		case "GET /v1/clusters/test-id":
-			w.Write([]byte(`{"state":"ACTIVE","userPrefix":"demo","endpoints":{"public":{"host":"test.example","port":"4000"}}}`))
+			_, _ = w.Write([]byte(`{"state":"ACTIVE","userPrefix":"demo","endpoints":{"public":{"host":"test.example","port":"4000"}}}`))
 		case "GET /v1/clusters/other":
-			w.Write([]byte(`{"endpoints":{"public":{"host":"example.org","port":70000}}}`))
+			_, _ = w.Write([]byte(`{"endpoints":{"public":{"host":"example.org","port":70000}}}`))
 		default:
 			t.Error(r.URL.Path)
 		}

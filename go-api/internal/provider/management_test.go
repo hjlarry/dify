@@ -77,7 +77,7 @@ func TestPluginInstallation(t *testing.T) {
 				http.Error(w, "file", 400)
 				return
 			}
-			defer file.Close()
+			defer func() { _ = file.Close() }()
 			data, _ := io.ReadAll(file)
 			if header.Filename != "dify_pkg" || string(data) != "fixture" || r.FormValue("verify_signature") != "false" {
 				t.Error("package request")

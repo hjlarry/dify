@@ -60,7 +60,7 @@ func TestStudioMembers(t *testing.T) {
 			r.Header.Get("Enterprise-Api-Secret-Key") != "key" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.IDs) != 1 || body.IDs[0] != id {
 			t.Error("bad RBAC request")
 		}
-		fmt.Fprintf(w, `{"%s":[{"id":"editor","name":"编辑"}]}`, id)
+		_, _ = fmt.Fprintf(w, `{"%s":[{"id":"editor","name":"编辑"}]}`, id)
 	}))
 	defer server.Close()
 	_, roles, err := httpclient.New(config.Config{Edition: "COMMUNITY", RBACEnabled: true, EnterpriseRBACAPIURL: server.URL, EnterpriseAPISecret: "key"})
@@ -98,7 +98,9 @@ func TestPendingInvitations(t *testing.T) {
 		if _, err := f.redis.ZAdd(key+"pending:"+tenant, float64(expiry.Unix()+int64(delay))+.125, token); err != nil {
 			t.Fatal(err)
 		}
-		f.redis.Set(key+"token:"+token, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":%q,"role":%q}`, id, workspace, email, role))
+		if err := f.redis.Set(key+"token:"+token, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":%q,"role":%q}`, id, workspace, email, role)); err != nil {
+			t.Error(err)
+		}
 		return id
 	}
 	add("earlier", "dataset_operator", -3, tenant)
@@ -107,16 +109,24 @@ func TestPendingInvitations(t *testing.T) {
 	add("expired", "admin", -7200, tenant)
 	add("other", "admin", 3, uuid.NewString())
 	blocked := add("blocked", "normal", 5, tenant)
-	f.redis.Set(key+"subject:"+tenant+":"+blocked+":state", "revoked")
+	if err := f.redis.Set(key+"subject:"+tenant+":"+blocked+":state", "revoked"); err != nil {
+		t.Error(err)
+	}
 	add("used", "admin", 2, tenant)
-	f.redis.Set(key+"token:used:membership_used", "1")
+	if err := f.redis.Set(key+"token:used:membership_used", "1"); err != nil {
+		t.Error(err)
+	}
 	joined := add("joined", "admin", 6, tenant)
 	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", tenant, joined)
 	changed := add("renamed", "normal", 7, tenant)
 	pgtest.Exec(t, f.db, "UPDATE accounts SET email='changed@example.org' WHERE id=$1", changed)
 	latest, _ := f.redis.Get(key + "token:latest")
-	f.redis.Set(key+"token:older", latest)
-	f.redis.ZAdd(key+"pending:"+tenant, float64(expiry.Unix()-1), "older")
+	if err := f.redis.Set(key+"token:older", latest); err != nil {
+		t.Error(err)
+	}
+	if _, err := f.redis.ZAdd(key+"pending:"+tenant, float64(expiry.Unix()-1), "older"); err != nil {
+		t.Error(err)
+	}
 	rows := get()
 	if len(rows) != 2 {
 		t.Fatal(rows)

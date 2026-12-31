@@ -23,12 +23,12 @@ func TestWeaviatePartialFailure(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/v1/schema/Legacy":
-			w.Write([]byte(`{"class":"Legacy","properties":[{"name":"doc_id"},{"name":"dataset_id"}]}`))
+			_, _ = w.Write([]byte(`{"class":"Legacy","properties":[{"name":"doc_id"},{"name":"dataset_id"}]}`))
 		case "/v1/schema/Legacy/properties":
-			w.Write([]byte(`{}`))
+			_, _ = w.Write([]byte(`{}`))
 		case "/v1/graphql":
 			if failGraph.Load() {
-				w.Write([]byte(`{"errors":[{"message":"sensitive"}]}`))
+				_, _ = w.Write([]byte(`{"errors":[{"message":"sensitive"}]}`))
 				return
 			}
 			if err := json.NewEncoder(w).Encode(fields{"data": fields{"Get": fields{"Legacy": []fields{
@@ -38,7 +38,7 @@ func TestWeaviatePartialFailure(t *testing.T) {
 				t.Error(err)
 			}
 		case "/v1/batch/objects":
-			w.Write([]byte(`[{"result":{"status":"SUCCESS"}},{"result":{"status":"FAILED","errors":[{"message":"sensitive"}]}}]`))
+			_, _ = w.Write([]byte(`[{"result":{"status":"SUCCESS"}},{"result":{"status":"FAILED","errors":[{"message":"sensitive"}]}}]`))
 		case "/v1/objects/Legacy/" + alias, "/v1/objects/Legacy/" + id:
 			if r.Method != "DELETE" {
 				t.Error(r.Method)

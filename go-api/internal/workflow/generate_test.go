@@ -219,7 +219,7 @@ func TestEnterpriseEditorSignals(t *testing.T) {
 	t.Setenv("ENTERPRISE_OTLP_ENDPOINT", "http://127.0.0.1:1")
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	h.s.Enterprise = telemetry.NewEnterprise(t.Context(), "ENTERPRISE", "", client, nil, false, slog.Default())
 	if h.s.Enterprise == nil {
 		t.Fatal("missing exporter")

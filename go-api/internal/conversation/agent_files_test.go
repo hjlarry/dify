@@ -117,7 +117,7 @@ func (h *host) sendFile(uri, name, media, content string, status int) obj {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var result obj
 	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil || resp.StatusCode != status {
 		h.t.Fatal(err, resp.StatusCode, result)
@@ -155,7 +155,7 @@ func TestAgentFileTransfers(t *testing.T) {
 	}
 	resp := h.request("GET", link, nil, 200)
 	b, err := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if err != nil || string(b) != "原文" {
 		t.Fatal(err, string(b))
 	}
@@ -171,7 +171,7 @@ func TestAgentFileTransfers(t *testing.T) {
 	download["user_id"] = c.User
 	h.exec("UPDATE tool_files SET agent_run_id=$1 WHERE id=$2", uuid.NewString(), created["id"])
 	h.fileRequest("download", download, 404)
-	h.request("GET", link, nil, 404).Body.Close()
+	_ = h.request("GET", link, nil, 404).Body.Close()
 	request["user_id"], request["user_from"], request["conversation_id"] = h.c.Account, "account", nil
 	account := h.fileRequest("upload", request, 200)["upload_uri"].(string)
 	h.exec("DELETE FROM tenant_account_joins WHERE account_id=$1 AND tenant_id=$2", h.c.Account, c.Tenant)

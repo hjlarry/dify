@@ -61,7 +61,7 @@ func TestVolumeTransferRequiresOneCompleteFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	v := &clickVolume{db: db, kind: "user", root: "dify_km"}
 	ctx := t.Context()
 	dir := t.TempDir()

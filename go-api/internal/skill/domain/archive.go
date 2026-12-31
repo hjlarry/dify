@@ -65,7 +65,7 @@ func (e entry) read() (File, []byte, error) {
 	if err != nil {
 		return File{}, nil, invalidZip()
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	size := int64(e.file.UncompressedSize64)
 	payload, err := io.ReadAll(io.LimitReader(r, size+1))
 	if err != nil || int64(len(payload)) != size {

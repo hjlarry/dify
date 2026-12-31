@@ -18,7 +18,7 @@ func openJobHost(t *testing.T, graph string) *host {
 	h := newHost(t, graph)
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	h.s.Jobs.Cache, h.s.Jobs.TTL = client, 24*time.Hour
 	h.req.Origin = "openapi"
 	return h

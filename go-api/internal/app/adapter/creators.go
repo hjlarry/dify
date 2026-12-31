@@ -60,7 +60,7 @@ func (c *Creators) Upload(ctx context.Context, filename string, archive io.Reade
 	if err != nil {
 		return "", errors.New("creators upload unavailable")
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", errors.New("creators upload rejected")
 	}

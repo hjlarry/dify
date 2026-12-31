@@ -83,7 +83,9 @@ func (s *Transfers) unpack(ctx context.Context, data []byte, remaining int64) ([
 			return nil, badArchive(name + ": a member cannot be read")
 		}
 		content, err := io.ReadAll(io.LimitReader(src, remaining+1))
-		src.Close()
+		if closeErr := src.Close(); err == nil {
+			err = closeErr
+		}
 		if int64(len(content)) > remaining {
 			return nil, s.requestLimit()
 		}

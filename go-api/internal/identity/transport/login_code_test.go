@@ -196,7 +196,9 @@ func TestLoginCodeInvitation(t *testing.T) {
 	id := uuid.NewString()
 	pgtest.Exec(t, f.db, `insert into accounts(id,email,name,status) values ($1,'guest@example.org','Guest','pending')`, id)
 	const source = "isolated:member_invite:token:link"
-	f.redis.Set(source, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":"guest@example.org","role":"editor","requires_setup":true}`, id, workspace))
+	if err := f.redis.Set(source, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":"guest@example.org","role":"editor","requires_setup":true}`, id, workspace)); err != nil {
+		t.Error(err)
+	}
 	f.redis.SetTTL(source, time.Hour)
 	p := f.loginChallenge("Guest@example.org")
 	f.checkLoginCode(p, `,"invite_token":"not-live"`, 400)

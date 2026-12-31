@@ -20,7 +20,7 @@ import (
 func TestGuestOAuthAttempt(t *testing.T) {
 	server := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := repo.Store{Cache: db, Prefix: "workspace"}
 	ctx := t.Context()
 	rev := uuid.NewString()
@@ -86,7 +86,7 @@ func TestGuestOAuthAttempt(t *testing.T) {
 func TestGuestRefreshLease(t *testing.T) {
 	server := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := repo.Store{Cache: db, Prefix: "workspace"}
 	ctx := t.Context()
 	g := connection.Guest{Tenant: uuid.NewString(), App: uuid.NewString(), User: uuid.NewString()}
@@ -151,7 +151,9 @@ func TestGuestRefreshLease(t *testing.T) {
 		if owned() == nil {
 			t.Error("expired lease reported as valid")
 		}
-		server.Set(key, "new-leader")
+		if err := server.Set(key, "new-leader"); err != nil {
+			t.Error(err)
+		}
 		return result, nil
 	})
 	active, _ := server.Get(key)

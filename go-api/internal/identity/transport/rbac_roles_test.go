@@ -109,7 +109,7 @@ func verifyEnterpriseRoleDirectory(t *testing.T, f *consoleFixture, jar cookies)
 			if json.NewDecoder(r.Body).Decode(&req) != nil || req["scene"] != "workspace_role_manage" && req["scene"] != "workspace_member_manage" {
 				t.Error(req)
 			}
-			fmt.Fprintf(w, `{"allowed":%t}`, allow.Load())
+			_, _ = fmt.Fprintf(w, `{"allowed":%t}`, allow.Load())
 		case "/inner/api/rbac/roles/item", "/inner/api/rbac/roles", "/inner/api/rbac/roles/copy":
 			if q.Get("language") != "ja" || r.Header.Get("X-Inner-Account-Id") != owner {
 				t.Error("role context")
@@ -119,10 +119,10 @@ func verifyEnterpriseRoleDirectory(t *testing.T, f *consoleFixture, jar cookies)
 				return
 			}
 			if r.Method == "DELETE" {
-				fmt.Fprint(w, `{}`)
+				_, _ = fmt.Fprint(w, `{}`)
 				return
 			}
-			fmt.Fprintf(w, `{"id":%q,"tenant_id":%q,"name":"Help","type":"workspace"}`, role, tenant)
+			_, _ = fmt.Fprintf(w, `{"id":%q,"tenant_id":%q,"name":"Help","type":"workspace"}`, role, tenant)
 		case "/inner/api/rbac/access-policies", "/inner/api/rbac/access-policies/item", "/inner/api/rbac/access-policies/copy":
 			if q.Get("language") != "ja" || r.Header.Get("X-Inner-Account-Id") != owner {
 				t.Error(q)
@@ -132,7 +132,7 @@ func verifyEnterpriseRoleDirectory(t *testing.T, f *consoleFixture, jar cookies)
 				if q.Get("resource_type") != "app" || q.Get("page_number") != "2" {
 					t.Error(q)
 				}
-				fmt.Fprintf(w, `{"data":[%s]}`, p)
+				_, _ = fmt.Fprintf(w, `{"data":[%s]}`, p)
 				return
 			}
 			if r.Method == "PUT" {
@@ -141,19 +141,19 @@ func verifyEnterpriseRoleDirectory(t *testing.T, f *consoleFixture, jar cookies)
 					t.Error(v)
 				}
 			}
-			fmt.Fprint(w, p)
+			_, _ = fmt.Fprint(w, p)
 		case "/inner/api/rbac/roles/members":
 			if q.Get("role_id") != role || q.Get("results_per_page") != "5" {
 				t.Error(q)
 			}
-			fmt.Fprintf(w, `{"data":[{"account_id":%q,"account_name":"Member"}]}`, member)
+			_, _ = fmt.Fprintf(w, `{"data":[{"account_id":%q,"account_name":"Member"}]}`, member)
 		case "/inner/api/rbac/members/rbac-roles":
 			if q.Get("account_id") != member {
 				t.Error(q)
 			}
-			fmt.Fprintf(w, `{"account_id":%q,"roles":[{"id":%q,"name":"Help","type":"workspace"}]}`, member, role)
+			_, _ = fmt.Fprintf(w, `{"account_id":%q,"roles":[{"id":%q,"name":"Help","type":"workspace"}]}`, member, role)
 		case "/inner/api/rbac/role-permissions/catalog", "/inner/api/rbac/role-permissions/catalog/app", "/inner/api/rbac/role-permissions/catalog/dataset", "/inner/api/rbac/role-permissions/catalog/agent":
-			fmt.Fprint(w, `{"groups":[]}`)
+			_, _ = fmt.Fprint(w, `{"groups":[]}`)
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

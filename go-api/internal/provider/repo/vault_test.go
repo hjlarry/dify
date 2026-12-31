@@ -28,7 +28,7 @@ func TestTenantCredentialRoundTrip(t *testing.T) {
 	pool := pgtest.Open(t)
 	cache := miniredis.RunT(t)
 	redisDB := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { redisDB.Close() })
+	t.Cleanup(func() { _ = redisDB.Close() })
 	vault := repo.Vault{Pool: pool, Keys: crypto.CredentialKeys{Root: t.TempDir(), Cache: redisDB, Prefix: "test"}}
 	tenant, other := uuid.NewString(), uuid.NewString()
 	public, err := vault.Keys.Create(ctx, tenant, false)
@@ -132,7 +132,7 @@ func TestPythonStoredCredentials(t *testing.T) {
 	}
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	v := repo.Vault{Pool: pgtest.Open(t), Keys: crypto.CredentialKeys{Root: t.TempDir(), Cache: client}}
 	tenant := uuid.NewString()
 	pgtest.Exec(t, v.Pool, "INSERT INTO tenants(id,name,encrypt_public_key) VALUES($1,'Legacy',$2)", tenant, examples.Public)

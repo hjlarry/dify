@@ -26,7 +26,7 @@ func (v *ClickZetta) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.db != nil {
-		v.db.Close()
+		_ = v.db.Close()
 		v.db = nil
 	}
 }
@@ -199,7 +199,7 @@ func (c clickTable) inventory(ctx context.Context, nodes []string, onlyBatch boo
 	if err != nil {
 		return nil, vectorDBError(ctx, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, node string
 		if err = rows.Scan(&id, &node); err != nil || id != node || inv.observe(id) != nil {
@@ -268,7 +268,7 @@ func (v *ClickZetta) Search(ctx context.Context, k domain.Index, q domain.Vector
 	if err != nil {
 		return nil, vectorDBError(ctx, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []domain.Point
 	for rows.Next() {
 		var p domain.Point

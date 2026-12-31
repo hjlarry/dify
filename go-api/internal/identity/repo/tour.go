@@ -42,7 +42,7 @@ func (s *Store) PatchAccountTour(ctx context.Context, sc domain.ConsoleSubject, 
 	if err != nil {
 		return state, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	q := sqlc.New(tx)
 	if err = q.EnsureManualTour(ctx, sc.AccountID); err != nil {
 		return state, err

@@ -128,7 +128,7 @@ func (c *SpaceClient) post(ctx context.Context, endpoint, token, trace, grants s
 		}
 		return nil, 0, domain.ErrRetrieval
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK || res.ContentLength > limit {
 		return nil, res.StatusCode, domain.ErrRetrieval
 	}

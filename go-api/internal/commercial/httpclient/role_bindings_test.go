@@ -29,27 +29,27 @@ func TestRoleBindings(t *testing.T) {
 			if q.Get("page_number") != "1" || q.Get("results_per_page") != "100" || q.Get("dataset_operator_enabled") != "true" || q.Get("reverse") != "false" || q.Get("include_owner") != "1" || q.Get("language") != "zh" {
 				t.Error(q)
 			}
-			fmt.Fprintf(w, `{"data":[%s],"pagination":{"current_page":1,"total_count":1}}`, role)
+			_, _ = fmt.Fprintf(w, `{"data":[%s],"pagination":{"current_page":1,"total_count":1}}`, role)
 		case "GET /inner/api/rbac/members/rbac-roles":
 			if q.Get("account_id") == "other" {
-				fmt.Fprint(w, `{"account_id":"m","roles":[]}`)
+				_, _ = fmt.Fprint(w, `{"account_id":"m","roles":[]}`)
 				return
 			}
 			if q.Get("account_id") != "m" || q.Get("language") != "en" {
 				t.Error(q)
 			}
-			fmt.Fprintf(w, `{"account_id":"m","roles":[%s]}`, role)
+			_, _ = fmt.Fprintf(w, `{"account_id":"m","roles":[%s]}`, role)
 		case "PUT /inner/api/rbac/members/rbac-roles":
 			var in map[string][]string
 			if q.Get("account_id") != "m" || json.NewDecoder(r.Body).Decode(&in) != nil || !reflect.DeepEqual(in["role_ids"], []string{"r1"}) {
 				t.Error("role update")
 			}
-			fmt.Fprintf(w, `{"account_id":"m","roles":[%s]}`, role)
+			_, _ = fmt.Fprintf(w, `{"account_id":"m","roles":[%s]}`, role)
 		case "DELETE /inner/api/rbac/members/rbac-bindings":
 			if caller != "m" || q.Get("account_id") != "m" {
 				t.Error("wrong member")
 			}
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)
@@ -90,9 +90,9 @@ func TestWorkspacePolicy(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/inner/api/workspaces/a/permission":
-			fmt.Fprint(w, `{"permission":{"workspaceId":"a","allowOwnerTransfer":true}}`)
+			_, _ = fmt.Fprint(w, `{"permission":{"workspaceId":"a","allowOwnerTransfer":true}}`)
 		case "/inner/api/workspaces/b/permission":
-			fmt.Fprint(w, `{"permission":{"workspaceId":"a","allowMemberInvite":true}}`)
+			_, _ = fmt.Fprint(w, `{"permission":{"workspaceId":"a","allowMemberInvite":true}}`)
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -119,7 +119,7 @@ func TestBatchRoleScope(t *testing.T) {
 			if r.Method != "POST" || r.URL.Path != "/inner/api/rbac/members/rbac-roles/batch" || r.Header.Get("X-Inner-Tenant-Id") != "t" || r.Header.Get("X-Inner-Account-Id") != "owner" {
 				t.Error("unexpected batch scope")
 			}
-			fmt.Fprint(w, response)
+			_, _ = fmt.Fprint(w, response)
 		}))
 		_, port, err := httpclient.New(config.Config{Edition: "COMMUNITY", EnterpriseRBACAPIURL: server.URL, EnterpriseAPISecret: "test", RBACEnabled: true})
 		if err != nil {

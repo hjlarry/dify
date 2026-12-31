@@ -192,7 +192,7 @@ func TestDraftBeaconValidation(t *testing.T) {
 		}
 		var doc map[string]any
 		err = json.NewDecoder(res.Body).Decode(&doc)
-		res.Body.Close()
+		_ = res.Body.Close()
 		if err != nil || force && res.StatusCode != 200 || !force && res.StatusCode != 400 {
 			t.Fatal(err, res.StatusCode, doc)
 		}

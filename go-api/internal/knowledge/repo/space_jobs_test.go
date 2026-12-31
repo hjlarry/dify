@@ -17,7 +17,7 @@ func TestSpaceDeliveryQueues(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	store := SpaceJobs{Cache: cache, Prefix: "ks", Cloud: true, Timeout: time.Hour}
 	if err := store.Ready(ctx); err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestSpaceDeliverySweeps(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	s := SpaceJobs{Cache: cache, Timeout: time.Hour}
 	const op = "source.execute"
 	ops := domain.SpaceOperations()
@@ -102,7 +102,7 @@ func TestSourceFinishReceipt(t *testing.T) {
 	ctx := t.Context()
 	redisServer := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	s := &Store{Cache: cache, Prefix: "one"}
 	f := domain.SourceFinish{Tenant: uuid.NewString(), Account: uuid.NewString(), Control: uuid.NewString(), Source: "source", Workflow: "workflow"}
 	bad := f

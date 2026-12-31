@@ -154,7 +154,7 @@ func TestAccountEnterpriseDefaultCommand(t *testing.T) {
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /inner/api/info":
-			json.NewEncoder(w).Encode(object{"IsAllowRegister": true, "IsAllowCreateWorkspace": false})
+			_ = json.NewEncoder(w).Encode(object{"IsAllowRegister": true, "IsAllowCreateWorkspace": false})
 		case "POST /inner/api/default-workspace/members":
 			var body map[string]string
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -169,7 +169,7 @@ func TestAccountEnterpriseDefaultCommand(t *testing.T) {
 				http.Error(w, "join failed", 500)
 				return
 			}
-			json.NewEncoder(w).Encode(object{"joined": result.RowsAffected() == 1, "message": "ok"})
+			_ = json.NewEncoder(w).Encode(object{"joined": result.RowsAffected() == 1, "message": "ok"})
 		default:
 			t.Error(r.URL.Path)
 			http.NotFound(w, r)

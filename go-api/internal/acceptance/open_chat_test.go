@@ -148,7 +148,7 @@ func TestOpenChatStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	reader := sse.NewReader(resp.Body, 1<<20)
 	first, err := reader.Next()
 	var start object

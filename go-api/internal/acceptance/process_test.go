@@ -72,7 +72,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	binaryDir = dir
 	m.Run()
 }
@@ -195,7 +195,7 @@ func (d *deployment) start(name string) func() {
 			if err == nil {
 				var health object
 				err = json.NewDecoder(resp.Body).Decode(&health)
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				if resp.StatusCode == 200 && err == nil && health["pid"] == "go-api" {
 					break
 				}
@@ -239,7 +239,7 @@ func (d *deployment) service(key, method, path string, input any, want int, head
 	if err != nil {
 		d.T.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != want {
 		d.T.Fatalf("%s %s: got %d, expected %d: %s %v", method, path, res.StatusCode, want, b, err)

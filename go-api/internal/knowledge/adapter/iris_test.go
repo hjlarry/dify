@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
@@ -36,6 +37,37 @@ func TestIRISRoute(t *testing.T) {
 	v.Language = "zh"
 	v.MinConnections = 4
 	if _, err = v.open(k); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal(err)
+	}
+}
+
+func TestIRISPartialPageCloseError(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &IRIS{db: db, Host: "local", User: "test", Password: "test", Port: 1972, Schema: "dify", Namespace: "USER", MinConnections: 1, MaxConnections: 1}
+	defer v.Close()
+	k := domain.Index{Tenant: "tenant", Dataset: "dataset", Backend: "iris", Collection: "Legacy"}
+	for _, fail := range []bool{false, true} {
+		rows := sqlmock.NewRows([]string{"id", "text", "meta", "score"})
+		for _, id := range []string{"one", "two"} {
+			rows.AddRow(id, "body", []byte(`{"doc_id":"`+id+`","dataset_id":"dataset","document_id":"doc"}`), .9)
+		}
+		if fail {
+			rows.CloseError(errors.New("could not finish page"))
+		}
+		mock.ExpectQuery("SELECT id,text,meta,VECTOR_COSINE").WillReturnRows(rows).RowsWillBeClosed()
+		got, err := v.Search(t.Context(), k, domain.VectorQuery{Vector: []float64{1, 0}, Limit: 1})
+		if fail {
+			if !errors.Is(err, domain.ErrVectorStore) || len(got) != 0 {
+				t.Fatal("partial success", got, err)
+			}
+		} else if err != nil || len(got) != 1 || got[0].Node != "one" {
+			t.Fatal(got, err)
+		}
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
 	}
 }

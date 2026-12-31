@@ -105,7 +105,9 @@ func TestDeviceApprovalRecovery(t *testing.T) {
 		if bad == "lost" {
 			want = domain.ErrDeviceStateLost
 		}
-		f.redis.Set(key, "cached")
+		if err := f.redis.Set(key, "cached"); err != nil {
+			t.Error(err)
+		}
 		denied := approve(bad, want)
 		if ok, err := c.Accounts.DeviceTokenLive(ctx, p.TokenID, digest); err != nil || !ok || f.redis.Exists(key) {
 			t.Fatal("failed to roll back", bad, ok, err)

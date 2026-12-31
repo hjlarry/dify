@@ -65,7 +65,7 @@ func TestSkillBuilderJourney(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		b, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != 200 {
 			t.Fatal(err, res.StatusCode, string(b))

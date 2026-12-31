@@ -69,7 +69,7 @@ func TestTriggerDraftAccess(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Cache: cache, Prefix: "test"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	id, _ := domain.ParseID("org/trigger/example")
@@ -105,7 +105,7 @@ func TestTriggerDraftLifecycle(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Cache: cache, Prefix: "unit"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	id, _ := domain.ParseID("org/trigger/example")
@@ -154,7 +154,7 @@ func TestTriggerValidationLogConcurrency(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Cache: cache, Prefix: "unit"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	id, _ := domain.ParseID("org/test/demo")

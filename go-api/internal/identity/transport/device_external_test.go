@@ -47,7 +47,9 @@ func TestDeviceExternalRecovery(t *testing.T) {
 			pgtest.Exec(t, f.db, `INSERT INTO accounts(name,email,status) VALUES('new',upper($1::text),'active')`, email)
 		}
 		if failure == "reserved" {
-			f.redis.Set(key, "another")
+			if err := f.redis.Set(key, "another"); err != nil {
+				t.Error(err)
+			}
 		}
 		approve := func() error {
 			return c.ApproveExternalDevice(ctx, completion.Grant, claims.CSRF, strings.ToLower(v.UserCode))

@@ -63,7 +63,7 @@ func verifyResourceWhitelists(t *testing.T, f *consoleFixture, jar cookies) {
 			item := req.Resources[0]
 			// The agent was changed again after its job had been submitted.
 			item.Automatic = item.Kind != "agent"
-			json.NewEncoder(w).Encode(commercial.WhitelistConfigs{Data: []commercial.WhitelistConfig{item}})
+			_ = json.NewEncoder(w).Encode(commercial.WhitelistConfigs{Data: []commercial.WhitelistConfig{item}})
 			return
 		}
 		kind, route, _ := strings.Cut(suffix, "s/")
@@ -72,7 +72,7 @@ func verifyResourceWhitelists(t *testing.T, f *consoleFixture, jar cookies) {
 			if r.URL.Query().Get(kind+"_id") != resource {
 				t.Error(r.URL)
 			}
-			fmt.Fprintf(w, `{"account_ids":[%q],"automatic_include_workspace_members":true}`, owner)
+			_, _ = fmt.Fprintf(w, `{"account_ids":[%q],"automatic_include_workspace_members":true}`, owner)
 		case "whitelist/members/batch":
 			var req struct{ Data []map[string]any }
 			if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Data) != 1 {
@@ -95,7 +95,7 @@ func verifyResourceWhitelists(t *testing.T, f *consoleFixture, jar cookies) {
 				}
 				seen[kind][key] = true
 			}
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		default:
 			t.Error(suffix)
 			http.NotFound(w, r)
@@ -151,7 +151,7 @@ func TestJoinedResourceSync(t *testing.T) {
 			for i, item := range query.Resources {
 				query.Resources[i].Automatic = item.Resource == resource
 			}
-			json.NewEncoder(w).Encode(commercial.WhitelistConfigs{Data: query.Resources})
+			_ = json.NewEncoder(w).Encode(commercial.WhitelistConfigs{Data: query.Resources})
 			return
 		}
 		kind, action, _ := strings.Cut(path, "s/")
@@ -166,7 +166,7 @@ func TestJoinedResourceSync(t *testing.T) {
 			t.Error(batch)
 		}
 		seen[kind]++
-		fmt.Fprint(w, `{}`)
+		_, _ = fmt.Fprint(w, `{}`)
 	})
 	for _, join := range []string{stale, active} {
 		j := domain.AccessSync{ID: uuid.NewString(), Tenant: tenant, Actor: owner, Member: member, Kind: "app", Join: join}

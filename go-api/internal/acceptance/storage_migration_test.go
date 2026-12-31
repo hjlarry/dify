@@ -79,7 +79,7 @@ func TestStorageMigrationCommand(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/xml")
-			fmt.Fprintf(w, "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>root/%s</Key><Size>6</Size></Contents></ListBucketResult>", remoteKey)
+			_, _ = fmt.Fprintf(w, "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>root/%s</Key><Size>6</Size></Contents></ListBucketResult>", remoteKey)
 			return
 		}
 		if r.URL.Path == "/source/root/"+remoteKey && r.Method == "GET" {

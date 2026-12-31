@@ -42,7 +42,7 @@ func TestWorkerRestart(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != 200 {
 			t.Fatal(response.Status)
 		}

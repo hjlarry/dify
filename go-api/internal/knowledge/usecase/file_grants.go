@@ -134,7 +134,7 @@ func (f Files) DeploymentContent(ctx context.Context, id, token string, now time
 		u.Size = size
 	}
 	if u.Size < 0 || size >= 0 && size != u.Size {
-		stream.Close()
+		_ = stream.Close()
 		return u, nil, domain.ErrGrantFile
 	}
 	return u, stream, nil

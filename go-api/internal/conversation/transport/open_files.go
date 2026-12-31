@@ -108,7 +108,7 @@ func (u *openUploads) save(ctx context.Context, v any) (files.Upload, error) {
 		if err != nil {
 			return files.Upload{}, err
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		data, err := io.ReadAll(file)
 		if err != nil {
 			return files.Upload{}, err

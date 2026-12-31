@@ -68,7 +68,7 @@ func copyMember(dst io.Writer, f *zip.File, expected, limit int64, digest string
 	if err != nil {
 		return ErrPackage
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	h := sha256.New()
 	if digest != "" {
 		dst = io.MultiWriter(dst, h)

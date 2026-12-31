@@ -31,15 +31,15 @@ func TestEnterprisePermissions(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body) != 1 || body["account_id"] != account {
 				t.Error("incorrect default membership request")
 			}
-			fmt.Fprint(w, `{"joined":false,"message":"not configured"}`)
+			_, _ = fmt.Fprint(w, `{"joined":false,"message":"not configured"}`)
 		case "GET /inner/api/webapp/access-mode/id":
 			switch app := q.Get("appId"); app {
 			case "missing":
-				fmt.Fprint(w, `{}`)
+				_, _ = fmt.Fprint(w, `{}`)
 			case "unavailable":
 				w.WriteHeader(http.StatusServiceUnavailable)
 			default:
-				fmt.Fprintf(w, `{"accessMode":%q}`, app)
+				_, _ = fmt.Fprintf(w, `{"accessMode":%q}`, app)
 			}
 		case "GET /inner/api/webapp/permission":
 			if q.Get("appId") != "a" {
@@ -47,35 +47,35 @@ func TestEnterprisePermissions(t *testing.T) {
 			}
 			switch q.Get("userId") {
 			case "user":
-				fmt.Fprint(w, `{"result":true}`)
+				_, _ = fmt.Fprint(w, `{"result":true}`)
 			case "blocked":
-				fmt.Fprint(w, `{"result":false}`)
+				_, _ = fmt.Fprint(w, `{"result":false}`)
 			case "malformed":
-				fmt.Fprint(w, `{"result":"yes"}`)
+				_, _ = fmt.Fprint(w, `{"result":"yes"}`)
 			default:
 				w.WriteHeader(503)
 			}
 		case "GET /inner/api/info":
-			fmt.Fprint(w, `{"license":{"status":"active"}}`)
+			_, _ = fmt.Fprint(w, `{"license":{"status":"active"}}`)
 		case "GET /inner/api/workspace/t/info":
-			fmt.Fprint(w, `{"WorkspaceMembers":{"used":2,"limit":3,"enabled":true}}`)
+			_, _ = fmt.Fprint(w, `{"WorkspaceMembers":{"used":2,"limit":3,"enabled":true}}`)
 		case "GET /policy/inner/api/rbac/my-permissions":
 			if q.Get("app_id") == "bad" {
 				w.WriteHeader(403)
 				return
 			}
-			fmt.Fprint(w, `{"workspace":{"permission_keys":["app.create_and_management"]},"app":{"default_permission_keys":["app.read"],"overrides":[{"resource_id":"a","permission_keys":["app.edit"]}]}}`)
+			_, _ = fmt.Fprint(w, `{"workspace":{"permission_keys":["app.create_and_management"]},"app":{"default_permission_keys":["app.read"],"overrides":[{"resource_id":"a","permission_keys":["app.edit"]}]}}`)
 		case "POST /policy/inner/api/rbac/check-access":
 			var req map[string]string
 			if json.NewDecoder(r.Body).Decode(&req) != nil || !reflect.DeepEqual(req, map[string]string{"account_id": "user", "tenant_id": "t", "scene": "edit", "resource_type": "app", "resource_id": "a"}) {
 				t.Errorf("scene %v", req)
 			}
-			fmt.Fprint(w, `{"allowed":false}`)
+			_, _ = fmt.Fprint(w, `{"allowed":false}`)
 		case "PUT /policy/inner/api/rbac/access-policies/creator-member-bindings":
 			if q.Get("resource_type") != "app" || q.Get("app_id") == "" {
 				t.Errorf("binding query %v", q)
 			}
-			fmt.Fprint(w, `{"data":[{"tenant_id":"other","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"other"},{"tenant_id":"t","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"p"},{"tenant_id":"t","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"p"}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"tenant_id":"other","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"other"},{"tenant_id":"t","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"p"},{"tenant_id":"t","account_id":"user","resource_type":"app","resource_id":"a","access_policy_id":"p"}]}`)
 		case "POST /policy/inner/api/rbac/apps/whitelist/members/batch":
 			var req map[string]any
 			expected := map[string]any{"data": []any{map[string]any{"app_id": "a", "account_ids": []any{"user"}, "policy_id": "p"}}}
@@ -83,7 +83,7 @@ func TestEnterprisePermissions(t *testing.T) {
 				t.Errorf("wrong whitelist %v", req)
 			}
 			writes.Add(1)
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		default:
 			t.Errorf("path %s", r.URL)
 			w.WriteHeader(404)
@@ -164,17 +164,17 @@ func TestAppVisibilityAndDeployment(t *testing.T) {
 			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
 				t.Error("missing dataset principal")
 			}
-			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["space"]}`)
+			_, _ = fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["space"]}`)
 		case "GET /inner/api/rbac/agents/whitelist/resources":
 			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
 				t.Error("missing Agent principal")
 			}
-			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["agent-id"]}`)
+			_, _ = fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["agent-id"]}`)
 		case "GET /inner/api/rbac/apps/whitelist/resources":
 			if r.Header.Get("X-Inner-Tenant-Id") != "tenant" || r.Header.Get("X-Inner-Account-Id") != "actor" {
 				t.Error("missing principal")
 			}
-			fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["visible"]}`)
+			_, _ = fmt.Fprint(w, `{"unrestricted":false,"resource_ids":["visible"]}`)
 		case "POST /inner/api/app-deploy/lifecycle/app-deletable":
 			var in map[string]string
 			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -182,11 +182,11 @@ func TestAppVisibilityAndDeployment(t *testing.T) {
 			}
 			switch in["appId"] {
 			case "used":
-				fmt.Fprint(w, `{"deletable":false}`)
+				_, _ = fmt.Fprint(w, `{"deletable":false}`)
 			case "free":
-				fmt.Fprint(w, `{"deletable":true}`)
+				_, _ = fmt.Fprint(w, `{"deletable":true}`)
 			default:
-				fmt.Fprint(w, `{}`)
+				_, _ = fmt.Fprint(w, `{}`)
 			}
 		default:
 			t.Error(r.URL.Path)
@@ -233,7 +233,7 @@ func TestKnowledgeSpacePermissions(t *testing.T) {
 			return
 		}
 		if data, ok := replies[body["control_space_ids"][0]]; ok {
-			fmt.Fprint(w, data)
+			_, _ = fmt.Fprint(w, data)
 			return
 		}
 		w.WriteHeader(503)
@@ -269,12 +269,12 @@ func TestEnterpriseMCPIdentity(t *testing.T) {
 		}
 		switch in["token"] {
 		case "valid":
-			fmt.Fprint(w, `{"email":"test@example.test"}`)
+			_, _ = fmt.Fprint(w, `{"email":"test@example.test"}`)
 		case "empty":
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		default:
 			w.WriteHeader(401)
-			fmt.Fprint(w, `{"reason":"sensitive"}`)
+			_, _ = fmt.Fprint(w, `{"reason":"sensitive"}`)
 		}
 	}))
 	defer srv.Close()
@@ -304,20 +304,20 @@ func TestExternalAppProtocol(t *testing.T) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /inner/api/sso/app/last-update-time":
 			if invalid.Load() {
-				fmt.Fprint(w, `"2026-07-01T12:00:00"`)
+				_, _ = fmt.Fprint(w, `"2026-07-01T12:00:00"`)
 				return
 			}
-			fmt.Fprint(w, `"2026-07-01T12:00:00.123456789+08:00"`)
+			_, _ = fmt.Fprint(w, `"2026-07-01T12:00:00.123456789+08:00"`)
 		case "POST /inner/api/webapp/externally-accessible-apps":
 			var body map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !reflect.DeepEqual(body, map[string]any{"page": float64(2), "limit": float64(3), "name": "example", "mode": "chat"}) {
 				t.Error(body, err)
 			}
 			if invalid.Load() {
-				fmt.Fprint(w, `{"data":[{"appId":"unknown"}],"total":4}`)
+				_, _ = fmt.Fprint(w, `{"data":[{"appId":"unknown"}],"total":4}`)
 				return
 			}
-			fmt.Fprintf(w, `{"data":[{"appId":%q,"tenantId":%q}],"total":4,"hasMore":false}`, app, tenant)
+			_, _ = fmt.Fprintf(w, `{"data":[{"appId":%q,"tenantId":%q}],"total":4,"hasMore":false}`, app, tenant)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(404)
@@ -358,19 +358,19 @@ func TestKnowledgeSpaceBatch(t *testing.T) {
 		calls++
 		switch ids[0] {
 		case "duplicate":
-			fmt.Fprint(w, `[{"resource_id":"duplicate"},{"control_space_id":"duplicate"}]`)
+			_, _ = fmt.Fprint(w, `[{"resource_id":"duplicate"},{"control_space_id":"duplicate"}]`)
 		case "conflict":
-			fmt.Fprint(w, `[{"resource_id":"conflict","control_space_id":"other"}]`)
+			_, _ = fmt.Fprint(w, `[{"resource_id":"conflict","control_space_id":"other"}]`)
 		case "0":
 			if len(ids) != 500 || ids[499] != "499" {
 				t.Error("unexpected chunk", len(ids))
 			}
-			fmt.Fprint(w, `{"data":[{"resource_id":"0","permission_keys":["dataset_readonly"]},{"control_space_id":"1","permission_keys":["dataset_retrieval_recall"]},{"resource_id":"outside","permission_keys":["dataset_readonly"]}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"resource_id":"0","permission_keys":["dataset_readonly"]},{"control_space_id":"1","permission_keys":["dataset_retrieval_recall"]},{"resource_id":"outside","permission_keys":["dataset_readonly"]}]}`)
 		case "500":
 			if len(ids) != 1 {
 				t.Error("tail", len(ids))
 			}
-			fmt.Fprint(w, `{"permissions":{"500":["knowledge_space_read"]}}`)
+			_, _ = fmt.Fprint(w, `{"permissions":{"500":["knowledge_space_read"]}}`)
 		default:
 			w.WriteHeader(400)
 		}
@@ -413,15 +413,15 @@ func TestEnterpriseDeviceSSO(t *testing.T) {
 		}
 		switch state := body["signed_state"]; state {
 		case "ok":
-			json.NewEncoder(w).Encode(map[string]string{"url": login})
+			_ = json.NewEncoder(w).Encode(map[string]string{"url": login})
 		case "missing":
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		case "redirect":
 			http.Redirect(w, r, "/should-never-follow", http.StatusTemporaryRedirect)
 		case "busy":
 			w.WriteHeader(503)
 		default:
-			json.NewEncoder(w).Encode(map[string]string{"url": state})
+			_ = json.NewEncoder(w).Encode(map[string]string{"url": state})
 		}
 	}))
 	defer srv.Close()

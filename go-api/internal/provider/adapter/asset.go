@@ -38,7 +38,7 @@ func (c *Client) Asset(ctx context.Context, tenant, identifier, name string) ([]
 		}
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

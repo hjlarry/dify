@@ -1,7 +1,9 @@
 package adapter
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"testing"
@@ -35,5 +37,24 @@ func TestArchiveArrowCSV(t *testing.T) {
 		if err != nil || wrote != (tc.name != "empty") || wrote != opened || out.String() != tc.want {
 			t.Fatalf("%s %v %v %q", tc.name, wrote, err, out.String())
 		}
+	}
+}
+
+type failedArchiveWriter struct{}
+
+func (failedArchiveWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestArchiveCSVWriteError(t *testing.T) {
+	out := bufio.NewWriterSize(failedArchiveWriter{}, 8)
+	if err := quotedArchiveCell(out, "=unexpected", true); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal("lost error writing a quoted cell", err)
+	}
+	data, err := os.ReadFile("testdata/archive/logs.parquet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = writeArchiveTable(t.Context(), bytes.NewReader(data), int64(len(data)), func() (io.Writer, error) { return failedArchiveWriter{}, nil }, true)
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal("lost error flushing export", err)
 	}
 }

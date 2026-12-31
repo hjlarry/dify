@@ -107,7 +107,7 @@ func TestLegacyStopWhileModelBlocked(t *testing.T) {
 	b := chatBody()
 	b["response_mode"] = "streaming"
 	resp := h.request("POST", chatPath, b, 200)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	reader := bufio.NewReader(resp.Body)
 	line, err := reader.ReadBytes('\n')
 	if err != nil {

@@ -45,7 +45,7 @@ func (h *host) request(method, path string, payload any, want int) *http.Respons
 		h.t.Fatal(err)
 	}
 	if resp.StatusCode != want {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		h.t.Fatalf("%s %s: want %d got %d %s", method, path, want, resp.StatusCode, data)
 	}
@@ -55,7 +55,7 @@ func (h *host) request(method, path string, payload any, want int) *http.Respons
 func (h *host) json(method, path string, payload any, want int) obj {
 	h.t.Helper()
 	resp := h.request(method, path, payload, want)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if want == 204 {
 		return nil
 	}
@@ -89,7 +89,7 @@ func frames(t *testing.T, b []byte) []obj {
 func (h *host) stream(path string, payload any) []obj {
 	h.t.Helper()
 	resp := h.request("POST", path, payload, 200)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") || resp.Header.Get("X-Accel-Buffering") != "no" {
 		h.t.Fatal(resp.Header)
 	}

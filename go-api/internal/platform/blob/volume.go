@@ -128,7 +128,7 @@ func (v *clickVolume) entries(ctx context.Context, p volumePath, exact bool, vis
 	if err != nil {
 		return volumeFailure(ctx)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var path string
 		var size int64
@@ -223,7 +223,7 @@ func (v *clickVolume) transfer(ctx context.Context, query, source, target string
 	if err != nil {
 		return volumeFailure(ctx)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var from, to, status string
 	var fromBytes, toBytes int64
 	if !rows.Next() || rows.Scan(&from, &to, &fromBytes, &toBytes, &status) != nil ||
@@ -247,7 +247,7 @@ func (v *clickVolume) put(ctx context.Context, key string, src io.ReadSeeker, cr
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	n, err := io.Copy(tmp, checkedReader{ctx, src})
 	closeErr := tmp.Close()
 	if err != nil {
@@ -286,18 +286,18 @@ func (v *clickVolume) stream(ctx context.Context, key string) (io.ReadCloser, in
 	}
 	path := filepath.Join(dir, "object")
 	if err = v.transfer(ctx, "GET "+p.clause+" FILE ? TO ?", p.physical, path, n); err != nil {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 		return nil, 0, err
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 		return nil, 0, volumeFailure(ctx)
 	}
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() != n {
-		file.Close()
-		os.RemoveAll(dir)
+		_ = file.Close()
+		_ = os.RemoveAll(dir)
 		return nil, 0, volumeFailure(ctx)
 	}
 	return &volumeReader{File: file, dir: dir}, n, nil

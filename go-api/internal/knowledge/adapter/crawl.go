@@ -65,7 +65,7 @@ func (c *CrawlClient) request(ctx context.Context, a domain.WebAccess, path stri
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, domain.Invalid(fmt.Sprintf("Crawl request failed. Status code: %d", resp.StatusCode))
 	}
 	return resp, nil
@@ -75,7 +75,7 @@ func (c *CrawlClient) call(ctx context.Context, a domain.WebAccess, path string,
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, pageLimit+1))
 	var raw domain.Object
 	if err != nil || len(b) > pageLimit || json.Unmarshal(b, &raw) != nil || raw == nil {
@@ -221,7 +221,7 @@ func (c *CrawlClient) ValidateSourceKey(ctx context.Context, a domain.WebAccess)
 	if err != nil {
 		return domain.ErrBindingDown
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	// Providers may echo the submitted key in a validation error.
 	if resp.StatusCode == 429 || resp.StatusCode >= 500 {
 		return domain.ErrBindingDown

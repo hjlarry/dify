@@ -15,7 +15,7 @@ func TestLeaseRenewalAndLoss(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	if _, err := db.TryLease(ctx, client, "k", 0); err == nil {
 		t.Fatal("invalid lease accepted")
 	}

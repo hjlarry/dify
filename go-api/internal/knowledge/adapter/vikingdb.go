@@ -86,7 +86,7 @@ func (c *vikingIndex) call(ctx context.Context, path string, body fields, out an
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var envelope struct {
 		Code *int
 		Data json.RawMessage

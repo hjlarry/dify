@@ -16,7 +16,7 @@ func TestConfiguredAgentsFailClosed(t *testing.T) {
 			if r.Method != "POST" || r.Header.Get("X-Inner-Tenant-Id") != "t" || r.Header.Get("X-Inner-Account-Id") != "" {
 				t.Error(r.Method)
 			}
-			fmt.Fprint(w, body)
+			_, _ = fmt.Fprint(w, body)
 		}))
 		_, p, err := httpclient.New(config.Config{Edition: "COMMUNITY", RBACEnabled: true, EnterpriseRBACAPIURL: srv.URL, EnterpriseAPISecret: "test"})
 		if err != nil {

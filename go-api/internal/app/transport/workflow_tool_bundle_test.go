@@ -79,7 +79,7 @@ func TestWorkflowToolBundleExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer nested.Close()
+	defer func() { _ = nested.Close() }()
 	if !strings.Contains(nested.DSL, "pinned_lookup") || strings.Contains(nested.DSL, "latest") || len(nested.Tools) > 0 {
 		t.Fatal(nested.DSL)
 	}

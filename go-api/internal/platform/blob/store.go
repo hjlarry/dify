@@ -55,7 +55,7 @@ func readBounded(ctx context.Context, s Store, key string, limit int64) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	if limit < 0 || size > limit {
 		return nil, ErrSize
 	}
@@ -125,7 +125,7 @@ func (l Local) put(ctx context.Context, key string, content io.Reader, replace b
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	if err = root.MkdirAll(path.Dir(key), 0700); err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func (l Local) put(ctx context.Context, key string, content io.Reader, replace b
 	if err != nil {
 		return err
 	}
-	defer root.Remove(staging)
+	defer func() { _ = root.Remove(staging) }()
 	_, err = io.Copy(file, checkedReader{ctx, content})
 	if err == nil && l.SyncBeforePublish {
 		err = file.Sync()
@@ -166,7 +166,7 @@ func (l Local) Size(ctx context.Context, key string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	st, err := root.Stat(key)
 	if err != nil {
 		return 0, err
@@ -187,11 +187,11 @@ func (l Local) Stream(ctx context.Context, key string) (io.ReadCloser, int64, er
 	}
 	st, err := file.Stat()
 	if err != nil {
-		file.Close()
+		_ = file.Close()
 		return nil, 0, err
 	}
 	if !st.Mode().IsRegular() {
-		file.Close()
+		_ = file.Close()
 		return nil, 0, ErrKey
 	}
 	return file, st.Size(), nil
@@ -203,7 +203,7 @@ func (l Local) Remove(ctx context.Context, key string) error {
 	}
 	root, err := os.OpenRoot(l.Root)
 	if err == nil {
-		defer root.Close()
+		defer func() { _ = root.Close() }()
 		err = root.Remove(key)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
@@ -223,7 +223,7 @@ func (l Local) Visit(ctx context.Context, dir string, visit func([]string) error
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	info, err := root.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -238,7 +238,7 @@ func (l Local) Visit(ctx context.Context, dir string, visit func([]string) error
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -275,7 +275,7 @@ func (l Local) ListTree(ctx context.Context, dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	var keys []string
 	err = fs.WalkDir(root.FS(), dir, func(key string, entry fs.DirEntry, err error) error {
 		if err != nil {

@@ -42,7 +42,7 @@ func (f ExportFile) Signed(secret string, now time.Time, remaining time.Duration
 	deadline := now.Add(min(remaining, time.Minute)).UTC().Truncate(time.Second)
 	expires := strconv.FormatInt(deadline.Unix(), 10)
 	var b [16]byte
-	rand.Read(b[:])
+	_, _ = rand.Read(b[:])
 	nonce := hex.EncodeToString(b[:])
 	query := url.Values{"workspace_id": {f.Tenant}, "app_id": {f.Target}, "expires": {expires}, "nonce": {nonce}, "sign": {f.signature(secret, expires, nonce)}}
 	return ExportLink{URL: "/files/log-exports/" + f.Kind + "/" + f.Task + "?" + query.Encode(), Expires: deadline}, nil

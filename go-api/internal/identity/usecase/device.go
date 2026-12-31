@@ -118,7 +118,7 @@ func (c *Console) pendingDevice(ctx context.Context, userCode string) (*domain.D
 
 func deviceRandom(size int) string {
 	b := make([]byte, size)
-	rand.Read(b)
+	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 

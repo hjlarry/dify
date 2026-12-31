@@ -60,7 +60,7 @@ func TestEnterpriseTraceExport(t *testing.T) {
 				}
 				server := grpc.NewServer()
 				otlp.RegisterTraceServiceServer(server, c)
-				go server.Serve(lis)
+				go func() { _ = server.Serve(lis) }()
 				t.Cleanup(server.Stop)
 				enableEnterprise(t, protocol, lis.Addr().String())
 				path = ""

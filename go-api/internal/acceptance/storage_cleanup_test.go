@@ -100,7 +100,7 @@ func TestOrphanObjectCommand(t *testing.T) {
 	if _, err = in.Write([]byte("y\n")); err != nil {
 		t.Fatal(err)
 	}
-	in.Close()
+	_ = in.Close()
 	if err = cmd.Wait(); err != nil || !strings.Contains(logs.String(), `"removed":3`) || !strings.Contains(logs.String(), `"new_owners":1`) {
 		t.Fatal(err, logs.String())
 	}

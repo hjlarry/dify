@@ -52,7 +52,7 @@ func TestAzureStorageFailureIsolation(t *testing.T) {
 			if r.URL.Query().Get("marker") != "" {
 				name = "other/two"
 			}
-			io.WriteString(w, `<EnumerationResults><Blobs><Blob><Name>`+name+`</Name></Blob></Blobs><NextMarker>next-`+name+`</NextMarker></EnumerationResults>`)
+			_, _ = io.WriteString(w, `<EnumerationResults><Blobs><Blob><Name>`+name+`</Name></Blob></Blobs><NextMarker>next-`+name+`</NextMarker></EnumerationResults>`)
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(http.StatusBadRequest)

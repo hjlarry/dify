@@ -39,7 +39,7 @@ func TestSpaceLifecycleList(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/json")
 				if i == 1 || tc == "loop" {
-					io.WriteString(w, `{"items":[],"nextCursor":"next+"}`)
+					_, _ = io.WriteString(w, `{"items":[],"nextCursor":"next+"}`)
 					return
 				}
 				switch tc {
@@ -48,17 +48,17 @@ func TestSpaceLifecycleList(t *testing.T) {
 					if tc == "duplicate_key" {
 						id, slug = uuid.NewString(), "one"
 					}
-					fmt.Fprintf(w, `{"items":[{"tenantId":%q,"id":%q,"slug":"one","revision":1},{"tenantId":%q,"id":%q,"slug":%q,"revision":1}]}`, tenant, remote, tenant, id, slug)
+					_, _ = fmt.Fprintf(w, `{"items":[{"tenantId":%q,"id":%q,"slug":"one","revision":1},{"tenantId":%q,"id":%q,"slug":%q,"revision":1}]}`, tenant, remote, tenant, id, slug)
 				case "other":
-					fmt.Fprintf(w, `{"items":[{"tenantId":"other","id":%q,"slug":"one","revision":1}]}`, remote)
+					_, _ = fmt.Fprintf(w, `{"items":[{"tenantId":"other","id":%q,"slug":"one","revision":1}]}`, remote)
 				case "invalid":
-					io.WriteString(w, `{"items":[],"internal":1}`)
+					_, _ = io.WriteString(w, `{"items":[],"internal":1}`)
 				case "oversize":
-					io.WriteString(w, strings.Repeat(" ", 1<<20)+`{"items":[]}`)
+					_, _ = io.WriteString(w, strings.Repeat(" ", 1<<20)+`{"items":[]}`)
 				case "redirect":
 					http.Redirect(w, r, "/unexpected", http.StatusFound)
 				default:
-					fmt.Fprintf(w, `{"items":[{"tenantId":%q,"id":%q,"slug":"one","revision":1,"extra":"opaque"}]}`, tenant, remote)
+					_, _ = fmt.Fprintf(w, `{"items":[{"tenantId":%q,"id":%q,"slug":"one","revision":1,"extra":"opaque"}]}`, tenant, remote)
 				}
 			})
 			spaces, err := client.List(t.Context(), tenant, anchor)
@@ -152,18 +152,18 @@ func TestSpaceLifecycleCommands(t *testing.T) {
 				t.Error(body)
 			}
 			w.WriteHeader(201)
-			fmt.Fprintf(w, `{"id":%q,"tenantId":%q,"slug":"reports","revision":3}`, remote, b.Tenant)
+			_, _ = fmt.Fprintf(w, `{"id":%q,"tenantId":%q,"slug":"reports","revision":3}`, remote, b.Tenant)
 		case "/prefix/internal/knowledge-spaces/" + remote + "/delete":
 			if len(body) != 5 || body["expectedRevision"] != float64(3) || body["controlSpaceId"] != b.Control || body["idempotencyKey"] != b.IdempotencyKey || body["provisioningKey"] != pkey || body["operationId"] != b.OperationID {
 				t.Error(body)
 			}
 			w.WriteHeader(202)
-			io.WriteString(w, `{"phase":"irreversible","revision":4,"irreversibleAt":"2026-12-31T08:00:00+08:00"}`)
+			_, _ = io.WriteString(w, `{"phase":"irreversible","revision":4,"irreversibleAt":"2026-12-31T08:00:00+08:00"}`)
 		case "/prefix/internal/capability-grants/" + grant + "/revoke":
 			if len(body) != 4 || body["eventId"] != event || body["revokeSequence"] != float64(9) || body["knowledgeSpaceId"] != remote || body["reasonCode"] != "policy" {
 				t.Error(body)
 			}
-			io.WriteString(w, `{"highestRevokeSequence":12,"applied":false,"state":"revoked"}`)
+			_, _ = io.WriteString(w, `{"highestRevokeSequence":12,"applied":false,"state":"revoked"}`)
 		default:
 			t.Error(r.URL)
 		}
@@ -209,7 +209,7 @@ func TestSpaceLifecycleRejections(t *testing.T) {
 				if strings.Contains(bad, "CAPABILITY_") {
 					w.WriteHeader(409)
 				}
-				io.WriteString(w, bad)
+				_, _ = io.WriteString(w, bad)
 			})
 			if _, err := client.Delete(t.Context(), domain.DeletionRequest{LifecycleBinding: b, Remote: remote, Revision: 1, ProvisioningKey: "k"}); err == nil || err == domain.ErrRemoteSpaceDeleted {
 				t.Fatal(err)

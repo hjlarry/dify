@@ -79,7 +79,7 @@ func (p Packages) download(req *http.Request, limit int) ([]byte, bool, error) {
 	if err != nil {
 		return nil, !errors.Is(err, outbound.ErrDestination), domain.ErrDaemon
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	switch res.StatusCode {
 	case http.StatusOK:
 	case 429, 500, 502, 503, 504:
@@ -126,7 +126,7 @@ func (p Packages) fetchManifest(req *http.Request, out any) error {
 	if err != nil {
 		return domain.ErrDaemon
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return domain.ErrDaemon
 	}

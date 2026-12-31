@@ -45,7 +45,7 @@ func TestSpaceWorkerPrerequisites(t *testing.T) {
 func TestSpaceQueuesStopBeforeClaim(t *testing.T) {
 	srv := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: srv.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	jobs := &repo.SpaceJobs{Cache: cache, Cloud: true, Prefix: "scope:"}
 	cfg := config.SpaceBackground{Enabled: true, Engine: filepath.Join(t.TempDir(), "worker.mjs"), Interval: time.Second, Timeout: 5 * time.Minute}
 	ctx, cancel := context.WithCancel(t.Context())

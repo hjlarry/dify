@@ -29,7 +29,7 @@ func (p *poolCloud) CreateBatch(_ context.Context, items []domain.IdleTiDB) ([]d
 func TestTiDBReserveAndAllocate(t *testing.T) {
 	pool, ctx := pgtest.Open(t), t.Context()
 	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	store := &repo.Store{Pool: pool, Cache: cache}
 	var posted atomic.Int32
 	cloud := &poolCloud{create: func(items []domain.IdleTiDB) ([]domain.IdleTiDB, error) {

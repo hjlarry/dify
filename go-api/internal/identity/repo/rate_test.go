@@ -16,7 +16,7 @@ import (
 func TestReserveSharedLimit(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := t.Context()
 	replicas := []*repo.Sessions{repo.NewSessions(db, "env"), repo.NewSessions(db, "env")}
 	const bucket = "token_id:token:hash"

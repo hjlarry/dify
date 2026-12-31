@@ -29,7 +29,7 @@ func TestAgentArchive(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, err := io.ReadAll(r)
-		r.Close()
+		_ = r.Close()
 		if err != nil || f.Name != name || string(b) != []string{sampleMD, "binary\x00\xff", "ok"}[i] {
 			t.Fatal(err, f.Name, string(b))
 		}

@@ -19,7 +19,7 @@ func logQueue(t *testing.T) (*repo.Store, domain.Scope) {
 	t.Helper()
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	return &repo.Store{Cache: cache, Prefix: "dify"}, domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 }
 

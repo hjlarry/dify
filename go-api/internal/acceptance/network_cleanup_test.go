@@ -29,7 +29,7 @@ func TestNetworkCleanupRestart(t *testing.T) {
 			w.WriteHeader(503)
 			return
 		}
-		fmt.Fprint(w, `{"deleted":false}`)
+		_, _ = fmt.Fprint(w, `{"deleted":false}`)
 	}))
 	t.Cleanup(network.Close)
 	billing := new(quotaServer)

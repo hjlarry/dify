@@ -43,7 +43,7 @@ func fixture(t *testing.T) *consoleFixture {
 	db := pgtest.Open(t)
 	cache := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { rdb.Close() })
+	t.Cleanup(func() { _ = rdb.Close() })
 	cfg := config.Config{Edition: "COMMUNITY", SecretKey: "test-only", PasswordPepper: "local",
 		Console: config.Console{ConsoleWebURL: "https://studio.example.org", ConsoleAPIURL: "https://studio.example.org", RedisPrefix: "isolated", StoragePath: t.TempDir(), AccessTTL: time.Hour, RefreshTTL: 30 * 24 * time.Hour, PasswordLogin: true, LoginLockout: 24 * time.Hour, PublicAccess: true, Marketplace: true}}
 	saas, enterprise, err := httpclient.New(cfg)
@@ -282,16 +282,22 @@ func TestInvitationAcceptance(t *testing.T) {
 	pgtest.Exec(t, f.db, "INSERT INTO accounts(id,email,name,status) VALUES ($1,'guest@example.org','Guest','pending')", account)
 	const source = "isolated:member_invite:token:link"
 	state := "isolated:member_invite:subject:" + workspace + ":" + account + ":state"
-	f.redis.Set(source, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":"guest@example.org","role":"editor","requires_setup":true}`, account, workspace))
+	if err := f.redis.Set(source, fmt.Sprintf(`{"account_id":%q,"workspace_id":%q,"email":"guest@example.org","role":"editor","requires_setup":true}`, account, workspace)); err != nil {
+		t.Error(err)
+	}
 	f.redis.SetTTL(source, time.Hour)
-	f.redis.Set(state, "revoked")
+	if err := f.redis.Set(state, "revoked"); err != nil {
+		t.Error(err)
+	}
 	const check = "/console/api/activate/check?token=link"
 	const activate = "/console/api/activate"
 	const body = `{"token":"link","name":"Invited","interface_language":"en-US","timezone":"America/New_York"}`
 	if payload(f.expect("GET", check, "", nil, 200))["is_valid"] != false {
 		t.Fatal("revoked invitation")
 	}
-	f.redis.Set(state, "link")
+	if err := f.redis.Set(state, "link"); err != nil {
+		t.Error(err)
+	}
 	f.redis.SetTTL(state, time.Hour)
 	if payload(f.expect("GET", check, "", owner, 200))["is_valid"] != true {
 		t.Fatal("active invitation")
@@ -449,7 +455,7 @@ func TestVectorSpaceFeatureUsesWholeMB(t *testing.T) {
 	f := fixture(t)
 	jar := f.setup()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"size":1.875,"limit":"60","usage_unknown":true}`)
+		_, _ = fmt.Fprint(w, `{"size":1.875,"limit":"60","usage_unknown":true}`)
 	}))
 	defer srv.Close()
 	port, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})

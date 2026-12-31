@@ -50,7 +50,7 @@ func NewSpaceTiDB(ctx context.Context, b domain.TiDBBinding, host string, port i
 	db := sql.OpenDB(connector)
 	conn, err := db.Conn(ctx)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, domain.ErrVectorStore
 	}
 	return &spaceTiDB{db: db, conn: conn}, nil
@@ -169,7 +169,7 @@ func (c *spaceTiDB) Execute(ctx context.Context, name string, r domain.SpaceRequ
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var id string
 			var score float64
@@ -191,7 +191,7 @@ func (c *spaceTiDB) Execute(ctx context.Context, name string, r domain.SpaceRequ
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		if r.Operation == "delete" {
 			return nil, domain.ErrVectorStore

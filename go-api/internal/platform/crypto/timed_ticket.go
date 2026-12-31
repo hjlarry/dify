@@ -74,7 +74,7 @@ func (p Preview) OpenTicket(salt, ticket string, now time.Time) ([]byte, error) 
 		if err != nil {
 			return nil, ErrTicket
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }()
 		data, err = io.ReadAll(io.LimitReader(r, maxTicketPayload+1))
 		if err != nil {
 			return nil, ErrTicket

@@ -38,7 +38,7 @@ func (v *TraceVerifier) get(ctx context.Context, target string, headers http.Hea
 	if err != nil {
 		return domain.ErrTraceVerify
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return domain.ErrTraceVerify
 	}

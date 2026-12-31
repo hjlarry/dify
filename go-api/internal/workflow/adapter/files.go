@@ -140,7 +140,7 @@ func (f *Files) Resolve(ctx context.Context, ref engine.Fields, author bool) (en
 		if err != nil {
 			return engine.File{}, err
 		}
-		head.Body.Close()
+		_ = head.Body.Close()
 		item.RemoteURL, item.URL, item.Size = uri, uri, head.ContentLength
 		item.MIMEType, _, _ = mime.ParseMediaType(head.Header.Get("Content-Type"))
 		_, params, _ := mime.ParseMediaType(head.Header.Get("Content-Disposition"))
@@ -225,7 +225,7 @@ func remoteFile(ctx context.Context, uri, method string) (*http.Response, error)
 		return nil, knowledge.ErrFile
 	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		res.Body.Close()
+		_ = res.Body.Close()
 		if method == http.MethodHead && (res.StatusCode == 405 || res.StatusCode == 501) {
 			return remoteFile(ctx, uri, http.MethodGet)
 		}
@@ -242,7 +242,7 @@ func (f *Files) Load(ctx context.Context, item engine.File, limit int64) ([]byte
 		if err != nil {
 			return nil, err
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		if res.ContentLength > limit {
 			return nil, knowledge.ErrFile
 		}

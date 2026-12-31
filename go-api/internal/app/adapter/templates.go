@@ -103,7 +103,7 @@ func (c *templateCatalog) fetch(ctx context.Context, path string, dest any) int 
 	if err != nil {
 		return 0
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != 200 {
 		return res.StatusCode
 	}

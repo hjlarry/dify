@@ -64,7 +64,7 @@ func readWebPage(ctx context.Context, client *http.Client, target, agent string)
 		cancel()
 		return "", err
 	}
-	head.Body.Close()
+	_ = head.Body.Close()
 	cancel()
 	media := "text/html"
 	switch head.StatusCode {
@@ -86,7 +86,7 @@ func readWebPage(ctx context.Context, client *http.Client, target, agent string)
 	if err != nil {
 		return "", err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != 200 {
 		return fmt.Sprintf("URL returned status code %d.", res.StatusCode), nil
 	}

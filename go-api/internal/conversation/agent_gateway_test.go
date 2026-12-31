@@ -36,7 +36,7 @@ func (h *host) inner(path, key string, payload any, want int) []byte {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != want {
 		h.t.Fatalf("%s got %d want %d: %.512s %v", path, resp.StatusCode, want, data, err)

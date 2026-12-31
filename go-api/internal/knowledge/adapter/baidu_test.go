@@ -30,7 +30,7 @@ func TestBaiduMochowQueryScope(t *testing.T) {
 		if q.BM25SearchParams.SearchText == "foreign" {
 			dataset = "other"
 		}
-		fmt.Fprintf(w, `{"code":0,"rows":[{"row":{"id":"node","page_content":"match","metadata":"{\"doc_id\":\"node\",\"dataset_id\":\"%s\",\"document_id\":\"doc\"}"},"score":0.6,"distance":0.03}]}`, dataset)
+		_, _ = fmt.Fprintf(w, `{"code":0,"rows":[{"row":{"id":"node","page_content":"match","metadata":"{\"doc_id\":\"node\",\"dataset_id\":\"%s\",\"document_id\":\"doc\"}"},"score":0.6,"distance":0.03}]}`, dataset)
 	}))
 	defer srv.Close()
 	v.Endpoint = srv.URL
@@ -58,9 +58,9 @@ func TestBaiduMochowIncompleteInventory(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.RequestURI() {
 			case "/v1/database?list":
-				fmt.Fprint(w, `{"code":0,"databases":["test"]}`)
+				_, _ = fmt.Fprint(w, `{"code":0,"databases":["test"]}`)
 			case "/v1/table?list":
-				fmt.Fprint(w, `{"code":0,"tables":["legacy"]}`)
+				_, _ = fmt.Fprint(w, `{"code":0,"tables":["legacy"]}`)
 			case "/v1/row?select":
 				var q struct {
 					Marker          map[string]string
@@ -70,10 +70,10 @@ func TestBaiduMochowIncompleteInventory(t *testing.T) {
 					t.Error("expected strong read")
 				}
 				if q.Marker["id"] != "" {
-					fmt.Fprint(w, tail)
+					_, _ = fmt.Fprint(w, tail)
 					return
 				}
-				fmt.Fprint(w, `{"code":0,"rows":[{"id":"stale","metadata":{"doc_id":"stale","dataset_id":"owner","document_id":"doc"}}],"isTruncated":true,"nextMarker":{"id":"stale"}}`)
+				_, _ = fmt.Fprint(w, `{"code":0,"rows":[{"id":"stale","metadata":{"doc_id":"stale","dataset_id":"owner","document_id":"doc"}}],"isTruncated":true,"nextMarker":{"id":"stale"}}`)
 			default:
 				t.Error("unexpected request", r.URL.RequestURI())
 			}

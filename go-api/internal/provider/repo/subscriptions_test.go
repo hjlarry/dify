@@ -21,7 +21,7 @@ func TestTriggerSubscriptionWrites(t *testing.T) {
 	ctx, db := t.Context(), pgtest.Open(t)
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Pool: db, Cache: cache, Prefix: "case"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	id, _ := domain.ParseID("org/test/demo")
@@ -129,7 +129,7 @@ func TestTriggerRenewalLease(t *testing.T) {
 	ctx, db := t.Context(), pgtest.Open(t)
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	s := repo.Store{Pool: db, Cache: cache, Prefix: "case"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	create := func(id string, cred, exp int32, scope domain.Scope) {

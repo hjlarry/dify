@@ -64,7 +64,7 @@ func TestPackage(t *testing.T) {
 		var buf bytes.Buffer
 		z := zip.NewWriter(&buf)
 		h, _ := z.Create("manifest.yaml")
-		fmt.Fprintf(h, "format: dify.app\nformat_version: %d\napps:\n- path: %s\n  size: %d\n  sha256: %s\n", tc.version, tc.name, tc.size, describe(tc.name, tc.digest).SHA)
+		_, _ = fmt.Fprintf(h, "format: dify.app\nformat_version: %d\napps:\n- path: %s\n  size: %d\n  sha256: %s\n", tc.version, tc.name, tc.size, describe(tc.name, tc.digest).SHA)
 		a, _ := z.Create(tc.name)
 		_, _ = a.Write(body)
 		if err := z.Close(); err != nil {

@@ -59,7 +59,7 @@ func (s *mcpSession) request(ctx context.Context, method string, data []byte) (*
 		s.authChallenge = res.Header.Get("WWW-Authenticate")
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		res.Body.Close()
+		_ = res.Body.Close()
 		if res.StatusCode >= 500 && method == http.MethodPost {
 			return nil, &engine.NodeError{Type: "ToolInvokeError", Message: "MCP server error", Uncertain: true}
 		}
@@ -86,7 +86,7 @@ func (s *mcpSession) openStream(ctx context.Context) (io.Closer, error) {
 			}
 		}
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	return nil, provider.ErrProtocol
 }
 
@@ -96,7 +96,7 @@ func (s *mcpSession) connected(ctx context.Context, fn func() (engine.Fields, er
 		stream, err := s.openStream(ctx)
 		var status *engine.NodeError
 		if err == nil {
-			defer stream.Close()
+			defer func() { _ = stream.Close() }()
 		} else if suffix == "sse" || ctx.Err() != nil || !errors.As(err, &status) && !errors.Is(err, provider.ErrProtocol) {
 			return nil, toolRequestError(ctx, err, false)
 		}
@@ -113,7 +113,7 @@ func (s *mcpSession) connected(ctx context.Context, fn func() (engine.Fields, er
 			finish, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
 			if res, err := s.request(finish, http.MethodDelete, nil); err == nil {
-				res.Body.Close()
+				_ = res.Body.Close()
 			}
 		}()
 	}
@@ -166,7 +166,7 @@ func (s *mcpSession) rpc(ctx context.Context, id int, method string, params engi
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if id == 0 {
 		return nil, nil
 	}
@@ -189,7 +189,7 @@ func (s *mcpSession) rpc(ctx context.Context, id int, method string, params engi
 			return nil, provider.ErrProtocol
 		}
 	} else {
-		res.Body.Close()
+		_ = res.Body.Close()
 	}
 	for {
 		var data []byte

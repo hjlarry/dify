@@ -26,7 +26,7 @@ func TestPluginUpgradeManifest(t *testing.T) {
 	ctx := t.Context()
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() { _ = client.Close() })
 	store := repo.Store{Prefix: "instance", Cache: client}
 	for _, tc := range []struct {
 		status int
@@ -45,7 +45,7 @@ func TestPluginUpgradeManifest(t *testing.T) {
 			switch r.Method + " " + r.URL.Path {
 			case "GET /api/v1/dist/plugins/manifest.json":
 				w.WriteHeader(tc.status)
-				w.Write([]byte(tc.body))
+				_, _ = w.Write([]byte(tc.body))
 			case "POST /api/v1/plugins/batch":
 				var in struct {
 					IDs []string `json:"plugin_ids"`
@@ -53,7 +53,7 @@ func TestPluginUpgradeManifest(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !slices.Equal(in.IDs, []string{id, miss}) {
 					t.Error(err, in)
 				}
-				json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": id, "latest_version": "1.4.2", "latest_package_identifier": pkg, "status": "active"}}}})
+				_ = json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": id, "latest_version": "1.4.2", "latest_package_identifier": pkg, "status": "active"}}}})
 			default:
 				t.Error(r.Method, r.URL.Path)
 			}
@@ -85,8 +85,12 @@ func TestPluginUpgradeManifest(t *testing.T) {
 		}
 		server.Close()
 	}
-	cache.Set(prefix+"org/wrong", data)
-	cache.Set(prefix+"org/bad", "invalid")
+	if err := cache.Set(prefix+"org/wrong", data); err != nil {
+		t.Error(err)
+	}
+	if err := cache.Set(prefix+"org/bad", "invalid"); err != nil {
+		t.Error(err)
+	}
 	ids := []string{id, miss, "org/wrong", "org/bad", "org/notfound"}
 	rows := store.CachedUpgradeSnapshots(ctx, ids)
 	if len(rows) != 2 || rows[id] == nil || rows[id].Identifier != pkg || rows[miss] != nil {

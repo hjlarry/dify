@@ -152,8 +152,8 @@ func (s *Service) writeExport(ctx context.Context, t domain.ExportTask, written 
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	if err = s.WriteLogCSV(ctx, t, f, written); err != nil {
 		return err
 	}

@@ -99,7 +99,9 @@ func TestInnerPasswordReset(t *testing.T) {
 	}
 	f.expect("POST", "/console/api/login", loginJSON(testPassword), nil, 200)
 	key := "isolated:login_error_rate_limit:alice@example.org"
-	f.redis.Set(key, "9")
+	if err := f.redis.Set(key, "9"); err != nil {
+		t.Error(err)
+	}
 	if reset(newValue, 200)["message"] != "success" || f.redis.Exists(key) {
 		t.Fatal("password reset or lockout cleanup failed")
 	}

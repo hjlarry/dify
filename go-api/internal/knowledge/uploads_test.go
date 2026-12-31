@@ -95,7 +95,7 @@ func TestConsoleKnowledgeFileDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := io.ReadAll(res.Body)
-	res.Body.Close()
+	_ = res.Body.Close()
 	if err != nil || string(data) != content || res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Disposition"), url.PathEscape("知识.TXT")) {
 		t.Fatal(res.Status, err)
 	}

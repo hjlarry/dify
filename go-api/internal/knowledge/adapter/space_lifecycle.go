@@ -54,7 +54,7 @@ func (l *LifecycleClient) request(ctx context.Context, s domain.LifecycleScope, 
 	if err != nil {
 		return nil, knowledgeTransportError(ctx, err)
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 	media = strings.ToLower(strings.TrimSpace(media))
 	if media != "application/json" && !strings.HasSuffix(media, "+json") {

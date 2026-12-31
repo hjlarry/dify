@@ -18,7 +18,7 @@ func (s *Store) RegisterAccount(ctx context.Context, in domain.Registration) err
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	q := sqlc.New(tx)
 	normalized := domain.NormalizedEmail(in.Email)
 	if err = q.LockNormalizedEmail(ctx, normalized); err != nil {
@@ -62,7 +62,7 @@ func (s *Store) ProvisionWorkspace(ctx context.Context, owner string, in domain.
 	if err != nil {
 		return domain.ProvisionedWorkspace{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if owner != "" {
 		if _, err := sqlc.New(tx).LockAccount(ctx, owner); err != nil {
 			return domain.ProvisionedWorkspace{}, notFound(err, domain.ErrAccountMissing)
@@ -140,7 +140,7 @@ func (s *Store) ActivateWorkspace(ctx context.Context, account string, in domain
 	if err != nil {
 		return out, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	q := sqlc.New(tx)
 	owner, err := q.LockActivationAccount(ctx, account)
 	if err != nil {

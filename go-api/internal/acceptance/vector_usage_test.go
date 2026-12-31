@@ -51,7 +51,7 @@ func TestVectorUsageRefreshRestart(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"size":0,"limit":"60","usage_unknown":false}`))
+		_, _ = w.Write([]byte(`{"size":0,"limit":"60","usage_unknown":false}`))
 	}))
 	t.Cleanup(server.Close)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=CLOUD", "BILLING_API_URL="+server.URL, "BILLING_API_SECRET_KEY=test-billing")

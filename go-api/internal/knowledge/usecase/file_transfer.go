@@ -85,7 +85,7 @@ func (s *Transfers) reserve(ctx context.Context, owner, direction string, folder
 		return TransferTicket{}, domain.ErrForbidden
 	}
 	var b [32]byte
-	rand.Read(b[:])
+	_, _ = rand.Read(b[:])
 	token := base64.RawURLEncoding.EncodeToString(b[:])
 	t := domain.Transfer{Owner: owner, ID: uuid.NewString(), TokenDigest: transferHash([]byte(token)), Direction: direction, Folder: folder}
 	t, expired, err := s.store.ReserveTransfer(ctx, t, s.limits.TTL, s.limits.PerOwner)

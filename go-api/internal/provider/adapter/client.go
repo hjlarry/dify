@@ -97,7 +97,7 @@ func (c *Client) send(ctx context.Context, in request) (*http.Response, error) {
 		return nil, domain.ErrDaemon
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		res.Body.Close()
+		_ = res.Body.Close()
 		return nil, &domain.PluginError{Status: res.StatusCode}
 	}
 	return res, nil
@@ -166,7 +166,7 @@ func (c *Client) unary(ctx context.Context, in request, out any) error {
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -219,7 +219,7 @@ func (c *Client) dispatch(ctx context.Context, d domain.Dispatch, route string, 
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	scanner := bufio.NewScanner(res.Body)
 	scanner.Buffer(make([]byte, 32<<10), maxBody)
 	received := false

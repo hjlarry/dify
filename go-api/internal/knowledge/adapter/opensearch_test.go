@@ -115,7 +115,7 @@ func TestOpenSearchManagedSigning(t *testing.T) {
 				}
 				switch r.URL.Path {
 				case "/prior/_search":
-					fmt.Fprint(w, `{"hits":{"total":{"value":0,"relation":"eq"},"hits":[]}}`)
+					_, _ = fmt.Fprint(w, `{"hits":{"total":{"value":0,"relation":"eq"},"hits":[]}}`)
 				case "/_bulk":
 					writes.Add(1)
 					var header map[string]fields
@@ -126,13 +126,13 @@ func TestOpenSearchManagedSigning(t *testing.T) {
 						if header["index"]["_index"] != "prior" || header["index"]["_id"] != nil || r.URL.RawQuery != "" {
 							t.Error(header, r.URL)
 						}
-						fmt.Fprint(w, `{"items":[{"index":{"status":201,"_id":"assigned"}}]}`)
+						_, _ = fmt.Fprint(w, `{"items":[{"index":{"status":201,"_id":"assigned"}}]}`)
 					} else {
 						id, _ := header["create"]["_id"].(string)
 						if len(id) != 32 || r.URL.Query().Get("refresh") != "wait_for" {
 							t.Error(header, r.URL)
 						}
-						fmt.Fprintf(w, `{"items":[{"create":{"status":201,"_id":%q}}]}`, id)
+						_, _ = fmt.Fprintf(w, `{"items":[{"create":{"status":201,"_id":%q}}]}`, id)
 					}
 				default:
 					t.Error(r.URL)

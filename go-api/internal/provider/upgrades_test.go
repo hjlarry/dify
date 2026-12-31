@@ -39,7 +39,7 @@ func TestScheduledPluginUpgrades(t *testing.T) {
 				}
 				plugins = append(plugins, obj{"org": "org", "name": name, "latest_version": v, "latest_package_identifier": key(name, v), "latest_package_url": "https://ignored.invalid/pkg"})
 			}
-			json.NewEncoder(w).Encode(obj{"plugins": plugins})
+			_ = json.NewEncoder(w).Encode(obj{"plugins": plugins})
 		case "/api/v1/plugins/batch":
 			batches.Add(1)
 			var in struct {
@@ -48,13 +48,13 @@ func TestScheduledPluginUpgrades(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !slices.Equal(in.IDs, []string{"org/gone", "org/fallback"}) {
 				t.Error(err, in)
 			}
-			json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": "org/fallback", "status": "active", "latest_version": next, "latest_package_identifier": key("fallback", next)}}}})
+			_ = json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": "org/fallback", "status": "active", "latest_version": next, "latest_package_identifier": key("fallback", next)}}}})
 		case "/api/v1/plugins/download-url":
 			if r.URL.Query().Get("unique_identifier") != key("good", next) {
 				t.Error("unexpected download")
 			}
 			downloads.Add(1)
-			w.Write([]byte("signed fixture"))
+			_, _ = w.Write([]byte("signed fixture"))
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -78,7 +78,7 @@ func TestScheduledPluginUpgrades(t *testing.T) {
 			mock.Reply(w, obj{"list": plugins, "total": len(plugins), "has_more": false})
 		case "management/fetch/manifest":
 			if c.Query.Get("plugin_unique_identifier") == key("good", next) {
-				json.NewEncoder(w).Encode(obj{"code": -500, "message": `{"error_type":"PluginNotFoundError","message":"absent"}`})
+				_ = json.NewEncoder(w).Encode(obj{"code": -500, "message": `{"error_type":"PluginNotFoundError","message":"absent"}`})
 				return
 			}
 			mock.Reply(w, obj{"name": "cached"})
@@ -95,7 +95,7 @@ func TestScheduledPluginUpgrades(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			body, err := io.ReadAll(f)
 			if err != nil || string(body) != "signed fixture" || r.FormValue("verify_signature") != "true" {
 				t.Error("unexpected upload", err)

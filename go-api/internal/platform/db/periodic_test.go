@@ -16,7 +16,7 @@ import (
 func TestPeriodicOwnership(t *testing.T) {
 	cache := miniredis.RunT(t)
 	conn := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() })
 	jobs := Periodic{Cache: conn, Prefix: "local", Logger: slog.Default()}
 	ctx := t.Context()
 	const interval = time.Hour
@@ -65,7 +65,7 @@ func TestPeriodicOwnership(t *testing.T) {
 func TestCalendarOwnership(t *testing.T) {
 	cache := miniredis.RunT(t)
 	conn := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() })
 	p := Periodic{Cache: conn, Prefix: "calendar", Logger: slog.Default(), LeaseTTL: 25 * time.Hour}
 	var count atomic.Int32
 	at := time.Now()

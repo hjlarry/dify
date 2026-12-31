@@ -48,7 +48,7 @@ func TestEmbeddingOrderCacheAndRejection(t *testing.T) {
 	ctx := t.Context()
 	redisDB := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: redisDB.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	store := &repo.Store{Pool: pgtest.Open(t), Cache: cache}
 	p := &vectorModel{}
 	s := &Service{Store: store, Embedding: p}

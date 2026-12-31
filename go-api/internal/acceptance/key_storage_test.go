@@ -56,7 +56,7 @@ func TestObjectKeyStorage(t *testing.T) {
 				return
 			}
 			reads[name]++
-			w.Write(data)
+			_, _ = w.Write(data)
 		default:
 			t.Error("unexpected method", r.Method)
 			w.WriteHeader(400)

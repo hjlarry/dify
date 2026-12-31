@@ -132,7 +132,7 @@ func (s *Sandbox) send(ctx context.Context, payload sandboxRequest) (string, err
 		}
 		return "", sandboxError("Failed to execute code, please check if the sandbox service is running.", true)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusServiceUnavailable {
 		return "", sandboxError("Code execution service is unavailable", false)
 	}

@@ -23,7 +23,7 @@ func readPluginInventory(ctx context.Context, path string, visit func(domain.Plu
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	r := bufio.NewReader(file)
 	for line := 1; ; line++ {
 		if err := ctx.Err(); err != nil {

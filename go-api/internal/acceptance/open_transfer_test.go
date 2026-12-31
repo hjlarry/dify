@@ -54,7 +54,7 @@ func (d *deployment) sendParts(key, path string, want int, parts ...uploadPart) 
 	if err != nil {
 		d.T.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != want {
 		d.T.Fatalf("POST %s status %d, want %d: %s %v", req.URL.Path, res.StatusCode, want, b, err)

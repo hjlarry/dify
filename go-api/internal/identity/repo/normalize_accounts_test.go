@@ -102,7 +102,7 @@ func TestBackfillSkipsConcurrentEmailChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	// The scan sees the old address. Keep the row locked until the backfill
 	// attempts to write, then commit the newer address.
 	if _, err := tx.Exec(ctx, "UPDATE accounts SET email='new@example.com',normalized_email='new@example.com'"); err != nil {

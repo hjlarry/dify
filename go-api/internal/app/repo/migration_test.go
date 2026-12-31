@@ -134,7 +134,7 @@ func TestMigrationWorkflowConflicts(t *testing.T) {
 	s, sc := fixture(t)
 	ctx := t.Context()
 	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s.Cache = cache
 	svc := usecase.Service{Apps: s, Auth: &identity.Console{Enterprise: commercial.CommunityPorts{}, SaaS: commercial.CommunityPorts{}}}
 	target, err := svc.ResolveMigrationTarget(ctx, migration.Metadata{}, sc.Tenant, "")

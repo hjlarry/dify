@@ -124,7 +124,7 @@ func readMember(f *zip.File, limit uint64) ([]byte, error) {
 	if err != nil {
 		return nil, invalidArchive
 	}
-	defer rd.Close()
+	defer func() { _ = rd.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(rd, int64(f.UncompressedSize64)+1))
 	if err != nil || uint64(len(raw)) != f.UncompressedSize64 {
 		return nil, invalidArchive

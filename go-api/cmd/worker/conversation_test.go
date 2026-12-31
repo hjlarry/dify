@@ -113,7 +113,7 @@ func TestConversationDetach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SELECT id FROM human_input_forms WHERE id=$1 FOR SHARE", r.form); err != nil {
 		t.Fatal(err)
 	}

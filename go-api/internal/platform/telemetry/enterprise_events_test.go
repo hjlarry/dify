@@ -25,7 +25,7 @@ func TestEnterpriseEventDelivery(t *testing.T) {
 	c.start("http")
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	objects := blob.Local{Root: t.TempDir()}
 	var log bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&log, nil))
@@ -118,7 +118,7 @@ func TestEnterpriseFeedbackStorage(t *testing.T) {
 	t.Setenv("ENTERPRISE_INCLUDE_CONTENT", "yes")
 	server := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	defer cache.Close()
+	defer func() { _ = cache.Close() }()
 	objects := blob.Local{Root: t.TempDir()}
 	var log bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&log, nil))
@@ -162,7 +162,7 @@ func TestEnterpriseWorkflowRetry(t *testing.T) {
 	e, spans, _, logs := testRecorder(t)
 	server := miniredis.RunT(t)
 	e.queue.Cache = redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { e.queue.Cache.Close() })
+	t.Cleanup(func() { _ = e.queue.Cache.Close() })
 	e.queue.Prefix = "isolated"
 	ctx := t.Context()
 	scope := Scope{Tenant: uuid.NewString(), App: uuid.NewString()}

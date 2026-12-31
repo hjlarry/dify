@@ -34,7 +34,7 @@ func lookupRelease(ctx context.Context, client *http.Client, endpoint, current s
 	if err != nil {
 		return zero, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	// The release service can send valid metadata even with an error status.
 	const limit = 1 << 20
 	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))

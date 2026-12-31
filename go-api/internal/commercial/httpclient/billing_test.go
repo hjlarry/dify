@@ -59,24 +59,24 @@ func TestQuotaReservationLifecycle(t *testing.T) {
 				w.WriteHeader(503)
 				return
 			case "bad":
-				fmt.Fprint(w, `{"reservation_id":"missing-balances"}`)
+				_, _ = fmt.Fprint(w, `{"reservation_id":"missing-balances"}`)
 				return
 			}
-			fmt.Fprintf(w, `{"reservation_id":%q,"available":"9","reserved":"3"}`, id)
+			_, _ = fmt.Fprintf(w, `{"reservation_id":%q,"available":"9","reserved":"3"}`, id)
 		case "/quota-host/v1/quota/commit":
 			id := body["reservation_id"].(string)
 			log(fmt.Sprint("commit:", id, ":", body["actual_amount"]))
 			if id == "retry" && attempts.Add(1) == 1 {
-				fmt.Fprint(w, `{}`)
+				_, _ = fmt.Fprint(w, `{}`)
 				return
 			}
-			fmt.Fprint(w, `{"available":"9","reserved":"0","refunded":0}`)
+			_, _ = fmt.Fprint(w, `{"available":"9","reserved":"0","refunded":0}`)
 		case "/quota-host/v1/quota/release":
 			if _, ok := body["actual_amount"]; ok {
 				t.Error("release cannot commit usage")
 			}
 			log("release:" + body["reservation_id"].(string))
-			fmt.Fprint(w, `{"available":12,"reserved":0,"released":3}`)
+			_, _ = fmt.Fprint(w, `{"available":12,"reserved":0,"released":3}`)
 		default:
 			t.Errorf("path %v", r.URL)
 			w.WriteHeader(404)
@@ -165,27 +165,27 @@ func TestCloudFeaturesAndBalances(t *testing.T) {
 			if q.Get("email") != "user+test@example.org" {
 				t.Error("address changed")
 			}
-			fmt.Fprint(w, `{"data":true,"freezeType":"email_domain_suspended"}`)
+			_, _ = fmt.Fprint(w, `{"data":true,"freezeType":"email_domain_suspended"}`)
 		case "GET /v1/subscription/knowledge-rate-limit":
 			if q.Get("tenant_id") != "t" {
 				t.Error(q)
 			}
-			fmt.Fprint(w, `{"subscription_plan":"team","limit":"45"}`)
+			_, _ = fmt.Fprint(w, `{"subscription_plan":"team","limit":"45"}`)
 		case "GET /v1/subscription/info":
 			if q.Get("exclude_vector_space") != "false" || q.Get("tenant_id") != "t" {
 				t.Errorf("subscription query %v", q)
 			}
-			fmt.Fprint(w, `{"enabled":true,"subscription":{"plan":"team","interval":"month","paid_period_end":"123"},"members":{"size":"10","limit":"20"},"apps":{"size":2,"limit":-1},"vector_space":{"size":1.25,"limit":"50"},"knowledge_rate_limit":{"size":0,"limit":100},"documents_upload_quota":{"size":"0","limit":"10"},"docs_processing":"priority","model_load_balancing_enabled":true,"next_credit_reset_date":"100","workflow_max_tree_depth":"8"}`)
+			_, _ = fmt.Fprint(w, `{"enabled":true,"subscription":{"plan":"team","interval":"month","paid_period_end":"123"},"members":{"size":"10","limit":"20"},"apps":{"size":2,"limit":-1},"vector_space":{"size":1.25,"limit":"50"},"knowledge_rate_limit":{"size":0,"limit":100},"documents_upload_quota":{"size":"0","limit":"10"},"docs_processing":"priority","model_load_balancing_enabled":true,"next_credit_reset_date":"100","workflow_max_tree_depth":"8"}`)
 		case "GET /v1/quota/info":
-			fmt.Fprint(w, `{"trigger_event":{"usage":2,"limit":3,"reset_date":-1},"api_rate_limit":{"usage":"21","limit":"500","reset_date":"200"}}`)
+			_, _ = fmt.Fprint(w, `{"trigger_event":{"usage":2,"limit":3,"reset_date":-1},"api_rate_limit":{"usage":"21","limit":"500","reset_date":"200"}}`)
 		case "GET /v1/quota/balance":
 			if q.Get("feature_key") != "credit_pool" || q.Get("tenant_id") != "t" {
 				t.Errorf("incorrect bucket scope %v", q)
 			}
 			if q.Get("bucket") == "paid" {
-				fmt.Fprint(w, `{"quota":"100","usage":75,"reserved":"3","available":22,"exhausted_at":0}`)
+				_, _ = fmt.Fprint(w, `{"quota":"100","usage":75,"reserved":"3","available":22,"exhausted_at":0}`)
 			} else if q.Get("bucket") == "trial" {
-				fmt.Fprint(w, `{"quota":"10","usage":"10","reserved":"0","available":"0","exhausted_at":"99"}`)
+				_, _ = fmt.Fprint(w, `{"quota":"10","usage":"10","reserved":"0","available":"0","exhausted_at":"99"}`)
 			} else {
 				t.Error("unexpected credit pool")
 			}
@@ -194,7 +194,7 @@ func TestCloudFeaturesAndBalances(t *testing.T) {
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body["bucket"] != "paid" || body["feature_key"] != "credit_pool" || body["request_id"] != "usage" || body["amount"] != float64(30) {
 				t.Errorf("usage %+v", body)
 			}
-			fmt.Fprint(w, `{"quota":"100","usage":"97","deducted":"22","available":"0","reserved":"3"}`)
+			_, _ = fmt.Fprint(w, `{"quota":"100","usage":"97","deducted":"22","available":"0","reserved":"3"}`)
 		default:
 			t.Errorf("path %s", r.URL)
 			w.WriteHeader(404)
@@ -248,7 +248,7 @@ func TestVectorQuotaPreservesPartialUsage(t *testing.T) {
 				if r.URL.Path != "/v1/subscription/vector-space" || r.URL.Query().Get("tenant_id") != "workspace" || r.URL.Query().Get("bypass_cache") != fmt.Sprint(bypass) {
 					t.Error("vector usage request")
 				}
-				fmt.Fprint(w, `{"size":1.875,"limit":"60","usage_unknown":true}`)
+				_, _ = fmt.Fprint(w, `{"size":1.875,"limit":"60","usage_unknown":true}`)
 			}))
 			defer srv.Close()
 			p, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})
@@ -275,7 +275,7 @@ func TestBillingAccountDeletion(t *testing.T) {
 				w.WriteHeader(503)
 				return
 			case "empty":
-				fmt.Fprint(w, `{}`)
+				_, _ = fmt.Fprint(w, `{}`)
 				return
 			case "id+2":
 			default:
@@ -289,7 +289,7 @@ func TestBillingAccountDeletion(t *testing.T) {
 		default:
 			t.Error(r.Method, r.URL)
 		}
-		fmt.Fprint(w, `{"message":"ok"}`)
+		_, _ = fmt.Fprint(w, `{"message":"ok"}`)
 	}))
 	defer srv.Close()
 	port, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL + "/v1", BillingAPISecretKey: "local"})
@@ -350,10 +350,10 @@ func TestRetentionBilling(t *testing.T) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/subscription/cleanup/whitelist":
 			if calls.Add(1) == 1 {
-				fmt.Fprint(w, `{"data":[]}`)
+				_, _ = fmt.Fprint(w, `{"data":[]}`)
 				return
 			}
-			fmt.Fprint(w, `{"data":[{"tenant_id":"11111111-1111-4111-8111-111111111111"}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"tenant_id":"11111111-1111-4111-8111-111111111111"}]}`)
 		case "POST /v1/subscription/plan/batch":
 			var req struct {
 				IDs []string `json:"tenant_ids"`
@@ -385,7 +385,7 @@ func TestRetentionBilling(t *testing.T) {
 
 func TestRetentionBillingUncertain(t *testing.T) {
 	for _, body := range []string{`{}`, `{"data":null}`, `{"data":[{}]}`, `{"data":[{"tenant_id":"invalid"}]}`, `{"data":{"a":{"plan":"sandbox"},"b":{"plan":"sandbox","expiration_date":0},"c":{"plan":"sandbox","expiration_date":"bad"},"d":{"plan":"sandbox","expiration_date":-9}}}`} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, body) }))
 		p, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL, BillingAPISecretKey: "local"})
 		if err != nil {
 			t.Fatal(err)

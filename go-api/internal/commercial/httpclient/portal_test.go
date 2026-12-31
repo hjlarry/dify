@@ -21,7 +21,7 @@ func TestBillingPortal(t *testing.T) {
 			t.Error("billing authentication")
 		}
 		q := r.URL.Query()
-		reject := func(status int, reason string) { w.WriteHeader(status); fmt.Fprintf(w, `{"reason":%q}`, reason) }
+		reject := func(status int, reason string) { w.WriteHeader(status); _, _ = fmt.Fprintf(w, `{"reason":%q}`, reason) }
 		if r.Method == "GET" && (q.Get("prefilled_email") != email || q.Get("tenant_id") != "t") {
 			t.Error(q)
 		}
@@ -45,7 +45,7 @@ func TestBillingPortal(t *testing.T) {
 			}
 			switch b["doc_name"] {
 			case "malformed":
-				fmt.Fprint(w, `{}`)
+				_, _ = fmt.Fprint(w, `{}`)
 				return
 			case "down":
 				reject(429, "")
@@ -58,7 +58,7 @@ func TestBillingPortal(t *testing.T) {
 		default:
 			t.Error(r.Method, r.URL)
 		}
-		fmt.Fprintf(w, `{"url":%q}`, link)
+		_, _ = fmt.Fprintf(w, `{"url":%q}`, link)
 	}))
 	defer srv.Close()
 	c, _, err := httpclient.New(config.Config{Edition: "CLOUD", BillingAPIURL: srv.URL + "/v1", BillingAPISecretKey: "local"})

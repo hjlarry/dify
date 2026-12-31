@@ -62,7 +62,7 @@ func (h *host) configGet(path, tenant, version string, want int) obj {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var out obj
 	if json.NewDecoder(res.Body).Decode(&out) != nil || res.StatusCode != want {
 		h.t.Fatal(res.StatusCode, out)
@@ -102,7 +102,7 @@ func TestAgentConfigSnapshot(t *testing.T) {
 	}
 	resp := h.request("GET", result["download_uri"].(string), nil, 200)
 	b, err := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if err != nil || string(b) != "hello" {
 		t.Fatal("file content mismatch")
 	}
@@ -197,7 +197,7 @@ func TestTemporarySkillDownload(t *testing.T) {
 		t.Fatal("wrong archive")
 	}
 	response := h.request("GET", uri, nil, 200)
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	data, err := io.ReadAll(response.Body)
 	if err != nil || int(receipt["size"].(float64)) != len(data) {
 		t.Fatal(err)

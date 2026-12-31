@@ -18,7 +18,7 @@ import (
 func TestDeviceFlow(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := NewSessions(db, "shared")
 	ctx := t.Context()
 	state, err := s.StartDevice(ctx, "dify-cli", "笔记本", "::1")
@@ -102,7 +102,7 @@ func TestDeviceFlow(t *testing.T) {
 func TestDeviceDenialAndGuards(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	s := NewSessions(db, "")
 	ctx := t.Context()
 	claim := func(owner string, want bool) {
@@ -150,7 +150,7 @@ func TestDeviceDenialAndGuards(t *testing.T) {
 func TestDeviceSSONonces(t *testing.T) {
 	r := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	s := NewSessions(db, "shared")
 	ctx := t.Context()
 	var successes atomic.Int32

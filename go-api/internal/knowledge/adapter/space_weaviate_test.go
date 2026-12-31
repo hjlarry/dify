@@ -67,23 +67,23 @@ func TestSpaceWeaviateReplicated(t *testing.T) {
 		case "GET /v1/schema/" + name:
 			body := spaceClassBody(name, scope)
 			body["replicationConfig"] = fields{"factor": 3}
-			json.NewEncoder(w).Encode(body)
+			_ = json.NewEncoder(w).Encode(body)
 		case "POST /v1/graphql":
 			var body struct{ Query string }
 			if json.NewDecoder(r.Body).Decode(&body) != nil || !strings.Contains(body.Query, "consistencyLevel:ALL") || !strings.Contains(body.Query, `valueText:["allowed"]`) {
 				t.Error(body)
 			}
-			w.Write([]byte(`{"data":{"Get":{"Knowledgefs_test":[{"_additional":{"id":"allowed","distance":0.25}}]}}}`))
+			_, _ = w.Write([]byte(`{"data":{"Get":{"Knowledgefs_test":[{"_additional":{"id":"allowed","distance":0.25}}]}}}`))
 		case "POST /v1/batch/objects":
 			if r.URL.Query().Get("consistency_level") != "ALL" {
 				t.Error("write consistency")
 			}
-			w.Write([]byte(`[{"id":"other","result":{"status":"SUCCESS"}}]`))
+			_, _ = w.Write([]byte(`[{"id":"other","result":{"status":"SUCCESS"}}]`))
 		case "DELETE /v1/batch/objects":
 			if r.URL.Query().Get("consistency_level") != "ALL" {
 				t.Error("delete consistency")
 			}
-			w.Write([]byte(`{"results":{"failed":0}}`))
+			_, _ = w.Write([]byte(`{"results":{"failed":0}}`))
 		default:
 			t.Error(r.Method, r.URL)
 		}

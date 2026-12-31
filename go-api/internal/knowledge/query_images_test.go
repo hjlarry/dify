@@ -52,7 +52,7 @@ func TestKnowledgeSpaceQueryImage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer r.Body.Close()
+		defer func() { _ = r.Body.Close() }()
 		b, err := io.ReadAll(r.Body)
 		if err != nil || r.StatusCode != status {
 			t.Fatal(r.StatusCode, status, err, string(b))

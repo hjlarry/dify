@@ -271,7 +271,7 @@ func (v Tencent) Upsert(ctx context.Context, k domain.Index, points []domain.Poi
 	if err != nil {
 		return err
 	}
-	defer c.conn.Close()
+	defer func() { _ = c.conn.Close() }()
 	if err = c.ensure(ctx, v, len(points[0].Vector)); err != nil {
 		return err
 	}
@@ -328,7 +328,7 @@ func (v Tencent) Delete(ctx context.Context, k domain.Index, ids []string) error
 	if err != nil {
 		return err
 	}
-	defer c.conn.Close()
+	defer func() { _ = c.conn.Close() }()
 	if has, err := c.describe(ctx); err != nil || !has {
 		return err
 	}
@@ -352,7 +352,7 @@ func (v Tencent) VerifyAndPrune(ctx context.Context, k domain.Index, ids []strin
 	if err != nil {
 		return err
 	}
-	defer c.conn.Close()
+	defer func() { _ = c.conn.Close() }()
 	has, err := c.describe(ctx)
 	if err != nil {
 		return err
@@ -439,7 +439,7 @@ func (v Tencent) Search(ctx context.Context, k domain.Index, q domain.VectorQuer
 	if err != nil {
 		return nil, err
 	}
-	defer c.conn.Close()
+	defer func() { _ = c.conn.Close() }()
 	if has, err := c.describe(ctx); err != nil || !has {
 		return nil, err
 	}

@@ -72,7 +72,7 @@ func TestRBACDatasetPermissionCommand(t *testing.T) {
 		default:
 			t.Error(r.URL)
 		}
-		w.Write([]byte("{}"))
+		_, _ = w.Write([]byte("{}"))
 	}))
 	defer api.Close()
 	d.env = append(d.env, "ENTERPRISE_RBAC_API_URL="+api.URL, "ENTERPRISE_API_SECRET_KEY=test", "RBAC_ENABLED=true")

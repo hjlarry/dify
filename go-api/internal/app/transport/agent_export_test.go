@@ -30,7 +30,7 @@ func readExportedAgent(t *testing.T, b []byte) (domain.AgentDocument, map[string
 			t.Fatal(err)
 		}
 		body, err := io.ReadAll(r)
-		r.Close()
+		_ = r.Close()
 		if err != nil {
 			t.Fatal(err)
 		}

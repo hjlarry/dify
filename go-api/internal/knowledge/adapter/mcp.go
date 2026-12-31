@@ -133,7 +133,7 @@ func (c *SpaceClient) knowledgeJSON(ctx context.Context, g domain.SpaceGrant, me
 	if err != nil {
 		return nil, knowledgeTransportError(ctx, err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.ContentLength > size {
 		return nil, domain.ErrRetrieval
 	}

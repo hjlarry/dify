@@ -29,7 +29,7 @@ func (v *IRIS) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.db != nil {
-		v.db.Close()
+		_ = v.db.Close()
 		v.db = nil
 	}
 }
@@ -138,12 +138,12 @@ func (v *IRIS) Search(ctx context.Context, k domain.Index, q domain.VectorQuery)
 			var meta []byte
 			var score sql.NullFloat64
 			if err = rows.Scan(&id, &p.Content, &meta, &score); err != nil {
-				rows.Close()
+				_ = rows.Close()
 				return nil, vectorDBError(ctx, err)
 			}
 			count++
 			if json.Unmarshal(meta, &p.VectorMetadata) != nil || p.Node != id || id == "" || p.Document == "" {
-				rows.Close()
+				_ = rows.Close()
 				return nil, domain.ErrVectorStore
 			}
 			if p.Dataset != c.dataset || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Document) {
@@ -157,7 +157,9 @@ func (v *IRIS) Search(ctx context.Context, k domain.Index, q domain.VectorQuery)
 				}
 			}
 		}
-		rows.Close()
+		if err = rows.Close(); err != nil {
+			return nil, vectorDBError(ctx, err)
+		}
 		if err = rows.Err(); err != nil {
 			return nil, vectorDBError(ctx, err)
 		}
@@ -194,12 +196,12 @@ func (c irisTable) owned(ctx context.Context, tx *sql.Tx, ids []string) ([]strin
 			var id string
 			var raw []byte
 			if err = rows.Scan(&id, &raw); err != nil {
-				rows.Close()
+				_ = rows.Close()
 				return nil, vectorDBError(ctx, err)
 			}
 			var meta domain.VectorMetadata
 			if json.Unmarshal(raw, &meta) != nil || meta.Node != id || id == "" || id == after {
-				rows.Close()
+				_ = rows.Close()
 				return nil, domain.ErrVectorStore
 			}
 			if meta.Dataset == c.dataset {
@@ -250,7 +252,7 @@ func (v *IRIS) Delete(ctx context.Context, k domain.Index, ids []string) error {
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = c.remove(ctx, tx, ids); err != nil {
 		return err
 	}
@@ -280,7 +282,7 @@ func (v *IRIS) VerifyAndPrune(ctx context.Context, k domain.Index, nodes []strin
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	owned, err := c.owned(ctx, tx, nil)
 	if err != nil {
 		return err
@@ -364,7 +366,7 @@ func (v *IRIS) Upsert(ctx context.Context, k domain.Index, points []domain.Point
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// Delete only owned IDs. A foreign key collision then fails the INSERT
 	// on the old primary key and rolls back all replacements in this batch.
 	if err = c.remove(ctx, tx, ids); err != nil {
@@ -374,7 +376,7 @@ func (v *IRIS) Upsert(ctx context.Context, k domain.Index, points []domain.Point
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 	for _, p := range points {
 		vector, err := json.Marshal(p.Vector)
 		if err != nil {

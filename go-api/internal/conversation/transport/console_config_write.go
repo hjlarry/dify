@@ -99,7 +99,7 @@ func configArchive(w http.ResponseWriter, r *http.Request, limit int64) (string,
 		}
 		return "", nil, missing
 	}
-	defer r.MultipartForm.RemoveAll()
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	files := r.MultipartForm.File["file"]
 	if len(files) == 0 {
 		return "", nil, missing
@@ -111,7 +111,7 @@ func configArchive(w http.ResponseWriter, r *http.Request, limit int64) (string,
 	if err != nil {
 		return "", nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	return files[0].Filename, data, err
 }

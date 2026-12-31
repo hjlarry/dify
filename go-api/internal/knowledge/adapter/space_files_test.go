@@ -31,7 +31,7 @@ func TestSpaceFileRequests(t *testing.T) {
 					t.Errorf("invalid %s %s", r.Method, r.URL)
 				}
 				w.Header().Set("Content-Type", "application/vnd.api+json")
-				io.WriteString(w, `{"ok":true}`)
+				_, _ = io.WriteString(w, `{"ok":true}`)
 			}, time.Second)
 			f := domain.SpaceFileQuery{Command: command, Path: "/sources", Limit: 20, Depth: 8, Cursor: "c+d", Mode: "word", Consistency: "path-consistent", Text: "hello world", TimeoutMS: 9000, MetadataKey: "abc", MetadataValue: "甲", NameContains: "a&b", ResourceType: "source", OldPath: "/knowledge/b", NewPath: "/knowledge/a"}
 			g.Space, g.Operation = id, domain.FileOperation(command)
@@ -69,10 +69,10 @@ func TestSpaceFileFailures(t *testing.T) {
 			w.Header().Set("Content-Type", tt.media)
 			w.WriteHeader(tt.code)
 			if tt.code == 200 {
-				io.WriteString(w, `{"data":"`+strings.Repeat("a", 256<<10)+`"}`)
+				_, _ = io.WriteString(w, `{"data":"`+strings.Repeat("a", 256<<10)+`"}`)
 				return
 			}
-			io.WriteString(w, `{"error":"sensitive"}`)
+			_, _ = io.WriteString(w, `{"error":"sensitive"}`)
 		}, time.Second)
 		g.OpenFiles, g.Connection, g.Operation = true, "", domain.FileOperation("stat")
 		if _, err := c.ReadFiles(t.Context(), g, domain.SpaceFileQuery{Command: "stat", Path: "/knowledge"}); !errors.Is(err, tt.want) {

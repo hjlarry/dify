@@ -66,7 +66,7 @@ func excelText(ctx context.Context, data []byte) (string, error) {
 	if err != nil {
 		return "", ErrInvalid
 	}
-	defer book.Close()
+	defer func() { _ = book.Close() }()
 	var text strings.Builder
 	for _, name := range book.GetSheetList() {
 		rows, err := book.Rows(name)
@@ -137,7 +137,7 @@ func wordText(ctx context.Context, data []byte) (string, error) {
 	if err != nil {
 		return "", ErrInvalid
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	return parseWord(ctx, xml.NewDecoder(io.LimitReader(r, maxInput+1)))
 }
 

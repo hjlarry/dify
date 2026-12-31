@@ -31,20 +31,20 @@ func TestTraceVerifyProjects(t *testing.T) {
 			if !ok || key != "key" || secret != "private" {
 				t.Error("project credentials")
 			}
-			fmt.Fprint(w, `{"data":[{"id":"a123"},{"id":"next"}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{"id":"a123"},{"id":"next"}]}`)
 		case "/custom/api/v1/sessions":
 			q := r.URL.Query()
 			if q.Get("limit") != "1" || r.Header.Get("x-api-key") != "private" || r.Header.Get("Authorization") != "" {
 				t.Error("session credentials")
 			}
 			if len(q) == 1 {
-				fmt.Fprintf(w, `[{"tenant_id":%q}]`, tenant)
+				_, _ = fmt.Fprintf(w, `[{"tenant_id":%q}]`, tenant)
 				return
 			}
 			if q.Get("name") != "name & 空" || q.Get("include_stats") != "false" {
 				t.Error("query", q)
 			}
-			fmt.Fprintf(w, `[{"id":%q}]`, project)
+			_, _ = fmt.Fprintf(w, `[{"id":%q}]`, project)
 		default:
 			t.Error("unexpected path", r.URL.Path)
 			w.WriteHeader(400)
@@ -81,11 +81,11 @@ func TestTraceVerifyFailures(t *testing.T) {
 		case "auth":
 			http.Error(w, "private", http.StatusUnauthorized)
 		case "empty":
-			fmt.Fprint(w, `{"data":[]}`)
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
 		case "bad":
-			fmt.Fprint(w, `{"data":[{}]}`)
+			_, _ = fmt.Fprint(w, `{"data":[{}]}`)
 		case "oversize":
-			fmt.Fprint(w, `{"data":[{"id":"large"}]}`+strings.Repeat(" ", 8<<20))
+			_, _ = fmt.Fprint(w, `{"data":[{"id":"large"}]}`+strings.Repeat(" ", 8<<20))
 		default:
 			t.Error("followed redirect")
 		}

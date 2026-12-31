@@ -35,16 +35,16 @@ func TestTiDBBatchProtocol(t *testing.T) {
 			}
 			switch mode.Load() {
 			case 1:
-				w.Write([]byte(`{"clusters":[{"clusterId":"first-id","displayName":"first"}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"first-id","displayName":"first"}]}`))
 			case 2:
-				w.Write([]byte(`{"clusters":[{"clusterId":"first-id","displayName":"foreign"}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"first-id","displayName":"foreign"}]}`))
 			case 3:
-				w.Write([]byte(`{"clusters":[{"clusterId":"same","displayName":"first"},{"clusterId":"same","displayName":"second"}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"same","displayName":"first"},{"clusterId":"same","displayName":"second"}]}`))
 			default:
-				w.Write([]byte(`{"clusters":[{"clusterId":"second-id","displayName":"second"},{"clusterId":"first-id","displayName":"first"}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"second-id","displayName":"second"},{"clusterId":"first-id","displayName":"first"}]}`))
 			}
 		case "GET /v1/clusters/first-id":
-			w.Write([]byte(`{"endpoints":{"public":{"host":"gateway01.example"}}}`))
+			_, _ = w.Write([]byte(`{"endpoints":{"public":{"host":"gateway01.example"}}}`))
 		case "GET /v1/clusters/second-id":
 			w.WriteHeader(503)
 		case "GET /v1/clusters:batchGet":
@@ -53,11 +53,11 @@ func TestTiDBBatchProtocol(t *testing.T) {
 			}
 			switch mode.Load() {
 			case 1:
-				w.Write([]byte(`{"clusters":[{"clusterId":"first-id","state":"CREATING"},{"clusterId":"second-id","state":"ACTIVE","userPrefix":"second"}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"first-id","state":"CREATING"},{"clusterId":"second-id","state":"ACTIVE","userPrefix":"second"}]}`))
 			case 2:
-				w.Write([]byte(`{"clusters":[{"clusterId":"foreign","state":"ACTIVE","userPrefix":"foreign"}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"foreign","state":"ACTIVE","userPrefix":"foreign"}]}`))
 			default:
-				w.Write([]byte(`{"clusters":[{"clusterId":"first-id","state":"ACTIVE","userPrefix":"first"},{"clusterId":"second-id","state":"ACTIVE","userPrefix":"second","endpoints":{"public":{"host":"gateway02.example"}}}]}`))
+				_, _ = w.Write([]byte(`{"clusters":[{"clusterId":"first-id","state":"ACTIVE","userPrefix":"first"},{"clusterId":"second-id","state":"ACTIVE","userPrefix":"second","endpoints":{"public":{"host":"gateway02.example"}}}]}`))
 			}
 		default:
 			t.Error(r.Method, r.URL.Path)

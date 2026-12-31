@@ -32,9 +32,9 @@ func TestKnowledgeFSIndexBridge(t *testing.T) {
 		path := r.URL.Path
 		if r.Method == "GET" {
 			if strings.Contains(path, "fts_") {
-				w.Write([]byte(`{"status":"ok","result":{"config":{"params":{"vectors":{},"sparse_vectors":{"lexical":{}}}}}}`))
+				_, _ = w.Write([]byte(`{"status":"ok","result":{"config":{"params":{"vectors":{},"sparse_vectors":{"lexical":{}}}}}}`))
 			} else if strings.Contains(path, "dense_") {
-				w.Write([]byte(`{"status":"ok","result":{"config":{"params":{"vectors":{"size":2,"distance":"Cosine"}}}}}`))
+				_, _ = w.Write([]byte(`{"status":"ok","result":{"config":{"params":{"vectors":{"size":2,"distance":"Cosine"}}}}}`))
 			} else {
 				http.NotFound(w, r)
 			}
@@ -63,7 +63,7 @@ func TestKnowledgeFSIndexBridge(t *testing.T) {
 			http.Error(w, "private-qdrant", 500)
 			return
 		}
-		json.NewEncoder(w).Encode(object{"status": "ok", "result": []object{{"id": ids[0], "score": .75}}})
+		_ = json.NewEncoder(w).Encode(object{"status": "ok", "result": []object{{"id": ids[0], "score": .75}}})
 	}))
 	defer provider.Close()
 	d := isolated(t, pgtest.Open(t), modelDaemon(t))

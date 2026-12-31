@@ -76,7 +76,7 @@ func TestArchiveZIP(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw, err := io.ReadAll(f)
-		f.Close()
+		_ = f.Close()
 		if err != nil {
 			t.Fatal(err)
 		}

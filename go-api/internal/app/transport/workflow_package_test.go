@@ -177,7 +177,7 @@ func TestWorkflowAgentPackageAssets(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, err := io.ReadAll(r)
-		r.Close()
+		_ = r.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +201,7 @@ func futurePackage(t *testing.T, data []byte) []byte {
 			t.Fatal(err)
 		}
 		items[f.Name], err = io.ReadAll(r)
-		r.Close()
+		_ = r.Close()
 		if err != nil {
 			t.Fatal(err)
 		}

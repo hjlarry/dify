@@ -94,7 +94,9 @@ func TestMCPRegistrationLimits(t *testing.T) {
 	cfg.MCPRegistrationGlobal = 2
 	const global = "isolated:authorization_server:dcr-global"
 	const key = "isolated:authorization_server:dcr:192.0.2.1"
-	f.redis.Set(key, "0")
+	if err := f.redis.Set(key, "0"); err != nil {
+		t.Error(err)
+	}
 	first := f.expect("POST", registrationPath, `{}`, nil, 400)
 	if payload(first)["error"] != "invalid_redirect_uri" || f.redis.TTL(key) != time.Hour {
 		t.Fatal("missing counter repair")

@@ -174,7 +174,7 @@ func TestMarketplacePackageRetry(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			defer file.Close()
+			defer func() { _ = file.Close() }()
 			if body, err := io.ReadAll(file); err != nil || string(body) != "fixture" {
 				t.Error("invalid package", err)
 			}

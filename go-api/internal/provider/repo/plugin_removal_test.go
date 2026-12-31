@@ -18,7 +18,7 @@ func TestPluginCredentialRemoval(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.Open(t)
 	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	store := repo.Store{Pool: db, Cache: cache, Prefix: "test"}
 	tenant, other := uuid.NewString(), uuid.NewString()
 	const plugin = "vendor/fine_tune"

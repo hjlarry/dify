@@ -24,16 +24,16 @@ func TestAgentBindingFiles(t *testing.T) {
 		switch data["path"] {
 		case "bad":
 			w.WriteHeader(409)
-			fmt.Fprint(w, `{"detail":{"code":"binding_inactive","message":"No session"},"internal":"hidden"}`)
+			_, _ = fmt.Fprint(w, `{"detail":{"code":"binding_inactive","message":"No session"},"internal":"hidden"}`)
 			return
 		case "other":
-			fmt.Fprint(w, `{"path":"file","entries":[],"truncated":false,"token":"hidden"}`)
+			_, _ = fmt.Fprint(w, `{"path":"file","entries":[],"truncated":false,"token":"hidden"}`)
 			return
 		case "partial":
-			fmt.Fprint(w, `{"path":"file","binary":true}`)
+			_, _ = fmt.Fprint(w, `{"path":"file","binary":true}`)
 			return
 		case "large":
-			fmt.Fprint(w, strings.Repeat("x", 4<<20))
+			_, _ = fmt.Fprint(w, strings.Repeat("x", 4<<20))
 			return
 		case "slow":
 			select {
@@ -47,17 +47,17 @@ func TestAgentBindingFiles(t *testing.T) {
 			if data["path"] != "." || len(data) != 2 {
 				t.Error(data)
 			}
-			fmt.Fprint(w, `{"path":".","entries":[{"name":"link","type":"symlink","size":20}],"truncated":false}`)
+			_, _ = fmt.Fprint(w, `{"path":".","entries":[{"name":"link","type":"symlink","size":20}],"truncated":false}`)
 		case "/internal/execution-bindings/files/read":
 			if data["path"] != "a b" || data["max_bytes"] != float64(262144) || len(data) != 3 {
 				t.Error(data)
 			}
-			fmt.Fprint(w, `{"path":"a b","binary":false,"truncated":true,"text":"内容"}`)
+			_, _ = fmt.Fprint(w, `{"path":"a b","binary":false,"truncated":true,"text":"内容"}`)
 		case "/internal/execution-bindings/files/download":
 			if data["path"] != "work/dir" || len(data) != 3 || data["execution_context"].(map[string]any)["agent_id"] != "agent" {
 				t.Error(data)
 			}
-			fmt.Fprint(w, `{"reference":"file-id"}`)
+			_, _ = fmt.Fprint(w, `{"reference":"file-id"}`)
 		default:
 			t.Error(r.URL)
 			w.WriteHeader(404)

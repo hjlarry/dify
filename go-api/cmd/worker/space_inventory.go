@@ -27,7 +27,7 @@ func readControlInputs[T any](path string, allowEmpty bool) ([]T, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer source.Close()
+	defer func() { _ = source.Close() }()
 	reader := bufio.NewReader(source)
 	var out []T
 	for line := 1; ; line++ {

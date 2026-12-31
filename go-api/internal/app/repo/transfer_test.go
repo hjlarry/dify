@@ -81,7 +81,7 @@ func TestImportTransaction(t *testing.T) {
 func TestPendingImportOwnership(t *testing.T) {
 	r := miniredis.RunT(t)
 	cache := redis.NewClient(&redis.Options{Addr: r.Addr()})
-	t.Cleanup(func() { cache.Close() })
+	t.Cleanup(func() { _ = cache.Close() })
 	s := repo.Store{Cache: cache, Prefix: "custom"}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString(), App: uuid.NewString()}
 	p := domain.PendingImport{Tenant: sc.Tenant, Account: sc.Account, Content: "app: {name: Example}"}

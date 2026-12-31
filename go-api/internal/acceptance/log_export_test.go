@@ -161,7 +161,7 @@ func TestLogExportJourney(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw, err := io.ReadAll(res.Body)
-		res.Body.Close()
+		_ = res.Body.Close()
 		if err != nil || res.StatusCode != 200 || !bytes.HasPrefix(raw, []byte("\ufeff")) || !bytes.Contains(raw, []byte(job.expected)) || bytes.Contains(raw, []byte("sys.user_id")) {
 			t.Fatal(job.kind, res.StatusCode, err, string(raw))
 		}

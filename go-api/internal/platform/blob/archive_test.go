@@ -118,7 +118,7 @@ func TestArchiveListTree(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/xml")
 		if q.Get("continuation-token") == "" {
-			io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken><Contents><Key>`+prefix+`manifest.json</Key></Contents></ListBucketResult>`)
+			_, _ = io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken><Contents><Key>`+prefix+`manifest.json</Key></Contents></ListBucketResult>`)
 			return
 		}
 		second := prefix + "task/run.zip"
@@ -128,10 +128,10 @@ func TestArchiveListTree(t *testing.T) {
 		case "unsafe/":
 			second = prefix + "../another/run.zip"
 		case "truncated/":
-			io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken></ListBucketResult>`)
+			_, _ = io.WriteString(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>page2</NextContinuationToken></ListBucketResult>`)
 			return
 		}
-		io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`+second+`</Key></Contents></ListBucketResult>`)
+		_, _ = io.WriteString(w, `<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>`+second+`</Key></Contents></ListBucketResult>`)
 	}))
 	defer server.Close()
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")

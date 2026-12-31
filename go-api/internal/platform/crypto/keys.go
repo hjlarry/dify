@@ -159,7 +159,7 @@ func (k CredentialKeys) DiscardUncommitted(id, public string) error {
 	}
 	if local, ok := objects.(blob.Local); ok {
 		if root, openErr := os.OpenRoot(local.Root); openErr == nil {
-			defer root.Close()
+			defer func() { _ = root.Close() }()
 			_ = root.Remove(filepath.Dir(path))
 		}
 	}

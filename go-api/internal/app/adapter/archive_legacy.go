@@ -46,7 +46,7 @@ func readLegacyMember(ctx context.Context, f *zip.File, table string, entry lega
 	if err != nil {
 		return nil, err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	digest := md5.New()
 	lines := bufio.NewReader(io.TeeReader(src, digest))
 	var rows []archive.Record
@@ -106,7 +106,9 @@ func (a ArchiveFiles) ReadLegacyHistory(ctx context.Context, r archive.LegacyRun
 		return nil, err
 	}
 	raw, err := io.ReadAll(src)
-	src.Close()
+	if closeErr := src.Close(); err == nil {
+		err = closeErr
+	}
 	var m legacyManifest
 	if err != nil || json.Unmarshal(raw, &m) != nil || m.Version != "1.0" || m.Tenant != r.Tenant || m.App != r.App ||
 		m.Run != r.ID || m.Flow != r.Flow || len(m.Tables) != len(archive.TableNames()) {

@@ -47,7 +47,7 @@ func newRecipient(kind string, attrs engine.Fields) domain.Recipient {
 	attrs["TYPE"] = kind
 	data, _ := json.Marshal(attrs)
 	var token [16]byte
-	rand.Read(token[:])
+	_, _ = rand.Read(token[:])
 	return domain.Recipient{ID: uuid.NewString(), Kind: kind, Payload: data, Token: base64.RawURLEncoding.EncodeToString(token[:])}
 }
 

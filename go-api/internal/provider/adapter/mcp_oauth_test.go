@@ -28,19 +28,19 @@ func TestMCPOAuth(t *testing.T) {
 			if r.Header.Get("MCP-Protocol-Version") != "2025-11-25" || r.URL.RawQuery != "" {
 				t.Error("metadata request")
 			}
-			fmt.Fprintf(w, `{"authorization_servers":[%q],"scopes_supported":["resource"]}`, base+"/auth")
+			_, _ = fmt.Fprintf(w, `{"authorization_servers":[%q],"scopes_supported":["resource"]}`, base+"/auth")
 		case "/.well-known/oauth-authorization-server":
 			http.NotFound(w, r)
 		case "/.well-known/openid-configuration":
-			fmt.Fprint(w, "{}")
+			_, _ = fmt.Fprint(w, "{}")
 		case "/.well-known/openid-configuration/auth":
-			fmt.Fprintf(w, `{"token_endpoint":%q,"authorization_endpoint":%q,"registration_endpoint":%q,"grant_types_supported":["authorization_code","refresh_token"],"response_types_supported":["code"],"scopes_supported":["other"]}`, base+"/token", base+"/authorize", base+"/register")
+			_, _ = fmt.Fprintf(w, `{"token_endpoint":%q,"authorization_endpoint":%q,"registration_endpoint":%q,"grant_types_supported":["authorization_code","refresh_token"],"response_types_supported":["code"],"scopes_supported":["other"]}`, base+"/token", base+"/authorize", base+"/register")
 		case "/register":
 			var body domain.Object
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body["client_name"] != "Dify" || body["redirect_uris"].([]any)[0] != redirect {
 				t.Error("registration")
 			}
-			fmt.Fprint(w, `{"client_id":"demo","client_secret":"secret"}`)
+			_, _ = fmt.Fprint(w, `{"client_id":"demo","client_secret":"secret"}`)
 		case "/token":
 			if r.Method != "POST" || r.ParseForm() != nil {
 				t.Error("token request")
@@ -64,7 +64,7 @@ func TestMCPOAuth(t *testing.T) {
 			default:
 				t.Error("grant type")
 			}
-			fmt.Fprint(w, `{"access_token":"access","token_type":"Bearer","expires_in":3600,"scope":"files list","refresh_token":"new-refresh"}`)
+			_, _ = fmt.Fprint(w, `{"access_token":"access","token_type":"Bearer","expires_in":3600,"scope":"files list","refresh_token":"new-refresh"}`)
 		case "/failure":
 			http.Error(w, "sensitive body", 400)
 		default:

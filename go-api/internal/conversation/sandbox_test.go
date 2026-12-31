@@ -86,7 +86,7 @@ func TestConsoleAgentSandbox(t *testing.T) {
 			}
 			res := h.request("GET", link.RequestURI(), nil, 200)
 			b, err := io.ReadAll(res.Body)
-			res.Body.Close()
+			_ = res.Body.Close()
 			if err != nil || string(b) != "abc" {
 				t.Fatal(string(b), err)
 			}

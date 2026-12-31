@@ -33,7 +33,7 @@ func (v *Oracle) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.db != nil {
-		v.db.Close()
+		_ = v.db.Close()
 		v.db = nil
 	}
 }
@@ -206,7 +206,7 @@ func (c oracleTable) mutate(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return vectorDBError(ctx, err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// 1.21.1 has no primary key. Serialize the ownership check and
 	// replacement so concurrent retries cannot create duplicate points.
 	if _, err = tx.ExecContext(ctx, "LOCK TABLE "+c.name+" IN SHARE ROW EXCLUSIVE MODE"); err != nil {
@@ -281,7 +281,7 @@ func (v *Oracle) Upsert(ctx context.Context, k domain.Index, points []domain.Poi
 		if err != nil {
 			return vectorDBError(ctx, err)
 		}
-		defer stmt.Close()
+		defer func() { _ = stmt.Close() }()
 		for _, p := range points {
 			meta, err := oracleJSON(p.VectorMetadata)
 			if err != nil {
@@ -337,7 +337,7 @@ func (v *Oracle) VerifyAndPrune(ctx context.Context, k domain.Index, nodes []str
 		if err != nil {
 			return vectorDBError(ctx, err)
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var id, node string
 			if err = rows.Scan(&id, &node); err != nil {
@@ -405,7 +405,7 @@ func (v *Oracle) Search(ctx context.Context, k domain.Index, q domain.VectorQuer
 	if err != nil {
 		return nil, vectorDBError(ctx, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []domain.Point
 	for rows.Next() {
 		var p domain.Point

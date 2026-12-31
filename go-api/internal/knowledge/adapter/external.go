@@ -43,7 +43,7 @@ func (c *ExternalClient) Check(ctx context.Context, s domain.ExternalSettings) e
 	if err != nil {
 		return domain.Invalid("Failed to connect to the external knowledge endpoint.")
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	switch response.StatusCode {
 	case 401, 403:
 		return domain.Invalid("Forbidden: Authorization failed with the provided api_key")
@@ -67,7 +67,7 @@ func (c *ExternalClient) Retrieve(ctx context.Context, q domain.ExternalRequest)
 	if err != nil {
 		return nil, domain.ErrRetrieval
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 {
 		return nil, domain.ErrRetrieval
 	}

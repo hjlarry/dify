@@ -89,7 +89,7 @@ func TestLegacyDocumentReadProjections(t *testing.T) {
 		t.Fatal(err)
 	}
 	content, err := io.ReadAll(f)
-	f.Close()
+	_ = f.Close()
 	if err != nil || string(content) != "示例" {
 		t.Fatal(err, string(content))
 	}

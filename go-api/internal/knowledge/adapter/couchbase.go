@@ -26,7 +26,7 @@ func (v *Couchbase) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.cluster != nil {
-		v.cluster.Close(nil)
+		_ = v.cluster.Close(nil)
 		v.cluster = nil
 		v.latest = nil
 	}
@@ -306,7 +306,7 @@ func (v *Couchbase) VerifyAndPrune(ctx context.Context, k domain.Index, ids []st
 	if e != nil {
 		return vectorDBError(ctx, e)
 	}
-	defer scan.Close()
+	defer func() { _ = scan.Close() }()
 	versions := make(map[string]gocb.Cas)
 	for item := scan.Next(); item != nil; item = scan.Next() {
 		var d couchValue
@@ -391,7 +391,7 @@ func (v *Couchbase) Search(ctx context.Context, k domain.Index, q domain.VectorQ
 	if e != nil {
 		return nil, vectorDBError(ctx, e)
 	}
-	defer res.Close()
+	defer func() { _ = res.Close() }()
 	var out []domain.Point
 	for res.Next() {
 		hit := res.Row()

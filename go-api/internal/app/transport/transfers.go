@@ -66,7 +66,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, sc domain.Scope) err
 		httpserver.WriteJSON(w, 200, domain.View{"data": result.YAML})
 		return nil
 	}
-	defer result.Archive.Close()
+	defer func() { _ = result.Archive.Close() }()
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": result.Filename}))
 	w.Header().Set("Content-Length", strconv.FormatInt(result.Size, 10))
@@ -117,7 +117,7 @@ func (a API) importApp(w http.ResponseWriter, r *http.Request, s domain.Scope) e
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		err := r.ParseMultipartForm(2 << 20)
 		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
+			defer func() { _ = r.MultipartForm.RemoveAll() }()
 		}
 		if err != nil {
 			var tooBig *http.MaxBytesError
@@ -130,7 +130,7 @@ func (a API) importApp(w http.ResponseWriter, r *http.Request, s domain.Scope) e
 		if err != nil {
 			return domain.Invalid("App package file is required")
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if !strings.HasSuffix(strings.ToLower(info.Filename), ".ifpkg") {
 			return domain.Invalid("App package file must use the .ifpkg extension")
 		}

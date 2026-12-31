@@ -37,13 +37,13 @@ func TestRoleMutationPlan(t *testing.T) {
 	withResourceRBAC(t, f, who["tenant"].(string), who["account"].(string), func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "POST /inner/api/rbac/check-access":
-			fmt.Fprint(w, `{"allowed":true}`)
+			_, _ = fmt.Fprint(w, `{"allowed":true}`)
 		case "GET /inner/api/rbac/my-permissions":
-			fmt.Fprint(w, `{"workspace":{"permission_keys":["workspace.role.manage"]}}`)
+			_, _ = fmt.Fprint(w, `{"workspace":{"permission_keys":["workspace.role.manage"]}}`)
 		case "GET /inner/api/rbac/roles", "GET /inner/api/rbac/access-policies":
-			fmt.Fprint(w, `{"data":[]}`)
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
 		case "GET /inner/api/rbac/role-permissions/catalog":
-			fmt.Fprint(w, `{"groups":[]}`)
+			_, _ = fmt.Fprint(w, `{"groups":[]}`)
 		default:
 			t.Error("unexpected RBAC call", r.Method, r.URL.Path)
 			http.NotFound(w, r)

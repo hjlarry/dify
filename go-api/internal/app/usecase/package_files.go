@@ -94,7 +94,7 @@ func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.Ar
 	if err != nil {
 		return errAgentPackageWrite
 	}
-	defer temporaryPackage{tmp}.Close()
+	defer func() { _ = temporaryPackage{tmp}.Close() }()
 	var dst io.Writer = tmp
 	digest := sha3.New256()
 	if f.IsUpload() {

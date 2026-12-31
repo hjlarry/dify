@@ -20,7 +20,7 @@ func (a *AgentBackend) CheckpointHome(ctx context.Context, in domain.AgentHomeRe
 	if err != nil {
 		return "", err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode == http.StatusNotFound {
 		return "", domain.ErrAgentBinding
 	}
@@ -56,6 +56,6 @@ func (a *AgentBackend) DeleteHome(ctx context.Context, ref string) error {
 	if err != nil {
 		return err
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	return nil
 }

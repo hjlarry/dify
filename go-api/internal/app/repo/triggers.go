@@ -25,7 +25,7 @@ func syncTriggers(ctx context.Context, q *sqlc.Queries, scope domain.Scope, grap
 	for _, item := range items {
 		if item.Kind == "trigger-webhook" {
 			var secret [18]byte
-			rand.Read(secret[:])
+			_, _ = rand.Read(secret[:])
 			err = q.BindWorkflowWebhook(ctx, sqlc.BindWorkflowWebhookParams{Tenant: scope.Tenant, App: scope.App, Actor: scope.Account, NodeID: item.Node, WebhookID: base64.RawURLEncoding.EncodeToString(secret[:])})
 			if err != nil {
 				return err

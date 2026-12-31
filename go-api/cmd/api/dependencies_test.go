@@ -112,7 +112,7 @@ dependencies:
 		}
 		lookups.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": plugin, "latest_version": "1.2.3", "latest_package_identifier": release, "status": "active"}}}})
+		_ = json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": plugin, "latest_version": "1.2.3", "latest_package_identifier": release, "status": "active"}}}})
 	}))
 	t.Cleanup(market.Close)
 	c.Auth.Config.Marketplace = true
