@@ -81,7 +81,7 @@ Cách chúng tôi ưu tiên:
 
 #### Backend
 
-Để thiết lập dịch vụ backend, vui lòng tham khảo [hướng dẫn](../../api/README.md) chi tiết của chúng tôi trong file `api/README.md`. Tài liệu này chứa hướng dẫn từng bước để giúp bạn khởi chạy backend một cách suôn sẻ.
+Để thiết lập dịch vụ backend, vui lòng tham khảo [hướng dẫn](../../go-api/README.md) chi tiết của chúng tôi trong file `go-api/README.md`. Tài liệu này chứa hướng dẫn từng bước để giúp bạn khởi chạy backend một cách suôn sẻ.
 
 ## Nhận trợ giúp
 

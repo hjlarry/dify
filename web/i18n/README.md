@@ -33,15 +33,15 @@ Do not copy the language registry into documentation. Read the current source fi
 1. Add the locale metadata to `languages.ts`.
 2. Add a matching `web/i18n/locales/<locale>/` directory with every source namespace.
 3. Add the required mappings in `language.ts`.
-4. Keep the backend language and timezone registry in `api/constants/languages.py` aligned when the locale is accepted by backend APIs.
+4. Add the locale and its default timezone to [the backend registry](../../go-api/internal/identity/domain/languages.go) and include [email translations](../../go-api/internal/identity/usecase/email/copy.json).
 5. Run the complete i18n check before submitting the change.
 
 `supportedLocales` is populated from the supported entries in `languages.ts`. `language.ts` exposes the existing `LanguagesSupported` and `I18nText` contracts.
 
 ## Remove a locale
 
-1. Undo the steps above, and remove the locale from `api/locales/email/` and the evaluation template translations.
-2. Add the code to `_REMOVED_LANGUAGES` in `api/constants/languages.py`. Stored accounts, web apps and exported DSLs keep the old code, and the backend must accept it as English instead of rejecting the request.
+1. Undo the additions above, including the email translations.
+2. Keep the old code in `SupportedLanguage` with the English fallback. Stored accounts, published apps and exported DSLs can still use that code.
 3. Keep the language in `content-languages.ts`. Users can still need it for their content.
 
 ## Locale selection

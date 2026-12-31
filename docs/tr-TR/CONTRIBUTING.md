@@ -81,7 +81,7 @@ Frontend hizmetini kurmak için, lütfen `web/README.md` dosyasındaki kapsamlı
 
 #### Backend
 
-Backend hizmetini kurmak için, lütfen `api/README.md` dosyasındaki detaylı [talimatlarımıza](../../api/README.md) bakın. Bu belge, backend'i sorunsuz bir şekilde çalıştırmanıza yardımcı olacak adım adım bir kılavuz içerir.
+Backend hizmetini kurmak için, lütfen `go-api/README.md` dosyasındaki detaylı [talimatlarımıza](../../go-api/README.md) bakın. Bu belge, backend'i sorunsuz bir şekilde çalıştırmanıza yardımcı olacak adım adım bir kılavuz içerir.
 
 ## Yardım Almak
 

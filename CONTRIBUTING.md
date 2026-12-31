@@ -93,7 +93,7 @@ For setting up the frontend service, please refer to our comprehensive [guide](w
 
 #### Backend
 
-For setting up the backend service, kindly refer to our detailed [instructions](api/README.md) in the `api/README.md` file. This document contains step-by-step guidance to help you get the backend up and running smoothly.
+For setting up the backend service, kindly refer to our detailed [instructions](go-api/README.md) in the `go-api/README.md` file. This document contains step-by-step guidance to help you get the backend up and running smoothly.
 
 ## Getting Help
 

@@ -138,5 +138,5 @@ The Dify community can be found on [Discord community], where you can ask questi
 [Vite+]: https://viteplus.dev
 [Vite]: https://vite.dev
 [Vitest]: https://vitest.dev
-[backend setup guide]: ../api/README.md
+[backend setup guide]: ../go-api/README.md
 [pnpm]: https://pnpm.io

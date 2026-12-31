@@ -1,6 +1,6 @@
 # Non-JSON OpenAPI Responses
 
-Scope: endpoints emitted by `api/dev/generate_swagger_specs.py` into the generated `console`, `openapi`, `service`, and `web` specs.
+This inventory covers the `console`, `openapi`, `service`, and `web` endpoints in the [Go API documents](../../go-api/internal/platform/httpserver/apidocs/specs). See [client generation](README.md) for the retained 1.21.1 definitions.
 
 This inventory records non-JSON runtime responses and their schema intent. Legacy declarations may still use JSON placeholders. Explicit binary declarations emit `string` with `format: binary` under the advertised media types while preserving JSON error responses.
 

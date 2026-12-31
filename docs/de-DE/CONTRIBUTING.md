@@ -79,7 +79,7 @@ Für die Einrichtung des Frontend-Service folgen Sie bitte unserer ausführliche
 
 #### Backend
 
-Für die Einrichtung des Backend-Service folgen Sie bitte unseren detaillierten [Anweisungen](../../api/README.md) in der Datei `api/README.md`.
+Für die Einrichtung des Backend-Service folgen Sie bitte unseren detaillierten [Anweisungen](../../go-api/README.md) in der Datei `go-api/README.md`.
 
 ## Hilfe bekommen
 

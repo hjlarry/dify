@@ -81,7 +81,7 @@ Pour configurer le service frontend, veuillez consulter notre [guide complet](..
 
 #### Backend
 
-Pour configurer le service backend, veuillez consulter nos [instructions détaillées](../../api/README.md) dans le fichier `api/README.md`. Ce document contient un guide étape par étape pour vous aider à faire fonctionner le backend sans problème.
+Pour configurer le service backend, veuillez consulter nos [instructions détaillées](../../go-api/README.md) dans le fichier `go-api/README.md`. Ce document contient un guide étape par étape pour vous aider à faire fonctionner le backend sans problème.
 
 ## Obtenir de l'aide
 
