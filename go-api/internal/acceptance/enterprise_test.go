@@ -1,6 +1,7 @@
 package acceptance_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -201,4 +202,67 @@ func TestEnterpriseAppInitialization(t *testing.T) {
 	if reads.Load() != 6 || len(writes) != 0 {
 		t.Fatal("unexpected policy calls", reads.Load(), len(writes))
 	}
+}
+
+// A member can lose the last workspace between two sign-ins. Console
+// admission must not leave behind an initialized account or issue a session.
+func TestEnterpriseLoginAfterLastWorkspaceRemoval(t *testing.T) {
+	pg := pgtest.Open(t)
+	d := isolated(t, pg, modelDaemon(t))
+	stop := d.start("api")
+	const email = "former@example.test"
+	const password = "Pass123456!"
+	d.JSON("POST", "setup", object{"name": "Former", "email": email, "password": password, "language": "en-US"}, 201)
+	stop()
+	pgtest.Exec(t, pg, "DELETE FROM tenant_account_joins WHERE account_id IN (SELECT id FROM accounts WHERE email=$1)", email)
+	pgtest.Exec(t, pg, "UPDATE accounts SET status='uninitialized',last_login_at=NULL,initialized_at=NULL WHERE email=$1", email)
+	var allow atomic.Bool
+	var used atomic.Int32
+	used.Store(1)
+	ee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/inner/api/info" || r.Method != "GET" || r.Header.Get("Enterprise-Api-Secret-Key") != "local" {
+			t.Error("unexpected enterprise request", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(object{"EnableEmailPasswordLogin": true, "IsAllowCreateWorkspace": allow.Load(), "License": object{"status": "active", "workspaces": object{"enabled": true, "limit": 1, "used": used.Load()}}})
+	}))
+	t.Cleanup(ee.Close)
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=local", "WEBAPP_ACCOUNT_PASSPORT_ENABLED=true")
+	d.start("api")
+	login := object{"email": email, "password": base64.StdEncoding.EncodeToString([]byte(password))}
+	for _, tc := range []struct {
+		allow bool
+		used  int32
+		want  int
+	}{{false, 1, 200}, {true, 1, 400}, {true, 0, 200}} {
+		allow.Store(tc.allow)
+		used.Store(tc.used)
+		got := d.JSON("POST", "login", login, tc.want)
+		if tc.want == 400 {
+			if got["code"] != "limit_exceeded" {
+				t.Fatal(got)
+			}
+		} else if got["result"] != "fail" || got["data"] != "workspace not found, please contact system admin to invite you to join in a workspace" {
+			t.Fatal(got)
+		}
+		d.JSON("GET", "account/profile", nil, 401)
+	}
+	check := func(login bool) {
+		t.Helper()
+		var intact bool
+		err := pg.QueryRow(t.Context(), `SELECT status='uninitialized' AND initialized_at IS NULL AND (last_login_at IS NOT NULL)=$2
+		  AND NOT EXISTS(SELECT 1 FROM tenant_account_joins j WHERE j.account_id=a.id)
+		  FROM accounts a WHERE email=$1`, email, login).Scan(&intact)
+		if err != nil || !intact {
+			t.Fatal("account or membership changed", login, err)
+		}
+	}
+	check(false)
+	login["mode"] = "end_user"
+	if got := d.JSON("POST", "login", login, 200); got["result"] != "success" {
+		t.Fatal(got)
+	}
+	check(true)
 }

@@ -45,10 +45,10 @@ func TestAccessRetryBudget(t *testing.T) {
 			t.Fatal(n, s.job, err)
 		}
 		if n < 3 {
-			if s.job.Attempts != n+1 || s.delay != time.Minute {
+			if s.job.Attempts != n+1 || s.delay != time.Minute || accessSyncError(err) != "retry" {
 				t.Fatal(s.job, s.delay)
 			}
-		} else if s.delay != 0 || !errors.Is(err, errSyncExhausted) {
+		} else if s.delay != 0 || !errors.Is(err, errSyncExhausted) || accessSyncError(err) != "attempts_exhausted" {
 			t.Fatal(err, s.delay)
 		}
 	}
