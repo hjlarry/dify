@@ -126,6 +126,16 @@ Each creation request first reserves names and credentials in PostgreSQL. No pas
 
 After verifying the integration and freezing legacy ACL writes, set `KNOWLEDGE_FS_LIFECYCLE_WORKER_ENABLED`, `KNOWLEDGE_FS_INTEGRATED_PROVISION_READY` and `KNOWLEDGE_FS_LEGACY_ACL_FREEZE_READY` to true alongside capability v2. The Go worker reads the existing PostgreSQL lifecycle outbox. By default it polls every 15 seconds, claims up to 25 commands per pass and leases each for 60 seconds. Turning off `KNOWLEDGE_FS_ENABLED` prevents new provisioning while keeping cleanup and revocation available with the lifecycle flags enabled. Keep the external runtime running through deletion.
 
+When every selected KnowledgeFS space returns zero candidates, a Workflow
+retrieval with text queues one quality report per space. The Worker rechecks
+the original principal and app binding, then calls the external classification
+endpoint with a fresh grant. Query text and the original retrieval trace ID
+can remain in Redis for up to 24 hours. Delivery is best effort. A miss has a
+stable event ID across the initial send and three retries (30, 60 and 120
+seconds). Each attempt has a 50-second deadline. A space needs a reasoning
+model for classification. A failed report never replaces a successful empty
+workflow result.
+
 #### Optional KnowledgeFS background jobs
 
 The sample Community stack leaves this off. In Enterprise and Cloud, the Go worker owns the Redis queues, leases, retries and periodic scans. The external KnowledgeFS runtime still owns execution. Each queue starts a private Node process on demand. The upstream filename and wire mode contain `celery`, but these queues require no Celery service. Drain previous publishers and consumers before switching.

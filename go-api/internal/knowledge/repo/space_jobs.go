@@ -128,3 +128,30 @@ func (s *SpaceJobs) Settle(ctx context.Context, j domain.SpaceJob, retry time.Du
 	}
 	return s.queue(j.Queue).Settle(ctx, j.ID, j.Receipt, j, retry)
 }
+
+func (s *Store) misses() db.DeliveryQueue {
+	return (&SpaceJobs{Cache: s.Cache, Prefix: s.Prefix}).queue("workflow-misses")
+}
+func (s *Store) EnqueueMiss(ctx context.Context, j domain.MissJob) error {
+	if !j.Valid() || j.Retries != 0 {
+		return domain.ErrSpaceRequest
+	}
+	return s.misses().Enqueue(ctx, j.Event.EventID, j, 24*time.Hour)
+}
+func (s *Store) ClaimMiss(ctx context.Context) (*domain.MissJob, error) {
+	var j domain.MissJob
+	receipt, err := s.misses().Claim(ctx, &j, func(id string) bool { return j.Valid() && j.Event.EventID == id })
+	if err != nil || receipt == "" {
+		return nil, err
+	}
+	j.Receipt = receipt
+	return &j, nil
+}
+func (s *Store) SettleMiss(ctx context.Context, j domain.MissJob, retry bool) error {
+	var delay time.Duration
+	if retry && j.Retries < 3 {
+		delay = 30 * time.Second << j.Retries
+		j.Retries++
+	}
+	return s.misses().Settle(ctx, j.Event.EventID, j.Receipt, j, delay)
+}

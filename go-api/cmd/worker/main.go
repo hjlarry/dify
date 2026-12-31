@@ -203,6 +203,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if b.Knowledge.Spaces != nil {
 		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
 		group.Go(func() error {
+			return jobs.Run(work, "go:knowledge_fs:workflow-misses", 2*time.Second, func(ctx context.Context) error { return b.Knowledge.RunMisses(ctx, cfg.SpaceLifecycle.Batch) })
+		})
+		group.Go(func() error {
 			return jobs.Run(work, "go:knowledge_fs:finish-source", 2*time.Second, func(ctx context.Context) error {
 				return b.Knowledge.RunSourceFinishes(ctx, cfg.SpaceLifecycle.Batch)
 			})

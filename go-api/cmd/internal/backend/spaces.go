@@ -109,11 +109,13 @@ func (b *Backend) openSpaces(cfg config.Config, mux *http.ServeMux) error {
 		b.Knowledge.SpaceGate = gate
 		b.Knowledge.Spaces = gateway
 		b.Knowledge.SendInvestigation = client.CaptureInvestigation
+		b.Knowledge.SendMiss = client.CaptureRetrievalMiss
 		b.Knowledge.ReadKnowledge = client.ReadKnowledge
 		b.Knowledge.ReadFiles = client.ReadFiles
 		b.Knowledge.ProductJSON = client.ProductJSON
 		b.Knowledge.ProductStream = client.ProductStream
 		b.Workflows.Runtime.Retrieval.Space = client.Retrieve
+		b.Workflows.Runtime.Retrieval.Capture = b.Knowledge.QueueMiss
 	}
 	if cfg.SpaceBackground.Enabled {
 		if err := cfg.SpaceBackground.Validate(); err != nil {

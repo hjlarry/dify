@@ -10,6 +10,9 @@ type SpaceAdministration interface {
 	SpaceAppBindings(context.Context, domain.SpaceSubject, *domain.SpaceAppBindingChange) ([]domain.SpaceAppBinding, error)
 	LinkedAppCount(context.Context, domain.SpaceSubject, string) (int64, error)
 	InitialSourceStore
+	EnqueueMiss(context.Context, domain.MissJob) error
+	ClaimMiss(context.Context) (*domain.MissJob, error)
+	SettleMiss(context.Context, domain.MissJob, bool) error
 	EnqueueSourceFinish(context.Context, domain.SourceFinish) error
 	ClaimSourceFinish(context.Context) (*domain.SourceFinish, error)
 	SettleSourceFinish(context.Context, domain.SourceFinish, bool) error
