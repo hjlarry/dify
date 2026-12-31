@@ -90,3 +90,47 @@ func (s *Store) ArchiveSnapshot(ctx context.Context, b archive.Batch) (archive.S
 	}
 	return data, nil
 }
+
+func (s *Store) RegisterArchive(ctx context.Context, row archive.Stored) error {
+	if uuid.Validate(row.Tenant) != nil || !row.Period.Valid() || row.Runs < 1 || row.Runs > 1<<31-1 || row.Runs != int64(len(row.IDs)) ||
+		row.Rows < row.Runs || row.Bytes < 1 || row.ArchivedAt.IsZero() || row.Deletion != "" ||
+		row.Ref.Bundle != archive.BundleID(row.IDs) || !row.Window.Valid() || row.Shard != row.Window.ShardName() {
+		return archive.ErrScope
+	}
+	n, err := sqlc.New(s.Pool).RegisterHistoryArchive(ctx, sqlc.RegisterHistoryArchiveParams{
+		Tenant: row.Tenant, ArchiveYear: int32(row.Year), ArchiveMonth: int32(row.Month), Shard: row.Shard, Bundle: row.Ref.Bundle,
+		Runs: int32(row.Runs), Rows: row.Rows, Bytes: row.Bytes, ArchivedAt: exportStamp(&row.ArchivedAt)})
+	if err == nil && n != 1 {
+		return archive.ErrDrift
+	}
+	return err
+}
+
+func (s *Store) HistoryPage(ctx context.Context, p archive.Page) ([]archive.CatalogEntry, error) {
+	if !p.Valid() || p.Limit <= 0 {
+		return nil, archive.ErrScope
+	}
+	q := sqlc.New(s.Pool)
+	if p.After != "" {
+		if uuid.Validate(p.After) != nil {
+			return nil, archive.ErrScope
+		}
+		outside, err := q.HistoryCursorOutsideScope(ctx, sqlc.HistoryCursorOutsideScopeParams{CursorID: p.After, ArchiveYear: int32(p.Year), ArchiveMonth: int32(p.Month), Tenants: p.Tenants, Shard: p.Shard})
+		if err != nil {
+			return nil, err
+		}
+		if outside {
+			return nil, archive.ErrScope
+		}
+	}
+	rows, err := q.HistoryArchivePage(ctx, sqlc.HistoryArchivePageParams{CursorID: p.After, ArchiveYear: int32(p.Year), ArchiveMonth: int32(p.Month), Tenants: p.Tenants, Shard: p.Shard, Batch: p.Limit})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]archive.CatalogEntry, len(rows))
+	for i, r := range rows {
+		result[i] = archive.CatalogEntry{Tenant: r.Tenant, Bundle: archive.Bundle{Period: p.Period, Ref: archive.Ref{Shard: r.Shard, Bundle: r.BundleID}, CatalogID: r.ID,
+			Runs: int64(r.WorkflowRunCount), Rows: r.RowCount, Bytes: r.ArchiveBytes, ArchivedAt: r.ArchivedAt.Time}}
+	}
+	return result, nil
+}

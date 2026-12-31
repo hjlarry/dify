@@ -15,3 +15,15 @@ type Inventory struct {
 	Seen    map[string]bool
 	Entries []Stored
 }
+
+type CatalogEntry struct {
+	Tenant string
+	Bundle
+}
+
+type Page struct {
+	Period
+	Tenants      []string
+	After, Shard string
+	Limit        int32
+}

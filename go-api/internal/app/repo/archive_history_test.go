@@ -103,3 +103,62 @@ func TestArchivePages(t *testing.T) {
 		}
 	}
 }
+
+func TestArchiveCatalogRecovery(t *testing.T) {
+	db := pgtest.Open(t)
+	s := &repo.Store{Pool: db}
+	b := archiveHistory(t, db)
+	w := archive.Window{End: b.Runs[0].Created.Add(time.Hour), Shards: 1}
+	row := archive.Stored{Tenant: b.Tenant, Window: w, IDs: b.IDs(), Bundle: archive.Bundle{Period: b.Period, Ref: b.Ref, Runs: 1, Rows: 7, Bytes: 123, ArchivedAt: b.Runs[0].Created}}
+	ctx := t.Context()
+	for i := range 2 {
+		row.Bytes += int64(i)
+		if err := s.RegisterArchive(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := archive.Page{Period: b.Period, Tenants: []string{row.Tenant}, Shard: row.Shard, Limit: 1}
+	entries, err := s.HistoryPage(ctx, p)
+	if err != nil || len(entries) != 1 || entries[0].Bytes != 124 {
+		t.Fatal(entries, err)
+	}
+	p.After = entries[0].CatalogID
+	if entries, err = s.HistoryPage(ctx, p); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+	for i := range 3 {
+		bad := p
+		switch i {
+		case 0:
+			bad.Tenants = []string{uuid.NewString()}
+		case 1:
+			bad.Month++
+		case 2:
+			bad.Shard = "00-of-02"
+		}
+		if _, err := s.HistoryPage(ctx, bad); !errors.Is(err, archive.ErrScope) {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err = s.RequestArchiveDeletion(ctx, b.WorkspaceMonth); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.RegisterArchive(ctx, row); !errors.Is(err, archive.ErrDrift) {
+		t.Fatal("reopened a pending deletion", err)
+	}
+	row.IDs = []string{uuid.NewString()}
+	row.Ref.Bundle = archive.BundleID(row.IDs)
+	if err = s.RegisterArchive(ctx, row); !errors.Is(err, archive.ErrDrift) {
+		t.Fatal("added to a pending month", err)
+	}
+	claimed, err := s.ClaimArchiveDeletion(ctx, b.WorkspaceMonth)
+	if err != nil || len(claimed) != 1 {
+		t.Fatal(claimed, err)
+	}
+	if err = s.FinishArchiveDeletion(ctx, b.WorkspaceMonth, claimed, true); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err = s.HistoryPage(ctx, p); err != nil || len(entries) != 0 {
+		t.Fatal("deleted cursor", entries, err)
+	}
+}

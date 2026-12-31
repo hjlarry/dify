@@ -136,3 +136,149 @@ func (q *Queries) ArchiveHistoryRows(ctx context.Context, arg ArchiveHistoryRows
 	}
 	return items, nil
 }
+
+const historyArchivePage = `-- name: HistoryArchivePage :many
+SELECT a.id::text AS id,a.tenant_id::text AS tenant,a.shard,a.bundle_id,a.workflow_run_count,a.row_count,a.archive_bytes,a.archived_at
+FROM workflow_run_archive_bundles a
+WHERE a.year=$1::int AND a.month=$2::int AND a.deletion_status IS NULL
+ AND (coalesce(cardinality($3::text[]),0)=0 OR a.tenant_id=ANY($3::text[]::uuid[]))
+ AND ($4::text='' OR a.shard=$4::text)
+ AND ($5::text='' OR a.id>nullif($5::text,'')::uuid)
+ORDER BY a.id LIMIT $6::int
+`
+
+type HistoryArchivePageParams struct {
+	ArchiveYear  int32    `json:"archive_year"`
+	ArchiveMonth int32    `json:"archive_month"`
+	Tenants      []string `json:"tenants"`
+	Shard        string   `json:"shard"`
+	CursorID     string   `json:"cursor_id"`
+	Batch        int32    `json:"batch"`
+}
+
+type HistoryArchivePageRow struct {
+	ID               string           `json:"id"`
+	Tenant           string           `json:"tenant"`
+	Shard            string           `json:"shard"`
+	BundleID         string           `json:"bundle_id"`
+	WorkflowRunCount int32            `json:"workflow_run_count"`
+	RowCount         int64            `json:"row_count"`
+	ArchiveBytes     int64            `json:"archive_bytes"`
+	ArchivedAt       pgtype.Timestamp `json:"archived_at"`
+}
+
+func (q *Queries) HistoryArchivePage(ctx context.Context, arg HistoryArchivePageParams) ([]HistoryArchivePageRow, error) {
+	rows, err := q.db.Query(ctx, historyArchivePage,
+		arg.ArchiveYear,
+		arg.ArchiveMonth,
+		arg.Tenants,
+		arg.Shard,
+		arg.CursorID,
+		arg.Batch,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HistoryArchivePageRow{}
+	for rows.Next() {
+		var i HistoryArchivePageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.Shard,
+			&i.BundleID,
+			&i.WorkflowRunCount,
+			&i.RowCount,
+			&i.ArchiveBytes,
+			&i.ArchivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const historyCursorOutsideScope = `-- name: HistoryCursorOutsideScope :one
+SELECT EXISTS(
+ SELECT 1 FROM workflow_run_archive_bundles a WHERE a.id=$1::text::uuid AND (
+ a.year<>$2::int OR a.month<>$3::int OR
+ (coalesce(cardinality($4::text[]),0)>0 AND a.tenant_id<>ALL($4::text[]::uuid[])) OR
+ ($5::text<>'' AND a.shard<>$5::text))
+)::boolean AS outside
+`
+
+type HistoryCursorOutsideScopeParams struct {
+	CursorID     string   `json:"cursor_id"`
+	ArchiveYear  int32    `json:"archive_year"`
+	ArchiveMonth int32    `json:"archive_month"`
+	Tenants      []string `json:"tenants"`
+	Shard        string   `json:"shard"`
+}
+
+// A saved cursor may be gone after permanent archive deletion.
+func (q *Queries) HistoryCursorOutsideScope(ctx context.Context, arg HistoryCursorOutsideScopeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, historyCursorOutsideScope,
+		arg.CursorID,
+		arg.ArchiveYear,
+		arg.ArchiveMonth,
+		arg.Tenants,
+		arg.Shard,
+	)
+	var outside bool
+	err := row.Scan(&outside)
+	return outside, err
+}
+
+const registerHistoryArchive = `-- name: RegisterHistoryArchive :execrows
+WITH locked AS MATERIALIZED (
+ SELECT id, deletion_status FROM workflow_run_archive_bundles
+ WHERE tenant_id=$1::text::uuid AND year=$2::int AND month=$3::int
+ ORDER BY id FOR UPDATE
+)
+INSERT INTO workflow_run_archive_bundles AS target
+ (tenant_id,year,month,shard,bundle_id,workflow_run_count,row_count,archive_bytes,archived_at)
+SELECT $1::text::uuid,$2::int,$3::int,
+ $4::text,$5::text,$6::int,$7::bigint,$8::bigint,$9::timestamp
+WHERE NOT EXISTS(SELECT 1 FROM locked WHERE deletion_status IS NOT NULL)
+ON CONFLICT (tenant_id,year,month,shard,bundle_id) DO UPDATE SET
+ workflow_run_count=excluded.workflow_run_count,row_count=excluded.row_count,archive_bytes=excluded.archive_bytes,
+ archived_at=excluded.archived_at,updated_at=CURRENT_TIMESTAMP
+WHERE target.deletion_status IS NULL
+`
+
+type RegisterHistoryArchiveParams struct {
+	Tenant       string           `json:"tenant"`
+	ArchiveYear  int32            `json:"archive_year"`
+	ArchiveMonth int32            `json:"archive_month"`
+	Shard        string           `json:"shard"`
+	Bundle       string           `json:"bundle"`
+	Runs         int32            `json:"runs"`
+	Rows         int64            `json:"rows"`
+	Bytes        int64            `json:"bytes"`
+	ArchivedAt   pgtype.Timestamp `json:"archived_at"`
+}
+
+// Do not resurrect a month already marked for owner deletion. Use the
+// same row order as RequestArchiveDeletion.
+func (q *Queries) RegisterHistoryArchive(ctx context.Context, arg RegisterHistoryArchiveParams) (int64, error) {
+	result, err := q.db.Exec(ctx, registerHistoryArchive,
+		arg.Tenant,
+		arg.ArchiveYear,
+		arg.ArchiveMonth,
+		arg.Shard,
+		arg.Bundle,
+		arg.Runs,
+		arg.Rows,
+		arg.Bytes,
+		arg.ArchivedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

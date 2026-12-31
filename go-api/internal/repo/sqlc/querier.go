@@ -703,8 +703,11 @@ type Querier interface {
 	HasPluginUpgrades(ctx context.Context, windowStart int32) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	HasWorkspaceManager(ctx context.Context, tenant string) (bool, error)
+	HistoryArchivePage(ctx context.Context, arg HistoryArchivePageParams) ([]HistoryArchivePageRow, error)
 	HistoryCallContents(ctx context.Context, arg HistoryCallContentsParams) ([]HistoryCallContentsRow, error)
 	HistoryCallMessages(ctx context.Context, arg HistoryCallMessagesParams) ([]AgentCallMessage, error)
+	// A saved cursor may be gone after permanent archive deletion.
+	HistoryCursorOutsideScope(ctx context.Context, arg HistoryCursorOutsideScopeParams) (bool, error)
 	HistoryMessageRoots(ctx context.Context, arg HistoryMessageRootsParams) ([]string, error)
 	HitDocuments(ctx context.Context, arg HitDocumentsParams) ([]HitDocumentsRow, error)
 	ImportDocument(ctx context.Context, arg ImportDocumentParams) (string, error)
@@ -1203,6 +1206,9 @@ type Querier interface {
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
+	// Do not resurrect a month already marked for owner deletion. Use the
+	// same row order as RequestArchiveDeletion.
+	RegisterHistoryArchive(ctx context.Context, arg RegisterHistoryArchiveParams) (int64, error)
 	RegisterMCPClient(ctx context.Context, arg RegisterMCPClientParams) error
 	RegisteredPackageFiles(ctx context.Context, arg RegisteredPackageFilesParams) ([]string, error)
 	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)

@@ -30,3 +30,39 @@ UNION ALL SELECT 'workflow_pause_reasons',row_to_json(x)::text FROM workflow_pau
  WHERE x.pause_id IN (SELECT id FROM pauses) OR x.pause_id=ANY(sqlc.arg(pauses)::text[]::uuid[]) OR x.id=ANY(sqlc.arg(reasons)::text[]::uuid[])
 UNION ALL SELECT 'workflow_trigger_logs',row_to_json(t)::text FROM workflow_trigger_logs t
  WHERE t.workflow_run_id=ANY(sqlc.arg(runs)::text[]::uuid[]) OR t.id=ANY(sqlc.arg(triggers)::text[]::uuid[]);
+
+-- Do not resurrect a month already marked for owner deletion. Use the
+-- same row order as RequestArchiveDeletion.
+-- name: RegisterHistoryArchive :execrows
+WITH locked AS MATERIALIZED (
+ SELECT id, deletion_status FROM workflow_run_archive_bundles
+ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND year=sqlc.arg(archive_year)::int AND month=sqlc.arg(archive_month)::int
+ ORDER BY id FOR UPDATE
+)
+INSERT INTO workflow_run_archive_bundles AS target
+ (tenant_id,year,month,shard,bundle_id,workflow_run_count,row_count,archive_bytes,archived_at)
+SELECT sqlc.arg(tenant)::text::uuid,sqlc.arg(archive_year)::int,sqlc.arg(archive_month)::int,
+ sqlc.arg(shard)::text,sqlc.arg(bundle)::text,sqlc.arg(runs)::int,sqlc.arg(rows)::bigint,sqlc.arg(bytes)::bigint,sqlc.arg(archived_at)::timestamp
+WHERE NOT EXISTS(SELECT 1 FROM locked WHERE deletion_status IS NOT NULL)
+ON CONFLICT (tenant_id,year,month,shard,bundle_id) DO UPDATE SET
+ workflow_run_count=excluded.workflow_run_count,row_count=excluded.row_count,archive_bytes=excluded.archive_bytes,
+ archived_at=excluded.archived_at,updated_at=CURRENT_TIMESTAMP
+WHERE target.deletion_status IS NULL;
+
+-- A saved cursor may be gone after permanent archive deletion.
+-- name: HistoryCursorOutsideScope :one
+SELECT EXISTS(
+ SELECT 1 FROM workflow_run_archive_bundles a WHERE a.id=sqlc.arg(cursor_id)::text::uuid AND (
+ a.year<>sqlc.arg(archive_year)::int OR a.month<>sqlc.arg(archive_month)::int OR
+ (coalesce(cardinality(sqlc.arg(tenants)::text[]),0)>0 AND a.tenant_id<>ALL(sqlc.arg(tenants)::text[]::uuid[])) OR
+ (sqlc.arg(shard)::text<>'' AND a.shard<>sqlc.arg(shard)::text))
+)::boolean AS outside;
+
+-- name: HistoryArchivePage :many
+SELECT a.id::text AS id,a.tenant_id::text AS tenant,a.shard,a.bundle_id,a.workflow_run_count,a.row_count,a.archive_bytes,a.archived_at
+FROM workflow_run_archive_bundles a
+WHERE a.year=sqlc.arg(archive_year)::int AND a.month=sqlc.arg(archive_month)::int AND a.deletion_status IS NULL
+ AND (coalesce(cardinality(sqlc.arg(tenants)::text[]),0)=0 OR a.tenant_id=ANY(sqlc.arg(tenants)::text[]::uuid[]))
+ AND (sqlc.arg(shard)::text='' OR a.shard=sqlc.arg(shard)::text)
+ AND (sqlc.arg(cursor_id)::text='' OR a.id>nullif(sqlc.arg(cursor_id)::text,'')::uuid)
+ORDER BY a.id LIMIT sqlc.arg(batch)::int;
