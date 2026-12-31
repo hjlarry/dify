@@ -65,7 +65,7 @@ func traceEndpoint(name string, values provider.Credentials) (telemetry.Destinat
 		}
 		u.Path += "/v1/traces"
 	}
-	return telemetry.Destination{Endpoint: u.String(), Headers: headers}, nil
+	return telemetry.Destination{Provider: name, Endpoint: u.String(), Headers: headers}, nil
 }
 
 type TraceVerifier interface {

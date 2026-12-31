@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
 	sdk "go.opentelemetry.io/otel/sdk/trace"
+	otlp "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 )
@@ -15,9 +18,9 @@ import (
 // A Scope is populated from authenticated application or worker state.
 type Scope struct{ Tenant, App string }
 type Destination struct {
-	Endpoint string
-	Headers  map[string]string
-	Updated  time.Time
+	Endpoint, Provider string
+	Headers            map[string]string
+	Updated            time.Time
 }
 type Resolve func(context.Context, Scope) (Destination, error)
 
@@ -83,13 +86,7 @@ func (a applications) ExportSpans(ctx context.Context, spans []sdk.ReadOnlySpan)
 }
 
 func (a applications) send(ctx context.Context, d Destination, spans []sdk.ReadOnlySpan) error {
-	if _, err := endpoint(d.Endpoint); err != nil {
-		return err
-	}
-	client := &http.Client{Timeout: a.timeout, Transport: scopedHeaders{base: a.transport, dest: d},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	exp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(d.Endpoint), otlptracehttp.WithHTTPClient(client),
-		otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false}), otlptracehttp.WithTimeout(a.timeout))
+	exp, err := otlptrace.New(ctx, batchClient{applications: a, dest: d})
 	if err != nil {
 		return errExport
 	}
@@ -97,27 +94,30 @@ func (a applications) send(ctx context.Context, d Destination, spans []sdk.ReadO
 	return errors.Join(err, exp.Shutdown(ctx))
 }
 
-// The official exporter also reads deployment OTEL_* environment headers.
-// Rebuild headers at the final HTTP boundary, never forwarding credentials
-// or cookies belonging to the system collector to an app-configured host.
-type scopedHeaders struct {
-	base http.RoundTripper
+// Let the official SDK map spans to OTLP. Own the request so a retryable
+// response can be distinguished from an ambiguous write.
+type batchClient struct {
+	applications
 	dest Destination
 }
 
-func (t scopedHeaders) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.URL.String() != t.dest.Endpoint {
-		return nil, errConfig
+func (c batchClient) Start(context.Context) error {
+	_, err := endpoint(c.dest.Endpoint)
+	return err
+}
+
+// The batch borrows its transport. applications.Shutdown owns it.
+func (c batchClient) Stop(ctx context.Context) error { return ctx.Err() }
+
+func (a applications) post(ctx context.Context, d Destination, body []byte) DeliveryOutcome {
+	client := &http.Client{Timeout: a.timeout, Transport: a.transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return SendTrace(ctx, client, d.Provider, d, body)
+}
+
+func (c batchClient) UploadTraces(ctx context.Context, spans []*tracepb.ResourceSpans) error {
+	body, err := proto.Marshal(&otlp.ExportTraceServiceRequest{ResourceSpans: spans})
+	if err != nil || c.post(ctx, c.dest, body) != TraceAcknowledged {
+		return errExport
 	}
-	req := r.Clone(r.Context())
-	req.Header = make(http.Header)
-	for _, key := range []string{"Content-Type", "Content-Encoding"} {
-		if value := r.Header.Get(key); value != "" {
-			req.Header.Set(key, value)
-		}
-	}
-	for k, v := range t.dest.Headers {
-		req.Header.Set(k, v)
-	}
-	return t.base.RoundTrip(req)
+	return nil
 }
