@@ -94,7 +94,7 @@ func (s *Store) traceNodes(ctx context.Context, snap domain.TraceSnapshot, previ
 		}
 		seen[r.Execution] = true
 		n := domain.TraceNode{
-			ID: r.Execution, Workflow: r.Workflow, Node: r.NodeID, Type: r.NodeType, Title: r.Title, Status: r.Status, Failure: traceString(r.Error),
+			ID: r.Execution, Execution: r.GraphExecution, Index: int64(r.NodeIndex), Elapsed: r.ElapsedTime, Workflow: r.Workflow, Node: r.NodeID, Type: r.NodeType, Title: r.Title, Status: r.Status, Failure: traceString(r.Error),
 			Predecessor: traceString(r.PredecessorNodeID), ToolParent: r.Parent, Start: r.CreatedAt.Time, End: r.FinishedAt.Time,
 		}
 		if preview || !r.FinishedAt.Valid {

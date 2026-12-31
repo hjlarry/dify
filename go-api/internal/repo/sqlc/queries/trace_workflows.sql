@@ -36,7 +36,8 @@ WITH RECURSIVE selected AS (
  AND child.triggered_from_node_execution_id=coalesce(nullif(p.node_execution_id,''),p.id::text)
  WHERE NOT sqlc.arg(preview)::boolean AND p.node_type='tool' AND child.status<>'paused'
 )
-SELECT n.id::text AS execution,n.workflow_id::text AS workflow,n.node_id,n.node_type,n.title,n.predecessor_node_id,
+SELECT n.id::text AS execution,coalesce(nullif(n.node_execution_id,''),n.id::text)::text AS graph_execution,
+ n.index AS node_index,n.workflow_id::text AS workflow,n.node_id,n.node_type,n.title,n.predecessor_node_id,
  n.status,n.error,n.created_at,n.finished_at,n.elapsed_time,n.inputs,n.process_data,n.outputs,n.execution_metadata,
  s.parent::text AS parent,coalesce(files.payloads,'[]'::json)::json AS payloads
 FROM selected s JOIN workflow_node_executions n ON n.id=s.id
@@ -46,3 +47,12 @@ LEFT JOIN LATERAL (
  WHERE f.node_execution_id=n.id AND f.tenant_id=n.tenant_id AND f.app_id=n.app_id
 ) files ON true
 ORDER BY n.created_at,n.index,n.id;
+
+-- name: TraceDraftIdentity :one
+SELECT n.created_by::text AS actor,a.name AS app_name,t.name AS workspace_name
+FROM workflow_node_executions n
+JOIN apps a ON a.id=n.app_id AND a.tenant_id=n.tenant_id
+JOIN tenants t ON t.id=n.tenant_id
+WHERE n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid
+ AND n.id=sqlc.arg(source)::text::uuid AND n.triggered_from='single-step'
+ AND n.workflow_run_id IS NULL AND n.finished_at IS NOT NULL;

@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const traceDraftIdentity = `-- name: TraceDraftIdentity :one
+SELECT n.created_by::text AS actor,a.name AS app_name,t.name AS workspace_name
+FROM workflow_node_executions n
+JOIN apps a ON a.id=n.app_id AND a.tenant_id=n.tenant_id
+JOIN tenants t ON t.id=n.tenant_id
+WHERE n.tenant_id=$1::text::uuid AND n.app_id=$2::text::uuid
+ AND n.id=$3::text::uuid AND n.triggered_from='single-step'
+ AND n.workflow_run_id IS NULL AND n.finished_at IS NOT NULL
+`
+
+type TraceDraftIdentityParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Source string `json:"source"`
+}
+
+type TraceDraftIdentityRow struct {
+	Actor         string `json:"actor"`
+	AppName       string `json:"app_name"`
+	WorkspaceName string `json:"workspace_name"`
+}
+
+func (q *Queries) TraceDraftIdentity(ctx context.Context, arg TraceDraftIdentityParams) (TraceDraftIdentityRow, error) {
+	row := q.db.QueryRow(ctx, traceDraftIdentity, arg.Tenant, arg.App, arg.Source)
+	var i TraceDraftIdentityRow
+	err := row.Scan(&i.Actor, &i.AppName, &i.WorkspaceName)
+	return i, err
+}
+
 const traceWorkflowNodes = `-- name: TraceWorkflowNodes :many
 WITH RECURSIVE selected AS (
  SELECT n.id, ''::text AS parent
@@ -28,7 +57,8 @@ WITH RECURSIVE selected AS (
  AND child.triggered_from_node_execution_id=coalesce(nullif(p.node_execution_id,''),p.id::text)
  WHERE NOT $3::boolean AND p.node_type='tool' AND child.status<>'paused'
 )
-SELECT n.id::text AS execution,n.workflow_id::text AS workflow,n.node_id,n.node_type,n.title,n.predecessor_node_id,
+SELECT n.id::text AS execution,coalesce(nullif(n.node_execution_id,''),n.id::text)::text AS graph_execution,
+ n.index AS node_index,n.workflow_id::text AS workflow,n.node_id,n.node_type,n.title,n.predecessor_node_id,
  n.status,n.error,n.created_at,n.finished_at,n.elapsed_time,n.inputs,n.process_data,n.outputs,n.execution_metadata,
  s.parent::text AS parent,coalesce(files.payloads,'[]'::json)::json AS payloads
 FROM selected s JOIN workflow_node_executions n ON n.id=s.id
@@ -49,6 +79,8 @@ type TraceWorkflowNodesParams struct {
 
 type TraceWorkflowNodesRow struct {
 	Execution         string           `json:"execution"`
+	GraphExecution    string           `json:"graph_execution"`
+	NodeIndex         int32            `json:"node_index"`
 	Workflow          string           `json:"workflow"`
 	NodeID            string           `json:"node_id"`
 	NodeType          string           `json:"node_type"`
@@ -85,6 +117,8 @@ func (q *Queries) TraceWorkflowNodes(ctx context.Context, arg TraceWorkflowNodes
 		var i TraceWorkflowNodesRow
 		if err := rows.Scan(
 			&i.Execution,
+			&i.GraphExecution,
+			&i.NodeIndex,
 			&i.Workflow,
 			&i.NodeID,
 			&i.NodeType,

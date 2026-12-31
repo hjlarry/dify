@@ -1518,6 +1518,7 @@ type Querier interface {
 	// any concurrent collector that committed while the claimant was blocked.
 	TraceCollectionState(ctx context.Context, arg TraceCollectionStateParams) (TraceCollectionStateRow, error)
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
+	TraceDraftIdentity(ctx context.Context, arg TraceDraftIdentityParams) (TraceDraftIdentityRow, error)
 	TraceIngestionOwner(ctx context.Context, arg TraceIngestionOwnerParams) (TraceIngestionOwnerRow, error)
 	TraceInvocations(ctx context.Context, run string) ([]TraceInvocationsRow, error)
 	TraceMessageRecord(ctx context.Context, arg TraceMessageRecordParams) (TraceMessageRecordRow, error)

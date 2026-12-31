@@ -10,6 +10,9 @@ import (
 )
 
 type TraceNode struct {
+	Execution                                        string // Graph execution UUID, distinct from the database row ID.
+	Index                                            int64
+	Elapsed                                          float64
 	ID, Workflow, Node, Type, Title, Status, Failure string
 	Predecessor, ToolParent                          string
 	Start, End                                       time.Time
