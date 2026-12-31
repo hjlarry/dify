@@ -57,7 +57,7 @@ func TestRegistrationProvisioning(t *testing.T) {
  and a.status='active' and a.password='digest' and a.last_login_at is not null and j.role='owner' and not j.current and t.name=$3`, in.ID, w.ID, w.Name).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.keys.Load(ctx, w.ID, false, public); err != nil {
+	if _, err := s.Keys.Load(ctx, w.ID, false, public); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(ctx, `select count(*) from tenant_plugin_auto_upgrade_strategies where tenant_id=$1
@@ -71,19 +71,19 @@ func TestRegistrationProvisioning(t *testing.T) {
 	if err := s.RegisterAccount(ctx, in); !errors.Is(err, domain.ErrWorkspaceIDConflict) {
 		t.Fatal(err)
 	}
-	if _, err := s.keys.Load(ctx, w.ID, false, public); err != nil {
+	if _, err := s.Keys.Load(ctx, w.ID, false, public); err != nil {
 		t.Fatal(err)
 	}
 	// If only the key exists, exclusive creation still protects it.
 	w.ID = uuid.NewString()
-	previous, err := s.keys.Create(ctx, w.ID, false)
+	previous, err := s.Keys.Create(ctx, w.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RegisterAccount(ctx, in); !errors.Is(err, os.ErrExist) {
 		t.Fatal(err)
 	}
-	if _, err := s.keys.Load(ctx, w.ID, false, previous); err != nil {
+	if _, err := s.Keys.Load(ctx, w.ID, false, previous); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM accounts WHERE id=$1)+(SELECT count(*) FROM tenants WHERE id=$2)`, in.ID, w.ID).Scan(&n); err != nil || n != 0 {
@@ -177,7 +177,7 @@ func TestProvisionWorkspace(t *testing.T) {
 	if workspace.ID != input.ID || workspace.Name != input.Name || workspace.Plan != "basic" || workspace.Status != "normal" || workspace.Created.IsZero() || workspace.Updated.IsZero() {
 		t.Fatal("wrong workspace")
 	}
-	if _, err := s.keys.Load(ctx, workspace.ID, false, workspace.PublicKey); err != nil {
+	if _, err := s.Keys.Load(ctx, workspace.ID, false, workspace.PublicKey); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -188,7 +188,7 @@ func TestProvisionWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.keys.Load(ctx, out.ID, false, out.PublicKey); err != nil {
+	if _, err := s.Keys.Load(ctx, out.ID, false, out.PublicKey); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM tenant_plugin_auto_upgrade_strategies WHERE tenant_id=$1 AND NOT EXISTS (SELECT 1 FROM tenant_account_joins WHERE tenant_id=$1)`, out.ID).Scan(&n); err != nil || n != 6 {

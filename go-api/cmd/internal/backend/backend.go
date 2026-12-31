@@ -80,6 +80,12 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 			return nil, err
 		}
 	}
+	b.Objects, err = blob.Open(ctx, cfg.StoragePath)
+	if err != nil {
+		b.Close()
+		return nil, err
+	}
+	b.Storage.Objects = b.Objects
 	b.Console, b.Tokens = identity.Register(mux, cfg, b.Storage, saas, enterprise)
 	b.Providers, b.Daemon, err = provider.Register(mux, b.Storage, b.Console.Auth, b.Console.Required)
 	if err != nil {
@@ -90,11 +96,6 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	clients := runtime.ToolProviders{Vault: b.Providers.Vault}
 	b.Providers.DiscoverMCP = clients.DiscoverMCP
 	b.Providers.CheckMCP = clients.CheckMCP
-	b.Objects, err = blob.Open(ctx, cfg.StoragePath)
-	if err != nil {
-		b.Close()
-		return nil, err
-	}
 	b.Documents, err = document.NewExtractor(os.Getenv("UNSTRUCTURED_API_URL"), os.Getenv("UNSTRUCTURED_API_KEY"), 0)
 	if err != nil {
 		b.Close()

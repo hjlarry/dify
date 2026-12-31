@@ -7,13 +7,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/redis/go-redis/v9"
 )
 
 type Connections struct {
-	PG    *pgxpool.Pool
-	Redis *redis.Client
+	Objects blob.Store
+	PG      *pgxpool.Pool
+	Redis   *redis.Client
 }
 
 // Stateless routes (version, health, and public configuration) are also

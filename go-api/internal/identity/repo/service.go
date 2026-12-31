@@ -15,11 +15,11 @@ import (
 type Store struct {
 	DefaultPluginIDs []string
 	pool             *pgxpool.Pool
-	keys             crypto.LocalKeys
+	Keys             crypto.LocalKeys
 }
 
 func New(pool *pgxpool.Pool, storagePath string) *Store {
-	return &Store{pool: pool, keys: crypto.LocalKeys{Root: storagePath}}
+	return &Store{pool: pool, Keys: crypto.LocalKeys{Root: storagePath}}
 }
 
 func notFound(err, missing error) error {

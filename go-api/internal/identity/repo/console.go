@@ -49,7 +49,7 @@ func (s *Store) Install(ctx context.Context, in domain.Installation) error {
 		}
 		// A failed commit can have an unknown outcome. Keep the key files
 		// under the operation's unique IDs until persistence is certain.
-		public, err := s.keys.Create(ctx, in.TenantID, false)
+		public, err := s.Keys.Create(ctx, in.TenantID, false)
 		if err != nil {
 			return err
 		}
@@ -62,7 +62,7 @@ func (s *Store) Install(ctx context.Context, in domain.Installation) error {
 		if err = s.initializeWorkspacePlugins(ctx, q, in.TenantID); err != nil {
 			return err
 		}
-		deployment, err := s.keys.Create(ctx, in.InstanceID, true)
+		deployment, err := s.Keys.Create(ctx, in.InstanceID, true)
 		if err != nil {
 			return err
 		}

@@ -79,7 +79,11 @@ func readBounded(ctx context.Context, s Store, key string, limit int64) ([]byte,
 	}
 }
 
-type Local struct{ Root, StorageType string }
+type Local struct {
+	Root, StorageType string
+	// SyncBeforePublish flushes durable material before linking its final name.
+	SyncBeforePublish bool
+}
 
 func (l Local) Kind() string {
 	if l.StorageType == "" {
@@ -133,6 +137,9 @@ func (l Local) put(ctx context.Context, key string, content io.Reader, replace b
 	}
 	defer root.Remove(staging)
 	_, err = io.Copy(file, checkedReader{ctx, content})
+	if err == nil && l.SyncBeforePublish {
+		err = file.Sync()
+	}
 	if closed := file.Close(); err == nil {
 		err = closed
 	}

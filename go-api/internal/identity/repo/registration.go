@@ -85,13 +85,13 @@ func (s *Store) commitWorkspace(ctx context.Context, tx pgx.Tx, owner string, in
 	if n != 1 {
 		return out, domain.ErrWorkspaceIDConflict
 	}
-	public, err := s.keys.Create(ctx, in.ID, false)
+	public, err := s.Keys.Create(ctx, in.ID, false)
 	if err != nil {
 		return out, err
 	}
 	defer func() {
 		if err != nil && !errors.Is(err, domain.ErrCommitUncertain) {
-			if cleanup := s.keys.DiscardUncommitted(in.ID, public); cleanup != nil {
+			if cleanup := s.Keys.DiscardUncommitted(in.ID, public); cleanup != nil {
 				err = errors.Join(err, cleanup)
 			}
 		}

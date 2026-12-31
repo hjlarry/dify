@@ -151,7 +151,7 @@ func (s *Store) readEnvironment(ctx context.Context, q *sqlc.Queries, scope doma
 			if err != nil {
 				return nil, err
 			}
-			key, err = (crypto.LocalKeys{Root: s.StoragePath}).Load(ctx, scope.Tenant, false, public)
+			key, err = (crypto.LocalKeys{Root: s.StoragePath, Objects: s.Objects}).Load(ctx, scope.Tenant, false, public)
 			if err != nil {
 				return nil, err
 			}

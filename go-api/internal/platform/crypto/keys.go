@@ -15,15 +15,28 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/redis/go-redis/v9"
 )
 
 // LocalKeys follows the on-disk paths used by libs/rsa.py and
 // libs/key_providers/deployment_local.py.
 type LocalKeys struct {
-	Root   string
-	Cache  *redis.Client
-	Prefix string
+	Root    string
+	Objects blob.Store
+	Cache   *redis.Client
+	Prefix  string
+}
+
+func (k LocalKeys) objects() blob.Store {
+	if k.Objects == nil {
+		return blob.Local{Root: k.Root, SyncBeforePublish: true}
+	}
+	if local, ok := k.Objects.(blob.Local); ok {
+		local.SyncBeforePublish = true
+		return local
+	}
+	return k.Objects
 }
 
 func pathFor(id string, deployment bool) (string, error) {
@@ -34,7 +47,7 @@ func pathFor(id string, deployment bool) (string, error) {
 	if deployment {
 		prefix = "privkeys/deployments"
 	}
-	return filepath.Join(prefix, id, "private.pem"), nil
+	return filepath.ToSlash(filepath.Join(prefix, id, "private.pem")), nil
 }
 
 func (k LocalKeys) Create(ctx context.Context, id string, deployment bool) (string, error) {
@@ -56,30 +69,8 @@ func (k LocalKeys) Create(ctx context.Context, id string, deployment bool) (stri
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(k.Root, 0700); err != nil {
-		return "", err
-	}
-	root, err := os.OpenRoot(k.Root)
-	if err != nil {
-		return "", err
-	}
-	defer root.Close()
-	if err := root.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return "", err
-	}
-	file, err := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return "", err
-	}
-	err = pem.Encode(file, &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(private)})
-	if err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = root.Remove(path)
+	data := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(private)})
+	if err = k.objects().Create(ctx, path, data); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}))), nil
@@ -92,18 +83,22 @@ func (k LocalKeys) DiscardUncommitted(id, public string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = (LocalKeys{Root: k.Root}).Load(context.Background(), id, false, public); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	k.Cache = nil
+	if _, err = k.Load(ctx, id, false, public); err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(k.Root)
-	if err != nil {
+	objects := k.objects()
+	if err = objects.Remove(ctx, path); err != nil {
 		return err
 	}
-	defer root.Close()
-	if err = root.Remove(path); err != nil {
-		return err
+	if local, ok := objects.(blob.Local); ok {
+		if root, openErr := os.OpenRoot(local.Root); openErr == nil {
+			defer root.Close()
+			_ = root.Remove(filepath.Dir(path))
+		}
 	}
-	_ = root.Remove(filepath.Dir(path))
 	return nil
 }
 
@@ -136,12 +131,7 @@ func (k LocalKeys) Load(ctx context.Context, id string, deployment bool, referen
 			return nil, err
 		}
 	}
-	root, err := os.OpenRoot(k.Root)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	data, err := root.ReadFile(path)
+	data, err := k.objects().Read(ctx, path, 64<<10)
 	if err != nil {
 		return nil, err
 	}
