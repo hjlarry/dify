@@ -11,7 +11,8 @@ import (
 )
 
 type releaseCatalog struct {
-	check func()
+	check      func()
+	parameters []provider.AgentParameter
 }
 
 func (c releaseCatalog) AgentToolCandidates(context.Context, string) ([]provider.Object, error) {
@@ -21,10 +22,13 @@ func (c releaseCatalog) AgentDeclarations(ctx context.Context, sc provider.Scope
 	if sc.Tenant == "" || sc.Account == "" || kind != "api" || id != "xy" {
 		return provider.AgentCatalog{}, provider.ErrMissing
 	}
-	c.check()
-	return provider.AgentCatalog{ID: id, Actions: []provider.AgentAction{{Name: "lookup"}}}, nil
+	if c.check != nil {
+		c.check()
+	}
+	return provider.AgentCatalog{ID: id, Actions: []provider.AgentAction{{Name: "lookup", Parameters: c.parameters}}}, nil
 }
 
+// spec: agent-v2-workflow-execution/publish-an-agent-node-with-unavailable-tool-settings
 func TestWorkflowAgentPublicationChecks(t *testing.T) {
 	f := setup(t)
 	app, _, path := nodeEditor(t, f)
@@ -54,7 +58,29 @@ func TestWorkflowAgentPublicationChecks(t *testing.T) {
 	if _, err := svc.Publish(t.Context(), sc, domain.Mark{}); err == nil || !strings.Contains(err.Error(), "Agent tools changed during validation") {
 		t.Fatal(err)
 	}
-	if _, err := svc.Publish(t.Context(), sc, domain.Mark{}); err != nil || calls != 2 {
+	first, err := svc.Publish(t.Context(), sc, domain.Mark{})
+	if err != nil || calls != 2 {
 		t.Fatal(calls, err)
+	}
+	// The same provider now requires a setting missing from this draft.
+	param := provider.AgentParameter{Name: "region", Form: "form", Type: "string", Required: true}
+	for _, fallback := range []any{nil, "   "} {
+		param.Default = fallback
+		svc.AgentTools = releaseCatalog{parameters: []provider.AgentParameter{param}}
+		if _, err = svc.Publish(t.Context(), sc, domain.Mark{}); err == nil || !strings.Contains(err.Error(), "agent_tool_runtime_parameter_missing") {
+			t.Fatal(fallback, err)
+		}
+		if current := f.call("GET", publish, "", 200); current["id"] != first.ID || current["version_number"] != float64(1) {
+			t.Fatal(current)
+		}
+	}
+	param.Default = "east"
+	svc.AgentTools = releaseCatalog{parameters: []provider.AgentParameter{param}}
+	second, err := svc.Publish(t.Context(), sc, domain.Mark{})
+	if err != nil || second.ID == first.ID {
+		t.Fatal(second, err)
+	}
+	if current := f.call("GET", publish, "", 200); current["id"] != second.ID || current["version_number"] != float64(2) {
+		t.Fatal(current)
 	}
 }
