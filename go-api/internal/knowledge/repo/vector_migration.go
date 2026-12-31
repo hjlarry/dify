@@ -35,7 +35,7 @@ func (s *Store) vectorDestination(ctx context.Context, q *sqlc.Queries, scope do
 	if err != nil {
 		return domain.VectorMigration{}, missing(err, domain.ErrIndexChanged)
 	}
-	k := domain.Index{Tenant: scope.Tenant, Dataset: scope.Dataset, Technique: "high_quality", ModelProvider: r.EmbeddingProvider, Model: r.EmbeddingModel, KeywordNumber: int(value(r.KeywordNumber)), Multimodal: r.IsMultimodal, Backend: s.VectorStore, Collection: s.datasetCollection(scope.Dataset)}
+	k := domain.Index{Tenant: scope.Tenant, Dataset: scope.Dataset, Technique: "high_quality", ModelProvider: r.EmbeddingProvider, Model: r.EmbeddingModel, KeywordNumber: int(value(r.KeywordNumber)), Multimodal: r.IsMultimodal, Backend: s.VectorStore, Collection: s.datasetCollection(s.VectorStore, scope.Dataset)}
 	o := domain.VectorMigration{Target: k, Actor: r.Creator, Revision: r.Revision, Busy: r.Busy}
 	var route object
 	if r.Route != "" && json.Unmarshal([]byte(r.Route), &route) != nil {

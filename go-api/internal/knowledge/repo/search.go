@@ -12,8 +12,15 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
-func (s *Store) datasetCollection(dataset string) string {
-	return cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(dataset, "-", "_") + "_Node"
+func (s *Store) datasetCollection(backend, dataset string) string {
+	name := cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(dataset, "-", "_") + "_Node"
+	// These 1.21.1 factories lowercased the name before persisting class_prefix.
+	switch backend {
+	case "pgvecto-rs", "chroma", "opensearch", "upstash":
+		return strings.ToLower(name)
+	default:
+		return name
+	}
 }
 
 func (s *Store) Index(ctx context.Context, tenant, dataset string) (domain.Index, error) {
@@ -34,7 +41,7 @@ func (s *Store) index(ctx context.Context, q *sqlc.Queries, tenant, dataset stri
 	if r.UseTidb {
 		k.Backend = "tidb_on_qdrant"
 	}
-	k.Collection = s.datasetCollection(dataset)
+	k.Collection = s.datasetCollection(k.Backend, dataset)
 	var route object
 	if r.IndexStruct != "" && json.Unmarshal([]byte(r.IndexStruct), &route) != nil {
 		return k, domain.ErrVectorRoute

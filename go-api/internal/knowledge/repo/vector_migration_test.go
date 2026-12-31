@@ -3,6 +3,7 @@ package repo_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -83,5 +84,36 @@ func TestVectorMigrationSnapshot(t *testing.T) {
 	current, err := s.Index(ctx, a.Tenant, a.Dataset)
 	if err != nil || !current.Pinned || !current.SameStore(plan.Target) {
 		t.Fatal(current, err)
+	}
+}
+
+func TestVectorCollectionCasing(t *testing.T) {
+	ctx := t.Context()
+	pool := pgtest.Open(t)
+	a := domain.Scope{Tenant: uuid.NewString(), Dataset: uuid.NewString(), Account: uuid.NewString()}
+	pgtest.Exec(t, pool, `INSERT INTO datasets(id,tenant_id,name,created_by,indexing_technique) VALUES($1,$2,'new',$3,'high_quality')`, a.Dataset, a.Tenant, a.Account)
+	store := &repo.Store{Pool: pool, VectorPrefix: "MixedCase"}
+	name := "MixedCase_" + strings.ReplaceAll(a.Dataset, "-", "_") + "_Node"
+	for _, backend := range []string{"pgvecto-rs", "chroma", "opensearch", "upstash", "weaviate", "tidb_on_qdrant"} {
+		store.VectorStore = backend
+		want := strings.ToLower(name)
+		if backend == "weaviate" || backend == "tidb_on_qdrant" {
+			want = name
+		}
+		index, err := store.Index(ctx, a.Tenant, a.Dataset)
+		if err != nil || index.Collection != want || index.Pinned {
+			t.Fatal(backend, index, err)
+		}
+		if backend != "tidb_on_qdrant" {
+			plan, err := store.VectorDestination(ctx, a)
+			if err != nil || plan.Target.Collection != want {
+				t.Fatal(backend, plan, err)
+			}
+		}
+	}
+	pgtest.Exec(t, pool, `UPDATE datasets SET index_struct='{"type":"chroma","vector_store":{"class_prefix":"StoredName"}}' WHERE id=$1`, a.Dataset)
+	index, err := store.Index(ctx, a.Tenant, a.Dataset)
+	if err != nil || index.Backend != "chroma" || index.Collection != "StoredName" || !index.Pinned {
+		t.Fatal(index, err)
 	}
 }
