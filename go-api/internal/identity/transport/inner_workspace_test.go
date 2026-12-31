@@ -86,6 +86,7 @@ func TestProvisionWorkspaceAdmission(t *testing.T) {
 	}
 }
 
+// spec: workspace-lifecycle/ee-owned-workspace-creation-uses-the-internal-caller-s-assigned-id
 func TestInnerWorkspace(t *testing.T) {
 	f := fixture(t)
 	const path = "enterprise/workspace"
@@ -111,6 +112,11 @@ func TestInnerWorkspace(t *testing.T) {
 	id := uuid.NewString()
 	data := call(path, input(strings.ToUpper(id)), 200)
 	tenant := data["tenant"].(map[string]any)
+	var owned bool
+	if err := f.db.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM tenants t JOIN tenant_account_joins j ON t.id=j.tenant_id
+        JOIN accounts a ON j.account_id=a.id WHERE t.id=$1 AND j.role='owner' AND lower(a.email)='alice@example.org')`, id).Scan(&owned); err != nil || !owned {
+		t.Fatal("missing caller-assigned ownership", err)
+	}
 	if data["message"] != "enterprise workspace created." || len(tenant) != 6 || tenant["id"] != id || tenant["name"] != "New" || tenant["plan"] != "basic" || tenant["status"] != "normal" {
 		t.Fatal("tenant response")
 	}

@@ -83,9 +83,12 @@ func TestBuiltinWorkspaceRoles(t *testing.T) {
 	f.expect("PUT", path(member), `{"role_ids":["editor"]}`, jar, 403)
 }
 
+// spec: workspace-rbac/cloud-sandbox-rejects-rbac-management-mutations-while-allowing-reads
 func TestEnterpriseRoleDirectory(t *testing.T) {
-	f := fixture(t)
-	jar := f.setup()
+	testRoleEditions(t, verifyEnterpriseRoleDirectory)
+}
+
+func verifyEnterpriseRoleDirectory(t *testing.T, f *consoleFixture, jar cookies) {
 	who := payload(f.expect("GET", "/identity", "", jar, 200))
 	tenant, owner := who["tenant"].(string), who["account"].(string)
 	role, member, space := uuid.NewString(), uuid.NewString(), uuid.NewString()

@@ -34,9 +34,12 @@ func drainAccessSync(t *testing.T, f *consoleFixture) {
 	<-done
 }
 
+// spec: workspace-rbac/cloud-sandbox-rejects-rbac-management-mutations-while-allowing-reads
 func TestResourceWhitelists(t *testing.T) {
-	f := fixture(t)
-	jar := f.setup()
+	testRoleEditions(t, verifyResourceWhitelists)
+}
+
+func verifyResourceWhitelists(t *testing.T, f *consoleFixture, jar cookies) {
 	who := payload(f.expect("GET", "/identity", "", jar, 200))
 	tenant, owner := who["tenant"].(string), who["account"].(string)
 	resource := uuid.NewString()

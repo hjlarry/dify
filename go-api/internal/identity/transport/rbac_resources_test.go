@@ -35,9 +35,12 @@ func withResourceRBAC(t *testing.T, f *consoleFixture, tenant, actor string, h h
 
 const accessBase = "/console/api/workspaces/current/rbac/"
 
+// spec: workspace-rbac/cloud-sandbox-rejects-rbac-management-mutations-while-allowing-reads
 func TestResourceAccess(t *testing.T) {
-	f := fixture(t)
-	jar := f.setup()
+	testRoleEditions(t, verifyResourceAccess)
+}
+
+func verifyResourceAccess(t *testing.T, f *consoleFixture, jar cookies) {
 	who := payload(f.expect("GET", "/identity", "", jar, 200))
 	tenant, owner := who["tenant"].(string), who["account"].(string)
 	member, outside, policy, resource, binding := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
@@ -121,9 +124,12 @@ func TestResourceAccess(t *testing.T) {
 	}
 }
 
+// spec: workspace-rbac/cloud-sandbox-rejects-rbac-management-mutations-while-allowing-reads
 func TestResourcePolicyUsers(t *testing.T) {
-	f := fixture(t)
-	jar := f.setup()
+	testRoleEditions(t, verifyResourcePolicyUsers)
+}
+
+func verifyResourcePolicyUsers(t *testing.T, f *consoleFixture, jar cookies) {
 	who := payload(f.expect("GET", "/identity", "", jar, 200))
 	tenant, owner := who["tenant"].(string), who["account"].(string)
 	member, resource := uuid.NewString(), uuid.NewString()
