@@ -119,3 +119,18 @@ func TestSpaceElasticQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestSpaceElasticInvalidRoutes(t *testing.T) {
+	for _, cfg := range []Elasticsearch{
+		{Cloud: true, CloudURL: "https://search.test"},
+		{Host: "search.test", User: "local"},
+		{Host: "https://other@search.test", User: "local", Password: "test"},
+		{Host: "search.test", Port: 65536, User: "local", Password: "test"},
+		{Host: "ftp://search.test", Port: 9200, User: "local", Password: "test"},
+		{Cloud: true, CloudURL: "https://search.test", APIKey: "test", CA: filepath.Join(t.TempDir(), "missing.crt")},
+	} {
+		if _, err := cfg.client(); err == nil {
+			t.Fatal("accepted invalid search route", cfg.Host)
+		}
+	}
+}
