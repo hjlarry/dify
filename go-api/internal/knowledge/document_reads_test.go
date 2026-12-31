@@ -86,3 +86,47 @@ func TestLegacyDocumentReadProjections(t *testing.T) {
 		t.Fatal(err, string(content))
 	}
 }
+
+func TestLegacyDocumentRename(t *testing.T) {
+	c := setup(t)
+	db, key := c.Storage.PG, c.key()
+	ds := c.call(key, "POST", "", object{"name": "文档库"}, 200)["id"].(string)
+	other := c.call(key, "POST", "", object{"name": "其他库"}, 200)["id"].(string)
+	file := upload(t, c, "old.txt", "original")
+	did := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO documents(id,tenant_id,dataset_id,position,data_source_type,data_source_info,batch,name,created_from,created_by,indexing_status,doc_metadata)
+ VALUES($1,$2,$3,1,'upload_file',$4,'b','old.txt','web',$5,'completed',
+ '{"uploader":"previous","upload_date":123,"last_update_date":456,"source":"file","custom":{"n":7},"document_name":"old.txt"}')`, did, c.Tenant, ds, `{"upload_file_id":"`+file+`"}`, c.Account)
+	path := func(dataset string) string { return "datasets/" + dataset + "/documents/" + did + "/rename" }
+	check := func(name, metadataName string) {
+		t.Helper()
+		var doc, uploadName string
+		var fields object
+		if err := db.QueryRow(t.Context(), `SELECT d.name,u.name,d.doc_metadata FROM documents d, upload_files u WHERE d.id=$1 AND u.id=$2`, did, file).Scan(&doc, &uploadName, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if doc != name || uploadName != name || len(fields) != 6 || fields["document_name"] != metadataName || fields["uploader"] != "previous" || fields["upload_date"] != 123.0 || fields["last_update_date"] != 456.0 || fields["source"] != "file" || fields["custom"].(object)["n"] != 7.0 {
+			t.Fatalf("document=%q upload=%q metadata=%v", doc, uploadName, fields)
+		}
+	}
+	for _, bad := range []object{{}, {"name": nil}, {"name": 1}} {
+		c.JSON("POST", path(ds), bad, 422)
+	}
+	c.JSON("POST", path(other), object{"name": "out.txt"}, 404)
+	check("old.txt", "old.txt")
+	pgtest.Exec(t, db, "UPDATE datasets SET built_in_field_enabled=false WHERE id=$1", ds)
+	row := c.JSON("POST", path(ds), object{"name": "first.txt", "extra": true}, 200)
+	if row["id"] != did || row["name"] != "first.txt" || row["process_rule_dict"] != nil {
+		t.Fatal(row)
+	}
+	check("first.txt", "old.txt")
+	pgtest.Exec(t, db, "UPDATE datasets SET built_in_field_enabled=true WHERE id=$1", ds)
+	row = c.JSON("POST", path(ds), object{"name": "新文件.txt"}, 200)
+	if row["id"] != did || row["name"] != "新文件.txt" || len(row["doc_metadata"].([]any)) != 5 {
+		t.Fatal(row)
+	}
+	check("新文件.txt", "新文件.txt")
+	pgtest.Exec(t, db, "ALTER TABLE upload_files ADD CONSTRAINT block_name CHECK(name <> 'reject.txt')")
+	c.JSON("POST", path(ds), object{"name": "reject.txt"}, 503)
+	check("新文件.txt", "新文件.txt")
+}

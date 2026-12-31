@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,5 +159,30 @@ func TestSegmentScopedSignedLinks(t *testing.T) {
 	}
 	if _, err = f.ToolBytes(t.Context(), u); !errors.Is(err, domain.ErrFile) {
 		t.Fatal(err)
+	}
+}
+
+func TestLegacyFileSupportType(t *testing.T) {
+	const base = "txt markdown md mdx pdf html htm xlsx xls docx csv vtt properties odt"
+	const extra = " doc eml msg pptx xml epub"
+	for _, tc := range []struct{ etl, url, allowed string }{
+		{"dify", "http://unused.invalid", base}, {"Unstructured", "", base + extra}, {"Unstructured", "http://unused.invalid", base + extra + " ppt"},
+	} {
+		t.Run(tc.etl+tc.url, func(t *testing.T) {
+			t.Setenv("ETL_TYPE", tc.etl)
+			t.Setenv("UNSTRUCTURED_API_URL", tc.url)
+			c := setup(t)
+			got := c.JSON("GET", "files/support-type", nil, 200)["allowed_extensions"].([]any)
+			want := strings.Fields(tc.allowed + " " + strings.ToUpper(tc.allowed))
+			slices.Sort(want)
+			if len(got) != len(want) {
+				t.Fatal(got)
+			}
+			for i, v := range want {
+				if got[i] != v {
+					t.Fatalf("got %v want %v", got, want)
+				}
+			}
+		})
 	}
 }

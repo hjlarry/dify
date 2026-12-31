@@ -22,13 +22,15 @@ func (a API) imports(mux *http.ServeMux) {
 	a.handle(mux, "PATCH", service+doc, "", false, a.addDocuments)
 }
 func (a API) rename(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	var body struct {
-		Name string `json:"name"`
-	}
-	if !httpserver.DecodeJSON(w, r, &body, maxBody) {
+	body, ok := httpserver.ReadModel(w, r, "DocumentRenamePayload", maxBody)
+	if !ok {
 		return nil
 	}
-	result, err := a.Service.Store.Rename(r.Context(), s, r.PathValue("document"), body.Name)
+	name := body.String("name", true, 0)
+	if !body.ValidModel(w) {
+		return nil
+	}
+	result, err := a.Service.Store.Rename(r.Context(), s, r.PathValue("document"), *name)
 	return respond(w, 200, result, err)
 }
 

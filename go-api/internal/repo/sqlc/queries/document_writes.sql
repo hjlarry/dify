@@ -52,9 +52,14 @@ UPDATE document_segments SET status='re_segment',updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid AND document_id=sqlc.arg(document)::text::uuid;
 
 -- name: RenameDocument :one
-UPDATE documents SET name=sqlc.arg(name),updated_at=clock_timestamp()
-WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::text::uuid AND id=sqlc.arg(document)::text::uuid
-RETURNING data_source_type,coalesce(data_source_info,'')::text AS source;
+UPDATE documents d SET name=sqlc.arg(name)::text,updated_at=clock_timestamp(),
+    doc_metadata=CASE WHEN k.built_in_field_enabled
+        THEN coalesce(d.doc_metadata,'{}'::jsonb) || jsonb_build_object('document_name',sqlc.arg(name)::text)
+        ELSE d.doc_metadata END
+FROM datasets k
+WHERE d.tenant_id=sqlc.arg(tenant)::text::uuid AND d.dataset_id=sqlc.arg(dataset)::text::uuid
+    AND k.tenant_id=d.tenant_id AND k.id=d.dataset_id AND d.id=sqlc.arg(document)::text::uuid
+RETURNING d.data_source_type,coalesce(d.data_source_info,'')::text AS source;
 
 -- name: RenameDocumentFile :exec
 UPDATE upload_files SET name=sqlc.arg(name) WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(file_id)::text::uuid AND created_by_role='account';

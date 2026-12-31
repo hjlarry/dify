@@ -35,9 +35,6 @@ func (s *Store) Rename(ctx context.Context, a domain.Scope, id, name string) (ob
 				return err
 			}
 		}
-		if err = refreshMetadata(ctx, q, a, []string{id}); err != nil {
-			return err
-		}
 		rows, err := documentViews(ctx, q, a, []string{id}, false, "")
 		if err == nil {
 			out = rows[0]

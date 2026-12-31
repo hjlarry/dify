@@ -225,9 +225,14 @@ func (q *Queries) NextDocumentPosition(ctx context.Context, arg NextDocumentPosi
 }
 
 const renameDocument = `-- name: RenameDocument :one
-UPDATE documents SET name=$1,updated_at=clock_timestamp()
-WHERE tenant_id=$2::text::uuid AND dataset_id=$3::text::uuid AND id=$4::text::uuid
-RETURNING data_source_type,coalesce(data_source_info,'')::text AS source
+UPDATE documents d SET name=$1::text,updated_at=clock_timestamp(),
+    doc_metadata=CASE WHEN k.built_in_field_enabled
+        THEN coalesce(d.doc_metadata,'{}'::jsonb) || jsonb_build_object('document_name',$1::text)
+        ELSE d.doc_metadata END
+FROM datasets k
+WHERE d.tenant_id=$2::text::uuid AND d.dataset_id=$3::text::uuid
+    AND k.tenant_id=d.tenant_id AND k.id=d.dataset_id AND d.id=$4::text::uuid
+RETURNING d.data_source_type,coalesce(d.data_source_info,'')::text AS source
 `
 
 type RenameDocumentParams struct {
