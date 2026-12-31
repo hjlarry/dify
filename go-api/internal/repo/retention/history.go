@@ -28,6 +28,7 @@ type History struct {
 
 type Result struct {
 	Scanned, Eligible, Deleted int64
+	Related                    RunCounts
 }
 
 func (h History) validate() error {
@@ -129,9 +130,9 @@ func (h History) clean(ctx context.Context, kind commercial.HistoryKind, precise
 		if len(selected) == 0 {
 			continue
 		}
-		n, err := h.purgePage(ctx, kind, precise, selected)
+		n, counts, err := h.purgePage(ctx, kind, precise, selected)
 		if err != nil {
-			if precise == nil || ctx.Err() != nil {
+			if precise == nil || h.DryRun || ctx.Err() != nil {
 				return r, err
 			}
 			if first == nil {
@@ -145,13 +146,14 @@ func (h History) clean(ctx context.Context, kind commercial.HistoryKind, precise
 			// page intact for the next sweep and back off before the next page.
 			select {
 			case <-ctx.Done():
-				return r, ctx.Err()
+				return r, errors.Join(ctx.Err(), first)
 			case <-time.After(time.Duration(failures) * 5 * time.Minute):
 			}
 			continue
 		}
 		failures = 0
 		r.Eligible += n
+		r.Related.add(counts)
 		if !h.DryRun {
 			r.Deleted += n
 		}
@@ -163,10 +165,11 @@ func (h History) clean(ctx context.Context, kind commercial.HistoryKind, precise
 	}
 }
 
-func (h History) purgePage(ctx context.Context, kind commercial.HistoryKind, precise *runLogScope, selected []candidate) (int64, error) {
+func (h History) purgePage(ctx context.Context, kind commercial.HistoryKind, precise *runLogScope, selected []candidate) (int64, RunCounts, error) {
+	var counts RunCounts
 	raw, err := json.Marshal(selected)
 	if err != nil {
-		return 0, err
+		return 0, counts, err
 	}
 	var n int64
 	err = pgx.BeginFunc(ctx, h.Pool, func(tx pgx.Tx) error {
@@ -186,19 +189,20 @@ func (h History) purgePage(ctx context.Context, kind commercial.HistoryKind, pre
 			return err
 		}
 		n = int64(len(ids))
-		if h.DryRun || n == 0 {
+		if n == 0 || (h.DryRun && kind == commercial.MessageHistory) {
 			return nil
 		}
-		if precise != nil {
+		if precise != nil && !h.DryRun {
 			if err = purgeRunMessages(ctx, q, ids); err != nil {
 				return err
 			}
 		}
 		if kind == commercial.WorkflowHistory {
-			return purgeRuns(ctx, q, ids)
+			counts, err = purgeRuns(ctx, q, ids, h.DryRun)
+			return err
 		}
 		return purgeMessages(ctx, q, ids)
 	})
 
-	return n, err
+	return n, counts, err
 }

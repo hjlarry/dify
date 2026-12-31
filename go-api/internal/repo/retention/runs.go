@@ -15,12 +15,28 @@ func (h History) CleanWorkflowRuns(ctx context.Context) (Result, error) {
 	return h.clean(ctx, commercial.WorkflowHistory, nil)
 }
 
-func purgeRuns(ctx context.Context, q *sqlc.Queries, ids []string) error {
-	n, err := q.PurgeExpiredRuns(ctx, ids)
-	if err == nil && n != int64(len(ids)) {
-		return errors.New("workflow cleanup lost a locked run")
+type RunCounts sqlc.InspectExpiredRunsRow
+
+func (c *RunCounts) add(batch RunCounts) {
+	c.Runs += batch.Runs
+	c.NodeExecutions += batch.NodeExecutions
+	c.Offloads += batch.Offloads
+	c.AppLogs += batch.AppLogs
+	c.TriggerLogs += batch.TriggerLogs
+	c.Pauses += batch.Pauses
+	c.PauseReasons += batch.PauseReasons
+}
+
+func purgeRuns(ctx context.Context, q *sqlc.Queries, ids []string, dry bool) (RunCounts, error) {
+	if dry {
+		n, err := q.InspectExpiredRuns(ctx, ids)
+		return RunCounts(n), err
 	}
-	return err
+	n, err := q.PurgeExpiredRuns(ctx, ids)
+	if err == nil && n.Runs != int64(len(ids)) {
+		return RunCounts{}, errors.New("workflow cleanup lost a locked run")
+	}
+	return RunCounts(n), err
 }
 
 // The operator-selected precise job has no Cloud plan filter in 1.21.1.

@@ -66,13 +66,13 @@ func TestExpiredWorkflowRuns(t *testing.T) {
 	c.exec("UPDATE go_workflow_jobs SET state='running' WHERE run_id=$1", locked)
 	h.DryRun = true
 	r, err := h.CleanWorkflowRuns(ctx)
-	if err != nil || r != (retention.Result{Scanned: 17, Eligible: 4}) {
+	if err != nil || r != (retention.Result{Scanned: 17, Eligible: 4, Related: allCounts(4)}) {
 		t.Fatal(err, r)
 	}
 	c.checkRuns(23)
 	h.DryRun = false
 	r, err = h.CleanWorkflowRuns(ctx)
-	if err != nil || r != (retention.Result{Scanned: 17, Eligible: 4, Deleted: 4}) {
+	if err != nil || r != (retention.Result{Scanned: 17, Eligible: 4, Deleted: 4, Related: allCounts(4)}) {
 		t.Fatal(err, r)
 	}
 	c.checkRuns(19)
@@ -155,7 +155,8 @@ func TestExpiredWorkflowRunsConcurrent(t *testing.T) {
 }
 
 func TestPreciseRunLogs(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
 	c := setup(t)
 	h := c.history
 	h.Batch = 1
@@ -187,14 +188,14 @@ func TestPreciseRunLogs(t *testing.T) {
 	}
 	h.DryRun = true
 	r, err := h.CleanRunLogs(ctx, []string{target})
-	if err != nil || r != (retention.Result{Scanned: 2, Eligible: 2}) {
+	if err != nil || r != (retention.Result{Scanned: 2, Eligible: 2, Related: allCounts(2)}) {
 		t.Fatal(r, err)
 	}
 	c.checkRuns(5)
 	c.count(6, "messages", "true")
 	h.DryRun = false
 	r, err = h.CleanRunLogs(ctx, []string{target})
-	if err != nil || r != (retention.Result{Scanned: 2, Eligible: 2, Deleted: 2}) {
+	if err != nil || r != (retention.Result{Scanned: 2, Eligible: 2, Deleted: 2, Related: allCounts(2)}) {
 		t.Fatal(r, err)
 	}
 	c.checkRuns(3)
@@ -217,7 +218,9 @@ func TestPreciseRunLogs(t *testing.T) {
 
 func TestPreciseRunLocks(t *testing.T) {
 	c := setup(t)
-	h, ctx := c.history, t.Context()
+	h := c.history
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
 	id := c.run("succeeded", h.Start)
 	c.message(h.Start, id)
 	c.historyRows()
@@ -293,9 +296,15 @@ func TestPreciseRunRollback(t *testing.T) {
 	c.count(1, "message_chains", "true")
 	c.count(1, "conversations", "true")
 	c.exec("DROP TRIGGER cancel_expiry ON workflow_runs")
-	if r, err := h.CleanRunLogs(t.Context(), nil); err != nil || r.Deleted != 1 {
+	retry, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	if r, err := h.CleanRunLogs(retry, nil); err != nil || r.Deleted != 1 {
 		t.Fatal(r, err)
 	}
 	c.checkRuns(0)
 	c.count(0, "conversations", "true")
+}
+
+func allCounts(n int64) retention.RunCounts {
+	return retention.RunCounts{Runs: n, NodeExecutions: n, Offloads: n, AppLogs: n, TriggerLogs: n, PauseReasons: n, Pauses: n}
 }

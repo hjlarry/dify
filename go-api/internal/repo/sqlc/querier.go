@@ -733,6 +733,7 @@ type Querier interface {
 	InsertTraceSnapshot(ctx context.Context, arg InsertTraceSnapshotParams) error
 	InsertWebhookFile(ctx context.Context, arg InsertWebhookFileParams) (int64, error)
 	InsertWorkflowToolFile(ctx context.Context, arg InsertWorkflowToolFileParams) (int64, error)
+	InspectExpiredRuns(ctx context.Context, ids []string) (InspectExpiredRunsRow, error)
 	InstallPausedExecution(ctx context.Context, arg InstallPausedExecutionParams) (int64, error)
 	InvalidateDocumentSegments(ctx context.Context, arg InvalidateDocumentSegmentsParams) error
 	InvitationDetails(ctx context.Context, arg InvitationDetailsParams) (InvitationDetailsRow, error)
@@ -1129,7 +1130,7 @@ type Querier interface {
 	PurgeExpiredMCPRefresh(ctx context.Context, grantID string) error
 	PurgeExpiredMessages(ctx context.Context, ids []string) (int64, error)
 	// A tool node can belong to another app in the same workspace.
-	PurgeExpiredRuns(ctx context.Context, ids []string) (int64, error)
+	PurgeExpiredRuns(ctx context.Context, ids []string) (PurgeExpiredRunsRow, error)
 	PurgeIdleMCPClients(ctx context.Context) error
 	PurgeTraceBatches(ctx context.Context, ids []string) error
 	PurgeTraceInvocations(ctx context.Context, ids []string) error

@@ -88,6 +88,58 @@ func (q *Queries) ExpiredRuns(ctx context.Context, arg ExpiredRunsParams) ([]Exp
 	return items, nil
 }
 
+const inspectExpiredRuns = `-- name: InspectExpiredRuns :one
+WITH batch AS (
+ SELECT id,tenant_id,app_id,workflow_id FROM workflow_runs WHERE id=ANY($1::text[]::uuid[])
+), offloads AS (
+ SELECT 1 FROM workflow_node_execution_offload o,workflow_node_executions n,batch b
+ WHERE o.node_execution_id=n.id AND n.workflow_run_id=b.id AND o.tenant_id=b.tenant_id AND n.tenant_id=b.tenant_id
+), nodes AS (
+ SELECT 1 FROM workflow_node_executions n,batch b WHERE n.workflow_run_id=b.id AND n.tenant_id=b.tenant_id
+), logs AS (
+ SELECT 1 FROM workflow_app_logs l,batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+), triggers AS (
+ SELECT 1 FROM workflow_trigger_logs l,batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+), reasons AS (
+ SELECT 1 FROM workflow_pause_reasons x,workflow_pauses p,batch b
+ WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id AND x.pause_id=p.id
+), pauses AS (
+ SELECT 1 FROM workflow_pauses p,batch b WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id
+)
+SELECT (SELECT count(*) FROM batch)::bigint AS runs,
+ (SELECT count(*) FROM nodes)::bigint AS node_executions,
+ (SELECT count(*) FROM offloads)::bigint AS offloads,
+ (SELECT count(*) FROM logs)::bigint AS app_logs,
+ (SELECT count(*) FROM triggers)::bigint AS trigger_logs,
+ (SELECT count(*) FROM reasons)::bigint AS pause_reasons,
+ (SELECT count(*) FROM pauses)::bigint AS pauses
+`
+
+type InspectExpiredRunsRow struct {
+	Runs           int64 `json:"runs"`
+	NodeExecutions int64 `json:"node_executions"`
+	Offloads       int64 `json:"offloads"`
+	AppLogs        int64 `json:"app_logs"`
+	TriggerLogs    int64 `json:"trigger_logs"`
+	PauseReasons   int64 `json:"pause_reasons"`
+	Pauses         int64 `json:"pauses"`
+}
+
+func (q *Queries) InspectExpiredRuns(ctx context.Context, ids []string) (InspectExpiredRunsRow, error) {
+	row := q.db.QueryRow(ctx, inspectExpiredRuns, ids)
+	var i InspectExpiredRunsRow
+	err := row.Scan(
+		&i.Runs,
+		&i.NodeExecutions,
+		&i.Offloads,
+		&i.AppLogs,
+		&i.TriggerLogs,
+		&i.PauseReasons,
+		&i.Pauses,
+	)
+	return i, err
+}
+
 const lockExpiredRuns = `-- name: LockExpiredRuns :many
 SELECT r.id::text AS id
 FROM jsonb_to_recordset($1::jsonb) AS c(id uuid,app uuid,tenant uuid)
@@ -193,34 +245,59 @@ func (q *Queries) LockRunMessages(ctx context.Context, runs []string) ([]string,
 	return items, nil
 }
 
-const purgeExpiredRuns = `-- name: PurgeExpiredRuns :execrows
+const purgeExpiredRuns = `-- name: PurgeExpiredRuns :one
 WITH batch AS (
  SELECT id,tenant_id,app_id,workflow_id FROM workflow_runs WHERE id=ANY($1::text[]::uuid[])
 ), offloads AS (
  DELETE FROM workflow_node_execution_offload o USING workflow_node_executions n,batch b
- WHERE o.node_execution_id=n.id AND n.workflow_run_id=b.id AND o.tenant_id=b.tenant_id AND n.tenant_id=b.tenant_id
+ WHERE o.node_execution_id=n.id AND n.workflow_run_id=b.id AND o.tenant_id=b.tenant_id AND n.tenant_id=b.tenant_id RETURNING 1
 ), nodes AS (
- DELETE FROM workflow_node_executions n USING batch b WHERE n.workflow_run_id=b.id AND n.tenant_id=b.tenant_id
+ DELETE FROM workflow_node_executions n USING batch b WHERE n.workflow_run_id=b.id AND n.tenant_id=b.tenant_id RETURNING 1
 ), logs AS (
- DELETE FROM workflow_app_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+ DELETE FROM workflow_app_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id RETURNING 1
 ), triggers AS (
- DELETE FROM workflow_trigger_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+ DELETE FROM workflow_trigger_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id RETURNING 1
 ), reasons AS (
  DELETE FROM workflow_pause_reasons x USING workflow_pauses p,batch b
- WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id AND x.pause_id=p.id
+ WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id AND x.pause_id=p.id RETURNING 1
 ), pauses AS (
- DELETE FROM workflow_pauses p USING batch b WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id
+ DELETE FROM workflow_pauses p USING batch b WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id RETURNING 1
 ), jobs AS (
  DELETE FROM go_workflow_jobs j USING batch b WHERE j.run_id=b.id AND j.state='finished' AND j.tenant_id=b.tenant_id AND j.app_id=b.app_id
+), counted AS (
+ DELETE FROM workflow_runs WHERE id IN (SELECT id FROM batch) RETURNING 1
 )
-DELETE FROM workflow_runs WHERE id IN (SELECT id FROM batch)
+SELECT (SELECT count(*) FROM counted)::bigint AS runs,
+ (SELECT count(*) FROM nodes)::bigint AS node_executions,
+ (SELECT count(*) FROM offloads)::bigint AS offloads,
+ (SELECT count(*) FROM logs)::bigint AS app_logs,
+ (SELECT count(*) FROM triggers)::bigint AS trigger_logs,
+ (SELECT count(*) FROM reasons)::bigint AS pause_reasons,
+ (SELECT count(*) FROM pauses)::bigint AS pauses
 `
 
+type PurgeExpiredRunsRow struct {
+	Runs           int64 `json:"runs"`
+	NodeExecutions int64 `json:"node_executions"`
+	Offloads       int64 `json:"offloads"`
+	AppLogs        int64 `json:"app_logs"`
+	TriggerLogs    int64 `json:"trigger_logs"`
+	PauseReasons   int64 `json:"pause_reasons"`
+	Pauses         int64 `json:"pauses"`
+}
+
 // A tool node can belong to another app in the same workspace.
-func (q *Queries) PurgeExpiredRuns(ctx context.Context, ids []string) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeExpiredRuns, ids)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) PurgeExpiredRuns(ctx context.Context, ids []string) (PurgeExpiredRunsRow, error) {
+	row := q.db.QueryRow(ctx, purgeExpiredRuns, ids)
+	var i PurgeExpiredRunsRow
+	err := row.Scan(
+		&i.Runs,
+		&i.NodeExecutions,
+		&i.Offloads,
+		&i.AppLogs,
+		&i.TriggerLogs,
+		&i.PauseReasons,
+		&i.Pauses,
+	)
+	return i, err
 }

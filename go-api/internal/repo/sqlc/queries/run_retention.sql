@@ -21,27 +21,61 @@ WHERE r.created_at>=sqlc.arg(start_at)::timestamp AND r.created_at<sqlc.arg(befo
 ORDER BY r.id FOR UPDATE OF r SKIP LOCKED;
 
 -- A tool node can belong to another app in the same workspace.
--- name: PurgeExpiredRuns :execrows
+-- name: PurgeExpiredRuns :one
 WITH batch AS (
  SELECT id,tenant_id,app_id,workflow_id FROM workflow_runs WHERE id=ANY(sqlc.arg(ids)::text[]::uuid[])
 ), offloads AS (
  DELETE FROM workflow_node_execution_offload o USING workflow_node_executions n,batch b
- WHERE o.node_execution_id=n.id AND n.workflow_run_id=b.id AND o.tenant_id=b.tenant_id AND n.tenant_id=b.tenant_id
+ WHERE o.node_execution_id=n.id AND n.workflow_run_id=b.id AND o.tenant_id=b.tenant_id AND n.tenant_id=b.tenant_id RETURNING 1
 ), nodes AS (
- DELETE FROM workflow_node_executions n USING batch b WHERE n.workflow_run_id=b.id AND n.tenant_id=b.tenant_id
+ DELETE FROM workflow_node_executions n USING batch b WHERE n.workflow_run_id=b.id AND n.tenant_id=b.tenant_id RETURNING 1
 ), logs AS (
- DELETE FROM workflow_app_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+ DELETE FROM workflow_app_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id RETURNING 1
 ), triggers AS (
- DELETE FROM workflow_trigger_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+ DELETE FROM workflow_trigger_logs l USING batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id RETURNING 1
 ), reasons AS (
  DELETE FROM workflow_pause_reasons x USING workflow_pauses p,batch b
- WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id AND x.pause_id=p.id
+ WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id AND x.pause_id=p.id RETURNING 1
 ), pauses AS (
- DELETE FROM workflow_pauses p USING batch b WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id
+ DELETE FROM workflow_pauses p USING batch b WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id RETURNING 1
 ), jobs AS (
  DELETE FROM go_workflow_jobs j USING batch b WHERE j.run_id=b.id AND j.state='finished' AND j.tenant_id=b.tenant_id AND j.app_id=b.app_id
+), counted AS (
+ DELETE FROM workflow_runs WHERE id IN (SELECT id FROM batch) RETURNING 1
 )
-DELETE FROM workflow_runs WHERE id IN (SELECT id FROM batch);
+SELECT (SELECT count(*) FROM counted)::bigint AS runs,
+ (SELECT count(*) FROM nodes)::bigint AS node_executions,
+ (SELECT count(*) FROM offloads)::bigint AS offloads,
+ (SELECT count(*) FROM logs)::bigint AS app_logs,
+ (SELECT count(*) FROM triggers)::bigint AS trigger_logs,
+ (SELECT count(*) FROM reasons)::bigint AS pause_reasons,
+ (SELECT count(*) FROM pauses)::bigint AS pauses;
+
+-- name: InspectExpiredRuns :one
+WITH batch AS (
+ SELECT id,tenant_id,app_id,workflow_id FROM workflow_runs WHERE id=ANY(sqlc.arg(ids)::text[]::uuid[])
+), offloads AS (
+ SELECT 1 FROM workflow_node_execution_offload o,workflow_node_executions n,batch b
+ WHERE o.node_execution_id=n.id AND n.workflow_run_id=b.id AND o.tenant_id=b.tenant_id AND n.tenant_id=b.tenant_id
+), nodes AS (
+ SELECT 1 FROM workflow_node_executions n,batch b WHERE n.workflow_run_id=b.id AND n.tenant_id=b.tenant_id
+), logs AS (
+ SELECT 1 FROM workflow_app_logs l,batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+), triggers AS (
+ SELECT 1 FROM workflow_trigger_logs l,batch b WHERE l.workflow_run_id=b.id AND l.tenant_id=b.tenant_id AND l.app_id=b.app_id
+), reasons AS (
+ SELECT 1 FROM workflow_pause_reasons x,workflow_pauses p,batch b
+ WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id AND x.pause_id=p.id
+), pauses AS (
+ SELECT 1 FROM workflow_pauses p,batch b WHERE p.workflow_run_id=b.id AND p.workflow_id=b.workflow_id
+)
+SELECT (SELECT count(*) FROM batch)::bigint AS runs,
+ (SELECT count(*) FROM nodes)::bigint AS node_executions,
+ (SELECT count(*) FROM offloads)::bigint AS offloads,
+ (SELECT count(*) FROM logs)::bigint AS app_logs,
+ (SELECT count(*) FROM triggers)::bigint AS trigger_logs,
+ (SELECT count(*) FROM reasons)::bigint AS pause_reasons,
+ (SELECT count(*) FROM pauses)::bigint AS pauses;
 
 -- Lock parent conversations before messages, matching chat turn insertion.
 -- A separate statement rechecks emptiness after the message batch is removed.
