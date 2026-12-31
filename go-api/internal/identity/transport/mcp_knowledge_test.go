@@ -26,10 +26,11 @@ func (f *openFixture) mcpSpace(owner, visibility string, blocked bool) string {
 
 type knowledgeMCPPermissions struct {
 	commercial.CommunityPorts
-	f    *openFixture
-	deny string
-	fail bool
-	seen []string
+	f      *openFixture
+	deny   string
+	fail   bool
+	seen   []string
+	onRead func()
 }
 
 func (p *knowledgeMCPPermissions) KnowledgeSpaceBatch(_ context.Context, tenant, account string, ids []string, query bool) (map[string]bool, error) {
@@ -40,6 +41,9 @@ func (p *knowledgeMCPPermissions) KnowledgeSpaceBatch(_ context.Context, tenant,
 		return nil, errors.New("unavailable")
 	}
 	p.seen = slices.Clone(ids)
+	if p.onRead != nil {
+		p.onRead()
+	}
 	out := map[string]bool{}
 	for _, id := range ids {
 		out[id] = id != p.deny
