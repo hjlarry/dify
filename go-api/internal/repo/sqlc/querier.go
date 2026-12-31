@@ -1225,6 +1225,7 @@ type Querier interface {
 	PublicationTargets(ctx context.Context, arg PublicationTargetsParams) ([]PublicationTargetsRow, error)
 	PublishAppTrigger(ctx context.Context, arg PublishAppTriggerParams) error
 	PublishCallFile(ctx context.Context, arg PublishCallFileParams) (AgentCallFile, error)
+	PublishMigratedVectorRoute(ctx context.Context, arg PublishMigratedVectorRouteParams) (int64, error)
 	PublishWorkflow(ctx context.Context, arg PublishWorkflowParams) (Workflow, error)
 	PublishWorkflowTool(ctx context.Context, arg PublishWorkflowToolParams) (string, error)
 	PublishedCallExecution(ctx context.Context, arg PublishedCallExecutionParams) (string, error)
@@ -1722,6 +1723,9 @@ type Querier interface {
 	UseSpaceQueryImages(ctx context.Context, arg UseSpaceQueryImagesParams) (int64, error)
 	UsedAgentNames(ctx context.Context, arg UsedAgentNamesParams) ([]string, error)
 	VectorDocumentAttachments(ctx context.Context, arg VectorDocumentAttachmentsParams) ([]string, error)
+	VectorMigrationPage(ctx context.Context, afterID string) ([]VectorMigrationPageRow, error)
+	VectorMigrationPoints(ctx context.Context, arg VectorMigrationPointsParams) ([]VectorMigrationPointsRow, error)
+	VectorMigrationSettings(ctx context.Context, arg VectorMigrationSettingsParams) (VectorMigrationSettingsRow, error)
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	VerifiedSandboxOwner(ctx context.Context, arg VerifiedSandboxOwnerParams) (VerifiedSandboxOwnerRow, error)
 	VerifyConnectionGuest(ctx context.Context, arg VerifyConnectionGuestParams) (string, error)

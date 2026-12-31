@@ -12,6 +12,10 @@ import (
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
+func (s *Store) datasetCollection(dataset string) string {
+	return cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(dataset, "-", "_") + "_Node"
+}
+
 func (s *Store) Index(ctx context.Context, tenant, dataset string) (domain.Index, error) {
 	return s.index(ctx, sqlc.New(s.Pool), tenant, dataset)
 }
@@ -30,7 +34,7 @@ func (s *Store) index(ctx context.Context, q *sqlc.Queries, tenant, dataset stri
 	if r.UseTidb {
 		k.Backend = "tidb_on_qdrant"
 	}
-	k.Collection = cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(dataset, "-", "_") + "_Node"
+	k.Collection = s.datasetCollection(dataset)
 	var route object
 	if r.IndexStruct != "" && json.Unmarshal([]byte(r.IndexStruct), &route) != nil {
 		return k, domain.ErrVectorRoute
@@ -196,8 +200,12 @@ func (s *Store) PinIndex(ctx context.Context, j domain.Job, want domain.Index) e
 	})
 }
 
+func vectorRoute(k domain.Index) ([]byte, error) {
+	return json.Marshal(object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}})
+}
+
 func setVectorRoute(ctx context.Context, q *sqlc.Queries, k domain.Index) error {
-	data, err := json.Marshal(object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}})
+	data, err := vectorRoute(k)
 	if err != nil {
 		return err
 	}

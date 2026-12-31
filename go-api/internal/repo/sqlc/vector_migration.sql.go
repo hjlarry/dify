@@ -9,6 +9,33 @@ import (
 	"context"
 )
 
+const publishMigratedVectorRoute = `-- name: PublishMigratedVectorRoute :execrows
+UPDATE datasets d SET index_struct=$1::text
+WHERE d.tenant_id=$2::text::uuid AND d.id=$3::text::uuid
+ AND d.indexing_technique='high_quality' AND d.xmin::text=$4::text
+ AND NOT EXISTS(SELECT 1 FROM go_knowledge_jobs j WHERE j.tenant_id=d.tenant_id AND j.dataset_id=d.id AND j.completed_at IS NULL)
+`
+
+type PublishMigratedVectorRouteParams struct {
+	Route    string `json:"route"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	Revision string `json:"revision"`
+}
+
+func (q *Queries) PublishMigratedVectorRoute(ctx context.Context, arg PublishMigratedVectorRouteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, publishMigratedVectorRoute,
+		arg.Route,
+		arg.Tenant,
+		arg.Dataset,
+		arg.Revision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const qdrantIndexCollections = `-- name: QdrantIndexCollections :many
 SELECT collection_name FROM dataset_collection_bindings ORDER BY id
 `
@@ -31,4 +58,154 @@ func (q *Queries) QdrantIndexCollections(ctx context.Context) ([]string, error) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const vectorMigrationPage = `-- name: VectorMigrationPage :many
+SELECT d.id::text AS dataset,d.tenant_id::text AS tenant
+FROM datasets d
+WHERE d.indexing_technique='high_quality'
+ AND ($1::text='' OR d.id>nullif($1::text,'')::uuid)
+ORDER BY d.id LIMIT 50
+`
+
+type VectorMigrationPageRow struct {
+	Dataset string `json:"dataset"`
+	Tenant  string `json:"tenant"`
+}
+
+func (q *Queries) VectorMigrationPage(ctx context.Context, afterID string) ([]VectorMigrationPageRow, error) {
+	rows, err := q.db.Query(ctx, vectorMigrationPage, afterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VectorMigrationPageRow{}
+	for rows.Next() {
+		var i VectorMigrationPageRow
+		if err := rows.Scan(&i.Dataset, &i.Tenant); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const vectorMigrationPoints = `-- name: VectorMigrationPoints :many
+SELECT p.id::text AS row_id,p.document_id::text AS document,p.content,
+ coalesce(p.index_node_id,'')::text AS node,coalesce(p.index_node_hash,'')::text AS hash
+FROM (
+ SELECT s.id,s.document_id,s.content,s.index_node_id,s.index_node_hash
+ FROM document_segments s JOIN documents d ON d.id=s.document_id AND d.dataset_id=s.dataset_id AND d.tenant_id=s.tenant_id
+ WHERE NOT $1::boolean
+ AND s.tenant_id=$2::text::uuid AND s.dataset_id=$3::text::uuid
+ AND d.indexing_status='completed' AND d.enabled AND NOT d.archived AND s.status='completed' AND s.enabled
+ UNION ALL
+ SELECT c.id,c.document_id,c.content,c.index_node_id,c.index_node_hash
+ FROM child_chunks c JOIN document_segments s ON s.id=c.segment_id AND s.document_id=c.document_id
+  AND s.dataset_id=c.dataset_id AND s.tenant_id=c.tenant_id
+ JOIN documents d ON d.id=s.document_id AND d.dataset_id=s.dataset_id AND d.tenant_id=s.tenant_id
+ JOIN dataset_process_rules r ON r.id=d.dataset_process_rule_id AND r.dataset_id=d.dataset_id
+ WHERE $1::boolean
+ AND c.tenant_id=$2::text::uuid AND c.dataset_id=$3::text::uuid
+ AND d.indexing_status='completed' AND d.enabled AND NOT d.archived AND s.status='completed' AND s.enabled
+ AND d.doc_form='hierarchical_model' AND r.mode='hierarchical'
+ AND nullif(r.rules,'')::jsonb->>'parent_mode' IN ('paragraph','full-doc')
+) p WHERE ($4::text='' OR p.id>nullif($4::text,'')::uuid)
+ORDER BY p.id LIMIT 256
+`
+
+type VectorMigrationPointsParams struct {
+	Children bool   `json:"children"`
+	Tenant   string `json:"tenant"`
+	Dataset  string `json:"dataset"`
+	AfterID  string `json:"after_id"`
+}
+
+type VectorMigrationPointsRow struct {
+	RowID    string `json:"row_id"`
+	Document string `json:"document"`
+	Content  string `json:"content"`
+	Node     string `json:"node"`
+	Hash     string `json:"hash"`
+}
+
+func (q *Queries) VectorMigrationPoints(ctx context.Context, arg VectorMigrationPointsParams) ([]VectorMigrationPointsRow, error) {
+	rows, err := q.db.Query(ctx, vectorMigrationPoints,
+		arg.Children,
+		arg.Tenant,
+		arg.Dataset,
+		arg.AfterID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VectorMigrationPointsRow{}
+	for rows.Next() {
+		var i VectorMigrationPointsRow
+		if err := rows.Scan(
+			&i.RowID,
+			&i.Document,
+			&i.Content,
+			&i.Node,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const vectorMigrationSettings = `-- name: VectorMigrationSettings :one
+SELECT d.created_by::text AS creator,d.xmin::text AS revision,d.keyword_number,d.is_multimodal,coalesce(d.index_struct,'')::text AS route,
+ coalesce(d.embedding_model_provider,'')::text AS embedding_provider,
+ coalesce(d.embedding_model,'')::text AS embedding_model,
+ coalesce(b.collection_name,'')::text AS collection,(d.collection_binding_id IS NOT NULL)::boolean AS has_binding,
+ (EXISTS(SELECT 1 FROM go_knowledge_jobs j WHERE j.tenant_id=d.tenant_id AND j.dataset_id=d.id AND j.completed_at IS NULL))::boolean AS busy
+FROM datasets d LEFT JOIN dataset_collection_bindings b ON b.id=d.collection_binding_id
+WHERE d.tenant_id=$1::text::uuid AND d.id=$2::text::uuid
+ AND d.indexing_technique='high_quality'
+`
+
+type VectorMigrationSettingsParams struct {
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+}
+
+type VectorMigrationSettingsRow struct {
+	Creator           string `json:"creator"`
+	Revision          string `json:"revision"`
+	KeywordNumber     *int32 `json:"keyword_number"`
+	IsMultimodal      bool   `json:"is_multimodal"`
+	Route             string `json:"route"`
+	EmbeddingProvider string `json:"embedding_provider"`
+	EmbeddingModel    string `json:"embedding_model"`
+	Collection        string `json:"collection"`
+	HasBinding        bool   `json:"has_binding"`
+	Busy              bool   `json:"busy"`
+}
+
+func (q *Queries) VectorMigrationSettings(ctx context.Context, arg VectorMigrationSettingsParams) (VectorMigrationSettingsRow, error) {
+	row := q.db.QueryRow(ctx, vectorMigrationSettings, arg.Tenant, arg.Dataset)
+	var i VectorMigrationSettingsRow
+	err := row.Scan(
+		&i.Creator,
+		&i.Revision,
+		&i.KeywordNumber,
+		&i.IsMultimodal,
+		&i.Route,
+		&i.EmbeddingProvider,
+		&i.EmbeddingModel,
+		&i.Collection,
+		&i.HasBinding,
+		&i.Busy,
+	)
+	return i, err
 }

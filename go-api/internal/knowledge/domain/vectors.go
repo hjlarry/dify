@@ -80,3 +80,11 @@ type MigrationIndex interface {
 	VectorStore
 	VerifyAndPrune(context.Context, Index, []string) error
 }
+
+// VectorMigration identifies the source row and the intended destination.
+// Revision changes on every write to the source dataset.
+type VectorMigration struct {
+	Target                    Index
+	Actor, Previous, Revision string
+	Busy                      bool
+}
