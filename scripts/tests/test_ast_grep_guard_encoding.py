@@ -8,7 +8,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 SCRIPT_PATH = SCRIPTS_DIR / "check_no_new_getattr.py"
 

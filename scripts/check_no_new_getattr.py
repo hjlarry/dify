@@ -1,10 +1,14 @@
-#!/usr/bin/env python3
 """Block net-new getattr() usage in staged changes or against an explicit base revision."""
 
 from __future__ import annotations
 
-from ast_grep_guard import Match, has_reasoned_guard_ignore, is_python_source_path, rule_path, run_guard
-
+from ast_grep_guard import (
+    Match,
+    has_reasoned_guard_ignore,
+    is_python_source_path,
+    rule_path,
+    run_guard,
+)
 
 RULE_ID = "no-new-getattr"
 RULE_PATH = rule_path("no_new_getattr.yml")

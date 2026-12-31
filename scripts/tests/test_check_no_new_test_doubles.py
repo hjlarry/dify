@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "check_no_new_test_doubles.py"
-TEST_PATH = "api/tests/unit_tests/test_example.py"
+TEST_PATH = "dify-agent/tests/test_example.py"
 
 
 def git(repo: Path, *args: str) -> str:
@@ -103,85 +103,6 @@ def test_ignores_strings_comments_and_unrelated_constructors(repo: Path, source:
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize(
-    "base",
-    [
-        "ModelInstance",
-        "ModelManager",
-        "DatasetRetrieval",
-        "TraceQueueManager",
-        "MessageBasedAppQueueManager",
-        "threading.Thread",
-    ],
-)
-@pytest.mark.parametrize("kind", ["explicit", "dataclass"])
-def test_rejects_runtime_subclasses_without_initialization(repo: Path, base: str, kind: str) -> None:
-    source = (
-        f"class Recorder({base}):\n    def __init__(self):\n        self.calls = []\n"
-        if kind == "explicit"
-        else f"@dataclass\nclass Recorder({base}):\n    value: str\n"
-    )
-    result = check_source(repo, source)
-    assert result.returncode == 1, result.stderr
-    assert "no-new-stub-subclass: Recorder" in result.stderr
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "from core.model_manager import ModelInstance as Base\nclass Recorder(Base):\n    def __init__(self): pass",
-        "class Recorder(Mixin, ModelInstance):\n    def __init__(self): pass",
-        "@dataclasses.dataclass(frozen=True)\nclass Recorder(ModelInstance):\n    value: str",
-        "class Recorder(ModelInstance):\n    def __init__(self): Other.__init__(self)",
-        "class Recorder(ModelInstance):\n    def __init__(self): pass\n    def run(self): super().__init__()",
-        "class Recorder(ModelInstance):\n    def __init__(self):\n        def unused(): super().__init__()",
-    ],
-)
-def test_rejects_subclass_aliases_and_unrelated_initializer_calls(repo: Path, source: str) -> None:
-    result = check_source(repo, source)
-    assert result.returncode == 1, result.stderr
-    assert "no-new-stub-subclass" in result.stderr
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "class Recorder(ModelInstance):\n    def __init__(self): super().__init__(config)",
-        "class Recorder(ModelInstance):\n    def __init__(self): ModelInstance.__init__(self, config)",
-        "class Recorder(ModelInstance):\n    def invoke_llm(self): raise ValueError('injected failure')",
-        "@dataclass(init=False)\nclass Recorder(ModelInstance):\n    value: str",
-        "@dataclass\nclass Recorder(ModelInstance):\n    def __init__(self): super().__init__()",
-        "@dataclass\nclass Recorder(ModelInstance):\n    def __post_init__(self): super().__init__()",
-        "@dataclass\nclass Value:\n    value: str",
-        "class Port(Protocol):\n    def __init__(self): pass",
-        "class Reply(BaseModel):\n    value: str",
-        "class Options(TypedDict):\n    value: str",
-        "class TestExample(BaseTest):\n    def __init__(self): pass",
-        "@dataclass\nclass Outer:\n    class Inner(ModelInstance): pass",
-        "class Outer(ModelInstance):\n    class Inner:\n        def __init__(self): pass",
-    ],
-)
-def test_allows_real_initialization_and_non_runtime_classes(repo: Path, source: str) -> None:
-    result = check_source(repo, source)
-    assert result.returncode == 0, result.stderr
-
-
-@pytest.mark.parametrize("change", ["remove_super", "add_decorator"])
-def test_detects_subclass_changes_outside_the_class_header(repo: Path, change: str) -> None:
-    before = "class Recorder(ModelInstance):\n    def __init__(self):\n        super().__init__()\n"
-    after = before.replace("super().__init__()", "self.calls = []")
-    if change == "add_decorator":
-        before = "class Recorder(ModelInstance):\n    value: str\n"
-        after = "@dataclass\n" + before
-    write_source(repo, before)
-    baseline = commit(repo)
-    write_source(repo, after)
-    commit(repo)
-    result = run_guard(repo, "--base-rev", baseline)
-    assert result.returncode == 1, result.stderr
-    assert "no-new-stub-subclass" in result.stderr
-
-
 def test_detects_new_alias_binding_even_when_call_line_is_unchanged(repo: Path) -> None:
     source = "from domain import RealModel as Factory\n\nvalue = Factory()\n"
     write_source(repo, source)
@@ -240,7 +161,7 @@ def test_consolidation_preserves_import_aliases_but_rejects_changed_arguments(re
     moved = moved.replace("import Mock", "import Mock as Factory").replace("= Mock(", "= Factory(")
     if change_value:
         moved = moved.replace("days=1", "days=2")
-    write_source(repo, moved, "api/tests/unit_tests/test_moved.py")
+    write_source(repo, moved, "dify-agent/tests/test_moved.py")
     commit(repo)
 
     result = run_guard(repo, "--base-rev", baseline)
@@ -248,25 +169,16 @@ def test_consolidation_preserves_import_aliases_but_rejects_changed_arguments(re
     assert result.returncode == int(change_value), result.stderr
 
 
-@pytest.mark.parametrize(("reason", "expected"), [(" -- abstract adapter contract", 0), ("", 1)])
-def test_subclass_exception_requires_a_reason(repo: Path, reason: str, expected: int) -> None:
-    source = (
-        f"class Recorder(ModelInstance):  # guard-ignore: no-new-stub-subclass{reason}\n    def __init__(self): pass\n"
-    )
-    result = check_source(repo, source)
-    assert result.returncode == expected, result.stderr
-
-
-def test_mock_rule_applies_outside_tests_but_runtime_subclass_rule_does_not(repo: Path) -> None:
-    write_source(repo, "class Specialized(ModelInstance):\n    def __init__(self): pass\n", "api/services/example.py")
+def test_mock_rule_applies_outside_tests(repo: Path) -> None:
+    write_source(repo, "class Specialized(ModelInstance):\n    def __init__(self): pass\n", "dify-agent/src/example.py")
     git(repo, "add", ".")
     result = run_guard(repo, "--staged")
     assert result.returncode == 0, result.stderr
-    write_source(repo, "value = SimpleNamespace()\n", "api/services/example.py")
+    write_source(repo, "value = SimpleNamespace()\n", "dify-agent/src/example.py")
     git(repo, "add", ".")
     result = run_guard(repo, "--staged")
     assert result.returncode == 1, result.stderr
-    assert "api/services/example.py:1:" in result.stderr
+    assert "dify-agent/src/example.py:1:" in result.stderr
 
 
 def test_staged_mode_does_not_read_unstaged_content(repo: Path) -> None:
@@ -278,18 +190,17 @@ def test_staged_mode_does_not_read_unstaged_content(repo: Path) -> None:
 
 
 @pytest.mark.parametrize("mode", ["staged", "base"])
-@pytest.mark.parametrize("kind", ["mock", "subclass"])
 @pytest.mark.parametrize("add_violation", [False, True])
 @pytest.mark.parametrize("filename", ["test_renamed.py", "test renamed.py"])
 def test_renamed_files_keep_baseline_but_reject_new_violations(
-    repo: Path, mode: str, kind: str, add_violation: bool, filename: str
+    repo: Path, mode: str, add_violation: bool, filename: str
 ) -> None:
-    legacy = "value = Mock()\n" if kind == "mock" else "class Legacy(ModelInstance):\n    def __init__(self): pass\n"
-    added = "another = MagicMock()\n" if kind == "mock" else "class New(ModelInstance):\n    def __init__(self): pass\n"
+    legacy = "value = Mock()\n"
+    added = "another = MagicMock()\n"
     source = "".join(f"# unchanged context {index}\n" for index in range(40)) + legacy
     write_source(repo, source)
     baseline = commit(repo)
-    destination = f"api/tests/unit_tests/{filename}"
+    destination = f"dify-agent/tests/{filename}"
     git(repo, "mv", TEST_PATH, destination)
     write_source(repo, source + (added if add_violation else ""), destination)
     git(repo, "add", ".")
@@ -312,22 +223,17 @@ def test_invalid_revision_fails_closed(repo: Path) -> None:
 
 @pytest.mark.parametrize("mode", ["staged", "base"])
 @pytest.mark.parametrize("change", ["move", "copy", "duplicate", "different"])
-@pytest.mark.parametrize("kind", ["mock", "subclass"])
-def test_consolidation_keeps_only_removed_matching_baselines(repo: Path, mode: str, change: str, kind: str) -> None:
-    source = (
-        'def legacy():\n    return Mock(\n        name="legacy",\n    )\n'
-        if kind == "mock"
-        else "class Legacy(ModelInstance):\n    def __init__(self): self.calls = []\n"
-    )
+def test_consolidation_keeps_only_removed_matching_baselines(repo: Path, mode: str, change: str) -> None:
+    source = 'def legacy():\n    return Mock(\n        name="legacy",\n    )\n'
     write_source(repo, source)
     baseline = commit(repo)
     if change != "copy":
         (repo / TEST_PATH).unlink()
-    moved = source.replace("legacy", "new").replace("Legacy", "New") if change == "different" else source
+    moved = source.replace("legacy", "new") if change == "different" else source
     consolidated = "class TestConsolidated:\n" + textwrap.indent(moved, "    ")
     if change == "duplicate":
         consolidated += textwrap.indent(source, "    ")
-    destination = "api/tests/unit_tests/test_consolidated.py"
+    destination = "dify-agent/tests/test_consolidated.py"
     write_source(repo, consolidated, destination)
     git(repo, "add", ".")
     if mode == "base":
@@ -346,15 +252,12 @@ def test_requires_an_explicit_diff_source(repo: Path) -> None:
     assert run_guard(repo, "--staged", "--base-rev", "HEAD").returncode == 2
 
 
-@pytest.mark.parametrize("kind", ["mock", "subclass"])
 @pytest.mark.parametrize("add_violation", [False, True])
-def test_pr_merge_uses_the_tested_target_revision(repo: Path, kind: str, add_violation: bool) -> None:
+def test_pr_merge_uses_the_tested_target_revision(repo: Path, add_violation: bool) -> None:
     stale_base = git(repo, "rev-parse", "HEAD")
-    violation = (
-        "value = Mock()\n" if kind == "mock" else "class Recorder(ModelInstance):\n    def __init__(self): pass\n"
-    )
+    violation = "value = Mock()\n"
     git(repo, "checkout", "-b", "feature")
-    pr_path = "api/tests/unit_tests/test_pr.py"
+    pr_path = "dify-agent/tests/test_pr.py"
     write_source(repo, violation if add_violation else "value = RealModel()\n", pr_path)
     commit(repo)
     git(repo, "checkout", "main")
@@ -375,15 +278,18 @@ def test_pr_merge_uses_the_tested_target_revision(repo: Path, kind: str, add_vio
         assert pr_path in result.stderr
 
 
-def test_ci_runs_the_guard() -> None:
-    style = (REPO_ROOT / ".github/workflows/style.yml").read_text(encoding="utf-8")
-    assert (
-        "      - name: Run No New Test Doubles Guard\n"
-        "        if: inputs.run-python-style || inputs.run-dify-agent-style\n"
-        "        # A PR event can retain an older base SHA after its target branch advances.\n"
-        "        # Checkout tests the merge commit. Its first parent is the tested target revision.\n"
-        "        env:\n"
-        "          GUARD_BASE_REV: ${{ github.event_name == 'pull_request' && 'HEAD^1' || inputs.base-rev }}\n"
-        "        run: uv run --project api python scripts/check_no_new_test_doubles.py "
-        '--base-rev "$GUARD_BASE_REV"' in style
-    )
+def test_guard_only_checks_requested_projects(repo: Path) -> None:
+    baseline = git(repo, "rev-parse", "HEAD")
+    for folder in ("dify-agent", "fixtures"):
+        write_source(repo, "value = Mock()\n", f"{folder}/example.py")
+    commit(repo)
+    result = run_guard(repo, "--base-rev", baseline, "--paths", "dify-agent")
+    assert result.returncode == 1, result.stderr
+    assert "dify-agent/example.py" in result.stderr
+    assert "fixtures/example.py" not in result.stderr
+
+
+def test_multiline_chain_reports_mock_constructors(repo: Path) -> None:
+    result = check_source(repo, "value = (client\n    .fetch(SimpleNamespace(id=1))\n)\n")
+    assert result.returncode == 1, result.stderr
+    assert "no-new-mock" in result.stderr

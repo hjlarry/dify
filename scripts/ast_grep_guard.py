@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared helpers for baseline-aware ast-grep CI guards."""
 
 from __future__ import annotations
@@ -54,7 +53,6 @@ class Match:
     line_number: int
     source_line: str
     text: str
-    meta_variables: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -80,6 +78,7 @@ def parse_args(description: str | None) -> argparse.Namespace:
         "--base-rev",
         help="Inspect changes between the provided git revision and HEAD.",
     )
+    parser.add_argument("--paths", nargs="+", default=[], help="Limit the diff to these Git paths.")
     return parser.parse_args()
 
 
@@ -109,22 +108,15 @@ def git_output(*args: str, allow_missing: bool = False) -> str:
 
 
 def collect_diff_text(args: argparse.Namespace) -> str:
-    if args.staged:
-        return git_output(
-            "diff",
-            "--cached",
-            "--unified=0",
-            "--no-renames",
-            "--diff-filter=AMD",
-            "--no-ext-diff",
-        )
     return git_output(
         "diff",
         "--unified=0",
         "--no-renames",
         "--diff-filter=AMD",
         "--no-ext-diff",
-        f"{args.base_rev}..HEAD",
+        "--cached" if args.staged else f"{args.base_rev}..HEAD",
+        "--",
+        *args.paths,
     )
 
 
@@ -222,7 +214,6 @@ def run_ast_grep(source: str, *, rule: Path) -> list[Match]:
                 line_number=line_number,
                 source_line=source_line,
                 text=extract_match_text(raw_match, fallback=source_line),
-                meta_variables=extract_meta_variables(raw_match),
             )
         )
     return matches
@@ -238,25 +229,6 @@ def extract_match_text(raw_match: dict[str, Any], *, fallback: str) -> str:
         return lines
 
     return fallback
-
-
-def extract_meta_variables(raw_match: dict[str, Any]) -> dict[str, str]:
-    meta_variables = raw_match.get("metaVariables")
-    if not isinstance(meta_variables, dict):
-        return {}
-
-    single_variables = meta_variables.get("single")
-    if not isinstance(single_variables, dict):
-        return {}
-
-    result: dict[str, str] = {}
-    for name, value in single_variables.items():
-        if not isinstance(name, str) or not isinstance(value, dict):
-            continue
-        text = value.get("text")
-        if isinstance(text, str):
-            result[name] = text
-    return result
 
 
 def has_reasoned_guard_ignore(source_line: str, rule_id: str) -> bool:

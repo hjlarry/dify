@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 SCRIPT_PATH = SCRIPTS_DIR / "check_no_new_getattr.py"
 GUARD_HELPER_PATH = SCRIPTS_DIR / "ast_grep_guard.py"
@@ -109,8 +109,8 @@ def main_branch_rev(repo: Path) -> str:
             "no-new-getattr",
         ),
         (
-            "session.rollback()  # guard-ignore: no-new-controller-sqlalchemy -- decorator owns rollback",
-            "no-new-controller-sqlalchemy",
+            "factory = Mock()  # guard-ignore: no-new-mock -- test runner example",
+            "no-new-mock",
         ),
     ],
 )
@@ -244,18 +244,10 @@ def test_style_workflow_wires_no_new_getattr_guard() -> None:
     assert checkout_step is not None
     assert "fetch-depth: 0" in checkout_step.group("step")
 
-    guard_command = 'scripts/check_no_new_getattr.py --base-rev "${{ inputs.base-rev }}"'
-    assert guard_command in job_text
-
-    guard_step = re.search(
-        rf"(?ms)^      - name: Run No New Getattr Guard\n"
-        rf"(?P<step>.*?{re.escape(guard_command)}.*?)(?=^      - name: |\Z)",
-        job_text,
-    )
-    assert guard_step is not None
-
-    assert "if: inputs.run-python-style" in guard_step.group("step")
-    assert "GITHUB_BASE_SHA" not in guard_step.group("step")
+    assert 'scripts/check_no_new_getattr.py --base-rev "$GUARD_BASE_REV" --paths "${paths[@]}"' in job_text
+    assert 'scripts/check_no_new_test_doubles.py --base-rev "$GUARD_BASE_REV" --paths "${paths[@]}"' in job_text
+    assert "github.event_name == 'pull_request' && 'HEAD^1' || inputs.base-rev" in job_text
+    assert "dify-agent" in re.search(r"paths=\((.*?)\)", job_text)[1]
 
 
 def test_main_ci_passes_style_base_rev_input() -> None:
@@ -814,15 +806,15 @@ def test_modified_hunk_with_increased_getattr_count_fails(tmp_path: Path) -> Non
     ("script", "statement"),
     [
         ("check_no_new_getattr.py", 'return getattr(obj, "legacy", None)'),
-        ("check_no_new_session_mock.py", 'session = MagicMock(name="legacy")'),
+        ("check_no_new_test_doubles.py", 'session = MagicMock(name="legacy")'),
     ],
 )
 def test_consolidation_preserves_only_removed_matching_calls(
     tmp_path: Path, mode: str, change: str, script: str, statement: str
 ) -> None:
     init_repo(tmp_path)
-    source_path = "api/tests/unit_tests/test_legacy.py"
-    destination = "api/tests/unit_tests/test_consolidated.py"
+    source_path = "dify-agent/tests/test_legacy.py"
+    destination = "dify-agent/tests/test_consolidated.py"
     source = f"def legacy(obj):\n    {statement}\n"
     write_repo_file(tmp_path, source_path, source)
     commit_all(tmp_path, "baseline")
@@ -941,3 +933,14 @@ def test_non_python_file_with_getattr_text_does_not_fail_guard(tmp_path: Path) -
     result = run_script(tmp_path, "--base-rev", base_rev)
 
     assert result.returncode == 0, result.stderr
+
+
+def test_staged_guard_limits_the_diff_to_requested_projects(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    for folder in ("dify-agent", "fixtures"):
+        write_repo_file(tmp_path, f"{folder}/example.py", "name = getattr(obj, key)\n")
+    git(tmp_path, "add", ".")
+    result = run_script(tmp_path, "--staged", "--paths", "dify-agent")
+    assert result.returncode == 1, result.stderr
+    assert_has_actionable_violation(result.stderr, "dify-agent/example.py")
+    assert "fixtures/example.py" not in result.stderr
