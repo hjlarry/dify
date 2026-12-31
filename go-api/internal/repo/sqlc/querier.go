@@ -308,6 +308,7 @@ type Querier interface {
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimNetworkCleanup(ctx context.Context) (ClaimNetworkCleanupRow, error)
 	ClaimPluginDefaults(ctx context.Context, lease string) (ClaimPluginDefaultsRow, error)
+	ClaimPluginUpgrade(ctx context.Context, lease string) (ClaimPluginUpgradeRow, error)
 	// A fresh lease identity per attempt prevents a late response from
 	// acknowledging a command that another process has already recovered.
 	ClaimSpaceLifecycle(ctx context.Context, arg ClaimSpaceLifecycleParams) (ClaimSpaceLifecycleRow, error)
@@ -659,6 +660,7 @@ type Querier interface {
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
+	FinishPluginUpgrade(ctx context.Context, arg FinishPluginUpgradeParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	FinishSpaceDeletion(ctx context.Context, arg FinishSpaceDeletionParams) (int64, error)
 	FinishSpaceLifecycle(ctx context.Context, arg FinishSpaceLifecycleParams) (int64, error)
@@ -693,6 +695,7 @@ type Querier interface {
 	GuestCredentialNames(ctx context.Context, arg GuestCredentialNamesParams) ([]string, error)
 	GuestWorkflowGraph(ctx context.Context, arg GuestWorkflowGraphParams) (GuestWorkflowGraphRow, error)
 	HasLiveAgentCalls(ctx context.Context, arg HasLiveAgentCallsParams) (bool, error)
+	HasPluginUpgrades(ctx context.Context, windowStart int32) (bool, error)
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	HasWorkspaceManager(ctx context.Context, tenant string) (bool, error)
 	HistoryCallContents(ctx context.Context, arg HistoryCallContentsParams) ([]HistoryCallContentsRow, error)
@@ -914,6 +917,7 @@ type Querier interface {
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
 	LockPluginDefaults(ctx context.Context, arg LockPluginDefaultsParams) (string, error)
+	LockPluginUpgradeAdmission(ctx context.Context) error
 	LockPreviewWorkspace(ctx context.Context, arg LockPreviewWorkspaceParams) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockRepairWorkspace(ctx context.Context, tenant string) (string, error)
@@ -1140,6 +1144,7 @@ type Querier interface {
 	// A tool node can belong to another app in the same workspace.
 	PurgeExpiredRuns(ctx context.Context, ids []string) (PurgeExpiredRunsRow, error)
 	PurgeIdleMCPClients(ctx context.Context) error
+	PurgePluginUpgrades(ctx context.Context) error
 	PurgeTraceBatches(ctx context.Context, ids []string) error
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
 	PurgeTraceRuns(ctx context.Context, ids []string) error
@@ -1361,6 +1366,7 @@ type Querier interface {
 	SaveTriggerClient(ctx context.Context, arg SaveTriggerClientParams) (int64, error)
 	ScheduleExecution(ctx context.Context, arg ScheduleExecutionParams) (int64, error)
 	SchedulePausedRun(ctx context.Context, runID string) (int64, error)
+	SchedulePluginUpgrades(ctx context.Context, arg SchedulePluginUpgradesParams) (int64, error)
 	SealAgentCallInput(ctx context.Context, arg SealAgentCallInputParams) (int64, error)
 	SealAgentCallOutput(ctx context.Context, arg SealAgentCallOutputParams) (int64, error)
 	// Only identities present on the admitted log surface can be returned.

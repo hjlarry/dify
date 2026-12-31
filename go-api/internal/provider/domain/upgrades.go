@@ -68,3 +68,8 @@ func numericRelease(v string) ([3]int, bool) {
 	}
 	return core, true
 }
+
+type PluginUpgrade struct {
+	Tenant, Category, Lease string
+	Settings                UpgradeSettings
+}

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -224,6 +225,10 @@ type Store interface {
 	CacheUpgradeSnapshots(context.Context, map[string]*UpgradeSnapshot) error
 	CachedPluginVersions(context.Context, []string) map[string]*PluginVersion
 	CachePluginVersions(context.Context, []PluginVersion)
+	HasPluginUpgrades(context.Context, time.Time) (bool, error)
+	SchedulePluginUpgrades(context.Context, time.Time) (int64, error)
+	ClaimPluginUpgrade(context.Context) (*PluginUpgrade, error)
+	FinishPluginUpgrade(context.Context, PluginUpgrade) error
 	PluginAutoUpgrade(context.Context, string, string) (UpgradeSettings, error)
 	SavePluginAutoUpgrade(context.Context, string, string, UpgradeSettings) error
 	ExcludePluginUpgrade(context.Context, string, string, string) error
