@@ -24,6 +24,22 @@ func (s *Service) CheckKnowledgeRate(ctx context.Context, tenant string) error {
 	return nil
 }
 
+// CheckDocumentUpload guards Console knowledge uploads before the file is saved.
+// Document creation checks the batch size and reserves capacity separately.
+func (s *Service) CheckDocumentUpload(ctx context.Context, tenant string) error {
+	if !s.Auth.Config.BillingEnabled {
+		return nil
+	}
+	ent, err := s.Auth.SaaS.Subscription(ctx, tenant, true)
+	if err != nil {
+		return err
+	}
+	if q := ent.Quotas["documents_upload_quota"]; q.Limit > 0 && q.Size >= float64(q.Limit) {
+		return identity.Reject(403, "forbidden", "The number of documents has reached the limit of your subscription.")
+	}
+	return nil
+}
+
 func (s *Service) CheckKnowledgeWrite(ctx context.Context, tenant string, vector, paid bool) error {
 	if !s.Auth.Config.BillingEnabled {
 		return nil

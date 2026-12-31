@@ -193,8 +193,13 @@ func (a API) upload(w http.ResponseWriter, r *http.Request, scope domain.Scope) 
 		return domain.ErrNoFile
 	}
 	dataset := cmp.Or(r.URL.Query().Get("source"), fields["source"]) == "datasets"
-	if dataset && scope.Role == "normal" {
-		return domain.ErrForbidden
+	if dataset {
+		if scope.Role == "normal" {
+			return domain.ErrForbidden
+		}
+		if err := a.Service.CheckDocumentUpload(r.Context(), scope.Tenant); err != nil {
+			return err
+		}
 	}
 	u, err := files.Save(r.Context(), scope, *input, dataset)
 	if errors.Is(err, domain.ErrBlocked) {
