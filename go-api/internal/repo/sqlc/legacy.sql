@@ -1463,3 +1463,24 @@ CREATE TABLE public.workflow_archive_logs (
 );
 ALTER TABLE ONLY public.workflow_archive_logs
     ADD CONSTRAINT workflow_archive_log_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.provider_orders (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    tenant_id uuid NOT NULL,
+    provider_name character varying(255) NOT NULL,
+    account_id uuid NOT NULL,
+    payment_product_id character varying(191) NOT NULL,
+    payment_id character varying(191),
+    transaction_id character varying(191),
+    quantity integer DEFAULT 1 NOT NULL,
+    currency character varying(40),
+    total_amount integer,
+    payment_status character varying(40) DEFAULT 'wait_pay'::character varying NOT NULL,
+    paid_at timestamp without time zone,
+    pay_failed_at timestamp without time zone,
+    refunded_at timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP(0) NOT NULL
+);
+ALTER TABLE ONLY public.provider_orders
+    ADD CONSTRAINT provider_order_pkey PRIMARY KEY (id);
