@@ -6,6 +6,7 @@ import (
 )
 
 type BillingPortal interface {
+	ModelProviderPaymentLink(ctx context.Context, provider, tenant, account, email string) (string, error)
 	PaymentLink(ctx context.Context, tenant, email, plan, interval string) (string, error)
 	Invoices(ctx context.Context, tenant, email string) (string, error)
 	ComplianceReport(context.Context, ComplianceRequest) (string, error)
@@ -28,6 +29,9 @@ var (
 	ErrCompliancePlan     = errors.New("plan excludes compliance document")
 )
 
+func (CommunityPorts) ModelProviderPaymentLink(context.Context, string, string, string, string) (string, error) {
+	return "", ErrBillingUnavailable
+}
 func (CommunityPorts) PaymentLink(context.Context, string, string, string, string) (string, error) {
 	return "", ErrBillingUnavailable
 }

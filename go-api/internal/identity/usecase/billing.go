@@ -8,6 +8,26 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
+// ModelProviderPaymentLink is the original provider checkout, separate
+// from the workspace's subscription plan.
+func (c *Console) ModelProviderPaymentLink(ctx context.Context, provider string) (string, error) {
+	sc, ok := domain.Console(ctx)
+	if !ok {
+		return "", domain.ErrSession
+	}
+	if err := c.CheckMemberManager(ctx, sc, "billing_manage"); err != nil {
+		return "", err
+	}
+	if provider != "anthropic" {
+		return "", domain.Reject(400, "invalid_param", "provider name "+provider+" is invalid")
+	}
+	profile, err := c.Accounts.Profile(ctx, sc.AccountID)
+	if err != nil {
+		return "", err
+	}
+	return c.SaaS.ModelProviderPaymentLink(ctx, provider, sc.ID, sc.AccountID, profile.Email)
+}
+
 func (c *Console) BillingPortal(ctx context.Context, sc domain.ConsoleSubject, plan, interval string) (string, error) {
 	profile, err := c.Accounts.Profile(ctx, sc.AccountID)
 	if errors.Is(err, domain.ErrSession) {

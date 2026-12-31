@@ -32,6 +32,14 @@ var routes = map[string]string{
 // org/plugin/provider. Match the fixed operation suffix before parsing the id.
 func (a API) provider(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
 	path := r.PathValue("path")
+	if name, ok := strings.CutSuffix(path, "/checkout-url"); ok && r.Method == http.MethodGet {
+		link, err := a.Service.Auth.ModelProviderPaymentLink(r.Context(), name)
+		w.Header().Set("Cache-Control", "no-store")
+		if err == nil {
+			httpserver.WriteJSON(w, 200, object{"payment_link": link})
+		}
+		return err
+	}
 	var id domain.ID
 	var suffix, scene string
 	var custom, found bool

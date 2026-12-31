@@ -48,6 +48,9 @@ func (c *billingClient) portal(ctx context.Context, method, path string, q url.V
 	return *out.URL, nil
 }
 
+func (c *billingClient) ModelProviderPaymentLink(ctx context.Context, provider, tenant, account, email string) (string, error) {
+	return c.portal(ctx, "GET", "/model-provider/payment-link", url.Values{"provider_name": {provider}, "tenant_id": {tenant}, "account_id": {account}, "prefilled_email": {email}}, nil)
+}
 func (c *billingClient) PaymentLink(ctx context.Context, tenant, email, plan, interval string) (string, error) {
 	return c.portal(ctx, "GET", "/subscription/payment-link", url.Values{"plan": {plan}, "interval": {interval}, "prefilled_email": {email}, "tenant_id": {tenant}}, nil)
 }
