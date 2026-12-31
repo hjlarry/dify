@@ -1656,6 +1656,7 @@ type Querier interface {
 	UndoDeviceInsert(ctx context.Context, arg UndoDeviceInsertParams) (int64, error)
 	UnpublishWorkflowTool(ctx context.Context, arg UnpublishWorkflowToolParams) (int64, error)
 	UnreconciledUpgradeDocuments(ctx context.Context, arg UnreconciledUpgradeDocumentsParams) ([]UnreconciledUpgradeDocumentsRow, error)
+	UnregisteredObjects(ctx context.Context, keys []string) ([]string, error)
 	UnstarApp(ctx context.Context, arg UnstarAppParams) error
 	UpdateAccountTour(ctx context.Context, arg UpdateAccountTourParams) (pgtype.Timestamp, error)
 	UpdateApp(ctx context.Context, arg UpdateAppParams) error

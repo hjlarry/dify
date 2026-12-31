@@ -405,6 +405,12 @@ Repeat `--tenant_ids` to select workspaces. For the original broad scan from Apr
 
 The command writes JSON arrays to `free_plan_tenant_expired_logs/<tenant>/<table>/` in application storage. Treat these backups as private data and set an appropriate retention policy on the destination. It selects old messages, empty conversations by update time, node executions, workflow runs and workflow app logs. The preview includes conversations that will become empty. Each page is read back from storage and compared with a fresh database snapshot before deletion. Active work, drift or storage failures prevent removal of affected data. Earlier successful pages stay committed. Retrying can create another timestamped backup. The original log projections omit internal fields, so keep full database backups for disaster recovery.
 
+### Inspect file usage and reclaim objects
+
+`/app/worker file-usage --src 'messages.%' --limit 100 --offset 0 --json` reports occurrences in the 15 legacy diagnostic columns. Use `--file-id` or `--key` to narrow the report. As in 1.21.1 a key must first exist, then the command matches key suffixes. An empty result is insufficient evidence for deletion. Offloaded values and other registered owners have separate checks.
+
+Preview `/app/worker remove-orphaned-files-on-storage --dry-run` before deleting blobs. Back up storage, stop all API, worker, retention and file writers, and drain operations. Keep them stopped until `/app/worker remove-orphaned-files-on-storage --writers-stopped` exits. This checks only `image_files/`, `tools/` and `upload_files/`. It rechecks upload, tool and workflow pause owners after confirmation. The second read cannot protect against a writer that starts later. An incomplete scan aborts the command. A nonzero exit during deletion can leave some objects removed. Review the counts and repeat the preview. `--force` skips the prompt, and still requires the writer pause.
+
 ### Clean orphaned draft variables
 
 Run `docker compose exec worker /app/worker cleanup-orphaned-draft-variables --dry-run` to count variables and file references for missing apps. The report shows the ten largest groups. The command leaves active apps and queued app deletions alone. Use `--max-apps` and `--batch-size` to limit each pass. Remove `--dry-run` to confirm interactively, or supply `--force` for an unattended pass. It keeps failed file references for retry and exits unsuccessfully when cleanup is incomplete.
