@@ -48,62 +48,23 @@ func writeArchiveTable(ctx context.Context, src io.ReaderAt, size int64, open fu
 		}
 		out.WriteByte('\n')
 	}
-	batch := make([]parquet.Row, 128)
-	for _, group := range file.RowGroups() {
-		if group.NumRows() == 0 {
-			continue
-		}
-		rows := group.Rows()
-		err := appendArchiveRows(ctx, out, rows, batch, fields)
-		closeErr := rows.Close()
-		if err != nil {
-			return false, err
-		}
-		if closeErr != nil {
-			return false, closeErr
-		}
-	}
-	return true, out.Flush()
-}
-
-func appendArchiveRows(ctx context.Context, out *bufio.Writer, rows parquet.Rows, batch []parquet.Row, fields []parquet.Field) error {
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		n, err := rows.ReadRows(batch)
-		for _, row := range batch[:n] {
-			if len(row) != len(fields) {
-				return errArchiveTable
+	err = visitArchiveRows(ctx, file, func(row parquet.Row) error {
+		for i, v := range row {
+			if i > 0 {
+				out.WriteByte(',')
 			}
-			for i, v := range row {
-				if v.Column() != i {
-					return errArchiveTable
-				}
-				if i > 0 {
-					out.WriteByte(',')
-				}
-				if v.IsNull() {
-					continue
-				}
+			if !v.IsNull() {
 				if err := archiveCell(out, v, fields[i].Type().LogicalType()); err != nil {
 					return err
 				}
 			}
-			if err := out.WriteByte('\n'); err != nil {
-				return err
-			}
 		}
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return io.ErrNoProgress
-		}
+		return out.WriteByte('\n')
+	})
+	if err != nil {
+		return false, err
 	}
+	return true, out.Flush()
 }
 
 // Arrow CSV quotes the header and every non-null string. Only string
