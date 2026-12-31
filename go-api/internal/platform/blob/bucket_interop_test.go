@@ -5,20 +5,48 @@ package blob_test
 import (
 	"errors"
 	"fmt"
-	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 )
 
 func TestAzureStorageInterop(t *testing.T) {
 	if !strings.HasPrefix(os.Getenv("AZURE_BLOB_ACCOUNT_URL"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "azure-blob" {
 		t.Fatal("use the isolated Azurite fixture")
 	}
+	crossRead(t, "azure-blob")
+}
+
+func TestGoogleStorageInterop(t *testing.T) {
+	if !strings.HasPrefix(os.Getenv("STORAGE_EMULATOR_HOST"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "google-storage" {
+		t.Fatal("use isolated fake-gcs-server")
+	}
+	crossRead(t, "google-storage")
+	// Cross the SDK's 8 MiB resumable upload boundary.
+	s, err := blob.Open(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := strings.Repeat("gcs-data", 1<<20) + "tail"
+	if err = s.CreateFrom(t.Context(), "large/object", strings.NewReader(source)); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.Read(t.Context(), "large/object", int64(len(source))); err != nil || string(b) != source {
+		t.Fatal(len(b), err)
+	}
+	if err = s.Create(t.Context(), "large/object", []byte(source)); !errors.Is(err, os.ErrExist) {
+		t.Fatal("resumable upload did not preserve original", err)
+	}
+}
+
+func crossRead(t *testing.T, kind string) {
+	t.Helper()
 	ctx := t.Context()
 	store, err := blob.Open(ctx, "")
-	if err != nil || store.Kind() != "azure-blob" {
+	if err != nil || store.Kind() != kind {
 		t.Fatal(err)
 	}
 	roundTrip(t, store)

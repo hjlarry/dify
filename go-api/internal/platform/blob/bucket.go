@@ -6,8 +6,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/url"
 	"strings"
 )
+
+func loopbackHTTP(u *url.URL) bool {
+	return u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")
+}
 
 // Bucket drivers receive validated object keys, never filesystem paths.
 // A conditional write must fail atomically when another worker created the key.

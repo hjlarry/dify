@@ -29,6 +29,9 @@ func Open(ctx context.Context, root string) (Store, error) {
 }
 
 func openKind(ctx context.Context, kind, root string) (Store, error) {
+	if kind == "google-storage" {
+		return openGoogle(ctx)
+	}
 	if kind == "azure-blob" {
 		return openAzure()
 	}

@@ -24,7 +24,7 @@ func openAzure() (Store, error) {
 	account, secret := os.Getenv("AZURE_BLOB_ACCOUNT_NAME"), os.Getenv("AZURE_BLOB_ACCOUNT_KEY")
 	name := os.Getenv("AZURE_BLOB_CONTAINER_NAME")
 	u, err := url.Parse(os.Getenv("AZURE_BLOB_ACCOUNT_URL"))
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")) || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || secret == "" {
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopbackHTTP(u) || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || secret == "" {
 		return nil, errors.New("invalid Azure Blob storage settings")
 	}
 	endpoint := u.JoinPath(name).String()
