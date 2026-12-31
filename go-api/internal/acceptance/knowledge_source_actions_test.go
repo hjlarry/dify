@@ -179,3 +179,94 @@ func TestKnowledgeSourceActions(t *testing.T) {
 		t.Fatal(calls.Load())
 	}
 }
+
+func TestKnowledgeConsoleSourceImport(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	control, remote, source, run := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	const at = "2026-05-01T08:00:00Z"
+	const idem = "source-local-request"
+	base, jobs := "/sources/"+source, "/source-workflows/"+run
+	var starts, retries, writes atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, ok := strings.CutPrefix(r.URL.Path, "/knowledge-spaces/"+remote)
+		if !ok || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			t.Error(r.URL)
+		}
+		var body object
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err != io.EOF {
+			t.Error(err)
+		}
+		flow := object{"id": run, "sourceId": source, "knowledgeSpaceId": remote, "state": "queued", "kind": "crawl", "checkpoint": "initial", "executionAttempts": 0, "maxExecutionAttempts": 3, "progressCompleted": 0, "progressFailed": 0, "progressSkipped": 0, "createdAt": at, "updatedAt": at}
+		detail := object{"id": source, "name": "Wiki", "type": "web", "uri": "https://source.test/", "metadata": object{"preview": true}, "permissionScope": []string{}, "knowledgeSpaceId": remote, "version": 2, "status": "disabled", "createdAt": at, "updatedAt": at}
+		result := detail
+		switch r.Method + " " + path {
+		case "PATCH " + base:
+			switch writes.Add(1) {
+			case 1:
+				if body["name"] != "Wiki" || body["expectedVersion"] != 1.0 {
+					t.Error(body)
+				}
+			case 2:
+				meta, _ := body["metadata"].(object)
+				marker, _ := meta["pendingImport"].(object)
+				policy, _ := marker["syncPolicy"].(object)
+				if body["status"] != "syncing" || body["expectedVersion"] != 2.0 || meta["preview"] != false || marker["workflowId"] != run || marker["kind"] != "website-crawl-import" || policy["mode"] != "manual" || policy["enabled"] != false {
+					t.Error(body)
+				}
+			default:
+				t.Error("duplicate source update", body)
+			}
+		case "GET " + base:
+		case "POST " + base + "/crawl-import":
+			starts.Add(1)
+			if r.Header.Get("Idempotency-Key") != idem || body["replaceExistingSelection"] != true || body["syncPolicy"] != nil || body["sourceUrls"].([]any)[0] != "https://source.test/" {
+				t.Error(body)
+			}
+			result = flow
+		case "GET " + jobs:
+			flow["state"] = "failed"
+			result = flow
+		case "POST " + jobs + "/retry":
+			retries.Add(1)
+			result = flow
+		default:
+			t.Error(r.URL)
+		}
+		if writes.Load() >= 2 {
+			detail["status"], detail["version"] = "syncing", 3
+			detail["metadata"] = object{"preview": false, "pendingImport": object{"workflowId": run, "kind": "website-crawl-import", "syncPolicy": object{"mode": "manual", "enabled": false, "customIntervalSeconds": nil}}}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	d.start("api")
+	d.Login()
+	d.seedSpace(db, control, remote)
+	d.cutoverSpaces(db)
+	root := "spaces/" + control
+	if got := d.spaceRequest("", "PATCH", root+base, object{"name": "Wiki", "expected_version": 1}, "", 200); got["id"] != source || got["version"] != 2.0 {
+		t.Fatal(got)
+	}
+	path := root + base + "/async-import"
+	input := object{"kind": "website-crawl-import", "source_urls": []string{"https://source.test/"}, "sync_policy": object{"mode": "manual", "enabled": false}}
+	d.spaceRequest("", "POST", path, input, "", 400)
+	d.spaceRequest("", "POST", path, input, "short", 400)
+	for range 2 {
+		if got := d.spaceRequest("", "POST", path, input, idem, 202); got["id"] != run || got["source_id"] != source {
+			t.Fatal(got)
+		}
+	}
+	if got := d.spaceRequest("", "POST", root+jobs+"/retry", nil, "", 200); got["id"] != run || got["state"] != "queued" {
+		t.Fatal(got)
+	}
+	if starts.Load() != 2 || retries.Load() != 1 || writes.Load() != 2 {
+		t.Fatal(starts.Load(), retries.Load(), writes.Load())
+	}
+	members, err := d.cache.ZMembers("go:knowledge-fs:source-finish:due")
+	if err != nil || len(members) != 1 {
+		t.Fatal(members, err, d.cache.Keys())
+	}
+}
