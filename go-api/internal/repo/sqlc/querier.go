@@ -229,6 +229,7 @@ type Querier interface {
 	BindAgentCallRun(ctx context.Context, arg BindAgentCallRunParams) (AgentCallParentRun, error)
 	BindChildExecution(ctx context.Context, arg BindChildExecutionParams) (int64, error)
 	BindDatasetKey(ctx context.Context, arg BindDatasetKeyParams) error
+	BindDeploymentKey(ctx context.Context, arg BindDeploymentKeyParams) error
 	BindExternalDataset(ctx context.Context, arg BindExternalDatasetParams) (int64, error)
 	BindLegacyPause(ctx context.Context, arg BindLegacyPauseParams) (int64, error)
 	BindLifecycleSpace(ctx context.Context, arg BindLifecycleSpaceParams) (int64, error)
@@ -511,6 +512,7 @@ type Querier interface {
 	DeletedConversationJobs(ctx context.Context, arg DeletedConversationJobsParams) ([]string, error)
 	DeliveredCallFiles(ctx context.Context, arg DeliveredCallFilesParams) ([]AgentCallFile, error)
 	DeploymentFiles(ctx context.Context, arg DeploymentFilesParams) ([]DeploymentFilesRow, error)
+	DeploymentKeyIdentity(ctx context.Context) ([]DeploymentKeyIdentityRow, error)
 	DeploymentUser(ctx context.Context, arg DeploymentUserParams) (string, error)
 	DeploymentUserExists(ctx context.Context, arg DeploymentUserExistsParams) (bool, error)
 	// Keep shared tool records reachable. A key shared by two rows is eligible

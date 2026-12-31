@@ -62,7 +62,7 @@ func (k LocalKeys) Create(ctx context.Context, id string, deployment bool) (stri
 	if err != nil {
 		return "", err
 	}
-	public, err := x509.MarshalPKIXPublicKey(&private.PublicKey)
+	public, err := publicReference(private)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +73,49 @@ func (k LocalKeys) Create(ctx context.Context, id string, deployment bool) (stri
 	if err = k.objects().Create(ctx, path, data); err != nil {
 		return "", err
 	}
+	return public, nil
+}
+
+func publicReference(key *rsa.PrivateKey) (string, error) {
+	public, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return "", err
+	}
 	return strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}))), nil
+}
+
+// ProvisionDeployment is an explicit operator action. If a previous attempt
+// published private material but failed to commit, reuse that material.
+// A committed reference may never authorize creation of a replacement.
+func (k LocalKeys) ProvisionDeployment(ctx context.Context, id string, reference *string) (string, error) {
+	path, err := pathFor(id, true)
+	if err != nil {
+		return "", err
+	}
+	objects := k.objects()
+	data, err := objects.Read(ctx, path, 64<<10)
+	if errors.Is(err, os.ErrNotExist) && reference == nil {
+		ref, createErr := k.Create(ctx, id, true)
+		if !errors.Is(createErr, os.ErrExist) {
+			return ref, createErr
+		}
+		data, err = objects.Read(ctx, path, 64<<10)
+	}
+	if err != nil {
+		return "", err
+	}
+	private, err := ParseRSAPrivateKeyPEM(data)
+	if err != nil {
+		return "", err
+	}
+	actual, err := publicReference(private)
+	if err != nil {
+		return "", err
+	}
+	if reference != nil && actual != *reference {
+		return "", ErrInvalidPEM
+	}
+	return actual, nil
 }
 
 // DiscardUncommitted removes a freshly created workspace key only after

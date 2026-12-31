@@ -53,6 +53,51 @@ func (q *Queries) AccountNormalizationPage(ctx context.Context, arg AccountNorma
 	return items, nil
 }
 
+const bindDeploymentKey = `-- name: BindDeploymentKey :exec
+UPDATE dify_setups SET deployment_credential_key_ref=$1::text
+WHERE instance_id=$2::text AND deployment_credential_key_ref IS NULL
+`
+
+type BindDeploymentKeyParams struct {
+	Reference  string `json:"reference"`
+	InstanceID string `json:"instance_id"`
+}
+
+func (q *Queries) BindDeploymentKey(ctx context.Context, arg BindDeploymentKeyParams) error {
+	_, err := q.db.Exec(ctx, bindDeploymentKey, arg.Reference, arg.InstanceID)
+	return err
+}
+
+const deploymentKeyIdentity = `-- name: DeploymentKeyIdentity :many
+SELECT coalesce(instance_id,'')::text AS instance_id,deployment_credential_key_ref
+FROM dify_setups LIMIT 2
+`
+
+type DeploymentKeyIdentityRow struct {
+	InstanceID                 string  `json:"instance_id"`
+	DeploymentCredentialKeyRef *string `json:"deployment_credential_key_ref"`
+}
+
+func (q *Queries) DeploymentKeyIdentity(ctx context.Context) ([]DeploymentKeyIdentityRow, error) {
+	rows, err := q.db.Query(ctx, deploymentKeyIdentity)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeploymentKeyIdentityRow{}
+	for rows.Next() {
+		var i DeploymentKeyIdentityRow
+		if err := rows.Scan(&i.InstanceID, &i.DeploymentCredentialKeyRef); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const duplicateAccountEmails = `-- name: DuplicateAccountEmails :many
 SELECT coalesce(a.normalized_email,'')::text AS normalized,a.id::text AS id,a.email,a.status
 FROM accounts a JOIN (

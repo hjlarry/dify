@@ -26,15 +26,16 @@ const (
 var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error{
 	messageCommand: runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
-	archiveBackfillCommand: runArchiveBackfill,
-	accountBackfillCommand: runAccountBackfill,
-	resetEmailCommand:      runAccountReset,
-	resetPasswordCommand:   runAccountReset,
-	"create-tenant":        runCreateTenant,
-	freeLogCommand:         runFreeLogs,
-	orphanDraftCommand:     runDraftCleanup,
-	logExportCommand:       runLogExport,
-	archiveDeleteCommand:   runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
+	archiveBackfillCommand:                runArchiveBackfill,
+	accountBackfillCommand:                runAccountBackfill,
+	resetEmailCommand:                     runAccountReset,
+	resetPasswordCommand:                  runAccountReset,
+	"provision-deployment-credential-key": runDeploymentKey,
+	"create-tenant":                       runCreateTenant,
+	freeLogCommand:                        runFreeLogs,
+	orphanDraftCommand:                    runDraftCleanup,
+	logExportCommand:                      runLogExport,
+	archiveDeleteCommand:                  runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
 }
 
 type cleanupOptions struct {

@@ -25,3 +25,11 @@ ORDER BY a.normalized_email COLLATE "C",a.created_at,a.id;
 SELECT id::text AS id,email FROM accounts
 WHERE email=sqlc.arg(email)::text OR normalized_email=sqlc.arg(normalized)::text
 ORDER BY (email=sqlc.arg(email)::text) DESC,created_at,id LIMIT 2;
+
+-- name: DeploymentKeyIdentity :many
+SELECT coalesce(instance_id,'')::text AS instance_id,deployment_credential_key_ref
+FROM dify_setups LIMIT 2;
+
+-- name: BindDeploymentKey :exec
+UPDATE dify_setups SET deployment_credential_key_ref=sqlc.arg(reference)::text
+WHERE instance_id=sqlc.arg(instance_id)::text AND deployment_credential_key_ref IS NULL;

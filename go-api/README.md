@@ -326,6 +326,12 @@ The local Compose stack and acceptance tests disable outbound installation telem
 
 When enabled in Community, setup posts the instance ID, installation time and version, edition, platform, deployment type, schema version and send time. The Worker checks every `TELEMETRY_HEARTBEAT_INTERVAL_MINUTES` (30 by default) and reports once per UTC day. It retries a missing install receipt before the next heartbeat. The primary endpoint is `https://otel.dify.ai/v1/events`. Network errors can fall back to `https://otel.dify.cn/v1/events`. Set `TELEMETRY_FALLBACK_ENDPOINT` to an empty string to disable fallback. `TELEMETRY_TIMEOUT_SECONDS` defaults to 3 per request.
 
+### Initialize a migrated deployment key
+
+For the local RSA provider run `docker compose exec worker /app/worker provision-deployment-credential-key` after migration. It requires one installation row with a stable UUID and the original storage namespace. A fresh installation creates its key during setup. Repeating this command verifies an existing key or recovers its public reference if a previous attempt stopped after writing the private file. It creates a key only when both the reference and the file are absent.
+
+If an existing reference has no matching private key, initialization fails. Restore the matching file from backup before retrying. The command does not rotate workspace keys or print the installation reference.
+
 ### Maintain console accounts
 
 Run these commands from a trusted operator terminal with the same database, Redis and password settings as the API.

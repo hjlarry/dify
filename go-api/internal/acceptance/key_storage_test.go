@@ -72,6 +72,7 @@ func TestObjectKeyStorage(t *testing.T) {
 	d.openModel()
 	_, key := d.publish(graphLLM)
 	stop()
+	d.accountCommand(true, "", "provision-deployment-credential-key")
 	d.accountCommand(true, "", "create-tenant", "--email", "second@example.org")
 	d.cache.FlushAll()
 	d.start("api")
