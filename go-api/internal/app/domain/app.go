@@ -167,5 +167,6 @@ type Store interface {
 	AgentApplication(ctx context.Context, tenant, agent string) (string, error)
 	Keys(context.Context, Scope) ([]Key, error)
 	CreateKey(context.Context, Scope) (Key, error)
+	EnsureMigrationKey(context.Context, Scope) (bool, error)
 	DeleteKey(context.Context, Scope, string) error
 }

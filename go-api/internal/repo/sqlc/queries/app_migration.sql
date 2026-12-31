@@ -27,3 +27,13 @@ UNION ALL
 SELECT 'mcp_tool'::text,p.id::text,p.name,p.server_identifier::text
 FROM tool_mcp_providers p WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
 ORDER BY name,id;
+
+-- name: MigrationOperator :one
+SELECT a.id::text AS account_id,a.email,j.role
+FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
+WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid
+  AND CASE WHEN sqlc.arg(email)::text='' THEN j.role='owner' ELSE a.email=sqlc.arg(email) END
+ORDER BY j.created_at,j.id LIMIT 1;
+
+-- name: MigrationAppExists :one
+SELECT EXISTS(SELECT 1 FROM apps WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid)::boolean AS found;

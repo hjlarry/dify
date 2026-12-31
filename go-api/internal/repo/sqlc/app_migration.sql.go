@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const migrationAppExists = `-- name: MigrationAppExists :one
+SELECT EXISTS(SELECT 1 FROM apps WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid)::boolean AS found
+`
+
+type MigrationAppExistsParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) MigrationAppExists(ctx context.Context, arg MigrationAppExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, migrationAppExists, arg.Tenant, arg.App)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const migrationApps = `-- name: MigrationApps :many
 SELECT a.id::text AS id,a.name,a.mode
 FROM apps a
@@ -48,6 +64,32 @@ func (q *Queries) MigrationApps(ctx context.Context, arg MigrationAppsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const migrationOperator = `-- name: MigrationOperator :one
+SELECT a.id::text AS account_id,a.email,j.role
+FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
+WHERE j.tenant_id=$1::text::uuid
+  AND CASE WHEN $2::text='' THEN j.role='owner' ELSE a.email=$2 END
+ORDER BY j.created_at,j.id LIMIT 1
+`
+
+type MigrationOperatorParams struct {
+	Tenant string `json:"tenant"`
+	Email  string `json:"email"`
+}
+
+type MigrationOperatorRow struct {
+	AccountID string `json:"account_id"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+}
+
+func (q *Queries) MigrationOperator(ctx context.Context, arg MigrationOperatorParams) (MigrationOperatorRow, error) {
+	row := q.db.QueryRow(ctx, migrationOperator, arg.Tenant, arg.Email)
+	var i MigrationOperatorRow
+	err := row.Scan(&i.AccountID, &i.Email, &i.Role)
+	return i, err
 }
 
 const migrationToolOptions = `-- name: MigrationToolOptions :many

@@ -33,6 +33,17 @@ func (s *Store) Keys(ctx context.Context, scope domain.Scope) ([]domain.Key, err
 }
 
 func (s *Store) CreateKey(ctx context.Context, scope domain.Scope) (domain.Key, error) {
+	return s.createKey(ctx, scope, false)
+}
+
+// The read and optional insert share the application row lock with regular
+// key creation. Never hand an existing API token to the migration command.
+func (s *Store) EnsureMigrationKey(ctx context.Context, scope domain.Scope) (bool, error) {
+	key, err := s.createKey(ctx, scope, true)
+	return err == nil && key.ID != "", err
+}
+
+func (s *Store) createKey(ctx context.Context, scope domain.Scope, reuse bool) (domain.Key, error) {
 	var key domain.Key
 	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
 		if err := lockKeyOwner(ctx, q, scope, app); err != nil {
@@ -50,6 +61,9 @@ func (s *Store) CreateKey(ctx context.Context, scope domain.Scope) (domain.Key, 
 		keys, err := q.ListAppKeys(ctx, sqlc.ListAppKeysParams{Tenant: scope.Tenant, App: scope.App})
 		if err != nil {
 			return err
+		}
+		if reuse && len(keys) > 0 {
+			return nil
 		}
 		if len(keys) >= 10 {
 			return domain.ErrMaxKeys

@@ -2,9 +2,11 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/langgenius/dify/go-api/internal/app/domain/migration"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -64,4 +66,16 @@ func (s *Store) MigrationToolOptions(ctx context.Context, tenant string) ([]migr
 		options[i] = migration.ToolOption(r)
 	}
 	return options, nil
+}
+
+func (s *Store) MigrationOperator(ctx context.Context, tenant, email string) (migration.Operator, error) {
+	r, err := sqlc.New(s.Pool).MigrationOperator(ctx, sqlc.MigrationOperatorParams{Tenant: tenant, Email: email})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return migration.Operator{}, errors.New("no matching operator account in target workspace")
+	}
+	return migration.Operator(r), err
+}
+
+func (s *Store) MigrationAppExists(ctx context.Context, tenant, app string) (bool, error) {
+	return sqlc.New(s.Pool).MigrationAppExists(ctx, sqlc.MigrationAppExistsParams{Tenant: tenant, App: app})
 }

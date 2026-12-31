@@ -2,6 +2,8 @@ package repo_test
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -70,5 +72,57 @@ func TestMigrationWorkspaceSelection(t *testing.T) {
 	result, err = svc.PrepareMigration(ctx, sel)
 	if err != nil || len(result.Package.Workflows) != 2 || len(result.Discovered) != 0 || result.Package.Workflows[0]["mode"] != "advanced-chat" {
 		t.Fatal(result, err)
+	}
+}
+
+func TestMigrationTargetAndToken(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	svc := usecase.Service{Apps: s}
+	other, editor := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, s.Pool, "INSERT INTO tenants(id,name) VALUES ($1,'workspace')", other)
+	pgtest.Exec(t, s.Pool, "INSERT INTO accounts(id,name,email) VALUES ($1,'Editor','editor@example.test')", editor)
+	pgtest.Exec(t, s.Pool, "INSERT INTO tenant_account_joins(tenant_id,account_id,role,current) VALUES($1,$2,'editor',false)", sc.Tenant, editor)
+	meta := migration.Metadata{Target: map[string]string{"id": sc.Tenant, "name": "workspace"}}
+	target, err := svc.ResolveMigrationTarget(ctx, meta, "", "")
+	if err != nil || target.ID != sc.Tenant || target.AccountID != sc.Account || target.Email != "author@example.test" || target.Role != "owner" {
+		t.Fatal(target, err)
+	}
+	meta.Target["name"] = "wrong"
+	for _, entry := range [][2]string{{"", ""}, {"workspace", ""}, {other, "editor@example.test"}, {sc.Tenant, "not-member@example.test"}} {
+		if _, err := svc.ResolveMigrationTarget(ctx, meta, entry[0], entry[1]); err == nil {
+			t.Fatal("target accepted", entry)
+		}
+	}
+	target, err = svc.ResolveMigrationTarget(ctx, meta, sc.Tenant, "editor@example.test")
+	if err != nil || target.AccountID != editor || target.Role != "editor" {
+		t.Fatal(target, err)
+	}
+	sc.App, err = s.Create(ctx, sc, domain.Metadata{Mode: "workflow", Name: "Flow"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tenant, want := range map[string]bool{sc.Tenant: true, other: false} {
+		if ok, err := s.MigrationAppExists(ctx, tenant, sc.App); err != nil || ok != want {
+			t.Fatal(ok, err)
+		}
+	}
+	var wg sync.WaitGroup
+	var created atomic.Int32
+	for range 16 {
+		wg.Go(func() {
+			made, err := s.EnsureMigrationKey(ctx, sc)
+			if err != nil {
+				t.Error(err)
+			}
+			if made {
+				created.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	keys, err := s.Keys(ctx, sc)
+	if err != nil || created.Load() != 1 || len(keys) != 1 || !strings.HasPrefix(keys[0].Token, "app-") {
+		t.Fatal(created.Load(), len(keys), err)
 	}
 }
