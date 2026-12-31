@@ -246,6 +246,12 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			Metric: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_DISTANCE_FUNCTION"), "cosine"), HNSWM: setting("ALIBABACLOUD_MYSQL_HNSW_M", 6), CAFile: os.Getenv("ALIBABACLOUD_MYSQL_CA_FILE"),
 		},
 		"oceanbase": ocean, "seekdb": ocean,
+		"oracle": &adapter.Oracle{
+			User: cmp.Or(os.Getenv("ORACLE_USER"), "system"), Password: cmp.Or(os.Getenv("ORACLE_PASSWORD"), "oracle"),
+			DSN: cmp.Or(os.Getenv("ORACLE_DSN"), "oracle:1521/freepdb1"), ConfigDir: os.Getenv("ORACLE_CONFIG_DIR"),
+			WalletLocation: os.Getenv("ORACLE_WALLET_LOCATION"), WalletPassword: os.Getenv("ORACLE_WALLET_PASSWORD"),
+			Autonomous: strings.EqualFold(os.Getenv("ORACLE_IS_AUTONOMOUS"), "true"),
+		},
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
 		"lindorm":      adapter.Elasticsearch{Host: os.Getenv("LINDORM_URL"), Port: 30070, User: os.Getenv("LINDORM_USERNAME"), Password: os.Getenv("LINDORM_PASSWORD"), TimeoutMS: 30000, LindormTimeout: lindormTimeout},
 		"huawei_cloud": adapter.Elasticsearch{HuaweiHosts: cmp.Or(os.Getenv("HUAWEI_CLOUD_HOSTS"), "http://localhost:9200"), User: os.Getenv("HUAWEI_CLOUD_USER"), Password: os.Getenv("HUAWEI_CLOUD_PASSWORD"), CA: os.Getenv("HUAWEI_CLOUD_CA_CERTS")},

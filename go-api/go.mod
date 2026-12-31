@@ -33,6 +33,7 @@ require (
 	github.com/pmezard/go-difflib v1.0.0
 	github.com/redis/go-redis/v9 v9.17.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
+	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/tencent/vectordatabase-sdk-go v1.9.1
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.65
 	github.com/twmb/murmur3 v1.1.8
