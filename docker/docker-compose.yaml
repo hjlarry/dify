@@ -229,7 +229,9 @@ services:
 
   # Frontend web application.
   web:
-    image: langgenius/dify-web:1.21.1
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
     restart: always
     env_file:
       - path: ./envs/core-services/web.env

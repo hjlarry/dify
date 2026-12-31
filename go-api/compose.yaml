@@ -589,7 +589,9 @@ services:
       context: .
       target: worker
   web:
-    image: langgenius/dify-web:1.21.1
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
     environment:
       CONSOLE_API_URL: http://127.0.0.1:${API_PORT:-5001}
       CONSOLE_WEB_URL: http://127.0.0.1:${WEB_PORT:-3000}

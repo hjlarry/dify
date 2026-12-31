@@ -73,6 +73,10 @@ class ComposeEnvironmentTests(unittest.TestCase):
         services = self.render()
         for removed in ("worker_beat", "api_websocket", "worker_external_agents"):
             self.assertNotIn(removed, services)
+        web = services["web"]
+        self.assertNotIn("image", web)
+        self.assertEqual(Path(web["build"]["context"]), self.project.parent)
+        self.assertEqual(web["build"]["dockerfile"], "web/Dockerfile")
         job = services["migrate"]
         self.assertEqual(job["entrypoint"], ["/app/migrate"])
         self.assertEqual(job["command"], ["-mode", "install"])

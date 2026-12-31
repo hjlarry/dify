@@ -1,8 +1,10 @@
 # Docker deployment
 
 This stack builds the Go API, migration program and Worker from the adjacent
-[go-api](../go-api/) directory. It keeps the 1.21.1 Web client, Plugin Daemon,
-Agent backend and sandboxes. Check out the whole repository before building.
+[go-api](../go-api/) directory and the [Web client](../web/) from the same checkout.
+The client calls `/api/passport/status` to resume anonymous sessions. Build and deploy
+Web with the API, including during upgrades. A stock 1.21.1 Web image calls the retired
+login endpoint. Keep the Plugin Daemon, Agent backend and sandboxes.
 
 - [Start Dify](#start-dify)
 - [Upgrade from 1.21.1](#upgrade-from-1211)
@@ -63,7 +65,7 @@ services with the original queues, Redis broker database and key prefix. For an
 external PostgreSQL instance, omit `db_postgres` from the command and profiles.
 
 ```sh
-docker compose build migrate api worker
+docker compose build migrate api worker web
 docker compose up -d db_postgres redis
 docker compose run --rm --no-deps worker -cutover redis
 docker compose run --rm migrate -mode upgrade

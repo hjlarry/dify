@@ -1,6 +1,6 @@
 # Existing Web client acceptance
 
-Run from `go-api/` against a disposable installation on loopback. Use the unchanged Dify 1.21.1 Web build, its installed Playwright dependency and Chromium. The tests use `owner@example.com` with a public test password. Do not point them at a shared installation. The install command requires a completely empty Go installation with the database schema already in place.
+Run from `go-api/` against a disposable installation on loopback. Use this checkout's Dify 1.21.1 Web build with the guest passport check, its installed Playwright dependency and Chromium. The tests use `owner@example.com` with a public test password. Do not point them at a shared installation. The install command requires a completely empty Go installation with the database schema already in place.
 
 | Dependency | Default origin | Override |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Run from `go-api/` against a disposable installation on loopback. Use the unchan
 | Ollama HTTP test process | `http://127.0.0.1:55996` | `DIFY_ACCEPTANCE_OLLAMA` |
 
 1. Start the Go API and worker with isolated PostgreSQL and Redis, the same secret, storage and Plugin Daemon. Initialize the daemon database separately. Use a daemon on the same loopback network as the fixture, with a Python 3.12 plugin runner, uv and a trusted public key for the local package. Keep signature verification enabled.
-2. Build the existing Web client from the root of Dify 1.21.1 with `pnpm --dir web build`. Start its production server from `web/` with `HOSTNAME=127.0.0.1 PORT=55992 NEXT_PUBLIC_API_PREFIX=http://127.0.0.1:55991/console/api NEXT_PUBLIC_PUBLIC_API_PREFIX=http://127.0.0.1:55991/api NEXT_PUBLIC_APP_WEB_URL=http://127.0.0.1:55992 CONSOLE_API_URL=http://127.0.0.1:55991 node dist/server/index.mjs`. Set the Go Console and Web URLs to match.
+2. Build the existing Web client from the same checkout as the Go API with `pnpm --dir web build`. Start its production server from `web/` with `HOSTNAME=127.0.0.1 PORT=55992 NEXT_PUBLIC_API_PREFIX=http://127.0.0.1:55991/console/api NEXT_PUBLIC_PUBLIC_API_PREFIX=http://127.0.0.1:55991/api NEXT_PUBLIC_APP_WEB_URL=http://127.0.0.1:55992 CONSOLE_API_URL=http://127.0.0.1:55991 node dist/server/index.mjs`. Set the Go Console and Web URLs to match.
 3. Package `models/ollama` from `dify-official-plugins` and sign it using the daemon CLI. The local run used Ollama 1.0.2 at `03dccd17c`. The plugin is real. Only its downstream HTTP service gives fixed chat chunks, token counts and deterministic search vectors.
 4. Start `go run ./internal/acceptance/ollama -port 55996` in a separate terminal.
 

@@ -9,7 +9,7 @@ Run from `go-api/` in a clean checkout. Use Docker with Compose v2, OpenSSL, reg
 ```sh
 ./deploy/local-env.sh
 docker compose config --quiet
-docker compose build api worker
+docker compose build api worker web
 docker compose up -d --no-build
 docker compose ps -a
 curl -fsS http://127.0.0.1:5001/readyz
@@ -67,6 +67,8 @@ For native tests put PostgreSQL server tools and `redis-server` on PATH,
 then use `make test TARGET_TESTS=./internal/workflow/engine/...` or `make test-all`.
 
 ## Deployment boundaries
+
+Build the [Web image](../web/Dockerfile) from the same checkout as the Go services. Its guest session check uses `GET /api/passport/status`. The stock 1.21.1 Web image still requests the retired standalone login route. Roll out the client and API together and invalidate any cached client entry point.
 
 The [Dockerfile](Dockerfile) has separate `api` and `worker` targets. The API image also contains `/app/migrate`. Both targets run as UID and GID 10001 with shared storage at `/app/storage`. The build pins both base images by digest and uses static binaries, embedded time zone data and paths stripped from the result. For an isolated builder with a Go module mirror, use `docker compose build --build-arg GOPROXY="$GOPROXY" api worker`. The builder must be able to reach the mirror. Use a URL without credentials. The build still verifies the Go modules. Test data, reference generators and the original backend are excluded from the runtime images.
 
@@ -756,6 +758,7 @@ Use an **isolated copy**. Database compatibility alone does not establish a safe
 4. With external ingress, API and workers still stopped, run the following one-shot commands. Review the pause count and resolve any incompatible pause before import. Import only after accounting for the original deliveries.
 
 ```sh
+docker compose build api worker web
 docker compose up -d postgres redis qdrant
 docker compose run --rm migrate -mode upgrade
 docker compose run --rm migrate -mode check
