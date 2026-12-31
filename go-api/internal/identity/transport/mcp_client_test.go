@@ -33,6 +33,7 @@ func mcpRegistrationFixture(t *testing.T) *consoleFixture {
 // spec: knowledge-agent-access/plain-http-redirect-to-a-remote-host
 // spec: knowledge-agent-access/number-of-redirect-addresses
 // spec: knowledge-agent-access/registration-turned-off
+// spec: knowledge-agent-access/feature-disabled
 func TestMCPRegistration(t *testing.T) {
 	f := mcpRegistrationFixture(t)
 	cfg := &f.auth.Config

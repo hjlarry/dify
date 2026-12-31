@@ -6,6 +6,11 @@ import (
 	"testing"
 )
 
+// spec: knowledge-agent-access/list-tools
+// spec: knowledge-agent-access/search-arguments
+// spec: knowledge-agent-access/grep-browse-and-read-path-arguments
+// spec: knowledge-agent-access/document-tool-arguments
+// spec: knowledge-agent-access/tidy-findings-arguments
 func TestKnowledgeMCPContracts(t *testing.T) {
 	if len(KnowledgeMCP.Tools) != 11 || KnowledgeMCP.ServerInfo["name"] != "dify-knowledge" || KnowledgeMCP.Instructions == "" {
 		t.Fatal("knowledge contract")

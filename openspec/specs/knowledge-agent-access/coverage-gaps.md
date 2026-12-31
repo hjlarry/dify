@@ -22,10 +22,5 @@ not listed here is referenced by at least one test (`spec: knowledge-agent-acces
 | Connection ended while being edited        | partial  | Web message for this failure not asserted                                                  |
 | What a connection shows                    | partial  | The newest-first order is not asserted                                                     |
 | Non-admin                                  | partial  | Web hiding of the section for non-admins not asserted on its own                           |
-| Out-of-range limit                         | partial  | No test calls a tool with a number above its maximum                                       |
-| Path outside the readable roots            | partial  | A path under another root (for example `/workspaces`) is not tested as refused             |
-| Search arguments                           | partial  | The length bound of `query` is not exercised by a call                                     |
-| Grep, browse and read_path arguments       | partial  | The numeric bounds are not each exercised by a call                                        |
-| Document tool arguments                    | partial  | The numeric bounds are not each exercised by a call                                        |
 | Reading a long document                    | partial  | Following `nextCursor` across two real pages is not tested                                 |
 | Never used                                 | untested | "Not used yet" label not asserted                                                          |

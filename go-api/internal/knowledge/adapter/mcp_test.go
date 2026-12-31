@@ -32,6 +32,10 @@ func knowledgeReader(t *testing.T, h http.HandlerFunc, timeout time.Duration) (*
 	return c, domain.SpaceGrant{SpaceAccess: domain.SpaceAccess{SpacePrincipal: p, Operation: "listKnowledgeFs", Connection: uuid.NewString(), Control: uuid.NewString()}, Space: uuid.NewString(), Trace: "trace", Token: "short-lived"}
 }
 
+// spec: knowledge-agent-access/search-arguments
+// spec: knowledge-agent-access/grep-browse-and-read-path-arguments
+// spec: knowledge-agent-access/document-tool-arguments
+// spec: knowledge-agent-access/tidy-findings-arguments
 func TestSpaceKnowledgeRequests(t *testing.T) {
 	const space = "11111111-1111-1111-1111-111111111111"
 	const base = "/knowledge-spaces/" + space

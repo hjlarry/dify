@@ -21,6 +21,7 @@ import (
 // spec: knowledge-agent-access/oversized-body
 // spec: knowledge-agent-access/no-token
 // spec: knowledge-agent-access/feature-disabled
+// spec: knowledge-agent-access/messages-notifications-and-other-methods
 func TestMCPKnowledgeHTTP(t *testing.T) {
 	f := openTest(t)
 	cfg := &f.auth.Config

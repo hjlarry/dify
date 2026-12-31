@@ -8,6 +8,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 )
 
+// spec: knowledge-agent-access/feature-disabled
 func TestMCPDiscovery(t *testing.T) {
 	f := fixture(t)
 	cfg := &f.auth.Config
