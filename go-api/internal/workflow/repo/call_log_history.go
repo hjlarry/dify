@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"math"
+	"reflect"
 	"strings"
 
 	"github.com/google/uuid"
@@ -134,4 +135,56 @@ func (s Runs) MessageCalls(ctx context.Context, p domain.Principal, conversation
 		return nil
 	})
 	return out, err
+}
+
+// MessageCallChanges reads one consistent page of changed direct calls for
+// the owning turn. No caller links, nested calls or console grants are read.
+func (s Runs) MessageCallChanges(ctx context.Context, p domain.Principal, conversation, message string, previous map[string]domain.CallCursor) ([]domain.CallThinking, error) {
+	if !p.Valid() || uuid.Validate(conversation) != nil || uuid.Validate(message) != nil {
+		return nil, domain.ErrNoRun
+	}
+	root := domain.AgentMessageLaunch(p.App, message)
+	var changes []domain.CallThinking
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		roots, err := q.HistoryMessageRoots(ctx, sqlc.HistoryMessageRootsParams{Tenant: p.Tenant, App: p.App, Conversation: conversation, Actor: p.User, Kind: p.StoredRole(), Roots: []string{root}})
+		if err != nil || len(roots) == 0 {
+			return err
+		}
+		// Like history, omit the original title of a continued temporary task.
+		rows, err := q.PageCallLogs(ctx, sqlc.PageCallLogsParams{Tenant: p.Tenant, Parents: roots, FetchCount: 200})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			summary := logSummary(row)
+			old, ok := previous[summary.ID]
+			if ok && old.Next == summary.Last && reflect.DeepEqual(old.Summary, summary) {
+				continue
+			}
+			d := domain.CallThinking{CallExchange: domain.CallExchange{CallLogSummary: summary}}
+			content, err := readCallExchange(ctx, q, p.Tenant, root, row.Parent, &d.CallExchange, domain.CallLogQuery{Sequence: old.Next, Limit: 100})
+			if err != nil {
+				return err
+			}
+			files, err := logDeliveryMetadata(ctx, q, p.Tenant, root, row.Parent, row.CallID)
+			if err != nil {
+				return err
+			}
+			ordered := domain.OrderedCallFiles(files, content.OutputFileSlots)
+			d.Files = make([]domain.ThinkingFile, len(ordered))
+			for i, file := range ordered {
+				d.Files[i].CallFileInfo = file.CallFileInfo
+				if file.Source != "" {
+					d.Files[i].Source = &file.Source
+				}
+			}
+			changes = append(changes, d)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return changes, nil
 }

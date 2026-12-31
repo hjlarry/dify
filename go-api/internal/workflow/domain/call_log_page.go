@@ -27,15 +27,19 @@ type CallLogEvent struct {
 	Created  *string `json:"created_at"`
 }
 
+type CallFileInfo struct {
+	Reference string `json:"reference"`
+	Name      string `json:"name"`
+	MIME      string `json:"mime_type"`
+	Size      int32  `json:"size"`
+	Variable  string `json:"variable_name,omitempty"`
+	Kind      string `json:"variable_type,omitempty"`
+}
+
 type CallLogFile struct {
+	CallFileInfo
 	ID           string `json:"-"`
 	Key          string `json:"-"`
-	Reference    string `json:"reference"`
-	Name         string `json:"name"`
-	MIME         string `json:"mime_type"`
-	Size         int32  `json:"size"`
-	Variable     string `json:"variable_name,omitempty"`
-	Kind         string `json:"variable_type,omitempty"`
 	Availability string `json:"availability"`
 	Source       string `json:"source_url,omitempty"`
 	Download     string `json:"download_url,omitempty"`
@@ -52,6 +56,23 @@ type CallExchange struct {
 	Messages      []CallLogEvent  `json:"messages"`
 	More          bool            `json:"has_more"`
 	Next          int32           `json:"next_sequence"`
+}
+
+// Thinking conveys delivery metadata only. A download requires a separate,
+// acknowledged message attachment or an authorized console read.
+type ThinkingFile struct {
+	CallFileInfo
+	Source *string `json:"source_url"`
+}
+
+type CallThinking struct {
+	CallExchange
+	Files []ThinkingFile `json:"files"`
+}
+
+type CallCursor struct {
+	Summary CallLogSummary
+	Next    int32
 }
 
 type CallLogDetail struct {

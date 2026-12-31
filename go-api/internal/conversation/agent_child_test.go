@@ -22,9 +22,14 @@ func (c parentClient) claim(key string) (run.CallWork, obj) {
 
 func (c parentClient) claimTask(key, task string) (run.CallWork, obj) {
 	c.t.Helper()
+	return c.claimFormatted(key, task, "number")
+}
+
+func (c parentClient) claimFormatted(key, task, format string) (run.CallWork, obj) {
+	c.t.Helper()
 	ctx := c.t.Context()
 	s := c.s.Workflows.Runs
-	accepted := c.op("start", obj{"target_id": c.target, "target_kind": "dify", "idempotency_key": key, "input": task, "output_format": "number"})
+	accepted := c.op("start", obj{"target_id": c.target, "target_kind": "dify", "idempotency_key": key, "input": task, "output_format": format})
 	if accepted["kind"] != "accepted" {
 		c.t.Fatal(accepted)
 	}

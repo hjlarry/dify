@@ -141,14 +141,16 @@ func agentFinal(t domain.Turn, send usecase.Emit, text string) error {
 }
 
 type agentStream struct {
-	service  *Service
-	turn     domain.Turn
-	rule     moderation.Rule
-	send     usecase.Emit
-	progress *domain.AgentProcess
-	out      *domain.DirectResult
-	files    *domain.FileReply
-	visible  strings.Builder
+	service     *Service
+	turn        domain.Turn
+	rule        moderation.Rule
+	send        usecase.Emit
+	progress    *domain.AgentProcess
+	out         *domain.DirectResult
+	files       *domain.FileReply
+	visible     strings.Builder
+	nextRefresh time.Time
+	calls       map[string]run.CallCursor
 }
 
 func (a *agentStream) consume(ctx context.Context, rt nodes.NativeRuntime, session run.AgentSession, id string) error {
@@ -157,6 +159,11 @@ func (a *agentStream) consume(ctx context.Context, rt nodes.NativeRuntime, sessi
 	err := rt.Backend.Events(ctx, id, "", func(e run.AgentEvent) error {
 		if e.Run != id || terminal.Terminal() {
 			return run.ErrAgentStream
+		}
+		if a.out.Launch != nil && ctx.Err() == nil && !a.rule.HasOutput() {
+			if err := a.notifyCalls(ctx, e); err != nil {
+				return err
+			}
 		}
 		if e.Terminal() {
 			terminal = e

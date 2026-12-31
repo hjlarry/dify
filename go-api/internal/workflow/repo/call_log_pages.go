@@ -130,29 +130,36 @@ func (s Runs) InspectCalls(ctx context.Context, o domain.CallLogOrigin, filter d
 	return result, err
 }
 
-func callLogDetail(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin, sel logSelection, r sqlc.PageCallLogsRow, filter domain.CallLogQuery) (*domain.CallLogDetail, error) {
-	content, err := q.LogCallContents(ctx, sqlc.LogCallContentsParams{Tenant: o.Tenant, Root: sel.root, Parent: r.Parent, CallID: r.CallID})
+func readCallExchange(ctx context.Context, q *sqlc.Queries, tenant, root, parent string, d *domain.CallExchange, filter domain.CallLogQuery) (sqlc.LogCallContentsRow, error) {
+	content, err := q.LogCallContents(ctx, sqlc.LogCallContentsParams{Tenant: tenant, Root: root, Parent: parent, CallID: d.ID})
 	if err != nil {
-		return nil, err
+		return content, err
 	}
-	detail := &domain.CallLogDetail{CallExchange: domain.CallExchange{CallLogSummary: logSummary(r), Input: domain.PublicLogValue(content.LogInput, content.InputData),
-		Output: domain.PublicLogValue(content.LogOutput, content.OutputData), Next: filter.Sequence}}
-	detail.StatusMessage, detail.ErrorMessage = detail.Details.Messages()
-	detail.Gap = detail.Details.InputGap(content.OutputData)
-	detail.Usage, err = callUsage(ctx, q, o.Tenant, r.CallID, r.TargetKind, optionalValue(content.ExecutionRef))
-	if err != nil {
-		return nil, err
-	}
-	if r.TargetKind == "dify" && r.Status != "not_executed" {
-		displays, err := q.LogTargetDisplay(ctx, sqlc.LogTargetDisplayParams{Tenant: o.Tenant, Agents: []string{r.Target}})
+	d.Input = domain.PublicLogValue(content.LogInput, content.InputData)
+	d.Output = domain.PublicLogValue(content.LogOutput, content.OutputData)
+	d.Next = filter.Sequence
+	d.StatusMessage, _ = d.Details.Messages()
+	d.Gap = d.Details.InputGap(content.OutputData)
+	if d.TargetKind == "dify" && d.Status != "not_executed" {
+		displays, err := q.LogTargetDisplay(ctx, sqlc.LogTargetDisplayParams{Tenant: tenant, Agents: []string{d.Target}})
 		if err != nil {
-			return nil, err
+			return content, err
 		}
 		if len(displays) > 0 {
-			applyDisplay(&detail.CallExchange, displays[0])
+			applyDisplay(d, displays[0])
 		}
 	}
-	err = logEvents(ctx, q, o.Tenant, detail, filter, optionalValue(content.TerminalMessageSequence))
+	return content, logEvents(ctx, q, tenant, d, filter, optionalValue(content.TerminalMessageSequence))
+}
+
+func callLogDetail(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin, sel logSelection, r sqlc.PageCallLogsRow, filter domain.CallLogQuery) (*domain.CallLogDetail, error) {
+	detail := &domain.CallLogDetail{CallExchange: domain.CallExchange{CallLogSummary: logSummary(r)}}
+	content, err := readCallExchange(ctx, q, o.Tenant, sel.root, r.Parent, &detail.CallExchange, filter)
+	if err != nil {
+		return nil, err
+	}
+	_, detail.ErrorMessage = detail.Details.Messages()
+	detail.Usage, err = callUsage(ctx, q, o.Tenant, r.CallID, r.TargetKind, optionalValue(content.ExecutionRef))
 	if err != nil {
 		return nil, err
 	}
@@ -203,18 +210,28 @@ func logIcon(row sqlc.LogTargetDisplayRow) *domain.CallTargetIcon {
 	return icon
 }
 
-func logFiles(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin, sel logSelection, parent, call string) ([]domain.CallLogFile, error) {
-	rows, err := q.DeliveredCallFiles(ctx, sqlc.DeliveredCallFilesParams{Launch: parent, Root: sel.root, Tenant: o.Tenant, Ids: []string{call}})
+func logDeliveryMetadata(ctx context.Context, q *sqlc.Queries, tenant, root, parent, call string) ([]domain.CallLogFile, error) {
+	rows, err := q.DeliveredCallFiles(ctx, sqlc.DeliveredCallFilesParams{Launch: parent, Root: root, Tenant: tenant, Ids: []string{call}})
 	if err != nil {
 		return nil, err
 	}
 	files := make([]domain.CallLogFile, len(rows))
-	if len(rows) == 0 {
-		return files, nil
-	}
-	ids := make([]string, len(rows))
 	for i, r := range rows {
-		ids[i] = r.FileID.String()
+		id := r.FileID.String()
+		files[i] = domain.CallLogFile{ID: id, Source: domain.CallLogURL(optionalValue(r.SourceUrl), false),
+			CallFileInfo: domain.CallFileInfo{Reference: engine.FileReference(id), Name: domain.CallLogValue(r.Name).(string), MIME: r.MimeType, Size: r.Size}}
+	}
+	return files, nil
+}
+
+func logFiles(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin, sel logSelection, parent, call string) ([]domain.CallLogFile, error) {
+	files, err := logDeliveryMetadata(ctx, q, o.Tenant, sel.root, parent, call)
+	if err != nil || len(files) == 0 {
+		return files, err
+	}
+	ids := make([]string, len(files))
+	for i, f := range files {
+		ids[i] = f.ID
 	}
 	allowed, err := q.CallLogDeliveries(ctx, sqlc.CallLogDeliveriesParams{Tenant: o.Tenant, Account: o.User, Root: sel.root, Parent: parent, CallID: call, Files: ids})
 	if err != nil {
@@ -224,22 +241,24 @@ func logFiles(ctx context.Context, q *sqlc.Queries, o domain.CallLogOrigin, sel 
 	for _, a := range allowed {
 		keys[a.ID] = a.ObjectKey
 	}
-	for i, r := range rows {
-		f := domain.CallLogFile{ID: ids[i], Reference: engine.FileReference(ids[i]), Name: domain.CallLogValue(r.Name).(string), MIME: r.MimeType, Size: r.Size, Availability: "permission_denied"}
+	for i := range files {
+		f := &files[i]
+		f.Availability = "permission_denied"
+		src := f.Source
+		f.Source = ""
 		if key, ok := keys[f.ID]; ok {
 			if key == "" {
 				f.Availability = "deleted"
 			} else {
 				f.Key = key
-				f.Source = domain.CallLogURL(optionalValue(r.SourceUrl), true)
+				f.Source = domain.CallLogURL(src, true)
 			}
 		}
-		files[i] = f
 	}
 	return files, nil
 }
 
-func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.CallLogDetail, filter domain.CallLogQuery, terminal int32) error {
+func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.CallExchange, filter domain.CallLogQuery, terminal int32) error {
 	rows, err := q.AgentCallMessagePage(ctx, sqlc.AgentCallMessagePageParams{Tenant: tenant, CallID: d.ID, CursorSeq: filter.Sequence, PageSize: int32(filter.Limit + 1)})
 	if err != nil {
 		return err
@@ -291,7 +310,7 @@ func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.Ca
 		}
 	}
 	if terminal > 0 {
-		applyPartial(&d.CallExchange, partial)
+		applyPartial(d, partial)
 	}
 	return nil
 }
