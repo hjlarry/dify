@@ -1300,6 +1300,7 @@ type Querier interface {
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadComposerRevision(ctx context.Context, arg ReadComposerRevisionParams) (ReadComposerRevisionRow, error)
 	ReadConnectionRevision(ctx context.Context, arg ReadConnectionRevisionParams) (ReadConnectionRevisionRow, error)
+	ReadControlReview(ctx context.Context, arg ReadControlReviewParams) (ReadControlReviewRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
 	ReadIndexSegments(ctx context.Context, arg ReadIndexSegmentsParams) ([]ReadIndexSegmentsRow, error)
@@ -1482,6 +1483,8 @@ type Querier interface {
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RetryNetworkCleanup(ctx context.Context, arg RetryNetworkCleanupParams) (int64, error)
 	RetryPluginDefaults(ctx context.Context, arg RetryPluginDefaultsParams) (int64, error)
+	ReviewControlDiff(ctx context.Context, arg ReviewControlDiffParams) (int64, error)
+	ReviewControlIssue(ctx context.Context, arg ReviewControlIssueParams) (int64, error)
 	// Legacy callers without a managed delegation scope keep their existing
 	// revision. Reattaching an identical file is not a configuration change.
 	ReviseManagedAgentDraft(ctx context.Context, arg ReviseManagedAgentDraftParams) error
@@ -1644,6 +1647,7 @@ type Querier interface {
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)
 	StartControlInventory(ctx context.Context, arg StartControlInventoryParams) (int64, error)
+	StartControlShadow(ctx context.Context, arg StartControlShadowParams) (int64, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartEmptyCutover(ctx context.Context, arg StartEmptyCutoverParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)

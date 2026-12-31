@@ -21,6 +21,11 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"shadow-start":              runControlReview,
+	"shadow-approve":            runControlReview,
+	"shadow-resolve":            runControlReview,
+	"issue-approve":             runControlReview,
+	"issue-resolve":             runControlReview,
 	"backfill":                  runControlInventory,
 	"inventory":                 runControlInventory,
 	"greenfield-initialize":     runControlStatus,
