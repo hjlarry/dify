@@ -28,3 +28,15 @@ func (s *Store) MigrationMembers(ctx context.Context, tenant string, after domai
 	}
 	return out, nil
 }
+
+func (s *Store) MigrationResources(ctx context.Context, f domain.AccessSync, limit int32) ([]domain.AccessSync, error) {
+	rows, err := sqlc.New(s.pool).RBACMigrationResources(ctx, sqlc.RBACMigrationResourcesParams{Tenant: f.Tenant, Resource: f.Resource, Kind: f.Kind, AfterID: f.After, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.AccessSync, len(rows))
+	for i, r := range rows {
+		out[i] = domain.AccessSync{Tenant: r.Tenant, Resource: r.Resource, Actor: r.Actor, Kind: f.Kind}
+	}
+	return out, nil
+}

@@ -404,6 +404,14 @@ Run `/app/worker rbac-migrate-dataset-permissions --tenant-id UUID` or its `data
 
 Pause permission edits and export current RBAC policies before `--apply`. **Audit existing grants separately.** The 1.21.1 CLI help warns that replacing the whitelist clears personal policies. The actual request sets only the automatic inclusion switch. RBAC `0529e671` retains existing members, even for `only_me`. The Go command sends the same request and warns on apply. A server with different replacement semantics may clear grants. The command uses the dataset creator as operator. Only `all_team_members` enables automatic inclusion. For `partial_members`, the worker restores the default policy once per effective legacy grant, excluding rows from other workspaces and revoked rows even if still present in the legacy table. Remote writes commit individually. On failure, check the reported dataset, correct the cause and replay that dataset before resuming.
 
+### Upgrade legacy `only_me` whitelist scopes
+
+Run `/app/worker data-migrate rbac-migrate-resource-whitelist-scopes --tenant-id UUID` to inspect app and dataset scopes in RBAC. Narrow this to `--resource-type app` or `--resource-type dataset` and optionally `--resource-id UUID`. Omitting tenant and resource filters selects all workspaces. This reads the **RBAC scope**, independently of the legacy dataset permission column.
+
+Review the proposed changes before using `--apply`. **This step opens previously private resources to workspace members.** It enables automatic inclusion and replaces non-administrators' policies with the default policy. The command checks current RBAC roles to exclude system owners and administrators. Both `--batch-size` and `--member-batch-size` default to 500. Pause role and resource edits during migration.
+
+If the toggle succeeded but a later member batch failed, the normal scan skips that resource on retry. After correcting the failure, supply `--apply --resume-members --tenant-id UUID --resource-type app --resource-id UUID` (or use `dataset`) to replay member policies for that single resource. Recovery requires automatic inclusion and scope `all` and leaves the switch alone.
+
 ### Repair RBAC resource access
 
 Preview `/app/worker rbac-retry-resource-access --tenant-id UUID --resource-type all --dry-run`. You can select `app`, `dataset` or `agent` individually. A workspace owner is required. Omit `--dry-run` to queue an access sync for every selected resource. The queue needs a Go worker with RBAC enabled and matching Redis settings. A queued count only confirms scheduling. On each page the worker rechecks the resource's automatic inclusion setting before appending current members to its default policy.

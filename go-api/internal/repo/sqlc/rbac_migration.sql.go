@@ -79,3 +79,56 @@ func (q *Queries) RBACMigrationOwner(ctx context.Context, tenant string) (RBACMi
 	err := row.Scan(&i.Membership, &i.Account)
 	return i, err
 }
+
+const rBACMigrationResources = `-- name: RBACMigrationResources :many
+SELECT r.tenant_id::text AS tenant,r.id::text AS resource,coalesce(r.maintainer::text,'')::text AS actor
+FROM (
+  SELECT id,tenant_id,maintainer FROM apps WHERE $1::text='app'
+  UNION ALL
+  SELECT id,tenant_id,maintainer FROM datasets WHERE $1::text='dataset'
+) r
+WHERE ($2::text='' OR r.tenant_id=nullif($2::text,'')::uuid)
+  AND ($3::text='' OR r.id=nullif($3::text,'')::uuid)
+  AND ($4::text='' OR r.id>nullif($4::text,'')::uuid)
+ORDER BY r.id LIMIT $5::integer
+`
+
+type RBACMigrationResourcesParams struct {
+	Kind     string `json:"kind"`
+	Tenant   string `json:"tenant"`
+	Resource string `json:"resource"`
+	AfterID  string `json:"after_id"`
+	PageSize int32  `json:"page_size"`
+}
+
+type RBACMigrationResourcesRow struct {
+	Tenant   string `json:"tenant"`
+	Resource string `json:"resource"`
+	Actor    string `json:"actor"`
+}
+
+func (q *Queries) RBACMigrationResources(ctx context.Context, arg RBACMigrationResourcesParams) ([]RBACMigrationResourcesRow, error) {
+	rows, err := q.db.Query(ctx, rBACMigrationResources,
+		arg.Kind,
+		arg.Tenant,
+		arg.Resource,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RBACMigrationResourcesRow{}
+	for rows.Next() {
+		var i RBACMigrationResourcesRow
+		if err := rows.Scan(&i.Tenant, &i.Resource, &i.Actor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
