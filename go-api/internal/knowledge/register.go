@@ -184,6 +184,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	}
 	return map[string]domain.VectorStore{
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
+		"chroma": adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
 		"opensearch": adapter.OpenSearch{
 			Host: cmp.Or(os.Getenv("OPENSEARCH_HOST"), "localhost"), Port: setting("OPENSEARCH_PORT", 9200),
 			Secure: strings.EqualFold(os.Getenv("OPENSEARCH_SECURE"), "true"), SkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_VERIFY_CERTS"), "false"),

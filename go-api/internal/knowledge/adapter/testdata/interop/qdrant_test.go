@@ -32,6 +32,9 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 	}
 	found, err = store.Search(ctx, k, query)
 	minScore := .599
+	if k.Backend == "chroma" {
+		minScore = .199
+	}
 	if k.Backend == "opensearch" {
 		// L2 score is 1/(1+squared distance), here 1/1.8.
 		minScore = .555
@@ -53,17 +56,23 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 	if got, e := store.Search(ctx, k, query); e != nil || len(got) != 0 {
 		t.Fatal("threshold", got, e)
 	}
-	text := "workflow knowledge"
-	if k.Backend == "pgvector" {
-		text = "Dify"
-	} // plainto_tsquery requires all words.
-	found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})
-	if err != nil || len(found) != 2 {
-		t.Fatal("full text", found, err)
-	}
-	found, err = store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Documents: []string{original}, Limit: 2})
-	if err != nil || len(found) != 1 || found[0].Node != node {
-		t.Fatal("filtered text", found, err)
+	if k.Backend == "chroma" {
+		if got, e := store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Limit: 2}); e != nil || len(got) > 0 {
+			t.Fatal("unexpected text hits", got, e)
+		}
+	} else {
+		text := "workflow knowledge"
+		if k.Backend == "pgvector" {
+			text = "Dify"
+		} // plainto_tsquery requires all words.
+		found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})
+		if err != nil || len(found) != 2 {
+			t.Fatal("full text", found, err)
+		}
+		found, err = store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Documents: []string{original}, Limit: 2})
+		if err != nil || len(found) != 1 || found[0].Node != node {
+			t.Fatal("filtered text", found, err)
+		}
 	}
 	for range 2 {
 		if err = store.Delete(ctx, k, []string{secondary}); err != nil {
@@ -74,7 +83,11 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 	if err = store.Upsert(ctx, k, []domain.Point{p}); err != nil {
 		t.Fatal("create", err)
 	}
-	found, err = store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Limit: 1})
+	probe := domain.VectorQuery{Text: "Dify", Limit: 1}
+	if k.Backend == "chroma" {
+		probe = domain.VectorQuery{Vector: []float64{1, 0}, Limit: 1}
+	}
+	found, err = store.Search(ctx, k, probe)
 	if err != nil || len(found) != 1 || found[0].Node != node {
 		t.Fatal("new collection search", found, err)
 	}
