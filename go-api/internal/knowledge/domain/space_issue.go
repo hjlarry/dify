@@ -119,6 +119,11 @@ func (a SpaceAccess) Policy() (SpacePolicy, error) {
 				p.Action = "knowledge_fs.diff"
 			case "getDocumentMultimodalManifest", "getDocumentMultimodalAsset":
 				p.Action, p.Document = "documents.multimodal.read", true
+			case WorkflowMissOperation:
+				if a.Channel != "workflow" {
+					return p, ErrSpaceDenied
+				}
+				p.Action = "queries.failed_retrieval.capture"
 			case "captureAgentKnowledgeInvestigation":
 				p.Action = "queries.agent_investigation.capture"
 			default:
@@ -132,7 +137,7 @@ func (a SpaceAccess) Policy() (SpacePolicy, error) {
 	return p, nil
 }
 func (p SpacePolicy) Query() bool {
-	return p.Permission == commercial.SpaceQuery || p.Operation == "createQualityReplay" || p.Operation == "matchGoldenQuestionEvidence" || p.Operation == "runRetrievalTest" || p.Operation == "captureAgentKnowledgeInvestigation"
+	return p.Permission == commercial.SpaceQuery || p.Operation == "createQualityReplay" || p.Operation == "matchGoldenQuestionEvidence" || p.Operation == "runRetrievalTest" || p.Operation == "captureAgentKnowledgeInvestigation" || p.Operation == WorkflowMissOperation
 }
 
 type SpaceRevision struct {

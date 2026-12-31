@@ -80,6 +80,38 @@ func TestKnowledgeSpaceGrantFence(t *testing.T) {
  (SELECT count(*) FROM knowledge_fs_capability_issuance_audits WHERE length(jti_hash)=71 AND claims_summary->>'action'='queries.retrieval_test')`).Scan(&recorded, &audited); err != nil || recorded != 1 || audited != 1 {
 		t.Fatal(recorded, audited, err)
 	}
+	t.Run("workflow miss reauthorization", func(t *testing.T) {
+		appID := uuid.NewString()
+		exec(`INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Lookup','workflow',true,true)`, appID, tenant)
+		exec(`INSERT INTO app_knowledge_fs_space_joins(id,tenant_id,control_space_id,app_id,join_type,status) VALUES(gen_random_uuid(),$1,$2,$3,'workflow','active')`, tenant, space, appID)
+		access := a
+		access.Operation = domain.WorkflowMissOperation
+		if _, err := issuer.Issue(ctx, access); err == nil {
+			t.Fatal("issued to agent")
+		}
+		access.Channel, access.App = "workflow", appID
+		if _, err := issuer.Issue(ctx, access); err == nil {
+			t.Fatal("workflow access off")
+		}
+		exec(`UPDATE knowledge_fs_external_access_policies SET workflow_enabled=true WHERE tenant_id=$1`, tenant)
+		var last string
+		for range 2 {
+			v, err := issuer.Issue(ctx, access)
+			if err != nil || v.Trace == last || v.Space != remote {
+				t.Fatal("grant", err)
+			}
+			var action string
+			if err = pool.QueryRow(ctx, `SELECT claims_summary->>'action' FROM knowledge_fs_capability_issuance_audits WHERE trace_id=$1`, v.Trace).Scan(&action); err != nil || action != "queries.failed_retrieval.capture" {
+				t.Fatal(action, err)
+			}
+			last = v.Trace
+		}
+		exec(`DELETE FROM app_knowledge_fs_space_joins WHERE app_id=$1`, appID)
+		if _, err := issuer.Issue(ctx, access); err == nil {
+			t.Fatal("binding revoked")
+		}
+		exec(`UPDATE knowledge_fs_external_access_policies SET workflow_enabled=false WHERE tenant_id=$1`, tenant)
+	})
 	// A second connection cannot acquire the revocation lock during signing.
 	_, err = store.IssueSpace(ctx, a, func(rev domain.SpaceRevision) (domain.SpaceIssuance, error) {
 		if rev.Membership != 3 || rev.ACL != 5 || rev.External != 7 {
