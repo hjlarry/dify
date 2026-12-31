@@ -22,9 +22,9 @@ import (
 // VectorDatabase owns a pool independent of the application database. Only open it
 // when a dataset actually routes to this backend, including grandfathered ones.
 type VectorDatabase struct {
-	Host, User, Database string
-	Password             string `json:"-"`
-	Port, Min, Max       int
+	Host, User, Database, Schema string
+	Password                     string `json:"-"`
+	Port, Min, Max               int
 
 	mu   sync.Mutex
 	pool *pgxpool.Pool
@@ -67,6 +67,12 @@ func (v *VectorDatabase) connect(ctx context.Context) (*pgxpool.Pool, error) {
 			return nil, domain.ErrVectorRoute
 		}
 		args := url.Values{"host": {v.Host}, "port": {strconv.Itoa(v.Port)}, "user": {v.User}, "password": {v.Password}, "dbname": {v.Database}, "pool_min_conns": {strconv.Itoa(v.Min)}, "pool_max_conns": {strconv.Itoa(v.Max)}}
+		if v.Schema != "" {
+			if !collectionName.MatchString(v.Schema) {
+				return nil, domain.ErrVectorRoute
+			}
+			args.Set("options", "-c search_path="+pgx.Identifier{v.Schema}.Sanitize())
+		}
 		pool, err := pgxpool.New(ctx, "postgres://?"+args.Encode())
 		if err != nil {
 			return nil, domain.ErrVectorRoute

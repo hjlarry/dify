@@ -70,7 +70,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	} else {
 		text := "workflow knowledge"
-		if k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
+		if k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
 			text = "Dify"
 		} // plainto_tsquery requires all words.
 		found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})
