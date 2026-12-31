@@ -18,19 +18,23 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
-// PGVector owns a pool independent of the application database. Only open it
+// VectorDatabase owns a pool independent of the application database. Only open it
 // when a dataset actually routes to this backend, including grandfathered ones.
-type PGVector struct {
+type VectorDatabase struct {
 	Host, User, Database string
 	Password             string `json:"-"`
 	Port, Min, Max       int
-	Bigm                 bool
 
 	mu   sync.Mutex
 	pool *pgxpool.Pool
 }
 
-func (v *PGVector) Close() {
+type PGVector struct {
+	VectorDatabase
+	Bigm bool
+}
+
+func (v *VectorDatabase) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.pool != nil {
@@ -43,23 +47,26 @@ func (v *PGVector) open(ctx context.Context, k domain.Index) (*pgxpool.Pool, str
 	if k.Backend != "pgvector" || k.Tenant == "" || k.Dataset == "" || !collectionName.MatchString(k.Collection) {
 		return nil, "", domain.ErrVectorRoute
 	}
+	db, err := v.connect(ctx)
+	// Python used unquoted table identifiers. Preserve PostgreSQL case folding.
+	return db, pgx.Identifier{"embedding_" + strings.ToLower(k.Collection)}.Sanitize(), err
+}
+func (v *VectorDatabase) connect(ctx context.Context) (*pgxpool.Pool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.pool == nil {
 		if v.Host == "" || v.User == "" || v.Password == "" || v.Database == "" || v.Port < 1 || v.Port > 65535 || v.Min < 1 || v.Max < v.Min || v.Max > 2147483647 {
-			return nil, "", domain.ErrVectorRoute
+			return nil, domain.ErrVectorRoute
 		}
 		args := url.Values{"host": {v.Host}, "port": {strconv.Itoa(v.Port)}, "user": {v.User}, "password": {v.Password}, "dbname": {v.Database}, "pool_min_conns": {strconv.Itoa(v.Min)}, "pool_max_conns": {strconv.Itoa(v.Max)}}
 		pool, err := pgxpool.New(ctx, "postgres://?"+args.Encode())
 		if err != nil {
-			return nil, "", domain.ErrVectorRoute
+			return nil, domain.ErrVectorRoute
 		}
 		v.pool = pool
 	}
-	// Python used unquoted table identifiers. Preserve PostgreSQL case folding.
-	return v.pool, pgx.Identifier{"embedding_" + strings.ToLower(k.Collection)}.Sanitize(), nil
+	return v.pool, nil
 }
-
 func vectorDBError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
@@ -76,17 +83,8 @@ func (v *PGVector) ensure(ctx context.Context, tx pgx.Tx, k domain.Index, table 
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext($1))", table); err != nil {
 		return err
 	}
-	var exists bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_extension WHERE extname='vector')").Scan(&exists); err != nil {
+	if err := ensureVectorExtension(ctx, tx, "vector"); err != nil {
 		return err
-	}
-	if !exists {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('dify-pgvector-extension'))"); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS vector"); err != nil {
-			return err
-		}
 	}
 	ddl := []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id uuid PRIMARY KEY,text text NOT NULL,meta jsonb NOT NULL,embedding vector(%d) NOT NULL) USING heap`, table, dim)}
 	if dim <= 2000 {
@@ -208,4 +206,16 @@ func (v *PGVector) Search(ctx context.Context, k domain.Index, q domain.VectorQu
 		return nil, vectorDBError(ctx, err)
 	}
 	return out, nil
+}
+
+func ensureVectorExtension(ctx context.Context, tx pgx.Tx, name string) error {
+	var exists bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_extension WHERE extname=$1)", name).Scan(&exists); err != nil || exists {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext($1))", "dify-pg"+name+"-extension"); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS "+pgx.Identifier{name}.Sanitize())
+	return err
 }

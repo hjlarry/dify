@@ -31,8 +31,9 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	}
 	found, err = store.Search(ctx, k, query)
+	semanticOnly := k.Backend == "chroma" || k.Backend == "relyt" || k.Backend == "pgvecto-rs"
 	minScore := .599
-	if k.Backend == "chroma" {
+	if k.Backend == "chroma" || k.Backend == "relyt" {
 		minScore = .199
 	}
 	if k.Backend == "opensearch" {
@@ -41,6 +42,9 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 	}
 	if err != nil || len(found) != 2 || found[0].Content != p.Content || found[1].Node != secondary || found[1].Score < minScore {
 		t.Fatal("search", found, err)
+	}
+	if minScore == .199 && found[1].Score > .201 {
+		t.Fatal("wrong L2 score", found[1].Score)
 	}
 	query.Documents = []string{other}
 	query.Limit = 1
@@ -56,7 +60,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 	if got, e := store.Search(ctx, k, query); e != nil || len(got) != 0 {
 		t.Fatal("threshold", got, e)
 	}
-	if k.Backend == "chroma" {
+	if semanticOnly {
 		if got, e := store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Limit: 2}); e != nil || len(got) > 0 {
 			t.Fatal("unexpected text hits", got, e)
 		}
@@ -84,7 +88,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		t.Fatal("create", err)
 	}
 	probe := domain.VectorQuery{Text: "Dify", Limit: 1}
-	if k.Backend == "chroma" {
+	if semanticOnly {
 		probe = domain.VectorQuery{Vector: []float64{1, 0}, Limit: 1}
 	}
 	found, err = store.Search(ctx, k, probe)

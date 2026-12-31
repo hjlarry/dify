@@ -184,7 +184,9 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	}
 	return map[string]domain.VectorStore{
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
-		"chroma": adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
+		"pgvecto-rs": &adapter.PGVectoRS{VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("PGVECTO_RS_HOST"), "localhost"), Port: setting("PGVECTO_RS_PORT", 5431), User: cmp.Or(os.Getenv("PGVECTO_RS_USER"), "postgres"), Password: os.Getenv("PGVECTO_RS_PASSWORD"), Database: cmp.Or(os.Getenv("PGVECTO_RS_DATABASE"), "postgres"), Min: 1, Max: 5}},
+		"relyt":      &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},
+		"chroma":     adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
 		"opensearch": adapter.OpenSearch{
 			Host: cmp.Or(os.Getenv("OPENSEARCH_HOST"), "localhost"), Port: setting("OPENSEARCH_PORT", 9200),
 			Secure: strings.EqualFold(os.Getenv("OPENSEARCH_SECURE"), "true"), SkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_VERIFY_CERTS"), "false"),
@@ -197,7 +199,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			Hybrid: !strings.EqualFold(os.Getenv("MILVUS_ENABLE_HYBRID_SEARCH"), "false"), Analyzer: os.Getenv("MILVUS_ANALYZER_PARAMS"),
 			Secure: strings.EqualFold(os.Getenv("MILVUS_SECURE"), "true"), ServerPEM: os.Getenv("MILVUS_SERVER_PEM_PATH"), ServerName: os.Getenv("MILVUS_SERVER_NAME"),
 		},
-		"pgvector":       &adapter.PGVector{Host: os.Getenv("PGVECTOR_HOST"), Port: setting("PGVECTOR_PORT", 5433), User: os.Getenv("PGVECTOR_USER"), Password: os.Getenv("PGVECTOR_PASSWORD"), Database: os.Getenv("PGVECTOR_DATABASE"), Min: setting("PGVECTOR_MIN_CONNECTION", 1), Max: setting("PGVECTOR_MAX_CONNECTION", 5), Bigm: strings.EqualFold(os.Getenv("PGVECTOR_PG_BIGM"), "true")},
+		"pgvector":       &adapter.PGVector{VectorDatabase: adapter.VectorDatabase{Host: os.Getenv("PGVECTOR_HOST"), Port: setting("PGVECTOR_PORT", 5433), User: os.Getenv("PGVECTOR_USER"), Password: os.Getenv("PGVECTOR_PASSWORD"), Database: os.Getenv("PGVECTOR_DATABASE"), Min: setting("PGVECTOR_MIN_CONNECTION", 1), Max: setting("PGVECTOR_MAX_CONNECTION", 5)}, Bigm: strings.EqualFold(os.Getenv("PGVECTOR_PG_BIGM"), "true")},
 		"weaviate":       adapter.Weaviate{Endpoint: domain.VectorEndpoint{URL: os.Getenv("WEAVIATE_ENDPOINT"), Key: os.Getenv("WEAVIATE_API_KEY")}, BatchSize: setting("WEAVIATE_BATCH_SIZE", 100), Tokenization: os.Getenv("WEAVIATE_TOKENIZATION")},
 		"qdrant":         qdrant,
 		"tidb_on_qdrant": adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: tidb}, TenantBinding: store.TiDBEndpoint, Replication: qdrant.Replication, Timeout: time.Duration(setting("TIDB_ON_QDRANT_CLIENT_TIMEOUT", 20)) * time.Second},

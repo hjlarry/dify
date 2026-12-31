@@ -15,7 +15,7 @@ func TestStoredPGVector(t *testing.T) {
  CREATE TABLE embedding_LegacyCollection (id uuid primary key, text text not null, meta jsonb not null, embedding vector(2) not null) USING heap;`)
 	pgtest.Exec(t, c, `INSERT INTO embedding_legacycollection VALUES($1::text::uuid,'old format',jsonb_build_object('doc_id',$1::text,'dataset_id',$2::text,'document_id',$2::text),'[1,0]')`, node, original)
 	cfg := c.Config().ConnConfig
-	store := &adapter.PGVector{Host: cfg.Host, Port: int(cfg.Port), User: cfg.User, Database: cfg.Database, Password: "p#?&/", Min: 1, Max: 3}
+	store := &adapter.PGVector{VectorDatabase: adapter.VectorDatabase{Host: cfg.Host, Port: int(cfg.Port), User: cfg.User, Database: cfg.Database, Password: "p#?&/", Min: 1, Max: 3}}
 	defer store.Close()
 	k := domain.Index{Tenant: "local", Backend: "pgvector", Collection: "LegacyCollection", Dataset: original}
 	exerciseStore(t, store, k)
@@ -61,7 +61,7 @@ func TestInitializePGVector(t *testing.T) {
 	c := pgtest.Open(t)
 	ctx := t.Context()
 	cfg := c.Config().ConnConfig
-	store := &adapter.PGVector{Host: cfg.Host, Port: int(cfg.Port), User: cfg.User, Database: cfg.Database, Password: "isolated", Min: 1, Max: 5}
+	store := &adapter.PGVector{VectorDatabase: adapter.VectorDatabase{Host: cfg.Host, Port: int(cfg.Port), User: cfg.User, Database: cfg.Database, Password: "isolated", Min: 1, Max: 5}}
 	defer store.Close()
 	k := domain.Index{Tenant: "local", Backend: "pgvector", Collection: "NewCollection", Dataset: original}
 	p := domain.Point{VectorMetadata: domain.VectorMetadata{Node: node, Dataset: original, Document: original}, Vector: make([]float64, 2001), Content: "Dify"}
