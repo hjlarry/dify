@@ -82,3 +82,34 @@ func (s *Service) MigrationMCP(ctx context.Context, tenant, ref string) (Object,
 	}
 	return item, nil
 }
+
+// RestoreMCP initializes tenant encryption and pins the exported catalog in a
+// single write. Importing a package must not send its secrets to a remote URL.
+// Missing catalogs can be refreshed explicitly in the destination workspace.
+func (s *Service) RestoreMCP(ctx context.Context, sc domain.Scope, id string, settings MCPSettings, tools []Object) (string, error) {
+	if err := s.AllowMCP(ctx, sc); err != nil {
+		return "", err
+	}
+	p := domain.StoredProvider{MCP: domain.MCPTool{Tools: "[]"}}
+	var err error
+	if id != "" {
+		p, err = s.Store.MCPConfiguration(ctx, sc.Tenant, id)
+		if err != nil {
+			return "", err
+		}
+	}
+	changed, err := s.initMCP(ctx, sc, &p, settings)
+	if err != nil {
+		return "", err
+	}
+	if tools != nil {
+		raw, err := json.Marshal(tools)
+		if err != nil {
+			return "", domain.ErrInvalid
+		}
+		p.MCP.Tools, p.MCP.Authed = string(raw), true
+	} else if changed {
+		p.MCP.Tools, p.MCP.Authed = "[]", false
+	}
+	return s.Store.SaveMCPConfiguration(ctx, sc, p)
+}

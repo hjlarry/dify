@@ -138,3 +138,43 @@ func TestMCPConsole(t *testing.T) {
 	c.JSON("DELETE", path, obj{"provider_id": id}, 200)
 	c.JSON("GET", path+"/tools/"+id, nil, 404)
 }
+
+func TestRestoreMCPWithoutDiscovery(t *testing.T) {
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		t.Error("unexpected daemon request")
+		http.NotFound(w, r)
+	})
+	var s *usecase.Service
+	c := serveConfigured(t, d, func(svc *usecase.Service) { s = svc })
+	c.Login()
+	ctx := t.Context()
+	sc := domain.Scope{Tenant: c.Tenant, Account: c.Account}
+	s.DiscoverMCP = func(context.Context, string, domain.MCPTool) ([]obj, error) {
+		t.Fatal("unexpected discovery during import")
+		return nil, nil
+	}
+	settings := usecase.MCPSettings{Name: "Imported", Address: "https://mcp.example.org/secret", Server: "restored", IconType: "emoji", Icon: "D", Background: "#fff", Timeout: 30, ReadTimeout: 300,
+		Headers: map[string]string{"client_id": "test-id", "client_secret": "client-token", "X-Api-Key": "private-api-key"}}
+	key, err := s.RestoreMCP(ctx, sc, "", settings, []obj{{"name": "ready", "inputSchema": obj{"type": "object"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.Store.MCPConfiguration(ctx, c.Tenant, key)
+	if err != nil || !row.MCP.Authed || !strings.Contains(row.MCP.Tools, "ready") || strings.Contains(row.MCP.URL, "secret") ||
+		strings.Contains(row.MCP.Headers, "private-api-key") || strings.Contains(row.MCP.Headers, "client-token") {
+		t.Fatal("imported catalog or encryption", err)
+	}
+	migrated, err := s.MigrationMCP(ctx, c.Tenant, "restored")
+	if err != nil || migrated["server_url"] != settings.Address || migrated["authentication"].(obj)["client_secret"] != "client-token" {
+		t.Fatal("cannot re-export", err)
+	}
+	settings.Address = "https://other.example.org/mcp"
+	settings.Headers = nil
+	if _, err := s.RestoreMCP(ctx, sc, key, settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	row, err = s.Store.MCPConfiguration(ctx, c.Tenant, key)
+	if err != nil || row.MCP.Authed || row.MCP.Tools != "[]" || row.MCP.Headers != "" {
+		t.Fatal("retained old server's catalog or headers", err)
+	}
+}
