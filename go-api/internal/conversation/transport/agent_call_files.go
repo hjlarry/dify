@@ -13,22 +13,24 @@ import (
 )
 
 func callFileError(w http.ResponseWriter, err error) {
-	status, code := 403, "permission_denied"
 	switch {
 	case errors.Is(err, crypto.ErrTicketExpired):
-		status, code = 410, "link_expired"
+		httpserver.WriteError(w, 410, "gone", "link_expired")
 	case errors.Is(err, run.ErrMaterialSize):
-		status, code = 413, "material_size_exceeded"
+		httpserver.WriteError(w, 413, "request_entity_too_large", "material_size_exceeded")
 	case errors.Is(err, run.ErrMaterialType):
-		status, code = 415, "material_type_not_supported"
+		httpserver.WriteError(w, 415, "unsupported_media_type", "material_type_not_supported")
 	case errors.Is(err, run.CallError("file_deleted")), errors.Is(err, run.ErrMaterialMissing):
-		status, code = 404, "file_deleted"
-	case errors.Is(err, run.CallError("invalid_filename")), errors.Is(err, run.ErrMaterialReference):
-		status, code = 400, err.Error()
+		httpserver.WriteError(w, 404, "not_found", "file_deleted")
+	case errors.Is(err, run.CallError("invalid_filename")):
+		httpserver.WriteError(w, 400, "bad_request", "invalid_filename")
+	case errors.Is(err, run.ErrMaterialReference):
+		httpserver.WriteError(w, 400, "bad_request", "invalid_material_reference")
 	case errors.Is(err, domain.ErrInvalid):
-		status, code = 400, "invalid_request"
+		httpserver.WriteError(w, 400, "bad_request", "The browser (or proxy) sent a request that this server could not understand.")
+	default:
+		httpserver.WriteError(w, 403, "forbidden", "permission_denied")
 	}
-	httpserver.WriteError(w, status, code, code)
 }
 
 func (a API) uploadCallFile(w http.ResponseWriter, r *http.Request) {

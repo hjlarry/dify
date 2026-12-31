@@ -47,9 +47,15 @@ func TestAgentCallFileTransfers(t *testing.T) {
 	const mime = "text/plain"
 	upload := c.uploadTicket(child, w.Record.Context, name, mime, 6)
 	invalid := c.uploadTicket(child, w.Record.Context, "fake.png", "image/png", 1024)
-	h.sendFile(invalid, "fake.png", "image/png", "not an image", 415)
-	h.sendFile(upload, name, mime, "too big", 413)
-	h.sendFile(upload, name, "image/png", "abc", 403)
+	if got := h.sendFile(invalid, "fake.png", "image/png", "not an image", 415); got["code"] != "unsupported_media_type" || got["message"] != "material_type_not_supported" {
+		t.Fatal(got)
+	}
+	if got := h.sendFile(upload, name, mime, "too big", 413); got["code"] != "request_entity_too_large" || got["message"] != "material_size_exceeded" {
+		t.Fatal(got)
+	}
+	if got := h.sendFile(upload, name, "image/png", "abc", 403); got["code"] != "forbidden" || got["message"] != "permission_denied" {
+		t.Fatal(got)
+	}
 	h.sendFile(upload, "other.txt", mime, "abc", 403)
 	h.sendFile(upload+"x", name, mime, "abc", 403)
 	if h.count("tool_files") != 0 {
