@@ -71,25 +71,12 @@ jobs:
           predicate-quantifier: some-with-excludes
           filters: |
             api:
-              - 'api/**'
-              - 'dify-agent/pyproject.toml'
-              - 'scripts/*.py'
-              - 'scripts/ast_grep_rules/**'
-              - '.github/workflows/style.yml'
+              - 'go-api/**'
+              - 'Makefile'
+              - 'codecov.yml'
+              - '.github/actions/setup-go-api/**'
               - '.github/workflows/main-ci.yml'
               - '.github/workflows/api-tests.yml'
-              # A contract test compares the image types in these two files.
-              - '.github/workflows/image-resources.yml'
-              - 'packages/image-resources/check-image-resources.ts'
-              - 'docker/.env.example'
-              - 'docker/envs/middleware.env.example'
-              - 'docker/docker-compose.middleware.yaml'
-              - 'docker/docker-compose-template.yaml'
-              - 'docker/generate_docker_compose'
-              - 'docker/ssrf_proxy/**'
-              - 'docker/volumes/sandbox/conf/**'
-              # Tests read the generated `api/openapi/markdown/*.md`; guides have upper-case names.
-              - '!api/**/[A-Z]*.md'
             cli:
               - 'cli/**'
               - 'skills/**'

@@ -27,9 +27,7 @@ flag_management:
 
     - name: api
       paths:
-        - "api/"
-      # Two unit shards, two controller shards, and integration tests upload under the api flag.
-      after_n_builds: 5
+        - "go-api/"
 
     - name: cli
       paths:
