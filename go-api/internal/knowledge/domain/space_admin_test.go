@@ -73,8 +73,19 @@ func TestSpaceExternalChange(t *testing.T) {
 	}
 }
 
+// spec: knowledge-space-settings/too-many-members-in-one-request
 func TestSpaceMemberValidation(t *testing.T) {
 	owner := uuid.NewString()
+	members := make([]SpaceMember, 1001)
+	for i := range members {
+		members[i] = SpaceMember{Account: uuid.NewString(), Role: "viewer"}
+	}
+	if err := ValidateMembers(owner, members[:1000]); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateMembers(owner, members); !errors.Is(err, ErrProductRequest) {
+		t.Fatal(err)
+	}
 	m := SpaceMember{Account: uuid.NewString(), Role: "owner"}
 	if err := ValidateMembers(owner, []SpaceMember{m}); err != nil {
 		t.Fatal(err)
