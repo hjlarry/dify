@@ -60,7 +60,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.failure(403, "AccessDenied")
         key = path[len(base) :]
         if not key:
-            if url.query == "versioning":
+            if self.command == "HEAD":
+                return self.respond(200)
+            if url.query in ("versioning", "versioning="):
                 return self.respond(200, b"<VersioningConfiguration/>")
             return self.list_objects(parse_qs(url.query))
         if not key.startswith(self.root):
@@ -105,6 +107,16 @@ class Handler(BaseHTTPRequestHandler):
         for key in keys:
             xml += f"<Contents><Key>{quote(key)}</Key><Size>{len(self.server.objects[key])}</Size></Contents>"
         self.respond(200, (xml + "</ListBucketResult>").encode())
+
+
+class OBSHandler(Handler):
+    root = ""
+    protocol = "obs"
+
+    def failure(self, status, code):
+        if code == "FileAlreadyExists":
+            code = "ObjectAlreadyExists"
+        return super().failure(status, code)
 
 
 class COSHandler(Handler):
@@ -255,10 +267,25 @@ def cos_client(endpoint):
     return TencentCosStorage()
 
 
+def obs_client(endpoint):
+    os.environ.update(
+        STORAGE_TYPE="huawei-obs",
+        HUAWEI_OBS_BUCKET_NAME=BUCKET,
+        HUAWEI_OBS_SERVER=endpoint,
+        HUAWEI_OBS_ACCESS_KEY="local",
+        HUAWEI_OBS_SECRET_KEY="test-only",
+        HUAWEI_OBS_PATH_STYLE="true",
+    )
+    from extensions.storage.huawei_obs_storage import HuaweiObsStorage
+
+    return HuaweiObsStorage()
+
+
 def verify(api: Path, version: str):
     handler, auth, test_name = {
         "v1": (Handler, "OSS ", "Aliyun"),
         "v4": (Handler, "OSS4-HMAC-SHA256 ", "Aliyun"),
+        "obs": (OBSHandler, ("AWS ", "OBS "), "OBS"),
         "cos": (COSHandler, "q-sign-algorithm=", "COS"),
         "tos": (TOSHandler, "TOS4-HMAC-SHA256 ", "TOS"),
         "bos": (BOSHandler, "bce-auth-v1/", "BOS"),
@@ -281,7 +308,9 @@ def verify(api: Path, version: str):
         server.auth = auth
         Thread(target=server.serve_forever, daemon=True).start()
         endpoint = f"http://127.0.0.1:{server.server_port}"
-        if version == "cos":
+        if version == "obs":
+            source = obs_client(endpoint)
+        elif version == "cos":
             source = cos_client(endpoint)
         elif version == "bos":
             source = bos_client(endpoint)
@@ -320,7 +349,7 @@ def verify(api: Path, version: str):
             assert source.save_if_absent(probe, b"unexpected")
             assert source.load_once(probe) == b"unexpected"
             print("Confirmed legacy BOS overwrite on disposable probe")
-        elif version != "cos":
+        elif version not in ("cos", "obs"):
             assert not source.save_if_absent(OBJECT, b"unexpected")
         assert source.load_once(OBJECT) == b"from go"
         print(test_name, version, "round trip passed")

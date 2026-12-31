@@ -41,6 +41,13 @@ func TestSupabaseStorageInterop(t *testing.T) {
 	}
 }
 
+func TestOBSStorageInterop(t *testing.T) {
+	if !strings.HasPrefix(os.Getenv("HUAWEI_OBS_SERVER"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "huawei-obs" {
+		t.Fatal("use loopback OBS fixture")
+	}
+	crossRead(t, "huawei-obs")
+}
+
 func TestCOSStorageInterop(t *testing.T) {
 	if !strings.HasPrefix(os.Getenv("TENCENT_COS_CUSTOM_DOMAIN"), "127.0.0.1:") || os.Getenv("TENCENT_COS_SCHEME") != "http" || os.Getenv("STORAGE_TYPE") != "tencent-cos" {
 		t.Fatal("use loopback COS fixture")

@@ -18,6 +18,7 @@ require (
 	github.com/baidubce/bce-sdk-go v0.9.281
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/google/uuid v1.6.0
+	github.com/huaweicloud/huaweicloud-sdk-go-obs v3.25.4+incompatible
 	github.com/icholy/digest v1.2.1
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
