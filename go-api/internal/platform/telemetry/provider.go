@@ -16,6 +16,7 @@ import (
 
 // Provider is process-local. A nil provider is a valid disabled recorder.
 type Provider struct {
+	retries           *applications
 	tp, apps          *sdk.TracerProvider
 	tracer, appTracer trace.Tracer
 	shutdown          time.Duration
@@ -76,7 +77,12 @@ func New(ctx context.Context, c Config, resolve Resolve) (*Provider, error) {
 		p.tracer = p.tp.Tracer("dify.go-api")
 	}
 	if resolve != nil {
-		p.apps = sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.AlwaysSample()), sdk.WithSpanProcessor(processor(c, applicationExporter(resolve, c.Timeout))))
+		apps := applicationExporter(resolve, c.Timeout)
+		apps.queue, apps.attempts = c.RetryQueue, c.MaxAttempts
+		if apps.queue.Cache != nil {
+			p.retries = &apps
+		}
+		p.apps = sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.AlwaysSample()), sdk.WithSpanProcessor(processor(c, apps)))
 		p.appTracer = p.apps.Tracer("dify.app")
 	}
 	return p, nil

@@ -163,6 +163,28 @@ The producer fetches one global manifest when work is due. An unavailable manife
 
 Workers check package trust before requesting an upgrade. The Daemon owns the asynchronous operation once accepted. A crash after submission can cause another request if the Daemon still lists the old version when the Worker retries. No live Marketplace or Daemon installation is needed for the offline tests.
 
+### Application trace delivery
+
+Console tracing settings select the app's Langfuse or LangSmith OTLP endpoint.
+Ordinary chat and workflow batches use the OpenTelemetry SDK with execution
+IDs, timings, status and usage. These spans omit raw prompts and outputs.
+A confirmed temporary failure queues the serialized OTLP batch for another
+attempt. The Worker reads current credentials on every retry. Disabling the
+destination or switching providers cancels the pending send. Queued data
+expires after 24 hours in Redis. No endpoint or authorization headers are stored.
+
+`OPS_TRACE_EXPORT_MAX_ATTEMPTS` includes the initial send (default 6). The first
+retry waits 10 seconds. Delays double up to 10 minutes. Delivery is best effort.
+A worker consumes a retry before posting to avoid replaying an uncertain write.
+A crash at this point can lose a batch. Lost responses and partial acknowledgments
+are never retried automatically.
+
+Native Agent collection is separately enabled by `OPS_AGENT_TRACE_ENABLED=true`.
+It uses durable run state and up to `OPS_AGENT_TRACE_MAX_ATTEMPTS` (default 8)
+attempts. Keep `ENABLE_APPLICATION_TRACE_RECONCILE_TASK=true` to reconcile
+incomplete runs every 30 seconds. Check the saved provider before approving
+a manual retry of an uncertain delivery, which could duplicate spans.
+
 ### Enterprise application telemetry
 
 With `DEPLOYMENT_EDITION=ENTERPRISE`, opt in on both API and Worker with

@@ -11,9 +11,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 )
 
 type Config struct {
+	RetryQueue                 db.DeliveryQueue
+	MaxAttempts                int
 	Service, Version           string
 	Enabled, Disabled          bool
 	Endpoint, Protocol, APIKey string
@@ -34,7 +38,7 @@ func FromEnv(service string) Config {
 		}
 		return n
 	}
-	c := Config{Service: cmp.Or(env("OTEL_SERVICE_NAME"), service), Version: "1.21.1",
+	c := Config{MaxAttempts: number("OPS_TRACE_EXPORT_MAX_ATTEMPTS", 6), Service: cmp.Or(env("OTEL_SERVICE_NAME"), service), Version: "1.21.1",
 		Protocol: strings.ToLower(cmp.Or(env("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"), env("OTEL_EXPORTER_OTLP_PROTOCOL"), "http")),
 		APIKey:   env("OTLP_API_KEY"), Sample: 0.1,
 		Capacity: number("OTEL_MAX_QUEUE_SIZE", 2048), Batch: number("OTEL_MAX_EXPORT_BATCH_SIZE", 512),

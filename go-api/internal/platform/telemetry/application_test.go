@@ -102,7 +102,7 @@ func TestApplicationExportRejectsRedirect(t *testing.T) {
 	if !ok {
 		t.Fatal("missing recorded span")
 	}
-	if err := a.send(t.Context(), Destination{Endpoint: srv.URL + "/source"}, []sdk.ReadOnlySpan{s}); err == nil {
+	if err := a.send(t.Context(), Scope{}, Destination{Endpoint: srv.URL + "/source"}, []sdk.ReadOnlySpan{s}); err == nil {
 		t.Fatal("redirect accepted")
 	}
 }

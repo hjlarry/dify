@@ -12,6 +12,7 @@ import (
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 )
 
@@ -25,6 +26,8 @@ type Destination struct {
 type Resolve func(context.Context, Scope) (Destination, error)
 
 type applications struct {
+	queue     db.DeliveryQueue
+	attempts  int
 	resolve   Resolve
 	transport http.RoundTripper
 	timeout   time.Duration
@@ -78,15 +81,15 @@ func (a applications) ExportSpans(ctx context.Context, spans []sdk.ReadOnlySpan)
 				eligible = append(eligible, s)
 			}
 		}
-		if len(eligible) > 0 && a.send(ctx, dest, eligible) != nil {
+		if len(eligible) > 0 && a.send(ctx, key, dest, eligible) != nil {
 			failure = errExport
 		}
 	}
 	return failure
 }
 
-func (a applications) send(ctx context.Context, d Destination, spans []sdk.ReadOnlySpan) error {
-	exp, err := otlptrace.New(ctx, batchClient{applications: a, dest: d})
+func (a applications) send(ctx context.Context, scope Scope, d Destination, spans []sdk.ReadOnlySpan) error {
+	exp, err := otlptrace.New(ctx, batchClient{applications: a, scope: scope, dest: d})
 	if err != nil {
 		return errExport
 	}
@@ -97,6 +100,7 @@ func (a applications) send(ctx context.Context, d Destination, spans []sdk.ReadO
 // Let the official SDK map spans to OTLP. Own the request so a retryable
 // response can be distinguished from an ambiguous write.
 type batchClient struct {
+	scope Scope
 	applications
 	dest Destination
 }
@@ -116,8 +120,8 @@ func (a applications) post(ctx context.Context, d Destination, body []byte) Deli
 
 func (c batchClient) UploadTraces(ctx context.Context, spans []*tracepb.ResourceSpans) error {
 	body, err := proto.Marshal(&otlp.ExportTraceServiceRequest{ResourceSpans: spans})
-	if err != nil || c.post(ctx, c.dest, body) != TraceAcknowledged {
+	if err != nil {
 		return errExport
 	}
-	return nil
+	return c.attempt(ctx, c.dest, exportBatch{Scope: c.scope, Provider: c.dest.Provider, Attempt: 1, Body: body})
 }
