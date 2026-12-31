@@ -30,6 +30,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	accountBackfillCommand:                runAccountBackfill,
 	resetEmailCommand:                     runAccountReset,
 	resetPasswordCommand:                  runAccountReset,
+	"reset-encrypt-key-pair":              runKeyReset,
 	"provision-deployment-credential-key": runDeploymentKey,
 	"create-tenant":                       runCreateTenant,
 	freeLogCommand:                        runFreeLogs,

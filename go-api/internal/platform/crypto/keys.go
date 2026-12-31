@@ -65,22 +65,30 @@ func (k CredentialKeys) Create(ctx context.Context, id string, deployment bool) 
 		}
 		return k.Vault.createTenant(ctx, id)
 	}
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	public, data, err := generatePair(ctx)
 	if err != nil {
 		return "", err
 	}
-	public, err := publicReference(private)
-	if err != nil {
-		return "", err
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	data := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(private)})
 	if err = k.objects().Create(ctx, path, data); err != nil {
 		return "", err
 	}
 	return public, nil
+}
+
+func generatePair(ctx context.Context) (string, []byte, error) {
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return "", nil, err
+	}
+	public, err := publicReference(private)
+	if err != nil {
+		return "", nil, err
+	}
+	data := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(private)})
+	return public, data, ctx.Err()
 }
 
 func publicReference(key *rsa.PrivateKey) (string, error) {
@@ -158,6 +166,14 @@ func (k CredentialKeys) DiscardUncommitted(id, public string) error {
 	return nil
 }
 
+func (k CredentialKeys) cacheKey(path string) string {
+	name := fmt.Sprintf("tenant_privkey:%x", sha3.Sum256([]byte(path)))
+	if k.Prefix != "" {
+		name = k.Prefix + ":" + name
+	}
+	return name
+}
+
 func (k CredentialKeys) Load(ctx context.Context, id string, deployment bool, reference string) (*rsa.PrivateKey, error) {
 	path, err := pathFor(id, deployment)
 	if err != nil {
@@ -177,10 +193,7 @@ func (k CredentialKeys) Load(ctx context.Context, id string, deployment bool, re
 	// every hit so a key rotation or a stale entry cannot cross workspaces.
 	cacheKey := ""
 	if k.Cache != nil && !deployment {
-		cacheKey = fmt.Sprintf("tenant_privkey:%x", sha3.Sum256([]byte(path)))
-		if k.Prefix != "" {
-			cacheKey = k.Prefix + ":" + cacheKey
-		}
+		cacheKey = k.cacheKey(path)
 		if data, err := k.Cache.Get(ctx, cacheKey).Bytes(); err == nil {
 			if key, err := ParseRSAPrivateKeyPEM(data); err == nil && key.PublicKey.Equal(public) {
 				return key, nil

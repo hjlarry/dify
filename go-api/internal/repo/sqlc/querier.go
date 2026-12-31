@@ -987,6 +987,7 @@ type Querier interface {
 	LockWorkflowVersion(ctx context.Context, arg LockWorkflowVersionParams) (Workflow, error)
 	LockWorkspaceCleanupApp(ctx context.Context, arg LockWorkspaceCleanupAppParams) (LockWorkspaceCleanupAppRow, error)
 	LockWorkspaceConfig(ctx context.Context, arg LockWorkspaceConfigParams) (LockWorkspaceConfigRow, error)
+	LockWorkspaceKeyReset(ctx context.Context) error
 	LockWorkspaceLogo(ctx context.Context, arg LockWorkspaceLogoParams) (string, error)
 	LogAccount(ctx context.Context, arg LogAccountParams) (string, error)
 	LogCallContents(ctx context.Context, arg LogCallContentsParams) (LogCallContentsRow, error)
@@ -1318,6 +1319,9 @@ type Querier interface {
 	ReserveWorkspace(ctx context.Context, arg ReserveWorkspaceParams) (int64, error)
 	// An email change between dispatch and redemption invalidates the proof.
 	ResetAccountPassword(ctx context.Context, arg ResetAccountPasswordParams) (int64, error)
+	ResetWorkspaceKey(ctx context.Context, arg ResetWorkspaceKeyParams) (int64, error)
+	// Leave system providers, detached records and unrelated credentials alone.
+	ResetWorkspaceProviders(ctx context.Context) error
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResolveMCPCode(ctx context.Context, code string) (ResolveMCPCodeRow, error)
@@ -1692,6 +1696,7 @@ type Querier interface {
 	WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
+	WorkspaceKeyResetTargets(ctx context.Context) ([]WorkspaceKeyResetTargetsRow, error)
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)
 	WorkspaceMembers(ctx context.Context, arg WorkspaceMembersParams) ([]byte, error)
 	WorkspaceSkills(ctx context.Context, arg WorkspaceSkillsParams) ([]byte, error)

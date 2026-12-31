@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -34,69 +33,6 @@ const (
 
 var accountAddress = regexp.MustCompile(`^` + accountAtom + `(?:\.` + accountAtom + `)*@(?:[\pL\pN_-]+\.)+[\pL\pN_-]{2,}$`)
 
-type accountField struct {
-	label  string
-	value  *string
-	secret bool
-}
-
-// The worker catches SIGTERM and SIGINT. Always restore the terminal on
-// the main goroutine, even if a read is blocked when shutdown starts.
-func promptAccount(ctx context.Context, out io.Writer, fields ...accountField) error {
-	var tty *term.Terminal
-	scanner := bufio.NewScanner(os.Stdin)
-	fd := int(os.Stdin.Fd())
-	for _, field := range fields {
-		if *field.value != "" {
-			continue
-		}
-		if tty == nil && term.IsTerminal(fd) {
-			state, err := term.MakeRaw(fd)
-			if err != nil {
-				return err
-			}
-			defer term.Restore(fd, state)
-			tty = term.NewTerminal(struct {
-				io.Reader
-				io.Writer
-			}{os.Stdin, out}, "")
-		}
-		type answer struct {
-			text string
-			err  error
-		}
-		done := make(chan answer, 1)
-		go func() {
-			label := field.label + ": "
-			var a answer
-			if tty == nil {
-				fmt.Fprint(out, label)
-				if scanner.Scan() {
-					a.text = scanner.Text()
-				} else {
-					a.err = fmt.Errorf("missing %s", field.label)
-				}
-			} else if field.secret {
-				a.text, a.err = tty.ReadPassword(label)
-			} else {
-				tty.SetPrompt(label)
-				a.text, a.err = tty.ReadLine()
-			}
-			done <- a
-		}()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case a := <-done:
-			if a.err != nil {
-				return a.err
-			}
-			*field.value = a.text
-		}
-	}
-	return nil
-}
-
 func runAccountReset(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
 	password := command == resetPasswordCommand
 	field := "email"
@@ -114,7 +50,7 @@ func runAccountReset(ctx context.Context, cfg config.Config, logger *slog.Logger
 	if f.NArg() != 0 {
 		return errors.New("unexpected account reset arguments")
 	}
-	if err := promptAccount(ctx, help, accountField{"Email", email, false}, accountField{"New " + field, value, password}, accountField{"Confirm " + field, confirm, password}); err != nil {
+	if err := promptOperator(ctx, os.Stdin, help, operatorField{"Email", email, false}, operatorField{"New " + field, value, password}, operatorField{"Confirm " + field, confirm, password}); err != nil {
 		return err
 	}
 	*email = strings.TrimSpace(*email)
@@ -171,11 +107,11 @@ func runCreateTenant(ctx context.Context, cfg config.Config, _ *slog.Logger, com
 	if f.NArg() != 0 {
 		return errors.New("unexpected tenant arguments")
 	}
-	fields := []accountField{{"Email", email, false}}
+	fields := []operatorField{{"Email", email, false}}
 	if term.IsTerminal(int(os.Stdin.Fd())) {
-		fields = append(fields, accountField{"Workspace name", name, false}, accountField{"Language (en-US)", lang, false})
+		fields = append(fields, operatorField{"Workspace name", name, false}, operatorField{"Language (en-US)", lang, false})
 	}
-	if err := promptAccount(ctx, help, fields...); err != nil {
+	if err := promptOperator(ctx, os.Stdin, help, fields...); err != nil {
 		return err
 	}
 	*email = strings.ToLower(strings.TrimSpace(*email))

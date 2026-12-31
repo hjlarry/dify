@@ -17,7 +17,7 @@ func TestDraftCleanupFlags(t *testing.T) {
 		t.Fatal(o, err)
 	}
 	for answer, allow := range map[string]bool{"": false, "no": false, "maybe": false, "yep": false, "  y\n": true, "YES": true} {
-		if err := confirmOperator(strings.NewReader(answer), io.Discard, "proceed?"); (err == nil) != allow {
+		if err := confirmOperator(t.Context(), strings.NewReader(answer), io.Discard, "proceed?"); (err == nil) != allow {
 			t.Fatal(answer, err)
 		}
 	}

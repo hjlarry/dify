@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -9,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
@@ -50,22 +48,6 @@ func parseDraftCleanup(args []string, help io.Writer) (draftOptions, error) {
 	return o, nil
 }
 
-func confirmOperator(in io.Reader, out io.Writer, prompt string) error {
-	if _, err := fmt.Fprint(out, prompt, " [y/N] "); err != nil {
-		return err
-	}
-	line, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil && err != io.EOF {
-		return err
-	}
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "y", "yes":
-		return nil
-	default:
-		return errors.New("operation cancelled")
-	}
-}
-
 func runDraftCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
 	o, err := parseDraftCleanup(args, help)
 	if err != nil {
@@ -100,7 +82,7 @@ func runDraftCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger
 		apps = apps[:o.max]
 	}
 	if !o.force {
-		err = confirmOperator(os.Stdin, help, fmt.Sprintf("Remove orphaned variables and their private files from %d apps?", len(apps)))
+		err = confirmOperator(ctx, os.Stdin, help, fmt.Sprintf("Remove orphaned variables and their private files from %d apps?", len(apps)))
 		if err != nil {
 			return err
 		}

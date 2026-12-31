@@ -338,6 +338,14 @@ Run `docker compose exec worker /app/worker provision-deployment-credential-key`
 
 If an existing reference has no matching private key, initialization fails. Restore the matching file from backup before retrying. The command does not rotate workspace keys or print the installation reference.
 
+### Reset self-hosted workspace keys
+
+**This is destructive and installation-wide.** Use `docker compose exec worker /app/worker reset-encrypt-key-pair --dry-run` to count workspaces. Before proceeding, stop all writers and back up PostgreSQL and the key store together. Run a one-off Worker with the same storage and settings. The command asks for confirmation unless given `--yes`. Cloud and unknown editions are rejected.
+
+As in 1.21.1, a reset rotates each tenant key and removes custom `providers`, `provider_models`, and built-in, API and MCP tool provider records. It preserves system providers, the deployment key, apps and their API tokens. Separate credential rows and workflow secrets are not re-encrypted. Old local ciphertext can become unreadable. Re-enter credentials and verify the affected workflows before resuming traffic.
+
+Local and S3 storage stage replacements before committing the new public keys. If interrupted, keep writers stopped. Run the same command with `--recover-only` to finish committed local key publication and verify matching files without another purge. A failure before the database commit leaves the existing keys in place. Azure rotates by creating versions in the vault. Previous versions remain available and a SQL rollback cannot undo an external version creation.
+
 ### Maintain console accounts
 
 Run these commands from a trusted operator terminal with the same database, Redis and password settings as the API.
