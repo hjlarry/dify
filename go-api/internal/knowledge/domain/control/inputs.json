@@ -1,0 +1,1520 @@
+{
+  "$comment": "Dify 1.21.1 services.knowledge_fs cutover and cleanup JSONL inputs, Pydantic models_json_schema validation mode.",
+  "$defs": {
+    "CleanupApprovalInput": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_expires_at": {
+          "format": "date-time",
+          "title": "Approval Expires At",
+          "type": "string"
+        },
+        "approved_at": {
+          "format": "date-time",
+          "title": "Approved At",
+          "type": "string"
+        },
+        "approved_by_account_id": {
+          "format": "uuid",
+          "title": "Approved By Account Id",
+          "type": "string"
+        },
+        "expected_cas_version": {
+          "minimum": 0,
+          "title": "Expected Cas Version",
+          "type": "integer"
+        },
+        "plan_digest": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p9-cleanup-approval/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "request_id",
+        "expected_cas_version",
+        "plan_digest",
+        "approved_by_account_id",
+        "approved_at",
+        "approval_expires_at"
+      ],
+      "title": "CleanupApprovalInput",
+      "type": "object"
+    },
+    "CleanupArchivedRowCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "knowledge_space_access_policies": {
+          "minimum": 0,
+          "title": "Knowledge Space Access Policies",
+          "type": "integer"
+        },
+        "knowledge_space_access_policy_members": {
+          "minimum": 0,
+          "title": "Knowledge Space Access Policy Members",
+          "type": "integer"
+        },
+        "knowledge_space_api_access": {
+          "minimum": 0,
+          "title": "Knowledge Space Api Access",
+          "type": "integer"
+        },
+        "knowledge_space_api_keys": {
+          "minimum": 0,
+          "title": "Knowledge Space Api Keys",
+          "type": "integer"
+        },
+        "knowledge_space_members": {
+          "minimum": 0,
+          "title": "Knowledge Space Members",
+          "type": "integer"
+        },
+        "knowledge_space_permission_snapshots": {
+          "minimum": 0,
+          "title": "Knowledge Space Permission Snapshots",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "knowledge_space_members",
+        "knowledge_space_access_policies",
+        "knowledge_space_access_policy_members",
+        "knowledge_space_api_access",
+        "knowledge_space_api_keys",
+        "knowledge_space_permission_snapshots"
+      ],
+      "title": "CleanupArchivedRowCounts",
+      "type": "object"
+    },
+    "CleanupCompletionChecks": {
+      "additionalProperties": false,
+      "properties": {
+        "legacy_foreign_keys_remaining": {
+          "const": 0,
+          "title": "Legacy Foreign Keys Remaining",
+          "type": "integer"
+        },
+        "legacy_routes_registered": {
+          "const": 0,
+          "title": "Legacy Routes Registered",
+          "type": "integer"
+        },
+        "legacy_tables_remaining": {
+          "const": 0,
+          "title": "Legacy Tables Remaining",
+          "type": "integer"
+        },
+        "legacy_v1_auth_acceptances": {
+          "const": 0,
+          "title": "Legacy V1 Auth Acceptances",
+          "type": "integer"
+        },
+        "post_cleanup_smoke_passed": {
+          "const": true,
+          "title": "Post Cleanup Smoke Passed",
+          "type": "boolean"
+        },
+        "raw_proxy_routes_registered": {
+          "const": 0,
+          "title": "Raw Proxy Routes Registered",
+          "type": "integer"
+        },
+        "recovery_material_verified": {
+          "const": true,
+          "title": "Recovery Material Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "legacy_foreign_keys_remaining",
+        "legacy_tables_remaining",
+        "legacy_routes_registered",
+        "legacy_v1_auth_acceptances",
+        "raw_proxy_routes_registered",
+        "post_cleanup_smoke_passed",
+        "recovery_material_verified"
+      ],
+      "title": "CleanupCompletionChecks",
+      "type": "object"
+    },
+    "CleanupCompletionEvidenceInput": {
+      "additionalProperties": false,
+      "properties": {
+        "archive_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Archive Reference",
+          "type": "string"
+        },
+        "archived_row_counts": {
+          "$ref": "#/$defs/CleanupArchivedRowCounts"
+        },
+        "catalog_verification_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Catalog Verification Reference",
+          "type": "string"
+        },
+        "checks": {
+          "$ref": "#/$defs/CleanupCompletionChecks"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        },
+        "completed_by_account_id": {
+          "format": "uuid",
+          "title": "Completed By Account Id",
+          "type": "string"
+        },
+        "database_engine": {
+          "enum": [
+            "postgresql",
+            "tidb"
+          ],
+          "title": "Database Engine",
+          "type": "string"
+        },
+        "expected_cas_version": {
+          "minimum": 0,
+          "title": "Expected Cas Version",
+          "type": "integer"
+        },
+        "migration_bundle_digest": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Migration Bundle Digest",
+          "type": "string"
+        },
+        "migration_revision": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Migration Revision",
+          "type": "string"
+        },
+        "plan_digest": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "post_cleanup_smoke_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Post Cleanup Smoke Reference",
+          "type": "string"
+        },
+        "recovery_material_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Recovery Material Reference",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "route_metric_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Route Metric Reference",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p9-cleanup-completion/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "request_id",
+        "expected_cas_version",
+        "plan_digest",
+        "migration_bundle_digest",
+        "database_engine",
+        "migration_revision",
+        "archived_row_counts",
+        "checks",
+        "archive_reference",
+        "catalog_verification_reference",
+        "route_metric_reference",
+        "post_cleanup_smoke_reference",
+        "recovery_material_reference",
+        "completed_by_account_id",
+        "completed_at"
+      ],
+      "title": "CleanupCompletionEvidenceInput",
+      "type": "object"
+    },
+    "CleanupReadinessEvidenceInput": {
+      "additionalProperties": false,
+      "properties": {
+        "backup_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Backup Reference",
+          "type": "string"
+        },
+        "backup_verified_at": {
+          "format": "date-time",
+          "title": "Backup Verified At",
+          "type": "string"
+        },
+        "change_window_approval_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Change Window Approval Reference",
+          "type": "string"
+        },
+        "evidence_environment": {
+          "const": "production",
+          "title": "Evidence Environment",
+          "type": "string"
+        },
+        "expected_cas_version": {
+          "minimum": 0,
+          "title": "Expected Cas Version",
+          "type": "integer"
+        },
+        "expected_workspace_count": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Expected Workspace Count",
+          "type": "integer"
+        },
+        "legacy_access_route_calls": {
+          "minimum": 0,
+          "title": "Legacy Access Route Calls",
+          "type": "integer"
+        },
+        "legacy_api_key_route_calls": {
+          "minimum": 0,
+          "title": "Legacy Api Key Route Calls",
+          "type": "integer"
+        },
+        "legacy_member_route_calls": {
+          "minimum": 0,
+          "title": "Legacy Member Route Calls",
+          "type": "integer"
+        },
+        "legacy_route_calls": {
+          "minimum": 0,
+          "title": "Legacy Route Calls",
+          "type": "integer"
+        },
+        "legacy_route_metric_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Legacy Route Metric Reference",
+          "type": "string"
+        },
+        "legacy_route_zero_window_ends_at": {
+          "format": "date-time",
+          "title": "Legacy Route Zero Window Ends At",
+          "type": "string"
+        },
+        "legacy_route_zero_window_started_at": {
+          "format": "date-time",
+          "title": "Legacy Route Zero Window Started At",
+          "type": "string"
+        },
+        "maximum_token_expires_at": {
+          "format": "date-time",
+          "title": "Maximum Token Expires At",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "plan_digest": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "requested_at": {
+          "format": "date-time",
+          "title": "Requested At",
+          "type": "string"
+        },
+        "requested_by_account_id": {
+          "format": "uuid",
+          "title": "Requested By Account Id",
+          "type": "string"
+        },
+        "restore_drill_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Restore Drill Reference",
+          "type": "string"
+        },
+        "restore_drill_verified_at": {
+          "format": "date-time",
+          "title": "Restore Drill Verified At",
+          "type": "string"
+        },
+        "rollback_window_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Rollback Window Seconds",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p9-cleanup/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/KnowledgeFSCleanupTarget"
+          },
+          "maxItems": 6,
+          "minItems": 6,
+          "title": "Targets",
+          "type": "array"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "workspace_cohort_digest": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Workspace Cohort Digest",
+          "type": "string"
+        },
+        "workspace_inventory_reference": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Workspace Inventory Reference",
+          "type": "string"
+        },
+        "workspace_tenant_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100000,
+          "minItems": 1,
+          "title": "Workspace Tenant Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "request_id",
+        "expected_cas_version",
+        "plan_digest",
+        "targets",
+        "expected_workspace_count",
+        "workspace_tenant_ids",
+        "workspace_cohort_digest",
+        "workspace_inventory_reference",
+        "evidence_environment",
+        "observed_at",
+        "requested_at",
+        "legacy_route_zero_window_started_at",
+        "legacy_route_zero_window_ends_at",
+        "rollback_window_seconds",
+        "legacy_route_calls",
+        "legacy_access_route_calls",
+        "legacy_member_route_calls",
+        "legacy_api_key_route_calls",
+        "legacy_route_metric_reference",
+        "maximum_token_expires_at",
+        "backup_reference",
+        "backup_verified_at",
+        "restore_drill_reference",
+        "restore_drill_verified_at",
+        "change_window_approval_reference",
+        "requested_by_account_id"
+      ],
+      "title": "CleanupReadinessEvidenceInput",
+      "type": "object"
+    },
+    "CleanupStartInput": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmation": {
+          "const": "START-KNOWLEDGE-FS-IRREVERSIBLE-CLEANUP",
+          "title": "Confirmation",
+          "type": "string"
+        },
+        "expected_cas_version": {
+          "minimum": 0,
+          "title": "Expected Cas Version",
+          "type": "integer"
+        },
+        "plan_digest": {
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p9-cleanup-start/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "started_by_account_id": {
+          "format": "uuid",
+          "title": "Started By Account Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "request_id",
+        "expected_cas_version",
+        "plan_digest",
+        "started_by_account_id",
+        "started_at",
+        "confirmation"
+      ],
+      "title": "CleanupStartInput",
+      "type": "object"
+    },
+    "CutoverRevisionWatermarkInput": {
+      "additionalProperties": false,
+      "properties": {
+        "content_policy_revision": {
+          "minimum": 0,
+          "title": "Content Policy Revision",
+          "type": "integer"
+        },
+        "external_access_epoch": {
+          "minimum": 0,
+          "title": "External Access Epoch",
+          "type": "integer"
+        },
+        "membership_epoch": {
+          "minimum": 0,
+          "title": "Membership Epoch",
+          "type": "integer"
+        },
+        "space_acl_epoch": {
+          "minimum": 0,
+          "title": "Space Acl Epoch",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "membership_epoch",
+        "space_acl_epoch",
+        "external_access_epoch",
+        "content_policy_revision"
+      ],
+      "title": "CutoverRevisionWatermarkInput",
+      "type": "object"
+    },
+    "CutoverSmokeChecksInput": {
+      "additionalProperties": false,
+      "properties": {
+        "authorization": {
+          "title": "Authorization",
+          "type": "boolean"
+        },
+        "create_space": {
+          "title": "Create Space",
+          "type": "boolean"
+        },
+        "deletion": {
+          "title": "Deletion",
+          "type": "boolean"
+        },
+        "list_spaces": {
+          "title": "List Spaces",
+          "type": "boolean"
+        },
+        "query": {
+          "title": "Query",
+          "type": "boolean"
+        },
+        "stream": {
+          "title": "Stream",
+          "type": "boolean"
+        },
+        "upload": {
+          "title": "Upload",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "authorization",
+        "list_spaces",
+        "create_space",
+        "query",
+        "upload",
+        "stream",
+        "deletion"
+      ],
+      "title": "CutoverSmokeChecksInput",
+      "type": "object"
+    },
+    "CutoverSmokeEvidenceReferencesInput": {
+      "additionalProperties": false,
+      "properties": {
+        "authorization": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Authorization",
+          "type": "string"
+        },
+        "create_space": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Create Space",
+          "type": "string"
+        },
+        "deletion": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Deletion",
+          "type": "string"
+        },
+        "list_spaces": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "List Spaces",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        },
+        "stream": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Stream",
+          "type": "string"
+        },
+        "upload": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Upload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorization",
+        "list_spaces",
+        "create_space",
+        "query",
+        "upload",
+        "stream",
+        "deletion"
+      ],
+      "title": "CutoverSmokeEvidenceReferencesInput",
+      "type": "object"
+    },
+    "CutoverSmokeResultsInput": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/CutoverSmokeChecksInput"
+        },
+        "environment": {
+          "const": "production",
+          "title": "Environment",
+          "type": "string"
+        },
+        "evidence_references": {
+          "$ref": "#/$defs/CutoverSmokeEvidenceReferencesInput"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "operator": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Operator",
+          "type": "string"
+        },
+        "operator_account_id": {
+          "format": "uuid",
+          "title": "Operator Account Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-cutover-smoke/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "environment",
+        "operator",
+        "operator_account_id",
+        "observed_at",
+        "checks",
+        "evidence_references"
+      ],
+      "title": "CutoverSmokeResultsInput",
+      "type": "object"
+    },
+    "FinalDeltaInput": {
+      "additionalProperties": false,
+      "properties": {
+        "applied_revision_watermark": {
+          "$ref": "#/$defs/CutoverRevisionWatermarkInput"
+        },
+        "applied_task_watermark": {
+          "minimum": 0,
+          "title": "Applied Task Watermark",
+          "type": "integer"
+        },
+        "expected_cas_version": {
+          "minimum": 0,
+          "title": "Expected Cas Version",
+          "type": "integer"
+        },
+        "final_revision_watermark": {
+          "$ref": "#/$defs/CutoverRevisionWatermarkInput"
+        },
+        "final_task_watermark": {
+          "minimum": 0,
+          "title": "Final Task Watermark",
+          "type": "integer"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "expected_cas_version",
+        "final_revision_watermark",
+        "applied_revision_watermark",
+        "final_task_watermark",
+        "applied_task_watermark"
+      ],
+      "title": "FinalDeltaInput",
+      "type": "object"
+    },
+    "GeneralQuarantineResolutionEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-general-resolution/v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "reference"
+      ],
+      "title": "GeneralQuarantineResolutionEvidence",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "KnowledgeFSCleanupTarget": {
+      "enum": [
+        "legacy_snapshot_foreign_keys",
+        "legacy_acl_routes",
+        "legacy_acl_schema",
+        "legacy_api_key_schema",
+        "legacy_v1_auth",
+        "raw_list_create_proxy"
+      ],
+      "title": "KnowledgeFSCleanupTarget",
+      "type": "string"
+    },
+    "KnowledgeFSMigrationQuarantineKind": {
+      "enum": [
+        "control_space",
+        "subject",
+        "task",
+        "legacy_api_key",
+        "orphan_resource"
+      ],
+      "title": "KnowledgeFSMigrationQuarantineKind",
+      "type": "string"
+    },
+    "LegacyApiKeyInventoryInput": {
+      "additionalProperties": false,
+      "properties": {
+        "key_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Key Id",
+          "type": "string"
+        },
+        "last4": {
+          "maxLength": 4,
+          "minLength": 4,
+          "title": "Last4",
+          "type": "string"
+        },
+        "prefix": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Prefix",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key_id",
+        "prefix",
+        "last4"
+      ],
+      "title": "LegacyApiKeyInventoryInput",
+      "type": "object"
+    },
+    "LegacyCredentialRotationEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "control_space_id": {
+          "format": "uuid",
+          "title": "Control Space Id",
+          "type": "string"
+        },
+        "dify_credential_id": {
+          "format": "uuid",
+          "title": "Dify Credential Id",
+          "type": "string"
+        },
+        "dify_credential_revision": {
+          "minimum": 0,
+          "title": "Dify Credential Revision",
+          "type": "integer"
+        },
+        "knowledge_space_id": {
+          "format": "uuid",
+          "title": "Knowledge Space Id",
+          "type": "string"
+        },
+        "legacy_key_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Legacy Key Id",
+          "type": "string"
+        },
+        "legacy_revoked_at": {
+          "format": "date-time",
+          "title": "Legacy Revoked At",
+          "type": "string"
+        },
+        "plaintext_migrated": {
+          "const": false,
+          "title": "Plaintext Migrated",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-credential-rotation/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "verification_reference": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Verification Reference",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "legacy_key_id",
+        "knowledge_space_id",
+        "control_space_id",
+        "dify_credential_id",
+        "dify_credential_revision",
+        "legacy_revoked_at",
+        "verification_reference",
+        "plaintext_migrated"
+      ],
+      "title": "LegacyCredentialRotationEvidence",
+      "type": "object"
+    },
+    "LegacyDependencyInput": {
+      "additionalProperties": false,
+      "properties": {
+        "active_rows": {
+          "minimum": 0,
+          "title": "Active Rows",
+          "type": "integer"
+        },
+        "column_name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Column Name",
+          "type": "string"
+        },
+        "constraint_name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Constraint Name"
+        },
+        "dependency_key": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Dependency Key",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "permission_snapshot",
+            "foreign_key"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "migrated_rows": {
+          "minimum": 0,
+          "title": "Migrated Rows",
+          "type": "integer"
+        },
+        "table_name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Table Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dependency_key",
+        "kind",
+        "table_name",
+        "column_name",
+        "active_rows",
+        "migrated_rows"
+      ],
+      "title": "LegacyDependencyInput",
+      "type": "object"
+    },
+    "LegacyPermissionInventoryInput": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Account Id"
+        },
+        "role": {
+          "enum": [
+            "owner",
+            "editor",
+            "viewer"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "subject_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject_id",
+        "role"
+      ],
+      "title": "LegacyPermissionInventoryInput",
+      "type": "object"
+    },
+    "LegacySpaceInventoryInput": {
+      "additionalProperties": false,
+      "properties": {
+        "external_access_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Access Enabled"
+        },
+        "knowledge_space_id": {
+          "format": "uuid",
+          "title": "Knowledge Space Id",
+          "type": "string"
+        },
+        "knowledge_space_revision": {
+          "minimum": 0,
+          "title": "Knowledge Space Revision",
+          "type": "integer"
+        },
+        "legacy_api_keys": {
+          "items": {
+            "$ref": "#/$defs/LegacyApiKeyInventoryInput"
+          },
+          "title": "Legacy Api Keys",
+          "type": "array"
+        },
+        "orphan_resource_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Orphan Resource Ids",
+          "type": "array"
+        },
+        "owner_account_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Account Id"
+        },
+        "owner_subject_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Owner Subject Id",
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "$ref": "#/$defs/LegacyPermissionInventoryInput"
+          },
+          "title": "Permissions",
+          "type": "array"
+        },
+        "provisioning_key": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Provisioning Key",
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/LegacyTaskInventoryInput"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "visibility": {
+          "enum": [
+            "only_me",
+            "all_members",
+            "partial_members",
+            "unknown"
+          ],
+          "title": "Visibility",
+          "type": "string"
+        }
+      },
+      "required": [
+        "knowledge_space_id",
+        "knowledge_space_revision",
+        "provisioning_key",
+        "owner_subject_id",
+        "visibility"
+      ],
+      "title": "LegacySpaceInventoryInput",
+      "type": "object"
+    },
+    "LegacyTaskInventoryInput": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Account Id"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "paused",
+            "completed",
+            "failed",
+            "canceled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject Id"
+        },
+        "task_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "state"
+      ],
+      "title": "LegacyTaskInventoryInput",
+      "type": "object"
+    },
+    "LegacyTaskResolutionEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "migrate",
+            "wait",
+            "cancel",
+            "isolate"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "final_task_watermark": {
+          "minimum": 0,
+          "title": "Final Task Watermark",
+          "type": "integer"
+        },
+        "resulting_state": {
+          "enum": [
+            "migrated",
+            "completed",
+            "failed",
+            "canceled",
+            "isolated"
+          ],
+          "title": "Resulting State",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-task-resolution/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "task_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "verification_reference": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Verification Reference",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "task_id",
+        "action",
+        "resulting_state",
+        "final_task_watermark",
+        "verification_reference"
+      ],
+      "title": "LegacyTaskResolutionEvidence",
+      "type": "object"
+    },
+    "QuarantineResolutionInput": {
+      "additionalProperties": false,
+      "description": "Operator-attested remediation evidence for one tenant-scoped quarantine row.",
+      "properties": {
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeneralQuarantineResolutionEvidence"
+            },
+            {
+              "$ref": "#/$defs/LegacyCredentialRotationEvidence"
+            },
+            {
+              "$ref": "#/$defs/LegacyTaskResolutionEvidence"
+            }
+          ],
+          "title": "Evidence"
+        },
+        "expected_row_version": {
+          "minimum": 0,
+          "title": "Expected Row Version",
+          "type": "integer"
+        },
+        "resolved_at": {
+          "format": "date-time",
+          "title": "Resolved At",
+          "type": "string"
+        },
+        "resolved_by_account_id": {
+          "format": "uuid",
+          "title": "Resolved By Account Id",
+          "type": "string"
+        },
+        "resolved_by_operator": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Resolved By Operator",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-quarantine-resolution/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source_id": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_kind": {
+          "$ref": "#/$defs/KnowledgeFSMigrationQuarantineKind"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "source_kind",
+        "source_id",
+        "expected_row_version",
+        "resolved_by_operator",
+        "resolved_by_account_id",
+        "evidence",
+        "resolved_at"
+      ],
+      "title": "QuarantineResolutionInput",
+      "type": "object"
+    },
+    "ShadowAuthorizationObservationInput": {
+      "additionalProperties": false,
+      "properties": {
+        "control_space_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Space Id"
+        },
+        "diff_key": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Diff Key",
+          "type": "string"
+        },
+        "dify_allowed": {
+          "title": "Dify Allowed",
+          "type": "boolean"
+        },
+        "legacy_allowed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Legacy Allowed"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "observed_revision": {
+          "$ref": "#/$defs/CutoverRevisionWatermarkInput"
+        },
+        "principal": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Principal",
+          "type": "string"
+        },
+        "producer": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Producer",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-shadow-observation/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "diff_key",
+        "principal",
+        "legacy_allowed",
+        "dify_allowed",
+        "reason",
+        "observed_revision",
+        "observed_at",
+        "producer"
+      ],
+      "title": "ShadowAuthorizationObservationInput",
+      "type": "object"
+    },
+    "ShadowCompletionInput": {
+      "additionalProperties": false,
+      "properties": {
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        },
+        "completed_by_account_id": {
+          "format": "uuid",
+          "title": "Completed By Account Id",
+          "type": "string"
+        },
+        "completed_by_operator": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Completed By Operator",
+          "type": "string"
+        },
+        "expected_cas_version": {
+          "minimum": 0,
+          "title": "Expected Cas Version",
+          "type": "integer"
+        },
+        "producer": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Producer",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "knowledge-fs-p8-shadow-completion/v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "traffic_zero": {
+          "title": "Traffic Zero",
+          "type": "boolean"
+        },
+        "traffic_zero_evidence": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "maxProperties": 32,
+              "minProperties": 1,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traffic Zero Evidence"
+        },
+        "window_ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window Ended At"
+        },
+        "window_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window Started At"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tenant_id",
+        "expected_cas_version",
+        "producer",
+        "completed_by_operator",
+        "completed_by_account_id",
+        "completed_at",
+        "traffic_zero"
+      ],
+      "title": "ShadowCompletionInput",
+      "type": "object"
+    },
+    "WorkspaceInventoryInput": {
+      "additionalProperties": false,
+      "properties": {
+        "source_revision_watermark": {
+          "$ref": "#/$defs/CutoverRevisionWatermarkInput"
+        },
+        "spaces": {
+          "items": {
+            "$ref": "#/$defs/LegacySpaceInventoryInput"
+          },
+          "title": "Spaces",
+          "type": "array"
+        },
+        "task_watermark": {
+          "minimum": 0,
+          "title": "Task Watermark",
+          "type": "integer"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "title": "Tenant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "source_revision_watermark",
+        "task_watermark",
+        "spaces"
+      ],
+      "title": "WorkspaceInventoryInput",
+      "type": "object"
+    }
+  }
+}

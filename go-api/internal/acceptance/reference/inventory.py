@@ -314,6 +314,20 @@ def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tupl
     responses = source.parents[2] / "knowledge/usecase/space_models.json"
     if space_models() != json.loads(responses.read_text()):
         raise ValueError("KnowledgeFS product schema mismatch")
+    from services.knowledge_fs import cleanup, cutover
+    from pydantic.json_schema import models_json_schema
+
+    inputs = [
+        cutover.WorkspaceInventoryInput, cutover.ShadowAuthorizationObservationInput,
+        cutover.ShadowCompletionInput, cutover.QuarantineResolutionInput,
+        cutover.LegacyDependencyInput, cutover.FinalDeltaInput, cutover.CutoverSmokeResultsInput,
+        cleanup.CleanupReadinessEvidenceInput, cleanup.CleanupApprovalInput,
+        cleanup.CleanupStartInput, cleanup.CleanupCompletionEvidenceInput,
+    ]
+    _, schema = models_json_schema([(model, "validation") for model in inputs])
+    contracts = source.parents[2] / "knowledge/domain/control/inputs.json"
+    if schema["$defs"] != json.loads(contracts.read_text())["$defs"]:
+        raise ValueError("KnowledgeFS operator input schema mismatch")
     # MCP advertises fixed tool contracts and bundles the release's CLI
     # guide. Keep both available in the Go-only image.
     from controllers.openapi import _mcp_tools as tools

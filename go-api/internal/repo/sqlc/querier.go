@@ -914,6 +914,7 @@ type Querier interface {
 	// Console annotations are application-wide. Service, Web and Explore
 	// feedback continue to use the actor-scoped LockFeedbackTarget.
 	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
+	LockControlInventory(ctx context.Context, tenant string) (LockControlInventoryRow, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockConversationDeletion(ctx context.Context, arg LockConversationDeletionParams) (LockConversationDeletionRow, error)
 	LockConversationForms(ctx context.Context, arg LockConversationFormsParams) ([]string, error)
@@ -1633,6 +1634,7 @@ type Querier interface {
 	StagedFilesToRelease(ctx context.Context, arg StagedFilesToReleaseParams) ([]StagedFilesToReleaseRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)
+	StartControlInventory(ctx context.Context, arg StartControlInventoryParams) (int64, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error
 	StartEmptyCutover(ctx context.Context, arg StartEmptyCutoverParams) error
 	StartExecution(ctx context.Context, arg StartExecutionParams) (StartExecutionRow, error)
