@@ -13,8 +13,9 @@ import (
 )
 
 type Store struct {
-	pool *pgxpool.Pool
-	keys crypto.LocalKeys
+	DefaultPluginIDs []string
+	pool             *pgxpool.Pool
+	keys             crypto.LocalKeys
 }
 
 func New(pool *pgxpool.Pool, storagePath string) *Store {

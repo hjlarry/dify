@@ -566,6 +566,7 @@ type Querier interface {
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	EnqueueConversationDeletion(ctx context.Context, arg EnqueueConversationDeletionParams) error
+	EnqueuePluginDefaults(ctx context.Context, arg EnqueuePluginDefaultsParams) error
 	// Seed after retirement commits, including pending resources on upgrade.
 	EnqueueRetiredAgentResources(ctx context.Context) (int64, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)

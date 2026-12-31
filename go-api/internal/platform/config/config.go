@@ -32,6 +32,8 @@ type Config struct {
 	PluginMaxPackageSize                  int
 	PluginMaxBundleSize                   int
 	MarketplaceAPIURL                     string
+	DefaultPluginIDs                      []string
+	DefaultModels                         string
 	PluginDaemonKey                       string
 	PluginInnerKey                        string
 	SwaggerEnabled                        bool
@@ -101,6 +103,8 @@ func LoadFromEnv() Config {
 		PasswordPepper:       envOr("PASSWORD_PEPPER", ""),
 		PluginMaxBundleSize:  envIntOr("PLUGIN_MAX_BUNDLE_SIZE", 180<<20),
 		PluginMaxPackageSize: envIntOr("PLUGIN_MAX_PACKAGE_SIZE", 15<<20),
+		DefaultPluginIDs:     defaultPluginIDs(),
+		DefaultModels:        os.Getenv("NEW_USER_DEFAULT_MODELS"),
 		MarketplaceAPIURL:    envOr("MARKETPLACE_API_URL", "https://marketplace.dify.ai"),
 		TriggerURL:           envOr("TRIGGER_URL", "http://localhost:5001"),
 		WebFormRequests:      envIntOr("WEB_FORM_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS", 30),
@@ -165,6 +169,19 @@ func LoadFromEnv() Config {
 		RBACAgentAutoInclude:   envBool("RBAC_AGENT_AUTO_INCLUDE_WORKSPACE_MEMBERS", true),
 		RBACDatasetAutoInclude: envBool("RBAC_DATASET_AUTO_INCLUDE_WORKSPACE_MEMBERS", false),
 	}
+}
+
+func defaultPluginIDs() []string {
+	var ids []string
+	seen := make(map[string]bool)
+	for _, raw := range strings.Split(os.Getenv("NEW_USER_DEFAULT_PLUGIN_IDS"), ",") {
+		id := strings.TrimSpace(raw)
+		if id != "" && !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	return ids
 }
 
 func envNames(key string) []string {

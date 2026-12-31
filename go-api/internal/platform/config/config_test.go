@@ -230,3 +230,16 @@ func TestAdministrativeInnerAPI(t *testing.T) {
 		t.Fatal("wrong inner API configuration")
 	}
 }
+
+func TestWorkspacePluginSettings(t *testing.T) {
+	t.Setenv("NEW_USER_DEFAULT_PLUGIN_IDS", " , ")
+	if ids := LoadFromEnv().DefaultPluginIDs; len(ids) != 0 {
+		t.Fatal(ids)
+	}
+	t.Setenv("NEW_USER_DEFAULT_PLUGIN_IDS", " acme/one,  , acme/two ,acme/one ")
+	t.Setenv("NEW_USER_DEFAULT_MODELS", "llm:acme/one/text:model:latest")
+	c := LoadFromEnv()
+	if len(c.DefaultPluginIDs) != 2 || c.DefaultPluginIDs[0] != "acme/one" || c.DefaultPluginIDs[1] != "acme/two" || c.DefaultModels != "llm:acme/one/text:model:latest" {
+		t.Fatal(c.DefaultPluginIDs)
+	}
+}

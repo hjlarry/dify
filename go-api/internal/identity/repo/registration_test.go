@@ -21,6 +21,7 @@ func TestRegistrationProvisioning(t *testing.T) {
 	db := pgtest.Open(t)
 	root := t.TempDir()
 	s := New(db, root)
+	s.DefaultPluginIDs = []string{"acme/tool"}
 	ctx := t.Context()
 	w := domain.OwnerWorkspace{ID: uuid.NewString(), Name: "New Workspace"}
 	in := domain.Registration{ID: uuid.NewString(), Email: "new@example.com", Name: "new", Language: "en-US", Zone: "UTC", IP: "127.0.0.1", Status: "active", Digest: "digest", Salt: "salt", Workspace: &w}
@@ -40,12 +41,15 @@ func TestRegistrationProvisioning(t *testing.T) {
 		t.Fatalf("rejected key remains: %v", err)
 	}
 	var n int
-	if err := db.QueryRow(ctx, `select (select count(*) from accounts)+(select count(*) from tenants)+(select count(*) from tenant_account_joins)+(select count(*) from tenant_plugin_auto_upgrade_strategies)`).Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRow(ctx, `select (select count(*) from accounts)+(select count(*) from tenants)+(select count(*) from tenant_account_joins)+(select count(*) from tenant_plugin_auto_upgrade_strategies)+(select count(*) from go_plugin_defaults)`).Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	w.BeforeCommit = nil
 	if err := s.RegisterAccount(ctx, in); err != nil {
 		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM go_plugin_defaults WHERE tenant_id=$1 AND plugin_ids=ARRAY['acme/tool']::text[]", w.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	var public string
 	if err := db.QueryRow(ctx, `select t.encrypt_public_key from accounts a join tenant_account_joins j on j.account_id=a.id join tenants t on t.id=j.tenant_id
@@ -190,4 +194,41 @@ func TestProvisionWorkspace(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM tenant_plugin_auto_upgrade_strategies WHERE tenant_id=$1 AND NOT EXISTS (SELECT 1 FROM tenant_account_joins WHERE tenant_id=$1)`, out.ID).Scan(&n); err != nil || n != 6 {
 		t.Fatal(n, err)
 	}
+}
+
+func TestWorkspacePluginQueue(t *testing.T) {
+	db := pgtest.Open(t)
+	ctx := t.Context()
+	s := New(db, t.TempDir())
+	s.DefaultPluginIDs = []string{"acme/llm", "acme/tools"}
+	setup := domain.Installation{AccountID: uuid.NewString(), TenantID: uuid.NewString(), InstanceID: uuid.NewString(), Name: "Owner", Email: "owner@example.org", Language: "en-US", Zone: "UTC", IP: "127.0.0.1", Digest: "digest", Salt: "salt"}
+	if err := s.Install(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Install(ctx, setup); !errors.Is(err, domain.ErrSetupDone) {
+		t.Fatal(err)
+	}
+	assert := func(n int) {
+		t.Helper()
+		var all, matching int
+		if err := db.QueryRow(ctx, "SELECT count(*),count(*) FILTER(WHERE plugin_ids=ARRAY['acme/llm','acme/tools']::text[] AND task_id IS NULL AND attempt=0 AND lease IS NULL) FROM go_plugin_defaults").Scan(&all, &matching); err != nil || all != n || matching != n {
+			t.Fatal(all, matching, err)
+		}
+	}
+	assert(1)
+	extra := domain.OwnerWorkspace{ID: uuid.NewString(), Name: "Other"}
+	if _, err := s.ProvisionWorkspace(ctx, setup.AccountID, extra); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ProvisionWorkspace(ctx, setup.AccountID, extra); !errors.Is(err, domain.ErrWorkspaceIDConflict) {
+		t.Fatal(err)
+	}
+	assert(2)
+	s.DefaultPluginIDs = nil
+	if _, err := s.ProvisionWorkspace(ctx, setup.AccountID, domain.OwnerWorkspace{ID: uuid.NewString(), Name: "Blank"}); err != nil {
+		t.Fatal(err)
+	}
+	assert(2)
+	pgtest.Exec(t, db, "DELETE FROM tenants WHERE id=$1", extra.ID)
+	assert(1)
 }

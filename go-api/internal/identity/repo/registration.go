@@ -108,7 +108,7 @@ func (s *Store) commitWorkspace(ctx context.Context, tx pgx.Tx, owner string, in
 			return out, err
 		}
 	}
-	if err = initializePluginUpgrades(ctx, q, in.ID); err != nil {
+	if err = s.initializeWorkspacePlugins(ctx, q, in.ID); err != nil {
 		return out, err
 	}
 	if in.BeforeCommit != nil {
@@ -122,8 +122,14 @@ func (s *Store) commitWorkspace(ctx context.Context, tx pgx.Tx, owner string, in
 	return domain.ProvisionedWorkspace{ID: in.ID, Name: in.Name, PublicKey: public, Plan: row.Plan, Status: row.Status, Created: row.CreatedAt.Time, Updated: row.UpdatedAt.Time}, nil
 }
 
-func initializePluginUpgrades(ctx context.Context, q *sqlc.Queries, tenant string) error {
-	return q.CreateWorkspaceUpgradeDefaults(ctx, sqlc.CreateWorkspaceUpgradeDefaultsParams{Tenant: tenant, UpgradeTime: provider.DefaultUpgradeTime(tenant)})
+func (s *Store) initializeWorkspacePlugins(ctx context.Context, q *sqlc.Queries, tenant string) error {
+	if err := q.CreateWorkspaceUpgradeDefaults(ctx, sqlc.CreateWorkspaceUpgradeDefaultsParams{Tenant: tenant, UpgradeTime: provider.DefaultUpgradeTime(tenant)}); err != nil {
+		return err
+	}
+	if len(s.DefaultPluginIDs) == 0 {
+		return nil
+	}
+	return q.EnqueuePluginDefaults(ctx, sqlc.EnqueuePluginDefaultsParams{Tenant: tenant, PluginIds: s.DefaultPluginIDs})
 }
 
 // Serialize activation with invitations and other tabs for this account.
