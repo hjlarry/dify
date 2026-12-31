@@ -1,6 +1,10 @@
 package acceptance_test
 
 import (
+	"archive/zip"
+	"bytes"
+	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -116,4 +120,71 @@ func TestWorkflowArchiveCommands(t *testing.T) {
 		t.Fatal(out)
 	}
 	count(2)
+}
+
+func TestWorkflowArchiveLegacyCommand(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	run, tenant, app, flow := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `WITH r AS (
+ INSERT INTO workflow_runs(id,tenant_id,app_id,workflow_id,type,triggered_from,version,status,created_by_role,created_by,created_at,inputs)
+ VALUES ($1,$2,$3,$4,'workflow','debugging','draft','succeeded','account',gen_random_uuid(),'2025-02-01','{"value":"雪"}') RETURNING *)
+ INSERT INTO workflow_archive_logs(tenant_id,app_id,workflow_id,workflow_run_id,created_by_role,created_by,run_version,run_status,run_triggered_from,run_created_at)
+ SELECT tenant_id,app_id,workflow_id,id,created_by_role,created_by,version,status,triggered_from,created_at FROM r`, run, tenant, app, flow)
+	var line []byte
+	if err := db.QueryRow(t.Context(), `SELECT (to_jsonb(r)-'task_id'-'stop_requested_at'-'agent_calls_closed_at'-'connection_context')::text FROM workflow_runs r`).Scan(&line); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	member := func(name string, data []byte) {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tables := object{}
+	for _, table := range []string{"workflow_runs", "workflow_app_logs", "workflow_node_executions", "workflow_node_execution_offload", "workflow_pauses", "workflow_pause_reasons", "workflow_trigger_logs"} {
+		var body []byte
+		n := 0
+		if table == "workflow_runs" {
+			body = append(line, 10)
+			n = 1
+		}
+		member(table+".jsonl", body)
+		tables[table] = object{"row_count": n, "checksum": fmt.Sprintf("%x", md5.Sum(body)), "size_bytes": len(body)}
+	}
+	meta, err := json.Marshal(object{"tables": tables, "schema_version": "1.0", "tenant_id": tenant, "app_id": app, "workflow_id": flow, "workflow_run_id": run})
+	if err != nil {
+		t.Fatal(err)
+	}
+	member("manifest.json", meta)
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	key := "/archives/" + tenant + "/app_id=" + app + "/year=2025/month=02/workflow_run_id=" + run + "/archive.v1.0.zip"
+	d.env = append(d.env, "ARCHIVE_STORAGE_ENABLED=true", "ARCHIVE_STORAGE_ARCHIVE_BUCKET=archives", "ARCHIVE_STORAGE_ENDPOINT="+archiveObjects(t, map[string][]byte{key: buf.Bytes()}), "ARCHIVE_STORAGE_ACCESS_KEY=archive", "ARCHIVE_STORAGE_SECRET_KEY=local-only", "ARCHIVE_STORAGE_ADDRESS_STYLE=path", "AWS_EC2_METADATA_DISABLED=true")
+	check := func(want, logs int) {
+		t.Helper()
+		var n, m int
+		if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM workflow_runs WHERE id=$1 AND inputs='{"value":"雪"}'),(SELECT count(*) FROM workflow_archive_logs WHERE workflow_run_id=$1)`, run).Scan(&n, &m); err != nil || n != want || m != logs {
+			t.Fatal(n, m, err)
+		}
+	}
+	args := []string{"delete-archived-workflow-runs", "--run-id", run, "--tenant-ids", tenant}
+	d.archiveCommand(append(args, "--dry-run")...)
+	check(1, 1)
+	out := d.archiveCommand(append(args, "--restore-sample-interval", "1")...)
+	if !strings.Contains(out, "legacy workflow restore sample") || strings.Contains(out, "雪") {
+		t.Fatal(out)
+	}
+	check(0, 1)
+	args[0] = "restore-workflow-runs"
+	d.archiveCommand(append(args, "--dry-run")...)
+	check(0, 1)
+	d.archiveCommand(args...)
+	check(1, 0)
 }

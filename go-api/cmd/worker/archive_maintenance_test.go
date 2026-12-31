@@ -36,3 +36,21 @@ func TestArchiveBackfillOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestArchiveLegacyFlags(t *testing.T) {
+	const run = "--run-id 19d753cb-cf26-4286-bc12-fa8871aed5e1 "
+	for _, args := range []string{"--target-month=2020-01", "--run-shard-total=1", "--run-shard-index=0", "--all-pages", "--after-catalog-id=19d753cb-cf26-4286-bc12-fa8871aed5e1", "--tenant-ids="} {
+		if _, err := parseArchiveMaintenance(archiveDeleteCommand, strings.Fields(run+args), io.Discard); err == nil {
+			t.Fatal(args)
+		}
+	}
+	if _, err := parseArchiveMaintenance(archiveRestoreCommand, []string{"--run-id=bad"}, io.Discard); err == nil {
+		t.Fatal("accepted invalid run id")
+	}
+	for args, want := range map[string]bool{"--restore-sample-interval 1": true, "--skip-bad-archives": false, "--restore-sample-interval 2": false, "--dry-run --restore-sample-interval 1": false} {
+		o, err := parseArchiveMaintenance(archiveDeleteCommand, strings.Fields(run+args), io.Discard)
+		if err != nil || o.sample != want {
+			t.Fatal(o, err)
+		}
+	}
+}
