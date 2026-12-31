@@ -34,8 +34,14 @@ func archiveBilling(t *testing.T, tenant string, paid *atomic.Bool) string {
 		switch r.URL.Path {
 		case "/v1/account/in-freeze":
 			fmt.Fprint(w, `{"data":false,"freezeType":""}`)
+		case "/v1/subscription/cleanup/whitelist":
+			fmt.Fprint(w, `{"data":[]}`)
 		case "/v1/subscription/plan/batch":
-			json.NewEncoder(w).Encode(object{"data": object{tenant: object{"plan": "team"}}})
+			plan := "sandbox"
+			if paid.Load() {
+				plan = "team"
+			}
+			json.NewEncoder(w).Encode(object{"data": object{tenant: object{"plan": plan, "expiration_date": -1}}})
 		case "/v1/subscription/info":
 			if r.URL.Query().Get("tenant_id") != tenant {
 				t.Error("billing tenant")

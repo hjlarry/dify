@@ -325,6 +325,16 @@ The local Compose stack and acceptance tests disable outbound installation telem
 
 When enabled in Community, setup posts the instance ID, installation time and version, edition, platform, deployment type, schema version and send time. The Worker checks every `TELEMETRY_HEARTBEAT_INTERVAL_MINUTES` (30 by default) and reports once per UTC day. It retries a missing install receipt before the next heartbeat. The primary endpoint is `https://otel.dify.ai/v1/events`. Network errors can fall back to `https://otel.dify.cn/v1/events`. Set `TELEMETRY_FALLBACK_ENDPOINT` to an empty string to disable fallback. `TELEMETRY_TIMEOUT_SECONDS` defaults to 3 per request.
 
+### Back up and clear free-plan logs
+
+```sh
+docker compose exec worker /app/worker clear-free-plan-tenant-expired-logs --tenant_ids "$TENANT_ID" --days 30 --batch 100 --dry-run
+```
+
+Repeat `--tenant_ids` to select workspaces. For the original broad scan from April 2023 onward, use `--all-tenants` instead. Verify the deployment edition and preview before removing `--dry-run`. Community and Enterprise process the selected workspaces without checking billing. Cloud applies the same Sandbox, exemption and subscription grace checks as scheduled retention. It rechecks eligibility after each batch upload. This operation shares leases with the scheduled cleanup jobs.
+
+The command writes JSON arrays to `free_plan_tenant_expired_logs/<tenant>/<table>/` in application storage. Treat these backups as private data and set an appropriate retention policy on the destination. It selects old messages, empty conversations by update time, node executions, workflow runs and workflow app logs. The preview includes conversations that will become empty. Each page is read back from storage and compared with a fresh database snapshot before deletion. Active work, drift or storage failures prevent removal of affected data. Earlier successful pages stay committed. Retrying can create another timestamped backup. The original log projections omit internal fields, so keep full database backups for disaster recovery.
+
 ### Clean orphaned draft variables
 
 Run `docker compose exec worker /app/worker cleanup-orphaned-draft-variables --dry-run` to count variables and file references for missing apps. The report shows the ten largest groups. The command leaves active apps and queued app deletions alone. Use `--max-apps` and `--batch-size` to limit each pass. Remove `--dry-run` to confirm interactively, or supply `--force` for an unattended pass. It keeps failed file references for retry and exits unsuccessfully when cleanup is incomplete.

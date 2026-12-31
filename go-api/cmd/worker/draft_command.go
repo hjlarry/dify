@@ -14,7 +14,6 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
-	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/repo/retention"
 )
 
@@ -110,16 +109,9 @@ func runDraftCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger
 	if err != nil {
 		return err
 	}
-	key := command
-	if cfg.RedisPrefix != "" {
-		key = cfg.RedisPrefix + ":" + key
-	}
-	lease, err := db.TryLease(ctx, conn.Redis, key, 2*time.Minute)
+	lease, err := cleanupLease(ctx, conn, cfg, command, 2*time.Minute)
 	if err != nil {
 		return err
-	}
-	if lease == nil {
-		return errors.New("another draft cleanup is running")
 	}
 	defer lease.Release()
 	var deleted, removed int64

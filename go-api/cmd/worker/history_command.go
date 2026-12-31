@@ -27,6 +27,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	messageCommand: runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
 	archiveBackfillCommand: runArchiveBackfill,
+	freeLogCommand:         runFreeLogs,
 	orphanDraftCommand:     runDraftCleanup,
 	logExportCommand:       runLogExport,
 	archiveDeleteCommand:   runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
@@ -157,6 +158,29 @@ func maintenanceDB(ctx context.Context, cfg config.Config) (*db.Connections, err
 	return conn, nil
 }
 
+func cleanupLease(ctx context.Context, conn *db.Connections, cfg config.Config, key string, ttl time.Duration) (*db.Lease, error) {
+	if cfg.RedisPrefix != "" {
+		key = cfg.RedisPrefix + ":" + key
+	}
+	lease, err := db.TryLease(ctx, conn.Redis, key, ttl)
+	if err == nil && lease == nil {
+		err = errors.New("another cleanup is running")
+	}
+	return lease, err
+}
+
+func historyPolicy(ctx context.Context, cfg config.Config, grace int) (commercial.HistoryPolicy, error) {
+	var billing commercial.RetentionBilling
+	if cfg.Edition == "CLOUD" {
+		var err error
+		billing, _, err = httpclient.New(cfg)
+		if err != nil {
+			return commercial.HistoryPolicy{}, err
+		}
+	}
+	return commercial.NewHistoryPolicy(ctx, cfg.Edition, billing, grace)
+}
+
 func runCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
 	limits, err := config.LoadHistoryLimits()
 	if err != nil {
@@ -171,32 +195,19 @@ func runCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger, com
 		return err
 	}
 	defer store.Close()
-	var api commercial.RetentionBilling
-	if cfg.Edition == "CLOUD" {
-		api, _, err = httpclient.New(cfg)
-		if err != nil {
-			return err
-		}
-	}
 	if !p.dry {
 		key := "retention:clean_messages"
 		if command == workflowCommand {
 			key = "retention:clean_workflow_runs_task"
 		}
-		if cfg.RedisPrefix != "" {
-			key = cfg.RedisPrefix + ":" + key
-		}
-		lease, err := db.TryLease(ctx, store.Redis, key, limits.LockTTL)
+		lease, err := cleanupLease(ctx, store, cfg, key, limits.LockTTL)
 		if err != nil {
 			return err
-		}
-		if lease == nil {
-			return errors.New("another cleanup is running")
 		}
 		defer lease.Release()
 		ctx = lease.Context
 	}
-	policy, err := commercial.NewHistoryPolicy(ctx, cfg.Edition, api, p.grace)
+	policy, err := historyPolicy(ctx, cfg, p.grace)
 	if err != nil {
 		return err
 	}
