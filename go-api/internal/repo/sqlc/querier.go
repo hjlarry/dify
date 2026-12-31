@@ -666,6 +666,7 @@ type Querier interface {
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
+	FinishOrphanDraftBatch(ctx context.Context, arg FinishOrphanDraftBatchParams) (FinishOrphanDraftBatchRow, error)
 	FinishPluginUpgrade(ctx context.Context, arg FinishPluginUpgradeParams) (int64, error)
 	FinishSetup(ctx context.Context, arg FinishSetupParams) error
 	FinishSpaceDeletion(ctx context.Context, arg FinishSpaceDeletionParams) (int64, error)
@@ -1075,6 +1076,10 @@ type Querier interface {
 	// workflow continuation must belong to the same run and node execution.
 	OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error)
 	OriginalDebugValue(ctx context.Context, arg OriginalDebugValueParams) (OriginalDebugValueRow, error)
+	// Each variable file may have more than one old reference. The last
+	// batch referencing it owns cleanup. Never follow a cross-app link.
+	OrphanDraftBatch(ctx context.Context, arg OrphanDraftBatchParams) ([]OrphanDraftBatchRow, error)
+	OrphanDraftCounts(ctx context.Context) ([]OrphanDraftCountsRow, error)
 	// A previous upgrade or interrupted deletion can leave only Agent records.
 	// Never infer ownership of an app still present under a different tenant.
 	OrphanedBackingApps(ctx context.Context, tenant string) ([]string, error)
