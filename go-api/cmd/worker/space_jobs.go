@@ -48,15 +48,15 @@ func runSpaceJobs(ctx context.Context, cfg config.SpaceBackground, jobs *repo.Sp
 	if jobs.Cloud {
 		queues[domain.SpacePriorityQueue] = nil
 	}
+	group, work := errgroup.WithContext(ctx)
 	for queue := range queues {
-		engine, err := adapter.NewSpaceEngine(cfg.Engine)
+		engine, err := adapter.NewSpaceEngine(work, cfg.Engine)
 		if err != nil {
 			return err
 		}
 		queues[queue] = engine
 	}
 	worker := usecase.SpaceWorker{Jobs: jobs, Logger: logger, Timeout: cfg.Timeout, Heartbeat: db.DeliveryLease / 3}
-	group, work := errgroup.WithContext(ctx)
 	for queue, engine := range queues {
 		group.Go(func() error {
 			defer engine.Close()

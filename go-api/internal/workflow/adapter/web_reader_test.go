@@ -104,8 +104,8 @@ func TestWebReaderRequests(t *testing.T) {
 	if _, err := readWebPage(t.Context(), webReaderClient, server.URL, ""); err == nil {
 		t.Fatal("local target reached")
 	}
-	from, _ := http.NewRequest("GET", "https://example.test", nil)
-	to, _ := http.NewRequest("GET", "http://example.test", nil)
+	from, _ := http.NewRequestWithContext(t.Context(), "GET", "https://example.test", nil)
+	to, _ := http.NewRequestWithContext(t.Context(), "GET", "http://example.test", nil)
 	if webReaderClient.CheckRedirect(to, []*http.Request{from}) == nil {
 		t.Fatal("accepted downgrade")
 	}

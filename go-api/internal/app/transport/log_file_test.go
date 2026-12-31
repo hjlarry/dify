@@ -21,7 +21,11 @@ func TestLogExportDownloads(t *testing.T) {
 		t.Helper()
 		// A fresh browser without a Console session follows a signed URL.
 		client := http.Client{Timeout: 5 * time.Second}
-		res, err := client.Get(f.base + path)
+		req, err := http.NewRequestWithContext(ctx, "GET", f.base+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

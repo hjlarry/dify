@@ -102,7 +102,7 @@ func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 		}
 	}
 	redis := miniredis.RunT(t)
-	socket, err := net.Listen("tcp", "127.0.0.1:0")
+	socket, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,16 +155,21 @@ func (d *deployment) run(name string, args ...string) string {
 
 func (d *deployment) start(name string) func() {
 	d.T.Helper()
-	cmd := exec.Command(filepath.Join(d.dir, name))
+	// testing cancels T.Context before running Cleanup. Let stop send
+	// SIGTERM and wait for the process to finish draining before killing it.
+	ctx, kill := context.WithCancel(context.WithoutCancel(d.T.Context()))
+	cmd := exec.CommandContext(ctx, filepath.Join(d.dir, name))
 	var output bytes.Buffer
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = d.dir, d.env, &output, &output
 	if err := cmd.Start(); err != nil {
+		kill()
 		d.T.Fatal(err)
 	}
 	done := make(chan struct{})
 	var exit error
 	go func() { exit = cmd.Wait(); close(done) }()
 	stop := sync.OnceFunc(func() {
+		defer kill()
 		_ = cmd.Process.Signal(syscall.SIGTERM)
 		select {
 		case <-done:
@@ -172,7 +177,7 @@ func (d *deployment) start(name string) func() {
 				d.T.Errorf("%s exit: %v %s", name, exit, output.String())
 			}
 		case <-time.After(15 * time.Second):
-			_ = cmd.Process.Kill()
+			kill()
 			<-done
 			d.T.Errorf("%s shutdown timeout", name)
 		}

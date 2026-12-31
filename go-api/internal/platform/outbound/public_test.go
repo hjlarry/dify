@@ -59,8 +59,8 @@ func TestPublicRedirects(t *testing.T) {
 			t.Fatalf("restricted URL not blocked: %v", err)
 		}
 	}
-	a, _ := http.NewRequest(http.MethodGet, "https://first.example/path", nil)
-	b, _ := http.NewRequest(http.MethodGet, "https://second.example/other", nil)
+	a, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://first.example/path", nil)
+	b, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://second.example/other", nil)
 	b.Header.Set("Authorization", "Bearer test")
 	b.Header.Set("X-Token", "test")
 	if c.CheckRedirect(b, []*http.Request{a}) != nil || len(b.Header) != 0 {
@@ -72,9 +72,9 @@ func TestPublicRedirects(t *testing.T) {
 	}
 }
 func TestRedirectChainAndTimeouts(t *testing.T) {
-	a, _ := http.NewRequest(http.MethodGet, "https://initial.example/one", nil)
-	b, _ := http.NewRequest(http.MethodGet, "https://public.example/two", nil)
-	c, _ := http.NewRequest(http.MethodGet, "https://public.example/three", nil)
+	a, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://initial.example/one", nil)
+	b, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://public.example/two", nil)
+	c, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://public.example/three", nil)
 	c.Header.Set("X-Api-Key", "private")
 	if err := redirect(c, []*http.Request{a, b}); err != nil || c.Header.Get("X-Api-Key") != "" {
 		t.Fatal("restored private header", err)

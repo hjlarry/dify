@@ -91,7 +91,7 @@ func (c metricCollector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (c metricCollector) start(protocol string) {
 	t := c.t
 	if protocol == "grpc" {
-		lis, err := net.Listen("tcp", "127.0.0.1:0")
+		lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}

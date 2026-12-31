@@ -66,15 +66,16 @@ func spaceEnvironment(source []string) []string {
 // Each queue has one private process. The bundle permits one outstanding
 // request and reloads task scope using the external database connection.
 type SpaceEngine struct {
-	mu         sync.Mutex
-	node, path string
-	env        []string
-	process    *exec.Cmd
-	input      io.WriteCloser
-	output     *bufio.Reader
+	mu      sync.Mutex
+	command func() *exec.Cmd
+	process *exec.Cmd
+	input   io.WriteCloser
+	output  *bufio.Reader
 }
 
-func NewSpaceEngine(path string) (*SpaceEngine, error) {
+// NewSpaceEngine ties the shared process to the lifetime of the queue.
+// Cancellation of an individual delivery is handled in Execute.
+func NewSpaceEngine(ctx context.Context, path string) (*SpaceEngine, error) {
 	info, err := os.Stat(path)
 	if err != nil || !filepath.IsAbs(path) || !info.Mode().IsRegular() {
 		return nil, errors.New("missing KnowledgeFS executor bundle")
@@ -83,16 +84,20 @@ func NewSpaceEngine(path string) (*SpaceEngine, error) {
 	if err != nil {
 		return nil, errors.New("node is required for KnowledgeFS background work")
 	}
-	return &SpaceEngine{path: path, node: node, env: spaceEnvironment(os.Environ())}, nil
+	env := spaceEnvironment(os.Environ())
+	return &SpaceEngine{command: func() *exec.Cmd {
+		cmd := exec.CommandContext(ctx, node, path)
+		cmd.Dir = filepath.Dir(path)
+		cmd.Env = env
+		return cmd
+	}}, nil
 }
 
 func (e *SpaceEngine) start() error {
 	if e.process != nil {
 		return nil
 	}
-	cmd := exec.Command(e.node, e.path)
-	cmd.Dir = filepath.Dir(e.path)
-	cmd.Env = e.env
+	cmd := e.command()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
@@ -101,12 +106,12 @@ func (e *SpaceEngine) start() error {
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		in.Close()
+		_ = in.Close()
 		return err
 	}
 	if err := cmd.Start(); err != nil {
-		in.Close()
-		out.Close()
+		_ = in.Close()
+		_ = out.Close()
 		return err
 	}
 	e.process, e.input, e.output = cmd, in, bufio.NewReaderSize(out, domain.SpaceFrameBytes)

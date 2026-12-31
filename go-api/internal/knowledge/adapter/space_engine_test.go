@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestSpaceEngineEnvironment(t *testing.T) {
 	if !slices.Equal(env, []string{"DATABASE_URL=spaces", "DEPLOYMENT_EDITION=CLOUD", "VECTOR_STORE=qdrant", "QDRANT_API_KEY=", "KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on", "DIFY_INNER_API_KEY=worker", "KNOWLEDGE_BACKGROUND_EXECUTION=celery", "DIFY_ROOT_KNOWLEDGE_BACKGROUND_EXECUTION_OVERRIDE=celery", "NODE_ENV=production"}) {
 		t.Fatal("unexpected executor configuration")
 	}
-	if _, err := NewSpaceEngine("relative.mjs"); err == nil {
+	if _, err := NewSpaceEngine(t.Context(), "relative.mjs"); err == nil {
 		t.Fatal("accepted a relative executable")
 	}
 }
@@ -77,16 +78,23 @@ func TestSpaceEngineFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &SpaceEngine{node: exe, path: "-test.run=^TestSpaceEngineFrames$", env: []string{"GO_SPACE_FRAME_TEST=child"}}
+	e := &SpaceEngine{command: func() *exec.Cmd {
+		cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestSpaceEngineFrames$")
+		cmd.Env = []string{"GO_SPACE_FRAME_TEST=child"}
+		return cmd
+	}}
 	defer e.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	if _, err := e.Execute(ctx, "bad", nil); err == nil || e.process != nil {
 		t.Fatal("spawned on invalid operation")
 	}
-	if r, err := e.Execute(ctx, "document.dispatch", nil); err != nil || r.Outcome != "completed" {
+	delivery, finish := context.WithCancel(ctx)
+	defer finish()
+	if r, err := e.Execute(delivery, "document.dispatch", nil); err != nil || r.Outcome != "completed" {
 		t.Fatal(r, err)
 	}
+	finish()
 	first := e.process
 	if r, err := e.Execute(ctx, "fts.backfill", nil); err != nil || r.Outcome != "unavailable" {
 		t.Fatal(r, err)

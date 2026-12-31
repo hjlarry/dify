@@ -195,9 +195,17 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 	if months()[0].(object)["download_task"].(object)["status"] != "ready" {
 		t.Fatal("missing task")
 	}
+	get := func(client *http.Client, url string) (*http.Response, error) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), "GET", url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client.Do(req)
+	}
 	client := *d.Client
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	plain, err := client.Get(d.URL + "/console/api/" + path)
+	plain, err := get(&client, d.URL+"/console/api/"+path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +213,7 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 	if plain.StatusCode != 401 {
 		t.Fatal("unexpected CSRF exemption", plain.StatusCode)
 	}
-	resp, err := client.Get(d.URL + "/console/api/" + path + "/file")
+	resp, err := get(&client, d.URL+"/console/api/"+path+"/file")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +224,7 @@ func TestWorkflowArchiveJourney(t *testing.T) {
 	}
 	readURL := func(status int) []byte {
 		t.Helper()
-		resp, err := http.Get(link.String())
+		resp, err := get(http.DefaultClient, link.String())
 		if err != nil {
 			t.Fatal(err)
 		}
