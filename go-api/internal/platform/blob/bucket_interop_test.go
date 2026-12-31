@@ -13,6 +13,13 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 )
 
+func TestOCIStorageInterop(t *testing.T) {
+	if !strings.HasPrefix(os.Getenv("OCI_ENDPOINT"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "oci-storage" {
+		t.Fatal("use isolated loopback S3")
+	}
+	crossRead(t, "oci-storage")
+}
+
 func TestAzureStorageInterop(t *testing.T) {
 	if !strings.HasPrefix(os.Getenv("AZURE_BLOB_ACCOUNT_URL"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "azure-blob" {
 		t.Fatal("use the isolated Azurite fixture")

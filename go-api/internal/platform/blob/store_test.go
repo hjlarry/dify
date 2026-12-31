@@ -103,7 +103,7 @@ func TestLocalObjects(t *testing.T) {
 }
 
 func TestObjectStoreProtocol(t *testing.T) {
-	for _, kind := range []string{"opendal", "s3"} {
+	for _, kind := range []string{"opendal", "s3", "oci-storage"} {
 		t.Run(kind, func(t *testing.T) {
 			var mu sync.Mutex
 			var data []byte
@@ -113,6 +113,9 @@ func TestObjectStoreProtocol(t *testing.T) {
 				prefix = "objects/"
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if kind == "oci-storage" && !strings.Contains(r.Header.Get("Authorization"), "/us-phoenix-1/s3/") {
+					t.Error("wrong OCI signing region")
+				}
 				if r.URL.Query().Get("list-type") == "2" {
 					if r.URL.Query().Get("prefix") != prefix+"upload_files/" || r.URL.Query().Get("delimiter") != "/" {
 						t.Error(r.URL)
@@ -175,6 +178,19 @@ func TestObjectStoreProtocol(t *testing.T) {
 			t.Setenv("S3_BUCKET_NAME", "docs")
 			t.Setenv("S3_USE_AWS_MANAGED_IAM", "false")
 			t.Setenv("S3_ADDRESS_STYLE", "path")
+			if kind == "oci-storage" {
+				t.Setenv("OCI_BUCKET_NAME", "docs")
+				t.Setenv("OCI_ACCESS_KEY", "local")
+				t.Setenv("OCI_SECRET_KEY", "testing")
+				t.Setenv("OCI_REGION", "us-phoenix-1")
+				t.Setenv("OCI_ENDPOINT", "")
+				t.Setenv("S3_ACCESS_KEY", "unrelated")
+				t.Setenv("S3_BUCKET_NAME", "other")
+				if _, err := blob.Open(t.Context(), ""); err == nil {
+					t.Fatal("missing OCI endpoint accepted")
+				}
+				t.Setenv("OCI_ENDPOINT", server.URL)
+			}
 			t.Setenv("OPENDAL_SCHEME", "s3")
 			t.Setenv("OPENDAL_S3_ROOT", "/objects/")
 			t.Setenv("OPENDAL_S3_ENDPOINT", server.URL)
