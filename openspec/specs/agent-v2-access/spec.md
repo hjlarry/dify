@@ -33,4 +33,4 @@ Dify and External Agent usage SHALL include visible Agent Apps that directly sel
 
 ## Verification References
 
-- [Console Agent API tests](../../../api/tests/unit_tests/controllers/console/agent/test_api_access.py) cover read-only access, unpublished Agents, and workspace isolation for the Service API toggle. [Conversation Runtime](../agent-v2-conversation-runtime/spec.md) defines snapshot selection once a request is admitted.
+- [Console Agent API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/agent/test_api_access.py) cover read-only access, unpublished Agents, and workspace isolation for the Service API toggle. [Conversation Runtime](../agent-v2-conversation-runtime/spec.md) defines snapshot selection once a request is admitted.

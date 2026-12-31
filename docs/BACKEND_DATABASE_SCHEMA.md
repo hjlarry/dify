@@ -1,5 +1,7 @@
 # Rule Catalog — DB Schema Design
 
+> This guide describes the Python implementation in the [1.21.1 reference](../go-api/README.md#reproduce-the-1211-reference). For current API and worker changes, follow the [Go engineering contract](../go-api/AGENTS.md) and [verification guide](../go-api/README.md#verification).
+
 ## Scope
 - Covers: model/base inheritance, schema boundaries in model properties, tenant-aware schema design, index redundancy checks, dialect portability in models, and cross-database compatibility in migrations.
 - Does NOT cover: session lifecycle, transaction boundaries, and query execution patterns (handled by the [SQLAlchemy guide](BACKEND_SQLALCHEMY.md)).

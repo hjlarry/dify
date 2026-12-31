@@ -4,8 +4,8 @@ Scope: how backend (`api/`) changes and OpenSpec-covered capabilities are verifi
 under `api/tests`, backend static gates in `.github/workflows/style.yml`, the guard scripts in
 `scripts/`, deployment branch gates, and OpenSpec scenario links.
 
-See [backend testing](../../api/README.md#testing),
-[backend commands](../../api/AGENTS.md#commands),
+See [backend testing](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/README.md#testing),
+[backend commands](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md#commands),
 [import boundaries](../../docs/BACKEND_ARCHITECTURE.md#boundary-contracts) and
 [scenario verification](../README.md#how-a-scenario-is-verified).
 

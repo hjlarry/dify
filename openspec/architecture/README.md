@@ -1,5 +1,7 @@
 # Backend and cross-service architecture rules
 
+> This guide describes the Python implementation in the [1.21.1 reference](../../go-api/README.md#reproduce-the-1211-reference). For current API and worker changes, follow the [Go engineering contract](../../go-api/AGENTS.md) and [verification guide](../../go-api/README.md#verification).
+
 This directory records durable invariants for the **Python backend in `api/`**, its cross-service
 contracts, and the backend/OpenSpec CI gates that check them. Each topic links to the
 relevant guides. Product behaviour lives in [the capability specs](../specs/).

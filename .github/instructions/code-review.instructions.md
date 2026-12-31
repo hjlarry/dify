@@ -14,10 +14,11 @@ Act as Dify's **RADAR (Risk-Aware Diff Auto Review)** gatekeeper. Classify chang
 3. Distinguish defects introduced or re-exposed by the diff from pre-existing issues.
 4. When a test fails because production code is wrong, locate the finding in the production code and grade it by production impact. Classify a test as broken or tautological only when the test itself is wrong.
 5. Read only the canonical guide matched by the diff's actual changes (do not bulk-read unrelated guides):
+   - Go API or worker changes use the [engineering contract](../../go-api/AGENTS.md) and [verification guide](../../go-api/README.md#verification). The Python-specific guides below describe the 1.21.1 reference.
    - Models or migrations: [`docs/BACKEND_DATABASE_SCHEMA.md`](../../docs/BACKEND_DATABASE_SCHEMA.md)
    - SQLAlchemy sessions, transactions, locks, or queries: [`docs/BACKEND_SQLALCHEMY.md`](../../docs/BACKEND_SQLALCHEMY.md)
    - Repositories or port implementations: [`docs/BACKEND_REPOSITORIES.md`](../../docs/BACKEND_REPOSITORIES.md)
-   - Controllers, application services, domain objects, or wiring: [`docs/BACKEND_ARCHITECTURE.md`](../../docs/BACKEND_ARCHITECTURE.md), [`api/AGENTS.md`](../../api/AGENTS.md), and [`api/controllers/API_SCHEMA_GUIDE.md`](../../api/controllers/API_SCHEMA_GUIDE.md)
+   - Controllers, application services, domain objects, or wiring: [`docs/BACKEND_ARCHITECTURE.md`](../../docs/BACKEND_ARCHITECTURE.md), [`api/AGENTS.md`](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md), and [`api/controllers/API_SCHEMA_GUIDE.md`](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/controllers/API_SCHEMA_GUIDE.md)
    - Frontend (`web/`, `packages/dify-ui/`): [`web/AGENTS.md`](../../web/AGENTS.md) and [`packages/dify-ui/AGENTS.md`](../../packages/dify-ui/AGENTS.md)
    - Other packages (`cli/`, `dify-agent/`, `e2e/`, `docker/`): [`AGENTS.md`](../../AGENTS.md) and the nearest package `AGENTS.md`
 

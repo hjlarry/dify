@@ -1,5 +1,7 @@
 # Strict moderation for model invocations
 
+> This guide describes the Python implementation in the [1.21.1 reference](../go-api/README.md#reproduce-the-1211-reference). For current API and worker changes, follow the [Go engineering contract](../go-api/AGENTS.md) and [verification guide](../go-api/README.md#verification).
+
 `ModerationService.check` is a reusable use case for the existing `keywords`,
 `openai_moderation`, and `api` capabilities. It receives an admitted
 `AppRequestContext`, a `ModerationRule`, text, and an `input` or `output` phase.

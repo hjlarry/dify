@@ -413,5 +413,5 @@ Console Preview and the published Web App SHALL show each direct call using the 
 
 ## Verification References
 
-- [Agent app generator tests](../../../api/tests/unit_tests/core/app/apps/agent_app/test_app_generator.py) cover published snapshot selection and rejection of an unavailable or mismatched existing conversation binding.
-- [Console Agent API tests](../../../api/tests/unit_tests/controllers/console/agent/test_api_access.py) cover Preview over SSE, conversation ownership checks, and deployment gating. Published Web App and Service API happy paths are executable examples in [Lifecycle](../agent-v2-lifecycle/spec.md) and [Access](../agent-v2-access/spec.md).
+- [Agent app generator tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/core/app/apps/agent_app/test_app_generator.py) cover published snapshot selection and rejection of an unavailable or mismatched existing conversation binding.
+- [Console Agent API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/agent/test_api_access.py) cover Preview over SSE, conversation ownership checks, and deployment gating. Published Web App and Service API happy paths are executable examples in [Lifecycle](../agent-v2-lifecycle/spec.md) and [Access](../agent-v2-access/spec.md).

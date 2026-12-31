@@ -66,4 +66,4 @@ For a successful or failed run with recorded KnowledgeFS attempts, the backend S
 ## Verification References
 
 - [KnowledgeFS runtime and Stub tests](../../../dify-agent/tests/local/dify_agent/agent_stub/server/test_knowledge.py) cover session scope, budgets, cancellation, evidence and reporting.
-- [Gateway authorization tests](../../../api/tests/unit_tests/services/agent/test_knowledge_gateway.py) exercise authorization at the Dify boundary.
+- [Gateway authorization tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_knowledge_gateway.py) exercise authorization at the Dify boundary.

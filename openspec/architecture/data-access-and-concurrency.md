@@ -7,7 +7,7 @@ requests, workers or deployments touch the same state.
 See [SQLAlchemy](../../docs/BACKEND_SQLALCHEMY.md),
 [database schemas](../../docs/BACKEND_DATABASE_SCHEMA.md),
 [consistency](../../docs/BACKEND_ARCHITECTURE.md#consistency) and
-[background tasks](../../api/AGENTS.md#additional-backend-rules).
+[background tasks](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md#additional-backend-rules).
 
 ## Rules
 

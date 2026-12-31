@@ -47,5 +47,5 @@ The asset manifest SHALL retain references marked missing so editors can identif
 
 ## Verification References
 
-- [Agent configuration tests](../../../api/tests/unit_tests/services/agent/test_config_service.py) cover scope, missing assets, and atomic batches.
-- [Composer file tests](../../../api/tests/unit_tests/services/agent/test_composer_config_files.py) cover omitted versus explicit file lists and concurrent attachment changes.
+- [Agent configuration tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_config_service.py) cover scope, missing assets, and atomic batches.
+- [Composer file tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_composer_config_files.py) cover omitted versus explicit file lists and concurrent attachment changes.

@@ -6,9 +6,9 @@ and agent backends, model providers, MCP servers), the HTTP APIs the backend pub
 app-invocation entry points proxied by SaaS components), and the generated clients and schemas
 that describe them.
 
-See [API schemas](../../api/controllers/API_SCHEMA_GUIDE.md),
-[API contracts](../../api/README.md#api-contracts) and
-[billing and SaaS calls](../../api/AGENTS.md#billing-and-saas-calls).
+See [API schemas](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/controllers/API_SCHEMA_GUIDE.md),
+[API contracts](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/README.md#api-contracts) and
+[billing and SaaS calls](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md#billing-and-saas-calls).
 DIFY-SEC-08 covers outbound request security.
 
 ## Rules

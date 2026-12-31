@@ -81,6 +81,6 @@ When the runtime configuration includes Skills, the backend SHALL offer a way fo
 
 ## Verification References
 
-- [Skill package tests](../../../api/tests/unit_tests/services/agent/test_skill_package_service.py) and [Agent configuration tests](../../../api/tests/unit_tests/services/agent/test_config_service.py) cover package normalization and rejection without replacing the draft.
-- [Workspace Skill service tests](../../../api/tests/unit_tests/services/test_skill_management_service.py) cover runtime selection and publication of Agent bindings.
+- [Skill package tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_skill_package_service.py) and [Agent configuration tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_config_service.py) cover package normalization and rejection without replacing the draft.
+- [Workspace Skill service tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/test_skill_management_service.py) cover runtime selection and publication of Agent bindings.
 - [Runtime configuration tests](../../../dify-agent/tests/local/dify_agent/layers/config/test_layer.py) cover eager pulls and on-demand reads.

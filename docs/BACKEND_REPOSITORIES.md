@@ -1,5 +1,7 @@
 # Rule Catalog - Repositories Abstraction
 
+> This guide describes the Python implementation in the [1.21.1 reference](../go-api/README.md#reproduce-the-1211-reference). For current API and worker changes, follow the [Go engineering contract](../go-api/AGENTS.md) and [verification guide](../go-api/README.md#verification).
+
 ## Scope
 - Covers: reaching persistence through consumer-owned ports, reusing existing repositories, and preserving dependency direction between application services and persistence adapters.
 - Does NOT cover: SQLAlchemy session lifecycle and query-shape specifics (handled by the [SQLAlchemy guide](BACKEND_SQLALCHEMY.md)), table/schema/migration design (handled by the [database schema guide](BACKEND_DATABASE_SCHEMA.md)), and the overall slice pattern (handled by the [backend architecture guide](BACKEND_ARCHITECTURE.md)).

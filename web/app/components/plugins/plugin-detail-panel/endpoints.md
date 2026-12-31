@@ -69,5 +69,5 @@ failure after a committed write and unchanged scalar settings. Surface tests pro
 server-owned switch state, and failure recovery. Coverage percentage is not an
 acceptance criterion.
 
-[Endpoint controllers]: ../../../../../api/controllers/console/workspace/endpoint.py
-[Plugin endpoint client]: ../../../../../api/core/plugin/impl/endpoint.py
+[Endpoint controllers]: https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/controllers/console/workspace/endpoint.py
+[Plugin endpoint client]: https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/core/plugin/impl/endpoint.py

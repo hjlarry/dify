@@ -5,8 +5,8 @@ credentials are issued, checked and ended, what is read from and written to the 
 may appear in responses and logs.
 
 See [transport admission](../../docs/BACKEND_ARCHITECTURE.md#transport-layer),
-[API identity and authorization](../../api/README.md#api-contracts) and
-[outbound HTTP and validated references](../../api/AGENTS.md#additional-backend-rules).
+[API identity and authorization](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/README.md#api-contracts) and
+[outbound HTTP and validated references](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md#additional-backend-rules).
 DIFY-DATA-01 covers tenant scoping.
 
 ## Rules

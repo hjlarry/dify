@@ -107,6 +107,6 @@ Authorized editors SHALL be able to create, copy, and delete Roster Agents. A co
 
 ## Verification References
 
-- [Build draft API tests](../../../api/tests/unit_tests/controllers/console/agent/test_agent_build_session.py) cover account-scoped reads, forced checkout, and a concurrent save during apply.
-- [Version API tests](../../../api/tests/unit_tests/controllers/console/agent/test_agent_versions.py) cover authorization, version ownership, and restoration without activation. [Version panel tests](../../../web/features/agent-v2/agent-editor/preview/__tests__/versions-panel.spec.tsx) cover the confirmation, draft refresh, and failed pre-restore save.
-- [Console Agent API tests](../../../api/tests/unit_tests/controllers/console/agent/test_api_access.py) cover the server-side publication conflict. This is distinct from the editor retaining newer local edits in [Authoring](../agent-v2-authoring/spec.md).
+- [Build draft API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/agent/test_agent_build_session.py) cover account-scoped reads, forced checkout, and a concurrent save during apply.
+- [Version API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/agent/test_agent_versions.py) cover authorization, version ownership, and restoration without activation. [Version panel tests](../../../web/features/agent-v2/agent-editor/preview/__tests__/versions-panel.spec.tsx) cover the confirmation, draft refresh, and failed pre-restore save.
+- [Console Agent API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/agent/test_api_access.py) cover the server-side publication conflict. This is distinct from the editor retaining newer local edits in [Authoring](../agent-v2-authoring/spec.md).

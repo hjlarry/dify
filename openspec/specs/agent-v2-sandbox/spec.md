@@ -62,6 +62,6 @@ The runtime SHALL release an operation lease when the operation ends without ret
 
 ## Verification References
 
-- [Sandbox API tests](../../../api/tests/unit_tests/controllers/console/app/test_agent_app_sandbox.py) exercise request routing and error responses. [Working-directory tests](../../../web/features/agent-v2/agent-editor/preview/__tests__/working-directory-panel.spec.tsx) cover the no-active-Binding UI state.
-- [Build Apply API tests](../../../api/tests/unit_tests/controllers/console/agent/test_agent_build_session.py) cover checkpoint and image-fresh results, stale source rejection, and compensation after a concurrent save.
-- [Workspace service tests](../../../api/tests/unit_tests/services/agent/test_workspace_service.py) cover exact owner lookup, retirement, and retryable collection.
+- [Sandbox API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/app/test_agent_app_sandbox.py) exercise request routing and error responses. [Working-directory tests](../../../web/features/agent-v2/agent-editor/preview/__tests__/working-directory-panel.spec.tsx) cover the no-active-Binding UI state.
+- [Build Apply API tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/controllers/console/agent/test_agent_build_session.py) cover checkpoint and image-fresh results, stale source rejection, and compensation after a concurrent save.
+- [Workspace service tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_workspace_service.py) cover exact owner lookup, retirement, and retryable collection.

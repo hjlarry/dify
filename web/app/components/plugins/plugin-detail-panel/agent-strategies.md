@@ -90,7 +90,7 @@ Installation refresh tests use a real QueryClient to check both list and detail
 invalidation and isolation from unrelated categories. Coverage percentage is not
 an acceptance criterion.
 
-[Agent provider controllers]: ../../../../../api/controllers/console/workspace/agent_providers.py
-[Parameter initialization]: ../../../../../api/core/plugin/entities/parameters.py
+[Agent provider controllers]: https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/controllers/console/workspace/agent_providers.py
+[Parameter initialization]: https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/core/plugin/entities/parameters.py
 [Plugin installation refresh]: ../install-plugin/hooks/use-refresh-plugin-list.tsx
-[plugin daemon model]: ../../../../../api/core/plugin/entities/plugin_daemon.py
+[plugin daemon model]: https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/core/plugin/entities/plugin_daemon.py

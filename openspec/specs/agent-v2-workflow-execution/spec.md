@@ -307,5 +307,5 @@ Chatflow conversation logs SHALL show the recorded Agent activity for each answe
 
 ## Verification References
 
-- [Workflow publication service tests](../../../api/tests/unit_tests/services/agent/test_workflow_publish_service.py) cover ownership across published versions.
-- [Agent node tests](../../../api/tests/unit_tests/core/workflow/nodes/agent_v2/test_agent_node.py) cover branch scopes, paused execution, streaming, and output handling. The existing retry test verifies that the node returns the successful retry's numeric output and the scheduler selects only its route; it does not verify replay of upstream input or downstream execution. The E2E Cucumber scenarios under `e2e/features/agent-v2/` exercise editor behavior, not Workflow node execution.
+- [Workflow publication service tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/services/agent/test_workflow_publish_service.py) cover ownership across published versions.
+- [Agent node tests](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/tests/unit_tests/core/workflow/nodes/agent_v2/test_agent_node.py) cover branch scopes, paused execution, streaming, and output handling. The existing retry test verifies that the node returns the successful retry's numeric output and the scheduler selects only its route; it does not verify replay of upstream input or downstream execution. The E2E Cucumber scenarios under `e2e/features/agent-v2/` exercise editor behavior, not Workflow node execution.

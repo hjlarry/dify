@@ -6,7 +6,7 @@ errors become HTTP, how values are modelled, and how availability of a capabilit
 See [backend architecture](../../docs/BACKEND_ARCHITECTURE.md),
 [repository boundaries](../../docs/BACKEND_REPOSITORIES.md),
 [model rules](../../docs/BACKEND_DATABASE_SCHEMA.md) and
-[API typing and validation](../../api/AGENTS.md#typing-best-practises).
+[API typing and validation](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md#typing-best-practises).
 
 ## Rules
 

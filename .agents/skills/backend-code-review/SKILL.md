@@ -36,7 +36,7 @@ When no guide applies, review correctness, security, behavior changes, and test 
 Lead with findings ordered by severity. Include a tight file and line reference, the failing contract or reproduction path, impact, and a concrete fix direction. If there are no findings, say `No issues found.` and state any material verification gap. Do not add praise sections, speculative risks, or an unsolicited offer to implement fixes.
 
 [architecture]: ../../../docs/BACKEND_ARCHITECTURE.md
-[api-schema]: ../../../api/controllers/API_SCHEMA_GUIDE.md
+[api-schema]: https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/controllers/API_SCHEMA_GUIDE.md
 [db-schema]: ../../../docs/BACKEND_DATABASE_SCHEMA.md
 [repositories]: ../../../docs/BACKEND_REPOSITORIES.md
 [sqlalchemy]: ../../../docs/BACKEND_SQLALCHEMY.md

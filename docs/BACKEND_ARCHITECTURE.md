@@ -1,10 +1,12 @@
 # Backend architecture
 
-The backend uses a ports-and-adapters architecture, with application services orchestrating domain aggregates and domain services where business complexity warrants them. Each business capability is a slice. Application services own the use cases and declare ports for everything they need from outside. Adapters implement those ports, and a thin transport layer admits requests and translates them. One composition root connects the parts. The [API agent guide](../api/AGENTS.md) requires reading this document before backend changes; this document explains the architecture and how to review it. The legacy execution kernel is migration-only: never propose new files or extracted implementations there.
+> This guide describes the Python implementation in the [1.21.1 reference](../go-api/README.md#reproduce-the-1211-reference). For current API and worker changes, follow the [Go engineering contract](../go-api/AGENTS.md) and [verification guide](../go-api/README.md#verification).
+
+The backend uses a ports-and-adapters architecture, with application services orchestrating domain aggregates and domain services where business complexity warrants them. Each business capability is a slice. Application services own the use cases and declare ports for everything they need from outside. Adapters implement those ports, and a thin transport layer admits requests and translates them. One composition root connects the parts. The [API agent guide](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/AGENTS.md) requires reading this document before backend changes; this document explains the architecture and how to review it. The legacy execution kernel is migration-only: never propose new files or extracted implementations there.
 
 Most existing services are application services: they coordinate use cases, persistence, and other capabilities. Migrated slices primarily work with plain records, so business rules still collect in application services and repositories. New or extracted domain code goes in the dedicated `api/domain/` package described below, which holds the domain models extracted so far, such as workflow comments.
 
-Class names do not establish architectural roles. For example, [`WorkflowRunAgg`](../api/services/workflow_run_agg.py) coordinates execution, persistence, and publication and depends on concrete repositories and runtime infrastructure. It is an application orchestration component with legacy coupling, not a pure DDD aggregate. Extract its business behavior before moving anything into the domain package; moving or renaming the whole class would not establish the boundary.
+Class names do not establish architectural roles. For example, [`WorkflowRunAgg`](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/services/workflow_run_agg.py) coordinates execution, persistence, and publication and depends on concrete repositories and runtime infrastructure. It is an application orchestration component with legacy coupling, not a pure DDD aggregate. Extract its business behavior before moving anything into the domain package; moving or renaming the whole class would not establish the boundary.
 
 ## Layers
 
@@ -89,7 +91,7 @@ Keep an aggregate and its small child types together until separate modules are 
 
 Imports point from application services to domain code. Repositories may import domain types to reconstruct and persist aggregates, as well as the application ports they implement. Domain code never imports `services`, `repositories`, `models`, `controllers`, `extensions`, `configs`, `tasks`, or the legacy `core` package. It uses its own domain types, standard-library values, and pure helpers whose dependencies preserve this boundary. Transport continues to call application use cases and receive records. Keep each business area's domain internals private; another slice reaches it through application contracts and ports.
 
-In that slice, [`WorkflowCommentAgg`](../api/domain/workflow_comments/workflow_comment_agg.py) owns the comment content rules, creator-only edits, and the one-way resolution, and its mention value object keeps only the workspace members it is given. [`WorkflowCommentService`](../api/services/app/workflow_comment_service.py) obtains those membership facts, applies one behavior inside a repository change, translates the domain's failures into the slice's errors, and sends notifications for the aggregate's mention events after the commit. The repository enforces owner scope and concurrency by locking the comment row for the change, and the existing Celery adapter performs delivery. The store and the notifier stay out of the aggregate.
+In that slice, [`WorkflowCommentAgg`](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/domain/workflow_comments/workflow_comment_agg.py) owns the comment content rules, creator-only edits, and the one-way resolution, and its mention value object keeps only the workspace members it is given. [`WorkflowCommentService`](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/services/app/workflow_comment_service.py) obtains those membership facts, applies one behavior inside a repository change, translates the domain's failures into the slice's errors, and sends notifications for the aggregate's mention events after the commit. The repository enforces owner scope and concurrency by locking the comment row for the change, and the existing Celery adapter performs delivery. The store and the notifier stay out of the aggregate.
 
 ## Adapters
 
@@ -122,7 +124,7 @@ A handler:
 2. Validates the request and maps it into the use case's input record. It resolves protocol conventions here, such as a masked secret that a client echoes back.
 3. Calls exactly one use case obtained from the composition root.
 4. Translates application errors into the established protocol errors and keeps the existing status, error code, and message.
-5. Serializes the returned records with the shared response schemas, following the [API schema guide](../api/controllers/API_SCHEMA_GUIDE.md).
+5. Serializes the returned records with the shared response schemas, following the [API schema guide](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/controllers/API_SCHEMA_GUIDE.md).
 
 ## Business rules
 
@@ -151,7 +153,7 @@ Legacy services that manage sessions themselves, handlers that query persistence
 
 ## Tests
 
-Follow the backend developer guide's [testing guidelines](../api/README.md#testing).
+Follow the backend developer guide's [testing guidelines](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/README.md#testing).
 
 ## Business-agnostic libraries
 
@@ -172,4 +174,4 @@ Flag each finding with the rule it violates:
 - An aggregate root whose name does not end with `Agg`, a child entity named as if it were an aggregate, or an orchestration component presented as a domain service or aggregate.
 - Domain code outside its business-area package, or a domain object or service that depends on application services, I/O ports, sessions, persistence models, configuration, or infrastructure. Include notification and event-dispatch dependencies hidden behind interfaces.
 - New code in the legacy execution kernel, or product policy in shared libraries.
-- Tests that violate the [backend testing guidelines](../api/README.md#testing).
+- Tests that violate the [backend testing guidelines](https://github.com/langgenius/dify/blob/59bbccaa06b23ffe56217a00dce158bc640de818/api/README.md#testing).

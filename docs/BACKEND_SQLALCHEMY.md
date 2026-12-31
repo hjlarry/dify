@@ -1,5 +1,7 @@
 # Rule Catalog — SQLAlchemy Patterns
 
+> This guide describes the Python implementation in the [1.21.1 reference](../go-api/README.md#reproduce-the-1211-reference). For current API and worker changes, follow the [Go engineering contract](../go-api/AGENTS.md) and [verification guide](../go-api/README.md#verification).
+
 ## Scope
 - Covers: SQLAlchemy session and transaction lifecycle, query construction, tenant scoping, raw SQL boundaries, and write-path concurrency safeguards.
 - Does NOT cover: table/model schema and migration design details (handled by the [database schema guide](BACKEND_DATABASE_SCHEMA.md)).
