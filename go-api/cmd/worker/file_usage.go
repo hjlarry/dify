@@ -48,24 +48,25 @@ func runFileUsage(ctx context.Context, cfg config.Config, _ *slog.Logger, comman
 		}
 		return enc.Encode(report)
 	}
+	// bufio.Writer retains the first formatting or write error until Flush.
 	out := bufio.NewWriter(os.Stdout)
 	if missing != "" {
-		fmt.Fprintln(out, missing+".")
+		_, _ = fmt.Fprintln(out, missing+".")
 		return out.Flush()
 	}
-	fmt.Fprintf(out, "Found %d file usages (showing %d results)\n\n", report.Total, len(report.Usages))
+	_, _ = fmt.Fprintf(out, "Found %d file usages (showing %d results)\n\n", report.Total, len(report.Usages))
 	if len(report.Usages) == 0 {
-		fmt.Fprintln(out, "No file usages found matching the specified criteria.")
+		_, _ = fmt.Fprintln(out, "No file usages found matching the specified criteria.")
 		return out.Flush()
 	}
 	const row = "%-50s %-40s %-40s %-60s\n"
-	fmt.Fprintf(out, row, "Src (Table.Column)", "Record ID", "File ID", "Storage Key")
-	fmt.Fprintln(out, strings.Repeat("-", 190))
+	_, _ = fmt.Fprintf(out, row, "Src (Table.Column)", "Record ID", "File ID", "Storage Key")
+	_, _ = fmt.Fprintln(out, strings.Repeat("-", 190))
 	for _, item := range report.Usages {
-		fmt.Fprintf(out, row, item.Source, item.RecordID, item.FileID, item.Key)
+		_, _ = fmt.Fprintf(out, row, item.Source, item.RecordID, item.FileID, item.Key)
 	}
 	if end := report.Offset + int64(len(report.Usages)); end < report.Total {
-		fmt.Fprintf(out, "\nShowing %d-%d of %d results\nUse --offset %d to see next page\n", report.Offset+1, end, report.Total, end)
+		_, _ = fmt.Fprintf(out, "\nShowing %d-%d of %d results\nUse --offset %d to see next page\n", report.Offset+1, end, report.Total, end)
 	}
 	return out.Flush()
 }

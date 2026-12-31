@@ -36,7 +36,7 @@ func promptOperator(ctx context.Context, in io.Reader, out io.Writer, fields ...
 
 // The worker catches SIGTERM and SIGINT. Always restore the terminal on
 // the main goroutine, even if a read is blocked when shutdown starts.
-func (c operatorConsole) prompt(ctx context.Context, fields ...operatorField) error {
+func (c operatorConsole) prompt(ctx context.Context, fields ...operatorField) (retErr error) {
 	var tty *term.Terminal
 	in, out, scanner := c.in, c.out, c.scanner
 	fd := -1
@@ -52,7 +52,11 @@ func (c operatorConsole) prompt(ctx context.Context, fields ...operatorField) er
 			if err != nil {
 				return err
 			}
-			defer term.Restore(fd, state)
+			defer func() {
+				if err := term.Restore(fd, state); err != nil {
+					retErr = errors.Join(retErr, err)
+				}
+			}()
 			tty = term.NewTerminal(struct {
 				io.Reader
 				io.Writer

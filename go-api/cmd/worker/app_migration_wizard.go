@@ -56,7 +56,9 @@ func (c operatorConsole) choice(ctx context.Context, label, fallback string, opt
 		if len(options) == 0 || slices.Contains(options, value) {
 			return value, nil
 		}
-		fmt.Fprintln(c.out, "Choose one of", strings.Join(options, ", "))
+		if _, err := fmt.Fprintln(c.out, "Choose one of", strings.Join(options, ", ")); err != nil {
+			return "", err
+		}
 	}
 }
 
@@ -76,7 +78,9 @@ func (c operatorConsole) yes(ctx context.Context, label string, defaultYes bool)
 		case "n", "no":
 			return false, nil
 		default:
-			fmt.Fprintln(c.out, "Enter y or n.")
+			if _, err := fmt.Fprintln(c.out, "Enter y or n."); err != nil {
+				return false, err
+			}
 		}
 	}
 }
@@ -90,9 +94,13 @@ func (c operatorConsole) migrationApps(ctx context.Context, store migration.Cata
 	if len(sources) == 0 {
 		return sel, errors.New("no tenants found")
 	}
-	fmt.Fprintln(c.out, "Source tenants")
+	if _, err := fmt.Fprintln(c.out, "Source tenants"); err != nil {
+		return sel, err
+	}
 	for i, w := range sources {
-		fmt.Fprintf(c.out, "%d. %s (%s)\n", i+1, w.Name, w.ID)
+		if _, err := fmt.Fprintf(c.out, "%d. %s (%s)\n", i+1, w.Name, w.ID); err != nil {
+			return sel, err
+		}
 	}
 	raw, err := c.choice(ctx, "Select one source tenant by number", "1")
 	if err != nil {
@@ -112,7 +120,9 @@ func (c operatorConsole) migrationApps(ctx context.Context, store migration.Cata
 	}
 	ids := make([]string, len(apps))
 	for i, a := range apps {
-		fmt.Fprintf(c.out, "%d. %s [%s] (%s)\n", i+1, a.Name, a.Mode, a.ID)
+		if _, err := fmt.Fprintf(c.out, "%d. %s [%s] (%s)\n", i+1, a.Name, a.Mode, a.ID); err != nil {
+			return sel, err
+		}
 		ids[i] = a.ID
 	}
 	raw, err = c.choice(ctx, "Select apps by number, comma-separated numbers, or all", "all")
@@ -153,7 +163,9 @@ func (c operatorConsole) migrationTools(ctx context.Context, options []migration
 		if label := d.Description(); !auto[label] {
 			auto[label] = true
 			line := "[auto] " + label
-			fmt.Fprintln(c.out, line)
+			if _, err := fmt.Fprintln(c.out, line); err != nil {
+				return extra, nil, err
+			}
 			summary = append(summary, line)
 		}
 	}
@@ -169,7 +181,9 @@ func (c operatorConsole) migrationTools(ctx context.Context, options []migration
 		{migration.WorkflowTool, "Workflow tools", &extra.Workflow},
 		{migration.MCP, "MCP tools", &extra.MCP},
 	} {
-		fmt.Fprintln(c.out, category.label)
+		if _, err := fmt.Fprintln(c.out, category.label); err != nil {
+			return extra, nil, err
+		}
 		var ids []string
 		labels := map[string]string{}
 		for _, o := range options {
@@ -186,10 +200,14 @@ func (c operatorConsole) migrationTools(ctx context.Context, options []migration
 			if auto[labels[key]] {
 				marker = "[auto]"
 			}
-			fmt.Fprintf(c.out, "%d. %s %s (%s)\n", len(ids), marker, o.Name, cmp.Or(o.Alias, o.ID))
+			if _, err := fmt.Fprintf(c.out, "%d. %s %s (%s)\n", len(ids), marker, o.Name, cmp.Or(o.Alias, o.ID)); err != nil {
+				return extra, nil, err
+			}
 		}
 		if len(ids) == 0 {
-			fmt.Fprintln(c.out, "none")
+			if _, err := fmt.Fprintln(c.out, "none"); err != nil {
+				return extra, nil, err
+			}
 			continue
 		}
 		answer, err := c.choice(ctx, "Select numbers, all, or press Enter to skip", "")
@@ -211,7 +229,9 @@ func (c operatorConsole) migrationTools(ctx context.Context, options []migration
 }
 
 func (c operatorConsole) migrationOptions(ctx context.Context, sel *migration.Selection) error {
-	fmt.Fprintln(c.out, "Including secrets writes private workflow variables, API credentials, MCP addresses and headers to the package.")
+	if _, err := fmt.Fprintln(c.out, "Including secrets writes private workflow variables, API credentials, MCP addresses and headers to the package."); err != nil {
+		return err
+	}
 	var err error
 	sel.Secrets, err = c.yes(ctx, "Include secrets in output JSON?", false)
 	if err != nil {
@@ -310,16 +330,25 @@ func runMigrationWizard(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 			app["create_app_api_token_on_import"] = sel.Import.CreateToken
 		}
 	}
-	fmt.Fprintf(c.out, "\nMigration export summary\nsource tenant: %s\nselected apps: %d\n", sel.Source.Name, len(preview.Package.Workflows))
+	if _, err := fmt.Fprintf(c.out, "\nMigration export summary\nsource tenant: %s\nselected apps: %d\n", sel.Source.Name, len(preview.Package.Workflows)); err != nil {
+		return err
+	}
 	for _, app := range preview.Package.Workflows {
-		fmt.Fprintf(c.out, "- %s (%s)\n", app["name"], app["id"])
+		if _, err := fmt.Fprintf(c.out, "- %s (%s)\n", app["name"], app["id"]); err != nil {
+			return err
+		}
 	}
-	fmt.Fprintf(c.out, "auto referenced tools: %t\n", sel.References)
+	if _, err := fmt.Fprintf(c.out, "auto referenced tools: %t\n", sel.References); err != nil {
+		return err
+	}
 	for _, line := range summary {
-		fmt.Fprintln(c.out, line)
+		if _, err := fmt.Fprintln(c.out, line); err != nil {
+			return err
+		}
 	}
-	fmt.Fprintf(c.out, "include secrets: %t\ncreate app api token on import: %t\nid strategy: %s\nconflict strategy: %s\noutput path: %s\n",
-		sel.Secrets, sel.Import.CreateToken, sel.Import.IDStrategy, sel.Import.Conflict, path)
+	if _, err := fmt.Fprintf(c.out, "include secrets: %t\ncreate app api token on import: %t\nid strategy: %s\nconflict strategy: %s\noutput path: %s\n", sel.Secrets, sel.Import.CreateToken, sel.Import.IDStrategy, sel.Import.Conflict, path); err != nil {
+		return err
+	}
 	confirmed, err := c.yes(ctx, "Write migration package?", true)
 	if err != nil {
 		return err

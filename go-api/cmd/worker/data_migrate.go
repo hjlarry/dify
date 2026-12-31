@@ -34,9 +34,13 @@ func runDataMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger,
 
 func runMaintenanceGroup(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer, commands map[string]maintenanceFunc) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(help, "Commands")
+		if _, err := fmt.Fprintln(help, "Commands"); err != nil {
+			return err
+		}
 		for _, key := range slices.Sorted(maps.Keys(commands)) {
-			fmt.Fprintln(help, " ", key)
+			if _, err := fmt.Fprintln(help, " ", key); err != nil {
+				return err
+			}
 		}
 		return flag.ErrHelp
 	}
@@ -64,7 +68,7 @@ func migrationTenants(ctx context.Context, path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	tenants := []string{}
 	seen := map[string]bool{}
 	input := bufio.NewScanner(file)
@@ -139,10 +143,8 @@ func runLegacyModelTypes(ctx context.Context, cfg config.Config, _ *slog.Logger,
 	if err != nil {
 		return err
 	}
-	defer audit.Close()
 	if err = os.Rename(audit.Name(), *output); err != nil {
-		os.Remove(audit.Name())
-		return err
+		return errors.Join(err, audit.Close(), os.Remove(audit.Name()))
 	}
-	return errors.Join(job.Run(ctx, audit), audit.Sync())
+	return errors.Join(job.Run(ctx, audit), audit.Sync(), audit.Close())
 }

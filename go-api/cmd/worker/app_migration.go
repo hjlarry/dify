@@ -100,24 +100,30 @@ func saveMigrationExport(ctx context.Context, b *backend.Backend, prepared useca
 	if err := writeMigrationJSON(ctx, path, overwrite, p); err != nil {
 		return err
 	}
-	fmt.Printf("Output written to %s\noutput: %s\nsource scope: %s\nselected apps: %d\ninclude secrets: %t\n", path, path, p.Metadata.SourceScope, len(p.Workflows), p.Metadata.Secrets)
-	printMigrationReport(os.Stdout, report)
-	return nil
+	if _, err := fmt.Printf("Output written to %s\noutput: %s\nsource scope: %s\nselected apps: %d\ninclude secrets: %t\n", path, path, p.Metadata.SourceScope, len(p.Workflows), p.Metadata.Secrets); err != nil {
+		return err
+	}
+	return printMigrationReport(os.Stdout, report)
 }
 
-func printMigrationReport(out io.Writer, report migration.Report) {
+func printMigrationReport(out io.Writer, report migration.Report) error {
 	counts := map[string]int{}
 	for _, r := range report {
 		counts[r.Kind+" "+r.Status]++
 	}
 	for _, key := range slices.Sorted(maps.Keys(counts)) {
-		fmt.Fprintf(out, "%s: %d\n", key, counts[key])
+		if _, err := fmt.Fprintf(out, "%s: %d\n", key, counts[key]); err != nil {
+			return err
+		}
 	}
 	for _, r := range report {
 		if r.Message != "" {
-			fmt.Fprintf(out, "%s %s: %s\n", r.Kind, r.ID, r.Message)
+			if _, err := fmt.Fprintf(out, "%s %s: %s\n", r.Kind, r.ID, r.Message); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 func runMigrationImport(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
@@ -151,8 +157,7 @@ func runMigrationImport(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 		return err
 	}
 	p, err := migration.ReadPackage(file)
-	file.Close()
-	if err != nil {
+	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
 	opts := &p.Metadata.Import
@@ -178,28 +183,39 @@ func runMigrationImport(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 	}
 	res, err := b.Apps.ImportMigration(ctx, b.Providers, p, *target, *email)
 	if res.Target.ID != "" {
-		printImportResult(os.Stdout, res)
+		reportErr := printImportResult(os.Stdout, res)
 		if err != nil {
-			return fmt.Errorf("import stopped, prior resource commits are retained: %w", err)
+			err = fmt.Errorf("import stopped, prior resource commits are retained: %w", err)
+		}
+		if reportErr != nil {
+			return errors.Join(err, fmt.Errorf("cannot print import result, check committed resources before retrying: %w", reportErr))
 		}
 	}
 	return err
 }
 
-func printImportResult(w io.Writer, r migration.ImportResult) {
-	fmt.Fprintf(w, "target tenant: %s\noperator: %s\n", r.Target.Name, r.Target.Email)
+func printImportResult(w io.Writer, r migration.ImportResult) error {
+	if _, err := fmt.Fprintf(w, "target tenant: %s\noperator: %s\n", r.Target.Name, r.Target.Email); err != nil {
+		return err
+	}
 	if r.CreatedTokens+r.ReusedTokens > 0 {
-		fmt.Fprintf(w, "app api tokens: %d created, %d reused\n", r.CreatedTokens, r.ReusedTokens)
+		if _, err := fmt.Fprintf(w, "app api tokens: %d created, %d reused\n", r.CreatedTokens, r.ReusedTokens); err != nil {
+			return err
+		}
 	}
 	if len(r.IDs) > 0 {
-		fmt.Fprintf(w, "resource references resolved: %d\n", len(r.IDs))
+		if _, err := fmt.Fprintf(w, "resource references resolved: %d\n", len(r.IDs)); err != nil {
+			return err
+		}
 		for _, m := range r.Mappings() {
 			label := m.Kind
 			if m.Name != "" {
 				label += " " + m.Name
 			}
-			fmt.Fprintf(w, "- %s: %s -> %s\n", label, m.Source, m.Target)
+			if _, err := fmt.Fprintf(w, "- %s: %s -> %s\n", label, m.Source, m.Target); err != nil {
+				return err
+			}
 		}
 	}
-	printMigrationReport(w, r.Report)
+	return printMigrationReport(w, r.Report)
 }
