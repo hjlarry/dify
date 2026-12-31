@@ -10,6 +10,10 @@ import (
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
+// spec: agent-v2-skills/a-workspace-skill-collides-with-an-attached-skill
+// spec: agent-v2-skills/publish-a-new-version-of-an-already-bound-skill
+// spec: agent-v2-skills/use-an-earlier-snapshot-after-publishing-different-bindings
+// spec: agent-v2-skills/use-draft-bindings-before-publishing
 func TestSkillRuntimeBindings(t *testing.T) {
 	s, sc, _ := packageStore(t)
 	ctx := t.Context()
@@ -51,6 +55,10 @@ func TestSkillRuntimeBindings(t *testing.T) {
 	read(past, true, "alpha", "beta")
 	read("", false, "alpha")
 	before := read(past, false, "beta")[0]
+	pgtest.Exec(t, s.Pool, "UPDATE agents SET active_config_snapshot_id=$2 WHERE id=$1", agent, past)
+	if active := read("", false, "beta")[0]; active.ID != before.ID {
+		t.Fatal(active)
+	}
 	if _, err := s.Overwrite(ctx, sc, second.ID, nil, zipData(t, "beta", "Draft only", []byte{0, 1})); err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +73,15 @@ func TestSkillRuntimeBindings(t *testing.T) {
 	if live.ID == before.ID || live.Description != "Draft only" || live.WorkspaceSkillID != second.ID || *live.Hash != v.Hash {
 		t.Fatal(live)
 	}
+	if active := read("", false, "beta")[0]; active.ID != live.ID || *active.Hash != v.Hash {
+		t.Fatal(active)
+	}
 	sel := run.SkillSelection{Tenant: sc.Tenant, Agent: agent, Draft: true}
 	soul := run.AgentSoul{Skills: []run.AgentAsset{{Name: "alpha", ID: "direct"}, {Name: "beta", Missing: true}}}
 	if err = soul.LoadSkills(ctx, s, sel, true); err != nil || len(soul.Skills) != 2 {
 		t.Fatal(soul.Skills, err)
 	}
-	if err = soul.LoadSkills(ctx, s, sel, false); err != nil || len(soul.Skills) != 3 || soul.Skills[2].ID != live.ID {
+	if err = soul.LoadSkills(ctx, s, sel, false); err != nil || len(soul.Skills) != 3 || soul.Skills[0].ID != "direct" || soul.Skills[0].Name != "alpha" || soul.Skills[2].ID != live.ID {
 		t.Fatal(soul.Skills, err)
 	}
 	pgtest.Exec(t, s.Pool, "UPDATE tool_files SET tenant_id=$2 WHERE id=$1", live.ID, uuid.NewString())

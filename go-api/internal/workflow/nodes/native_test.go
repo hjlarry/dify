@@ -207,6 +207,7 @@ func (f sessionSkills) RuntimeSkills(ctx context.Context, sel domain.SkillSelect
 	return f(ctx, sel)
 }
 
+// spec: agent-v2-skills/use-an-earlier-snapshot-after-publishing-different-bindings
 func TestNativeAgentWorkspaceSkills(t *testing.T) {
 	f := nativeFixture{job: `{"workflow_prompt":"trusted task"}`}
 	lookups := 0
