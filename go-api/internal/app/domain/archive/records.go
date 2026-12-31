@@ -66,9 +66,16 @@ type Snapshot map[string][]Record
 // DecodeRecord reads PostgreSQL row_to_json. Refuse schema drift before
 // archiving because a column dropped here cannot be restored later.
 func DecodeRecord(table, raw string) (Record, error) {
-	columns := Columns(table)
 	var fields map[string]json.RawMessage
-	if len(columns) == 0 || json.Unmarshal([]byte(raw), &fields) != nil || len(columns) != len(fields) {
+	if json.Unmarshal([]byte(raw), &fields) != nil {
+		return nil, ErrRecord
+	}
+	return decodeFields(table, fields)
+}
+
+func decodeFields(table string, fields map[string]json.RawMessage) (Record, error) {
+	columns := Columns(table)
+	if len(columns) == 0 || len(columns) != len(fields) {
 		return nil, ErrRecord
 	}
 	row := make(Record, len(fields))

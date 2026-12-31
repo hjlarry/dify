@@ -91,12 +91,16 @@ func (c Change) Validate() error {
 	if count != c.Rows {
 		return ErrDrift
 	}
-	for _, row := range c.Data["workflow_pauses"] {
+	return c.Data.CheckInactive()
+}
+
+func (s Snapshot) CheckInactive() error {
+	for _, row := range s["workflow_pauses"] {
 		if row["resumed_at"] == nil {
 			return ErrTransition
 		}
 	}
-	for _, row := range c.Data["workflow_trigger_logs"] {
+	for _, row := range s["workflow_trigger_logs"] {
 		switch row.String("status") {
 		case "pending", "queued", "running", "paused", "retrying":
 			return ErrTransition
