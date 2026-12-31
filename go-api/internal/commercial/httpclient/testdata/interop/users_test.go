@@ -62,6 +62,13 @@ func TestWhitelists(t *testing.T) {
 			if err != nil || !slices.Contains(list.Accounts, member) {
 				t.Fatal("member list", list, err)
 			}
+			// The automatic inclusion toggle used by the 1.21.1 migration
+			// preserves explicit members, even for a private dataset.
+			off := false
+			list, err = e.ResourceWhitelist(ctx, target, &off)
+			if err != nil || list.Automatic || !slices.Contains(list.Accounts, member) {
+				t.Fatal("retained explicit member", list, err)
+			}
 			catalog, err := e.PermissionCatalog(ctx, tenant, actor, kind, "en", false)
 			if err != nil {
 				t.Fatal(err)

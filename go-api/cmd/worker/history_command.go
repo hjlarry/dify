@@ -26,10 +26,11 @@ const (
 type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error
 
 var maintenanceCommands = map[string]maintenanceFunc{
-	"rbac-migrate-member-roles":  runRBACMembers,
-	"rbac-retry-resource-access": runRetryAccess,
-	"data-migrate":               runDataMigrate,
-	messageCommand:               runCleanup, workflowCommand: runCleanup,
+	"rbac-migrate-dataset-permissions": runRBACDatasets,
+	"rbac-migrate-member-roles":        runRBACMembers,
+	"rbac-retry-resource-access":       runRetryAccess,
+	"data-migrate":                     runDataMigrate,
+	messageCommand:                     runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
 	archiveBackfillCommand:                runArchiveBackfill,
 	accountBackfillCommand:                runAccountBackfill,

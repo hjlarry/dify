@@ -23,7 +23,8 @@ import (
 )
 
 var dataMigrationCommands = map[string]maintenanceFunc{
-	"legacy-model-types": runLegacyModelTypes,
+	"legacy-model-types":               runLegacyModelTypes,
+	"rbac-migrate-dataset-permissions": runRBACDatasets,
 }
 
 func runDataMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {

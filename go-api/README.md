@@ -398,6 +398,12 @@ Run `/app/worker rbac-migrate-member-roles --tenant-id UUID --dry-run` first. Th
 
 The defaults are 5,000 database rows per page, 200 accounts per role lookup and one writer. Adjust `--db-batch-size`, `--api-batch-size` and `--workers` as needed. An incomplete lookup stops that batch. Earlier API writes are independent and remain in place. Rerunning skips members who have exactly the target role.
 
+### Migrate legacy dataset permissions
+
+Run `/app/worker rbac-migrate-dataset-permissions --tenant-id UUID` or its `data-migrate` alias. By default both print the proposed calls without contacting RBAC. Filter by `--dataset-id UUID` to select a single dataset. Both filters are optional. The default `--batch-size` is 500 datasets.
+
+Pause permission edits and export current RBAC policies before `--apply`. **Audit existing grants separately.** The 1.21.1 CLI help warns that replacing the whitelist clears personal policies. The actual request sets only the automatic inclusion switch. RBAC `0529e671` retains existing members, even for `only_me`. The Go command sends the same request and warns on apply. A server with different replacement semantics may clear grants. The command uses the dataset creator as operator. Only `all_team_members` enables automatic inclusion. For `partial_members`, the worker restores the default policy once per effective legacy grant, excluding rows from other workspaces and revoked rows even if still present in the legacy table. Remote writes commit individually. On failure, check the reported dataset, correct the cause and replay that dataset before resuming.
+
 ### Repair RBAC resource access
 
 Preview `/app/worker rbac-retry-resource-access --tenant-id UUID --resource-type all --dry-run`. You can select `app`, `dataset` or `agent` individually. A workspace owner is required. Omit `--dry-run` to queue an access sync for every selected resource. The queue needs a Go worker with RBAC enabled and matching Redis settings. A queued count only confirms scheduling. On each page the worker rechecks the resource's automatic inclusion setting before appending current members to its default policy.
