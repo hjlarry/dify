@@ -20,8 +20,10 @@ type PolicyUserUpdate struct {
 	Policies, Accounts []string
 }
 type ResourceWhitelist struct {
-	Accounts  []string `json:"account_ids"`
-	Automatic bool     `json:"automatic_include_workspace_members"`
+	// Some RBAC deployments still return a legacy scope. Only migrations read it.
+	LegacyScope string   `json:"-"`
+	Accounts    []string `json:"account_ids"`
+	Automatic   bool     `json:"automatic_include_workspace_members"`
 }
 type WhitelistEntry struct {
 	Resource string

@@ -69,6 +69,17 @@ func TestWhitelists(t *testing.T) {
 			if err != nil || list.Automatic || !slices.Contains(list.Accounts, member) {
 				t.Fatal("retained explicit member", list, err)
 			}
+			if list.LegacyScope != "specific" {
+				t.Fatal("legacy scope", list)
+			}
+			members := []string{uuid.NewString(), uuid.NewString()}
+			if _, err = e.SaveUserPolicies(ctx, target, "", commercial.PolicyUserUpdate{Policies: []string{"default"}, Accounts: members}); err != nil {
+				t.Fatal("batch replace", err)
+			}
+			list, err = e.ResourceWhitelist(ctx, target, nil)
+			if err != nil || !slices.Contains(list.Accounts, members[0]) || !slices.Contains(list.Accounts, members[1]) {
+				t.Fatal("batch lookup", list, err)
+			}
 			catalog, err := e.PermissionCatalog(ctx, tenant, actor, kind, "en", false)
 			if err != nil {
 				t.Fatal(err)

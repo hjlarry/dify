@@ -38,7 +38,7 @@ func (e *enterpriseClient) PolicyUsers(ctx context.Context, t commercial.AccessT
 }
 func (e *enterpriseClient) SaveUserPolicies(ctx context.Context, t commercial.AccessTarget, account string, v commercial.PolicyUserUpdate) (commercial.UserPolicies, error) {
 	var out commercial.UserPolicies
-	if t.Resource == "" || account == "" {
+	if t.Resource == "" || account == "" && len(v.Accounts) == 0 {
 		return out, errScope
 	}
 	body := map[string][]string{}
@@ -48,7 +48,11 @@ func (e *enterpriseClient) SaveUserPolicies(ctx context.Context, t commercial.Ac
 	if t.Kind != "dataset" || v.Accounts != nil {
 		body["account_ids"] = normalizeList(v.Accounts)
 	}
-	if err := e.resourceCall(ctx, t, "PUT", "user-access-policies", url.Values{"account_id": {account}}, body, &out); err != nil {
+	q := url.Values{}
+	if account != "" {
+		q.Set("account_id", account)
+	}
+	if err := e.resourceCall(ctx, t, "PUT", "user-access-policies", q, body, &out); err != nil {
 		return commercial.UserPolicies{}, err
 	}
 	out.Policies = normalizeList(out.Policies)
@@ -69,8 +73,17 @@ func (e *enterpriseClient) ResourceWhitelist(ctx context.Context, t commercial.A
 		method = "PUT"
 		body = map[string]bool{"automatic_include_workspace_members": *automatic}
 	}
-	if err := e.resourceCall(ctx, t, method, "whitelist", nil, body, &out); err != nil {
+	response := struct {
+		*commercial.ResourceWhitelist
+		Scope     string  `json:"scope"`
+		RBACScope *string `json:"rbac_whitelist_scope"`
+	}{ResourceWhitelist: &out}
+	if err := e.resourceCall(ctx, t, method, "whitelist", nil, body, &response); err != nil {
 		return commercial.ResourceWhitelist{}, err
+	}
+	out.LegacyScope = response.Scope
+	if response.RBACScope != nil {
+		out.LegacyScope = *response.RBACScope
 	}
 	out.Accounts = normalizeList(out.Accounts)
 	return out, nil
