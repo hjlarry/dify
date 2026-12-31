@@ -14,7 +14,7 @@ type BackfillReport struct {
 
 type Issue struct {
 	Key, Kind, Resource, ID string
-	Details                 Record
+	Details                 any
 }
 
 type Quarantine struct {

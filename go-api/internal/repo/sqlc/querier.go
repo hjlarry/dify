@@ -200,6 +200,7 @@ type Querier interface {
 	AppendAgentCallMessage(ctx context.Context, arg AppendAgentCallMessageParams) (AgentCallMessage, error)
 	AppendShadowObservation(ctx context.Context, arg AppendShadowObservationParams) (int64, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
+	ApplyLegacyDashboard(ctx context.Context, arg ApplyLegacyDashboardParams) (int64, error)
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
@@ -361,6 +362,7 @@ type Querier interface {
 	ClearSkillTags(ctx context.Context, arg ClearSkillTagsParams) error
 	ClearStageReleases(ctx context.Context, stages []string) error
 	ClearStoredToolLabels(ctx context.Context, arg ClearStoredToolLabelsParams) error
+	CloseAbsentLegacyIssues(ctx context.Context, arg CloseAbsentLegacyIssuesParams) error
 	CloseCallParent(ctx context.Context, arg CloseCallParentParams) (int64, error)
 	CloseChildCallParents(ctx context.Context, arg CloseChildCallParentsParams) ([]AgentCallParentRun, error)
 	CloseConversationCallParents(ctx context.Context, arg CloseConversationCallParentsParams) ([]AgentCallParentRun, error)

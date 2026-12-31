@@ -92,3 +92,57 @@ func TestSpaceReview(t *testing.T) {
 		}
 	}
 }
+
+func dependencyRows() []object {
+	return []object{
+		{"dependency_key": "snap", "kind": "permission_snapshot", "table_name": "legacy_permissions", "column_name": "account_id", "active_rows": 3, "migrated_rows": 2},
+		{"dependency_key": "fk", "kind": "foreign_key", "table_name": "legacy_sessions", "column_name": "account_id", "constraint_name": "sessions_owner", "active_rows": 7, "migrated_rows": 8},
+	}
+}
+
+func dashboardArgs(t *testing.T, tenant, version string, items ...object) []string {
+	t.Helper()
+	args := []string{"legacy-dashboard", "--tenant-id", tenant, "--checked-at", "2026-01-02T00:00:00+00:00", "--input", controlFile(t, items...)}
+	if version != "" {
+		args = append(args, "--apply", "--expected-cas-version", version)
+	}
+	return args
+}
+
+func TestSpaceDependencyDashboard(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant := uuid.NewString()
+	d.setupShadow(tenant)
+	deps := dependencyRows()
+	r := d.controlCommand(dashboardArgs(t, tenant, "", deps...)...)
+	if r["active_rows"] != float64(10) || r["ready"] != false || r["permission_snapshot_dependencies"] != float64(1) || r["foreign_key_dependencies"] != float64(1) {
+		t.Fatal(r)
+	}
+	r = d.controlCommand(dashboardArgs(t, tenant, "2", deps...)...)
+	if r["applied"] != true || r["ready"] != false {
+		t.Fatal(r)
+	}
+	d.operatorCommand(false, "", spaceCommand, "legacy-check", "--tenant-id", tenant)
+	d.operatorCommand(false, "", append([]string{spaceCommand}, dashboardArgs(t, tenant, "2")...)...)
+	deps[0]["active_rows"] = 0
+	d.controlCommand(dashboardArgs(t, tenant, "3", deps...)...)
+	r = d.controlCommand("status", "--tenant-id", tenant)
+	if r["open_issues"] != float64(1) || r["cas_version"] != float64(4) {
+		t.Fatal(r)
+	}
+	r = d.controlCommand(dashboardArgs(t, tenant, "4")...)
+	if r["ready"] != true || len(r["dependencies"].([]any)) != 0 {
+		t.Fatal(r)
+	}
+	r = d.controlCommand("legacy-check", "--tenant-id", tenant)
+	if r["passed"] != true {
+		t.Fatal(r)
+	}
+	for _, it := range r["status"].(object)["issues"].([]any) {
+		row := it.(object)
+		if row["status"] != "resolved" || row["resolved_by_account_id"] != tenant {
+			t.Fatal(row)
+		}
+	}
+}

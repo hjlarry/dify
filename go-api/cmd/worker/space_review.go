@@ -83,3 +83,46 @@ func runControlReview(ctx context.Context, cfg config.Config, _ *slog.Logger, co
 	}
 	return spaceOutput(status)
 }
+
+func runControlDashboard(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	tenant := f.String("tenant-id", "", "workspace UUID")
+	file := f.String("input", "", "dependency JSONL file, empty for no dependencies")
+	stamp := f.String("checked-at", "", "timestamp with explicit timezone")
+	version := f.Int64("expected-cas-version", -1, "current ledger version, required with --apply")
+	apply := f.Bool("apply", false, "persist dependency evidence")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || uuid.Validate(*tenant) != nil {
+		return errors.New("expected a --tenant-id UUID")
+	}
+	if *apply && *version < 0 {
+		return errors.New("expected a nonnegative --expected-cas-version")
+	}
+	checked, err := controlTime(*stamp)
+	if err != nil {
+		return err
+	}
+	items, err := readControlInputs[control.LegacyDependencyInput](*file, true)
+	if err != nil {
+		return err
+	}
+	report, err := control.DependencyDashboard(*tenant, items, *apply)
+	if err != nil {
+		return err
+	}
+	if *apply {
+		conn, err := maintenanceDB(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		store := repo.Store{Pool: conn.PG}
+		if err = store.RecordDashboard(ctx, report, *version, checked); err != nil {
+			return err
+		}
+	}
+	return spaceOutput(report)
+}
