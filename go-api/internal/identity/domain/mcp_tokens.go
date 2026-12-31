@@ -30,7 +30,13 @@ type MCPRotation struct {
 	Secrets                          MCPSecrets
 }
 
+type MCPRevocation struct {
+	GrantID, Resource string
+	Invalidated       []string
+}
+
 type MCPTokenUpdate struct {
+	Replaced    []string
 	Scope       string
 	Invalidated []string
 }

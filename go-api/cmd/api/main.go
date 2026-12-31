@@ -31,6 +31,7 @@ import (
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 	cfg, err := config.DeploymentFromEnv()
 	if err != nil {
 		logger.Error("invalid API configuration", "err", err)

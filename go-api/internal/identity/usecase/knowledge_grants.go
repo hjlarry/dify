@@ -3,7 +3,6 @@ package usecase
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -62,7 +61,7 @@ func (c *Console) IssueKnowledgeToken(ctx context.Context, sc domain.ConsoleSubj
 	if err = c.Accounts.CreateKnowledgeToken(ctx, g, secrets.AccessDigest); err != nil {
 		return empty, "", err
 	}
-	slog.InfoContext(ctx, "Knowledge connection created", "audit", true, "grant_id", g.ID, "account_id", g.Account, "tenant_id", g.Workspace, "kind", "personal")
+	auditMCPCreated(ctx, domain.KnowledgeResource, g.ID, g.Account, &g.Workspace, "personal")
 	g, err = c.myKnowledgeGrant(ctx, sc, g.ID)
 	if err != nil {
 		return empty, "", err
@@ -104,7 +103,7 @@ func (c *Console) ChangeKnowledgeGrant(ctx context.Context, sc domain.ConsoleSub
 			return empty, domain.Reject(403, "permission_denied", "Only the owner or a workspace admin can disconnect this")
 		}
 		resource, _ := c.mcpResource(domain.KnowledgeResource)
-		err = c.DisconnectMCP(ctx, owner.Account, id.String(), resource.Paths())
+		err = c.DisconnectMCP(ctx, owner.Account, id.String(), resource)
 		if errors.Is(err, domain.ErrMCPConnection) {
 			err = domain.ErrKnowledgeGrant
 		}

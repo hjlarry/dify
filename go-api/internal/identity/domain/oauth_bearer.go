@@ -24,7 +24,7 @@ type OAuthStore interface {
 	ConnectMCP(ctx context.Context, in MCPConnect) (MCPTokenUpdate, error)
 	MCPRefreshGrant(ctx context.Context, digest string) (grantID, path string, err error)
 	RotateMCP(ctx context.Context, in MCPRotation) (MCPTokenUpdate, error)
-	RevokeMCP(ctx context.Context, grant, digest string) ([]string, error)
+	RevokeMCP(ctx context.Context, grant, digest string) (MCPRevocation, error)
 	KnowledgeGrants(ctx context.Context, tenant, account string) ([]KnowledgeGrant, error)
 	KnowledgeOwner(ctx context.Context, tenant, id string) (KnowledgeOwner, error)
 	CreateKnowledgeToken(ctx context.Context, grant KnowledgeGrant, digest string) error

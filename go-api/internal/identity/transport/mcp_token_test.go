@@ -56,6 +56,9 @@ func (f *mcpBrowser) issueMCP() map[string]any {
 	return f.tokenResult(f.tokenForm(tokenPath, f.exchange(f.authorize(nil))), 200, "openapi:read")
 }
 
+// spec: knowledge-agent-access/agent-revokes-its-own-token
+// spec: knowledge-agent-access/refresh-rotates-both-tokens
+// spec: knowledge-agent-access/refresh-token-used-twice
 func TestMCPTokenHTTP(t *testing.T) {
 	f := mcpBrowserFixture(t)
 	f.auth.Config.OAuthRefreshTTL = 48 * time.Hour
@@ -112,6 +115,7 @@ func (s *delayedMCPConnect) ConnectMCP(ctx context.Context, in domain.MCPConnect
 	return s.AccountStore.ConnectMCP(ctx, in)
 }
 
+// spec: knowledge-agent-access/authorization-code-replayed
 func TestMCPTokenCodeRace(t *testing.T) {
 	f := mcpBrowserFixture(t)
 	form := f.exchange(f.authorize(nil))
@@ -135,6 +139,8 @@ func TestMCPTokenCodeRace(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/wrong-pkce-verifier
+// spec: knowledge-agent-access/authorization-code-limits
 func TestMCPTokenValidation(t *testing.T) {
 	f := mcpBrowserFixture(t)
 	for key, value := range map[string]string{"client_id": "bad", "code_verifier": "short", "redirect_uri": "http://localhost:1234/finish?x=1&x=2&blank=", "resource": mcpIssuer + domain.KnowledgeResource} {

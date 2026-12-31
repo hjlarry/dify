@@ -16,16 +16,16 @@ func (c Console) mcpServer(w http.ResponseWriter, r *http.Request, _ string) {
 
 // Disabling new sign-ins must not hide previous connections from the owner.
 func (c Console) mcpConnections(w http.ResponseWriter, r *http.Request, account string) {
-	resources := []string{domain.OpenAPIResource}
+	resource := domain.MCPResource{Path: domain.OpenAPIResource}
 	if r.Method == http.MethodDelete {
-		if err := c.Auth.DisconnectMCP(r.Context(), account, r.PathValue("grant_id"), resources); err != nil {
+		if err := c.Auth.DisconnectMCP(r.Context(), account, r.PathValue("grant_id"), resource); err != nil {
 			WriteError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	rows, err := c.Auth.Accounts.MCPConnections(r.Context(), account, resources)
+	rows, err := c.Auth.Accounts.MCPConnections(r.Context(), account, resource.Paths())
 	if err != nil {
 		WriteError(w, err)
 		return

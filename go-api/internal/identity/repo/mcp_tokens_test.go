@@ -76,7 +76,8 @@ func TestMCPReplaceGrant(t *testing.T) {
 	if _, _, err := s.MCPRefreshGrant(ctx, in.Secrets.RefreshDigest); !errors.Is(err, domain.ErrMCPRefresh) {
 		t.Fatal(err)
 	}
-	if keys, err := s.RevokeMCP(ctx, "", all.Secrets.RefreshDigest); err != nil || !slices.Equal(keys, []string{all.Secrets.AccessDigest}) {
+	if rev, err := s.RevokeMCP(ctx, "", all.Secrets.RefreshDigest); err != nil || rev.GrantID != all.GrantID ||
+		rev.Resource != all.Resource.Path || !slices.Equal(rev.Invalidated, []string{all.Secrets.AccessDigest}) {
 		t.Fatal(err)
 	}
 	if _, err := s.RevokeMCP(ctx, "", replacement.Secrets.AccessDigest); err != nil {

@@ -87,6 +87,7 @@ func (s *Store) ConnectMCP(ctx context.Context, in domain.MCPConnect) (domain.MC
 		if err = addMCPRefresh(ctx, q, in.GrantID, in.Secrets); err != nil {
 			return err
 		}
+		out.Replaced = previous
 		for _, id := range previous {
 			digests, err := revokeGrant(ctx, q, sqlc.LockOAuthGrantParams{GrantID: id, Account: code.AccountID})
 			if err != nil {
@@ -107,8 +108,8 @@ func (s *Store) MCPRefreshGrant(ctx context.Context, digest string) (string, str
 	return grant.ID, grant.Resource, notFound(err, domain.ErrMCPRefresh)
 }
 
-func (s *Store) RevokeMCP(ctx context.Context, grant, digest string) ([]string, error) {
-	var invalidated []string
+func (s *Store) RevokeMCP(ctx context.Context, grant, digest string) (domain.MCPRevocation, error) {
+	var out domain.MCPRevocation
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		if grant == "" {
@@ -130,15 +131,16 @@ func (s *Store) RevokeMCP(ctx context.Context, grant, digest string) ([]string, 
 		}
 		switch row.Resource {
 		case domain.OpenAPIResource, domain.KnowledgeResource, domain.OriginalKnowledgeResource:
-			invalidated, err = revokeGrant(ctx, q, sqlc.LockOAuthGrantParams{Account: row.Account, GrantID: row.ID})
+			out.GrantID, out.Resource = row.ID, row.Resource
+			out.Invalidated, err = revokeGrant(ctx, q, sqlc.LockOAuthGrantParams{Account: row.Account, GrantID: row.ID})
 			return err
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return domain.MCPRevocation{}, err
 	}
-	return invalidated, nil
+	return out, nil
 }
 
 // Acquire the grant before its refresh and bearer rows, as in disconnect.

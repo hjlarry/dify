@@ -20,18 +20,35 @@ func (c *Console) MCPResources() []domain.MCPResource {
 	}
 }
 
-func (c *Console) DisconnectMCP(ctx context.Context, account, id string, resources []string) error {
+func (c *Console) DisconnectMCP(ctx context.Context, account, id string, resource domain.MCPResource) error {
 	grant, err := uuid.Parse(id)
 	if err != nil {
 		return domain.ErrMCPConnection
 	}
-	digests, err := c.Accounts.RevokeMCPConnection(ctx, account, grant.String(), resources)
+	digests, err := c.Accounts.RevokeMCPConnection(ctx, account, grant.String(), resource.Paths())
 	if err != nil {
 		return err
 	}
 	if err = c.Sessions.InvalidateOAuth(ctx, digests...); err != nil {
 		slog.WarnContext(ctx, "OAuth cache invalidation failed after disconnect", "grant_id", grant.String())
 	}
-	slog.InfoContext(ctx, "MCP connection disconnected", "audit", true, "grant_id", grant.String(), "account_id", account)
+	auditMCPRevoked(ctx, resource.Path, grant.String(), "disconnected")
 	return nil
+}
+
+// Both URL aliases identify the same knowledge service in the audit stream.
+func mcpAuditPrefix(resource string) string {
+	if resource == domain.KnowledgeResource || resource == domain.OriginalKnowledgeResource {
+		return "knowledge_agent."
+	}
+	return "openapi_mcp."
+}
+
+func auditMCPCreated(ctx context.Context, resource, grant, account string, tenant *string, kind string) {
+	slog.InfoContext(ctx, mcpAuditPrefix(resource)+"grant_created", "audit", true, "grant_id", grant,
+		"account_id", account, "tenant_id", tenant, "kind", kind)
+}
+
+func auditMCPRevoked(ctx context.Context, resource, grant, reason string) {
+	slog.InfoContext(ctx, mcpAuditPrefix(resource)+"grant_revoked", "audit", true, "grant_id", grant, "reason", reason)
 }

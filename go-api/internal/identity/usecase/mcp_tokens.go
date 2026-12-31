@@ -135,6 +135,10 @@ func (c *Console) exchangeMCPCode(ctx context.Context, form map[string]any, issu
 		}
 		return empty, err
 	}
+	auditMCPCreated(ctx, resource.Path, grant, payload.AccountID, payload.TenantID, "oauth")
+	for _, old := range update.Replaced {
+		auditMCPRevoked(ctx, resource.Path, old, "replaced")
+	}
 	// A second redemption can arrive before the grant is visible. Finish
 	// replay handling after commit even if the request has disconnected.
 	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -142,7 +146,11 @@ func (c *Console) exchangeMCPCode(ctx context.Context, form map[string]any, issu
 	c.invalidateMCP(after, update.Invalidated)
 	replayed, err := c.Sessions.MCPCodeReplayed(after, code)
 	if err != nil || replayed {
-		if revoke := c.revokeMCP(after, grant, ""); revoke != nil {
+		reason := "authorization_code_replayed"
+		if err != nil {
+			reason = "replay_check_failed"
+		}
+		if revoke := c.revokeMCP(after, grant, "", reason); revoke != nil {
 			return empty, revoke
 		}
 		if err != nil {
@@ -162,7 +170,7 @@ func (c *Console) rejectSpentCode(ctx context.Context, code string) error {
 	if grant == "" {
 		return domain.Reject(400, "invalid_grant", "The authorization code is invalid or expired")
 	}
-	if err = c.revokeMCP(ctx, grant, ""); err != nil {
+	if err = c.revokeMCP(ctx, grant, "", "authorization_code_replayed"); err != nil {
 		return err
 	}
 	return errReplayedCode
@@ -174,12 +182,15 @@ func (c *Console) invalidateMCP(ctx context.Context, hashes []string) {
 	}
 }
 
-func (c *Console) revokeMCP(ctx context.Context, grant, digest string) error {
-	hashes, err := c.Accounts.RevokeMCP(ctx, grant, digest)
+func (c *Console) revokeMCP(ctx context.Context, grant, digest, reason string) error {
+	rev, err := c.Accounts.RevokeMCP(ctx, grant, digest)
 	if err != nil {
 		return err
 	}
-	c.invalidateMCP(ctx, hashes)
+	if rev.GrantID != "" {
+		auditMCPRevoked(ctx, rev.Resource, rev.GrantID, reason)
+		c.invalidateMCP(ctx, rev.Invalidated)
+	}
 	return nil
 }
 
@@ -187,7 +198,7 @@ func (c *Console) RevokeMCPToken(ctx context.Context, token string) error {
 	if token == "" {
 		return domain.Reject(400, "invalid_request", "token is required")
 	}
-	return c.revokeMCP(ctx, "", domain.OAuthDigest(token))
+	return c.revokeMCP(ctx, "", domain.OAuthDigest(token), "client_revocation")
 }
 
 func (c *Console) rotateMCP(ctx context.Context, form map[string]any, issuer string) (MCPTokens, error) {
@@ -215,6 +226,9 @@ func (c *Console) rotateMCP(ctx context.Context, form map[string]any, issuer str
 		return empty, err
 	}
 	update, err := c.Accounts.RotateMCP(ctx, domain.MCPRotation{GrantID: grant, RefreshDigest: digest, ClientID: client, CorrectResource: target == "" || resource.NamesURL(issuer, target), Resource: resource, Secrets: secrets})
+	if errors.Is(err, domain.ErrMCPRefreshReused) {
+		auditMCPRevoked(ctx, resource.Path, grant, "refresh_token_reused")
+	}
 	c.invalidateMCP(ctx, update.Invalidated)
 	if err != nil {
 		return empty, err
