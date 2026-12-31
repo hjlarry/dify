@@ -19,6 +19,17 @@ func TestStoredTiDBVector(t *testing.T) {
 	exerciseMySQLVector(t, &adapter.MySQLVector{Backend: "tidb_vector", User: os.Getenv("VDB_TEST_USER"), CAFile: os.Getenv("SSL_CERT_FILE")})
 }
 
+func TestStoredAlibabaCloudMySQL(t *testing.T) {
+	v := &adapter.MySQLVector{Backend: "alibabacloud_mysql", User: os.Getenv("VDB_TEST_USER"), Charset: "utf8mb4", MaxConnections: 2, CAFile: os.Getenv("VDB_TEST_CA")}
+	exerciseMySQLVector(t, v)
+	v.Metric = "euclidean"
+	k := domain.Index{Backend: v.Backend, Tenant: "test", Dataset: original, Collection: "LegacyEuclidean"}
+	rows, err := v.Search(t.Context(), k, domain.VectorQuery{Vector: []float64{1, 0}, Limit: 2, Documents: []string{original}})
+	if err != nil || len(rows) != 1 || rows[0].Score < .5278 || rows[0].Score > .528 {
+		t.Fatal(rows, err)
+	}
+}
+
 func TestStoredOceanBase(t *testing.T) {
 	v := &adapter.MySQLVector{Backend: "oceanbase", User: os.Getenv("VDB_TEST_USER"), FullText: true, OceanBase: adapter.OceanBaseOptions{EFSearch: 80, BatchSize: 28, RefreshThreshold: 200}}
 	exerciseMySQLVector(t, v)

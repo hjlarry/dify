@@ -32,6 +32,8 @@ type MySQLVector struct {
 	Metric                        string
 	HNSWM                         int
 	OceanBase                     OceanBaseOptions
+	Charset                       string
+	MaxConnections                int
 
 	mu   sync.Mutex
 	pool *sql.DB
@@ -63,7 +65,17 @@ func (v *MySQLVector) connector(database string) (driver.Connector, error) {
 	cfg.Net, cfg.Addr = "tcp", net.JoinHostPort(v.Host, strconv.Itoa(v.Port))
 	cfg.Timeout, cfg.ReadTimeout, cfg.WriteTimeout = 10*time.Second, 120*time.Second, 30*time.Second
 	cfg.InterpolateParams = true
-	if v.Backend == "tidb_vector" {
+	if v.Backend == "alibabacloud_mysql" && v.Charset != "" {
+		switch strings.ToLower(v.Charset) {
+		case "utf8", "utf8mb3", "utf8mb4":
+			if err := cfg.Apply(mysql.Charset(v.Charset, "")); err != nil {
+				return nil, domain.ErrVectorRoute
+			}
+		default:
+			return nil, domain.ErrVectorRoute
+		}
+	}
+	if v.Backend == "tidb_vector" || v.CAFile != "" {
 		cfg.TLS = &tls.Config{ServerName: v.Host, MinVersion: tls.VersionTLS12}
 		if v.CAFile != "" {
 			pem, err := os.ReadFile(v.CAFile)
@@ -85,7 +97,11 @@ func (v *MySQLVector) connect(ctx context.Context, write bool) (*sql.Conn, error
 			return nil, domain.ErrVectorRoute
 		}
 		v.pool = sql.OpenDB(connector)
-		v.pool.SetMaxOpenConns(8)
+		if v.MaxConnections > 0 {
+			v.pool.SetMaxOpenConns(v.MaxConnections)
+		} else {
+			v.pool.SetMaxOpenConns(8)
+		}
 		if v.Backend == "oceanbase" && v.OceanBase.PoolSize > 0 {
 			v.pool.SetMaxIdleConns(v.OceanBase.PoolSize)
 			total := v.OceanBase.PoolSize + v.OceanBase.MaxOverflow
@@ -130,6 +146,17 @@ func (v *MySQLVector) open(ctx context.Context, k domain.Index, write bool) (mys
 		c.content, c.vector, c.metric = "document", "embedding", "l2"
 	case "tidb_vector":
 		c.content, c.vector, c.metric = "text", "vector", "cosine"
+	case "alibabacloud_mysql":
+		c.content, c.vector = "text", "embedding"
+		if c.metric == "" {
+			c.metric = "cosine"
+		}
+		if c.hnswM == 0 {
+			c.hnswM = 6
+		}
+		if (c.metric != "cosine" && c.metric != "euclidean") || c.hnswM < 1 || v.MaxConnections < 0 {
+			return mysqlCollection{}, domain.ErrVectorRoute
+		}
 	case "oceanbase":
 		c.content, c.vector, c.meta = "text", "vector", "metadata"
 		if err := c.configureOceanBase(v.OceanBase); err != nil {
@@ -155,6 +182,8 @@ func (c mysqlCollection) documentField() string {
 
 func (c mysqlCollection) ensure(ctx context.Context, dim int) error {
 	switch c.backend {
+	case "alibabacloud_mysql":
+		return c.ensureAlibabaCloud(ctx, dim)
 	case "oceanbase":
 		return c.ensureOceanBase(ctx, dim)
 	case "tidb_vector":
@@ -237,6 +266,10 @@ func (v *MySQLVector) Upsert(ctx context.Context, k domain.Index, points []domai
 	if err = c.remove(ctx, tx, ids); err != nil {
 		return err
 	}
+	values := "(?,?,?,?),"
+	if c.backend == "alibabacloud_mysql" {
+		values = "(?,?,?,VEC_FromText(?)),"
+	}
 	for batch := range slices.Chunk(points, c.batch) {
 		args := make([]any, 0, 4*len(batch))
 		for _, p := range batch {
@@ -250,7 +283,7 @@ func (v *MySQLVector) Upsert(ctx context.Context, k domain.Index, points []domai
 			}
 			args = append(args, p.Node, p.Content, string(meta), string(vec))
 		}
-		stmt := "INSERT INTO " + c.table + " (id," + c.content + "," + c.meta + "," + c.vector + ") VALUES " + strings.TrimSuffix(strings.Repeat("(?,?,?,?),", len(batch)), ",")
+		stmt := "INSERT INTO " + c.table + " (id," + c.content + "," + c.meta + "," + c.vector + ") VALUES " + strings.TrimSuffix(strings.Repeat(values, len(batch)), ",")
 		if _, err = tx.ExecContext(ctx, stmt, args...); err != nil {
 			return vectorDBError(ctx, err)
 		}
@@ -310,14 +343,18 @@ func (v *MySQLVector) Search(ctx context.Context, k domain.Index, q domain.Vecto
 		var p domain.Point
 		var id string
 		var raw []byte
-		var distance float64
+		var distance sql.NullFloat64
 		if err := rows.Scan(&id, &p.Content, &raw, &distance); err != nil {
 			return nil, vectorDBError(ctx, err)
 		}
 		if json.Unmarshal(raw, &p.VectorMetadata) != nil || p.Node == "" || p.Document == "" || id != p.Node || p.Dataset != k.Dataset || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Document) {
 			continue
 		}
-		p.Score = c.score(distance, len(q.Vector) > 0)
+		if !distance.Valid {
+			// A nullable distance has no ranking (e.g. an unusable embedding).
+			continue
+		}
+		p.Score = c.score(distance.Float64, len(q.Vector) > 0)
 		if p.Score >= q.Threshold {
 			out = append(out, p)
 		}
@@ -439,6 +476,11 @@ func (c mysqlCollection) searchRows(ctx context.Context, q domain.VectorQuery) (
 			expr = "l2_distance(embedding,?)"
 		case "tidb_vector":
 			expr = "VEC_COSINE_DISTANCE(vector,?)"
+		case "alibabacloud_mysql":
+			expr = "VEC_DISTANCE_COSINE(embedding,VEC_FromText(?))"
+			if c.metric == "euclidean" {
+				expr = "VEC_DISTANCE_EUCLIDEAN(embedding,VEC_FromText(?))"
+			}
 		case "oceanbase":
 			if c.ocean.EFSearch > 0 {
 				if _, err := c.ExecContext(ctx, "SET @@ob_hnsw_ef_search = ?", c.ocean.EFSearch); err != nil {
@@ -463,6 +505,9 @@ func (c mysqlCollection) searchRows(ctx context.Context, q domain.VectorQuery) (
 			expr, arg, order = "MATCH(document) AGAINST(? IN BOOLEAN MODE)", "+"+q.Text, ""
 		case "tidb_vector":
 			expr = "FTS_MATCH_WORD(?,text)"
+			filter = expr
+		case "alibabacloud_mysql":
+			expr = "MATCH(text) AGAINST(? IN NATURAL LANGUAGE MODE)"
 			filter = expr
 		case "oceanbase":
 			if ok, err := c.hybridOceanBase(ctx); err != nil || !ok {
@@ -495,7 +540,7 @@ func (c mysqlCollection) score(value float64, semantic bool) float64 {
 		return value
 	}
 	switch c.metric {
-	case "l2":
+	case "l2", "euclidean":
 		return 1 / (1 + value)
 	case "inner_product":
 		// 1.21.1 orders positive inner_product ascending, then negates it.

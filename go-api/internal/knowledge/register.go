@@ -203,6 +203,12 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		ocean.OceanBase.MaxOverflow = -1
 	}
 	return map[string]domain.VectorStore{
+		"alibabacloud_mysql": &adapter.MySQLVector{
+			Backend: "alibabacloud_mysql", Host: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_HOST"), "localhost"), Port: setting("ALIBABACLOUD_MYSQL_PORT", 3306),
+			User: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_USER"), "root"), Password: os.Getenv("ALIBABACLOUD_MYSQL_PASSWORD"), Database: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_DATABASE"), "dify"),
+			MaxConnections: setting("ALIBABACLOUD_MYSQL_MAX_CONNECTION", 5), Charset: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_CHARSET"), "utf8mb4"),
+			Metric: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_DISTANCE_FUNCTION"), "cosine"), HNSWM: setting("ALIBABACLOUD_MYSQL_HNSW_M", 6), CAFile: os.Getenv("ALIBABACLOUD_MYSQL_CA_FILE"),
+		},
 		"oceanbase": ocean, "seekdb": ocean,
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
 		"pgvecto-rs":  &adapter.PGVectoRS{VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("PGVECTO_RS_HOST"), "localhost"), Port: setting("PGVECTO_RS_PORT", 5431), User: cmp.Or(os.Getenv("PGVECTO_RS_USER"), "postgres"), Password: os.Getenv("PGVECTO_RS_PASSWORD"), Database: cmp.Or(os.Getenv("PGVECTO_RS_DATABASE"), "postgres"), Min: 1, Max: 5}},
