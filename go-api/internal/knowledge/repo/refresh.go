@@ -98,7 +98,7 @@ func (s *Store) verifyWork(ctx context.Context, q *sqlc.Queries, j domain.Job, a
 	if err != nil {
 		return err
 	}
-	if !current.Index.SameStore(w.Index) || !reflect.DeepEqual(current.Source, w.Source) || !reflect.DeepEqual(current.Segments, w.Segments) || current.Current != w.Current || current.Initial != w.Initial {
+	if !w.Index.CanPin(current.Index) || !reflect.DeepEqual(current.Source, w.Source) || !reflect.DeepEqual(current.Segments, w.Segments) || current.Current != w.Current || current.Initial != w.Initial {
 		return domain.ErrIndexChanged
 	}
 	if w.Current {

@@ -40,7 +40,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		// Both drivers default to 1/(1+L2 distance).
 		minScore = .5278
 	}
-	if k.Backend == "opensearch" {
+	if k.Backend == "opensearch" || k.Backend == "lindorm" {
 		// L2 score is 1/(1+squared distance), here 1/1.8.
 		minScore = .555
 	}
@@ -99,6 +99,10 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	}
 	k.Collection = "NewCollection"
+	if k.Lindorm.Shared {
+		// Logical collections can share a shard and therefore share its _id namespace.
+		p.Node = secondary
+	}
 	if err = store.Upsert(ctx, k, []domain.Point{p}); err != nil {
 		t.Fatal("create", err)
 	}
@@ -107,7 +111,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		probe = domain.VectorQuery{Vector: []float64{1, 0}, Limit: 1}
 	}
 	found, err = store.Search(ctx, k, probe)
-	if err != nil || len(found) != 1 || found[0].Node != node {
+	if err != nil || len(found) != 1 || found[0].Node != p.Node {
 		t.Fatal("new collection search", found, err)
 	}
 }

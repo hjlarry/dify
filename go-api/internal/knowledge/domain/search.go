@@ -11,6 +11,7 @@ import (
 type Index struct {
 	Backend                                                 string
 	Pinned                                                  bool
+	Lindorm                                                 LindormLayout
 	Tenant, Dataset, Name, Description, Provider, Technique string
 	Model, ModelProvider, Collection                        string
 	Multimodal                                              bool

@@ -106,6 +106,9 @@ func (s *Service) migrateVectors(ctx context.Context, store VectorMigrationStore
 		if err != nil {
 			return err
 		}
+		if err = k.BindDimension(embedded); err != nil {
+			return err
+		}
 		e.Stage = "upsert"
 		if err = index.StageMigrationPoints(ctx, k, embedded); err != nil {
 			return err
@@ -122,6 +125,24 @@ func (s *Service) migrateVectors(ctx context.Context, store VectorMigrationStore
 	}
 	// No transaction spans model or vector backend I/O. A failed migration
 	// leaves the old route intact and can be replayed on the same point IDs.
+	if k.Backend == "lindorm" && len(ids) == 0 {
+		// Preserve the legacy factory's dimension probe only when there is
+		// no actual document embedding from which to infer the layout.
+		e.Stage = "embedding"
+		model, e := s.model(ctx, a, "text-embedding", k.ModelProvider, k.Model)
+		if e != nil {
+			return e
+		}
+		vectors, e := s.embed(ctx, model, "query", []string{"hello word"}, nil)
+		if e != nil {
+			return e
+		}
+		if len(vectors) != 1 || len(vectors[0]) == 0 {
+			return domain.ErrEmbedding
+		}
+		k.Lindorm.Dimension = len(vectors[0])
+	}
+	plan.Target = k
 	e.Stage = "recheck"
 	if err = store.CheckVectorMigration(ctx, plan, stamp, false); err != nil {
 		return err

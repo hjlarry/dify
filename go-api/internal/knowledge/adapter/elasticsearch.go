@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,22 +19,39 @@ import (
 // mappings are independent of the external KnowledgeFS index contract.
 type elasticIndex struct {
 	elasticClient
-	name, dataset string
+	name, dataset, routing string
+	layout                 domain.LindormLayout
+	queryTimeout           time.Duration
 }
 
 func (c Elasticsearch) legacy(k domain.Index) (elasticIndex, error) {
-	if k.Backend != "elasticsearch" && k.Backend != "elasticsearch-ja" && k.Backend != "huawei_cloud" || !collectionName.MatchString(k.Collection) || k.Collection[0] == '_' || k.Dataset == "" || k.Tenant == "" {
+	if k.Backend != "elasticsearch" && k.Backend != "elasticsearch-ja" && k.Backend != "huawei_cloud" && k.Backend != "lindorm" || !collectionName.MatchString(k.Collection) || k.Collection[0] == '_' || k.Dataset == "" || k.Tenant == "" {
 		return elasticIndex{}, domain.ErrVectorRoute
 	}
 	if k.Backend == "huawei_cloud" {
 		h, err := c.huaweiClient()
-		return elasticIndex{h, strings.ToLower(k.Collection), k.Dataset}, err
+		return elasticIndex{elasticClient: h, name: strings.ToLower(k.Collection), dataset: k.Dataset}, err
+	}
+	if k.Backend == "lindorm" {
+		if !k.Lindorm.Valid() {
+			return elasticIndex{}, domain.ErrVectorRoute
+		}
+		h, e := c.client()
+		idx := elasticIndex{elasticClient: h, name: strings.ToLower(k.Collection), dataset: k.Dataset, layout: k.Lindorm, queryTimeout: c.LindormTimeout}
+		if idx.layout.Shared {
+			if idx.layout.Dimension <= 0 {
+				return elasticIndex{}, domain.ErrVectorRoute
+			}
+			idx.routing = idx.name
+			idx.name = "ugc_index_" + strconv.Itoa(idx.layout.Dimension) + "_" + idx.layout.Method + "_" + idx.layout.Distance
+		}
+		return idx, e
 	}
 	if c.HuaweiHosts != "" {
 		return elasticIndex{}, domain.ErrVectorRoute
 	}
 	h, err := c.client()
-	return elasticIndex{h, strings.ToLower(k.Collection), k.Dataset}, err
+	return elasticIndex{elasticClient: h, name: strings.ToLower(k.Collection), dataset: k.Dataset}, err
 }
 
 // CSS accepts multiple nodes from one cluster. Retry only configured
@@ -102,6 +120,18 @@ func legacyElasticMapping(backend string, dim int) fields {
 	return doc
 }
 
+func (c elasticIndex) mapping(backend string, dim int) fields {
+	if backend != "lindorm" {
+		return legacyElasticMapping(backend, dim)
+	}
+	return fields{
+		"settings": fields{"index": fields{"knn": true, "knn_routing": c.layout.Shared}},
+		"mappings": fields{"properties": fields{
+			"page_content": fields{"type": "text"},
+			"vector":       fields{"type": "knn_vector", "dimension": dim, "method": fields{"name": c.layout.Method, "space_type": c.layout.Distance, "engine": "lvector"}},
+		}},
+	}
+}
 func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error {
 	var all map[string]elasticMapping
 	path := "/" + c.name
@@ -109,7 +139,7 @@ func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error
 	if errors.Is(err, errNoCollection) {
 		// Creation may race another ingester. Re-read the actual mapping before writing.
 		var result struct{ Acknowledged bool }
-		err = c.request(ctx, "PUT", path, legacyElasticMapping(backend, dim), &result)
+		err = c.request(ctx, "PUT", path, c.mapping(backend, dim), &result)
 		if err == nil && result.Acknowledged {
 			return nil
 		}
@@ -124,7 +154,10 @@ func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error
 	if len(all) != 1 || m.Source.Enabled != nil && !*m.Source.Enabled || props["page_content"].Type != "text" {
 		return domain.ErrVectorRoute
 	}
-	if backend == "opensearch" {
+	if backend == "opensearch" || backend == "lindorm" {
+		if backend == "lindorm" && (v.Method.Engine != "lvector" || v.Method.Name != c.layout.Method || v.Method.Space != c.layout.Distance) {
+			return domain.ErrVectorRoute
+		}
 		if v.Type != "knn_vector" {
 			return domain.ErrVectorRoute
 		}
@@ -173,7 +206,18 @@ func (c elasticIndex) hits(ctx context.Context, req fields) ([]elasticHit, error
 
 func (c elasticIndex) searchPage(ctx context.Context, req fields) (elasticHits, error) {
 	var r elasticHits
-	if err := c.request(ctx, "POST", "/"+c.name+"/_search", req, &r); err != nil {
+	path := "/" + c.name + "/_search"
+	params := url.Values{}
+	if c.routing != "" {
+		params.Set("routing", c.routing)
+	}
+	if c.queryTimeout > 0 {
+		params.Set("timeout", strconv.FormatInt(max(1, c.queryTimeout.Milliseconds()), 10)+"ms")
+	}
+	if len(params) > 0 {
+		path += "?" + params.Encode()
+	}
+	if err := c.request(ctx, "POST", path, req, &r); err != nil {
 		return r, err
 	}
 	if r.TimedOut || r.Shards.Failed != 0 || r.Hits.Hits == nil {
@@ -190,6 +234,7 @@ type elasticHit struct {
 	Score  float64 `json:"_score"`
 	Source struct {
 		Metadata domain.VectorMetadata `json:"metadata"`
+		Routing  string                `json:"routing_field"`
 		Content  string                `json:"page_content"`
 		Vector   []float64             `json:"vector"`
 	} `json:"_source"`
@@ -203,12 +248,22 @@ func (c elasticIndex) filter(documents []string) []fields {
 	}}}
 	filter := []fields{owner}
 	if len(documents) > 0 {
-		filter = append(filter, fields{"terms": fields{"metadata.document_id": documents}})
+		key := "metadata.document_id"
+		if c.layout.Method != "" {
+			key += ".keyword"
+		}
+		filter = append(filter, fields{"terms": fields{key: documents}})
+	}
+	if c.routing != "" {
+		filter = append(filter, fields{"term": fields{"routing_field.keyword": c.routing}})
 	}
 	return filter
 }
 
 func (v Elasticsearch) Search(ctx context.Context, k domain.Index, q domain.VectorQuery) ([]domain.Point, error) {
+	if k.Backend == "lindorm" && !k.Pinned && k.Lindorm.Dimension == 0 {
+		return nil, nil
+	}
 	c, err := v.legacy(k)
 	if err != nil {
 		return nil, err
@@ -229,7 +284,13 @@ func (c elasticIndex) searchPoints(ctx context.Context, q domain.VectorQuery, ba
 			{"terms": fields{"metadata.document_id.keyword": q.Documents}}, filters[1],
 		}}}
 	}
-	if len(q.Vector) > 0 && backend == "huawei_cloud" {
+	if len(q.Vector) > 0 && backend == "lindorm" {
+		if c.layout.Dimension > 0 && len(q.Vector) != c.layout.Dimension {
+			return nil, domain.ErrEmbedding
+		}
+		req["query"] = fields{"knn": fields{"vector": fields{"vector": q.Vector, "k": q.Limit, "filter": fields{"bool": fields{"must": filters}}}}}
+		req["ext"] = fields{"lvector": fields{"filter_type": "pre_filter"}}
+	} else if len(q.Vector) > 0 && backend == "huawei_cloud" {
 		req["query"] = fields{"vector": fields{"vector": fields{"vector": q.Vector, "topk": q.Limit, "filter": fields{"bool": fields{"filter": filters}}}}}
 	} else if len(q.Vector) > 0 && openSearch {
 		if len(q.Documents) > 0 {
@@ -249,7 +310,7 @@ func (c elasticIndex) searchPoints(ctx context.Context, q domain.VectorQuery, ba
 	var out []domain.Point
 	for _, hit := range hits {
 		p := hit.Source
-		if p.Metadata.Dataset != c.dataset || p.Metadata.Node == "" || !openSearch && p.Metadata.Node != hit.ID || p.Metadata.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Metadata.Document) {
+		if c.routing != "" && p.Routing != c.routing || p.Metadata.Dataset != c.dataset || p.Metadata.Node == "" || !openSearch && p.Metadata.Node != hit.ID || p.Metadata.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Metadata.Document) {
 			continue
 		}
 		score := 0.0
@@ -272,7 +333,11 @@ type elasticState struct {
 
 func (c elasticIndex) states(ctx context.Context, ids []string) ([]elasticState, error) {
 	var reply struct{ Docs []elasticState }
-	err := c.request(ctx, "POST", "/"+c.name+"/_mget?_source_includes=metadata", fields{"ids": ids}, &reply)
+	path := "/" + c.name + "/_mget?_source_includes=metadata"
+	if c.routing != "" {
+		path += ",routing_field&routing=" + url.QueryEscape(c.routing)
+	}
+	err := c.request(ctx, "POST", path, fields{"ids": ids}, &reply)
 	if err != nil {
 		return nil, err
 	}
@@ -316,10 +381,13 @@ func (c elasticIndex) write(ctx context.Context, ids []string, points []domain.P
 	expected := make([]elasticOp, 0, len(ids))
 	for i, state := range current {
 		meta := fields{"_index": c.name, "_id": state.ID}
+		if c.routing != "" {
+			meta["routing"] = c.routing
+		}
 		op := "create"
 		if *state.Found {
 			m := state.Source.Metadata
-			if m.Dataset != c.dataset || m.Node != state.ID {
+			if c.routing != "" && state.Source.Routing != c.routing || m.Dataset != c.dataset || m.Node != state.ID {
 				if points == nil {
 					continue
 				}
@@ -338,7 +406,11 @@ func (c elasticIndex) write(ctx context.Context, ids []string, points []domain.P
 		}
 		if points != nil {
 			p := points[i]
-			if enc.Encode(fields{"page_content": p.Content, "vector": p.Vector, "metadata": p.VectorMetadata}) != nil {
+			record := fields{"page_content": p.Content, "vector": p.Vector, "metadata": p.VectorMetadata}
+			if c.routing != "" {
+				record["routing_field"] = c.routing
+			}
+			if enc.Encode(record) != nil {
 				return domain.ErrEmbedding
 			}
 		}
@@ -362,6 +434,9 @@ func (v Elasticsearch) Upsert(ctx context.Context, k domain.Index, points []doma
 	if err != nil {
 		return err
 	}
+	if c.layout.Dimension > 0 && c.layout.Dimension != len(points[0].Vector) {
+		return domain.ErrEmbedding
+	}
 	if err = c.ensure(ctx, k.Backend, len(points[0].Vector)); err != nil {
 		return err
 	}
@@ -375,7 +450,7 @@ func (v Elasticsearch) Upsert(ctx context.Context, k domain.Index, points []doma
 }
 
 func (v Elasticsearch) Delete(ctx context.Context, k domain.Index, ids []string) error {
-	if len(ids) == 0 {
+	if len(ids) == 0 || k.Backend == "lindorm" && !k.Pinned && k.Lindorm.Dimension == 0 {
 		return nil
 	}
 	c, err := v.legacy(k)
@@ -414,6 +489,10 @@ func (v Elasticsearch) VerifyAndPrune(ctx context.Context, k domain.Index, nodes
 	}
 	const size = 256
 	req := fields{"size": size, "_source": []string{"metadata"}, "sort": []string{"metadata.doc_id"}, "query": fields{"bool": fields{"filter": c.filter(nil)}}}
+	if k.Backend == "lindorm" {
+		req["sort"] = []string{"metadata.doc_id.keyword"}
+		req["_source"] = []string{"metadata", "routing_field"}
+	}
 	var stale []string
 	after := ""
 	for {
@@ -423,7 +502,7 @@ func (v Elasticsearch) VerifyAndPrune(ctx context.Context, k domain.Index, nodes
 		}
 		for _, hit := range hits {
 			m := hit.Source.Metadata
-			if hit.ID <= after || m.Dataset != k.Dataset || m.Node != hit.ID {
+			if c.routing != "" && hit.Source.Routing != c.routing || hit.ID <= after || m.Dataset != k.Dataset || m.Node != hit.ID {
 				return domain.ErrVectorStore
 			}
 			after = hit.ID

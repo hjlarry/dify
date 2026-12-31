@@ -25,6 +25,7 @@ type Store struct {
 	Pool            *pgxpool.Pool
 	VectorPrefix    string
 	VectorStore     string
+	Lindorm         domain.LindormLayout
 	VectorWhitelist bool
 }
 

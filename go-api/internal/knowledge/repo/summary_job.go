@@ -93,8 +93,7 @@ func (s *Store) StageSummary(ctx context.Context, j domain.Job, a domain.Scope, 
 		if n != 1 {
 			return domain.ErrIndexChanged
 		}
-		return promote(ctx, q, j, "refresh", object{"segments": []string{seg.ID}, "summary_id": id, "summary_node": node, "nodes": old,
-			"collection": w.Index.Collection, "backend": w.Index.Backend})
+		return promote(ctx, q, j, "refresh", w.Index.VectorDetails(object{"segments": []string{seg.ID}, "summary_id": id, "summary_node": node, "nodes": old}))
 	})
 }
 

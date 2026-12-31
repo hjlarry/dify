@@ -117,3 +117,37 @@ func TestVectorCollectionCasing(t *testing.T) {
 		t.Fatal(index, err)
 	}
 }
+
+func TestLindormRouteAcrossConfigChange(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Open(t)
+	a := domain.Scope{Tenant: uuid.NewString(), Dataset: uuid.NewString(), Account: uuid.NewString()}
+	pgtest.Exec(t, db, `INSERT INTO datasets(id,tenant_id,name,created_by,indexing_technique) VALUES($1,$2,'new',$3,'high_quality')`, a.Dataset, a.Tenant, a.Account)
+	store := repo.Store{Pool: db, VectorStore: "lindorm", Lindorm: domain.LindormLayout{Shared: true, Method: "hnsw", Distance: "l2"}}
+	plan, err := store.VectorDestination(ctx, a)
+	if err != nil || plan.Target.Lindorm != store.Lindorm {
+		t.Fatal(plan, err)
+	}
+	stamp, err := store.WalkMigrationPoints(ctx, plan.Target, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.CheckVectorMigration(ctx, plan, stamp, true); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal("unresolved dimension", err)
+	}
+	plan.Target.Lindorm.Dimension = 768
+	if err = store.CheckVectorMigration(ctx, plan, stamp, true); err != nil {
+		t.Fatal(err)
+	}
+	store.Lindorm = domain.LindormLayout{Method: "flat", Distance: "innerproduct"}
+	index, err := store.Index(ctx, a.Tenant, a.Dataset)
+	if err != nil || !index.Pinned || !index.SameStore(plan.Target) {
+		t.Fatal(index, err)
+	}
+	pgtest.Exec(t, db, `UPDATE datasets SET index_struct='{"type":"lindorm","vector_store":{"class_prefix":"Separate"}}' WHERE id=$1`, a.Dataset)
+	store.Lindorm.Shared = true
+	index, err = store.Index(ctx, a.Tenant, a.Dataset)
+	if err != nil || index.Lindorm.Shared || index.Collection != "Separate" {
+		t.Fatal(index, err)
+	}
+}

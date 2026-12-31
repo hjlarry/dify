@@ -51,6 +51,14 @@ func (s *Store) index(ctx context.Context, q *sqlc.Queries, tenant, dataset stri
 		k.Collection = domain.Text(domain.Child(route["vector_store"])["class_prefix"])
 		k.Pinned = true
 	}
+	if k.Backend == "lindorm" {
+		k.Lindorm = s.Lindorm
+		if k.Pinned {
+			if e := k.RestoreLindorm(route); e != nil {
+				return k, e
+			}
+		}
+	}
 	// Only Qdrant shares a collection binding between datasets. The
 	// collection prefix persisted on older unbound datasets still applies.
 	if k.Backend == "qdrant" && r.HasBinding {
@@ -197,18 +205,25 @@ func (s *Store) PinIndex(ctx context.Context, j domain.Job, want domain.Index) e
 		if err != nil {
 			return err
 		}
-		if !k.SameStore(want) {
+		if !k.CanPin(want) {
 			return domain.ErrIndexChanged
 		}
 		if k.Pinned || k.Technique != "high_quality" {
 			return nil
 		}
-		return setVectorRoute(ctx, q, k)
+		return setVectorRoute(ctx, q, want)
 	})
 }
 
 func vectorRoute(k domain.Index) ([]byte, error) {
-	return json.Marshal(object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}})
+	route := object{"type": k.Backend, "vector_store": object{"class_prefix": k.Collection}}
+	if k.Backend == "lindorm" {
+		if !k.Lindorm.Valid() || k.Lindorm.Dimension == 0 {
+			return nil, domain.ErrVectorRoute
+		}
+		k.Lindorm.Save(route)
+	}
+	return json.Marshal(route)
 }
 
 func setVectorRoute(ctx context.Context, q *sqlc.Queries, k domain.Index) error {

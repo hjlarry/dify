@@ -52,7 +52,7 @@ func (s *Store) DisableInactiveDataset(ctx context.Context, key domain.InactiveD
 			if len(r.Nodes) == 0 && (!k.Multimodal || len(r.Files) == 0) {
 				continue
 			}
-			details := object{"auto_disable": true, "nodes": r.Nodes, "files": r.Files, "collection": k.Collection, "backend": k.Backend, "multimodal": k.Multimodal}
+			details := k.VectorDetails(object{"auto_disable": true, "nodes": r.Nodes, "files": r.Files, "multimodal": k.Multimodal})
 			if err = queue(ctx, q, domain.Scope{Tenant: key.Tenant, Dataset: key.ID}, r.Document, "purge", details); err != nil {
 				return err
 			}

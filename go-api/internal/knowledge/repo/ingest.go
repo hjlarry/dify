@@ -235,5 +235,5 @@ func (s *Store) stageSegments(ctx context.Context, q *sqlc.Queries, j domain.Job
 	if err = refreshMetadata(ctx, q, ref.Scope, []string{j.Document}); err != nil {
 		return err
 	}
-	return promote(ctx, q, j, "refresh", object{"initial": true, "batch": d.Batch, "nodes": old[0].Nodes, "files": files, "collection": k.Collection, "backend": k.Backend, "multimodal": k.Multimodal})
+	return promote(ctx, q, j, "refresh", k.VectorDetails(object{"initial": true, "batch": d.Batch, "nodes": old[0].Nodes, "files": files, "multimodal": k.Multimodal}))
 }

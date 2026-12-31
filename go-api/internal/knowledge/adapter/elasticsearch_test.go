@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
@@ -125,5 +126,54 @@ func TestLegacyElasticReads(t *testing.T) {
 	}
 	if err := v.Delete(t.Context(), k, []string{"x", "y"}); !errors.Is(err, domain.ErrVectorStore) {
 		t.Fatal("accepted mixed lookup", err)
+	}
+}
+
+func TestLindormSelection(t *testing.T) {
+	node := "node"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ugc_index_2_flat_innerproduct/_search" || r.URL.Query().Get("routing") != "vector_old" || r.URL.Query().Get("timeout") != "1500ms" {
+			t.Error(r.URL)
+		}
+		var req fields
+		if json.NewDecoder(r.Body).Decode(&req) != nil {
+			t.Error("malformed query")
+		}
+		if domain.Child(domain.Child(req["ext"])["lvector"])["filter_type"] != "pre_filter" {
+			t.Error(req)
+		}
+		knn := domain.Child(domain.Child(domain.Child(req["query"])["knn"])["vector"])
+		b, _ := json.Marshal(knn["filter"])
+		for _, want := range []string{"metadata.dataset_id.keyword", "metadata.document_id.keyword", "routing_field.keyword", "vector_old", "document"} {
+			if !strings.Contains(string(b), want) {
+				t.Error(string(b))
+			}
+		}
+		fmt.Fprint(w, `{"hits":{"hits":[
+ {"_id":"node","_score":0.9,"_source":{"routing_field":"vector_old","metadata":{"dataset_id":"ds","document_id":"document","doc_id":"node"}}},
+ {"_id":"bad","_score":0.95,"_source":{"routing_field":"other","metadata":{"dataset_id":"ds","document_id":"document","doc_id":"bad"}}}
+ ]}}`)
+	}))
+	defer server.Close()
+	v := Elasticsearch{Host: server.URL, User: "account", Password: "private", LindormTimeout: 1500 * time.Millisecond}
+	k := domain.Index{Tenant: "tenant", Dataset: "ds", Pinned: true, Collection: "Vector_Old", Backend: "lindorm", Lindorm: domain.LindormLayout{Shared: true, Dimension: 2, Distance: "innerproduct", Method: "flat"}}
+	c, err := v.legacy(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := c.mapping("lindorm", 2)
+	idx := domain.Child(domain.Child(schema["settings"])["index"])
+	props := domain.Child(domain.Child(schema["mappings"])["properties"])
+	method := domain.Child(domain.Child(props["vector"])["method"])
+	if idx["knn_routing"] != true || method["engine"] != "lvector" || method["space_type"] != "innerproduct" || method["name"] != "flat" {
+		t.Fatal(schema)
+	}
+	found, err := v.Search(t.Context(), k, domain.VectorQuery{Limit: 2, Vector: []float64{1, 0}, Documents: []string{"document"}})
+	if err != nil || len(found) != 1 || found[0].Node != node {
+		t.Fatal(err, found)
+	}
+	k.Lindorm.Dimension = 0
+	if _, err = v.legacy(k); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal(err)
 	}
 }

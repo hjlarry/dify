@@ -95,10 +95,16 @@ func (s *Service) embedPoints(ctx context.Context, a domain.Scope, w domain.Inde
 func (s *Service) writeVectors(ctx context.Context, j domain.Job, a domain.Scope, w domain.IndexWork) error {
 	k := w.Index
 	old := domain.Index{Tenant: j.Tenant, Dataset: j.Dataset, Backend: domain.Text(j.Details["backend"]), Collection: domain.Text(j.Details["collection"])}
-	if _, specified := j.Details["backend"]; !specified {
+	_, specified := j.Details["backend"]
+	if !specified {
 		old = k
 	}
-	same := old.Backend == k.Backend && old.Collection == k.Collection
+	if specified && old.Backend == "lindorm" {
+		if e := old.RestoreLindorm(j.Details); e != nil {
+			return e
+		}
+		old.Pinned = true
+	}
 	var points []domain.Point
 	var files, drop, detached []string
 	var err error
@@ -124,6 +130,10 @@ func (s *Service) writeVectors(ctx context.Context, j domain.Job, a domain.Scope
 			return domain.ErrNoChunks
 		}
 	}
+	if err = k.BindDimension(points); err != nil {
+		return err
+	}
+	same := !specified || k.SameCollection(old)
 	previous := j.IDs("nodes")
 	if j.Details["multimodal"] == true {
 		if same {

@@ -49,7 +49,7 @@ func (s *Store) rebuild(ctx context.Context, q *sqlc.Queries, a domain.Scope, ol
 		if !live && len(r.Nodes) == 0 && len(r.Files) == 0 {
 			continue
 		}
-		details := object{"settings": true, "rebuild": live, "batch": batch, "nodes": r.Nodes, "files": r.Files, "backend": old.Backend, "collection": old.Collection, "multimodal": old.Multimodal}
+		details := old.VectorDetails(object{"settings": true, "rebuild": live, "batch": batch, "nodes": r.Nodes, "files": r.Files, "multimodal": old.Multimodal})
 		if err = queue(ctx, q, a, r.Document, "refresh", details); err != nil {
 			return err
 		}

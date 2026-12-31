@@ -80,7 +80,7 @@ func (s *Store) mutateChildren(ctx context.Context, q *sqlc.Queries, r domain.Se
 		if e != nil {
 			return nil, e
 		}
-		if err = queue(ctx, q, r.Scope, r.Document, "refresh", object{"segments": []string{r.Segment}, "nodes": stale, "collection": k.Collection, "backend": k.Backend, "multimodal": k.Multimodal}); err != nil {
+		if err = queue(ctx, q, r.Scope, r.Document, "refresh", k.VectorDetails(object{"segments": []string{r.Segment}, "nodes": stale, "multimodal": k.Multimodal})); err != nil {
 			return nil, err
 		}
 	}

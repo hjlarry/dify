@@ -6,7 +6,6 @@ import (
 	"flag"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
@@ -100,7 +99,10 @@ func runVectorMigration(ctx context.Context, cfg config.Config, logger *slog.Log
 	if _, ok := b.Knowledge.Vectors[target].(domain.MigrationIndex); !ok || target == "tidb_on_qdrant" {
 		return errors.New("unsupported VECTOR_STORE for legacy knowledge migration")
 	}
-	store := &repo.Store{Pool: b.Storage.PG, VectorStore: target, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
+	store, ok := b.Knowledge.Store.(usecase.VectorMigrationStore)
+	if !ok {
+		return errors.New("knowledge repository does not support vector migration")
+	}
 	out, err := b.Knowledge.MigrateVectors(ctx, store, *dry, func(e usecase.VectorMigrationEvent) {
 		logger.Info("dataset vector migration", "tenant", e.Tenant, "dataset", e.Dataset, "source", e.Source, "target", e.Target, "stage", e.Stage, "points", e.Points)
 	})

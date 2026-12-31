@@ -101,6 +101,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
 	}
 	store := &repo.Store{Objects: deps.Objects, KeywordStorage: cmp.Or(os.Getenv("KEYWORD_DATA_SOURCE_TYPE"), "database"), Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX"), VectorStore: cmp.Or(os.Getenv("VECTOR_STORE"), "weaviate"), VectorWhitelist: strings.EqualFold(os.Getenv("VECTOR_STORE_WHITELIST_ENABLE"), "true")}
+	store.Lindorm = domain.LindormLayout{Shared: !strings.EqualFold(os.Getenv("LINDORM_USING_UGC"), "false"), Method: strings.ToLower(cmp.Or(os.Getenv("LINDORM_INDEX_TYPE"), "hnsw")), Distance: strings.ToLower(cmp.Or(os.Getenv("LINDORM_DISTANCE_TYPE"), "l2"))}
 	// Both entry points use the same factory. 1.21.1 persists "oceanbase"
 	// even when the operator specified VECTOR_STORE=seekdb.
 	if store.VectorStore == "seekdb" {
@@ -178,6 +179,10 @@ func QdrantStore() adapter.Qdrant {
 }
 
 func vectorStores(store *repo.Store) map[string]domain.VectorStore {
+	lindormTimeout, err := time.ParseDuration(os.Getenv("LINDORM_QUERY_TIMEOUT") + "s")
+	if err != nil || lindormTimeout <= 0 {
+		lindormTimeout = 2 * time.Second
+	}
 	tidb := os.Getenv("TIDB_ON_QDRANT_URL")
 	store.TiDBFallback = tidb
 	qdrant := QdrantStore()
@@ -212,6 +217,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		},
 		"oceanbase": ocean, "seekdb": ocean,
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
+		"lindorm":      adapter.Elasticsearch{Host: os.Getenv("LINDORM_URL"), Port: 30070, User: os.Getenv("LINDORM_USERNAME"), Password: os.Getenv("LINDORM_PASSWORD"), TimeoutMS: 30000, LindormTimeout: lindormTimeout},
 		"huawei_cloud": adapter.Elasticsearch{HuaweiHosts: cmp.Or(os.Getenv("HUAWEI_CLOUD_HOSTS"), "http://localhost:9200"), User: os.Getenv("HUAWEI_CLOUD_USER"), Password: os.Getenv("HUAWEI_CLOUD_PASSWORD"), CA: os.Getenv("HUAWEI_CLOUD_CA_CERTS")},
 		"pgvecto-rs":   &adapter.PGVectoRS{VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("PGVECTO_RS_HOST"), "localhost"), Port: setting("PGVECTO_RS_PORT", 5431), User: cmp.Or(os.Getenv("PGVECTO_RS_USER"), "postgres"), Password: os.Getenv("PGVECTO_RS_PASSWORD"), Database: cmp.Or(os.Getenv("PGVECTO_RS_DATABASE"), "postgres"), Min: 1, Max: 5}},
 		"relyt":        &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},

@@ -88,7 +88,7 @@ func (v OpenSearch) open(ctx context.Context, k domain.Index) (openSearchIndex, 
 	default:
 		return bad, domain.ErrVectorRoute
 	}
-	return openSearchIndex{elasticIndex{elasticClient{h}, strings.ToLower(k.Collection), k.Dataset}, serverless}, nil
+	return openSearchIndex{elasticIndex{elasticClient: elasticClient{h}, name: strings.ToLower(k.Collection), dataset: k.Dataset}, serverless}, nil
 }
 
 func (v OpenSearch) Search(ctx context.Context, k domain.Index, q domain.VectorQuery) ([]domain.Point, error) {

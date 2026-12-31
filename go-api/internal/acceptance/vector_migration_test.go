@@ -129,3 +129,51 @@ func TestVectorMigrationCommand(t *testing.T) {
 		t.Fatal(out, len(points), calls)
 	}
 }
+
+// Even an empty dataset needs a physical dimension before 1.21.1 can
+// reopen its UGC route. Exercise the command's repository wiring.
+func TestLindormEmptyMigration(t *testing.T) {
+	d, ds := legacyVectorFixture(t)
+	for _, table := range []string{"child_chunks", "document_segments"} {
+		pgtest.Exec(t, d.Storage.PG, "DELETE FROM "+table+" WHERE dataset_id=$1", ds)
+	}
+	collection := "Vector_index_" + strings.ReplaceAll(ds, "-", "_") + "_Node"
+	var mu sync.Mutex
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if r.Method != "POST" || r.URL.Path != "/ugc_index_2_flat_innerproduct/_search" || r.URL.Query().Get("routing") != strings.ToLower(collection) {
+			t.Error(r.Method, r.URL)
+		}
+		var q object
+		if json.NewDecoder(r.Body).Decode(&q) != nil {
+			t.Error("invalid query")
+		}
+		body, _ := json.Marshal(q)
+		for _, want := range []string{"metadata.dataset_id.keyword", "routing_field.keyword", "metadata.doc_id.keyword", ds, strings.ToLower(collection)} {
+			if !strings.Contains(string(body), want) {
+				t.Error(want, string(body))
+			}
+		}
+		w.Write([]byte(`{"hits":{"hits":[]}}`))
+	}))
+	defer srv.Close()
+	d.env = append(d.env, "VECTOR_STORE=lindorm", "LINDORM_URL="+srv.URL, "LINDORM_USERNAME=test", "LINDORM_PASSWORD=local", "LINDORM_USING_UGC=true", "LINDORM_INDEX_TYPE=flat", "LINDORM_DISTANCE_TYPE=innerproduct")
+	for _, expected := range []string{"migrated", "skipped"} {
+		if result := d.run("worker", "vdb-migrate", "--scope", "knowledge"); !strings.Contains(result, `"`+expected+`":1`) {
+			t.Fatal(result)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	var route string
+	if err := d.Storage.PG.QueryRow(t.Context(), "SELECT index_struct::text FROM datasets WHERE id=$1", ds).Scan(&route); err != nil || calls != 1 {
+		t.Fatal(err, calls)
+	}
+	var obj object
+	if json.Unmarshal([]byte(route), &obj) != nil || obj["using_ugc"] != true || obj["dimension"] != float64(2) || obj["index_type"] != "flat" || obj["distance_type"] != "innerproduct" || !strings.Contains(route, collection) {
+		t.Fatal(route)
+	}
+}

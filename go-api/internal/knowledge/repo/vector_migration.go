@@ -36,6 +36,9 @@ func (s *Store) vectorDestination(ctx context.Context, q *sqlc.Queries, scope do
 		return domain.VectorMigration{}, missing(err, domain.ErrIndexChanged)
 	}
 	k := domain.Index{Tenant: scope.Tenant, Dataset: scope.Dataset, Technique: "high_quality", ModelProvider: r.EmbeddingProvider, Model: r.EmbeddingModel, KeywordNumber: int(value(r.KeywordNumber)), Multimodal: r.IsMultimodal, Backend: s.VectorStore, Collection: s.datasetCollection(s.VectorStore, scope.Dataset)}
+	if k.Backend == "lindorm" {
+		k.Lindorm = s.Lindorm
+	}
 	o := domain.VectorMigration{Target: k, Actor: r.Creator, Revision: r.Revision, Busy: r.Busy}
 	var route object
 	if r.Route != "" && json.Unmarshal([]byte(r.Route), &route) != nil {
@@ -105,7 +108,7 @@ func (s *Store) CheckVectorMigration(ctx context.Context, plan domain.VectorMigr
 		if err != nil {
 			return err
 		}
-		if latest.Busy || latest.Revision != plan.Revision || !latest.Target.SameStore(k) {
+		if latest.Busy || latest.Revision != plan.Revision || !latest.Target.CanPin(k) {
 			return domain.ErrIndexChanged
 		}
 		actual, err := walkMigrationPoints(ctx, q, k, nil)

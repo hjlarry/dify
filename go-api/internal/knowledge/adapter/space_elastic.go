@@ -18,6 +18,7 @@ import (
 type Elasticsearch struct {
 	Host, User, Password     string
 	HuaweiHosts              string
+	LindormTimeout           time.Duration
 	Cloud                    bool
 	CloudURL, APIKey, CA     string
 	Port, TimeoutMS, Retries int
@@ -99,10 +100,14 @@ type elasticMapping struct {
 		Properties map[string]struct {
 			Type, Analyzer, Similarity string
 			Metric                     string
-			Indexing                   *bool
-			Index                      bool
-			Dims, Dimension            int
-			Element                    string `json:"element_type"`
+			Method                     struct {
+				Name, Engine string
+				Space        string `json:"space_type"`
+			}
+			Indexing        *bool
+			Index           bool
+			Dims, Dimension int
+			Element         string `json:"element_type"`
 		}
 	}
 }
