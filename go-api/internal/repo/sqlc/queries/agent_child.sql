@@ -34,7 +34,7 @@ FROM conversations c WHERE c.id=sqlc.arg(conversation)::text::uuid FOR UPDATE;
 
 -- name: CreateChildConversation :execrows
 INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,from_account_id,from_end_user_id)
-VALUES(sqlc.arg(conversation)::text::uuid,sqlc.arg(app)::text::uuid,'agent',sqlc.arg(title)::text,'{}','normal',
+VALUES(sqlc.arg(conversation)::text::uuid,sqlc.arg(app)::text::uuid,'agent',left(sqlc.arg(title)::text,255),'{}','normal',
  CASE WHEN sqlc.arg(actor_role)::text='account' THEN 'console' ELSE 'api' END,
  CASE WHEN sqlc.arg(actor_role)::text='account' THEN sqlc.arg(actor)::text::uuid END,
  CASE WHEN sqlc.arg(actor_role)::text='end-user' THEN sqlc.arg(actor)::text::uuid END)

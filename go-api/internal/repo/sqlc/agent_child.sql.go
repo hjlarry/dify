@@ -36,7 +36,7 @@ func (q *Queries) ActiveAgentChild(ctx context.Context, arg ActiveAgentChildPara
 
 const createChildConversation = `-- name: CreateChildConversation :execrows
 INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,from_account_id,from_end_user_id)
-VALUES($1::text::uuid,$2::text::uuid,'agent',$3::text,'{}','normal',
+VALUES($1::text::uuid,$2::text::uuid,'agent',left($3::text,255),'{}','normal',
  CASE WHEN $4::text='account' THEN 'console' ELSE 'api' END,
  CASE WHEN $4::text='account' THEN $5::text::uuid END,
  CASE WHEN $4::text='end-user' THEN $5::text::uuid END)

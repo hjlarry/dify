@@ -114,6 +114,5 @@ func CallTaskTitle(input json.RawMessage) string {
 	if loc := titleBreak.FindStringIndex(safe); loc != nil {
 		safe = strings.TrimSpace(safe[:loc[0]])
 	}
-	runes := []rune(safe)
-	return string(runes[:min(len(runes), 255)])
+	return safe
 }

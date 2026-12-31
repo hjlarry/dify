@@ -17,9 +17,14 @@ const childPath = "agent-call/child-runtime"
 
 func (c parentClient) claim(key string) (run.CallWork, obj) {
 	c.t.Helper()
+	return c.claimTask(key, "查资料")
+}
+
+func (c parentClient) claimTask(key, task string) (run.CallWork, obj) {
+	c.t.Helper()
 	ctx := c.t.Context()
 	s := c.s.Workflows.Runs
-	accepted := c.op("start", obj{"target_id": c.target, "target_kind": "dify", "idempotency_key": key, "input": "查资料", "output_format": "number"})
+	accepted := c.op("start", obj{"target_id": c.target, "target_kind": "dify", "idempotency_key": key, "input": task, "output_format": "number"})
 	if accepted["kind"] != "accepted" {
 		c.t.Fatal(accepted)
 	}
@@ -177,6 +182,7 @@ func TestAgentCallChildFiles(t *testing.T) {
 	}
 }
 
+// spec: agent-v2-conversation-runtime/keep-the-original-task-title-across-follow-ups
 func TestPrepareAgentCall(t *testing.T) {
 	h := newHost(t, greeting)
 	h.credentials()
@@ -184,12 +190,17 @@ func TestPrepareAgentCall(t *testing.T) {
 	c.connectAgent(nil)
 	ctx := t.Context()
 	wf := c.s.Workflows
-	w, _ := c.claim("prepare")
+	title := strings.Repeat("查资料 📦", 70)
+	w, _ := c.claimTask("prepare", title+"\r\nsecond line")
 	changed := w
 	changed.Record.Input = json.RawMessage(`"forged"`)
 	req, err := wf.PrepareCall(ctx, changed)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var stored string
+	if err = h.c.Storage.PG.QueryRow(ctx, "SELECT name FROM conversations WHERE id=$1", w.Record.Context).Scan(&stored); err != nil || stored != string([]rune(title)[:255]) {
+		t.Fatal(stored, err)
 	}
 	agent := agentLayer(req, "agent_call_child")
 	identity := agentLayer(req, "execution_context")

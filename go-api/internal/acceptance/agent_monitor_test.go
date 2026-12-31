@@ -394,3 +394,94 @@ func TestLogExportAgentPreview(t *testing.T) {
 	m.JSON("GET", "agent/"+m.agent+"/log-exports/preview?sources=workflow:broken", nil, 400)
 	m.JSON("GET", "agent/"+m.agent+"/log-exports/preview?account_ids=no", nil, 400)
 }
+
+// spec: agent-v2-conversation-runtime/filter-delegated-logs-by-visible-caller
+// spec: agent-v2-conversation-runtime/keep-the-original-task-title-across-follow-ups
+// spec: agent-v2-conversation-runtime/read-a-continued-delegation
+func TestDelegatedAgentLogFollowup(t *testing.T) {
+	m := monitorSetup(t)
+	title := strings.Repeat("交付日期 📦", 60)
+	input, err := json.Marshal(object{"task": title + "\r\nprivate second line", "hidden": "private context"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.exec("UPDATE conversations SET name=$2 WHERE id=$1", m.conversation, string([]rune(title)[:255]))
+	m.exec("UPDATE agent_calls SET log_input=$2 WHERE id=$1", m.message, string(input))
+	follow := uuid.NewString()
+	m.exec(`INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at,context_id,previous_call_id,log_input)
+ SELECT $2,tenant_id,parent_run_id,root_run_id,target_kind,target_id,'continue','next','succeeded','[]',created_at+interval '1 minute',context_id,id,'{"task":"changed title"}' FROM agent_calls WHERE id=$1`, m.message, follow)
+	m.exec(`INSERT INTO messages(id,app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source,created_at,from_account_id)
+ VALUES($1,$2,$3,'{}','followup','[]',0,'second',0,'USD','console','2026-01-01 08:01',$4)`, follow, m.app, m.conversation, m.Account)
+	detail := "logs/" + m.conversation + "/messages?"
+	page := func(path string, total float64) []any {
+		t.Helper()
+		p := m.get(path)
+		raw, _ := json.Marshal(p)
+		if p["total"] != total || strings.Contains(string(raw), "private") || strings.Contains(string(raw), m.caller) {
+			t.Fatal(path, p)
+		}
+		return p["data"].([]any)
+	}
+	for _, filter := range []string{"", "source=" + m.source, "source=webapp:" + m.app, "keyword=followup"} {
+		row := page("logs?"+filter, 1)[0].(object)
+		if row["id"] != m.conversation || row["title"] != title || row["caller_agent_name"] != "Assistant" || row["is_sub_agent"] != true {
+			t.Error(filter, row)
+		}
+		if filter == "keyword=followup" {
+			continue
+		}
+		source := row["source"].(object)
+		if source["id"] != "webapp:"+m.app || source["app_id"] != m.app || row["message_count"] != 2.0 {
+			t.Fatal(row)
+		}
+		messages := page(detail+filter+"&sort_by=created_at&sort_order=asc", 2)
+		if len(messages) != 2 || messages[0].(object)["id"] != m.message || messages[1].(object)["id"] != follow {
+			t.Fatal(messages)
+		}
+	}
+	if rows := page(detail+"source="+m.source+"&limit=1&page=2&sort_by=created_at&sort_order=asc", 2); len(rows) != 1 || rows[0].(object)["id"] != follow {
+		t.Fatal(rows)
+	}
+	page("logs?source=direct:"+m.app, 0)
+	page(detail+"source=direct:"+m.app, 0)
+	page(detail+"source=debugger", 0)
+	m.exec("UPDATE agents SET status='archived' WHERE id=$1", m.caller)
+	page("logs?source="+m.source, 0)
+	page(detail+"source="+m.source, 0)
+	hidden := page("logs?", 1)[0].(object)
+	if hidden["caller_agent_name"] != nil || hidden["source"].(object)["app_name"] != "—" {
+		t.Fatal(hidden)
+	}
+	page(detail, 2)
+}
+
+// spec: agent-v2-conversation-runtime/reject-an-unrelated-delegation
+func TestAgentLogRequiresSameDelegation(t *testing.T) {
+	m := monitorSetup(t)
+	check := func(want float64) {
+		t.Helper()
+		for _, path := range []string{"logs", "logs/" + m.conversation + "/messages"} {
+			if page := m.get(path); page["total"] != want || len(page["data"].([]any)) != int(want) {
+				t.Fatal(path, page)
+			}
+		}
+	}
+	check(1)
+	for _, tc := range []struct{ table, id, change, restore string }{
+		{"agent_calls", m.message, "target_id=gen_random_uuid()", "target_id='" + m.agent + "'"},
+		{"agent_calls", m.message, "tenant_id=gen_random_uuid()", "tenant_id='" + m.Tenant + "'"},
+		{"agent_calls", m.message, "target_kind='temporary'", "target_kind='dify'"},
+		{"agent_calls", m.message, "context_id=gen_random_uuid()", "context_id='" + m.conversation + "'"},
+		{"messages", m.message, "app_id=gen_random_uuid()", "app_id='" + m.app + "'"},
+		{"messages", m.message, "invoke_from='debugger'", "invoke_from=NULL"},
+		{"conversations", m.conversation, "is_deleted=true", "is_deleted=false"},
+	} {
+		t.Log(tc.change)
+		m.exec("UPDATE "+tc.table+" SET "+tc.change+" WHERE id=$1", tc.id)
+		check(0)
+		m.exec("UPDATE "+tc.table+" SET "+tc.restore+" WHERE id=$1", tc.id)
+		check(1)
+	}
+	m.exec("DELETE FROM agent_calls WHERE id=$1", m.message)
+	check(0)
+}
