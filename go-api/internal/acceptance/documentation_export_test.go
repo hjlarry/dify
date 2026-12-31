@@ -20,7 +20,11 @@ func TestDocumentationExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp := t.TempDir()
-	cmd := exec.CommandContext(t.Context(), "../../../api/.venv/bin/python", "-I", "-B", "reference/inventory.py", "../../../api", "--documentation", tmp)
+	api := os.Getenv("REFERENCE_API")
+	if !filepath.IsAbs(api) {
+		t.Fatal("set REFERENCE_API to the absolute path of the pinned api checkout")
+	}
+	cmd := exec.CommandContext(t.Context(), filepath.Join(api, ".venv", "bin", "python"), "-I", "-B", "reference/inventory.py", api, "--documentation", tmp)
 	cmd.Stdin = bytes.NewReader(data)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)

@@ -450,19 +450,19 @@ For Tencent Cloud VectorDB set `VECTOR_STORE=tencent`, `TENCENT_VECTOR_DB_URL` (
 
 For optional hybrid search run `./deploy/tencent-text/prepare.sh` **before startup**, or pass it an existing pinned `tcvdb_text/data` directory for an offline install. Enable `TENCENT_VECTOR_DB_ENABLE_HYBRID_SEARCH=true` and restart API and Worker. Compose mounts the verified data read-only. When running binaries outside the module directory, set `TENCENT_VECTOR_DB_MODEL_DIR` to that folder. Existing collections without `sparse_vector` stay dense. The default dense setup requires no model files.
 
-Run `../api/.venv/bin/python -I -B internal/knowledge/adapter/testdata/interop/run_tencent.py ../api` for RPC compatibility with the pinned 1.21.1 Python driver. This verifies the wire schema, sparse weights, JSON and legacy metadata, reranking inputs, dimension checks and ownership against a loopback service. Validate availability, recall, quotas and fallback behavior on your own service before deployment.
+Run `"$REFERENCE_API/.venv/bin/python" -I -B internal/knowledge/adapter/testdata/interop/run_tencent.py "$REFERENCE_API"` for RPC compatibility with the pinned 1.21.1 Python driver. This verifies the wire schema, sparse weights, JSON and legacy metadata, reranking inputs, dimension checks and ownership against a loopback service. Validate availability, recall, quotas and fallback behavior on your own service before deployment.
 
 For VikingDB v1 set `VECTOR_STORE=vikingdb`, `VIKINGDB_ACCESS_KEY`, `VIKINGDB_SECRET_KEY`, `VIKINGDB_HOST` (authority only), `VIKINGDB_REGION` and `VIKINGDB_SCHEME`. Set HTTPS for public endpoints. Retain the lowercase collection, `_idx` index, stringified metadata and dataset `group_id`. Keep GET bodies intact in proxies. The checks use [collection reads](https://docs.volcengine.com/docs/vector-database-vikingdb/fetch-data-collection?lang=zh) in batches of 100 and [v1 search exclusions](https://docs.volcengine.com/docs/vector-database-vikingdb/scalar-sort-retrieval?lang=zh) to check index visibility before deleting stale IDs. Pause other writers and wait for indexing. If the provider rejects a large exclusion list, migration fails before cleanup. Vector search continues past filtered candidates. The original driver has no full-text search.
 
-Run `../api/.venv/bin/python -I -B internal/knowledge/adapter/testdata/interop/run_vikingdb.py ../api`. The pinned driver passes strings to an SDK requiring enums on index creation. The fixture reproduces the failure, supplies the intended HNSW, L2 and float enums, then verifies both clients against the same local service with the Python signature verifier. Check the actual service's partition routing, key limits and scoring separately.
+Run `"$REFERENCE_API/.venv/bin/python" -I -B internal/knowledge/adapter/testdata/interop/run_vikingdb.py "$REFERENCE_API"`. The pinned driver passes strings to an SDK requiring enums on index creation. The fixture reproduces the failure, supplies the intended HNSW, L2 and float enums, then verifies both clients against the same local service with the Python signature verifier. Check the actual service's partition routing, key limits and scoring separately.
 
 For Baidu Mochow set `VECTOR_STORE=baidu` and the `BAIDU_VECTOR_DB_` endpoint, account, API key and database. Keep the lowercase collection names. The defaults create one hash partition, three replicas, IP HNSW, a JSON filter index and the case-sensitive BM25 index. Tune the analyzer, parser, automatic build policy and timeouts with the matching settings in `.env.example`. Use HTTPS outside a trusted private network. The migration and overwrite checks require strong reads and paginated [Mochow Select](https://cloud.baidu.com/doc/VDB/s/6mtil6u7h?tab=guide). Quiesce concurrent writers during migration. The ownership check and upsert are separate requests.
 
-Run `../api/.venv/bin/python -I -B internal/knowledge/adapter/testdata/interop/run_baidu.py ../api` to compare the 1.21.1 pymochow schema, read existing rows, rebuild and query the same data via the local v1 protocol fixture. Check index readiness, ANN recall and real BM25 tokenization on a disposable provider instance.
+Run `"$REFERENCE_API/.venv/bin/python" -I -B internal/knowledge/adapter/testdata/interop/run_baidu.py "$REFERENCE_API"` to compare the 1.21.1 pymochow schema, read existing rows, rebuild and query the same data via the local v1 protocol fixture. Check index readiness, ANN recall and real BM25 tokenization on a disposable provider instance.
 
 For Alibaba Cloud TableStore set `VECTOR_STORE=tablestore`, `TABLESTORE_ENDPOINT` (HTTPS), `TABLESTORE_INSTANCE_NAME`, `TABLESTORE_ACCESS_KEY_ID` and `TABLESTORE_ACCESS_KEY_SECRET`. Keep the case-sensitive collection table and its `_idx` search index. Grant table and index discovery, creation, schema inspection, row reads, conditional writes/deletes, range scans and search. Queries filter `metadata_tags` by dataset and document. Enable `TABLESTORE_NORMALIZE_FULLTEXT_BM25_SCORE=true` for the legacy exponential score and strict threshold. Migration checks the full primary key range before pruning. The search index can still lag behind the table.
 
-Run `../api/.venv/bin/python -I -B internal/knowledge/adapter/testdata/interop/run_tablestore.py ../api` against the pinned 1.21.1 checkout. This loopback test exercises both SDKs, the protobuf and PlainBuffer layout, filtered queries, paging, cross-dataset writes and partial responses. Verify permissions, search index readiness and scoring on a disposable provider instance before rollout.
+Run `"$REFERENCE_API/.venv/bin/python" -I -B internal/knowledge/adapter/testdata/interop/run_tablestore.py "$REFERENCE_API"` against the pinned 1.21.1 checkout. This loopback test exercises both SDKs, the protobuf and PlainBuffer layout, filtered queries, paging, cross-dataset writes and partial responses. Verify permissions, search index readiness and scoring on a disposable provider instance before rollout.
 
 For Upstash, retain `UPSTASH_VECTOR_URL` and `UPSTASH_VECTOR_TOKEN` for the existing index. Use an HTTPS REST URL and a token with read and write access. The legacy driver used one default namespace across datasets. The adapter scopes requests to dataset metadata, preserves the existing vector scores and has no native text scorer. Writes use stable point IDs and [filtered deletion](https://upstash.com/docs/vector/api/endpoints/delete) for legacy aliases. Migrations [page through the namespace](https://upstash.com/docs/vector/api/endpoints/range) and verify all target IDs before removing stale rows. A scan can take time on a shared index. To check both drivers offline, use the pinned Python environment to run `python -I -B internal/knowledge/adapter/testdata/interop/run_upstash.py /path/to/1.21.1/api`. This runs a local REST fixture and does not test hosted credentials or indexing delay.
 
@@ -731,8 +731,25 @@ docker compose run --rm --no-deps worker -cutover database
 Run the commands below with PostgreSQL server tools, Redis and the prerequisites from [the engineering contract](AGENTS.md). They use disposable databases and local HTTP fixtures. The Web journeys and independent service checks are separate.
 
 ```sh
-go test -race -count=1 ./internal/acceptance
+go test -race -count=1 -timeout=30m ./internal/acceptance
 go test -count=1 ./cmd/worker/testdata/interop
 ```
 
-The release gate remains `./harness/verify_slice.sh S14`. A green local deployment test alone does not authorize deleting the original entrypoints.
+Use `make verify-slice SLICE=S14` for the full release gate. It runs the unchanged `./harness/verify_slice.sh S14` with a 30-minute per-package test timeout. The acceptance package can exceed Go's ten-minute default.
+
+### Reproduce the 1.21.1 reference
+
+The Python API and Graphon 0.10.0 are used only by explicit comparison tools. From `go-api/`, export the API, Agent and CLI guide from a Git clone containing the baseline commit. Use an empty private directory outside the repository and a clean environment without production configuration.
+
+```sh
+ref=59bbccaa06b23ffe56217a00dce158bc640de818
+reference="$(mktemp -d)"
+git -C .. archive "$ref" api dify-agent skills/difyctl | tar -x -C "$reference"
+export REFERENCE_API="$reference/api"
+uv sync --frozen --project "$REFERENCE_API" --dev
+make check-reference
+make check-schema
+go test -tags docinterop -count=1 -run '^TestDocumentationExport$' ./internal/acceptance
+```
+
+The checker stages the frozen harness, current fixtures and source links in a temporary directory. The S11 tracing reference still names `api/core/ops`. Commit `43d8c3715a9` moved it into `api/domain/tracing` and `api/services/tracing`. The checker requires those files and the registration module and maps the old path to the service directory in the temporary layout. On PostgreSQL before 18, `make check-schema` can also read the original UUIDv7 migration from Git without installing Python packages. Use the same `REFERENCE_API` for [inventory comparisons](internal/acceptance/reference/README.md) and [Graphon timings](benchmarks/graphon/README.md).

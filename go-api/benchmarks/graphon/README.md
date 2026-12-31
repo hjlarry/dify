@@ -2,10 +2,10 @@
 
 Run from `go-api` with Go on PATH and a Python environment containing
 `graphon==0.10.0`. The reference environment at commit
-`59bbccaa06b23ffe56217a00dce158bc640de818` supplies that package.
+`59bbccaa06b23ffe56217a00dce158bc640de818` supplies that package. Set `REFERENCE_API` to the absolute path of its `api/` directory.
 
 ```sh
-../api/.venv/bin/python -B benchmarks/graphon/measure.py > /tmp/graphon-results.json
+"$REFERENCE_API/.venv/bin/python" -B benchmarks/graphon/measure.py > /tmp/graphon-results.json
 ```
 
 The runner builds a normal Go binary. Each workload runs in a new process

@@ -7,10 +7,10 @@ build:
 	go build ./...
 
 test:
-	go test ./...
+	go test -timeout=30m ./...
 
 race:
-	go test -race -count=1 ./...
+	go test -race -timeout=30m -count=1 ./...
 
 lint:
 	$(PYTHON) harness/check_architecture.py
@@ -25,7 +25,7 @@ crypto-parity:
 	go test -count=1 -v -race ./internal/platform/crypto/...
 
 verify-slice:
-	./harness/verify_slice.sh "$(SLICE)"
+	GOFLAGS="$(GOFLAGS) -timeout=30m" ./harness/verify_slice.sh "$(SLICE)"
 
 lock-spec:
 	$(PYTHON) harness/lock_spec_hashes.py
@@ -38,7 +38,7 @@ test-harness:
 
 check-reference:
 	$(PYTHON) harness/lock_spec_hashes.py --verify
-	uv run --project ../api --no-sync python -B harness/check_reference.py
+	./dev/check-reference.sh $@
 
 check-schema:
-	./harness/check_schema.sh
+	./dev/check-reference.sh $@

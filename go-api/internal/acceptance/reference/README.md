@@ -1,10 +1,10 @@
 # Dify 1.21.1 reference inventory
 
-Use the API checkout at `59bbccaa06b23ffe56217a00dce158bc640de818` and its locked Python environment. From `go-api/`, run
+Use the API checkout at `59bbccaa06b23ffe56217a00dce158bc640de818` and its locked Python environment. Set `REFERENCE_API` to its absolute `api/` path as described in the [reference setup](../../../README.md#reproduce-the-1211-reference). From `go-api/`, run
 
 ```sh
 for edition in COMMUNITY CLOUD ENTERPRISE; do
-  ../api/.venv/bin/python -I -B internal/acceptance/reference/inventory.py ../api --edition "$edition" || exit 1
+  "$REFERENCE_API/.venv/bin/python" -I -B internal/acceptance/reference/inventory.py "$REFERENCE_API" --edition "$edition" || exit 1
 done
 go test -count=1 -run '^TestReferenceInventory$' ./internal/acceptance
 ```

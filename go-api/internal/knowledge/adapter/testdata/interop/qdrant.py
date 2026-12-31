@@ -1,4 +1,4 @@
-"""From go-api run with ../api/.venv/bin/python -B and the Qdrant 1.8.3 executable path."""
+"""From go-api run with "$REFERENCE_API/.venv/bin/python" -B and the Qdrant 1.8.3 executable path."""
 
 import os
 import secrets

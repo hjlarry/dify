@@ -1,4 +1,4 @@
-"""Run from go-api with ../api/.venv/bin/python -B and the Weaviate executable path."""
+"""Run from go-api with "$REFERENCE_API/.venv/bin/python" -B and the Weaviate executable path."""
 
 import os
 import secrets
