@@ -155,7 +155,12 @@ func TestConsoleModels(t *testing.T) {
 	c.JSON("PATCH", models+"/disable", custom, 200)
 	c.JSON("POST", def, settings, 400)
 	c.JSON("PATCH", models+"/enable", custom, 200)
-	c.JSON("DELETE", models+"/credentials", obj{"model_type": "llm", "model": "custom", "credential_id": customKey}, 204)
+	c.JSON("DELETE", models+"/credentials?model=custom", obj{"model_type": "llm", "model": "custom", "credential_id": customKey}, 400)
+	c.JSON("DELETE", models+"/credentials?model_type=llm&model=custom&credential_id="+customKey, nil, 204)
+	if saved := c.JSON("GET", models+"/credentials?model_type=llm&model=custom", nil, 200); len(saved["available_credentials"].([]any)) > 0 {
+		t.Fatal("deleted custom credential still listed")
+	}
+	c.JSON("DELETE", models+"?model_type=llm&model=custom", nil, 204)
 	c.JSON("POST", def, obj{"model_settings": []obj{}}, 200)
 	if c.JSON("GET", def+"?model_type=llm", nil, 200)["data"] != nil {
 		t.Fatal("did not clear default")

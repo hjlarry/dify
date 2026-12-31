@@ -71,8 +71,8 @@ func (a API) provider(w http.ResponseWriter, r *http.Request, scope domain.Scope
 		return err
 	}
 	var in input
-	if r.Method == "GET" {
-		q := r.URL.Query()
+	// As in 1.21.1, DELETE reads a nonempty query before considering a JSON body.
+	if q := r.URL.Query(); r.Method == "GET" || r.Method == "DELETE" && len(q) > 0 {
 		in.Model, in.Type, in.From, in.ID = q.Get("model"), q.Get("model_type"), q.Get("config_from"), q.Get("credential_id")
 	} else if !httpserver.DecodeJSON(w, r, &in, bodyLimit) {
 		return nil
