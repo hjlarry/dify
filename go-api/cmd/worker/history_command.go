@@ -23,6 +23,11 @@ const (
 	workflowCommand = "clean-workflow-runs"
 )
 
+var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error{
+	messageCommand: runCleanup, workflowCommand: runCleanup,
+	archiveCommand: runArchive, archivePlanCommand: runArchive,
+}
+
 type cleanupOptions struct {
 	start, before time.Time
 	batch, grace  int

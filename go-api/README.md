@@ -331,6 +331,21 @@ For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_E
 
 The Worker reads indexed V2 Parquet bundles and writes a temporary ZIP containing one CSV per table. Provision temporary disk for a monthly ZIP and the largest compressed table object. Configure the export bucket lifecycle to expire temporary files under `workflow-runs/downloads/v1/` after the 24-hour download window. Never apply that lifecycle to the archive bucket. An owner deletion request immediately hides the month’s downloads. Previously signed URLs can remain usable until their objects are deleted or the signatures expire. The Worker removes the catalog rows after verifying object removal.
 
+### Create workflow archives
+
+Run the Worker commands against a migrated database. Cloud checks the current plan for each workspace. Only Team and Professional are eligible. Community and Enterprise support manual storage maintenance without a Cloud subscription. The download API remains Cloud-only.
+
+```sh
+docker compose exec worker /app/worker archive-workflow-runs-plan --start-from 2025-01-01 --end-before 2025-02-01
+docker compose exec worker /app/worker archive-workflow-runs --start-from 2025-01-01 --end-before 2025-02-01 --tenant-prefixes 0,1 --dry-run
+```
+
+The plan counts all terminal workflow runs and their node executions by the first digit of the tenant UUID. The preview encodes eligible source rows to temporary Parquet files and measures the bytes, including previously archived rows. Neither command needs object storage. Remove `--dry-run` to publish to the archive bucket. Use a stable UTC range, inclusive start and exclusive end. The default is `--before-days 90`. For a relative window, provide both `--from-days-ago` and `--to-days-ago`. Reuse the two `fixed_archive_window` values as the start and end for retries.
+
+Filter with either `--tenant-ids` or `--tenant-prefixes`. The default page size is 10,000 runs. Reduce `--batch-size` for large graphs. `--limit` counts eligible runs, including previously archived ones. `--workers` defaults to one and controls parallelism across workspace months. For sharded scans pair a zero-based `--run-shard-index` with `--run-shard-total` from 1 to 16. Only one writer or download can hold a workspace month at once. Retry a busy month with the same window.
+
+The writer creates the seven data objects before publishing the immutable V2 manifest. It repairs missing index and catalog entries on retry. Preserve shard indexes even after a permanent deletion so a later scan does not recreate those archives. If a partial upload differs from the current data, the command stops for reconciliation. Never overwrite a published bundle. Archiving always retains the source rows.
+
 ## Rehearse an upgrade and rollback
 
 Use an **isolated copy**. Database compatibility alone does not establish a safe cutover. Read the [migration prerequisites](migrations/README.md) and the [Graphon cutover checks](spec/GRAPHON.md#g10-comparison-and-s14-cutover) first.

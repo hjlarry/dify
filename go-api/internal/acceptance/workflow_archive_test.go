@@ -92,8 +92,15 @@ func archiveObjects(t *testing.T, objects map[string][]byte) string {
 				w.Write(data)
 			}
 		case "PUT":
-			if !strings.HasPrefix(key, "/exports/workflow-runs/downloads/v1/") || r.Header.Get("If-None-Match") != "*" {
+			archive := strings.HasPrefix(key, "/archives/workflow-runs/v2/")
+			download := strings.HasPrefix(key, "/exports/workflow-runs/downloads/v1/")
+			index := archive && strings.HasSuffix(key, "/index.json")
+			if !archive && !download || !index && r.Header.Get("If-None-Match") != "*" {
 				t.Error("invalid archive destination")
+			}
+			if _, exists := objects[key]; exists && r.Header.Get("If-None-Match") == "*" {
+				w.WriteHeader(412)
+				return
 			}
 			data, err := io.ReadAll(r.Body)
 			if err != nil {
