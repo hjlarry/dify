@@ -657,7 +657,12 @@ func TestWebOAuthCallbackHosts(t *testing.T) {
 	h.Auth.Config.TrustedProxyCIDRs = "127.0.0.1/32"
 	rev := h.web("GET", "parameters", nil, 200)["connection_revision"].(string)
 	h.guest.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	request := func(host, path string, input obj, cookie *http.Cookie, status int) (*http.Response, []byte) {
+	type callbackResponse struct {
+		header  http.Header
+		cookies []*http.Cookie
+		body    []byte
+	}
+	request := func(host, path string, input obj, cookie *http.Cookie, status int) callbackResponse {
 		t.Helper()
 		method := "GET"
 		if input != nil {
@@ -682,21 +687,21 @@ func TestWebOAuthCallbackHosts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		body, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != status {
 			t.Fatalf("%d want %d: %.200s %v", res.StatusCode, status, body, err)
 		}
-		return res, body
+		return callbackResponse{header: res.Header, cookies: res.Cookies(), body: body}
 	}
 	flow := func(path string, body obj) string {
 		t.Helper()
-		start, b := request("web.example", path, body, nil, 200)
+		start := request("web.example", path, body, nil, 200)
 		var out obj
-		if json.Unmarshal(b, &out) != nil || len(out) != 1 || len(start.Cookies()) != 1 {
-			t.Fatal(string(b))
+		if json.Unmarshal(start.body, &out) != nil || len(out) != 1 || len(start.cookies) != 1 {
+			t.Fatal(string(start.body))
 		}
-		cookie := start.Cookies()[0]
+		cookie := start.cookies[0]
 		if !cookie.Secure || !cookie.HttpOnly || cookie.Name != "context_id" || !strings.HasPrefix(cookie.Value, "end-user.") || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != 300 {
 			t.Fatal("cookie attributes")
 		}
@@ -706,20 +711,20 @@ func TestWebOAuthCallbackHosts(t *testing.T) {
 		}
 		query := "?" + u.RawQuery + "&code=example&scope=files%2Fread+write"
 		dest := "/api/connections/oauth/org/demo/search/callback" + query
-		hop, _ := request("console.example", "/console/api/oauth/plugin/org/demo/search/tool/callback"+query, nil, nil, 302)
-		if hop.Header.Get("Location") != "https://web.example"+dest || len(hop.Cookies()) != 0 {
-			t.Fatal(hop.Header)
+		hop := request("console.example", "/console/api/oauth/plugin/org/demo/search/tool/callback"+query, nil, nil, 302)
+		if hop.header.Get("Location") != "https://web.example"+dest || len(hop.cookies) != 0 {
+			t.Fatal(hop.header)
 		}
 		request("web.example", dest, nil, nil, 400)
-		done, _ := request("web.example", dest, nil, cookie, 302)
-		for _, res := range []*http.Response{hop, done} {
-			if res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("Referrer-Policy") != "no-referrer" {
-				t.Fatal(res.Header)
+		done := request("web.example", dest, nil, cookie, 302)
+		for _, res := range []callbackResponse{hop, done} {
+			if res.header.Get("Cache-Control") != "no-store" || res.header.Get("Referrer-Policy") != "no-referrer" {
+				t.Fatal(res.header)
 			}
 		}
-		id, ok := strings.CutPrefix(done.Header.Get("Location"), "https://share.example/apps/oauth-callback?connection_id=")
-		if !ok || uuid.Validate(id) != nil || len(done.Cookies()) != 1 || done.Cookies()[0].MaxAge >= 0 {
-			t.Fatal(done.Header)
+		id, ok := strings.CutPrefix(done.header.Get("Location"), "https://share.example/apps/oauth-callback?connection_id=")
+		if !ok || uuid.Validate(id) != nil || len(done.cookies) != 1 || done.cookies[0].MaxAge >= 0 {
+			t.Fatal(done.header)
 		}
 		request("web.example", dest, nil, cookie, 400)
 		return id

@@ -56,7 +56,7 @@ func (a API) plugin(w http.ResponseWriter, r *http.Request) {
 		pluginError(w, err)
 		return
 	}
-	res, body, err := parseReply(reply)
+	res, err := parseReply(reply)
 	if err != nil {
 		pluginError(w, domain.ErrPluginResponse)
 		return
@@ -65,26 +65,32 @@ func (a API) plugin(w http.ResponseWriter, r *http.Request) {
 		pluginError(w, err)
 		return
 	}
-	writePluginReply(w, r, res, body)
+	writePluginReply(w, r, res)
 }
 
-func writePluginReply(w http.ResponseWriter, r *http.Request, res *http.Response, body []byte) {
+type pluginReply struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
+func writePluginReply(w http.ResponseWriter, r *http.Request, res pluginReply) {
 	// Go supplies message framing. Preserve repeated application headers.
-	for _, line := range res.Header.Values("Connection") {
+	for _, line := range res.header.Values("Connection") {
 		for _, name := range strings.Split(line, ",") {
-			res.Header.Del(strings.TrimSpace(name))
+			res.header.Del(strings.TrimSpace(name))
 		}
 	}
 	for _, key := range []string{"Connection", "Content-Length", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Proxy-Connection", "Te", "Trailer", "Transfer-Encoding", "Upgrade"} {
-		res.Header.Del(key)
+		res.header.Del(key)
 	}
 	w.Header()["Content-Type"] = nil
-	for key, values := range res.Header {
+	for key, values := range res.header {
 		w.Header()[key] = values
 	}
-	w.WriteHeader(res.StatusCode)
-	if r.Method != "HEAD" && res.StatusCode != 204 && res.StatusCode != 304 {
-		_, _ = w.Write(body)
+	w.WriteHeader(res.status)
+	if r.Method != "HEAD" && res.status != 204 && res.status != 304 {
+		_, _ = w.Write(res.body)
 	}
 }
 
@@ -96,7 +102,7 @@ func wireRequest(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	if r.URL.RawQuery != "" {
 		path += "?" + r.URL.RawQuery
 	}
-	fmt.Fprintf(&raw, "%s %s HTTP/1.1\r\n", r.Method, path)
+	_, _ = fmt.Fprintf(&raw, "%s %s HTTP/1.1\r\n", r.Method, path)
 	header := r.Header.Clone()
 	header.Set("Host", r.Host)
 	if r.ContentLength > 0 {
@@ -117,24 +123,24 @@ func wireRequest(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	return raw.Bytes(), nil
 }
 
-func parseReply(wire []byte) (*http.Response, []byte, error) {
+func parseReply(wire []byte) (pluginReply, error) {
 	reader := bufio.NewReader(bytes.NewReader(wire))
 	res, err := http.ReadResponse(reader, nil)
 	if err != nil {
-		return nil, nil, err
+		return pluginReply{}, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode > 599 {
-		return nil, nil, domain.ErrPluginResponse
+		return pluginReply{}, domain.ErrPluginResponse
 	}
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return nil, nil, err
+		return pluginReply{}, err
 	}
 	if _, err := reader.Peek(1); err != io.EOF {
-		return nil, nil, domain.ErrPluginResponse
+		return pluginReply{}, domain.ErrPluginResponse
 	}
-	return res, body, nil
+	return pluginReply{status: res.StatusCode, header: res.Header, body: body}, nil
 }
 
 func pluginError(w http.ResponseWriter, err error) {

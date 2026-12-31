@@ -16,14 +16,16 @@ import (
 
 func (a API) validateDraft(w http.ResponseWriter, r *http.Request, draft provider.TriggerValidation, raw []byte) {
 	wire, err := a.Plugins.ValidateDraft(r.Context(), draft, raw)
-	var res *http.Response
-	var body []byte
+	var res pluginReply
 	if err == nil {
-		res, body, err = parseReply(wire)
+		res, err = parseReply(wire)
 	}
 	if err != nil {
-		body = []byte("An internal error has occurred.")
-		res = &http.Response{StatusCode: 500, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}}
+		res = pluginReply{
+			status: http.StatusInternalServerError,
+			header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			body:   []byte("An internal error has occurred."),
+		}
 	}
 	_, data, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
 	requestHeaders := logHeaders(r.Header)
@@ -33,12 +35,12 @@ func (a API) validateDraft(w http.ResponseWriter, r *http.Request, draft provide
 	}
 	log := provider.TriggerLog{ID: uuid.NewString(), Endpoint: draft.Endpoint, Created: time.Now().UTC().Format("2006-01-02T15:04:05.000000"),
 		Request:  provider.Object{"method": r.Method, "url": httpserver.RequestOrigin(r) + r.URL.RequestURI(), "headers": requestHeaders, "data": logData(data)},
-		Response: provider.Object{"status_code": res.StatusCode, "headers": logHeaders(res.Header), "data": logData(body)}}
+		Response: provider.Object{"status_code": res.status, "headers": logHeaders(res.header), "data": logData(res.body)}}
 	if err := a.Plugins.Drafts.AppendTriggerLog(r.Context(), log); err != nil {
 		pluginError(w, domain.ErrSubscription)
 		return
 	}
-	writePluginReply(w, r, res, body)
+	writePluginReply(w, r, res)
 }
 
 func logHeaders(h http.Header) map[string]string {
