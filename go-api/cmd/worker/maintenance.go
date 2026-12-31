@@ -34,6 +34,16 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 			return prune(work, time.Now().UTC().AddDate(0, 0, -days))
 		})
 	}
+	if c.TiDBIdleTarget > 0 {
+		calendar(schedule, "create_tidb_serverless_task", "0 * * * *", func(work context.Context) error {
+			return b.Knowledge.RefillTiDB(work, c.TiDBIdleTarget)
+		})
+	}
+	if c.TiDBStatus {
+		group.Go(func() error {
+			return schedule.Run(ctx, "update_tidb_serverless_status_task", 10*time.Minute, b.Knowledge.RefreshTiDB)
+		})
+	}
 	if cfg.Marketplace && c.PluginUpgrades {
 		calendar(schedule, "check_upgradable_plugin_task", "*/15 * * * *", func(work context.Context) error {
 			return b.Providers.SchedulePluginUpgrades(work, time.Now().UTC().Truncate(time.Minute))

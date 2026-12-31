@@ -11,6 +11,8 @@ import (
 )
 
 type Maintenance struct {
+	TiDBIdleTarget                                     int
+	TiDBStatus                                         bool
 	PluginUpgrades                                     bool
 	RunLogs                                            RunLogCleanup
 	History                                            HistoryCleanup
@@ -65,6 +67,23 @@ func LoadMaintenance() (Maintenance, error) {
 		return c, err
 	}
 	if c.Monitor, err = loadQueueMonitor(); err != nil {
+		return c, err
+	}
+	create, err := maintenanceEnabled("ENABLE_CREATE_TIDB_SERVERLESS_TASK", false)
+	if err != nil {
+		return c, err
+	}
+	refill, err := maintenanceEnabled("CREATE_TIDB_SERVICE_JOB_ENABLED", false)
+	if err != nil {
+		return c, err
+	}
+	if create && refill {
+		c.TiDBIdleTarget = maintenanceNumber("TIDB_SERVERLESS_NUMBER", "500")
+		if c.TiDBIdleTarget < 1 {
+			return c, errors.New("invalid TIDB_SERVERLESS_NUMBER")
+		}
+	}
+	if c.TiDBStatus, err = maintenanceEnabled("ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK", false); err != nil {
 		return c, err
 	}
 	if c.PluginUpgrades, err = maintenanceEnabled("ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK", true); err != nil {

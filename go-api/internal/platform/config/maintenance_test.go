@@ -153,3 +153,35 @@ func TestPreciseSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestTiDBMaintenanceSettings(t *testing.T) {
+	const create = "ENABLE_CREATE_TIDB_SERVERLESS_TASK"
+	const job = "CREATE_TIDB_SERVICE_JOB_ENABLED"
+	const status = "ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK"
+	const target = "TIDB_SERVERLESS_NUMBER"
+	check := func(n int, poll, valid bool) {
+		t.Helper()
+		cfg, err := LoadMaintenance()
+		if (err == nil) != valid || valid && (cfg.TiDBIdleTarget != n || cfg.TiDBStatus != poll) {
+			t.Fatal(cfg, err)
+		}
+	}
+	for _, key := range []string{create, job, status, target} {
+		t.Setenv(key, "")
+	}
+	check(0, false, true)
+	t.Setenv(create, "yes")
+	check(0, false, true)
+	t.Setenv(status, "true")
+	check(0, true, true)
+	t.Setenv(job, "true")
+	check(500, true, true)
+	t.Setenv(target, "21")
+	check(21, true, true)
+	t.Setenv(target, "0")
+	check(0, true, false)
+	t.Setenv(create, "off")
+	check(0, true, true)
+	t.Setenv(job, "invalid")
+	check(0, true, false)
+}
