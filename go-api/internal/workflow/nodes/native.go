@@ -89,7 +89,10 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 		var job NativeJob
 		d := json.NewDecoder(strings.NewReader(session.Job))
 		d.UseNumber()
-		if !json.Valid([]byte(session.Job)) || d.Decode(&job) != nil || job.Routes.Enabled != (in.Node.Execution == engine.Branch) {
+		// A failure branch also makes this a branch node, independently of Agent output routes.
+		config := in.Node.Data()
+		routes, _ := config["agent_output_routes"].(engine.Fields)
+		if !json.Valid([]byte(session.Job)) || d.Decode(&job) != nil || job.Routes.Enabled != (routes["enabled"] == true) {
 			return out, nativeError(domain.ErrAgentRequest)
 		}
 		input, err := job.Context(in.Variables)
@@ -102,7 +105,7 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 		}
 		request := NativeRequest{Calls: rt.Calls, Session: session, Soul: soul, Mode: job.Mode, InvokeFrom: rt.InvokeFrom, Trace: rt.Trace, Context: input, Output: output}
 		activity := nativeActivity{in: in}
-		if output == nil && in.Node.Data()["error_strategy"] != "default-value" {
+		if output == nil && config["error_strategy"] != "default-value" {
 			activity.emit = emit
 		}
 		history := engine.Fields{}
@@ -129,9 +132,6 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 			log := maps.Clone(req.Metadata)
 			maps.Copy(log, history)
 			log["attempt"] = request.Attempt
-			if rt.InvokeFrom == "debugger" && len(input.Truncations) > 0 {
-				log["input_text_truncations"] = input.Truncations
-			}
 			out.Metadata["agent_log"] = log
 			activity.labels, activity.icons = request.Resources.Labels, request.Resources.Icons
 			terminal, run, err := rt.execute(ctx, req, &request, &activity, log, &out)
@@ -155,7 +155,7 @@ func NativeAgent(rt NativeRuntime) engine.Executor {
 				}
 				return out, nil
 			}
-			for _, key := range []string{"action_logs", "action_logs_truncated"} {
+			for _, key := range []string{"action_logs", "action_logs_truncated", "input_text_truncations"} {
 				if value, ok := log[key]; ok {
 					history[key] = value
 				}

@@ -82,6 +82,9 @@ type Chunk struct {
 type Result struct {
 	Await                              FrameRequest `json:"-"`
 	Inputs, Process, Outputs, Metadata Fields
+	// ExceptionMetadata opts individual diagnostics into recovered failures.
+	// A failure policy otherwise replaces the original execution metadata.
+	ExceptionMetadata Fields `json:"-"`
 	// Sources are side-channel references for the host. They are not
 	// prompt variables, node outputs or public stream fields.
 	Sources []Fields `json:"-"`
@@ -174,6 +177,7 @@ func (r Result) copy() Result {
 	r.Outputs = copyFields(r.Outputs)
 	r.Process = copyFields(r.Process)
 	r.Metadata = copyFields(r.Metadata)
+	r.ExceptionMetadata = copyFields(r.ExceptionMetadata)
 	r.Sources = slices.Clone(r.Sources)
 	for i := range r.Sources {
 		r.Sources[i] = copyFields(r.Sources[i])

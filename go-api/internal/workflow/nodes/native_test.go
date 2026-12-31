@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
@@ -24,6 +25,7 @@ type nativeFixture struct {
 	consume          func(context.Context, string, string, func(domain.AgentEvent) error) error
 	cancelled        string
 	failSave         bool
+	rejectCreate     bool
 }
 
 func (f *nativeFixture) Open(_ context.Context, scope domain.AgentScope) (domain.AgentSession, error) {
@@ -42,6 +44,9 @@ func (f *nativeFixture) Save(ctx context.Context, s domain.AgentSession, state e
 }
 func (f *nativeFixture) Create(_ context.Context, r domain.AgentRunRequest) (domain.AgentRun, error) {
 	f.requests = append(f.requests, r)
+	if f.rejectCreate {
+		return domain.AgentRun{}, domain.ErrAgentRequest
+	}
 	return domain.AgentRun{ID: fmt.Sprint("backend-", len(f.requests)), Status: "running"}, nil
 }
 func (f *nativeFixture) Events(ctx context.Context, id, cursor string, emit func(domain.AgentEvent) error) error {
@@ -68,7 +73,11 @@ func (f *nativeFixture) run(t *testing.T, ctx context.Context, config string) (e
 		}
 	}
 	exec := nodes.NativeAgent(runtime)
-	in := engine.Invocation{ID: "exec", RunID: "run", Node: agentNode(t, `"version":"2","agent_node_kind":"dify_agent","agent_task":"untrusted","agent_session_generation":"graph"`+config), Variables: engine.NewPool()}
+	pool := engine.NewPool("s")
+	if err := pool.Set(engine.Selector{"s", "long"}, strings.Repeat("文", 4001)); err != nil {
+		t.Fatal(err)
+	}
+	in := engine.Invocation{ID: "exec", RunID: "run", Node: agentNode(t, `"version":"2","agent_node_kind":"dify_agent","agent_task":"untrusted","agent_session_generation":"graph"`+config), Variables: pool}
 	var chunks []engine.Chunk
 	out, err := exec(ctx, in, func(c engine.Chunk) error { chunks = append(chunks, c); return nil })
 	return out, chunks, err
@@ -78,7 +87,7 @@ func agentState(run string) engine.Fields {
 }
 
 func TestNativeAgentOutputRetry(t *testing.T) {
-	f := nativeFixture{job: `{"workflow_prompt":"trusted task","declared_outputs":[{"name":"answer","type":"number","failure_strategy":{"retry":{"enabled":true,"max_retries":1}}}],"output_routes":{"enabled":true,"routes":[{"id":"yes","name":"positive"},{"id":"no","name":"negative"}]}}`}
+	f := nativeFixture{job: `{"workflow_prompt":"trusted task {{#s.long#}}","declared_outputs":[{"name":"answer","type":"number","failure_strategy":{"retry":{"enabled":true,"max_retries":1}}}],"output_routes":{"enabled":true,"routes":[{"id":"yes","name":"positive"},{"id":"no","name":"negative"}]}}`}
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("search")))
 	limits := domain.AgentToolLimits{digest: {Identity: "search", Limit: 2, Used: 1, Calls: map[string]int{"call": 1}}}
 	f.consume = func(_ context.Context, run, after string, yield func(domain.AgentEvent) error) error {
@@ -107,6 +116,9 @@ func TestNativeAgentOutputRetry(t *testing.T) {
 		t.Fatal(a, b)
 	}
 	log := out.Metadata["agent_log"].(engine.Fields)
+	if trunc, _ := log["input_text_truncations"].([]engine.Fields); len(trunc) != 1 || trunc[0]["original_characters"] != 4001 {
+		t.Errorf("retry lost first request diagnostics: %v", trunc)
+	}
 	if log["attempt"] != 1 || len(log["action_logs"].([]engine.Fields)) != 2 || out.Process["agent_id"] != "pinned" || out.Process["agent_session_generation"] != "graph" {
 		t.Fatal(out)
 	}
@@ -234,5 +246,92 @@ func TestNativeAgentWorkspaceSkills(t *testing.T) {
 	})
 	if _, _, err = f.run(t, t.Context(), ""); err == nil || len(f.requests) != 1 {
 		t.Fatal("dispatched despite skill failure", err)
+	}
+}
+
+// spec: agent-v2-workflow-execution/record-truncation-after-request-acceptance
+func TestNativeAgentAcceptedTruncation(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, strategy        string
+		rejected, success, diagnostic bool
+		kind                          engine.EventKind
+	}{
+		{"rejected", "debugger", "", true, false, false, engine.NodeRunFailed},
+		{"accepted", "debugger", "", false, true, true, engine.NodeRunSucceeded},
+		{"failed", "debugger", "", false, false, true, engine.NodeRunFailed},
+		{"normal with failure branch", "debugger", "fail-branch", false, true, true, engine.NodeRunSucceeded},
+		{"branch", "debugger", "fail-branch", false, false, true, engine.NodeRunException},
+		{"default", "debugger", "default-value", false, false, true, engine.NodeRunException},
+		{"published", "web-app", "", false, false, false, engine.NodeRunFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings, node, edge := "", "", ""
+			if tc.strategy != "" {
+				settings = `,"error_strategy":"` + tc.strategy + `"`
+				if tc.strategy == "fail-branch" {
+					node = `,{"id":"error","data":{"type":"end"}}`
+					edge = `,{"source":"a","target":"error","sourceHandle":"fail-branch"}`
+				} else {
+					settings += `,"default_value":[{"key":"text","type":"string","value":"offline"}]`
+				}
+			}
+			graph := `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"a","data":{"type":"agent","version":"2","agent_node_kind":"dify_agent","agent_session_generation":"graph"` + settings + `}},{"id":"end","data":{"type":"end"}}` + node + `],"edges":[{"source":"s","target":"a"},{"source":"a","target":"end","sourceHandle":"source"}` + edge + `]}`
+			plan, err := workflow.Compiler().Compile([]byte(graph), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := &nativeFixture{rejectCreate: tc.rejected, job: `{"workflow_prompt":"Read {{#s.text#}}."}`}
+			f.consume = func(_ context.Context, run, _ string, yield func(domain.AgentEvent) error) error {
+				ev := domain.AgentEvent{Run: run, Type: "run_failed", Data: engine.Fields{"error": "backend failure", "error_type": "custom", "session_snapshot": agentState(run)}}
+				if tc.success {
+					ev.Type = "run_succeeded"
+					ev.Data = engine.Fields{"output": "ok", "session_snapshot": agentState(run)}
+				}
+				return yield(ev)
+			}
+			_, models, _ := nativeInput(t, false)
+			rt := nodes.NativeRuntime{Calls: f, Owner: agentOwner(), Models: models, Backend: f, Sessions: f, InvokeFrom: tc.source}
+			reg := engine.Registry{
+				{Type: "agent", Version: "2"}: nodes.NativeAgent(rt),
+				{Type: "start", Version: "1"}: func(context.Context, engine.Invocation, engine.Emit) (engine.Result, error) {
+					return engine.Result{Outputs: engine.Fields{"text": strings.Repeat("文", 4500)}}, nil
+				},
+				{Type: "end", Version: "1"}: func(context.Context, engine.Invocation, engine.Emit) (engine.Result, error) {
+					return engine.Result{}, nil
+				},
+			}
+			var got engine.Event
+			var reached []string
+			out, err := (engine.Engine{Registry: reg, RunID: rt.Owner.Run}).Run(t.Context(), plan, engine.NewPool(), func(_ context.Context, e engine.Event) error {
+				if (e.NodeID == "end" || e.NodeID == "error") && e.Kind == engine.NodeRunSucceeded {
+					reached = append(reached, e.NodeID)
+				}
+				if e.NodeID == "a" && (e.Kind == engine.NodeRunFailed || e.Kind == engine.NodeRunException || e.Kind == engine.NodeRunSucceeded) {
+					got = e
+				}
+				return nil
+			})
+			if (err != nil) != (tc.kind == engine.NodeRunFailed) || got.Kind != tc.kind || len(f.requests) != 1 {
+				t.Fatalf("event=%s requests=%d status=%v error=%v %v", got.Kind, len(f.requests), out.Status, got.Error, err)
+			}
+			log, _ := got.Result.Metadata["agent_log"].(engine.Fields)
+			v, found := log["input_text_truncations"]
+			b, err := json.Marshal(v)
+			if err != nil || found != tc.diagnostic || found && string(b) != `[{"limit":4000,"original_characters":4500,"selector":["s","text"],"sent_characters":4000}]` {
+				t.Errorf("truncation=%s want presence=%t: %v", b, tc.diagnostic, err)
+			}
+			if tc.strategy == "fail-branch" {
+				want := "end"
+				if !tc.success {
+					want = "error"
+				}
+				if len(reached) != 1 || reached[0] != want {
+					t.Errorf("reached %v, want %s", reached, want)
+				}
+			}
+			if tc.kind == engine.NodeRunException && (len(log) != 1 || len(got.Result.Metadata) != 2 || got.Result.Metadata["error_strategy"] != tc.strategy) {
+				t.Errorf("unexpected exception diagnostics: %v", got.Result.Metadata)
+			}
+		})
 	}
 }

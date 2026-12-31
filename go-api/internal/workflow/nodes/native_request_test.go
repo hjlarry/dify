@@ -89,14 +89,24 @@ func TestNativeAgentRequest(t *testing.T) {
 	}
 }
 
+// spec: agent-v2-workflow-execution/apply-the-text-limit-independently-to-each-variable
+
 func TestNativeTaskReferences(t *testing.T) {
 	p := engine.NewPool("s")
 	if err := p.Set(engine.Selector{"s", "text"}, strings.Repeat("文", 4001)); err != nil {
 		t.Fatal(err)
 	}
-	j := nodes.NativeJob{Prompt: "[\u00a7node_output:s.text:Chapter\u00a7] {{#s.text#}}"}
+	for key, s := range map[string]string{"full": strings.Repeat("😀", 4000), "short": strings.Repeat("字", 500)} {
+		if err := p.Set(engine.Selector{"s", key}, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j := nodes.NativeJob{Prompt: "[\u00a7node_output:s.text:Chapter\u00a7] {{#s.text#}} {{#s.full#}} {{#s.short#}}"}
 	context, err := j.Context(p)
-	if err != nil || context.Job != "Chapter {{#s.text#}}" || len(context.Truncations) != 1 || context.Truncations[0]["original_characters"] != 4001 || strings.Count(context.User, "文") != 4000 || !strings.Contains(context.User, "...[truncated]") {
+	if err != nil || context.Job != "Chapter {{#s.text#}} {{#s.full#}} {{#s.short#}}" ||
+		strings.Count(context.User, "😀") != 4000 || strings.Count(context.User, "字") != 500 ||
+		len(context.Truncations) != 1 || context.Truncations[0]["original_characters"] != 4001 ||
+		strings.Count(context.User, "文") != 4000 || strings.Count(context.User, "...[truncated]") != 1 {
 		t.Fatal(err, context.Truncations, context.Job)
 	}
 	var stale nodes.NativeJob

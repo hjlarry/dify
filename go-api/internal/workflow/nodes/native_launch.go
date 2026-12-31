@@ -48,6 +48,11 @@ func (rt NativeRuntime) execute(ctx context.Context, req domain.AgentRunRequest,
 	if err != nil {
 		return domain.AgentEvent{}, "", err
 	}
+	// Builder displays the first accepted request, even after output retries.
+	if rt.InvokeFrom == "debugger" && r.Attempt == 0 && len(r.Context.Truncations) > 0 {
+		log["input_text_truncations"] = r.Context.Truncations
+		out.ExceptionMetadata = engine.Fields{"agent_log": engine.Fields{"input_text_truncations": r.Context.Truncations}}
+	}
 	event, err := rt.consume(ctx, r, run, a, log, out)
 	return event, run.ID, err
 }

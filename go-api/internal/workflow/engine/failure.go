@@ -95,7 +95,12 @@ func parseDefault(kind Kind, raw any) (Value, error) {
 }
 
 func (p failurePolicy) recover(out Result, failure *NodeError) Result {
-	result := Result{Handle: "source", Inputs: out.Inputs, Process: out.Process, Metadata: Fields{"error_strategy": p.strategy}, Outputs: Fields{}}
+	metadata := copyFields(out.ExceptionMetadata)
+	if metadata == nil {
+		metadata = Fields{}
+	}
+	metadata["error_strategy"] = p.strategy
+	result := Result{Handle: "source", Inputs: out.Inputs, Process: out.Process, Metadata: metadata, Outputs: Fields{}}
 	add := func(key string, value any) {
 		if _, ok := result.Outputs[key]; !ok {
 			result.Order = append(result.Order, key)
