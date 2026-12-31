@@ -29,6 +29,7 @@ var errMaintenanceReported = errors.New("maintenance check failed")
 type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error
 
 var maintenanceCommands = map[string]maintenanceFunc{
+	"upgrade-db":                       runUpgradeDB,
 	"knowledge-fs-control-space":       runSpaceManagement,
 	"vdb-migrate":                      runVectorMigration,
 	"app-migration-wizard":             runMigrationWizard,
@@ -179,6 +180,22 @@ func parseCleanup(command string, args []string, now time.Time, grace int, help 
 		return p, errors.New("invalid cleanup window")
 	}
 	return p, nil
+}
+
+func runUpgradeDB(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("unexpected positional arguments")
+	}
+	if err := migrations.ApplyURL(ctx, cfg.DatabaseURL, migrations.Upgrade); err != nil {
+		return err
+	}
+	logger.Info("Database migration successful!")
+	return nil
 }
 
 func maintenanceDB(ctx context.Context, cfg config.Config) (*db.Connections, error) {

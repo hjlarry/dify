@@ -25,6 +25,22 @@ const (
 //go:embed 1.21.1.ddl [0-9]*.sql
 var scripts embed.FS
 
+// ApplyURL runs a standalone schema command without starting application services.
+func ApplyURL(ctx context.Context, dsn, mode string) error {
+	if dsn == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return errors.New("invalid DATABASE_URL")
+	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		return errors.New("PostgreSQL unavailable")
+	}
+	return Apply(ctx, pool, mode)
+}
+
 // Apply serializes installation and upgrade attempts. Schema changes, job
 // adoption and the migration ledger commit together or roll back together.
 func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {

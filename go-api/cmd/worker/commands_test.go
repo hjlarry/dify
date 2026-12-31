@@ -27,7 +27,10 @@ func TestMaintenanceHelp(t *testing.T) {
 		if len(fields) != 4 {
 			t.Fatal("invalid command inventory")
 		}
-		declared[fields[0]] = fields[3]
+		// The dedicated plugin installer belongs to the removed application mode.
+		if fields[2] != "commands.plugin.install_rag_pipeline_plugins" {
+			declared[fields[0]] = fields[3]
+		}
 	}
 	all := maps.Clone(maintenanceCommands)
 	for name, run := range dataMigrationCommands {
@@ -35,6 +38,11 @@ func TestMaintenanceHelp(t *testing.T) {
 	}
 	for name, run := range knowledgeSpaceCommands {
 		all["knowledge-fs-control-space "+name] = run
+	}
+	for name := range declared {
+		if all[name] == nil {
+			t.Errorf("missing retained maintenance command %s", name)
+		}
 	}
 	for name, run := range all {
 		t.Run(name, func(t *testing.T) {

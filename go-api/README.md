@@ -291,6 +291,10 @@ beyond the queue lifetime to cover abandoned jobs.
 
 ### Worker maintenance
 
+The worker accepts the retained 1.21.1 maintenance commands. Run `/app/worker <command> --help` inside its image to inspect parameters, including extra confirmations for destructive work. The [reference inventory](internal/acceptance/reference/README.md) describes how to check the command surface.
+
+`/app/worker upgrade-db` is equivalent to `/app/migrate -mode upgrade` for a stopped 1.21.1 installation. Both use the same PostgreSQL advisory transaction lock. A concurrent caller waits and verifies the resulting migration ledger. An empty database requires the explicit install mode. Follow [the upgrade procedure](#rehearse-an-upgrade-and-rollback) to drain workers and verify the broker, pauses and job ownership separately.
+
 Run one or more Workers against the same PostgreSQL and Redis deployment. Each uses a Redis lease and a schedule marker to coordinate a run. Calendar jobs use `LOG_TZ` (UTC by default). `CELERY_BEAT_SCHEDULER_TIME` sets the step in calendar days starting at day 1 of each month for the following retention jobs.
 
 | Job | Local time | Enabled by default | Retention |

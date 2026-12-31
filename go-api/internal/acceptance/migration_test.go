@@ -79,7 +79,9 @@ func TestFreshStartAndUpgrade(t *testing.T) {
 		if err := migrations.Apply(ctx, db, migrations.Install); err == nil {
 			t.Fatal("upgrade needs explicit cutover")
 		}
+		d := isolated(t, db, modelDaemon(t))
 		pgtest.Exec(t, db, "UPDATE alembic_version SET version_num='unrelated'")
+		d.operatorCommand(false, "", "upgrade-db")
 		if err := migrations.Apply(ctx, db, migrations.Upgrade); err == nil {
 			t.Fatal("unchecked baseline")
 		}
@@ -95,7 +97,9 @@ func TestFreshStartAndUpgrade(t *testing.T) {
 			t.Fatal(err, ok)
 		}
 		pgtest.Exec(t, db, "DROP TABLE go_workflow_jobs")
-		for _, mode := range []string{migrations.Upgrade, migrations.Upgrade, migrations.Check} {
+		d.operatorCommand(false, "", "upgrade-db", "unexpected")
+		d.operatorCommand(true, "", "upgrade-db")
+		for _, mode := range []string{migrations.Upgrade, migrations.Check} {
 			if err := migrations.Apply(ctx, db, mode); err != nil {
 				t.Fatal(err)
 			}

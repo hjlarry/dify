@@ -43,3 +43,7 @@ The check joins all 141 task names and 55 schedules to their dispositions and ve
 * Three workflow history writers persist inline. Trace events are recorded in the originating process with separate export retries and durable Agent collection. The pre-cutover broker must still be drained.
 * Four registrations are drain-only. Two initial-source preview jobs and the draft-variable file deletion task have no live producer in the pinned release. Current previews use KnowledgeFS source jobs. App removal handles draft file cleanup. The legacy `process_trace_tasks` entry point discards obsolete payloads. Drain those deliveries on the original fleet before cutover.
 * The policy removes or defers 21 registrations and four schedules. No Go handler is expected for them.
+
+## Maintenance commands
+
+Run `go test -count=1 -run '^TestMaintenanceHelp$' ./cmd/worker` to compare the worker registry and help output with the pinned Click inventory in both directions. The inventory has 47 roots, including two command groups. The two groups and 78 of 79 leaf commands are retained. The removed application mode's dedicated plugin installer is excluded. Additional operator safeguards are documented in the [deployment guide](../../../README.md#worker-maintenance). A matching name and set of flags establish command availability only. Run the process tests under `internal/acceptance` to exercise changes to operator data.
