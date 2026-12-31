@@ -46,17 +46,15 @@ func (a AppFiles) remote(w http.ResponseWriter, r *http.Request, scope domain.Sc
 		info, err := a.Remote.Info(ctx, remoteURI(r))
 		return respond(w, 200, info, err)
 	}
-	var body struct {
-		URL *string `json:"url"`
-	}
-	if !httpserver.DecodeJSON(w, r, &body, maxBody) {
+	body, ok := httpserver.ReadModel(w, r, "RemoteFileUploadPayload", maxBody)
+	if !ok {
 		return nil
 	}
-	if body.URL == nil {
-		httpserver.MissingFields(w, "url")
+	uri := body.String("url", true, 0)
+	if !body.ValidModel(w) {
 		return nil
 	}
-	in, err := a.Remote.Fetch(ctx, *body.URL, a.Files.Limits)
+	in, err := a.Remote.Fetch(ctx, *uri, a.Files.Limits)
 	if err != nil {
 		return err
 	}
