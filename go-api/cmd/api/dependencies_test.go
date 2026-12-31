@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/provider"
+	pkgs "github.com/langgenius/dify/go-api/internal/provider/adapter"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	"github.com/langgenius/dify/go-api/internal/workflow/repo"
@@ -22,6 +25,8 @@ import (
 )
 
 func TestAppPluginDependencies(t *testing.T) {
+	const plugin = "langgenius/gemini"
+	const release = plugin + ":1.2.3@0123456789abcdef0123456789abcdef"
 	const installed = "langgenius/demo:1.0.2@abc"
 	const needed = "langgenius/demo:2.0.0-beta@def"
 	type obj = map[string]any
@@ -34,6 +39,10 @@ func TestAppPluginDependencies(t *testing.T) {
 		switch call.Path {
 		case "management/installation/missing":
 			ids := call.Body["plugin_unique_identifiers"].([]any)
+			if len(ids) == 1 && ids[0] == release {
+				mock.Reply(w, []obj{{"plugin_unique_identifier": release, "current_identifier": nil}})
+				return
+			}
 			if len(ids) != 2 || ids[0] != needed {
 				t.Error(ids)
 			}
@@ -91,6 +100,55 @@ dependencies:
 	if !strings.Contains(data, installed) || !strings.Contains(data, "test/repo") || !strings.Contains(data, "github_plugin_unique_identifier") || strings.Contains(data, needed) {
 		t.Fatal(data)
 	}
+	var lookups atomic.Int32
+	market := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			IDs []string `json:"plugin_ids"`
+		}
+		if r.Method != "POST" || r.URL.Path != "/api/v1/plugins/batch" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.IDs) != 1 || body.IDs[0] != plugin {
+			t.Error("unexpected marketplace lookup", r.Method, r.URL.Path, body.IDs)
+			http.NotFound(w, r)
+			return
+		}
+		lookups.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(obj{"data": obj{"plugins": []obj{{"plugin_id": plugin, "latest_version": "1.2.3", "latest_package_identifier": release, "status": "active"}}}})
+	}))
+	t.Cleanup(market.Close)
+	c.Auth.Config.Marketplace = true
+	plugins.Packages = pkgs.Packages{HTTP: market.Client(), MarketplaceURL: market.URL}
+	const chat = `version: 0.1.5
+kind: app
+app: {mode: chat, name: Old}
+model_config:
+  model: {name: gemini-pro, provider: google, mode: chat, completion_params: {}}
+`
+	for _, version := range []string{"0.1.5", "0.1.6"} {
+		result := c.JSON("POST", "apps/imports", obj{"mode": "yaml-content", "yaml_content": strings.Replace(chat, "0.1.5", version, 1)}, 200)
+		if result["status"] != "completed-with-warnings" {
+			t.Fatal(result)
+		}
+		check := c.JSON("GET", "apps/imports/"+result["app_id"].(string)+"/check-dependencies", nil, 200)
+		deps := check["leaked_dependencies"].([]any)
+		if lookups.Load() != 1 {
+			t.Fatal("unexpected lookup count", lookups.Load())
+		}
+		if version == "0.1.6" {
+			if len(deps) != 0 {
+				t.Fatal(check)
+			}
+			continue
+		}
+		if len(deps) != 1 {
+			t.Fatal(check)
+		}
+		dep := deps[0].(obj)
+		value := dep["value"].(obj)
+		if dep["type"] != "marketplace" || value["version"] != "1.2.3" || value["marketplace_plugin_unique_identifier"] != release {
+			t.Fatal(check)
+		}
+	}
+
 	remote.Store(true)
 	c.JSON("GET", export, nil, 400)
 	outage.Store(true)

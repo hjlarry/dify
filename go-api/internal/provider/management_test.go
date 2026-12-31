@@ -166,8 +166,16 @@ func TestPluginInstallation(t *testing.T) {
 	if len(d.Calls()) != before {
 		t.Fatal("marketplace-only restriction not applied")
 	}
+	manifest := func(identifier string, status int) obj {
+		return c.JSON("GET", base+"marketplace/pkg?plugin_unique_identifier="+identifier, nil, status)
+	}
+	if got := manifest(id, 200)["manifest"].(obj); got["name"] != "demo" {
+		t.Fatal(got)
+	}
+	manifest(other, 403)
 	c.JSON("POST", base+"install/marketplace", obj{"plugin_unique_identifiers": []string{id, other}}, 403)
 	wrong.Store(true)
+	manifest(id, 502)
 	c.JSON("POST", base+"install/marketplace", body, 502)
 	wrong.Store(false)
 	if installs.Load() != 2 {
@@ -180,6 +188,7 @@ func TestPluginInstallation(t *testing.T) {
 	c.JSON("GET", base+"tasks/"+task, nil, 200)
 	c.JSON("POST", base+"tasks/"+task+"/delete/"+id, nil, 200)
 	set("none", false)
+	manifest(id, 403)
 	c.JSON("POST", base+"install/marketplace", body, 403)
 	set("all", false)
 	change("everyone", 200)

@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/provider/usecase"
@@ -112,7 +116,9 @@ func TestMCPSettings(t *testing.T) {
 func TestMCPConsole(t *testing.T) {
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) { t.Error(call.Path); http.NotFound(w, r) })
 	calls := 0
-	c := serveConfigured(t, d, func(svc *usecase.Service) {
+	var svc *usecase.Service
+	c := serveConfigured(t, d, func(s *usecase.Service) {
+		svc = s
 		svc.DiscoverMCP = func(ctx context.Context, tenant string, row domain.MCPTool) ([]obj, error) {
 			calls++
 			return []obj{{"name": "find", "inputSchema": obj{"type": "object"}}}, nil
@@ -134,6 +140,39 @@ func TestMCPConsole(t *testing.T) {
 	}
 	if c.JSON("GET", path+"/update/"+id, nil, 200)["tools"].([]any)[0].(obj)["name"] != "find" || calls != 2 {
 		t.Fatal("refresh")
+	}
+	t.Setenv("FILES_URL", "https://files.example.test/")
+	const iconID = "b6262bb5-97e2-4257-8343-a25d5fa9e552"
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO upload_files(id,tenant_id,created_by_role,created_by,storage_type,key,name,size,extension,mime_type)
+ VALUES($1,$2,'account',$3,'local','img','pic.png',7,'png','image/png')`, iconID, c.Tenant, c.Account)
+	body["icon_type"], body["icon"] = "url", iconID
+	c.JSON("PUT", path, body, 200)
+	check := func(raw any) {
+		t.Helper()
+		link, _ := raw.(string)
+		u, err := url.Parse(link)
+		if err != nil || u.Scheme != "https" || u.Host != "files.example.test" || u.Path != "/files/"+iconID+"/file-preview" {
+			t.Fatal("wrong icon location")
+		}
+		q := u.Query()
+		p := crypto.Preview{Secret: c.Auth.Config.SecretKey, Timeout: time.Minute}
+		if !p.Verify("file", iconID, q.Get("timestamp"), q.Get("nonce"), q.Get("sign"), time.Now()) {
+			t.Fatal("invalid icon signature")
+		}
+	}
+	check(c.JSON("GET", path+"/tools/"+id, nil, 200)["icon"])
+	export, err := svc.MigrationMCP(t.Context(), c.Tenant, id)
+	if err != nil || export["icon_type"] != "url" {
+		t.Fatal(err)
+	}
+	check(export["icon"])
+	refs := []domain.ToolRef{{Kind: "mcp", ID: id}, {Kind: "mcp", ID: "library"}}
+	icons, err := svc.ToolLogIcons(t.Context(), c.Tenant, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range refs {
+		check(icons[ref])
 	}
 	c.JSON("DELETE", path, obj{"provider_id": id}, 200)
 	c.JSON("GET", path+"/tools/"+id, nil, 404)
