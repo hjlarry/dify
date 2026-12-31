@@ -44,6 +44,8 @@ func TestCanvasModelDiscovery(t *testing.T) {
 	}
 }
 
+// spec: workflow-point-and-talk/bind-typed-tool-parameters-with-credential-awareness
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
 func TestCanvasInstalledTools(t *testing.T) {
 	tools := []provider.AuthoringTool{{Provider: "weather", Kind: "builtin", Name: "forecast", Label: "Forecast", NeedsCredentials: true, Parameters: []Object{
 		{"name": "query", "type": "string", "form": "llm", "required": true},

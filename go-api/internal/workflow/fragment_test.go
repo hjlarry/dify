@@ -76,6 +76,8 @@ func (h *canvasHost) post(body engine.Fields) []engine.Fields {
 	return h.frames(path, bytes.NewReader(h.c.Do("POST", path, "application/json", bytes.NewReader(raw), 200)))
 }
 
+// spec: workflow-point-and-talk/discover-workspace-knowledge-bases-for-retrieval
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
 func TestFragmentHTTP(t *testing.T) {
 	h := newCanvasHost(t)
 	c := h.c
@@ -120,6 +122,8 @@ func TestFragmentHTTP(t *testing.T) {
 	}
 }
 
+// spec: workflow-point-and-talk/check-references-at-completion
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
 func TestFragmentHTTPPrivateDraft(t *testing.T) {
 	h := newCanvasHost(t)
 	c := h.c

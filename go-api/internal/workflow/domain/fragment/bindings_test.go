@@ -40,18 +40,20 @@ func TestCanvasPromptBindings(t *testing.T) {
 		t.Fatal(d, err)
 	}
 }
+
+// spec: workflow-point-and-talk/bind-typed-tool-parameters-with-credential-awareness
 func TestCanvasToolBindings(t *testing.T) {
-	settings := Object{"tool_parameters": Object{"text": nil, "number": nil, "flag": nil, "list": nil, "unused": nil}, "paramSchemas": []any{
-		Object{"name": "number", "type": "number"}, Object{"name": "flag", "type": "boolean"}, Object{"name": "list", "type": "array"},
+	settings := Object{"tool_parameters": Object{"text": nil, "number": nil, "flag": nil, "units": nil, "list": nil, "unused": nil}, "paramSchemas": []any{
+		Object{"name": "number", "type": "number"}, Object{"name": "flag", "type": "boolean"}, Object{"name": "units", "type": "select"}, Object{"name": "list", "type": "array"},
 		Object{"name": "key", "type": "secret-input"}, Object{"name": "threshold", "type": "number", "form": "form"},
 	}}
 	o := EditorOptions{Tool: func(Operation) (Object, error) { return settings, nil }}
-	op := Operation{Kind: "tool", Inputs: []Input{{Name: "text", Value: "{{#s.text#}}"}, {Name: "number", Value: "-02"}, {Name: "flag", Value: " FALSE "}, {Name: "list", Source: "m", Output: "json"}, {Name: "threshold", Value: "0.25"}}}
+	op := Operation{Kind: "tool", Inputs: []Input{{Name: "text", Value: "{{#s.text#}}"}, {Name: "number", Value: "-02"}, {Name: "flag", Value: " FALSE "}, {Name: "units", Value: "km"}, {Name: "list", Source: "m", Output: "json"}, {Name: "threshold", Value: "0.25"}}}
 	data, err := o.shorthand(op)
-	if err != nil || jsonText(data["tool_parameters"]) != `{"flag":{"type":"constant","value":false},"list":{"type":"variable","value":["m","json"]},"number":{"type":"constant","value":-2},"text":{"type":"mixed","value":"{{#s.text#}}"}}` || jsonText(data["tool_configurations"]) != `{"threshold":{"type":"constant","value":0.25}}` {
+	if err != nil || jsonText(data["tool_parameters"]) != `{"flag":{"type":"constant","value":false},"list":{"type":"variable","value":["m","json"]},"number":{"type":"constant","value":-2},"text":{"type":"mixed","value":"{{#s.text#}}"},"units":{"type":"constant","value":"km"}}` || jsonText(data["tool_configurations"]) != `{"threshold":{"type":"constant","value":0.25}}` {
 		t.Fatal(data, err)
 	}
-	if len(obj(settings["tool_parameters"])) != 5 || settings["tool_configurations"] != nil {
+	if len(obj(settings["tool_parameters"])) != 6 || settings["tool_configurations"] != nil {
 		t.Fatal("catalogue mutated")
 	}
 	for _, bad := range []Input{{Name: "key", Value: "hidden"}, {Name: "threshold", Value: "{{#n.value#}}"}, {Name: "flag", Value: "0"}, {Name: "other"}, {Name: "number", Value: "NaN"}, {Name: "number", Value: "word"}} {

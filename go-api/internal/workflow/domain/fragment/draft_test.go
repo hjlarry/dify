@@ -28,6 +28,8 @@ func inspectDraft(t *testing.T, chat bool) draftGraph {
 	return g
 }
 
+// spec: workflow-point-and-talk/inspect-available-variables-and-search-distant-nodes
+// spec: workflow-point-and-talk/inspect-redacted-node-configuration-before-editing
 func TestDraftInspection(t *testing.T) {
 	g := inspectDraft(t, true)
 	if g.ExistingType("i.start") != "iteration-start" || obj(g.Inspect("i.start", false)["node"])["id"] != "entry" {
@@ -50,6 +52,7 @@ func TestDraftInspection(t *testing.T) {
 	}
 }
 
+// spec: workflow-point-and-talk/inspect-available-variables-and-search-distant-nodes
 func TestDraftScopes(t *testing.T) {
 	g := inspectDraft(t, true)
 	inspect := func(id, parent string, includes, excludes []string) {

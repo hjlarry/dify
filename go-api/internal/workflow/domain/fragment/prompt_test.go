@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
 func TestCanvasPromptVisibility(t *testing.T) {
 	r, err := DecodeRequest([]byte(sampleRequest))
 	if err != nil {
@@ -61,5 +62,51 @@ func TestCanvasInvocationControls(t *testing.T) {
 		if LookupTool(text(tool["name"])) {
 			t.Fatal(tool["name"])
 		}
+	}
+}
+
+// spec: workflow-point-and-talk/append-a-clarification-without-rewriting-the-prefix
+// spec: workflow-point-and-talk/repeat-dictation-on-a-changed-canvas
+func TestCanvasClarificationPrefix(t *testing.T) {
+	m := Model{"p", "n"}
+	r := Request{Canvas: Canvas{Nodes: []Summary{{ID: "start", Kind: "start", Title: "Earlier task"}}}, Instruction: "Draft a summary"}
+	for _, answer := range []string{"Finance", "Weekly"} {
+		s, err := NewSession(r, EditorOptions{Model: m}, Resolver{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := s.InitialMessages(r, m)
+		tools := jsonText(Tools(true))
+		r.Previous = append(r.Previous, Turn{Instruction: r.Instruction, Clarification: "More detail?"})
+		r.Instruction = answer
+		s.Close()
+		next, err := NewSession(r, EditorOptions{Model: m}, Resolver{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		messages := next.InitialMessages(r, m)
+		n := len(previous)
+		if len(messages) != n+2 || jsonText(messages[:n]) != jsonText(previous) || tools != jsonText(Tools(true)) ||
+			messages[n]["role"] != "assistant" || messages[n]["content"] != `{"clarification": "More detail?"}` ||
+			messages[n+1]["role"] != "user" || messages[n+1]["content"] != MessageText(Object{"instruction": answer}) {
+			t.Fatal("previous messages or tool order changed", n)
+		}
+		if next.files.Write("/scratch/note", "private task") != FileSaved {
+			t.Fatal("note not saved")
+		}
+		next.Close()
+	}
+	r.Previous = nil
+	r.Instruction = "New request"
+	r.Nodes[0].Title = "Current canvas"
+	next, err := NewSession(r, EditorOptions{Model: m}, Resolver{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	messages := next.InitialMessages(r, m)
+	got := jsonText(messages)
+	if len(messages) != 2 || !strings.Contains(got, "Current canvas") || strings.Contains(got, "Earlier task") || strings.Contains(got, "Finance") || next.files.Read("/scratch/note", 0) != FileUnavailable {
+		t.Fatal(messages[1:])
 	}
 }

@@ -114,6 +114,8 @@ func TestFragmentStreamBeforeFinish(t *testing.T) {
 	}
 }
 
+// spec: workflow-point-and-talk/check-references-at-completion
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
 func TestFragmentPrivateRepair(t *testing.T) {
 	secret := "private-canary"
 	d := fragment.Draft{Nodes: []fragment.Node{{ID: "s", Data: provider.Object{"type": "start", "api_key": secret}}}}
@@ -151,6 +153,7 @@ func TestFragmentPrivateRepair(t *testing.T) {
 	}
 }
 
+// spec: workflow-point-and-talk/finish-after-discovery-is-exhausted
 func TestFragmentDiscoveryAndRecoveryLimits(t *testing.T) {
 	lookup := canvasTurn("list_models", "{}")
 	clarify := canvasTurn("final_result", `{"clarification":"Which model?"}`)

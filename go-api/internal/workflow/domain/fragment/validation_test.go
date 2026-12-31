@@ -100,3 +100,77 @@ func TestCanvasAssignmentType(t *testing.T) {
 		t.Fatal(e.Issues())
 	}
 }
+
+// spec: workflow-point-and-talk/discover-workspace-knowledge-bases-for-retrieval
+// spec: workflow-point-and-talk/validate-unconnected-branches-and-duplicate-end-outputs
+func TestCanvasCompletionRequirements(t *testing.T) {
+	d := Draft{Nodes: []Node{sampleNode("s", "start", ""), sampleNode("end", "end", "")}}
+	outputs := []any{Object{"variable": "result", "value_selector": arrayOf("s", "input")}}
+	d.Nodes[0].Outputs = []string{"input"}
+	d.Nodes[1].Data["outputs"] = outputs
+	e, err := NewEditor(d, EditorOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.Apply([]Operation{
+		{Kind: "node", NodeType: "question-classifier", ID: "router", Config: Object{"classes": []any{Object{"id": "beta"}}}},
+		{Kind: "node", NodeType: "human-input", ID: "review", Config: Object{"user_actions": []any{Object{"id": "approve"}}}},
+		{Kind: "node", NodeType: "http-request", ID: "fetch", Config: Object{"error_strategy": "fail-branch"}},
+		{Kind: "node", NodeType: "knowledge-retrieval", ID: "search", Config: Object{"dataset_ids": []any{}}},
+		{Kind: "node", NodeType: "end", ID: "more", Config: Object{"outputs": outputs}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	problems := strings.Join(e.Issues(), "\n")
+	for _, want := range []string{"branch 'beta'", "branch 'approve'", "branch '__timeout'", "branch 'fail-branch'", "duplicate End output variable 'result'", "select at least one knowledge base"} {
+		if !strings.Contains(problems, want) {
+			t.Fatal(want, problems)
+		}
+	}
+	if err = e.Apply([]Operation{{Kind: "update", NodeType: "knowledge-retrieval", ID: "search", Config: Object{"dataset_ids": []any{"library"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(e.Issues(), "\n"), "select at least one knowledge base") {
+		t.Fatal(e.Issues())
+	}
+}
+
+// spec: workflow-point-and-talk/update-loop-state-and-evaluate-exit-conditions
+func TestCanvasLoopReadOrder(t *testing.T) {
+	d := Draft{Nodes: []Node{
+		sampleNode("s", "start", ""), sampleNode("l", "loop", ""), sampleNode("entry", "loop-start", "l"),
+		sampleNode("m", "llm", "l"), sampleNode("assign", "assigner", "l"), sampleNode("end", "end", ""),
+	}, Links: []Link{{"s", "l", "source"}, {"entry", "m", "source"}, {"m", "assign", "source"}, {"l", "end", "source"}}}
+	initial := Object{"label": "first", "var_type": "string", "value_type": "constant", "value": "start"}
+	next := Object{"label": "next", "var_type": "string", "value_type": "variable", "value": arrayOf("l", "first")}
+	loop := Object{"start_node_id": "entry", "loop_count": 5, "logical_operator": "and", "loop_variables": []any{initial, next}, "break_conditions": []any{
+		Object{"variable_selector": arrayOf("l", "next"), "comparison_operator": "not empty"}, Object{"variable_selector": arrayOf("m", "text"), "comparison_operator": "not empty"},
+	}}
+	write := Object{"operation": "over-write", "variable_selector": arrayOf("l", "next"), "input_type": "variable", "value": arrayOf("m", "text")}
+	check := func(want string) {
+		t.Helper()
+		e, err := NewEditor(d, EditorOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = e.Apply([]Operation{{Kind: "update", NodeType: "loop", ID: "l", Config: loop}, {Kind: "update", NodeType: "assigner", ID: "assign", Config: Object{"items": []any{write}}}}); err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(e.Issues(), "\n")
+		if want == "" && got != "" || !strings.Contains(got, want) {
+			t.Fatal(want, got)
+		}
+	}
+	check("")
+	loop["loop_variables"] = []any{next, initial}
+	check("cannot read l.first")
+	loop["loop_variables"] = []any{initial, next}
+	next["value"] = arrayOf("m", "text")
+	check("cannot read m.text")
+	next["value"] = arrayOf("l", "first")
+	write["variable_selector"] = arrayOf("l", "missing")
+	check("assignment target l.missing")
+	write["variable_selector"] = arrayOf("l", "next")
+	write["value"] = arrayOf("unknown", "text")
+	check("reads missing unknown.text")
+}

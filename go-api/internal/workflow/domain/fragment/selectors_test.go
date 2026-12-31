@@ -28,6 +28,9 @@ func TestCanvasSelectors(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+// spec: workflow-point-and-talk/inspect-redacted-node-configuration-before-editing
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
 func TestCanvasConfigRedaction(t *testing.T) {
 	d := Object{"type": "tool", "title": "public", "headers": "HIDDEN", "authorization": "HIDDEN", "cookies": "HIDDEN", "credential_id": "HIDDEN", "token": "HIDDEN", "plugin_unique_identifier": "HIDDEN", "paramSchemas": []any{Object{"type": "secret-input", "name": "pin"}}, "parameters_schema": []any{Object{"type": "secret-input", "name": "bearer"}}, "parameters": Object{"pin": "HIDDEN", "bearer": "HIDDEN", "ok": "visible"}, "model": Object{"name": "n", "credentials": "HIDDEN", "completion_params": Object{"password": "HIDDEN", "max_tokens": 9}}}
 	if got := jsonText(sanitizedConfig(d)); got != `{"model":{"completion_params":{"max_tokens":9},"name":"n"},"parameters":{"ok":"visible"},"title":"public"}` {
@@ -54,5 +57,29 @@ func TestDraftReferenceOrder(t *testing.T) {
 	}
 	if got := jsonText(n.references()); got != `[["v","a"],["v","b"],["inner","text"]]` {
 		t.Fatal(got)
+	}
+}
+
+// spec: workflow-point-and-talk/inspect-redacted-node-configuration-before-editing
+// spec: workflow-point-and-talk/keep-platform-managed-secrets-outside-model-context
+func TestCanvasEditKeepsPrivateSettings(t *testing.T) {
+	n := sampleNode("http", "http-request", "")
+	n.Data["authorization"] = Object{"type": "api-key", "config": Object{"api_key": "private-value"}}
+	n.Data["headers"] = "Cookie: private-value"
+	n.Data["url"] = "https://service.example/old"
+	e, err := NewEditor(Draft{Nodes: []Node{n}}, EditorOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.Apply([]Operation{{Kind: "update", NodeType: "http-request", ID: "http", Config: Object{"url": "https://service.example/new"}}}); err != nil {
+		t.Fatal(err)
+	}
+	actual := e.nodes["http"].Data
+	if actual["headers"] != n.Data["headers"] || jsonText(actual["authorization"]) != jsonText(n.Data["authorization"]) || actual["url"] == n.Data["url"] {
+		t.Fatal("private request settings lost or unrelated update ignored")
+	}
+	visible := jsonText(e.Inspect("http", true))
+	if strings.Contains(visible, "private-value") || strings.Contains(jsonText(e.Issues()), "private-value") || !strings.Contains(visible, "service.example/new") {
+		t.Fatal("incorrect visibility after edit")
 	}
 }

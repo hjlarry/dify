@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// spec: workflow-point-and-talk/check-references-at-completion
 func TestSnapshotCompletionRepair(t *testing.T) {
 	c := Canvas{Nodes: []Summary{
 		{ID: "s", Kind: "start", Outputs: []string{"q", "b", "c", "d", "e"}},
