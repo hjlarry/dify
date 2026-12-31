@@ -95,3 +95,68 @@ func TestSourceReselection(t *testing.T) {
 		t.Fatal(err, gets, writes, starts, out)
 	}
 }
+
+func TestSourceDriveReselection(t *testing.T) {
+	for _, fail := range []string{"read", "type", "import", "foreign", "refresh", "ok"} {
+		t.Run(fail, func(t *testing.T) {
+			s, target, space := productService(t)
+			store := &finishStore{}
+			s.Store = store
+			entry := initialEntry(space)
+			entry["metadata"] = domain.Object{"providerKind": "online-drive"}
+			if fail == "type" {
+				entry["metadata"] = domain.Object{"providerKind": "online-document"}
+			}
+			gets, starts := 0, 0
+			s.ProductJSON = func(_ context.Context, g domain.SpaceGrant, c domain.ProductCall) (any, error) {
+				switch g.Operation {
+				case "getSource":
+					gets++
+					if fail == "read" || fail == "refresh" && gets == 2 {
+						return nil, domain.ErrRetrieval
+					}
+					return entry, nil
+				case "importSourceWorkflow":
+					starts++
+					b := c.Payload.(domain.Object)
+					update := b["sourceUpdate"].(domain.Object)
+					meta := update["metadata"].(domain.Object)
+					if v, exists := meta[providerSelection]; !exists || v != nil || meta["folder"] != "new" || b["kind"] != "online-drive-import" || update["status"] != "disabled" || c.Idempotency != "source-edit:s:1" || b["desiredSyncPolicy"] == nil {
+						t.Fatal(c)
+					}
+					if fail == "import" {
+						return nil, domain.ErrRetrieval
+					}
+					run := initialRun(space, "running")
+					if fail == "foreign" {
+						run["sourceId"] = "other"
+					}
+					return run, nil
+				default:
+					t.Fatal(g.Operation)
+				}
+				return nil, nil
+			}
+			item := domain.Object{"id": "abc", "providerItemId": "a", "name": "file"}
+			raw := domain.Object{"selection": domain.Object{"kind": "online_drive", "items": []any{item}}, "metadata": domain.Object{"folder": "new"}, "sync_policy": domain.Object{"enabled": false, "mode": "manual"}}
+			row, err := s.EditSource(t.Context(), target, "s", raw)
+			want := map[string]error{"read": domain.ErrRetrieval, "type": domain.ErrSourceKind, "foreign": domain.ErrProductUpstream, "import": domain.ErrRetrieval, "refresh": domain.ErrRetrieval}[fail]
+			if !errors.Is(err, want) || (err != nil && row != nil) {
+				t.Fatal(err, row)
+			}
+			if (starts == 0) != (fail == "read" || fail == "type") || starts > 1 {
+				t.Fatal(starts)
+			}
+			if fail == "ok" || fail == "refresh" {
+				if len(store.queued) != 1 || store.queued[0].Workflow != "wf" || store.queued[0].Source != "s" || gets != 2 {
+					t.Fatal(gets, store.queued)
+				}
+				if fail == "ok" && row["sync_workflow"].(domain.Object)["id"] != "wf" {
+					t.Fatal(row)
+				}
+			} else if len(store.queued) != 0 {
+				t.Fatal(store.queued)
+			}
+		})
+	}
+}
