@@ -1053,6 +1053,9 @@ type Querier interface {
 	MCPRefreshGrant(ctx context.Context, digest string) (MCPRefreshGrantRow, error)
 	MCPToolCatalog(ctx context.Context, tenant string) ([]MCPToolCatalogRow, error)
 	MCPToolProvider(ctx context.Context, arg MCPToolProviderParams) (MCPToolProviderRow, error)
+	// Limit the local candidates, but include *all* provisioning keys in the
+	// selected workspaces before determining whether a remote space is orphaned.
+	ManagementInventory(ctx context.Context, sampleSize int32) ([]ManagementInventoryRow, error)
 	MarkAgentCallStopping(ctx context.Context, arg MarkAgentCallStoppingParams) (int64, error)
 	// Recheck the runtime association after serialization. The first reader
 	// owns the read timestamp; reading must not move the conversation in lists.

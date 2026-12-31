@@ -2,6 +2,10 @@ package acceptance_test
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -142,4 +146,55 @@ func TestSpaceWorkspaceCleanup(t *testing.T) {
         NOT EXISTS(SELECT 1 FROM knowledge_fs_control_spaces WHERE tenant_id=$1) AND
         (SELECT count(*)=1 AND min(token)='other' FROM api_tokens) AND
         EXISTS(SELECT 1 FROM knowledge_fs_control_spaces WHERE provisioning_key='other')`)
+}
+
+func TestSpaceOrphanReport(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, owner, known, orphan := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	var calls atomic.Int32
+	var fail atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != "GET" || r.URL.Path != "/knowledge-spaces" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || r.URL.Query().Get("limit") != "100" {
+			t.Error(r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("cursor") == "" {
+			_ = json.NewEncoder(w).Encode(object{"items": []object{{"id": orphan, "tenantId": tenant, "revision": 1, "slug": "new"}}, "nextCursor": "page 2"})
+			return
+		}
+		if r.URL.Query().Get("cursor") != "page 2" {
+			t.Error(r.URL)
+		}
+		if fail.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(object{"items": []object{{"id": known, "tenantId": tenant, "revision": 1, "slug": "known"}}})
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	pgtest.Exec(t, db, "INSERT INTO tenants(id,name) VALUES($1,'Source')", tenant)
+	run := d.controlCommand
+	register := func(slug, remote string) string {
+		return run("register", "--tenant-id", tenant, "--owner-account-id", owner, "--knowledge-space-id", remote, "--knowledge-space-revision", "1", "--provisioning-key", "dify:"+tenant+":"+slug)["control_space_id"].(string)
+	}
+	register("known", known)
+	missing := register("missing", uuid.NewString())
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_control_spaces SET state='error' WHERE id=$1", missing)
+	report := run("orphan-report", "--limit", "1")
+	remote, local := report["remote_orphan_space_ids"].([]any), report["local_missing_remote_ids"].([]any)
+	if calls.Load() != 2 || len(remote) != 1 || remote[0] != orphan || len(local) != 1 || local[0] != missing ||
+		len(report["repaired_control_space_ids"].([]any))+len(report["cleanup_control_space_ids"].([]any)) != 0 {
+		t.Fatal(report)
+	}
+	fail.Store(true)
+	if out := d.operatorCommand(false, "", spaceCommand, "orphan-report"); strings.Contains(out, "remote_orphan_space_ids") {
+		t.Fatal("partial report after failed page")
+	}
+	var ok bool
+	if err := db.QueryRow(t.Context(), `SELECT count(*)=2 AND max(resource_version)=0 AND NOT EXISTS(SELECT 1 FROM knowledge_fs_lifecycle_outbox) FROM knowledge_fs_control_spaces`).Scan(&ok); err != nil || !ok {
+		t.Fatal("report modified lifecycle", err)
+	}
 }

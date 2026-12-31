@@ -67,3 +67,15 @@ func (s *Store) RepairControlSpace(ctx context.Context, tenant, id, remote strin
 	}
 	return nil
 }
+
+func (s *Store) ManagementInventory(ctx context.Context, limit int) ([]control.InventoryEntry, error) {
+	rows, err := sqlc.New(s.Pool).ManagementInventory(ctx, int32(limit))
+	if err != nil {
+		return nil, err
+	}
+	result := make([]control.InventoryEntry, len(rows))
+	for i, r := range rows {
+		result[i] = control.InventoryEntry(r)
+	}
+	return result, nil
+}

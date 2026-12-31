@@ -16,3 +16,15 @@ type Registration struct {
 
 var ErrRegistration = errors.New("KnowledgeFS registration conflicts with an existing local identity")
 var ErrRepair = errors.New("KnowledgeFS repair rejected by version, state, deletion or remote identity constraints")
+
+type InventoryEntry struct {
+	Tenant, Control, ProvisioningKey string
+	Registered, Sampled              bool
+}
+
+type Orphans struct {
+	Repaired []string `json:"repaired_control_space_ids"`
+	Remote   []string `json:"remote_orphan_space_ids"`
+	Missing  []string `json:"local_missing_remote_ids"`
+	Cleanup  []string `json:"cleanup_control_space_ids"`
+}

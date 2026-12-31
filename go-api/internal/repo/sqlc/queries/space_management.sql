@@ -33,3 +33,19 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(control)::text::uui
   AND resource_version=sqlc.arg(version)::bigint AND state IN ('provisioning','error')
   AND deletion_irreversible_at IS NULL AND knowledge_space_revision<=sqlc.arg(revision)::bigint
   AND (knowledge_space_id IS NULL OR knowledge_space_id=sqlc.arg(remote)::text::uuid);
+
+-- name: ManagementInventory :many
+-- Limit the local candidates, but include *all* provisioning keys in the
+-- selected workspaces before determining whether a remote space is orphaned.
+WITH candidates AS MATERIALIZED (
+ SELECT id,tenant_id,row_number() OVER (
+    ORDER BY CASE WHEN state IN ('provisioning','deleting','error') THEN 0 ELSE 1 END,updated_at,id) AS pos
+ FROM knowledge_fs_control_spaces WHERE state<>'deleted'
+ ORDER BY pos LIMIT sqlc.arg(sample_size)::integer
+)
+SELECT c.tenant_id::text AS tenant,c.id::text AS control,c.provisioning_key,
+       (c.knowledge_space_id IS NOT NULL)::boolean AS registered,
+       (s.id IS NOT NULL)::boolean AS sampled
+FROM knowledge_fs_control_spaces c LEFT JOIN candidates s ON s.id=c.id
+WHERE c.state<>'deleted' AND c.tenant_id IN (SELECT t.tenant_id FROM candidates t)
+ORDER BY c.tenant_id,s.pos NULLS LAST,c.id;

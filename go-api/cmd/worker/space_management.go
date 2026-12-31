@@ -13,12 +13,15 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain/control"
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
+	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"orphan-report":             runSpaceOrphans,
 	"workspace-delete-request":  runSpaceCleanup,
 	"workspace-delete-finalize": runSpaceCleanup,
 	"dry-run":                   runSpaceRegistration,
@@ -154,4 +157,40 @@ func runSpaceCleanup(ctx context.Context, cfg config.Config, _ *slog.Logger, com
 		result["by_state"], result["total"] = counts.States, counts.Total
 	}
 	return spaceOutput(result)
+}
+
+func runSpaceOrphans(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	limit := f.Int("limit", 500, "maximum number of local reconciliation candidates")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *limit < 1 || *limit > 10000 {
+		return errors.New("expected --limit between 1 and 10000")
+	}
+	b, err := backend.Open(ctx, cfg, nil)
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	if b.Storage.PG == nil {
+		return errors.New("orphan report requires PostgreSQL")
+	}
+	store := repo.Store{Pool: b.Storage.PG}
+	rows, err := store.ManagementInventory(ctx, *limit)
+	if err != nil {
+		return err
+	}
+	var remote usecase.NamespaceLister
+	if b.Lifecycle != nil {
+		remote = b.Lifecycle.Remote
+	} else if b.Knowledge.SpaceGate != nil {
+		remote = b.Knowledge.SpaceGate.Remote
+	}
+	report, err := usecase.SpaceOrphans(ctx, rows, remote)
+	if err != nil {
+		return err
+	}
+	return spaceOutput(report)
 }

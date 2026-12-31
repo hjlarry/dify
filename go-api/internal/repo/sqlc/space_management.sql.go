@@ -107,6 +107,57 @@ func (q *Queries) FindManagementSpace(ctx context.Context, arg FindManagementSpa
 	return items, nil
 }
 
+const managementInventory = `-- name: ManagementInventory :many
+WITH candidates AS MATERIALIZED (
+ SELECT id,tenant_id,row_number() OVER (
+    ORDER BY CASE WHEN state IN ('provisioning','deleting','error') THEN 0 ELSE 1 END,updated_at,id) AS pos
+ FROM knowledge_fs_control_spaces WHERE state<>'deleted'
+ ORDER BY pos LIMIT $1::integer
+)
+SELECT c.tenant_id::text AS tenant,c.id::text AS control,c.provisioning_key,
+       (c.knowledge_space_id IS NOT NULL)::boolean AS registered,
+       (s.id IS NOT NULL)::boolean AS sampled
+FROM knowledge_fs_control_spaces c LEFT JOIN candidates s ON s.id=c.id
+WHERE c.state<>'deleted' AND c.tenant_id IN (SELECT t.tenant_id FROM candidates t)
+ORDER BY c.tenant_id,s.pos NULLS LAST,c.id
+`
+
+type ManagementInventoryRow struct {
+	Tenant          string `json:"tenant"`
+	Control         string `json:"control"`
+	ProvisioningKey string `json:"provisioning_key"`
+	Registered      bool   `json:"registered"`
+	Sampled         bool   `json:"sampled"`
+}
+
+// Limit the local candidates, but include *all* provisioning keys in the
+// selected workspaces before determining whether a remote space is orphaned.
+func (q *Queries) ManagementInventory(ctx context.Context, sampleSize int32) ([]ManagementInventoryRow, error) {
+	rows, err := q.db.Query(ctx, managementInventory, sampleSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ManagementInventoryRow{}
+	for rows.Next() {
+		var i ManagementInventoryRow
+		if err := rows.Scan(
+			&i.Tenant,
+			&i.Control,
+			&i.ProvisioningKey,
+			&i.Registered,
+			&i.Sampled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const registerManagementSpace = `-- name: RegisterManagementSpace :one
 INSERT INTO knowledge_fs_control_spaces
  (id,tenant_id,owner_account_id,provisioning_key,knowledge_space_id,knowledge_space_revision,state,lifecycle_operation_id)
