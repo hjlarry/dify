@@ -105,7 +105,19 @@ func TestSandboxMeteringWorkers(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if scans.Add(1) == 1 {
+		// Both workers may still be running when the next interval starts.
+		// Verify one claim per request, independently of shutdown latency.
+		var slots int32
+		for _, key := range d.cache.Keys() {
+			if strings.HasPrefix(key, "go:agent:sandbox-usage:proj:") {
+				slots++
+			}
+		}
+		n := scans.Add(1)
+		if n != slots {
+			t.Errorf("%d collector requests for %d claimed slots", n, slots)
+		}
+		if n == 1 {
 			// Hold the first scan past the next tick in both worker processes.
 			select {
 			case <-r.Context().Done():
@@ -114,6 +126,15 @@ func TestSandboxMeteringWorkers(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(object{"completed": false})
 			return
+		}
+		// The fixture has a single checkpoint to publish. Later scans have
+		// no new events and must not start another POST during teardown.
+		if reported.Load() {
+			_ = json.NewEncoder(w).Encode(object{"completed": true})
+			return
+		}
+		if n != 2 {
+			t.Errorf("expected checkpoint on the first retry, got scan %d", n)
 		}
 		const event = `{"project_id":"proj","events":[{"id":"tick","type":"collector_checkpoint","source":"application",
             "payload":{"window_start":"2026-05-01T00:00:00Z","window_end":"2026-05-02T00:00:00Z",
@@ -147,9 +168,6 @@ func TestSandboxMeteringWorkers(t *testing.T) {
 	d.await("collection retry and committed checkpoint", reported.Load)
 	stopA()
 	stopB()
-	if scans.Load() != 2 {
-		t.Fatal("unexpected scan count", scans.Load())
-	}
 	data, _ := d.service("", "GET", "/inner/api/agent/sandbox-usage/state?project_id=proj", nil, 200, map[string]string{"X-Inner-Api-Key": "inner-test"})
 	var state object
 	if json.Unmarshal(data, &state) != nil || state["full_scan_at"] != "2026-05-02T00:00:00Z" || state["checkpoint_at"] != state["full_scan_at"] {
