@@ -1577,3 +1577,41 @@ CREATE TABLE public.knowledge_fs_shadow_authorization_observations (
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+
+CREATE TABLE public.knowledge_fs_cleanup_authorizations (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    ledger_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    plan_schema_version character varying(32) NOT NULL,
+    plan_digest character varying(71) NOT NULL,
+    targets json NOT NULL,
+    readiness_evidence json NOT NULL,
+    requested_by_account_id uuid NOT NULL,
+    requested_at timestamp without time zone NOT NULL,
+    readiness_ledger_cas_version bigint NOT NULL,
+    status character varying(16) DEFAULT 'requested'::character varying NOT NULL,
+    approved_by_account_id uuid,
+    approved_at timestamp without time zone,
+    approval_expires_at timestamp without time zone,
+    approved_ledger_cas_version bigint,
+    started_by_account_id uuid,
+    started_at timestamp without time zone,
+    started_ledger_cas_version bigint,
+    row_version bigint DEFAULT 0 NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    completed_by_account_id uuid,
+    completed_at timestamp without time zone,
+    completion_evidence json,
+    completed_ledger_cas_version bigint,
+    CONSTRAINT knowledge_fs_cleanup_authorizations_kfs_cleanup_authori_0e9e CHECK ((row_version >= 0)),
+    CONSTRAINT knowledge_fs_cleanup_authorizations_kfs_cleanup_authori_262c CHECK (((readiness_ledger_cas_version >= 0) AND ((approved_ledger_cas_version IS NULL) OR (approved_ledger_cas_version >= 0)) AND ((started_ledger_cas_version IS NULL) OR (started_ledger_cas_version >= 0)) AND ((completed_ledger_cas_version IS NULL) OR (completed_ledger_cas_version >= 0)))),
+    CONSTRAINT knowledge_fs_cleanup_authorizations_kfs_cleanup_authori_6b29 CHECK (((((status)::text = 'requested'::text) AND (approved_by_account_id IS NULL) AND (approved_at IS NULL) AND (approval_expires_at IS NULL) AND (approved_ledger_cas_version IS NULL) AND (started_by_account_id IS NULL) AND (started_at IS NULL) AND (started_ledger_cas_version IS NULL) AND (completed_by_account_id IS NULL) AND (completed_at IS NULL) AND (completion_evidence IS NULL) AND (completed_ledger_cas_version IS NULL)) OR (((status)::text = 'approved'::text) AND (approved_by_account_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (approval_expires_at IS NOT NULL) AND (approved_ledger_cas_version IS NOT NULL) AND (started_by_account_id IS NULL) AND (started_at IS NULL) AND (started_ledger_cas_version IS NULL) AND (completed_by_account_id IS NULL) AND (completed_at IS NULL) AND (completion_evidence IS NULL) AND (completed_ledger_cas_version IS NULL)) OR (((status)::text = 'started'::text) AND (approved_by_account_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (approval_expires_at IS NOT NULL) AND (approved_ledger_cas_version IS NOT NULL) AND (started_by_account_id IS NOT NULL) AND (started_at IS NOT NULL) AND (started_ledger_cas_version IS NOT NULL) AND (completed_by_account_id IS NULL) AND (completed_at IS NULL) AND (completion_evidence IS NULL) AND (completed_ledger_cas_version IS NULL)) OR (((status)::text = 'completed'::text) AND (approved_by_account_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (approval_expires_at IS NOT NULL) AND (approved_ledger_cas_version IS NOT NULL) AND (started_by_account_id IS NOT NULL) AND (started_at IS NOT NULL) AND (started_ledger_cas_version IS NOT NULL) AND (completed_by_account_id IS NOT NULL) AND (completed_at IS NOT NULL) AND (completion_evidence IS NOT NULL) AND (completed_ledger_cas_version IS NOT NULL)))),
+    CONSTRAINT knowledge_fs_cleanup_authorizations_kfs_cleanup_authori_92b7 CHECK (((completed_at IS NULL) OR (completed_at >= started_at))),
+    CONSTRAINT knowledge_fs_cleanup_authorizations_kfs_cleanup_authori_edbd CHECK (((approval_expires_at IS NULL) OR (approval_expires_at > approved_at)))
+);
+ALTER TABLE ONLY public.knowledge_fs_cleanup_authorizations
+    ADD CONSTRAINT kfs_cleanup_authorization_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.knowledge_fs_cleanup_authorizations
+    ADD CONSTRAINT kfs_cleanup_authorization_request_uq UNIQUE (tenant_id, ledger_id, request_id);

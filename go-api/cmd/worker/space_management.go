@@ -21,6 +21,7 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"cleanup-status":            runCleanupStatus,
 	"smoke":                     runControlObservation,
 	"observe":                   runControlObservation,
 	"rollback":                  runControlObservation,

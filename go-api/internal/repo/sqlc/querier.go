@@ -349,6 +349,7 @@ type Querier interface {
 	ClaimedTrace(ctx context.Context, arg ClaimedTraceParams) (ClaimedTraceRow, error)
 	ClassicConversionSource(ctx context.Context, arg ClassicConversionSourceParams) (ClassicConversionSourceRow, error)
 	ClassicRevision(ctx context.Context, arg ClassicRevisionParams) (ClassicRevisionRow, error)
+	CleanupAuthorizationStatus(ctx context.Context, arg CleanupAuthorizationStatusParams) (CleanupAuthorizationStatusRow, error)
 	ClearAgentPreview(ctx context.Context, arg ClearAgentPreviewParams) (int64, error)
 	ClearAgentSkills(ctx context.Context, arg ClearAgentSkillsParams) error
 	ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error
