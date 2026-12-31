@@ -96,6 +96,9 @@ func (f *mcpBrowser) payload(code string) map[string]any {
 	return data
 }
 
+// spec: knowledge-agent-access/deny
+// spec: knowledge-agent-access/invalid-or-expired-request
+// spec: knowledge-agent-access/workspace-changed-after-the-consent-page-opened
 func TestMCPConsent(t *testing.T) {
 	f := mcpBrowserFixture(t)
 	page := f.page(200)
@@ -177,30 +180,72 @@ func (f *openFixture) rejectNonBrowser(path, body string) {
 	}
 }
 
-func TestMCPKnowledgeConsent(t *testing.T) {
+func knowledgeBrowser(t *testing.T) *mcpBrowser {
+	t.Helper()
 	f := mcpBrowserFixture(t)
 	f.auth.Config.KnowledgeFS = true
-	f.auth.Config.DisableOpenAPI = true
 	f.params.Set("scope", "knowledge:read")
 	f.params.Set("resource", mcpIssuer+domain.OriginalKnowledgeResource)
+	return f
+}
+
+func knowledgeChoice(ids ...string) map[string]any {
+	return map[string]any{"knowledge_bases": map[string]any{"knowledge_base_ids": ids}}
+}
+
+// spec: knowledge-agent-access/deny
+// spec: knowledge-agent-access/blocked-knowledge-base-in-the-picker
+// spec: knowledge-agent-access/a-chosen-knowledge-base-became-unavailable
+// spec: knowledge-agent-access/more-than-100-knowledge-bases
+// spec: knowledge-agent-access/workspace-switched-off-during-consent
+// spec: knowledge-agent-access/a-chosen-knowledge-base-has-personal-agents-turned-off
+// spec: knowledge-agent-access/new-connection-while-the-workspace-switch-is-off
+func TestMCPKnowledgeConsent(t *testing.T) {
+	f := knowledgeBrowser(t)
+	f.auth.Config.DisableOpenAPI = true
 	allowed := f.mcpSpace(f.owner, "only_me", false)
 	denied := f.mcpSpace(f.owner, "only_me", true)
 	if page := f.page(200); page["resource"].(map[string]any)["path"] != domain.KnowledgeResource ||
 		!reflect.DeepEqual(page["knowledge_bases"], map[string]any{"agent_access_enabled": true, "blocked_knowledge_base_ids": []any{denied}}) {
 		t.Fatal(page)
 	}
-	chosen := map[string]any{"knowledge_bases": map[string]any{"knowledge_base_ids": []string{allowed, allowed}}}
+	chosen := knowledgeChoice(allowed, allowed)
+	missing := f.mcpSpace(f.owner, "only_me", false)
+	f.page(200)
+	pgtest.Exec(t, f.db, `update knowledge_fs_control_spaces set owner_account_id=gen_random_uuid() where id=$1`, missing)
+	if p := f.decide(knowledgeChoice(allowed, missing), 422); p["code"] != "invalid_knowledge_bases" || !reflect.DeepEqual(p["details"], map[string]any{"knowledge_base_ids": []any{missing}}) {
+		t.Fatal(p)
+	}
+	ids := make([]string, 101)
+	for i := range ids {
+		ids[i] = allowed
+	}
+	f.decide(knowledgeChoice(ids[:0]...), 422)
+	f.decide(knowledgeChoice(ids...), 422)
 	f.decide(nil, 422)
 	f.decide(map[string]any{"reach": "all"}, 422)
-	if p := f.decide(map[string]any{"knowledge_bases": map[string]any{"knowledge_base_ids": []string{denied}}}, 422); p["code"] != "knowledge_base_agent_access_blocked" || !reflect.DeepEqual(p["details"], map[string]any{"knowledge_base_ids": []any{denied}}) {
+	if p := f.decide(knowledgeChoice(allowed, denied), 422); p["code"] != "knowledge_base_agent_access_blocked" || !reflect.DeepEqual(p["details"], map[string]any{"knowledge_base_ids": []any{denied}}) {
 		t.Fatal(p)
+	}
+	for _, key := range f.redis.Keys() {
+		if strings.Contains(key, "authorization_server:code:") {
+			t.Fatal("code issued for invalid knowledge selection")
+		}
 	}
 	code := f.payload(f.authorize(chosen))
 	if code["resource_path"] != domain.KnowledgeResource || code["tenant_id"] != f.tenant || !reflect.DeepEqual(code["limits"], []any{allowed}) {
 		t.Fatal(code)
 	}
 	pgtest.Exec(t, f.db, `insert into knowledge_agent_workspace_settings(tenant_id,enabled) values($1,false)`, f.tenant)
-	f.decide(chosen, 403)
+	if p := f.decide(chosen, 403); p["code"] != "agent_access_disabled" {
+		t.Fatal(p)
+	}
+	if page := f.page(200); page["knowledge_bases"].(map[string]any)["agent_access_enabled"] != false {
+		t.Fatal(page)
+	}
+	if p := f.decide(map[string]any{"approve": false}, 200); p["redirect_to"] != mcpRedirect+"&iss=https%3A%2F%2Fapi.example%2Fedge&state=a%2Fb+%23c&error=access_denied" {
+		t.Fatal(p)
+	}
 }
 
 func TestMCPConsentLimit(t *testing.T) {

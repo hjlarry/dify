@@ -17,8 +17,6 @@ not listed here is referenced by at least one test (`spec: knowledge-agent-acces
 | Member of one workspace                    | untested | Neither the workspace selector nor switching workspace on the consent page is tested       |
 | Pick another workspace                     | untested | Switching workspace on the consent page is not tested                                      |
 | A chosen knowledge base became unavailable | partial  | The consent page's own rendering of the refusal is not asserted                            |
-| Authorize again with a different choice    | partial  | The new choice and the first token's refusal are not asserted for a knowledge connection   |
-| Same agent in another workspace            | untested | Not tested                                                                                 |
 | Name and expiration choices                | partial  | The 1-day and 7-day choices are not asserted                                               |
 | The token dialog                           | partial  | That a click outside does not close the dialog is not asserted                             |
 | Connection ended while being edited        | partial  | Web message for this failure not asserted                                                  |

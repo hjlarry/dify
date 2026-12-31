@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -174,12 +176,9 @@ func TestMCPTokenValidation(t *testing.T) {
 
 func mintKnowledge(t *testing.T) (*mcpBrowser, string, map[string]any) {
 	t.Helper()
-	f := mcpBrowserFixture(t)
-	f.auth.Config.KnowledgeFS = true
-	f.params.Set("resource", mcpIssuer+domain.OriginalKnowledgeResource)
-	f.params.Set("scope", "knowledge:read")
+	f := knowledgeBrowser(t)
 	id := f.mcpSpace(f.owner, "only_me", false)
-	form := f.exchange(f.authorize(map[string]any{"knowledge_bases": map[string]any{"knowledge_base_ids": []string{id}}}))
+	form := f.exchange(f.authorize(knowledgeChoice(id)))
 	form.Set("resource", mcpIssuer+domain.OriginalKnowledgeResource)
 	pair := f.tokenResult(f.tokenForm(tokenPath, form), 200, "knowledge:read")
 	return f, id, pair
@@ -245,5 +244,90 @@ func TestMCPKnowledgeConnection(t *testing.T) {
 	pgtest.Exec(t, f.db, `delete from tenant_account_joins where account_id=$1 and tenant_id=$2`, f.owner, f.tenant)
 	if _, err = f.auth.KnowledgeBearer(ctx, fresh); !errors.Is(err, domain.ErrKnowledgeToken) {
 		t.Fatal("former member", err)
+	}
+}
+
+// spec: knowledge-agent-access/approve-chosen-knowledge-bases
+// spec: knowledge-agent-access/workspace-changed-after-the-consent-page-opened
+// spec: knowledge-agent-access/authorize-again-with-a-different-choice
+// spec: knowledge-agent-access/same-agent-in-another-workspace
+func TestMCPKnowledgeReselection(t *testing.T) {
+	f := knowledgeBrowser(t)
+	ctx := t.Context()
+	signIn := func(ids ...string) string {
+		t.Helper()
+		form := f.exchange(f.authorize(knowledgeChoice(ids...)))
+		tokens := f.tokenResult(f.tokenForm(tokenPath, form), 200, "knowledge:read")
+		return tokens["access_token"].(string)
+	}
+	check := func(token, tenant string, ids ...string) {
+		t.Helper()
+		conn, err := f.auth.KnowledgeBearer(ctx, token)
+		if err != nil || conn.Tenant != tenant {
+			t.Fatal("wrong workspace", conn.Tenant, err)
+		}
+		got, err := f.auth.AllowedKnowledge(ctx, conn, "")
+		slices.Sort(got)
+		slices.Sort(ids)
+		if err != nil || !slices.Equal(got, ids) {
+			t.Fatal("unexpected readable bases", got, ids, err)
+		}
+	}
+	a := f.mcpSpace(f.owner, "only_me", false)
+	b := f.mcpSpace(f.owner, "only_me", false)
+	c := f.mcpSpace(f.owner, "only_me", false)
+	first := signIn(a, b)
+	check(first, f.tenant, a, b)
+	next := signIn(c)
+	if _, err := f.auth.KnowledgeBearer(ctx, first); !errors.Is(err, domain.ErrKnowledgeToken) {
+		t.Fatal("previous authorization survived", err)
+	}
+	check(next, f.tenant, c)
+	grants := payload(f.expect("GET", knowledgeAgent, "", f.jar, 200))["grants"].([]any)
+	if len(grants) != 1 || !slices.Equal(grants[0].(map[string]any)["knowledge_base_ids"].([]any), []any{c}) {
+		t.Fatal("expected one replacement connection", grants)
+	}
+
+	// The member switches workspace while the old consent page is open.
+	old := f.page(200)["workspace"].(map[string]any)["id"].(string)
+	other := uuid.NewString()
+	pgtest.Exec(t, f.db, "INSERT INTO tenants(id,name) VALUES($1,'second')", other)
+	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')", other, f.owner)
+	f.expect("POST", "/console/api/workspaces/switch", fmt.Sprintf(`{"tenant_id":%q}`, other), f.jar, 200)
+	if p := f.decide(knowledgeChoice(a), 409); p["code"] != "workspace_changed" {
+		t.Fatal(p)
+	}
+	f.tenant = other
+	d := f.mcpSpace(f.owner, "only_me", false)
+	another := signIn(d)
+	check(another, other, d)
+	check(next, old, c)
+}
+
+// spec: knowledge-agent-access/too-many-signed-in-agents
+// spec: knowledge-agent-access/agents-approved-together-at-the-limit
+func TestMCPKnowledgeSignInLimit(t *testing.T) {
+	f := knowledgeBrowser(t)
+	choice := knowledgeChoice(f.mcpSpace(f.owner, "only_me", false))
+	pgtest.Exec(t, f.db, `insert into oauth_grants(id,tenant_id,account_id,kind,resource,name,scope,client_ref)
+ select gen_random_uuid(),$1,$2,'oauth',$3,'agent','knowledge:read',gen_random_uuid() from generate_series(1,49)`, f.tenant, f.owner, domain.KnowledgeResource)
+	// Both clients have approval before either exchanges its code.
+	first := f.client
+	form := f.exchange(f.authorize(choice))
+	const registration = `{"client_name":"Second","redirect_uris":["http://localhost:1234/finish?x=1&x=2&blank="]}`
+	f.client = payload(f.expect("POST", registrationPath, registration, nil, 201))["client_id"].(string)
+	f.params.Set("client_id", f.client)
+	second := f.exchange(f.authorize(choice))
+	f.tokenResult(f.tokenForm(tokenPath, form), 200, "knowledge:read")
+	f.tokenResult(f.tokenForm(tokenPath, second), 400, "invalid_grant")
+	if p := f.decide(choice, 409); p["code"] != "sign_in_limit_reached" || p["details"].(map[string]any)["limit"] != float64(50) {
+		t.Fatal(p)
+	}
+	f.client = first
+	f.params.Set("client_id", first)
+	f.tokenResult(f.tokenForm(tokenPath, f.exchange(f.authorize(choice))), 200, "knowledge:read")
+	var active int
+	if err := f.db.QueryRow(t.Context(), `select count(*) from oauth_grants where tenant_id=$1 and account_id=$2 and revoked_at is null`, f.tenant, f.owner).Scan(&active); err != nil || active != 50 {
+		t.Fatal("unexpected connection count", active, err)
 	}
 }

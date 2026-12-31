@@ -47,6 +47,11 @@ func (p *knowledgeMCPPermissions) KnowledgeSpaceBatch(_ context.Context, tenant,
 	return out, nil
 }
 
+// spec: knowledge-agent-access/blocked-knowledge-base-in-the-picker
+// spec: knowledge-agent-access/a-chosen-knowledge-base-became-unavailable
+// spec: knowledge-agent-access/more-than-100-knowledge-bases
+// spec: knowledge-agent-access/a-chosen-knowledge-base-has-personal-agents-turned-off
+// spec: knowledge-agent-access/new-connection-while-the-workspace-switch-is-off
 func TestMCPKnowledgeChecks(t *testing.T) {
 	f := openTest(t)
 	ctx := t.Context()
