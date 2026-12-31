@@ -172,6 +172,13 @@ func (s *Store) CommitIndex(ctx context.Context, j domain.Job, a domain.Scope, w
 				return err
 			}
 		}
+		// Persist the refresh with the completed purge. A billing outage must
+		// never replay vector deletion or hold up file cleanup.
+		if change.RefreshUsage {
+			if err := q.QueueVectorUsageRefresh(ctx, sqlc.QueueVectorUsageRefreshParams{Tenant: j.Tenant, Dataset: j.Dataset}); err != nil {
+				return err
+			}
+		}
 		files := j.IDs("files")
 		if j.Details["settings"] == true || j.Details["auto_disable"] == true {
 			files = nil

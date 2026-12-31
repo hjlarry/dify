@@ -39,6 +39,7 @@ WITH ready AS (
  SELECT j.id FROM go_knowledge_jobs j
  WHERE j.completed_at IS NULL AND j.available_at<=now() AND j.kind=ANY($3::text[])
  AND NOT EXISTS(SELECT 1 FROM go_knowledge_jobs older WHERE older.tenant_id=j.tenant_id AND older.dataset_id=j.dataset_id
+     AND j.kind<>'vector_usage' AND older.kind<>'vector_usage'
      AND older.document_id IS NOT DISTINCT FROM j.document_id AND older.id<j.id AND older.completed_at IS NULL
      AND NOT (older.kind='files' AND coalesce(older.details->>'detached','')='true'))
  ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1
@@ -315,6 +316,22 @@ func (q *Queries) QueueKnowledgeWork(ctx context.Context, arg QueueKnowledgeWork
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const queueVectorUsageRefresh = `-- name: QueueVectorUsageRefresh :exec
+INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind)
+VALUES($1::text::uuid,$2::text::uuid,'vector_usage')
+ON CONFLICT (tenant_id) WHERE kind='vector_usage' AND attempt=0 AND completed_at IS NULL DO NOTHING
+`
+
+type QueueVectorUsageRefreshParams struct {
+	Tenant  string `json:"tenant"`
+	Dataset string `json:"dataset"`
+}
+
+func (q *Queries) QueueVectorUsageRefresh(ctx context.Context, arg QueueVectorUsageRefreshParams) error {
+	_, err := q.db.Exec(ctx, queueVectorUsageRefresh, arg.Tenant, arg.Dataset)
+	return err
 }
 
 const retireFailedIndexes = `-- name: RetireFailedIndexes :exec

@@ -57,6 +57,7 @@ func (s *Service) Refresh(ctx context.Context, j domain.Job) error {
 			return err
 		}
 	}
+	change.RefreshUsage = j.Kind == "purge" && j.Details["auto_disable"] != true && j.Details["settings"] != true && s.Auth != nil && s.Auth.Config.Edition == "CLOUD"
 	change.Elapsed = time.Since(start).Seconds()
 	return s.Store.CommitIndex(ctx, j, a, w, change)
 }

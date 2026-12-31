@@ -17,7 +17,7 @@ type Worker struct {
 	Parallelism int
 }
 
-var jobKinds = []string{"ingest", "refresh", "purge", "summary", "csv", "files"}
+var jobKinds = []string{"ingest", "refresh", "purge", "summary", "csv", "files", "vector_usage"}
 
 func (w Worker) execute(ctx context.Context, j domain.Job) (err error) {
 	defer func() {
@@ -27,6 +27,8 @@ func (w Worker) execute(ctx context.Context, j domain.Job) (err error) {
 		}
 	}()
 	switch j.Kind {
+	case "vector_usage":
+		return w.Service.refreshVectorUsage(ctx, j)
 	case "ingest":
 		return w.Service.Ingest(ctx, j)
 	case "refresh", "purge":
@@ -42,6 +44,12 @@ func (w Worker) execute(ctx context.Context, j domain.Job) (err error) {
 }
 
 func jobFailure(j domain.Job, err error) (string, time.Duration) {
+	if j.Kind == "vector_usage" {
+		if j.Attempt >= 4 {
+			return "Vector usage refresh retries exhausted.", 0
+		}
+		return "Vector usage refresh is pending.", 30 * time.Second << max(j.Attempt-1, 0)
+	}
 	backoff := time.Second << min(max(j.Attempt-1, 0), 8)
 	if j.Kind == "purge" || j.Kind == "files" {
 		// A tombstone may be the only surviving record of a file or node.

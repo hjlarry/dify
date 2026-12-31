@@ -28,9 +28,10 @@ func (w IndexWork) Publish(seg IndexSegment) bool {
 }
 
 type IndexUpdate struct {
-	Drop    []string
-	Terms   map[string][]string
-	Elapsed float64
+	RefreshUsage bool
+	Drop         []string
+	Terms        map[string][]string
+	Elapsed      float64
 }
 
 func (j Job) Report() (*ImportReport, error) {

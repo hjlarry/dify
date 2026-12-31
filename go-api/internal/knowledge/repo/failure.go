@@ -13,6 +13,8 @@ import (
 // work. A later import, a pause or deletion makes an old failure obsolete.
 func (s *Store) FailJob(ctx context.Context, j domain.Job, reason string) error {
 	switch j.Kind {
+	case "vector_usage":
+		return s.Finish(ctx, j, nil)
 	case "ingest":
 		_, err := s.AdvanceIngest(ctx, j, domain.Scope{}, domain.IndexSource{}, domain.IngestStep{Next: "error", Reason: reason})
 		return err

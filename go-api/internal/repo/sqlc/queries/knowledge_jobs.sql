@@ -18,6 +18,7 @@ WITH ready AS (
  SELECT j.id FROM go_knowledge_jobs j
  WHERE j.completed_at IS NULL AND j.available_at<=now() AND j.kind=ANY(sqlc.arg(kinds)::text[])
  AND NOT EXISTS(SELECT 1 FROM go_knowledge_jobs older WHERE older.tenant_id=j.tenant_id AND older.dataset_id=j.dataset_id
+     AND j.kind<>'vector_usage' AND older.kind<>'vector_usage'
      AND older.document_id IS NOT DISTINCT FROM j.document_id AND older.id<j.id AND older.completed_at IS NULL
      AND NOT (older.kind='files' AND coalesce(older.details->>'detached','')='true'))
  ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1
@@ -93,3 +94,8 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND dataset_id=sqlc.arg(dataset)::t
 -- name: PendingDatasetJobs :one
 SELECT count(*) FROM go_knowledge_jobs
 WHERE completed_at IS NULL AND available_at<=now();
+
+-- name: QueueVectorUsageRefresh :exec
+INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind)
+VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(dataset)::text::uuid,'vector_usage')
+ON CONFLICT (tenant_id) WHERE kind='vector_usage' AND attempt=0 AND completed_at IS NULL DO NOTHING;
