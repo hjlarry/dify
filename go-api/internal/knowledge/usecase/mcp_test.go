@@ -169,3 +169,79 @@ func TestKnowledgeListAndErrors(t *testing.T) {
 		t.Error("timeout")
 	}
 }
+
+func TestKnowledgeOperationFailures(t *testing.T) {
+	s, m := knowledgeCaller()
+	args := domain.Object{"knowledgeBaseId": m.conn.Controls[0]}
+	call := func(tool string) (domain.Object, string) {
+		return s.CallKnowledge(t.Context(), m.conn, "https://console", tool, args)
+	}
+	if _, msg := call("unsupported"); msg != "Unknown tool" {
+		t.Fatal(msg)
+	}
+	if _, msg := call("browse"); !strings.Contains(msg, "not available") {
+		t.Fatal(msg)
+	}
+	m.conn.Enabled = false
+	if _, msg := call("list_documents"); !strings.Contains(msg, "not available") {
+		t.Fatal(msg)
+	}
+	m.conn.Enabled = true
+	s.Spaces.issue = func(_ context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
+		if _, err := a.Policy(); err != nil {
+			t.Fatal(a, err)
+		}
+		return domain.SpaceGrant{SpaceAccess: a, Space: "s", Trace: "trace", Token: "test"}, nil
+	}
+	responses := map[string]string{
+		"listKnowledgeFs":      `{"items":[],"path":"/knowledge","truncated":false}`,
+		"listLogicalDocuments": `{"data":[]}`,
+		"getLogicalDocument":   `{"id":"d","title":"guide","status":"pending","knowledgeSpaceId":"s","active":null,"rowVersion":3,"userMetadata":{},"updatedAt":"2026-01-01T11:00:00Z","createdAt":"2026-01-01T11:00:00Z"}`,
+		"getTidySummary":       `{"documents":{"pending":0,"scanning":0,"complete":1,"failed":0},"findings":[]}`,
+		"listTidyFindings":     `{"items":[]}`,
+		"getTidySettings":      `{"enabled":true,"conflicts":true}`,
+	}
+	fail := ""
+	var sent []string
+	s.ReadKnowledge = func(_ context.Context, g domain.SpaceGrant, _ domain.Object) (domain.Object, error) {
+		sent = append(sent, g.Operation)
+		if g.Operation == fail {
+			return nil, errors.New("private")
+		}
+		if responses[g.Operation] == "" {
+			return nil, nil
+		}
+		return domain.Object(knowledgeJSON(t, responses[g.Operation])), nil
+	}
+	for _, tc := range []struct {
+		tool string
+		ops  []string
+	}{
+		{"browse", []string{"listKnowledgeFs"}},
+		{"list_documents", []string{"listLogicalDocuments"}},
+		{"list_tidy_findings", []string{"getTidySummary", "listTidyFindings", "getTidySettings"}},
+		{"get_document", []string{"getLogicalDocument"}},
+	} {
+		if tc.tool == "get_document" {
+			args["documentId"] = "d"
+		}
+		for i, op := range tc.ops {
+			sent, fail = nil, op
+			if result, msg := call(tc.tool); result != nil || msg == "" || strings.Contains(msg, "private") || !slices.Equal(sent, tc.ops[:i+1]) {
+				t.Fatal(tc.tool, result, msg, sent)
+			}
+		}
+		sent, fail = nil, ""
+		if result, msg := call(tc.tool); msg != "" || result == nil || !slices.Equal(sent, tc.ops) {
+			t.Fatal(tc.tool, result, msg, sent)
+		}
+	}
+	sent = nil
+	if result, msg := call("read_document"); result != nil || msg != domain.UnreadableDocument("pending").Error() || len(sent) != 1 {
+		t.Fatal(result, msg, sent)
+	}
+	args["revision"] = 2
+	if result, msg := call("read_document"); result != nil || msg == "" || sent[len(sent)-1] != "listDocumentChunks" {
+		t.Fatal(result, msg, sent)
+	}
+}
