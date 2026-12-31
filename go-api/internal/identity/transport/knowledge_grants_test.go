@@ -113,3 +113,56 @@ func TestMCPKnowledgeDelegation(t *testing.T) {
 		t.Error("unavailable")
 	}
 }
+
+func TestMCPKnowledgeGrantAtomicity(t *testing.T) {
+	f := openTest(t)
+	f.auth.Config.KnowledgeFS = true
+	a, b := f.mcpSpace(f.owner, "only_me", false), f.mcpSpace(f.owner, "only_me", false)
+	body := fmt.Sprintf(`{"name":"Archive","expires_in_days":null,"knowledge_base_ids":[%q]}`, a)
+	patch := fmt.Sprintf(`{"knowledge_base_ids":[%q]}`, b)
+	f.expect("POST", knowledgeTokens, strings.Replace(body, "Archive", "   ", 1), f.jar, 422)
+	f.expect("POST", knowledgeTokens, `{"name":"bad","knowledge_base_ids":[7]}`, f.jar, 422)
+	f.expect("PATCH", agentWorkspace, `{"enabled":true,"extra":true}`, f.jar, 422)
+	f.auth.Config.DisableKnowledgeMCP = true
+	f.expect("POST", knowledgeTokens, body, f.jar, 404)
+	f.auth.Config.DisableKnowledgeMCP = false
+
+	// Fail the final write, after the token and its parent grant have been inserted.
+	fail := func() {
+		pgtest.Exec(t, f.db, `ALTER TABLE knowledge_agent_grant_spaces ADD CONSTRAINT fail_link CHECK (false) NOT VALID`)
+	}
+	restore := func() { pgtest.Exec(t, f.db, `ALTER TABLE knowledge_agent_grant_spaces DROP CONSTRAINT fail_link`) }
+	fail()
+	denied := f.expect("POST", knowledgeTokens, body, f.jar, 503)
+	if strings.Contains(denied.Body.String(), "dfoa_") || strings.Contains(denied.Body.String(), "fail_link") {
+		t.Fatal("failed issuance leaked token or database details")
+	}
+	var rows int
+	err := f.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM oauth_grants WHERE account_id=$1)+(SELECT count(*) FROM oauth_access_tokens WHERE account_id=$1)`, f.owner).Scan(&rows)
+	if err != nil || rows != 0 {
+		t.Fatal(rows, err)
+	}
+	restore()
+	data := payload(f.expect("POST", knowledgeTokens, body, f.jar, 201))
+	grant := data["grant"].(map[string]any)
+	if grant["expires_at"] != nil {
+		t.Fatal("null expiry replaced by default")
+	}
+	path := knowledgeAgent + "/grants/" + grant["id"].(string)
+	auth := func(id string) {
+		t.Helper()
+		conn, err := f.auth.KnowledgeBearer(t.Context(), data["token"].(string))
+		if err != nil || len(conn.Controls) != 1 || conn.Controls[0] != id {
+			t.Fatal(conn.Controls, err)
+		}
+	}
+	f.expect("PATCH", path, strings.Replace(patch, "{", `{"name":"other",`, 1), f.jar, 422)
+	f.expect("PATCH", path, `{"knowledge_base_ids":["missing"]}`, f.jar, 422)
+	f.expect("PATCH", knowledgeAgent+"/grants/invalid", patch, f.jar, 404)
+	fail()
+	f.expect("PATCH", path, patch, f.jar, 503)
+	auth(a)
+	restore()
+	f.expect("PATCH", path, patch, f.jar, 200)
+	auth(b)
+}
