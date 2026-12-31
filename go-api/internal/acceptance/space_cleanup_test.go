@@ -178,3 +178,65 @@ func TestSpaceCleanupApproval(t *testing.T) {
 		t.Fatal(status)
 	}
 }
+
+func cleanupStart(in object, actor string, at time.Time) object {
+	return object{"schema_version": "knowledge-fs-p9-cleanup-start/v1", "tenant_id": in["tenant_id"], "request_id": in["request_id"], "plan_digest": in["plan_digest"], "expected_cas_version": 11,
+		"started_by_account_id": actor, "started_at": at, "confirmation": "START-KNOWLEDGE-FS-IRREVERSIBLE-CLEANUP"}
+}
+
+func (d *deployment) approvedCleanup(tenant, other string, when time.Time) object {
+	d.T.Helper()
+	d.readyForCleanup(tenant)
+	d.readyForCleanup(other)
+	in := cleanupRequest(tenant, uuid.NewString(), uuid.NewString(), other)
+	d.controlCommand("cleanup-request", "--input", controlFile(d.T, in), "--apply")
+	approval := cleanupApproval(in, uuid.NewString(), when)
+	d.controlCommand("cleanup-approve", "--input", controlFile(d.T, approval), "--apply")
+	return cleanupStart(in, uuid.NewString(), when.Add(time.Second))
+}
+
+func TestSpaceCleanupStart(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, other, third := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	at := time.Now().UTC().Add(-time.Minute).Truncate(time.Second).Add(123456 * time.Microsecond)
+	data := d.approvedCleanup(tenant, other, at)
+	args := []string{"cleanup-start", "--input", controlFile(t, data)}
+	apply := append(args, "--apply", "--acknowledge-irreversible")
+	reject := func() {
+		t.Helper()
+		d.operatorCommand(false, "", append([]string{spaceCommand}, apply...)...)
+	}
+	d.operatorCommand(false, "", spaceCommand, "cleanup-start", "--input", args[2], "--apply")
+	d.readyForCleanup(third)
+	if r := d.controlCommand(args...); r["startable"] != false {
+		t.Fatal(r)
+	}
+	reject()
+	pgtest.Exec(t, db, "DELETE FROM knowledge_fs_workspace_cutover_ledgers WHERE tenant_id=$1", third)
+	if r := d.controlCommand(args...); r["startable"] != true || r["irreversible_cleanup_at"] != nil {
+		t.Fatal(r)
+	}
+	pgtest.Exec(t, db, "ALTER TABLE knowledge_fs_cleanup_authorizations ADD CONSTRAINT stop_start CHECK(status<>'started')")
+	reject()
+	pgtest.Exec(t, db, "ALTER TABLE knowledge_fs_cleanup_authorizations DROP CONSTRAINT stop_start")
+	var unfenced int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM knowledge_fs_workspace_cutover_ledgers WHERE irreversible_cleanup_at IS NULL").Scan(&unfenced); err != nil || unfenced != 2 {
+		t.Fatal(err, unfenced)
+	}
+	for _, replay := range []bool{false, true} {
+		r := d.controlCommand(apply...)
+		if r["replayed"] != replay || r["status"] != "started" || r["irreversible_cleanup_at"] != control.CleanupTime(at.Add(time.Second)) || r["destructive_actions_executed"] != false {
+			t.Fatal(r)
+		}
+	}
+	for id, v := range map[string]int{tenant: 12, other: 10} {
+		var version int
+		var actual time.Time
+		if err := db.QueryRow(t.Context(), "SELECT cas_version,irreversible_cleanup_at FROM knowledge_fs_workspace_cutover_ledgers WHERE tenant_id=$1", id).Scan(&version, &actual); err != nil || version != v || !actual.Equal(at.Add(time.Second)) {
+			t.Fatal(err, actual, version)
+		}
+	}
+	data["started_by_account_id"] = uuid.NewString()
+	d.operatorCommand(false, "", spaceCommand, "cleanup-start", "--input", controlFile(t, data), "--apply", "--acknowledge-irreversible")
+}

@@ -33,3 +33,21 @@ UPDATE knowledge_fs_cleanup_authorizations SET status='approved',approved_by_acc
  row_version=row_version+1,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND ledger_id=sqlc.arg(ledger)::text::uuid AND request_id=sqlc.arg(request)::text::uuid
  AND status='requested' AND row_version=sqlc.arg(prior);
+
+-- name: LockCleanupCohort :exec
+-- Hold membership of the reviewed set stable between the last scan and
+-- the irreversible transition. Ordinary SELECTs remain available.
+LOCK TABLE knowledge_fs_workspace_cutover_ledgers IN EXCLUSIVE MODE;
+
+-- name: FenceCleanupCohort :execrows
+UPDATE knowledge_fs_workspace_cutover_ledgers
+SET irreversible_cleanup_at=sqlc.arg(stamp)::timestamp,cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=ANY(sqlc.arg(tenants)::text[]::uuid[])
+ AND phase='ready_for_cleanup' AND irreversible_cleanup_at IS NULL;
+
+-- name: StartControlCleanup :execrows
+UPDATE knowledge_fs_cleanup_authorizations SET status='started',started_by_account_id=sqlc.arg(actor)::text::uuid,
+ started_at=sqlc.arg(stamp)::timestamp,started_ledger_cas_version=sqlc.arg(version)::bigint,
+ row_version=row_version+1,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND ledger_id=sqlc.arg(ledger)::text::uuid AND request_id=sqlc.arg(request)::text::uuid
+ AND status='approved' AND row_version=sqlc.arg(prior) AND approval_expires_at>(clock_timestamp() AT TIME ZONE 'UTC');

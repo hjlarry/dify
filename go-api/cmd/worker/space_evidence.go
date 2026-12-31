@@ -27,8 +27,15 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 	if spaceAction(command) != "final-delta" {
 		f.BoolVar(&apply, "apply", false, "persist the verified evidence")
 	}
+	var acknowledge bool
+	if spaceAction(command) == "cleanup-start" {
+		f.BoolVar(&acknowledge, "acknowledge-irreversible", false, "confirm that reverting legacy permissions will no longer be possible")
+	}
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if apply && spaceAction(command) == "cleanup-start" && !acknowledge {
+		return errors.New("--apply requires --acknowledge-irreversible")
 	}
 	if f.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
@@ -61,6 +68,12 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 			return err
 		}
 		return outputEvidence(store.CompleteShadow(ctx, item, apply))
+	case "cleanup-start":
+		item, err := readControlInput[control.CleanupStartInput](*input)
+		if err != nil {
+			return err
+		}
+		return outputEvidence(store.StartCleanup(ctx, item, apply))
 	case "cleanup-request":
 		item, err := readControlInput[control.CleanupReadinessEvidenceInput](*input)
 		if err != nil {

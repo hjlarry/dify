@@ -88,6 +88,26 @@ func (q *Queries) CleanupAuthorizationStatus(ctx context.Context, arg CleanupAut
 	return i, err
 }
 
+const fenceCleanupCohort = `-- name: FenceCleanupCohort :execrows
+UPDATE knowledge_fs_workspace_cutover_ledgers
+SET irreversible_cleanup_at=$1::timestamp,cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=ANY($2::text[]::uuid[])
+ AND phase='ready_for_cleanup' AND irreversible_cleanup_at IS NULL
+`
+
+type FenceCleanupCohortParams struct {
+	Stamp   pgtype.Timestamp `json:"stamp"`
+	Tenants []string         `json:"tenants"`
+}
+
+func (q *Queries) FenceCleanupCohort(ctx context.Context, arg FenceCleanupCohortParams) (int64, error) {
+	result, err := q.db.Exec(ctx, fenceCleanupCohort, arg.Stamp, arg.Tenants)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const loadCleanupCohort = `-- name: LoadCleanupCohort :many
 SELECT l.id, l.tenant_id, l.phase, l.source_revision_watermark, l.final_revision_watermark, l.applied_revision_watermark, l.source_task_watermark, l.final_task_watermark, l.applied_task_watermark, l.freeze_at, l.cutover_at, l.rolled_back_at, l.rollback_cutoff_at, l.observation_started_at, l.observation_window_ends_at, l.observation_completed_at, l.maximum_task_expires_at, l.irreversible_cleanup_at, l.product_routes_enabled, l.capability_v2_enabled, l.integrated_mode_enabled, l.legacy_acl_read_only, l.smoke_results, l.legacy_dependency_report, l.legacy_dependency_checked_at, l.legacy_dependency_ready, l.cas_version, l.created_at, l.updated_at, l.shadow_started_at, l.shadow_completed_at, l.shadow_evidence_digest, l.shadow_observation_count, l.shadow_window_started_at, l.shadow_window_ended_at, l.shadow_traffic_zero, l.shadow_traffic_zero_evidence, l.shadow_latest_observed_revision, l.shadow_producer, l.shadow_completed_by_operator, l.shadow_completed_by_account_id, l.remote_activation_id, l.remote_activation_revision, l.remote_activation_digest, l.remote_activation_control_space_id, l.remote_activation_activated_at, l.remote_activation_updated_at, l.remote_activation_acknowledged_at, l.remote_activation_applied, l.remote_activation_replayed, l.remote_freeze_id, l.remote_freeze_revision, l.remote_freeze_digest, l.remote_freeze_task_watermark, l.remote_freeze_control_space_id, l.remote_freeze_frozen_at, l.remote_freeze_updated_at, l.remote_freeze_acknowledged_at, l.remote_freeze_applied, l.remote_freeze_replayed,
  EXISTS(SELECT 1 FROM knowledge_fs_migration_issues m
@@ -232,6 +252,17 @@ func (q *Queries) LockCleanupAuthorization(ctx context.Context, arg LockCleanupA
 	return i, err
 }
 
+const lockCleanupCohort = `-- name: LockCleanupCohort :exec
+LOCK TABLE knowledge_fs_workspace_cutover_ledgers IN EXCLUSIVE MODE
+`
+
+// Hold membership of the reviewed set stable between the last scan and
+// the irreversible transition. Ordinary SELECTs remain available.
+func (q *Queries) LockCleanupCohort(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCleanupCohort)
+	return err
+}
+
 const requestControlCleanup = `-- name: RequestControlCleanup :exec
 INSERT INTO knowledge_fs_cleanup_authorizations
  (tenant_id,ledger_id,request_id,plan_schema_version,plan_digest,targets,readiness_evidence,requested_by_account_id,requested_at,readiness_ledger_cas_version)
@@ -267,4 +298,38 @@ func (q *Queries) RequestControlCleanup(ctx context.Context, arg RequestControlC
 		arg.Version,
 	)
 	return err
+}
+
+const startControlCleanup = `-- name: StartControlCleanup :execrows
+UPDATE knowledge_fs_cleanup_authorizations SET status='started',started_by_account_id=$1::text::uuid,
+ started_at=$2::timestamp,started_ledger_cas_version=$3::bigint,
+ row_version=row_version+1,updated_at=now()
+WHERE tenant_id=$4::text::uuid AND ledger_id=$5::text::uuid AND request_id=$6::text::uuid
+ AND status='approved' AND row_version=$7 AND approval_expires_at>(clock_timestamp() AT TIME ZONE 'UTC')
+`
+
+type StartControlCleanupParams struct {
+	Actor   string           `json:"actor"`
+	Stamp   pgtype.Timestamp `json:"stamp"`
+	Version int64            `json:"version"`
+	Tenant  string           `json:"tenant"`
+	Ledger  string           `json:"ledger"`
+	Request string           `json:"request"`
+	Prior   int64            `json:"prior"`
+}
+
+func (q *Queries) StartControlCleanup(ctx context.Context, arg StartControlCleanupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startControlCleanup,
+		arg.Actor,
+		arg.Stamp,
+		arg.Version,
+		arg.Tenant,
+		arg.Ledger,
+		arg.Request,
+		arg.Prior,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

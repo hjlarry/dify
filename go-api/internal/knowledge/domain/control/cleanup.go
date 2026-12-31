@@ -57,3 +57,9 @@ func (in CleanupApprovalInput) ApprovalReasons(requester string, now time.Time) 
 	}
 	return reasons
 }
+
+type CleanupStartInput struct {
+	CleanupPlan
+	Actor string    `json:"started_by_account_id"`
+	At    time.Time `json:"started_at"`
+}

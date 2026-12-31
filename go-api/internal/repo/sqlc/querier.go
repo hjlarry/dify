@@ -682,6 +682,7 @@ type Querier interface {
 	FailUpgradeSource(ctx context.Context, arg FailUpgradeSourceParams) (int64, error)
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
+	FenceCleanupCohort(ctx context.Context, arg FenceCleanupCohortParams) (int64, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
 	FileUsageFilters(ctx context.Context, arg FileUsageFiltersParams) (FileUsageFiltersRow, error)
 	// Legacy diagnostics intentionally count every textual occurrence. The
@@ -921,6 +922,9 @@ type Querier interface {
 	LockClassicDatasets(ctx context.Context, arg LockClassicDatasetsParams) ([]string, error)
 	LockCleanupAgents(ctx context.Context, tenant string) error
 	LockCleanupAuthorization(ctx context.Context, arg LockCleanupAuthorizationParams) (KnowledgeFsCleanupAuthorization, error)
+	// Hold membership of the reviewed set stable between the last scan and
+	// the irreversible transition. Ordinary SELECTs remain available.
+	LockCleanupCohort(ctx context.Context) error
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	// The administrative request also cleans workspaces already archived.
 	LockCleanupWorkspace(ctx context.Context, tenant string) (string, error)
@@ -1671,6 +1675,7 @@ type Querier interface {
 	StagedFilesToRelease(ctx context.Context, arg StagedFilesToReleaseParams) ([]StagedFilesToReleaseRow, error)
 	StarApp(ctx context.Context, arg StarAppParams) error
 	StartAgentDebugThread(ctx context.Context, arg StartAgentDebugThreadParams) (string, error)
+	StartControlCleanup(ctx context.Context, arg StartControlCleanupParams) (int64, error)
 	StartControlInventory(ctx context.Context, arg StartControlInventoryParams) (int64, error)
 	StartControlShadow(ctx context.Context, arg StartControlShadowParams) (int64, error)
 	StartDocumentSync(ctx context.Context, arg StartDocumentSyncParams) error

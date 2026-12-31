@@ -97,3 +97,70 @@ func (s *Store) ApproveCleanup(ctx context.Context, in control.CleanupApprovalIn
 	})
 	return report, err
 }
+
+// start only persists the irreversible fence. Execution of the reviewed
+// external migration is never delegated to a Dify worker.
+func (s *Store) StartCleanup(ctx context.Context, in control.CleanupStartInput, apply bool) (control.Record, error) {
+	report := control.Record{"tenant_id": in.Tenant, "request_id": in.Request, "applied": apply, "replayed": false, "destructive_actions_executed": false}
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if apply {
+			if err := q.LockCleanupCohort(ctx); err != nil {
+				return err
+			}
+		}
+		l, a, err := lockCleanup(ctx, q, in.CleanupPlan)
+		if err != nil {
+			return err
+		}
+		stamp := controlStamp(in.At)
+		report["status"], report["irreversible_cleanup_at"] = a.Status, control.CleanupTime(l.IrreversibleCleanupAt.Time)
+		switch a.Status {
+		case "started":
+			if a.PlanDigest != in.Digest || a.StartedByAccountID.String() != in.Actor || !equalControlStamp(a.StartedAt, stamp) {
+				return errors.New("cleanup start conflicts with persisted fence")
+			}
+			report["startable"], report["replayed"], report["reasons"] = true, true, []string{}
+			return nil
+		case "completed":
+			return errors.New("cleanup authorization already completed")
+		}
+		reasons := cleanupPlanReasons(l, a, in.CleanupPlan, "approved")
+		now := time.Now()
+		if !a.ApprovedAt.Valid || in.At.Before(a.ApprovedAt.Time) {
+			reasons = append(reasons, "cleanup start predates approval")
+		}
+		if in.At.After(now) {
+			reasons = append(reasons, "cleanup start cannot be future-dated")
+		}
+		if !a.ApprovalExpiresAt.Valid || !now.Before(a.ApprovalExpiresAt.Time) {
+			reasons = append(reasons, "cleanup approval has expired")
+		}
+		gates, rows, err := recheckCleanup(ctx, q, l, a, false)
+		if err != nil {
+			return err
+		}
+		reasons = append(reasons, gates...)
+		report["startable"], report["reasons"] = len(reasons) == 0, reasons
+		if !apply {
+			return nil
+		}
+		if len(reasons) > 0 {
+			return errors.New(strings.Join(reasons, "; "))
+		}
+		ids := make([]string, len(rows))
+		for i, r := range rows {
+			ids[i] = r.KnowledgeFsWorkspaceCutoverLedger.TenantID.String()
+		}
+		n, err := q.FenceCleanupCohort(ctx, sqlc.FenceCleanupCohortParams{Stamp: stamp, Tenants: ids})
+		if err != nil {
+			return err
+		}
+		if n == 0 || n != int64(len(rows)) {
+			return errors.New("workspace cohort changed before cleanup start")
+		}
+		report["status"], report["irreversible_cleanup_at"] = "started", control.CleanupTime(in.At)
+		return expectTransition(q.StartControlCleanup(ctx, sqlc.StartControlCleanupParams{Tenant: in.Tenant, Ledger: l.ID.String(), Request: in.Request, Prior: a.RowVersion, Actor: in.Actor, Stamp: stamp, Version: l.CasVersion + 1}))
+	})
+	return report, err
+}
