@@ -1,3 +1,6 @@
+# Preserve local environments, secrets and uploads after retiring the legacy API.
+/api/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -138,7 +141,6 @@ venv.bak/
 .dmypy.json
 dmypy.json
 pyrightconfig.json
-!api/pyrightconfig.json
 
 # import-linter
 .import_linter_cache/
@@ -155,10 +157,6 @@ pyrightconfig.json
 !.idea/icon.png
 .ideaDataSources/
 *.iml
-api/.idea
-
-api/.env
-api/storage/*
 
 docker-legacy/volumes/app/storage/*
 docker-legacy/volumes/db/data/*
@@ -215,7 +213,6 @@ sdks/python-client/dify_client.egg-info
 !.vscode/launch.json.template
 !.vscode/settings.example.json
 !.vscode/README.md
-api/.vscode
 # vscode Code History Extension
 .history
 .eslintcache
@@ -240,7 +237,6 @@ mise.toml
 # AI Assistant
 .roo/
 /.claude/worktrees/
-api/.env.backup
 /clickzetta
 
 # Benchmark
