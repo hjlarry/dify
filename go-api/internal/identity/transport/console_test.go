@@ -157,7 +157,7 @@ func TestConsoleSessionLifecycle(t *testing.T) {
         FROM accounts a CROSS JOIN tenants t CROSS JOIN dify_setups s`).Scan(&accountID, &workspace, &workspaceKey, &instance, &instanceKey); err != nil {
 		t.Fatal(err)
 	}
-	keys := crypto.LocalKeys{Root: cfg.StoragePath}
+	keys := crypto.CredentialKeys{Root: cfg.StoragePath}
 	for _, tc := range []struct {
 		id, key    string
 		deployment bool

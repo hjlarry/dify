@@ -11,7 +11,7 @@ import (
 )
 
 func TestExclusiveKeyCreation(t *testing.T) {
-	k := LocalKeys{Root: t.TempDir()}
+	k := CredentialKeys{Root: t.TempDir()}
 	id := uuid.NewString()
 	type result struct {
 		public string

@@ -76,7 +76,7 @@ func TestPublishWorkflowVersion(t *testing.T) {
 	if err != nil || ciphertext == "" || strings.Contains(ciphertext, "unit-secret") {
 		t.Fatal("unprotected variable", err)
 	}
-	priv, err := (crypto.LocalKeys{Root: f.auth.Config.StoragePath}).Load(t.Context(), f.tenant, false, public)
+	priv, err := (crypto.CredentialKeys{Root: f.auth.Config.StoragePath}).Load(t.Context(), f.tenant, false, public)
 	if err != nil {
 		t.Fatal(err)
 	}

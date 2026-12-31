@@ -33,7 +33,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		FetchAPISchema: adapter.FetchAPISchema,
 		Packages:       adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL},
 		Store:          store,
-		Vault:          repo.Vault{Pool: storage.PG, Keys: crypto.LocalKeys{Root: cfg.StoragePath, Objects: storage.Objects, Cache: storage.Redis, Prefix: cfg.RedisPrefix}},
+		Vault:          repo.Vault{Pool: storage.PG, Keys: crypto.CredentialKeys{Root: cfg.StoragePath, Objects: storage.Objects, Cache: storage.Redis, Prefix: cfg.RedisPrefix}},
 	}
 	if cfg.BillingEnabled {
 		svc.Hosting = hosting()

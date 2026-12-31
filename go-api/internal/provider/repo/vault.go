@@ -18,7 +18,7 @@ import (
 // as endpoint, organization and model type, retain their original JSON types.
 type Vault struct {
 	Pool *pgxpool.Pool
-	Keys crypto.LocalKeys
+	Keys crypto.CredentialKeys
 }
 
 func (v Vault) public(ctx context.Context, tenant string) (string, error) {

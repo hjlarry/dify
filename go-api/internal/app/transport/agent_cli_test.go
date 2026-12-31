@@ -42,7 +42,7 @@ func TestAgentPATRotation(t *testing.T) {
         FROM agents g JOIN tenants t ON t.id=g.tenant_id WHERE g.id=$1`, agent).Scan(&public, &cipher, &id); err != nil {
 		t.Fatal(err)
 	}
-	key, err := (crypto.LocalKeys{Root: f.auth.Config.StoragePath}).Load(ctx, f.tenant, false, public)
+	key, err := (crypto.CredentialKeys{Root: f.auth.Config.StoragePath}).Load(ctx, f.tenant, false, public)
 	if err != nil {
 		t.Fatal(err)
 	}

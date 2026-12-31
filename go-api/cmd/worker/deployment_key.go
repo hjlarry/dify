@@ -6,11 +6,11 @@ import (
 	"flag"
 	"io"
 	"log/slog"
-	"os"
 
 	"github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 )
 
 func runDeploymentKey(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
@@ -22,8 +22,9 @@ func runDeploymentKey(ctx context.Context, cfg config.Config, logger *slog.Logge
 	if f.NArg() != 0 {
 		return errors.New("deployment credential initialization takes no arguments")
 	}
-	if provider := os.Getenv("KEY_PROVIDER_TYPE"); provider != "" && provider != "local" {
-		return errors.New("unsupported deployment key provider")
+	vault, err := crypto.OpenKeyVault()
+	if err != nil {
+		return err
 	}
 	conn, err := maintenanceDB(ctx, cfg)
 	if err != nil {
@@ -31,9 +32,12 @@ func runDeploymentKey(ctx context.Context, cfg config.Config, logger *slog.Logge
 	}
 	defer conn.Close()
 	store := repo.New(conn.PG, cfg.StoragePath)
-	store.Keys.Objects, err = blob.Open(ctx, cfg.StoragePath)
-	if err != nil {
-		return err
+	store.Keys.Vault = vault
+	if vault == nil {
+		store.Keys.Objects, err = blob.Open(ctx, cfg.StoragePath)
+		if err != nil {
+			return err
+		}
 	}
 	if err = store.ProvisionDeploymentKey(ctx, repo.NewSessions(conn.Redis, cfg.RedisPrefix)); err != nil {
 		return errors.New("deployment credential key initialization failed")

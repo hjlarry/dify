@@ -24,7 +24,7 @@ import (
 func TestProviderConfiguration(t *testing.T) {
 	ctx := t.Context()
 	pg := pgtest.Open(t)
-	keys := crypto.LocalKeys{Root: t.TempDir()}
+	keys := crypto.CredentialKeys{Root: t.TempDir()}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	public, err := keys.Create(ctx, sc.Tenant, false)
 	if err != nil {
@@ -191,7 +191,7 @@ func TestProviderConfiguration(t *testing.T) {
 func TestModerationCustomCredentials(t *testing.T) {
 	ctx := t.Context()
 	pg := pgtest.Open(t)
-	keys := crypto.LocalKeys{Root: t.TempDir()}
+	keys := crypto.CredentialKeys{Root: t.TempDir()}
 	sc := domain.Scope{Tenant: uuid.NewString(), Account: uuid.NewString()}
 	public, err := keys.Create(ctx, sc.Tenant, false)
 	if err != nil {

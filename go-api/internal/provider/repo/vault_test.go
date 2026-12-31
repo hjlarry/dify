@@ -29,7 +29,7 @@ func TestTenantCredentialRoundTrip(t *testing.T) {
 	cache := miniredis.RunT(t)
 	redisDB := redis.NewClient(&redis.Options{Addr: cache.Addr()})
 	t.Cleanup(func() { redisDB.Close() })
-	vault := repo.Vault{Pool: pool, Keys: crypto.LocalKeys{Root: t.TempDir(), Cache: redisDB, Prefix: "test"}}
+	vault := repo.Vault{Pool: pool, Keys: crypto.CredentialKeys{Root: t.TempDir(), Cache: redisDB, Prefix: "test"}}
 	tenant, other := uuid.NewString(), uuid.NewString()
 	public, err := vault.Keys.Create(ctx, tenant, false)
 	if err != nil {
@@ -133,7 +133,7 @@ func TestPythonStoredCredentials(t *testing.T) {
 	cache := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
 	t.Cleanup(func() { client.Close() })
-	v := repo.Vault{Pool: pgtest.Open(t), Keys: crypto.LocalKeys{Root: t.TempDir(), Cache: client}}
+	v := repo.Vault{Pool: pgtest.Open(t), Keys: crypto.CredentialKeys{Root: t.TempDir(), Cache: client}}
 	tenant := uuid.NewString()
 	pgtest.Exec(t, v.Pool, "INSERT INTO tenants(id,name,encrypt_public_key) VALUES($1,'Legacy',$2)", tenant, examples.Public)
 	key := fmt.Sprintf("tenant_privkey:%x", sha3.Sum256([]byte("privkeys/"+tenant+"/private.pem")))

@@ -46,7 +46,7 @@ func TestWorkflowToolPackageJourney(t *testing.T) {
 	pgtest.Exec(t, db, `UPDATE tool_workflow_providers SET parameter_configuration='[{"name":"gone","description":"not an input","form":"llm"}]' WHERE id=$1`, leaf)
 	invalid := export()
 	target := uuid.NewString()
-	keys := crypto.LocalKeys{Root: d.dir + "/storage"}
+	keys := crypto.CredentialKeys{Root: d.dir + "/storage"}
 	public, err := keys.Create(t.Context(), target, false)
 	if err != nil {
 		t.Fatal(err)

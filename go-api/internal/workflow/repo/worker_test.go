@@ -31,7 +31,7 @@ func workerSetup(t *testing.T) (repo.Runs, domain.Execution, usecase.Worker) {
 	e := execution(t, s)
 	e.Definition.Graph = `{"nodes":[{"id":"s","data":{"type":"start"}},{"id":"t","data":{"type":"tool","title":"Action"}},{"id":"end","data":{"type":"end","outputs":[{"variable":"reply","value_selector":["t","text"]}]}}],"edges":[{"source":"s","target":"t"},{"source":"t","target":"end"}]}`
 	pgtest.Exec(t, pg, "UPDATE workflows SET graph=$1 WHERE id=$2", e.Definition.Graph, e.Owner.Workflow)
-	keys := crypto.LocalKeys{Root: t.TempDir()}
+	keys := crypto.CredentialKeys{Root: t.TempDir()}
 	public, err := keys.Create(t.Context(), e.Owner.Tenant, false)
 	if err != nil {
 		t.Fatal(err)

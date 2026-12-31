@@ -19,16 +19,17 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// LocalKeys follows the on-disk paths used by libs/rsa.py and
-// libs/key_providers/deployment_local.py.
-type LocalKeys struct {
+// CredentialKeys keeps workspace and installation identities separate.
+// A configured vault never falls back to locally stored private material.
+type CredentialKeys struct {
+	Vault   *AzureKeyVault
 	Root    string
 	Objects blob.Store
 	Cache   *redis.Client
 	Prefix  string
 }
 
-func (k LocalKeys) objects() blob.Store {
+func (k CredentialKeys) objects() blob.Store {
 	if k.Objects == nil {
 		return blob.Local{Root: k.Root, SyncBeforePublish: true}
 	}
@@ -50,13 +51,19 @@ func pathFor(id string, deployment bool) (string, error) {
 	return filepath.ToSlash(filepath.Join(prefix, id, "private.pem")), nil
 }
 
-func (k LocalKeys) Create(ctx context.Context, id string, deployment bool) (string, error) {
+func (k CredentialKeys) Create(ctx context.Context, id string, deployment bool) (string, error) {
 	path, err := pathFor(id, deployment)
 	if err != nil {
 		return "", err
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
+	}
+	if k.Vault != nil {
+		if deployment {
+			return k.Vault.provisionDeployment(ctx, id, nil)
+		}
+		return k.Vault.createTenant(ctx, id)
 	}
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -87,10 +94,13 @@ func publicReference(key *rsa.PrivateKey) (string, error) {
 // ProvisionDeployment is an explicit operator action. If a previous attempt
 // published private material but failed to commit, reuse that material.
 // A committed reference may never authorize creation of a replacement.
-func (k LocalKeys) ProvisionDeployment(ctx context.Context, id string, reference *string) (string, error) {
+func (k CredentialKeys) ProvisionDeployment(ctx context.Context, id string, reference *string) (string, error) {
 	path, err := pathFor(id, true)
 	if err != nil {
 		return "", err
+	}
+	if k.Vault != nil {
+		return k.Vault.provisionDeployment(ctx, id, reference)
 	}
 	objects := k.objects()
 	data, err := objects.Read(ctx, path, 64<<10)
@@ -120,10 +130,14 @@ func (k LocalKeys) ProvisionDeployment(ctx context.Context, id string, reference
 
 // DiscardUncommitted removes a freshly created workspace key only after
 // PostgreSQL has definitively rejected or rolled back its transaction.
-func (k LocalKeys) DiscardUncommitted(id, public string) error {
+func (k CredentialKeys) DiscardUncommitted(id, public string) error {
 	path, err := pathFor(id, false)
 	if err != nil {
 		return err
+	}
+	// Vault versions may already protect other records. Never delete the logical key on rollback.
+	if k.Vault != nil {
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -144,13 +158,16 @@ func (k LocalKeys) DiscardUncommitted(id, public string) error {
 	return nil
 }
 
-func (k LocalKeys) Load(ctx context.Context, id string, deployment bool, reference string) (*rsa.PrivateKey, error) {
+func (k CredentialKeys) Load(ctx context.Context, id string, deployment bool, reference string) (*rsa.PrivateKey, error) {
 	path, err := pathFor(id, deployment)
 	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if k.Vault != nil {
+		return nil, errVaultKey
 	}
 	public, err := ParseRSAPublicKeyPEM([]byte(reference))
 	if err != nil {
