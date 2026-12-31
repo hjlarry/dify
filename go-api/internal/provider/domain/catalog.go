@@ -37,6 +37,7 @@ type Field struct {
 	Key              string
 	Secret, Required bool
 	Default          any
+	schema           Object // Model provider form rules, including conditional variants.
 }
 
 func (p Provider) Fields(model bool) ([]Field, error) {
@@ -50,16 +51,14 @@ func (p Provider) Fields(model bool) ([]Field, error) {
 		return nil, ErrMissing
 	}
 	fields := make([]Field, 0, len(list))
-	seen := map[string]bool{}
 	for _, entry := range list {
 		v, _ := entry.(Object)
 		variable, _ := v["variable"].(string)
 		kind, _ := v["type"].(string)
-		if variable == "" || kind == "" || seen[variable] {
+		if variable == "" || kind == "" {
 			return nil, ErrProtocol
 		}
-		seen[variable] = true
-		fields = append(fields, Field{Key: variable, Secret: kind == "secret-input", Required: v["required"] == true, Default: v["default"]})
+		fields = append(fields, Field{Key: variable, Secret: kind == "secret-input", Required: v["required"] != false, Default: v["default"], schema: v})
 	}
 	return fields, nil
 }
@@ -67,7 +66,7 @@ func (p Provider) Fields(model bool) ([]Field, error) {
 func Secrets(fields []Field) []string {
 	var names []string
 	for _, f := range fields {
-		if f.Secret {
+		if f.Secret && !slices.Contains(names, f.Key) {
 			names = append(names, f.Key)
 		}
 	}

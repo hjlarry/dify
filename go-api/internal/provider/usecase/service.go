@@ -185,7 +185,7 @@ func (s *Service) Credential(ctx context.Context, w Workspace, e domain.Edit, fo
 	if err != nil {
 		return "", err
 	}
-	values, err := domain.Form(form, fields, true)
+	values, err := domain.ProviderForm(form, fields, e.Target.Type)
 	if err != nil {
 		return "", err
 	}
