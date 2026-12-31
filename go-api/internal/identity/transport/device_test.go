@@ -11,6 +11,8 @@ import (
 const deviceRoot = "/openapi/v1/oauth/device/"
 const clientStart = `{"client_id":"difyctl","device_label":"Laptop"}`
 
+// spec: openapi-auth/relogin-replaces-the-previous-credential-of-the-device
+// spec: openapi-auth/superseded-approval-is-not-handed-out
 func TestDeviceHTTP(t *testing.T) {
 	f := openTest(t)
 	f.auth.Config.KnownDeviceClients = "difyctl"
@@ -107,6 +109,15 @@ func TestDeviceHTTP(t *testing.T) {
 		t.Fatal("rotation reused token id")
 	}
 	f.request("GET", "/workspaces", fresh["token"].(string), "", 200)
+	f.request("DELETE", "/account/sessions/self", fresh["token"].(string), "", 200)
+	code, user = start()
+	mutate("approve", user, 200)
+	again := poll(code, "")
+	if again["token_id"] == fresh["token_id"] || again["token_id"] == nil {
+		t.Fatal("logout reused token id")
+	}
+	f.request("GET", "/workspaces", fresh["token"].(string), "", 401)
+	f.request("GET", "/workspaces", again["token"].(string), "", 200)
 	code, user = start()
 	f.redis.FastForward(16 * time.Minute)
 	verify(false, nil)

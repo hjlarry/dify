@@ -118,3 +118,28 @@ func TestOpenAppDiscovery(t *testing.T) {
 		t.Fatal(unpublished)
 	}
 }
+
+// spec: openapi-auth/sign-in-for-one-workspace
+func TestOpenGrantAppDiscovery(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	other, foreign := uuid.NewString(), uuid.NewString()
+	own := d.JSON("POST", "apps", object{"mode": "chat", "name": "Local"}, 201)["id"]
+	pgtest.Exec(t, db, `INSERT INTO tenants(id,name) VALUES($1,'Outside')`, other)
+	pgtest.Exec(t, db, `INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')`, other, d.Account)
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site) VALUES($1,$2,'Other','chat',true,true)`, foreign, other)
+	token := d.openGrant("openapi:read", d.Tenant)
+	path := openPrefix + "/apps"
+	page := d.json(token, "GET", path, nil, 200)
+	if page["total"] != float64(1) || page["data"].([]any)[0].(object)["id"] != own {
+		t.Fatal(page)
+	}
+	for _, p := range []string{path + "/" + foreign, path + "?workspace_id=" + other} {
+		b, h := d.service(token, "GET", p, nil, 403)
+		if !bytes.Contains(b, []byte("workspace_not_granted")) || h.Get("WWW-Authenticate") != "" {
+			t.Fatalf("%s %s %v", p, b, h)
+		}
+	}
+}

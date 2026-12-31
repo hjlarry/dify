@@ -18,6 +18,9 @@ func rpcCall(name, args string) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","method":"tools/call","params":{"name":%q,"arguments":%s},"id":0}`, name, args)
 }
 
+// spec: openapi-auth/mcp-endpoint-sends-the-client-to-sign-in
+// spec: openapi-auth/other-credentials-on-the-mcp-endpoint
+// spec: openapi-auth/read-only-sign-in-calls-a-write-operation-over-mcp
 func TestOpenMCP(t *testing.T) {
 	f := openTest(t)
 	f.auth.Config.ServiceAPIURL = "https://api.test/v1/"
@@ -52,9 +55,18 @@ func TestOpenMCP(t *testing.T) {
 			t.Error(body)
 		}
 	}
-	got := payload(request(key, read, 200))["result"].(map[string]any)
-	if got["isError"] != false || !strings.Contains(got["content"].([]any)[0].(map[string]any)["text"].(string), f.tenant) {
-		t.Error(got)
+	for _, token := range []string{key, f.oauth(f.owner, "dfoa_", "", "").secret, f.pat("all", "all")} {
+		direct := payload(f.request("GET", "/workspaces", token, "", 200))
+		got := payload(request(token, read, 200))["result"].(map[string]any)
+		if direct["data"].([]any)[0].(map[string]any)["id"] != f.tenant || got["isError"] != false || !strings.Contains(got["content"].([]any)[0].(map[string]any)["text"].(string), f.tenant) {
+			t.Error(direct, got)
+		}
+	}
+	elsewhere := f.oauth(f.owner, "dfoa_", "openapi:read", f.addMembership())
+	blocked := rpcCall("dify_read", fmt.Sprintf(`{"op":"describe.workspace","input":{"workspace_id":%q}}`, f.tenant))
+	outside := request(elsewhere.secret, blocked, 200)
+	if payload(outside)["result"].(map[string]any)["isError"] != true || !strings.Contains(outside.Body.String(), "workspace_not_granted") || outside.Header().Get("WWW-Authenticate") != "" {
+		t.Fatal(outside.Header(), outside.Body)
 	}
 	write := rpcCall("dify_write", fmt.Sprintf(`{"op":"invite.workspace.member","input":{"workspace_id":%q}}`, f.tenant))
 	challenge := request(key, write, 403)

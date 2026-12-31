@@ -100,6 +100,8 @@ func TestDeviceTokenRotation(t *testing.T) {
 	expired := issue(other)
 	check(expired, false)
 }
+
+// spec: openapi-auth/relogin-replaces-the-previous-credential-of-the-device
 func TestDeviceTokenIsolatesGrants(t *testing.T) {
 	db := pgtest.Open(t)
 	ctx := t.Context()

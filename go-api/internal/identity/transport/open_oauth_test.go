@@ -30,11 +30,22 @@ func (f *openFixture) oauth(owner, prefix, scope, tenant string) oauthLogin {
 	return key
 }
 
+func (f *openFixture) addMembership() string {
+	f.t.Helper()
+	other := uuid.NewString()
+	pgtest.Exec(f.t, f.db, "INSERT INTO tenants(id,name) VALUES($1,'Other')", other)
+	pgtest.Exec(f.t, f.db, "INSERT INTO tenant_account_joins(id,tenant_id,account_id,role,current) VALUES(gen_random_uuid(),$1,$2,'normal',false)", other, f.owner)
+	return other
+}
+
+// spec: openapi-auth/full-scope-satisfies-a-route-scope
+// spec: openapi-auth/operation-that-needs-the-full-scope
+// spec: openapi-auth/read-only-sign-in-calls-a-write-operation
+// spec: openapi-auth/sign-in-for-one-workspace
+// spec: openapi-auth/sign-in-with-write-access
 func TestOpenOAuthScopes(t *testing.T) {
 	f := openTest(t)
-	other := uuid.NewString()
-	pgtest.Exec(t, f.db, "INSERT INTO tenants(id,name) VALUES($1,'Other')", other)
-	pgtest.Exec(t, f.db, "INSERT INTO tenant_account_joins(id,tenant_id,account_id,role,current) VALUES(gen_random_uuid(),$1,$2,'normal',false)", other, f.owner)
+	other := f.addMembership()
 	device := f.oauth(f.owner, "dfok_", "", "")
 	read := f.oauth(f.owner, "dfoa_", "openapi:read", other)
 	external := f.oauth("", "dfoe_", "", "")
@@ -43,6 +54,13 @@ func TestOpenOAuthScopes(t *testing.T) {
 	if data["default_workspace_id"] != f.tenant || len(data["workspaces"].([]any)) != 2 {
 		t.Fatal(data)
 	}
+	for _, scope := range []string{"openapi:read", "openapi:write"} {
+		token := f.oauth(f.owner, "dfoa_", scope, "")
+		r := f.request("DELETE", "/account/sessions/self", token.secret, "", 403)
+		if payload(r)["message"] != "insufficient_scope" || r.Header().Get("WWW-Authenticate") != "" {
+			t.Fatal(r.Body, r.Header())
+		}
+	}
 	if err := payload(f.request("GET", "/account", read.secret, "", 403)); err["message"] != "insufficient_scope" {
 		t.Fatal(err)
 	}
@@ -50,8 +68,9 @@ func TestOpenOAuthScopes(t *testing.T) {
 	if list["total"] != float64(1) || list["data"].([]any)[0].(map[string]any)["id"] != other {
 		t.Fatal(list)
 	}
-	if err := payload(f.request("GET", "/workspaces/"+f.tenant, read.secret, "", 403)); err["message"] != "workspace_not_granted" {
-		t.Fatal(err)
+	denied := f.request("GET", "/workspaces/"+f.tenant, read.secret, "", 403)
+	if payload(denied)["message"] != "workspace_not_granted" || denied.Header().Get("WWW-Authenticate") != "" {
+		t.Fatal(denied.Body, denied.Header())
 	}
 	f.request("GET", "/workspaces/bad", device.secret, "", 404)
 	f.request("GET", "/workspaces/"+other, read.secret, "", 200)
@@ -63,7 +82,11 @@ func TestOpenOAuthScopes(t *testing.T) {
 	f.request("POST", "/workspaces/"+other, device.secret, "", 404)
 	f.request("POST", path, f.pat("all", "all"), "", 403)
 	f.auth.Config.ServiceAPIURL = "https://api.example.test/base/"
-	challenge := f.request("POST", path, read.secret, "", 403).Header().Get("WWW-Authenticate")
+	refusal := f.request("POST", path, read.secret, "", 403)
+	if payload(refusal)["message"] != "insufficient_scope" {
+		t.Fatal(refusal.Body)
+	}
+	challenge := refusal.Header().Get("WWW-Authenticate")
 	if challenge != `Bearer resource_metadata="https://api.example.test/base/.well-known/oauth-protected-resource/openapi/v1/mcp", scope="openapi:write", error="insufficient_scope"` {
 		t.Fatal(challenge)
 	}
@@ -78,6 +101,7 @@ func TestOpenOAuthScopes(t *testing.T) {
 	}
 	current(f.tenant)
 	pgtest.Exec(t, f.db, "UPDATE oauth_grants SET scope='openapi:write' WHERE id=$1", read.grant)
+	f.request("GET", "/workspaces/"+other, read.secret, "", 200)
 	f.request("POST", path, read.secret, "", 412, "stale")
 	current(f.tenant)
 	if x := payload(f.request("POST", path, read.secret, "", 200, f.hash)); x["id"] != other || x["role"] != "normal" {
@@ -197,4 +221,36 @@ func TestOpenSessionGrantRollback(t *testing.T) {
 	check(false)
 	f.request("GET", "/workspaces", connection.secret, "", 401)
 	f.request("GET", "/workspaces", me.secret, "", 200)
+}
+
+// spec: openapi-auth/credential-issued-for-another-mcp-server
+func TestOpenRejectsKnowledgeSignIn(t *testing.T) {
+	f := openTest(t)
+	for _, prefix := range []string{"dfok_", "dfoa_"} {
+		key := f.oauth(f.owner, prefix, "knowledge:read", f.tenant)
+		pgtest.Exec(t, f.db, "UPDATE oauth_grants SET resource=$2 WHERE id=$1", key.grant, domain.KnowledgeResource)
+		for _, resp := range []map[string]any{
+			payload(f.request("GET", "/workspaces", key.secret, "", 401)),
+			payload(f.request("POST", "/mcp", key.secret, listOpen, 401)),
+		} {
+			if resp["message"] != "invalid bearer" {
+				t.Fatal(prefix, resp)
+			}
+		}
+	}
+}
+
+// spec: openapi-auth/sign-in-for-every-workspace
+func TestOpenGrantMemberships(t *testing.T) {
+	f := openTest(t)
+	outsider := uuid.NewString()
+	pgtest.Exec(t, f.db, "INSERT INTO tenants(id,name) VALUES($1,'Outside')", outsider)
+	key := f.oauth(f.owner, "dfoa_", "openapi:read", "").secret
+	page := payload(f.request("GET", "/workspaces", key, "", 200))
+	if page["total"] != float64(1) || page["data"].([]any)[0].(map[string]any)["id"] != f.tenant {
+		t.Fatal(page)
+	}
+	if denied := payload(f.request("GET", "/workspaces/"+outsider, key, "", 404)); denied["message"] != "workspace not found" {
+		t.Fatal(denied)
+	}
 }
