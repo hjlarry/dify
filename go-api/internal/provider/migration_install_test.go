@@ -72,6 +72,10 @@ func TestPluginMigrationInstall(t *testing.T) {
 				t.Error("signature request", err)
 			}
 			mock.Reply(w, obj{"unique_identifier": string(body), "manifest": obj{"name": "example"}, "verification": obj{"authorized_category": "langgenius"}})
+		case "management/fetch/manifest":
+			mock.Reply(w, obj{"name": "example"})
+		case "management/decode/from_identifier":
+			mock.Reply(w, obj{"unique_identifier": c.Query.Get("plugin_unique_identifier"), "manifest": obj{"name": "example"}, "verification": obj{"authorized_category": "langgenius"}})
 		case "management/install/tasks":
 			mock.Reply(w, []obj{})
 		case "management/install/identifiers":
@@ -130,9 +134,18 @@ func TestPluginMigrationInstall(t *testing.T) {
 		s.Packages = adapter.Packages{HTTP: market.Client(), MarketplaceURL: market.URL}
 	})
 	failed, err := svc.InstallPluginMigration(t.Context(), []domain.PluginInventory{{Tenant: real, Plugins: plugins}, {Tenant: other, Plugins: plugins[:1]}}, versions, 2)
+	for _, tenant := range []string{real, other, other} {
+		name := plugins[1]
+		if err := svc.EnsureMigrationPlugin(t.Context(), tenant, name, versions[name]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.EnsureMigrationPlugin(t.Context(), real, plugins[0], versions[plugins[0]]); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	if err != nil || len(failed) != 0 || warm != 9 || attached != 3 || removed != 66 || uploads != 66 || len(installs[temporary]) != 0 || len(installs[real]) != 66 || len(installs[other]) != 1 {
+	if err != nil || len(failed) != 0 || warm != 9 || attached != 4 || removed != 66 || uploads != 66 || len(installs[temporary]) != 0 || len(installs[real]) != 66 || len(installs[other]) != 2 {
 		t.Fatal(warm, attached, removed, uploads, failed, err)
 	}
 	if !strings.Contains(installs[real][plugins[0]]["plugin_unique_identifier"].(string), ":0.1.2@") {

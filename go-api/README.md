@@ -189,6 +189,12 @@ For databases that still have bare provider names, preview `/app/worker migrate-
 
 A conflicting unique key aborts the current page. Earlier pages stay committed. Invalid names stay in place and produce a nonzero exit on apply. Inspect the reported table and row ID, resolve conflicts and rerun. A dry run counts syntactically convertible rows and does not exercise uniqueness constraints.
 
+### Migrate historical datasource accounts
+
+Run `/app/worker transform-datasource-credentials --environment offline --dry-run` against a backup first. Verify that the workspace keys are available. Review old accounts before applying. Like 1.21.1, this includes disabled bindings and creates team-visible, non-default credentials. Remove obsolete bindings before migration. Pause writers and omit `--dry-run` to apply. Offline mode leaves plugin installation to the operator. Online mode (the prompt default) checks for missing plugins when the marketplace is enabled. A missing package produces a warning and credentials can still migrate.
+
+The command seals Notion tokens and verifies existing Firecrawl and Jina ciphertext before copying it. It keeps historical Jina storage compatible with the plugin's `api_key` input. Old bindings remain intact. The command commits each workspace and provider independently. An invalid key or conflicting name fails that group. Check the first reported workspace, correct the source and rerun. A prior Go migration keeps its credential ID across renames. An exact match from the Python command is also reused. Plugin installations can persist even if a later database write fails.
+
 ### Configure system OAuth clients
 
 On the operator terminal run `docker compose exec worker /app/worker setup-system-tool-oauth-client --provider org/plugin/provider`. Use `setup-system-trigger-oauth-client` or `setup-datasource-oauth-client` for the other registries. Supply a single JSON object at the hidden prompt. The compatible `--client-params` flag can expose the value through shell history and process listings. The command does not log the input or the installation key.

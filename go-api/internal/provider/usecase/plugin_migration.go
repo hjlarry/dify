@@ -182,3 +182,30 @@ func (s *Service) InstallPluginMigration(ctx context.Context, inventory []domain
 	}
 	return slices.Sorted(maps.Keys(rejected)), err
 }
+
+// EnsureMigrationPlugin installs a missing datasource plugin in one
+// workspace. Keep an existing installation even if a newer release exists.
+func (s *Service) EnsureMigrationPlugin(ctx context.Context, tenant, plugin, id string) error {
+	if !domain.ValidIdentifier(id) || !strings.HasPrefix(id, plugin+":") || uuid.Validate(tenant) != nil {
+		return domain.ErrInvalid
+	}
+	found, err := s.migrationInstalls(ctx, tenant, []string{plugin})
+	if err != nil || found[plugin].Plugin != "" {
+		return err
+	}
+	policy, err := s.InstallationPolicy(ctx, "marketplace")
+	if err != nil {
+		return err
+	}
+	if _, err = s.resolvePackage(ctx, tenant, "marketplace", id, policy); err != nil {
+		return err
+	}
+	failed, err := s.migrateBatches(ctx, tenant, []string{id}, 1)
+	if err != nil {
+		return err
+	}
+	if len(failed) > 0 {
+		return domain.ErrDaemon
+	}
+	return nil
+}

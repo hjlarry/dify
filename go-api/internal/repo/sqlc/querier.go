@@ -759,6 +759,7 @@ type Querier interface {
 	InsertGrantedToolFile(ctx context.Context, arg InsertGrantedToolFileParams) (int64, error)
 	InsertInviteAccount(ctx context.Context, arg InsertInviteAccountParams) (int64, error)
 	InsertKnowledgeCollection(ctx context.Context, arg InsertKnowledgeCollectionParams) (string, error)
+	InsertMigratedCredential(ctx context.Context, arg InsertMigratedCredentialParams) error
 	InsertPersonalToken(ctx context.Context, arg InsertPersonalTokenParams) (int64, error)
 	InsertProductSpace(ctx context.Context, arg InsertProductSpaceParams) error
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
@@ -811,6 +812,7 @@ type Querier interface {
 	LegacyAgentLog(ctx context.Context, arg LegacyAgentLogParams) (LegacyAgentLogRow, error)
 	LegacyArchiveLogs(ctx context.Context, run string) ([]LegacyArchiveLogsRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
+	LegacyNotionBindings(ctx context.Context, tenant string) ([]LegacyNotionBindingsRow, error)
 	// Scan all retained paused runs. Check ownership, backing state, stop
 	// requests and forms during validation so broken rows cannot disappear.
 	LegacyPauseIDs(ctx context.Context, cursorID string) ([]string, error)
@@ -820,6 +822,9 @@ type Querier interface {
 	// The candidate page never reads embedding blobs or provider credentials.
 	LegacyProviderPage(ctx context.Context, arg LegacyProviderPageParams) ([]LegacyProviderPageRow, error)
 	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
+	LegacySourcePublicKey(ctx context.Context, tenant string) (string, error)
+	LegacySourceWorkspaces(ctx context.Context, arg LegacySourceWorkspacesParams) ([]LegacySourceWorkspacesRow, error)
+	LegacyWebsiteBindings(ctx context.Context, arg LegacyWebsiteBindingsParams) ([]LegacyWebsiteBindingsRow, error)
 	LinkFormUpload(ctx context.Context, arg LinkFormUploadParams) (int64, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
 	LinkModelConfig(ctx context.Context, arg LinkModelConfigParams) (int64, error)
