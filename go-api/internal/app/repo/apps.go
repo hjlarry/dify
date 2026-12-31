@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/redis/go-redis/v9"
@@ -20,10 +21,15 @@ import (
 type Store struct {
 	Events              *telemetry.Enterprise
 	Objects             blob.Store
+	KeyVault            *crypto.AzureKeyVault
 	Cloud               bool
 	Pool                *pgxpool.Pool
 	Cache               *redis.Client
 	Prefix, StoragePath string
+}
+
+func (s *Store) credentialKeys() crypto.CredentialKeys {
+	return crypto.CredentialKeys{Root: s.StoragePath, Objects: s.Objects, Vault: s.KeyVault, Cache: s.Cache, Prefix: s.Prefix}
 }
 
 func code(size int) (string, error) {
@@ -86,7 +92,7 @@ func (s *Store) Create(ctx context.Context, scope domain.Scope, m domain.Metadat
 		}
 		// Keep the app, its site, and its first editable workflow in one commit.
 		scope.App = id
-		_, err = save(ctx, q, scope, m.Mode, sqlc.Workflow{}, *initial)
+		_, err = s.save(ctx, q, scope, m.Mode, sqlc.Workflow{}, *initial)
 		return err
 	})
 	if err != nil {

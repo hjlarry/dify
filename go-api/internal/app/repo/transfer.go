@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
-	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -137,7 +135,7 @@ func (s *Store) readEnvironment(ctx context.Context, q *sqlc.Queries, scope doma
 	if err != nil {
 		return nil, err
 	}
-	var key *rsa.PrivateKey
+	var decrypt func(string) (string, error)
 	for i, v := range env {
 		if v.Type != "secret" {
 			continue
@@ -146,12 +144,12 @@ func (s *Store) readEnvironment(ctx context.Context, q *sqlc.Queries, scope doma
 		if !secrets {
 			continue
 		}
-		if key == nil {
+		if decrypt == nil {
 			public, err := q.TenantPublicKey(ctx, scope.Tenant)
 			if err != nil {
 				return nil, err
 			}
-			key, err = (crypto.CredentialKeys{Root: s.StoragePath, Objects: s.Objects}).Load(ctx, scope.Tenant, false, public)
+			decrypt, err = s.credentialKeys().Decryptor(ctx, scope.Tenant, public)
 			if err != nil {
 				return nil, err
 			}
@@ -161,7 +159,7 @@ func (s *Store) readEnvironment(ctx context.Context, q *sqlc.Queries, scope doma
 			return nil, domain.Invalid("Invalid environment variable.")
 		}
 		if ciphertext != "" {
-			env[i].Value, err = crypto.DecryptToken(ciphertext, key)
+			env[i].Value, err = decrypt(ciphertext)
 			if err != nil {
 				return nil, err
 			}
@@ -253,7 +251,7 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 		if err != nil {
 			return err
 		}
-		if _, err := saveDraft(ctx, q, scope, mode, old, draft, imported); err != nil {
+		if _, err := s.saveDraft(ctx, q, scope, mode, old, draft, imported); err != nil {
 			return err
 		}
 		return q.ClearAppDraftVariables(ctx, sqlc.ClearAppDraftVariablesParams{Tenant: scope.Tenant, App: scope.App})

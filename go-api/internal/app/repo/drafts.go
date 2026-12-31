@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -12,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
-	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -48,34 +46,34 @@ func (s *Store) SaveDraft(ctx context.Context, scope domain.Scope, in domain.Dra
 				return domain.ErrDraftStale
 			}
 		}
-		change, err = save(ctx, q, scope, app.Mode, old, in)
+		change, err = s.save(ctx, q, scope, app.Mode, old, in)
 		return err
 	})
 	return change, err
 }
 
-func tenantEncrypt(ctx context.Context, q *sqlc.Queries, tenant string) func(string) (string, error) {
-	var key *rsa.PublicKey
+func (s *Store) tenantEncrypt(ctx context.Context, q *sqlc.Queries, tenant string) func(string) (string, error) {
+	var encrypt func(string) (string, error)
 	return func(value string) (string, error) {
-		if key == nil {
+		if encrypt == nil {
 			public, err := q.TenantPublicKey(ctx, tenant)
 			if err != nil {
 				return "", err
 			}
-			key, err = crypto.ParseRSAPublicKeyPEM([]byte(public))
+			encrypt, err = s.credentialKeys().Encryptor(ctx, tenant, public)
 			if err != nil {
 				return "", err
 			}
 		}
-		return crypto.EncryptTokenHybrid(value, key)
+		return encrypt(value)
 	}
 }
 
-func save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string, old sqlc.Workflow, in domain.Draft) (domain.Change, error) {
-	return saveDraft(ctx, q, scope, mode, old, in, nil)
+func (s *Store) save(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string, old sqlc.Workflow, in domain.Draft) (domain.Change, error) {
+	return s.saveDraft(ctx, q, scope, mode, old, in, nil)
 }
 
-func saveDraft(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string, old sqlc.Workflow, in domain.Draft, imports *workflowImport) (domain.Change, error) {
+func (s *Store) saveDraft(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode string, old sqlc.Workflow, in domain.Draft, imports *workflowImport) (domain.Change, error) {
 	graph, err := domain.InspectGraph(in.Graph, in.Force)
 	if err != nil {
 		return domain.Change{}, err
@@ -92,7 +90,7 @@ func saveDraft(ctx context.Context, q *sqlc.Queries, scope domain.Scope, mode st
 		next.EnvironmentVariables = "{}"
 	}
 	if in.Patch != nil {
-		if err := setEnvironment(ctx, q, scope, &next, *in.Patch, in.ReplaceEnvironment); err != nil {
+		if err := s.setEnvironment(ctx, q, scope, &next, *in.Patch, in.ReplaceEnvironment); err != nil {
 			return domain.Change{}, err
 		}
 	}
@@ -211,7 +209,7 @@ func lockFiles(ctx context.Context, q *sqlc.Queries, scope domain.Scope, old, ne
 	return nil
 }
 
-func setEnvironment(ctx context.Context, q *sqlc.Queries, scope domain.Scope, next *sqlc.Workflow, patch domain.PatchVariables, replace bool) error {
+func (s *Store) setEnvironment(ctx context.Context, q *sqlc.Queries, scope domain.Scope, next *sqlc.Workflow, patch domain.PatchVariables, replace bool) error {
 	current, err := domain.ParseVariables(next.EnvironmentVariables)
 	if err != nil {
 		return err
@@ -233,7 +231,7 @@ func setEnvironment(ctx context.Context, q *sqlc.Queries, scope domain.Scope, ne
 			}
 		}
 	}
-	env, err := current.Merge(patch, tenantEncrypt(ctx, q, scope.Tenant))
+	env, err := current.Merge(patch, s.tenantEncrypt(ctx, q, scope.Tenant))
 	if err != nil {
 		return err
 	}
@@ -263,7 +261,7 @@ func (s *Store) EditDraft(ctx context.Context, scope domain.Scope, edit domain.D
 			next.Features = string(edit.Features)
 		}
 		if edit.Environment != nil {
-			if err := setEnvironment(ctx, q, scope, &next, *edit.Environment, edit.Replace); err != nil {
+			if err := s.setEnvironment(ctx, q, scope, &next, *edit.Environment, edit.Replace); err != nil {
 				return err
 			}
 		}

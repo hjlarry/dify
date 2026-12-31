@@ -95,7 +95,7 @@ func (s *Store) ConvertChat(ctx context.Context, sc domain.Scope, options domain
 			return err
 		}
 		target := domain.Scope{Tenant: sc.Tenant, Account: sc.Account, App: id}
-		if _, err = save(ctx, q, target, meta.Mode, sqlc.Workflow{}, *draft); err != nil {
+		if _, err = s.save(ctx, q, target, meta.Mode, sqlc.Workflow{}, *draft); err != nil {
 			return err
 		}
 		out = domain.ConvertedChat{ID: id, APIEnabled: flags.ApiEnabled, SiteEnabled: flags.SiteEnabled}

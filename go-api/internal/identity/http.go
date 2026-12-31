@@ -16,7 +16,7 @@ import (
 
 func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas commercial.SaaSPort, enterprise commercial.EnterprisePort) (transport.Console, transport.ServiceAuth) {
 	accounts := repo.New(store.PG, cfg.StoragePath)
-	accounts.Keys.Objects = store.Objects
+	accounts.Keys = store.CredentialKeys(cfg)
 	if cfg.Marketplace {
 		accounts.DefaultPluginIDs = cfg.DefaultPluginIDs
 	}

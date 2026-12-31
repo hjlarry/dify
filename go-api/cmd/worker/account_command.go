@@ -22,7 +22,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/identity/usecase"
-	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 )
 
@@ -196,7 +195,7 @@ func runCreateTenant(ctx context.Context, cfg config.Config, _ *slog.Logger, com
 		return err
 	}
 	defer conn.Close()
-	conn.Objects, err = blob.Open(ctx, cfg.StoragePath)
+	err = conn.OpenStorage(ctx, cfg)
 	if err != nil {
 		return err
 	}

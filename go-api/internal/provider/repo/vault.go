@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"crypto/rsa"
 	"encoding/json"
 	"maps"
 
@@ -43,7 +42,7 @@ func (v Vault) Encrypt(ctx context.Context, tenant string, c domain.Credentials,
 		return "", domain.ErrInvalid
 	}
 	out := maps.Clone(c)
-	var public *rsa.PublicKey
+	var encrypt func(string) (string, error)
 	for _, name := range secrets {
 		raw, ok := c[name]
 		if !ok || raw == nil {
@@ -53,17 +52,17 @@ func (v Vault) Encrypt(ctx context.Context, tenant string, c domain.Credentials,
 		if !ok || plain == domain.Hidden {
 			return "", domain.ErrInvalid
 		}
-		if public == nil {
+		if encrypt == nil {
 			pem, err := v.public(ctx, tenant)
 			if err != nil {
 				return "", err
 			}
-			public, err = crypto.ParseRSAPublicKeyPEM([]byte(pem))
+			encrypt, err = v.Keys.Encryptor(ctx, tenant, pem)
 			if err != nil {
 				return "", domain.ErrCredentials
 			}
 		}
-		encoded, err := crypto.EncryptTokenHybrid(plain, public)
+		encoded, err := encrypt(plain)
 		if err != nil {
 			return "", domain.ErrCredentials
 		}
@@ -87,7 +86,7 @@ func (v Vault) Decrypt(ctx context.Context, tenant, raw string, secrets []string
 	if len(raw) > 0 && raw[0] != '{' && c["openai_api_key"] != nil {
 		secrets = append([]string{"openai_api_key"}, secrets...)
 	}
-	var private *rsa.PrivateKey
+	var decrypt func(string) (string, error)
 	seen := map[string]bool{}
 	for _, name := range secrets {
 		token, ok := c[name]
@@ -99,12 +98,12 @@ func (v Vault) Decrypt(ctx context.Context, tenant, raw string, secrets []string
 		if !ok {
 			return nil, domain.ErrCredentials
 		}
-		if private == nil {
+		if decrypt == nil {
 			pem, err := v.public(ctx, tenant)
 			if err != nil {
 				return nil, err
 			}
-			private, err = v.Keys.Load(ctx, tenant, false, pem)
+			decrypt, err = v.Keys.Decryptor(ctx, tenant, pem)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
@@ -112,7 +111,7 @@ func (v Vault) Decrypt(ctx context.Context, tenant, raw string, secrets []string
 				return nil, domain.ErrCredentials
 			}
 		}
-		clear, err := crypto.DecryptToken(encrypted, private)
+		clear, err := decrypt(encrypted)
 		if err != nil {
 			return nil, domain.ErrCredentials
 		}

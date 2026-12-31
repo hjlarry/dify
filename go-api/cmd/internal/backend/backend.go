@@ -80,12 +80,12 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 			return nil, err
 		}
 	}
-	b.Objects, err = blob.Open(ctx, cfg.StoragePath)
+	err = b.Storage.OpenStorage(ctx, cfg)
 	if err != nil {
 		b.Close()
 		return nil, err
 	}
-	b.Storage.Objects = b.Objects
+	b.Objects = b.Storage.Objects
 	b.Console, b.Tokens = identity.Register(mux, cfg, b.Storage, saas, enterprise)
 	b.Providers, b.Daemon, err = provider.Register(mux, b.Storage, b.Console.Auth, b.Console.Required)
 	if err != nil {
@@ -102,7 +102,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		return nil, err
 	}
 	b.Events = telemetry.NewEnterprise(ctx, cfg.Edition, cfg.RedisPrefix, b.Storage.Redis, b.Objects, mux == nil, slog.Default())
-	appStore := &apprepo.Store{Events: b.Events, Cloud: cfg.Edition == "CLOUD", Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}
+	appStore := &apprepo.Store{Events: b.Events, Cloud: cfg.Edition == "CLOUD", Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath, KeyVault: b.Storage.Vault}
 	if b.Events != nil {
 		b.Events.ReadWorkflow = appStore.EnterpriseWorkflow
 		b.Events.ReadMessage = appStore.EnterpriseMessage

@@ -9,13 +9,31 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/redis/go-redis/v9"
 )
 
 type Connections struct {
 	Objects blob.Store
+	Vault   *crypto.AzureKeyVault
 	PG      *pgxpool.Pool
 	Redis   *redis.Client
+}
+
+// OpenStorage binds API and worker credentials to the same backends.
+// Database-only maintenance commands don't require storage credentials.
+func (c *Connections) OpenStorage(ctx context.Context, cfg config.Config) error {
+	var err error
+	c.Vault, err = crypto.OpenKeyVault()
+	if err != nil {
+		return err
+	}
+	c.Objects, err = blob.Open(ctx, cfg.StoragePath)
+	return err
+}
+
+func (c *Connections) CredentialKeys(cfg config.Config) crypto.CredentialKeys {
+	return crypto.CredentialKeys{Root: cfg.StoragePath, Objects: c.Objects, Vault: c.Vault, Cache: c.Redis, Prefix: cfg.RedisPrefix}
 }
 
 // Stateless routes (version, health, and public configuration) are also

@@ -58,7 +58,7 @@ func (s *Store) RotateAgentPAT(ctx context.Context, sc domain.Scope, issue domai
 				return domain.ErrForbidden
 			}
 			update.TokenID = token.ID
-			update.Ciphertext, err = tenantEncrypt(ctx, q, sc.Tenant)(secret)
+			update.Ciphertext, err = s.tenantEncrypt(ctx, q, sc.Tenant)(secret)
 			if err != nil {
 				return err
 			}
