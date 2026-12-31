@@ -21,6 +21,10 @@ SELECT (EXISTS(SELECT FROM locked j LEFT JOIN owners o ON j.run_id=o.id
  WHERE j.state<>'finished' OR j.effect_pending OR j.tenant_id<>$1::text::uuid
  OR j.app_id IS DISTINCT FROM o.app_id)
  OR EXISTS(SELECT FROM go_workflow_form_mail WHERE run_id=ANY($2::text[]::uuid[]) AND failed_at IS NULL)
+ OR EXISTS(SELECT FROM agent_calls k WHERE k.terminal_at IS NULL AND
+     (k.parent_run_id=ANY($2::text[]::uuid[]) OR k.root_run_id=ANY($2::text[]::uuid[])))
+ OR EXISTS(SELECT FROM go_message_tasks t JOIN messages m ON t.message_id=m.id
+     WHERE m.workflow_run_id=ANY($2::text[]::uuid[]) AND t.expires_at>now())
  OR EXISTS(SELECT FROM go_app_deletions WHERE app_id=ANY($3::text[]::uuid[]) AND tenant_id=$1::text::uuid)
  OR EXISTS(SELECT FROM apps WHERE id=ANY($3::text[]::uuid[]) AND tenant_id<>$1::text::uuid)
 )::boolean AS blocked

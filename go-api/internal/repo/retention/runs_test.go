@@ -308,3 +308,49 @@ func TestPreciseRunRollback(t *testing.T) {
 func allCounts(n int64) retention.RunCounts {
 	return retention.RunCounts{Runs: n, NodeExecutions: n, Offloads: n, AppLogs: n, TriggerLogs: n, PauseReasons: n, Pauses: n}
 }
+
+func TestHistoryActiveWork(t *testing.T) {
+	c := setup(t)
+	ctx := t.Context()
+	ids := make([]string, 6)
+	for i := range ids {
+		ids[i] = c.run("succeeded", c.history.Start)
+	}
+	c.historyRows()
+	c.message(c.history.Start, ids[0])
+	c.exec("UPDATE go_workflow_jobs SET effect_pending=true WHERE run_id=$1", ids[0])
+	c.exec("INSERT INTO go_workflow_form_mail(recipient_id,run_id)VALUES(gen_random_uuid(),$1)", ids[1])
+	c.exec("UPDATE workflow_pauses SET resumed_at=NULL WHERE workflow_run_id=$1", ids[2])
+	c.exec("UPDATE workflow_trigger_logs SET status='retrying' WHERE workflow_run_id=$1", ids[3])
+	call := c.message(c.history.Start, ids[4])
+	c.exec(`INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at)
+ VALUES($1,$2,$3,$3,'dify',gen_random_uuid(),'hash','value','running','[]',now())`, call, c.tenant, ids[4])
+	msg := c.message(c.history.Start, ids[5])
+	c.exec(`INSERT INTO go_message_tasks(task_id,tenant_id,app_id,message_id,expires_at)
+ VALUES(gen_random_uuid(),$1,$2,$3,now()+interval '1 hour')`, c.tenant, c.app, msg)
+	for _, dry := range []bool{true, false} {
+		h := c.history
+		h.DryRun = dry
+		if r, err := h.CleanWorkflowRuns(ctx); err != nil || r.Eligible != 0 {
+			t.Fatal(r, err)
+		}
+		if r, err := h.CleanMessages(ctx); err != nil || r.Eligible != 0 {
+			t.Fatal(r, err)
+		}
+		c.checkRuns(6)
+		c.count(3, "messages", "true")
+	}
+	c.exec("UPDATE go_workflow_jobs SET effect_pending=false")
+	c.exec("DELETE FROM go_workflow_form_mail")
+	c.exec("UPDATE workflow_pauses SET resumed_at=now()")
+	c.exec("UPDATE workflow_trigger_logs SET status='failed'")
+	c.exec("UPDATE agent_calls SET terminal_at=now()")
+	c.exec("UPDATE go_message_tasks SET expires_at=now()-interval '1 second'")
+	if r, err := c.history.CleanMessages(ctx); err != nil || r.Deleted != 3 {
+		t.Fatal(r, err)
+	}
+	if r, err := c.history.CleanWorkflowRuns(ctx); err != nil || r.Deleted != 6 {
+		t.Fatal(r, err)
+	}
+	c.checkRuns(0)
+}

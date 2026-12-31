@@ -17,7 +17,12 @@ WHERE r.created_at>=sqlc.arg(start_at)::timestamp AND r.created_at<sqlc.arg(befo
  AND NOT EXISTS(SELECT 1 FROM go_app_deletions d WHERE d.app_id=r.app_id)
  AND NOT EXISTS(SELECT 1 FROM apps a WHERE a.id=r.app_id AND a.tenant_id<>r.tenant_id)
  AND NOT EXISTS(SELECT 1 FROM go_workflow_jobs j WHERE j.run_id=r.id
-   AND (j.state<>'finished' OR j.tenant_id<>r.tenant_id OR j.app_id<>r.app_id))
+   AND (j.state<>'finished' OR j.effect_pending OR j.tenant_id<>r.tenant_id OR j.app_id<>r.app_id))
+ AND NOT EXISTS(SELECT FROM go_workflow_form_mail f WHERE f.run_id=r.id AND f.failed_at IS NULL)
+ AND NOT EXISTS(SELECT FROM workflow_pauses p WHERE p.workflow_run_id=r.id AND p.resumed_at IS NULL)
+ AND NOT EXISTS(SELECT FROM workflow_trigger_logs l WHERE l.workflow_run_id=r.id AND l.status IN ('pending','queued','running','paused','retrying'))
+ AND NOT EXISTS(SELECT FROM agent_calls k WHERE k.terminal_at IS NULL AND (k.parent_run_id=r.id OR k.root_run_id=r.id))
+ AND NOT EXISTS(SELECT FROM go_message_tasks t JOIN messages m ON t.message_id=m.id WHERE m.workflow_run_id=r.id AND t.expires_at>now())
 ORDER BY r.id FOR UPDATE OF r SKIP LOCKED;
 
 -- A tool node can belong to another app in the same workspace.
@@ -92,6 +97,7 @@ SELECT m.id::text AS id FROM workflow_runs r JOIN messages m ON m.workflow_run_i
 WHERE r.id=ANY(sqlc.arg(runs)::text[]::uuid[])
  AND NOT EXISTS(SELECT 1 FROM go_message_tasks t WHERE t.message_id=m.id AND t.expires_at>now())
  AND NOT EXISTS(SELECT 1 FROM go_conversation_deletions d WHERE d.conversation_id=m.conversation_id)
+ AND NOT EXISTS(SELECT FROM agent_calls k WHERE k.id=m.id AND k.terminal_at IS NULL)
 ORDER BY m.id FOR UPDATE OF m;
 
 -- name: DeleteEmptyRunConversations :execrows
