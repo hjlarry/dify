@@ -18,7 +18,7 @@ import (
 )
 
 // TestKnowledgeFSExternalWorker uses the standard KnowledgeFS build matched
-// by api/knowledge-fs-contract/source-provenance.json. Its database must
+// by go-api/knowledge-fs-contract/source-provenance.json. Its database must
 // remain separate from Dify even when both processes inherit DATABASE_URL.
 func TestKnowledgeFSExternalWorker(t *testing.T) {
 	dist, err := filepath.EvalSymlinks(os.Getenv("KNOWLEDGE_FS_TEST_DIST"))
