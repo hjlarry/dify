@@ -30,10 +30,12 @@ func (p *installationPolicy) SystemInfo(context.Context) (map[string]any, error)
 
 type pluginPlan struct {
 	commercial.SaaSPort
-	plan atomic.Value
+	plan  atomic.Value
+	calls atomic.Int32
 }
 
 func (p *pluginPlan) Plans(_ context.Context, ids []string) (map[string]string, error) {
+	p.calls.Add(1)
 	plan := p.plan.Load().(string)
 	if plan == "error" {
 		return nil, errors.New("billing offline")
