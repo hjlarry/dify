@@ -24,7 +24,7 @@ func TestAgentComposerValidation(t *testing.T) {
 	daemon := mock.New(t, func(w http.ResponseWriter, r *http.Request, c mock.Call) {
 		if c.Path == "management/tool" {
 			lookups.Add(1)
-			http.Error(w, "internal provider failure", 503)
+			http.Error(w, "internal provider failure", http.StatusServiceUnavailable)
 			return
 		}
 		if !mock.Model(w, c) {

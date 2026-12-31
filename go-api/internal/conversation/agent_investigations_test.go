@@ -75,7 +75,12 @@ func TestAgentInvestigationCallbacks(t *testing.T) {
 		t.Fatal("unbound")
 	}
 	next["control_space_id"] = second
-	if call(202)["accepted"] != true || call(202)["accepted"] != true || h.count("go_agent_investigations") != 2 || issued != 0 {
+	for attempt := range 2 {
+		if call(202)["accepted"] != true {
+			t.Fatalf("admission attempt %d was rejected", attempt+1)
+		}
+	}
+	if h.count("go_agent_investigations") != 2 || issued != 0 {
 		t.Fatal("incorrect admission")
 	}
 	body["answer"] = "changed"

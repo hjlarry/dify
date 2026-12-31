@@ -88,7 +88,7 @@ func principalGrants(tenant, control, channel string, subjects []string, rows []
 // Queue revokes previously issued grants. Callers must hold the space and
 // authorization revision locks, preventing issuance between read and enqueue.
 func Queue(ctx context.Context, q *sqlc.Queries, tenant string, space Space, channel string, subjects []string, reason string) error {
-	if channel == "" || len(subjects) == 0 && !(channel == "interactive" && reason == "workspace_rbac_role_changed") {
+	if channel == "" || len(subjects) == 0 && (channel != "interactive" || reason != "workspace_rbac_role_changed") {
 		return ErrInconsistent
 	}
 	return queue(ctx, q, tenant, space, channel, subjects, reason, nil)

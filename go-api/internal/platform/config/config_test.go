@@ -11,7 +11,7 @@ func TestTraceCollectionLimits(t *testing.T) {
 	}
 	t.Setenv("ENABLE_APPLICATION_TRACE_RECONCILE_TASK", "")
 	c := LoadFromEnv()
-	if c.Console.Trace || c.Tracing != (Tracing{4096, 16777216, 2097152, 3 * time.Minute, 2 * time.Minute, 8, 7, true}) {
+	if c.Trace || c.Tracing != (Tracing{4096, 16777216, 2097152, 3 * time.Minute, 2 * time.Minute, 8, 7, true}) {
 		t.Fatal(c.Tracing)
 	}
 	t.Setenv("OPS_AGENT_TRACE_ENABLED", "true")
@@ -24,7 +24,7 @@ func TestTraceCollectionLimits(t *testing.T) {
 	t.Setenv("OPS_AGENT_TRACE_RETENTION_DAYS", "5")
 	t.Setenv("ENABLE_APPLICATION_TRACE_RECONCILE_TASK", "false")
 	c = LoadFromEnv()
-	if !c.Console.Trace || c.Tracing != (Tracing{16, 3000, 2000, 200 * time.Second, 90 * time.Second, 3, 5, false}) {
+	if !c.Trace || c.Tracing != (Tracing{16, 3000, 2000, 200 * time.Second, 90 * time.Second, 3, 5, false}) {
 		t.Fatal(c.Tracing)
 	}
 }

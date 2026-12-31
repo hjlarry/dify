@@ -34,7 +34,7 @@ func TestPluginManifestResolution(t *testing.T) {
 		case "org/missing":
 			_, _ = w.Write([]byte(`{"data":{"plugins":[]}}`))
 		case "org/busy":
-			http.Error(w, "later", 503)
+			http.Error(w, "later", http.StatusServiceUnavailable)
 		default:
 			t.Error("unexpected package")
 		}

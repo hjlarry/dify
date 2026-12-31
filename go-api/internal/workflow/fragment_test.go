@@ -25,7 +25,7 @@ func newCanvasHost(t *testing.T) *canvasHost {
 	h := &canvasHost{editorHost: &editorHost{calls: make(chan engine.Fields, 16)}, turns: make(chan []canvasReply, 16)}
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
 		if call.Path == "management/tools" {
-			http.Error(w, "unavailable", 503)
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		if call.Path == "dispatch/llm/invoke" {

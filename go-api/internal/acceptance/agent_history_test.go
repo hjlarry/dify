@@ -132,7 +132,7 @@ func TestWorkflowCallerRBAC(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("X-Inner-Tenant-Id") != f.Tenant || r.Header.Get("X-Inner-Account-Id") != f.Account {
 			t.Error("wrong actor")
-			http.Error(w, "actor", 403)
+			http.Error(w, "actor", http.StatusForbidden)
 			return
 		}
 		out := json.NewEncoder(w)

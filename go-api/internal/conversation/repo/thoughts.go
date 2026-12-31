@@ -15,7 +15,7 @@ import (
 // SaveThought locks the active message task in the write statement. A
 // cancelled or superseded execution cannot publish a later observation.
 func (s Store) SaveThought(ctx context.Context, t domain.Turn, v *domain.Thought) error {
-	if !t.Caller.Valid() || t.Mode != "agent" && t.Mode != "agent-chat" || v.Message != t.Message || uuid.Validate(v.ID) != nil || v.Position < 1 || v.Position > math.MaxInt32 {
+	if !t.Valid() || t.Mode != "agent" && t.Mode != "agent-chat" || v.Message != t.Message || uuid.Validate(v.ID) != nil || v.Position < 1 || v.Position > math.MaxInt32 {
 		return domain.ErrInvalid
 	}
 	if v.Labels == nil {
@@ -102,7 +102,7 @@ func (l AgentExchange) Thought(i int) domain.Thought {
 
 // Thoughts loads only turns selected by the branch-aware history reader.
 func (s Store) Thoughts(ctx context.Context, t domain.Turn, ids []string) (map[string][]domain.Thought, error) {
-	if !t.Caller.Valid() || t.Mode != "agent" && t.Mode != "agent-chat" {
+	if !t.Valid() || t.Mode != "agent" && t.Mode != "agent-chat" {
 		return nil, domain.ErrInvalid
 	}
 	result := map[string][]domain.Thought{}

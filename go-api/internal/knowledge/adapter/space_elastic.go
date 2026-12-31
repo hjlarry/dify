@@ -212,10 +212,13 @@ func (c elasticClient) sendBatch(ctx context.Context, path string, ops []elastic
 	for i, ack := range batch.Items {
 		action := ops[i].action
 		item, ok := ack[action]
-		if !ok || len(ack) != 1 || item.ID == "" || item.ID != ops[i].id && !(action == "index" && ops[i].id == "") || item.Error != nil {
+		generated := action == "index" && ops[i].id == ""
+		if !ok || len(ack) != 1 || item.ID == "" || item.ID != ops[i].id && !generated || item.Error != nil {
 			return domain.ErrVectorStore
 		}
-		if item.Status != 200 && !((action == "create" || action == "index") && item.Status == 201 || action == "delete" && (item.Status == 202 || item.Status == 404)) {
+		created := (action == "create" || action == "index") && item.Status == 201
+		deleted := action == "delete" && (item.Status == 202 || item.Status == 404)
+		if item.Status != 200 && !created && !deleted {
 			return domain.ErrVectorStore
 		}
 	}

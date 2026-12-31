@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	frontmatter = regexp.MustCompile("(?s)^---\\r?\\n(.*?)\\r?\\n---(?:\\r?\\n)?")
-	heading     = regexp.MustCompile("(?m)^#[\\t ]+(.+?)[\\t ]*$")
+	frontmatter = regexp.MustCompile(`(?s)^---\r?\n(.*?)\r?\n---(?:\r?\n)?`)
+	heading     = regexp.MustCompile(`(?m)^#[\t ]+(.+?)[\t ]*$`)
 	yamlLine    = regexp.MustCompile("line ([0-9]+)")
 )
 

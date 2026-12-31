@@ -77,7 +77,7 @@ func ParseToolDisposition(raw any) *ToolDisposition {
 	}
 	switch v.Status {
 	case "not_executed":
-		if v.Reason != "duplicate_tool_call" && !(v.Reason == "call_limit_reached" && v.Used == v.Limit) {
+		if v.Reason != "duplicate_tool_call" && (v.Reason != "call_limit_reached" || v.Used != v.Limit) {
 			return nil
 		}
 	case "executed", "unconfirmed":

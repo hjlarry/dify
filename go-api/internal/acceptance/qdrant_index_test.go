@@ -36,7 +36,7 @@ func TestAddQdrantIndexCommand(t *testing.T) {
 			}
 			w.Write([]byte(`{"result":{"status":"completed"},"status":"ok"}`))
 		case "/api/collections/refused/index":
-			http.Error(w, "do-not-log", 403)
+			http.Error(w, "do-not-log", http.StatusForbidden)
 		default:
 			t.Error(r.URL)
 		}

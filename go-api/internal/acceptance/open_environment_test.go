@@ -101,7 +101,7 @@ func TestOpenEnvironment(t *testing.T) {
 		}()
 	}
 	a, b := <-statuses, <-statuses
-	if !(a == 404 && b == 200 || a == 200 && b == 404) {
+	if (a != 404 || b != 200) && (a != 200 || b != 404) {
 		t.Fatalf("delete statuses %d,%d", a, b)
 	}
 	if rows := d.json(read, "GET", path, nil, 200)["data"].([]any); len(rows) != 2 {

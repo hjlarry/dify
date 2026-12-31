@@ -143,11 +143,12 @@ func strftime(t time.Time, format string) string {
 			value = fmt.Sprintf("%06d", t.Nanosecond()/1000)
 		case 'G', 'g', 'V':
 			year, week := t.ISOWeek()
-			if format[i] == 'G' {
+			switch format[i] {
+			case 'G':
 				value = strconv.Itoa(year)
-			} else if format[i] == 'g' {
+			case 'g':
 				value = fmt.Sprintf("%02d", year%100)
-			} else {
+			default:
 				value = fmt.Sprintf("%02d", week)
 			}
 		case 's':
@@ -183,11 +184,12 @@ func strftime(t time.Time, format string) string {
 			for n+1 < len(value) && (value[n] == '0' || value[n] == ' ') {
 				n++
 			}
-			if flag == '-' {
+			switch flag {
+			case '-':
 				value = value[n:]
-			} else if flag == '_' {
+			case '_':
 				value = strings.Repeat(" ", n) + value[n:]
-			} else {
+			default:
 				value = strings.Repeat("0", n) + value[n:]
 			}
 		case '^':

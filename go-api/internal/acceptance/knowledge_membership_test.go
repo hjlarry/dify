@@ -197,7 +197,7 @@ func TestKnowledgeSpaceRBAC(t *testing.T) {
 				return
 			}
 			if offline.Load() {
-				http.Error(w, "offline", 503)
+				http.Error(w, "offline", http.StatusServiceUnavailable)
 				return
 			}
 			keys := []string{"dataset_readonly"}

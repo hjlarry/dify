@@ -153,7 +153,7 @@ func TestRemoteImages(t *testing.T) {
 		w.Header().Set("Content-Type", "text/plain")
 		switch r.URL.Path {
 		case "/redirect":
-			http.Redirect(w, r, "/png", 302)
+			http.Redirect(w, r, "/png", http.StatusFound)
 		case "/encoded":
 			w.Header().Set("Content-Encoding", "gzip")
 		case "/large":

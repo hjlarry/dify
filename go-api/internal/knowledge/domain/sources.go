@@ -78,7 +78,7 @@ func (p SourceProvider) Website(credentials Object) (WebAccess, error) {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	if port := u.Port(); port != "" && !(u.Scheme == "http" && port == "80" || u.Scheme == "https" && port == "443") {
+	if port := u.Port(); port != "" && ((u.Scheme != "http" || port != "80") && (u.Scheme != "https" || port != "443")) {
 		host += ":" + port
 	}
 	a.Base = u.Scheme + "://" + host
@@ -111,7 +111,7 @@ var instanceID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func (a WebAccess) Reference(tenant, job string) (CrawlRef, error) {
 	p, err := LookupSource(a.Provider)
-	if err != nil || p.DefaultURL == "" || !instanceID.MatchString(a.Instance) || uuid.Validate(tenant) != nil || !(jobID.MatchString(job) || job == "" && a.Provider == "jinareader") {
+	if err != nil || p.DefaultURL == "" || !instanceID.MatchString(a.Instance) || uuid.Validate(tenant) != nil || (!jobID.MatchString(job) && (job != "" || a.Provider != "jinareader")) {
 		return CrawlRef{}, ErrCrawlJob
 	}
 	return CrawlRef{Tenant: tenant, Provider: a.Provider, Instance: a.Instance, Job: job}, nil

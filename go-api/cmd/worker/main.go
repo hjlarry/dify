@@ -129,7 +129,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if cfg.Edition == "CLOUD" {
 		group.Go(func() error { return b.Apps.RunArchives(work, logger) })
 	}
-	if cfg.Console.Trace {
+	if cfg.Trace {
 		traces := apps.TraceWorker{
 			Queue: b.Apps.Apps, Vault: b.Apps.Vault, Exporter: adapter.NewTraceExporter(),
 			Lease: cfg.Tracing.Lease, Wait: cfg.Tracing.Wait, MaxAttempts: cfg.Tracing.MaxAttempts,

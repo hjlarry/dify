@@ -17,7 +17,7 @@ import (
 // A broken pointer must never silently switch callers to the latest config.
 func (s Store) AgentVersion(ctx context.Context, t domain.Turn) (domain.AgentVersion, error) {
 	var v domain.AgentVersion
-	if !t.Caller.Valid() || t.Mode != "agent" || t.Origin == "debugger" || uuid.Validate(t.Conversation) != nil {
+	if !t.Valid() || t.Mode != "agent" || t.Origin == "debugger" || uuid.Validate(t.Conversation) != nil {
 		return v, domain.ErrInvalid
 	}
 	participant := ""
@@ -45,7 +45,7 @@ func (s Store) AgentVersion(ctx context.Context, t domain.Turn) (domain.AgentVer
 }
 
 func (s Store) DeleteAgentAnswer(ctx context.Context, t domain.Turn, id string) error {
-	if !t.Caller.Valid() || t.Mode != "agent" || uuid.Validate(id) != nil {
+	if !t.Valid() || t.Mode != "agent" || uuid.Validate(id) != nil {
 		return domain.ErrInvalid
 	}
 	n, err := sqlc.New(s.Pool).DeleteAgentAnswerSegment(ctx, sqlc.DeleteAgentAnswerSegmentParams{Tenant: t.Tenant, App: t.App, Conversation: t.Conversation, ActorRole: t.Role, Actor: t.User, MessageID: t.Message, Task: t.Task, Thought: id})
@@ -94,7 +94,7 @@ func settleAgent(ctx context.Context, q *sqlc.Queries, t domain.Turn, x *domain.
 // The session allocator verifies the same mapping again under its lock.
 func (s Store) AgentDebugVersion(ctx context.Context, t domain.Turn, d domain.AgentConfigTarget) (domain.AgentVersion, error) {
 	var v domain.AgentVersion
-	if !t.Caller.Valid() || t.Mode != "agent" || t.Origin != "debugger" || t.Fresh || uuid.Validate(t.Conversation) != nil ||
+	if !t.Valid() || t.Mode != "agent" || t.Origin != "debugger" || t.Fresh || uuid.Validate(t.Conversation) != nil ||
 		d.Validate() != nil || d.Tenant != t.Tenant || d.User != t.User || d.Kind == "snapshot" {
 		return v, domain.ErrInvalid
 	}

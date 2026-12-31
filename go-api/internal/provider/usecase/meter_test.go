@@ -19,8 +19,6 @@ import (
 
 type modelPool struct {
 	commercial.CommunityPorts
-	balance  commercial.Balance
-	plan     string
 	denied   bool
 	failures int
 	holds    []commercial.QuotaRequest

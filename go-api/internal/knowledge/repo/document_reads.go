@@ -127,11 +127,12 @@ func documentViews(ctx context.Context, q *sqlc.Queries, a domain.Scope, ids []s
 		}
 		info := sources[i]
 		source := object{}
-		if r.DataSourceType == "upload_file" {
+		switch r.DataSourceType {
+		case "upload_file":
 			if file := files[domain.Text(info["upload_file_id"])]; file != nil {
 				source["upload_file"] = file
 			}
-		} else if r.DataSourceType == "notion_import" || r.DataSourceType == "website_crawl" {
+		case "notion_import", "website_crawl":
 			source = info
 		}
 		var rule object

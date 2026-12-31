@@ -34,7 +34,7 @@ func New(t testing.TB, respond func(http.ResponseWriter, *http.Request, Call)) *
 	d := new(Daemon)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Api-Key") != Key {
-			http.Error(w, "missing API key", 401)
+			http.Error(w, "missing API key", http.StatusUnauthorized)
 			return
 		}
 		route, ok := strings.CutPrefix(r.URL.Path, "/inner/plugin/")

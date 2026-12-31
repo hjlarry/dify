@@ -56,7 +56,7 @@ func TestSpaceLifecycleList(t *testing.T) {
 				case "oversize":
 					io.WriteString(w, strings.Repeat(" ", 1<<20)+`{"items":[]}`)
 				case "redirect":
-					http.Redirect(w, r, "/unexpected", 302)
+					http.Redirect(w, r, "/unexpected", http.StatusFound)
 				default:
 					fmt.Fprintf(w, `{"items":[{"tenantId":%q,"id":%q,"slug":"one","revision":1,"extra":"opaque"}]}`, tenant, remote)
 				}

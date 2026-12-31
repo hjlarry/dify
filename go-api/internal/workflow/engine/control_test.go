@@ -26,7 +26,7 @@ func TestStopAndExecutionLimits(t *testing.T) {
 				started := time.Now()
 				var active, calls, ends atomic.Int32
 				p := failurePlan(t, "null", 30000)
-				var expected error = context.Canceled
+				var expected = context.Canceled
 				if strings.HasPrefix(mode, "time") || mode == "caller deadline" {
 					expected = context.DeadlineExceeded
 				}

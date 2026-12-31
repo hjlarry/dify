@@ -53,7 +53,7 @@ func TestOpenRunHistory(t *testing.T) {
 		t.Fatal(second)
 	}
 	last := second["data"].([]any)[0].(object)["id"]
-	if !(cursor == id && last == next || cursor == next && last == id) {
+	if (cursor != id || last != next) && (cursor != next || last != id) {
 		t.Fatal("draft cursor skipped or repeated a run")
 	}
 	live := d.json(pat, "GET", base+"?triggered_from=app-run", nil, 200)

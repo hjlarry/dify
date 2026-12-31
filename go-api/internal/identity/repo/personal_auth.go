@@ -39,7 +39,7 @@ func (s *Store) AuthenticatePersonal(ctx context.Context, token string, verify f
 				g.ResourceWorkspaces = append(g.ResourceWorkspaces, r.Tenant)
 			}
 		}
-		if g.PersonalScopes.Normalize() != nil {
+		if g.Normalize() != nil {
 			return domain.ErrPersonalInvalid
 		}
 		n, err := q.TouchPersonalCredential(ctx, sqlc.TouchPersonalCredentialParams{Token: token, Account: t.Account})

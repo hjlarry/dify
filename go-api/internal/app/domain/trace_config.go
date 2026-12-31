@@ -48,7 +48,7 @@ func traceBase(name string, values provider.Credentials) (string, error) {
 	}
 	u, err := url.Parse(addr)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
-		(u.Scheme != "https" && !(name == "langfuse" && u.Scheme == "http")) {
+		(u.Scheme != "https" && (name != "langfuse" || u.Scheme != "http")) {
 		return "", ErrTraceInvalid
 	}
 	return strings.TrimRight(addr, "/"), nil

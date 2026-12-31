@@ -25,7 +25,7 @@ func TestEnterpriseLicenseAdmission(t *testing.T) {
 		calls.Add(1)
 		raw := reply.Load().(string)
 		if raw == "" {
-			http.Error(w, "enterprise offline", 503)
+			http.Error(w, "enterprise offline", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

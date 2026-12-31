@@ -150,7 +150,7 @@ func (s *Store) ActivateWorkspace(ctx context.Context, account string, in domain
 	if in.LoginEmail != "" && in.LoginEmail != owner.Email {
 		return out, domain.ErrEmailMismatch
 	}
-	if status != "active" && status != "uninitialized" && !(status == "pending" && in.LoginEmail != "") {
+	if status != "active" && status != "uninitialized" && (status != "pending" || in.LoginEmail == "") {
 		return out, domain.ErrSession
 	}
 	row, err := q.WorkspaceActivation(ctx, account)

@@ -83,7 +83,7 @@ func TestNotificationOrder(t *testing.T) {
 		case "missing":
 			fmt.Fprint(w, `{}`)
 		default:
-			http.Error(w, "private upstream detail", 503)
+			http.Error(w, "private upstream detail", http.StatusServiceUnavailable)
 		}
 	}))
 	defer srv.Close()

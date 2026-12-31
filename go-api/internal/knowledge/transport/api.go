@@ -139,7 +139,7 @@ func (a API) Register(root *http.ServeMux) {
 				// The document UUID converter excludes it from segment routes.
 				if rest, ok := strings.CutPrefix(tail, "documents/"); ok {
 					id, _, _ := strings.Cut(rest, "/")
-					if uuid.Validate(id) == nil && !(base == service && strings.HasSuffix(rest, "/indexing-status")) {
+					if uuid.Validate(id) == nil && (base != service || !strings.HasSuffix(rest, "/indexing-status")) {
 						a.documentRoutes.ServeHTTP(w, r)
 						return
 					}

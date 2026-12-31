@@ -70,7 +70,7 @@ func TestConsoleModels(t *testing.T) {
 	var outage atomic.Bool
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
 		if outage.Load() {
-			http.Error(w, "provider unavailable", 503)
+			http.Error(w, "provider unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		if !mock.Model(w, call) {

@@ -177,7 +177,7 @@ func (c *Console) VerifyEmailCode(ctx context.Context, email, token, code string
 	if err != nil {
 		return "", proofError(err)
 	}
-	if proof.Phase != "" && !(registration && proof.Phase == "register") {
+	if proof.Phase != "" && (!registration || proof.Phase != "register") {
 		return "", domain.ErrEmailToken
 	}
 	if err = c.matchEmailCode(ctx, proof, code, email, bucket, lockout); err != nil {

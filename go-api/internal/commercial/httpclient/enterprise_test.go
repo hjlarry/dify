@@ -417,7 +417,7 @@ func TestEnterpriseDeviceSSO(t *testing.T) {
 		case "missing":
 			fmt.Fprint(w, `{}`)
 		case "redirect":
-			http.Redirect(w, r, "/should-never-follow", 307)
+			http.Redirect(w, r, "/should-never-follow", http.StatusTemporaryRedirect)
 		case "busy":
 			w.WriteHeader(503)
 		default:

@@ -94,7 +94,7 @@ func (s *Service) grantCredentials(ctx context.Context, g connection.Guest, row 
 	if client.ref.Artifact != artifact {
 		return client, nil, connection.ErrRevisionChanged
 	}
-	if !row.ClientRef.SameCredentials(client.ref) {
+	if !row.SameCredentials(client.ref) {
 		return client, nil, connection.ErrReconnect
 	}
 	if row.Artifact != artifact && !client.trusted {

@@ -263,7 +263,7 @@ func (v Qdrant) Search(ctx context.Context, k domain.Index, q domain.VectorQuery
 	for _, r := range results {
 		p := r.Payload
 		m := p.Metadata
-		if p.Dataset != k.Dataset && !(c.tidb && p.Dataset == "") || m.Dataset != "" && m.Dataset != k.Dataset || m.Node == "" || seen[m.Node] {
+		if p.Dataset != k.Dataset && (!c.tidb || p.Dataset != "") || m.Dataset != "" && m.Dataset != k.Dataset || m.Node == "" || seen[m.Node] {
 			continue
 		}
 		if len(q.Vector) > 0 && r.Score < q.Threshold {

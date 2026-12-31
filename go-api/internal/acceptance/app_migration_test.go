@@ -250,9 +250,10 @@ func TestAppMigrationPartialCommit(t *testing.T) {
 	p, _, _ := d.exportMigration(sel)
 	newChild, newCaller, newTool := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	for _, row := range p.Workflows {
-		if row["id"] == child {
+		switch row["id"] {
+		case child:
 			row["id"] = newChild
-		} else if row["id"] == parent {
+		case parent:
 			row["id"] = newCaller
 			row["dsl"] = strings.ReplaceAll(row["dsl"].(string), tool, newTool)
 		}

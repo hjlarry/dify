@@ -81,7 +81,7 @@ func (q LogQuery) Select(app string, dates StatisticRange, callers map[string]st
 	}
 	if broad {
 		f.Scopes = slices.DeleteFunc(f.Scopes, func(s string) bool {
-			return !(s == "webapp" || s == "direct" || s == "debugger" || s == "workflow" || strings.HasPrefix(s, "workflow:"))
+			return s != "webapp" && s != "direct" && s != "debugger" && s != "workflow" && !strings.HasPrefix(s, "workflow:")
 		})
 	} else if len(f.Callers) > 0 {
 		f.Scopes = append(f.Scopes, "caller")

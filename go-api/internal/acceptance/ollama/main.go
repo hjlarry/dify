@@ -36,7 +36,7 @@ func handler() http.Handler {
 	mux.HandleFunc("POST /api/embed", embed)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+testKey {
-			http.Error(w, "invalid local test key", 401)
+			http.Error(w, "invalid local test key", http.StatusUnauthorized)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)

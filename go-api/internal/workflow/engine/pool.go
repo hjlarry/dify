@@ -185,7 +185,7 @@ func (p *Pool) Require(path Selector, kind Kind) (Value, error) {
 	if !found {
 		return Value{}, fmt.Errorf("%w: %s", ErrMissing, strings.Join(path, "."))
 	}
-	if kind != "" && kind != v.kind && !(kind == Number && v.kind.Numeric()) && !(kind == ArrayAny && v.kind.Array()) {
+	if kind != "" && kind != v.kind && (kind != Number || !v.kind.Numeric()) && (kind != ArrayAny || !v.kind.Array()) {
 		return Value{}, fmt.Errorf("%w: %s expected %s, got %s", ErrType, strings.Join(path, "."), kind, v.kind)
 	}
 	return v, nil

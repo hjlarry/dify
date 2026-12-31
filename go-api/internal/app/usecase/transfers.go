@@ -38,7 +38,7 @@ func (s *Service) Export(ctx context.Context, scope domain.Scope, version string
 // invalidates this precondition instead of silently becoming the new base.
 func (s *Service) ExportForEdit(ctx context.Context, scope domain.Scope, version string, secret bool) ([]byte, *string, error) {
 	draft, err := s.Apps.Export(ctx, scope, "", version == "" && secret)
-	if err != nil && !(version != "" && errors.Is(err, domain.ErrNoDraft)) {
+	if err != nil && (version == "" || !errors.Is(err, domain.ErrNoDraft)) {
 		return nil, nil, err
 	}
 	var token *string

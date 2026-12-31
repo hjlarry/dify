@@ -58,8 +58,8 @@ func TestRotationJWKS(t *testing.T) {
 	if err != nil || rsa.VerifyPKCS1v15(&k.PublicKey, crypto.SHA256, sum[:], signature) != nil {
 		t.Fatal("signature could not be verified")
 	}
-	raw, _ = json.Marshal(signer)
-	if string(raw) != "{}" {
-		t.Fatal("signer serialized")
+	raw, err = json.Marshal(map[string]any{"signer": signer})
+	if err != nil || string(raw) != `{"signer":{}}` {
+		t.Fatal("signer must serialize as an empty object", err)
 	}
 }

@@ -164,7 +164,7 @@ func (c *Client) smtpSend(ctx context.Context, id string, from *mail.Address, to
 		return ErrDelivery
 	}
 	config := &tls.Config{ServerName: c.server, MinVersion: tls.VersionTLS12}
-	var wire net.Conn = conn
+	var wire = conn
 	if c.secure && !c.startTLS {
 		wire = tls.Client(conn, config)
 	}

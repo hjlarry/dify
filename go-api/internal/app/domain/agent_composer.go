@@ -227,7 +227,7 @@ func (c AgentComposer) MergeDraft(raw string, personal bool) (string, error) {
 		if err != nil {
 			return "", ErrInvalid
 		}
-		if c.Supplied["call_agents"] && !(len(old.Calls) == 0 && len(c.Config.Calls) == 0) && !reflect.DeepEqual(old.Calls, c.Config.Calls) ||
+		if c.Supplied["call_agents"] && (len(old.Calls) != 0 || len(c.Config.Calls) != 0) && !reflect.DeepEqual(old.Calls, c.Config.Calls) ||
 			c.Supplied["allow_temporary_agents"] && old.Temporary != c.Config.Temporary ||
 			c.Supplied["prompt"] && !slices.Equal(run.AgentMentionTokens(old.Prompt.System), run.AgentMentionTokens(c.Config.Prompt.System)) {
 			return "", ComposerError("Builder cannot edit Call agent configuration or references.")

@@ -33,7 +33,7 @@ func TestAppPluginDependencies(t *testing.T) {
 	var outage, remote atomic.Bool
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
 		if outage.Load() {
-			http.Error(w, "offline", 503)
+			http.Error(w, "offline", http.StatusServiceUnavailable)
 			return
 		}
 		switch call.Path {

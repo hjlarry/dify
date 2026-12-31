@@ -27,7 +27,7 @@ func TestBuiltinPermissionScopes(t *testing.T) {
 			}
 		}
 		for kind, r := range map[string]commercial.ResourcePermissions{"app": p.App, "dataset": p.Dataset, "agent": p.Agent} {
-			accessible := member && !(kind == "dataset" && role == "normal")
+			accessible := member && (kind != "dataset" || role != "normal")
 			for _, id := range []string{"first", "second"} {
 				keys := r.For(id)
 				if (len(keys) > 0) != accessible || !slices.Equal(keys, r.Default) {

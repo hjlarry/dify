@@ -34,7 +34,7 @@ func (s Store) AttachToolFiles(ctx context.Context, t domain.Turn, files []engin
 	if len(files) == 0 {
 		return nil, nil
 	}
-	if !t.Caller.Valid() || !t.Owner().ToolOwner(t.Message) {
+	if !t.Valid() || !t.Owner().ToolOwner(t.Message) {
 		return nil, domain.ErrInvalid
 	}
 	ids := make([]string, len(files))

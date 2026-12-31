@@ -143,7 +143,7 @@ func (a ArchiveFiles) pack(ctx context.Context, z *zip.Writer, t archive.Task, r
 			tables[name] = append(tables[name], entry)
 		}
 	}
-	root := "workflow-run-logs-" + t.Period.String() + "/"
+	root := "workflow-run-logs-" + t.String() + "/"
 	for _, name := range slices.Sorted(maps.Keys(tables)) {
 		var dest io.Writer
 		open := func() (io.Writer, error) {

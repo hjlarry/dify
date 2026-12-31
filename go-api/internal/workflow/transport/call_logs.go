@@ -127,7 +127,7 @@ func writeLogDelivery(w http.ResponseWriter, file domain.LogDelivery, reader io.
 		httpserver.WriteError(w, 404, "not_found", "file_deleted")
 		return
 	}
-	if err != nil && !(file.Size == 0 && errors.Is(err, io.EOF)) || int64(len(first)) > file.Size {
+	if err != nil && (file.Size != 0 || !errors.Is(err, io.EOF)) || int64(len(first)) > file.Size {
 		denyCallFile(w)
 		return
 	}

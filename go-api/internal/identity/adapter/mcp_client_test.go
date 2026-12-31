@@ -16,7 +16,7 @@ func TestMCPMetadataTransport(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/redirect":
-			http.Redirect(w, r, "/client", 302)
+			http.Redirect(w, r, "/client", http.StatusFound)
 		case "/large":
 			w.Write([]byte(strings.Repeat("x", 100000)))
 		case "/client":

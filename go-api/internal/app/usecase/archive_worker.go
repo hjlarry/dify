@@ -66,7 +66,7 @@ func (s *Service) archiveDeletions(ctx context.Context, logger *slog.Logger) err
 			return purgeErr
 		})
 		if ok || err != nil {
-			logger.Info("workflow archive deletion", "audit", true, "tenant_id", month.Tenant, "month", month.Period.String(), "completed", err == nil)
+			logger.Info("workflow archive deletion", "audit", true, "tenant_id", month.Tenant, "month", month.String(), "completed", err == nil)
 		}
 	}
 	return nil

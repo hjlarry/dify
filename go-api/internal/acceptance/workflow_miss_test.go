@@ -70,7 +70,7 @@ func TestWorkflowMissJourney(t *testing.T) {
 			}
 			if body["query"] == "unpublished" {
 				unavailable.Add(1)
-				http.Error(w, "unavailable", 503)
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
 				return
 			}
 			fmt.Fprint(w, `{"mode":"deep","traceId":"transport","answerTraceId":"history","items":[],"metrics":{"totalMs":9}}`)

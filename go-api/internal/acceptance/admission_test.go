@@ -129,7 +129,7 @@ func probe(t *testing.T, c *http.Client, base string, r [4]string) bool {
 	if c.Jar != nil {
 		return resp.StatusCode != 404 && resp.StatusCode != 405
 	}
-	return !(resp.StatusCode == 404 && string(data) == "404 page not found\n" || resp.StatusCode == 405 && string(data) == "Method Not Allowed\n")
+	return (resp.StatusCode != 404 || string(data) != "404 page not found\n") && (resp.StatusCode != 405 || string(data) != "Method Not Allowed\n")
 }
 
 func TestReferenceAdmissions(t *testing.T) {

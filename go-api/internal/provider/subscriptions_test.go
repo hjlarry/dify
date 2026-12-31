@@ -271,7 +271,7 @@ func TestTriggerRenewal(t *testing.T) {
 				t.Error("bad OAuth refresh request")
 			}
 			if rejectOAuth.Load() {
-				http.Error(w, "rejected", 502)
+				http.Error(w, "rejected", http.StatusBadGateway)
 				return
 			}
 			mock.Send(w, obj{"credentials": obj{"token": "new-token"}, "expires_at": now + 86400})
@@ -286,7 +286,7 @@ func TestTriggerRenewal(t *testing.T) {
 				t.Error("missing committed inputs")
 			}
 			if rejectWebhook.Load() {
-				http.Error(w, "rejected", 502)
+				http.Error(w, "rejected", http.StatusBadGateway)
 				return
 			}
 			mock.Send(w, obj{"subscription": obj{"properties": obj{"sign": "new-signature"}, "parameters": obj{"mode": "ignored"}, "endpoint": "ignored", "expires_at": now + 86401}})
@@ -379,7 +379,7 @@ func TestTriggerRenewalScan(t *testing.T) {
 		data := call.Body["data"].(obj)
 		endpoint := data["subscription"].(obj)["endpoint"].(string)
 		if strings.HasSuffix(endpoint, "/01") {
-			http.Error(w, "retry", 502)
+			http.Error(w, "retry", http.StatusBadGateway)
 			return
 		}
 		mock.Send(w, obj{"subscription": obj{"endpoint": endpoint, "expires_at": time.Now().Unix() + 86400, "properties": obj{"region": "ok"}}})

@@ -47,27 +47,27 @@ var inputSchemas = sync.OnceValue(func() map[string]*jsonschema.Schema {
 	return out
 })
 
-var invalidInput = errors.New("invalid KnowledgeFS control input")
+var errInvalidInput = errors.New("invalid KnowledgeFS control input")
 
 func ParseInput[T any](raw []byte) (T, error) {
 	var item T
 	model := inputSchemas()[reflect.TypeFor[T]().Name()]
 	if model == nil || !utf8.Valid(raw) || !json.Valid(raw) {
-		return item, invalidInput
+		return item, errInvalidInput
 	}
 	var v Record
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if dec.Decode(&v) != nil || v == nil {
-		return item, invalidInput
+		return item, errInvalidInput
 	}
 	normalize(model, v)
 	if model.Validate(v) != nil {
-		return item, invalidInput
+		return item, errInvalidInput
 	}
 	canonical, err := json.Marshal(v)
 	if err != nil || json.Unmarshal(canonical, &item) != nil {
-		return item, invalidInput
+		return item, errInvalidInput
 	}
 	if checker, ok := any(&item).(interface{ validate() error }); ok {
 		if err := checker.validate(); err != nil {

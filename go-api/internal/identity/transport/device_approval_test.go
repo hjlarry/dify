@@ -16,37 +16,37 @@ type interruptedDevice struct {
 	failure string
 }
 
-var lostDeviceReply = errors.New("device store unavailable")
+var errLostDeviceReply = errors.New("device store unavailable")
 
 func (s *interruptedDevice) ResolveDevice(ctx context.Context, code, owner string, p *domain.DevicePayload) error {
 	switch s.failure {
 	case "lost":
 		return domain.ErrDeviceStateLost
 	case "pending":
-		return lostDeviceReply
+		return errLostDeviceReply
 	case "confirmed", "consumed", "unreadable":
 		if err := s.Sessions.ResolveDevice(ctx, code, owner, p); err != nil {
 			return err
 		}
 		if s.failure == "consumed" {
-			if _, err := s.Sessions.ConsumeDevice(ctx, code); err != nil {
+			if _, err := s.ConsumeDevice(ctx, code); err != nil {
 				return err
 			}
 		}
-		return lostDeviceReply
+		return errLostDeviceReply
 	}
 	return s.Sessions.ResolveDevice(ctx, code, owner, p)
 }
 func (s *interruptedDevice) LoadDevice(ctx context.Context, code string) (*domain.DeviceState, error) {
 	if s.failure == "unreadable" {
-		return nil, lostDeviceReply
+		return nil, errLostDeviceReply
 	}
 	return s.Sessions.LoadDevice(ctx, code)
 }
 func (s *interruptedDevice) InvalidateOAuth(ctx context.Context, digests ...string) error {
 	if s.failure == "cache" {
 		s.failure = ""
-		return lostDeviceReply
+		return errLostDeviceReply
 	}
 	return s.Sessions.InvalidateOAuth(ctx, digests...)
 }
@@ -101,7 +101,7 @@ func TestDeviceApprovalRecovery(t *testing.T) {
 	digest := domain.OAuthDigest(p.Token)
 	key := "isolated:auth:token:" + digest
 	for _, bad := range []string{"cache", "lost", "pending"} {
-		want := lostDeviceReply
+		want := errLostDeviceReply
 		if bad == "lost" {
 			want = domain.ErrDeviceStateLost
 		}
@@ -138,7 +138,7 @@ func TestDeviceApprovalRecovery(t *testing.T) {
 type unavailableDeviceDB struct{ domain.AccountStore }
 
 func (unavailableDeviceDB) DeviceTokenLive(context.Context, string, string) (bool, error) {
-	return false, lostDeviceReply
+	return false, errLostDeviceReply
 }
 
 func TestDeviceApprovalDeniedAndRetry(t *testing.T) {
@@ -169,7 +169,7 @@ func TestDeviceApprovalDeniedAndRetry(t *testing.T) {
 	}
 	original := c.Accounts
 	c.Accounts = unavailableDeviceDB{original}
-	if _, err = c.PollDevice(ctx, v.Code, ""); !errors.Is(err, lostDeviceReply) {
+	if _, err = c.PollDevice(ctx, v.Code, ""); !errors.Is(err, errLostDeviceReply) {
 		t.Fatal(err)
 	}
 	c.Accounts = original

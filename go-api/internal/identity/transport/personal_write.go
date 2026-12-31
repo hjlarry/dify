@@ -61,7 +61,7 @@ func (c Console) writePersonal(w http.ResponseWriter, r *http.Request, account, 
 	}
 	creating := id == ""
 	for field := range body {
-		if field != "name" && field != "resource_scope" && field != "workspace_scope" && !(creating && field == "expiration") && !(!creating && field == "version") {
+		if field != "name" && field != "resource_scope" && field != "workspace_scope" && (!creating || field != "expiration") && (creating || field != "version") {
 			invalid(w, "Unexpected personal access token field.")
 			return
 		}

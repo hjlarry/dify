@@ -43,7 +43,7 @@ func TestTraceExportResponses(t *testing.T) {
 			}
 			conn.Close()
 		case "redirect":
-			http.Redirect(w, r, "/unexpected", 307)
+			http.Redirect(w, r, "/unexpected", http.StatusTemporaryRedirect)
 		case "unexpected":
 			t.Error("followed redirect")
 		case "ok", "partial", "broken":

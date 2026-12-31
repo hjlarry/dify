@@ -23,7 +23,7 @@ func TestPluginUpgradeCommand(t *testing.T) {
 			return
 		}
 		if !ready.Load() {
-			http.Error(w, "unavailable", 503)
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		var list []object

@@ -121,7 +121,7 @@ type LegacyExpiry string
 func (e *LegacyExpiry) UnmarshalJSON(data []byte) error {
 	var raw string
 	if json.Unmarshal(data, &raw) != nil {
-		return invalidInput
+		return errInvalidInput
 	}
 	layout := "2006-01-02T15:04:05"
 	stamp, err := time.Parse(time.RFC3339Nano, raw)
@@ -129,7 +129,7 @@ func (e *LegacyExpiry) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		stamp, err = time.Parse(layout, raw)
 		if err != nil {
-			return invalidInput
+			return errInvalidInput
 		}
 		zone = ""
 	}
@@ -146,14 +146,14 @@ func (e *LegacyExpiry) UnmarshalJSON(data []byte) error {
 func (w *Watermark) UnmarshalJSON(raw []byte) error {
 	var v map[string]*int64
 	if json.Unmarshal(raw, &v) != nil || len(v) != 4 {
-		return invalidInput
+		return errInvalidInput
 	}
 	for key, dest := range map[string]*int64{
 		"membership_epoch": &w.Membership, "space_acl_epoch": &w.SpaceACL,
 		"external_access_epoch": &w.External, "content_policy_revision": &w.Policy,
 	} {
 		if v[key] == nil || *v[key] < 0 {
-			return invalidInput
+			return errInvalidInput
 		}
 		*dest = *v[key]
 	}

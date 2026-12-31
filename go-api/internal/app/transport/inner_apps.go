@@ -86,10 +86,10 @@ func (a API) innerApp(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := a.Service.Auth.Config
 	endpoints := domain.EnterpriseEndpoints{Webhook: strings.TrimRight(cfg.TriggerURL, "/") + "/triggers/webhook/"}
-	if web := strings.TrimRight(cfg.Console.AppWebURL, "/"); web != "" {
+	if web := strings.TrimRight(cfg.AppWebURL, "/"); web != "" {
 		endpoints.Web = &web
 	}
-	if base := strings.TrimSpace(cfg.Console.ServiceAPIURL); base != "" {
+	if base := strings.TrimSpace(cfg.ServiceAPIURL); base != "" {
 		u, err := url.Parse(base)
 		if err != nil {
 			httpserver.WriteError(w, 500, "internal_server_error", "Internal Server Error")

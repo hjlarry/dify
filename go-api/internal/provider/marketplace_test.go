@@ -153,11 +153,11 @@ func TestMarketplacePackageRetry(t *testing.T) {
 		}
 		switch downloads.Add(1) {
 		case 1:
-			http.Error(w, "private upstream detail", 403)
+			http.Error(w, "private upstream detail", http.StatusForbidden)
 		case 2, 3:
-			http.Error(w, "not a package", 429)
+			http.Error(w, "not a package", http.StatusTooManyRequests)
 		case 4:
-			http.Error(w, "transient", 502)
+			http.Error(w, "transient", http.StatusBadGateway)
 		default:
 			_, _ = w.Write([]byte("fixture"))
 		}

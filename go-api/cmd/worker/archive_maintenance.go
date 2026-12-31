@@ -118,7 +118,7 @@ func runArchiveMaintenance(ctx context.Context, cfg config.Config, logger *slog.
 		return err
 	}
 	r, err := a.Maintain(ctx, o.HistoryOptions)
-	logger.InfoContext(ctx, "workflow archive maintenance", "command", command, "target_month", o.Page.Period.String(), "shard", o.Page.Shard,
+	logger.InfoContext(ctx, "workflow archive maintenance", "command", command, "target_month", o.Page.String(), "shard", o.Page.Shard,
 		"dry_run", o.Dry, "complete", err == nil, "pages", r.Pages, "bundles", r.Bundles, "unchanged", r.Unchanged, "reconciled", r.Reconciled,
 		"runs", r.Runs, "rows", r.Rows, "archive_bytes", r.Bytes, "next_catalog_id", r.After, "preview_next_catalog_id", r.PreviewAfter, "failed_catalog_id", r.Failed)
 	return err

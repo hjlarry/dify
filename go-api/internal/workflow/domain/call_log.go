@@ -86,7 +86,7 @@ func temporaryTaskName(s string) string {
 	return strings.TrimSpace(string(safe[:min(64, len(safe))]))
 }
 
-var titleBreak = regexp.MustCompile("[\\n\\r\\v\\f\\x1c-\\x1e\\x{85}\\x{2028}\\x{2029}]")
+var titleBreak = regexp.MustCompile(`[\n\r\v\f\x1c-\x1e\x{85}\x{2028}\x{2029}]`)
 
 // The conversation list may show a redacted task title, never adjacent
 // structured fields or the caller's identity.

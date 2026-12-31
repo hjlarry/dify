@@ -30,7 +30,7 @@ func newEditorResponding(t *testing.T, respond func(engine.Fields) string) *edit
 	h := &editorHost{calls: make(chan engine.Fields, 12), replies: make(chan string, 12)}
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
 		if call.Path == "management/tools" {
-			http.Error(w, "unavailable", 503)
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		if call.Path == "dispatch/llm/invoke" {

@@ -149,7 +149,7 @@ func TestAccountEnterpriseDefaultCommand(t *testing.T) {
 	ee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("Enterprise-Api-Secret-Key") != "local" {
-			http.Error(w, "missing key", 403)
+			http.Error(w, "missing key", http.StatusForbidden)
 			return
 		}
 		switch r.Method + " " + r.URL.Path {

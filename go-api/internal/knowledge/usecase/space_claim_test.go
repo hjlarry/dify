@@ -44,7 +44,8 @@ func TestSpaceClaimInterruption(t *testing.T) {
 	mode := "multipart"
 	var create, complete int
 	s.ProductJSON = func(_ context.Context, g domain.SpaceGrant, call domain.ProductCall) (any, error) {
-		if g.Operation == "createUploadSession" {
+		switch g.Operation {
+		case "createUploadSession":
 			create++
 			if call.Payload.(domain.Object)["idempotencyKey"] != "staged-upload:"+claim.row.ID {
 				t.Fatal(call.Payload)
@@ -52,9 +53,9 @@ func TestSpaceClaimInterruption(t *testing.T) {
 			if mode != "multipart" {
 				cancel()
 			}
-		} else if g.Operation == "completeUploadSession" {
+		case "completeUploadSession":
 			complete++
-		} else {
+		default:
 			t.Fatal(g.Operation)
 		}
 		return domain.Object{"session": domain.Object{"id": session, "mode": mode, "status": "ready", "expectedSizeBytes": 4, "expiresAt": 120}}, nil

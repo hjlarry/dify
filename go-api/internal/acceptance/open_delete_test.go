@@ -40,7 +40,7 @@ func TestOpenDeleteApp(t *testing.T) {
 	enterprise := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Enterprise-Api-Secret-Key") != "app-delete" {
 			t.Error("enterprise secret missing")
-			http.Error(w, "unauthorized", 401)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -55,7 +55,7 @@ func TestOpenDeleteApp(t *testing.T) {
 				return
 			}
 			if status.Load() == 503 {
-				http.Error(w, "offline", 503)
+				http.Error(w, "offline", http.StatusServiceUnavailable)
 				return
 			}
 			json.NewEncoder(w).Encode(object{"deletable": status.Load() == 200})

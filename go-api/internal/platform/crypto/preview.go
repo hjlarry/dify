@@ -63,7 +63,7 @@ func (p Preview) ToolURI(id, ext string, now time.Time) (string, error) {
 		return "", errors.New("invalid tool file extension")
 	}
 	for _, c := range ext {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
 			return "", errors.New("invalid tool file extension")
 		}
 	}

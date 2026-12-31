@@ -261,7 +261,7 @@ func (d Draft) Operation(op Operation) ([]File, error) {
 	return next, nil
 }
 
-var nameLine = regexp.MustCompile("(?m)^name:[\\t ]*.*$")
+var nameLine = regexp.MustCompile(`(?m)^name:[\t ]*.*$`)
 
 // Save an author's work even if the YAML is currently incomplete. Valid fields
 // flow back into the draft. Publication revalidates the full header.

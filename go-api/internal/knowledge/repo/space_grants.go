@@ -262,7 +262,7 @@ func (s *Store) ProductCredential(ctx context.Context, token string) (domain.Cal
 		return caller, domain.ErrProductCredential
 	}
 	caller = domain.Caller{Tenant: key.Tenant, User: key.Credential, Role: "dataset"}
-	return caller, q.TouchDatasetKey(ctx, sqlc.TouchDatasetKeyParams{Tenant: key.Tenant, Credential: key.Credential})
+	return caller, q.TouchDatasetKey(ctx, sqlc.TouchDatasetKeyParams(key))
 }
 
 func (s *Store) ProductSpace(ctx context.Context, key domain.Caller, control string) (string, error) {

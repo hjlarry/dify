@@ -36,7 +36,7 @@ func TestRetryResourceAccessCommand(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("Enterprise-Api-Secret-Key") != "test-enterprise" || r.Header.Get("X-Inner-Tenant-Id") != tenant || r.Header.Get("X-Inner-Account-Id") != owner || r.Method != "POST" {
 			t.Error("wrong access scope")
-			http.Error(w, "scope", 403)
+			http.Error(w, "scope", http.StatusForbidden)
 			return
 		}
 		if r.URL.Path == "/inner/api/rbac/whitelist/configs" {

@@ -112,7 +112,7 @@ func view(a domain.Scope, r sqlc.DatasetViewsRow, listing bool) object {
 	if r.BuiltInFieldEnabled {
 		metadata = append(metadata, domain.BuiltinMetadata()...)
 	}
-	var embedding any = nullable(value(r.EmbeddingModelProvider))
+	var embedding = nullable(value(r.EmbeddingModelProvider))
 	if technique == "high_quality" && value(r.EmbeddingModelProvider) != "" {
 		if id, err := provider.ParseID(*r.EmbeddingModelProvider); err == nil {
 			embedding = id.String()

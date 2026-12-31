@@ -72,7 +72,7 @@ func (s *Service) authorize(ctx context.Context, scene string, editor bool) (dom
 		return scope, nil
 	}
 	if !s.Auth.Config.RBACEnabled {
-		if actor.Role != "owner" && actor.Role != "admin" && !(editor && actor.Role == "editor") {
+		if actor.Role != "owner" && actor.Role != "admin" && (!editor || actor.Role != "editor") {
 			return scope, domain.ErrForbidden
 		}
 		return scope, nil

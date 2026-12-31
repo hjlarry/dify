@@ -43,7 +43,7 @@ func (s Runs) ChildCallback(ctx context.Context, tenant, app, conversation strin
 	var participant string
 	err = s.withCall(ctx, p, id, func(q *sqlc.Queries, c lockedCall) error {
 		active := c.feedable(time.Now()) && c.row.Status == "running"
-		if !active && !(report && c.row.TerminalAt.Valid) || c.row.ContextID.String() != conversation || p.Tenant != tenant {
+		if !active && (!report || !c.row.TerminalAt.Valid) || c.row.ContextID.String() != conversation || p.Tenant != tenant {
 			return domain.ErrCallInactive
 		}
 		// KnowledgeFS supplies a context without a native ID. For reports

@@ -97,7 +97,7 @@ func pluginVectorDaemon(t *testing.T) *mock.Daemon {
 		case "dispatch/text_embedding/invoke", "dispatch/multimodal_embedding/invoke":
 			texts, _ := data["texts"].([]any)
 			if len(texts) > 0 && texts[0] == "rate-limit" {
-				http.Error(w, "internal details", 429)
+				http.Error(w, "internal details", http.StatusTooManyRequests)
 				return
 			}
 			docs, _ := data["documents"].([]any)

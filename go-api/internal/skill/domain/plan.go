@@ -190,7 +190,7 @@ func (a Assist) Plan(d Draft, raw string) (Plan, error) {
 	dec := json.NewDecoder(strings.NewReader(planObject(raw)))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&plan) != nil || dec.Decode(new(any)) != io.EOF || utf8.RuneCountInString(plan.Reply) > 4000 ||
-		len(plan.Suggestions) > 3 || len(plan.Operations) > 10 || !plan.Suggestion.valid() {
+		len(plan.Suggestions) > 3 || len(plan.Operations) > 10 || !plan.valid() {
 		return Plan{}, ErrPlan
 	}
 	for i := range plan.Operations {

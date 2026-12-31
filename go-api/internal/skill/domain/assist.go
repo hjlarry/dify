@@ -61,7 +61,7 @@ func (a *Assist) Validate() error {
 		}
 	}
 	for _, turn := range a.History {
-		if (turn.Role != "assistant" && turn.Role != "user") || !validText(turn.Content, 8000) || !turn.Suggestion.valid() {
+		if (turn.Role != "assistant" && turn.Role != "user") || !validText(turn.Content, 8000) || !turn.valid() {
 			return invalid("Invalid skill assistant history.")
 		}
 	}

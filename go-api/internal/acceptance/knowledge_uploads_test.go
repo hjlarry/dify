@@ -169,7 +169,7 @@ func TestKnowledgeStagedClaim(t *testing.T) {
 				t.Error(body)
 			}
 			if completes.Add(1) == 1 {
-				http.Error(w, "transient", 503)
+				http.Error(w, "transient", http.StatusServiceUnavailable)
 				return
 			}
 			session["status"], session["documentAssetId"], session["compilationJobId"] = "completed", asset, job

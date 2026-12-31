@@ -137,7 +137,7 @@ func (q *quotaServer) endpoint(t *testing.T, tenant string) string {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Billing-Api-Secret-Key") != "test-billing" {
 			t.Error("billing authentication")
-			http.Error(w, "key", 401)
+			http.Error(w, "key", http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

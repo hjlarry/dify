@@ -177,7 +177,7 @@ func (c couchTable) ensure(ctx context.Context, dim int) error {
 			}
 			return couchIndexShape(idx, c.scope.Name()+"."+c.name, dim)
 		}
-		if i >= 5 || !(errors.Is(e, gocb.ErrCollectionNotFound) || strings.Contains(e.Error(), "doesn't belong to scope:")) {
+		if i >= 5 || (!errors.Is(e, gocb.ErrCollectionNotFound) && !strings.Contains(e.Error(), "doesn't belong to scope:")) {
 			return vectorDBError(ctx, e)
 		}
 		select {

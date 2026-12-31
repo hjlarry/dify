@@ -52,7 +52,7 @@ func ActionResponses(operation Object) ResponseContracts {
 	var schema any
 	var code string
 	for status, raw := range responses {
-		if !strings.EqualFold(status, "2xx") && !(len(status) == 3 && status[0] == '2' && status[1] >= '0' && status[1] <= '9' && status[2] >= '0' && status[2] <= '9') {
+		if !strings.EqualFold(status, "2xx") && (len(status) != 3 || status[0] != '2' || status[1] < '0' || status[1] > '9' || status[2] < '0' || status[2] > '9') {
 			continue
 		}
 		response, _ := raw.(Object)

@@ -48,7 +48,7 @@ func TestCredentialPolicyContract(t *testing.T) {
 		case "missing":
 			w.Write([]byte("{}"))
 		case "unavailable":
-			http.Error(w, `{"reason":"private"}`, 503)
+			http.Error(w, `{"reason":"private"}`, http.StatusServiceUnavailable)
 		default:
 			t.Error("unexpected credential", id)
 		}

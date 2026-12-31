@@ -79,7 +79,7 @@ func TestTraceVerifyFailures(t *testing.T) {
 		case "timeout":
 			<-r.Context().Done()
 		case "auth":
-			http.Error(w, "private", 401)
+			http.Error(w, "private", http.StatusUnauthorized)
 		case "empty":
 			fmt.Fprint(w, `{"data":[]}`)
 		case "bad":

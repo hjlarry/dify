@@ -518,7 +518,7 @@ func TestGuestGrantTransactions(t *testing.T) {
 	}
 	check := connection.OAuthCheck{Guard: connection.Guard{ID: saved.ID, Revision: 1}, Client: client, State: "connected", Provider: a.Provider}
 	row, err := store.CheckGuestGrant(ctx, g, check)
-	if err != nil || row.Revision != 1 || row.Sealed != "grant" || !row.ClientRef.SameCredentials(client) {
+	if err != nil || row.Revision != 1 || row.Sealed != "grant" || !row.SameCredentials(client) {
 		t.Fatal(row.Info, err)
 	}
 	check.Refresh = connection.Grant{Sealed: "fresh"}

@@ -37,7 +37,7 @@ func ReadModel(w http.ResponseWriter, r *http.Request, model string, limit int64
 		return OpenQuery(r), true
 	}
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if media != "application/json" && !(strings.HasPrefix(media, "application/") && strings.HasSuffix(media, "+json")) {
+	if media != "application/json" && (!strings.HasPrefix(media, "application/") || !strings.HasSuffix(media, "+json")) {
 		return &OpenBody{}, true
 	}
 	return readJSONObject(w, r, model, limit, writeModelErrors)

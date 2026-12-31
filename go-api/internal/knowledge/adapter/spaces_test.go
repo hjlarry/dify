@@ -38,7 +38,7 @@ func TestKnowledgeFSProtocol(t *testing.T) {
 		}
 		switch payload["query"] {
 		case "redirect":
-			http.Redirect(w, r, other.URL, 307)
+			http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
 		case "large":
 			_, _ = io.WriteString(w, strings.Repeat(" ", 1025))
 		case "bad":

@@ -167,7 +167,7 @@ func lockFiles(ctx context.Context, q *sqlc.Queries, t *domain.Turn) error {
 // Begin runs inside the app admission transaction for both Chatflow and
 // direct model calls. No task is visible without its associated message.
 func Begin(ctx context.Context, q *sqlc.Queries, t *domain.Turn) error {
-	if !t.Caller.Valid() || uuid.Validate(t.Message) != nil || uuid.Validate(t.Conversation) != nil || uuid.Validate(t.Task) != nil {
+	if !t.Valid() || uuid.Validate(t.Message) != nil || uuid.Validate(t.Conversation) != nil || uuid.Validate(t.Task) != nil {
 		return domain.ErrInvalid
 	}
 	source, user, account := t.Sender()

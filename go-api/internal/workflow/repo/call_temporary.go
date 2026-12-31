@@ -90,7 +90,7 @@ func (s Runs) CheckpointTemporary(ctx context.Context, d domain.CallPermit, even
 		}
 		participant, err := q.LockTemporaryParticipant(ctx, sqlc.LockTemporaryParticipantParams{Tenant: p.Tenant, App: p.App,
 			ContextID: w.Record.Context, Agent: p.Agent, Snapshot: plan.Snapshot})
-		if err != nil && !(p.Closed && errors.Is(err, pgx.ErrNoRows)) {
+		if err != nil && (!p.Closed || !errors.Is(err, pgx.ErrNoRows)) {
 			return noRow(err, domain.ErrCallCheckpoint)
 		}
 		if snapshot := event.Data["session_snapshot"]; snapshot != nil && participant != "" {

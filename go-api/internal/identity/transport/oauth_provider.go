@@ -34,7 +34,7 @@ func (c Console) providerRequest(next http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		content, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if content != "application/json" && !(strings.HasPrefix(content, "application/") && strings.HasSuffix(content, "+json")) {
+		if content != "application/json" && (!strings.HasPrefix(content, "application/") || !strings.HasSuffix(content, "+json")) {
 			httpserver.WriteError(w, 415, "unsupported_media_type", "Did not attempt to load JSON data because the request Content-Type was not 'application/json'.")
 			return
 		}

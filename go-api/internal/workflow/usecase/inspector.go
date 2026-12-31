@@ -227,9 +227,10 @@ func inspectNode(ctx context.Context, resolve nodes.InputFileResolver, id string
 			detail.Type = &field.kind
 		}
 		value, exists := values[field.name]
-		if n.Status == "idle" {
+		switch n.Status {
+		case "idle":
 			detail.Status = "pending"
-		} else if n.Status == "ready" {
+		case "ready":
 			detail.TypeCheck, detail.OutputCheck = types[field.name], checks[field.name]
 			switch {
 			case detail.TypeCheck != nil && !detail.TypeCheck.Passed:

@@ -104,12 +104,13 @@ func TestTiDBBoundQdrant(t *testing.T) {
 			t.Error("wrong binding")
 		}
 		result := any(true)
-		if r.URL.Path == "/collections/Dedicated/points" {
+		switch r.URL.Path {
+		case "/collections/Dedicated/points":
 			var body fields
 			if json.NewDecoder(r.Body).Decode(&body) != nil || body["points"].([]any)[0].(fields)["id"] != "raw" {
 				t.Error(body)
 			}
-		} else if r.URL.Path == "/collections/Dedicated" {
+		case "/collections/Dedicated":
 			result = fields{}
 		}
 		json.NewEncoder(w).Encode(fields{"status": "ok", "result": result})

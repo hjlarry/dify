@@ -30,7 +30,8 @@ func spaceOrigin(raw string, allowHTTP bool) (string, error) {
 	}
 	host := strings.TrimSuffix(u.Hostname(), ".")
 	ip, _ := netip.ParseAddr(host)
-	if u.Scheme != "https" && !(u.Scheme == "http" && (allowHTTP || ip.IsLoopback() || strings.EqualFold(host, "localhost"))) {
+	plainHTTP := u.Scheme == "http" && (allowHTTP || ip.IsLoopback() || strings.EqualFold(host, "localhost"))
+	if u.Scheme != "https" && !plainHTTP {
 		return "", errors.New("KNOWLEDGE_FS_BASE_URL requires HTTPS")
 	}
 	return u.Scheme + "://" + u.Host, nil

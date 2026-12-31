@@ -156,7 +156,7 @@ func buildDeliveries(ctx context.Context, store Membership, j domain.Job, in eng
 				return nil, false, domain.ErrFormData
 			}
 			for _, r := range m.Config.Recipients.Items {
-				if !(r.Type == "channel" && r.Channel != "" && r.User == "" || r.Type == "user" && r.User != "" && r.Channel == "") {
+				if (r.Type != "channel" || r.Channel == "" || r.User != "") && (r.Type != "user" || r.User == "" || r.Channel != "") {
 					return nil, false, domain.ErrFormData
 				}
 				d.Recipients = append(d.Recipients, newRecipient("instant_message", engine.Fields{"provider": m.Config.Provider, "recipient_kind": r.Type, "channel_id": optional(r.Channel), "user_id": optional(r.User)}))

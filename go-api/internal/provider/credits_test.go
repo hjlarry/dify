@@ -43,7 +43,7 @@ func TestModelProviderCredits(t *testing.T) {
 				t.Error("unexpected full subscription")
 			}
 			if opt == "no-sub" {
-				http.Error(w, "down", 503)
+				http.Error(w, "down", http.StatusServiceUnavailable)
 				return
 			}
 			plan := "team"
@@ -63,7 +63,7 @@ func TestModelProviderCredits(t *testing.T) {
 			quota, usage := 10, 2
 			switch opt {
 			case "no-balance":
-				http.Error(w, "down", 503)
+				http.Error(w, "down", http.StatusServiceUnavailable)
 				return
 			case "malformed":
 				fmt.Fprint(w, `{"quota":"0"}`)

@@ -259,16 +259,16 @@ func (c *Client) dispatch(ctx context.Context, d domain.Dispatch, route string, 
 	return nil
 }
 
-var firstReply = errors.New("received daemon reply")
+var errFirstReply = errors.New("received daemon reply")
 
 func (c *Client) first(ctx context.Context, d domain.Dispatch, route string, data domain.Object, out any) error {
 	err := c.stream(ctx, d, route, data, func(chunk json.RawMessage) error {
 		if err := decode(chunk, out); err != nil {
 			return err
 		}
-		return firstReply
+		return errFirstReply
 	})
-	if errors.Is(err, firstReply) {
+	if errors.Is(err, errFirstReply) {
 		return nil
 	}
 	return err

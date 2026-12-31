@@ -239,7 +239,7 @@ func TestSpaceRetrievalBackendFailures(t *testing.T) {
 	rt.Caller = knowledge.Caller{Tenant: "t", App: "a", Role: "end-user", User: "u"}
 	var response knowledge.SpaceResult
 	backend := errors.New("test backend")
-	var failure error = backend
+	var failure = backend
 	rt.Space = func(context.Context, knowledge.SpaceQuery) (knowledge.SpaceResult, error) { return response, failure }
 	run(t.Context(), backend)
 	failure = nil

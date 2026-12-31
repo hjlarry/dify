@@ -35,7 +35,7 @@ func (d Document) PluginIDs() []string {
 		if kind == "" && agent {
 			kind = text(t["type"])
 		}
-		if kind != "builtin" && kind != "plugin" && !(agent && kind == "") {
+		if kind != "builtin" && kind != "plugin" && (!agent || kind != "") {
 			return
 		}
 		if id := text(t["plugin_id"]); id != "" {

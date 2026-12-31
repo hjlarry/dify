@@ -72,7 +72,7 @@ func (f startField) input(ctx context.Context, value any, resolve InputFileResol
 	isFile := f.Type == "file" || f.Type == "file-list"
 	fromDefault := value == nil
 	if fromDefault {
-		if f.Required && !(isFile && !empty(f.Default)) {
+		if f.Required && (!isFile || empty(f.Default)) {
 			return nil, fmt.Errorf("%s is required in input form", f.Variable)
 		}
 		value = f.Default

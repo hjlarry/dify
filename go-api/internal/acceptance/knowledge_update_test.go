@@ -31,12 +31,13 @@ func TestKnowledgeSpaceUpdate(t *testing.T) {
 				t.Error(row)
 			}
 			n := writes.Add(1)
-			if n == 1 {
+			switch n {
+			case 1:
 				firstToken.Store(token)
 				if row["expectedRevision"] != float64(1) {
 					t.Error(row)
 				}
-			} else if n == 2 {
+			case 2:
 				if firstToken.Load() == token || row["expectedRevision"] != float64(4) {
 					t.Error("stale retry", row)
 				}

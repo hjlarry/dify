@@ -219,7 +219,7 @@ func (s *Service) storedWebsite(ctx context.Context, tenant string, info domain.
 	if err != nil {
 		return web, r, err
 	}
-	if !(r.Provider == "jinareader" && job == "" && info["provider_instance_id"] == nil) && info["provider_instance_id"] != r.Instance {
+	if (r.Provider != "jinareader" || job != "" || info["provider_instance_id"] != nil) && info["provider_instance_id"] != r.Instance {
 		return web, r, domain.Invalid("Website provider endpoint has changed")
 	}
 	if !domain.ValidPageURL(domain.Text(info["url"])) {

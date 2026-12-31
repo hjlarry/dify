@@ -111,7 +111,7 @@ func TestSpaceKnowledgeBoundaries(t *testing.T) {
 		case "huge":
 			io.WriteString(w, `{"secret":"`+strings.Repeat("x", 1<<20)+`"}`)
 		case "redirect":
-			http.Redirect(w, r, "/unexpected", 302)
+			http.Redirect(w, r, "/unexpected", http.StatusFound)
 		default:
 			t.Error("unexpected request")
 		}

@@ -121,7 +121,7 @@ func TestUnstructuredPartition(t *testing.T) {
 			return
 		}
 		if redirect.Load() {
-			http.Redirect(w, r, "/wrong", 307)
+			http.Redirect(w, r, "/wrong", http.StatusTemporaryRedirect)
 			return
 		}
 		f, h, err := r.FormFile("files")

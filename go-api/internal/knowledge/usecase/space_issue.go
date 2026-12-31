@@ -77,9 +77,10 @@ func (s SpaceIssuer) sign(a domain.SpaceAccess, p domain.SpacePolicy, v domain.S
 		return issue, domain.ErrSpaceDisabled
 	}
 	principal, subject, azp := a.App, "dify-app:"+a.App, "dify-"+a.Channel
-	if a.Channel == "interactive" {
+	switch a.Channel {
+	case "interactive":
 		principal, subject, azp = a.User, "dify-account:"+a.User, "dify-console"
-	} else if a.Channel == "service" {
+	case "service":
 		principal, subject, azp = a.User, "dify-dataset-api-key:"+a.User, "dify-service-api"
 	}
 	trace := a.RenewTrace

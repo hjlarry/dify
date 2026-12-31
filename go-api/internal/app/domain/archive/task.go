@@ -91,7 +91,7 @@ func (t Task) Fail(reason string, now time.Time) Task {
 	return t
 }
 func (t Task) Complete(size int64, now time.Time) Task {
-	name := "workflow-run-logs-" + t.Period.String() + ".zip"
+	name := "workflow-run-logs-" + t.String() + ".zip"
 	t.Status, t.Filename, t.Size, t.Key = Ready, &name, &size, t.ObjectKey()
 	t.Updated, t.Finished, t.Error = now, &now, nil
 	return t

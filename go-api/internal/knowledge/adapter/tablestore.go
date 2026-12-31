@@ -64,8 +64,12 @@ type otsIndex struct {
 func (v TableStore) open(ctx context.Context, k domain.Index) (*otsIndex, error) {
 	endpoint := strings.TrimSuffix(v.Endpoint, "/")
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1" || u.Hostname() == "localhost"))) ||
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return nil, domain.ErrVectorRoute
+	}
+	host := u.Hostname()
+	localHTTP := u.Scheme == "http" && (host == "127.0.0.1" || host == "::1" || host == "localhost")
+	if u.Scheme != "https" && !localHTTP ||
 		v.Instance == "" || v.KeyID == "" || v.Secret == "" || k.Dataset == "" || !collectionName.MatchString(k.Collection) {
 		return nil, domain.ErrVectorRoute
 	}
@@ -304,7 +308,7 @@ func (v TableStore) Search(ctx context.Context, k domain.Index, q domain.VectorQ
 		filters.MustQueries = []search.Query{&search.MatchQuery{FieldName: "page_content", Text: q.Text}}
 	}
 	order := &search.Sort{Sorters: []search.Sorter{&search.ScoreSort{Order: search.SortOrder_DESC.Enum()}}}
-	resp, err := c.TableStoreClient.Search(&ots.SearchRequest{TableName: c.table, IndexName: c.name, SearchQuery: search.NewSearchQuery().SetQuery(query).SetLimit(top).SetSort(order), ColumnsToGet: &ots.ColumnsToGet{ReturnAllFromIndex: true}})
+	resp, err := c.Search(&ots.SearchRequest{TableName: c.table, IndexName: c.name, SearchQuery: search.NewSearchQuery().SetQuery(query).SetLimit(top).SetSort(order), ColumnsToGet: &ots.ColumnsToGet{ReturnAllFromIndex: true}})
 	if err != nil || !resp.IsAllSuccess || len(resp.SearchHits) != len(resp.Rows) {
 		return nil, vectorDBError(ctx, domain.ErrVectorStore)
 	}

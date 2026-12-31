@@ -18,7 +18,7 @@ import (
 // A continued conversation pins its original model configuration even after
 // the app publishes a new one. A missing pin must never fall back to latest.
 func (s Store) ModelConfig(ctx context.Context, t domain.Turn, pin string) (string, []byte, error) {
-	if !t.Caller.Valid() || t.Mode != "agent" && !t.Fresh && uuid.Validate(pin) != nil || (t.Fresh || t.Mode == "agent") && pin != "" {
+	if !t.Valid() || t.Mode != "agent" && !t.Fresh && uuid.Validate(pin) != nil || (t.Fresh || t.Mode == "agent") && pin != "" {
 		return "", nil, domain.ErrConfig
 	}
 	row, err := sqlc.New(s.Pool).DirectModelConfig(ctx, sqlc.DirectModelConfigParams{Tenant: t.Tenant, App: t.App, Pinned: pin, Mode: t.Mode})
@@ -43,7 +43,7 @@ func (s Store) ModelConfig(ctx context.Context, t domain.Turn, pin string) (stri
 // AdmitDirect holds the application lock only across the concurrency and
 // ownership checks and the initial inserts. No provider I/O takes place here.
 func (s Store) AdmitDirect(ctx context.Context, t *domain.Turn, limit int) error {
-	if !t.Caller.Valid() || t.Run != "" || t.Mode == "advanced-chat" || t.Mode != "agent" && uuid.Validate(t.ModelConfig) != nil {
+	if !t.Valid() || t.Run != "" || t.Mode == "advanced-chat" || t.Mode != "agent" && uuid.Validate(t.ModelConfig) != nil {
 		return domain.ErrInvalid
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -122,7 +122,7 @@ func (s Store) TaskStopped(ctx context.Context, t domain.Turn, renew bool) (bool
 // A previous owner cannot overwrite a stopped, expired or finalized message.
 func (s Store) FinishDirect(ctx context.Context, t domain.Turn, result domain.DirectResult) (run.Reply, error) {
 	var reply run.Reply
-	if !t.Caller.Valid() {
+	if !t.Valid() {
 		return reply, domain.ErrInvalid
 	}
 	raw, err := json.Marshal(result.Usage)

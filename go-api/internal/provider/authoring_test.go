@@ -23,7 +23,7 @@ func TestAuthoringTools(t *testing.T) {
 			return
 		}
 		if offline.Load() {
-			http.Error(w, "unavailable", 503)
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		row := obj{"tenant_id": c.Tenant, "provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": obj{

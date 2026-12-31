@@ -115,7 +115,7 @@ func verifyEnterpriseRoleDirectory(t *testing.T, f *consoleFixture, jar cookies)
 				t.Error("role context")
 			}
 			if fail.Load() {
-				http.Error(w, "error", 503)
+				http.Error(w, "error", http.StatusServiceUnavailable)
 				return
 			}
 			if r.Method == "DELETE" {

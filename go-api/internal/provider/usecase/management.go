@@ -188,7 +188,7 @@ func (s *Service) Install(ctx context.Context, sc domain.Scope, source string, u
 		return nil, err
 	}
 	if source == "github" {
-		if !in.Release.Valid() {
+		if !in.Valid() {
 			return nil, domain.ErrInvalid
 		}
 		in.IDs = []string{in.ID}

@@ -137,7 +137,7 @@ func TestMailHTTP(t *testing.T) {
 					return
 				}
 				if b["subject"] == "redirect" {
-					http.Redirect(w, r, "/elsewhere", 307)
+					http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
 					return
 				}
 				w.WriteHeader(202)

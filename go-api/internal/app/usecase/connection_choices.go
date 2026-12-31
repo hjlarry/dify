@@ -149,7 +149,7 @@ func (t choiceTargets) applicable(r connection.Requirement, id string) error {
 	if row.Info.Provider != r.Provider || !slices.Contains(r.Methods, row.Info.Kind) {
 		return connection.ErrConfiguration
 	}
-	if row.Info.Kind == "oauth2" && !row.ClientRef.SameCredentials(t.clients[r.Node]) {
+	if row.Info.Kind == "oauth2" && !row.SameCredentials(t.clients[r.Node]) {
 		return connection.ErrReconnect
 	}
 	return nil

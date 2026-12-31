@@ -136,7 +136,7 @@ func canonicalSourceURL(raw string) string {
 		if err != nil {
 			return value
 		}
-		if !(u.Scheme == "http" && port == 80 || u.Scheme == "https" && port == 443) {
+		if (u.Scheme != "http" || port != 80) && (u.Scheme != "https" || port != 443) {
 			host += ":" + strconv.FormatUint(port, 10)
 		}
 	}

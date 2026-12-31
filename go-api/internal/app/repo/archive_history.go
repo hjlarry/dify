@@ -92,7 +92,7 @@ func (s *Store) ArchiveSnapshot(ctx context.Context, b archive.Batch) (archive.S
 }
 
 func (s *Store) RegisterArchive(ctx context.Context, row archive.Stored) error {
-	if uuid.Validate(row.Tenant) != nil || !row.Period.Valid() || row.Runs < 1 || row.Runs > 1<<31-1 || row.Runs != int64(len(row.IDs)) ||
+	if uuid.Validate(row.Tenant) != nil || !row.Valid() || row.Runs < 1 || row.Runs > 1<<31-1 || row.Runs != int64(len(row.IDs)) ||
 		row.Rows < row.Runs || row.Bytes < 1 || row.ArchivedAt.IsZero() || row.Deletion != "" ||
 		row.Ref.Bundle != archive.BundleID(row.IDs) || !row.Window.Valid() || row.Shard != row.Window.ShardName() {
 		return archive.ErrScope

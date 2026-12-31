@@ -192,7 +192,7 @@ func (r *fragmentRound) discover(ctx context.Context, call modelCall) (any, erro
 	}
 	obj, _ := result.(provider.Object)
 	_, failed := obj["error"]
-	ok := !failed && !(call.name == "read_file" && result == fragment.FileUnavailable) && !(call.name == "write_file" && result != fragment.FileSaved)
+	ok := !failed && (call.name != "read_file" || result != fragment.FileUnavailable) && (call.name != "write_file" || result == fragment.FileSaved)
 	elapsed := int64(math.RoundToEven(float64(time.Since(started)) / float64(time.Millisecond)))
 	err = r.emit(provider.Object{"event": "tool_finished", "sequence": r.calls, "elapsed_ms": elapsed, "success": ok})
 	return result, err

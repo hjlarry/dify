@@ -199,7 +199,7 @@ func (u *openUploads) runRequest(w http.ResponseWriter, r *http.Request, mode st
 	if !b.Valid(w) {
 		return req, false
 	}
-	if req.Mode != mode && !(mode == "chat" && req.Mode == "agent-chat") {
+	if req.Mode != mode && (mode != "chat" || req.Mode != "agent-chat") {
 		httpserver.OpenModeMismatch(w)
 		return req, false
 	}

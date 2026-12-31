@@ -25,7 +25,7 @@ type officePreview struct {
 	chars, limit int
 }
 
-var enoughText = errors.New("excerpt is complete")
+var errEnoughText = errors.New("excerpt is complete")
 
 func (o *officePreview) add(text string) error {
 	if text == "" {
@@ -38,7 +38,7 @@ func (o *officePreview) add(text string) error {
 	o.chars += utf8.RuneCountInString(text)
 	o.text.WriteString(text)
 	if o.chars > o.limit {
-		return enoughText
+		return errEnoughText
 	}
 	return nil
 }
@@ -283,7 +283,7 @@ func officeExcerpt(ctx context.Context, ext string, data []byte, chars int) (str
 	case ".pptx":
 		err = o.slides(names)
 	}
-	if err != nil && !errors.Is(err, enoughText) {
+	if err != nil && !errors.Is(err, errEnoughText) {
 		return "", err
 	}
 	return excerpt(o.text.String(), chars), nil

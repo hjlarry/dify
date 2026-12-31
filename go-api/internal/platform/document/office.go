@@ -212,9 +212,10 @@ func parseWord(ctx context.Context, d *xml.Decoder) (string, error) {
 			case "t":
 				inText = false
 			case "p":
-				if tables == 0 {
+				switch tables {
+				case 0:
 					appendItem(para.String())
-				} else if tables == 1 {
+				case 1:
 					if hasParagraph {
 						cell.WriteByte('\n')
 					}

@@ -109,7 +109,7 @@ func (t Turn) Name() string {
 }
 
 func NewTurn(r Request) (Turn, error) {
-	if !r.Caller.Valid() || r.Query == "" {
+	if !r.Valid() || r.Query == "" {
 		return Turn{}, ErrInvalid
 	}
 	parent := r.Parent

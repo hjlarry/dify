@@ -53,7 +53,7 @@ func TestKnowledgeFSIndexBridge(t *testing.T) {
 			return
 		}
 		ids := body.Filter.Must[0].IDs
-		if !(len(ids) == 2048 && ids[0] == first || len(ids) == 1 && ids[0] == last) {
+		if (len(ids) != 2048 || ids[0] != first) && (len(ids) != 1 || ids[0] != last) {
 			t.Error("unexpected partition")
 			w.WriteHeader(500)
 			return

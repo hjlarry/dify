@@ -81,7 +81,7 @@ func (d Draft) Archive(l Limits, load func(string) ([]byte, error)) ([]byte, Man
 			}
 			continue
 		}
-		b, err := d.Skill.payload(f, load)
+		b, err := d.payload(f, load)
 		if err != nil {
 			return nil, Manifest{}, err
 		}

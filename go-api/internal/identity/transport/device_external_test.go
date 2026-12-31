@@ -77,7 +77,7 @@ func TestDeviceExternalRecovery(t *testing.T) {
 		case "pending", "lost":
 			if failure == "lost" {
 				check("state_lost")
-			} else if !errors.Is(err, lostDeviceReply) {
+			} else if !errors.Is(err, errLostDeviceReply) {
 				t.Fatal(err)
 			}
 			if f.redis.Exists(key) {

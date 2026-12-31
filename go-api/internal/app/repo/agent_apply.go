@@ -52,7 +52,7 @@ func (e agentEditor) retirePreviews(ctx context.Context, shared sqlc.EditorDraft
 		if err = e.retireBinding(ctx, row.Binding, workspace); err != nil {
 			return err
 		}
-		if err = requireAgentWrite(q.ClearAgentPreview(ctx, sqlc.ClearAgentPreviewParams{App: row.App, Binding: row.Binding, Conversation: row.Conversation})); err != nil {
+		if err = requireAgentWrite(q.ClearAgentPreview(ctx, sqlc.ClearAgentPreviewParams(row))); err != nil {
 			return err
 		}
 	}

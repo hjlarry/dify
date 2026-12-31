@@ -40,11 +40,11 @@ func TestTrialModelCatalog(t *testing.T) {
 		case "unexpected":
 			t.Error("unexpected subscription lookup")
 		case "outage":
-			http.Error(w, "redacted", 503)
+			http.Error(w, "redacted", http.StatusServiceUnavailable)
 		case "malformed":
 			fmt.Fprint(w, `{"subscription":{}}`)
 		case "denied":
-			http.Error(w, "redacted", 403)
+			http.Error(w, "redacted", http.StatusForbidden)
 		default:
 			fmt.Fprintf(w, `{"enabled":true,"subscription":{"plan":%q},"members":{"size":0,"limit":10},"apps":{"size":1,"limit":5},"knowledge_rate_limit":{"size":0,"limit":100},"documents_upload_quota":{"size":"0","limit":"10"},"next_credit_reset_date":"100","workflow_max_tree_depth":"8"}`, selected)
 		}

@@ -55,7 +55,7 @@ func TestEnterpriseDeployment(t *testing.T) {
 			return
 		}
 		if offline.Load() {
-			http.Error(w, "offline", 503)
+			http.Error(w, "offline", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

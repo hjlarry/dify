@@ -30,7 +30,7 @@ func TestInstanceReporter(t *testing.T) {
 	failure := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		if r.URL.Path == "/redirect" {
-			http.Redirect(w, r, ok.URL, 307)
+			http.Redirect(w, r, ok.URL, http.StatusTemporaryRedirect)
 			return
 		}
 		w.WriteHeader(503)

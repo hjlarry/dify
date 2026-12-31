@@ -51,7 +51,7 @@ func TestEnterpriseWorkflowSignals(t *testing.T) {
 	}
 	for _, s := range spans {
 		for _, v := range s.Attributes() {
-			if strings.Contains(v.Value.Emit(), text) || v.Key == "dify.trace_id" && v.Value.AsString() != "external" {
+			if strings.Contains(v.Value.String(), text) || v.Key == "dify.trace_id" && v.Value.AsString() != "external" {
 				t.Fatal("unexpected attribute", v.Key)
 			}
 		}

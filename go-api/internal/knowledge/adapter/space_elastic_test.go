@@ -29,7 +29,7 @@ func TestSpaceElasticCloud(t *testing.T) {
 			t.Error("lost payload on retry")
 		}
 		if calls.Add(1) <= 2 {
-			http.Error(w, "private", 503)
+			http.Error(w, "private", http.StatusServiceUnavailable)
 			return
 		}
 		if mismatch.Load() {

@@ -85,9 +85,10 @@ func normalize(nodes []map[string]any) (*hierarchy, error) {
 		id, _ := raw["id"].(string)
 		if id == "" {
 			value := fmt.Sprint(raw["id"])
-			if raw["id"] == nil {
+			switch raw["id"] {
+			case nil:
 				value = "None"
-			} else if raw["id"] == "" {
+			case "":
 				value = "''"
 			}
 			return nil, issue("INVALID_NODE_ID", "", "Graph node ID must be a non-empty string: %s", value)

@@ -223,7 +223,7 @@ func TestSourceFinishPolicyRecovery(t *testing.T) {
 				return nil, nil
 			}
 			err := session.finishImport(t.Context(), "s", "wf")
-			var want error = domain.ErrRetrieval
+			var want = domain.ErrRetrieval
 			switch failure {
 			case "missing", "legacy":
 				want = nil

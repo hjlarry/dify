@@ -176,10 +176,10 @@ func TestToolCredentialRuntime(t *testing.T) {
 	if err := denied.CheckToolPolicy(ctx, scope, "langgenius/demo/public", ""); err != nil {
 		t.Fatal(err)
 	}
-	if req, err := denied.ResolveTool(ctx, scope, id, "lookup", ""); !errors.Is(err, commercial.ErrCredentialDenied) || req.Dispatch.Credentials != nil {
+	if req, err := denied.ResolveTool(ctx, scope, id, "lookup", ""); !errors.Is(err, commercial.ErrCredentialDenied) || req.Credentials != nil {
 		t.Fatal("tool policy bypass", err)
 	}
-	if req, check, err := denied.ResolveTestTool(ctx, scope, id, "lookup", first, allowed); !errors.Is(err, commercial.ErrCredentialDenied) || check != nil || req.Dispatch.Credentials != nil {
+	if req, check, err := denied.ResolveTestTool(ctx, scope, id, "lookup", first, allowed); !errors.Is(err, commercial.ErrCredentialDenied) || check != nil || req.Credentials != nil {
 		t.Fatal("test policy bypass", err)
 	}
 	if len(checks) != 3 || checks[0] != second || checks[1] != second || checks[2] != first {
@@ -187,7 +187,7 @@ func TestToolCredentialRuntime(t *testing.T) {
 	}
 	denied.Auth.Config.DisableRuntimeCredentialCheck = true
 	denied.Vault = svc.Vault
-	if req, err := denied.ResolveTool(ctx, scope, id, "lookup", first); err != nil || req.Dispatch.CredentialID != first || len(checks) != 3 {
+	if req, err := denied.ResolveTool(ctx, scope, id, "lookup", first); err != nil || req.CredentialID != first || len(checks) != 3 {
 		t.Fatal("runtime policy", err)
 	}
 	if err := denied.CheckToolPolicy(ctx, scope, mock.Provider, first); !errors.Is(err, commercial.ErrCredentialDenied) || len(checks) != 4 {
@@ -197,7 +197,7 @@ func TestToolCredentialRuntime(t *testing.T) {
 		t.Fatal("foreign credential")
 	}
 	tested, check, err := svc.ResolveTestTool(ctx, scope, id, "lookup", first, allowed)
-	if err != nil || check == nil || check.Status != "valid" || tested.Dispatch.CredentialID != first || tested.Dispatch.Credentials[key] != secret {
+	if err != nil || check == nil || check.Status != "valid" || tested.CredentialID != first || tested.Credentials[key] != secret {
 		t.Fatal("explicit test selection", err)
 	}
 	beforeChecks := len(d.Calls())
@@ -214,7 +214,7 @@ func TestToolCredentialRuntime(t *testing.T) {
 		{domain.Scope{Tenant: uuid.NewString(), Account: scope.Account}, first, allowed, domain.ErrCredentialMissing},
 	} {
 		req, check, err := svc.ResolveTestTool(ctx, tc.scope, id, "lookup", tc.value, tc.kinds)
-		if !errors.Is(err, tc.want) || check != nil || req.Dispatch.Credentials != nil {
+		if !errors.Is(err, tc.want) || check != nil || req.Credentials != nil {
 			t.Fatal("selection bypass", err)
 		}
 	}
@@ -235,7 +235,7 @@ func TestToolCredentialRuntime(t *testing.T) {
 			pgtest.Exec(t, c.Storage.PG, "UPDATE tool_builtin_providers SET "+tc.change+" WHERE id=$1", other)
 		}}
 		req, check, err := svc.ResolveTestTool(ctx, scope, id, "lookup", other, allowed)
-		if !errors.Is(err, tc.want) || check != nil || req.Dispatch.Credentials != nil {
+		if !errors.Is(err, tc.want) || check != nil || req.Credentials != nil {
 			t.Fatal("test selection changed during validation", err)
 		}
 		svc.Daemon = original

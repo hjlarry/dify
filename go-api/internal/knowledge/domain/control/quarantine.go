@@ -34,7 +34,7 @@ type ResolutionProof struct {
 
 func (in *QuarantineResolutionInput) validate() error {
 	if json.Unmarshal(in.Evidence, &in.Proof) != nil {
-		return invalidInput
+		return errInvalidInput
 	}
 	schema := "knowledge-fs-p8-general-resolution/v1"
 	switch in.Kind {

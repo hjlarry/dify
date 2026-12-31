@@ -134,7 +134,7 @@ func (v *MySQLVector) connect(ctx context.Context, write bool) (*sql.Conn, error
 }
 
 func (v *MySQLVector) open(ctx context.Context, k domain.Index, write bool) (mysqlCollection, error) {
-	if (k.Backend != v.Backend && !(k.Backend == "seekdb" && v.Backend == "oceanbase")) || k.Tenant == "" || k.Dataset == "" || v.Host == "" || v.Port < 1 || v.Port > 65535 || v.User == "" || !collectionName.MatchString(v.Database) || !collectionName.MatchString(k.Collection) {
+	if (k.Backend != v.Backend && (k.Backend != "seekdb" || v.Backend != "oceanbase")) || k.Tenant == "" || k.Dataset == "" || v.Host == "" || v.Port < 1 || v.Port > 65535 || v.User == "" || !collectionName.MatchString(v.Database) || !collectionName.MatchString(k.Collection) {
 		return mysqlCollection{}, domain.ErrVectorRoute
 	}
 	c := mysqlCollection{table: "`" + strings.ToLower(k.Collection) + "`", dataset: k.Dataset, backend: v.Backend, fullText: v.FullText, meta: "meta", batch: 64, metric: v.Metric, hnswM: v.HNSWM}

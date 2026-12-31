@@ -185,7 +185,7 @@ func (s *Store) TraceRun(ctx context.Context, sc domain.Scope, source domain.Tra
 	if row.State == "not_collected" {
 		return result, nil
 	}
-	if source.Node != "" && row.SpanID == "" && !(source.Kind == "node" && row.OwnerKind == "workflow") {
+	if source.Node != "" && row.SpanID == "" && (source.Kind != "node" || row.OwnerKind != "workflow") {
 		return result, domain.ErrTraceNode
 	}
 	result.FrozenDestination(row.Provider, row.ProviderConfig)
