@@ -489,7 +489,8 @@ services:
     environment:
       API_KEY: ${CODE_EXECUTION_API_KEY:?set CODE_EXECUTION_API_KEY}
       GIN_MODE: release
-      ENABLE_NETWORK: "false"
+      # Required by 0.2.15 for Code and Jinja. Only attach to the internal network.
+      ENABLE_NETWORK: "true"
     networks: [sandbox]
   plugin-daemon:
     image: langgenius/dify-plugin-daemon:0.6.17-local

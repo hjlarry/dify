@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -16,6 +20,36 @@ const timerGraph = `{"nodes":[
  {"id":"tick","data":{"type":"trigger-schedule","title":"Annual","mode":"cron","cron_expression":"0 0 1 1 *","timezone":"UTC"}},
  {"id":"done","data":{"type":"end","outputs":[{"variable":"owner","value_selector":["sys","user_id"]}]}}
 ],"edges":[{"source":"tick","target":"done"}]}`
+
+func TestLocalSandboxIsolation(t *testing.T) {
+	raw, err := os.ReadFile("../../compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stack struct {
+		Services map[string]struct {
+			Environment map[string]string
+			Networks    []string
+			Ports       []string
+		}
+		Networks map[string]struct{ Internal bool }
+	}
+	if err := yaml.Unmarshal(raw, &stack); err != nil {
+		t.Fatal(err)
+	}
+	sandbox := stack.Services["sandbox"]
+	if sandbox.Environment["ENABLE_NETWORK"] != "true" {
+		t.Fatal("sandbox 0.2.15 rejects Code and Template requests when networking is disabled")
+	}
+	if !stack.Networks["sandbox"].Internal || !slices.Equal(sandbox.Networks, []string{"sandbox"}) || len(sandbox.Ports) > 0 {
+		t.Fatal("the sandbox must stay on the private network without published ports")
+	}
+	for _, name := range []string{"api", "worker"} {
+		if !slices.Contains(stack.Services[name].Networks, "sandbox") {
+			t.Fatalf("%s cannot reach the sandbox", name)
+		}
+	}
+}
 
 func TestGoOnlyDeployment(t *testing.T) {
 	pg := pgtest.Empty(t)
