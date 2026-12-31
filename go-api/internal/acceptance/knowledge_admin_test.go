@@ -1,10 +1,11 @@
 package acceptance_test
 
 import (
-	"github.com/google/uuid"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -158,5 +159,51 @@ func TestKnowledgeSpaceAppBindings(t *testing.T) {
 	}
 	if got := d.JSON("GET", "knowledge-fs/spaces/"+second+"/app-bindings", nil, 200); len(got["data"].([]any)) != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestKnowledgeSpaceAdminFailures(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	d.start("api")
+	d.Login()
+	id := uuid.NewString()
+	d.seedSpace(db, id, uuid.NewString())
+	const root = "knowledge-fs/spaces/"
+	path := root + id
+	probes := []struct{ method, suffix string }{
+		{"GET", "/permissions"}, {"GET", "/external-access"}, {"GET", "/app-bindings"}, {"DELETE", ""},
+	}
+	for _, p := range probes {
+		d.JSON(p.method, path+p.suffix, nil, 503)
+	}
+	d.cutoverSpaces(db)
+	for _, p := range append(probes, struct{ method, suffix string }{"GET", "/tags"}) {
+		if row := d.JSON(p.method, root+"invalid"+p.suffix, nil, 404); row["code"] != "knowledge_fs_space_not_found" {
+			t.Fatal(row)
+		}
+	}
+	for _, address := range []string{path + "/tags", path + "/external-access", path + "/app-bindings", path + "/members"} {
+		for _, mime := range []string{"text/plain", "application/json"} {
+			d.Do("PUT", "/console/api/"+address, mime, strings.NewReader("{} {}"), 400)
+		}
+	}
+	d.Do("PATCH", "/console/api/"+path, "application/json", strings.NewReader("{"), 400)
+	d.Do("POST", "/console/api/knowledge-fs/spaces", "application/json", strings.NewReader("[]"), 400)
+	for _, body := range []object{{"tag_ids": true}, {"tag_ids": []any{1}}, {"tag_ids": make([]string, 101)}, {"extra": nil}} {
+		d.JSON("PUT", path+"/tags", body, 400)
+	}
+	for _, body := range []object{
+		{"workflow_enabled": false, "agent_enabled": false, "service_api_enabled": false, "personal_agent_enabled": "invalid"},
+		{"workflow_enabled": false, "agent_enabled": false, "service_api_enabled": false, "unknown": true},
+	} {
+		d.JSON("PUT", path+"/external-access", body, 400)
+	}
+	if p := d.JSON("GET", path+"/external-access", nil, 200); p["revision"] != 0.0 || p["personal_agent_enabled"] != true {
+		t.Fatal("invalid policy applied", p)
+	}
+	if tags := d.JSON("GET", path+"/tags", nil, 200); len(tags["data"].([]any)) != 0 {
+		t.Fatal(tags)
 	}
 }
