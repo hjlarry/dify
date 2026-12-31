@@ -190,3 +190,59 @@ func TestAccountEnterpriseDefaultCommand(t *testing.T) {
 		t.Fatal(valid, err)
 	}
 }
+
+func TestBuilderOriginCommand(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.env = append(d.env, "REDIS_KEY_PREFIX=legacy")
+	const command = "finalize-builder-origin-backfill"
+	const confirmation = "--confirm-before-cutover"
+	const lock = "legacy:db_upgrade_lock"
+	pgtest.Exec(t, db, `INSERT INTO accounts(id,name,email,status,initialized_at,created_at,updated_at)
+ SELECT lpad(to_hex(i),32,'0')::uuid,'Test','user'||i||'@example.org',
+ CASE WHEN i IN(1000,1002,1003) THEN 'banned' ELSE 'active' END,
+ CASE WHEN i>1000 THEN '2023-01-01'::timestamp END,'2020-01-01','2024-01-01' FROM generate_series(1,1004) i`)
+	pgtest.Exec(t, db, `UPDATE accounts SET first_workspace_created_at='2001-01-01' WHERE email='user1004@example.org'`)
+	pgtest.Exec(t, db, `INSERT INTO tenants(name,created_at) VALUES('first','2010-01-01'),('second','2011-01-01'),('member','2009-01-01')`)
+	pgtest.Exec(t, db, `INSERT INTO tenant_account_joins(tenant_id,account_id,role) SELECT t.id,a.id,CASE WHEN t.name='member' THEN 'normal' ELSE 'owner' END
+ FROM tenants t CROSS JOIN accounts a WHERE a.email IN('user1002@example.org','user1004@example.org')`)
+	d.accountCommand(false, "", command)
+	d.accountCommand(false, "", command, "--confirm-before-cutover=false")
+	if err := d.cache.Set(lock, "other"); err != nil {
+		t.Fatal(err)
+	}
+	d.accountCommand(false, "", command, confirmation)
+	if val, err := d.cache.Get(lock); err != nil || val != "other" {
+		t.Fatal(err)
+	}
+	d.cache.Del(lock)
+	count := func(want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(ctx, "SELECT count(first_workspace_created_at) FROM accounts").Scan(&n); err != nil || n != want || d.cache.Exists(lock) {
+			t.Fatal(n, err)
+		}
+	}
+	count(1)
+	pgtest.Exec(t, db, `ALTER TABLE accounts ADD CONSTRAINT fail_page_two CHECK(first_workspace_created_at<>'2010-01-01')`)
+	d.accountCommand(false, "", command, confirmation)
+	count(1000)
+	pgtest.Exec(t, db, "ALTER TABLE accounts DROP CONSTRAINT fail_page_two")
+	if out := d.run("worker", command, confirmation); !strings.Contains(out, `"updated":3`) {
+		t.Fatal(out)
+	}
+	count(1003)
+	if out := d.run("worker", command, confirmation); !strings.Contains(out, `"updated":0`) {
+		t.Fatal(out)
+	}
+	var ok bool
+	if err := db.QueryRow(ctx, `SELECT bool_and(updated_at='2024-01-01' AND first_workspace_created_at IS NOT DISTINCT FROM
+ CASE email WHEN 'user1000@example.org' THEN NULL WHEN 'user1004@example.org' THEN '2001-01-01'::timestamp
+ WHEN 'user1002@example.org' THEN '2010-01-01' ELSE coalesce(initialized_at,created_at) END) FROM accounts`).Scan(&ok); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	pgtest.Exec(t, db, "ALTER TABLE accounts ALTER COLUMN first_workspace_created_at TYPE date")
+	d.accountCommand(false, "", command, confirmation)
+	count(1003)
+}

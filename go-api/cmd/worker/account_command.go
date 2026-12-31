@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/term"
@@ -152,4 +153,32 @@ func runCreateTenant(ctx context.Context, cfg config.Config, _ *slog.Logger, com
 		return err
 	}
 	return errors.New("could not generate an initial account password")
+}
+
+func runBuilderOrigin(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	confirmed := f.Bool("confirm-before-cutover", false, "confirm legacy writers have stopped and new writers have not started")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if !*confirmed || f.NArg() != 0 {
+		return errors.New("stop legacy writers before cutover and pass --confirm-before-cutover")
+	}
+	conn, err := maintenanceDB(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	lease, err := maintenanceLease(ctx, conn, cfg, "db_upgrade_lock", time.Minute)
+	if err != nil {
+		return err
+	}
+	if lease == nil {
+		return errors.New("a database migration is already running, retry before writer cutover")
+	}
+	defer lease.Release()
+	n, err := repo.New(conn.PG, cfg.StoragePath).BackfillBuilderOrigins(lease.Context)
+	logger.InfoContext(ctx, "Builder origin backfill", "updated", n)
+	return err
 }

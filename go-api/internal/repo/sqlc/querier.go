@@ -222,6 +222,8 @@ type Querier interface {
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
 	AwaitDefaultInstall(ctx context.Context, arg AwaitDefaultInstallParams) (int64, error)
+	// Each call is one committed page. Advance over accounts that must stay NULL.
+	BackfillBuilderOrigins(ctx context.Context, arg BackfillBuilderOriginsParams) (BackfillBuilderOriginsRow, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
@@ -247,6 +249,8 @@ type Querier interface {
 	BoundNotionDocuments(ctx context.Context, arg BoundNotionDocumentsParams) ([]BoundNotionDocumentsRow, error)
 	BoundSkills(ctx context.Context, arg BoundSkillsParams) ([]BoundSkillsRow, error)
 	BoundTraceCall(ctx context.Context, arg BoundTraceCallParams) (BoundTraceCallRow, error)
+	BuilderOriginReady(ctx context.Context) (bool, error)
+	BuilderOriginUpperID(ctx context.Context) (string, error)
 	CachedEmbeddings(ctx context.Context, arg CachedEmbeddingsParams) ([]CachedEmbeddingsRow, error)
 	CallBranchUsage(ctx context.Context, arg CallBranchUsageParams) ([]CallBranchUsageRow, error)
 	CallCandidatePage(ctx context.Context, arg CallCandidatePageParams) ([]CallCandidatePageRow, error)

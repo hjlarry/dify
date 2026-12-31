@@ -34,6 +34,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	"provision-deployment-credential-key": runDeploymentKey,
 	"fix-app-site-missing":                runAppMaintenance,
 	"convert-to-agent-apps":               runAppMaintenance,
+	"finalize-builder-origin-backfill":    runBuilderOrigin,
 	"create-tenant":                       runCreateTenant,
 	freeLogCommand:                        runFreeLogs,
 	orphanDraftCommand:                    runDraftCleanup,
@@ -166,11 +167,15 @@ func maintenanceDB(ctx context.Context, cfg config.Config) (*db.Connections, err
 	return conn, nil
 }
 
-func cleanupLease(ctx context.Context, conn *db.Connections, cfg config.Config, key string, ttl time.Duration) (*db.Lease, error) {
+func maintenanceLease(ctx context.Context, conn *db.Connections, cfg config.Config, key string, ttl time.Duration) (*db.Lease, error) {
 	if cfg.RedisPrefix != "" {
 		key = cfg.RedisPrefix + ":" + key
 	}
-	lease, err := db.TryLease(ctx, conn.Redis, key, ttl)
+	return db.TryLease(ctx, conn.Redis, key, ttl)
+}
+
+func cleanupLease(ctx context.Context, conn *db.Connections, cfg config.Config, key string, ttl time.Duration) (*db.Lease, error) {
+	lease, err := maintenanceLease(ctx, conn, cfg, key, ttl)
 	if err == nil && lease == nil {
 		err = errors.New("another cleanup is running")
 	}
