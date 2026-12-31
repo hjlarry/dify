@@ -26,6 +26,7 @@ const (
 type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error
 
 var maintenanceCommands = map[string]maintenanceFunc{
+	"knowledge-fs-control-space":       runSpaceManagement,
 	"vdb-migrate":                      runVectorMigration,
 	"app-migration-wizard":             runMigrationWizard,
 	"import-app-migration":             runMigrationImport,

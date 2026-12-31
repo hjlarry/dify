@@ -33,6 +33,9 @@ func TestMaintenanceHelp(t *testing.T) {
 	for name, run := range dataMigrationCommands {
 		all["data-migrate "+name] = run
 	}
+	for name, run := range knowledgeSpaceCommands {
+		all["knowledge-fs-control-space "+name] = run
+	}
 	for name, run := range all {
 		t.Run(name, func(t *testing.T) {
 			var params []struct{ Args []string }

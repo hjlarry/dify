@@ -408,6 +408,7 @@ type Querier interface {
 	ConsumeLegacyArchiveLogs(ctx context.Context, arg ConsumeLegacyArchiveLogsParams) (int64, error)
 	ConsumeMessageTask(ctx context.Context, arg ConsumeMessageTaskParams) (bool, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
+	ControlSpaceCounts(ctx context.Context, tenant string) ([]ControlSpaceCountsRow, error)
 	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
 	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
 	// The operator command in 1.21.1 matches old serialized text, including
@@ -602,6 +603,7 @@ type Querier interface {
 	// Seed after retirement commits, including pending resources on upgrade.
 	EnqueueRetiredAgentResources(ctx context.Context) (int64, error)
 	EnqueueTriggerEvent(ctx context.Context, arg EnqueueTriggerEventParams) (int64, error)
+	EnsureManagementOwner(ctx context.Context, arg EnsureManagementOwnerParams) error
 	EnsureManualTour(ctx context.Context, accountID string) error
 	EnsureOwnerPermission(ctx context.Context, arg EnsureOwnerPermissionParams) error
 	// The page is selected before the per-app publication and usage checks.
@@ -676,6 +678,7 @@ type Querier interface {
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
 	FindMCPClient(ctx context.Context, arg FindMCPClientParams) (FindMCPClientRow, error)
 	FindMCPTokenGrant(ctx context.Context, digest string) (string, error)
+	FindManagementSpace(ctx context.Context, arg FindManagementSpaceParams) ([]FindManagementSpaceRow, error)
 	// No positive cache for grant-bound logins. Every verification checks the
 	// current grant, resource audience and expiration together with its bearer.
 	FindOAuthBearer(ctx context.Context, digest *string) (FindOAuthBearerRow, error)
@@ -1312,6 +1315,7 @@ type Querier interface {
 	// same row order as RequestArchiveDeletion.
 	RegisterHistoryArchive(ctx context.Context, arg RegisterHistoryArchiveParams) (int64, error)
 	RegisterMCPClient(ctx context.Context, arg RegisterMCPClientParams) error
+	RegisterManagementSpace(ctx context.Context, arg RegisterManagementSpaceParams) (string, error)
 	RegisteredPackageFiles(ctx context.Context, arg RegisteredPackageFilesParams) ([]string, error)
 	RejectPendingTrigger(ctx context.Context, arg RejectPendingTriggerParams) (int64, error)
 	ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentCallContextParams) (int64, error)
@@ -1384,6 +1388,7 @@ type Querier interface {
 	// User activity timestamps must not advance on a repair. Protect a
 	// concurrent change to the delivery address with an exact comparison.
 	RepairAccountNormalization(ctx context.Context, changes []byte) (int64, error)
+	RepairManagementSpace(ctx context.Context, arg RepairManagementSpaceParams) (int64, error)
 	ReplaceDeviceToken(ctx context.Context, arg ReplaceDeviceTokenParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error

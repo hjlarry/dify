@@ -29,16 +29,20 @@ var dataMigrationCommands = map[string]maintenanceFunc{
 }
 
 func runDataMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
+	return runMaintenanceGroup(ctx, cfg, logger, command, args, help, dataMigrationCommands)
+}
+
+func runMaintenanceGroup(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer, commands map[string]maintenanceFunc) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(help, "Commands")
-		for _, key := range slices.Sorted(maps.Keys(dataMigrationCommands)) {
+		for _, key := range slices.Sorted(maps.Keys(commands)) {
 			fmt.Fprintln(help, " ", key)
 		}
 		return flag.ErrHelp
 	}
-	run := dataMigrationCommands[args[0]]
+	run := commands[args[0]]
 	if run == nil {
-		return errors.New("unknown data migration command")
+		return fmt.Errorf("unknown %s command", command)
 	}
 	return run(ctx, cfg, logger, command+" "+args[0], args[1:], help)
 }
