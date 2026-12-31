@@ -133,3 +133,86 @@ func TestSpaceAdoptUpload(t *testing.T) {
 		t.Fatal(size, err)
 	}
 }
+
+func TestSpaceUploadAuthorizationWindow(t *testing.T) {
+	ctx := t.Context()
+	s, p, remote := productService(t)
+	session := uuid.NewString()
+	initial := s.Spaces.issue
+	issued, denied, reads, sent := 0, 0, 0, 0
+	remap := false
+	s.Spaces.issue = func(ctx context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
+		issued++
+		if issued == denied {
+			return domain.SpaceGrant{}, domain.ErrSpaceDenied
+		}
+		g, err := initial(ctx, a)
+		if issued == 3 && remap {
+			g.Space = uuid.NewString()
+		}
+		return g, err
+	}
+	read := func(limit int64) (domain.SpaceUpload, error) {
+		reads++
+		if limit < 4 {
+			t.Fatal(limit)
+		}
+		return domain.SpaceUpload{Filename: "a.txt", Body: []byte("body")}, nil
+	}
+	s.ProductJSON = func(context.Context, domain.SpaceGrant, domain.ProductCall) (any, error) {
+		sent++
+		return nil, domain.SpaceRejection(503)
+	}
+	for _, deniedAt := range []int{1, 2, 3, 0} {
+		issued, reads, denied, remap = 0, 0, deniedAt, deniedAt == 0
+		_, err := s.UploadSpaceFile(ctx, p, session, read)
+		if !errors.Is(err, domain.ErrProductAccess) || sent != 0 || (reads == 1) != (issued == 3) {
+			t.Fatal(issued, reads, sent, err)
+		}
+	}
+	s.Spaces.issue = initial
+	for _, cause := range []error{nil, context.Canceled} {
+		_, err := s.UploadSpaceFile(ctx, p, session, func(int64) (domain.SpaceUpload, error) { return domain.SpaceUpload{}, cause })
+		if cause == nil {
+			cause = domain.ErrProductRejected
+		}
+		if !errors.Is(err, cause) || sent != 0 {
+			t.Fatal(err, sent)
+		}
+	}
+	s.Files.Objects = blob.Local{Root: t.TempDir()}
+	if _, err := s.UploadSpaceFile(ctx, p, session, read); !errors.Is(err, domain.SpaceRejection(503)) || sent != 1 {
+		t.Fatal(err, sent)
+	}
+	// The binary write succeeded but the pinned engine rejected completion.
+	// Only the exact tenant, space, session and body permit a fresh grant.
+	h := sha256.Sum256([]byte("body"))
+	meta := map[string]string{"tenant_id": p.Tenant, "knowledge_space_id": remote, "upload_session_id": session, "checksum_sha256_base64": base64.StdEncoding.EncodeToString(h[:])}
+	if _, err := s.Files.PutSpaceObject(ctx, sessionObjectKey(p.Tenant, remote, session), []byte("body"), meta, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	var ops []string
+	s.ProductJSON = func(_ context.Context, g domain.SpaceGrant, call domain.ProductCall) (any, error) {
+		ops = append(ops, g.Operation)
+		if g.Resource != session || g.Space != remote {
+			t.Fatal(g.Resource, g.Space)
+		}
+		switch g.Operation {
+		case "uploadSmallFile":
+			if call.Upload == nil || string(call.Upload.Body) != "body" {
+				t.Fatal(call)
+			}
+			return nil, &domain.ProductFailure{Status: 503, Details: domain.Object{"code": "KNOWLEDGE_FS_INTERNAL_ERROR"}}
+		case "completeUploadSession":
+			if g.RenewTrace != "" || call.Upload != nil {
+				t.Fatal("reused write grant or bytes")
+			}
+			return domain.Object{"session": domain.Object{"id": session, "mode": "small_fallback", "status": "completed", "expectedSizeBytes": 4, "expiresAt": 120, "documentAssetId": "asset"}}, nil
+		}
+		t.Fatal(g.Operation)
+		return nil, domain.ErrRetrieval
+	}
+	if out, err := s.UploadSpaceFile(ctx, p, session, read); err != nil || out == nil || len(ops) != 2 || ops[1] != "completeUploadSession" {
+		t.Fatal(out, err, ops)
+	}
+}

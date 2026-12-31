@@ -116,3 +116,59 @@ func TestSpaceIndexWindows(t *testing.T) {
 		}
 	}
 }
+
+func TestSpaceIndexPayloadBoundaries(t *testing.T) {
+	id, other := uuid.NewString(), uuid.NewString()
+	scope := Object{"tenant_id": id, "knowledge_space_id": other, "kind": "dense", "vector_space_id": "a", "dimension": 2}
+	invalid := func(operation string, params Object) {
+		t.Helper()
+		params["scope"], params["operation"] = scope, operation
+		raw, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ParseSpaceRequest(raw, false); err != ErrSpaceIndex {
+			t.Fatal(operation, params, err)
+		}
+	}
+	for _, raw := range [][]byte{nil, []byte("{"), make([]byte, SpaceIndexBytes+1)} {
+		if _, err := ParseSpaceRequest(raw, false); err != ErrSpaceIndex {
+			t.Fatal(len(raw), err)
+		}
+	}
+	ids := []string{id}
+	invalid("delete", Object{"ids": true})
+	invalid("get", Object{"ids": []string{"z" + id[1:]}})
+	invalid("get", Object{"other": false, "ids": ids})
+	invalid("other", Object{"ids": ids})
+	invalid("upsert", Object{"points": make([]Object, 65)})
+	invalid("upsert", Object{"points": []Object{{"id": id}}})
+	invalid("upsert", Object{"points": []Object{}})
+	invalid("search", Object{"ids": ids, "query_vector": []string{"0x1", "0"}})
+	invalid("search", Object{"ids": ids, "query_vector": []string{"bad", "1"}})
+	invalid("search", Object{"ids": ids, "query_vector": []any{nil, 1}})
+	scope["kind"] = "other"
+	invalid("delete", Object{"ids": ids})
+	if got, ok := spaceVector([]any{true, false, "2.5"}); !ok || !slices.Equal(got, []float64{1, 0, 2.5}) {
+		t.Fatal(got)
+	}
+	if (SpacePoint{ID: id, Generation: other, Hash: strings.Repeat("a", 64), Text: "  "}).Valid(SpaceIndex{IndexVersion: "legacy"}) {
+		t.Fatal("blank text accepted")
+	}
+}
+
+func TestSpaceIndexReservationKey(t *testing.T) {
+	const a = "00000000-0000-0000-0000-000000000001"
+	const b = "00000000-0000-0000-0000-000000000002"
+	r := SpaceRequest{Points: []SpacePoint{{ID: b}, {ID: a}}}
+	// The old reservation includes the default space after each JSON comma.
+	sum := sha256.Sum256([]byte(`["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]`))
+	key := hex.EncodeToString(sum[:])
+	if r.BatchID() != key || r.Points[0].ID != b {
+		t.Fatal("reservation changed input order")
+	}
+	slices.Reverse(r.Points)
+	if r.BatchID() != key {
+		t.Fatal("a retry would reserve quota twice")
+	}
+}
