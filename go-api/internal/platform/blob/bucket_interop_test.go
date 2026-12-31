@@ -41,6 +41,13 @@ func TestSupabaseStorageInterop(t *testing.T) {
 	}
 }
 
+func TestBOSStorageInterop(t *testing.T) {
+	if !strings.HasPrefix(os.Getenv("BAIDU_OBS_ENDPOINT"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "baidu-obs" {
+		t.Fatal("use loopback BOS fixture")
+	}
+	crossRead(t, "baidu-obs")
+}
+
 func TestTOSStorageInterop(t *testing.T) {
 	if !strings.HasPrefix(os.Getenv("VOLCENGINE_TOS_ENDPOINT"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "volcengine-tos" {
 		t.Fatal("use loopback TOS fixture")

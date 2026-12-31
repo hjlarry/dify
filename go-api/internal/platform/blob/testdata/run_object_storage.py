@@ -139,6 +139,49 @@ class TOSHandler(Handler):
         )
 
 
+class BOSHandler(Handler):
+    root = ""
+    protocol = "bce"
+
+    def failure(self, status, code):
+        if code == "FileAlreadyExists":
+            code = "ObjectAlreadyExists"
+        return self.respond(
+            status,
+            json.dumps(
+                {"code": code, "message": "fixture", "requestId": "local"}
+            ).encode(),
+        )
+
+    def list_objects(self, q):
+        prefix = q["prefix"][0]
+        limit = int(q["maxKeys"][0])
+        marker = q.get("marker", [""])[0]
+        keys = sorted(
+            k
+            for k in self.server.objects
+            if k.startswith(prefix)
+            and k > marker
+            and ("delimiter" not in q or "/" not in k[len(prefix) :])
+        )
+        more = len(keys) > limit
+        keys = keys[:limit]
+        self.respond(
+            200,
+            json.dumps(
+                {
+                    "name": BUCKET,
+                    "prefix": prefix,
+                    "isTruncated": more,
+                    "nextMarker": keys[-1] if more else "",
+                    "contents": [
+                        {"key": k, "size": len(self.server.objects[k])} for k in keys
+                    ],
+                }
+            ).encode(),
+        )
+
+
 class Fixture(ThreadingHTTPServer):
     request_queue_size = 128
 
@@ -174,11 +217,25 @@ def tos_client(endpoint):
     return VolcengineTosStorage()
 
 
+def bos_client(endpoint):
+    os.environ.update(
+        STORAGE_TYPE="baidu-obs",
+        BAIDU_OBS_BUCKET_NAME=BUCKET,
+        BAIDU_OBS_ENDPOINT=endpoint,
+        BAIDU_OBS_ACCESS_KEY="local",
+        BAIDU_OBS_SECRET_KEY="test-only",
+    )
+    from extensions.storage.baidu_obs_storage import BaiduObsStorage
+
+    return BaiduObsStorage()
+
+
 def verify(api: Path, version: str):
     handler, auth, test_name = {
         "v1": (Handler, "OSS ", "Aliyun"),
         "v4": (Handler, "OSS4-HMAC-SHA256 ", "Aliyun"),
         "tos": (TOSHandler, "TOS4-HMAC-SHA256 ", "TOS"),
+        "bos": (BOSHandler, "bce-auth-v1/", "BOS"),
     }[version]
     os.environ.update(no_proxy="*", NO_PROXY="*")
     resolve = socket.getaddrinfo
@@ -198,9 +255,12 @@ def verify(api: Path, version: str):
         server.auth = auth
         Thread(target=server.serve_forever, daemon=True).start()
         endpoint = f"http://127.0.0.1:{server.server_port}"
-        source = (
-            tos_client(endpoint) if version == "tos" else oss_client(endpoint, version)
-        )
+        if version == "bos":
+            source = bos_client(endpoint)
+        elif version == "tos":
+            source = tos_client(endpoint)
+        else:
+            source = oss_client(endpoint, version)
         assert source.bucket_name == BUCKET
         source.save(OBJECT, b"from python")
         assert server.objects[handler.root + OBJECT] == b"from python"
@@ -224,7 +284,16 @@ def verify(api: Path, version: str):
             b"".join(source.load_stream("privkeys/test/private.pem"))
             == b"test-only data"
         )
-        assert not source.save_if_absent(OBJECT, b"unexpected")
+        if version == "bos":
+            # 1.21.1 pins bce-python-sdk 0.9.79. Its allowlist drops the
+            # no-overwrite header. Reproduce that bug on a disposable key only.
+            probe = "test/legacy-condition"
+            source.save(probe, b"old")
+            assert source.save_if_absent(probe, b"unexpected")
+            assert source.load_once(probe) == b"unexpected"
+            print("Confirmed legacy BOS overwrite on disposable probe")
+        else:
+            assert not source.save_if_absent(OBJECT, b"unexpected")
         assert source.load_once(OBJECT) == b"from go"
         print(test_name, version, "round trip passed")
         server.shutdown()

@@ -136,25 +136,15 @@ func (s supabaseBucket) json(ctx context.Context, method, path string, input, ou
 }
 
 func (s supabaseBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {
-	start, err := src.Seek(0, io.SeekCurrent)
+	size, err := remainingSize(src)
 	if err != nil {
 		return err
-	}
-	end, err := src.Seek(0, io.SeekEnd)
-	if err != nil {
-		return err
-	}
-	if _, err = src.Seek(start, io.SeekStart); err != nil {
-		return err
-	}
-	if end < start {
-		return errors.New("invalid Supabase upload size")
 	}
 	upsert := "true"
 	if create {
 		upsert = "false"
 	}
-	res, err := s.send(ctx, http.MethodPost, "object/"+s.bucket+"/"+key, checkedReader{ctx, src}, "application/octet-stream", end-start, upsert)
+	res, err := s.send(ctx, http.MethodPost, "object/"+s.bucket+"/"+key, checkedReader{ctx, src}, "application/octet-stream", size, upsert)
 	if err != nil {
 		return err
 	}

@@ -105,3 +105,21 @@ func (s bucketStore) list(ctx context.Context, dir string, recursive bool, visit
 		return ctx.Err()
 	})
 }
+
+func remainingSize(src io.ReadSeeker) (int64, error) {
+	start, err := src.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, err
+	}
+	end, err := src.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0, err
+	}
+	if _, err = src.Seek(start, io.SeekStart); err != nil {
+		return 0, err
+	}
+	if start < 0 || end < start {
+		return 0, errors.New("invalid upload size")
+	}
+	return end - start, nil
+}
