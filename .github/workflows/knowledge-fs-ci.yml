@@ -32,7 +32,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+          fetch-depth: 0
 
       - name: Detect KnowledgeFS changes
         id: changes
@@ -44,73 +44,9 @@ jobs:
           filters: |
             knowledge-fs:
               - '.github/actions/setup-go-api/**'
-              - 'go-api/internal/acceptance/knowledge_indexes_live_test.go'
-              - 'api/knowledge-fs-contract/**'
-              - 'api/tests/e2e_tests/knowledge_fs_vector/**'
-              - 'api/services/tidb_binding_service.py'
-              - 'api/tests/unit_tests/services/test_tidb_binding_service.py'
-              - 'api/providers/vdb/vdb-tidb-on-qdrant/**'
-              - 'api/Dockerfile'
-              - 'api/dev/generate_knowledge_fs_contract.py'
-              - 'api/dev/knowledge_fs_product_contract.py'
-              - 'api/knowledge-fs-contract.lock.json'
-              - 'api/knowledge-fs-product-operation-gaps.json'
-              - 'api/knowledge-fs-product-operations.json'
-              - 'api/**/knowledge_fs/**'
-              - 'api/**/*knowledge_fs*'
-              - 'api/**/*knowledge-fs*'
-              - 'api/.env.example'
-              - 'api/app_factory.py'
-              - 'api/commands/__init__.py'
-              - 'api/controllers/common/errors.py'
-              - 'api/controllers/console/__init__.py'
-              - 'api/controllers/console/workspace/rbac/**'
-              - 'api/controllers/inner_api/__init__.py'
-              - 'api/controllers/service_api/__init__.py'
-              - 'api/core/agent/base_agent_runner.py'
-              - 'api/core/app/apps/agent_app/runtime_request_builder.py'
-              - 'api/core/rbac/entities.py'
-              - 'api/core/tools/__base/tool_runtime.py'
-              - 'api/core/tools/builtin_tool/_position.yaml'
-              - 'api/core/workflow/node_runtime.py'
-              - 'api/core/workflow/nodes/agent_v2/runtime_request_builder.py'
-              - 'api/extensions/ext_celery.py'
-              - 'api/extensions/ext_commands.py'
-              - 'api/models/__init__.py'
-              - 'api/models/enums.py'
-              - 'api/models/model.py'
-              - 'api/repositories/workspace/workspace_repository.py'
-              - 'api/services/workspace/member_service.py'
-              - 'api/services/agent/tool_inner_service.py'
-              - 'api/services/agent/tool_runtime_gateway.py'
-              - 'api/repositories/file/tool_file_repository.py'
-              - 'api/services/enterprise/rbac_service.py'
-              - 'api/services/entities/agent_tool_inner.py'
-              - 'api/services/vector_space_admission_service.py'
-              - 'api/services/knowledge_fs/**'
-              - 'api/services/knowledge_fs_capability.py'
-              - 'api/tests/unit_tests/dev/test_generate_knowledge_fs_contract.py'
-              - 'api/tests/unit_tests/extensions/test_ext_celery.py'
-              - 'api/tests/unit_tests/models/test_agent_config_entities.py'
-              - 'api/tests/unit_tests/controllers/common/test_errors.py'
-              - 'api/tests/unit_tests/controllers/console/datasets/test_data_source.py'
-              - 'api/tests/unit_tests/controllers/console/workspace/rbac/test_roles.py'
-              - 'api/tests/unit_tests/controllers/inner_api/agent/test_tools.py'
-              - 'api/tests/unit_tests/core/agent/test_base_agent_runner.py'
-              - 'api/tests/unit_tests/core/app/apps/agent_app/test_runtime_request_builder.py'
-              - 'api/tests/unit_tests/core/workflow/nodes/agent_v2/test_runtime_request_builder.py'
-              - 'api/tests/unit_tests/core/workflow/test_node_runtime.py'
-              - 'api/tests/unit_tests/services/enterprise/test_rbac_service.py'
-              - 'api/tests/unit_tests/repositories/workspace/test_workspace_repository.py'
-              - 'api/tests/unit_tests/services/workspace/test_member_service.py'
-              - 'api/tests/unit_tests/services/workspace/test_provisioning_service.py'
-              - 'api/tests/unit_tests/services/agent/test_tool_inner_service.py'
-              - 'api/tests/unit_tests/repositories/test_tool_file_repository.py'
-              - 'api/tests/unit_tests/services/test_vector_space_admission_service.py'
-              - 'api/tests/unit_tests/services/test_knowledge_fs_capability.py'
-              - 'api/tests/unit_tests/services/knowledge_fs/test_product_operations.py'
-              - 'api/pyproject.toml'
-              - 'api/uv.lock'
+              - 'go-api/**'
+              - 'dify-agent/uv.lock'
+              - 'dify-agent/pyproject.toml'
               - 'dify-agent/src/dify_agent/layers/dify_core_tools/client.py'
               - 'dify-agent/tests/local/dify_agent/layers/dify_core_tools/test_client.py'
               - 'packages/contracts/generated/api/console/**'
@@ -143,7 +79,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node for deployment gate regression tests
@@ -154,256 +89,20 @@ jobs:
       - name: Test deployment revision gates
         run: node --test .github/scripts/knowledge-deploy-gates.test.cjs
 
-      - name: Setup UV and Python
+      - uses: ./.github/actions/setup-go-api
+      - name: Verify Go knowledge contracts and race checks
+        working-directory: go-api
+        run: |
+          python3 -B -m unittest discover -s dev -p test_knowledge_coverage.py
+          go vet ./knowledge-fs-contract ./internal/knowledge/...
+          go test -count=1 -race -timeout=30m ./knowledge-fs-contract ./internal/knowledge/...
+
+      - name: Setup UV and Python for Dify Agent
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           python-version: '3.13'
-          cache-dependency-glob: |
-            api/uv.lock
-            dify-agent/uv.lock
-
-      - name: Verify Dify dependency lock
-        working-directory: .
-        run: uv lock --project api --check
-
-      - name: Install Dify contract dependencies
-        working-directory: .
-        run: uv sync --project api --locked --dev --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant
-
-      # The standalone KnowledgeFS repository owns TypeScript, parser, image and deployment gates.
-      # This repository verifies its immutable published contract and all Dify integration code.
-      - name: Verify pinned KnowledgeFS contract
-        run: uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant python api/dev/generate_knowledge_fs_contract.py --check
-
-      - name: Collect Dify KnowledgeFS gate targets
-        working-directory: .
-        run: |
-          set -euo pipefail
-
-          target_dir="${RUNNER_TEMP:?}/knowledge-fs-ci-targets"
-          mkdir -p "$target_dir"
-
-          production_targets=()
-          add_production_target() {
-            local path="$1"
-            if [[ ! -f "$path" ]]; then
-              echo "required Dify KnowledgeFS production target is missing: $path" >&2
-              exit 1
-            fi
-            production_targets+=("$path")
-          }
-
-          while IFS= read -r -d '' path; do
-            if [[ "$path" == *knowledge_fs* ]]; then
-              add_production_target "$path"
-            fi
-          done < <(
-            find api \
-              \( -path 'api/.venv' -o -path 'api/tests' -o -path 'api/storage' \) -prune \
-              -o -type f -name '*.py' -print0
-          )
-
-          production_touchpoints=(
-            api/app_factory.py
-            api/commands/__init__.py
-            api/controllers/common/errors.py
-            api/controllers/console/__init__.py
-            api/controllers/console/datasets/datasets.py
-            api/controllers/console/workspace/rbac/__init__.py
-            api/controllers/console/workspace/rbac/members.py
-            api/controllers/console/workspace/rbac/policies.py
-            api/controllers/console/workspace/rbac/resources.py
-            api/controllers/console/workspace/rbac/roles.py
-            api/controllers/console/workspace/rbac/schemas.py
-            api/controllers/inner_api/__init__.py
-            api/controllers/service_api/__init__.py
-            api/core/agent/base_agent_runner.py
-            api/core/app/apps/agent_app/runtime_request_builder.py
-            api/core/rbac/entities.py
-            api/core/tools/__base/tool_runtime.py
-            api/core/workflow/node_runtime.py
-            api/core/workflow/nodes/agent_v2/runtime_request_builder.py
-            api/extensions/ext_celery.py
-            api/extensions/ext_commands.py
-            api/models/__init__.py
-            api/models/enums.py
-            api/models/model.py
-            api/repositories/workspace/workspace_repository.py
-            api/services/workspace/member_service.py
-            api/services/agent/tool_inner_service.py
-            api/services/agent/tool_runtime_gateway.py
-            api/repositories/file/tool_file_repository.py
-            api/services/enterprise/rbac_service.py
-            api/services/entities/agent_tool_inner.py
-            api/services/vector_space_admission_service.py
-            api/services/tidb_binding_service.py
-            api/providers/vdb/vdb-tidb-on-qdrant/src/dify_vdb_tidb_on_qdrant/tidb_service.py
-            api/providers/vdb/vdb-tidb-on-qdrant/src/dify_vdb_tidb_on_qdrant/tidb_on_qdrant_vector.py
-          )
-          for path in "${production_touchpoints[@]}"; do
-            add_production_target "$path"
-          done
-          printf '%s\0' "${production_touchpoints[@]}" > "$target_dir/glue-files"
-
-          if ((${#production_targets[@]} == 0)); then
-            echo "Dify KnowledgeFS production target set is empty" >&2
-            exit 1
-          fi
-          printf '%s\0' "${production_targets[@]}" > "$target_dir/production-files"
-
-          test_targets=()
-          add_test_target() {
-            local path="$1"
-            if [[ ! -f "$path" ]]; then
-              echo "required Dify KnowledgeFS unit test is missing: $path" >&2
-              exit 1
-            fi
-            test_targets+=("$path")
-          }
-
-          while IFS= read -r -d '' path; do
-            if [[ "$path" == *knowledge_fs* ]]; then
-              add_test_target "$path"
-            fi
-          done < <(find api/tests/unit_tests api/tests/e2e_tests/contracts api/tests/helpers/unit -type f -name '*.py' -print0)
-
-          test_touchpoints=(
-            api/tests/unit_tests/extensions/test_ext_celery.py
-            api/tests/unit_tests/models/test_agent_config_entities.py
-            api/tests/unit_tests/controllers/common/test_errors.py
-            api/tests/unit_tests/controllers/console/agent/test_api_access.py
-            api/tests/unit_tests/controllers/console/datasets/test_data_source.py
-            api/tests/unit_tests/controllers/console/datasets/test_datasets.py
-            api/tests/unit_tests/controllers/console/test_wraps.py
-            api/tests/unit_tests/controllers/console/workspace/rbac/test_roles.py
-            api/tests/unit_tests/controllers/inner_api/agent/test_tools.py
-            api/tests/unit_tests/core/agent/test_base_agent_runner.py
-            api/tests/unit_tests/core/app/apps/agent_app/test_runtime_request_builder.py
-            api/tests/unit_tests/core/workflow/nodes/agent_v2/test_runtime_request_builder.py
-            api/tests/unit_tests/core/workflow/test_node_runtime.py
-            api/tests/unit_tests/core/workflow/test_structured_output_compatibility.py
-            api/tests/unit_tests/services/enterprise/test_rbac_service.py
-            api/tests/unit_tests/repositories/workspace/test_workspace_repository.py
-            api/tests/unit_tests/services/workspace/test_member_service.py
-            api/tests/unit_tests/services/workspace/test_provisioning_service.py
-            api/tests/unit_tests/services/agent/test_tool_inner_service.py
-            api/tests/unit_tests/repositories/test_tool_file_repository.py
-            api/tests/unit_tests/services/test_vector_space_admission_service.py
-            api/tests/unit_tests/services/test_tidb_binding_service.py
-          )
-          for path in "${test_touchpoints[@]}"; do
-            add_test_target "$path"
-          done
-
-          required_test_scopes=(
-            /commands/
-            /configs/
-            /controllers/
-            /core/agent/
-            /core/app/apps/agent_app/
-            /core/workflow/
-            /dev/
-            /extensions/
-            /models/
-            /repositories/
-            /services/
-            /tasks/
-          )
-          for required_scope in "${required_test_scopes[@]}"; do
-            scope_found=false
-            for path in "${test_targets[@]}"; do
-              if [[ "$path" == *"$required_scope"* ]]; then
-                scope_found=true
-                break
-              fi
-            done
-            if [[ "$scope_found" != true ]]; then
-              echo "required Dify KnowledgeFS test scope is empty: $required_scope" >&2
-              exit 1
-            fi
-          done
-
-          if ((${#test_targets[@]} == 0)); then
-            echo "Dify KnowledgeFS unit test target set is empty" >&2
-            exit 1
-          fi
-          printf '%s\0' "${test_targets[@]}" > "$target_dir/unit-test-files"
-
-      - name: Lint Dify KnowledgeFS integration
-        working-directory: .
-        run: |
-          set -euo pipefail
-          targets=()
-          while IFS= read -r -d '' path; do
-            targets+=("$path")
-          done < "${RUNNER_TEMP:?}/knowledge-fs-ci-targets/production-files"
-          if ((${#targets[@]} == 0)); then
-            echo "Dify KnowledgeFS production target manifest is empty" >&2
-            exit 1
-          fi
-          uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant --dev ruff format --check "${targets[@]}"
-          uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant --dev ruff check "${targets[@]}"
-
-      - name: Type-check Dify KnowledgeFS integration
-        working-directory: .
-        run: |
-          set -euo pipefail
-          targets=()
-          while IFS= read -r -d '' path; do
-            targets+=("$path")
-          done < "${RUNNER_TEMP:?}/knowledge-fs-ci-targets/production-files"
-          if ((${#targets[@]} == 0)); then
-            echo "Dify KnowledgeFS production target manifest is empty" >&2
-            exit 1
-          fi
-          UV_NO_SYNC=1 PYREFLY_OUTPUT_FORMAT=github ./dev/pyrefly-check-local "${targets[@]}"
-
-      - name: Test Dify KnowledgeFS unit surface
-        working-directory: .
-        env:
-          COVERAGE_FILE: ${{ runner.temp }}/dify-knowledge-fs.coverage
-        run: |
-          set -euo pipefail
-          targets=()
-          while IFS= read -r -d '' path; do
-            targets+=("$path")
-          done < "${RUNNER_TEMP:?}/knowledge-fs-ci-targets/unit-test-files"
-          if ((${#targets[@]} == 0)); then
-            echo "Dify KnowledgeFS unit test target manifest is empty" >&2
-            exit 1
-          fi
-          uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant --dev coverage run --branch --source=api -m pytest "${targets[@]}" --no-cov -q
-
-      - name: Enforce Dify KnowledgeFS focused coverage
-        working-directory: .
-        env:
-          COVERAGE_FILE: ${{ runner.temp }}/dify-knowledge-fs.coverage
-          KNOWLEDGE_FS_COVERAGE_BASE: >-
-            ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
-        run: |
-          set -euo pipefail
-          report="${RUNNER_TEMP:?}/dify-knowledge-fs-coverage.json"
-          coverage_base="$KNOWLEDGE_FS_COVERAGE_BASE"
-          if [[ "$GITHUB_EVENT_NAME" == 'push' && "$GITHUB_REF" == 'refs/heads/deploy/konwledge' ]]; then
-            latest_merge="$(git rev-list --first-parent --merges --max-count=1 "${coverage_base}..HEAD")"
-            if [[ -n "$latest_merge" ]]; then
-              # Mainline syncs are already gated on main; cover deployment-branch
-              # changes made after the newest sync instead of the merged diff.
-              coverage_base="$latest_merge"
-            fi
-          fi
-          uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant --dev coverage json --show-contexts -o "$report"
-          uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant --dev python api/dev/check_knowledge_fs_coverage.py \
-            --coverage-json "$report" \
-            --glue-manifest "${RUNNER_TEMP:?}/knowledge-fs-ci-targets/glue-files" \
-            --base "$coverage_base" \
-            --minimum 90 \
-            --glue-minimum 90
-
-      - name: Verify Dify KnowledgeFS contract
-        working-directory: .
-        run: uv run --project api --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate --group vdb-tidb-on-qdrant python api/dev/generate_knowledge_fs_contract.py --check
+          cache-dependency-glob: dify-agent/uv.lock
 
       - name: Verify Dify Agent dependency lock
         working-directory: .
@@ -521,17 +220,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
       - uses: ./.github/actions/setup-go-api
       - name: Wait for vector services
         run: |
           for url in http://127.0.0.1:8080/v1/.well-known/ready http://127.0.0.1:6333/; do
             curl -fsS --retry 60 --retry-delay 2 --retry-connrefused --max-time 5 "$url" >/dev/null
           done
-      - name: Test both index generations through the Go HTTP bridge
+      - name: Test both native index generations and enforce focused Go coverage
         working-directory: go-api
         env:
           DIFY_TEST_QDRANT_HOST: 127.0.0.1
           DIFY_TEST_ELASTICSEARCH_HOST: 127.0.0.1
           DIFY_TEST_WEAVIATE_HOST: 127.0.0.1
-        run: go test -race -tags vectorinterop -count=1 -timeout=15m -v ./internal/acceptance -run '^TestKnowledgeFSNativeIndexes$'
+          KNOWLEDGE_FS_COVERAGE_BASE: >-
+            ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == 'push' && "$GITHUB_REF" == 'refs/heads/deploy/konwledge' && "$KNOWLEDGE_FS_COVERAGE_BASE" =~ [1-9a-f] ]]; then
+            # Ignore already-tested mainline changes before the latest branch sync.
+            latest_merge="$(git rev-list --first-parent --merges --max-count=1 "${KNOWLEDGE_FS_COVERAGE_BASE}..HEAD")"
+            export KNOWLEDGE_FS_COVERAGE_BASE="${latest_merge:-$KNOWLEDGE_FS_COVERAGE_BASE}"
+          fi
+          python3 -B dev/check_knowledge_coverage.py

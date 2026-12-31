@@ -160,6 +160,15 @@ The external service can use the Dify `/inner/api/knowledge-fs/vectors` and `/in
 
 To repeat the [native index CI checks](../.github/workflows/knowledge-fs-ci.yml), start the three disposable services defined in that workflow. Set `DIFY_TEST_QDRANT_HOST`, `DIFY_TEST_ELASTICSEARCH_HOST` and `DIFY_TEST_WEAVIATE_HOST` to their host names or IPv4 addresses. Run `go test -race -tags vectorinterop -count=1 -timeout=15m ./internal/acceptance -run '^TestKnowledgeFSNativeIndexes$'` from `go-api/`. The test creates and drops random collections through unauthenticated test endpoints. It checks all four vector kinds, both full-text formats, scoped authorization, retry and deletion.
 
+For the full KnowledgeFS gate, keep the same three isolated servers running and run
+`python3 -B dev/check_knowledge_coverage.py` from `go-api/`. This combines Go unit
+test coverage with instrumented API and Worker processes. Each executable block
+counts once across binaries. Both core and integration files must reach 90% Go
+statement coverage. Set `KNOWLEDGE_FS_COVERAGE_BASE` to a local base commit to
+also enforce 90% on integration blocks intersecting changed lines in HEAD.
+These percentages use Go statement counts and cannot be compared directly
+with historical Python line and branch reports.
+
 For Elasticsearch, set `ELASTICSEARCH_HOST`, `ELASTICSEARCH_PORT`, `ELASTICSEARCH_USERNAME` and `ELASTICSEARCH_PASSWORD`. Cloud uses `ELASTICSEARCH_USE_CLOUD=true`, `ELASTICSEARCH_CLOUD_URL` and `ELASTICSEARCH_API_KEY`. HTTPS requires a trusted server certificate. Supply a private CA with `ELASTICSEARCH_CA_CERTS`. The Go client verifies certificates even for older deployments with `ELASTICSEARCH_VERIFY_CERTS=false`. The bridge uses strict mappings and an explicit refresh acknowledgement. Use a vector dimension no larger than 4096.
 
 When using Weaviate for `database-fts@2`, enable `ENABLE_TOKENIZER_GSE_CH=true` and verify the Chinese dictionary actually loads before indexing. With the Linux 1.39.13 image, we mounted the matching go-ego/gse v0.80.3 `data/dict/zh` directory read-only at `/github.com/go-ego/gse@v0.80.3/data/dict/zh`. Check the path in your image's startup log and verify a Chinese-only search. An accepted schema and a successful mixed-language search can both mask a missing dictionary. Retest previously indexed content after correcting a tokenizer installation.
