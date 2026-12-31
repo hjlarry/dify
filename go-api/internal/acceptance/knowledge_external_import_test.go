@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,9 +27,9 @@ import (
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
 
-// The mock plugin returns one selected website page and one semantic
-// chunk. The real API, compiler, storage and vector adapters handle both.
-func importDaemon(t *testing.T) *mock.Daemon {
+// The mock plugin returns the selected website page and semantic boundaries.
+// The real API, compiler, storage and vector adapters handle both.
+func importDaemon(t *testing.T, splitUnits bool) *mock.Daemon {
 	t.Helper()
 	src, vec := sourceDaemon(t), pluginVectorDaemon(t)
 	sources, _ := url.Parse(src.URL)
@@ -58,7 +60,20 @@ func importDaemon(t *testing.T) *mock.Daemon {
 			}
 			ids := unit.FindAllString(string(b), -1)
 			if len(ids) > 0 {
-				payload, _ := json.Marshal(object{"chunks": []object{{"startUnitId": ids[0], "endUnitId": ids[len(ids)-1], "entities": []any{}, "relations": []any{}, "sectionPath": nil, "sectionSummary": nil}}})
+				chunk := func(first, last string) object {
+					return object{"startUnitId": first, "endUnitId": last, "entities": []any{}, "relations": []any{}, "sectionPath": nil, "sectionSummary": nil}
+				}
+				chunks := []object{chunk(ids[0], ids[len(ids)-1])}
+				// A long document gets one chunk for each distinct source unit.
+				// The prompt also repeats the first and last ID in instructions.
+				if splitUnits {
+					slices.Sort(ids)
+					chunks = nil
+					for _, id := range slices.Compact(ids) {
+						chunks = append(chunks, chunk(id, id))
+					}
+				}
+				payload, _ := json.Marshal(object{"chunks": chunks})
 				mock.Send(w, mock.Delta(0, string(payload), "stop", object{"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}))
 				return
 			}
@@ -71,23 +86,27 @@ func importDaemon(t *testing.T) *mock.Daemon {
 	return src
 }
 
+func externalSpaceInput(name, slug, key string) object {
+	model := func(name string) object {
+		return object{"pluginId": "langgenius/demo", "provider": "demo", "model": name}
+	}
+	return object{"name": name, "slug": slug, "idempotency_key": key,
+		"embedding": model("vector"), "retrieval": object{"defaultMode": "fast", "topK": 10, "reasoningModel": model("test-chat"), "rerank": object{"enabled": true, "model": model("ranking")}, "scoreThreshold": object{"enabled": false}},
+	}
+}
+
 func TestKnowledgeFSExternalImport(t *testing.T) {
 	host := os.Getenv("KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST")
 	if host == "" {
 		t.Fatal("set KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST to an isolated Elasticsearch cluster")
 	}
 	db := pgtest.Open(t)
-	d := isolated(t, db, importDaemon(t))
+	d := isolated(t, db, importDaemon(t, false))
 	pool := startExternalKnowledge(t, d, host)
 	d.openModel()
 	d.bindSource("web")
-	model := func(name string) object {
-		return object{"pluginId": "langgenius/demo", "provider": "demo", "model": name}
-	}
-	input := object{"name": "Source import", "slug": "initial-import", "idempotency_key": "first-page",
-		"embedding": model("vector"), "retrieval": object{"defaultMode": "fast", "topK": 10, "reasoningModel": model("test-chat"), "rerank": object{"enabled": true, "model": model("ranking")}, "scoreThreshold": object{"enabled": false}},
-		"initial_source": object{"kind": "website_crawl", "name": "Demo", "provider": "web", "pluginId": sourcePluginID, "datasource": "entry", "parameters": object{"url": "https://unit.test"}, "root_url": "https://unit.test", "crawl_options": object{}, "selection": []object{{"source_url": "https://unit.test"}}},
-	}
+	input := externalSpaceInput("Source import", "initial-import", "first-page")
+	input["initial_source"] = object{"kind": "website_crawl", "name": "Demo", "provider": "web", "pluginId": sourcePluginID, "datasource": "entry", "parameters": object{"url": "https://unit.test"}, "root_url": "https://unit.test", "crawl_options": object{}, "selection": []object{{"source_url": "https://unit.test"}}}
 	created := d.JSON("POST", "knowledge-fs/spaces", input, 202)
 	if created["model_setup_required"] != false || created["state"] != "provisioning" {
 		t.Fatal(created)
@@ -698,5 +717,83 @@ func (d *deployment) checkWorkflowMiss(pool *pgxpool.Pool, control, remote strin
  (SELECT count(*) FROM failed_queries WHERE knowledge_space_id=$1 AND query=$2)`, remote, query, first.Event.Trace).Scan(&traces, &admitted, &classified)
 	if err != nil || traces != 1 || admitted != 2 || classified != 0 {
 		t.Fatal(err, traces, admitted, classified)
+	}
+}
+
+// spec: knowledge-agent-access/reading-a-long-document
+func TestKnowledgeFSExternalDocumentCursor(t *testing.T) {
+	host := os.Getenv("KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST")
+	if host == "" {
+		t.Fatal("set KNOWLEDGE_FS_TEST_ELASTICSEARCH_HOST to an isolated Elasticsearch cluster")
+	}
+	db := pgtest.Open(t)
+	d := isolated(t, db, importDaemon(t, true))
+	startExternalKnowledge(t, d, host)
+	d.openModel()
+	const root = "knowledge-fs/spaces"
+	created := d.JSON("POST", root, externalSpaceInput("Reading", "paging", "paging"), 202)
+	control := created["control_space_id"].(string)
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL=http://127.0.0.1:1", "ENTERPRISE_API_SECRET_KEY=local-enterprise")
+	d.start("worker")
+	d.await("provisioned knowledge base", func() bool {
+		var state string
+		if err := db.QueryRow(t.Context(), "SELECT state FROM knowledge_fs_control_spaces WHERE id=$1", control).Scan(&state); err != nil || state == "failed" {
+			t.Fatal(state, err)
+		}
+		return state == "active"
+	})
+	const sentence = "Cursor passage %03d in the reading test."
+	var body strings.Builder
+	for i := 1; i <= 55; i++ {
+		fmt.Fprintf(&body, sentence+"\n\n", i)
+	}
+	uploaded := d.consoleArchive(root+"/"+control+"/documents", "Reading.md", []byte(body.String()), 202)
+	doc := uploaded["logical_document_id"].(string)
+	job := uploaded["compilation_job"].(object)["id"].(string)
+	d.awaitFor("compiled long document", 90*time.Second, func() bool {
+		row := d.spaceRequest("", "GET", "spaces/"+control+"/jobs/"+job, nil, "", 200)
+		if row["stage"] == "failed" || row["stage"] == "canceled" {
+			t.Fatal(row["stage"], row["failure"])
+		}
+		return row["stage"] == "published"
+	})
+	token := d.JSON("POST", "knowledge-fs/agent-access/tokens", object{"name": "Reader", "knowledge_base_ids": []string{control}}, 201)["token"].(string)
+	read := func(args object) object {
+		t.Helper()
+		msg := object{"method": "tools/call", "jsonrpc": "2.0", "id": 1, "params": object{"name": "read_document", "arguments": args}}
+		result := d.json(token, "POST", "/openapi/v1/mcp/knowledge", msg, 200)["result"].(object)
+		if result["isError"] == true {
+			t.Fatal(result["content"])
+		}
+		page := result["structuredContent"].(object)
+		if page["documentId"] != doc || page["revision"] != 1.0 {
+			t.Fatal("wrong document revision")
+		}
+		return page
+	}
+	first := read(object{"knowledgeBaseId": control, "documentId": doc})
+	if first["nextCursor"] == nil || len(first["passages"].([]any)) != 50 {
+		t.Fatal("first page", len(first["passages"].([]any)), first["nextCursor"])
+	}
+	last := read(object{"knowledgeBaseId": control, "documentId": doc, "revision": first["revision"], "cursor": first["nextCursor"]})
+	if last["nextCursor"] != nil || len(last["passages"].([]any)) != 5 {
+		t.Fatal("last page", len(last["passages"].([]any)))
+	}
+	seen := map[string]bool{}
+	texts := map[string]bool{}
+	for _, page := range []object{first, last} {
+		for _, row := range page["passages"].([]any) {
+			p := row.(object)
+			seen[p["nodeId"].(string)] = true
+			texts[strings.TrimSpace(p["text"].(string))] = true
+		}
+	}
+	if len(seen) != 55 {
+		t.Fatal("duplicate passages", len(seen))
+	}
+	for i := 1; i <= 55; i++ {
+		if !texts[fmt.Sprintf(sentence, i)] {
+			t.Fatal("missing passage", i)
+		}
 	}
 }

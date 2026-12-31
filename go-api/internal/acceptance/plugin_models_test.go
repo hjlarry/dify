@@ -95,16 +95,22 @@ func pluginVectorDaemon(t *testing.T) *mock.Daemon {
 		}
 		switch c.Path {
 		case "dispatch/text_embedding/invoke", "dispatch/multimodal_embedding/invoke":
-			if texts, _ := data["texts"].([]any); len(texts) > 0 && texts[0] == "rate-limit" {
+			texts, _ := data["texts"].([]any)
+			if len(texts) > 0 && texts[0] == "rate-limit" {
 				http.Error(w, "internal details", 429)
 				return
 			}
-			if docs, ok := data["documents"].([]any); ok {
+			docs, _ := data["documents"].([]any)
+			if len(docs) > 0 {
 				if _, ok := docs[0].(object)["file_id"]; ok {
 					t.Error("null file id retained")
 				}
 			}
-			mock.Send(w, object{"model": "actual", "embeddings": [][]float64{{0.1, 0.3}}, "usage": object{"tokens": 3, "total_tokens": 3, "currency": "USD", "latency": 0.03, "unit_price": 0.1, "price_unit": "0.001", "total_price": 0, "extra": "hidden"}, "extra": "hidden"})
+			vectors := make([][]float64, max(len(texts), len(docs)))
+			for i := range vectors {
+				vectors[i] = []float64{0.1, 0.3}
+			}
+			mock.Send(w, object{"model": "actual", "embeddings": vectors, "usage": object{"tokens": 3, "total_tokens": 3, "currency": "USD", "latency": 0.03, "unit_price": 0.1, "price_unit": "0.001", "total_price": 0, "extra": "hidden"}, "extra": "hidden"})
 		case "dispatch/rerank/invoke":
 			mock.Send(w, object{"model": "ranking", "docs": []object{{"index": 1, "text": "two", "score": 0.95, "extra": "hidden"}}})
 		default:
@@ -141,6 +147,10 @@ func TestPluginVectors(t *testing.T) {
 		if data["model"] != "actual" || data["usage"].(object)["unit_price"] != "0.1" || len(data["embeddings"].([]any)) != 1 {
 			t.Fatal(data)
 		}
+	}
+	batch := call("text-embedding", "vector", object{"texts": []string{"one", "two", "three"}}, 200)
+	if batch["error"] != "" || len(batch["data"].(object)["embeddings"].([]any)) != 3 {
+		t.Fatal(batch)
 	}
 	call("multimodal-embedding", "vector", object{"documents": []object{{"content": "one", "content_type": "text", "extra": true}}}, 400)
 	call("text-embedding", "vector", object{"texts": []any{true}}, 400)
