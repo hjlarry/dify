@@ -16,7 +16,7 @@ func (s *Store) datasetCollection(backend, dataset string) string {
 	name := cmp.Or(s.VectorPrefix, "Vector_index") + "_" + strings.ReplaceAll(dataset, "-", "_") + "_Node"
 	// These 1.21.1 factories lowercased the name before persisting class_prefix.
 	switch backend {
-	case "pgvecto-rs", "chroma", "opensearch", "upstash":
+	case "pgvecto-rs", "chroma", "opensearch", "upstash", "tidb_vector":
 		return strings.ToLower(name)
 	default:
 		return name

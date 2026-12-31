@@ -78,3 +78,53 @@ func TestMatrixOneAtomicReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTiDBVectorSQL(t *testing.T) {
+	v, k, m := matrixOneTest(t)
+	v.Backend, k.Backend = "tidb_vector", "tidb_vector"
+	ctx := t.Context()
+	meta := `{"doc_id":"node","dataset_id":"own","document_id":"doc"}`
+	hits := func(score float64) *sqlmock.Rows {
+		return sqlmock.NewRows([]string{"id", "text", "meta", "distance"}).AddRow("node", "Dify", meta, score)
+	}
+	q := domain.VectorQuery{Text: "paragraph", Limit: 5, Documents: []string{"doc"}, Threshold: .7}
+	if rows, err := v.Search(ctx, k, q); err != nil || len(rows) > 0 {
+		t.Fatal("disabled fulltext", rows, err)
+	}
+	q.Vector = []float64{1, 0}
+	m.ExpectQuery("SELECT id,text,meta,VEC_COSINE_DISTANCE.*FROM .shared. WHERE .*dataset_id.*AND document_id IN .*ORDER BY distance ASC LIMIT").WithArgs("[1,0]", "own", "doc", 5).WillReturnRows(hits(.25))
+	if rows, err := v.Search(ctx, k, q); err != nil || len(rows) != 1 || rows[0].Score != .75 {
+		t.Fatal("cosine", rows, err)
+	}
+	v.FullText = true
+	q.Vector = nil
+	q.Text = "a'b"
+	m.ExpectQuery(`SELECT id,text,meta,FTS_MATCH_WORD\(\?,text\).*FROM .shared. WHERE .*dataset_id.*AND FTS_MATCH_WORD\(\?,text\) AND document_id IN .* ORDER BY distance DESC LIMIT`).WithArgs(q.Text, "own", q.Text, "doc", 5).WillReturnRows(hits(1.25))
+	if rows, err := v.Search(ctx, k, q); err != nil || len(rows) != 1 || rows[0].Score != 1.25 {
+		t.Fatal("BM25", rows, err)
+	}
+	c, err := v.open(ctx, k, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for _, count := range []int{0, 1} {
+		m.ExpectExec(`CREATE TABLE IF NOT EXISTS .shared. .*doc_id .*document_id .*VECTOR<FLOAT>\(2\).*VEC_COSINE_DISTANCE.*HNSW, FULLTEXT INDEX idx_text.*MULTILINGUAL`).WillReturnResult(sqlmock.NewResult(0, 0))
+		m.ExpectQuery("SELECT COUNT.*FROM INFORMATION_SCHEMA.STATISTICS").WithArgs("shared").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(count))
+		if count == 0 {
+			m.ExpectExec("ALTER TABLE .shared. ADD FULLTEXT INDEX idx_text").WillReturnError(&mysql.MySQLError{Number: 1061})
+		}
+		if err := c.ensure(ctx, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTiDBVectorInvalidCA(t *testing.T) {
+	v := &MySQLVector{Backend: "tidb_vector", Host: "127.0.0.1", Port: 4000, Database: "test", User: "test", CAFile: t.TempDir() + "/missing.pem"}
+	defer v.Close()
+	k := domain.Index{Backend: "tidb_vector", Tenant: "tenant", Dataset: "own", Collection: "valid"}
+	if _, err := v.Search(t.Context(), k, domain.VectorQuery{Limit: 1, Vector: []float64{1}}); !errors.Is(err, domain.ErrVectorRoute) {
+		t.Fatal(err)
+	}
+}
