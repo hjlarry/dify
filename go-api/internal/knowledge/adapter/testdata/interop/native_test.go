@@ -1,6 +1,7 @@
 package interop
 
 import (
+	"net/netip"
 	"os"
 	"strconv"
 	"testing"
@@ -28,6 +29,27 @@ func TestNativeVectorStore(t *testing.T) {
 		store = adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: url}}
 	case "weaviate":
 		store = adapter.Weaviate{Endpoint: domain.VectorEndpoint{URL: url}}
+	case "elasticsearch":
+		store = adapter.Elasticsearch{Host: url, User: "elastic", Password: key, TimeoutMS: 15000}
+	case "milvus":
+		store = adapter.Milvus{URI: url, Token: "root:Milvus", Hybrid: true, Analyzer: `{"type":"standard"}`}
+	case "couchbase":
+		// Couchbase advertises several ports on its private Docker bridge.
+		ip, err := netip.ParseAddr(os.Getenv("VDB_TEST_COUCHBASE_IP"))
+		if err != nil || !ip.IsPrivate() || !ip.Is4() {
+			t.Fatal("expected the test container's private IPv4 address")
+		}
+		v := &adapter.Couchbase{ConnectionString: "couchbase://" + ip.String(), User: "Administrator", Password: key, Bucket: "dify", Scope: "_default"}
+		t.Cleanup(v.Close)
+		store = couchProbe{v, map[string]int{}}
+	case "oceanbase":
+		v := &adapter.MySQLVector{Host: host, Port: port, User: "root@test", Password: key, Database: "dify_interop", Backend: driver, FullText: true, OceanBase: adapter.OceanBaseOptions{EFSearch: 80, BatchSize: 28, RefreshThreshold: 200}}
+		t.Cleanup(v.Close)
+		store = v
+	case "pgvecto-rs":
+		v := &adapter.PGVectoRS{VectorDatabase: adapter.VectorDatabase{Host: host, Port: port, User: "postgres", Password: key, Database: "postgres", Min: 1, Max: 3}}
+		t.Cleanup(v.Close)
+		store = v
 	case "pgvector":
 		v := &adapter.PGVector{VectorDatabase: adapter.VectorDatabase{Host: host, Port: port, User: "postgres", Password: key, Database: "postgres", Min: 1, Max: 3}}
 		t.Cleanup(v.Close)
