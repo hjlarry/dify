@@ -197,6 +197,12 @@ func (a API) upload(w http.ResponseWriter, r *http.Request, scope domain.Scope) 
 		return domain.ErrForbidden
 	}
 	u, err := files.Save(r.Context(), scope, *input, dataset)
+	if errors.Is(err, domain.ErrBlocked) {
+		// Only Console uploads include the rejected extension in the response.
+		blocked := *domain.ErrBlocked
+		blocked.Message = "File extension '" + strings.ToLower(path.Ext(input.Name)) + "' is not allowed for security reasons"
+		return &blocked
+	}
 	return respond(w, 201, u.Response(), err)
 }
 

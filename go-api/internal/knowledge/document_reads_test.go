@@ -45,6 +45,14 @@ func TestLegacyDocumentReadProjections(t *testing.T) {
 		t.Fatal(res)
 	}
 	scope := root + "/" + did
+	for _, value := range []string{"", "other", "ALL"} {
+		path := scope + "?metadata=" + value
+		for _, body := range []object{c.JSON("GET", "datasets"+path, nil, 400), c.call(key, "GET", path, nil, 400)} {
+			if body["code"] != "invalid_metadata" || body["message"] != "Invalid metadata value: "+value {
+				t.Fatal(value, body)
+			}
+		}
+	}
 	detail := c.call(key, "GET", scope+"?metadata=without", nil, 200)
 	if _, ok := detail["doc_type"]; ok || detail["data_source_info"].(object)["upload_file"].(object)["id"] != file || detail["average_segment_length"] != 42.0 {
 		t.Fatal(detail)

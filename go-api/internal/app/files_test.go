@@ -60,8 +60,15 @@ func TestFileUploadAndPreview(t *testing.T) {
 	if doc := send("/v1", "note.txt", "", 415); doc["code"] != "unsupported_file_type" {
 		t.Fatal(doc)
 	}
-	if doc := send("/api", "bad.exe", "application/octet-stream", 400); doc["code"] != "file_extension_blocked" {
-		t.Fatal(doc)
+	for _, base := range []string{"/console/api", "/api", "/v1"} {
+		doc := send(base, "bad.EXE", "application/octet-stream", 400)
+		want := "The file extension is blocked for security reasons."
+		if base == "/console/api" {
+			want = "File extension '.exe' is not allowed for security reasons"
+		}
+		if doc["code"] != "file_extension_blocked" || doc["message"] != want {
+			t.Fatal(base, doc)
+		}
 	}
 	for _, base := range []string{"/v1", "/api"} {
 		d := send(base, "文件.txt", "text/plain", 201)

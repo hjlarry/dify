@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
@@ -51,13 +52,13 @@ func (a API) listDocuments(w http.ResponseWriter, r *http.Request, s domain.Scop
 	return respond(w, 200, out, err)
 }
 func (a API) getDocument(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	field := r.URL.Query().Get("metadata")
-	switch field {
-	case "":
-		field = "all"
-	case "all", "only", "without":
-	default:
-		return domain.Invalid("Invalid metadata value.")
+	query := r.URL.Query()
+	field := "all"
+	if query.Has("metadata") {
+		field = query.Get("metadata")
+		if field != "all" && field != "only" && field != "without" {
+			return identity.Reject(400, "invalid_metadata", "Invalid metadata value: "+field)
+		}
 	}
 	out, err := a.Service.Store.Document(r.Context(), s, r.PathValue("document"), field)
 	return respond(w, 200, out, err)
