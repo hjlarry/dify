@@ -1,0 +1,50 @@
+package interop
+
+import (
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+func TestStoredMatrixOne(t *testing.T) {
+	u, err := url.Parse(os.Getenv("VDB_TEST_HTTP"))
+	db := os.Getenv("VDB_TEST_DATABASE")
+	if err != nil || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(db, "dify_interop_") {
+		t.Fatal("use the disposable MatrixOne fixture")
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &adapter.MySQLVector{Backend: "matrixone", Host: u.Hostname(), Port: port, User: "dump", Password: os.Getenv("VDB_TEST_KEY"), Database: db}
+	t.Cleanup(v.Close)
+	k := domain.Index{Backend: "matrixone", Tenant: "test", Dataset: original, Collection: "LegacyCollection"}
+	ctx := t.Context()
+	empty := k
+	empty.Collection = "NotCreated"
+	if err := v.VerifyAndPrune(ctx, empty, nil); err != nil {
+		t.Fatal("empty migration", err)
+	}
+	if err := v.Delete(ctx, empty, []string{node}); err != nil {
+		t.Fatal("idempotent delete", err)
+	}
+	exerciseStore(t, v, k)
+	foreign := k
+	foreign.Dataset = other
+	p := domain.Point{VectorMetadata: domain.VectorMetadata{Node: node, Document: other, Dataset: other}, Vector: []float64{1, 0}, Content: "conflict"}
+	if err := v.Upsert(ctx, foreign, []domain.Point{p}); err == nil {
+		t.Fatal("duplicate ID replaced a foreign row")
+	}
+	if err := v.Delete(ctx, foreign, []string{node}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := v.Search(ctx, k, domain.VectorQuery{Vector: []float64{1, 0}, Limit: 1})
+	if err != nil || len(rows) != 1 || rows[0].Content != "Dify workflow" || rows[0].Score != 1 {
+		t.Fatal(rows, err)
+	}
+}

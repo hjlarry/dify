@@ -27,7 +27,7 @@ class Index(BaseHTTPRequestHandler):
             elif match := re.fullmatch(r"dataset_id = '([\w-]+)'", clause):
                 rows = [x for x in rows if x["metadata"]["dataset_id"] == match[1]]
             elif match := re.fullmatch(
-                r"(document_id|doc_id) IN \(([^()]+)\)", clause, re.I
+                r"(document_id|doc_id) IN \(([^()]+)\)", clause, re.IGNORECASE
             ):
                 ids = {s.strip(" '") for s in match[2].split(",")}
                 rows = [x for x in rows if x["metadata"][match[1]] in ids]
