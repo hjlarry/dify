@@ -229,6 +229,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			Hybrid: !strings.EqualFold(os.Getenv("MILVUS_ENABLE_HYBRID_SEARCH"), "false"), Analyzer: os.Getenv("MILVUS_ANALYZER_PARAMS"),
 			Secure: strings.EqualFold(os.Getenv("MILVUS_SECURE"), "true"), ServerPEM: os.Getenv("MILVUS_SERVER_PEM_PATH"), ServerName: os.Getenv("MILVUS_SERVER_NAME"),
 		},
+		"myscale":    adapter.MyScale{Host: cmp.Or(os.Getenv("MYSCALE_HOST"), "localhost"), Port: setting("MYSCALE_PORT", 8123), User: cmp.Or(os.Getenv("MYSCALE_USER"), "default"), Password: os.Getenv("MYSCALE_PASSWORD"), Database: cmp.Or(os.Getenv("MYSCALE_DATABASE"), "default"), FTSParams: os.Getenv("MYSCALE_FTS_PARAMS")},
 		"analyticdb": analyticStore(),
 		"hologres": &adapter.Hologres{
 			VectorDatabase: adapter.VectorDatabase{Host: os.Getenv("HOLOGRES_HOST"), Port: setting("HOLOGRES_PORT", 80),

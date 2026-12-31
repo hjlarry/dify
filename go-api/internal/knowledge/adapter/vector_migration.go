@@ -169,3 +169,41 @@ func (v Weaviate) VerifyAndPrune(ctx context.Context, k domain.Index, nodes []st
 func (v *PGVector) StageMigrationPoints(ctx context.Context, k domain.Index, points []domain.Point) error {
 	return v.Upsert(ctx, k, points)
 }
+
+// vectorInventory validates a complete, dataset-scoped scan before allowing
+// cleanup on stores whose physical key is the node ID.
+type vectorInventory struct {
+	remaining map[string]bool
+	stale     []string
+}
+
+func newVectorInventory(nodes []string) (*vectorInventory, error) {
+	v := &vectorInventory{remaining: make(map[string]bool, len(nodes))}
+	for _, id := range nodes {
+		if id == "" || v.remaining[id] {
+			return nil, domain.ErrVectorStore
+		}
+		v.remaining[id] = true
+	}
+	return v, nil
+}
+func (v *vectorInventory) observe(id string) error {
+	if id == "" {
+		return domain.ErrVectorStore
+	}
+	if want, ok := v.remaining[id]; !ok {
+		v.stale = append(v.stale, id)
+	} else if !want {
+		return domain.ErrVectorStore
+	}
+	v.remaining[id] = false
+	return nil
+}
+func (v *vectorInventory) staleIDs() ([]string, error) {
+	for _, missing := range v.remaining {
+		if missing {
+			return nil, domain.ErrVectorStore
+		}
+	}
+	return v.stale, nil
+}

@@ -204,35 +204,27 @@ func (v Chroma) VerifyAndPrune(ctx context.Context, k domain.Index, nodes []stri
 	if err != nil {
 		return err
 	}
-	expected := make(map[string]bool, len(nodes))
-	for _, id := range nodes {
-		if id == "" || expected[id] {
-			return domain.ErrVectorStore
-		}
-		expected[id] = true
+	inventory, err := newVectorInventory(nodes)
+	if err != nil {
+		return err
 	}
-	var stale []string
 	for offset := 0; ; offset += 256 {
 		ids, err := c.get(ctx, fields{"where": c.where(nil), "limit": 256, "offset": offset})
 		if err != nil {
 			return err
 		}
 		for _, id := range ids {
-			if wanted, ok := expected[id]; !ok {
-				stale = append(stale, id)
-			} else if !wanted {
-				return domain.ErrVectorStore
+			if err = inventory.observe(id); err != nil {
+				return err
 			}
-			expected[id] = false
 		}
 		if len(ids) < 256 {
 			break
 		}
 	}
-	for _, missing := range expected {
-		if missing {
-			return domain.ErrVectorStore
-		}
+	stale, err := inventory.staleIDs()
+	if err != nil {
+		return err
 	}
 	return c.remove(ctx, stale)
 }
