@@ -246,3 +246,80 @@ func TestNativeAgentFailure(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+// spec: agent-v2-conversation-runtime/stream-a-terminal-answer-once
+func TestNativeAgentTerminalAnswer(t *testing.T) {
+	h := newHost(t, greeting)
+	h.credentials()
+	id, v := h.nativeApp(agentSoul)
+	h.publishAgent(id, v, 1)
+	cases := []struct {
+		parts        []string
+		answer, tail string
+	}{
+		{[]string{"391", " CHILD-OK"}, "391 CHILD-OK", ""},
+		{[]string{"你好"}, "你好 Agent", " Agent"},
+		{[]string{"中间过程。最终答案"}, "最终答案", ""},
+		{[]string{"first"}, " continued", " continued"},
+		{[]string{"ok", "ok"}, "okok", ""},
+		{nil, "standalone", "standalone"},
+	}
+	var index atomic.Int32
+	h.connectAgent(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/runs" {
+			_ = json.NewEncoder(w).Encode(run.AgentRun{ID: uuid.NewString(), Status: "running"})
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/events/sse") {
+			t.Error(r.URL)
+			w.WriteHeader(404)
+			return
+		}
+		runID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/runs/"), "/events/sse")
+		tc := cases[index.Load()]
+		for i, part := range tc.parts {
+			kind := "part_delta"
+			if i == 0 {
+				kind = "part_start"
+			}
+			agentEvent(w, runID, fmt.Sprint(i+1), "pydantic_ai_event", part, obj{"event_kind": kind})
+		}
+		agentEvent(w, runID, "9", "run_succeeded", "", obj{"output": tc.answer, "usage": obj{"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10},
+			"session_snapshot": obj{"schema_version": 2, "layers": obj{"history": "result"}}})
+	})
+	for i, tc := range cases {
+		index.Store(int32(i))
+		events := h.stream(chatPath, chatBody())
+		var live, tail strings.Builder
+		var ends, messages int
+		for _, ev := range events {
+			switch ev["event"] {
+			case "agent_message":
+				live.WriteString(ev["answer"].(string))
+			case "message":
+				messages++
+				tail.WriteString(ev["answer"].(string))
+			case "message_end":
+				ends++
+			}
+		}
+		if len(events) == 0 || live.String() != strings.Join(tc.parts, "") || tail.String() != tc.tail || messages > 1 || (messages == 0) != (tc.tail == "") || ends != 1 {
+			t.Fatalf("case %d: %v", i, events)
+		}
+		last := events[len(events)-1]
+		if last["event"] != "message_end" || last["metadata"].(obj)["usage"].(obj)["total_tokens"] != float64(10) {
+			t.Fatal(last)
+		}
+		page := h.json("GET", "/v1/messages?user=visitor&conversation_id="+last["conversation_id"].(string), nil, 200)
+		rows := page["data"].([]any)
+		// The EasyUI storage path strips the final text. The stream preserves spaces.
+		if len(rows) != 1 || rows[0].(obj)["answer"] != strings.TrimSpace(tc.answer) {
+			t.Fatal(i, rows)
+		}
+		var prompt, completion int
+		err := h.c.Storage.PG.QueryRow(t.Context(), "SELECT message_tokens,answer_tokens FROM messages WHERE id=$1", last["message_id"]).Scan(&prompt, &completion)
+		if err != nil || prompt != 7 || completion != 3 {
+			t.Fatal(prompt, completion, err)
+		}
+	}
+}
