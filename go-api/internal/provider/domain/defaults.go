@@ -19,6 +19,7 @@ type InitialModel struct {
 }
 
 type DefaultPluginStore interface {
+	HasDefaultLLM(context.Context, string) (bool, error)
 	ClaimPluginDefaults(context.Context) (*PluginDefaults, error)
 	PinDefaultPackages(context.Context, PluginDefaults, []string) error
 	AwaitDefaultInstall(context.Context, PluginDefaults, string) error

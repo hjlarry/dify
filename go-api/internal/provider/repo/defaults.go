@@ -78,3 +78,16 @@ func (s *Store) FinishPluginDefaults(ctx context.Context, job domain.PluginDefau
 		return defaultResult(q.CompletePluginDefaults(ctx, sqlc.CompletePluginDefaultsParams{Tenant: job.Tenant, Lease: job.Lease}))
 	})
 }
+
+func (s *Store) HasDefaultLLM(ctx context.Context, tenant string) (bool, error) {
+	models, err := sqlc.New(s.Pool).WorkspaceDefaultModels(ctx, tenant)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range models {
+		if domain.NormalizeType(m.ModelType) == "llm" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
