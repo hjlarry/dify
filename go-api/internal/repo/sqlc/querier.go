@@ -198,6 +198,10 @@ type Querier interface {
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)
+	ArchiveCandidates(ctx context.Context, arg ArchiveCandidatesParams) ([]ArchiveCandidatesRow, error)
+	// Select the entire live scope in one MVCC snapshot. Include primary keys
+	// from the manifest too, even when a parent is absent or a link has changed.
+	ArchiveHistoryRows(ctx context.Context, arg ArchiveHistoryRowsParams) ([]ArchiveHistoryRowsRow, error)
 	ArchiveWorkspaceAgents(ctx context.Context, tenant string) error
 	AssignInstance(ctx context.Context, arg AssignInstanceParams) (string, error)
 	AssignSpaceTags(ctx context.Context, arg AssignSpaceTagsParams) error
