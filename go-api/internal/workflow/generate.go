@@ -2,10 +2,13 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
 	"github.com/langgenius/dify/go-api/internal/workflow/usecase"
@@ -45,16 +48,34 @@ func editorModelError(err error) error {
 	}
 }
 
-func (s *Service) editorCompletion(ctx context.Context, req provider.LLMRequest, system, user string) (string, error) {
+func (s *Service) editorResult(ctx context.Context, req provider.LLMRequest, system, user string) (provider.ModelResult, error) {
 	if system != "" {
 		req.Messages = []provider.Object{{"role": "system", "content": system}}
 	}
 	req.Messages = append(req.Messages, provider.Object{"role": "user", "content": user})
-	result, err := provider.Complete(ctx, s.Client, req, nil)
+	return provider.Complete(ctx, s.Client, req, nil)
+}
+
+func (s *Service) editorCompletion(ctx context.Context, req provider.LLMRequest, system, user string) (string, error) {
+	result, err := s.editorResult(ctx, req, system, user)
 	if err != nil {
 		return "", err
 	}
 	return result.Text, nil
+}
+
+// Rule generation can use three calls. The operation covers their elapsed
+// time but 1.21.1 only attributes tokens from the primary completion.
+func (s *Service) recordGeneration(ctx context.Context, m provider.Model, start time.Time, primary provider.ModelResult, op, instruction string, output, failure any) {
+	if s.Enterprise == nil {
+		return
+	}
+	data, _ := json.Marshal(primary.Usage)
+	u, _ := provider.ReadUsage(data)
+	usage := telemetry.TokenUsage{Model: m.Name, Provider: m.ID.String(), Total: u.Total, Prompt: &u.Prompt, Completion: &u.Completion}
+	text, _ := output.(string)
+	reason, _ := failure.(string)
+	s.Enterprise.Prompt(ctx, telemetry.Scope{Tenant: m.Tenant, App: m.App}, telemetry.PromptGeneration{Operation: op, Usage: usage, Duration: time.Since(start).Seconds()}, instruction, text, reason)
 }
 
 // Never interpolate a raw plugin error into a public generation response.
@@ -69,7 +90,12 @@ func (s *Service) GenerateRule(ctx context.Context, sc provider.Scope, cfg Edito
 	}
 	req := provider.LLMRequest{Model: m, Parameters: cfg.Parameters}
 	result := provider.Object{"prompt": "", "variables": []string{}, "opening_statement": "", "error": ""}
-	text, err := s.editorCompletion(ctx, req, "", generation.RulePrompt(task, noVariables))
+	start := time.Now()
+	response, err := s.editorResult(ctx, req, "", generation.RulePrompt(task, noVariables))
+	text := response.Text
+	defer func() {
+		s.recordGeneration(ctx, m, start, response, "rule_generate", task, result["prompt"], result["error"])
+	}()
 	if err != nil {
 		stage := "generate prefix prompt"
 		if noVariables {
@@ -106,11 +132,13 @@ func (s *Service) GenerateCode(ctx context.Context, sc provider.Scope, cfg Edito
 	if err != nil {
 		return nil, err
 	}
-	text, err := s.editorCompletion(ctx, provider.LLMRequest{Model: m, Parameters: cfg.Parameters}, "", generation.CodePrompt(task, language))
-	result := provider.Object{"code": text, "language": language, "error": ""}
+	start := time.Now()
+	response, err := s.editorResult(ctx, provider.LLMRequest{Model: m, Parameters: cfg.Parameters}, "", generation.CodePrompt(task, language))
+	result := provider.Object{"code": response.Text, "language": language, "error": ""}
 	if err != nil {
 		result["error"] = editorFailure("generate code")
 	}
+	s.recordGeneration(ctx, m, start, response, "code_generate", task, result["code"], result["error"])
 	return result, ctx.Err()
 }
 
@@ -119,7 +147,9 @@ func (s *Service) GenerateSchema(ctx context.Context, sc provider.Scope, cfg Edi
 	if err != nil {
 		return nil, err
 	}
-	text, err := s.editorCompletion(ctx, provider.LLMRequest{Model: m, Parameters: cfg.Parameters}, generation.SchemaPrompt, task)
+	start := time.Now()
+	response, err := s.editorResult(ctx, provider.LLMRequest{Model: m, Parameters: cfg.Parameters}, generation.SchemaPrompt, task)
+	text := response.Text
 	result := provider.Object{"output": "", "error": ""}
 	if err != nil {
 		result["error"] = editorFailure("generate JSON Schema")
@@ -128,6 +158,7 @@ func (s *Service) GenerateSchema(ctx context.Context, sc provider.Scope, cfg Edi
 	} else {
 		result["error"] = "Failed to generate JSON Schema. Error: Failed to parse structured output from llm: " + text
 	}
+	s.recordGeneration(ctx, m, start, response, "structured_output", task, result["output"], result["error"])
 	return result, ctx.Err()
 }
 

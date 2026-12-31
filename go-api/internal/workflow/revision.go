@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -90,13 +91,19 @@ func (s *Service) revise(ctx context.Context, sc provider.Scope, cfg EditorModel
 		return nil, err
 	}
 	params, stop := generation.RevisionParameters(cfg.Parameters)
-	text, err := s.editorCompletion(ctx, provider.LLMRequest{Model: model, Parameters: params, Stop: stop}, system, user)
+	start := time.Now()
+	response, err := s.editorResult(ctx, provider.LLMRequest{Model: model, Parameters: params, Stop: stop}, system, user)
+	text := response.Text
 	if err != nil {
+		s.recordGeneration(ctx, model, start, response, "instruction_modify", r.Instruction, "", editorFailure("generate"))
 		return provider.Object{"error": editorFailure("generate")}, ctx.Err()
 	}
 	data, ok := generation.RevisionOutput(text)
 	if !ok {
+		s.recordGeneration(ctx, model, start, response, "instruction_modify", r.Instruction, "", "Invalid revision output")
 		return provider.Object{"error": "Failed to generate. Error: Could not find a valid JSON object in response: " + text}, nil
 	}
+	encoded, _ := json.Marshal(data)
+	s.recordGeneration(ctx, model, start, response, "instruction_modify", r.Instruction, string(encoded), "")
 	return data, nil
 }

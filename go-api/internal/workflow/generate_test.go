@@ -1,13 +1,18 @@
 package workflow_test
 
 import (
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -36,7 +41,7 @@ func newEditorResponding(t *testing.T, respond func(engine.Fields) string) *edit
 			if respond != nil {
 				if reply := respond(data); reply != "" {
 					h.calls <- data
-					mock.Send(w, mock.Delta(0, reply, "stop", nil))
+					mock.Send(w, mock.Delta(0, reply, "stop", engine.Fields{"prompt_tokens": 4, "completion_tokens": 3, "total_tokens": 7}))
 					return
 				}
 			}
@@ -47,7 +52,7 @@ func newEditorResponding(t *testing.T, respond func(engine.Fields) string) *edit
 					http.Error(w, "private provider diagnostics", 500)
 					return
 				}
-				mock.Send(w, mock.Delta(0, reply, "stop", nil))
+				mock.Send(w, mock.Delta(0, reply, "stop", engine.Fields{"prompt_tokens": 4, "completion_tokens": 3, "total_tokens": 7}))
 			default:
 				t.Error("unexpected model invocation")
 				http.NotFound(w, r)
@@ -202,5 +207,58 @@ func TestWorkflowSuggestions(t *testing.T) {
 		if !strings.Contains(h.next()["prompt_messages"].([]any)[1].(engine.Fields)["content"].(string), "Return exactly 4") {
 			t.Fatal("default count")
 		}
+	}
+}
+
+func TestEnterpriseEditorSignals(t *testing.T) {
+	h := newEditor(t)
+	h.configure()
+	t.Setenv("OTEL_SDK_DISABLED", "false")
+	t.Setenv("ENTERPRISE_TELEMETRY_ENABLED", "true")
+	t.Setenv("ENTERPRISE_INCLUDE_CONTENT", "false")
+	t.Setenv("ENTERPRISE_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	cache := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: cache.Addr()})
+	t.Cleanup(func() { client.Close() })
+	h.s.Enterprise = telemetry.NewEnterprise(t.Context(), "ENTERPRISE", "", client, nil, false, slog.Default())
+	if h.s.Enterprise == nil {
+		t.Fatal("missing exporter")
+	}
+	b := editorBody()
+	b["instruction"] = "private instruction"
+	for _, reply := range []string{"private prompt {{name}}", `["name"]`, "Hi", "fail", "null", `{"result":"updated"}`} {
+		h.replies <- reply
+	}
+	c := h.c
+	c.JSON("POST", "rule-generate", b, 200)
+	c.JSON("POST", "rule-code-generate", b, 200)
+	c.JSON("POST", "rule-structured-output-generate", b, 200)
+	h.draft(`{"nodes":[{"id":"x","data":{"type":"code"}}]}`)
+	b["flow_id"], b["node_id"], b["current"], b["ideal_output"] = h.app, "x", "source", "ok"
+	c.JSON("POST", instructionRoute, b, 200)
+	const prefix = "go:enterprise_telemetry"
+	ids, err := cache.ZMembers(prefix + ":due")
+	if err != nil || len(ids) != 4 || len(h.calls) != 6 {
+		t.Fatal("wrong calls or signals", len(ids), len(h.calls), err)
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		data, err := cache.Get(prefix + ":body:" + id)
+		var event struct {
+			App    string                     `json:"app_id"`
+			Tenant string                     `json:"tenant_id"`
+			Prompt telemetry.PromptGeneration `json:"prompt"`
+		}
+		if err != nil || strings.Contains(data, "private") || json.Unmarshal([]byte(data), &event) != nil || event.Tenant != c.Tenant {
+			t.Fatal("wrong metadata or failed content filtering")
+		}
+		p := event.Prompt
+		seen[p.Operation] = p.Failed
+		if p.Usage.Model != "test-chat" || p.Usage.Provider != mock.Provider || p.Duration < 0 || (p.Operation != "code_generate" && p.Usage.Total != 7) || (p.Operation == "instruction_modify" && event.App != h.app) {
+			t.Fatal("generation", p)
+		}
+	}
+	if len(seen) != 4 || seen["rule_generate"] || seen["instruction_modify"] || !seen["code_generate"] || !seen["structured_output"] {
+		t.Fatal(seen)
 	}
 }
