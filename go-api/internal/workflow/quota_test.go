@@ -28,25 +28,26 @@ import (
 
 type llmPool struct {
 	commercial.CommunityPorts
-	plan, tenant string
-	balance      commercial.Balance
-	buckets      []string
-	reservations []commercial.QuotaRequest
-	settlements  []commercial.UsageReport
+	plan, tenant                string
+	subscriptionErr, balanceErr error
+	balance                     commercial.Balance
+	buckets                     []string
+	reservations                []commercial.QuotaRequest
+	settlements                 []commercial.UsageReport
 }
 
-func (p *llmPool) Plans(_ context.Context, tenants []string) (map[string]string, error) {
-	if len(tenants) != 1 || tenants[0] != p.tenant {
-		return nil, errors.New("different workspace")
+func (p *llmPool) Subscription(_ context.Context, tenant string, excludeVectorSpace bool) (commercial.TenantEntitlements, error) {
+	if tenant != p.tenant || !excludeVectorSpace {
+		return commercial.TenantEntitlements{}, errors.New("unexpected subscription scope")
 	}
-	return map[string]string{p.tenant: p.plan}, nil
+	return commercial.TenantEntitlements{Plan: p.plan}, p.subscriptionErr
 }
 func (p *llmPool) Balance(_ context.Context, tenant, bucket string) (commercial.Balance, error) {
 	if tenant != p.tenant {
 		return commercial.Balance{}, errors.New("different workspace")
 	}
 	p.buckets = append(p.buckets, bucket)
-	return p.balance, nil
+	return p.balance, p.balanceErr
 }
 func (p *llmPool) Reserve(_ context.Context, r commercial.QuotaRequest) (commercial.QuotaCheckResult, error) {
 	p.reservations = append(p.reservations, r)
@@ -147,11 +148,39 @@ func TestLLMUsageAndQuota(t *testing.T) {
 	if err != nil || strings.Contains(string(b), "managed-secret") || !strings.Contains(string(b), "credits") {
 		t.Fatal("invalid hosted projection", err)
 	}
+	for _, fault := range []*error{&billing.subscriptionErr, &billing.balanceErr} {
+		*fault = commercial.ErrBillingUnavailable
+		unavailable, err := svc.Workspace(ctx, model.Scope{Tenant: tenant})
+		if err != nil || len(unavailable.Config.System) != 0 {
+			t.Fatal("hosted models should be disabled on a billing outage", err)
+		}
+		if _, err := get("free-chat"); err == nil || len(billing.reservations) != 2 || calls.Load() != 2 {
+			t.Fatal("an unavailable pool was used", err)
+		}
+		*fault = commercial.ErrInvalidQuota
+		if _, err := svc.Workspace(ctx, model.Scope{Tenant: tenant}); !errors.Is(err, commercial.ErrInvalidQuota) {
+			t.Fatal(err)
+		}
+		*fault = nil
+	}
 	// A custom account credential must neither reserve platform credits
 	// nor depend on balance availability.
 	pgtest.Exec(t, pg, `WITH credential AS (
  INSERT INTO provider_credentials(tenant_id,provider_name,credential_name,encrypted_config) VALUES($1,'openai','custom','{}') RETURNING id
 ) INSERT INTO providers(tenant_id,provider_name,provider_type,is_valid,credential_id) SELECT $1,'openai','custom',true,id FROM credential`, tenant)
+	pgtest.Exec(t, pg, "INSERT INTO tenant_preferred_model_providers(tenant_id,provider_name,preferred_provider_type) VALUES($1,'openai','system')", tenant)
+	for _, fault := range []*error{&billing.subscriptionErr, &billing.balanceErr} {
+		*fault = commercial.ErrBillingUnavailable
+		custom, err := svc.Workspace(ctx, model.Scope{Tenant: tenant})
+		if err != nil || custom.Config.Preferred[id] != "system" || len(custom.Config.Custom) == 0 || len(custom.Config.System) != 0 {
+			t.Fatal("missing custom credential during outage", err)
+		}
+		if m, err := get("test-chat"); err != nil || m.Cost != nil || m.Credentials["openai_api_key"] != nil {
+			t.Fatal("custom credential was not selected", err)
+		}
+		*fault = nil
+	}
+	pgtest.Exec(t, pg, "DELETE FROM tenant_preferred_model_providers WHERE tenant_id=$1", tenant)
 	billing.plan = ""
 	if m, err := get("test-chat"); err != nil || m.Cost != nil || m.Credentials["openai_api_key"] != nil {
 		t.Fatal("unexpected hosted dependency", err)

@@ -39,6 +39,7 @@ func (s *Service) bindHosting(ctx context.Context, w *Workspace, target domain.T
 	}
 	w.prices = s.Hosting.Prices
 	var balance *commercial.Balance
+	var balanceUnavailable bool
 	tenant, bucket := w.Scope.Tenant, ""
 	for _, p := range w.Providers {
 		if target.Model != "" && p.ID != target.Provider {
@@ -52,17 +53,21 @@ func (s *Service) bindHosting(ctx context.Context, w *Workspace, target domain.T
 			if s.Auth.SaaS == nil {
 				return commercial.ErrInvalidQuota
 			}
-			plans, err := s.Auth.SaaS.Plans(ctx, []string{tenant})
+			ent, err := s.Auth.SaaS.Subscription(ctx, tenant, true)
+			if errors.Is(err, commercial.ErrBillingUnavailable) {
+				// Without a known plan, none of the hosted buckets qualify.
+				return nil
+			}
 			if err != nil {
 				return err
 			}
-			if plans[tenant] == "" {
+			if ent.Plan != "sandbox" && ent.Plan != "professional" && ent.Plan != "team" {
 				return commercial.ErrInvalidQuota
 			}
-			bucket = (commercial.TenantEntitlements{Plan: plans[tenant]}).CreditBucket()
+			bucket = ent.CreditBucket()
 		}
 		allowed, offered := offer.Models[bucket]
-		if !offered && offer.Unit != "tokens" {
+		if offer.Unit != "tokens" && (!offered || balanceUnavailable) {
 			continue
 		}
 		manifest, err := s.Daemon.Manifest(ctx, tenant, p.Identifier)
@@ -84,6 +89,11 @@ func (s *Service) bindHosting(ctx context.Context, w *Workspace, target domain.T
 		}
 		if balance == nil {
 			b, err := s.Auth.SaaS.Balance(ctx, tenant, bucket)
+			if errors.Is(err, commercial.ErrBillingUnavailable) {
+				// Keep workspace credentials and independent free grants available.
+				balanceUnavailable = true
+				continue
+			}
 			if err != nil {
 				return err
 			}
