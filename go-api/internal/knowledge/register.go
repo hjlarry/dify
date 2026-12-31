@@ -238,10 +238,14 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		"relyt":        &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},
 		"tidb_vector":  &adapter.MySQLVector{Backend: "tidb_vector", Host: os.Getenv("TIDB_VECTOR_HOST"), Port: setting("TIDB_VECTOR_PORT", 4000), User: os.Getenv("TIDB_VECTOR_USER"), Password: os.Getenv("TIDB_VECTOR_PASSWORD"), Database: os.Getenv("TIDB_VECTOR_DATABASE"), CAFile: os.Getenv("TIDB_VECTOR_CA_FILE"), FullText: strings.EqualFold(os.Getenv("TIDB_VECTOR_ENABLE_FULLTEXT_SEARCH"), "true")},
 		"matrixone":    &adapter.MySQLVector{Backend: "matrixone", Host: cmp.Or(os.Getenv("MATRIXONE_HOST"), "localhost"), Port: setting("MATRIXONE_PORT", 6001), User: cmp.Or(os.Getenv("MATRIXONE_USER"), "dump"), Password: cmp.Or(os.Getenv("MATRIXONE_PASSWORD"), "111"), Database: cmp.Or(os.Getenv("MATRIXONE_DATABASE"), "dify")},
-		"baidu":        baiduStore(),
-		"tablestore":   adapter.TableStore{Endpoint: os.Getenv("TABLESTORE_ENDPOINT"), Instance: os.Getenv("TABLESTORE_INSTANCE_NAME"), KeyID: os.Getenv("TABLESTORE_ACCESS_KEY_ID"), Secret: os.Getenv("TABLESTORE_ACCESS_KEY_SECRET"), Normalize: strings.EqualFold(os.Getenv("TABLESTORE_NORMALIZE_FULLTEXT_BM25_SCORE"), "true")},
-		"upstash":      adapter.Upstash{Endpoint: domain.VectorEndpoint{URL: os.Getenv("UPSTASH_VECTOR_URL"), Key: os.Getenv("UPSTASH_VECTOR_TOKEN")}},
-		"chroma":       adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
+		"vikingdb": adapter.VikingDB{
+			AccessKey: os.Getenv("VIKINGDB_ACCESS_KEY"), Secret: os.Getenv("VIKINGDB_SECRET_KEY"),
+			Host: cmp.Or(os.Getenv("VIKINGDB_HOST"), "api-vikingdb.mlp.cn-shanghai.volces.com"), Region: cmp.Or(os.Getenv("VIKINGDB_REGION"), "cn-shanghai"), Scheme: cmp.Or(os.Getenv("VIKINGDB_SCHEME"), "http"),
+			ConnectTimeout: time.Duration(setting("VIKINGDB_CONNECTION_TIMEOUT", 30)) * time.Second, SocketTimeout: time.Duration(setting("VIKINGDB_SOCKET_TIMEOUT", 30)) * time.Second},
+		"baidu":      baiduStore(),
+		"tablestore": adapter.TableStore{Endpoint: os.Getenv("TABLESTORE_ENDPOINT"), Instance: os.Getenv("TABLESTORE_INSTANCE_NAME"), KeyID: os.Getenv("TABLESTORE_ACCESS_KEY_ID"), Secret: os.Getenv("TABLESTORE_ACCESS_KEY_SECRET"), Normalize: strings.EqualFold(os.Getenv("TABLESTORE_NORMALIZE_FULLTEXT_BM25_SCORE"), "true")},
+		"upstash":    adapter.Upstash{Endpoint: domain.VectorEndpoint{URL: os.Getenv("UPSTASH_VECTOR_URL"), Key: os.Getenv("UPSTASH_VECTOR_TOKEN")}},
+		"chroma":     adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
 		"opensearch": adapter.OpenSearch{
 			Host: cmp.Or(os.Getenv("OPENSEARCH_HOST"), "localhost"), Port: setting("OPENSEARCH_PORT", 9200),
 			Secure: strings.EqualFold(os.Getenv("OPENSEARCH_SECURE"), "true"), SkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_VERIFY_CERTS"), "false"),
