@@ -230,6 +230,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			Hybrid: !strings.EqualFold(os.Getenv("MILVUS_ENABLE_HYBRID_SEARCH"), "false"), Analyzer: os.Getenv("MILVUS_ANALYZER_PARAMS"),
 			Secure: strings.EqualFold(os.Getenv("MILVUS_SECURE"), "true"), ServerPEM: os.Getenv("MILVUS_SERVER_PEM_PATH"), ServerName: os.Getenv("MILVUS_SERVER_NAME"),
 		},
+		"couchbase": &adapter.Couchbase{ConnectionString: os.Getenv("COUCHBASE_CONNECTION_STRING"), User: os.Getenv("COUCHBASE_USER"), Password: os.Getenv("COUCHBASE_PASSWORD"), Bucket: cmp.Or(os.Getenv("COUCHBASE_BUCKET_NAME"), "Embeddings"), Scope: cmp.Or(os.Getenv("COUCHBASE_SCOPE_NAME"), "_default")},
 		"clickzetta": &adapter.ClickZetta{
 			Config: clickzetta.Config{UserName: os.Getenv("CLICKZETTA_USERNAME"), Password: os.Getenv("CLICKZETTA_PASSWORD"), Instance: os.Getenv("CLICKZETTA_INSTANCE"),
 				Service: cmp.Or(os.Getenv("CLICKZETTA_SERVICE"), "api.clickzetta.com"), Workspace: cmp.Or(os.Getenv("CLICKZETTA_WORKSPACE"), "default"), VirtualCluster: cmp.Or(os.Getenv("CLICKZETTA_VCLUSTER"), "default_ap"), Schema: cmp.Or(os.Getenv("CLICKZETTA_SCHEMA"), "public")},

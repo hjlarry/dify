@@ -74,12 +74,19 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	} else {
 		text := "workflow knowledge"
-		if k.Backend == "clickzetta" || k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
+		if k.Backend == "clickzetta" || k.Backend == "couchbase" || k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
 			text = "Dify"
-		} // plainto_tsquery requires all words.
+		} // Use a shared term for engines with field-specific or all-term queries.
 		found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})
 		if err != nil || len(found) != 2 {
 			t.Fatal("full text", found, err)
+		}
+		if k.Backend == "couchbase" {
+			// In the old query string only the first term is scoped to text.
+			hits, e := store.Search(ctx, k, domain.VectorQuery{Text: "workflow knowledge", Limit: 2})
+			if e != nil || len(hits) != 1 || hits[0].Node != node {
+				t.Fatal("field-qualified query", hits, e)
+			}
 		}
 		found, err = store.Search(ctx, k, domain.VectorQuery{Text: "Dify", Documents: []string{original}, Limit: 2})
 		if err != nil || len(found) != 1 || found[0].Node != node {
