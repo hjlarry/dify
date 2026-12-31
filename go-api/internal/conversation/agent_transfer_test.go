@@ -35,6 +35,7 @@ func (h *host) readTicket(uri, want string) {
 	}
 }
 
+// spec: agent-v2-agent-stub/reject-an-invalid-configuration-file-download
 func TestAgentCallFileTransfers(t *testing.T) {
 	h := newHost(t, greeting)
 	h.credentials()
@@ -47,8 +48,10 @@ func TestAgentCallFileTransfers(t *testing.T) {
 	const mime = "text/plain"
 	upload := c.uploadTicket(child, w.Record.Context, name, mime, 6)
 	invalid := c.uploadTicket(child, w.Record.Context, "fake.png", "image/png", 1024)
-	if got := h.sendFile(invalid, "fake.png", "image/png", "not an image", 415); got["code"] != "unsupported_media_type" || got["message"] != "material_type_not_supported" {
-		t.Fatal(got)
+	for _, content := range []string{"not an image", "<!doctype html><title>Sign in</title>private-marker"} {
+		if got := h.sendFile(invalid, "fake.png", "image/png", content, 415); got["code"] != "unsupported_media_type" || got["message"] != "material_type_not_supported" || len(got) != 3 {
+			t.Fatal(got)
+		}
 	}
 	if got := h.sendFile(upload, name, mime, "too big", 413); got["code"] != "request_entity_too_large" || got["message"] != "material_size_exceeded" {
 		t.Fatal(got)
