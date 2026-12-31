@@ -11,6 +11,7 @@ import (
 	identity "github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	trigger "github.com/langgenius/dify/go-api/internal/trigger/domain"
 	"golang.org/x/sync/errgroup"
 )
@@ -32,6 +33,11 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 	daily := func(name string, hour, days int, prune func(context.Context, time.Time) error) {
 		calendar(schedule, name, fmt.Sprintf("0 %d */%d * *", hour, c.DayStep), func(work context.Context) error {
 			return prune(work, time.Now().UTC().AddDate(0, 0, -days))
+		})
+	}
+	if c.TraceSweep {
+		calendar(schedule, "sweep_trace_payloads", "30 3 * * *", func(work context.Context) error {
+			return telemetry.SweepPayloads(work, b.Objects, time.Now())
 		})
 	}
 	if c.TiDBIdleTarget > 0 {

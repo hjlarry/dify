@@ -13,7 +13,7 @@ import (
 type Maintenance struct {
 	TiDBIdleTarget                                     int
 	TiDBStatus                                         bool
-	PluginUpgrades                                     bool
+	PluginUpgrades, TraceSweep                         bool
 	RunLogs                                            RunLogCleanup
 	History                                            HistoryCleanup
 	Monitor                                            QueueMonitor
@@ -84,6 +84,9 @@ func LoadMaintenance() (Maintenance, error) {
 		}
 	}
 	if c.TiDBStatus, err = maintenanceEnabled("ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK", false); err != nil {
+		return c, err
+	}
+	if c.TraceSweep, err = maintenanceEnabled("ENABLE_TRACE_PAYLOAD_SWEEP_TASK", true); err != nil {
 		return c, err
 	}
 	if c.PluginUpgrades, err = maintenanceEnabled("ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK", true); err != nil {

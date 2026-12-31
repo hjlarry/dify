@@ -211,6 +211,7 @@ Run one or more Workers against the same PostgreSQL and Redis deployment. Each u
 
 | Job | Local time | Enabled by default | Retention |
 | --- | --- | --- | --- |
+| `ENABLE_TRACE_PAYLOAD_SWEEP_TASK` | 03:30 | Yes | Deletes `trace_payloads/YYYY-MM-DD/` dates strictly before the UTC date two days ago. Drain Celery before cutover. The old `ops_trace/` prefix stays untouched. |
 | `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` | 05:00 | Yes | `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` (30 days) |
 | `ENABLE_CLEAN_EMBEDDING_CACHE_TASK` | 02:00 | No | `PLAN_SANDBOX_CLEAN_DAY_SETTING` (30 days) |
 | `ENABLE_CLEAN_MESSAGES` | 04:00 | No | `SANDBOX_EXPIRED_RECORDS_RETENTION_DAYS` (30 days) |
