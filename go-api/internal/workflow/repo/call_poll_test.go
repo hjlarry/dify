@@ -145,3 +145,72 @@ func TestAgentCallNestedSeal(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+// spec: agent-v2-conversation-runtime/keep-late-questions-in-history
+func TestAgentCallLateQuestions(t *testing.T) {
+	for _, state := range []string{"sealed", "closed", "workflow"} {
+		t.Run(state, func(t *testing.T) {
+			s := repo.Runs{Pool: pgtest.Open(t)}
+			p, target := callableParent(t, s)
+			ctx := t.Context()
+			child, late := activeChild(t, s, p, target), activeChild(t, s, p, target)
+			question := func(c domain.ChildIdentity) domain.ChildRequest {
+				return domain.ChildRequest{ChildIdentity: c, Action: "request_input", Post: domain.CallPost{Key: "ask", Kind: "needs_input", Payload: map[string]any{"question": "which region?"}}}
+			}
+			q, err := s.ChildMailbox(ctx, question(child))
+			if err != nil || q.State != "accepted" || q.Sequence != 1 {
+				t.Fatal(q.State, q.Sequence, err)
+			}
+			finalize := domain.CallPoll{Finalize: true, Seen: []domain.CallQuestion{{ID: child.ID, Sequence: q.Sequence}}}
+			check := func(poll domain.CallPoll, want string) {
+				t.Helper()
+				inbox, err := s.PollCalls(ctx, p, poll)
+				if err != nil || inbox.State != want || len(inbox.Results) > 0 {
+					t.Fatal(inbox.State, len(inbox.Results), err)
+				}
+			}
+			check(domain.CallPoll{Finalize: true}, "review")
+			switch state {
+			case "sealed":
+				check(finalize, "sealed")
+			case "closed":
+				if err = s.CloseCallParent(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			case "workflow":
+				pgtest.Exec(t, s.Pool, `UPDATE workflow_runs SET status='succeeded',outputs='{"result":"published"}',finished_at=now(),agent_calls_closed_at=now() WHERE id=$1`, p.WorkflowRun)
+			}
+			forged := question(late)
+			forged.Run = uuid.NewString()
+			if _, err = s.ChildMailbox(ctx, forged); err == nil {
+				t.Fatal("accepted a different execution")
+			}
+			for range 2 {
+				answer, err := s.ChildMailbox(ctx, question(late))
+				if err != nil || answer.State != "closed" || answer.Sequence != 1 {
+					t.Fatal("late question", answer.State, answer.Sequence, err)
+				}
+			}
+			if state == "sealed" {
+				check(finalize, "sealed")
+			}
+			check(domain.CallPoll{}, "closed")
+			if next, err := s.WaitCall(ctx, p, late.ID, 0, nil); err != nil || next.Kind != "closed" {
+				t.Fatal("woke parent", next.Kind, err)
+			}
+			if _, err := s.SupplementCall(ctx, p, late.ID, domain.CallPost{Key: "late", Kind: "supplement", Payload: "east", Question: 1}); err == nil {
+				t.Fatal("sent after termination")
+			}
+			record, history, err := s.QueryCall(ctx, p, late.ID, 0)
+			if err != nil || record.CanSupplement || len(history.Items) != 1 || history.Items[0].Kind != "needs_input" || !strings.Contains(string(history.Items[0].Payload), "which region?") {
+				t.Fatal("lost original question", err, history)
+			}
+			if state == "workflow" {
+				var status, output string
+				if err := s.Pool.QueryRow(ctx, `SELECT status,outputs::jsonb->>'result' FROM workflow_runs WHERE id=$1`, p.WorkflowRun).Scan(&status, &output); err != nil || status != "succeeded" || output != "published" {
+					t.Fatal(status, output, err)
+				}
+			}
+		})
+	}
+}
