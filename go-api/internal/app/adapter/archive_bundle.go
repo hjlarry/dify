@@ -42,8 +42,11 @@ type archiveEntry struct {
 	Key      string `json:"object_key"`
 	Size     int64  `json:"size_bytes"`
 	Checksum string `json:"checksum"`
+	Rows     int64  `json:"row_count"`
 }
 type archiveManifest struct {
+	archiveDetails
+	Size int64 `json:"-"`
 	archive.Period
 	archive.Ref
 	Tenant  string                  `json:"tenant_id"`
@@ -79,35 +82,46 @@ func (a ArchiveFiles) manifest(ctx context.Context, m archive.WorkspaceMonth, b 
 			return manifest, errArchiveData
 		}
 	}
+	manifest.Size = int64(len(raw))
 	return manifest, nil
 }
 
 // The V2 manifest contains the original MD5 object checksum. Verify the
 // complete file before the Parquet reader sees a byte.
-func (a ArchiveFiles) writeEntry(ctx context.Context, entry archiveEntry, open func() (io.Writer, error), header bool) (bool, error) {
+func (a ArchiveFiles) inspectEntry(ctx context.Context, entry archiveEntry, visit func(io.ReaderAt, int64) error) error {
 	src, size, err := a.Bundles.Stream(ctx, entry.Key)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer src.Close()
 	if size >= 0 && size != entry.Size {
-		return false, errArchiveData
+		return errArchiveData
 	}
 	f, err := os.CreateTemp("", "workflow-archive-*.parquet")
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
 	hash := md5.New()
 	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(src, entry.Size+1))
 	if err != nil {
-		return false, err
+		return err
 	}
 	if n != entry.Size || hex.EncodeToString(hash.Sum(nil)) != entry.Checksum {
-		return false, errArchiveData
+		return errArchiveData
 	}
-	return writeArchiveTable(ctx, f, n, open, header)
+	return visit(f, n)
+}
+
+func (a ArchiveFiles) writeEntry(ctx context.Context, entry archiveEntry, open func() (io.Writer, error), header bool) (bool, error) {
+	var wrote bool
+	err := a.inspectEntry(ctx, entry, func(f io.ReaderAt, n int64) error {
+		var err error
+		wrote, err = writeArchiveTable(ctx, f, n, open, header)
+		return err
+	})
+	return wrote, err
 }
 
 func (a ArchiveFiles) pack(ctx context.Context, z *zip.Writer, t archive.Task, rows []archive.Bundle, check func() error) error {
