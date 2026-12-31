@@ -1,24 +1,4 @@
-x-api-build: &api-build
-  context: ..
-  dockerfile: api/Dockerfile
-
 services:
-  api:
-    image: dify-api:e2b-local
-    build: *api-build
-
-  api_websocket:
-    image: dify-api:e2b-local
-    build: *api-build
-
-  worker:
-    image: dify-api:e2b-local
-    build: *api-build
-
-  worker_beat:
-    image: dify-api:e2b-local
-    build: *api-build
-
   agent_backend:
     image: dify-agent-backend:e2b-local
     build:

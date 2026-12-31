@@ -1,0 +1,27 @@
+#!/bin/sh
+# Bootstrap a new local Compose project. Existing installations retain their secrets.
+set -euC
+umask 077
+cd "$(dirname "$0")"
+command -v openssl >/dev/null
+
+for path in .env envs/*.env envs/*/*.env volumes/app volumes/db volumes/redis volumes/plugin_daemon; do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        echo "Found $path. Keep the existing deployment settings and follow the upgrade guide." >&2
+        exit 1
+    fi
+done
+
+token=$(openssl rand -hex 32)
+secret=$(openssl rand -hex 32)
+agent_key=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+[ "${#agent_key}" -eq 43 ]
+{
+    sed "s/^DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN=$/DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN=$token/" .env.example
+    for name in DB_PASSWORD REDIS_PASSWORD PLUGIN_DAEMON_KEY PLUGIN_DIFY_INNER_API_KEY SANDBOX_API_KEY DIFY_AGENT_API_TOKEN; do
+        value=$(openssl rand -hex 32)
+        printf '%s=%s\n' "$name" "$value"
+    done
+} > .env
+printf 'SECRET_KEY=%s\n' "$secret" > envs/core-services/api-worker.env
+printf 'DIFY_AGENT_SERVER_SECRET_KEY=%s\n' "$agent_key" > envs/core-services/dify-agent.env

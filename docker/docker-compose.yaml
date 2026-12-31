@@ -151,78 +151,25 @@ x-shared-worker-config: &shared-worker-config
     - default
   restart: always
 
-x-shared-worker-beat-config: &shared-worker-beat-config
-  env_file:
-    - path: ./envs/core-services/api-worker.env
-      required: false
-    - path: ./envs/security.env
-      required: false
-    - path: ./envs/databases/db-postgres.env
-      required: false
-    - path: ./envs/databases/db-mysql.env
-      required: false
-    - path: ./envs/databases/redis.env
-      required: false
-    - path: ./envs/vectorstores/weaviate.env
-      required: false
-    - path: ./envs/vectorstores/qdrant.env
-      required: false
-    - path: ./envs/vectorstores/oceanbase.env
-      required: false
-    - path: ./envs/vectorstores/seekdb.env
-      required: false
-    - path: ./envs/vectorstores/couchbase.env
-      required: false
-    - path: ./envs/vectorstores/pgvector.env
-      required: false
-    - path: ./envs/vectorstores/vastbase.env
-      required: false
-    - path: ./envs/vectorstores/pgvecto-rs.env
-      required: false
-    - path: ./envs/vectorstores/chroma.env
-      required: false
-    - path: ./envs/vectorstores/iris.env
-      required: false
-    - path: ./envs/vectorstores/oracle.env
-      required: false
-    - path: ./envs/vectorstores/opengauss.env
-      required: false
-    - path: ./envs/vectorstores/myscale.env
-      required: false
-    - path: ./envs/vectorstores/matrixone.env
-      required: false
-    - path: ./envs/vectorstores/elasticsearch.env
-      required: false
-    - path: ./envs/vectorstores/opensearch.env
-      required: false
-    - path: ./envs/vectorstores/milvus.env
-      required: false
-    - path: ./envs/infrastructure/nginx.env
-      required: false
-    - path: ./envs/infrastructure/certbot.env
-      required: false
-    - path: ./envs/infrastructure/ssrf-proxy.env
-      required: false
-    - path: ./envs/infrastructure/etcd.env
-      required: false
-    - path: ./envs/infrastructure/minio.env
-      required: false
-    - path: ./envs/infrastructure/milvus-standalone.env
-      required: false
-    - path: ./envs/core-services/worker-beat.env
-      required: false
-    - path: ./envs/core-services/urls.env
-      required: false
-    - ./.env
-    - path: ./envs/vectorstores/${VECTOR_STORE:-weaviate}.defaults
-      required: false
-    - ./envs/core-services/api-worker.defaults
-    - ./envs/core-services/urls.defaults
-    - ./envs/core-services/worker-beat.defaults
-  networks:
-    - ssrf_proxy_network
-    - default
-  restart: always
+x-go-api-build: &go-api-build
+  context: ../go-api
+  target: api
+
+x-go-runtime: &go-runtime
+  # Keep the existing storage owner and host path across the 1.21.1 upgrade.
+  user: "1001:1001"
+  volumes:
+    - ./volumes/app/storage:/app/storage
+  stop_grace_period: 35s
+  depends_on:
+    init_permissions:
+      condition: service_completed_successfully
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+    agent_backend:
+      condition: service_started
 
 services:
   # Init container to fix permissions
@@ -232,7 +179,7 @@ services:
       - sh
       - -c
       - |
-        for DIR in /app/api/storage /app/plugin_daemon/storage; do
+        for DIR in /app/storage /app/plugin_daemon/storage; do
           FLAG_FILE="$${DIR}/.init_permissions"
           if [ -f "$${FLAG_FILE}" ]; then
             echo "Permissions already initialized for $${DIR}."
@@ -243,187 +190,42 @@ services:
         done
         echo "Permissions initialized. Exiting."
     volumes:
-      - ./volumes/app/storage:/app/api/storage
+      - ./volumes/app/storage:/app/storage
       - ./volumes/plugin_daemon:/app/plugin_daemon/storage
     restart: "no"
 
-  # API service
+  migrate:
+    env_file:
+      - path: ./envs/core-services/api-worker.env
+        required: false
+      - path: ./envs/databases/db-postgres.env
+        required: false
+      - ./.env
+      - ./envs/core-services/api-worker.defaults
+    build: *go-api-build
+    entrypoint: ["/app/migrate"]
+    command: ["-mode", "${DIFY_MIGRATION_MODE:-install}"]
+    restart: "no"
+    depends_on:
+      db_postgres:
+        condition: service_healthy
+        required: false
+
   api:
-    <<: *shared-api-config
-    image: langgenius/dify-api:1.21.1
-    environment:
-      MODE: api
-    depends_on:
-      init_permissions:
-        condition: service_completed_successfully
-      db_postgres:
-        condition: service_healthy
-        required: false
-      db_mysql:
-        condition: service_healthy
-        required: false
-      oceanbase:
-        condition: service_healthy
-        required: false
-      seekdb:
-        condition: service_healthy
-        required: false
-      redis:
-        condition: service_started
-      agent_backend:
-        condition: service_started
-    volumes:
-      # Mount the storage directory to the container, for storing user files.
-      - ./volumes/app/storage:/app/api/storage
+    <<: [*shared-api-config, *go-runtime]
+    build: *go-api-build
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
-      interval: 30s
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5001/readyz"]
+      interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 6
       start_period: 30s
-    networks:
-      - ssrf_proxy_network
-      - default
 
-  # WebSocket service for workflow collaboration.
-  api_websocket:
-    <<: *shared-api-config
-    image: langgenius/dify-api:1.21.1
-    profiles:
-      - collaboration
-    environment:
-      MODE: api
-    # Resolve websocket settings after loading the shared/API service files.
-    entrypoint:
-      - /bin/bash
-      - -c
-      - |
-        export SERVER_WORKER_AMOUNT="$${API_WEBSOCKET_WORKER_AMOUNT:-1}"
-        export SERVER_WORKER_CLASS="$${API_WEBSOCKET_WORKER_CLASS:-geventwebsocket.gunicorn.workers.GeventWebSocketWorker}"
-        export SERVER_WORKER_CONNECTIONS="$${API_WEBSOCKET_WORKER_CONNECTIONS:-1000}"
-        export GUNICORN_TIMEOUT="$${API_WEBSOCKET_GUNICORN_TIMEOUT:-360}"
-        exec /bin/bash /entrypoint.sh
-    depends_on:
-      init_permissions:
-        condition: service_completed_successfully
-      db_postgres:
-        condition: service_healthy
-        required: false
-      db_mysql:
-        condition: service_healthy
-        required: false
-      redis:
-        condition: service_started
-    volumes:
-      # Mount the storage directory to the container, for storing user files.
-      - ./volumes/app/storage:/app/api/storage
-    networks:
-      - ssrf_proxy_network
-      - default
-
-  # The Celery worker for processing all queues (dataset, workflow, mail, etc.)
   worker:
-    <<: *shared-worker-config
-    image: langgenius/dify-api:1.21.1
-    environment:
-      MODE: worker
-    depends_on:
-      init_permissions:
-        condition: service_completed_successfully
-      db_postgres:
-        condition: service_healthy
-        required: false
-      db_mysql:
-        condition: service_healthy
-        required: false
-      oceanbase:
-        condition: service_healthy
-        required: false
-      seekdb:
-        condition: service_healthy
-        required: false
-      redis:
-        condition: service_started
-      agent_backend:
-        condition: service_started
-    volumes:
-      # Mount the storage directory to the container, for storing user files.
-      - ./volumes/app/storage:/app/api/storage
-    healthcheck:
-      test: ["CMD-SHELL", "celery -A celery_healthcheck.celery inspect ping"]
-      interval: ${COMPOSE_WORKER_HEALTHCHECK_INTERVAL:-30s}
-      timeout: ${COMPOSE_WORKER_HEALTHCHECK_TIMEOUT:-30s}
-      retries: 3
-      start_period: 60s
-      disable: ${COMPOSE_WORKER_HEALTHCHECK_DISABLED:-true}
-    networks:
-      - ssrf_proxy_network
-      - default
-
-  # Bounded outbound A2A I/O stays on a dedicated queue and worker pool.
-  worker_external_agents:
-    <<: *shared-worker-config
-    image: langgenius/dify-api:1.21.1
-    profiles:
-      - external-agents
-    environment:
-      # The entrypoint resolves EXTERNAL_AGENTS_QUEUE from the common container
-      # environment, including api-worker.env, just like API and Beat do.
-      MODE: external_agent_worker
-      CELERY_WORKER_POOL: prefork
-      CELERY_WORKER_CONCURRENCY: ${EXTERNAL_AGENTS_WORKER_CONCURRENCY:-4}
-      CELERY_PREFETCH_MULTIPLIER: 1
-    depends_on:
-      init_permissions:
-        condition: service_completed_successfully
-      db_postgres:
-        condition: service_healthy
-        required: false
-      db_mysql:
-        condition: service_healthy
-        required: false
-      redis:
-        condition: service_started
-    volumes:
-      - ./volumes/app/storage:/app/api/storage
-    networks:
-      - ssrf_proxy_network
-      - default
-
-  # worker_beat service
-  # Celery beat for scheduling periodic tasks.
-  worker_beat:
-    <<: *shared-worker-beat-config
-    image: langgenius/dify-api:1.21.1
-    environment:
-      MODE: beat
-    depends_on:
-      init_permissions:
-        condition: service_completed_successfully
-      db_postgres:
-        condition: service_healthy
-        required: false
-      db_mysql:
-        condition: service_healthy
-        required: false
-      oceanbase:
-        condition: service_healthy
-        required: false
-      seekdb:
-        condition: service_healthy
-        required: false
-      redis:
-        condition: service_started
-    healthcheck:
-      test: ["CMD-SHELL", "celery -A celery_healthcheck.celery inspect ping"]
-      interval: ${COMPOSE_WORKER_HEALTHCHECK_INTERVAL:-30s}
-      timeout: ${COMPOSE_WORKER_HEALTHCHECK_TIMEOUT:-30s}
-      retries: 3
-      start_period: 60s
-      disable: ${COMPOSE_WORKER_HEALTHCHECK_DISABLED:-true}
-    networks:
-      - ssrf_proxy_network
-      - default
+    <<: [*shared-worker-config, *go-runtime]
+    build:
+      context: ../go-api
+      target: worker
 
   # Frontend web application.
   web:

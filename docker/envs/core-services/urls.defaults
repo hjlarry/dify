@@ -1,4 +1,4 @@
-# Public console and app URLs shared by web, API, and Celery workers, including Beat.
+# Public console and app URLs shared by web, API, and Go workers.
 # Copy this file to urls.env to customize them once for all consumers.
 # Explicit urls.env values override service-specific URL settings; docker/.env takes precedence.
 # Leave empty for same-origin URLs. Empty assignments override localhost defaults baked into images.

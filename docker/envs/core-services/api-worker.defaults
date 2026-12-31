@@ -1,4 +1,4 @@
-# Common API and worker configuration, including Beat. Copy this file to api-worker.env to customize it.
+# Common API and worker configuration. Copy this file to api-worker.env to customize it.
 # Edit the copy; docker/.env takes precedence.
 # Active assignments preserve Docker defaults and explicit overrides, including empty values.
 # Optional application/provider settings are commented examples: uncomment only what you need.
@@ -19,7 +19,7 @@
 # Public console and app URLs are shared through urls.defaults; customize them in urls.env.
 TRIGGER_URL=${TRIGGER_URL-http://localhost}
 # FILES_URL=
-# INTERNAL_FILES_URL=
+INTERNAL_FILES_URL=${INTERNAL_FILES_URL-http://api:5001}
 ENDPOINT_URL_TEMPLATE=${ENDPOINT_URL_TEMPLATE-http://localhost/e/{hook_id}}
 # DEPLOY_ENV=PRODUCTION
 # DEPLOYMENT_EDITION=COMMUNITY
@@ -29,10 +29,6 @@ ENDPOINT_URL_TEMPLATE=${ENDPOINT_URL_TEMPLATE-http://localhost/e/{hook_id}}
 # WEBAPP_ACCOUNT_PASSPORT_ENABLED=false
 # Defaults to true in Community and false in Cloud/Enterprise. Does not control Web App access.
 # END_USER_AUTH_ALLOW_ANONYMOUS=false
-MIGRATION_ENABLED=${MIGRATION_ENABLED-true}
-# LANG=C.UTF-8
-# LC_ALL=C.UTF-8
-# PYTHONIOENCODING=utf-8
 # CHECK_UPDATE_URL=https://updates.dify.ai
 # OPENAI_API_BASE=https://api.openai.com/v1
 # Nacos remote settings source HTTP timeouts (seconds).
@@ -52,8 +48,6 @@ MIGRATION_ENABLED=${MIGRATION_ENABLED-true}
 # EMAIL_CODE_LOGIN_MAX_ATTEMPTS=5
 # ENABLE_EMAIL_PASSWORD_LOGIN=true
 # ENABLE_SOCIAL_OAUTH_LOGIN=false
-# Remove `collaboration` from COMPOSE_PROFILES to stop the dedicated websocket service.
-# ENABLE_COLLABORATION_MODE=true
 # ALLOW_REGISTER=false
 # ALLOW_CREATE_WORKSPACE=false
 # ENABLE_CHANGE_EMAIL=true
@@ -75,29 +69,12 @@ CONSOLE_CORS_ALLOW_ORIGINS=${CONSOLE_CORS_ALLOW_ORIGINS-*}
 # COOKIE_DOMAIN=
 
 # ------------------------------
-# API and Celery Docker defaults
+# Go API and Worker
 # ------------------------------
-# Unset values use these Docker defaults; an explicit empty value remains an override.
-SERVER_WORKER_CLASS=${SERVER_WORKER_CLASS-gevent}
-GUNICORN_TIMEOUT=${GUNICORN_TIMEOUT-360}
+# Set a unique, persistent SECRET_KEY in api-worker.env for a new install.
+# SECRET_KEY=
+# CELERY_WORKER_AMOUNT is the fallback concurrency for the Go worker.
 CELERY_WORKER_AMOUNT=${CELERY_WORKER_AMOUNT-4}
-
-# ------------------------------
-# Celery broker
-# ------------------------------
-# Broker URL defaults/mappings live in api.defaults, worker.defaults and worker-beat.defaults.
-# Set a common CELERY_BROKER_URL override in api-worker.env or docker/.env for every producer/consumer.
-# Keep the visibility timeout consistent across Celery producers and consumers.
-# CELERY_BROKER_VISIBILITY_TIMEOUT=10800
-# Optional Redis/Sentinel broker socket timeout in seconds. Unset waits forever, so publishing a
-# task on a connection the broker dropped without closing can block for minutes.
-# CELERY_BROKER_SOCKET_TIMEOUT=5
-# CELERY_TASK_ANNOTATIONS=null
-# CELERY_SENTINEL_PASSWORD=
-# CELERY_BACKEND=redis
-# CELERY_USE_SENTINEL=false
-# CELERY_SENTINEL_MASTER_NAME=
-# CELERY_SENTINEL_SOCKET_TIMEOUT=0.1
 
 # ------------------------------
 # Database and Redis connections
@@ -127,39 +104,8 @@ LOG_DATEFORMAT=${LOG_DATEFORMAT-%Y-%m-%d %H:%M:%S}
 # Application-level Agent tracing; also enable the collector in dify-agent.env.
 # OPS_AGENT_TRACE_ENABLED=false
 # ENABLE_APPLICATION_TRACE_RECONCILE_TASK=true
-# Shared by API, workers, and Beat. Keep separate from legacy ops_trace during upgrades.
+# Shared by API and Worker. Keep separate from legacy ops_trace during upgrades.
 # OPS_TRACE_QUEUE=ops_trace_v2
-# External Agent rollout: enable in api-worker.env for API, worker and beat,
-# and add the external-agents Compose profile. Keep the dedicated queue live
-# until in-flight tasks and temporary-file cleanup have drained.
-# EXTERNAL_AGENTS_ENABLED=false
-# Opt in to post-disable scheduling only while the dedicated worker is running.
-# EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED=false
-# EXTERNAL_AGENTS_QUEUE=external_agents
-# Leave empty to use the execution queue for scheduling and maintenance.
-# EXTERNAL_AGENTS_CONTROL_QUEUE=
-# Dedicated prefork recycling only: overrides generic MAX_TASKS_PER_CHILD.
-# EXTERNAL_AGENTS_MAX_TASKS_PER_CHILD=2000
-# KiB of child RSS, checked after each task; 0 disables memory-based recycling.
-# EXTERNAL_AGENTS_MAX_MEMORY_PER_CHILD=1048576
-# EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS=5
-# EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS=30
-# EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS=3600
-# EXTERNAL_AGENTS_SSE_WINDOW_SECONDS=30
-# EXTERNAL_AGENTS_POLL_SECONDS=5
-# EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS=30
-# EXTERNAL_AGENTS_TRACKING_SECONDS=86400
-# EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS=60
-# EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS=300
-# EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES=300
-# EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY=20
-# EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY=5
-# EXTERNAL_AGENTS_QUERY_DEFER_SECONDS=2
-# EXTERNAL_AGENTS_IO_CONCURRENCY=32
-# EXTERNAL_AGENTS_MAX_FILES=5
-# EXTERNAL_AGENTS_DOCUMENT_BYTES=15728640
-# EXTERNAL_AGENTS_IMAGE_BYTES=10485760
-# EXTERNAL_AGENTS_TOTAL_FILE_BYTES=31457280
 # Attempts to send one trace while its provider is temporarily unavailable.
 # OPS_TRACE_EXPORT_MAX_ATTEMPTS=6
 # Daily cleanup of trace payloads an interrupted delivery left in storage.
@@ -236,29 +182,6 @@ LOG_DATEFORMAT=${LOG_DATEFORMAT-%Y-%m-%d %H:%M:%S}
 # AGENT_PACKAGE_MAX_ENTRIES=5000
 # APP_PACKAGE_MAX_WORKFLOW_TOOLS=20
 # SCARF_NO_ANALYTICS=true
-# ANNOTATION_IMPORT_FILE_SIZE_LIMIT=2
-# ANNOTATION_IMPORT_MAX_RECORDS=10000
-# ANNOTATION_IMPORT_MIN_RECORDS=1
-# ANNOTATION_IMPORT_RATE_LIMIT_PER_MINUTE=5
-# ANNOTATION_IMPORT_RATE_LIMIT_PER_HOUR=20
-# ANNOTATION_IMPORT_MAX_CONCURRENT=5
-
-# Evaluation
-# Set to true to enable Evaluation on supported deployments.
-# ENABLE_EVALUATION=false
-# Prevent DeepEval from loading local dotenv files or exporting telemetry from API/worker processes.
-DEEPEVAL_DISABLE_DOTENV=${DEEPEVAL_DISABLE_DOTENV-1}
-DEEPEVAL_TELEMETRY_OPT_OUT=${DEEPEVAL_TELEMETRY_OPT_OUT-1}
-# EVALUATION_MAX_CONCURRENT_RUNS=3
-# EVALUATION_MAX_DATASET_ROWS=500
-# EVALUATION_RUN_HEARTBEAT_INTERVAL=30
-# EVALUATION_RUN_LEASE_TIMEOUT=180
-# EVALUATION_RUN_MAX_RETRIES=3
-# EVALUATION_RUN_RETRY_DELAY=30
-# EVALUATION_MAX_PARALLEL_TARGETS=5
-# EVALUATION_APP_CONCURRENCY_WAIT_TIMEOUT=300
-# ENABLE_EVALUATION_RUN_RECONCILER=true
-
 # ------------------------------
 # Plugin clients and marketplace
 # ------------------------------
@@ -298,13 +221,13 @@ AGENT_BACKEND_BASE_URL=${AGENT_BACKEND_BASE_URL-http://agent_backend:5050}
 # Client timeout for Agent backend calls that may carry a Home Snapshot transfer.
 # Must stay above DIFY_AGENT_ENTERPRISE_SANDBOX_SNAPSHOT_TIMEOUT on the Agent backend.
 # AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS=45
-# Agent Call queue policy and recovery are shared by API, workers and Beat.
+# Agent Call queue policy and recovery are shared by API and Worker.
 AGENT_CALL_CONCURRENT_LIMIT=${AGENT_CALL_CONCURRENT_LIMIT-4}
 AGENT_CALL_EXECUTION_TIMEOUT_SECONDS=${AGENT_CALL_EXECUTION_TIMEOUT_SECONDS-900}
 AGENT_CALL_DISPATCH_LEASE_SECONDS=${AGENT_CALL_DISPATCH_LEASE_SECONDS-120}
 AGENT_CALL_RECOVERY_INTERVAL_SECONDS=${AGENT_CALL_RECOVERY_INTERVAL_SECONDS-5}
 # ENABLE_AGENT_CALL_RECOVERY_TASK=true
-# Independent E2B accounting, collected only by API Celery Beat/workers.
+# Independent E2B accounting, collected only by API and Worker.
 # Uses OPS_TRACE_QUEUE; business binding operations never call metering.
 # Enable after migrations. START_AT is an immutable, whole-second UTC T0.
 # AGENT_SANDBOX_METERING_ENABLED=false
@@ -320,7 +243,8 @@ AGENT_CALL_RECOVERY_INTERVAL_SECONDS=${AGENT_CALL_RECOVERY_INTERVAL_SECONDS-5}
 # ------------------------------
 # Code execution and template transformation
 # ------------------------------
-# CODE_EXECUTION_ENDPOINT=http://sandbox:8194
+CODE_EXECUTION_ENDPOINT=${CODE_EXECUTION_ENDPOINT-http://sandbox:8194}
+CODE_EXECUTION_API_KEY=${CODE_EXECUTION_API_KEY-${SANDBOX_API_KEY:-dify-sandbox}}
 # CODE_EXECUTION_SSL_VERIFY=True
 # CODE_EXECUTION_POOL_MAX_CONNECTIONS=100
 # CODE_EXECUTION_POOL_MAX_KEEPALIVE_CONNECTIONS=20
@@ -391,7 +315,7 @@ AGENT_CALL_RECOVERY_INTERVAL_SECONDS=${AGENT_CALL_RECOVERY_INTERVAL_SECONDS-5}
 # LOGSTORE_ENABLE_PUT_GRAPH_FIELD=true
 
 # ------------------------------
-# Scheduled tasks and queue monitoring (API, workers and Beat)
+# Scheduled tasks and queue monitoring (API and Worker)
 # ------------------------------
 # ENABLE_CLEAN_EMBEDDING_CACHE_TASK=false
 # ENABLE_CLEAN_UNUSED_DATASETS_TASK=false
@@ -413,7 +337,6 @@ AGENT_CALL_RECOVERY_INTERVAL_SECONDS=${AGENT_CALL_RECOVERY_INTERVAL_SECONDS-5}
 # QUEUE_MONITOR_THRESHOLD=200
 # QUEUE_MONITOR_ALERT_EMAILS=
 # QUEUE_MONITOR_INTERVAL=30
-# HUMAN_INPUT_IM_EVENT_TRANSPORT_MODE=WEBHOOK
 # Maximum seconds a workflow can stay paused for human input (7 days).
 # HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS=604800
 # ENABLE_HUMAN_INPUT_TIMEOUT_TASK=true
@@ -426,7 +349,7 @@ AGENT_CALL_RECOVERY_INTERVAL_SECONDS=${AGENT_CALL_RECOVERY_INTERVAL_SECONDS-5}
 # GUEST_CONNECTION_INACTIVITY_DAYS=30
 # GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES=60
 # GUEST_CONNECTION_CLEANUP_BATCH_SIZE=100
-# Expired sandbox records are cleaned by API/Celery, not the sandbox container.
+# Expired sandbox records are cleaned by API and Worker, not the sandbox container.
 # SANDBOX_EXPIRED_RECORDS_CLEAN_GRACEFUL_PERIOD=21
 # SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE=1000
 # SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL=200
@@ -574,7 +497,7 @@ OPENDAL_FS_ROOT=${OPENDAL_FS_ROOT-storage}
 # ------------------------------
 # Set VECTOR_STORE and COMPOSE_PROFILES in docker/.env to select a bundled provider.
 # Compose loads that provider's ../vectorstores/<VECTOR_STORE>.defaults automatically.
-# Provider .env overrides reach API, workers and Beat; api-worker.env overrides remain supported.
+# Provider .env overrides reach API and Worker; api-worker.env overrides remain supported.
 VECTOR_STORE=${VECTOR_STORE-weaviate}
 # Prefix used to create collection names in the vector database.
 # VECTOR_INDEX_NAME_PREFIX=Vector_index

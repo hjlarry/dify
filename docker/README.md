@@ -1,10 +1,11 @@
 # Docker deployment
 
-Run Dify with Docker Compose. For the default deployment, copy `.env.example` to
-`.env`, fill in the required token, and start the services. Defaults for the API,
-workers, and supporting services load automatically; additional files are optional.
+This stack builds the Go API, migration program and Worker from the adjacent
+[go-api](../go-api/) directory. It keeps the 1.21.1 Web client, Plugin Daemon,
+Agent backend and sandboxes. Check out the whole repository before building.
 
 - [Start Dify](#start-dify)
+- [Upgrade from 1.21.1](#upgrade-from-1211)
 - [Configure Dify](#configure-dify)
 - [Troubleshoot setup and configuration](#troubleshoot-setup-and-configuration)
 - [Review configuration after an upgrade](#review-configuration-after-an-upgrade)
@@ -15,51 +16,76 @@ workers, and supporting services load automatically; additional files are option
 
 ## Start Dify
 
-Before you begin, install Docker with a running daemon, Docker Compose **v2.35.0 or
-later**, and OpenSSL to generate the sandbox token. Check your Compose version with
-`docker compose version`. Version 2.35.0 or later is required for root `.env`
-overrides to take precedence when Compose resolves service defaults.
+Install Docker, Compose **v2.35.0 or later** and OpenSSL. Compose 2.35 or newer
+is required for root `.env` overrides to take precedence over service defaults.
+For a **new local installation**, run these commands from the repository root.
 
-For an existing deployment, edit your current `.env` instead of replacing it.
-For a new deployment, follow these steps:
+```sh
+cd docker
+./init-env
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps --all
+docker compose exec -T api wget -qO- http://127.0.0.1:5001/readyz
+```
 
-1. From the repository root, enter the Docker directory and copy the template:
+The `init_permissions` and `migrate` services should exit with status 0.
+Once the API is healthy, visit [http://localhost/install](http://localhost/install).
+Use your published HTTP port if you changed it. Run subsequent commands from
+`docker/`. Rebuild after updating the source.
 
-   ```bash
-   cd docker
-   cp .env.example .env
-   ```
+`init-env` generates a sandbox token, database, Redis, Agent and plugin credentials
+in `.env`. It writes the application signing key to `envs/core-services/api-worker.env`
+and the Agent encryption key to `envs/core-services/dify-agent.env`. Back up all
+three private files. The script refuses to replace existing settings or initialize
+over local data. To configure a new deployment manually, copy `.env.example`,
+fill the required sandbox token and set a persistent `SECRET_KEY` in
+`envs/core-services/api-worker.env`. Use independent values from `openssl rand -hex 32`.
 
-   Unless noted otherwise, run commands below from `docker/`.
+Before production use, review every bundled credential, vector store access,
+[HTTPS](#configure-https-and-telemetry) and [trusted proxies](#client-ip-and-trusted-proxies).
+Root `.env` is visible to multiple services. Keep service-specific secrets in the
+narrowest applicable override file.
 
-2. Generate a token:
+## Upgrade from 1.21.1
 
-   ```bash
-   openssl rand -hex 32
-   ```
+Rehearse with isolated copies first. Follow the [cutover and rollback procedure](../go-api/README.md#rehearse-an-upgrade-and-rollback)
+and review [schema prerequisites](../go-api/migrations/README.md). Preserve the original
+`SECRET_KEY`, password pepper, tenant keys, file store, PostgreSQL database,
+plugin database and storage, Redis state and vector collections. The host path
+`./volumes/app/storage` and UID 1001 are unchanged. If you explicitly used
+`OPENDAL_FS_ROOT=/app/api/storage`, change it to `/app/storage` inside the new images.
 
-   Open `.env` and paste the output as the value of
-   `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`. Keep
-   `COMPOSE_PROFILES=weaviate,postgresql,collaboration` for the default deployment.
-   No other configuration files are required.
+Stop ingress, scheduled producers and old consumers after draining their work.
+Keep the old deployment definition for rollback. Check retained pauses, unacknowledged
+deliveries and work still in progress. Run the commands below against restored
+services with the original queues, Redis broker database and key prefix. For an
+external PostgreSQL instance, omit `db_postgres` from the command and profiles.
 
-3. Start the services and check their status:
+```sh
+docker compose build migrate api worker
+docker compose up -d db_postgres redis
+docker compose run --rm --no-deps worker -cutover redis
+docker compose run --rm migrate -mode upgrade
+docker compose run --rm migrate -mode check
+docker compose run --rm --no-deps worker -pauses check
+docker compose run --rm --no-deps worker -pauses import
+docker compose run --rm --no-deps worker -cutover database
+```
 
-   ```bash
-   docker compose up -d
-   docker compose ps --all
-   ```
+Stop and reconcile any failed check. An empty Redis instance without the expected
+Kombu bindings cannot attest that the old broker drained. Confirm the pause import
+and compare inventory counts with the source. Complete any required one-time key
+initialization before enabling writers. Stop the retired containers using the old
+Compose project. Set `DIFY_MIGRATION_MODE=check` in `.env` after upgrading, then
+run `docker compose up -d --no-build`. Verify existing users, keys, files, graph
+runs and knowledge retrieval before opening ingress. Reconcile writes and external
+actions before restoring backups on rollback.
 
-   Wait for the long-running services to start and their health checks to pass.
-   The one-time `init_permissions` service is expected to exit with code `0`.
-
-4. Open [http://localhost/install](http://localhost/install) and complete the
-   initial setup. If you changed the published HTTP port, use that port in the URL.
-
-Before using this deployment in production, replace the bundled credentials using
-[the security template](envs/security.env.example) and the matching service files,
-and configure [HTTPS](#configure-https-and-telemetry) and
-[trusted proxies](#client-ip-and-trusted-proxies).
+The default `install` mode accepts an empty application database or a recognized
+Go installation. It refuses an existing Python database without a Go migration
+ledger. API and Worker wait for the schema job to succeed. The old
+`MIGRATION_ENABLED` setting does not authorize an upgrade.
 
 ## Configure Dify
 
@@ -86,10 +112,10 @@ Find settings in:
 
 - [Core services](envs/core-services/): API, workers, web, plugin daemon, and
   sandboxes. [api-worker.defaults](envs/core-services/api-worker.defaults) contains the
-  common API, worker, and Beat settings, grouped by function. API process options
-  live in `api.defaults`; worker autoscaling lives in `worker.defaults`.
+  common API and Worker settings, grouped by function. API process options
+  live in `api.defaults`; Worker settings live in `worker.defaults`.
   [urls.defaults](envs/core-services/urls.defaults) contains public console and app
-  URLs shared by the web, API, worker, and Beat services.
+  URLs shared by the Web, API and Worker services.
 - [Databases](envs/databases/): PostgreSQL, MySQL, and Redis.
 - [Vector stores](envs/vectorstores/): bundled and external vector databases,
   including their API/worker client settings. Providers without a dedicated
@@ -199,18 +225,18 @@ These optional overrides do not need to be added to `.env.example`.
 
 In root `.env`, set `VECTOR_STORE` and update `COMPOSE_PROFILES` to select the
 matching bundled vector store. Compose supplies its connection defaults to the
-API, workers and Beat automatically. For example, a new deployment with Qdrant
+API and Worker automatically. For example, a new deployment with Qdrant
 and PostgreSQL uses:
 
 ```dotenv
 VECTOR_STORE=qdrant
-COMPOSE_PROFILES=qdrant,postgresql,collaboration
+COMPOSE_PROFILES=qdrant,postgresql
 ```
 
 Changing `VECTOR_STORE` selects the default for new indexes. Existing knowledge
 bases keep using their stored backend, so preserve its connection settings and
 keep its service running. If any use bundled Weaviate, retain its profile with
-`COMPOSE_PROFILES=weaviate,qdrant,postgresql,collaboration` for this example.
+`COMPOSE_PROFILES=weaviate,qdrant,postgresql` for this example.
 
 Bundled Weaviate connection defaults remain available when another provider is
 selected. An unchanged bundled service needs no additional connection settings;
@@ -239,27 +265,13 @@ those certificates, explicitly set `OPENSEARCH_VERIFY_CERTS=false` in
 `envs/vectorstores/opensearch.env` or root `.env`. To keep verification enabled,
 configure certificates trusted by the client.
 
-For example, the default deployment selects PostgreSQL and Weaviate with
-`COMPOSE_PROFILES=weaviate,postgresql,collaboration`. The `collaboration` profile
-starts the WebSocket API. Set `DB_TYPE` and the SQL database's connection settings
-when changing that provider. See the [database](envs/databases/) and
-[vector store](envs/vectorstores/) files for provider-specific settings.
-
-For a new deployment using bundled MySQL and Weaviate, set the complete connection
-in root `.env`:
-
-```dotenv
-DB_TYPE=mysql
-DB_HOST=db_mysql
-DB_PORT=3306
-DB_USERNAME=root
-COMPOSE_PROFILES=weaviate,mysql,collaboration
-```
-
-Keep your selected vector-store profile if it differs from this example. The
-MySQL profile starts the database; it does not replace the PostgreSQL connection
-defaults. Set `DB_PASSWORD` to the same value used to initialize the MySQL server.
-Changing these settings on an existing PostgreSQL deployment does not migrate its data.
+The default profiles are `weaviate,postgresql`. The application database must
+be PostgreSQL. Configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
+`DB_PASSWORD` and any `DB_EXTRAS` centrally in `.env` or `envs/databases/db-postgres.env`.
+When using an external server, omit `postgresql` from `COMPOSE_PROFILES`.
+Set `DB_PLUGIN_DATABASE` separately. The Go programs prefer an explicit `DATABASE_URL`
+or `REDIS_URL` to the corresponding split variables. Configure split settings for the
+other services as well. A MySQL vector store does not change the application database.
 
 ### Configure sandbox credentials
 
@@ -268,11 +280,10 @@ generated during setup. Compose supplies it to both the Agent backend and its
 local sandbox. Move any existing copy of this token from `dify-agent.env` to root
 `.env` and remove the duplicate; keep the same secret during the move.
 
-The separate Code sandbox uses two settings that must match: `SANDBOX_API_KEY`
-in `envs/core-services/sandbox.env` and `CODE_EXECUTION_API_KEY` in
-`envs/security.env` (copied from `security.env.example`). Use the same generated
-secret in both files, then run `docker compose up -d` to apply both changes.
-You can also set both variables to the same value in root `.env`.
+For the Code sandbox, `init-env` sets `SANDBOX_API_KEY` in root `.env`.
+Both callers use that value unless you explicitly set `CODE_EXECUTION_API_KEY`.
+For an external sandbox set `CODE_EXECUTION_ENDPOINT` and its corresponding key
+for the API and Worker.
 
 ### Understand which value takes effect
 
@@ -291,7 +302,7 @@ Weaviate's `ASYNC_INDEXING` in `envs/vectorstores/weaviate.env`; adding it to ro
 
 Shell variables take precedence when Compose interpolates `${...}` expressions.
 An explicit Compose `environment` entry also takes precedence over service env
-files; [trusted-proxy settings](#client-ip-and-trusted-proxies) are one example.
+files. The local Agent sandbox token is one example.
 
 The API, workers, and plugin daemon also read the database and Redis override
 files, so shared connection settings reach both the bundled server and its clients.
@@ -330,31 +341,14 @@ Review any saved `OPENSEARCH_VERIFY_CERTS=false`: it stays in effect after an
 upgrade. Remove the assignment or set it to `true` to enable certificate
 verification.
 
-Bundled service templates now use the `.defaults` extension. Root `.env.example`
-remains the only required starting template, and the Compose generator creates
-only a missing root `.env`.
+Bundled service templates now use the `.defaults` extension. The Compose generator can create a missing root `.env` from its template.
+It leaves secrets and existing overrides alone.
 
 Common API and worker application settings are documented in
 [api-worker.defaults](envs/core-services/api-worker.defaults). New customizations
 use `envs/core-services/api-worker.env`. Root `.env` retains precedence, including
 for settings documented in a provider template. Other service override paths remain
 supported; keep local files and edit them in place.
-
-### Drain RAG pipeline jobs before upgrading credential handling
-
-When upgrading from a version that enqueues RAG pipeline jobs without
-`use_account_credentials`, complete the following steps before replacing workers.
-New workers resolve those older jobs using workspace-shared credentials. A Console
-run that selected a personal or partially shared credential can therefore fail.
-
-1. Pause new pipeline runs from both the Console and the dataset API. Allow
-   requests already in progress to finish enqueueing their jobs.
-2. Keep the old workers running until the broker queues `pipeline` and
-   `priority_pipeline` are empty and Celery reports no active, reserved, or
-   scheduled pipeline jobs. If the deployment uses tenant-isolated dispatch,
-   also verify that the Redis lists matching `tenant_self_pipeline_task_queue:*`
-   are empty.
-3. Upgrade the API and workers, then resume pipeline runs when both are ready.
 
 ### Migrate the retired shared.env file
 
@@ -388,10 +382,8 @@ starting the updated Compose configuration:
 
 Review accidental empty assignments left by older template copies. For example,
 `CELERY_WORKER_AMOUNT=` overrides the Docker default of `4` and lets the worker
-entrypoint fall back to `1`. Remove or comment out that assignment to restore
-the Docker default. Likewise, remove accidental empty `SERVER_WORKER_CLASS=`
-or `GUNICORN_TIMEOUT=` entries to restore `gevent` and `360`. Keep intentional
-overrides; the configuration loader does not rewrite or discard them.
+fall back to `1` unless `CELERY_WORKER_CONCURRENCY` is set. Remove accidental
+empty values to restore the defaults. The Go processes ignore Gunicorn settings.
 
 To merge new root-template keys into an existing `.env`, optionally run:
 
@@ -437,57 +429,24 @@ tuning. Apply the changes with `docker compose up -d`.
 
 ## Configure worker queues and webhooks
 
-Custom worker queue lists set through `CELERY_QUEUES` or `CELERY_WORKER_QUEUES` must include
-`human_input_delivery` to process durable Human Input IM inbox events and recover
-unconfirmed Human Input v2 notifications, and
-`human_input_contact_sync` to process manual IM Contact directory synchronization.
-
-Human Input IM channels in `WEBHOOK` mode build their Callback URL from `TRIGGER_URL`.
-Set it to the externally reachable HTTPS origin of the API when configuring a remote
-deployment. A localhost value is only suitable for local development. Reverse proxies
-must forward `/callbacks/human-input/v2/im/` to the API and preserve the request path,
-body, and provider signature headers. Copy the channel's Callback URL into the
-provider's interaction configuration after changing the public origin.
-
-### Ops tracing rolling upgrades
-
-New tracing tasks use `OPS_TRACE_QUEUE=ops_trace_v2` by default. Set it consistently on the API,
-workers, and Beat in `docker/envs/core-services/api-worker.env` (or `docker/.env`). Default worker
-subscriptions follow this value; explicit `CELERY_QUEUES` or `CELERY_WORKER_QUEUES` lists must
-include it and exclude legacy `ops_trace` while old workers are draining.
-
-Keep an old tracing worker pool on `ops_trace` until old producers stop and their queued, active, reserved, scheduled, and
-retry tasks finish. To return to `ops_trace`, first remove old workers, have new workers consume
-both queues, then change `OPS_TRACE_QUEUE` on all new processes and drain `ops_trace_v2` before
-removing its consumers. See the [complete rollout sequence](../api/providers/trace/README.md#rolling-upgrade-from-the-previous-pipeline).
+The Go Worker polls durable PostgreSQL jobs and runs maintenance schedules.
+The existing `CELERY_WORKER_CONCURRENCY` setting takes precedence over
+`CELERY_WORKER_AMOUNT`. Legacy Redis broker and queue settings are for the cutover
+audit. See [Worker maintenance](../go-api/README.md#worker-maintenance) for
+schedules and configuration. Set `TRIGGER_URL` to the externally reachable API
+origin and forward `/triggers` with its request body and signature headers intact.
 
 ## Client IP and trusted proxies
 
-Dify uses the request's resolved client IP for rate limits and audit records. The
-bundled Nginx overwrites `X-Forwarded-For` with `$remote_addr`, and Compose enables
-`RESPECT_XFORWARD_HEADERS_ENABLED` for the API and WebSocket API services. Dify's
-proxy middleware trusts one forwarded value, so different visitors keep separate
-IP buckets while caller-supplied IP headers cannot override Nginx's address.
+Keep port 5001 private. The bundled Nginx overwrites `X-Forwarded-For` with
+`$remote_addr`, and sends the public scheme and port. Direct connections from
+other containers on shared networks bypass that replacement. Ensure only the
+trusted ingress can reach the API when using forwarded headers. A Docker network
+marked `internal` still allows connections between its members.
 
-The middleware does not authenticate the proxy. Keep the API port private and
-restrict direct API connections to trusted callers. Compose does not publish that
-port, but services on its shared Docker networks can still connect directly,
-including the code sandbox on `ssrf_proxy_network`. Those connections bypass
-Nginx's header replacement. If those workloads are untrusted, enforce network or
-firewall isolation and route their API calls through a sanitizing gateway before
-enabling forwarded-header trust. Merely setting a Docker network to `internal`
-does not isolate containers from each other.
-
-For a directly exposed API, leave `RESPECT_XFORWARD_HEADERS_ENABLED=false`.
-The Python configuration and `api/.env.example` retain that default. To override
-the Compose default, set the variable in `docker/.env`, the shell used by Compose,
-or a Compose override. The API services' explicit `environment` entry takes
-precedence over `envs/core-services/api-worker.env`.
-Existing `false` overrides in `docker/.env`, the invoking shell, or a Compose
-override remain in effect during upgrades. Move settings previously supplied only
-by `api-worker.env` to one of those override locations if you need to preserve them.
-After establishing the trusted ingress boundary, enable the setting to retain
-visitor IPs.
+`NETWORK_ACCESS_TRUSTED_PROXY_CIDRS` controls the optional network access client
+IP preview and proxy TLS detection. Set it only to the ingress proxy addresses
+that enforce this policy. An invalid list disables client IP preview.
 
 ### Cloudflare or another load balancer before Nginx
 
@@ -523,13 +482,9 @@ proxy range. Reload Nginx after updating its configuration. See the
 
 ### Kubernetes
 
-Use stable workload selectors to restrict API access; individual ingress pod IPs
-do not need to be configured in Dify. The ingress must resolve and overwrite the
-forwarded client IP as above. Keep the API Service as `ClusterIP`, set
-`RESPECT_XFORWARD_HEADERS_ENABLED=true` on its Deployment, and enforce a
-NetworkPolicy on the API pods. `ClusterIP` alone does not restrict other pods.
-
-This example must be adapted to your namespaces, pod labels, and API port:
+Restrict API access to the ingress controller and explicitly authorized internal
+clients. Configure the ingress to overwrite forwarded headers. Adapt the policy
+below to your namespaces, pod labels and API port.
 
 ```yaml
 apiVersion: networking.k8s.io/v1

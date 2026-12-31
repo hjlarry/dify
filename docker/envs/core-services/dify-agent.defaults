@@ -75,7 +75,7 @@ DIFY_AGENT_E2B_TEMPLATE=${DIFY_AGENT_E2B_TEMPLATE:-difys-default-team/dify-agent
 
 # Independent sandbox usage ledger. API owns fixed activation time T0; no backfill.
 # Enable only with matching API metering project settings and events API access.
-# Celery Beat in the API triggers a protected one-shot collection endpoint.
+# The Go worker triggers a protected one-shot collection endpoint.
 # No operation logging, Agent polling loop, or collector Redis leader.
 # Collection requires the existing DIFY_AGENT_API_TOKEN to be configured.
 # DIFY_AGENT_SANDBOX_METERING_ENABLED=false
