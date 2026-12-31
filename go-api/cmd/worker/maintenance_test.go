@@ -140,3 +140,33 @@ func TestDatasetQueueAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestScheduledMessages(t *testing.T) {
+	c := consoletest.New(t, config.Config{Edition: "COMMUNITY"})
+	b := &backend.Backend{Storage: c.Storage, Console: c.Web}
+	now := time.Date(2026, 11, 3, 13, 0, 0, 0, time.FixedZone("test", 8*3600))
+	pool := c.Storage.PG
+	pgtest.Exec(t, pool, `WITH app AS (
+ INSERT INTO apps(tenant_id,name,mode,enable_site,enable_api) VALUES(gen_random_uuid(),'test','chat',true,true) RETURNING id
+ )
+ INSERT INTO messages(app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source,created_at)
+ SELECT app.id,gen_random_uuid(),'{}','test','{}',0,'body',0,'USD','api',$1::timestamp-interval '30 days'+i*interval '1 microsecond'
+ FROM app CROSS JOIN generate_series(-11,1) i`, now.UTC())
+	ctx := t.Context()
+	cfg := config.HistoryCleanup{Messages: true, Days: 30, GraceDays: 21, Batch: 3, MaxInterval: time.Millisecond}
+	c.Auth.Config.Edition = "CLOUD"
+	if err := cleanMessages(ctx, b, cfg, now, slog.Default()); err == nil {
+		t.Fatal("expected unavailable billing")
+	}
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM messages").Scan(&n); err != nil || n != 13 {
+		t.Fatal(err, n)
+	}
+	c.Auth.Config.Edition = "COMMUNITY"
+	if err := cleanMessages(ctx, b, cfg, now, slog.Default()); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM messages").Scan(&n); err != nil || n != 2 {
+		t.Fatal(err, n)
+	}
+}

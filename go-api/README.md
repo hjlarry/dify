@@ -151,12 +151,22 @@ Run one or more Workers against the same PostgreSQL and Redis deployment. Each u
 | --- | --- | --- | --- |
 | `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` | 05:00 | Yes | `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` (30 days) |
 | `ENABLE_CLEAN_EMBEDDING_CACHE_TASK` | 02:00 | No | `PLAN_SANDBOX_CLEAN_DAY_SETTING` (30 days) |
+| `ENABLE_CLEAN_MESSAGES` | 04:00 | No | `SANDBOX_EXPIRED_RECORDS_RETENTION_DAYS` (30 days) |
+| `ENABLE_CLEAN_UNUSED_DATASETS_TASK` | 03:00 | No | See [inactive legacy knowledge](#inactive-legacy-knowledge) |
 
 Go records API key usage during requests, throttled to one write per minute per key. During cutover, start a Worker before the pending 1.21.1 activity markers expire (one hour after each request). By default the Worker drains them on startup and every `API_TOKEN_LAST_USED_UPDATE_INTERVAL` minutes (30). It preserves newer database timestamps and concurrent Redis updates. Set `ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK=false` after cutover to stop scanning Redis.
 
 Deleting a conversation enqueues cleanup in the same transaction. Workers retry outstanding file removals even after an app disappears. The optional recovery scan picks up existing soft deletes every `CONVERSATION_CLEANUP_TASK_INTERVAL` minutes (5 by default) in batches of `CONVERSATION_CLEANUP_BATCH_SIZE` (100). Disabling `ENABLE_CONVERSATION_CLEANUP_TASK` stops recovery scans only. Retired Agent resources use a separate durable queue.
 
 The Worker checks plugin subscriptions every `TRIGGER_PROVIDER_REFRESH_INTERVAL` minutes (1 by default). `TRIGGER_PROVIDER_REFRESH_BATCH_SIZE` sets the page size (200). The credential and subscription lookahead settings default to 3,600 seconds each. OAuth credentials rotate within the lookahead window. Provider subscriptions refresh only after expiry. Set `ENABLE_TRIGGER_PROVIDER_REFRESH_TASK=false` to turn off both checks. Keep `TRIGGER_URL`, `CONSOLE_API_URL`, Plugin Daemon and workspace keys consistent across processes.
+
+### Message retention
+
+Review backups and the deployment edition before enabling deletion. `ENABLE_CLEAN_MESSAGES` permanently deletes messages and related feedback, chains, thoughts, file references and retrieval results older than the configured cutoff. It keeps conversations and skips live generations, scheduled runs and paused workflows. A locked message is reconsidered on a later run.
+
+In Community and Enterprise the time window applies to all workspaces. In Cloud only Sandbox workspaces outside the billing exemption list are eligible. Messages qualify if there was no previous subscription or more than `SANDBOX_EXPIRED_RECORDS_CLEAN_GRACEFUL_PERIOD` days (21 by default) have elapsed since expiry. Unavailable exemptions stop cleanup. Unknown subscriptions and malformed expiration values never authorize deletion. This is stricter than treating an invalid timestamp as expired.
+
+The Worker fetches `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE` candidates per batch (1,000), with a randomized delay of up to `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL` milliseconds (200) between committed batches. `SANDBOX_EXPIRED_RECORDS_CLEAN_TASK_LOCK_TTL` sets the renewable Redis lease in seconds (90,000). Each batch commits separately. If a later batch fails, earlier commits remain in effect.
 
 ### Inactive legacy knowledge
 

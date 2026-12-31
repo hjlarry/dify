@@ -21,20 +21,27 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 	}
 	group, ctx := errgroup.WithContext(ctx)
 	schedule := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
-	calendar := func(name, pattern string, job func(context.Context) error) {
+	calendar := func(owner db.Periodic, name, pattern string, job func(context.Context) error) {
 		group.Go(func() error {
-			return schedule.RunCalendar(ctx, name, func(base time.Time) (time.Time, error) {
+			return owner.RunCalendar(ctx, name, func(base time.Time) (time.Time, error) {
 				return trigger.Next(pattern, c.Zone, base)
 			}, job)
 		})
 	}
 	daily := func(name string, hour, days int, prune func(context.Context, time.Time) error) {
-		calendar(name, fmt.Sprintf("0 %d */%d * *", hour, c.DayStep), func(work context.Context) error {
+		calendar(schedule, name, fmt.Sprintf("0 %d */%d * *", hour, c.DayStep), func(work context.Context) error {
 			return prune(work, time.Now().UTC().AddDate(0, 0, -days))
 		})
 	}
+	if c.History.Messages {
+		owner := schedule
+		owner.LeaseTTL = c.History.LockTTL
+		calendar(owner, "retention:clean_messages", fmt.Sprintf("0 4 */%d * *", c.DayStep), func(work context.Context) error {
+			return cleanMessages(work, b, c.History, time.Now().UTC(), logger)
+		})
+	}
 	if c.NotifyDocuments {
-		calendar("mail_clean_document_notify_task", "0 10 * * 1", b.Knowledge.NotifyInactiveDocuments)
+		calendar(schedule, "mail_clean_document_notify_task", "0 10 * * 1", b.Knowledge.NotifyInactiveDocuments)
 	}
 	if c.OAuth {
 		daily("clean_oauth_access_tokens_task", 5, c.OAuthDays, b.Console.Auth.Accounts.PruneOAuthSessions)
