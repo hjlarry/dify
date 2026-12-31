@@ -295,3 +295,55 @@ func TestSpaceCleanupCompletion(t *testing.T) {
 		t.Fatal(status)
 	}
 }
+
+func TestSpaceCleanupBlockedCohort(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, other, request, actor := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	d.readyForCleanup(tenant)
+	d.readyForCleanup(other)
+	data := cleanupRequest(tenant, request, actor, other)
+	check := func(reasons ...string) {
+		t.Helper()
+		file := controlFile(t, data)
+		r := d.controlCommand("cleanup-request", "--input", file)
+		got := r["reasons"].([]any)
+		if r["ready"] != false {
+			t.Fatal("allowed unsafe cleanup", r)
+		}
+		for _, reason := range reasons {
+			if !slices.Contains(got, any(reason)) {
+				t.Fatalf("missing %q in %v", reason, got)
+			}
+		}
+		d.operatorCommand(false, "", spaceCommand, "cleanup-request", "--input", file, "--apply")
+		if v := d.controlCommand("status", "--tenant-id", tenant)["cas_version"]; v != float64(9) {
+			t.Fatal("failed cleanup advanced ledger", v)
+		}
+	}
+	data["legacy_route_calls"], data["legacy_member_route_calls"], data["legacy_api_key_route_calls"], data["legacy_access_route_calls"] = 3, 1, 1, 1
+	data["maximum_token_expires_at"] = "2026-01-11T00:00:00Z"
+	data["requested_at"] = "2026-01-07T00:00:00Z"
+	data["backup_verified_at"] = "2026-01-10T00:00:00Z"
+	data["legacy_route_zero_window_ends_at"] = "2026-01-06T00:00:00Z"
+	check("legacy access route calls are nonzero", "legacy member route calls are nonzero", "legacy API-key route calls are nonzero",
+		"legacy route calls are nonzero", "maximum token TTL has not elapsed", "cleanup request predates its evidence observation",
+		"backup or restore drill verification is future evidence", "legacy route zero window is shorter than one rollback window")
+	data = cleanupRequest(tenant, request, actor, other)
+	prefix := "Workspace " + other + ": "
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_workspace_cutover_ledgers SET
+ phase='observing',observation_completed_at=NULL,rollback_cutoff_at='2026-01-12',legacy_dependency_ready=false,
+ capability_v2_enabled=false,smoke_results='{}',remote_freeze_digest='stale',remote_activation_digest='stale',applied_task_watermark=7
+ WHERE tenant_id=$1`, other)
+	check(prefix+"workspace is not ready_for_cleanup", prefix+"production observation is not persisted as complete",
+		prefix+"observation window evidence is incomplete", prefix+"maximum task TTL evidence is incomplete", prefix+"rollback cutoff has not elapsed",
+		prefix+"legacy snapshot/FK dependency dashboard is not ready", prefix+"cutover smoke evidence is incomplete",
+		prefix+"remote Workspace freeze evidence is incomplete or inconsistent", prefix+"remote Workspace activation evidence is incomplete or inconsistent",
+		prefix+"final delta watermarks are not fully applied", prefix+"atomic cutover feature state is not fully enabled")
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_workspace_cutover_ledgers SET
+ observation_completed_at='2026-01-10',maximum_task_expires_at='2026-01-12',observation_window_ends_at='2026-01-11',cutover_at='2026-01-06'
+ WHERE tenant_id=$1`, other)
+	data["expected_cas_version"] = 8
+	check("cutover ledger CAS version changed", prefix+"cleanup evidence predates completed observation", prefix+"persisted observation window has not elapsed",
+		prefix+"persisted maximum task TTL has not elapsed", prefix+"legacy route zero window predates cutover", prefix+"backup and restore drill must be verified after observation completion")
+}

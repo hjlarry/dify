@@ -87,3 +87,66 @@ func TestSpaceCutoverLedger(t *testing.T) {
 	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET rolled_back_at=now(),phase='rolled_back',product_routes_enabled=false WHERE tenant_id=$1`, tenant)
 	blocked()
 }
+
+func TestEmptyWorkspaceTransitionRecovery(t *testing.T) {
+	ctx, db := t.Context(), pgtest.Open(t)
+	s := &repo.Store{Pool: db}
+	tenant, owner := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO tenants(id,name) VALUES($1,'Legacy')`, tenant)
+	pgtest.Exec(t, db, `INSERT INTO accounts(id,name,email,status) VALUES($1,'owner','owner@example.org','active')`, owner)
+	pgtest.Exec(t, db, `INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'owner')`, tenant, owner)
+	freeze, err := s.NextCutover(ctx, tenant, nil)
+	if err != nil || freeze == nil {
+		t.Fatal(freeze, err)
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	r := domain.CutoverRequest{Tenant: tenant, Operation: domain.FreezeWorkspace, Version: 4, At: at}
+	ack := domain.CutoverReceipt{Command: *freeze, Ack: domain.CutoverAck{Effective: at, Updated: at, Applied: true}}
+	blocked := func(change *domain.CutoverReceipt) {
+		t.Helper()
+		if v, err := s.TransitionWorkspace(ctx, r, change); err == nil {
+			t.Fatal("transition unexpectedly allowed", v)
+		}
+	}
+	r.Version--
+	blocked(nil)
+	r.Version++
+	r.At = at.Add(time.Hour)
+	blocked(nil)
+	r.At = at
+	r.Operation = "other"
+	blocked(nil)
+	r.Operation = domain.FreezeWorkspace
+	exec := func(sql string) { t.Helper(); pgtest.Exec(t, db, sql, tenant) }
+	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET shadow_producer='untrusted' WHERE tenant_id=$1`)
+	blocked(nil)
+	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET shadow_producer='dify-shadow-authorizer' WHERE tenant_id=$1`)
+	exec(`INSERT INTO knowledge_fs_migration_issues(tenant_id,ledger_id,issue_key,kind,details)
+ SELECT tenant_id,id,'pending','migration','{}' FROM knowledge_fs_workspace_cutover_ledgers WHERE tenant_id=$1`)
+	blocked(nil)
+	exec(`UPDATE knowledge_fs_migration_issues SET status='resolved' WHERE tenant_id=$1`)
+	// A delayed remote receipt cannot recreate a vanished audit anchor.
+	exec(`DELETE FROM knowledge_fs_control_spaces WHERE tenant_id=$1`)
+	blocked(&ack)
+	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET source_task_watermark=1 WHERE tenant_id=$1`)
+	blocked(nil)
+	exec(`UPDATE knowledge_fs_workspace_cutover_ledgers SET source_task_watermark=0 WHERE tenant_id=$1`)
+	if again, err := s.TransitionWorkspace(ctx, r, nil); err != nil || again != *freeze {
+		t.Fatal(again, err)
+	}
+	stale := ack
+	stale.Command.Revision++
+	blocked(&stale)
+	stale.Command.Control = uuid.NewString()
+	blocked(&stale)
+	exec(`UPDATE knowledge_fs_control_spaces SET provisioning_key='unrelated' WHERE tenant_id=$1`)
+	blocked(&ack)
+	exec(`DELETE FROM knowledge_fs_control_spaces WHERE tenant_id=$1`)
+	if again, err := s.TransitionWorkspace(ctx, r, nil); err != nil || again != *freeze {
+		t.Fatal(again, err)
+	}
+	if _, err := s.TransitionWorkspace(ctx, r, &ack); err != nil {
+		t.Fatal(err)
+	}
+	blocked(&ack)
+}
