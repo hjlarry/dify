@@ -48,7 +48,13 @@ func TestToolCredentialRuntime(t *testing.T) {
 			if call.Path == "management/tool" && (call.Query.Get("plugin_id") != "langgenius/demo" || call.Query.Get("provider") != "demo") {
 				t.Error("wrong tool provider")
 			}
-			decl := obj{"identity": obj{"name": "demo", "tags": []string{"search"}, "icon": "file.svg"}, "credentials_schema": []obj{{"name": key, "type": "secret-input", "required": true}}, "tools": []obj{{"identity": obj{"name": "lookup"}, "description": obj{"human": obj{"en_US": "Lookup"}}}}}
+			decl := obj{"identity": obj{"name": "demo", "tags": []string{"search"}, "icon": "file.svg"}, "credentials_schema": []obj{{"name": key, "type": "secret-input", "required": true}}, "tools": []obj{{
+				"identity": obj{"name": "lookup"}, "description": obj{"human": obj{"en_US": "Lookup"}},
+				"parameters": []obj{
+					{"name": "query", "options": nil}, {"name": "limit"},
+					{"name": "mode", "options": []obj{{"value": "all"}}},
+				},
+			}}}
 			row := obj{"tenant_id": call.Tenant, "provider": "demo", "plugin_id": "langgenius/demo", "plugin_unique_identifier": mock.Identifier, "declaration": decl}
 			if call.Path == "management/tools" {
 				if call.Query.Get("page") != "1" || call.Query.Get("page_size") != "256" {
@@ -114,6 +120,11 @@ func TestToolCredentialRuntime(t *testing.T) {
 			}
 		}
 		current, public := list[4], list[5]
+		params := current["tools"].([]any)[0].(obj)["parameters"].([]any)
+		if len(params) != 3 || len(params[0].(obj)["options"].([]any)) != 0 ||
+			len(params[1].(obj)["options"].([]any)) != 0 || params[2].(obj)["options"].([]any)[0].(obj)["value"] != "all" {
+			t.Fatal("missing parameter options", params)
+		}
 		if current["id"] != mock.Provider || current["team_credentials"].(obj)[key] != want || current["is_team_authorization"] != (want != "") ||
 			current["tools"].([]any)[0].(obj)["labels"].([]any)[0] != "search" || !strings.Contains(current["icon"].(string), c.Tenant) ||
 			public["is_team_authorization"] != true || public["allow_delete"] != false {

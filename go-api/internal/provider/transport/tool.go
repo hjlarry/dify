@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"maps"
 	"net/http"
 	"strings"
 
@@ -190,7 +191,18 @@ func toolList(p domain.ToolProvider) []object {
 		if schema == nil {
 			schema = object{}
 		}
-		out = append(out, object{"name": id["name"], "author": id["author"], "label": id["label"], "description": human, "parameters": row["parameters"], "labels": append([]any{}, tags...), "output_schema": schema})
+		fields := domain.ToolObjects(row["parameters"])
+		params := make([]any, 0, len(fields))
+		for _, field := range fields {
+			if field == nil {
+				continue
+			}
+			// As in PluginParameter, absent or null options serialize as [].
+			param := maps.Clone(field)
+			param["options"] = domain.ToolObjects(field["options"])
+			params = append(params, param)
+		}
+		out = append(out, object{"name": id["name"], "author": id["author"], "label": id["label"], "description": human, "parameters": params, "labels": append([]any{}, tags...), "output_schema": schema})
 	}
 	return out
 }
