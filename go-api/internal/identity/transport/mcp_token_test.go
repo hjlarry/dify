@@ -190,6 +190,7 @@ func mintKnowledge(t *testing.T) (*mcpBrowser, string, map[string]any) {
 	return f, id, pair
 }
 
+// spec: knowledge-agent-access/token-of-another-kind
 func TestMCPTokenKnowledge(t *testing.T) {
 	f, id, pair := mintKnowledge(t)
 	f.request("GET", "/workspaces", pair["access_token"].(string), "", 401)
@@ -204,6 +205,13 @@ func TestMCPTokenKnowledge(t *testing.T) {
 	f.tokenResult(f.tokenForm(oldTokenPath, refresh), 200, "knowledge:read")
 }
 
+// spec: knowledge-agent-access/sharing-is-withdrawn
+// spec: knowledge-agent-access/personal-agents-turned-off-for-one-knowledge-base
+// spec: knowledge-agent-access/a-knowledge-base-the-member-can-read-but-did-not-choose
+// spec: knowledge-agent-access/member-leaves-the-workspace
+// spec: knowledge-agent-access/a-change-applies-to-the-next-request
+// spec: knowledge-agent-access/condition-restored
+// spec: knowledge-agent-access/token-of-another-kind
 func TestMCPKnowledgeConnection(t *testing.T) {
 	f, id, pair := mintKnowledge(t)
 	ctx := t.Context()

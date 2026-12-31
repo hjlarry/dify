@@ -112,6 +112,7 @@ func TestMCPRegistrationSettings(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/default-limit-and-switching-it-off
 func TestOpenAPIOptions(t *testing.T) {
 	for _, k := range []string{"OPENAPI_MCP_RESULT_MAX_CHARS", "OPENAPI_ENABLED", "OPENAPI_MCP_ENABLED", "OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED", "KNOWLEDGE_AGENT_ACCESS_ENABLED", "ENABLE_OAUTH_BEARER", "OPENAPI_RATE_LIMIT_PER_TOKEN"} {
 		t.Setenv(k, "")

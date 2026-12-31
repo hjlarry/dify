@@ -22,9 +22,6 @@ not listed here is referenced by at least one test (`spec: knowledge-agent-acces
 | Connection ended while being edited        | partial  | Web message for this failure not asserted                                                  |
 | What a connection shows                    | partial  | The newest-first order is not asserted                                                     |
 | Non-admin                                  | partial  | Web hiding of the section for non-admins not asserted on its own                           |
-| A connection exceeds its minute budget     | untested | No test drives the MCP endpoint past the per-token limit or asserts 429 + `Retry-After`    |
-| One busy connection does not slow another  | untested | Same gap; the bucket key is the token hash (`api/controllers/common/bearer_rate_limit.py`) |
-| Default limit and switching it off         | partial  | The default of 500 is not asserted, and nothing is tested through the MCP endpoint         |
 | Out-of-range limit                         | partial  | No test calls a tool with a number above its maximum                                       |
 | Path outside the readable roots            | partial  | A path under another root (for example `/workspaces`) is not tested as refused             |
 | Search arguments                           | partial  | The length bound of `query` is not exercised by a call                                     |
