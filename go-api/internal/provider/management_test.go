@@ -61,7 +61,13 @@ func TestPluginInstallation(t *testing.T) {
 		case "management/installation/ids":
 			mock.Reply(w, obj{"plugin_ids": []string{"langgenius/demo"}})
 		case "management/installation/fetch/batch":
-			mock.Reply(w, []obj{{"plugin_id": "langgenius/demo"}})
+			mock.Reply(w, []obj{
+				{"plugin_id": "langgenius/demo", "declaration": obj{"model": obj{"provider": "demo"}}},
+				{"plugin_id": "langgenius/tools", "declaration": obj{"tool": obj{"name": "tools"}, "model": obj{"provider": "ignored"}}},
+				{"plugin_id": "langgenius/agent", "declaration": obj{"tool": obj{}, "agent_strategy": obj{"name": "agent"}}},
+				{"plugin_id": "langgenius/trigger", "declaration": obj{"trigger": obj{"name": "trigger"}}},
+				{"plugin_id": "langgenius/source", "declaration": obj{"datasource": obj{"name": "data"}}},
+			})
 		case "management/install/upload/package":
 			file, header, err := r.FormFile("dify_pkg")
 			if err != nil {
@@ -141,7 +147,13 @@ func TestPluginInstallation(t *testing.T) {
 	}
 	c.JSON("GET", base+"model/list?tags=a&tags=b", nil, 200)
 	c.JSON("GET", base+"installed-ids?category=model", nil, 200)
-	c.JSON("POST", base+"list/installations/ids", obj{"plugin_ids": []string{"langgenius/demo"}}, 200)
+	ids := []string{"langgenius/demo", "langgenius/tools", "langgenius/agent", "langgenius/trigger", "langgenius/source"}
+	installed := c.JSON("POST", base+"list/installations/ids", obj{"plugin_ids": ids}, 200)["plugins"].([]any)
+	for i, want := range []string{"model", "tool", "agent-strategy", "trigger", "datasource"} {
+		if got := installed[i].(obj)["declaration"].(obj)["category"]; got != want {
+			t.Errorf("%s category = %v, want %s", ids[i], got, want)
+		}
+	}
 	upload := func(data string, want int) {
 		var buf bytes.Buffer
 		w := multipart.NewWriter(&buf)
@@ -169,7 +181,7 @@ func TestPluginInstallation(t *testing.T) {
 	manifest := func(identifier string, status int) obj {
 		return c.JSON("GET", base+"marketplace/pkg?plugin_unique_identifier="+identifier, nil, status)
 	}
-	if got := manifest(id, 200)["manifest"].(obj); got["name"] != "demo" {
+	if got := manifest(id, 200)["manifest"].(obj); got["name"] != "demo" || got["category"] != "extension" {
 		t.Fatal(got)
 	}
 	manifest(other, 403)

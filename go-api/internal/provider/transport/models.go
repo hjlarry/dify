@@ -173,6 +173,8 @@ func (a API) credential(w http.ResponseWriter, r *http.Request, ws usecase.Works
 			}
 			active, _ := ws.Config.Active(target)
 			resp["available_credentials"] = append([]domain.Credential{}, ws.Config.Saved[target]...)
+			// Required by the 1.21.1 model credential response, including on first setup.
+			resp["load_balancing"] = object{"enabled": false, "configs": []object{}}
 			resp["current_credential_id"], resp["current_credential_name"] = nil, nil
 			if active.ID != "" {
 				resp["current_credential_id"], resp["current_credential_name"] = active.ID, active.Name

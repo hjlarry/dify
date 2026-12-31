@@ -129,6 +129,10 @@ func TestConsoleModels(t *testing.T) {
 	custom := obj{"model_type": "llm", "model": "custom", "credentials": obj{"api_key": "unit-custom-value"}}
 	c.JSON("POST", models+"/credentials", custom, 201)
 	customView := c.JSON("GET", models+"/credentials?model_type=llm&model=custom", nil, 200)
+	balance := customView["load_balancing"].(obj)
+	if balance["enabled"] != false || len(balance["configs"].([]any)) != 0 {
+		t.Fatal("unexpected balancing options")
+	}
 	customKey := customView["current_credential_id"].(string)
 	if customView["credentials"].(obj)["api_key"] != "unit-c************ue" {
 		t.Fatal("custom key mask")
