@@ -1,0 +1,56 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+)
+
+// Compare the flags of each migrated command to the live Click capture.
+// End-to-end tests cover their effects and intentional safety restrictions.
+func TestMaintenanceHelp(t *testing.T) {
+	b, err := os.ReadFile("../../internal/acceptance/testdata/surface/commands.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := map[string]string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) != 4 {
+			t.Fatal("invalid command inventory")
+		}
+		declared[fields[0]] = fields[3]
+	}
+	for name, run := range maintenanceCommands {
+		t.Run(name, func(t *testing.T) {
+			var params []struct{ Args []string }
+			if err := json.Unmarshal([]byte(declared[name]), &params); err != nil {
+				t.Fatal("missing 1.21.1 definition", err)
+			}
+			var help bytes.Buffer
+			if err := run(t.Context(), config.Config{}, slog.Default(), name, []string{"--help"}, &help); !errors.Is(err, flag.ErrHelp) {
+				t.Fatal("expected help before connecting to storage", err)
+			}
+			accepted := map[string]bool{}
+			for line := range strings.SplitSeq(help.String(), "\n") {
+				if strings.HasPrefix(line, "  -") {
+					accepted[strings.Fields(line)[0]] = true
+				}
+			}
+			for _, param := range params {
+				for _, arg := range param.Args {
+					if strings.HasPrefix(arg, "-") && !accepted["-"+strings.TrimLeft(arg, "-")] {
+						t.Errorf("missing operator flag %s", arg)
+					}
+				}
+			}
+		})
+	}
+}

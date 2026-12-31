@@ -1,4 +1,4 @@
-"""Reproduce the 1.21.1 HTTP and Celery inventory offline in the pinned API environment."""
+"""Reproduce the 1.21.1 HTTP, Celery and operator command inventory offline in the pinned API environment."""
 
 import argparse
 import ast
@@ -255,6 +255,36 @@ def space_models() -> dict:
     return spec
 
 
+def command_rows(name, command):
+    import click
+
+    group = isinstance(command, click.Group)
+    params = []
+    for param in command.params:
+        names = [*param.opts, *param.secondary_opts]
+        params.append(
+            {
+                "name": param.name,
+                "args": names,
+                "kind": "flag" if getattr(param, "is_flag", False) else param.param_type_name,
+                "required": param.required,
+                "multiple": param.multiple,
+                "nargs": param.nargs,
+                "prompt": bool(getattr(param, "prompt", False)),
+            }
+        )
+    callback = command.callback
+    yield (
+        name,
+        "group" if group else "command",
+        f"{callback.__module__}.{callback.__qualname__}",
+        json.dumps(params, sort_keys=True, separators=(",", ":")),
+    )
+    if group:
+        for subcommand, child in command.commands.items():
+            yield from command_rows(f"{name} {subcommand}", child)
+
+
 def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tuple[str, ...]]]:
     from core.db.session_factory import configure_session_factory
     from sqlalchemy import create_engine
@@ -262,7 +292,7 @@ def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tupl
     configure_session_factory(create_engine("sqlite://"))
     from configs import dify_config
     from dify_app import DifyApp
-    from extensions import ext_app_metrics, ext_blueprints, ext_celery, ext_fastopenapi
+    from extensions import ext_app_metrics, ext_blueprints, ext_celery, ext_commands, ext_fastopenapi
 
     app = DifyApp("reference")
     app.testing = True
@@ -412,7 +442,9 @@ def catalog(api: Path, documentation: Path | None = None) -> dict[str, list[tupl
             )
             for key, entry in celery.conf.beat_schedule.items()
         ]
-    return {"routes": routes, "tasks": tasks, "schedules": schedules}
+    ext_commands.init_app(app)
+    commands = [row for name, command in app.cli.commands.items() for row in command_rows(name, command)]
+    return {"routes": routes, "tasks": tasks, "schedules": schedules, "commands": commands}
 
 
 def offline(event, args):

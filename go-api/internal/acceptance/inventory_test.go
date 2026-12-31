@@ -54,6 +54,29 @@ func TestReferenceInventory(t *testing.T) {
 		}
 		schedules[s[0]] = true
 	}
+	commands := map[string]string{}
+	groups, roots := 0, 0
+	for _, r := range inventory(t, "commands") {
+		if commands[r[0]] != "" || !strings.HasPrefix(r[2], "commands.") || !json.Valid([]byte(r[3])) {
+			t.Fatalf("invalid command %v", r)
+		}
+		switch r[1] {
+		case "group":
+			groups++
+		case "command":
+		default:
+			t.Fatalf("unknown command type %q", r[1])
+		}
+		if i := strings.LastIndexByte(r[0], ' '); i < 0 {
+			roots++
+		} else if commands[r[0][:i]] != "group" {
+			t.Fatalf("missing parent for %q", r[0])
+		}
+		commands[r[0]] = r[1]
+	}
+	if len(commands) != 81 || groups != 2 || roots != 47 {
+		t.Fatalf("1.21.1 CLI changed: %d definitions, %d groups, %d top-level", len(commands), groups, roots)
+	}
 	if len(routes) != 1754 || len(jobs) != 141 || len(schedules) != 55 {
 		t.Fatalf("1.21.1 inventory changed: %d routes, %d tasks, %d schedules", len(routes), len(jobs), len(schedules))
 	}
