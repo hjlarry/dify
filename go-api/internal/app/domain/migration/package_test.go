@@ -57,3 +57,40 @@ func TestMigrationDependencies(t *testing.T) {
 		t.Fatal(string(out))
 	}
 }
+
+func TestImportReferences(t *testing.T) {
+	var refs References
+	graph := Resource{"nodes": []any{
+		Resource{"id": "docs", "data": Resource{"type": "tool", "provider_type": "mcp", "provider_id": "reader", "tool_name": "fetch"}},
+		Resource{"id": "ag", "data": Resource{"type": "agent", "tools": []any{
+			Resource{"provider_type": "api", "provider_name": "lookup", "provider_id": "old"},
+			Resource{"provider_type": "mcp", "provider_name": "Reader", "tool": "list"},
+			Resource{"type": "mcp", "provider_name": "Reader", "tool": "fetch"},
+		}}},
+	}}
+	refs.Scan(Resource{"name": "QA"}, Resource{"workflow": Resource{"graph": graph}})
+	refs.Scan(Resource{"id": "fallback"}, Resource{"graph": graph})
+	if !slices.Equal(refs.API["lookup"], []string{"old", "old"}) {
+		t.Fatal(refs)
+	}
+	want := "missing in target tenant; referenced by QA / fetch; QA / list; fallback / fetch; fallback / list; configure it manually before running the workflow."
+	if got := refs.MissingMCP("reader", "Reader"); got != want {
+		t.Fatal(got)
+	}
+	var result ImportResult
+	result.Map(WorkflowTool, "tool", "target", "wf")
+	result.Map(API, "lookup", "v1", refs.API["lookup"]...)
+	result.Map(API, "lookup", "v2", "old", "other", "")
+	if got := result.Mappings(); len(got) != 3 || got[0].Source != "old" || got[0].Target != "v2" || got[2].Kind != WorkflowTool || result.IDs["old"] != "v2" {
+		t.Fatal(got)
+	}
+	for strategy, want := range map[string]string{"skip": "skipped", "update": "updated", "fail": ""} {
+		opts := Options{Conflict: strategy}
+		if got, err := opts.Action(API, "lookup", "id"); got != want || (err != nil) != (want == "") {
+			t.Fatal(got, err)
+		}
+		if got, err := opts.Action(API, "lookup", ""); got != "created" || err != nil {
+			t.Fatal(got, err)
+		}
+	}
+}
