@@ -178,3 +178,42 @@ func TestNativeAppRequest(t *testing.T) {
 		t.Fatal("wrong config")
 	}
 }
+
+// spec: agent-v2-conversation-runtime/offer-vision-uploads-to-a-delegating-parent
+func TestNativeDelegatingVision(t *testing.T) {
+	for _, temporary := range []bool{false, true} {
+		r, models, p := appInput(t)
+		p.Detail = "low"
+		first, second := p.Files[1], p.Files[1]
+		second.Reference = engine.FileReference(uuid.NewString())
+		second.Filename = "second.png"
+		p.Files = []engine.File{first, second}
+		r.Soul.Temporary = temporary
+		if !temporary {
+			r.Soul.Calls = []map[string]any{{"kind": "dify", "agent_id": uuid.NewString()}}
+		}
+		r.Resources.Delegation = &domain.AgentLayer{Name: "agent_call"}
+		req, err := r.BuildApp(t.Context(), models, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, layer := range req.Composition.Layers {
+			if layer.Name == "knowledge_fs" {
+				t.Fatal("unexpected KnowledgeFS dependency")
+			}
+		}
+		parts := req.Composition.Layers[1].Config["files"].([]any)
+		if len(parts) != 4 {
+			t.Fatal("expected content and reference for each image", len(parts))
+		}
+		for i, file := range p.Files {
+			media, handle := parts[2*i].(engine.Fields), parts[2*i+1].(engine.Fields)
+			if media["delivery"] != "multimodal" || media["base64_data"] != "aW1hZ2U=" || media["detail"] != "low" || media["filename"] != file.Filename {
+				t.Fatal(media)
+			}
+			if handle["delivery"] != "download" || handle["filename"] != file.Filename || handle["reference"] != engine.FileReference(file.RelatedID()) || handle["transfer_method"] != "local_file" {
+				t.Fatal(handle)
+			}
+		}
+	}
+}

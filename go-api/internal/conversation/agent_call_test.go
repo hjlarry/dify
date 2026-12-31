@@ -1,6 +1,7 @@
 package conversation_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -10,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
+	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
 
@@ -101,6 +104,11 @@ type parentClient struct {
 
 func (h *host) parentClient() parentClient {
 	h.t.Helper()
+	return h.parentWithUploads(nil)
+}
+
+func (h *host) parentWithUploads(files []engine.File) parentClient {
+	h.t.Helper()
 	ctx := h.t.Context()
 	target := h.callTarget(agentSoul)
 	config := parentConfig(target, false)
@@ -121,7 +129,7 @@ func (h *host) parentClient() parentClient {
 	if tracer := h.s.Workflows.Admission.Tracing; tracer != nil {
 		req.Tracing = tracer.PrepareAgent(ctx, session.Scope, session.Agent, "parent-session", 0)
 	}
-	launch, layer, _, err := h.s.Workflows.LaunchCalls(ctx, req, nil, nil)
+	launch, layer, _, err := h.s.Workflows.LaunchCalls(ctx, req, nil, files)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -212,5 +220,66 @@ func TestAgentCallRuntime(t *testing.T) {
 	}
 	if got := c.start("later"); got["reason"] != "parent_not_active" {
 		t.Fatal(got)
+	}
+}
+
+// spec: agent-v2-conversation-runtime/offer-vision-uploads-to-a-delegating-parent
+func TestAgentSelectsUploadedImage(t *testing.T) {
+	h := newHost(t, greeting)
+	ctx := t.Context()
+	h.credentials()
+	h.connectAgent(nil)
+	files := h.s.Workflows.Knowledge.Files
+	png, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := func(name string) engine.File {
+		t.Helper()
+		u, err := files.Save(ctx, knowledge.Scope{Tenant: h.c.Tenant, Account: h.c.Account}, knowledge.FileInput{Name: name, Media: "image/png", Data: png}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return engine.File{Type: "image", MIMEType: "image/png", TransferMethod: "local_file", Reference: u.ID, Filename: name, Extension: ".png"}
+	}
+	first, second, other := image("one.png"), image("two.png"), image("other.png")
+	second.Reference = engine.FileReference(second.Reference)
+	c := h.parentWithUploads([]engine.File{first, second})
+	c.exec(`UPDATE agent_config_snapshots SET config_snapshot=$2 WHERE agent_id=$1`, c.target, strings.Replace(agentSoul, `"type":"text"`, `"type":"file-list"`, 1))
+	start := func(ref string) obj {
+		t.Helper()
+		return c.op("start", obj{"target_id": c.target, "target_kind": "dify", "idempotency_key": uuid.NewString(), "input": "检查图片", "material_ids": []string{ref}})
+	}
+	if r := start(other.Reference); r["reason"] != "material_scope_unavailable" {
+		t.Fatal("ungranted upload", r)
+	}
+	accepted := start(second.Reference)
+	if accepted["kind"] != "accepted" {
+		t.Fatal(accepted)
+	}
+	wf := h.s.Workflows
+	w, err := wf.Runs.InspectCall(ctx, accepted["call_id"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := wf.DecideCall(ctx, w)
+	d.Lease, d.Retry = time.Minute, time.Second
+	w, err = wf.Runs.ClaimCall(ctx, w, d)
+	if err != nil || w.Token == "" {
+		t.Fatal("claim", d.Denied, err)
+	}
+	req, err := wf.PrepareCall(ctx, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, ok := agentLayer(req, "agent_app_user_prompt")["files"].([]any)
+	if !ok || len(parts) != 1 || parts[0].(obj)["filename"] != second.Filename {
+		t.Fatal("wrong selected material", parts)
+	}
+	raw, _ := json.Marshal(req)
+	for _, value := range []string{first.Filename, first.Reference, engine.FileReference(first.Reference), other.Filename, other.Reference} {
+		if strings.Contains(string(raw), value) {
+			t.Fatal("child received an unselected file")
+		}
 	}
 }
