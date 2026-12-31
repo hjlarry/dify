@@ -35,5 +35,4 @@ not listed here is referenced by at least one test (`spec: knowledge-agent-acces
 | Grep, browse and read_path arguments       | partial  | The numeric bounds are not each exercised by a call                                        |
 | Document tool arguments                    | partial  | The numeric bounds are not each exercised by a call                                        |
 | Reading a long document                    | partial  | Following `nextCursor` across two real pages is not tested                                 |
-| Successful and failed calls                | partial  | The fields on the two tool audit events are not asserted together.                         |
 | Never used                                 | untested | "Not used yet" label not asserted                                                          |

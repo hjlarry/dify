@@ -1,8 +1,11 @@
 package usecase
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -243,5 +246,59 @@ func TestKnowledgeOperationFailures(t *testing.T) {
 	args["revision"] = 2
 	if result, msg := call("read_document"); result != nil || msg == "" || sent[len(sent)-1] != "listDocumentChunks" {
 		t.Fatal(result, msg, sent)
+	}
+}
+
+// spec: knowledge-agent-access/successful-and-failed-calls
+// spec: knowledge-agent-access/call-refused-for-a-knowledge-base-outside-the-connection
+// spec: knowledge-agent-access/knowledge-base-argument-that-is-not-text
+func TestKnowledgeToolAudit(t *testing.T) {
+	s, member := knowledgeCaller()
+	conn := member.conn
+	conn.Client = "Local agent"
+	id := conn.Controls[0]
+	s.Spaces.issue = func(_ context.Context, a domain.SpaceAccess) (domain.SpaceGrant, error) {
+		return domain.SpaceGrant{SpaceAccess: a, Space: "s", Token: "private-token", Trace: "trace"}, nil
+	}
+	reads := 0
+	s.ReadKnowledge = func(_ context.Context, _ domain.SpaceGrant, _ domain.Object) (domain.Object, error) {
+		reads++
+		if reads > 1 {
+			return nil, errors.New("private diagnostic")
+		}
+		return domain.Object{"data": []any{}}, nil
+	}
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+	for _, tc := range []struct {
+		tool          string
+		args          domain.Object
+		base, failure any
+	}{
+		{"list_documents", domain.Object{"knowledgeBaseId": id}, id, nil},
+		{"list_documents", domain.Object{"knowledgeBaseId": id}, id, "read_failed"},
+		{"search", domain.Object{"knowledgeBaseId": "kb-other", "query": "private input"}, "kb-other", "unavailable"},
+		{"search", domain.Object{"knowledgeBaseId": "kb-other"}, "kb-other", "invalid_arguments"},
+		{"search", domain.Object{"knowledgeBaseId": []any{"private value"}}, nil, "invalid_arguments"},
+		{"search", domain.Object{"knowledge_base_id": "private value"}, nil, "invalid_arguments"},
+	} {
+		buf.Reset()
+		_, msg := s.CallKnowledge(t.Context(), conn, "", tc.tool, tc.args)
+		var event domain.Object
+		if err := json.Unmarshal(buf.Bytes(), &event); err != nil || strings.Contains(buf.String(), "private") {
+			t.Fatal("expected exactly one sanitized event", err)
+		}
+		duration, ok := event["duration_ms"].(float64)
+		if !ok || duration < 0 || event["audit"] != true || event["msg"] != "knowledge_agent.mcp_tool_call" ||
+			event["account_id"] != conn.Account || event["tenant_id"] != conn.Tenant || event["grant_id"] != conn.Grant ||
+			event["client"] != conn.Client || event["tool"] != tc.tool || event["knowledge_base_id"] != tc.base ||
+			event["error"] != tc.failure || event["ok"] != (tc.failure == nil) || (msg == "") != (tc.failure == nil) {
+			t.Errorf("wrong tool audit for %s, base=%v, failure=%v: %v", tc.tool, tc.base, tc.failure, event)
+		}
+	}
+	if reads != 2 {
+		t.Fatal("unexpected upstream reads", reads)
 	}
 }

@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
@@ -28,13 +26,17 @@ func (s *Service) CallKnowledge(ctx context.Context, conn identity.KnowledgeConn
 	}()
 	args, issue := domain.KnowledgeArguments(tool, raw)
 	if issue != "" {
+		// Only the documented text field identifies a rejected request. Never
+		// use the unvalidated value for access checks or record other arguments.
+		fields, _ := raw.(domain.Object)
+		if claimed, ok := fields["knowledgeBaseId"].(string); ok {
+			control = claimed
+		}
 		auditError = "invalid_arguments"
 		return nil, "Invalid arguments: " + issue
 	}
-	id, _ := args["knowledgeBaseId"].(string)
-	if uuid.Validate(id) == nil {
-		control = id
-	}
+	control = args["knowledgeBaseId"]
+	id, _ := control.(string)
 	if !conn.Enabled || s.Auth == nil {
 		auditError = "disabled"
 		return nil, knowledgeMessage(domain.ErrSpaceDisabled, "")
