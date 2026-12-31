@@ -124,7 +124,7 @@ func advanceEmptyCutover(ctx context.Context, q *sqlc.Queries, p sqlc.ReadSpaceC
 				return nil, domain.ErrProductOperation
 			}
 			if !l.FinalDelta {
-				err = expectTransition(q.CompleteEmptyDelta(ctx, sqlc.CompleteEmptyDeltaParams{Tenant: p.Tenant, Version: l.CasVersion}))
+				err = expectTransition(q.RecordCutoverDelta(ctx, sqlc.RecordCutoverDeltaParams{Tenant: p.Tenant, Version: l.CasVersion, FinalMark: p.Watermark, AppliedMark: p.Watermark}))
 				break
 			}
 			c, e := domain.EmptyCutover(p.Tenant, domain.ActivateWorkspace, max(l.CasVersion, l.ActivationRevision)+1)

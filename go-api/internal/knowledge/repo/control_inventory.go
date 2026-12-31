@@ -43,3 +43,31 @@ func (s *Store) StartInventory(ctx context.Context, in control.WorkspaceInventor
 	})
 	return replay, err
 }
+
+// A partial catch-up can be recorded while frozen. Activation separately
+// requires the applied and final authorization and task watermarks to match.
+func (s *Store) RecordFinalDelta(ctx context.Context, in control.FinalDeltaInput) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		l, err := q.LockControlInventory(ctx, in.Tenant)
+		if err != nil {
+			return err
+		}
+		if l.Phase != "frozen" || l.CasVersion != in.Version {
+			return errors.New("expected the current frozen ledger version")
+		}
+		var initial control.Watermark
+		if json.Unmarshal(l.SourceRevisionWatermark, &initial) != nil || !in.Final.Covers(initial) || in.FinalTasks < l.SourceTaskWatermark {
+			return errors.New("final watermark precedes the inventory")
+		}
+		final, err := json.Marshal(in.Final)
+		if err != nil {
+			return err
+		}
+		applied, err := json.Marshal(in.Applied)
+		if err != nil {
+			return err
+		}
+		return expectTransition(q.RecordCutoverDelta(ctx, sqlc.RecordCutoverDeltaParams{Tenant: in.Tenant, Version: in.Version, FinalMark: final, AppliedMark: applied, FinalTasks: in.FinalTasks, AppliedTasks: in.AppliedTasks}))
+	})
+}

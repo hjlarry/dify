@@ -372,7 +372,6 @@ type Querier interface {
 	CommunityInstance(ctx context.Context) (CommunityInstanceRow, error)
 	CompleteCodeLogin(ctx context.Context, arg CompleteCodeLoginParams) (int64, error)
 	CompleteControlBackfill(ctx context.Context, arg CompleteControlBackfillParams) (int64, error)
-	CompleteEmptyDelta(ctx context.Context, arg CompleteEmptyDeltaParams) (int64, error)
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
@@ -1328,6 +1327,7 @@ type Querier interface {
 	RecordControlIssue(ctx context.Context, arg RecordControlIssueParams) error
 	RecordControlQuarantine(ctx context.Context, arg RecordControlQuarantineParams) error
 	RecordCutoverAnchor(ctx context.Context, arg RecordCutoverAnchorParams) error
+	RecordCutoverDelta(ctx context.Context, arg RecordCutoverDeltaParams) (int64, error)
 	RecordEndUserHandoff(ctx context.Context, account string) error
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error)

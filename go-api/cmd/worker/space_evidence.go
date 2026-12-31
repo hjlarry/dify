@@ -23,7 +23,10 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
 	f.SetOutput(help)
 	input := f.String("input", "", "operator evidence JSONL file")
-	apply := f.Bool("apply", false, "persist the verified evidence")
+	var apply bool
+	if spaceAction(command) != "final-delta" {
+		f.BoolVar(&apply, "apply", false, "persist the verified evidence")
+	}
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -37,25 +40,34 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 	defer conn.Close()
 	store := repo.Store{Pool: conn.PG}
 	switch spaceAction(command) {
+	case "final-delta":
+		item, err := readControlInput[control.FinalDeltaInput](*input)
+		if err != nil {
+			return err
+		}
+		if err = store.RecordFinalDelta(ctx, item); err != nil {
+			return err
+		}
+		return outputEvidence(store.ControlStatus(ctx, item.Tenant))
 	case "shadow-report":
 		items, err := readControlInputs[control.ShadowAuthorizationObservationInput](*input, false)
 		if err != nil {
 			return err
 		}
-		return outputEvidence(store.ReportShadow(ctx, items, *apply))
+		return outputEvidence(store.ReportShadow(ctx, items, apply))
 	case "shadow-complete":
 		item, err := readControlInput[control.ShadowCompletionInput](*input)
 		if err != nil {
 			return err
 		}
-		return outputEvidence(store.CompleteShadow(ctx, item, *apply))
+		return outputEvidence(store.CompleteShadow(ctx, item, apply))
 	case "quarantine-resolve":
 		items, err := readControlInputs[control.QuarantineResolutionInput](*input, false)
 		if err != nil {
 			return err
 		}
 		for _, item := range items {
-			if err := outputEvidence(store.ResolveQuarantine(ctx, item, *apply)); err != nil {
+			if err := outputEvidence(store.ResolveQuarantine(ctx, item, apply)); err != nil {
 				return err
 			}
 		}

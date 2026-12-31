@@ -49,25 +49,6 @@ func (q *Queries) AttestEmptyWorkspace(ctx context.Context, arg AttestEmptyWorks
 	return result.RowsAffected(), nil
 }
 
-const completeEmptyDelta = `-- name: CompleteEmptyDelta :execrows
-UPDATE knowledge_fs_workspace_cutover_ledgers
-SET final_revision_watermark=source_revision_watermark,final_task_watermark=0,cas_version=cas_version+1,updated_at=now()
-WHERE tenant_id=$1::text::uuid AND phase='frozen' AND cas_version=$2
-`
-
-type CompleteEmptyDeltaParams struct {
-	Tenant  string `json:"tenant"`
-	Version int64  `json:"version"`
-}
-
-func (q *Queries) CompleteEmptyDelta(ctx context.Context, arg CompleteEmptyDeltaParams) (int64, error) {
-	result, err := q.db.Exec(ctx, completeEmptyDelta, arg.Tenant, arg.Version)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const confirmEmptyActivation = `-- name: ConfirmEmptyActivation :execrows
 UPDATE knowledge_fs_workspace_cutover_ledgers
 SET phase='cutover',cutover_at=now(),rollback_cutoff_at=now()+interval '30 days',
@@ -279,6 +260,38 @@ func (q *Queries) RecordCutoverAnchor(ctx context.Context, arg RecordCutoverAnch
 		arg.ProvisionKey,
 	)
 	return err
+}
+
+const recordCutoverDelta = `-- name: RecordCutoverDelta :execrows
+UPDATE knowledge_fs_workspace_cutover_ledgers
+SET final_revision_watermark=$1::json,applied_revision_watermark=$2::json,
+ final_task_watermark=$3::bigint,applied_task_watermark=$4::bigint,
+ cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=$5::text::uuid AND phase='frozen' AND cas_version=$6
+`
+
+type RecordCutoverDeltaParams struct {
+	FinalMark    []byte `json:"final_mark"`
+	AppliedMark  []byte `json:"applied_mark"`
+	FinalTasks   int64  `json:"final_tasks"`
+	AppliedTasks int64  `json:"applied_tasks"`
+	Tenant       string `json:"tenant"`
+	Version      int64  `json:"version"`
+}
+
+func (q *Queries) RecordCutoverDelta(ctx context.Context, arg RecordCutoverDeltaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordCutoverDelta,
+		arg.FinalMark,
+		arg.AppliedMark,
+		arg.FinalTasks,
+		arg.AppliedTasks,
+		arg.Tenant,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const spaceCutoverOwners = `-- name: SpaceCutoverOwners :many

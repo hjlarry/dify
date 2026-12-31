@@ -159,3 +159,12 @@ func (w *Watermark) UnmarshalJSON(raw []byte) error {
 	}
 	return nil
 }
+
+type FinalDeltaInput struct {
+	Tenant       string    `json:"tenant_id"`
+	Version      int64     `json:"expected_cas_version"`
+	Final        Watermark `json:"final_revision_watermark"`
+	Applied      Watermark `json:"applied_revision_watermark"`
+	FinalTasks   int64     `json:"final_task_watermark"`
+	AppliedTasks int64     `json:"applied_task_watermark"`
+}

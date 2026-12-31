@@ -82,9 +82,11 @@ SET phase='frozen',freeze_at=now(),remote_freeze_id=sqlc.arg(freeze_id)::text,
  remote_freeze_replayed=sqlc.arg(replayed)::boolean,cas_version=cas_version+1,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND phase='shadow' AND cas_version=sqlc.arg(version);
 
--- name: CompleteEmptyDelta :execrows
+-- name: RecordCutoverDelta :execrows
 UPDATE knowledge_fs_workspace_cutover_ledgers
-SET final_revision_watermark=source_revision_watermark,final_task_watermark=0,cas_version=cas_version+1,updated_at=now()
+SET final_revision_watermark=sqlc.arg(final_mark)::json,applied_revision_watermark=sqlc.arg(applied_mark)::json,
+ final_task_watermark=sqlc.arg(final_tasks)::bigint,applied_task_watermark=sqlc.arg(applied_tasks)::bigint,
+ cas_version=cas_version+1,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND phase='frozen' AND cas_version=sqlc.arg(version);
 
 -- name: ConfirmEmptyActivation :execrows
