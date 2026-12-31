@@ -21,6 +21,7 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"quarantine-resolve":        runControlEvidence,
 	"shadow-start":              runControlReview,
 	"shadow-approve":            runControlReview,
 	"shadow-resolve":            runControlReview,

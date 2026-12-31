@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"log/slog"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain/control"
+	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+)
+
+func outputEvidence(report any, err error) error {
+	if err != nil {
+		return err
+	}
+	return spaceOutput(report)
+}
+
+func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	input := f.String("input", "", "operator evidence JSONL file")
+	apply := f.Bool("apply", false, "persist the verified evidence")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("unexpected positional arguments")
+	}
+	conn, err := maintenanceDB(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	store := repo.Store{Pool: conn.PG}
+	switch spaceAction(command) {
+	case "quarantine-resolve":
+		items, err := readControlInputs[control.QuarantineResolutionInput](*input, false)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			if err := outputEvidence(store.ResolveQuarantine(ctx, item, *apply)); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return errors.New("unknown control command")
+	}
+}

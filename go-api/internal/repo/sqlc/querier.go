@@ -1300,6 +1300,7 @@ type Querier interface {
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadComposerRevision(ctx context.Context, arg ReadComposerRevisionParams) (ReadComposerRevisionRow, error)
 	ReadConnectionRevision(ctx context.Context, arg ReadConnectionRevisionParams) (ReadConnectionRevisionRow, error)
+	ReadControlQuarantine(ctx context.Context, arg ReadControlQuarantineParams) (ReadControlQuarantineRow, error)
 	ReadControlReview(ctx context.Context, arg ReadControlReviewParams) (ReadControlReviewRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
@@ -1436,6 +1437,7 @@ type Querier interface {
 	ResetWorkspaceKey(ctx context.Context, arg ResetWorkspaceKeyParams) (int64, error)
 	// Leave system providers, detached records and unrelated credentials alone.
 	ResetWorkspaceProviders(ctx context.Context) error
+	ResolveControlQuarantine(ctx context.Context, arg ResolveControlQuarantineParams) (int64, error)
 	ResolveFormUpload(ctx context.Context, token string) (ResolveFormUploadRow, error)
 	ResolveGraphAgent(ctx context.Context, arg ResolveGraphAgentParams) (ResolveGraphAgentRow, error)
 	ResolveMCPCode(ctx context.Context, code string) (ResolveMCPCodeRow, error)
@@ -1774,6 +1776,7 @@ type Querier interface {
 	VectorOwners(ctx context.Context, arg VectorOwnersParams) ([]VectorOwnersRow, error)
 	VerifiedSandboxOwner(ctx context.Context, arg VerifiedSandboxOwnerParams) (VerifiedSandboxOwnerRow, error)
 	VerifyConnectionGuest(ctx context.Context, arg VerifyConnectionGuestParams) (string, error)
+	VerifyControlRotation(ctx context.Context, arg VerifyControlRotationParams) (string, error)
 	// The immutable sequence includes editing baselines and replacement saves.
 	// Apply visibility before numbering and apply the requested ID afterwards.
 	VisibleAgentVersions(ctx context.Context, arg VisibleAgentVersionsParams) ([]VisibleAgentVersionsRow, error)

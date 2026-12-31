@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -98,6 +99,16 @@ func normalize(s *jsonschema.Schema, v any) any {
 			x[i] = normalize(s.Items2020, val)
 		}
 	case string:
+		if s.Format != nil && s.Format.Name == "date-time" {
+			if stamp, err := time.Parse(time.RFC3339Nano, x); err == nil {
+				layout := "2006-01-02T15:04:05"
+				stamp = stamp.Truncate(time.Microsecond)
+				if stamp.Nanosecond() != 0 {
+					layout += ".000000"
+				}
+				return stamp.Format(layout + "Z07:00")
+			}
+		}
 		if s.Format != nil && s.Format.Name == "uuid" {
 			if id, err := uuid.Parse(x); err == nil {
 				return id.String()
