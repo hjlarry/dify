@@ -7,6 +7,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -163,4 +164,75 @@ func TestKnowledgeSpaceOpenSessions(t *testing.T) {
 		}
 	}
 	d.spaceRequest(token, "POST", admission, object{"query": "test"}, "", 401)
+}
+
+// spec: knowledge-spaces/role-based-access-control-removes-the-edit-permission
+// spec: knowledge-spaces/permission-service-is-unreachable
+func TestKnowledgeSpaceRBAC(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	stop := d.start("api")
+	d.Login()
+	stop()
+	control := uuid.NewString()
+	d.seedSpace(db, control, uuid.NewString())
+	d.cutoverSpaces(db)
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET owner_account_id=gen_random_uuid(), visibility='partial_members' WHERE id=$1`, control)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_control_space_permissions(id,tenant_id,control_space_id,account_id,role,status)
+ VALUES(gen_random_uuid(),$1,$2,$3,'editor','active')`, d.Tenant, control, d.Account)
+
+	var readOnly, offline atomic.Bool
+	ee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/info":
+			_ = json.NewEncoder(w).Encode(object{"License": object{"status": "active"}, "EnableEmailPasswordLogin": true})
+		case "POST /inner/api/rbac/knowledge-fs/permission-keys/batch":
+			var body map[string][]string
+			if r.Header.Get("X-Inner-Tenant-Id") != d.Tenant || r.Header.Get("X-Inner-Account-Id") != d.Account ||
+				json.NewDecoder(r.Body).Decode(&body) != nil || !reflect.DeepEqual(body["control_space_ids"], []string{control}) {
+				t.Error("wrong RBAC scope", body)
+				http.Error(w, "invalid", 400)
+				return
+			}
+			if offline.Load() {
+				http.Error(w, "offline", 503)
+				return
+			}
+			keys := []string{"dataset_readonly"}
+			if !readOnly.Load() {
+				keys = append(keys, "dataset_edit")
+			}
+			_ = json.NewEncoder(w).Encode(object{"permissions": object{control: keys}})
+		default:
+			t.Error(r.Method, r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ee.Close)
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL,
+		"ENTERPRISE_API_SECRET_KEY=test-enterprise", "RBAC_ENABLED=true", "ENTERPRISE_RBAC_API_URL="+ee.URL)
+	d.start("api")
+	d.SignIn()
+	const root = "knowledge-fs/spaces"
+	path := root + "/" + control
+	d.JSON("PATCH", path, object{"icon_background": "#123456"}, 200)
+	readOnly.Store(true)
+	items := d.JSON("GET", root, nil, 200)["data"].([]any)
+	if len(items) != 1 {
+		t.Fatal(items)
+	}
+	for _, row := range []object{items[0].(object), d.JSON("GET", path, nil, 200)} {
+		if row["control_space_id"] != control || !reflect.DeepEqual(row["permission_keys"], []any{"knowledge_space_read"}) {
+			t.Fatal("read-only RBAC did not restrict editor", row)
+		}
+	}
+	d.JSON("PATCH", path, object{"icon_background": "#654321"}, 403)
+	offline.Store(true)
+	for _, url := range []string{root, path} {
+		if got := d.JSON("GET", url, nil, 503); got["code"] != "knowledge_fs_operation_unavailable" || got["data"] != nil || got["control_space_id"] != nil {
+			t.Fatal("permission outage disclosed a space", got)
+		}
+	}
 }
