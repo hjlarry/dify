@@ -130,10 +130,49 @@ func (q *Queries) TraceDisplayNames(ctx context.Context, arg TraceDisplayNamesPa
 	return i, err
 }
 
+const traceEmbeddingModels = `-- name: TraceEmbeddingModels :many
+SELECT id::text AS dataset,coalesce(embedding_model_provider,'')::text AS provider,coalesce(embedding_model,'')::text AS model
+FROM datasets WHERE tenant_id=$1::text::uuid AND id=ANY($2::text[]::uuid[])
+ORDER BY id
+`
+
+type TraceEmbeddingModelsParams struct {
+	Tenant string   `json:"tenant"`
+	Ids    []string `json:"ids"`
+}
+
+type TraceEmbeddingModelsRow struct {
+	Dataset  string `json:"dataset"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+func (q *Queries) TraceEmbeddingModels(ctx context.Context, arg TraceEmbeddingModelsParams) ([]TraceEmbeddingModelsRow, error) {
+	rows, err := q.db.Query(ctx, traceEmbeddingModels, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TraceEmbeddingModelsRow{}
+	for rows.Next() {
+		var i TraceEmbeddingModelsRow
+		if err := rows.Scan(&i.Dataset, &i.Provider, &i.Model); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const traceMessageRecord = `-- name: TraceMessageRecord :one
 SELECT m.conversation_id::text AS conversation,c.mode AS conversation_mode,m.message_tokens,m.answer_tokens,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
  m.created_at,m.updated_at,m.provider_response_latency,m.query,m.message,m.answer,m.agent_based,m.from_source,
  m.from_end_user_id,m.from_account_id,m.workflow_run_id,
+ coalesce((SELECT l.id::text FROM workflow_app_logs l WHERE l.tenant_id=a.tenant_id AND l.app_id=m.app_id
+  AND l.workflow_run_id=m.workflow_run_id ORDER BY l.created_at,l.id LIMIT 1),'')::text AS app_log,
  a.mode,a.name AS app_name,t.name AS workspace_name,e.session_id AS user_session,
  i.required,i.pending,i.last_final
 FROM messages m JOIN apps a ON a.id=m.app_id
@@ -177,6 +216,7 @@ type TraceMessageRecordRow struct {
 	FromEndUserID           pgtype.UUID      `json:"from_end_user_id"`
 	FromAccountID           pgtype.UUID      `json:"from_account_id"`
 	WorkflowRunID           pgtype.UUID      `json:"workflow_run_id"`
+	AppLog                  string           `json:"app_log"`
 	Mode                    string           `json:"mode"`
 	AppName                 string           `json:"app_name"`
 	WorkspaceName           string           `json:"workspace_name"`
@@ -215,6 +255,7 @@ func (q *Queries) TraceMessageRecord(ctx context.Context, arg TraceMessageRecord
 		&i.FromEndUserID,
 		&i.FromAccountID,
 		&i.WorkflowRunID,
+		&i.AppLog,
 		&i.Mode,
 		&i.AppName,
 		&i.WorkspaceName,

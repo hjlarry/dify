@@ -106,6 +106,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Events.ReadWorkflow = appStore.EnterpriseWorkflow
 		b.Events.ReadMessage = appStore.EnterpriseMessage
 		b.Events.ReadNames = appStore.EnterpriseNames
+		b.Events.ReadEmbeddings = appStore.EnterpriseEmbeddings
 	}
 	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Personal: b.Providers, Resources: b.Providers, AgentTools: b.Providers, WorkflowTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: appStore}
 	b.Providers.GuestOAuthRoute = b.Apps.Apps.GuestOAuthRoute

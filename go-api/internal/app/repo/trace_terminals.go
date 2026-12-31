@@ -124,6 +124,7 @@ func (s *Store) EnterpriseMessage(ctx context.Context, scope telemetry.Scope, id
 	if err != nil {
 		return out, enterpriseSourceError(err)
 	}
+	out.AppLog, out.Query = r.AppLog, r.Query
 	out.Start, out.End = msg.Message.Start, msg.Message.End
 	out.Inputs, out.Answer, out.Error = msg.Message.Inputs, r.Answer, msg.Message.Failure
 	out.AppName, out.WorkspaceName = r.AppName, r.WorkspaceName
@@ -149,4 +150,16 @@ func (s *Store) EnterpriseNames(ctx context.Context, sc telemetry.Scope) (app, w
 		return "", "", enterpriseSourceError(missing(err, domain.ErrTraceSource))
 	}
 	return row.AppName, row.WorkspaceName, nil
+}
+
+func (s *Store) EnterpriseEmbeddings(ctx context.Context, tenant string, ids []string) (map[string]telemetry.EmbeddingModel, error) {
+	rows, err := sqlc.New(s.Pool).TraceEmbeddingModels(ctx, sqlc.TraceEmbeddingModelsParams{Tenant: tenant, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]telemetry.EmbeddingModel, len(rows))
+	for _, r := range rows {
+		out[r.Dataset] = telemetry.EmbeddingModel{Model: r.Model, Provider: r.Provider}
+	}
+	return out, nil
 }

@@ -16,7 +16,7 @@ func (e *Enterprise) instruments() error {
 	for name, unit := range map[string]string{
 		"dify.app.created.total": "{app}", "dify.app.updated.total": "{app}", "dify.app.deleted.total": "{app}",
 		"dify.feedback.total": "{feedback}", "dify.tokens.total": "{token}", "dify.tokens.input": "{token}", "dify.tokens.output": "{token}",
-		"dify.requests.total": "{request}", "dify.errors.total": "{error}",
+		"dify.dataset.retrievals.total": "{retrieval}", "dify.requests.total": "{request}", "dify.errors.total": "{error}",
 	} {
 		c, err := m.Int64Counter(name, metric.WithUnit(unit))
 		if err != nil {
@@ -25,7 +25,7 @@ func (e *Enterprise) instruments() error {
 		e.counters[name] = c
 	}
 	e.durations = map[string]metric.Float64Histogram{}
-	for _, name := range []string{"dify.workflow.duration", "dify.node.duration", "dify.message.duration", "dify.message.time_to_first_token", "dify.prompt_generation.duration"} {
+	for _, name := range []string{"dify.workflow.duration", "dify.node.duration", "dify.message.duration", "dify.message.time_to_first_token", "dify.prompt_generation.duration", "dify.tool.duration"} {
 		h, err := m.Float64Histogram(name, metric.WithUnit("s"))
 		if err != nil {
 			return err

@@ -19,18 +19,19 @@ import (
 )
 
 type Enterprise struct {
-	ReadNames    func(context.Context, Scope) (app, workspace string, err error)
-	ReadMessage  func(context.Context, Scope, string) (MessageRecord, error)
-	ReadWorkflow func(context.Context, Scope, string, bool) (WorkflowRecord, error)
-	cfg          enterpriseSettings
-	queue        db.DeliveryQueue
-	prefix       string
-	objects      blob.Store
-	logger       *slog.Logger
-	meter        *sdk.MeterProvider
-	traces       *trace.TracerProvider
-	counters     map[string]metric.Int64Counter
-	durations    map[string]metric.Float64Histogram
+	ReadEmbeddings func(context.Context, string, []string) (map[string]EmbeddingModel, error)
+	ReadNames      func(context.Context, Scope) (app, workspace string, err error)
+	ReadMessage    func(context.Context, Scope, string) (MessageRecord, error)
+	ReadWorkflow   func(context.Context, Scope, string, bool) (WorkflowRecord, error)
+	cfg            enterpriseSettings
+	queue          db.DeliveryQueue
+	prefix         string
+	objects        blob.Store
+	logger         *slog.Logger
+	meter          *sdk.MeterProvider
+	traces         *trace.TracerProvider
+	counters       map[string]metric.Int64Counter
+	durations      map[string]metric.Float64Histogram
 }
 
 const (
@@ -50,6 +51,7 @@ type Feedback struct {
 }
 
 type enterpriseEvent struct {
+	Chat      *ChatActivity     `json:"activity,omitempty"`
 	Prompt    *PromptGeneration `json:"prompt,omitempty"`
 	Details   map[string]string `json:"details,omitempty"`
 	Execution string            `json:"execution_id,omitempty"`
@@ -137,6 +139,8 @@ func (v enterpriseEvent) valid(id string) bool {
 		return false
 	}
 	switch v.Name {
+	case suggestionsRun, moderationRun, retrievalRun, toolRun, titleRun:
+		return v.Chat != nil && v.Chat.valid(v)
 	case promptRun:
 		return v.Prompt != nil && v.Prompt.valid()
 	case messageRun:
@@ -256,6 +260,8 @@ func (e *Enterprise) restore(ctx context.Context, v *enterpriseEvent) bool {
 func (e *Enterprise) prepare(ctx context.Context, v enterpriseEvent) (func(context.Context), error) {
 	scope := Scope{Tenant: v.Tenant, App: v.App}
 	switch v.Name {
+	case suggestionsRun, moderationRun, retrievalRun, toolRun, titleRun:
+		return e.prepareActivity(ctx, scope, v)
 	case promptRun:
 		if e.ReadNames == nil {
 			return nil, db.ErrDelivery

@@ -127,4 +127,18 @@ func TestEnterpriseMessageSource(t *testing.T) {
 	if err != nil || second.Usage.Total != 12 || second.FirstToken == nil || *second.FirstToken != 0 || second.Generate == nil || *second.Generate != 1.25 || second.Usage.Model != "sample" || second.Usage.Provider != "demo" || second.Answer != "reply" || second.Conversation != conv {
 		t.Fatal(second, err)
 	}
+	run, log, dataset, other := id(), id(), id(), id()
+	exec("UPDATE messages SET workflow_run_id=$2 WHERE id=$1", msg, run)
+	exec(`INSERT INTO workflow_app_logs(id,tenant_id,app_id,workflow_id,workflow_run_id,created_from,created_by_role,created_by)
+    VALUES ($1,$2,$3,gen_random_uuid(),$4,'service-api','end-user',$5),(gen_random_uuid(),gen_random_uuid(),$3,gen_random_uuid(),$4,'service-api','end-user',$5)`, log, sc.Tenant, app, run, user)
+	linked, err := s.EnterpriseMessage(ctx, scope, msg)
+	if err != nil || linked.AppLog != log || linked.Run != run {
+		t.Fatal(linked.AppLog, err)
+	}
+	exec(`INSERT INTO datasets(id,tenant_id,name,created_by,embedding_model,embedding_model_provider) VALUES
+       ($1,$3,'Scope',$4,'embed','demo'),($2,gen_random_uuid(),'Foreign',$4,'secret','other')`, dataset, other, sc.Tenant, sc.Account)
+	models, err := s.EnterpriseEmbeddings(ctx, sc.Tenant, []string{dataset, dataset, other})
+	if err != nil || len(models) != 1 || models[dataset].Provider != "demo" || models[dataset].Model != "embed" {
+		t.Fatal("incorrect retrieval scope", err)
+	}
 }

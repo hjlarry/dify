@@ -12,6 +12,7 @@ import (
 const messageRun = "dify.message.run"
 
 type MessageRecord struct {
+	AppLog, Query string
 	Scope
 	ID, Conversation, Mode, Run, Source, EndUser, Account string
 	AppName, WorkspaceName, Status, Error                 string

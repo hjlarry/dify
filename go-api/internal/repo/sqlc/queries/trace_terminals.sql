@@ -18,6 +18,8 @@ WHERE id=sqlc.arg(run)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid AN
 SELECT m.conversation_id::text AS conversation,c.mode AS conversation_mode,m.message_tokens,m.answer_tokens,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
  m.created_at,m.updated_at,m.provider_response_latency,m.query,m.message,m.answer,m.agent_based,m.from_source,
  m.from_end_user_id,m.from_account_id,m.workflow_run_id,
+ coalesce((SELECT l.id::text FROM workflow_app_logs l WHERE l.tenant_id=a.tenant_id AND l.app_id=m.app_id
+  AND l.workflow_run_id=m.workflow_run_id ORDER BY l.created_at,l.id LIMIT 1),'')::text AS app_log,
  a.mode,a.name AS app_name,t.name AS workspace_name,e.session_id AS user_session,
  i.required,i.pending,i.last_final
 FROM messages m JOIN apps a ON a.id=m.app_id
@@ -36,3 +38,8 @@ WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uui
 SELECT t.name AS workspace_name,coalesce(a.name,'')::text AS app_name
 FROM tenants t LEFT JOIN apps a ON a.tenant_id=t.id AND a.id=nullif(sqlc.arg(app)::text,'')::uuid
 WHERE t.id=sqlc.arg(tenant)::text::uuid AND (sqlc.arg(app)::text='' OR a.id IS NOT NULL);
+
+-- name: TraceEmbeddingModels :many
+SELECT id::text AS dataset,coalesce(embedding_model_provider,'')::text AS provider,coalesce(embedding_model,'')::text AS model
+FROM datasets WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=ANY(sqlc.arg(ids)::text[]::uuid[])
+ORDER BY id;

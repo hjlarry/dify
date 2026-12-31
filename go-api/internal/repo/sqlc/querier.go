@@ -1520,6 +1520,7 @@ type Querier interface {
 	TraceDestinations(ctx context.Context, arg TraceDestinationsParams) ([]TraceDestinationsRow, error)
 	TraceDisplayNames(ctx context.Context, arg TraceDisplayNamesParams) (TraceDisplayNamesRow, error)
 	TraceDraftIdentity(ctx context.Context, arg TraceDraftIdentityParams) (TraceDraftIdentityRow, error)
+	TraceEmbeddingModels(ctx context.Context, arg TraceEmbeddingModelsParams) ([]TraceEmbeddingModelsRow, error)
 	TraceIngestionOwner(ctx context.Context, arg TraceIngestionOwnerParams) (TraceIngestionOwnerRow, error)
 	TraceInvocations(ctx context.Context, run string) ([]TraceInvocationsRow, error)
 	TraceMessageRecord(ctx context.Context, arg TraceMessageRecordParams) (TraceMessageRecordRow, error)
