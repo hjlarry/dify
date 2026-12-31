@@ -1,0 +1,34 @@
+name: Set up Go API tests
+description: Install the API toolchain and server binaries for disposable test databases
+inputs:
+  postgres:
+    description: PostgreSQL major version
+    default: '16'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go-api/go.mod
+        cache-dependency-path: go-api/go.sum
+    - name: Install PostgreSQL and Redis test binaries
+      shell: bash
+      env:
+        PG_MAJOR: ${{ inputs.postgres }}
+      run: |
+        set -euo pipefail
+        [[ "$PG_MAJOR" =~ ^[0-9]+$ ]]
+        if [[ ! -x "/usr/lib/postgresql/$PG_MAJOR/bin/initdb" ]] || ! command -v redis-server >/dev/null; then
+          sudo apt-get update -qq
+          if ! apt-cache show "postgresql-$PG_MAJOR" >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          fi
+          sudo apt-get install -y --no-install-recommends "postgresql-$PG_MAJOR" redis-server
+        fi
+        # pgtest creates a private cluster on a Unix socket for each test.
+        "/usr/lib/postgresql/$PG_MAJOR/bin/postgres" --version
+        echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+        redis-server --version

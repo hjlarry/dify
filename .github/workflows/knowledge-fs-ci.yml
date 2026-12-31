@@ -43,6 +43,8 @@ jobs:
           token: ''
           filters: |
             knowledge-fs:
+              - '.github/actions/setup-go-api/**'
+              - 'go-api/internal/acceptance/knowledge_indexes_live_test.go'
               - 'api/knowledge-fs-contract/**'
               - 'api/tests/e2e_tests/knowledge_fs_vector/**'
               - 'api/services/tidb_binding_service.py'
@@ -489,9 +491,10 @@ jobs:
       qdrant:
         # Match Compose's multilingual build, including Chinese segmentation.
         image: langgenius/qdrant:v1.8.3
+        env:
+          QDRANT__TELEMETRY_DISABLED: 'true'
         ports:
           - 6333:6333
-          - 6334:6334
       elasticsearch:
         image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
         env:
@@ -507,6 +510,7 @@ jobs:
         image: cr.weaviate.io/semitechnologies/weaviate:1.39.13
         options: --workdir /go/pkg/mod
         env:
+          DISABLE_TELEMETRY: 'true'
           AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: 'true'
           PERSISTENCE_DATA_PATH: /var/lib/weaviate
           DEFAULT_VECTORIZER_MODULE: none
@@ -514,45 +518,20 @@ jobs:
           CLUSTER_HOSTNAME: node1
         ports:
           - 8080:8080
-          - 50051:50051
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-          python-version: '3.13'
-          cache-dependency-glob: api/uv.lock
-      - name: Install native vector SDKs
-        run: uv sync --project api --locked --dev --group vdb-qdrant --group vdb-elasticsearch --group vdb-weaviate
-      - name: Wait for Weaviate readiness
+      - uses: ./.github/actions/setup-go-api
+      - name: Wait for vector services
         run: |
-          for attempt in $(seq 1 60); do
-            if curl -fsS http://localhost:8080/v1/.well-known/ready; then exit 0; fi
-            sleep 2
+          for url in http://127.0.0.1:8080/v1/.well-known/ready http://127.0.0.1:6333/; do
+            curl -fsS --retry 60 --retry-delay 2 --retry-connrefused --max-time 5 "$url" >/dev/null
           done
-          exit 1
-      - name: Exercise real write, retry, filtered search, isolation and deletion
+      - name: Test both index generations through the Go HTTP bridge
+        working-directory: go-api
         env:
-          QDRANT_URL: http://localhost:6333
-          QDRANT_GRPC_ENABLED: 'false'
-          KNOWLEDGE_FS_VECTOR_INTEGRATION: '1'
-          DEPLOYMENT_EDITION: COMMUNITY
-          ELASTICSEARCH_HOST: localhost
-          ELASTICSEARCH_PORT: '9200'
-          WEAVIATE_ENDPOINT: http://localhost:8080
-          WEAVIATE_GRPC_ENDPOINT: grpc://localhost:50051
-        run: >-
-          uv run --project api --no-sync pytest
-          api/tests/e2e_tests/knowledge_fs_vector --no-cov -q
-      - name: Verify legacy and native Qdrant text indexes over gRPC
-        env:
-          QDRANT_URL: http://localhost:6333
-          QDRANT_GRPC_ENABLED: 'true'
-          QDRANT_GRPC_PORT: '6334'
-          KNOWLEDGE_FS_VECTOR_INTEGRATION: '1'
-          DEPLOYMENT_EDITION: COMMUNITY
-        run: >-
-          uv run --project api --no-sync pytest
-          api/tests/e2e_tests/knowledge_fs_vector/test_fulltext.py -k qdrant --no-cov -q
+          DIFY_TEST_QDRANT_HOST: 127.0.0.1
+          DIFY_TEST_ELASTICSEARCH_HOST: 127.0.0.1
+          DIFY_TEST_WEAVIATE_HOST: 127.0.0.1
+        run: go test -race -tags vectorinterop -count=1 -timeout=15m -v ./internal/acceptance -run '^TestKnowledgeFSNativeIndexes$'
