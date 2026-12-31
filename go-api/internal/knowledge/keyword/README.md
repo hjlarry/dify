@@ -11,3 +11,21 @@ go test -race ./internal/knowledge/keyword
 ```
 
 The exporter is an offline test utility. It calls the same keyword handler as the original application. The reference handler returns an unordered set. The comparisons sort both outputs, and Go preserves term relevance order for new writes.
+
+## Tencent sparse vectors
+
+`testdata/tencent.py` records document and query weights from the 1.21.1
+`tcvdb_text==1.1.2` Chinese model. The fixture includes only the frequencies
+needed by the cases. To check the complete model, from the Go module run
+
+```sh
+./deploy/tencent-text/prepare.sh
+DIFY_TEST_TENCENT_MODEL="$PWD/deploy/tencent-text" go test -count=1 -race ./internal/knowledge/keyword
+```
+
+For offline verification, pass the original installation's
+`tcvdb_text/data` directory to `prepare.sh`. The script checks the pinned
+SHA-256 digests before installing files. To refresh the small comparison
+fixture, use the pinned API environment to run `testdata/tencent.py`.
+The normal TF-IDF path still omits single-character tokens. Tencent uses
+the full Jieba stream with its own stop words and case-sensitive hashes.

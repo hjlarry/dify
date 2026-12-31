@@ -42,11 +42,14 @@ func (l *lexicon) cut(block string, emit func(string)) {
 		scores[i] = best
 	}
 	flush := func(i, j int) {
-		if j-i < 2 {
+		if j == i {
 			return
 		}
 		text := block[offsets[i]:offsets[j]]
-		if _, known := l.words[text]; known {
+		if _, known := l.words[text]; j-i == 1 || known {
+			for _, r := range text {
+				emit(string(r))
+			}
 			return
 		}
 		for _, part := range fragments.FindAllString(text, -1) {
@@ -74,6 +77,9 @@ func (l *lexicon) cut(block string, emit func(string)) {
 func (l *lexicon) splitHan(text []rune, emit func(string)) {
 	const unlikely = -3.14e100
 	if len(text) < 2 {
+		if len(text) == 1 {
+			emit(string(text))
+		}
 		return
 	}
 	prev := [4][2]byte{{1, 3}, {0, 2}, {0, 2}, {1, 3}}

@@ -34,6 +34,7 @@ require (
 	github.com/redis/go-redis/v9 v9.17.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.65
+	github.com/twmb/murmur3 v1.1.8
 	github.com/volcengine/ve-tos-golang-sdk/v2 v2.7.12
 	github.com/volcengine/volc-sdk-golang v1.0.263
 	github.com/xuri/excelize/v2 v2.10.1
