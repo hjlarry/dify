@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
@@ -204,6 +205,9 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 	}
 	if closeErr := step.Interrupt(ctx, o, reason); closeErr != nil {
 		return nil, errors.Join(err, closeErr)
+	}
+	if step.Started.ID != "" {
+		s.Enterprise.Workflow(ctx, telemetry.Scope{Tenant: o.Tenant, App: o.App}, step.Started.ID, j.Trace, true)
 	}
 	if tracer := s.Admission.Tracing; tracer != nil && n.Type == "agent" && n.Version == "2" && step.Started.ID != "" {
 		tracer.CompletePreview(ctx, o, step.Started.ID)

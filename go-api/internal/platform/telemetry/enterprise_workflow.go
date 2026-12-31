@@ -3,6 +3,7 @@ package telemetry
 import (
 	"cmp"
 	"context"
+	"errors"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -13,6 +14,19 @@ const (
 	nodeRun     = "dify.node.execution"
 	draftRun    = "dify.node.execution.draft"
 )
+
+var ErrSourceMissing = errors.New("telemetry source unavailable")
+
+func (e *Enterprise) Workflow(ctx context.Context, scope Scope, id, trace string, draft bool) {
+	if e == nil {
+		return
+	}
+	name := workflowRun
+	if draft {
+		name = draftRun
+	}
+	e.enqueue(ctx, enterpriseEvent{Name: name, Tenant: scope.Tenant, App: scope.App, Execution: id, Trace: trace})
+}
 
 type ExecutionSummary struct {
 	Start, End      time.Time

@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -154,5 +155,69 @@ func TestEnterpriseFeedbackStorage(t *testing.T) {
 		if _, err := objects.Read(ctx, key, 2<<20); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal("retained payload", err)
 		}
+	}
+}
+
+func TestEnterpriseWorkflowRetry(t *testing.T) {
+	e, spans, _, logs := testRecorder(t)
+	server := miniredis.RunT(t)
+	e.queue.Cache = redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { e.queue.Cache.Close() })
+	e.queue.Prefix = "isolated"
+	ctx := t.Context()
+	scope := Scope{Tenant: uuid.NewString(), App: uuid.NewString()}
+	run := uuid.NewString()
+	count := 0
+	e.ReadWorkflow = func(_ context.Context, s Scope, id string, draft bool) (WorkflowRecord, error) {
+		count++
+		if draft || id != run || scope != s {
+			t.Fatal("invalid source lookup")
+		}
+		switch count {
+		case 1, 2:
+			return WorkflowRecord{}, errors.New("private database error")
+		case 4:
+			return WorkflowRecord{}, ErrSourceMissing
+		case 5:
+			return WorkflowRecord{Scope: Scope{Tenant: scope.Tenant, App: uuid.NewString()}, Run: run}, nil
+		}
+		return WorkflowRecord{Scope: s, Run: id, Workflow: uuid.NewString(), ExecutionSummary: ExecutionSummary{Status: "succeeded", Start: time.Unix(1, 0), End: time.Unix(2, 0)}}, nil
+	}
+	deliver := func() {
+		t.Helper()
+		if worked, err := e.deliver(ctx); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	e.Workflow(ctx, scope, run, "external", false)
+	ids, err := server.ZMembers("isolated:due")
+	if err != nil || len(ids) != 1 {
+		t.Fatal(ids, err)
+	}
+	dedup := "telemetry:dedup:" + scope.Tenant + ":" + ids[0]
+	for _, delay := range []int64{5000, 10000} {
+		before := time.Now().UnixMilli()
+		deliver()
+		score, err := server.ZScore("isolated:due", ids[0])
+		if err != nil || int64(score) < before+delay || int64(score) > time.Now().UnixMilli()+delay || server.Exists(dedup) || len(spans.Ended()) != 0 {
+			t.Fatal("retry did not retain source", score, err)
+		}
+		if err := e.queue.Cache.ZAdd(ctx, "isolated:due", redis.Z{Member: ids[0], Score: 0}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deliver()
+	if !server.Exists(dedup) || len(spans.Ended()) != 1 || server.Exists("isolated:due") {
+		t.Fatal("missing post-retry trace")
+	}
+	for range 2 {
+		e.Workflow(ctx, scope, run, "external", false)
+		deliver()
+		if len(spans.Ended()) != 1 || server.Exists("isolated:due") {
+			t.Fatal("wrong owner or missing source accepted")
+		}
+	}
+	if strings.Contains(logs.String(), "private database error") {
+		t.Fatal("source error exposed")
 	}
 }

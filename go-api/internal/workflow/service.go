@@ -45,6 +45,7 @@ type Service struct {
 	AgentInspector                         domain.AgentInspector
 	ToolSandbox                            *adapter.Sandbox
 	Telemetry                              *telemetry.Provider
+	Enterprise                             *telemetry.Enterprise
 	CallLimits                             usecase.CallLimits
 	AgentShellEnabled                      bool
 	BuilderWorkers                         int
@@ -285,7 +286,7 @@ func (s *Service) FormService() *usecase.Forms {
 }
 
 func (s *Service) Worker() usecase.Worker {
-	return usecase.Worker{Telemetry: s.Telemetry, Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.FormService()}
+	return usecase.Worker{Enterprise: s.Enterprise, Telemetry: s.Telemetry, Store: s.Runs, Admission: s.Admission, Vault: s.Providers.Vault, Prepare: s.Prepare, Forms: s.FormService()}
 }
 
 // Prepare also runs on an independent worker. The job pins its own root

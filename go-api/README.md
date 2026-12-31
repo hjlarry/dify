@@ -163,11 +163,11 @@ The producer fetches one global manifest when work is due. An unavailable manife
 
 Workers check package trust before requesting an upgrade. The Daemon owns the asynchronous operation once accepted. A crash after submission can cause another request if the Daemon still lists the old version when the Worker retries. No live Marketplace or Daemon installation is needed for the offline tests.
 
-### Enterprise application metrics
+### Enterprise application telemetry
 
 With `DEPLOYMENT_EDITION=ENTERPRISE`, opt in on both API and Worker with
 `ENTERPRISE_TELEMETRY_ENABLED=true`. The Worker publishes app creation, edits,
-deletion and end-user ratings to `ENTERPRISE_OTLP_ENDPOINT` (collector base URL,
+deletion, end-user ratings and workflow signals to `ENTERPRISE_OTLP_ENDPOINT` (collector base URL,
 `ENTERPRISE_OTLP_PROTOCOL=http` or `grpc`). `ENTERPRISE_OTLP_HEADERS` accepts
 comma-separated key=value pairs. `ENTERPRISE_OTLP_API_KEY` overrides Authorization
 with a bearer token. The service name defaults to `langgenius/dify` and follows
@@ -177,6 +177,13 @@ remote parents are marked sampled, so setting the ratio to 0 still permits
 child spans. Metrics are independent of sampling. Set `OTEL_SDK_DISABLED=true`
 to disable this exporter.
 `DISABLE_TELEMETRY` controls Community installation telemetry separately.
+
+Finished workflows and single-node drafts emit correlated spans and structured
+detail logs. Approval pauses emit no terminal event. The Worker reopens each
+record by workspace, application and execution ID, retrying transient read errors
+up to ten times. Workflow- and node-level token series overlap. Filter by
+`operation_type` before aggregating. Input, output and nonempty error text become
+record references unless content is explicitly enabled.
 
 Events enter Redis after the database commit. Delivery is best effort with a
 24-hour queue lifetime, one-hour event ID deduplication and periodic OTLP flush.

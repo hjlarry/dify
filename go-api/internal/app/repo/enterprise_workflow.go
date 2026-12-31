@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 
@@ -10,6 +11,13 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
+
+func enterpriseSourceError(err error) error {
+	if errors.Is(err, domain.ErrTraceSource) || errors.Is(err, domain.ErrTracePayload) {
+		return errors.Join(err, telemetry.ErrSourceMissing)
+	}
+	return err
+}
 
 // Reconstruct after commit using the same scoped node tree as application
 // traces. Only identifiers cross the queue, never prompts or provider output.
@@ -19,11 +27,11 @@ func (s *Store) EnterpriseWorkflow(ctx context.Context, scope telemetry.Scope, s
 	if draft {
 		id, err := sqlc.New(s.Pool).TraceDraftIdentity(ctx, sqlc.TraceDraftIdentityParams{Tenant: scope.Tenant, App: scope.App, Source: source})
 		if err != nil {
-			return out, missing(err, domain.ErrTraceSource)
+			return out, enterpriseSourceError(missing(err, domain.ErrTraceSource))
 		}
 		n, err := s.TracePreviewRecord(ctx, snap)
 		if err != nil {
-			return out, err
+			return out, enterpriseSourceError(err)
 		}
 		out.Workflow, out.User = n.Workflow, id.Actor
 		out.AppName, out.WorkspaceName = id.AppName, id.WorkspaceName
@@ -33,7 +41,7 @@ func (s *Store) EnterpriseWorkflow(ctx context.Context, scope telemetry.Scope, s
 	}
 	w, err := s.TraceWorkflowRecord(ctx, snap)
 	if err != nil {
-		return out, err
+		return out, enterpriseSourceError(err)
 	}
 	if w.End.IsZero() || w.Status == "paused" || w.Status == "running" {
 		return out, domain.ErrTraceSource

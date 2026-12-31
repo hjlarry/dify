@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -18,15 +19,16 @@ import (
 )
 
 type Enterprise struct {
-	cfg       enterpriseSettings
-	queue     db.DeliveryQueue
-	prefix    string
-	objects   blob.Store
-	logger    *slog.Logger
-	meter     *sdk.MeterProvider
-	traces    *trace.TracerProvider
-	counters  map[string]metric.Int64Counter
-	durations map[string]metric.Float64Histogram
+	ReadWorkflow func(context.Context, Scope, string, bool) (WorkflowRecord, error)
+	cfg          enterpriseSettings
+	queue        db.DeliveryQueue
+	prefix       string
+	objects      blob.Store
+	logger       *slog.Logger
+	meter        *sdk.MeterProvider
+	traces       *trace.TracerProvider
+	counters     map[string]metric.Int64Counter
+	durations    map[string]metric.Float64Histogram
 }
 
 const (
@@ -46,12 +48,15 @@ type Feedback struct {
 }
 
 type enterpriseEvent struct {
-	ID     string `json:"event_id"`
-	Name   string `json:"case"`
-	Tenant string `json:"tenant_id"`
-	App    string `json:"app_id"`
-	Mode   string `json:"mode,omitempty"`
-	Stored bool   `json:"stored,omitempty"`
+	Execution string `json:"execution_id,omitempty"`
+	Trace     string `json:"trace_id,omitempty"`
+	Retries   int    `json:"retries,omitempty"`
+	ID        string `json:"event_id"`
+	Name      string `json:"case"`
+	Tenant    string `json:"tenant_id"`
+	App       string `json:"app_id"`
+	Mode      string `json:"mode,omitempty"`
+	Stored    bool   `json:"stored,omitempty"`
 	Feedback
 }
 
@@ -129,6 +134,8 @@ func (v enterpriseEvent) valid(id string) bool {
 		return false
 	}
 	switch v.Name {
+	case workflowRun, draftRun:
+		return uuid.Validate(v.Execution) == nil && v.Retries >= 0 && v.Retries <= 10 && !v.Stored
 	case AppCreated, AppUpdated, AppDeleted:
 		return true
 	case feedbackCreated:
@@ -236,11 +243,38 @@ func (e *Enterprise) deliver(ctx context.Context) (bool, error) {
 	if err != nil || lease == "" {
 		return false, err
 	}
+	var record WorkflowRecord
+	if v.Name == workflowRun || v.Name == draftRun {
+		scope := Scope{Tenant: v.Tenant, App: v.App}
+		if e.ReadWorkflow == nil {
+			return true, db.ErrDelivery
+		}
+		read, cancel := context.WithTimeout(ctx, db.DeliveryLease/2)
+		record, err = e.ReadWorkflow(read, scope, v.Execution, v.Name == draftRun)
+		cancel()
+		if err != nil {
+			if !errors.Is(err, ErrSourceMissing) && v.Retries < 10 {
+				delay := min(60, 5<<v.Retries)
+				v.Retries++
+				return true, e.queue.Settle(ctx, v.ID, lease, v, time.Duration(delay)*time.Second)
+			}
+			e.logger.WarnContext(ctx, "enterprise workflow trace source unavailable", "case", v.Name)
+			return true, e.queue.Settle(ctx, v.ID, lease, nil, 0)
+		}
+		if record.Scope != scope || record.Run != v.Execution {
+			return true, e.queue.Settle(ctx, v.ID, lease, nil, 0)
+		}
+		record.Trace = v.Trace
+	}
 	// Preserve the release's namespace and fail-open deduplication policy.
 	key := e.prefix + "telemetry:dedup:" + v.Tenant + ":" + v.ID
 	fresh, cacheErr := e.queue.Cache.SetNX(ctx, key, "1", time.Hour).Result()
 	if fresh || cacheErr != nil {
-		e.record(ctx, v)
+		if record.Run != "" {
+			e.workflow(ctx, record, v.Name == draftRun)
+		} else {
+			e.record(ctx, v)
+		}
 	}
 	if err = e.queue.Settle(ctx, v.ID, lease, nil, 0); err == nil && v.Stored {
 		e.remove(v)

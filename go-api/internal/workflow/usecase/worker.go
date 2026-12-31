@@ -32,6 +32,7 @@ type Program struct {
 }
 
 type Worker struct {
+	Enterprise   *telemetry.Enterprise
 	Telemetry    *telemetry.Provider
 	Store        JobStore
 	Admission    Admission
@@ -127,6 +128,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 		if err = w.Store.Finish(parent, j, end); err == nil {
 			state = end.Run.Status
 			w.Forms.release(parent, j)
+			if state != "paused" {
+				w.Enterprise.Workflow(parent, op.Scope, owner.Run, j.Trace, false)
+			}
 			if managed && state != "paused" {
 				w.Admission.Tracing.CompleteWorkflow(parent, owner)
 			}
