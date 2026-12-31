@@ -19,6 +19,7 @@ import (
 )
 
 type Enterprise struct {
+	ReadNames    func(context.Context, Scope) (app, workspace string, err error)
 	ReadMessage  func(context.Context, Scope, string) (MessageRecord, error)
 	ReadWorkflow func(context.Context, Scope, string, bool) (WorkflowRecord, error)
 	cfg          enterpriseSettings
@@ -49,15 +50,17 @@ type Feedback struct {
 }
 
 type enterpriseEvent struct {
-	Execution string `json:"execution_id,omitempty"`
-	Trace     string `json:"trace_id,omitempty"`
-	Retries   int    `json:"retries,omitempty"`
-	ID        string `json:"event_id"`
-	Name      string `json:"case"`
-	Tenant    string `json:"tenant_id"`
-	App       string `json:"app_id"`
-	Mode      string `json:"mode,omitempty"`
-	Stored    bool   `json:"stored,omitempty"`
+	Prompt    *PromptGeneration `json:"prompt,omitempty"`
+	Details   map[string]string `json:"details,omitempty"`
+	Execution string            `json:"execution_id,omitempty"`
+	Trace     string            `json:"trace_id,omitempty"`
+	Retries   int               `json:"retries,omitempty"`
+	ID        string            `json:"event_id"`
+	Name      string            `json:"case"`
+	Tenant    string            `json:"tenant_id"`
+	App       string            `json:"app_id"`
+	Mode      string            `json:"mode,omitempty"`
+	Stored    bool              `json:"stored,omitempty"`
 	Feedback
 }
 
@@ -121,24 +124,25 @@ func (e *Enterprise) Feedback(ctx context.Context, tenant, app string, f Feedbac
 	if e == nil {
 		return
 	}
-	// Discard content before serialization, not just at the collector.
-	if !e.cfg.content {
-		f.Content = nil
-	}
 	e.enqueue(ctx, enterpriseEvent{Name: feedbackCreated, Tenant: tenant, App: app, Feedback: f})
 }
 
 func (v enterpriseEvent) key() string { return "telemetry/" + v.Tenant + "/" + v.ID + ".json" }
 
 func (v enterpriseEvent) valid(id string) bool {
-	if v.ID != id || uuid.Validate(v.Tenant) != nil || uuid.Validate(v.App) != nil {
+	if v.ID != id || uuid.Validate(v.Tenant) != nil || v.Retries < 0 || v.Retries > 10 {
+		return false
+	}
+	if (v.Name != promptRun || v.App != "") && uuid.Validate(v.App) != nil {
 		return false
 	}
 	switch v.Name {
+	case promptRun:
+		return v.Prompt != nil && v.Prompt.valid()
 	case messageRun:
-		return uuid.Validate(v.Message) == nil && v.Retries >= 0 && v.Retries <= 10 && !v.Stored
+		return uuid.Validate(v.Message) == nil && !v.Stored
 	case workflowRun, draftRun:
-		return uuid.Validate(v.Execution) == nil && v.Retries >= 0 && v.Retries <= 10 && !v.Stored
+		return uuid.Validate(v.Execution) == nil && !v.Stored
 	case AppCreated, AppUpdated, AppDeleted:
 		return true
 	case feedbackCreated:
@@ -157,9 +161,15 @@ func (e *Enterprise) enqueue(ctx context.Context, v enterpriseEvent) {
 	}
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	if e.objects != nil && v.Content != nil {
-		if raw, err := json.Marshal(v.Feedback); err == nil && len(raw) > 1<<20 && e.objects.Create(work, v.key(), raw) == nil {
+	// Discard content before serialization, not just at the collector.
+	if !e.cfg.content {
+		v.Details = nil
+		v.Content = nil
+	}
+	if e.objects != nil && (v.Content != nil || len(v.Details) > 0) {
+		if raw, err := json.Marshal(v); err == nil && len(raw) > 1<<20 && e.objects.Create(work, v.key(), raw) == nil {
 			v.Content = nil
+			v.Details = nil
 			v.Stored = true
 		}
 	}
@@ -232,11 +242,12 @@ func (e *Enterprise) restore(ctx context.Context, v *enterpriseEvent) bool {
 		return false
 	}
 	data, err := e.objects.Read(ctx, v.key(), 32<<20)
-	var stored Feedback
-	if err != nil || json.Unmarshal(data, &stored) != nil || stored.User != v.User || stored.Conversation != v.Conversation || stored.Message != v.Message {
+	var stored enterpriseEvent
+	if err != nil || json.Unmarshal(data, &stored) != nil || stored.ID != v.ID || stored.Tenant != v.Tenant || stored.App != v.App || stored.Name != v.Name || stored.User != v.User || stored.Conversation != v.Conversation || stored.Message != v.Message {
 		return false
 	}
 	v.Content = stored.Content
+	v.Details = stored.Details
 	return true
 }
 
@@ -245,6 +256,15 @@ func (e *Enterprise) restore(ctx context.Context, v *enterpriseEvent) bool {
 func (e *Enterprise) prepare(ctx context.Context, v enterpriseEvent) (func(context.Context), error) {
 	scope := Scope{Tenant: v.Tenant, App: v.App}
 	switch v.Name {
+	case promptRun:
+		if e.ReadNames == nil {
+			return nil, db.ErrDelivery
+		}
+		app, workspace, err := e.ReadNames(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context) { e.prompt(ctx, v, app, workspace) }, nil
 	case workflowRun, draftRun:
 		if e.ReadWorkflow == nil {
 			return nil, db.ErrDelivery
@@ -291,7 +311,11 @@ func (e *Enterprise) deliver(ctx context.Context) (bool, error) {
 			return true, e.queue.Settle(ctx, v.ID, lease, v, time.Duration(delay)*time.Second)
 		}
 		e.logger.WarnContext(ctx, "enterprise trace source unavailable", "case", v.Name)
-		return true, e.queue.Settle(ctx, v.ID, lease, nil, 0)
+		err = e.queue.Settle(ctx, v.ID, lease, nil, 0)
+		if err == nil && v.Stored {
+			e.remove(v)
+		}
+		return true, err
 	}
 	// Preserve the release's namespace and fail-open deduplication policy.
 	key := e.prefix + "telemetry:dedup:" + v.Tenant + ":" + v.ID

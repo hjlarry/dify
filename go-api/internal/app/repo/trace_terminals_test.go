@@ -106,6 +106,15 @@ func TestEnterpriseMessageSource(t *testing.T) {
  VALUES($1,$2,$3,'{}','prompt','[]',0,'reply',0,'USD','api',$4,'normal',now()-interval '2 min',now()-interval '1 min',
  '{"annotation_reply":null,"retriever_resources":[],"reasoning":null,"usage":{"prompt_tokens":1,"completion_tokens":2}}')`, msg, app, conv, user)
 	scope := telemetry.Scope{Tenant: sc.Tenant, App: app}
+	if name, workspace, err := s.EnterpriseNames(ctx, scope); err != nil || name != "Messages" || workspace == "" {
+		t.Fatal(name, workspace, err)
+	}
+	if name, workspace, err := s.EnterpriseNames(ctx, telemetry.Scope{Tenant: sc.Tenant}); err != nil || name != "" || workspace == "" {
+		t.Fatal(name, workspace, err)
+	}
+	if _, _, err := s.EnterpriseNames(ctx, telemetry.Scope{Tenant: id(), App: app}); !errors.Is(err, telemetry.ErrSourceMissing) {
+		t.Fatal("foreign app accepted", err)
+	}
 	if _, err = s.EnterpriseMessage(ctx, telemetry.Scope{Tenant: id(), App: app}, msg); !errors.Is(err, telemetry.ErrSourceMissing) {
 		t.Fatal("foreign message accepted", err)
 	}

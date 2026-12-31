@@ -31,3 +31,8 @@ CROSS JOIN LATERAL (
   FROM application_trace_invocations v WHERE v.run_id=sqlc.arg(run)::text::uuid AND v.agent_call_id IS NULL
 ) i
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid AND m.id=sqlc.arg(source)::text::uuid;
+
+-- name: TraceDisplayNames :one
+SELECT t.name AS workspace_name,coalesce(a.name,'')::text AS app_name
+FROM tenants t LEFT JOIN apps a ON a.tenant_id=t.id AND a.id=nullif(sqlc.arg(app)::text,'')::uuid
+WHERE t.id=sqlc.arg(tenant)::text::uuid AND (sqlc.arg(app)::text='' OR a.id IS NOT NULL);

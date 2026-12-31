@@ -107,6 +107,29 @@ func (q *Queries) SaveTraceTerminal(ctx context.Context, arg SaveTraceTerminalPa
 	return err
 }
 
+const traceDisplayNames = `-- name: TraceDisplayNames :one
+SELECT t.name AS workspace_name,coalesce(a.name,'')::text AS app_name
+FROM tenants t LEFT JOIN apps a ON a.tenant_id=t.id AND a.id=nullif($1::text,'')::uuid
+WHERE t.id=$2::text::uuid AND ($1::text='' OR a.id IS NOT NULL)
+`
+
+type TraceDisplayNamesParams struct {
+	App    string `json:"app"`
+	Tenant string `json:"tenant"`
+}
+
+type TraceDisplayNamesRow struct {
+	WorkspaceName string `json:"workspace_name"`
+	AppName       string `json:"app_name"`
+}
+
+func (q *Queries) TraceDisplayNames(ctx context.Context, arg TraceDisplayNamesParams) (TraceDisplayNamesRow, error) {
+	row := q.db.QueryRow(ctx, traceDisplayNames, arg.App, arg.Tenant)
+	var i TraceDisplayNamesRow
+	err := row.Scan(&i.WorkspaceName, &i.AppName)
+	return i, err
+}
+
 const traceMessageRecord = `-- name: TraceMessageRecord :one
 SELECT m.conversation_id::text AS conversation,c.mode AS conversation_mode,m.message_tokens,m.answer_tokens,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
  m.created_at,m.updated_at,m.provider_response_latency,m.query,m.message,m.answer,m.agent_based,m.from_source,

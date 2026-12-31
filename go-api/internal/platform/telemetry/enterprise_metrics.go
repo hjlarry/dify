@@ -25,7 +25,7 @@ func (e *Enterprise) instruments() error {
 		e.counters[name] = c
 	}
 	e.durations = map[string]metric.Float64Histogram{}
-	for _, name := range []string{"dify.workflow.duration", "dify.node.duration", "dify.message.duration", "dify.message.time_to_first_token"} {
+	for _, name := range []string{"dify.workflow.duration", "dify.node.duration", "dify.message.duration", "dify.message.time_to_first_token", "dify.prompt_generation.duration"} {
 		h, err := m.Float64Histogram(name, metric.WithUnit("s"))
 		if err != nil {
 			return err

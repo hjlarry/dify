@@ -142,3 +142,11 @@ func (s *Store) EnterpriseMessage(ctx context.Context, scope telemetry.Scope, id
 	}
 	return out, nil
 }
+
+func (s *Store) EnterpriseNames(ctx context.Context, sc telemetry.Scope) (app, workspace string, err error) {
+	row, err := sqlc.New(s.Pool).TraceDisplayNames(ctx, sqlc.TraceDisplayNamesParams{Tenant: sc.Tenant, App: sc.App})
+	if err != nil {
+		return "", "", enterpriseSourceError(missing(err, domain.ErrTraceSource))
+	}
+	return row.AppName, row.WorkspaceName, nil
+}
