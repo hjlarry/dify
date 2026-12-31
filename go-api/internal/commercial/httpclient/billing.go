@@ -44,6 +44,13 @@ func numbers(values ...json.Number) bool {
 	return true
 }
 
+func billingReadError(ctx context.Context, err error) error {
+	if ctx.Err() == nil && billingFailure(err) == commercial.ErrBillingUnavailable {
+		return errors.Join(commercial.ErrBillingUnavailable, err)
+	}
+	return err
+}
+
 func (c *billingClient) GetTenantEntitlements(ctx context.Context, tenantID string) (commercial.TenantEntitlements, error) {
 	return c.Subscription(ctx, tenantID, false)
 }
@@ -68,10 +75,7 @@ func (c *billingClient) Subscription(ctx context.Context, tenantID string, exclu
 	}
 	query := url.Values{"tenant_id": {tenantID}, "exclude_vector_space": {strconv.FormatBool(excludeVectorSpace)}}
 	if err := c.main.request(ctx, "GET", "/subscription/info", query, nil, nil, &info); err != nil {
-		if ctx.Err() == nil && billingFailure(err) == commercial.ErrBillingUnavailable {
-			return e, errors.Join(commercial.ErrBillingUnavailable, err)
-		}
-		return e, err
+		return e, billingReadError(ctx, err)
 	}
 	plan, _ := info.Subscription["plan"].(string)
 	depth, err := info.Depth.Int64()
@@ -238,7 +242,7 @@ func (c *billingClient) Balance(ctx context.Context, tenantID, bucket string) (c
 		Exhausted                         json.Number `json:"exhausted_at"`
 	}
 	if err := c.quota.request(ctx, "GET", "/quota/balance", query, nil, nil, &out); err != nil {
-		return b, err
+		return b, billingReadError(ctx, err)
 	}
 	if !numbers(out.Quota, out.Usage, out.Available, out.Reserved, out.Exhausted) {
 		return b, errResponse

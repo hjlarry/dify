@@ -32,6 +32,14 @@ type Balance struct {
 	Quota, Usage, Available, Reserved, ExhaustedAt int64
 }
 
+// ExhaustionTime suppresses obsolete timestamps after a top-up or plan change.
+func (b Balance) ExhaustionTime() *int64 {
+	if b.Quota > 0 && b.Usage >= b.Quota && b.ExhaustedAt > 0 {
+		return &b.ExhaustedAt
+	}
+	return nil
+}
+
 func (b Balance) Remaining() int64 {
 	if b.Quota == -1 {
 		return -1

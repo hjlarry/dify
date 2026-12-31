@@ -3,6 +3,7 @@ package usecase
 import (
 	"cmp"
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
@@ -167,6 +168,29 @@ func (c *Console) WorkspaceFeatures(ctx context.Context, tenant string) (fields,
 	}, nil
 }
 
+// WorkspaceCredits is a display snapshot. The full workspace response also
+// uses subscription entitlements for branding, so it requires a valid reply.
+func (c *Console) WorkspaceCredits(ctx context.Context, tenant string, requireSubscription bool) (commercial.TenantEntitlements, *commercial.Balance, error) {
+	if !c.Config.BillingEnabled {
+		return commercial.TenantEntitlements{}, nil, nil
+	}
+	ent, err := c.SaaS.Subscription(ctx, tenant, true)
+	if err != nil {
+		if !requireSubscription && errors.Is(err, commercial.ErrBillingUnavailable) {
+			return commercial.TenantEntitlements{}, nil, nil
+		}
+		return commercial.TenantEntitlements{}, nil, err
+	}
+	balance, err := c.SaaS.Balance(ctx, tenant, ent.CreditBucket())
+	if errors.Is(err, commercial.ErrBillingUnavailable) {
+		return ent, nil, nil
+	}
+	if err != nil {
+		return ent, nil, err
+	}
+	return ent, &balance, nil
+}
+
 func (c *Console) Summary(ctx context.Context, s domain.ConsoleSubject, full bool) (fields, error) {
 	data := fields{"id": s.ID, "name": s.Name, "role": s.Role, "plan": nil, "credits": nil}
 	if full {
@@ -177,13 +201,9 @@ func (c *Console) Summary(ctx context.Context, s domain.ConsoleSubject, full boo
 			data[k] = nil
 		}
 	}
-	var ent commercial.TenantEntitlements
-	var err error
-	if c.Config.BillingEnabled {
-		ent, err = c.SaaS.Subscription(ctx, s.ID, true)
-		if err != nil {
-			return nil, err
-		}
+	ent, balance, err := c.WorkspaceCredits(ctx, s.ID, full)
+	if err != nil {
+		return nil, err
 	}
 	if full && c.canReplaceLogo(ent) {
 		privileged, err := c.Accounts.HasWorkspaceManager(ctx, s.ID)
@@ -197,25 +217,20 @@ func (c *Console) Summary(ctx context.Context, s domain.ConsoleSubject, full boo
 			}
 		}
 	}
-	if !c.Config.BillingEnabled {
+	if ent.Plan == "" {
 		return data, nil
 	}
 	data["plan"] = ent.Plan
 	if full {
 		data["next_credit_reset_date"] = ent.NextCreditResetDate
 	}
-	balance, err := c.SaaS.Balance(ctx, s.ID, ent.CreditBucket())
-	if err != nil {
-		// Unknown is represented by null. The display snapshot never authorizes spend.
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
+	if balance == nil {
 		return data, nil
 	}
 	if full {
 		data["trial_credits"] = balance.Quota
 		data["trial_credits_used"] = balance.Usage
-		data["trial_credits_exhausted_at"] = balance.ExhaustedAt
+		data["trial_credits_exhausted_at"] = balance.ExhaustionTime()
 	} else {
 		data["credits"] = balance.Remaining()
 	}

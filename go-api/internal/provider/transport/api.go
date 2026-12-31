@@ -199,26 +199,17 @@ func (a API) available(w http.ResponseWriter, r *http.Request, s domain.Scope) e
 }
 
 func (a API) credits(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
-	resp := object{"pool_type": nil, "quota_limit": nil, "quota_used": nil, "remaining_credits": nil, "is_unlimited": false, "is_exhausted": false, "exhausted_at": nil, "next_credit_reset_date": nil}
-	if a.Service.Auth.Config.BillingEnabled {
-		port := a.Service.Auth.SaaS
-		sub, err := port.Subscription(r.Context(), s.Tenant, false)
-		if err != nil {
-			return err
-		}
-		bucket := sub.CreditBucket()
-		b, err := port.Balance(r.Context(), s.Tenant, bucket)
-		if err != nil {
-			return err
-		}
-		resp["pool_type"], resp["quota_limit"], resp["quota_used"], resp["remaining_credits"] = bucket, b.Quota, b.Usage, b.Remaining()
-		resp["is_unlimited"], resp["is_exhausted"] = b.Quota == -1, b.Remaining() == 0
-		if b.ExhaustedAt > 0 {
-			resp["exhausted_at"] = b.ExhaustedAt
-		}
-		if sub.NextCreditResetDate > 0 {
-			resp["next_credit_reset_date"] = sub.NextCreditResetDate
-		}
+	resp := object{"pool_type": nil, "quota_limit": nil, "quota_used": nil, "remaining_credits": nil, "is_unlimited": false, "is_exhausted": true, "exhausted_at": nil, "next_credit_reset_date": nil}
+	sub, b, err := a.Service.Auth.WorkspaceCredits(r.Context(), s.Tenant, false)
+	if err != nil {
+		return err
+	}
+	if sub.Plan != "" {
+		resp["pool_type"], resp["next_credit_reset_date"] = sub.CreditBucket(), sub.NextCreditResetDate
+	}
+	if b != nil {
+		resp["quota_limit"], resp["quota_used"], resp["remaining_credits"] = b.Quota, b.Usage, b.Remaining()
+		resp["is_unlimited"], resp["is_exhausted"], resp["exhausted_at"] = b.Quota == -1, b.Remaining() == 0, b.ExhaustionTime()
 	}
 	httpserver.WriteJSON(w, 200, resp)
 	return nil
