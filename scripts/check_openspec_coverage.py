@@ -48,7 +48,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SPECS_DIR = Path("openspec/specs")
 GAPS_FILE = "coverage-gaps.md"
-TEST_ROOTS = ("api/tests", "go-api", "web", "e2e", "packages", "dify-agent", "cli", "sdks")
+TEST_ROOTS = ("go-api", "web", "e2e", "packages", "dify-agent", "cli", "sdks")
 PRUNED_DIRS = frozenset(
     {
         "node_modules",

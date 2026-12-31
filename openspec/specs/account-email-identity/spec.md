@@ -8,13 +8,17 @@ Define when two email addresses identify the same Dify account, how sign-in and 
 
 ### Requirement: Equivalent addresses share one normalized value
 
-Every account SHALL store a normalized value of its email, and two addresses SHALL be equivalent exactly when their normalized values are equal. Normalization SHALL lowercase the whole address with Unicode case rules. For consumer Gmail (`gmail.com`, `googlemail.com`) it SHALL also drop dots and any `+tag` from the local part and use `gmail.com` as the domain. For consumer Microsoft (`outlook.com`, `hotmail.com`, `live.com`, `msn.com`), Apple (`icloud.com`, `me.com`, `mac.com`) and Proton (`protonmail.com`, `proton.me`, `pm.me`, `protonmail.ch`) domains it SHALL drop any `+tag`; Apple domains SHALL become `icloud.com`, and Proton SHALL also drop dots, underscores and hyphens from the local part. Any other domain SHALL keep its local part unchanged apart from case. Normalizing a normalized value SHALL return it unchanged.
+Every account SHALL store its normalized email. Addresses SHALL be equivalent exactly when their normalized values match. Normalization SHALL lowercase the entire address using Unicode rules, apply the consumer domain rules below, and otherwise preserve the local part. Normalizing an already normalized address SHALL leave it unchanged.
 
 #### Scenario: Case-only variants are equivalent
 
 - **GIVEN** an address and the same address with different letter case
 - **WHEN** both are normalized
 - **THEN** they produce the same value
+
+### Requirement: Apply provider rules for the listed consumer domains
+
+Only the following domains SHALL strip `+tag` from the local part. Gmail (`gmail.com`, `googlemail.com`) SHALL drop dots and use `gmail.com`. Microsoft (`outlook.com`, `hotmail.com`, `live.com`, `msn.com`) SHALL keep its domain. Apple (`icloud.com`, `me.com`, `mac.com`) SHALL use `icloud.com`. Proton (`protonmail.com`, `proton.me`, `pm.me`, `protonmail.ch`) SHALL also drop dots, underscores and hyphens from the local part. Other characters SHALL be preserved.
 
 #### Scenario: Consumer Gmail ignores dots, tags and the googlemail domain
 

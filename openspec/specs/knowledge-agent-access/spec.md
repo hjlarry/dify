@@ -106,7 +106,7 @@ When the agent's redirect address is on the member's own device (a loopback addr
 
 ### Requirement: Limit what a connection can be given
 
-A connection SHALL be given between 1 and 100 knowledge bases, each of which the member can read at that moment and none of which has personal agents turned off. A choice that breaks this SHALL be refused with an error that names the offending knowledge bases. In the picker, knowledge bases with personal agents turned off SHALL be listed but not selectable. New connections SHALL be refused while the workspace switch is off. A member SHALL have at most 50 agents signed in to the MCP server at a time; personal tokens SHALL NOT count.
+Connections SHALL grant access to 1–100 knowledge bases that the member can currently read and that allow personal agents. Invalid choices SHALL be refused with an error naming the offending bases. The picker SHALL show bases with personal agents disabled as unselectable. The workspace switch, when off, SHALL block new connections. Each member SHALL have at most 50 agents signed in to the MCP server at once, excluding personal tokens.
 
 #### Scenario: Blocked knowledge base in the picker
 
@@ -338,7 +338,7 @@ Disconnecting or deleting a connection, replacing it, its expiry, an agent revok
 
 ### Requirement: Issue short-lived tokens that rotate and end the connection on reuse
 
-Browser authorization SHALL issue a short-lived access token and a longer-lived refresh token. Using the refresh token SHALL issue a new access token and a new refresh token and SHALL invalidate the previous access token. Presenting a refresh token or an authorization code a second time SHALL end the whole connection. A connection made by browser authorization SHALL end when its newest refresh token lapses. A refresh SHALL be refused when the member is no longer an active member of the workspace.
+Browser authorization SHALL issue a short-lived access token and a longer-lived refresh token. Refresh SHALL replace both tokens and invalidate the previous access token. Reusing a refresh token or authorization code SHALL end the whole connection. The connection SHALL end when the latest refresh token expires. Refresh SHALL fail if the member is no longer active in the workspace.
 
 #### Scenario: Refresh rotates both tokens
 
@@ -385,7 +385,7 @@ Browser authorization SHALL issue a short-lived access token and a longer-lived 
 
 ### Requirement: Accept only safe clients
 
-The authorization server SHALL accept public clients only, identified either by dynamic registration or by an HTTPS client metadata document, and SHALL require PKCE with S256. Redirect addresses SHALL be HTTPS, or HTTP on a loopback host; a registered loopback redirect SHALL match on any port and every other redirect SHALL match exactly. A client SHALL name at least one redirect address, and its registration or metadata document SHALL be at most 5 KiB. The operator MAY turn dynamic registration off and MAY limit which hosts client metadata documents come from; connections that already exist SHALL keep working.
+The server SHALL accept only public clients via dynamic registration or HTTPS metadata, require S256 PKCE, and limit each registration or document to 5 KiB. Clients SHALL list at least one redirect URI. Redirect URIs SHALL use HTTPS or loopback HTTP. Redirects SHALL match exactly except for the port on loopback. Operators MAY disable dynamic registration or restrict metadata hosts. Existing connections SHALL keep working.
 
 #### Scenario: Plain HTTP redirect to a remote host
 

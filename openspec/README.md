@@ -6,7 +6,7 @@ Two kinds of specification live here, in separate directories.
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `specs/<capability>/spec.md`          | **Product design**: the behaviour the product promises today, one capability per folder                                                                                        | Purpose (the goal) → Requirements (`SHALL`) → Scenarios (`WHEN` / `THEN`, the acceptance cases) |
 | `specs/<capability>/coverage-gaps.md` | The scenarios of the capability that no test in this repository fully verifies, each with the reason. Its presence opts the capability in to the coverage check                | One table row per gap: scenario, `untested` / `partial`, note                                   |
-| `architecture/<topic>.md`             | **Backend and cross-service invariants**: durable constraints for `api/` and service boundaries (not a changelog, and not a mirror of `web/` or `packages/dify-ui/` contracts) | Rule → Why → Test case                                                                          |
+| `architecture/<topic>.md`             | **Backend and cross-service invariants**: durable constraints for `go-api/` and service boundaries (not a changelog, and not a mirror of `web/` or `packages/dify-ui/` contracts) | Rule → Why → Test case                                                                          |
 
 `changes/archive/` keeps the change folders that were archived before specs were edited in place.
 New changes do not add files under `changes/`.
@@ -58,9 +58,9 @@ the other way: **a test names the scenario it verifies.**
 it('enables free duplicate detection without token consent when conflicts are unchecked', ...)
 ```
 
-```python
-# spec: knowledge-tidy/conflict-detection-requested-without-acknowledgment
-def test_conflict_detection_requires_cost_acknowledgment(): ...
+```go
+// spec: knowledge-agent-access/reading-a-long-document
+func TestKnowledgeFSExternalDocumentCursor(t *testing.T) { ... }
 ```
 
 - The reference is `<capability>/<scenario slug>`: the folder under `specs/` and the
@@ -110,7 +110,7 @@ Product design, one folder each under `specs/`:
 ## Architecture and code rules
 
 [`architecture/README.md`](architecture/README.md) (IDs `DIFY-…`) documents durable backend
-(`api/`) and cross-service invariants. It is not a global PR changelog and does not govern
+(`go-api/`) and cross-service invariants. It is not a global PR changelog and does not govern
 `web/` or `packages/dify-ui/`, which own their contracts in `web/AGENTS.md`, `web/docs/`,
 `web/service/console/README.md`, `packages/dify-ui/AGENTS.md`, and `packages/dify-ui-docs/content/`.
 The KnowledgeFS backend service keeps its own rule book in the knowledge-fs repository under
