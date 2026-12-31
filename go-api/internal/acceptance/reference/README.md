@@ -28,6 +28,12 @@ For retained routes it uses an anonymous request with a synthetic ID, never foll
 
 A wildcard handler, access denial or resource-specific 404 can pass this first check. Match counts are an upper bound. Review authenticated behavior, responses and effects separately. Any outstanding gaps block retirement.
 
+## Running all editions
+
+Run `go test -race -count=1 -v -run '^Test(RetainedSurfaceCoverage|ReferenceAdmissions|RetainedDocumentation|ReferenceInventory|WorkerReconciliation|MaintenanceHelp)$' ./internal/acceptance ./cmd/worker` with PostgreSQL tools on PATH. Each edition boots the production API binary against a separate database seeded with a published workflow and an app-scoped personal token before restart. The test verifies the version, the edition, access to the saved app and the complete live definitions of 154 catalog operations. It checks routing for all 1,359 retained method and path pairs per edition. The shared worker binary also receives the group and subcommand help requests. The Cloud and Enterprise checks use loopback service fixtures.
+
+The anonymous requests detect missing registrations. They cannot establish authorized behavior. For shared dispatchers run the corresponding tests as well, such as `TestConsoleModels`, `TestModelProviderCheckout`, `TestToolCredentialRuntime` and `TestBundledToolCategory` in `internal/provider`, and the OpenAPI and legacy knowledge journeys in `internal/acceptance`.
+
 ## Background execution
 
 `workers.tsv` is a reviewed cross-reference, maintained separately from the three generated snapshots. Its columns give the Celery task name, disposition, Go declaration and a related test. An exclusion instead names the exact locked policy ID. Run
