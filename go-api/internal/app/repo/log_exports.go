@@ -239,3 +239,17 @@ func (s *Store) DismissExport(ctx context.Context, sc domain.Scope, kind, target
 	}
 	return repairResult.Run(ctx, s.Cache, []string{s.resultIndex(sc), s.cacheKey(key)}, key, raw, "", exportRetention.Milliseconds()).Err()
 }
+
+// OperatorLogTarget is for local commands. HTTP callers must resolve
+// their target through normal workspace authorization.
+func (s *Store) OperatorLogTarget(ctx context.Context, id string, agent bool) (domain.ExportTask, error) {
+	rows, err := sqlc.New(s.Pool).OperatorLogTargets(ctx, sqlc.OperatorLogTargetsParams{Target: id, Agent: agent})
+	if err != nil {
+		return domain.ExportTask{}, err
+	}
+	if len(rows) != 1 {
+		return domain.ExportTask{}, domain.ErrMissing
+	}
+	r := rows[0]
+	return domain.ExportTask{Kind: r.Kind, Target: r.Target, Tenant: r.Tenant}, nil
+}

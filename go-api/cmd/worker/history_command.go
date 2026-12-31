@@ -27,6 +27,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	messageCommand: runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
 	archiveBackfillCommand: runArchiveBackfill,
+	logExportCommand:       runLogExport,
 	archiveDeleteCommand:   runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
 }
 
@@ -140,6 +141,21 @@ func parseCleanup(command string, args []string, now time.Time, grace int, help 
 	return p, nil
 }
 
+func maintenanceDB(ctx context.Context, cfg config.Config) (*db.Connections, error) {
+	if cfg.DatabaseURL == "" {
+		return nil, errors.New("DATABASE_URL is required for maintenance")
+	}
+	conn, err := db.Open(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err = migrations.Apply(ctx, conn.PG, migrations.Check); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
 func runCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
 	limits, err := config.LoadHistoryLimits()
 	if err != nil {
@@ -149,17 +165,11 @@ func runCleanup(ctx context.Context, cfg config.Config, logger *slog.Logger, com
 	if err != nil {
 		return err
 	}
-	if cfg.DatabaseURL == "" {
-		return errors.New("DATABASE_URL is required for history cleanup")
-	}
-	store, err := db.Open(ctx, cfg)
+	store, err := maintenanceDB(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	if err = migrations.Apply(ctx, store.PG, migrations.Check); err != nil {
-		return err
-	}
 	var api commercial.RetentionBilling
 	if cfg.Edition == "CLOUD" {
 		api, _, err = httpclient.New(cfg)

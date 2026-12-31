@@ -6,8 +6,6 @@ import (
 	"crypto/md5"
 	"encoding/json"
 	"fmt"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,17 +14,6 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
-
-func (d *deployment) archiveCommand(args ...string) string {
-	d.T.Helper()
-	cmd := exec.CommandContext(d.T.Context(), filepath.Join(d.dir, "worker"), args...)
-	cmd.Dir, cmd.Env = d.dir, d.env
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		d.T.Fatalf("archive %v: %s %v", args, out, err)
-	}
-	return string(out)
-}
 
 func TestWorkflowArchiveCommands(t *testing.T) {
 	db := pgtest.Open(t)
@@ -43,7 +30,7 @@ func TestWorkflowArchiveCommands(t *testing.T) {
 	paid.Store(true)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=CLOUD", "BILLING_API_URL="+archiveBilling(t, tenant, &paid), "BILLING_API_SECRET_KEY=test-billing")
 	window := []string{"--start-from", "2025-01-01", "--end-before", "2025-02-01"}
-	plan := d.archiveCommand(append([]string{"archive-workflow-runs-plan"}, window...)...)
+	plan := d.run("worker", append([]string{"archive-workflow-runs-plan"}, window...)...)
 	if !strings.Contains(plan, fmt.Sprintf("\n%s,1,2,0,1,0\n", tenant[:1])) || strings.Count(plan, "\n") != 18 {
 		t.Fatal(plan)
 	}
@@ -55,29 +42,29 @@ func TestWorkflowArchiveCommands(t *testing.T) {
 			t.Fatal(n, r, err)
 		}
 	}
-	dry := d.archiveCommand(append(command, "--dry-run")...)
+	dry := d.run("worker", append(command, "--dry-run")...)
 	if !strings.Contains(dry, `"rows":4`) || strings.Contains(dry, "unlogged") {
 		t.Fatal(dry)
 	}
 	count(0)
 	d.env = append(d.env, "ARCHIVE_STORAGE_ENABLED=true", "ARCHIVE_STORAGE_ARCHIVE_BUCKET=archives", "ARCHIVE_STORAGE_ENDPOINT="+archiveObjects(t, map[string][]byte{}), "ARCHIVE_STORAGE_ACCESS_KEY=archive", "ARCHIVE_STORAGE_SECRET_KEY=local-only", "ARCHIVE_STORAGE_ADDRESS_STYLE=path", "AWS_EC2_METADATA_DISABLED=true")
-	d.archiveCommand(append(command, "--batch-size", "1")...)
+	d.run("worker", append(command, "--batch-size", "1")...)
 	count(2)
-	again := d.archiveCommand(command...)
+	again := d.run("worker", command...)
 	if !strings.Contains(again, `"existing":2`) {
 		t.Fatal(again)
 	}
 	count(2)
 	pgtest.Exec(t, db, "DELETE FROM workflow_run_archive_bundles")
 	backfill := []string{"backfill-workflow-run-archive-bundles", "--year", "2025", "--month", "1"}
-	previewCatalog := d.archiveCommand(append(backfill, "--tenant-prefixes", tenant[:1], "--dry-run")...)
+	previewCatalog := d.run("worker", append(backfill, "--tenant-prefixes", tenant[:1], "--dry-run")...)
 	if !strings.Contains(previewCatalog, `"bundles_processed":2`) || !strings.Contains(previewCatalog, `"bundles_upserted":0`) {
 		t.Fatal(previewCatalog)
 	}
 	count(0)
-	d.archiveCommand(append(backfill, "--tenant-ids", tenant, "--limit", "1")...)
+	d.run("worker", append(backfill, "--tenant-ids", tenant, "--limit", "1")...)
 	count(1)
-	catalog := d.archiveCommand(backfill...)
+	catalog := d.run("worker", backfill...)
 	if !strings.Contains(catalog, `"bundles_upserted":2`) {
 		t.Fatal(catalog)
 	}
@@ -94,29 +81,29 @@ func TestWorkflowArchiveCommands(t *testing.T) {
 		}
 	}
 	remove := []string{"delete-archived-workflow-runs", "--tenant-ids", tenant, "--target-month", "2025-01", "--limit", "1", "--run-shard-index", "0", "--run-shard-total", "1"}
-	preview := d.archiveCommand(append(remove, "--dry-run", "--all-pages")...)
+	preview := d.run("worker", append(remove, "--dry-run", "--all-pages")...)
 	if !strings.Contains(preview, `"preview_next_catalog_id":"`+last+`"`) || !strings.Contains(preview, `"next_catalog_id":""`) || !strings.Contains(preview, `"pages":2`) {
 		t.Fatal(preview)
 	}
 	check(3)
-	page := d.archiveCommand(remove...)
+	page := d.run("worker", remove...)
 	if !strings.Contains(page, `"next_catalog_id":"`+first+`"`) {
 		t.Fatal(page)
 	}
 	check(2)
-	d.archiveCommand(append(remove, "--after-catalog-id", first, "--all-pages")...)
+	d.run("worker", append(remove, "--after-catalog-id", first, "--all-pages")...)
 	check(1)
-	if out := d.archiveCommand(append(remove, "--all-pages")...); !strings.Contains(out, `"unchanged":2`) {
+	if out := d.run("worker", append(remove, "--all-pages")...); !strings.Contains(out, `"unchanged":2`) {
 		t.Fatal(out)
 	}
 	restore := []string{"restore-workflow-runs", "--target-month", "2025-01"}
-	d.archiveCommand(append(restore, "--dry-run")...)
+	d.run("worker", append(restore, "--dry-run")...)
 	check(1)
-	if out := d.archiveCommand(restore...); !strings.Contains(out, `"rows":4`) || strings.Contains(out, "unlogged") {
+	if out := d.run("worker", restore...); !strings.Contains(out, `"rows":4`) || strings.Contains(out, "unlogged") {
 		t.Fatal(out)
 	}
 	check(3)
-	if out := d.archiveCommand(restore...); !strings.Contains(out, `"unchanged":2`) {
+	if out := d.run("worker", restore...); !strings.Contains(out, `"unchanged":2`) {
 		t.Fatal(out)
 	}
 	count(2)
@@ -175,16 +162,16 @@ func TestWorkflowArchiveLegacyCommand(t *testing.T) {
 		}
 	}
 	args := []string{"delete-archived-workflow-runs", "--run-id", run, "--tenant-ids", tenant}
-	d.archiveCommand(append(args, "--dry-run")...)
+	d.run("worker", append(args, "--dry-run")...)
 	check(1, 1)
-	out := d.archiveCommand(append(args, "--restore-sample-interval", "1")...)
+	out := d.run("worker", append(args, "--restore-sample-interval", "1")...)
 	if !strings.Contains(out, "legacy workflow restore sample") || strings.Contains(out, "雪") {
 		t.Fatal(out)
 	}
 	check(0, 1)
 	args[0] = "restore-workflow-runs"
-	d.archiveCommand(append(args, "--dry-run")...)
+	d.run("worker", append(args, "--dry-run")...)
 	check(0, 1)
-	d.archiveCommand(args...)
+	d.run("worker", args...)
 	check(1, 0)
 }

@@ -148,6 +148,28 @@ func (s *Service) writeExport(ctx context.Context, t domain.ExportTask, written 
 	if s.ExportStorage == nil {
 		return domain.ErrExportUnavailable
 	}
+	f, err := os.CreateTemp("", "dify-export-*.csv")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if err = s.WriteLogCSV(ctx, t, f, written); err != nil {
+		return err
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if err = s.renewExport(ctx, t, domain.ExportProgress{Stage: "uploading", Rows: written.Load()}); err != nil {
+		return err
+	}
+	return s.ExportStorage.CreateFrom(ctx, t.ObjectKey(), f)
+}
+
+// WriteLogCSV streams the same schema and rows for a qualified local
+// operator target and for a queued Console task. Callers publish only
+// after the entire stream has flushed successfully.
+func (s *Service) WriteLogCSV(ctx context.Context, t domain.ExportTask, dst io.Writer, written *atomic.Int64) error {
 	sc := domain.Scope{Tenant: t.Tenant, Account: t.Account}
 	app, err := s.Apps.ExportTarget(ctx, sc, t.Kind, t.Target)
 	if err != nil {
@@ -158,13 +180,7 @@ func (s *Service) writeExport(ctx context.Context, t domain.ExportTask, written 
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp("", "dify-export-*.csv")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	defer f.Close()
-	w := bufio.NewWriterSize(f, 64*1024)
+	w := bufio.NewWriterSize(dst, 64*1024)
 	if _, err = w.WriteString(csv.Header()); err != nil {
 		return err
 	}
@@ -198,16 +214,7 @@ func (s *Service) writeExport(ctx context.Context, t domain.ExportTask, written 
 	if err != nil {
 		return err
 	}
-	if err = w.Flush(); err != nil {
-		return err
-	}
-	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	if err = s.renewExport(ctx, t, domain.ExportProgress{Stage: "uploading", Rows: written.Load()}); err != nil {
-		return err
-	}
-	return s.ExportStorage.CreateFrom(ctx, t.ObjectKey(), f)
+	return w.Flush()
 }
 
 // A timeout can follow a successful Redis write. Only remove our own

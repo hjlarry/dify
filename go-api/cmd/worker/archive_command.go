@@ -20,8 +20,6 @@ import (
 	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
-	"github.com/langgenius/dify/go-api/internal/platform/db"
-	"github.com/langgenius/dify/go-api/migrations"
 )
 
 const (
@@ -151,9 +149,6 @@ func parseArchive(command string, args []string, now time.Time, help io.Writer) 
 
 func openArchiver(ctx context.Context, cfg config.Config, storage bool) (usecase.Archiver, func(), error) {
 	var a usecase.Archiver
-	if cfg.DatabaseURL == "" {
-		return a, nil, errors.New("DATABASE_URL is required for workflow archives")
-	}
 	a.Edition = cfg.Edition
 	if cfg.Edition == "CLOUD" {
 		billing, _, err := httpclient.New(cfg)
@@ -171,12 +166,8 @@ func openArchiver(ctx context.Context, cfg config.Config, storage bool) (usecase
 		}
 	}
 	a.Files = files
-	conn, err := db.Open(ctx, cfg)
+	conn, err := maintenanceDB(ctx, cfg)
 	if err != nil {
-		return a, nil, err
-	}
-	if err = migrations.Apply(ctx, conn.PG, migrations.Check); err != nil {
-		conn.Close()
 		return a, nil, err
 	}
 	a.Store = &repo.Store{Pool: conn.PG, Cache: conn.Redis, Prefix: cfg.RedisPrefix}

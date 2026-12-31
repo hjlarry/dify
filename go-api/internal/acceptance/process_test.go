@@ -129,13 +129,15 @@ func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 	}
 }
 
-func (d *deployment) run(name string, args ...string) {
+func (d *deployment) run(name string, args ...string) string {
 	d.T.Helper()
 	cmd := exec.CommandContext(d.T.Context(), filepath.Join(d.dir, name), args...)
 	cmd.Dir, cmd.Env = d.dir, d.env
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		d.T.Fatalf("%s %v: %s %v", name, args, out, err)
 	}
+	return string(out)
 }
 
 func (d *deployment) start(name string) func() {

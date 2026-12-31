@@ -50,3 +50,50 @@ func (q *Queries) ExportTarget(ctx context.Context, arg ExportTargetParams) (Exp
 	)
 	return i, err
 }
+
+const operatorLogTargets = `-- name: OperatorLogTargets :many
+SELECT a.tenant_id::text AS tenant,coalesce(g.id,a.id)::text AS target,
+ CASE WHEN g.id IS NOT NULL THEN 'agent' WHEN a.mode='workflow' THEN 'workflow' ELSE 'conversation' END::text AS kind
+FROM apps a LEFT JOIN agents g ON a.mode='agent' AND g.app_id=a.id AND g.tenant_id=a.tenant_id
+ AND g.scope='roster' AND g.status='active' AND g.source IN ('agent_app','imported')
+WHERE NOT $1::boolean AND a.id=$2::text::uuid AND a.status='normal'
+ AND (a.mode IN ('workflow','chat','agent-chat','advanced-chat') OR (a.mode='agent' AND g.id IS NOT NULL AND NOT EXISTS (
+  SELECT FROM agents hidden WHERE hidden.tenant_id=a.tenant_id AND hidden.backing_app_id=a.id
+   AND (hidden.scope='workflow_only' OR (hidden.scope='roster' AND hidden.app_id IS DISTINCT FROM a.id)))))
+UNION ALL
+SELECT g.tenant_id::text,g.id::text,'agent'::text FROM agents g
+ WHERE $1::boolean AND g.id=$2::text::uuid AND g.status='active'
+`
+
+type OperatorLogTargetsParams struct {
+	Agent  bool   `json:"agent"`
+	Target string `json:"target"`
+}
+
+type OperatorLogTargetsRow struct {
+	Tenant string `json:"tenant"`
+	Target string `json:"target"`
+	Kind   string `json:"kind"`
+}
+
+// Trusted operator only. Resolve the actual tenant once. The CSV reader
+// then rechecks the normal export binding for that tenant and target.
+func (q *Queries) OperatorLogTargets(ctx context.Context, arg OperatorLogTargetsParams) ([]OperatorLogTargetsRow, error) {
+	rows, err := q.db.Query(ctx, operatorLogTargets, arg.Agent, arg.Target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OperatorLogTargetsRow{}
+	for rows.Next() {
+		var i OperatorLogTargetsRow
+		if err := rows.Scan(&i.Tenant, &i.Target, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

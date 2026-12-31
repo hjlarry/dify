@@ -325,6 +325,19 @@ The local Compose stack and acceptance tests disable outbound installation telem
 
 When enabled in Community, setup posts the instance ID, installation time and version, edition, platform, deployment type, schema version and send time. The Worker checks every `TELEMETRY_HEARTBEAT_INTERVAL_MINUTES` (30 by default) and reports once per UTC day. It retries a missing install receipt before the next heartbeat. The primary endpoint is `https://otel.dify.ai/v1/events`. Network errors can fall back to `https://otel.dify.cn/v1/events`. Set `TELEMETRY_FALLBACK_ENDPOINT` to an empty string to disable fallback. `TELEMETRY_TIMEOUT_SECONDS` defaults to 3 per request.
 
+### Export live app logs as an operator
+
+Use the Worker in a trusted administrative session. This command resolves the owner from the supplied ID and reads live logs without a Console session.
+
+```sh
+docker compose exec worker /app/worker export-app-logs --app-id "$APP_ID" --start-from 2025-01-01 --end-before 2025-02-01 --filename /tmp/logs.csv
+docker compose cp worker:/tmp/logs.csv ./logs.csv
+```
+
+Choose one of `--app-id` and `--agent-id`. For roster Agents the visible app ID resolves to its bound Agent. Times are UTC, start inclusive and end exclusive. Use a date or `YYYY-MM-DDTHH:MM:SS`. Repeat `--account-id` or `--end-user-id` to select internal identities. Only conversation exports accept annotation filters. The retired annotation feature contributes no annotations.
+
+A successful local export atomically replaces the destination with a private UTF-8 CSV. For a new object in configured application file storage, use `--use-cloud-storage --filename relative/key.csv`. This path uses regular storage even on Cloud. The Worker stages the complete CSV before publication, keeps the existing object on a key collision and reports progress every five seconds.
+
 ### Cloud workflow archives
 
 For paid Cloud workspaces, configure both API and Worker with `ARCHIVE_STORAGE_ENABLED=true`, `ARCHIVE_STORAGE_ENDPOINT`, `ARCHIVE_STORAGE_ACCESS_KEY`, `ARCHIVE_STORAGE_SECRET_KEY`, `ARCHIVE_STORAGE_ARCHIVE_BUCKET` and `ARCHIVE_STORAGE_EXPORT_BUCKET`. Set `ARCHIVE_STORAGE_REGION` and `ARCHIVE_STORAGE_ADDRESS_STYLE` if the endpoint requires them. The local Community stack leaves this feature disabled.

@@ -1068,6 +1068,9 @@ type Querier interface {
 	OpenNodeExecutions(ctx context.Context, arg OpenNodeExecutionsParams) ([]OpenNodeExecutionsRow, error)
 	OpenSettings(ctx context.Context, arg OpenSettingsParams) (OpenSettingsRow, error)
 	OpenWorkspace(ctx context.Context, arg OpenWorkspaceParams) (OpenWorkspaceRow, error)
+	// Trusted operator only. Resolve the actual tenant once. The CSV reader
+	// then rechecks the normal export binding for that tenant and target.
+	OperatorLogTargets(ctx context.Context, arg OperatorLogTargetsParams) ([]OperatorLogTargetsRow, error)
 	// App continuations may use another turn of the same conversation. A
 	// workflow continuation must belong to the same run and node execution.
 	OriginalCallPlan(ctx context.Context, arg OriginalCallPlanParams) (AgentCallParentRun, error)
