@@ -90,6 +90,7 @@ type ExternalApp struct {
 type EnterprisePort interface {
 	InitiateDeviceSSO(ctx context.Context, signedState string) (string, error)
 	RoleDirectory
+	AgentMigrations
 	PolicyDirectory
 	ResourceAccess
 	PolicyBindings
