@@ -65,6 +65,9 @@ type Querier interface {
 	AddGuestConversationChoice(ctx context.Context, arg AddGuestConversationChoiceParams) error
 	AddGuestDefault(ctx context.Context, arg AddGuestDefaultParams) error
 	AddGuestGrant(ctx context.Context, arg AddGuestGrantParams) (EndUserConnection, error)
+	AddLegacyMetadataBindings(ctx context.Context, arg AddLegacyMetadataBindingsParams) (int64, error)
+	// Match the old newest-document-first scan for the field creator.
+	AddLegacyMetadataFields(ctx context.Context, arg AddLegacyMetadataFieldsParams) (int64, error)
 	AddMCPConfiguration(ctx context.Context, arg AddMCPConfigurationParams) (string, error)
 	AddMCPKnowledgeSpaces(ctx context.Context, arg AddMCPKnowledgeSpacesParams) error
 	AddMetadataBindings(ctx context.Context, arg AddMetadataBindingsParams) error
@@ -822,6 +825,7 @@ type Querier interface {
 	LegacyAgentLog(ctx context.Context, arg LegacyAgentLogParams) (LegacyAgentLogRow, error)
 	LegacyArchiveLogs(ctx context.Context, run string) ([]LegacyArchiveLogsRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
+	LegacyMetadataDatasets(ctx context.Context, afterID string) ([]LegacyMetadataDatasetsRow, error)
 	LegacyNotionBindings(ctx context.Context, tenant string) ([]LegacyNotionBindingsRow, error)
 	// Scan all retained paused runs. Check ownership, backing state, stop
 	// requests and forms during validation so broken rows cannot disappear.

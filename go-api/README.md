@@ -341,6 +341,12 @@ Like 1.21.1, the job targets ended runs, independently of Sandbox retention. It 
 
 Plan these cutoffs together. When midnight retention deletes a run first, the 02:00 job can no longer find it to remove the messages. The independent 04:00 job uses message creation time and its own subscription checks.
 
+### Recover legacy metadata definitions
+
+Run `/app/worker old-metadata-migration` on the upgraded database if historical documents have JSON metadata without field definitions or bindings. This scans all workspaces. It adds missing custom fields as strings and links each to the source documents. Existing types and document JSON stay unchanged. The newest document containing a key supplies the field creator, with the document ID breaking timestamp ties. Each binding retains the document creator.
+
+The command locks one dataset at a time, commits fields and bindings together, and can be rerun. It ignores the five built-in fields and documents outside the owning workspace. Use a maintenance window for large datasets. A malformed non-object value or an overlong key stops the run at the affected dataset.
+
 ### Inactive legacy knowledge
 
 `ENABLE_CLEAN_UNUSED_DATASETS_TASK` defaults to false. When enabled, the Worker checks at 03:00 on the configured retention days. Check the two settings before enabling this job. The 1.21.1 code applies them in the following order.
