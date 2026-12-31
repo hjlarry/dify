@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"cmp"
 	"context"
 	"crypto/md5"
 	"encoding/json"
@@ -31,7 +32,9 @@ type VectorDatabase struct {
 
 type PGVector struct {
 	VectorDatabase
-	Bigm bool
+	Bigm     bool
+	Backend  string
+	EnablePQ bool
 }
 
 func (v *VectorDatabase) Close() {
@@ -44,7 +47,12 @@ func (v *VectorDatabase) Close() {
 }
 
 func (v *PGVector) open(ctx context.Context, k domain.Index) (*pgxpool.Pool, string, error) {
-	if k.Backend != "pgvector" || k.Tenant == "" || k.Dataset == "" || !collectionName.MatchString(k.Collection) {
+	if k.Backend != cmp.Or(v.Backend, "pgvector") || k.Tenant == "" || k.Dataset == "" || !collectionName.MatchString(k.Collection) {
+		return nil, "", domain.ErrVectorRoute
+	}
+	switch k.Backend {
+	case "pgvector", "opengauss", "vastbase":
+	default:
 		return nil, "", domain.ErrVectorRoute
 	}
 	db, err := v.connect(ctx)
@@ -117,6 +125,9 @@ func (v *PGVector) Upsert(ctx context.Context, k domain.Index, points []domain.P
 		if dim == 0 {
 			return domain.ErrVectorStore
 		}
+		if k.Backend != "pgvector" {
+			return v.writeGauss(ctx, tx, k, table, points)
+		}
 		if err := v.ensure(ctx, tx, k, table, dim); err != nil {
 			return err
 		}
@@ -165,22 +176,18 @@ func (v *PGVector) Search(ctx context.Context, k domain.Index, q domain.VectorQu
 	if err != nil {
 		return nil, err
 	}
-	value := "'" + q.Text + "'"
-	score, condition, order := "ts_rank(to_tsvector(coalesce(text,'')),plainto_tsquery($1))", "to_tsvector(text) @@ plainto_tsquery($1)", "score DESC"
-	semantic := len(q.Vector) > 0
-	if semantic {
-		vector, e := json.Marshal(q.Vector)
-		if e != nil {
-			return nil, domain.ErrVectorStore
-		}
-		value = string(vector)
-		score, condition, order = "1-(embedding <=> $1::text::vector)", "true", "embedding <=> $1::text::vector"
-	} else if v.Bigm {
-		score, condition = "bigm_similarity(unistr($1),coalesce(text,''))", "text =% unistr($1)"
+	stmt, value, err := v.searchStatement(k.Backend, table, q)
+	if err != nil {
+		return nil, err
 	}
-	stmt := "SELECT meta,text," + score + " AS score FROM " + table + " WHERE " + condition + " AND meta->>'dataset_id'=$2 AND ($3::text[] IS NULL OR meta->>'document_id'=ANY($3::text[])) ORDER BY " + order + " LIMIT $4"
+	semantic := len(q.Vector) > 0
 	var out []domain.Point
 	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if k.Backend == "opengauss" && v.EnablePQ && semantic && len(q.Vector) <= 2000 {
+			if _, e := tx.Exec(ctx, "SET LOCAL hnsw_earlystop_threshold = 320"); e != nil {
+				return e
+			}
+		}
 		if v.Bigm && !semantic {
 			if _, e := tx.Exec(ctx, "SET LOCAL pg_bigm.similarity_limit TO 0.000001"); e != nil {
 				return e
@@ -206,6 +213,30 @@ func (v *PGVector) Search(ctx context.Context, k domain.Index, q domain.VectorQu
 		return nil, vectorDBError(ctx, err)
 	}
 	return out, nil
+}
+
+func (v *PGVector) searchStatement(backend, table string, q domain.VectorQuery) (string, string, error) {
+	value := "'" + q.Text + "'"
+	score, condition, order := "ts_rank(to_tsvector(coalesce(text,'')),plainto_tsquery($1))", "to_tsvector(text) @@ plainto_tsquery($1)", "score DESC"
+	semantic := len(q.Vector) > 0
+	if semantic {
+		vector, e := json.Marshal(q.Vector)
+		if e != nil {
+			return "", "", domain.ErrVectorStore
+		}
+		value = string(vector)
+		distance := "embedding <=> $1::text::" + pgEmbeddingType(backend)
+		score, condition, order = "1-("+distance+")", "true", distance
+	} else if backend == "vastbase" {
+		value = q.Text
+		score, condition, order = "bm25_score()", "text @~@ $1", "score DESC NULLS LAST"
+	} else if backend == "opengauss" {
+		value = q.Text
+	} else if v.Bigm {
+		score, condition = "bigm_similarity(unistr($1),coalesce(text,''))", "text =% unistr($1)"
+	}
+	stmt := "SELECT meta,text," + score + " AS score FROM " + table + " WHERE " + condition + " AND meta->>'dataset_id'=$2 AND ($3::text[] IS NULL OR meta->>'document_id'=ANY($3::text[])) ORDER BY " + order + " LIMIT $4"
+	return stmt, value, nil
 }
 
 func ensureVectorExtension(ctx context.Context, tx pgx.Tx, name string) error {
