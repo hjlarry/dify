@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"io/fs"
@@ -110,7 +111,23 @@ func (a API) callLogFile(w http.ResponseWriter, r *http.Request, p domain.Princi
 		return
 	}
 	defer reader.Close()
+	writeLogDelivery(w, file, reader, size)
+}
+
+func writeLogDelivery(w http.ResponseWriter, file domain.LogDelivery, reader io.Reader, size int64) {
 	if file.Size < 0 || size >= 0 && size != file.Size {
+		denyCallFile(w)
+		return
+	}
+	// Some object stores defer authorization and existence checks until the
+	// first read. Resolve that read before committing a successful download.
+	body := bufio.NewReader(reader)
+	first, err := body.Peek(int(min(int64(body.Size()), max(1, file.Size))))
+	if errors.Is(err, fs.ErrNotExist) {
+		httpserver.WriteError(w, 404, "not_found", "file_deleted")
+		return
+	}
+	if err != nil && !(file.Size == 0 && errors.Is(err, io.EOF)) || int64(len(first)) > file.Size {
 		denyCallFile(w)
 		return
 	}
@@ -121,5 +138,5 @@ func (a API) callLogFile(w http.ResponseWriter, r *http.Request, p domain.Princi
 	h.Set("Cache-Control", "private, no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.CopyN(w, reader, file.Size)
+	_, _ = io.CopyN(w, body, file.Size)
 }

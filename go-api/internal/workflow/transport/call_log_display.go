@@ -64,12 +64,9 @@ func (a API) displayFiles(ctx context.Context, o domain.CallLogOrigin, d *domain
 		state, ok := checked[file.ID]
 		if !ok {
 			state = "permission_denied"
-			reader, size, err := files.Objects.Stream(ctx, file.Key)
-			if err == nil {
-				reader.Close()
-				if file.Size >= 0 && (size < 0 || size == int64(file.Size)) {
-					state = "available"
-				}
+			size, err := files.Objects.Size(ctx, file.Key)
+			if err == nil && file.Size >= 0 && size == int64(file.Size) {
+				state = "available"
 			} else if errors.Is(err, fs.ErrNotExist) {
 				state = "deleted"
 			}
