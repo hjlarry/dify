@@ -40,6 +40,15 @@ func TestCustomAPIManagement(t *testing.T) {
 	c.JSON("POST", base+"schema", obj{"schema": "bad-input"}, 400)
 	body := obj{"provider": "lookup", "schema": lookupDoc, "schema_type": "openapi", "icon": obj{"background": "#000", "content": "A"}, "credentials": obj{"auth_type": "api_key_header", "api_key_value": secret}, "labels": []string{"search"}}
 	c.JSON("POST", base+"add", body, 200)
+	for _, private := range []bool{false, true} {
+		migrated, err := s.MigrationAPI(t.Context(), c.Tenant, "lookup", private)
+		data, _ := json.Marshal(migrated)
+		_, has := migrated["credentials"]
+		if err != nil || has != private || strings.Contains(string(data), secret) != private || migrated["provider_name"] != "lookup" ||
+			migrated["schema"] != lookupDoc || migrated["source_tenant_id"] != c.Tenant || !strings.Contains(string(data), `"labels":["search"]`) {
+			t.Fatalf("api tool transfer, private %v: %v", private, err)
+		}
+	}
 	c.JSON("POST", base+"add", body, 400)
 	detail := c.JSON("GET", base+"get?provider=lookup", nil, 200)
 	credentials := detail["credentials"].(obj)

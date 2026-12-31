@@ -47,6 +47,16 @@ func TestMCPSettings(t *testing.T) {
 		}
 		return v
 	}
+	for _, ref := range []string{id, settings.Server} {
+		migrated, err := s.MigrationMCP(ctx, sc.Tenant, ref)
+		data, _ := json.Marshal(migrated)
+		if err != nil || migrated["id"] != id || migrated["server_url"] != settings.Address || migrated["icon"] != "D" ||
+			!strings.Contains(string(data), "sample-header-token") || strings.Contains(string(data), secret) ||
+			strings.Contains(string(data), "docs-client-id") || !strings.Contains(string(data), `"authentication":null`) ||
+			!strings.Contains(string(data), `"name":"read"`) || calls != 1 {
+			t.Fatalf("private migration fields: %v", err)
+		}
+	}
 	v := details()
 	if v["server_url"] != "https://mcp.example.org/******" || v["is_team_authorization"] != true || v["is_dynamic_registration"] != false || len(v["tools"].([]obj)) != 1 {
 		t.Fatal("incomplete response")
