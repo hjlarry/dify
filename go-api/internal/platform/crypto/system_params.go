@@ -1,12 +1,15 @@
 package crypto
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"unicode/utf8"
 )
 
 var errSystemParams = errors.New("invalid system parameters")
@@ -34,9 +37,42 @@ func DecryptSystemParams(key, encoded string) (map[string]any, error) {
 			return nil, errSystemParams
 		}
 	}
+	return ParseSystemParams(body[:len(body)-size])
+}
+
+// ParseSystemParams keeps integer identifiers intact across a read and write.
+func ParseSystemParams(body []byte) (map[string]any, error) {
 	var client map[string]any
-	if json.Unmarshal(body[:len(body)-size], &client) != nil || client == nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if !utf8.Valid(body) || !json.Valid(body) || dec.Decode(&client) != nil || client == nil {
 		return nil, errSystemParams
 	}
 	return client, nil
+}
+
+// EncryptSystemParams writes the trusted system OAuth column used by
+// 1.21.1. It is independent of tenant and deployment credential envelopes.
+func EncryptSystemParams(key string, params map[string]any) (string, error) {
+	if key == "" || params == nil {
+		return "", errSystemParams
+	}
+	data, err := json.Marshal(params)
+	if err != nil {
+		return "", errSystemParams
+	}
+	digest := sha256.Sum256([]byte(key))
+	block, err := aes.NewCipher(digest[:])
+	if err != nil {
+		return "", errSystemParams
+	}
+	n := aes.BlockSize - len(data)%aes.BlockSize
+	data = append(data, bytes.Repeat([]byte{byte(n)}, n)...)
+	out := make([]byte, aes.BlockSize+len(data))
+	iv := out[:aes.BlockSize]
+	if _, err = rand.Read(iv); err != nil {
+		return "", errSystemParams
+	}
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(out[aes.BlockSize:], data)
+	return base64.StdEncoding.EncodeToString(out), nil
 }
