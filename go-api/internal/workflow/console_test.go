@@ -406,7 +406,9 @@ func TestConsoleNodeTraces(t *testing.T) {
 	c.Auth.Enterprise = traceAccess{c.Auth.Enterprise, other.Target.App}
 	c.Auth.Config.RBACEnabled = true
 	c.JSON("GET", path, nil, 200)
-	c.JSON("GET", children, nil, 403)
+	if denied := c.JSON("GET", children, nil, 403); denied["code"] != "forbidden" || denied["message"] != "You do not have permission to view this tool's internal execution details." || denied["data"] != nil {
+		t.Fatal("unexpected internal trace response", denied)
+	}
 }
 
 func TestDraftContainerExecution(t *testing.T) {

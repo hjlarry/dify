@@ -10,7 +10,9 @@ const OAuthTTL = 5 * time.Minute
 
 var (
 	ErrOAuthContext         = identity.Reject(403, "forbidden", "The OAuth context is missing, expired or invalid.")
-	ErrOAuthClient          = identity.Reject(403, "forbidden", "No OAuth client is configured for this tool provider.")
+	ErrOAuthClient          = identity.Reject(403, "forbidden", "no oauth available client config found for this tool provider")
+	ErrToolOAuthMissing     = identity.Reject(403, "forbidden", "context_id not found")
+	ErrToolOAuthInvalid     = identity.Reject(403, "forbidden", "Invalid context_id")
 	ErrOAuthProvider        = identity.Reject(502, "oauth_provider_error", "The tool provider could not complete OAuth authorization.")
 	ErrTriggerOAuthContext  = identity.Reject(403, "trigger_oauth_context_invalid", "The trigger OAuth context is missing, expired or invalid.")
 	ErrTriggerOAuthClient   = identity.Reject(404, "not_found", "No OAuth client configuration found for this trigger provider")

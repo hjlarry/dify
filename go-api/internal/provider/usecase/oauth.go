@@ -103,9 +103,11 @@ func (s *Service) oauthMember(ctx context.Context, attempt domain.OAuthAttempt, 
 }
 
 func (s *Service) FinishPluginOAuth(ctx context.Context, key domain.OAuthProvider, path, nonce, query string) (string, error) {
-	invalid, failed, flow := domain.ErrOAuthContext, domain.ErrOAuthProvider, "tool"
+	invalid, failed, flow := domain.ErrToolOAuthInvalid, domain.ErrOAuthProvider, "tool"
 	if key.Trigger {
 		invalid, failed, flow = domain.ErrTriggerOAuthContext, domain.ErrTriggerOAuthProvider, "trigger"
+	} else if nonce == "" {
+		return "", domain.ErrToolOAuthMissing
 	}
 	attempt, err := s.Store.TakeOAuthAttempt(ctx, nonce)
 	if err != nil {
@@ -115,7 +117,13 @@ func (s *Service) FinishPluginOAuth(ctx context.Context, key domain.OAuthProvide
 		return "", err
 	}
 	redirect := s.OAuthRedirect(path, key.Trigger)
-	if attempt.Plugin != key.Plugin || attempt.Provider != key.Name || (attempt.Draft != "") != key.Trigger ||
+	if attempt.Plugin != key.Plugin || attempt.Provider != key.Name {
+		if !key.Trigger {
+			return "", identity.Reject(403, "forbidden", "OAuth context belongs to another provider")
+		}
+		return "", invalid
+	}
+	if (attempt.Draft != "") != key.Trigger ||
 		attempt.Flow != "" && attempt.Flow != flow || attempt.Redirect != "" && attempt.Redirect != redirect {
 		return "", invalid
 	}
@@ -128,6 +136,9 @@ func (s *Service) FinishPluginOAuth(ctx context.Context, key domain.OAuthProvide
 		return "", err
 	}
 	if attempt.Identifier != "" && attempt.Identifier != client.meta.identifier {
+		if !key.Trigger {
+			return "", identity.Reject(403, "forbidden", "Plugin changed during OAuth authorization; restart authorization")
+		}
 		return "", invalid
 	}
 	if key.Trigger {

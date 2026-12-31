@@ -61,7 +61,9 @@ func TestPluginOAuthGrant(t *testing.T) {
 	db := c.Storage.PG
 	const authorize = oauthTool + "authorization-url"
 	const authorizeTrigger = oauthTrigger + "oauth/authorize"
-	c.JSON("GET", authorize, nil, 403)
+	if denial := c.JSON("GET", authorize, nil, 403); denial["message"] != "no oauth available client config found for this tool provider" || denial["code"] != "forbidden" {
+		t.Fatal(denial)
+	}
 	c.JSON("GET", authorizeTrigger, nil, 404)
 	for _, path := range []string{ws + "tool-provider/builtin/" + mock.Provider + "/oauth/custom-client", ws + "trigger-provider/" + mock.Provider + "/oauth/client"} {
 		c.JSON("POST", path, obj{"client_params": obj{"secret": secret}}, 200)
@@ -85,8 +87,9 @@ func TestPluginOAuthGrant(t *testing.T) {
 		return "", nil
 	}
 	type response struct {
-		status   int
-		location string
+		status        int
+		location      string
+		code, message string
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	callback := func(path, nonce string) response {
@@ -108,10 +111,29 @@ func TestPluginOAuthGrant(t *testing.T) {
 		if strings.Contains(string(raw), grant) || strings.Contains(string(raw), secret) {
 			t.Error("callback leaked a credential")
 		}
-		return response{res.StatusCode, res.Header.Get("Location")}
+		result := response{status: res.StatusCode, location: res.Header.Get("Location")}
+		if res.StatusCode >= 400 {
+			var body obj
+			if json.Unmarshal(raw, &body) != nil {
+				t.Error("missing error body")
+			}
+			result.message, _ = body["message"].(string)
+			result.code, _ = body["code"].(string)
+		}
+		return result
 	}
-	if result := callback(oauthTool, ""); result.status != 403 {
-		t.Fatal(result)
+	for _, tc := range []struct {
+		nonce         string
+		want          int
+		code, message string
+	}{
+		{"", 403, "forbidden", "context_id not found"},
+		{uuid.NewString(), 403, "forbidden", "Invalid context_id"},
+		{"end-user." + uuid.NewString(), 400, "connection_oauth_failed", "OAuth authorization could not be completed. Start authorization again."},
+	} {
+		if result := callback(oauthTool, tc.nonce); result.status != tc.want || result.code != tc.code || result.message != tc.message {
+			t.Fatal(result)
+		}
 	}
 	nonce, out := start(authorize + "?visibility=partial_members")
 	if len(out) != 1 {
@@ -125,6 +147,9 @@ func TestPluginOAuthGrant(t *testing.T) {
 	for range cap(result) {
 		got := <-result
 		if got.status == 403 {
+			if got.code != "forbidden" || got.message != "Invalid context_id" {
+				t.Fatal(got)
+			}
 			continue
 		}
 		if got.status != 302 || key != "" {
@@ -150,8 +175,8 @@ func TestPluginOAuthGrant(t *testing.T) {
 	}
 	nonce, _ = start(authorize)
 	updated.Store(true)
-	if callback(oauthTool, nonce).status != 403 {
-		t.Fatal("provider changed during consent")
+	if result := callback(oauthTool, nonce); result.status != 403 || result.message != "Plugin changed during OAuth authorization; restart authorization" {
+		t.Fatal("provider changed during consent", result)
 	}
 	updated.Store(false)
 	nonce, _ = start(authorize)

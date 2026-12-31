@@ -130,6 +130,10 @@ func (a API) executionList(w http.ResponseWriter, r *http.Request, p domain.Prin
 			continue
 		}
 		if _, err := a.Apps.Authorize(r.Context(), row.App, "app_create_and_management", false); err != nil {
+			if usecase.Failure(err).Status == http.StatusForbidden {
+				httpserver.WriteError(w, 403, "forbidden", "You do not have permission to view this tool's internal execution details.")
+				return
+			}
 			reject(w, err)
 			return
 		}

@@ -30,6 +30,10 @@ func (a API) startOAuth(trigger bool) action {
 		return nil
 	}
 }
+func guestOAuthError(w http.ResponseWriter) {
+	httpserver.WriteError(w, 400, "connection_oauth_failed", "OAuth authorization could not be completed. Start authorization again.")
+}
+
 func (a API) finishOAuth(trigger bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		provider := pathProvider(r)
@@ -38,7 +42,7 @@ func (a API) finishOAuth(trigger bool) http.HandlerFunc {
 		if states := r.URL.Query()["state"]; !trigger && len(states) == 1 && a.Service.GuestOAuthRoute != nil {
 			target, err := a.Service.GuestOAuthRoute(r.Context(), states[0], provider)
 			if err != nil {
-				httpserver.WriteError(w, 400, "connection_oauth_failed", "OAuth authorization could not be completed. Start authorization again.")
+				guestOAuthError(w)
 				return
 			}
 			if target != "" {
@@ -56,6 +60,10 @@ func (a API) finishOAuth(trigger bool) http.HandlerFunc {
 		nonce := ""
 		if cookie, err := r.Cookie("context_id"); err == nil {
 			nonce = cookie.Value
+		}
+		if !trigger && strings.HasPrefix(nonce, "end-user.") {
+			guestOAuthError(w)
+			return
 		}
 		connection, err := a.Service.FinishPluginOAuth(r.Context(), key, provider, nonce, r.URL.RawQuery)
 		if err != nil {
