@@ -32,12 +32,22 @@ func main() {
 	flag.Parse()
 	invalidAudit := *cutover != "" && *cutover != "database" && *cutover != "redis"
 	invalidPause := *pauses != "" && *pauses != "check" && *pauses != "import"
-	if flag.NArg() != 0 || invalidAudit || invalidPause || (*cutover != "" && *pauses != "") {
+	manual := flag.NArg() > 0 && (flag.Arg(0) == messageCommand || flag.Arg(0) == workflowCommand) && *cutover == "" && *pauses == ""
+	if (flag.NArg() != 0 && !manual) || invalidAudit || invalidPause || (*cutover != "" && *pauses != "") {
 		flag.Usage()
 		os.Exit(2)
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	if manual {
+		err := runCleanup(ctx, config.LoadFromEnv(), logger, flag.Arg(0), flag.Args()[1:], os.Stderr)
+		stop()
+		if err != nil && !errors.Is(err, flag.ErrHelp) {
+			logger.Error("history cleanup failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	err := run(ctx, config.LoadFromEnv(), logger)
 	stop()
 	if err != nil && !errors.Is(err, context.Canceled) {

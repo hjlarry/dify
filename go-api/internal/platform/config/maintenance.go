@@ -141,6 +141,15 @@ func loadHistoryCleanup() (HistoryCleanup, error) {
 	if !c.Messages && !c.Runs {
 		return c, nil
 	}
+	limits, err := LoadHistoryLimits()
+	limits.Messages, limits.Runs = c.Messages, c.Runs
+	return limits, err
+}
+
+// LoadHistoryLimits supplies the same limits for single-run maintenance
+// commands even when both periodic cleanup jobs are disabled.
+func LoadHistoryLimits() (HistoryCleanup, error) {
+	var c HistoryCleanup
 	const prefix = "SANDBOX_EXPIRED_RECORDS_"
 	grace, err := strconv.ParseInt(strings.TrimSpace(envOr(prefix+"CLEAN_GRACEFUL_PERIOD", "21")), 10, 32)
 	if err != nil || grace < 0 {

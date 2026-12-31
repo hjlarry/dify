@@ -170,6 +170,22 @@ Set `ENABLE_WORKFLOW_RUN_CLEANUP_TASK=true` to clean ended workflow runs daily a
 
 The Worker fetches `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE` candidates per batch (1,000), with a randomized delay of up to `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL` milliseconds (200) between committed batches. `SANDBOX_EXPIRED_RECORDS_CLEAN_TASK_LOCK_TTL` sets the renewable Redis lease in seconds (90,000). Each batch commits separately. If a later batch fails, earlier commits remain in effect.
 
+### Preview or run retention once
+
+On a migrated deployment the Worker also accepts the 1.21.1 cleanup commands without starting its background loops. Preview first. Both commands use the current deployment edition and billing settings even if periodic cleanup is disabled.
+
+```sh
+docker compose exec worker /app/worker clean-workflow-runs --start-from 2025-01-01 --end-before 2025-02-01 --dry-run
+docker compose exec worker /app/worker clean-expired-messages --from-days-ago 60 --before-days 30 --dry-run
+```
+
+The JSON result reports scanned, eligible and deleted records. For workflow runs it also counts related records. A dry run deletes nothing. Removing `--dry-run` permanently deletes eligible rows in independently committed batches. A live command uses the same Redis lease as its scheduled job and exits if another sweep holds it. A preview may skip records locked by a concurrent job. Use a quiet window when comparing counts.
+
+Both commands accept a UTC range with an inclusive `--start-from` and exclusive `--end-before` (date or `YYYY-MM-DDTHH:MM:SS`). Use only one window specification. Invalid and ambiguous windows are rejected.
+
+- `clean-workflow-runs` defaults to `--before-days 30` (alias `--days`) and `--batch-size 200`. For a bounded relative window supply `--from-days-ago` and `--to-days-ago`. Its grace period comes from the Worker settings.
+- `clean-expired-messages` requires an absolute range or `--before-days`, optionally paired with `--from-days-ago`. Its defaults are `--batch-size 1000` and `--graceful-period 21`.
+
 ### Workflow log cleanup by workflow ID
 
 **This job also deletes messages and applies to paid workspaces.** Keep `WORKFLOW_LOG_CLEANUP_ENABLED=false` unless you want this cascade. When enabled, the Worker runs daily at 02:00 in `LOG_TZ` with a separate cutoff of `WORKFLOW_LOG_RETENTION_DAYS` (30) and `WORKFLOW_LOG_CLEANUP_BATCH_SIZE` (100). Set `WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS` to comma-separated workflow UUIDs. A blank filter selects **all workflows**. Invalid UUIDs and comma-only lists stop Worker startup while this job is enabled.
