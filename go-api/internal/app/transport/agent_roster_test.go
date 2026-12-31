@@ -236,3 +236,28 @@ func TestAgentBackingAccess(t *testing.T) {
 	check()
 	f.call("GET", agentPath, "", 404)
 }
+
+func TestAgentSiteToggle(t *testing.T) {
+	f := setup(t)
+	doc := f.call("POST", "/agent", `{"name":"Toggle"}`, 201)
+	agent, app := doc["id"].(string), doc["backing_app_id"].(string)
+	pgtest.Exec(t, f.db, `INSERT INTO agent_config_revisions(id,tenant_id,agent_id,current_snapshot_id,revision,operation)
+ SELECT gen_random_uuid(),tenant_id,id,active_config_snapshot_id,2,'publish_draft' FROM agents WHERE id=$1`, agent)
+	pgtest.Exec(t, f.db, "UPDATE agents SET active_config_is_published=true WHERE id=$1", agent)
+	for _, enabled := range []bool{true, false, true} {
+		body := `{"enable_site":false}`
+		if enabled {
+			body = `{"enable_site":true}`
+		}
+		changed := f.call("POST", "/apps/"+app+"/site-enable", body, 200)
+		if changed["id"] != app || changed["enable_site"] != enabled || changed["mode"] != "agent" {
+			t.Fatalf("unexpected toggle response: %v", changed)
+		}
+		if got := f.call("GET", "/agent/"+agent, "", 200); got["enable_site"] != enabled {
+			t.Fatal("toggle did not persist")
+		}
+	}
+	if f.call("GET", "/apps", "", 200)["total"] != float64(0) {
+		t.Fatal("roster Agent leaked into regular apps")
+	}
+}

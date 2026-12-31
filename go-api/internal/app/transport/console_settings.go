@@ -58,6 +58,7 @@ func (a API) consoleSetting(path, kind string) action {
 			httpserver.WriteJSON(w, 200, settings.SiteResult)
 			return nil
 		}
+		sc.Agent = change.AgentID
 		return a.detail(w, r, sc)
 	}
 }

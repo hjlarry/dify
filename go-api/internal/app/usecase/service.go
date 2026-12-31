@@ -175,7 +175,13 @@ func (s *Service) Detail(ctx context.Context, scope domain.Scope) (domain.View, 
 	if err := s.Auth.CheckLicense(ctx); err != nil {
 		return nil, err
 	}
-	page, err := s.Read(ctx, scope, domain.Filter{Page: 1, Limit: 1, Mode: "all"})
+	// A roster Agent's site toggles return the backing app. Regular app
+	// discovery deliberately excludes that mode.
+	mode := "all"
+	if scope.Agent != "" {
+		mode = "agent"
+	}
+	page, err := s.Read(ctx, scope, domain.Filter{Page: 1, Limit: 1, Mode: mode})
 	if err != nil {
 		return nil, err
 	}
