@@ -391,6 +391,7 @@ type Querier interface {
 	ConsoleTracePolicy(ctx context.Context, arg ConsoleTracePolicyParams) (string, error)
 	ConsoleWorkflowSandbox(ctx context.Context, arg ConsoleWorkflowSandboxParams) (ConsoleWorkflowSandboxRow, error)
 	ConsumeInvitationCode(ctx context.Context, arg ConsumeInvitationCodeParams) (int64, error)
+	ConsumeLegacyArchiveLogs(ctx context.Context, arg ConsumeLegacyArchiveLogsParams) (int64, error)
 	ConsumeMessageTask(ctx context.Context, arg ConsumeMessageTaskParams) (bool, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
@@ -786,6 +787,7 @@ type Querier interface {
 	LeaseFormMail(ctx context.Context, lease string) (LeaseFormMailRow, error)
 	LeaseUpgradeFiles(ctx context.Context, arg LeaseUpgradeFilesParams) error
 	LegacyAgentLog(ctx context.Context, arg LegacyAgentLogParams) (LegacyAgentLogRow, error)
+	LegacyArchiveLogs(ctx context.Context, run string) ([]LegacyArchiveLogsRow, error)
 	LegacyKeywordIndex(ctx context.Context, arg LegacyKeywordIndexParams) (LegacyKeywordIndexRow, error)
 	// Scan all retained paused runs. Check ownership, backing state, stop
 	// requests and forms during validation so broken rows cannot disappear.

@@ -1436,3 +1436,30 @@ ALTER TABLE ONLY public.knowledge_fs_upgrade_sources
     ADD CONSTRAINT kfs_upgrade_source_identity_uq UNIQUE (job_id, source_key);
 ALTER TABLE ONLY public.knowledge_fs_upgrade_sources
     ADD CONSTRAINT kfs_upgrade_source_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.workflow_archive_logs (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    log_id uuid,
+    tenant_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    workflow_id uuid NOT NULL,
+    workflow_run_id uuid NOT NULL,
+    created_by_role character varying(255) NOT NULL,
+    created_by uuid NOT NULL,
+    log_created_at timestamp without time zone,
+    log_created_from character varying(255),
+    run_version character varying(255) NOT NULL,
+    run_status character varying(255) NOT NULL,
+    run_triggered_from character varying(255) NOT NULL,
+    run_error text,
+    run_elapsed_time double precision DEFAULT 0 NOT NULL,
+    run_total_tokens bigint DEFAULT 0 NOT NULL,
+    run_total_steps integer DEFAULT 0,
+    run_created_at timestamp without time zone NOT NULL,
+    run_finished_at timestamp without time zone,
+    run_exceptions_count integer DEFAULT 0,
+    trigger_metadata text,
+    archived_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+ALTER TABLE ONLY public.workflow_archive_logs
+    ADD CONSTRAINT workflow_archive_log_pkey PRIMARY KEY (id);

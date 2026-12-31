@@ -37,6 +37,8 @@ type SourceCount struct {
 }
 
 type HistoryStore interface {
+	LegacyHistory(context.Context, string) (LegacyRun, error)
+	ChangeLegacyHistory(context.Context, LegacyRun, Snapshot, bool, bool, func() bool) (int64, error)
 	CheckHistoryShards(context.Context, Page, int) error
 	HistoryPage(context.Context, Page) ([]CatalogEntry, error)
 	ChangeHistory(context.Context, Change, func(context.Context) error, func() bool) (Action, error)
@@ -49,6 +51,7 @@ type HistoryStore interface {
 }
 
 type HistoryFiles interface {
+	ReadLegacyHistory(context.Context, LegacyRun) (Snapshot, error)
 	FindHistory(context.Context, Backfill) ([]CatalogEntry, error)
 	InspectHistory(context.Context, CatalogEntry) (Stored, error)
 	HistoryMarks(context.Context, CatalogEntry) (Marks, error)

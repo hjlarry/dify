@@ -22,13 +22,17 @@ func lockHistory(ctx context.Context, q *sqlc.Queries, c archive.Change) error {
 	if err != nil {
 		return err
 	}
-	owners := make([]map[string]string, 0, len(c.IDs))
+	return guardHistory(ctx, q, c.Tenant, c.IDs, c.Data)
+}
+
+func guardHistory(ctx context.Context, q *sqlc.Queries, tenant string, ids []string, data archive.Snapshot) error {
+	owners := make([]map[string]string, 0, len(ids))
 	var apps []string
-	for _, r := range c.Data["workflow_runs"] {
+	for _, r := range data["workflow_runs"] {
 		owners = append(owners, map[string]string{"id": r.String("id"), "app_id": r.String("app_id")})
 		apps = append(apps, r.String("app_id"))
 	}
-	for _, r := range c.Data["workflow_node_executions"] {
+	for _, r := range data["workflow_node_executions"] {
 		apps = append(apps, r.String("app_id"))
 	}
 	slices.Sort(apps)
@@ -36,7 +40,7 @@ func lockHistory(ctx context.Context, q *sqlc.Queries, c archive.Change) error {
 	if err != nil {
 		return err
 	}
-	blocked, err := q.HistoryBlocked(ctx, sqlc.HistoryBlockedParams{Tenant: c.Tenant, Ids: c.IDs, Apps: slices.Compact(apps), Owners: body})
+	blocked, err := q.HistoryBlocked(ctx, sqlc.HistoryBlockedParams{Tenant: tenant, Ids: ids, Apps: slices.Compact(apps), Owners: body})
 	if err != nil {
 		return err
 	}
@@ -46,7 +50,7 @@ func lockHistory(ctx context.Context, q *sqlc.Queries, c archive.Change) error {
 	return nil
 }
 
-func deleteHistory(ctx context.Context, q *sqlc.Queries, c archive.Change, live archive.Snapshot) error {
+func deleteHistory(ctx context.Context, q *sqlc.Queries, tenant string, ids []string, live archive.Snapshot) error {
 	// Only IDs from the fully compared live snapshot reach these queries.
 	remove := map[string]func(context.Context, []string) (int64, error){
 		"workflow_runs":                   q.RemoveArchivedRuns,
@@ -57,7 +61,7 @@ func deleteHistory(ctx context.Context, q *sqlc.Queries, c archive.Change, live 
 		"workflow_pause_reasons":          q.RemoveArchivedPauseReasons,
 		"workflow_trigger_logs":           q.RemoveArchivedTriggerLogs,
 	}
-	if err := q.RemoveArchivedJobs(ctx, sqlc.RemoveArchivedJobsParams{Ids: c.IDs, Tenant: c.Tenant}); err != nil {
+	if err := q.RemoveArchivedJobs(ctx, sqlc.RemoveArchivedJobsParams{Ids: ids, Tenant: tenant}); err != nil {
 		return err
 	}
 	for _, table := range slices.Backward(archive.TableNames()) {
@@ -136,7 +140,7 @@ func (s *Store) ChangeHistory(ctx context.Context, c archive.Change, start func(
 		if c.Restore {
 			err = restoreHistory(ctx, q, c.Data)
 		} else {
-			err = deleteHistory(ctx, q, c, live)
+			err = deleteHistory(ctx, q, c.Tenant, c.IDs, live)
 		}
 		if err != nil {
 			return err
