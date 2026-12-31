@@ -15,6 +15,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	skill "github.com/langgenius/dify/go-api/internal/skill/domain"
 )
 
@@ -84,7 +85,7 @@ func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.Ar
 		}
 		f.Description, f.Hash, f.Size = normalized.Description, normalized.Hash, int64(len(normalized.Data))
 		f.Allocate(tenant)
-		if err = s.PackageStorage.Create(ctx, f.Key, normalized.Data); err != nil {
+		if err = blob.SaveGenerated(ctx, s.PackageStorage, f.Key, normalized.Data); err != nil {
 			return errAgentPackageWrite
 		}
 		return nil
@@ -114,7 +115,7 @@ func (s *Service) stagePackageFile(ctx context.Context, tenant string, a *dsl.Ar
 	if f.ID == "" {
 		f.Allocate(tenant)
 	}
-	if err = s.PackageStorage.CreateFrom(ctx, f.Key, tmp); err != nil {
+	if err = blob.SaveGeneratedFrom(ctx, s.PackageStorage, f.Key, tmp); err != nil {
 		return errAgentPackageWrite
 	}
 	return nil

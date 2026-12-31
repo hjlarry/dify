@@ -16,6 +16,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -72,7 +73,7 @@ func (s *Service) UploadCallFile(ctx context.Context, ticket, name, media string
 // PostgreSQL confirms which object the durable receipt references.
 func (s *Service) storeCallUpload(ctx context.Context, o run.CallFileOwner, f knowledge.Upload, data []byte) error {
 	files := s.Workflows.Knowledge.Files
-	if err := files.Objects.Create(ctx, f.Key, data); err != nil {
+	if err := blob.SaveGenerated(ctx, files.Objects, f.Key, data); err != nil {
 		return domain.ErrFileAccess
 	}
 	if err := s.Workflows.Runs.SaveCallFile(ctx, o, f); err == nil {

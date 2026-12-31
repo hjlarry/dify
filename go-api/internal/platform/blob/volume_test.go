@@ -107,3 +107,27 @@ func TestVolumeSharedCategoriesCannotBeEnumerated(t *testing.T) {
 		}
 	}
 }
+
+func TestGeneratedObjectsPreserveStoreCreationGuarantees(t *testing.T) {
+	ctx := t.Context()
+	local := Local{Root: t.TempDir()}
+	key := "upload_files/tenant/91c964f2-d27d-442e-b710-ae558be093b6.txt"
+	if err := SaveGenerated(ctx, local, key, []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveGeneratedFrom(ctx, local, key, strings.NewReader("two")); !errors.Is(err, os.ErrExist) {
+		t.Fatal(err)
+	}
+	if data, err := local.Read(ctx, key, 10); err != nil || string(data) != "one" {
+		t.Fatal(string(data), err)
+	}
+	volume := bucketStore{"clickzetta-volume", &clickVolume{kind: "table", tablePrefix: "dataset_", root: "dify_km"}}
+	for _, key := range []string{"privkeys/tenant/private.pem", "upload_files/../private.pem", "/absolute"} {
+		if err := SaveGenerated(ctx, volume, key, []byte("x")); !errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, ErrKey) {
+			t.Fatalf("%s: %v", key, err)
+		}
+	}
+	if err := volume.CreateFrom(ctx, key, strings.NewReader("three")); !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatal(err)
+	}
+}

@@ -59,7 +59,7 @@ func (s *Store) stage(ctx context.Context, sc domain.Scope, name, typ string, da
 		}
 	}
 	key := "tools/" + sc.Tenant + "/" + strings.ReplaceAll(uuid.NewString(), "-", "") + ext
-	if err := s.Objects.Create(ctx, key, data); err != nil {
+	if err := blob.SaveGenerated(ctx, s.Objects, key, data); err != nil {
 		return Upload{}, err
 	}
 	return Upload{ID: uuid.NewString(), Name: name, Mime: typ, Size: int32(len(data)), Hash: domain.Digest(data), key: key}, nil

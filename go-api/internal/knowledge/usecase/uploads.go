@@ -75,7 +75,7 @@ func (f Files) persist(ctx context.Context, tenant, app, actor, role string, u d
 		sum := sha3.Sum256(input.Data)
 		u.Digest = hex.EncodeToString(sum[:])
 	}
-	if err := f.Objects.Create(ctx, u.Key, input.Data); err != nil {
+	if err := blob.SaveGenerated(ctx, f.Objects, u.Key, input.Data); err != nil {
 		return domain.Upload{}, err
 	}
 	saved, err := f.Store.InsertUpload(ctx, app, u)
@@ -151,7 +151,7 @@ func (f Files) PersistTool(ctx context.Context, u domain.Upload, data []byte, wr
 	if f.Objects == nil || f.Store == nil || write == nil || uuid.Validate(u.ID) != nil || uuid.Validate(u.Tenant) != nil || u.Size != int64(len(data)) || u.Key != "tools/"+u.Tenant+"/"+u.ID+"."+u.Extension || strings.ContainsAny(u.Extension, "/\\") {
 		return domain.ErrFile
 	}
-	if err := f.Objects.Create(ctx, u.Key, data); err != nil {
+	if err := blob.SaveGenerated(ctx, f.Objects, u.Key, data); err != nil {
 		return err
 	}
 	if err := write(ctx, u); err != nil {

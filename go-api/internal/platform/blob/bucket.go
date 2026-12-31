@@ -45,6 +45,31 @@ func (s bucketStore) CreateFrom(ctx context.Context, key string, source io.ReadS
 	}
 	return s.driver.put(ctx, key, source, true)
 }
+
+// SaveGenerated is for new objects whose keys contain a freshly generated
+// random ID. Use Store.Create for reserved keys, retries and other cases
+// that depend on exclusive creation.
+func SaveGenerated(ctx context.Context, s Store, key string, data []byte) error {
+	if _, ok := s.(bucketStore); ok {
+		return SaveGeneratedFrom(ctx, s, key, bytes.NewReader(data))
+	}
+	return s.Create(ctx, key, data)
+}
+
+// SaveGeneratedFrom is the seekable variant of SaveGenerated.
+func SaveGeneratedFrom(ctx context.Context, s Store, key string, source io.ReadSeeker) error {
+	if b, ok := s.(bucketStore); ok && b.kind == "clickzetta-volume" {
+		if err := validate(ctx, key); err != nil {
+			return err
+		}
+		if strings.HasPrefix(key, "privkeys/") {
+			return errors.ErrUnsupported
+		}
+		return b.driver.put(ctx, key, source, false)
+	}
+	return s.CreateFrom(ctx, key, source)
+}
+
 func (s bucketStore) Replace(ctx context.Context, key string, data []byte) error {
 	if err := validate(ctx, key); err != nil {
 		return err

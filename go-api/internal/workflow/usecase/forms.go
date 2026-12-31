@@ -181,7 +181,7 @@ func (s Forms) Pause(ctx context.Context, j domain.Job, p Program, out engine.Ou
 	if err != nil {
 		return err
 	}
-	if err = s.Objects.Create(ctx, row.Key, protected); err != nil {
+	if err = blob.SaveGenerated(ctx, s.Objects, row.Key, protected); err != nil {
 		return err
 	}
 	if err = s.Store.Suspend(ctx, j, pending, end); err != nil {

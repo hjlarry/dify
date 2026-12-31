@@ -41,8 +41,18 @@ func TestClickZettaStorageInterop(t *testing.T) {
 	if data, err := s.Read(ctx, key, 100); err != nil || string(data) != "from go" {
 		t.Fatal(string(data), err)
 	}
+	fresh := root + "/9e7a001c-3938-47aa-962e-98393c8342d5.txt"
+	if err = blob.SaveGenerated(ctx, s, fresh, []byte("upload")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := s.Read(ctx, fresh, 100); err != nil || string(data) != "upload" {
+		t.Fatal(data, err)
+	}
+	if err = s.Remove(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
 	nested := root + "/deep/test.dat"
-	if err = s.Replace(ctx, nested, []byte("nested")); err != nil {
+	if err = blob.SaveGeneratedFrom(ctx, s, nested, strings.NewReader("nested")); err != nil {
 		t.Fatal(err)
 	}
 	if os.Getenv("CLICKZETTA_TEST_MODE") == "table" {

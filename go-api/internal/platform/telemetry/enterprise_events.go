@@ -171,7 +171,7 @@ func (e *Enterprise) enqueue(ctx context.Context, v enterpriseEvent) {
 		v.Content = nil
 	}
 	if e.objects != nil && (v.Content != nil || len(v.Details) > 0) {
-		if raw, err := json.Marshal(v); err == nil && len(raw) > 1<<20 && e.objects.Create(work, v.key(), raw) == nil {
+		if raw, err := json.Marshal(v); err == nil && len(raw) > 1<<20 && blob.SaveGenerated(work, e.objects, v.key(), raw) == nil {
 			v.Content = nil
 			v.Details = nil
 			v.Stored = true
