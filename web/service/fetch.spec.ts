@@ -122,11 +122,11 @@ describe('base', () => {
         .spyOn(globalThis, 'fetch')
         .mockResolvedValue(new Response(JSON.stringify({ logged_in: true, app_logged_in: false })))
 
-      await base('/login/status', {}, { isPublicAPI: true })
+      await base('/passport/status', {}, { isPublicAPI: true })
 
       const [request] = fetchSpy.mock.calls[0]!
       if (!(request instanceof Request)) throw new TypeError('Expected fetch to receive a Request')
-      expect(request.url).toBe(`${PUBLIC_API_PREFIX}/environment/workflow-app/login/status`)
+      expect(request.url).toBe(`${PUBLIC_API_PREFIX}/environment/workflow-app/passport/status`)
     })
   })
 

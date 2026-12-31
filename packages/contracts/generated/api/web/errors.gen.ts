@@ -1159,7 +1159,7 @@ export const post32Errors = {
   authentication_failed: { status: 401, data: zAuthenticationFailedError },
 }
 
-export const get16Errors = { connection_not_found: { status: 404, data: zConnectionNotFoundError } }
+export const get15Errors = { connection_not_found: { status: 404, data: zConnectionNotFoundError } }
 
 export const delete5Errors = {
   connection_conflict: { status: 409, data: zConnectionConflictError },
@@ -1171,7 +1171,7 @@ export const post34Errors = {
   message_feedback_rating_required: { status: 400, data: zMessageFeedbackRatingRequiredError },
 }
 
-export const get18Errors = {
+export const get17Errors = {
   app_more_like_this_disabled: { status: 403, data: zAppMoreLikeThisDisabledError },
   app_unavailable: { status: 400, data: zAppUnavailableError },
   completion_request_error: { status: 400, data: zCompletionRequestError },
@@ -1181,7 +1181,7 @@ export const get18Errors = {
   provider_quota_exceeded: { status: 400, data: zProviderQuotaExceededError },
 }
 
-export const get19Errors = {
+export const get18Errors = {
   agent_version_not_found_error: { status: 404, data: zAgentVersionNotFoundError },
   app_suggested_questions_after_answer_disabled: {
     status: 403,
@@ -1195,12 +1195,12 @@ export const get19Errors = {
   provider_quota_exceeded: { status: 400, data: zProviderQuotaExceededError },
 }
 
-export const get20Errors = {
+export const get19Errors = {
   app_unavailable: { status: 400, data: zAppUnavailableError },
   not_chat_app: { status: 400, data: zNotChatAppError },
 }
 
-export const get21Errors = { app_unavailable: { status: 400, data: zAppUnavailableError } }
+export const get20Errors = { app_unavailable: { status: 400, data: zAppUnavailableError } }
 
 export const post35Errors = {
   connection_claim_preflight_failed: { status: 400, data: zConnectionClaimPreflightFailedError },
@@ -1208,7 +1208,7 @@ export const post35Errors = {
   end_user_login_required: { status: 401, data: zEndUserLoginRequiredError },
 }
 
-export const get22Errors = {
+export const get21Errors = {
   agent_not_published: { status: 400, data: zAgentNotPublishedError },
   app_unavailable: { status: 400, data: zAppUnavailableError },
 }

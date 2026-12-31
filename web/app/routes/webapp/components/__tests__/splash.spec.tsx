@@ -23,8 +23,7 @@ const webAppAuthMocks = vi.hoisted(() => ({
 }))
 
 const accountClient = vi.hoisted(() => ({
-  login: { status: { get: vi.fn() } },
-  passport: { get: vi.fn() },
+  passport: { get: vi.fn(), status: { get: vi.fn() } },
 }))
 vi.mock('@/service/webapp', () => ({ webAppClient: accountClient }))
 
@@ -89,14 +88,14 @@ describe('Splash', () => {
     )
     await screen.findByText('enterprise sign-in')
     expect(webAppAuthMocks.webAppLoginStatus).toHaveBeenCalledWith('share-app', 'embedded-user')
-    expect(accountClient.login.status.get).not.toHaveBeenCalled()
+    expect(accountClient.passport.status.get).not.toHaveBeenCalled()
     expect(fetchAccessTokenMock).not.toHaveBeenCalled()
   })
 
   it('restores a cookie-backed account Passport with end_user mode instead of replacing it with an anonymous Passport', async () => {
     navigation.navigate('?')
     webAppAuthMocks.getWebAppLoginMode.mockReturnValue('end_user')
-    accountClient.login.status.get.mockResolvedValue({ logged_in: true, app_logged_in: false })
+    accountClient.passport.status.get.mockResolvedValue({ logged_in: true, app_logged_in: false })
     accountClient.passport.get.mockResolvedValue({ access_token: 'account-passport' })
     render(
       <Splash>
@@ -122,7 +121,7 @@ describe('Splash', () => {
   it('clears an expired cookie session before anonymous initialization can resume', async () => {
     navigation.navigate('?')
     webAppAuthMocks.getWebAppLoginMode.mockReturnValue('end_user')
-    accountClient.login.status.get.mockResolvedValue({ logged_in: false, app_logged_in: false })
+    accountClient.passport.status.get.mockResolvedValue({ logged_in: false, app_logged_in: false })
     render(
       <Splash>
         <div>App content</div>
@@ -137,7 +136,7 @@ describe('Splash', () => {
   it('recovers an account that expires between the login check and Passport renewal without forcing sign-in', async () => {
     navigation.navigate('?')
     webAppAuthMocks.getWebAppLoginMode.mockReturnValue('end_user')
-    accountClient.login.status.get.mockResolvedValue({ logged_in: true, app_logged_in: false })
+    accountClient.passport.status.get.mockResolvedValue({ logged_in: true, app_logged_in: false })
     accountClient.passport.get.mockRejectedValue(
       createHttpError(new Response(null, { status: 401 })),
     )
@@ -167,7 +166,7 @@ describe('Splash', () => {
       'environment-app',
       'embedded-user',
     )
-    expect(accountClient.login.status.get).not.toHaveBeenCalled()
+    expect(accountClient.passport.status.get).not.toHaveBeenCalled()
   })
 
   it('uses the enterprise sign-in flow for an external App while another App uses an account', async () => {
@@ -185,7 +184,7 @@ describe('Splash', () => {
 
     await screen.findByText('Enterprise App')
     expect(webAppAuthMocks.webAppLoginStatus).toHaveBeenCalledWith('share-app', 'embedded-user')
-    expect(accountClient.login.status.get).not.toHaveBeenCalled()
+    expect(accountClient.passport.status.get).not.toHaveBeenCalled()
   })
 
   it('should use the login fallback without checking auth when the redirect target is external', async () => {

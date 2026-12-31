@@ -192,7 +192,7 @@ export function captureAppAccessRequest(url: string, isPublicAPI = false, method
     if ((requestedCode && requestedCode !== code) || (environmentCode && environmentCode !== code))
       return none
     const appIdentity =
-      /\/(?:site|parameters|meta|passport|login\/status|webapp\/access-mode)$/.test(path)
+      /\/(?:site|parameters|meta|passport|passport\/status|webapp\/access-mode)$/.test(path)
     return { scope, appIdentity }
   }
   const resource = /\/(apps|agent|installed-apps)\/([^/]+)(\/.*)?$/.exec(path)

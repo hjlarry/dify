@@ -44,7 +44,7 @@ describe('App user session restoration', () => {
     const statusRequest = new Request(statusInput, statusInit)
     const statusUrl = new URL(statusRequest.url)
     expect(statusUrl.pathname).toBe(
-      new URL(`${PUBLIC_API_PREFIX}/login/status`, window.location.origin).pathname,
+      new URL(`${PUBLIC_API_PREFIX}/passport/status`, window.location.origin).pathname,
     )
     expect(statusUrl.searchParams.get('mode')).toBe('end_user')
     expect(statusUrl.searchParams.get('app_code')).toBe('research')

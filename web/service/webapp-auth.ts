@@ -219,7 +219,7 @@ export async function webAppLoginStatus(shareCode: string, userId?: string) {
   // check remotely, the access token could be in cookie (enterprise SSO redirected with https)
   const address = resolveWebAppAddress()
   const { webAppClient } = await import('./webapp')
-  const { logged_in, app_logged_in } = await webAppClient.login.status.get({
+  const { logged_in, app_logged_in } = await webAppClient.passport.status.get({
     query: {
       ...(address?.kind !== 'environment' ? { app_code: shareCode } : {}),
       ...(userId ? { user_id: userId } : {}),

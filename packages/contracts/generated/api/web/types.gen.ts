@@ -3599,32 +3599,6 @@ export type PostLoginResponses = {
 
 export type PostLoginResponse = PostLoginResponses[keyof PostLoginResponses]
 
-export type GetLoginStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    app_code?: string
-    mode?: 'console' | 'end_user'
-    user_id?: string
-  }
-  url: '/login/status'
-}
-
-export type GetLoginStatusErrors = {
-  401: ErrorResponse
-  404: ErrorResponse
-  503: ErrorResponse
-  default: ErrorResponse
-}
-
-export type GetLoginStatusError = GetLoginStatusErrors[keyof GetLoginStatusErrors]
-
-export type GetLoginStatusResponses = {
-  200: LoginStatusResponse
-}
-
-export type GetLoginStatusResponse = GetLoginStatusResponses[keyof GetLoginStatusResponses]
-
 export type PostLogoutData = {
   body?: never
   path?: never
@@ -4460,3 +4434,29 @@ export type PostWorkflowsTasksByTaskIdStopResponses = {
 
 export type PostWorkflowsTasksByTaskIdStopResponse =
   PostWorkflowsTasksByTaskIdStopResponses[keyof PostWorkflowsTasksByTaskIdStopResponses]
+
+export type GetPassportStatusData = {
+  body?: never
+  path?: never
+  query?: {
+    app_code?: string
+    mode?: 'console' | 'end_user'
+    user_id?: string
+  }
+  url: '/passport/status'
+}
+
+export type GetPassportStatusErrors = {
+  401: ErrorResponse
+  404: ErrorResponse
+  503: ErrorResponse
+  default: ErrorResponse
+}
+
+export type GetPassportStatusError = GetPassportStatusErrors[keyof GetPassportStatusErrors]
+
+export type GetPassportStatusResponses = {
+  200: LoginStatusResponse
+}
+
+export type GetPassportStatusResponse = GetPassportStatusResponses[keyof GetPassportStatusResponses]

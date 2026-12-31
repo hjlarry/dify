@@ -22,6 +22,7 @@ func (c Console) registerWeb(mux *http.ServeMux) {
 		httpserver.WriteJSON(w, 200, data)
 	})
 	mux.HandleFunc("GET /api/passport", c.passport)
+	mux.HandleFunc("GET /api/passport/status", c.passportStatus)
 	mux.HandleFunc("GET /api/webapp/access-mode", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		mode, err := c.Auth.AccessMode(r.Context(), cmp.Or(q.Get("appCode"), q.Get("app_code")), cmp.Or(q.Get("appId"), q.Get("app_id")))
@@ -77,16 +78,36 @@ func (c Console) passport(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, 200, map[string]string{"access_token": token})
 }
 
+func (c Console) webPassport(r *http.Request, code string) string {
+	if code != "" {
+		if cookie, err := r.Cookie(c.Auth.Config.CookieName("passport-" + code)); err == nil && cookie.Value != "" {
+			return cookie.Value
+		}
+	}
+	return r.Header.Get("X-App-Passport")
+}
+
+func (c Console) passportStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	mode := q.Get("mode")
+	if q.Has("mode") && mode != "console" && mode != "end_user" {
+		httpserver.WriteError(w, 400, "invalid_param", "Invalid mode.")
+		return
+	}
+	code := cmp.Or(q.Get("app_code"), r.Header.Get("X-App-Code"))
+	public, valid, err := c.Auth.PassportStatus(r.Context(), code, q.Get("user_id"), c.webPassport(r, code), mode == "end_user")
+	if err != nil {
+		c.WebError(w, r, err)
+		return
+	}
+	httpserver.WriteJSON(w, 200, map[string]bool{"logged_in": public, "app_logged_in": valid})
+}
+
 func (c Console) WebRequired(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		code := r.Header.Get("X-App-Code")
-		token := r.Header.Get("X-App-Passport")
-		if code != "" {
-			if cookie, err := r.Cookie(c.Auth.Config.CookieName("passport-" + code)); err == nil && cookie.Value != "" {
-				token = cookie.Value
-			}
-		}
-		subject, err := c.Auth.AuthenticateWeb(r.Context(), code, token)
+		subject, err := c.Auth.AuthenticateWeb(r.Context(), code, c.webPassport(r, code))
 		if err != nil {
 			c.WebError(w, r, err)
 			return

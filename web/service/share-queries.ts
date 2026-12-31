@@ -99,7 +99,7 @@ export const webAppParamsQueryOptions = (address: WebAppAddress, authSession: nu
 
 /** Account identity is independent of the legacy public-App access check in Splash. */
 export const webAppAccountStatusQueryOptions = (address: WebAppAddress, authSession: number) =>
-  webAppQuery.login.status.get.queryOptions({
+  webAppQuery.passport.status.get.queryOptions({
     input: {
       query: {
         mode: 'end_user' as const,

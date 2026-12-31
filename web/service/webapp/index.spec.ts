@@ -82,12 +82,12 @@ describe('generated Web App client', () => {
     setWebAppAccessToken('web-account-token')
     setWebAppPassport(address, 'app-passport')
     await expect(
-      webAppClient.login.status.get({ query: { app_code: address.code, mode: 'end_user' } }),
+      webAppClient.passport.status.get({ query: { app_code: address.code, mode: 'end_user' } }),
     ).resolves.toEqual(signedInStatus)
 
     const [input, options] = fetch.mock.calls[0]!
     const url = new URL(input instanceof Request ? input.url : String(input))
-    const expectedURL = new URL(`${PUBLIC_API_PREFIX}/login/status`, window.location.origin)
+    const expectedURL = new URL(`${PUBLIC_API_PREFIX}/passport/status`, window.location.origin)
     expect(`${url.origin}${url.pathname}`).toBe(expectedURL.href)
     expect(url.searchParams.get('mode')).toBe('end_user')
     expect(url.searchParams.get('app_code')).toBe(address.code)
@@ -99,7 +99,7 @@ describe('generated Web App client', () => {
 
     expireWebAppAccountSession()
     await expect(
-      webAppClient.login.status.get({ query: { app_code: address.code, mode: 'end_user' } }),
+      webAppClient.passport.status.get({ query: { app_code: address.code, mode: 'end_user' } }),
     ).resolves.toEqual(anonymousStatus)
     const anonymousHeaders = new Headers(fetch.mock.calls[1]![1]?.headers)
     expect(anonymousHeaders.get('X-App-Passport')).toBe('anonymous-passport')
@@ -208,11 +208,11 @@ describe('generated Web App client', () => {
     for (const scope of scopes) {
       window.history.replaceState({}, '', scope.path)
       fetch.mockResolvedValueOnce(Response.json(scope.response))
-      const options = webAppQuery.login.status.get.queryOptions({
+      const options = webAppQuery.passport.status.get.queryOptions({
         input,
         context: { address: scope.address },
         queryKey: [
-          ...webAppQuery.login.status.get.queryKey({ input }),
+          ...webAppQuery.passport.status.get.queryKey({ input }),
           scope.address,
           scope.identity,
         ],
@@ -226,10 +226,10 @@ describe('generated Web App client', () => {
     const address = { kind: 'default', code: 'shared-code' } as const
     await expect(
       queryClient.query(
-        webAppQuery.login.status.get.queryOptions({
+        webAppQuery.passport.status.get.queryOptions({
           input,
           context: { address },
-          queryKey: [...webAppQuery.login.status.get.queryKey({ input }), address, ''],
+          queryKey: [...webAppQuery.passport.status.get.queryKey({ input }), address, ''],
           staleTime: Infinity,
         }),
       ),

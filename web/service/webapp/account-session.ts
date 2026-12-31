@@ -19,7 +19,7 @@ export async function restoreWebAppAccountSession(
   const context = { address, authSession: getWebAppAuthSessionSnapshot() }
 
   try {
-    const status = await webAppClient.login.status.get(
+    const status = await webAppClient.passport.status.get(
       { query: { mode: 'end_user', app_code: address.code } },
       { context },
     )

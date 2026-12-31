@@ -203,7 +203,7 @@ describe('webAppQuery-backed share query options and hooks', () => {
     const paramsKey = webAppQuery.parameters.get.queryOptions({
       context: { address, authSession },
     }).queryKey
-    const statusKey = webAppQuery.login.status.get.queryOptions({
+    const statusKey = webAppQuery.passport.status.get.queryOptions({
       input: { query: { mode: 'end_user', app_code: address.code } },
       context: { address, authSession },
     }).queryKey

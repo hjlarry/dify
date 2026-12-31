@@ -516,7 +516,7 @@ describe('generated account Web App client', () => {
       const linkedAppsKey = webAppQuery.me.connections.byConnectionKey.apps.get.queryKey({
         input: { params: { connection_key: connectionKey } },
       })
-      const otherKey = webAppQuery.login.status.get.queryKey()
+      const otherKey = webAppQuery.passport.status.get.queryKey()
       queryClient.setQueryData(appsKey, apps)
       queryClient.setQueryData(connectionsKey, providers)
       queryClient.setQueryData(providerConnectionsKey, connections)

@@ -74,7 +74,7 @@ describe('WebApp IP access denial transport', () => {
     captureAppAccessScope()
   })
 
-  it.each(['/site', '/webapp/access-mode', '/login/status', '/passport'])(
+  it.each(['/site', '/webapp/access-mode', '/passport/status', '/passport'])(
     'handles denied initialization request %s without consuming its body or changing the URL',
     async (path) => {
       const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(createResponse(denial))
@@ -278,7 +278,7 @@ describe('application not-found transport', () => {
     ['/chat/app', '/site', true],
     ['/completion/app', '/parameters', true],
     ['/workflow/app', '/passport', true],
-    ['/environment/agent/app', '/login/status', true],
+    ['/environment/agent/app', '/passport/status', true],
     ['/agent/app', '/webapp/access-mode?appCode=app', true],
     ['/installed/app', '/installed-apps/app', false],
   ])(

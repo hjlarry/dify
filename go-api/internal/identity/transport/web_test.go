@@ -81,6 +81,17 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 		t.Fatal(d)
 	}
 	call("webapp/access-mode?appCode=nope", "", "", "", 404)
+	status := func(query, token, cookie string, public, valid bool) {
+		t.Helper()
+		d, w := call("passport/status?"+query, "hello", token, cookie, 200)
+		if d["logged_in"] != public || d["app_logged_in"] != valid || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("passport status: %v %v", d, w.Header())
+		}
+	}
+	call("passport/status?app_code=nope", "", "", "", 404)
+	call("passport/status?mode=invalid", "hello", "", "", 400)
+	status("app_code=hello", "", "", true, false)
+	status("mode=end_user", "", "", false, false)
 	call("passport?mode=end_user", "hello", "", "", 403)
 	d, w := call("passport?user_id=guest", "hello", "", "", 200)
 	if w.Header().Get("Cache-Control") != "no-store" {
@@ -94,6 +105,11 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 	if d, _ = call("site", "hello", token, "", 200); d["session"] != "guest" || d["user"] != claims["end_user_id"] {
 		t.Fatal(d)
 	}
+	status("app_code=hello&user_id=guest", token, "", true, true)
+	status("user_id=other", token, "", true, false)
+	status("mode=end_user", token, "", false, false)
+	status("", token, "invalid", true, false)
+	status("", "invalid", token, true, true)
 	call("site", "hello", "invalid", token, 200)
 	call("site", "hello", token, "invalid", 401)
 	call("site", "hello", "", "", 401)
@@ -105,11 +121,13 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 		t.Fatal(d)
 	}
 	call("passport", "hello", "", "", 401)
+	status("", token, "", false, false)
 	policy.mode = ""
 	if d, _ = call("site", "hello", token, "", 503); d["code"] != "web_app_access_unavailable" {
 		t.Fatal(d)
 	}
 	call("passport", "hello", "", "", 503)
+	call("passport/status", "hello", token, "", 503)
 	policy.mode = "public"
 	call("site", "hello", token, "", 200)
 	pgtest.Exec(t, db, "UPDATE end_users SET account_id=$1 WHERE app_id=$2", account, appA)

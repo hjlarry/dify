@@ -3857,17 +3857,6 @@ export const zPostLoginBody = zLoginPayload
  */
 export const zPostLoginResponse = zAccessTokenResultResponse
 
-export const zGetLoginStatusQuery = z.object({
-  app_code: z.string().optional(),
-  mode: z.enum(['console', 'end_user']).optional().default('console'),
-  user_id: z.string().optional(),
-})
-
-/**
- * Login status
- */
-export const zGetLoginStatusResponse = zLoginStatusResponse
-
 /**
  * Logout successful
  */
@@ -4157,3 +4146,14 @@ export const zPostWorkflowsTasksByTaskIdStopPath = z.object({
  * Success
  */
 export const zPostWorkflowsTasksByTaskIdStopResponse = zSimpleResultResponse
+
+export const zGetPassportStatusQuery = z.object({
+  app_code: z.string().optional(),
+  mode: z.enum(['console', 'end_user']).optional().default('console'),
+  user_id: z.string().optional(),
+})
+
+/**
+ * Login status
+ */
+export const zGetPassportStatusResponse = zLoginStatusResponse

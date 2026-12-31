@@ -47,6 +47,26 @@ func (c *Console) AccessMode(ctx context.Context, code, app string) (string, err
 	return c.webPolicy(ctx, site.App)
 }
 
+// PassportStatus distinguishes permission to enter a public app from having
+// a valid guest passport. It never creates a visitor or authenticates an account.
+func (c *Console) PassportStatus(ctx context.Context, code, session, token string, account bool) (public, valid bool, err error) {
+	if code == "" {
+		return false, false, nil
+	}
+	if token != "" && !account {
+		sub, err := c.AuthenticateWeb(ctx, code, token)
+		if err == nil {
+			return true, session == "" || session == sub.Session, nil
+		}
+		var rejection *domain.Rejection
+		if !errors.As(err, &rejection) || (rejection.Status != 401 && rejection.Status != 404) {
+			return false, false, err
+		}
+	}
+	mode, err := c.AccessMode(ctx, code, "")
+	return mode == "public" && !account, false, err
+}
+
 func (c *Console) IssueWebPassport(ctx context.Context, code, session string) (string, error) {
 	site, err := c.Accounts.WebPublication(ctx, code, "", "")
 	if err != nil {

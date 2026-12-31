@@ -109,7 +109,7 @@ describe('Web App entry queries', () => {
     const requests = fetch.mock.calls.map(
       ([input]) => new URL(input instanceof Request ? input.url : String(input)),
     )
-    const loginRequest = requests.find((url) => url.pathname.endsWith('/login/status'))
+    const loginRequest = requests.find((url) => url.pathname.endsWith('/passport/status'))
     expect(loginRequest?.searchParams.get('mode')).toBe('end_user')
     expect(loginRequest?.searchParams.get('app_code')).toBe('app-code')
     expect(requests.filter((url) => url.pathname.endsWith('/parameters'))).toHaveLength(1)
@@ -137,7 +137,7 @@ describe('Web App entry queries', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     const [input] = fetch.mock.calls[0]!
     const url = new URL(input instanceof Request ? input.url : String(input))
-    expect(url.pathname).toMatch(/\/environment\/app-code\/login\/status$/)
+    expect(url.pathname).toMatch(/\/environment\/app-code\/passport\/status$/)
     expect(url.searchParams.get('mode')).toBe('end_user')
     expect(url.searchParams.has('app_code')).toBe(false)
   })

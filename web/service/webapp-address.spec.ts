@@ -122,8 +122,8 @@ describe('WebAppAddress', () => {
   it('routes only environment login status to the environment API', () => {
     const address = parseWebAppAddress('/environment/workflow/workflow-app')
 
-    expect(getWebAppPublicApiPath(address, '/login/status?user_id=user-1')).toBe(
-      '/environment/workflow-app/login/status?user_id=user-1',
+    expect(getWebAppPublicApiPath(address, '/passport/status?user_id=user-1')).toBe(
+      '/environment/workflow-app/passport/status?user_id=user-1',
     )
     expect(getWebAppPublicApiPath(address, '/login')).toBe('/login')
     expect(getWebAppPublicApiPath(address, '/logout')).toBe('/logout')

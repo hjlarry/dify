@@ -127,8 +127,6 @@ import {
   zGetFormHumanInputV2ByFormTokenResponse,
   zGetFormHumanInputV2PublicByFormTokenPath,
   zGetFormHumanInputV2PublicByFormTokenResponse,
-  zGetLoginStatusQuery,
-  zGetLoginStatusResponse,
   zGetMeAppsQuery,
   zGetMeAppsResponse,
   zGetMeConnectionsByConnectionKeyAppsPath,
@@ -150,6 +148,8 @@ import {
   zGetParametersResponse,
   zGetPassportQuery,
   zGetPassportResponse,
+  zGetPassportStatusQuery,
+  zGetPassportStatusResponse,
   zGetRemoteFilesByUrlPath,
   zGetRemoteFilesByUrlResponse,
   zGetSavedMessagesQuery,
@@ -1751,25 +1751,6 @@ export const humanInput2 = {
 }
 
 /**
- * Check login status
- */
-export const get13 = oc
-  .route({
-    description: 'Check login status',
-    inputStructure: 'detailed',
-    method: 'GET',
-    operationId: 'getLoginStatus',
-    path: '/login/status',
-    tags: ['web'],
-  })
-  .input(z.object({ query: zGetLoginStatusQuery.optional() }).optional())
-  .output(zGetLoginStatusResponse)
-
-export const status = {
-  get: get13,
-}
-
-/**
  * Authenticate user and login
  *
  * Authenticate user for web application access
@@ -1793,7 +1774,6 @@ export const post32 = oc
 
 export const login = {
   post: post32,
-  status,
 }
 
 /**
@@ -1868,7 +1848,7 @@ export const byAppId = {
 /**
  * List accessible Chat, Completion, legacy Agent, Chatflow, Workflow and Agent WebApps using the WebApp Account login cookie. Recent use and favorites are personal WebApp preferences independent of Console stars. No App Passport or workspace membership is required.
  */
-export const get14 = oc
+export const get13 = oc
   .route({
     description:
       'List accessible Chat, Completion, legacy Agent, Chatflow, Workflow and Agent WebApps using the WebApp Account login cookie. Recent use and favorites are personal WebApp preferences independent of Console stars. No App Passport or workspace membership is required.',
@@ -1882,14 +1862,14 @@ export const get14 = oc
   .output(zGetMeAppsResponse)
 
 export const apps = {
-  get: get14,
+  get: get13,
   byAppId,
 }
 
 /**
  * List personal Connections grouped by Provider, account label and Connection type. Connections without an account label form individual groups. WebApp counts include only accessible Apps.
  */
-export const get15 = oc
+export const get14 = oc
   .route({
     description:
       'List personal Connections grouped by Provider, account label and Connection type. Connections without an account label form individual groups. WebApp counts include only accessible Apps.',
@@ -1908,7 +1888,7 @@ export const get15 = oc
   .output(zGetMeConnectionsProvidersByProviderConnectionsResponse)
 
 export const connections2 = {
-  get: get15,
+  get: get14,
 }
 
 export const byProvider = {
@@ -1922,7 +1902,7 @@ export const providers = {
 /**
  * List accessible WebApps associated with a Connection group from a Provider's list.
  */
-export const get16 = oc
+export const get15 = oc
   .route({
     description:
       "List accessible WebApps associated with a Connection group from a Provider's list.",
@@ -1942,7 +1922,7 @@ export const get16 = oc
   .errors({ connection_not_found: { status: 404, data: zConnectionNotFoundError } })
 
 export const apps2 = {
-  get: get16,
+  get: get15,
 }
 
 /**
@@ -1974,7 +1954,7 @@ export const byConnectionKey = {
 /**
  * List personal Connection Providers with localized labels, descriptions, public icons and Connection-group counts across owned tenants. Guests are excluded. Unavailable Providers retain their counts with a Provider-ID label, an empty description and null icons. No App associations are loaded.
  */
-export const get17 = oc
+export const get16 = oc
   .route({
     description:
       'List personal Connection Providers with localized labels, descriptions, public icons and Connection-group counts across owned tenants. Guests are excluded. Unavailable Providers retain their counts with a Provider-ID label, an empty description and null icons. No App associations are loaded.',
@@ -1988,7 +1968,7 @@ export const get17 = oc
   .output(zGetMeConnectionsResponse)
 
 export const connections3 = {
-  get: get17,
+  get: get16,
   providers,
   byConnectionKey,
 }
@@ -2030,7 +2010,7 @@ export const feedbacks = {
 /**
  * Generate a new completion similar to an existing message (completion apps only).
  */
-export const get18 = oc
+export const get17 = oc
   .route({
     description: 'Generate a new completion similar to an existing message (completion apps only).',
     inputStructure: 'detailed',
@@ -2057,13 +2037,13 @@ export const get18 = oc
   })
 
 export const moreLikeThis = {
-  get: get18,
+  get: get17,
 }
 
 /**
  * Get suggested follow-up questions after a message (chat apps only). If no usable model can be resolved or the model call to generate questions fails, the response is HTTP 200 with an empty data list. Model invocation failures during history token counting instead return HTTP 400 with `completion_request_error`.
  */
-export const get19 = oc
+export const get18 = oc
   .route({
     description:
       'Get suggested follow-up questions after a message (chat apps only). If no usable model can be resolved or the model call to generate questions fails, the response is HTTP 200 with an empty data list. Model invocation failures during history token counting instead return HTTP 400 with `completion_request_error`.',
@@ -2090,7 +2070,7 @@ export const get19 = oc
   })
 
 export const suggestedQuestions = {
-  get: get19,
+  get: get18,
 }
 
 export const byMessageId = {
@@ -2102,7 +2082,7 @@ export const byMessageId = {
 /**
  * Retrieve paginated list of messages from a conversation in a chat application.
  */
-export const get20 = oc
+export const get19 = oc
   .route({
     description: 'Retrieve paginated list of messages from a conversation in a chat application.',
     inputStructure: 'detailed',
@@ -2119,7 +2099,7 @@ export const get20 = oc
   })
 
 export const messages = {
-  get: get20,
+  get: get19,
   byMessageId,
 }
 
@@ -2128,7 +2108,7 @@ export const messages = {
  *
  * Retrieve the metadata for a specific app.
  */
-export const get21 = oc
+export const get20 = oc
   .route({
     description: 'Retrieve the metadata for a specific app.',
     inputStructure: 'detailed',
@@ -2142,7 +2122,7 @@ export const get21 = oc
   .errors({ app_unavailable: { status: 400, data: zAppUnavailableError } })
 
 export const meta = {
-  get: get21,
+  get: get20,
 }
 
 /**
@@ -2200,7 +2180,7 @@ export const migration = {
  *
  * Retrieve the parameters for a specific app.
  */
-export const get22 = oc
+export const get21 = oc
   .route({
     description: 'Retrieve the parameters for a specific app.',
     inputStructure: 'detailed',
@@ -2217,6 +2197,25 @@ export const get22 = oc
   })
 
 export const parameters = {
+  get: get21,
+}
+
+/**
+ * Check publication access and the current guest passport
+ */
+export const get22 = oc
+  .route({
+    description: 'Check publication access and the current guest passport',
+    inputStructure: 'detailed',
+    method: 'GET',
+    operationId: 'getPassportStatus',
+    path: '/passport/status',
+    tags: ['web'],
+  })
+  .input(z.object({ query: zGetPassportStatusQuery.optional() }).optional())
+  .output(zGetPassportStatusResponse)
+
+export const status = {
   get: get22,
 }
 
@@ -2259,6 +2258,7 @@ export const post37 = oc
 export const passport = {
   get: get23,
   post: post37,
+  status,
 }
 
 /**
