@@ -1,8 +1,3 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-SCRIPT_DIR="$(dirname "$(realpath "$0")")"
-ROOT="$(dirname "$SCRIPT_DIR")"
-
-cd "$ROOT/docker"
-docker compose --env-file middleware.env -f docker-compose.middleware.yaml -p dify up -d
+exec make -C "$(dirname "$0")/.." prepare-docker

@@ -36,6 +36,36 @@ Open [the installer](http://127.0.0.1:3000/install), set up the owner, install a
 - With the local RSA provider, use the same storage settings and private bucket prefix on API and Worker. Filesystem, S3, OpenDAL S3, OCI, Azure Blob, Alibaba Cloud OSS, Baidu BOS, Tencent COS, Huawei OBS, Volcengine TOS, Supabase and Google Cloud Storage store workspace and deployment keys under `privkeys/`. Object storage must support conditional creation. Before switching from an earlier Go build that wrote these keys to disk, copy the matching private keys into the configured private storage and verify that a restarted process can read them. Never expose this prefix through a public file server.
 - `docker compose restart api worker` keeps the original credentials, keys and storage. `docker compose down` preserves named volumes. Avoid `down -v` when retaining data.
 
+## Run from source
+
+From the repository root, install Go 1.25.4, Docker Compose, OpenSSL and the Node
+and pnpm versions pinned by the workspace. For a new local installation use
+`make dev-setup`. It starts the [developer middleware](../docker/docker-compose.middleware.yaml),
+builds the Go binaries in `go-api/bin`, installs Web dependencies and prepares the
+PostgreSQL schema. Run these commands in three separate terminals.
+
+```sh
+./dev/start-api
+./dev/start-worker
+./dev/start-web
+```
+
+Visit [localhost:3000/install](http://localhost:3000/install). The Worker runs
+the schedules. Use `make dev-clean` to stop the middleware while keeping data.
+For an existing database follow [the upgrade procedure](#rehearse-an-upgrade-and-rollback)
+before enabling writers. Set the original application key and storage path first.
+
+The native launchers accept literal `NAME=value` lines in `go-api/.env-local`.
+Use unquoted values. No shell expressions are evaluated. An exported variable
+takes precedence over that file, followed by the connection and published port
+settings in `docker/middleware.env`. The `go-api/.env` file belongs to the separate
+container installation above. In an existing environment you can supply your own
+PostgreSQL, Redis and provider settings and skip the Docker setup.
+`./dev/start-go migrate -mode check` checks the schema without installing it.
+`./dev/start-worker -cutover database` reports the durable work inventory.
+For native tests put PostgreSQL server tools and `redis-server` on PATH,
+then use `make test TARGET_TESTS=./internal/workflow/engine/...` or `make test-all`.
+
 ## Deployment boundaries
 
 The [Dockerfile](Dockerfile) has separate `api` and `worker` targets. The API image also contains `/app/migrate`. Both targets run as UID and GID 10001 with shared storage at `/app/storage`. The build pins both base images by digest and uses static binaries, embedded time zone data and paths stripped from the result. For an isolated builder with a Go module mirror, use `docker compose build --build-arg GOPROXY="$GOPROXY" api worker`. The builder must be able to reach the mirror. Use a URL without credentials. The build still verifies the Go modules. Test data, reference generators and the original backend are excluded from the runtime images.

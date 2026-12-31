@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Run a native Go process against the published middleware ports.
+set -euo pipefail
+cd "$(dirname "$0")/../go-api"
+case "${1:-}" in
+    api|worker|migrate) program=$1; shift ;;
+    *) echo "usage: dev/start-go api|worker|migrate [arguments]" >&2; exit 2 ;;
+esac
+
+# Read literal KEY=value entries without executing shell expressions. Explicit
+# process variables win. Only import the matching middleware connection settings.
+for file in .env-local ../docker/middleware.env; do
+    [[ -f "$file" ]] || continue
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^([A-Za-z_][A-Za-z_0-9]*)= ]] || continue
+        key=${BASH_REMATCH[1]}
+        if [[ "$file" != .env-local ]]; then
+            case "$key" in
+                DB_TYPE|DB_DATABASE|DB_USERNAME|DB_PASSWORD|REDIS_PASSWORD|PLUGIN_DAEMON_KEY|PLUGIN_DIFY_INNER_API_KEY|SANDBOX_API_KEY|WEAVIATE_API_KEY|WEAVIATE_AUTHENTICATION_APIKEY_ALLOWED_KEYS|EXPOSE_*_PORT) ;;
+                *) continue ;;
+            esac
+        fi
+        if ! declare -p "$key" &>/dev/null; then
+            export "${line%$'\r'}"
+        fi
+    done < "$file"
+done
+
+export DB_HOST=${DB_HOST:-127.0.0.1} DB_PORT=${DB_PORT:-${EXPOSE_POSTGRES_PORT:-5432}}
+export REDIS_HOST=${REDIS_HOST:-127.0.0.1} REDIS_PORT=${REDIS_PORT:-${EXPOSE_REDIS_PORT:-6379}}
+export PLUGIN_DAEMON_URL=${PLUGIN_DAEMON_URL:-http://127.0.0.1:${EXPOSE_PLUGIN_DAEMON_PORT:-5002}}
+export INNER_API_KEY_FOR_PLUGIN=${INNER_API_KEY_FOR_PLUGIN:-${PLUGIN_DIFY_INNER_API_KEY:-}}
+export CODE_EXECUTION_ENDPOINT=${CODE_EXECUTION_ENDPOINT:-http://127.0.0.1:${EXPOSE_SANDBOX_PORT:-8194}}
+export CODE_EXECUTION_API_KEY=${CODE_EXECUTION_API_KEY:-${SANDBOX_API_KEY:-}}
+export VECTOR_STORE=${VECTOR_STORE:-weaviate}
+if [[ -z "${WEAVIATE_API_KEY+x}" && -n "${WEAVIATE_AUTHENTICATION_APIKEY_ALLOWED_KEYS:-}" ]]; then
+    export WEAVIATE_API_KEY=${WEAVIATE_AUTHENTICATION_APIKEY_ALLOWED_KEYS%%,*}
+fi
+export WEAVIATE_ENDPOINT=${WEAVIATE_ENDPOINT:-http://127.0.0.1:${EXPOSE_WEAVIATE_PORT:-8080}}
+export CONSOLE_WEB_URL=${CONSOLE_WEB_URL:-http://localhost:3000}
+export APP_WEB_URL=${APP_WEB_URL:-$CONSOLE_WEB_URL}
+export CONSOLE_API_URL=${CONSOLE_API_URL:-http://localhost:5001}
+export SERVICE_API_URL=${SERVICE_API_URL:-$CONSOLE_API_URL}
+export FILES_URL=${FILES_URL:-$CONSOLE_API_URL}
+export INTERNAL_FILES_URL=${INTERNAL_FILES_URL:-http://host.docker.internal:5001}
+
+go build -mod=readonly -o "bin/$program" "./cmd/$program"
+exec "./bin/$program" "$@"

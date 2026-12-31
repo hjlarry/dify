@@ -1,11 +1,9 @@
-#!/bin/bash
-
-set -x
-
-SCRIPT_DIR="$(dirname "$(realpath "$0")")"
-cd "$SCRIPT_DIR/../api" || exit 1
-
-uv run flask db upgrade || exit 1
-
-uv run \
-  dotenv -f .env run --no-override -- python -m app
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ ! -f ../go-api/.env-local && -z "${SECRET_KEY:-}" ]]; then
+    echo 'Run make dev-setup or export SECRET_KEY before starting the API.' >&2
+    exit 1
+fi
+./start-go migrate -mode "${DIFY_MIGRATION_MODE:-install}"
+exec ./start-go api "$@"
