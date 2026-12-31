@@ -236,3 +236,49 @@ func TestAppMigrationImport(t *testing.T) {
 		t.Fatal("round trip failed", data["status"])
 	}
 }
+
+func TestAppMigrationPartialCommit(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	sel, child, parent, tool := d.migrationSource()
+	stop()
+	target := d.migrationTarget()
+	sel.Apps.All = true
+	sel.Import.CreateToken = true
+	p, _, _ := d.exportMigration(sel)
+	newChild, newCaller, newTool := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	for _, row := range p.Workflows {
+		if row["id"] == child {
+			row["id"] = newChild
+		} else if row["id"] == parent {
+			row["id"] = newCaller
+			row["dsl"] = strings.ReplaceAll(row["dsl"].(string), tool, newTool)
+		}
+	}
+	p.WorkflowTools[0]["app_id"] = newChild
+	p.WorkflowTools[0]["id"] = newTool
+	p.WorkflowTools = append(p.WorkflowTools, migration.Resource{"app_id": child, "id": tool, "name": "not-in-destination"})
+	p.Metadata.Target = map[string]string{"id": target, "name": "Destination"}
+	p.Workflows = append(p.Workflows, migration.Resource{"id": uuid.NewString(), "dsl": "version: 0.7.0\napp: {name: old, mode: completion}"})
+	out := d.importMigration(p, false, "--no-create-app-api-token-on-import")
+	if !strings.Contains(out, "prior resource commits are retained") || !strings.Contains(out, "workflow created: 2") ||
+		!strings.Contains(out, "workflow_tool unresolved: 1") || !strings.Contains(out, "workflow_tool created: 1") {
+		t.Fatal("missing partial results", out)
+	}
+	var ok bool
+	if err := db.QueryRow(t.Context(), `SELECT
+        (SELECT count(*) FROM apps WHERE tenant_id=$1 AND id IN ($2,$3))=2 AND
+        EXISTS(SELECT 1 FROM tool_workflow_providers WHERE tenant_id=$1 AND app_id=$2 AND id=$4) AND
+        NOT EXISTS(SELECT 1 FROM api_tokens WHERE tenant_id=$1 AND type='app') AND
+        EXISTS(SELECT 1 FROM workflows WHERE tenant_id=$1 AND app_id=$3 AND version='draft' AND graph LIKE '%' || $4::uuid::text || '%')`,
+		target, newChild, newCaller, newTool).Scan(&ok); err != nil || !ok {
+		t.Fatal("preserved IDs or key override", ok, err)
+	}
+	p.Workflows = p.Workflows[:len(p.Workflows)-1]
+	out = d.importMigration(p, true, "--conflict-strategy", "skip")
+	if !strings.Contains(out, "workflow skipped: 2") || !strings.Contains(out, "workflow_tool skipped: 1") {
+		t.Fatal("retry", out)
+	}
+}
