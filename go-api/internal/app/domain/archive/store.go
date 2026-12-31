@@ -37,6 +37,8 @@ type SourceCount struct {
 }
 
 type HistoryStore interface {
+	HistoryPage(context.Context, Page) ([]CatalogEntry, error)
+	ChangeHistory(context.Context, Change, func(context.Context) error, func() bool) (Action, error)
 	ArchiveCounts(context.Context, Window) ([]SourceCount, error)
 	ArchiveCandidates(context.Context, Window, []string, []string, Run, int32) ([]Run, error)
 	ArchiveSnapshot(context.Context, Batch) (Snapshot, error)
@@ -46,6 +48,9 @@ type HistoryStore interface {
 }
 
 type HistoryFiles interface {
+	HistoryMarks(context.Context, CatalogEntry) (Marks, error)
+	StartChange(context.Context, CatalogEntry, bool) error
+	FinishChange(context.Context, CatalogEntry, bool) error
 	Inventory(context.Context, WorkspaceMonth) (Inventory, error)
 	ReadHistory(context.Context, WorkspaceMonth, Bundle) (Stored, Snapshot, error)
 	PublishHistory(context.Context, Window, Batch, Snapshot, bool) (Stored, error)

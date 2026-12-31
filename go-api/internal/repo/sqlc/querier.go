@@ -704,6 +704,7 @@ type Querier interface {
 	HasProviderCredentials(ctx context.Context, arg HasProviderCredentialsParams) (bool, error)
 	HasWorkspaceManager(ctx context.Context, tenant string) (bool, error)
 	HistoryArchivePage(ctx context.Context, arg HistoryArchivePageParams) ([]HistoryArchivePageRow, error)
+	HistoryBlocked(ctx context.Context, arg HistoryBlockedParams) (bool, error)
 	HistoryCallContents(ctx context.Context, arg HistoryCallContentsParams) ([]HistoryCallContentsRow, error)
 	HistoryCallMessages(ctx context.Context, arg HistoryCallMessagesParams) ([]AgentCallMessage, error)
 	// A saved cursor may be gone after permanent archive deletion.
@@ -894,6 +895,7 @@ type Querier interface {
 	LockGuestConversation(ctx context.Context, arg LockGuestConversationParams) (string, error)
 	LockGuestPlatformClient(ctx context.Context, arg LockGuestPlatformClientParams) (LockGuestPlatformClientRow, error)
 	LockGuestWorkspaceClient(ctx context.Context, arg LockGuestWorkspaceClientParams) (LockGuestWorkspaceClientRow, error)
+	LockHistoryBundle(ctx context.Context, arg LockHistoryBundleParams) (string, error)
 	LockImportDocument(ctx context.Context, arg LockImportDocumentParams) (LockImportDocumentRow, error)
 	LockInvitedWorkspace(ctx context.Context, tenant string) (string, error)
 	LockInviter(ctx context.Context, arg LockInviterParams) (LockInviterRow, error)
@@ -1225,6 +1227,15 @@ type Querier interface {
 	ReleaseUpgradeReconciliation(ctx context.Context, arg ReleaseUpgradeReconciliationParams) (int64, error)
 	// Commit the local stage reference before starting the remote upload.
 	RememberUpgradeStage(ctx context.Context, arg RememberUpgradeStageParams) (int64, error)
+	RemoveArchivedAppLogs(ctx context.Context, ids []string) (int64, error)
+	// The payload and transient event stream are not historical records.
+	RemoveArchivedJobs(ctx context.Context, arg RemoveArchivedJobsParams) error
+	RemoveArchivedNodes(ctx context.Context, ids []string) (int64, error)
+	RemoveArchivedOffloads(ctx context.Context, ids []string) (int64, error)
+	RemoveArchivedPauseReasons(ctx context.Context, ids []string) (int64, error)
+	RemoveArchivedPauses(ctx context.Context, ids []string) (int64, error)
+	RemoveArchivedRuns(ctx context.Context, ids []string) (int64, error)
+	RemoveArchivedTriggerLogs(ctx context.Context, ids []string) (int64, error)
 	RemoveCleanupUploads(ctx context.Context, arg RemoveCleanupUploadsParams) (int64, error)
 	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
@@ -1287,6 +1298,13 @@ type Querier interface {
 	// YAML references workspace skills by name. Snapshot and draft bindings are
 	// created from the same tenant lookup, retaining their original priorities.
 	RestoreAgentImportSkills(ctx context.Context, arg RestoreAgentImportSkillsParams) ([]string, error)
+	RestoreArchivedAppLogs(ctx context.Context, records []byte) (int64, error)
+	RestoreArchivedNodes(ctx context.Context, records []byte) (int64, error)
+	RestoreArchivedOffloads(ctx context.Context, records []byte) (int64, error)
+	RestoreArchivedPauseReasons(ctx context.Context, records []byte) (int64, error)
+	RestoreArchivedPauses(ctx context.Context, records []byte) (int64, error)
+	RestoreArchivedRuns(ctx context.Context, records []byte) (int64, error)
+	RestoreArchivedTriggerLogs(ctx context.Context, records []byte) (int64, error)
 	RestoreDeletionCommand(ctx context.Context, arg RestoreDeletionCommandParams) (int64, error)
 	RestoreNotionIndex(ctx context.Context, arg RestoreNotionIndexParams) error
 	// Workspaces can belong to a caller through a workflow tool run, a direct

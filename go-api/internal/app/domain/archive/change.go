@@ -66,3 +66,41 @@ func (m Marks) Decide(restore bool, stored, live Snapshot) (Action, error) {
 	}
 	return DeleteSource, nil
 }
+
+// Change is scoped to one verified bundle. A partial source can only be
+// removed, never used as the basis of a restore.
+type Change struct {
+	CatalogEntry
+	IDs          []string
+	Data         Snapshot
+	Marks        Marks
+	Restore, Dry bool
+}
+
+func (c Change) Validate() error {
+	if c.CatalogID == "" || c.Ref.Bundle != BundleID(c.IDs) || c.Deletion != "" || c.Runs != int64(len(c.IDs)) {
+		return ErrScope
+	}
+	if err := c.Data.Validate(WorkspaceMonth{Tenant: c.Tenant, Period: c.Period}, c.IDs); err != nil {
+		return err
+	}
+	var count int64
+	for _, rows := range c.Data {
+		count += int64(len(rows))
+	}
+	if count != c.Rows {
+		return ErrDrift
+	}
+	for _, row := range c.Data["workflow_pauses"] {
+		if row["resumed_at"] == nil {
+			return ErrTransition
+		}
+	}
+	for _, row := range c.Data["workflow_trigger_logs"] {
+		switch row.String("status") {
+		case "pending", "queued", "running", "paused", "retrying":
+			return ErrTransition
+		}
+	}
+	return nil
+}
