@@ -117,7 +117,7 @@ func LoadMaintenance() (Maintenance, error) {
 }
 
 type HistoryCleanup struct {
-	Messages             bool
+	Messages, Runs       bool
 	Days, GraceDays      int
 	Batch                int32
 	MaxInterval, LockTTL time.Duration
@@ -129,7 +129,10 @@ func loadHistoryCleanup() (HistoryCleanup, error) {
 	if c.Messages, err = maintenanceEnabled("ENABLE_CLEAN_MESSAGES", false); err != nil {
 		return c, err
 	}
-	if !c.Messages {
+	if c.Runs, err = maintenanceEnabled("ENABLE_WORKFLOW_RUN_CLEANUP_TASK", false); err != nil {
+		return c, err
+	}
+	if !c.Messages && !c.Runs {
 		return c, nil
 	}
 	const prefix = "SANDBOX_EXPIRED_RECORDS_"

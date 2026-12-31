@@ -160,11 +160,13 @@ Deleting a conversation enqueues cleanup in the same transaction. Workers retry 
 
 The Worker checks plugin subscriptions every `TRIGGER_PROVIDER_REFRESH_INTERVAL` minutes (1 by default). `TRIGGER_PROVIDER_REFRESH_BATCH_SIZE` sets the page size (200). The credential and subscription lookahead settings default to 3,600 seconds each. OAuth credentials rotate within the lookahead window. Provider subscriptions refresh only after expiry. Set `ENABLE_TRIGGER_PROVIDER_REFRESH_TASK=false` to turn off both checks. Keep `TRIGGER_URL`, `CONSOLE_API_URL`, Plugin Daemon and workspace keys consistent across processes.
 
-### Message retention
+### Message and workflow retention
 
 Review backups and the deployment edition before enabling deletion. `ENABLE_CLEAN_MESSAGES` permanently deletes messages and related feedback, chains, thoughts, file references and retrieval results older than the configured cutoff. It keeps conversations and skips live generations, scheduled runs and paused workflows. A locked message is reconsidered on a later run.
 
 In Community and Enterprise the time window applies to all workspaces. In Cloud only Sandbox workspaces outside the billing exemption list are eligible. Messages qualify if there was no previous subscription or more than `SANDBOX_EXPIRED_RECORDS_CLEAN_GRACEFUL_PERIOD` days (21 by default) have elapsed since expiry. Unavailable exemptions stop cleanup. Unknown subscriptions and malformed expiration values never authorize deletion. This is stricter than treating an invalid timestamp as expired.
+
+Set `ENABLE_WORKFLOW_RUN_CLEANUP_TASK=true` to clean ended workflow runs daily at midnight in `LOG_TZ`. This separate job defaults to off. It uses the same cutoff, exemption list and plan checks. Workflow runs qualify at the grace deadline itself. A zero-day period skips the grace check for a verified Sandbox workspace. The job removes node executions, offload references, app and trigger logs, pause records and finished Worker events. It keeps messages, conversations, uploads and underlying stored files. Pending, running and paused jobs remain available.
 
 The Worker fetches `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE` candidates per batch (1,000), with a randomized delay of up to `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL` milliseconds (200) between committed batches. `SANDBOX_EXPIRED_RECORDS_CLEAN_TASK_LOCK_TTL` sets the renewable Redis lease in seconds (90,000). Each batch commits separately. If a later batch fails, earlier commits remain in effect.
 

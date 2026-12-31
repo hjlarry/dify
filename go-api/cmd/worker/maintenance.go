@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
@@ -33,11 +34,16 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 			return prune(work, time.Now().UTC().AddDate(0, 0, -days))
 		})
 	}
+	history := schedule
+	history.LeaseTTL = c.History.LockTTL
+	if c.History.Runs {
+		calendar(history, "retention:clean_workflow_runs_task", "0 0 * * *", func(work context.Context) error {
+			return cleanHistory(work, b, c.History, time.Now().UTC(), logger, commercial.WorkflowHistory)
+		})
+	}
 	if c.History.Messages {
-		owner := schedule
-		owner.LeaseTTL = c.History.LockTTL
-		calendar(owner, "retention:clean_messages", fmt.Sprintf("0 4 */%d * *", c.DayStep), func(work context.Context) error {
-			return cleanMessages(work, b, c.History, time.Now().UTC(), logger)
+		calendar(history, "retention:clean_messages", fmt.Sprintf("0 4 */%d * *", c.DayStep), func(work context.Context) error {
+			return cleanHistory(work, b, c.History, time.Now().UTC(), logger, commercial.MessageHistory)
 		})
 	}
 	if c.NotifyDocuments {

@@ -84,9 +84,15 @@ func TestHistorySettings(t *testing.T) {
 		t.Setenv(prefix+name, "")
 	}
 	t.Setenv("ENABLE_CLEAN_MESSAGES", "")
-	if c, err := LoadMaintenance(); err != nil || c.History.Messages {
+	t.Setenv("ENABLE_WORKFLOW_RUN_CLEANUP_TASK", "")
+	if c, err := LoadMaintenance(); err != nil || c.History.Messages || c.History.Runs {
 		t.Fatal(c, err)
 	}
+	t.Setenv("ENABLE_WORKFLOW_RUN_CLEANUP_TASK", "true")
+	if c, err := LoadMaintenance(); err != nil || !c.History.Runs || c.History.Messages || c.History.GraceDays != 21 || c.History.Days != 30 {
+		t.Fatal(c, err)
+	}
+	t.Setenv("ENABLE_WORKFLOW_RUN_CLEANUP_TASK", "false")
 	t.Setenv("ENABLE_CLEAN_MESSAGES", "true")
 	c, err := LoadMaintenance()
 	if err != nil || c.History != (HistoryCleanup{Messages: true, Days: 30, GraceDays: 21, Batch: 1000, MaxInterval: 200 * time.Millisecond, LockTTL: 25 * time.Hour}) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -155,7 +156,7 @@ func TestScheduledMessages(t *testing.T) {
 	ctx := t.Context()
 	cfg := config.HistoryCleanup{Messages: true, Days: 30, GraceDays: 21, Batch: 3, MaxInterval: time.Millisecond}
 	c.Auth.Config.Edition = "CLOUD"
-	if err := cleanMessages(ctx, b, cfg, now, slog.Default()); err == nil {
+	if err := cleanHistory(ctx, b, cfg, now, slog.Default(), commercial.MessageHistory); err == nil {
 		t.Fatal("expected unavailable billing")
 	}
 	var n int
@@ -163,10 +164,27 @@ func TestScheduledMessages(t *testing.T) {
 		t.Fatal(err, n)
 	}
 	c.Auth.Config.Edition = "COMMUNITY"
-	if err := cleanMessages(ctx, b, cfg, now, slog.Default()); err != nil {
+	if err := cleanHistory(ctx, b, cfg, now, slog.Default(), commercial.MessageHistory); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM messages").Scan(&n); err != nil || n != 2 {
 		t.Fatal(err, n)
+	}
+}
+
+func TestScheduledRuns(t *testing.T) {
+	c := consoletest.New(t, config.Config{Edition: "ENTERPRISE"})
+	b := &backend.Backend{Storage: c.Storage, Console: c.Web}
+	now := time.Date(2026, 11, 3, 13, 0, 0, 0, time.UTC)
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO workflow_runs(tenant_id,app_id,workflow_id,type,triggered_from,version,status,created_by_role,created_by,created_at)
+ SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'workflow','app-run','draft',s,'account',gen_random_uuid(),$1::timestamp-i*interval '1 day'
+ FROM generate_series(29,31) i,unnest(array['succeeded','running']) s`, now)
+	cfg := config.HistoryCleanup{Runs: true, Days: 30, GraceDays: 21, Batch: 1, MaxInterval: time.Millisecond}
+	if err := cleanHistory(t.Context(), b, cfg, now, slog.Default(), commercial.WorkflowHistory); err != nil {
+		t.Fatal(err)
+	}
+	var n, r int
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*),count(*) FILTER (WHERE status='running') FROM workflow_runs").Scan(&n, &r); err != nil || n != 5 || r != 3 {
+		t.Fatal(err, n, r)
 	}
 }
