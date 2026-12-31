@@ -178,6 +178,21 @@ func QdrantStore() adapter.Qdrant {
 	return adapter.Qdrant{Endpoint: domain.VectorEndpoint{URL: os.Getenv("QDRANT_URL"), Key: os.Getenv("QDRANT_API_KEY")}, Replication: setting("QDRANT_REPLICATION_FACTOR", 1), Timeout: time.Duration(setting("QDRANT_CLIENT_TIMEOUT", 20)) * time.Second}
 }
 
+func baiduStore() adapter.Baidu {
+	ratio, err := strconv.ParseFloat(os.Getenv("BAIDU_VECTOR_DB_AUTO_BUILD_ROW_COUNT_INCREMENT_RATIO"), 64)
+	if err != nil {
+		ratio = 0.05
+	}
+	return adapter.Baidu{
+		Endpoint: os.Getenv("BAIDU_VECTOR_DB_ENDPOINT"), Account: os.Getenv("BAIDU_VECTOR_DB_ACCOUNT"), APIKey: os.Getenv("BAIDU_VECTOR_DB_API_KEY"), Database: os.Getenv("BAIDU_VECTOR_DB_DATABASE"),
+		Timeout:       time.Duration(setting("BAIDU_VECTOR_DB_CONNECTION_TIMEOUT_MS", 30000)) * time.Millisecond,
+		CreateTimeout: time.Duration(setting("BAIDU_VECTOR_DB_REBUILD_INDEX_TIMEOUT_IN_SECONDS", 300)) * time.Second,
+		Shards:        setting("BAIDU_VECTOR_DB_SHARD", 1), Replicas: setting("BAIDU_VECTOR_DB_REPLICAS", 3),
+		Analyzer: os.Getenv("BAIDU_VECTOR_DB_INVERTED_INDEX_ANALYZER"), ParseMode: os.Getenv("BAIDU_VECTOR_DB_INVERTED_INDEX_PARSER_MODE"),
+		Increment: setting("BAIDU_VECTOR_DB_AUTO_BUILD_ROW_COUNT_INCREMENT", 500), Ratio: ratio,
+	}
+}
+
 func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	lindormTimeout, err := time.ParseDuration(os.Getenv("LINDORM_QUERY_TIMEOUT") + "s")
 	if err != nil || lindormTimeout <= 0 {
@@ -223,6 +238,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		"relyt":        &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},
 		"tidb_vector":  &adapter.MySQLVector{Backend: "tidb_vector", Host: os.Getenv("TIDB_VECTOR_HOST"), Port: setting("TIDB_VECTOR_PORT", 4000), User: os.Getenv("TIDB_VECTOR_USER"), Password: os.Getenv("TIDB_VECTOR_PASSWORD"), Database: os.Getenv("TIDB_VECTOR_DATABASE"), CAFile: os.Getenv("TIDB_VECTOR_CA_FILE"), FullText: strings.EqualFold(os.Getenv("TIDB_VECTOR_ENABLE_FULLTEXT_SEARCH"), "true")},
 		"matrixone":    &adapter.MySQLVector{Backend: "matrixone", Host: cmp.Or(os.Getenv("MATRIXONE_HOST"), "localhost"), Port: setting("MATRIXONE_PORT", 6001), User: cmp.Or(os.Getenv("MATRIXONE_USER"), "dump"), Password: cmp.Or(os.Getenv("MATRIXONE_PASSWORD"), "111"), Database: cmp.Or(os.Getenv("MATRIXONE_DATABASE"), "dify")},
+		"baidu":        baiduStore(),
 		"tablestore":   adapter.TableStore{Endpoint: os.Getenv("TABLESTORE_ENDPOINT"), Instance: os.Getenv("TABLESTORE_INSTANCE_NAME"), KeyID: os.Getenv("TABLESTORE_ACCESS_KEY_ID"), Secret: os.Getenv("TABLESTORE_ACCESS_KEY_SECRET"), Normalize: strings.EqualFold(os.Getenv("TABLESTORE_NORMALIZE_FULLTEXT_BM25_SCORE"), "true")},
 		"upstash":      adapter.Upstash{Endpoint: domain.VectorEndpoint{URL: os.Getenv("UPSTASH_VECTOR_URL"), Key: os.Getenv("UPSTASH_VECTOR_TOKEN")}},
 		"chroma":       adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
