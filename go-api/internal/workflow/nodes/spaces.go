@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	knowledgeusecase "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -45,15 +46,15 @@ func (c *spaceConfig) validate(r engine.Reader) error {
 	if _, err := c.Reranker.selection(); err != nil {
 		return spaceError("Invalid workflow rerank model")
 	}
+	filters, err := knowledgeusecase.RetrievalFilters(c.Filters)
+	if err != nil {
+		return spaceError("Invalid knowledge retrieval filters")
+	}
+	c.Filters = filters
 	return c.resolve(r, true)
 }
 
 func (c *spaceConfig) filters(ctx context.Context, rt RetrievalRuntime, query string) (*knowledge.AutomaticFilter, error) {
-	normalized, err := knowledge.SpaceFilters(c.Filters)
-	if err != nil {
-		return nil, spaceError(err.Error())
-	}
-	c.Filters = normalized
 	logic := "or"
 	if c.Filter != nil {
 		logic = c.Filter.Logic
@@ -84,9 +85,6 @@ func (c *spaceConfig) filters(ctx context.Context, rt RetrievalRuntime, query st
 		if cond.Value == nil && cond.Operator != "empty" && cond.Operator != "not empty" {
 			continue
 		}
-		if cond.FieldType != "time" && cond.FieldType != "number" && cond.FieldType != "string" {
-			return nil, spaceError("Invalid metadata field type")
-		}
 		item := engine.Fields{"name": cond.Name, "fieldType": cond.FieldType, "comparisonOperator": cond.Operator}
 		if cond.Value != nil {
 			item["value"] = cond.Value
@@ -95,6 +93,11 @@ func (c *spaceConfig) filters(ctx context.Context, rt RetrievalRuntime, query st
 	}
 	if len(data) > 0 {
 		c.Filters["customMetadata"] = engine.Fields{"logicalOperator": logic, "conditions": data}
+		filters, err := knowledgeusecase.RetrievalFilters(c.Filters)
+		if err != nil {
+			return nil, spaceError("Invalid metadata filter condition")
+		}
+		c.Filters = filters
 	}
 	return outcome, nil
 }

@@ -12,6 +12,15 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
+// RetrievalFilters validates the workflow's saved filters and resolved conditions
+// with the same request model used by direct KnowledgeFS queries.
+func RetrievalFilters(raw domain.Object) (domain.Object, error) {
+	if len(raw) == 0 {
+		return domain.Object{}, nil
+	}
+	return productPayload("RetrievalMetadataFilters", raw)
+}
+
 // datetime.fromisoformat accepts calendar and ISO week dates, with either
 // compact or separated time components. Preserve the spelling in requests.
 const filterClock = `(?:[01][0-9]|2[0-3])(?:(?:[0-5][0-9]){1,2}|(?::[0-5][0-9]){1,2})?(?:[.,][0-9]+)?`

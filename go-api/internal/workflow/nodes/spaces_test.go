@@ -28,7 +28,7 @@ func spaceResult(id, mode string, texts ...string) knowledge.SpaceResult {
 func TestBalancedSpaceRerank(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	n := retrievalNode(t, "knowledge-retrieval-v2", `"query_variable_selector":["s","q"],"control_space_ids":[" alpha ","beta","alpha"],"metadata_filters":{"node_kinds":["section"],"tags":["help"]},"metadata_filtering_mode":"manual","metadata_filtering_conditions":{"conditions":[{"id":"field","metadata_type":"number","name":"level","comparison_operator":"≥","value":"{{#s.n#}}"}]},"top_n":2,"score_threshold":0.4,"reranking_model":{"provider":"demo","model":"rank"}`)
+	n := retrievalNode(t, "knowledge-retrieval-v2", `"query_variable_selector":["s","q"],"control_space_ids":[" alpha ","beta","alpha"],"metadata_filters":{"node_kinds":["image","image"],"tags":["  help","help "],"created_after":" 2024-02-29  "},"metadata_filtering_mode":"manual","metadata_filtering_conditions":{"conditions":[{"id":"field","metadata_type":"number","name":"level","comparison_operator":"≥","value":"{{#s.n#}}"}]},"top_n":2,"score_threshold":0.4,"reranking_model":{"provider":"demo","model":"rank"}`)
 	p := engine.NewPool()
 	if p.Set(engine.Selector{"s", "q"}, "  search  ") != nil || p.Set(engine.Selector{"s", "n"}, 4) != nil {
 		t.Fatal("fixture")
@@ -38,7 +38,8 @@ func TestBalancedSpaceRerank(t *testing.T) {
 	var calls atomic.Int32
 	rt := nodes.RetrievalRuntime{Caller: caller, Space: func(ctx context.Context, q knowledge.SpaceQuery) (knowledge.SpaceResult, error) {
 		calls.Add(1)
-		if q.Caller != caller || q.Query != "search" || q.QueryID == "" || q.Filters["nodeKinds"] == nil || q.Filters["tags"] == nil {
+		if q.Caller != caller || q.Query != "search" || q.QueryID == "" || q.Filters["createdAfter"] != "2024-02-29" ||
+			!slices.Equal(q.Filters["nodeKinds"].([]any), []any{"image"}) || !slices.Equal(q.Filters["tags"].([]any), []any{"help"}) {
 			t.Error("missing scope or filters")
 		}
 		custom := q.Filters["customMetadata"].(engine.Fields)
@@ -161,4 +162,100 @@ func TestImageAndAutomaticSpaceFilters(t *testing.T) {
 	if err != nil || misses != 1 || requests != 2 || result.Usage.Total != 8 {
 		t.Fatal(result, err, misses, requests)
 	}
+}
+
+func TestSpaceRetrievalRequestBoundaries(t *testing.T) {
+	const base = `"control_space_ids":["a"],"query_variable_selector":["s","q"]`
+	var calls atomic.Int32
+	rt := nodes.RetrievalRuntime{Caller: knowledge.Caller{Tenant: "t", App: "a", Role: "end-user", User: "u"}, Space: func(context.Context, knowledge.SpaceQuery) (knowledge.SpaceResult, error) {
+		calls.Add(1)
+		return spaceResult("a", "fast"), nil
+	}}
+	reject := func(settings, query string, images any) {
+		t.Helper()
+		p := engine.NewPool()
+		if err := p.Set(engine.Selector{"s", "q"}, query); err != nil {
+			t.Fatal(err)
+		}
+		if images != nil {
+			if err := p.Set(engine.Selector{"s", "files"}, images); err != nil {
+				t.Fatal(err)
+			}
+			settings += `,"query_attachment_selector":["s","files"]`
+		}
+		n := retrievalNode(t, "knowledge-retrieval-v2", settings)
+		out, err := nodes.KnowledgeSpaces(rt)(t.Context(), engine.Invocation{Node: n, Variables: p}, nil)
+		if err == nil || out.Outputs != nil || calls.Load() != 0 {
+			t.Fatal(settings, err, out)
+		}
+	}
+	for _, settings := range []string{
+		`"control_space_ids":[" "]`, base + `,"top_n":101`, base + `,"mode":"broken"`, base + `,"mode":true`,
+		base + `,"reranking_model":{"provider":"test"}`, base + `,"metadata_filtering_mode":"automatic"`, base + `,"metadata_filters":{"tags":42}`,
+		base + `,"metadata_filters":{"node_kinds":["bad"]}`,
+		base + `,"metadata_filters":{"created_before":"2023-02-29"}`,
+		base + `,"metadata_filters":{"node_kinds":["image"],"nodeKinds":["image"]}`,
+		base + `,"metadata_filters":{"customMetadata":{"conditions":[{"name":"units","fieldType":"number","comparisonOperator":"=","value":"3"}]}}`,
+		base + `,"metadata_filters":{"custom_metadata":{"conditions":[{"name":"system","field_type":"string","comparison_operator":"is","value":"x"}]}}`,
+	} {
+		reject(settings, "query", nil)
+	}
+	reject(base, "   ", nil)
+	reject(base, strings.Repeat("问", 16001), nil)
+	rt.Automatic = func(context.Context, knowledge.AutomaticFilterRequest) (knowledge.AutomaticFilter, error) {
+		return knowledge.AutomaticFilter{Conditions: []knowledge.Condition{{}, {Name: "tier", FieldType: "unknown", Value: "team"}}}, nil
+	}
+	reject(base+`,"metadata_filtering_mode":"automatic"`, "query", nil)
+	file := engine.File{Type: "image", TransferMethod: "local_file", Reference: "one"}
+	reject(base, "query", file)
+	reject(base, "query", []any{file, file, file, file, file})
+	rt.Image = func(context.Context, knowledge.Caller, engine.File) (knowledge.QueryImage, error) {
+		return knowledge.QueryImage{}, knowledge.ErrRetrieval
+	}
+	reject(base, "query", file)
+	ref := knowledge.QueryImage{Upload: "one", Grant: "secret", Media: "image/png"}
+	rt.Image = func(context.Context, knowledge.Caller, engine.File) (knowledge.QueryImage, error) { return ref, nil }
+	reject(base, "query", file)
+	ref.Size = 32<<20 + 1
+	reject(base, "query", file)
+}
+
+func TestSpaceRetrievalBackendFailures(t *testing.T) {
+	p := engine.NewPool()
+	if err := p.Set(engine.Selector{"s", "q"}, "question"); err != nil {
+		t.Fatal(err)
+	}
+	n := retrievalNode(t, "knowledge-retrieval-v2", `"control_space_ids":["a"],"query_variable_selector":["s","q"],"top_n":1`)
+	var rt nodes.RetrievalRuntime
+	run := func(ctx context.Context, want error) {
+		t.Helper()
+		out, err := nodes.KnowledgeSpaces(rt)(ctx, engine.Invocation{Node: n, Variables: p}, nil)
+		if err == nil || want != nil && !errors.Is(err, want) || out.Outputs != nil {
+			t.Fatal(out, err)
+		}
+	}
+	run(t.Context(), knowledge.ErrRetrieval)
+	rt.Caller = knowledge.Caller{Tenant: "t", App: "a", Role: "end-user", User: "u"}
+	var response knowledge.SpaceResult
+	backend := errors.New("test backend")
+	var failure error = backend
+	rt.Space = func(context.Context, knowledge.SpaceQuery) (knowledge.SpaceResult, error) { return response, failure }
+	run(t.Context(), backend)
+	failure = nil
+	run(t.Context(), nil)
+	response = spaceResult("a", "deep", "item")
+	response.Items[0].Citation = nil
+	run(t.Context(), nil)
+	response = spaceResult("a", "deep", "1", "2", "3", "4", "5")
+	run(t.Context(), nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	run(ctx, context.Canceled)
+	rt.Rerank = func(_ context.Context, r knowledge.RerankRequest) (knowledge.Ranking, error) {
+		if !slices.Equal(r.Documents, []string{"1", "2", "3", "4"}) {
+			t.Fatal(r)
+		}
+		return knowledge.Ranking{}, backend
+	}
+	run(t.Context(), backend)
 }
