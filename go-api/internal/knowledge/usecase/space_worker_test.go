@@ -114,3 +114,38 @@ func TestSpaceWorkerLease(t *testing.T) {
 		}
 	}
 }
+
+type queuedLease struct {
+	leaseBroker
+	claims int
+	queue  string
+}
+
+func (b *queuedLease) Claim(_ context.Context, queue string) (domain.SpaceJob, bool, error) {
+	b.queue = queue
+	b.claims++
+	return domain.SpaceJob{Operation: "delivery", Delivery: &domain.SpaceDelivery{}, Retries: b.claims - 1}, true, nil
+}
+
+func TestSpaceWorkerShutdownKeepsInflightDelivery(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	b := &queuedLease{leaseBroker: leaseBroker{renewed: make(chan struct{})}}
+	w := SpaceWorker{Jobs: b, Timeout: time.Second, Heartbeat: time.Millisecond}
+	engine := testExecutor(func(_ context.Context, op string, d *domain.SpaceDelivery) (domain.SpaceOutcome, error) {
+		if d == nil || op != "delivery" || d.Attempts != b.claims {
+			t.Fatal(op, d)
+		}
+		if d.Attempts == 2 {
+			cancel()
+		}
+		return domain.SpaceOutcome{Outcome: "completed"}, nil
+	})
+	if err := w.Run(ctx, "", engine); err == nil || b.claims != 0 {
+		t.Fatal("accepted empty queue")
+	}
+	err := w.Run(ctx, "space-workers", engine)
+	if !errors.Is(err, context.Canceled) || b.queue != "space-workers" || b.claims != 2 || b.acks != 1 || b.retry != 0 {
+		t.Fatal(err, b.queue, b.claims, b.acks, b.retry)
+	}
+}

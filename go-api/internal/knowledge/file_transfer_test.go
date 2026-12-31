@@ -140,6 +140,30 @@ func TestTransferArchiveBudget(t *testing.T) {
 	if err != nil || len(parts) != 2 || parts[0].Name != "one" || parts[1].Path != "a/two" || len(parts[0].Data) != 1600 {
 		t.Fatal("archive contents", err)
 	}
+	// A valid directory need not imply readable members. A damaged second
+	// member must invalidate the folder, including the first decoded file.
+	corrupt := bytes.Clone(buf.Bytes())
+	dir, err := zip.NewReader(bytes.NewReader(corrupt), int64(len(corrupt)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset, err := dir.File[2].DataOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrupt[offset] = 7 // reserved DEFLATE block type
+	other, err := s.Prepare(ctx, "owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Receive(ctx, other.ID, other.Token, domain.TransferFile{Name: "damaged.zip", Data: corrupt}); err != nil {
+		t.Fatal(err)
+	}
+	parts, err = s.Load(ctx, "owner", other.ID, true, 4096)
+	transferError(t, err, "upload_archive_invalid")
+	if len(parts) != 0 {
+		t.Fatal("partial archive returned")
+	}
 }
 
 type transferBlobs struct {
