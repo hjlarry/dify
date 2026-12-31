@@ -17,7 +17,7 @@ var (
 
 // Find the maximum log probability path over dictionary edges. Unknown
 // runs of single characters are segmented with the four-state model.
-func (l *lexicon) cut(block string, emit func(string)) {
+func (l *lexicon) segment(block string, emit, unknown func(string)) {
 	offsets := make([]int, 0, len(block)+1)
 	for i := range block {
 		offsets = append(offsets, i)
@@ -52,14 +52,7 @@ func (l *lexicon) cut(block string, emit func(string)) {
 			}
 			return
 		}
-		for _, part := range fragments.FindAllString(text, -1) {
-			c, _ := utf8.DecodeRuneInString(part)
-			if c >= '一' && c <= '鿕' {
-				l.splitHan([]rune(part), emit)
-			} else {
-				emit(part)
-			}
-		}
+		unknown(text)
 	}
 	pending := 0
 	for i := 0; i < n; i = next[i] {
@@ -70,6 +63,19 @@ func (l *lexicon) cut(block string, emit func(string)) {
 		}
 	}
 	flush(pending, n)
+}
+
+func (l *lexicon) cut(block string, emit func(string)) {
+	l.segment(block, emit, func(text string) {
+		for _, part := range fragments.FindAllString(text, -1) {
+			c, _ := utf8.DecodeRuneInString(part)
+			if c >= '一' && c <= '鿕' {
+				l.splitHan([]rune(part), emit)
+			} else {
+				emit(part)
+			}
+		}
+	})
 }
 
 // The model's state order is B, E, M, S. On equal costs Jieba takes

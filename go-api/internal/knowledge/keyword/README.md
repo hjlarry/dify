@@ -29,3 +29,16 @@ SHA-256 digests before installing files. To refresh the small comparison
 fixture, use the pinned API environment to run `testdata/tencent.py`.
 The normal TF-IDF path still omits single-character tokens. Tencent uses
 the full Jieba stream with its own stop words and case-sensitive hashes.
+
+## Oracle Text
+
+`testdata/oracle.py` exports Jieba 0.42.1 part-of-speech tags and Viterbi
+parameters under the same MIT license as the dictionary. It retains only
+the word classes used by the 1.21.1 Oracle driver. The English path filters
+the alphanumeric entries in NLTK's English stopwords corpus after punctuation
+removal. The reference package is `corpora/stopwords.zip` with SHA-256
+`48c0e52d8b52546e827f53761fb30300c0ab94f70660d28bd65ba0a86270946b`.
+
+To reproduce the data run `testdata/oracle.py` with the 1.21.1 environment
+and both `punkt_tab` and `stopwords` available to NLTK. The comparison
+fixture records the bound `CONTAINS` expression before Oracle evaluates it.
