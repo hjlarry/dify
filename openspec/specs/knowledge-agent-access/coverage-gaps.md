@@ -22,8 +22,6 @@ not listed here is referenced by at least one test (`spec: knowledge-agent-acces
 | Connection ended while being edited        | partial  | Web message for this failure not asserted                                                  |
 | What a connection shows                    | partial  | The newest-first order is not asserted                                                     |
 | Non-admin                                  | partial  | Web hiding of the section for non-admins not asserted on its own                           |
-| Same answer whatever the reason            | partial  | No single test compares the error for all four reasons                                     |
-| Condition restored                         | partial  | Turning personal agents back on is not asserted on its own                                 |
 | Token lifetimes                            | partial  | The 1-hour lifetime is not asserted by advancing a clock                                   |
 | Authorization code limits                  | partial  | The 60-second lifetime is not asserted                                                     |
 | A connection exceeds its minute budget     | untested | No test drives the MCP endpoint past the per-token limit or asserts 429 + `Retry-After`    |

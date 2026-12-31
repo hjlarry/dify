@@ -245,3 +245,143 @@ func TestKnowledgeFSDiscovery(t *testing.T) {
 	d.start("api")
 	check(true, true)
 }
+
+// spec: knowledge-agent-access/narrow-a-connection
+// spec: knowledge-agent-access/delete-a-personal-token
+// spec: knowledge-agent-access/switch-the-workspace-off-and-on
+// spec: knowledge-agent-access/sharing-is-withdrawn
+// spec: knowledge-agent-access/personal-agents-turned-off-for-one-knowledge-base
+// spec: knowledge-agent-access/a-knowledge-base-the-member-can-read-but-did-not-choose
+// spec: knowledge-agent-access/member-leaves-the-workspace
+// spec: knowledge-agent-access/same-answer-whatever-the-reason
+// spec: knowledge-agent-access/a-change-applies-to-the-next-request
+// spec: knowledge-agent-access/condition-restored
+// spec: knowledge-agent-access/revoked-personal-token
+func TestKnowledgeMCPAccessChanges(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	a, b, remote := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	var reads atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/internal/knowledge-spaces/product-summaries/batch":
+			var req struct {
+				IDs []string `json:"knowledgeSpaceIds"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Error(err)
+			}
+			var items []object
+			for _, id := range req.IDs {
+				items = append(items, object{"knowledgeSpaceId": id, "name": "Docs", "slug": "docs", "revision": 1})
+			}
+			_ = json.NewEncoder(w).Encode(object{"items": items})
+		case "/knowledge-spaces/" + remote + "/logical-documents":
+			reads.Add(1)
+			io.WriteString(w, `{"data":[]}`)
+		default:
+			t.Error(r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	d.enableSpaces(server.URL, spaceKey(t))
+	d.start("api")
+	d.Login()
+	d.cutoverSpaces(db)
+	d.seedSpace(db, a, uuid.NewString())
+	const base = "knowledge-fs/agent-access"
+	const path = "/openapi/v1/mcp/knowledge"
+	issue := func() object {
+		return d.JSON("POST", base+"/tokens", object{"name": "Local", "knowledge_base_ids": []string{a}}, 201)
+	}
+	tokenInfo := issue()
+	token := tokenInfo["token"].(string)
+	grant := base + "/grants/" + tokenInfo["grant"].(object)["id"].(string)
+	request := func(name string, args object) object {
+		return object{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": object{"name": name, "arguments": args}}
+	}
+	documents := request("list_documents", object{"knowledgeBaseId": b})
+	check := func(visible, chosen bool) {
+		t.Helper()
+		before := reads.Load()
+		got := d.json(token, "POST", path, documents, 200)["result"].(object)
+		if visible {
+			if got["isError"] == true || !reflect.DeepEqual(got["structuredContent"].(object)["documents"], []any{}) || reads.Load() != before+1 {
+				t.Fatal(got)
+			}
+		} else {
+			text := "Knowledge base " + b + " is not available to this connection. Call list_knowledge_bases to see the ones you can use."
+			if got["isError"] != true || got["structuredContent"] != nil || got["content"].([]any)[0].(object)["text"] != text || reads.Load() != before {
+				t.Fatal(got)
+			}
+		}
+		list := d.json(token, "POST", path, request("list_knowledge_bases", object{}), 200)["result"].(object)["structuredContent"].(object)
+		rows := list["knowledgeBases"].([]any)
+		ids := map[string]bool{}
+		for _, row := range rows {
+			ids[row.(object)["id"].(string)] = true
+		}
+		want := map[string]bool{a: true}
+		if visible {
+			want[b] = true
+		}
+		if len(rows) != len(want) || !reflect.DeepEqual(ids, want) {
+			t.Fatal(list)
+		}
+		if chosen && !visible {
+			if note, _ := list["note"].(string); !strings.HasPrefix(note, "1 knowledge base(s)") {
+				t.Fatal(list)
+			}
+		} else if list["note"] != nil {
+			t.Fatal(list)
+		}
+	}
+	check(false, false) // Does not exist.
+	d.seedSpace(db, b, remote)
+	check(false, false) // Readable by the member but never chosen.
+	d.JSON("PATCH", grant, object{"knowledge_base_ids": []string{a, b}}, 200)
+	check(true, true)
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET visibility='only_me', owner_account_id=gen_random_uuid() WHERE id=$1`, b)
+	check(false, true)
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET owner_account_id=$2 WHERE id=$1`, b, d.Account)
+	check(true, true)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_external_access_policies(tenant_id,control_space_id,personal_agent_enabled) VALUES($1,$2,false)`, d.Tenant, b)
+	check(false, true)
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_external_access_policies SET personal_agent_enabled=true WHERE control_space_id=$1`, b)
+	check(true, true)
+	d.JSON("PATCH", grant, object{"knowledge_base_ids": []string{a}}, 200)
+	check(false, false)
+	d.JSON("PATCH", grant, object{"knowledge_base_ids": []string{a, b}}, 200)
+	d.JSON("PATCH", base+"/workspace", object{"enabled": false}, 200)
+	if got := d.json(token, "POST", path, documents, 403); got["error"] != "agent_access_disabled" {
+		t.Fatal(got)
+	}
+	d.JSON("PATCH", base+"/workspace", object{"enabled": true}, 200)
+	check(true, true)
+
+	rejected := func(value string) {
+		t.Helper()
+		before := reads.Load()
+		raw, h := d.service(value, "POST", path, documents, 401)
+		if !strings.Contains(h.Get("WWW-Authenticate"), `error="invalid_token"`) || strings.Contains(string(raw), "documents") || reads.Load() != before {
+			t.Fatal("invalid token exposed knowledge data")
+		}
+	}
+	d.JSON("DELETE", grant, nil, 204)
+	rejected(token)
+	first, second := issue()["token"].(string), issue()["token"].(string)
+	list := request("list_knowledge_bases", object{})
+	d.service(first, "POST", path, list, 200)
+	d.service(second, "POST", path, list, 200)
+	pgtest.Exec(t, db, `UPDATE accounts SET status='banned' WHERE id=$1`, d.Account)
+	rejected(first)
+	rejected(second)
+	pgtest.Exec(t, db, `UPDATE accounts SET status='active' WHERE id=$1`, d.Account)
+	d.service(first, "POST", path, list, 200)
+	d.service(second, "POST", path, list, 200)
+	pgtest.Exec(t, db, `DELETE FROM tenant_account_joins WHERE tenant_id=$1 AND account_id=$2`, d.Tenant, d.Account)
+	rejected(first)
+	rejected(second)
+}
