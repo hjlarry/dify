@@ -19,9 +19,11 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
-	"dry-run":  runSpaceRegistration,
-	"register": runSpaceRegistration,
-	"repair":   runSpaceRegistration,
+	"workspace-delete-request":  runSpaceCleanup,
+	"workspace-delete-finalize": runSpaceCleanup,
+	"dry-run":                   runSpaceRegistration,
+	"register":                  runSpaceRegistration,
+	"repair":                    runSpaceRegistration,
 }
 
 func runSpaceManagement(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
@@ -98,4 +100,58 @@ func runSpaceRegistration(ctx context.Context, cfg config.Config, _ *slog.Logger
 		return spaceOutput(map[string]any{"control_space_id": id, "state": "active"})
 	}
 	return fmt.Errorf("unknown management command %s", action)
+}
+
+func runSpaceCleanup(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	id := f.String("tenant-id", "", "workspace UUID")
+	apply := f.Bool("apply", false, "persist cleanup changes")
+	finalize := spaceAction(command) == "workspace-delete-finalize"
+	var ack bool
+	if finalize {
+		f.BoolVar(&ack, "acknowledge-control-plane-purge", false, "confirm permanent local removal of terminal spaces")
+	}
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	tenant, err := uuid.Parse(*id)
+	if err != nil || f.NArg() != 0 {
+		return errors.New("expected --tenant-id UUID")
+	}
+	if finalize && *apply && !ack {
+		return errors.New("--apply requires --acknowledge-control-plane-purge")
+	}
+	conn, err := maintenanceDB(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	store := repo.Store{Pool: conn.PG}
+	result := map[string]any{"apply": *apply, "tenant_id": tenant.String()}
+	switch {
+	case finalize:
+		n, err := store.FinalizeWorkspaceCleanup(ctx, tenant.String(), *apply)
+		if err != nil {
+			return err
+		}
+		if *apply {
+			result["purged_control_spaces"] = n
+		} else {
+			result["ready"] = true
+		}
+	case *apply:
+		ids, commands, err := store.RequestWorkspaceCleanup(ctx, tenant.String())
+		if err != nil {
+			return err
+		}
+		result["control_space_ids"], result["operation_ids"] = ids, commands
+	default:
+		counts, err := store.ControlSpaceCounts(ctx, tenant.String())
+		if err != nil {
+			return err
+		}
+		result["by_state"], result["total"] = counts.States, counts.Total
+	}
+	return spaceOutput(result)
 }

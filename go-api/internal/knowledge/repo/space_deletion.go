@@ -33,8 +33,12 @@ func queueSpaceDeletion(ctx context.Context, q *sqlc.Queries, p sqlc.StartSpaceD
 	if n != 1 {
 		return domain.ErrProductConflict
 	}
-	if err := q.RevokeSpaceOnlyKeys(ctx, sqlc.RevokeSpaceOnlyKeysParams{Tenant: p.Tenant, Control: p.Control}); err != nil {
+	return detachSpaceKeys(ctx, q, p.Tenant, p.Control)
+}
+
+func detachSpaceKeys(ctx context.Context, q *sqlc.Queries, tenant, control string) error {
+	if err := q.RevokeSpaceOnlyKeys(ctx, sqlc.RevokeSpaceOnlyKeysParams{Tenant: tenant, Control: control}); err != nil {
 		return err
 	}
-	return q.DetachSpaceFromKeys(ctx, sqlc.DetachSpaceFromKeysParams{Tenant: p.Tenant, Control: p.Control})
+	return q.DetachSpaceFromKeys(ctx, sqlc.DetachSpaceFromKeysParams{Tenant: tenant, Control: control})
 }

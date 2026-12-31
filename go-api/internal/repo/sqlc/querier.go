@@ -676,6 +676,7 @@ type Querier interface {
 	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
 	FindConnectionRevision(ctx context.Context, arg FindConnectionRevisionParams) (string, error)
 	FindDebugConversation(ctx context.Context, arg FindDebugConversationParams) (string, error)
+	FindDeletionRequest(ctx context.Context, arg FindDeletionRequestParams) (FindDeletionRequestRow, error)
 	FindMCPClient(ctx context.Context, arg FindMCPClientParams) (FindMCPClientRow, error)
 	FindMCPTokenGrant(ctx context.Context, digest string) (string, error)
 	FindManagementSpace(ctx context.Context, arg FindManagementSpaceParams) ([]FindManagementSpaceRow, error)
@@ -967,6 +968,7 @@ type Querier interface {
 	LockMCPRefresh(ctx context.Context, arg LockMCPRefreshParams) (LockMCPRefreshRow, error)
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
 	LockMaintenanceUploads(ctx context.Context, arg LockMaintenanceUploadsParams) ([]LockMaintenanceUploadsRow, error)
+	LockManagedSpaces(ctx context.Context, tenant string) ([]LockManagedSpacesRow, error)
 	LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error)
 	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
 	// Upgraded databases may have duplicate legacy rows and no unique index.
@@ -1243,16 +1245,25 @@ type Querier interface {
 	PublishedCallExecution(ctx context.Context, arg PublishedCallExecutionParams) (string, error)
 	PublishedConversationAgent(ctx context.Context, arg PublishedConversationAgentParams) (PublishedConversationAgentRow, error)
 	PublishedVersions(ctx context.Context, arg PublishedVersionsParams) ([]PublishedVersionsRow, error)
+	PurgeAppSpaces(ctx context.Context, tenant string) error
 	// Only explicit retirement creates a purge request. A historical archive by
 	// itself is not a request to delete anything. The remote cleanup worker
 	// removes bindings and home rows only after the backend acknowledges them.
 	PurgeArchivedAgents(ctx context.Context) (int64, error)
+	PurgeDeletedSpaces(ctx context.Context, tenant string) (int64, error)
 	PurgeExpiredMCPRefresh(ctx context.Context, grantID string) error
 	PurgeExpiredMessages(ctx context.Context, ids []string) (int64, error)
 	// A tool node can belong to another app in the same workspace.
 	PurgeExpiredRuns(ctx context.Context, ids []string) (PurgeExpiredRunsRow, error)
 	PurgeIdleMCPClients(ctx context.Context) error
 	PurgePluginUpgrades(ctx context.Context) error
+	PurgeSpaceAudits(ctx context.Context, tenant string) error
+	PurgeSpaceCredentials(ctx context.Context, tenant string) error
+	PurgeSpaceOperations(ctx context.Context, tenant string) error
+	PurgeSpacePermissions(ctx context.Context, tenant string) error
+	PurgeSpacePolicies(ctx context.Context, tenant string) error
+	PurgeSpaceReservations(ctx context.Context, tenant string) error
+	PurgeSpaceRevisions(ctx context.Context, tenant string) error
 	PurgeTraceBatches(ctx context.Context, ids []string) error
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
 	PurgeTraceRuns(ctx context.Context, ids []string) error

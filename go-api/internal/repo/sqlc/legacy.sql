@@ -1484,3 +1484,29 @@ CREATE TABLE public.provider_orders (
 );
 ALTER TABLE ONLY public.provider_orders
     ADD CONSTRAINT provider_order_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.knowledge_fs_api_credentials (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    control_space_id uuid NOT NULL,
+    credential_hash character varying(255) NOT NULL,
+    credential_prefix character varying(32) NOT NULL,
+    credential_last4 character varying(4) NOT NULL,
+    principal character varying(255) NOT NULL,
+    allowed_actions json NOT NULL,
+    status character varying(32) DEFAULT 'active'::character varying NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    expires_at timestamp without time zone,
+    last_used_at timestamp without time zone,
+    created_by_account_id uuid,
+    revoked_at timestamp without time zone,
+    revoked_by_account_id uuid,
+    revoke_reason character varying(255),
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT knowledge_fs_api_credentials_kfs_api_credential_revisio_684b CHECK ((revision >= 0))
+);
+ALTER TABLE ONLY public.knowledge_fs_api_credentials
+    ADD CONSTRAINT kfs_api_credential_hash_uq UNIQUE (credential_hash);
+ALTER TABLE ONLY public.knowledge_fs_api_credentials
+    ADD CONSTRAINT kfs_api_credential_pkey PRIMARY KEY (id);
