@@ -31,7 +31,7 @@ func (p Packages) Download(ctx context.Context, id string, release *domain.Relea
 		if !domain.ValidIdentifier(id) {
 			return nil, domain.ErrInvalid
 		}
-		target = strings.TrimRight(p.MarketplaceURL, "/") + "/api/v1/plugins/download-url?unique_identifier=" + url.QueryEscape(id)
+		target = p.packageURL(id)
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
 	if err != nil {
@@ -58,9 +58,11 @@ func (p Packages) Download(ctx context.Context, id string, release *domain.Relea
 	return b, nil
 }
 
+func (p Packages) packageURL(id string) string {
+	return strings.TrimRight(p.MarketplaceURL, "/") + "/api/v1/plugins/download-url?unique_identifier=" + url.QueryEscape(id)
+}
+
 func (p Packages) marketplace(ctx context.Context, path string, body domain.Object, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	b, err := json.Marshal(body)
 	if err != nil {
 		return domain.ErrInvalid
@@ -70,6 +72,13 @@ func (p Packages) marketplace(ctx context.Context, path string, body domain.Obje
 		return domain.ErrInvalid
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return p.fetchManifest(req, out)
+}
+
+func (p Packages) fetchManifest(req *http.Request, out any) error {
+	ctx, cancel := context.WithTimeout(req.Context(), 30*time.Second)
+	defer cancel()
+	req = req.WithContext(ctx)
 	req.Header.Set("X-Dify-Version", "1.21.1")
 	res, err := p.HTTP.Do(req)
 	if err != nil {
@@ -167,6 +176,50 @@ func (p Packages) Search(ctx context.Context, query, category string, page, limi
 			hit.AuthorizedCategory = v.Verification.Category
 		}
 		out.Plugins = append(out.Plugins, hit)
+	}
+	return out, nil
+}
+
+// UpgradeSnapshots reads the global snapshot once per scheduled window. A
+// non-nil list requests just the plugins absent from the one-hour cache.
+func (p Packages) UpgradeSnapshots(ctx context.Context, ids []string) ([]domain.UpgradeSnapshot, error) {
+	if ids != nil {
+		versions, err := p.Latest(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]domain.UpgradeSnapshot, 0, len(versions))
+		for _, v := range versions {
+			org, name, _ := strings.Cut(v.PluginID, "/")
+			snapshot := domain.UpgradeSnapshot{Org: org, Name: name, PluginID: v.PluginID, Version: v.Version, Identifier: v.Identifier, PackageURL: p.packageURL(v.Identifier)}
+			if snapshot.Valid() {
+				out = append(out, snapshot)
+			}
+		}
+		return out, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(p.MarketplaceURL, "/")+"/api/v1/dist/plugins/manifest.json", nil)
+	if err != nil {
+		return nil, domain.ErrInvalid
+	}
+	manifest := &struct {
+		Plugins []domain.UpgradeSnapshot `json:"plugins"`
+	}{Plugins: []domain.UpgradeSnapshot{}}
+	if err := p.fetchManifest(req, &manifest); err != nil {
+		return nil, err
+	}
+	if manifest == nil || manifest.Plugins == nil {
+		return nil, domain.ErrProtocol
+	}
+	out := manifest.Plugins[:0]
+	for _, v := range manifest.Plugins {
+		v.PluginID = v.Org + "/" + v.Name
+		if v.Org == "" || v.Name == "" || v.Version == "" || v.Identifier == "" || v.PackageURL == "" {
+			return nil, domain.ErrProtocol
+		}
+		if v.Valid() {
+			out = append(out, v)
+		}
 	}
 	return out, nil
 }

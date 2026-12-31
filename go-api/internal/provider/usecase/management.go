@@ -12,6 +12,7 @@ import (
 )
 
 type PackageSource interface {
+	UpgradeSnapshots(context.Context, []string) ([]domain.UpgradeSnapshot, error)
 	Latest(context.Context, []string) ([]domain.PluginVersion, error)
 	ToolPackages(context.Context, []domain.MarketplacePlugin) ([]domain.ToolPackage, error)
 	Search(ctx context.Context, query, category string, page, limit int) (domain.MarketplacePage, error)

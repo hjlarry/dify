@@ -220,6 +220,8 @@ type Store interface {
 	TriggerDraft(ctx context.Context, sc Scope, provider ID, id string) (*TriggerDraft, error)
 	RemovePluginCredentials(ctx context.Context, tenant, plugin string) error
 	InvalidatePluginCatalog(ctx context.Context, tenant string)
+	CachedUpgradeSnapshots(context.Context, []string) map[string]*UpgradeSnapshot
+	CacheUpgradeSnapshots(context.Context, map[string]*UpgradeSnapshot) error
 	CachedPluginVersions(context.Context, []string) map[string]*PluginVersion
 	CachePluginVersions(context.Context, []PluginVersion)
 	PluginAutoUpgrade(context.Context, string, string) (UpgradeSettings, error)
