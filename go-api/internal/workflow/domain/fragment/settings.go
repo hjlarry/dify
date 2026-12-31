@@ -2,7 +2,6 @@ package fragment
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -10,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	app "github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
@@ -54,16 +54,16 @@ func checkSettings(op Operation, index int) error {
 	if !ok {
 		const example = `an available editor node type (e.g. "start", "llm", "code", "end", "answer").`
 		if op.NodeType == "" {
-			return fmt.Errorf("Operation %d: missing node_type for %s. Specify "+example, index, op.Kind)
+			return errtext.Errorf("Operation %d: missing node_type for %s. Specify "+example, index, op.Kind)
 		}
 		typ := op.NodeType
 		if !safeKind.MatchString(typ) {
 			typ = "<invalid>"
 		}
-		return fmt.Errorf("Operation %d: unsupported node_type %q. Use "+example, index, typ)
+		return errtext.Errorf("Operation %d: unsupported node_type %q. Use "+example, index, typ)
 	}
 	if op.Kind == "node" && t.Type == "tool" {
-		return fmt.Errorf("Operation %d: use kind=tool with the discovered provider and tool.", index)
+		return errtext.Errorf("Operation %d: use kind=tool with the discovered provider and tool.", index)
 	}
 	fields := editable(t)
 	var invalid []string
@@ -80,11 +80,11 @@ func checkSettings(op Operation, index int) error {
 		}
 	}
 	if len(invalid) > 0 {
-		return fmt.Errorf("Operation %d (%s %s): unsupported config fields: %s. Put title and id at the operation level. Editable fields: %s.", index, op.Kind, t.Type, strings.Join(invalid, ", "), cmp.Or(strings.Join(fields, ", "), "none"))
+		return errtext.Errorf("Operation %d (%s %s): unsupported config fields: %s. Put title and id at the operation level. Editable fields: %s.", index, op.Kind, t.Type, strings.Join(invalid, ", "), cmp.Or(strings.Join(fields, ", "), "none"))
 	}
 	encoded, _ := pyjson.Ordered(jsonText(op.Config), "")
 	if utf8.RuneCountInString(encoded) > 24000 {
-		return fmt.Errorf("Operation %d: configuration is too large.", index)
+		return errtext.Errorf("Operation %d: configuration is too large.", index)
 	}
 	data := Object{"type": t.Type, "title": op.Title}
 	maps.Copy(data, op.Config)
@@ -100,7 +100,7 @@ func checkSettings(op Operation, index int) error {
 		if op.Kind == "update" && issue.Type == "missing" && len(issue.Location) > 1 && obj(raw) != nil && !slices.ContainsFunc(issue.Location, func(v any) bool { _, ok := v.(int); return ok }) {
 			continue
 		}
-		return fmt.Errorf("Operation %d: invalid %s setting (%s).", index, field, issue.Type)
+		return errtext.Errorf("Operation %d: invalid %s setting (%s).", index, field, issue.Type)
 	}
 	return nil
 }

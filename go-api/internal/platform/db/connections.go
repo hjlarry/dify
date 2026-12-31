@@ -11,6 +11,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -76,7 +77,7 @@ func (c *Connections) Ping(ctx context.Context) error {
 		return errors.New("PostgreSQL unavailable")
 	}
 	if c.Redis == nil || c.Redis.Ping(ctx).Err() != nil {
-		return errors.New("Redis unavailable")
+		return errtext.New("Redis unavailable")
 	}
 	return nil
 }

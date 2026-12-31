@@ -2,7 +2,6 @@ package fragment
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -10,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 func checkKeys(v any) error {
@@ -18,7 +19,7 @@ func checkKeys(v any) error {
 		for key, item := range x {
 			switch key {
 			case "api_key", "credential_id", "password", "secret", "__proto__", "constructor", "prototype":
-				return errors.New("Cannot set internal properties or credentials.")
+				return errtext.New("Cannot set internal properties or credentials.")
 			}
 			if err := checkKeys(item); err != nil {
 				return err
@@ -82,7 +83,7 @@ func initialValue(typ string, value any) (any, error) {
 			return cloneValue(items), nil
 		}
 	}
-	return nil, fmt.Errorf("Initial value does not match %s.", typ)
+	return nil, errtext.Errorf("Initial value does not match %s.", typ)
 }
 
 func variableType(t string) bool {
@@ -102,11 +103,11 @@ func (g *draftGraph) addVariable(op Operation) (string, error) {
 	}
 	name := text(cfg["name"])
 	if !variableName.MatchString(name) {
-		return "", errors.New("Variable name must start with a letter or underscore and use letters, digits or _.")
+		return "", errtext.New("Variable name must start with a letter or underscore and use letters, digits or _.")
 	}
 	desc, ok := cfg["description"].(string)
 	if _, exists := cfg["description"]; exists && (!ok || utf8.RuneCountInString(desc) > 255) {
-		return "", errors.New("Variable description must be a string up to 255 characters.")
+		return "", errtext.New("Variable description must be a string up to 255 characters.")
 	}
 	scope, sok := cfg["scope"].(string)
 	typ, tok := cfg["value_type"].(string)
@@ -116,17 +117,17 @@ func (g *draftGraph) addVariable(op Operation) (string, error) {
 		sourceOK = true
 	}
 	if !sok || !tok || !sourceOK {
-		return "", errors.New("Variable scope, value_type and value_source must be strings.")
+		return "", errtext.New("Variable scope, value_type and value_source must be strings.")
 	}
 	if scope == "environment" && typ != "string" && typ != "number" {
-		return "", errors.New("Environment variables only support string and number; secret variables are disallowed.")
+		return "", errtext.New("Environment variables only support string and number; secret variables are disallowed.")
 	}
 	if scope != "loop" && src != "constant" {
-		return "", errors.New("Only loop variables support a variable initial value.")
+		return "", errtext.New("Only loop variables support a variable initial value.")
 	}
 	if scope == "loop" {
 		if op.ID == "" || global(op.ID) || op.ID == "rag" {
-			return "", errors.New("Loop variables require a loop container.")
+			return "", errtext.New("Loop variables require a loop container.")
 		}
 		return g.addLoopVariable(op.ID, name, typ, src, cfg["value"])
 	}
@@ -138,15 +139,15 @@ func (g *draftGraph) addVariable(op Operation) (string, error) {
 		label = "Environment"
 	case "conversation":
 		if !g.chat {
-			return "", errors.New("Conversation variables require Chatflow.")
+			return "", errtext.New("Conversation variables require Chatflow.")
 		}
 		if !variableType(typ) {
-			return "", errors.New("Unsupported conversation variable type.")
+			return "", errtext.New("Unsupported conversation variable type.")
 		}
 		vars = &g.conversation
 		label = "Conversation"
 	default:
-		return "", errors.New("Variable scope must be loop, conversation or environment.")
+		return "", errtext.New("Variable scope must be loop, conversation or environment.")
 	}
 	if slices.ContainsFunc(*vars, func(v Variable) bool { return v.Name == name }) {
 		return "", fmt.Errorf("%s variable already exists: %s", label, name)
@@ -165,25 +166,25 @@ func (g *draftGraph) addLoopVariable(id, name, typ, src string, value any) (stri
 		return "", err
 	}
 	if n.Kind() != "loop" {
-		return "", errors.New("Loop variables require a loop container.")
+		return "", errtext.New("Loop variables require a loop container.")
 	}
 	if !variableType(typ) {
-		return "", errors.New("Unsupported loop variable type.")
+		return "", errtext.New("Unsupported loop variable type.")
 	}
 	vars := list(n.Data["loop_variables"])
 	if _, ok := n.Data["loop_variables"]; ok && vars == nil {
-		return "", errors.New("Malformed loop variables list.")
+		return "", errtext.New("Malformed loop variables list.")
 	}
 	for _, v := range vars {
 		if obj(v)["label"] == name {
-			return "", fmt.Errorf("Loop variable already exists: %s", name)
+			return "", errtext.Errorf("Loop variable already exists: %s", name)
 		}
 	}
 	switch src {
 	case "variable":
 		path := pathParts(value)
 		if len(path) < 2 || len(path) > 8 || slices.Contains(path, "") {
-			return "", errors.New("Variable-initialized loop variables require a [node, output] selector.")
+			return "", errtext.New("Variable-initialized loop variables require a [node, output] selector.")
 		}
 		path[0] = g.resolve(path[0])
 		value = arrayOf(path...)
@@ -193,7 +194,7 @@ func (g *draftGraph) addLoopVariable(id, name, typ, src string, value any) (stri
 			return "", err
 		}
 	default:
-		return "", errors.New("Loop variable value_source must be constant or variable.")
+		return "", errtext.New("Loop variable value_source must be constant or variable.")
 	}
 	n.Data["loop_variables"] = append(vars, Object{"id": uuid.NewString(), "label": name, "var_type": typ, "value_type": src, "value": value})
 	return n.ID, nil
@@ -201,7 +202,7 @@ func (g *draftGraph) addLoopVariable(id, name, typ, src string, value any) (stri
 
 func (g *draftGraph) replace(n *Node, old, next []string) error {
 	if len(old) < 2 || len(next) < 2 {
-		return errors.New("Expected two variable selectors.")
+		return errtext.New("Expected two variable selectors.")
 	}
 	old = slices.Clone(old)
 	next = slices.Clone(next)
@@ -215,18 +216,18 @@ func (g *draftGraph) replace(n *Node, old, next []string) error {
 	if n.Kind() == "assigner" {
 		before := list(n.Data["items"])
 		if before == nil {
-			return errors.New(invalidSettings)
+			return errtext.New(invalidSettings)
 		}
 		for i, v := range list(updated["items"]) {
 			dest, exists := obj(before[i])["variable_selector"]
 			if obj(v) == nil || !exists {
-				return errors.New(invalidSettings)
+				return errtext.New(invalidSettings)
 			}
 			obj(v)["variable_selector"] = dest
 		}
 	}
 	if jsonText(updated) == jsonText(n.Data) {
-		return errors.New("Consumer does not read that selector.")
+		return errtext.New("Consumer does not read that selector.")
 	}
 	n.Data = updated
 	return nil

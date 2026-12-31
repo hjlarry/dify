@@ -2,11 +2,12 @@ package fragment
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 // Editor holds only the request's working graph. A published preview is a
@@ -23,7 +24,7 @@ func NewEditor(d Draft, opts EditorOptions) (*Editor, error) {
 		return nil, err
 	}
 	if s.malformed() {
-		return nil, errors.New("Malformed initial canvas data.")
+		return nil, errtext.New("Malformed initial canvas data.")
 	}
 	e := &Editor{editState: s, published: s.draftGraph, original: map[string]bool{}}
 	for _, issue := range s.issues(nil) {

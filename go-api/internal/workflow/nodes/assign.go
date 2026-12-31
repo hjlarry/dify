@@ -3,9 +3,9 @@ package nodes
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -36,7 +36,7 @@ func asSelector(raw any) (engine.Selector, error) {
 }
 
 func missing(path engine.Selector) error {
-	return fmt.Errorf("Variable ['%s'] not found", strings.Join(path, "', '"))
+	return errtext.Errorf("Variable ['%s'] not found", strings.Join(path, "', '"))
 }
 
 func AssignV1(_ context.Context, in engine.Invocation, _ engine.Emit) (engine.Result, error) {
@@ -155,7 +155,7 @@ func (item assignment) apply(pool *engine.Pool) (bool, error) {
 	case arithmetic && kind.Numeric():
 	case arrayOp && kind.Array():
 	default:
-		return false, fmt.Errorf("Operation %s is not supported for type %s", op, kind)
+		return false, errtext.Errorf("Operation %s is not supported for type %s", op, kind)
 	}
 	raw := item.Value
 	switch {
@@ -178,15 +178,15 @@ func (item assignment) apply(pool *engine.Pool) (bool, error) {
 		if s, ok := raw.(string); ok && op == "set" && kind == engine.Object {
 			parsed, err := engine.DecodeValue(engine.Object, []byte(s))
 			if err != nil {
-				return false, errors.New("Invalid input value for object")
+				return false, errtext.New("Invalid input value for object")
 			}
 			raw = parsed.Raw()
 		}
 	default:
-		return false, fmt.Errorf("Input type %s is not supported for operation %s", item.Input, op)
+		return false, errtext.Errorf("Input type %s is not supported for operation %s", item.Input, op)
 	}
 	if kind == engine.ArrayFile && op != "clear" && op != "remove-first" && op != "remove-last" {
-		return false, errors.New("Invalid input value for file array")
+		return false, errtext.New("Invalid input value for file array")
 	}
 	value, err := assignValue(target.Value, op, raw)
 	if err != nil {

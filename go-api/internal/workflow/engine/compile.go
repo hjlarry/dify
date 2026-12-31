@@ -56,7 +56,7 @@ func (c Compiler) compile(raw []byte, entry string, single bool) (*Plan, error) 
 			}
 		}
 		if entry == "" {
-			return nil, errors.New("Unable to determine default root node ID from workflow graph")
+			return nil, &graphError{"Unable to determine default root node ID from workflow graph"}
 		}
 	}
 	h, err := normalize(graph.Nodes)

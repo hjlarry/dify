@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -95,7 +96,7 @@ func (g conditionGroup) evaluate(pool engine.Reader) ([]engine.Fields, []bool, b
 	for _, c := range g.Conditions {
 		v, ok := pool.Get(c.Selector)
 		if !ok {
-			return nil, nil, false, fmt.Errorf("Variable ['%s'] not found", strings.Join(c.Selector, "', '"))
+			return nil, nil, false, errtext.Errorf("Variable ['%s'] not found", strings.Join(c.Selector, "', '"))
 		}
 		actual := v.Raw()
 		var match bool
@@ -103,7 +104,7 @@ func (g conditionGroup) evaluate(pool engine.Reader) ([]engine.Fields, []bool, b
 		switch {
 		case v.Kind() == engine.ArrayFile && (c.Operator == "contains" || c.Operator == "not contains" || c.Operator == "all of"):
 			if c.Sub == nil {
-				return nil, nil, false, errors.New("Sub variable is required")
+				return nil, nil, false, errtext.New("Sub variable is required")
 			}
 			match, err = c.Sub.evaluate(actual.([]any))
 		case c.Operator == "exists" || c.Operator == "not exists":
@@ -186,7 +187,7 @@ func (g fileConditions) evaluate(files []any) (bool, error) {
 		expected := c.Value
 		if c.Key == "extension" {
 			if _, ok := expected.(string); !ok {
-				return false, errors.New("Expected value must be a string when key is FileAttribute.EXTENSION")
+				return false, errtext.New("Expected value must be a string when key is FileAttribute.EXTENSION")
 			}
 			expected = extension(expected)
 		}

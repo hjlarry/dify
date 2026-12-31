@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/huaweicloud/huaweicloud-sdk-go-obs/obs"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type obsBucket struct {
@@ -65,7 +67,7 @@ func obsError(ctx context.Context, err error, create bool) error {
 			return fs.ErrPermission
 		}
 	}
-	return errors.New("Huawei OBS operation failed")
+	return errtext.New("Huawei OBS operation failed")
 }
 func (s obsBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {
 	c, err := s.client(ctx)

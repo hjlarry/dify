@@ -1,8 +1,7 @@
 package domain
 
 import (
-	"errors"
-
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
@@ -29,6 +28,6 @@ type AgentObservation struct {
 }
 
 var (
-	ErrToolCall       = errors.New("Agent tool invocation failed.")
-	ErrToolPermission = errors.New("File permission denied.")
+	ErrToolCall       = errtext.New("Agent tool invocation failed.")
+	ErrToolPermission = errtext.New("File permission denied.")
 )

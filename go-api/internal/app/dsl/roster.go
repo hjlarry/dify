@@ -5,11 +5,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"io"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	skill "github.com/langgenius/dify/go-api/internal/skill/domain"
 )
 
@@ -40,7 +40,7 @@ type rosterIndex struct {
 	Icons   []agentMember `json:"icons,omitempty"`
 }
 
-var ErrAgentSize = errors.New("Roster Agent package exceeds the size limit")
+var ErrAgentSize = errtext.New("Roster Agent package exceeds the size limit")
 
 // Limit the entire archive including central directory and ZIP headers.
 type packageWriter struct {

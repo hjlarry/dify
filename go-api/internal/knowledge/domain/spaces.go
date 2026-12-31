@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 // SpaceQuery references an external control space. The adapter resolves
@@ -73,7 +75,7 @@ func SpaceFilters(raw Object) (Object, error) {
 			return nil, errors.New("Invalid knowledge retrieval filters")
 		}
 		if seen[key] {
-			return nil, errors.New("Duplicate knowledge retrieval filter")
+			return nil, errtext.New("Duplicate knowledge retrieval filter")
 		}
 		seen[key] = true
 		if value != nil {

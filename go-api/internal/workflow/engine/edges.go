@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -47,7 +46,7 @@ func (h hierarchy) prepareEdges(raw []map[string]any) ([]Edge, error) {
 			continue
 		}
 		if _, ok := raw[i]["id"]; ok {
-			return nil, errors.New("Graph edge ID must be a non-empty string")
+			return nil, &graphError{"Graph edge ID must be a non-empty string"}
 		}
 		owner := scopes[i]
 		for j := max(i, next[owner]); ; j++ {

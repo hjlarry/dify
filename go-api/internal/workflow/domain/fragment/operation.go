@@ -4,12 +4,13 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 const MaxOperations = 64
@@ -84,7 +85,7 @@ func parseOperation(input Object) (Operation, error) {
 }
 
 func invalidOperation(path, problem string) error {
-	return fmt.Errorf("Invalid canvas operation (%s): %s.", cmp.Or(path, "schema"), problem)
+	return errtext.Errorf("Invalid canvas operation (%s): %s.", cmp.Or(path, "schema"), problem)
 }
 
 // Model feedback contains only known operation fields and list indexes.

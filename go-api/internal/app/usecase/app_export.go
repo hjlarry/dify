@@ -11,6 +11,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	skill "github.com/langgenius/dify/go-api/internal/skill/domain"
 )
 
@@ -286,7 +287,7 @@ type temporaryPackage struct{ *os.File }
 
 func (f temporaryPackage) Close() error { return errors.Join(f.File.Close(), os.Remove(f.Name())) }
 
-var ErrCreatorsDisabled = errors.New("Creators Platform features are not enabled")
+var ErrCreatorsDisabled = errtext.New("Creators Platform features are not enabled")
 
 func (s *Service) PublishToCreators(ctx context.Context, sc domain.Scope) (string, error) {
 	sc, err := s.AuthorizeExport(ctx, sc, true)

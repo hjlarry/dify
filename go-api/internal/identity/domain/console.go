@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 var (
@@ -18,8 +20,8 @@ var (
 	ErrBanned         = Reject(400, "account_banned", "Account is banned.")
 	ErrNoWorkspace    = errors.New("workspace not found, please contact system admin to invite you to join in a workspace")
 	ErrNotLinked      = Reject(403, "account_not_link_tenant", "Account not link tenant")
-	ErrRefresh        = errors.New("Invalid refresh token")
-	ErrRefreshAccount = errors.New("Invalid account")
+	ErrRefresh        = errtext.New("Invalid refresh token")
+	ErrRefreshAccount = errtext.New("Invalid account")
 	ErrSetupDone      = Reject(403, "already_setup", "Dify has been successfully installed. Please refresh the page or return to the dashboard homepage.")
 	ErrInitRequired   = Reject(401, "not_init_validated", "Init validation has not been completed yet. Please proceed with the init validation process first.")
 	ErrNotSetup       = Reject(401, "not_setup", "Dify has not been initialized and installed yet. Please proceed with the initialization and installation process first.")

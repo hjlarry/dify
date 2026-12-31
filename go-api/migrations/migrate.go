@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 const (
@@ -76,7 +78,7 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
 		}
 		if !ledger {
 			if mode == Check {
-				return errors.New("Go migrations have not been applied")
+				return errtext.New("Go migrations have not been applied")
 			}
 			if _, err := tx.Exec(ctx, `CREATE TABLE public.go_schema_migrations(
      name text PRIMARY KEY, checksum bytea NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()

@@ -1,13 +1,13 @@
 package adapter
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/walltime"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -18,7 +18,7 @@ func toolZone(name string) (*time.Location, error) {
 	}
 	zone, err := time.LoadLocation(name)
 	if err != nil || name == "Local" {
-		return nil, fmt.Errorf("Invalid timezone: '%s'", name)
+		return nil, errtext.Errorf("Invalid timezone: '%s'", name)
 	}
 	return zone, nil
 }
@@ -99,16 +99,16 @@ func timeTool(name string, args engine.Fields, now time.Time) (string, error) {
 		}
 		ts, err := strconv.ParseFloat(fmt.Sprint(args["timestamp"]), 64)
 		if err != nil || math.IsNaN(ts) || ts < -62135683200 || ts > 253402387200 {
-			return "", errors.New("Invalid timestamp")
+			return "", errtext.New("Invalid timestamp")
 		}
 		seconds, fraction := math.Modf(ts)
 		t := time.Unix(int64(seconds), int64(math.RoundToEven(fraction*1e6))*1000).In(loc)
 		if t.Year() < 1 || t.Year() > 9999 {
-			return "", errors.New("Invalid timestamp")
+			return "", errtext.New("Invalid timestamp")
 		}
 		return t.Format(time.DateTime), nil
 	}
-	return "", errors.New("Unknown time tool")
+	return "", errtext.New("Unknown time tool")
 }
 
 var timeLayouts = map[byte]string{

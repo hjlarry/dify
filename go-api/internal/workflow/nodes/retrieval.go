@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -213,7 +214,7 @@ func (c retrievalConfig) inputs(r engine.Reader, spaces bool) (string, []engine.
 			if spaces {
 				return "", nil, spaceError("Agent Knowledge Base query variable must be a string")
 			}
-			return "", nil, errors.New("Query variable is not string type.")
+			return "", nil, errtext.New("Query variable is not string type.")
 		default:
 			query = value.Text()
 		}
@@ -232,7 +233,7 @@ func (c retrievalConfig) inputs(r engine.Reader, spaces bool) (string, []engine.
 			if spaces {
 				return "", nil, spaceError("Agent Knowledge Base query attachment variable must be a file or array of files")
 			}
-			return "", nil, errors.New("Attachments variable is not array file or file type.")
+			return "", nil, errtext.New("Attachments variable is not array file or file type.")
 		}
 	}
 	return query, files, nil

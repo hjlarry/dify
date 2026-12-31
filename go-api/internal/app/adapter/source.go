@@ -2,7 +2,6 @@ package adapter
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -10,10 +9,11 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/app/dsl"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 )
 
-var errFetch = errors.New("Could not fetch the exported app")
+var errFetch = errtext.New("Could not fetch the exported app")
 
 type Remote struct{ client *http.Client }
 

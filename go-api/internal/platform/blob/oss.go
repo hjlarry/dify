@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/aliyun/aliyun-oss-go-sdk/oss"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type aliyunBucket struct {
@@ -32,7 +34,7 @@ func openAliyun() (Store, error) {
 	if os.Getenv("ALIYUN_OSS_AUTH_VERSION") == "v4" {
 		region := os.Getenv("ALIYUN_OSS_REGION")
 		if region == "" {
-			return nil, errors.New("Aliyun OSS v4 requires a region")
+			return nil, errtext.New("Aliyun OSS v4 requires a region")
 		}
 		opts = append(opts, oss.AuthVersion(oss.AuthV4), oss.Region(region))
 	}
@@ -73,7 +75,7 @@ func aliyunError(err error, create bool) error {
 			return fs.ErrPermission
 		}
 	}
-	return errors.New("Aliyun OSS operation failed")
+	return errtext.New("Aliyun OSS operation failed")
 }
 
 func (s aliyunBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {

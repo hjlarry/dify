@@ -1,9 +1,10 @@
 package domain
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 func AgentPermissionDenied(m map[string]any) bool {
@@ -55,13 +56,13 @@ func (s AgentSoul) ValidateShell() error {
 					continue
 				}
 				if !agentShellIdentifier.MatchString(key) {
-					return fmt.Errorf("env/secret name '%s' must be a valid shell identifier (^[A-Za-z_][A-Za-z0-9_]*$).", key)
+					return errtext.Errorf("env/secret name '%s' must be a valid shell identifier (^[A-Za-z_][A-Za-z0-9_]*$).", key)
 				}
 				if i == 1 && AgentPermissionDenied(entry) {
-					return fmt.Errorf("secret reference '%s' is not authorized for %s.", key, label)
+					return errtext.Errorf("secret reference '%s' is not authorized for %s.", key, label)
 				}
 				if names[key] {
-					return fmt.Errorf("duplicate env/secret name '%s': environment variables and secret references share the shell namespace.", key)
+					return errtext.Errorf("duplicate env/secret name '%s': environment variables and secret references share the shell namespace.", key)
 				}
 				names[key] = true
 			}
@@ -78,7 +79,7 @@ func (s AgentSoul) ValidateShell() error {
 			continue
 		}
 		if ids[id] {
-			return fmt.Errorf("duplicate CLI tool id '%s': cli_tool mention references require unique ids.", id)
+			return errtext.Errorf("duplicate CLI tool id '%s': cli_tool mention references require unique ids.", id)
 		}
 		ids[id] = true
 	}
@@ -88,13 +89,13 @@ func (s AgentSoul) ValidateShell() error {
 		}
 		name, commands := AgentCLISetup(tool)
 		if name == "" && len(commands) == 0 {
-			return fmt.Errorf("an enabled CLI tool must declare a name or an install command.")
+			return errtext.Errorf("an enabled CLI tool must declare a name or an install command.")
 		}
 		if AgentPermissionDenied(tool) || tool["pre_authorized"] == false {
-			return fmt.Errorf("an enabled CLI tool is not authorized for runtime bootstrap.")
+			return errtext.Errorf("an enabled CLI tool is not authorized for runtime bootstrap.")
 		}
 		if !AgentCommandApproved(tool) {
-			return fmt.Errorf("a dangerous CLI tool command must be explicitly acknowledged before save.")
+			return errtext.Errorf("a dangerous CLI tool command must be explicitly acknowledged before save.")
 		}
 		if name == "" {
 			name = "<unnamed>"

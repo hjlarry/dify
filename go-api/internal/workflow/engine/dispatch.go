@@ -490,7 +490,7 @@ func (r *run) complete(f *frame, in Invocation, event Event) error {
 		in.Node.Execution = Executable
 	}
 	if in.Node.Execution == Branch && out.Handle == "" {
-		return r.fail(f, in, out, fmt.Errorf("Branch node %s completed without selecting a branch", in.Node.ID))
+		return r.fail(f, in, out, &graphError{fmt.Sprintf("Branch node %s completed without selecting a branch", in.Node.ID)})
 	}
 	outputs, err := outputWrites(in.Node.ID, out)
 	if err != nil {

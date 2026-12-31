@@ -3,10 +3,10 @@ package nodes
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/platform/document"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -23,11 +23,11 @@ func DocumentExtractor(files FileLoader, parser document.Extractor, limit int64)
 		}
 		v, found := in.Variables.Get(cfg.Selector)
 		if !found {
-			return engine.Result{}, fmt.Errorf("File variable not found for selector: ['%s']", strings.Join(cfg.Selector, "', '"))
+			return engine.Result{}, errtext.Errorf("File variable not found for selector: ['%s']", strings.Join(cfg.Selector, "', '"))
 		}
 		raw := v.Raw()
 		if !empty(raw) && v.Kind() != engine.FileKind && v.Kind() != engine.ArrayFile {
-			return engine.Result{}, fmt.Errorf("Variable ['%s'] is not an ArrayFileSegment", strings.Join(cfg.Selector, "', '"))
+			return engine.Result{}, errtext.Errorf("Variable ['%s'] is not an ArrayFileSegment", strings.Join(cfg.Selector, "', '"))
 		}
 		var list []engine.File
 		collectFiles(raw, &list)

@@ -1,7 +1,6 @@
 package fragment
 
 import (
-	"errors"
 	"maps"
 	"regexp"
 	"slices"
@@ -9,6 +8,7 @@ import (
 
 	"golang.org/x/text/cases"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/generation"
 )
@@ -87,11 +87,11 @@ func (s *Session) ToolSettings(op Operation, installed func() []provider.Authori
 			}
 			return toolSettings(op, provider.AuthoringTool{Kind: "builtin", Plugin: pkg.Plugin, Identifier: pkg.Identifier, Label: tool.Name, Parameters: params, Output: tool.Output}), nil
 		}
-		return nil, errors.New("Unknown tool identity. Use search_tools first.")
+		return nil, errtext.New("Unknown tool identity. Use search_tools first.")
 	}
 	t := generation.FindInstalled(installed(), op.Provider, op.Tool)
 	if t == nil {
-		return nil, errors.New("Unknown tool identity. Use search_tools first.")
+		return nil, errtext.New("Unknown tool identity. Use search_tools first.")
 	}
 	return toolSettings(op, *t), nil
 }

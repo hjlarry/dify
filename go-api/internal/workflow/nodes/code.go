@@ -3,11 +3,11 @@ package nodes
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"unicode/utf8"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -105,7 +105,7 @@ func TemplateTransform(renderer Renderer, limit int) engine.Executor {
 			return out, err
 		}
 		if utf8.RuneCountInString(text) > limit {
-			return out, fmt.Errorf("Output length exceeds %d characters", limit)
+			return out, errtext.Errorf("Output length exceeds %d characters", limit)
 		}
 		out.Outputs = engine.Fields{"output": text}
 		return out, nil

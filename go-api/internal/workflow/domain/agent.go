@@ -3,14 +3,16 @@ package domain
 import (
 	"context"
 	"errors"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 var (
-	ErrAgentUnavailable = errors.New("Agent backend unavailable")
+	ErrAgentUnavailable = errtext.New("Agent backend unavailable")
 	ErrAgentRequest     = errors.New("invalid Agent run request")
 	ErrAgentStream      = errors.New("invalid Agent event stream")
-	ErrAgentInterrupted = errors.New("Agent event stream ended before a terminal event")
-	ErrAgentConflict    = errors.New("Agent run idempotency conflict")
+	ErrAgentInterrupted = errtext.New("Agent event stream ended before a terminal event")
+	ErrAgentConflict    = errtext.New("Agent run idempotency conflict")
 )
 
 type AgentLayer struct {

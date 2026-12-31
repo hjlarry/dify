@@ -2,13 +2,13 @@ package fragment
 
 import (
 	"cmp"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type editState struct {
@@ -93,7 +93,7 @@ func (s *editState) Apply(group []Operation) error {
 	}
 	next.normalize()
 	if len(next.nodes) > 1000 || len(next.links) > 4000 {
-		return errors.New("Draft exceeds the editor size limit.")
+		return errtext.New("Draft exceeds the editor size limit.")
 	}
 	*s = next
 	return nil
@@ -109,21 +109,21 @@ func (s *editState) create(op Operation) error {
 	}
 	kind := native(raw)
 	if existing := s.nodes[op.ID]; existing != nil {
-		return fmt.Errorf(`Duplicate or reserved node alias: %s already exists (type="%s"). Do not repeat accepted creations; use kind="update" with node_type="%s" to edit it in place, or choose a fresh alias for a new node.`, op.ID, existing.Kind(), existing.Kind())
+		return errtext.Errorf(`Duplicate or reserved node alias: %s already exists (type="%s"). Do not repeat accepted creations; use kind="update" with node_type="%s" to edit it in place, or choose a fresh alias for a new node.`, op.ID, existing.Kind(), existing.Kind())
 	}
 	if _, ok := s.aliases[op.ID]; ok || global(op.ID) || op.ID == "rag" || s.deleted[op.ID] {
-		return fmt.Errorf(`Duplicate or reserved node alias: %s. Choose a fresh alias or use kind="update".`, op.ID)
+		return errtext.Errorf(`Duplicate or reserved node alias: %s. Choose a fresh alias or use kind="update".`, op.ID)
 	}
 	if _, ok := nodeTypes[raw]; !ok || len(s.opts.Available) > 0 && !slices.Contains(s.opts.Available, raw) && !slices.Contains(s.opts.Available, kind) {
-		return fmt.Errorf("Unavailable node type: %s", raw)
+		return errtext.Errorf("Unavailable node type: %s", raw)
 	}
 	if s.chat && kind == "end" || !s.chat && kind == "answer" {
-		return errors.New("Incompatible output node for this editor.")
+		return errtext.New("Incompatible output node for this editor.")
 	}
 	if kind == "start" {
 		for _, n := range s.nodes {
 			if start(n.Kind()) {
-				return errors.New("Reuse the existing entry with input.")
+				return errtext.New("Reuse the existing entry with input.")
 			}
 		}
 	}
@@ -134,12 +134,12 @@ func (s *editState) create(op Operation) error {
 			return err
 		}
 		if !container(p.Kind()) || container(kind) || kind == "start" || kind == "end" || trigger(kind) {
-			return errors.New("Invalid container or child type.")
+			return errtext.New("Invalid container or child type.")
 		}
 		parent = p.ID
 	}
 	if kind == "loop-end" && (parent == "" || s.nodes[parent].Kind() != "loop") {
-		return errors.New("Loop end requires a loop parent.")
+		return errtext.New("Loop end requires a loop parent.")
 	}
 	id := uuid.NewString()
 	s.aliases[op.ID] = id
@@ -167,7 +167,7 @@ func (s *editState) create(op Operation) error {
 		alias := op.ID + ".start"
 		entryID := id + "start"
 		if _, ok := s.aliases[alias]; ok || s.nodes[alias] != nil {
-			return errors.New("Duplicate entry alias.")
+			return errtext.New("Duplicate entry alias.")
 		}
 		data["start_node_id"] = entryID
 		s.aliases[alias] = entryID

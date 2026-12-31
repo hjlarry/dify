@@ -1,15 +1,15 @@
 package domain
 
 import (
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
-var ErrOpenJob = errors.New("No job with this id exists for this app, or it has expired.")
+var ErrOpenJob = errtext.New("No job with this id exists for this app, or it has expired.")
 var jobNamespace = uuid.MustParse("5c1f2f86-6a47-4d3e-9a39-2f0b8d7c4e21")
 
 type JobOwner struct {

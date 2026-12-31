@@ -6,12 +6,13 @@ import (
 	"net/url"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 var (
 	ErrNoInspector     = errors.New("the Binding file inspector is not available (Agent backend not configured)")
-	ErrSandboxDownload = errors.New("Binding file could not be converted to a download URL")
+	ErrSandboxDownload = errtext.New("Binding file could not be converted to a download URL")
 )
 
 func (s *Service) InspectSandbox(ctx context.Context, caller domain.SandboxCaller, op, path string) (any, error) {

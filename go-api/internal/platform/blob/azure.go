@@ -16,6 +16,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blockblob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type azureBucket struct{ client *container.Client }
@@ -32,7 +34,7 @@ func openAzure() (Store, error) {
 	if secret == "managedidentity" {
 		cred, e := azidentity.NewDefaultAzureCredential(nil)
 		if e != nil {
-			return nil, errors.New("Azure Blob identity unavailable")
+			return nil, errtext.New("Azure Blob identity unavailable")
 		}
 		client, err = container.NewClient(endpoint, cred, nil)
 	} else {
@@ -62,7 +64,7 @@ func azureError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return errors.New("Azure Blob operation failed")
+	return errtext.New("Azure Blob operation failed")
 }
 
 func (s azureBucket) put(ctx context.Context, key string, source io.ReadSeeker, create bool) error {

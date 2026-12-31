@@ -2,8 +2,8 @@ package nodes
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -39,7 +39,7 @@ func (v loopVariable) resolve(pool engine.Reader) (engine.Value, error) {
 			return value, err
 		}
 	}
-	return engine.Value{}, fmt.Errorf("Invalid value for loop variable %s", v.Label)
+	return engine.Value{}, errtext.Errorf("Invalid value for loop variable %s", v.Label)
 }
 
 type loopConfig struct {

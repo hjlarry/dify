@@ -15,9 +15,11 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
-var errVaultKey = errors.New("Azure Key Vault key unavailable")
+var errVaultKey = errtext.New("Azure Key Vault key unavailable")
 
 // AzureKeyVault retains a logical key name in PostgreSQL. Private key
 // material stays in the configured vault, including across rotations.

@@ -12,6 +12,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type supabaseBucket struct {
@@ -52,7 +54,7 @@ func (s supabaseBucket) checkBucket(ctx context.Context) error {
 		return err
 	}
 	if info.ID != s.bucket || info.Public == nil || *info.Public {
-		return errors.New("Supabase storage requires a private bucket")
+		return errtext.New("Supabase storage requires a private bucket")
 	}
 	return nil
 }
@@ -83,7 +85,7 @@ func (s supabaseBucket) send(ctx context.Context, method, path string, src io.Re
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("Supabase storage unavailable")
+		return nil, errtext.New("Supabase storage unavailable")
 	}
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return res, nil
@@ -95,7 +97,7 @@ func (s supabaseBucket) send(ctx context.Context, method, path string, src io.Re
 	case res.StatusCode == 401 || res.StatusCode == 403:
 		return nil, fs.ErrPermission
 	case res.StatusCode >= 500:
-		return nil, errors.New("Supabase storage unavailable")
+		return nil, errtext.New("Supabase storage unavailable")
 	// Storage API can report HTTP 400 with a 409 Duplicate in the body.
 	case reason.Error == "Duplicate" || reason.Error == "ResourceAlreadyExists" ||
 		reason.Code == "KeyAlreadyExists" || reason.Code == "BucketAlreadyExists":
@@ -107,7 +109,7 @@ func (s supabaseBucket) send(ctx context.Context, method, path string, src io.Re
 	case reason.Code == "NoSuchKey" || reason.Code == "NoSuchObject" || res.StatusCode == 404 || reason.Error == "not_found":
 		return nil, fs.ErrNotExist
 	}
-	return nil, errors.New("Supabase storage operation failed")
+	return nil, errtext.New("Supabase storage operation failed")
 }
 
 func (s supabaseBucket) json(ctx context.Context, method, path string, input, output any) error {

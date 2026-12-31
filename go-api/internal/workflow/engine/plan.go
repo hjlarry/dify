@@ -3,7 +3,6 @@ package engine
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -136,17 +135,23 @@ func (p *Plan) BlocksResponse(source, response string) bool {
 
 func (p *Plan) validateRoot() error {
 	if len(p.order) == 0 {
-		return errors.New("Graph must have at least one node")
+		return &graphError{"Graph must have at least one node"}
 	}
 	n, ok := p.nodes[p.root]
 	if !ok {
-		return fmt.Errorf("Root node id %s not found in the graph", p.root)
+		return &graphError{fmt.Sprintf("Root node id %s not found in the graph", p.root)}
 	}
 	if n.Execution != Root && n.Type != "iteration-start" && n.Type != "loop-start" {
 		return issue("INVALID_ROOT", n.ID, "Root node '%s' must declare execution type 'root'.", n.ID)
 	}
 	return nil
 }
+
+// graphError preserves Graphon's plain diagnostics for graph failures
+// without a structured issue code or node ID.
+type graphError struct{ message string }
+
+func (e *graphError) Error() string { return e.message }
 
 type Issue struct{ Code, NodeID, Message string }
 type ValidationError struct{ Issues []Issue }

@@ -3,13 +3,13 @@ package nodes
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"math"
 	"math/big"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -47,7 +47,7 @@ func ListOperator(ctx context.Context, in engine.Invocation, _ engine.Emit) (eng
 	}
 	v, found := in.Variables.Get(cfg.Variable)
 	if !found {
-		return engine.Result{}, fmt.Errorf("Variable not found for selector: ['%s']", strings.Join(cfg.Variable, "', '"))
+		return engine.Result{}, errtext.Errorf("Variable not found for selector: ['%s']", strings.Join(cfg.Variable, "', '"))
 	}
 	kind := v.Kind()
 	input := v.Raw()
@@ -62,7 +62,7 @@ func ListOperator(ctx context.Context, in engine.Invocation, _ engine.Emit) (eng
 		case engine.ArrayNumber, engine.ArrayString, engine.ArrayBoolean, engine.ArrayFile:
 			values = slices.Clone(input.([]any))
 		default:
-			return engine.Result{}, fmt.Errorf("Variable ['%s'] is not a supported array type: %s", strings.Join(cfg.Variable, "', '"), kind)
+			return engine.Result{}, errtext.Errorf("Variable ['%s'] is not a supported array type: %s", strings.Join(cfg.Variable, "', '"), kind)
 		}
 	}
 	out := engine.Result{Inputs: engine.Fields{"variable": input}, Process: engine.Fields{"variable": input}}
@@ -125,20 +125,20 @@ func (c listOptions) apply(ctx context.Context, r engine.Reader, kind engine.Kin
 			return nil, err
 		}
 		if serial < 1 {
-			return nil, fmt.Errorf("Invalid serial index: must be >= 1, got %d", serial)
+			return nil, errtext.Errorf("Invalid serial index: must be >= 1, got %d", serial)
 		}
 		if serial > len(values) {
-			return nil, fmt.Errorf("Invalid serial index: must be <= %d, got %d", len(values), serial)
+			return nil, errtext.Errorf("Invalid serial index: must be <= %d, got %d", len(values), serial)
 		}
 		values = values[serial-1 : serial]
 	}
 	if c.Order.Enabled {
 		if c.Order.Value != "" && c.Order.Value != "asc" && c.Order.Value != "desc" {
-			return nil, fmt.Errorf("Invalid order: %s", c.Order.Value)
+			return nil, errtext.Errorf("Invalid order: %s", c.Order.Value)
 		}
 		if kind == engine.ArrayFile {
 			if _, ok := listKey(engine.File{}, c.Order.Key); !ok {
-				return nil, fmt.Errorf("Invalid order key: %s", c.Order.Key)
+				return nil, errtext.Errorf("Invalid order key: %s", c.Order.Key)
 			}
 		}
 		slices.SortStableFunc(values, func(a, b any) int {
@@ -201,10 +201,10 @@ func listCompare(a, b any) int {
 func (c listCondition) match(item any) (bool, error) {
 	v, ok := listKey(item, c.Key)
 	if !ok {
-		return false, fmt.Errorf("Invalid key: %s", c.Key)
+		return false, errtext.Errorf("Invalid key: %s", c.Key)
 	}
 	if _, file := item.(engine.File); file && (c.Key == "type" || c.Key == "transfer_method") && c.Op != "in" && c.Op != "not in" {
-		return false, fmt.Errorf("Invalid condition: %s", c.Op)
+		return false, errtext.Errorf("Invalid condition: %s", c.Op)
 	}
 	switch x := v.(type) {
 	case string:
@@ -265,5 +265,5 @@ func (c listCondition) match(item any) (bool, error) {
 			}
 		}
 	}
-	return false, fmt.Errorf("Invalid condition: %s", c.Op)
+	return false, errtext.Errorf("Invalid condition: %s", c.Op)
 }

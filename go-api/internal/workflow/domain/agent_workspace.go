@@ -3,9 +3,11 @@ package domain
 import (
 	"context"
 	"errors"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
-var ErrAgentBinding = errors.New("Agent binding is unavailable")
+var ErrAgentBinding = errtext.New("Agent binding is unavailable")
 
 // AgentSession material is private to the authenticated execution and must
 // never be serialized with workflow inputs, outputs or debug events.

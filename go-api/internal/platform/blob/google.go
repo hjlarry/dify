@@ -13,6 +13,8 @@ import (
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 	"google.golang.org/api/storage/v1"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type googleBucket struct {
@@ -42,7 +44,7 @@ func openGoogle(ctx context.Context) (Store, error) {
 	}
 	client, err := storage.NewService(ctx, opts...)
 	if err != nil {
-		return nil, errors.New("Google Storage client unavailable")
+		return nil, errtext.New("Google Storage client unavailable")
 	}
 	return bucketStore{"google-storage", googleBucket{client, name}}, nil
 }
@@ -67,7 +69,7 @@ func googleError(err error, create bool) error {
 			}
 		}
 	}
-	return errors.New("Google Storage operation failed")
+	return errtext.New("Google Storage operation failed")
 }
 
 func (s googleBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {

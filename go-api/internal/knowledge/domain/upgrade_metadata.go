@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
@@ -35,7 +36,7 @@ func UpgradeMetadata(config, data Object) (Object, error) {
 		if field["type"] == "time" && value != nil {
 			iso, ok := upgradeTimestamp(value)
 			if !ok {
-				return nil, fmt.Errorf("Metadata field %s has an invalid time value", pyjson.Repr(name))
+				return nil, errtext.Errorf("Metadata field %s has an invalid time value", pyjson.Repr(name))
 			}
 			value = iso
 		}

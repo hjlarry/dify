@@ -2,7 +2,6 @@ package transport
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -12,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/trigger/domain"
 )
 
@@ -57,13 +57,13 @@ func parseRequest(w http.ResponseWriter, r *http.Request, limit int64) (domain.R
 	case domain.Form:
 		vals, parseErr := url.ParseQuery(string(raw))
 		if parseErr != nil {
-			return in, errors.New("Invalid form data")
+			return in, errtext.New("Invalid form data")
 		}
 		in.Body = first(vals)
 	case domain.Multipart:
 		_, params, parseErr := mime.ParseMediaType(media)
 		if parseErr != nil || params["boundary"] == "" {
-			return in, errors.New("Invalid multipart body")
+			return in, errtext.New("Invalid multipart body")
 		}
 		err = parseParts(multipart.NewReader(bytes.NewReader(raw), params["boundary"]), in)
 	case domain.Binary:
@@ -88,10 +88,10 @@ func parseParts(reader *multipart.Reader, in domain.Request) error {
 			return nil
 		}
 		if err != nil {
-			return errors.New("Invalid multipart body")
+			return errtext.New("Invalid multipart body")
 		}
 		if count >= 1000 {
-			return errors.New("Too many multipart fields")
+			return errtext.New("Too many multipart fields")
 		}
 		name := part.FormName()
 		if name == "" {
@@ -99,7 +99,7 @@ func parseParts(reader *multipart.Reader, in domain.Request) error {
 		}
 		data, err := io.ReadAll(part)
 		if err != nil {
-			return errors.New("Invalid multipart body")
+			return errtext.New("Invalid multipart body")
 		}
 		filename := part.FileName()
 		if filename == "" {

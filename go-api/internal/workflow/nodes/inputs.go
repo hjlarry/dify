@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -313,7 +314,7 @@ func SystemFiles(ctx context.Context, features string, mappings []engine.Fields,
 				n = *rules.Max
 			}
 			if n > 0 && len(files) >= n {
-				return nil, fmt.Errorf("Number of files exceeds the maximum limit %d", n)
+				return nil, errtext.Errorf("Number of files exceeds the maximum limit %d", n)
 			}
 			kind, _ := ref["type"].(string)
 			if kind == "" {
@@ -324,7 +325,7 @@ func SystemFiles(ctx context.Context, features string, mappings []engine.Fields,
 			if file.TransferMethod != "tool_file" && (!allowed && !slices.Contains(rules.Types, "custom") ||
 				(!allowed || kind == "custom") && rules.Extensions != nil && !slices.ContainsFunc(rules.Extensions, func(ext string) bool { return normalize(ext) == normalize(file.Extension) }) ||
 				len(rules.Methods) > 0 && !slices.Contains(rules.Methods, method)) {
-				return nil, fmt.Errorf("File validation failed for file: %s", file.Filename)
+				return nil, errtext.Errorf("File validation failed for file: %s", file.Filename)
 			}
 		}
 		files = append(files, file)

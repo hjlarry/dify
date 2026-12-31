@@ -10,6 +10,8 @@ import (
 	"github.com/baidubce/bce-sdk-go/bce"
 	"github.com/baidubce/bce-sdk-go/services/bos"
 	"github.com/baidubce/bce-sdk-go/services/bos/api"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type bosBucket struct {
@@ -48,7 +50,7 @@ func bosError(ctx context.Context, err error, create bool) error {
 			return fs.ErrPermission
 		}
 	}
-	return errors.New("Baidu BOS operation failed")
+	return errtext.New("Baidu BOS operation failed")
 }
 func (s bosBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {
 	size, err := remainingSize(src)

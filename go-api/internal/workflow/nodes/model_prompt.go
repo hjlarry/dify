@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
@@ -293,7 +294,7 @@ func (c *modelCall) prompt(ctx context.Context, r engine.Reader, p promptConfig)
 		var content promptText
 		if m.Edition == "jinja2" {
 			if c.runtime.Renderer == nil {
-				return errors.New("Jinja renderer unavailable")
+				return errtext.New("Jinja renderer unavailable")
 			}
 			content.text, err = c.runtime.Renderer.Render(ctx, m.Jinja, args)
 			content.log = content.text

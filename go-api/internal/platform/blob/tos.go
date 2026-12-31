@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/volcengine/ve-tos-golang-sdk/v2/tos"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type tosBucket struct {
@@ -47,7 +49,7 @@ func tosError(err error, create bool) error {
 			return fs.ErrPermission
 		}
 	}
-	return errors.New("Volcengine TOS operation failed")
+	return errtext.New("Volcengine TOS operation failed")
 }
 
 func (s tosBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {

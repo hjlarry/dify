@@ -1,17 +1,17 @@
 package domain
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 var (
-	ErrAgentApp    = errors.New("App not found.")
-	ErrAgentTenant = errors.New("App does not belong to the caller tenant.")
+	ErrAgentApp    = errtext.New("App not found.")
+	ErrAgentTenant = errtext.New("App does not belong to the caller tenant.")
 )
 
 // AgentCaller contains the execution identity shared by model and tool callbacks.

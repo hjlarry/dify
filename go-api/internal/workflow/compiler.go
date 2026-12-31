@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -81,13 +82,13 @@ func ResolveNode(data map[string]any) (engine.Definition, error) {
 		adaptRecipients(data)
 	case typ == "agent":
 		if kind != nil && kind != "dify_agent" {
-			return engine.Definition{}, fmt.Errorf("Unsupported Agent node kind: %v", kind)
+			return engine.Definition{}, errtext.Errorf("Unsupported Agent node kind: %v", kind)
 		}
 		if kind == "dify_agent" && version == "2" {
 			def.Version = "2"
 			if routes, _ := data["agent_output_routes"].(map[string]any); routes["enabled"] == true {
 				if data["error_strategy"] == "default-value" {
-					return engine.Definition{}, errors.New("Output routes do not support the node-level default-value error strategy.")
+					return engine.Definition{}, errtext.New("Output routes do not support the node-level default-value error strategy.")
 				}
 				def.Execution = engine.Branch
 			}
@@ -104,7 +105,7 @@ func ResolveNode(data map[string]any) (engine.Definition, error) {
 			"knowledge-retrieval-v2", "list-operator", "iteration-start", "loop-start",
 			"loop-end", "parameter-extractor", "template-transform", "variable-aggregator":
 		default:
-			return engine.Definition{}, fmt.Errorf("No class mapping found for node type: %s", typ)
+			return engine.Definition{}, errtext.Errorf("No class mapping found for node type: %s", typ)
 		}
 	}
 	return def, nil

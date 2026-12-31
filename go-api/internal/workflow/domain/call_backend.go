@@ -2,11 +2,12 @@ package domain
 
 import (
 	"context"
-	"errors"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
-var ErrAgentMissing = errors.New("Agent run missing")
-var ErrAgentRunMismatch = errors.New("Agent run identity mismatch")
+var ErrAgentMissing = errtext.New("Agent run missing")
+var ErrAgentRunMismatch = errtext.New("Agent run identity mismatch")
 
 type AgentEventPage struct {
 	Events []AgentEvent

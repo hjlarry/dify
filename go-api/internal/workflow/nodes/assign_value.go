@@ -2,10 +2,10 @@ package nodes
 
 import (
 	"encoding/json"
-	"errors"
 	"math/big"
 	"strconv"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -109,7 +109,7 @@ func arithmetic(a, b engine.Value, op string) (engine.Value, error) {
 		x *= y
 	case "/=":
 		if y == 0 {
-			return engine.Value{}, errors.New("Invalid input value 0")
+			return engine.Value{}, errtext.New("Invalid input value 0")
 		}
 		x /= y
 	}

@@ -4,14 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
-var ErrPackage = errors.New("Invalid App package")
+var ErrPackage = errtext.New("Invalid App package")
 
 type entry struct {
 	Path string `json:"path"`

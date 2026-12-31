@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 var ErrMCPIdentity = errors.New("forwarded identity verification failed")
@@ -310,7 +312,7 @@ const (
 )
 
 var (
-	ErrCredentialDenied = errors.New("Credentials not available: Please use ENTERPRISE global credentials")
+	ErrCredentialDenied = errtext.New("Credentials not available: Please use ENTERPRISE global credentials")
 	ErrCredentialCheck  = errors.New("credential policy check unavailable")
 )
 

@@ -3,12 +3,12 @@ package nodes
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -140,7 +140,7 @@ func ApplyDebugInputs(ctx context.Context, pool *engine.Pool, bindings []DebugIn
 		raw, ok := d.lookup(inputs)
 		if !ok {
 			if _, found := pool.Get(d.Path); !found && d.Required {
-				return fmt.Errorf("Variable key %s not found in user inputs.", d.Key)
+				return errtext.Errorf("Variable key %s not found in user inputs.", d.Key)
 			}
 			continue
 		}
@@ -254,7 +254,7 @@ func StrictDebugInputs(bindings []DebugInput, inputs engine.Fields) (engine.Fiel
 	}
 	if len(unread) > 0 {
 		slices.Sort(unread)
-		return nil, fmt.Errorf("The node does not read inputs %s. It reads: %s", debugKeys(unread), debugKeys(slices.Sorted(maps.Keys(readable))))
+		return nil, errtext.Errorf("The node does not read inputs %s. It reads: %s", debugKeys(unread), debugKeys(slices.Sorted(maps.Keys(readable))))
 	}
 	return normalized, nil
 }

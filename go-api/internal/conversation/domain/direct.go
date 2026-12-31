@@ -2,17 +2,17 @@ package domain
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"regexp"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-var ErrConfig = errors.New("App unavailable, please check your app configurations.")
+var ErrConfig = errtext.New("App unavailable, please check your app configurations.")
 
 type DirectConfig struct {
 	Model struct {

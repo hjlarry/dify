@@ -2,15 +2,15 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/app/moderation"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-var errOutputBlocked = errors.New("Output moderation stopped workflow execution.")
+var errOutputBlocked = errtext.New("Output moderation stopped workflow execution.")
 
 // chatOutput is downstream of Graphon's visibility filter. Only checked
 // text enters the event journal. A checkpoint carries the unchecked tail

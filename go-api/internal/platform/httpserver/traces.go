@@ -2,11 +2,12 @@ package httpserver
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 var validTrace = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
@@ -37,14 +38,14 @@ func TraceIDs(r *http.Request, bodyTrace any, bodySession json.RawMessage) (stri
 		session = q.Get("trace_session_id")
 	case bodySession != nil:
 		if string(bodySession) == "null" || json.Unmarshal(bodySession, &session) != nil {
-			return "", "", errors.New("trace_session_id must be a string.")
+			return "", "", errtext.New("trace_session_id must be a string.")
 		}
 	default:
 		return trace, "", nil
 	}
 	session = strings.TrimSpace(session)
 	if session == "" || utf8.RuneCountInString(session) > 200 {
-		return "", "", errors.New("trace_session_id must be 1 to 200 characters after trimming.")
+		return "", "", errtext.New("trace_session_id must be 1 to 200 characters after trimming.")
 	}
 	return trace, session, nil
 }

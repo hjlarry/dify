@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 func empty(v any) bool {
@@ -56,7 +58,7 @@ func contains(value, expected any) (bool, error) {
 	case []any:
 		return slices.ContainsFunc(x, func(item any) bool { return reflect.DeepEqual(expected, item) }), nil
 	}
-	return false, errors.New("Invalid actual value type: string or array")
+	return false, errtext.New("Invalid actual value type: string or array")
 }
 
 func compare(value any, op string, expected any) (bool, error) {
@@ -78,7 +80,7 @@ func compare(value any, op string, expected any) (bool, error) {
 		}
 		items, ok := expected.([]any)
 		if !ok {
-			return false, errors.New("Invalid expected value type: array")
+			return false, errtext.New("Invalid expected value type: array")
 		}
 		found, err := contains(items, value)
 		return found != (op == "not in"), err
@@ -102,11 +104,11 @@ func compare(value any, op string, expected any) (bool, error) {
 		}
 		s, ok := value.(string)
 		if !ok {
-			return false, errors.New("Invalid actual value type: string")
+			return false, errtext.New("Invalid actual value type: string")
 		}
 		sub, ok := expected.(string)
 		if !ok {
-			return false, fmt.Errorf("Expected value must be a string for %s", strings.Replace(op, " ", "s", 1))
+			return false, errtext.Errorf("Expected value must be a string for %s", strings.Replace(op, " ", "s", 1))
 		}
 		if op == "start with" {
 			return strings.HasPrefix(s, sub), nil
@@ -120,14 +122,14 @@ func compare(value any, op string, expected any) (bool, error) {
 		case string, bool:
 			return reflect.DeepEqual(value, expected) != (op == "is not"), nil
 		}
-		return false, errors.New("Invalid actual value type: string or boolean")
+		return false, errtext.New("Invalid actual value type: string or boolean")
 	case "=", "≠", ">", "<", "≥", "≤":
 		if value == nil {
 			return false, nil
 		}
 		return compareNumber(value, op, expected)
 	}
-	return false, fmt.Errorf("Unsupported operator: %s", op)
+	return false, errtext.Errorf("Unsupported operator: %s", op)
 }
 
 func numericText(v any) string {
@@ -164,9 +166,9 @@ func compareNumber(value any, op string, expected any) (bool, error) {
 	case float64:
 	default:
 		if equality {
-			return false, errors.New("Invalid actual value type: number or boolean")
+			return false, errtext.New("Invalid actual value type: number or boolean")
 		}
-		return false, errors.New("Invalid actual value type: number")
+		return false, errtext.New("Invalid actual value type: number")
 	}
 	a, err := strconv.ParseFloat(numericText(value), 64)
 	if err != nil {
@@ -174,7 +176,7 @@ func compareNumber(value any, op string, expected any) (bool, error) {
 	}
 	b, err := strconv.ParseFloat(numericText(expected), 64)
 	if err != nil {
-		return false, fmt.Errorf("Cannot convert '%v' to number", expected)
+		return false, errtext.Errorf("Cannot convert '%v' to number", expected)
 	}
 	switch op {
 	case "=":

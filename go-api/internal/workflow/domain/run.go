@@ -9,11 +9,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
 var (
-	ErrTriggerEntry = errors.New("This workflow uses a trigger entry and cannot be invoked through Web App, Service API, OpenAPI, or MCP.")
+	ErrTriggerEntry = errtext.New("This workflow uses a trigger entry and cannot be invoked through Web App, Service API, OpenAPI, or MCP.")
 	ErrNoRun        = errors.New("workflow run not found")
 	ErrNotStoppable = errors.New("workflow run cannot be stopped")
 	ErrNoWorkflow   = errors.New("workflow not found")

@@ -4,16 +4,16 @@ package moderation
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-var ErrUnavailable = errors.New("This message can’t be processed right now. Please try again later.")
+var ErrUnavailable = errtext.New("This message can’t be processed right now. Please try again later.")
 
 type Check func(context.Context, string) (bool, error)
 type Limits struct{ Buffer, Segment int }

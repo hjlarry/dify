@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 const (
@@ -93,7 +95,7 @@ func (w Webhook) Validate(method, media string, headers, query, body Fields) err
 		return fmt.Errorf("HTTP method mismatch. Expected %s, got %s", w.Method, method)
 	}
 	if w.ContentType != media {
-		return fmt.Errorf("Content-type mismatch. Expected %s, got %s", w.ContentType, media)
+		return errtext.Errorf("Content-type mismatch. Expected %s, got %s", w.ContentType, media)
 	}
 	normalize := func(s string) string { return strings.ReplaceAll(strings.ToLower(s), "-", "_") }
 	present := map[string]bool{}
@@ -102,7 +104,7 @@ func (w Webhook) Validate(method, media string, headers, query, body Fields) err
 	}
 	for _, p := range w.Headers {
 		if p.Required && !present[normalize(p.Name)] {
-			return fmt.Errorf("Required header missing: %s", p.Name)
+			return errtext.Errorf("Required header missing: %s", p.Name)
 		}
 	}
 	if err := convertFields(w.Params, query, Form, "parameter"); err != nil {
@@ -117,7 +119,7 @@ func (w Webhook) Validate(method, media string, headers, query, body Fields) err
 func (w Webhook) ValidateRawBody(body Fields, media string) error {
 	for _, p := range w.Body {
 		if p.Required && (body["raw"] == nil || body["raw"] == "") {
-			return fmt.Errorf("Required body content missing for %s request", media)
+			return errtext.Errorf("Required body content missing for %s request", media)
 		}
 	}
 	return nil
@@ -132,7 +134,7 @@ func convertFields(params []Parameter, values Fields, media, where string) error
 		value, present := values[p.Name]
 		if !present {
 			if p.Required {
-				return fmt.Errorf("Required %s missing: %s", where, p.Name)
+				return errtext.Errorf("Required %s missing: %s", where, p.Name)
 			}
 			continue
 		}
@@ -143,7 +145,7 @@ func convertFields(params []Parameter, values Fields, media, where string) error
 				if element, array := arrayType(p.Type); array {
 					label = "array of " + element + "s"
 				}
-				err = fmt.Errorf("Expected %s, got %s", label, pythonType(value))
+				err = errtext.Errorf("Expected %s, got %s", label, pythonType(value))
 			}
 		} else {
 			raw, _ := value.(string)
@@ -187,9 +189,9 @@ func formValue(p Parameter, raw string) (any, error) {
 			return n, nil
 		}
 	default:
-		return nil, fmt.Errorf("Unsupported type '%s' for form data parameter '%s'", p.Type, p.Name)
+		return nil, errtext.Errorf("Unsupported type '%s' for form data parameter '%s'", p.Type, p.Name)
 	}
-	return nil, fmt.Errorf("Cannot convert '%s' to %s", raw, p.Type)
+	return nil, errtext.Errorf("Cannot convert '%s' to %s", raw, p.Type)
 }
 
 func arrayType(kind string) (string, bool) {
@@ -241,12 +243,12 @@ func pythonType(value any) string {
 func DecodeFields(raw []byte) (Fields, error) {
 	var value Fields
 	if !utf8.Valid(raw) || !json.Valid(raw) {
-		return nil, errors.New("Invalid JSON body")
+		return nil, errtext.New("Invalid JSON body")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	if decoder.Decode(&value) != nil || value == nil {
-		return nil, errors.New("Invalid JSON body: expected an object")
+		return nil, errtext.New("Invalid JSON body: expected an object")
 	}
 	if err := checkValues(value, 0); err != nil {
 		return nil, err
@@ -266,12 +268,12 @@ func validNumber(n json.Number) bool {
 
 func checkValues(v any, depth int) error {
 	if depth > 1000 {
-		return errors.New("Invalid JSON body: JSON nesting limit exceeded")
+		return errtext.New("Invalid JSON body: JSON nesting limit exceeded")
 	}
 	switch x := v.(type) {
 	case json.Number:
 		if !validNumber(x) {
-			return errors.New("Invalid JSON body: JSON numbers must be finite")
+			return errtext.New("Invalid JSON body: JSON numbers must be finite")
 		}
 	case Fields:
 		for _, e := range x {

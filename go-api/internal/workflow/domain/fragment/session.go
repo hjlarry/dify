@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type canvasView interface {
@@ -153,10 +155,10 @@ func (s *Session) Finish(args string, needsRepair bool) (Plan, error) {
 		return answer, nil
 	}
 	if needsRepair {
-		return Plan{}, errors.New("Correct the rejected operation or ask for clarification.")
+		return Plan{}, errtext.New("Correct the rejected operation or ask for clarification.")
 	}
 	if len(s.staged) == 0 {
-		return Plan{}, errors.New("No edits were emitted yet. Emit the required canvas edits before calling final_result, or pass a clarification question.")
+		return Plan{}, errtext.New("No edits were emitted yet. Emit the required canvas edits before calling final_result, or pass a clarification question.")
 	}
 	final, err := s.Resolver.Resolve(s.staged, 0)
 	if err != nil {

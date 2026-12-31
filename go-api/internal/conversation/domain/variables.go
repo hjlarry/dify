@@ -2,14 +2,14 @@ package domain
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-var ErrVariable = errors.New("The conversation variable was not found for this conversation.")
+var ErrVariable = errtext.New("The conversation variable was not found for this conversation.")
 
 type Variable struct {
 	ID          string          `json:"id"`

@@ -1,11 +1,12 @@
 package fragment
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 // Resolver holds discoveries for this editing session. An arbitrary model
@@ -136,7 +137,7 @@ func editIssue(op Operation) string {
 func (r Resolver) Resolve(group []Operation, offset int) (Plan, error) {
 	result := emptyPlan()
 	if offset+len(group) > MaxOperations {
-		return Plan{}, fmt.Errorf("The edit exceeds the %d operation limit.", MaxOperations)
+		return Plan{}, errtext.Errorf("The edit exceeds the %d operation limit.", MaxOperations)
 	}
 	required := map[string]bool{}
 	include := func(d Dependency) {
@@ -203,11 +204,11 @@ func (r Resolver) Resolve(group []Operation, offset int) (Plan, error) {
 			}
 		case "code":
 			if r.ParsePython == nil {
-				return Plan{}, errors.New("Code validation is unavailable.")
+				return Plan{}, errtext.New("Code validation is unavailable.")
 			}
 			sig, err := r.ParsePython(op.Code)
 			if err != nil {
-				return Plan{}, errors.New("Code validation is unavailable.")
+				return Plan{}, errtext.New("Code validation is unavailable.")
 			}
 			if msg := sig.issue(op); msg != "" {
 				return fail(msg)

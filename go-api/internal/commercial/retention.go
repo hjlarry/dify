@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 // RetentionBilling never substitutes a default plan when eligibility is
@@ -13,7 +15,7 @@ type RetentionBilling interface {
 	SandboxExpirations(ctx context.Context, tenants []string) (map[string]int64, error)
 }
 
-var errNoRetentionBilling = errors.New("Cloud retention billing unavailable")
+var errNoRetentionBilling = errtext.New("Cloud retention billing unavailable")
 
 func (CommunityPorts) CleanupExemptions(context.Context) ([]string, error) {
 	return nil, errNoRetentionBilling

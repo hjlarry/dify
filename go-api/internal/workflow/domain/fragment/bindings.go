@@ -2,12 +2,11 @@ package fragment
 
 import (
 	"cmp"
-	"errors"
-	"fmt"
 	"maps"
 	"regexp"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
@@ -50,7 +49,7 @@ func bindInputs(inputs []Input) (bindings, error) {
 		literal := strings.TrimSpace(v.Value)
 		exact := v.Source == "" && literal != "" && tokenPattern.FindString(literal) == literal
 		if _, exists := b.values[v.Name]; v.Name == "" || exists || strings.Contains(v.Value, "{{") && !exact || v.Source != "" && v.Value != "" {
-			return bindings{}, errors.New("Use distinct input names and either a literal or a selector.")
+			return bindings{}, errtext.New("Use distinct input names and either a literal or a selector.")
 		}
 		b.names = append(b.names, v.Name)
 		if v.Source == "" && !exact {
@@ -62,7 +61,7 @@ func bindInputs(inputs []Input) (bindings, error) {
 			path = strings.Split(literal[3:len(literal)-3], ".")
 		}
 		if !validSelector(path) {
-			return bindings{}, errors.New("Use source=node and output=field or structured_output.field.")
+			return bindings{}, errtext.New("Use source=node and output=field or structured_output.field.")
 		}
 		b.variables = append(b.variables, Object{"variable": v.Name, "value_selector": arrayOf(path...)})
 		b.selectors[v.Name] = path
@@ -83,7 +82,7 @@ func (b bindings) render(prompt string, llm bool) (string, error) {
 			return value
 		}
 		if tokenPattern.FindString(match) != match {
-			err = errors.New("Use a declared input or {{#node.output#}}.")
+			err = errtext.New("Use a declared input or {{#node.output#}}.")
 			return ""
 		}
 		for k, v := range b.values {
@@ -98,9 +97,9 @@ func (b bindings) render(prompt string, llm bool) (string, error) {
 	}
 	if strings.Contains(tokenPattern.ReplaceAllString(body, ""), "{{") {
 		if llm {
-			return "", errors.New("Malformed prompt selector.")
+			return "", errtext.New("Malformed prompt selector.")
 		}
-		return "", errors.New("Malformed answer selector.")
+		return "", errtext.New("Malformed answer selector.")
 	}
 	lines := []string{}
 	if body != "" {
@@ -128,7 +127,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 	required := []any{}
 	for _, f := range op.Fields {
 		if _, found := fields[f.Name]; found || f.Name == "__proto__" {
-			return nil, errors.New("Duplicate or reserved output field.")
+			return nil, errtext.New("Duplicate or reserved output field.")
 		}
 		fields[f.Name] = Object{"type": f.Type}
 		required = append(required, f.Name)
@@ -139,7 +138,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 			switch f.Type {
 			case "string", "number", "integer", "boolean":
 			default:
-				return nil, errors.New("LLM fields must be scalar.")
+				return nil, errtext.New("LLM fields must be scalar.")
 			}
 		}
 		prompt, err := b.render(op.Prompt, true)
@@ -149,7 +148,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 		model := o.model()
 		if selected, ok := op.Config["model"]; ok {
 			if obj(selected) == nil {
-				return nil, errors.New("Expected a model selection.")
+				return nil, errtext.New("Expected a model selection.")
 			}
 			maps.Copy(model, obj(selected))
 		}
@@ -160,7 +159,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 		return data, nil
 	case "tool":
 		if o.Tool == nil {
-			return nil, errors.New("Unknown tool identity. Use search_tools first.")
+			return nil, errtext.New("Unknown tool identity. Use search_tools first.")
 		}
 		settings, err := o.Tool(op)
 		if err != nil {
@@ -179,7 +178,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 			return nil, err
 		}
 		if answer == "" {
-			return nil, errors.New("Answer output requires a binding or prompt text.")
+			return nil, errtext.New("Answer output requires a binding or prompt text.")
 		}
 		return Object{"answer": answer}, nil
 	}
@@ -190,7 +189,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 				literals = append(literals, name)
 			}
 		}
-		return nil, fmt.Errorf("Use variable bindings (source + output) instead of literals for %s inputs: %s. Put constant strings inside code or a template-transform node.", op.Kind, strings.Join(literals, ", "))
+		return nil, errtext.Errorf("Use variable bindings (source + output) instead of literals for %s inputs: %s. Put constant strings inside code or a template-transform node.", op.Kind, strings.Join(literals, ", "))
 	}
 	if op.Kind == "code" {
 		for _, v := range fields {
@@ -199,7 +198,7 @@ func (o EditorOptions) shorthand(op Operation) (Object, error) {
 		return Object{"variables": b.variables, "code_language": "python3", "code": op.Code, "outputs": fields}, nil
 	}
 	if len(b.variables) == 0 {
-		return nil, errors.New(`End output requires a binding in inputs, e.g. [{"name":"result","source":"<node_id>","output":"text"}].`)
+		return nil, errtext.New(`End output requires a binding in inputs, e.g. [{"name":"result","source":"<node_id>","output":"text"}].`)
 	}
 	return Object{"outputs": b.variables}, nil
 }

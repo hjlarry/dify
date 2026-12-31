@@ -13,6 +13,8 @@ import (
 	"time"
 
 	cos "github.com/tencentyun/cos-go-sdk-v5"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type cosBucket struct{ client *cos.Client }
@@ -55,7 +57,7 @@ func cosError(err error, create bool) error {
 			return fs.ErrPermission
 		}
 	}
-	return errors.New("Tencent COS operation failed")
+	return errtext.New("Tencent COS operation failed")
 }
 
 func (s cosBucket) put(ctx context.Context, key string, src io.ReadSeeker, create bool) error {

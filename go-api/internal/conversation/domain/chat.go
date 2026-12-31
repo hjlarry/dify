@@ -2,30 +2,30 @@ package domain
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
 var (
-	ErrConversation = errors.New("Conversation Not Exists.")
-	ErrRating       = errors.New("A rating is required when there is no existing feedback to remove.")
-	ErrCursor       = errors.New("The conversation cursor is not in the current list. Refresh the list and try again.")
-	ErrNoSource     = errors.New("The conversation has no message from which to generate a name.")
-	ErrCompleted    = errors.New("Conversation has ended.")
-	ErrMessage      = errors.New("Message Not Exists.")
-	ErrTask         = errors.New("Task not found")
-	ErrFirstMessage = errors.New("First Message Not Exists.")
-	ErrParent       = errors.New("Parent message not found.")
-	ErrChanged      = errors.New("Conversation has changed. Try again.")
-	ErrInvalid      = errors.New("Invalid chat request.")
-	ErrFile         = errors.New("Invalid file.")
+	ErrConversation = errtext.New("Conversation Not Exists.")
+	ErrRating       = errtext.New("A rating is required when there is no existing feedback to remove.")
+	ErrCursor       = errtext.New("The conversation cursor is not in the current list. Refresh the list and try again.")
+	ErrNoSource     = errtext.New("The conversation has no message from which to generate a name.")
+	ErrCompleted    = errtext.New("Conversation has ended.")
+	ErrMessage      = errtext.New("Message Not Exists.")
+	ErrTask         = errtext.New("Task not found")
+	ErrFirstMessage = errtext.New("First Message Not Exists.")
+	ErrParent       = errtext.New("Parent message not found.")
+	ErrChanged      = errtext.New("Conversation has changed. Try again.")
+	ErrInvalid      = errtext.New("Invalid chat request.")
+	ErrFile         = errtext.New("Invalid file.")
 )
 
 type Caller struct {

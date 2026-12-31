@@ -1,17 +1,17 @@
 package domain
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 var (
-	ErrDatasetTenant  = errors.New("Dataset does not belong to caller tenant.")
-	ErrDatasetMissing = errors.New("Dataset not found.")
+	ErrDatasetTenant  = errtext.New("Dataset does not belong to caller tenant.")
+	ErrDatasetMissing = errtext.New("Dataset not found.")
 )
 
 // The legacy knowledge layer sends scoped app claims without a session or a

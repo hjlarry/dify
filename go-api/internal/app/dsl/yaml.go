@@ -5,7 +5,6 @@ package dsl
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"math"
 	"strconv"
@@ -13,13 +12,15 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 const MaxSize = 10 << 20
 
 var (
-	ErrSize = errors.New("File size exceeds the limit of 10MB")
-	ErrYAML = errors.New("Invalid YAML format: content must be a mapping")
+	ErrSize = errtext.New("File size exceeds the limit of 10MB")
+	ErrYAML = errtext.New("Invalid YAML format: content must be a mapping")
 )
 
 // Decode accepts a single JSON-compatible YAML mapping and keeps the numeric

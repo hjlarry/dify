@@ -1,10 +1,11 @@
 package fragment
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 type draftGraph struct {
@@ -34,11 +35,11 @@ func newGraph(d Draft, chat bool) (draftGraph, error) {
 	g := draftGraph{nodes: map[string]*Node{}, aliases: map[string]string{}, links: slices.Clone(d.Links), chat: chat, environment: uniqueVariables(d.Environment), conversation: uniqueVariables(d.Conversation)}
 	for _, n := range d.Nodes {
 		if g.nodes[n.ID] != nil {
-			return draftGraph{}, errors.New("Duplicate canvas IDs.")
+			return draftGraph{}, errtext.New("Duplicate canvas IDs.")
 		}
 		n.Data = obj(cloneValue(n.Data))
 		if n.Data == nil {
-			return draftGraph{}, errors.New("Malformed initial canvas data.")
+			return draftGraph{}, errtext.New("Malformed initial canvas data.")
 		}
 		g.nodes[n.ID] = &n
 		g.order = append(g.order, n.ID)
@@ -60,7 +61,7 @@ func (g *draftGraph) node(key string) (*Node, error) {
 	if n := g.nodes[g.resolve(key)]; n != nil {
 		return n, nil
 	}
-	return nil, fmt.Errorf("Unknown node: %.128s. Define it first.", key)
+	return nil, errtext.Errorf("Unknown node: %.128s. Define it first.", key)
 }
 
 func (g *draftGraph) ExistingType(key string) string {

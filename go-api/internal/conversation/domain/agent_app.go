@@ -2,15 +2,15 @@ package domain
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-var ErrAgentNotPublished = errors.New("Agent has not been published. Please publish the Agent before using the API.")
+var ErrAgentNotPublished = errtext.New("Agent has not been published. Please publish the Agent before using the API.")
 
 type AgentVersion struct {
 	Agent, Snapshot, Home, Config, DraftKind string `json:"-"`

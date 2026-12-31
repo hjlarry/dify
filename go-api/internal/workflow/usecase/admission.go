@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
@@ -34,7 +35,7 @@ func (a Admission) CheckMail(ctx context.Context, tenant string) error {
 	return a.requirePaid(ctx, tenant, ErrEmailPlan)
 }
 
-var ErrEmailPlan = errors.New("Email delivery is not available for current plan.")
+var ErrEmailPlan = errtext.New("Email delivery is not available for current plan.")
 
 func (a Admission) requirePaid(ctx context.Context, tenant string, denied error) error {
 	if !a.Cloud {

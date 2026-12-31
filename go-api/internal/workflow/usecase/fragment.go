@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -10,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain/fragment"
 )
@@ -118,7 +118,7 @@ func (r *fragmentRound) finish(ctx context.Context, result provider.ModelResult)
 			var final fragment.Plan
 			var err error
 			if len(result.ToolCalls) != len(r.emitted)+1 || i != len(r.emitted) {
-				err = errors.New("Call final_result alone or after accepted operations only.")
+				err = errtext.New("Call final_result alone or after accepted operations only.")
 			} else {
 				final, err = r.Finish(call.args, r.needsRepair)
 			}

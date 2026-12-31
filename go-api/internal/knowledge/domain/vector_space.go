@@ -1,18 +1,19 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 )
 
 const mib = 1 << 20
 
-var ErrVectorUsage = errors.New("Unable to verify vector storage usage right now. Please try again later.")
-var ErrVectorReservation = errors.New("Unable to reserve estimated vector storage right now. Please try again later.")
+var ErrVectorUsage = errtext.New("Unable to verify vector storage usage right now. Please try again later.")
+var ErrVectorReservation = errtext.New("Unable to reserve estimated vector storage right now. Please try again later.")
 
 type VectorLimit struct{ Estimated, Limit int64 }
 

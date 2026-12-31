@@ -3,7 +3,6 @@ package fragment
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -11,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
@@ -33,10 +33,10 @@ func toolLiteral(typ, raw string) (any, error) {
 		}
 		number, err := strconv.ParseFloat(s, 64)
 		if math.IsInf(number, 0) || math.IsNaN(number) {
-			return nil, errors.New("Tool numeric value must be finite.")
+			return nil, errtext.New("Tool numeric value must be finite.")
 		}
 		if err != nil {
-			return nil, fmt.Errorf("Expected a numeric tool value, got %s.", short())
+			return nil, errtext.Errorf("Expected a numeric tool value, got %s.", short())
 		}
 		return number, nil
 	case "boolean":
@@ -46,7 +46,7 @@ func toolLiteral(typ, raw string) (any, error) {
 		case "false":
 			return false, nil
 		}
-		return nil, fmt.Errorf("Expected a boolean tool value (true/false), got %s.", short())
+		return nil, errtext.Errorf("Expected a boolean tool value (true/false), got %s.", short())
 	}
 	return raw, nil
 }
@@ -54,7 +54,7 @@ func toolLiteral(typ, raw string) (any, error) {
 func (b bindings) tool(data Object) (Object, error) {
 	params := obj(data["tool_parameters"])
 	if params == nil {
-		return nil, errors.New(invalidSettings)
+		return nil, errtext.New(invalidSettings)
 	}
 	config := obj(data["tool_configurations"])
 	if config == nil {
@@ -73,7 +73,7 @@ func (b bindings) tool(data Object) (Object, error) {
 		schema := schemas[name]
 		typ := cmp.Or(text(schema["type"]), "string")
 		if typ == "secret-input" {
-			return nil, errors.New("Cannot set secret tool parameters.")
+			return nil, errtext.New("Cannot set secret tool parameters.")
 		}
 		if _, ok := params[name]; ok {
 			switch {
@@ -90,7 +90,7 @@ func (b bindings) tool(data Object) (Object, error) {
 			}
 		} else if schema["form"] == "form" {
 			if selector != nil {
-				return nil, fmt.Errorf("Tool configuration '%s' requires a literal value.", name)
+				return nil, errtext.Errorf("Tool configuration '%s' requires a literal value.", name)
 			}
 			literal, err := toolLiteral(typ, value)
 			if err != nil {
@@ -98,7 +98,7 @@ func (b bindings) tool(data Object) (Object, error) {
 			}
 			config[name] = Object{"type": "constant", "value": literal}
 		} else {
-			return nil, errors.New("Tool input must be a declared non-secret tool parameter.")
+			return nil, errtext.New("Tool input must be a declared non-secret tool parameter.")
 		}
 	}
 	maps.DeleteFunc(params, func(_ string, v any) bool { return v == nil })

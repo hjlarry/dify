@@ -3,7 +3,6 @@ package adapter
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -18,6 +17,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/langgenius/dify/go-api/internal/platform/document"
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 )
 
@@ -49,7 +49,7 @@ func readWebPage(ctx context.Context, client *http.Client, target, agent string)
 	request := func(reqCtx context.Context, method string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(reqCtx, method, target, nil)
 		if err != nil {
-			return nil, errors.New("Invalid URL")
+			return nil, errtext.New("Invalid URL")
 		}
 		req.Header.Set("User-Agent", agent)
 		resp, err := client.Do(req)
@@ -111,7 +111,7 @@ func readWebPage(ctx context.Context, client *http.Client, target, agent string)
 	if !utf8.Valid(data) {
 		reader, err = charset.NewReader(reader, res.Header.Get("Content-Type"))
 		if err != nil {
-			return "", errors.New("Cannot decode web page")
+			return "", errtext.New("Cannot decode web page")
 		}
 	}
 	return articleText(ctx, reader)

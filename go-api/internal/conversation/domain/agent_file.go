@@ -3,14 +3,15 @@ package domain
 import (
 	"errors"
 
+	"github.com/langgenius/dify/go-api/internal/platform/errtext"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 var (
 	ErrFileTenant = errors.New("tenant not found")
 	ErrFileUser   = errors.New("user not found")
-	ErrFileAccess = errors.New("File is not accessible.")
-	ErrFileGrant  = errors.New("The plugin file upload request is invalid or expired.")
+	ErrFileAccess = errtext.New("File is not accessible.")
+	ErrFileGrant  = errtext.New("The plugin file upload request is invalid or expired.")
 )
 
 type FileOwner struct {
