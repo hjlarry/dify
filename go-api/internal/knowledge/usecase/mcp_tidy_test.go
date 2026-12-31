@@ -29,6 +29,8 @@ func TestKnowledgeBaseSummaries(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/outline-and-tidy-bounds
+// spec: knowledge-agent-access/links-back-to-the-web-app
 func TestKnowledgeTidy(t *testing.T) {
 	summary := knowledgeJSON(t, `{"documents":{"pending":1,"scanning":2,"complete":3,"failed":4},"findings":[{"kind":"conflict","status":"open","count":2}]}`)
 	page := knowledgeJSON(t, `{"items":[{"kind":"conflict","status":"open","id":"id","reason":"test","similarity":0.7126,"left":{"title":"A","revision":3,"documentId":"a","text":"a"},"right":{"title":"B","revision":4,"documentId":"b","text":"b"}}],"nextCursor":"more"}`)
@@ -40,6 +42,9 @@ func TestKnowledgeTidy(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	row := got["findings"].([]domain.Object)[0]
+	if row["right"].(domain.Object)["text"] != strings.Repeat("x", 1500)+"…" {
+		t.Fatal("Tidy quote length")
+	}
 	if row["similarity"] != 0.713 || row["right"].(domain.Object)["url"] != "/base/documents/b" || got["tidy"].(domain.Object)["lastError"] != "scan_failed" {
 		t.Fatal(row)
 	}

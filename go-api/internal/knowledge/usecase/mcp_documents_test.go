@@ -9,6 +9,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
+// spec: knowledge-agent-access/links-back-to-the-web-app
 func TestKnowledgeDocumentProjection(t *testing.T) {
 	reply := knowledgeJSON(t, `{"data":[{"id":"doc","knowledgeSpaceId":"s","title":"原文","status":"ready","createdAt":"2026-02-01T09:00:01Z","updated_at":"2026-02-02T08:00:09.052+08:00","rowVersion":3,"userMetadata":{"title":"user","document_id":"unchanged","big":9223372036854775809},"active":{"knowledge_space_id":"s","documentId":"doc","documentAssetId":"asset","revision":2,"mimeType":"text/plain","sizeBytes":0}}],"next_cursor":"c"}`)
 	got, err := knowledgeDocuments(reply, "s", "/base")
@@ -48,6 +49,8 @@ func TestKnowledgeDocumentProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// spec: knowledge-agent-access/outline-and-tidy-bounds
 func TestKnowledgeOutlineProjection(t *testing.T) {
 	reply := knowledgeJSON(t, `{"knowledgeSpaceId":"s","document_asset_id":"asset","nodes":[{"level":1,"title":"A","startPage":1,"end_page":4,"children":[{"level":2,"title":"子","summary":"简介"}]},{"level":1,"title":"B"}]}`)
 	got, err := knowledgeOutline(reply, "s", "asset", "doc")
@@ -61,6 +64,13 @@ func TestKnowledgeOutlineProjection(t *testing.T) {
 	for i := range nodes {
 		nodes[i] = domain.Object{"level": json.Number("1"), "title": "one"}
 	}
+	nodes[0].(domain.Object)["summary"] = strings.Repeat("摘", 601)
+	reply["nodes"] = nodes[:1]
+	got, err = knowledgeOutline(reply, "s", "asset", "doc")
+	if err != nil || got["truncated"] != true || got["sections"].([]domain.Object)[0]["summary"] != strings.Repeat("摘", 600)+"…" {
+		t.Fatal("oversized summary", err)
+	}
+	delete(nodes[0].(domain.Object), "summary")
 	for n := 399; n <= 401; n++ {
 		reply["nodes"] = nodes[:n]
 		got, err = knowledgeOutline(reply, "s", "asset", "doc")
@@ -69,6 +79,9 @@ func TestKnowledgeOutlineProjection(t *testing.T) {
 		}
 	}
 }
+
+// spec: knowledge-agent-access/reading-bounds
+// spec: knowledge-agent-access/links-back-to-the-web-app
 func TestKnowledgePassageProjection(t *testing.T) {
 	const doc = `"knowledgeSpaceId":"s","document_id":"d","documentRevision":3,`
 	reply := knowledgeJSON(t, `{"items":[{`+doc+`"enabled":true,"id":"x","sectionPath":["1"],"text":""},{`+doc+`"enabled":true,"parentChunkId":"x","text":"child"},{`+doc+`"enabled":false,"text":"hidden"}],"nextCursor":"c"}`)
