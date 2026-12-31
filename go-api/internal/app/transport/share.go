@@ -1,6 +1,8 @@
 package transport
 
 import (
+	_ "embed"
+	"encoding/json"
 	"net/http"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
@@ -9,6 +11,12 @@ import (
 	uploads "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
+
+// The Web client dereferences all required parameter objects on initial load.
+// Disabled fields are wire defaults, independent of historical app settings.
+//
+//go:embed web-parameters-disabled.json
+var disabledWebParameters []byte
 
 type WebAuth interface {
 	WebRequired(http.HandlerFunc) http.HandlerFunc
@@ -26,7 +34,14 @@ func (a Share) Register(mux *http.ServeMux) {
 		return a.Service.SharedSite(r.Context(), sub, a.Files)
 	})
 	a.read(mux, "/api/parameters", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {
-		return a.Service.SharedParameters(r.Context(), sub, a.Files.Limits)
+		params, err := a.Service.SharedParameters(r.Context(), sub, a.Files.Limits)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(disabledWebParameters, &params); err != nil {
+			return nil, err
+		}
+		return params, nil
 	})
 	a.registerConnections(mux)
 	a.read(mux, "/api/connections/readme", func(r *http.Request, sub identity.WebSubject) (domain.View, error) {

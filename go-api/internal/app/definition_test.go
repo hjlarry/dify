@@ -39,7 +39,7 @@ func TestSharedParametersAndIcons(t *testing.T) {
 	id := uuid.NewString()
 	pgtest.Exec(t, db, `INSERT INTO end_user_connection_revisions(id,tenant_id,app_id,fingerprint,snapshot) VALUES($1,$2,$3,$4,$5)`, id, h.Tenant, h.app, fmt.Sprintf("%x", sha256.Sum256([]byte(contract))), contract)
 	p := parameters()
-	if len(p) != 18 || p["speech_to_text"].(obj)["enabled"] != false || p["text_to_speech"].(obj)["enabled"] != false ||
+	if len(p) != 19 || p["speech_to_text"].(obj)["enabled"] != false || p["text_to_speech"].(obj)["enabled"] != false ||
 		p["connection_revision"] != id || p["requires_end_user_connections"] != false || len(p["connection_requirements"].([]any)) != 0 ||
 		p["opening_statement"] != "Hello" || p["console_web_url"] != "https://example.com/console" || p["allow_anonymous_end_user_auth"] != true ||
 		p["show_thoughts"].(obj)["enabled"] != false || p["system_parameters"].(obj)["file_size_limit"] != float64(h.w.Knowledge.Files.Limits.File) ||
