@@ -3,6 +3,7 @@ package transport_test
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -29,6 +30,9 @@ func mcpRegistrationFixture(t *testing.T) *consoleFixture {
 	return f
 }
 
+// spec: knowledge-agent-access/plain-http-redirect-to-a-remote-host
+// spec: knowledge-agent-access/number-of-redirect-addresses
+// spec: knowledge-agent-access/registration-turned-off
 func TestMCPRegistration(t *testing.T) {
 	f := mcpRegistrationFixture(t)
 	cfg := &f.auth.Config
@@ -80,6 +84,8 @@ func TestMCPRegistration(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/per-address-limit
+// spec: knowledge-agent-access/deployment-ceiling
 func TestMCPRegistrationLimits(t *testing.T) {
 	f := mcpRegistrationFixture(t)
 	cfg := &f.auth.Config
@@ -146,6 +152,11 @@ func TestMCPRegistrationPrunesIdle(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/loopback-port-differs
+// spec: knowledge-agent-access/number-of-redirect-addresses
+// spec: knowledge-agent-access/registration-turned-off
+// spec: knowledge-agent-access/client-from-a-host-that-is-not-allowed
+// spec: knowledge-agent-access/metadata-document-changes-after-a-client-signed-in
 func TestMCPClientMetadata(t *testing.T) {
 	f := mcpRegistrationFixture(t)
 	ctx := t.Context()
@@ -234,4 +245,78 @@ func TestMCPClientMetadata(t *testing.T) {
 			t.Error(err)
 		}
 	}
+}
+
+// spec: knowledge-agent-access/loopback-port-differs
+// spec: knowledge-agent-access/number-of-redirect-addresses
+func TestMCPRedirectBudget(t *testing.T) {
+	f := knowledgeBrowser(t)
+	uris := []string{"http://127.0.0.1:3000/callback"}
+	for i := range 150 {
+		uris = append(uris, fmt.Sprintf("https://client.example/%d", i))
+	}
+	document := func(id string) string {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{"client_id": id, "redirect_uris": uris})
+		if err != nil || len(body) > 5*1024 {
+			t.Fatal(len(body), err)
+		}
+		return string(body) + strings.Repeat(" ", 5*1024-len(body))
+	}
+	raw := document("")
+	registered := payload(f.expect("POST", registrationPath, raw, nil, 201))
+	if len(registered["redirect_uris"].([]any)) != len(uris) {
+		t.Fatal("registration truncated redirect list")
+	}
+	f.expect("POST", registrationPath, raw+" ", nil, 413)
+	f.params.Set("client_id", registered["client_id"].(string))
+	f.params.Set("redirect_uri", "http://127.0.0.1:51789/callback")
+	f.page(200)
+
+	f.auth.FetchClientMetadata = func(_ context.Context, id string) ([]byte, error) {
+		switch id {
+		case "https://client.example/large":
+			return []byte(document(id) + " "), nil
+		case "https://client.example/empty":
+			return []byte(fmt.Sprintf(`{"client_id":%q,"redirect_uris":[]}`, id)), nil
+		}
+		return []byte(document(id)), nil
+	}
+	metadata, err := f.auth.ResolveMCPClient(t.Context(), "https://client.example/exact")
+	if err != nil || len(metadata.Redirects) != len(uris) || !metadata.AllowsRedirect(f.params.Get("redirect_uri")) {
+		t.Fatal("metadata redirects", err)
+	}
+	for _, id := range []string{"https://client.example/large", "https://client.example/empty"} {
+		var r *domain.Rejection
+		if _, err := f.auth.ResolveMCPClient(t.Context(), id); !errors.As(err, &r) || r.Code != "invalid_client" {
+			t.Fatal(id, err)
+		}
+	}
+}
+
+// spec: knowledge-agent-access/per-address-limit
+// spec: knowledge-agent-access/deployment-ceiling
+func TestMCPRegistrationCeilings(t *testing.T) {
+	f := mcpRegistrationFixture(t)
+	register := func(host int, status int, code string) {
+		t.Helper()
+		// Refused redirect lists consume the same budget as issued clients.
+		r := httptest.NewRequest("POST", registrationPath, strings.NewReader("{}"))
+		r.RemoteAddr = fmt.Sprintf("192.0.2.%d:12345", host)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, r)
+		if w.Code != status || payload(w)["error"] != code || status == 429 && w.Header().Get("Retry-After") != "3600" {
+			t.Fatal(host, w.Code, w.Header(), w.Body)
+		}
+	}
+	for host := 1; host <= 20; host++ {
+		for range 20 {
+			register(host, 400, "invalid_redirect_uri")
+		}
+		register(host, 429, "slow_down")
+	}
+	register(21, 429, "temporarily_unavailable")
+	f.redis.FastForward(time.Hour)
+	f.expect("POST", registrationPath, clientRequest, nil, 201)
 }

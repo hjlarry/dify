@@ -99,6 +99,8 @@ func (f *mcpBrowser) payload(code string) map[string]any {
 // spec: knowledge-agent-access/deny
 // spec: knowledge-agent-access/invalid-or-expired-request
 // spec: knowledge-agent-access/workspace-changed-after-the-consent-page-opened
+// spec: knowledge-agent-access/loopback-port-differs
+// spec: knowledge-agent-access/registration-turned-off
 func TestMCPConsent(t *testing.T) {
 	f := mcpBrowserFixture(t)
 	page := f.page(200)
