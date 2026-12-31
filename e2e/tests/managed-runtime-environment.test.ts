@@ -10,8 +10,8 @@ import {
   getManagedAgentBackendEnvironment,
   getManagedSandboxEnvironment,
   startApi,
-  startCelery,
   startShellctlSandbox,
+  startWorker,
 } from '../scripts/setup.ts'
 
 vi.mock('../scripts/common.ts', async (importOriginal) => ({
@@ -131,12 +131,39 @@ describe('managed runtime environment', () => {
     )
   })
 
-  it('does not override inherited AGENT_BACKEND_API_TOKEN when starting api or celery', async () => {
+  it('installs into the managed database and shares local settings with the worker', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://example.invalid/app')
+    vi.stubEnv('REDIS_URL', 'redis://example.invalid/0')
+    await startApi()
+    await startWorker()
+
+    const migrate = vi.mocked(runCommandOrThrow).mock.calls[0]?.[0]
+    expect(migrate).toMatchObject({
+      command: expect.stringMatching(/\.bin\/migrate$/),
+      args: ['-mode', 'install'],
+      env: {
+        DATABASE_URL: '',
+        DB_HOST: '127.0.0.1',
+        REDIS_URL: '',
+        REDIS_HOST: '127.0.0.1',
+        DISABLE_TELEMETRY: 'true',
+      },
+    })
+    expect(runForegroundProcess).toHaveBeenCalledTimes(2)
+    for (const [index, name] of ['api', 'worker'].entries()) {
+      const options = vi.mocked(runForegroundProcess).mock.calls[index]?.[0]
+      expect(options?.command).toMatch(new RegExp(`\\.bin/${name}$`))
+      expect(options?.args).toEqual([])
+      expect(options?.env).toEqual(migrate?.env)
+    }
+  })
+
+  it('does not override inherited AGENT_BACKEND_API_TOKEN when starting API or worker', async () => {
     vi.stubEnv('E2E_START_AGENT_BACKEND', '1')
     vi.stubEnv('AGENT_BACKEND_API_TOKEN', 'lifecycle-token')
 
     await startApi()
-    await startCelery()
+    await startWorker()
 
     expect(runCommandOrThrow).toHaveBeenCalledOnce()
     const upgradeDbEnv = vi.mocked(runCommandOrThrow).mock.calls[0]?.[0].env

@@ -107,7 +107,7 @@ jobs:
               - '!packages/dify-ui-docs/**'
               - '!packages/image-resources/**'
             e2e:
-              - 'api/**'
+              - 'go-api/**'
               - 'e2e/**'
               - 'web/**'
               - 'packages/**'
@@ -123,10 +123,8 @@ jobs:
               - '.github/workflows/main-ci.yml'
               - '.github/actions/setup-web/**'
               # E2E runs the real API and Web app, which load neither tests nor documentation.
-              # Dotfiles stay included: E2E reads `api/tests/e2e_tests/middleware/.env.example`.
-              - '!api/tests/**/[^.]*'
-              - '!api/providers/**/tests/**'
-              - '!api/**/*.md'
+              - '!go-api/**/*_test.go'
+              - '!go-api/**/*.md'
               - '!web/**/__tests__/**'
               - '!web/**/__mocks__/**'
               - '!web/**/*.{spec,test}.*'

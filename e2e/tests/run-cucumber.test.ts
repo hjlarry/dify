@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { runCommand } from '../scripts/common.ts'
 import { runCucumber } from '../scripts/run-cucumber.ts'
 import {
+  buildGoServices,
   captureMiddlewareLogs,
   getManagedAgentBackendEnvironment,
   getManagedSandboxEnvironment,
@@ -24,6 +25,7 @@ vi.mock('../scripts/common.ts', () => ({
   runCommand: vi.fn(),
 }))
 vi.mock('../scripts/setup.ts', () => ({
+  buildGoServices: vi.fn(),
   captureMiddlewareLogs: vi.fn(),
   getManagedAgentBackendEnvironment: vi.fn(),
   getManagedSandboxEnvironment: vi.fn(),
@@ -95,8 +97,9 @@ describe('core E2E preparation', () => {
 
     finishCapture()
     await run
+    expect(buildGoServices).toHaveBeenCalledBefore(vi.mocked(resetState))
     expect(resetState).toHaveBeenCalledBefore(vi.mocked(startMiddleware))
-    expect(waitForUrl).toHaveBeenCalledWith('http://localhost:5001/health', 180_000, 1_000)
+    expect(waitForUrl).toHaveBeenCalledWith('http://localhost:5001/readyz', 180_000, 1_000)
     expect(startWebServer).toHaveBeenCalledBefore(vi.mocked(runCommand))
     expect(runCommand).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -120,7 +123,7 @@ describe('core E2E preparation', () => {
     await runCucumber(['--full'])
 
     expect(getManagedAgentBackendEnvironment).not.toHaveBeenCalled()
-    for (const command of ['api', 'celery']) {
+    for (const command of ['api', 'worker']) {
       const call = vi
         .mocked(startLoggedProcess)
         .mock.calls.find(([options]) => options.args?.[1] === command)
@@ -168,7 +171,7 @@ describe('core E2E preparation', () => {
     expect(captureMiddlewareLogs).not.toHaveBeenCalled()
   })
 
-  it('resolves one control-plane API token and forwards it to agent-backend, api, and celery only', async () => {
+  it('resolves one control-plane API token and forwards it to agent-backend, api, and worker only', async () => {
     vi.stubEnv('E2E_START_AGENT_BACKEND', '1')
     const sandboxEnvironment = {
       E2E_SHELLCTL_AUTH_TOKEN: 'one-sandbox-token',
@@ -195,7 +198,7 @@ describe('core E2E preparation', () => {
         }),
       }),
     )
-    for (const command of ['api', 'celery']) {
+    for (const command of ['api', 'worker']) {
       expect(startLoggedProcess).toHaveBeenCalledWith(
         expect.objectContaining({
           args: ['./scripts/setup.ts', command],

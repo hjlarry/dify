@@ -1,15 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForUrl } from '../support/process.ts'
+import { apiURL, baseURL } from '../test-env.ts'
 import {
   apiDir,
-  apiEnvExampleFile,
   difyAgentDir,
   difyAgentRuntimeDir,
   dockerDir,
   e2eDir,
-  e2eWebEnvOverrides,
   ensureFileExists,
   ensureLineInFile,
   getTcpPortListenerDescription,
@@ -33,7 +33,14 @@ const buildIdPath = path.join(webDir, 'dist', 'server', 'index.mjs')
 const webBuildStampPath = path.join(webDir, 'dist', 'e2e-web-build.sha256')
 const apiLoopbackHost = '127.0.0.1'
 const apiBindHost = '0.0.0.0'
-const apiPort = 5001
+const apiPort = Number(new URL(apiURL).port || 5001)
+const apiBinDir = path.join(e2eDir, '.bin')
+const storageDir = path.join(e2eDir, '.storage')
+const e2eWebEnvOverrides = {
+  NEXT_PUBLIC_API_PREFIX: `${apiURL}/console/api`,
+  NEXT_PUBLIC_ENABLE_AGENT_V2: 'true',
+  NEXT_PUBLIC_PUBLIC_API_PREFIX: `${apiURL}/api`,
+}
 const agentBackendHost = '127.0.0.1'
 const agentBackendBindHost = '0.0.0.0'
 const agentBackendPort = Number(process.env.E2E_AGENT_BACKEND_PORT || 5050)
@@ -56,6 +63,7 @@ const middlewareDataPaths = [
 ]
 
 const e2eStatePaths = [
+  storageDir,
   path.join(e2eDir, '.auth'),
   path.join(e2eDir, 'cucumber-report'),
   path.join(e2eDir, 'cucumber-report-non-external'),
@@ -79,17 +87,58 @@ const composeArgs = [
 ]
 
 const getApiEnvironment = async (): Promise<Record<string, string>> => {
-  const envFromExample = await readSimpleDotenv(apiEnvExampleFile)
+  const middleware = await readSimpleDotenv(
+    existsSync(middlewareEnvFile) ? middlewareEnvFile : middlewareEnvExampleFile,
+  )
   const agentBackendBaseUrl = getAgentBackendBaseUrl()
   const marketplaceApiUrl = process.env.E2E_MARKETPLACE_API_URL?.trim()
 
+  // The managed runner only uses local middleware. In particular, migrations
+  // must never follow a DATABASE_URL or Redis URL from the invoking shell.
   return {
-    ...envFromExample,
+    EDITION: 'COMMUNITY',
+    DATABASE_URL: '',
+    DB_TYPE: 'postgresql',
+    DB_HOST: apiLoopbackHost,
+    DB_PORT: middleware.EXPOSE_POSTGRES_PORT || '5432',
+    DB_DATABASE: middleware.DB_DATABASE || 'dify',
+    DB_USERNAME: middleware.DB_USERNAME || 'postgres',
+    DB_PASSWORD: middleware.DB_PASSWORD || '',
+    DB_EXTRAS: '',
+    REDIS_URL: '',
+    REDIS_HOST: apiLoopbackHost,
+    REDIS_PORT: middleware.EXPOSE_REDIS_PORT || '6379',
+    REDIS_PASSWORD: middleware.REDIS_PASSWORD || '',
+    REDIS_DB: '0',
+    REDIS_USE_SSL: 'false',
+    GO_API_ADDR: `${apiBindHost}:${apiPort}`,
+    SECRET_KEY: 'local-e2e-only-secret-for-shared-api-and-worker',
+    INIT_PASSWORD: process.env.E2E_INIT_PASSWORD || '',
+    CONSOLE_API_URL: apiURL,
+    CONSOLE_WEB_URL: baseURL,
+    APP_API_URL: apiURL,
+    APP_WEB_URL: baseURL,
+    SERVICE_API_URL: apiURL,
+    FILES_URL: apiURL,
+    INTERNAL_FILES_URL: sandboxFilesBaseUrl,
+    CONSOLE_CORS_ALLOW_ORIGINS: baseURL,
+    WEB_API_CORS_ALLOW_ORIGINS: baseURL,
+    STORAGE_TYPE: 'opendal',
+    OPENDAL_SCHEME: 'fs',
+    OPENDAL_FS_ROOT: storageDir,
+    VECTOR_STORE: 'weaviate',
+    WEAVIATE_ENDPOINT: `http://127.0.0.1:${middleware.EXPOSE_WEAVIATE_PORT || '8080'}`,
+    WEAVIATE_API_KEY: middleware.WEAVIATE_AUTHENTICATION_APIKEY_ALLOWED_KEYS?.split(',')[0] || '',
+    PLUGIN_DAEMON_KEY: middleware.PLUGIN_DAEMON_KEY || defaultPluginDaemonKey,
+    PLUGIN_DAEMON_URL: `http://127.0.0.1:${middleware.EXPOSE_PLUGIN_DAEMON_PORT || '5002'}`,
+    INNER_API_KEY_FOR_PLUGIN: middleware.PLUGIN_DIFY_INNER_API_KEY || defaultInnerApiKeyForPlugin,
+    CODE_EXECUTION_ENDPOINT: `http://127.0.0.1:${middleware.EXPOSE_SANDBOX_PORT || '8194'}`,
+    CODE_EXECUTION_API_KEY: middleware.SANDBOX_API_KEY || '',
+    DISABLE_TELEMETRY: 'true',
+    ENTERPRISE_TELEMETRY_ENABLED: 'false',
+    HOSTED_FETCH_APP_TEMPLATES_MODE: 'builtin',
     ...(agentBackendBaseUrl ? { AGENT_BACKEND_BASE_URL: agentBackendBaseUrl } : {}),
     ...(marketplaceApiUrl ? { MARKETPLACE_API_URL: marketplaceApiUrl } : {}),
-    FLASK_APP: 'app.py',
-    HTTP_PROXY: process.env.HTTP_PROXY || '',
-    HTTPS_PROXY: process.env.HTTPS_PROXY || '',
   }
 }
 
@@ -181,10 +230,11 @@ export const getAgentBackendEnvironment = async () => {
     DIFY_AGENT_PLUGIN_DAEMON_URL:
       process.env.DIFY_AGENT_PLUGIN_DAEMON_URL ||
       process.env.PLUGIN_DAEMON_URL ||
-      'http://127.0.0.1:5002',
+      apiEnv.PLUGIN_DAEMON_URL,
     DIFY_AGENT_REDIS_PREFIX: process.env.DIFY_AGENT_REDIS_PREFIX || 'dify-agent-e2e',
     DIFY_AGENT_REDIS_URL:
-      process.env.DIFY_AGENT_REDIS_URL || `redis://:${redisPassword}@127.0.0.1:6379/0`,
+      process.env.DIFY_AGENT_REDIS_URL ||
+      `redis://:${encodeURIComponent(redisPassword)}@127.0.0.1:${apiEnv.REDIS_PORT}/0`,
     DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN: sandboxToken,
     DIFY_AGENT_SHELLCTL_AUTH_TOKEN: sandboxToken,
     DIFY_AGENT_SHELLCTL_ENTRYPOINT:
@@ -292,7 +342,7 @@ const getWebBuildSourceHash = async () => {
 }
 
 export const ensureWebBuild = async () => {
-  const envHash = await getWebEnvLocalHash()
+  const envHash = await getWebEnvLocalHash(e2eWebEnvOverrides)
   const sourceHash = await getWebBuildSourceHash()
   const buildStamp = createHash('sha256')
     .update(envHash)
@@ -351,8 +401,17 @@ export const startWeb = async () => {
     env: {
       ...e2eWebEnvOverrides,
       HOSTNAME: '127.0.0.1',
-      PORT: '3000',
+      PORT: new URL(baseURL).port || '3000',
     },
+  })
+}
+
+export const buildGoServices = async () => {
+  await mkdir(apiBinDir, { recursive: true })
+  await runCommandOrThrow({
+    command: 'go',
+    args: ['build', '-mod=readonly', '-o', apiBinDir, './cmd/migrate', './cmd/api', './cmd/worker'],
+    cwd: apiDir,
   })
 }
 
@@ -369,26 +428,15 @@ export const startApi = async () => {
   const env = await getApiEnvironment()
 
   await runCommandOrThrow({
-    command: 'uv',
-    args: ['run', '--project', '.', '--no-sync', 'flask', 'upgrade-db'],
+    command: path.join(apiBinDir, 'migrate'),
+    args: ['-mode', 'install'],
     cwd: apiDir,
     env,
   })
 
   await runForegroundProcess({
-    command: 'uv',
-    args: [
-      'run',
-      '--project',
-      '.',
-      '--no-sync',
-      'flask',
-      'run',
-      '--host',
-      apiBindHost,
-      '--port',
-      String(apiPort),
-    ],
+    command: path.join(apiBinDir, 'api'),
+    args: [],
     cwd: apiDir,
     env,
   })
@@ -488,29 +536,12 @@ export const startShellctlSandbox = async () => {
   })
 }
 
-export const startCelery = async ({ queues = 'workflow_based_app_execution' } = {}) => {
-  const env = await getApiEnvironment()
-
+export const startWorker = async () => {
   await runForegroundProcess({
-    command: 'uv',
-    args: [
-      'run',
-      '--project',
-      '.',
-      '--no-sync',
-      'celery',
-      '-A',
-      'app.celery',
-      'worker',
-      '--pool',
-      'solo',
-      '--loglevel',
-      'INFO',
-      '-Q',
-      queues,
-    ],
+    command: path.join(apiBinDir, 'worker'),
+    args: [],
     cwd: apiDir,
-    env,
+    env: await getApiEnvironment(),
   })
 }
 
@@ -637,14 +668,12 @@ export const startMiddleware = async () => {
 
 const printUsage = () => {
   console.log(
-    'Usage: node ./scripts/setup.ts <reset|middleware-up|middleware-down|shellctl-sandbox|agent-backend|api|celery [--queues queues]|web|web-build>',
+    'Usage: node ./scripts/setup.ts <reset|middleware-up|middleware-down|shellctl-sandbox|agent-backend|api|worker|web|web-build>',
   )
 }
 
 const main = async () => {
   const command = process.argv[2]
-  const queuesIndex = process.argv.indexOf('--queues')
-  const queues = queuesIndex === -1 ? undefined : process.argv[queuesIndex + 1]
 
   switch (command) {
     case 'agent-backend':
@@ -653,8 +682,8 @@ const main = async () => {
     case 'api':
       await startApi()
       return
-    case 'celery':
-      await startCelery({ queues })
+    case 'worker':
+      await startWorker()
       return
     case 'middleware-down':
       await stopMiddleware()

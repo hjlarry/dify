@@ -92,20 +92,11 @@ jobs:
         with:
           run-install: 'false'
 
-      - name: Setup UV and Python
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          enable-cache: true
-          python-version: '3.13'
-          cache-dependency-glob: api/uv.lock
-
-      # API and web installs are independent, so overlap them; the browser
-      # install needs Playwright from the web dependencies.
-      - name: Install API dependencies
-        id: install-api-dependencies
-        background: true
-        timeout-minutes: 15
-        run: uv sync --project api --dev
+          go-version-file: go-api/go.mod
+          cache-dependency-path: go-api/go.sum
 
       - name: Install web dependencies
         timeout-minutes: 15
@@ -115,9 +106,6 @@ jobs:
         timeout-minutes: 15
         working-directory: ./e2e
         run: vp run e2e:install:ci:chromium
-
-      - name: Wait for API dependencies
-        wait: install-api-dependencies
 
       - name: Download Web build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -178,20 +166,11 @@ jobs:
         with:
           run-install: 'false'
 
-      - name: Setup UV and Python
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          enable-cache: true
-          python-version: '3.13'
-          cache-dependency-glob: api/uv.lock
-
-      # API and web installs are independent, so overlap them; the browser
-      # install needs Playwright from the web dependencies.
-      - name: Install API dependencies
-        id: install-api-dependencies
-        background: true
-        timeout-minutes: 15
-        run: uv sync --project api --dev
+          go-version-file: go-api/go.mod
+          cache-dependency-path: go-api/go.sum
 
       - name: Install web dependencies
         timeout-minutes: 15
@@ -201,9 +180,6 @@ jobs:
         timeout-minutes: 15
         working-directory: ./e2e
         run: vp run e2e:install:ci:webkit
-
-      - name: Wait for API dependencies
-        wait: install-api-dependencies
 
       - name: Download Web build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -257,22 +233,18 @@ jobs:
         with:
           run-install: 'false'
 
-      - name: Setup UV and Python
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go-api/go.mod
+          cache-dependency-path: go-api/go.sum
+
+      - name: Setup UV and Python for Dify Agent
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           python-version: '3.13'
-          cache-dependency-glob: |
-            api/uv.lock
-            dify-agent/uv.lock
-
-      # API and web installs are independent, so overlap them; the browser
-      # install needs Playwright from the web dependencies.
-      - name: Install API dependencies
-        id: install-api-dependencies
-        background: true
-        timeout-minutes: 15
-        run: uv sync --project api --dev
+          cache-dependency-glob: dify-agent/uv.lock
 
       - name: Install web dependencies
         timeout-minutes: 15
@@ -282,9 +254,6 @@ jobs:
         timeout-minutes: 15
         working-directory: ./e2e
         run: vp run e2e:install:ci:chromium
-
-      - name: Wait for API dependencies
-        wait: install-api-dependencies
 
       - name: Run prepared and external runtime E2E tests
         working-directory: ./e2e

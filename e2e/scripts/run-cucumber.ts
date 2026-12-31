@@ -10,6 +10,7 @@ import { e2eDir, isMainModule, runCommand } from './common.ts'
 import { parseRunOptions, shouldStartManagedAgentBackend } from './run-options.ts'
 import { runSeed } from './seed-runner.ts'
 import {
+  buildGoServices,
   captureMiddlewareLogs,
   getManagedAgentBackendEnvironment,
   getManagedSandboxEnvironment,
@@ -24,7 +25,6 @@ const hasCustomTags = (forwardArgs: string[]) =>
 
 const fullNonExternalTags =
   'not @axe and not @prepared and not @external-model and not @external-tool and not @cloud-catalog-runtime'
-const seedCeleryQueues = 'dataset,priority_dataset,workflow_based_app_execution'
 
 const readLogTail = async (logFilePath: string) => {
   const content = await readFile(logFilePath, 'utf8').catch(() => '')
@@ -88,7 +88,7 @@ export const runCucumber = async (argv: string[]) => {
   const cucumberReportDir = path.join(e2eDir, 'cucumber-report')
   const logDir = path.join(e2eDir, '.logs')
   let apiProcess: ManagedProcess | undefined
-  let celeryProcess: ManagedProcess | undefined
+  let workerProcess: ManagedProcess | undefined
   let difyAgentProcess: ManagedProcess | undefined
   let middlewareStarted = false
   let shellctlProcess: ManagedProcess | undefined
@@ -99,7 +99,7 @@ export const runCucumber = async (argv: string[]) => {
       cleanupPromise = (async () => {
         const cleanupErrors = await runCleanupTasks([
           { label: 'Stop web server', run: stopWebServer },
-          { label: 'Stop celery worker', run: () => stopManagedProcess(celeryProcess) },
+          { label: 'Stop Go worker', run: () => stopManagedProcess(workerProcess) },
           { label: 'Stop API server', run: () => stopManagedProcess(apiProcess) },
           { label: 'Stop agent backend', run: () => stopManagedProcess(difyAgentProcess) },
           { label: 'Stop shellctl sandbox', run: () => stopManagedProcess(shellctlProcess) },
@@ -136,6 +136,7 @@ export const runCucumber = async (argv: string[]) => {
   process.once('SIGTERM', onTerminate)
 
   try {
+    await buildGoServices()
     if (full) await resetState()
     if (!seedOnly) await rm(cucumberReportDir, { force: true, recursive: true })
     await mkdir(logDir, { recursive: true })
@@ -195,20 +196,20 @@ export const runCucumber = async (argv: string[]) => {
       logFilePath: path.join(logDir, 'cucumber-api.log'),
     })
     await waitForManagedProcess({
-      errorMessage: `API did not become ready at ${apiURL}/health.`,
+      errorMessage: `API did not become ready at ${apiURL}/readyz.`,
       managedProcess: apiProcess,
-      url: `${apiURL}/health`,
+      url: `${apiURL}/readyz`,
     })
 
-    celeryProcess = await startLoggedProcess({
+    workerProcess = await startLoggedProcess({
       command: process.execPath,
-      args: ['./scripts/setup.ts', 'celery', ...(seed ? ['--queues', seedCeleryQueues] : [])],
+      args: ['./scripts/setup.ts', 'worker'],
       cwd: e2eDir,
       env: startAgentBackendForRun
         ? { ...agentBackendEnvironment, E2E_START_AGENT_BACKEND: '1' }
         : undefined,
-      label: 'celery worker',
-      logFilePath: path.join(logDir, 'cucumber-celery.log'),
+      label: 'Go worker',
+      logFilePath: path.join(logDir, 'cucumber-worker.log'),
     })
 
     await startWebServer({

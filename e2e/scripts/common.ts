@@ -31,7 +31,7 @@ type ForegroundProcessOptions = {
 
 export const rootDir = fileURLToPath(new URL('../..', import.meta.url))
 export const e2eDir = path.join(rootDir, 'e2e')
-export const apiDir = path.join(rootDir, 'api')
+export const apiDir = path.join(rootDir, 'go-api')
 export const difyAgentDir = path.join(rootDir, 'dify-agent')
 export const difyAgentRuntimeDir = path.join(rootDir, 'dify-agent-runtime')
 export const dockerDir = path.join(rootDir, 'docker')
@@ -42,18 +42,6 @@ export const middlewareEnvFile = path.join(dockerDir, 'middleware.env')
 export const middlewareEnvExampleFile = path.join(dockerDir, 'envs', 'middleware.env.example')
 export const webEnvLocalFile = path.join(webDir, '.env.local')
 export const webEnvExampleFile = path.join(webDir, '.env.example')
-export const apiEnvExampleFile = path.join(
-  apiDir,
-  'tests',
-  'e2e_tests',
-  'middleware',
-  '.env.example',
-)
-export const e2eWebEnvOverrides = {
-  NEXT_PUBLIC_API_PREFIX: 'http://127.0.0.1:5001/console/api',
-  NEXT_PUBLIC_ENABLE_AGENT_V2: 'true',
-  NEXT_PUBLIC_PUBLIC_API_PREFIX: 'http://127.0.0.1:5001/api',
-} satisfies Record<string, string>
 
 const formatCommand = (command: string, args: string[]) => [command, ...args].join(' ')
 
@@ -197,13 +185,13 @@ export const ensureLineInFile = async (filePath: string, line: string) => {
   await writeFile(filePath, `${normalizedContent}${line}\n`, 'utf8')
 }
 
-export const getWebEnvLocalHash = async () => {
+export const getWebEnvLocalHash = async (overrides: Record<string, string>) => {
   const fileContent = await readFile(webEnvLocalFile, 'utf8').catch(() => '')
   return createHash('sha256')
     .update(
       JSON.stringify({
         envLocal: fileContent,
-        overrides: e2eWebEnvOverrides,
+        overrides,
       }),
     )
     .digest('hex')
