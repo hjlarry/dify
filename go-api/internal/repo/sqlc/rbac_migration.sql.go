@@ -9,6 +9,58 @@ import (
 	"context"
 )
 
+const rBACMigrationMembers = `-- name: RBACMigrationMembers :many
+SELECT j.id::text AS membership,j.tenant_id::text AS tenant,j.account_id::text AS account,j.role
+FROM tenant_account_joins j
+WHERE ($1::text='' OR j.tenant_id=nullif($1::text,'')::uuid)
+ AND ($2::text='' OR (j.tenant_id,j.id)>(nullif($3::text,'')::uuid,nullif($2::text,'')::uuid))
+ORDER BY j.tenant_id,j.id LIMIT $4::int
+`
+
+type RBACMigrationMembersParams struct {
+	Tenant      string `json:"tenant"`
+	AfterJoin   string `json:"after_join"`
+	AfterTenant string `json:"after_tenant"`
+	PageSize    int32  `json:"page_size"`
+}
+
+type RBACMigrationMembersRow struct {
+	Membership string `json:"membership"`
+	Tenant     string `json:"tenant"`
+	Account    string `json:"account"`
+	Role       string `json:"role"`
+}
+
+func (q *Queries) RBACMigrationMembers(ctx context.Context, arg RBACMigrationMembersParams) ([]RBACMigrationMembersRow, error) {
+	rows, err := q.db.Query(ctx, rBACMigrationMembers,
+		arg.Tenant,
+		arg.AfterJoin,
+		arg.AfterTenant,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RBACMigrationMembersRow{}
+	for rows.Next() {
+		var i RBACMigrationMembersRow
+		if err := rows.Scan(
+			&i.Membership,
+			&i.Tenant,
+			&i.Account,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rBACMigrationOwner = `-- name: RBACMigrationOwner :one
 SELECT j.id::text AS membership,j.account_id::text AS account
 FROM tenant_account_joins j

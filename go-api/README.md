@@ -392,6 +392,12 @@ Run `docker compose exec worker /app/worker fix-app-site-missing` to recreate mi
 
 The command scans by app ID. A deleted workspace, a missing member or another repair winning the lock counts as skipped. Each repair commits independently. A failed insert is reported with a nonzero exit and can be retried after correcting the data.
 
+### Migrate legacy workspace roles
+
+Run `/app/worker rbac-migrate-member-roles --tenant-id UUID --dry-run` first. This reads built-in role IDs from the configured RBAC service for each workspace. Enable `DATASET_OPERATOR_ENABLED` for workspaces with that legacy role. Stop membership changes, export current bindings and review additional roles before applying. **Omitting `--dry-run` replaces all roles on each changed account with the single mapped role**, including when a member already has the target role plus a custom role. Without a tenant filter all workspaces with members are selected.
+
+The defaults are 5,000 database rows per page, 200 accounts per role lookup and one writer. Adjust `--db-batch-size`, `--api-batch-size` and `--workers` as needed. An incomplete lookup stops that batch. Earlier API writes are independent and remain in place. Rerunning skips members who have exactly the target role.
+
 ### Repair RBAC resource access
 
 Preview `/app/worker rbac-retry-resource-access --tenant-id UUID --resource-type all --dry-run`. You can select `app`, `dataset` or `agent` individually. A workspace owner is required. Omit `--dry-run` to queue an access sync for every selected resource. The queue needs a Go worker with RBAC enabled and matching Redis settings. A queued count only confirms scheduling. On each page the worker rechecks the resource's automatic inclusion setting before appending current members to its default policy.

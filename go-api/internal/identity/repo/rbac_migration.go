@@ -16,3 +16,15 @@ func (s *Store) MigrationOwner(ctx context.Context, tenant string) (domain.Membe
 	}
 	return domain.MemberTarget{Tenant: tenant, Actor: r.Account, ActorJoin: r.Membership, ActorRole: "owner"}, nil
 }
+
+func (s *Store) MigrationMembers(ctx context.Context, tenant string, after domain.MemberTarget, limit int32) ([]domain.MemberTarget, error) {
+	rows, err := sqlc.New(s.pool).RBACMigrationMembers(ctx, sqlc.RBACMigrationMembersParams{Tenant: tenant, AfterTenant: after.Tenant, AfterJoin: after.Join, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.MemberTarget, len(rows))
+	for i, r := range rows {
+		out[i] = domain.MemberTarget{Tenant: r.Tenant, Join: r.Membership, Member: r.Account, Role: r.Role}
+	}
+	return out, nil
+}
