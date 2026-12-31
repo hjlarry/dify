@@ -13,6 +13,13 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 )
 
+func TestAliyunStorageInterop(t *testing.T) {
+	if !strings.HasPrefix(os.Getenv("ALIYUN_OSS_ENDPOINT"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "aliyun-oss" {
+		t.Fatal("use loopback OSS fixture")
+	}
+	crossRead(t, "aliyun-oss")
+}
+
 func TestOCIStorageInterop(t *testing.T) {
 	if !strings.HasPrefix(os.Getenv("OCI_ENDPOINT"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "oci-storage" {
 		t.Fatal("use isolated loopback S3")

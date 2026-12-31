@@ -29,18 +29,19 @@ func Open(ctx context.Context, root string) (Store, error) {
 }
 
 func openKind(ctx context.Context, kind, root string) (Store, error) {
-	if kind == "oci-storage" {
+	switch kind {
+	case "aliyun-oss":
+		return openAliyun()
+	case "oci-storage":
 		// 1.21.1 uses Oracle's S3 compatibility endpoint with path addressing.
 		cfg := s3Config{kind: kind, bucket: os.Getenv("OCI_BUCKET_NAME"), region: os.Getenv("OCI_REGION"), endpoint: os.Getenv("OCI_ENDPOINT"), id: os.Getenv("OCI_ACCESS_KEY"), secret: os.Getenv("OCI_SECRET_KEY"), style: "path"}
 		if cfg.endpoint == "" || cfg.id == "" || cfg.secret == "" {
 			return nil, errors.New("missing OCI storage endpoint or credentials")
 		}
 		return cfg.open(ctx)
-	}
-	if kind == "google-storage" {
+	case "google-storage":
 		return openGoogle(ctx)
-	}
-	if kind == "azure-blob" {
+	case "azure-blob":
 		return openAzure()
 	}
 	scheme := cmp.Or(os.Getenv("OPENDAL_SCHEME"), "fs")
