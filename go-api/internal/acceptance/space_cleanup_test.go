@@ -240,3 +240,58 @@ func TestSpaceCleanupStart(t *testing.T) {
 	data["started_by_account_id"] = uuid.NewString()
 	d.operatorCommand(false, "", spaceCommand, "cleanup-start", "--input", controlFile(t, data), "--apply", "--acknowledge-irreversible")
 }
+
+func cleanupCompletion(in object, at time.Time) object {
+	return object{"schema_version": "knowledge-fs-p9-cleanup-completion/v1", "tenant_id": in["tenant_id"], "request_id": in["request_id"], "expected_cas_version": 12,
+		"plan_digest": in["plan_digest"], "migration_bundle_digest": in["plan_digest"], "database_engine": "postgresql", "migration_revision": "p9-reviewed",
+		"archived_row_counts": object{"knowledge_space_members": 43, "knowledge_space_access_policies": 3, "knowledge_space_access_policy_members": 2, "knowledge_space_api_access": 1, "knowledge_space_api_keys": 5, "knowledge_space_permission_snapshots": 0},
+		"checks":              object{"legacy_foreign_keys_remaining": 0, "legacy_tables_remaining": 0, "legacy_routes_registered": 0, "legacy_v1_auth_acceptances": 0, "raw_proxy_routes_registered": 0, "post_cleanup_smoke_passed": true, "recovery_material_verified": true},
+		"archive_reference":   "archive", "catalog_verification_reference": "catalog", "route_metric_reference": "metrics", "post_cleanup_smoke_reference": "smoke", "recovery_material_reference": "backup", "completed_by_account_id": uuid.NewString(), "completed_at": at}
+}
+
+func TestSpaceCleanupCompletion(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, other := uuid.NewString(), uuid.NewString()
+	when := time.Now().UTC().Add(-time.Minute).Truncate(time.Microsecond)
+	start := d.approvedCleanup(tenant, other, when)
+	d.controlCommand("cleanup-start", "--input", controlFile(t, start), "--apply", "--acknowledge-irreversible")
+	data := cleanupCompletion(start, when.Add(time.Second*2).In(time.FixedZone("east", 8*3600)))
+	args := []string{"cleanup-complete", "--input", controlFile(t, data)}
+	apply := append(args, "--apply", "--acknowledge-executed")
+	reject := func(in object) {
+		t.Helper()
+		d.operatorCommand(false, "", spaceCommand, "cleanup-complete", "--input", controlFile(t, in), "--apply", "--acknowledge-executed")
+	}
+	d.operatorCommand(false, "", spaceCommand, "cleanup-complete", "--input", args[2], "--apply")
+	for k, v := range (object{"expected_cas_version": 11, "migration_bundle_digest": "sha256:" + strings.Repeat("b", 64), "completed_at": when}) {
+		row := cleanupCompletion(start, when.Add(3*time.Second))
+		row[k] = v
+		reject(row)
+	}
+	invalid := cleanupCompletion(start, when.Add(3*time.Second))
+	invalid["checks"].(object)["legacy_tables_remaining"] = 1
+	reject(invalid)
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_workspace_cutover_ledgers SET irreversible_cleanup_at=irreversible_cleanup_at+interval '1 microsecond' WHERE tenant_id=$1", other)
+	if r := d.controlCommand(args...); r["completable"] != false || !strings.Contains(fmt.Sprint(r["reasons"]), other+": irreversible cleanup fence changed") {
+		t.Fatal(r)
+	}
+	reject(data)
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_workspace_cutover_ledgers SET irreversible_cleanup_at=irreversible_cleanup_at-interval '1 microsecond' WHERE tenant_id=$1", other)
+	if r := d.controlCommand(args...); r["completable"] != true || r["destructive_actions_executed"] != false {
+		t.Fatal(r)
+	}
+	for _, replay := range []bool{false, true} {
+		r := d.controlCommand(apply...)
+		if r["replayed"] != replay || r["status"] != "completed" || r["destructive_actions_executed"] != true {
+			t.Fatal(r)
+		}
+	}
+	data["archive_reference"] = "mutated"
+	reject(data)
+	status := d.controlCommand("cleanup-status", "--tenant-id", tenant, "--request-id", data["request_id"].(string))
+	evidence := status["completion_evidence"].(object)
+	if status["status"] != "completed" || status["row_version"] != float64(3) || status["completed_ledger_cas_version"] != float64(13) || status["destructive_actions_executed"] != true || evidence["archive_reference"] != "archive" || !strings.HasSuffix(evidence["completed_at"].(string), "+08:00") {
+		t.Fatal(status)
+	}
+}

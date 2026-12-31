@@ -27,15 +27,21 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 	if spaceAction(command) != "final-delta" {
 		f.BoolVar(&apply, "apply", false, "persist the verified evidence")
 	}
+	var ackFlag string
 	var acknowledge bool
-	if spaceAction(command) == "cleanup-start" {
-		f.BoolVar(&acknowledge, "acknowledge-irreversible", false, "confirm that reverting legacy permissions will no longer be possible")
+	switch spaceAction(command) {
+	case "cleanup-start":
+		ackFlag = "acknowledge-irreversible"
+		f.BoolVar(&acknowledge, ackFlag, false, "confirm that reverting legacy permissions will no longer be possible")
+	case "cleanup-complete":
+		ackFlag = "acknowledge-executed"
+		f.BoolVar(&acknowledge, ackFlag, false, "attest that the reviewed external migration has already been executed")
 	}
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if apply && spaceAction(command) == "cleanup-start" && !acknowledge {
-		return errors.New("--apply requires --acknowledge-irreversible")
+	if apply && ackFlag != "" && !acknowledge {
+		return errors.New("--apply requires --" + ackFlag)
 	}
 	if f.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
@@ -74,6 +80,12 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 			return err
 		}
 		return outputEvidence(store.StartCleanup(ctx, item, apply))
+	case "cleanup-complete":
+		item, err := readControlInput[control.CleanupCompletionEvidenceInput](*input)
+		if err != nil {
+			return err
+		}
+		return outputEvidence(store.CompleteCleanup(ctx, item, apply))
 	case "cleanup-request":
 		item, err := readControlInput[control.CleanupReadinessEvidenceInput](*input)
 		if err != nil {

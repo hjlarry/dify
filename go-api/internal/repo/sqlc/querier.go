@@ -377,6 +377,7 @@ type Querier interface {
 	CommunityInstance(ctx context.Context) (CommunityInstanceRow, error)
 	CompleteCodeLogin(ctx context.Context, arg CompleteCodeLoginParams) (int64, error)
 	CompleteControlBackfill(ctx context.Context, arg CompleteControlBackfillParams) (int64, error)
+	CompleteControlCleanup(ctx context.Context, arg CompleteControlCleanupParams) (int64, error)
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)

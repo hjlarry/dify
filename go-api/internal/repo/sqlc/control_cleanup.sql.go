@@ -88,6 +88,42 @@ func (q *Queries) CleanupAuthorizationStatus(ctx context.Context, arg CleanupAut
 	return i, err
 }
 
+const completeControlCleanup = `-- name: CompleteControlCleanup :execrows
+UPDATE knowledge_fs_cleanup_authorizations SET status='completed',completed_by_account_id=$1::text::uuid,
+ completed_at=$2::timestamp,completed_ledger_cas_version=$3::bigint,
+ completion_evidence=$4::json,row_version=row_version+1,updated_at=now()
+WHERE tenant_id=$5::text::uuid AND ledger_id=$6::text::uuid AND request_id=$7::text::uuid
+ AND status='started' AND row_version=$8
+`
+
+type CompleteControlCleanupParams struct {
+	Actor    string           `json:"actor"`
+	Stamp    pgtype.Timestamp `json:"stamp"`
+	Version  int64            `json:"version"`
+	Evidence []byte           `json:"evidence"`
+	Tenant   string           `json:"tenant"`
+	Ledger   string           `json:"ledger"`
+	Request  string           `json:"request"`
+	Prior    int64            `json:"prior"`
+}
+
+func (q *Queries) CompleteControlCleanup(ctx context.Context, arg CompleteControlCleanupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeControlCleanup,
+		arg.Actor,
+		arg.Stamp,
+		arg.Version,
+		arg.Evidence,
+		arg.Tenant,
+		arg.Ledger,
+		arg.Request,
+		arg.Prior,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const fenceCleanupCohort = `-- name: FenceCleanupCohort :execrows
 UPDATE knowledge_fs_workspace_cutover_ledgers
 SET irreversible_cleanup_at=$1::timestamp,cas_version=cas_version+1,updated_at=now()

@@ -21,6 +21,7 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"cleanup-complete":          runControlEvidence,
 	"cleanup-start":             runControlEvidence,
 	"cleanup-approve":           runControlEvidence,
 	"cleanup-request":           runControlEvidence,

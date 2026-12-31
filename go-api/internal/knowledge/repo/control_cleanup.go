@@ -164,3 +164,69 @@ func (s *Store) StartCleanup(ctx context.Context, in control.CleanupStartInput, 
 	})
 	return report, err
 }
+
+// CompleteCleanup records the operator's attestation. Only a committed or
+// replayed attestation can report destructive actions as executed.
+func (s *Store) CompleteCleanup(ctx context.Context, in control.CleanupCompletionEvidenceInput, apply bool) (control.Record, error) {
+	report := control.Record{"tenant_id": in.Tenant, "request_id": in.Request, "applied": apply, "replayed": false, "destructive_actions_executed": false}
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if apply {
+			if err := q.LockCleanupCohort(ctx); err != nil {
+				return err
+			}
+		}
+		l, a, err := lockCleanup(ctx, q, in.CleanupPlan)
+		if err != nil {
+			return err
+		}
+		stamp := controlStamp(in.At)
+		report["status"] = a.Status
+		if a.Status == "completed" {
+			if a.PlanDigest != in.Digest || a.CompletedByAccountID.String() != in.Actor || !equalControlStamp(a.CompletedAt, stamp) || !equalControlEvidence(a.CompletionEvidence, in.Evidence) {
+				return errors.New("cleanup completion replay does not match persisted evidence")
+			}
+			report["completable"], report["replayed"], report["reasons"], report["destructive_actions_executed"] = true, true, []string{}, true
+			return nil
+		}
+		reasons := cleanupPlanReasons(l, a, in.CleanupPlan, "started")
+		if in.Bundle != a.PlanDigest {
+			reasons = append(reasons, "executed migration bundle does not match the approved plan")
+		}
+		if !a.StartedAt.Valid || in.At.Before(a.StartedAt.Time) {
+			reasons = append(reasons, "cleanup completion predates the irreversible start")
+		}
+		if in.At.After(time.Now()) {
+			reasons = append(reasons, "cleanup completion cannot be future-dated")
+		}
+		gates, rows, err := recheckCleanup(ctx, q, l, a, true)
+		if err != nil {
+			return err
+		}
+		reasons = append(reasons, gates...)
+		if a.StartedAt.Valid {
+			for _, row := range rows {
+				candidate := row.KnowledgeFsWorkspaceCutoverLedger
+				if !equalControlStamp(candidate.IrreversibleCleanupAt, a.StartedAt) {
+					reasons = append(reasons, "Workspace "+candidate.TenantID.String()+": irreversible cleanup fence changed")
+				}
+			}
+		}
+		report["completable"], report["reasons"] = len(reasons) == 0, reasons
+		if !apply {
+			return nil
+		}
+		if len(reasons) > 0 {
+			return errors.New(strings.Join(reasons, "; "))
+		}
+		if err = expectTransition(q.AdvanceCleanupLedger(ctx, sqlc.AdvanceCleanupLedgerParams{Tenant: in.Tenant, Version: in.Version})); err != nil {
+			return err
+		}
+		if err = expectTransition(q.CompleteControlCleanup(ctx, sqlc.CompleteControlCleanupParams{Tenant: in.Tenant, Ledger: l.ID.String(), Request: in.Request, Prior: a.RowVersion, Actor: in.Actor, Stamp: stamp, Version: l.CasVersion + 1, Evidence: in.Evidence})); err != nil {
+			return err
+		}
+		report["status"], report["destructive_actions_executed"] = "completed", true
+		return nil
+	})
+	return report, err
+}

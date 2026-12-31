@@ -51,3 +51,10 @@ UPDATE knowledge_fs_cleanup_authorizations SET status='started',started_by_accou
  row_version=row_version+1,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND ledger_id=sqlc.arg(ledger)::text::uuid AND request_id=sqlc.arg(request)::text::uuid
  AND status='approved' AND row_version=sqlc.arg(prior) AND approval_expires_at>(clock_timestamp() AT TIME ZONE 'UTC');
+
+-- name: CompleteControlCleanup :execrows
+UPDATE knowledge_fs_cleanup_authorizations SET status='completed',completed_by_account_id=sqlc.arg(actor)::text::uuid,
+ completed_at=sqlc.arg(stamp)::timestamp,completed_ledger_cas_version=sqlc.arg(version)::bigint,
+ completion_evidence=sqlc.arg(evidence)::json,row_version=row_version+1,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND ledger_id=sqlc.arg(ledger)::text::uuid AND request_id=sqlc.arg(request)::text::uuid
+ AND status='started' AND row_version=sqlc.arg(prior);

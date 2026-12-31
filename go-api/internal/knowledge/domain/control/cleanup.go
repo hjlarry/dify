@@ -1,6 +1,9 @@
 package control
 
 import (
+	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -62,4 +65,28 @@ type CleanupStartInput struct {
 	CleanupPlan
 	Actor string    `json:"started_by_account_id"`
 	At    time.Time `json:"started_at"`
+}
+
+type CleanupCompletionEvidenceInput struct {
+	CleanupPlan
+	Bundle   string          `json:"migration_bundle_digest"`
+	Actor    string          `json:"completed_by_account_id"`
+	At       time.Time       `json:"completed_at"`
+	Evidence json.RawMessage `json:"-"`
+}
+
+func (in *CleanupCompletionEvidenceInput) UnmarshalJSON(raw []byte) error {
+	type data CleanupCompletionEvidenceInput
+	if err := json.Unmarshal(raw, (*data)(in)); err != nil {
+		return err
+	}
+	in.Evidence = slices.Clone(raw)
+	return nil
+}
+
+func (in CleanupCompletionEvidenceInput) validate() error {
+	if in.Bundle != in.Digest {
+		return errors.New("cleanup completion bundle digest must match the approved plan")
+	}
+	return nil
 }
