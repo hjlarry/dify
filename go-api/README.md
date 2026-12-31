@@ -346,6 +346,8 @@ Filter with either `--tenant-ids` or `--tenant-prefixes`. The default page size 
 
 The writer creates the seven data objects before publishing the immutable V2 manifest. It repairs missing index and catalog entries on retry. Preserve shard indexes even after a permanent deletion so a later scan does not recreate those archives. If a partial upload differs from the current data, the command stops for reconciliation. Never overwrite a published bundle. Archiving always retains the source rows.
 
+To rebuild the database listing after an upgrade, run `docker compose exec worker /app/worker backfill-workflow-run-archive-bundles --year 2025 --month 1 --dry-run`. Scope it with tenant IDs or prefixes. Without a tenant filter, listing objects scans the entire V2 prefix. A limit selects the first matching manifests in key order. Remove `--dry-run` to upsert their metadata. The command leaves object storage unchanged, preserves pending owner deletions and reports failed bundles separately. Downloads and source changes verify the data objects themselves.
+
 ### Remove and restore archived workflow history
 
 Use the catalog month in UTC and start with a preview. Both commands require a readable archive bucket. A real operation also needs permission to create and remove marker objects in that bucket.

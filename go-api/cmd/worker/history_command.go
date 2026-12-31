@@ -26,7 +26,8 @@ const (
 var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error{
 	messageCommand: runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
-	archiveDeleteCommand: runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
+	archiveBackfillCommand: runArchiveBackfill,
+	archiveDeleteCommand:   runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
 }
 
 type cleanupOptions struct {

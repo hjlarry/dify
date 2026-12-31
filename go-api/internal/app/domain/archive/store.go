@@ -49,6 +49,8 @@ type HistoryStore interface {
 }
 
 type HistoryFiles interface {
+	FindHistory(context.Context, Backfill) ([]CatalogEntry, error)
+	InspectHistory(context.Context, CatalogEntry) (Stored, error)
 	HistoryMarks(context.Context, CatalogEntry) (Marks, error)
 	StartChange(context.Context, CatalogEntry, bool) error
 	FinishChange(context.Context, CatalogEntry, bool) error

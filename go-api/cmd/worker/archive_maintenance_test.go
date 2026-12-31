@@ -27,3 +27,12 @@ func TestArchiveMaintenanceOptions(t *testing.T) {
 		t.Fatal(v, err)
 	}
 }
+
+func TestArchiveBackfillOptions(t *testing.T) {
+	for _, args := range []string{"--year=0", "--month=0", "--month=1", "--year=10000", "--year=2026 --month=13", "--limit=0", "--tenant-prefixes=",
+		"--tenant-ids=19d753cb-cf26-4286-bc12-fa8871aed5e1 --tenant-prefixes=a", "--tenant-prefixes=0,../a", "--tenant-ids=invalid", "--dry-run all"} {
+		if _, err := parseArchiveBackfill(strings.Fields(args), io.Discard); err == nil {
+			t.Fatal(args)
+		}
+	}
+}

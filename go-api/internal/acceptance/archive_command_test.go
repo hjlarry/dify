@@ -64,6 +64,20 @@ func TestWorkflowArchiveCommands(t *testing.T) {
 		t.Fatal(again)
 	}
 	count(2)
+	pgtest.Exec(t, db, "DELETE FROM workflow_run_archive_bundles")
+	backfill := []string{"backfill-workflow-run-archive-bundles", "--year", "2025", "--month", "1"}
+	previewCatalog := d.archiveCommand(append(backfill, "--tenant-prefixes", tenant[:1], "--dry-run")...)
+	if !strings.Contains(previewCatalog, `"bundles_processed":2`) || !strings.Contains(previewCatalog, `"bundles_upserted":0`) {
+		t.Fatal(previewCatalog)
+	}
+	count(0)
+	d.archiveCommand(append(backfill, "--tenant-ids", tenant, "--limit", "1")...)
+	count(1)
+	catalog := d.archiveCommand(backfill...)
+	if !strings.Contains(catalog, `"bundles_upserted":2`) {
+		t.Fatal(catalog)
+	}
+	count(2)
 	var first, last string
 	if err := db.QueryRow(t.Context(), "SELECT min(id::text),max(id::text) FROM workflow_run_archive_bundles").Scan(&first, &last); err != nil {
 		t.Fatal(err)
