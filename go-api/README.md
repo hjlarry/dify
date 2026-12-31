@@ -325,6 +325,10 @@ The local Compose stack and acceptance tests disable outbound installation telem
 
 When enabled in Community, setup posts the instance ID, installation time and version, edition, platform, deployment type, schema version and send time. The Worker checks every `TELEMETRY_HEARTBEAT_INTERVAL_MINUTES` (30 by default) and reports once per UTC day. It retries a missing install receipt before the next heartbeat. The primary endpoint is `https://otel.dify.ai/v1/events`. Network errors can fall back to `https://otel.dify.cn/v1/events`. Set `TELEMETRY_FALLBACK_ENDPOINT` to an empty string to disable fallback. `TELEMETRY_TIMEOUT_SECONDS` defaults to 3 per request.
 
+### Clean orphaned draft variables
+
+Run `docker compose exec worker /app/worker cleanup-orphaned-draft-variables --dry-run` to count variables and file references for missing apps. The report shows the ten largest groups. The command leaves active apps and queued app deletions alone. Use `--max-apps` and `--batch-size` to limit each pass. Remove `--dry-run` to confirm interactively, or supply `--force` for an unattended pass. It keeps failed file references for retry and exits unsuccessfully when cleanup is incomplete.
+
 ### Export live app logs as an operator
 
 Use the Worker in a trusted administrative session. This command resolves the owner from the supplied ID and reads live logs without a Console session.
