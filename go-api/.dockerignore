@@ -7,5 +7,6 @@
 **/*_test.go
 **/testdata/
 **/*.md
+!internal/workflow/domain/fragment/guides/workflow/*.md
 internal/acceptance/
 migrations/reference/
