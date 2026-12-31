@@ -146,6 +146,26 @@ authorization after a Worker restart on this 503. Classification on that
 build remains unavailable. An unpublished space can also return a 503 on
 retrieval itself. The Workflow reports that failure and queues no miss.
 
+#### Workspace registration and permission cutover
+
+Use `/app/worker knowledge-fs-control-space <action> --help` in the worker image. All commands use the configured Dify database. Treat the input files and the resulting reports as private operator records. Use the original 1.21.1 JSONL shapes in [the embedded schemas](internal/knowledge/domain/control/inputs.json) and timestamps with an explicit timezone. Review the initial state with the following read operations.
+
+```sh
+docker compose run --rm --no-deps worker knowledge-fs-control-space dry-run --tenant-id "$TENANT"
+docker compose run --rm --no-deps worker knowledge-fs-control-space status --tenant-id "$TENANT"
+```
+
+- `register` records an existing remote space with its revision, owner and stable provisioning key. `repair` requires the current resource version. Neither operation grants access again to a revoked member. The worker generates UUIDs for registration and repair, avoiding the invalid literal IDs used by the original commands. For a new workspace without legacy state, use `greenfield-initialize` only after checking its prerequisites.
+- For a legacy workspace, preview `inventory` and `backfill` with `--input`. Re-run with `--apply` to persist verified rows. Resolve quarantined records with `quarantine-resolve`. Track each reported issue using `issue-approve` or `issue-resolve`. Use `shadow-start`, `shadow-report`, `shadow-approve`, `shadow-resolve` and `shadow-complete` to record and review the comparison. Check dependencies with `legacy-dashboard` and `legacy-check`. The report, completion, quarantine and dashboard commands accept a preview without `--apply`. Individual review decisions take effect immediately.
+- Read the current ledger version before each transition. `freeze` and `cutover` contact the external service and recheck local state before committing the returned evidence. Record `final-delta` after the freeze. Provide a rollback deadline with `cutover`. Record `smoke` results, then use `observe` to start and later finish the observation window. These transitions write immediately. During the allowed window, `rollback` pauses traffic and keeps the legacy ACL read-only.
+- Use `orphan-report` for reconciliation. Capability checks may write audit records. Preview `workspace-delete-request` before applying it to an intentionally deleted workspace. Wait for the lifecycle worker to finish. `workspace-delete-finalize` needs terminal state and both `--apply` and `--acknowledge-control-plane-purge` for permanent local removal.
+
+**Irreversible permission cleanup** is a separate, operator-attested procedure. Inspect `cleanup-status --tenant-id "$TENANT" --request-id "$REQUEST"` after each transition. The four commands below read one evidence record from `--input` and default to a preview. Apply only with a reviewed backup, restoration rehearsal, complete workspace manifest and verified zero-use window.
+
+1. `cleanup-request` records the plan and readiness evidence. `cleanup-approve` requires a different approver and a currently valid approval lasting at most 24 hours.
+2. `cleanup-start --apply --acknowledge-irreversible` rechecks the cohort and commits one irreversible timestamp across every workspace in the same transaction. Rollback is then blocked.
+3. The database operator executes the approved migration separately. The worker never runs that destructive migration. `cleanup-complete --apply --acknowledge-executed` verifies the reviewed digest, matching workspace timestamps and the submitted checks. The returned `destructive_actions_executed` flag reflects that attestation. Identical retries preserve the stored evidence. Conflicting submissions fail.
+
 #### Optional KnowledgeFS background jobs
 
 The sample Community stack leaves this off. In Enterprise and Cloud, the Go worker owns the Redis queues, leases, retries and periodic scans. The external KnowledgeFS runtime still owns execution. Each queue starts a private Node process on demand. The upstream filename and wire mode contain `celery`, but these queues require no Celery service. Drain previous publishers and consumers before switching.
