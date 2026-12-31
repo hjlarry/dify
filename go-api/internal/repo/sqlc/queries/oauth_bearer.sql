@@ -18,12 +18,26 @@ WHERE k.token_hash=sqlc.arg(digest) AND k.revoked_at IS NULL;
 UPDATE oauth_access_tokens SET revoked_at=now(),token_hash=NULL
 WHERE id=sqlc.arg(token)::text::uuid AND token_hash=sqlc.arg(digest) AND revoked_at IS NULL AND expires_at<=now();
 
--- Follow the same lock order as refresh and revocation: grant before bearer.
--- name: TouchOAuthGrant :execrows
-UPDATE oauth_grants SET last_used_at=now()
-WHERE id=sqlc.arg(grant_id)::text::uuid AND account_id=sqlc.arg(account)::text::uuid
-AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now());
-
--- name: TouchOAuthBearer :execrows
-UPDATE oauth_access_tokens SET last_used_at=now()
-WHERE id=sqlc.arg(token)::text::uuid AND token_hash=sqlc.arg(digest) AND revoked_at IS NULL AND expires_at>now();
+-- Refresh and revocation also lock the grant before the bearer. A second
+-- request can have observed the old timestamp before waiting for those locks.
+-- Recheck the window on the locked row. A valid recent use is still a success.
+-- name: TouchOAuthBearer :one
+WITH live_grant AS (
+ SELECT g.id FROM oauth_grants g
+ WHERE g.id=nullif(sqlc.arg(grant_id)::text,'')::uuid AND g.account_id=nullif(sqlc.arg(account)::text,'')::uuid
+ AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now()) FOR UPDATE
+), live_bearer AS (
+ SELECT k.id,k.last_used_at FROM oauth_access_tokens k
+ WHERE k.id=sqlc.arg(token)::text::uuid AND k.token_hash=sqlc.arg(digest)
+ AND k.account_id IS NOT DISTINCT FROM nullif(sqlc.arg(account)::text,'')::uuid
+ AND k.revoked_at IS NULL AND k.expires_at>now()
+ AND ((k.grant_id IS NULL AND sqlc.arg(grant_id)::text='') OR k.grant_id IN (SELECT id FROM live_grant))
+ FOR UPDATE
+), touched AS (
+ UPDATE oauth_access_tokens k SET last_used_at=now() FROM live_bearer b
+ WHERE k.id=b.id AND (b.last_used_at IS NULL OR b.last_used_at<=now()-interval '300 seconds')
+ RETURNING k.grant_id
+), touched_grant AS (
+ UPDATE oauth_grants g SET last_used_at=now() FROM touched t WHERE g.id=t.grant_id
+)
+SELECT EXISTS(SELECT FROM live_bearer)::boolean AS valid;

@@ -1,9 +1,11 @@
 package repo
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -88,5 +90,89 @@ func TestExistingOAuthBearer(t *testing.T) {
 	check(cred, false)
 	if err := db.QueryRow(ctx, "SELECT token_hash IS NULL AND revoked_at IS NOT NULL FROM oauth_access_tokens WHERE id=$1", token).Scan(&live); err != nil || !live {
 		t.Fatal("expired hash retained", err)
+	}
+}
+
+// spec: knowledge-agent-access/last-use-is-updated-sparingly
+func TestOAuthBearerUseWindow(t *testing.T) {
+	for _, competing := range []string{"use", "rotation", "revocation"} {
+		t.Run(competing, func(t *testing.T) {
+			s, in := mcpGrantFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			if _, err := s.ConnectMCP(ctx, in); err != nil {
+				t.Fatal(err)
+			}
+			cred := domain.OAuthCredential{Digest: in.Secrets.AccessDigest, Resource: in.Resource.Path, AllowGrants: true}
+			// Let a second request read the old timestamps and credentials before
+			// committing the first transaction. Both rows are locked in order.
+			tx, err := s.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			var first time.Time
+			if err := tx.QueryRow(ctx, `UPDATE oauth_grants SET last_used_at=now() WHERE id=$1 RETURNING last_used_at`, in.GrantID).Scan(&first); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(ctx, `UPDATE oauth_access_tokens SET last_used_at=now() WHERE grant_id=$1`, in.GrantID); err != nil {
+				t.Fatal(err)
+			}
+			switch competing {
+			case "rotation":
+				_, err = tx.Exec(ctx, `UPDATE oauth_access_tokens SET token_hash=$2 WHERE grant_id=$1`, in.GrantID, testSecrets().AccessDigest)
+			case "revocation":
+				_, err = tx.Exec(ctx, `UPDATE oauth_grants SET revoked_at=now() WHERE id=$1`, in.GrantID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { _, err := s.OAuthBearer(ctx, cred); done <- err }()
+			for {
+				var waiting bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))`).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				if waiting {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("use did not wait for first commit: %v", err)
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			err = <-done
+			if competing != "use" {
+				if !errors.Is(err, domain.ErrBearerInvalid) {
+					t.Fatal("stale credential still valid", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(advanced bool) {
+				t.Helper()
+				if _, err := s.OAuthBearer(ctx, cred); err != nil {
+					t.Fatal(err)
+				}
+				var token, grant time.Time
+				if err := s.pool.QueryRow(ctx, `SELECT a.last_used_at,g.last_used_at FROM oauth_access_tokens a JOIN oauth_grants g ON g.id=a.grant_id WHERE g.id=$1`, in.GrantID).Scan(&token, &grant); err != nil {
+					t.Fatal(err)
+				}
+				if !token.Equal(grant) || advanced && !token.After(first) || !advanced && !token.Equal(first) {
+					t.Fatalf("unexpected usage window first=%v token=%v grant=%v advanced=%v", first, token, grant, advanced)
+				}
+			}
+			check(false)
+			pgtest.Exec(t, s.pool, `UPDATE oauth_grants SET last_used_at=now()-interval '301 seconds' WHERE id=$1`, in.GrantID)
+			pgtest.Exec(t, s.pool, `UPDATE oauth_access_tokens SET last_used_at=now()-interval '301 seconds' WHERE grant_id=$1`, in.GrantID)
+			check(true)
+		})
 	}
 }

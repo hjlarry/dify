@@ -3,8 +3,6 @@ package repo
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -39,28 +37,14 @@ func (s *Store) OAuthBearer(ctx context.Context, k domain.OAuthCredential) (doma
 	if !row.NeedsTouch {
 		return b, nil
 	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		if b.Grant != "" {
-			n, err := q.TouchOAuthGrant(ctx, sqlc.TouchOAuthGrantParams{GrantID: b.Grant, Account: b.Account})
-			if err != nil {
-				return err
-			}
-			if n != 1 {
-				return domain.ErrBearerInvalid
-			}
-		}
-		n, err := q.TouchOAuthBearer(ctx, sqlc.TouchOAuthBearerParams{Token: b.Token, Digest: &k.Digest})
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return domain.ErrBearerInvalid
-		}
-		return nil
+	valid, err := q.TouchOAuthBearer(ctx, sqlc.TouchOAuthBearerParams{
+		GrantID: b.Grant, Account: b.Account, Token: b.Token, Digest: &k.Digest,
 	})
 	if err != nil {
 		return empty, err
+	}
+	if !valid {
+		return empty, domain.ErrBearerInvalid
 	}
 	return b, nil
 }

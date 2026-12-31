@@ -1720,9 +1720,10 @@ type Querier interface {
 	TouchAppKey(ctx context.Context, arg TouchAppKeyParams) error
 	TouchDatasetKey(ctx context.Context, arg TouchDatasetKeyParams) error
 	TouchMCPClient(ctx context.Context, arg TouchMCPClientParams) (int64, error)
-	TouchOAuthBearer(ctx context.Context, arg TouchOAuthBearerParams) (int64, error)
-	// Follow the same lock order as refresh and revocation: grant before bearer.
-	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)
+	// Refresh and revocation also lock the grant before the bearer. A second
+	// request can have observed the old timestamp before waiting for those locks.
+	// Recheck the window on the locked row. A valid recent use is still a success.
+	TouchOAuthBearer(ctx context.Context, arg TouchOAuthBearerParams) (bool, error)
 	TouchOwnedConversation(ctx context.Context, arg TouchOwnedConversationParams) (int64, error)
 	TouchPersonalCredential(ctx context.Context, arg TouchPersonalCredentialParams) (int64, error)
 	TouchResourceKey(ctx context.Context, arg TouchResourceKeyParams) error

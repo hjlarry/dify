@@ -84,40 +84,46 @@ func (q *Queries) FindOAuthBearer(ctx context.Context, digest *string) (FindOAut
 	return i, err
 }
 
-const touchOAuthBearer = `-- name: TouchOAuthBearer :execrows
-UPDATE oauth_access_tokens SET last_used_at=now()
-WHERE id=$1::text::uuid AND token_hash=$2 AND revoked_at IS NULL AND expires_at>now()
+const touchOAuthBearer = `-- name: TouchOAuthBearer :one
+WITH live_grant AS (
+ SELECT g.id FROM oauth_grants g
+ WHERE g.id=nullif($1::text,'')::uuid AND g.account_id=nullif($2::text,'')::uuid
+ AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now()) FOR UPDATE
+), live_bearer AS (
+ SELECT k.id,k.last_used_at FROM oauth_access_tokens k
+ WHERE k.id=$3::text::uuid AND k.token_hash=$4
+ AND k.account_id IS NOT DISTINCT FROM nullif($2::text,'')::uuid
+ AND k.revoked_at IS NULL AND k.expires_at>now()
+ AND ((k.grant_id IS NULL AND $1::text='') OR k.grant_id IN (SELECT id FROM live_grant))
+ FOR UPDATE
+), touched AS (
+ UPDATE oauth_access_tokens k SET last_used_at=now() FROM live_bearer b
+ WHERE k.id=b.id AND (b.last_used_at IS NULL OR b.last_used_at<=now()-interval '300 seconds')
+ RETURNING k.grant_id
+), touched_grant AS (
+ UPDATE oauth_grants g SET last_used_at=now() FROM touched t WHERE g.id=t.grant_id
+)
+SELECT EXISTS(SELECT FROM live_bearer)::boolean AS valid
 `
 
 type TouchOAuthBearerParams struct {
-	Token  string  `json:"token"`
-	Digest *string `json:"digest"`
+	GrantID string  `json:"grant_id"`
+	Account string  `json:"account"`
+	Token   string  `json:"token"`
+	Digest  *string `json:"digest"`
 }
 
-func (q *Queries) TouchOAuthBearer(ctx context.Context, arg TouchOAuthBearerParams) (int64, error) {
-	result, err := q.db.Exec(ctx, touchOAuthBearer, arg.Token, arg.Digest)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const touchOAuthGrant = `-- name: TouchOAuthGrant :execrows
-UPDATE oauth_grants SET last_used_at=now()
-WHERE id=$1::text::uuid AND account_id=$2::text::uuid
-AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())
-`
-
-type TouchOAuthGrantParams struct {
-	GrantID string `json:"grant_id"`
-	Account string `json:"account"`
-}
-
-// Follow the same lock order as refresh and revocation: grant before bearer.
-func (q *Queries) TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error) {
-	result, err := q.db.Exec(ctx, touchOAuthGrant, arg.GrantID, arg.Account)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// Refresh and revocation also lock the grant before the bearer. A second
+// request can have observed the old timestamp before waiting for those locks.
+// Recheck the window on the locked row. A valid recent use is still a success.
+func (q *Queries) TouchOAuthBearer(ctx context.Context, arg TouchOAuthBearerParams) (bool, error) {
+	row := q.db.QueryRow(ctx, touchOAuthBearer,
+		arg.GrantID,
+		arg.Account,
+		arg.Token,
+		arg.Digest,
+	)
+	var valid bool
+	err := row.Scan(&valid)
+	return valid, err
 }
