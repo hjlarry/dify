@@ -3,15 +3,11 @@ package adapter
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net"
-	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -65,15 +61,8 @@ func (c Elasticsearch) client() (elasticClient, error) {
 	}
 	h.retries = min(2, max(0, c.Retries))
 	h.retryTimeout = c.RetryTimeout
-	if strings.HasPrefix(h.endpoint, "https://") && c.CA != "" {
-		pem, err := os.ReadFile(c.CA)
-		roots := x509.NewCertPool()
-		if err != nil || !roots.AppendCertsFromPEM(pem) {
-			return bad, domain.ErrVectorRoute
-		}
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-		h.client.Transport = tr
+	if err = h.configureTLS(c.CA, ""); err != nil {
+		return bad, err
 	}
 	return elasticClient{h}, nil
 }

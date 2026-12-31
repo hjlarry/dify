@@ -244,17 +244,11 @@ func (v Elasticsearch) Upsert(ctx context.Context, k domain.Index, points []doma
 	if err != nil {
 		return err
 	}
-	dim := len(points[0].Vector)
-	ids := make([]string, len(points))
-	seen := map[string]bool{}
-	for i, p := range points {
-		if dim == 0 || len(p.Vector) != dim || p.Document == "" || p.Dataset != k.Dataset || p.Node == "" || seen[p.Node] {
-			return domain.ErrEmbedding
-		}
-		seen[p.Node] = true
-		ids[i] = p.Node
+	ids, err := vectorPointIDs(k.Dataset, points)
+	if err != nil {
+		return err
 	}
-	if err = c.ensure(ctx, k.Backend, dim); err != nil {
+	if err = c.ensure(ctx, k.Backend, len(points[0].Vector)); err != nil {
 		return err
 	}
 	for start := 0; start < len(points); start += 128 {

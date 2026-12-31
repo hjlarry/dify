@@ -184,6 +184,12 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	}
 	return map[string]domain.VectorStore{
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
+		"milvus": adapter.Milvus{
+			URI: cmp.Or(os.Getenv("MILVUS_URI"), "http://127.0.0.1:19530"), Database: os.Getenv("MILVUS_DATABASE"),
+			User: os.Getenv("MILVUS_USER"), Password: os.Getenv("MILVUS_PASSWORD"), Token: os.Getenv("MILVUS_TOKEN"),
+			Hybrid: !strings.EqualFold(os.Getenv("MILVUS_ENABLE_HYBRID_SEARCH"), "false"), Analyzer: os.Getenv("MILVUS_ANALYZER_PARAMS"),
+			Secure: strings.EqualFold(os.Getenv("MILVUS_SECURE"), "true"), ServerPEM: os.Getenv("MILVUS_SERVER_PEM_PATH"), ServerName: os.Getenv("MILVUS_SERVER_NAME"),
+		},
 		"pgvector":       &adapter.PGVector{Host: os.Getenv("PGVECTOR_HOST"), Port: setting("PGVECTOR_PORT", 5433), User: os.Getenv("PGVECTOR_USER"), Password: os.Getenv("PGVECTOR_PASSWORD"), Database: os.Getenv("PGVECTOR_DATABASE"), Min: setting("PGVECTOR_MIN_CONNECTION", 1), Max: setting("PGVECTOR_MAX_CONNECTION", 5), Bigm: strings.EqualFold(os.Getenv("PGVECTOR_PG_BIGM"), "true")},
 		"weaviate":       adapter.Weaviate{Endpoint: domain.VectorEndpoint{URL: os.Getenv("WEAVIATE_ENDPOINT"), Key: os.Getenv("WEAVIATE_API_KEY")}, BatchSize: setting("WEAVIATE_BATCH_SIZE", 100), Tokenization: os.Getenv("WEAVIATE_TOKENIZATION")},
 		"qdrant":         qdrant,

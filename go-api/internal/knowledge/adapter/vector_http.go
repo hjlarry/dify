@@ -3,12 +3,15 @@ package adapter
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -112,4 +115,35 @@ func (c vectorHTTP) send(ctx context.Context, method, path, contentType string, 
 		return domain.ErrVectorStore
 	}
 	return nil
+}
+
+func (c *vectorHTTP) configureTLS(ca, serverName string) error {
+	if !strings.HasPrefix(c.endpoint, "https://") || ca == "" && serverName == "" {
+		return nil
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName}
+	if ca != "" {
+		pem, err := os.ReadFile(ca)
+		cfg.RootCAs = x509.NewCertPool()
+		if err != nil || !cfg.RootCAs.AppendCertsFromPEM(pem) {
+			return domain.ErrVectorRoute
+		}
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = cfg
+	c.client.Transport = tr
+	return nil
+}
+
+func vectorPointIDs(dataset string, points []domain.Point) ([]string, error) {
+	ids := make([]string, len(points))
+	seen := make(map[string]bool, len(points))
+	for i, p := range points {
+		if len(p.Vector) == 0 || len(p.Vector) != len(points[0].Vector) || p.Document == "" || p.Dataset != dataset || p.Node == "" || seen[p.Node] {
+			return nil, domain.ErrEmbedding
+		}
+		seen[p.Node] = true
+		ids[i] = p.Node
+	}
+	return ids, nil
 }
