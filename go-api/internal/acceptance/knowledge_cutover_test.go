@@ -105,9 +105,26 @@ func TestKnowledgeFSActivation(t *testing.T) {
 	stop = d.start("api")
 	check(6, 503)
 	stop()
+	for range 2 {
+		result := d.controlCommand("greenfield-initialize", "--tenant-id", tenant)
+		if result["cas_version"] != float64(7) || result["phase"] != "cutover" || result["feature_state"].(object)["product_routes_enabled"] != true {
+			t.Fatal(result)
+		}
+	}
 	d.start("api")
 	check(7, 200)
 	check(7, 200)
+	if _, err := db.Exec(t.Context(), `UPDATE knowledge_fs_workspace_cutover_ledgers SET source_task_watermark=1 WHERE tenant_id=$1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	d.operatorCommand(false, "", spaceCommand, "greenfield-initialize", "--tenant-id", tenant)
+	if _, err := db.Exec(t.Context(), `UPDATE knowledge_fs_workspace_cutover_ledgers SET source_task_watermark=0 WHERE tenant_id=$1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), `UPDATE tenant_account_joins SET role='admin' WHERE tenant_id=$1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	d.operatorCommand(false, "", spaceCommand, "greenfield-initialize", "--tenant-id", tenant)
 	mu.Lock()
 	defer mu.Unlock()
 	if lists != 4 || freezes != 2 || activations != 2 {

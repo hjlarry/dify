@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain/control"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -37,25 +38,13 @@ func (s *Store) NextCutover(ctx context.Context, tenant string, receipt *domain.
 		if _, err := q.ActiveSpaceCutover(ctx, tenant); !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		owners, err := q.SpaceCutoverOwners(ctx, tenant)
+		params, hasAnchor, err := greenfieldWorkspace(ctx, q, tenant)
 		if err != nil {
 			return err
-		}
-		if len(owners) != 1 {
-			return domain.ErrProductOperation
-		}
-		anchor, key := domain.ActivationAnchor(tenant)
-		params := sqlc.ReadSpaceCutoverParams{Tenant: tenant, Owner: owners[0], Anchor: anchor, Watermark: []byte(domain.ZeroSpaceWatermark)}
-		rows, err := q.SpaceCutoverRecords(ctx, sqlc.SpaceCutoverRecordsParams{Tenant: tenant, Owner: params.Owner, ProvisionKey: key})
-		if err != nil {
-			return err
-		}
-		if len(rows) > 1 || len(rows) == 1 && (!rows[0].Anchor || rows[0].ID != anchor) {
-			return domain.ErrProductOperation
 		}
 		l, err := q.ReadSpaceCutover(ctx, params)
 		if errors.Is(err, pgx.ErrNoRows) {
-			if len(rows) != 0 || receipt != nil {
+			if hasAnchor || receipt != nil {
 				return domain.ErrProductOperation
 			}
 			if err = q.StartEmptyCutover(ctx, sqlc.StartEmptyCutoverParams{Tenant: tenant, Watermark: params.Watermark}); err != nil {
@@ -66,14 +55,15 @@ func (s *Store) NextCutover(ctx context.Context, tenant string, receipt *domain.
 		if err != nil {
 			return err
 		}
-		if !l.Eligible {
+		if !l.EmptyWorkspace || !l.Eligible {
 			return domain.ErrProductOperation
 		}
-		if len(rows) == 0 {
+		if !hasAnchor {
 			if receipt != nil || l.Phase == "frozen" {
 				return domain.ErrProductOperation
 			}
-			if err = q.RecordCutoverAnchor(ctx, sqlc.RecordCutoverAnchorParams{Tenant: tenant, Owner: params.Owner, Anchor: anchor, ProvisionKey: key}); err != nil {
+			_, key := domain.ActivationAnchor(tenant)
+			if err = q.RecordCutoverAnchor(ctx, sqlc.RecordCutoverAnchorParams{Tenant: tenant, Owner: params.Owner, Anchor: params.Anchor, ProvisionKey: key}); err != nil {
 				return err
 			}
 		}
@@ -99,7 +89,7 @@ func expectTransition(n int64, err error) error {
 func advanceEmptyCutover(ctx context.Context, q *sqlc.Queries, p sqlc.ReadSpaceCutoverParams, l sqlc.ReadSpaceCutoverRow, r *domain.CutoverReceipt) (*domain.CutoverCommand, error) {
 	// Bound a single transaction to the release's seven local transitions.
 	for range 8 {
-		if !l.Eligible {
+		if !l.EmptyWorkspace || !l.Eligible {
 			return nil, domain.ErrProductOperation
 		}
 		var err error
@@ -163,4 +153,54 @@ func advanceEmptyCutover(ctx context.Context, q *sqlc.Queries, p sqlc.ReadSpaceC
 		}
 	}
 	return nil, domain.ErrProductOperation
+}
+
+func greenfieldWorkspace(ctx context.Context, q *sqlc.Queries, tenant string) (sqlc.ReadSpaceCutoverParams, bool, error) {
+	owners, err := q.SpaceCutoverOwners(ctx, tenant)
+	if err != nil {
+		return sqlc.ReadSpaceCutoverParams{}, false, err
+	}
+	if len(owners) != 1 {
+		return sqlc.ReadSpaceCutoverParams{}, false, domain.ErrProductOperation
+	}
+	anchor, key := domain.ActivationAnchor(tenant)
+	params := sqlc.ReadSpaceCutoverParams{Tenant: tenant, Owner: owners[0], Anchor: anchor, Watermark: []byte(domain.ZeroSpaceWatermark)}
+	rows, err := q.SpaceCutoverRecords(ctx, sqlc.SpaceCutoverRecordsParams{Tenant: tenant, Owner: params.Owner, ProvisionKey: key})
+	if err != nil {
+		return sqlc.ReadSpaceCutoverParams{}, false, err
+	}
+	if len(rows) > 1 || len(rows) == 1 && (!rows[0].Anchor || rows[0].ID != anchor) {
+		return sqlc.ReadSpaceCutoverParams{}, false, domain.ErrProductOperation
+	}
+
+	return params, len(rows) > 0, nil
+}
+
+// GreenfieldStatus revalidates the owner and zero-state evidence on replays.
+// A regular product grant alone cannot certify a fresh workspace.
+func (s *Store) GreenfieldStatus(ctx context.Context, tenant string) (control.Status, error) {
+	var status control.Status
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockKnowledgeWorkspace(ctx, tenant); err != nil {
+			return err
+		}
+		if _, err := q.ActiveSpaceCutover(ctx, tenant); err != nil {
+			return err
+		}
+		p, _, err := greenfieldWorkspace(ctx, q, tenant)
+		if err != nil {
+			return err
+		}
+		l, err := q.ReadSpaceCutover(ctx, p)
+		if err != nil {
+			return err
+		}
+		if !l.EmptyWorkspace {
+			return domain.ErrProductOperation
+		}
+		status, err = controlStatus(ctx, q, tenant)
+		return err
+	})
+	return status, err
 }

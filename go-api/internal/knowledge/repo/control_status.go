@@ -17,7 +17,10 @@ func readEvidence(raw []byte, v any) error {
 }
 
 func (s *Store) ControlStatus(ctx context.Context, tenant string) (control.Status, error) {
-	row, err := sqlc.New(s.Pool).ControlStatus(ctx, tenant)
+	return controlStatus(ctx, sqlc.New(s.Pool), tenant)
+}
+func controlStatus(ctx context.Context, q *sqlc.Queries, tenant string) (control.Status, error) {
+	row, err := q.ControlStatus(ctx, tenant)
 	if err != nil {
 		return nil, missing(err, errors.New("KnowledgeFS workspace cutover ledger not found"))
 	}

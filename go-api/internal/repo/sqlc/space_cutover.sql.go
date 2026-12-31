@@ -182,9 +182,10 @@ SELECT l.phase,l.cas_version,
   AND l.source_task_watermark=0 AND l.applied_task_watermark=0
   AND (l.final_revision_watermark IS NULL OR l.final_revision_watermark::jsonb=$1::jsonb)
   AND coalesce(l.final_task_watermark,0)=0
-  AND l.cutover_at IS NULL AND l.rolled_back_at IS NULL
+  AND l.rolled_back_at IS NULL
   AND (l.legacy_dependency_report IS NULL OR l.legacy_dependency_report::jsonb='[]'::jsonb)
-  AND NOT EXISTS (SELECT 1 FROM knowledge_fs_migration_issues m
+ )::boolean AS empty_workspace,
+ (l.cutover_at IS NULL AND NOT EXISTS (SELECT 1 FROM knowledge_fs_migration_issues m
     WHERE m.tenant_id=l.tenant_id AND m.ledger_id=l.id AND m.status='open')
   AND NOT EXISTS (SELECT 1 FROM knowledge_fs_shadow_authorization_diffs d
     WHERE d.tenant_id=l.tenant_id AND d.ledger_id=l.id AND d.status='open')
@@ -218,6 +219,7 @@ type ReadSpaceCutoverParams struct {
 type ReadSpaceCutoverRow struct {
 	Phase              string `json:"phase"`
 	CasVersion         int64  `json:"cas_version"`
+	EmptyWorkspace     bool   `json:"empty_workspace"`
 	Eligible           bool   `json:"eligible"`
 	Completed          bool   `json:"completed"`
 	Attested           bool   `json:"attested"`
@@ -241,6 +243,7 @@ func (q *Queries) ReadSpaceCutover(ctx context.Context, arg ReadSpaceCutoverPara
 	err := row.Scan(
 		&i.Phase,
 		&i.CasVersion,
+		&i.EmptyWorkspace,
 		&i.Eligible,
 		&i.Completed,
 		&i.Attested,

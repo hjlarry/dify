@@ -21,6 +21,7 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"greenfield-initialize":     runControlStatus,
 	"status":                    runControlStatus,
 	"legacy-check":              runControlStatus,
 	"orphan-report":             runSpaceOrphans,
@@ -206,6 +207,25 @@ func runControlStatus(ctx context.Context, cfg config.Config, _ *slog.Logger, co
 	}
 	if f.NArg() != 0 || uuid.Validate(*tenant) != nil {
 		return errors.New("expected --tenant-id UUID")
+	}
+	if spaceAction(command) == "greenfield-initialize" {
+		b, err := backend.Open(ctx, cfg, nil)
+		if err != nil {
+			return err
+		}
+		defer b.Close()
+		if b.Storage.PG == nil || b.Knowledge.SpaceGate == nil {
+			return errors.New("workspace initialization requires PostgreSQL and KnowledgeFS")
+		}
+		if err = b.Knowledge.SpaceGate.Require(ctx, *tenant); err != nil {
+			return err
+		}
+		store := repo.Store{Pool: b.Storage.PG}
+		status, err := store.GreenfieldStatus(ctx, *tenant)
+		if err != nil {
+			return err
+		}
+		return spaceOutput(status)
 	}
 	conn, err := maintenanceDB(ctx, cfg)
 	if err != nil {
