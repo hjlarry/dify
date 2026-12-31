@@ -21,6 +21,8 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"status":                    runControlStatus,
+	"legacy-check":              runControlStatus,
 	"orphan-report":             runSpaceOrphans,
 	"workspace-delete-request":  runSpaceCleanup,
 	"workspace-delete-finalize": runSpaceCleanup,
@@ -193,4 +195,37 @@ func runSpaceOrphans(ctx context.Context, cfg config.Config, _ *slog.Logger, com
 		return err
 	}
 	return spaceOutput(report)
+}
+
+func runControlStatus(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	tenant := f.String("tenant-id", "", "workspace UUID")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || uuid.Validate(*tenant) != nil {
+		return errors.New("expected --tenant-id UUID")
+	}
+	conn, err := maintenanceDB(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	store := repo.Store{Pool: conn.PG}
+	status, err := store.ControlStatus(ctx, *tenant)
+	if err != nil {
+		return err
+	}
+	if spaceAction(command) == "legacy-check" {
+		passed := status.LegacyReady()
+		if err := spaceOutput(map[string]any{"tenant_id": *tenant, "passed": passed, "status": status}); err != nil {
+			return err
+		}
+		if !passed {
+			return errMaintenanceReported
+		}
+		return nil
+	}
+	return spaceOutput(status)
 }

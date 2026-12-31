@@ -343,13 +343,61 @@ ALTER TABLE ONLY public.knowledge_fs_upgrade_documents
 ALTER TABLE ONLY public.knowledge_fs_upgrade_documents
     ADD CONSTRAINT kfs_upgrade_document_pkey PRIMARY KEY (id);
 CREATE TABLE public.knowledge_fs_migration_issues (
-    tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, status varchar(32) NOT NULL
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    ledger_id uuid NOT NULL,
+    issue_key character varying(255) NOT NULL,
+    kind character varying(48) NOT NULL,
+    status character varying(32) DEFAULT 'open'::character varying NOT NULL,
+    resource_type character varying(64),
+    resource_id character varying(255),
+    details json NOT NULL,
+    approved_by_account_id uuid,
+    approved_at timestamp without time zone,
+    resolved_by_account_id uuid,
+    resolved_at timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 CREATE TABLE public.knowledge_fs_shadow_authorization_diffs (
-    tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, status varchar(32) NOT NULL
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    ledger_id uuid NOT NULL,
+    diff_key character varying(255) NOT NULL,
+    control_space_id uuid,
+    principal character varying(255) NOT NULL,
+    legacy_allowed boolean,
+    dify_allowed boolean NOT NULL,
+    decision character varying(32) NOT NULL,
+    reason text NOT NULL,
+    observed_revision json NOT NULL,
+    status character varying(32) NOT NULL,
+    approved_by_account_id uuid,
+    approved_at timestamp without time zone,
+    resolved_by_account_id uuid,
+    resolved_at timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    current_evidence_digest character varying(71) NOT NULL,
+    last_observed_at timestamp without time zone NOT NULL,
+    row_version bigint DEFAULT 0 NOT NULL
 );
 CREATE TABLE public.knowledge_fs_migration_quarantine (
-    tenant_id uuid NOT NULL, ledger_id uuid NOT NULL, source_kind varchar(32) NOT NULL, disposition varchar(32) NOT NULL
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    ledger_id uuid NOT NULL,
+    source_kind character varying(32) NOT NULL,
+    source_id character varying(255) NOT NULL,
+    reason_code character varying(64) NOT NULL,
+    disposition character varying(32) NOT NULL,
+    details json NOT NULL,
+    resolved_at timestamp without time zone,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    resolved_by_operator character varying(255),
+    resolved_by_account_id uuid,
+    evidence json,
+    row_version bigint DEFAULT 0 NOT NULL
 );
 CREATE TABLE public.knowledge_fs_workspace_cutover_ledgers (
     id uuid DEFAULT public.uuidv7() NOT NULL,
@@ -1510,3 +1558,22 @@ ALTER TABLE ONLY public.knowledge_fs_api_credentials
     ADD CONSTRAINT kfs_api_credential_hash_uq UNIQUE (credential_hash);
 ALTER TABLE ONLY public.knowledge_fs_api_credentials
     ADD CONSTRAINT kfs_api_credential_pkey PRIMARY KEY (id);
+
+CREATE TABLE public.knowledge_fs_shadow_authorization_observations (
+    id uuid DEFAULT public.uuidv7() NOT NULL,
+    tenant_id uuid NOT NULL,
+    ledger_id uuid NOT NULL,
+    diff_key character varying(255) NOT NULL,
+    producer character varying(255) NOT NULL,
+    control_space_id uuid,
+    principal character varying(255) NOT NULL,
+    legacy_allowed boolean,
+    dify_allowed boolean NOT NULL,
+    decision character varying(32) NOT NULL,
+    reason text NOT NULL,
+    observed_revision json NOT NULL,
+    observed_at timestamp without time zone NOT NULL,
+    evidence_digest character varying(71) NOT NULL,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);

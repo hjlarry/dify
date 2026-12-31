@@ -198,3 +198,33 @@ func TestSpaceOrphanReport(t *testing.T) {
 		t.Fatal("report modified lifecycle", err)
 	}
 }
+
+func TestSpaceCutoverStatus(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, ledger := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, "INSERT INTO tenants(id,name) VALUES($1,'Legacy')", tenant)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_workspace_cutover_ledgers(id,tenant_id,phase,source_revision_watermark,applied_revision_watermark,shadow_started_at,legacy_dependency_ready)
+ VALUES($1,$2,'shadow','{"membership_epoch":9007199254740993}','{}','2026-11-02T00:01:02.1234',true)`, ledger, tenant)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_migration_issues(tenant_id,ledger_id,issue_key,kind,details) VALUES ($1,$2,'i1','revision_drift','{"at":"sensitive"}')`, tenant, ledger)
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_migration_quarantine(tenant_id,ledger_id,source_kind,source_id,reason_code,disposition,details)
+ VALUES ($1,$2,'subject','s1','unknown','isolate','{}'),($1,$2,'task','t1','pending','wait_for_completion','{}')`, tenant, ledger)
+	raw := d.operatorCommand(false, "", spaceCommand, "legacy-check", "--tenant-id", tenant)
+	var result object
+	if json.Unmarshal([]byte(raw), &result) != nil || result["passed"] != false || !strings.Contains(raw, "9007199254740993") {
+		t.Fatal(raw)
+	}
+	status := result["status"].(object)
+	if status["open_issues"] != float64(1) || status["quarantine_count"] != float64(2) || status["unresolved_cutover_quarantine"] != float64(1) ||
+		status["shadow_started_at"] != "2026-11-02T00:01:02.123400+00:00" || status["id"] != nil || strings.Contains(raw, ledger) {
+		t.Fatal(raw)
+	}
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_migration_issues SET status='resolved' WHERE ledger_id=$1", ledger)
+	pgtest.Exec(t, db, "DELETE FROM knowledge_fs_migration_quarantine WHERE ledger_id=$1 AND source_kind='task'", ledger)
+	if got := d.controlCommand("legacy-check", "--tenant-id", tenant); got["passed"] != true {
+		t.Fatal(got)
+	}
+	if got := d.controlCommand("status", "--tenant-id", tenant); got["phase"] != "shadow" || got["open_issues"] != float64(0) || got["quarantine_count"] != float64(1) {
+		t.Fatal(got)
+	}
+}

@@ -23,6 +23,9 @@ const (
 	workflowCommand = "clean-workflow-runs"
 )
 
+// A failed check may already have emitted its complete machine-readable report.
+var errMaintenanceReported = errors.New("maintenance check failed")
+
 type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error
 
 var maintenanceCommands = map[string]maintenanceFunc{

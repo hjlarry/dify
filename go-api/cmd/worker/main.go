@@ -44,7 +44,9 @@ func main() {
 		err := command(ctx, config.LoadFromEnv(), logger, flag.Arg(0), flag.Args()[1:], os.Stderr)
 		stop()
 		if err != nil && !errors.Is(err, flag.ErrHelp) {
-			logger.Error("maintenance command failed", "command", flag.Arg(0), "err", err)
+			if !errors.Is(err, errMaintenanceReported) {
+				logger.Error("maintenance command failed", "command", flag.Arg(0), "err", err)
+			}
 			os.Exit(1)
 		}
 		return

@@ -409,6 +409,8 @@ type Querier interface {
 	ConsumeMessageTask(ctx context.Context, arg ConsumeMessageTaskParams) (bool, error)
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	ControlSpaceCounts(ctx context.Context, tenant string) ([]ControlSpaceCountsRow, error)
+	// A single statement observes the evidence and the ledger at the same version.
+	ControlStatus(ctx context.Context, tenant string) (ControlStatusRow, error)
 	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
 	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
 	// The operator command in 1.21.1 matches old serialized text, including
