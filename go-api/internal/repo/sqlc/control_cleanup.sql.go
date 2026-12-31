@@ -29,6 +29,42 @@ func (q *Queries) AdvanceCleanupLedger(ctx context.Context, arg AdvanceCleanupLe
 	return result.RowsAffected(), nil
 }
 
+const approveControlCleanup = `-- name: ApproveControlCleanup :execrows
+UPDATE knowledge_fs_cleanup_authorizations SET status='approved',approved_by_account_id=$1::text::uuid,
+ approved_at=$2::timestamp,approval_expires_at=$3::timestamp,approved_ledger_cas_version=$4::bigint,
+ row_version=row_version+1,updated_at=now()
+WHERE tenant_id=$5::text::uuid AND ledger_id=$6::text::uuid AND request_id=$7::text::uuid
+ AND status='requested' AND row_version=$8
+`
+
+type ApproveControlCleanupParams struct {
+	Actor     string           `json:"actor"`
+	Stamp     pgtype.Timestamp `json:"stamp"`
+	ExpiresAt pgtype.Timestamp `json:"expires_at"`
+	Version   int64            `json:"version"`
+	Tenant    string           `json:"tenant"`
+	Ledger    string           `json:"ledger"`
+	Request   string           `json:"request"`
+	Prior     int64            `json:"prior"`
+}
+
+func (q *Queries) ApproveControlCleanup(ctx context.Context, arg ApproveControlCleanupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveControlCleanup,
+		arg.Actor,
+		arg.Stamp,
+		arg.ExpiresAt,
+		arg.Version,
+		arg.Tenant,
+		arg.Ledger,
+		arg.Request,
+		arg.Prior,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cleanupAuthorizationStatus = `-- name: CleanupAuthorizationStatus :one
 SELECT to_jsonb(a) AS evidence,l.irreversible_cleanup_at FROM knowledge_fs_cleanup_authorizations a
 JOIN knowledge_fs_workspace_cutover_ledgers l ON l.id=a.ledger_id AND l.tenant_id=a.tenant_id

@@ -203,6 +203,7 @@ type Querier interface {
 	AppendShadowObservation(ctx context.Context, arg AppendShadowObservationParams) (int64, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	ApplyLegacyDashboard(ctx context.Context, arg ApplyLegacyDashboardParams) (int64, error)
+	ApproveControlCleanup(ctx context.Context, arg ApproveControlCleanupParams) (int64, error)
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
 	ArchiveAppAgents(ctx context.Context, arg ArchiveAppAgentsParams) ([]ArchiveAppAgentsRow, error)

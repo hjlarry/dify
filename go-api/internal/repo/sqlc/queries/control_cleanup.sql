@@ -26,3 +26,10 @@ INSERT INTO knowledge_fs_cleanup_authorizations
 VALUES (sqlc.arg(tenant)::text::uuid,sqlc.arg(ledger)::text::uuid,sqlc.arg(request)::text::uuid,
  sqlc.arg(schema_version),sqlc.arg(digest),sqlc.arg(targets)::json,sqlc.arg(evidence)::json,
  sqlc.arg(actor)::text::uuid,sqlc.arg(stamp)::timestamp,sqlc.arg(version));
+
+-- name: ApproveControlCleanup :execrows
+UPDATE knowledge_fs_cleanup_authorizations SET status='approved',approved_by_account_id=sqlc.arg(actor)::text::uuid,
+ approved_at=sqlc.arg(stamp)::timestamp,approval_expires_at=sqlc.arg(expires_at)::timestamp,approved_ledger_cas_version=sqlc.arg(version)::bigint,
+ row_version=row_version+1,updated_at=now()
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND ledger_id=sqlc.arg(ledger)::text::uuid AND request_id=sqlc.arg(request)::text::uuid
+ AND status='requested' AND row_version=sqlc.arg(prior);

@@ -33,3 +33,27 @@ func CleanupStatus(row Record, irreversible time.Time) (Record, error) {
 	row["operator_attested_evidence"] = true
 	return row, nil
 }
+
+type CleanupApprovalInput struct {
+	CleanupPlan
+	Actor   string    `json:"approved_by_account_id"`
+	At      time.Time `json:"approved_at"`
+	Expires time.Time `json:"approval_expires_at"`
+}
+
+func (in CleanupApprovalInput) ApprovalReasons(requester string, now time.Time) []string {
+	var reasons []string
+	if in.Actor == requester {
+		reasons = append(reasons, "cleanup requires a distinct approver")
+	}
+	if in.At.After(now) {
+		reasons = append(reasons, "cleanup approval cannot be future-dated")
+	}
+	if !in.Expires.After(now) || !in.Expires.After(in.At) {
+		reasons = append(reasons, "cleanup approval must be currently valid")
+	}
+	if in.Expires.Sub(in.At) > 24*time.Hour {
+		reasons = append(reasons, "cleanup approval lifetime exceeds 24 hours")
+	}
+	return reasons
+}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
@@ -126,6 +127,54 @@ func TestSpaceCleanupRequest(t *testing.T) {
 	reject(data)
 	status := d.controlCommand("cleanup-status", "--tenant-id", tenant, "--request-id", request)
 	if status["readiness_ledger_cas_version"] != float64(10) || status["readiness_evidence"].(object)["backup_reference"] != "backup" {
+		t.Fatal(status)
+	}
+}
+
+func cleanupApproval(in object, actor string, at time.Time) object {
+	return object{"schema_version": "knowledge-fs-p9-cleanup-approval/v1", "tenant_id": in["tenant_id"], "request_id": in["request_id"],
+		"plan_digest": in["plan_digest"], "expected_cas_version": 10, "approved_by_account_id": actor, "approved_at": at, "approval_expires_at": at.Add(2 * time.Hour)}
+}
+
+func TestSpaceCleanupApproval(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, other, request, actor, reviewer := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	d.readyForCleanup(tenant)
+	d.readyForCleanup(other)
+	requestData := cleanupRequest(tenant, request, actor, other)
+	d.controlCommand("cleanup-request", "--input", controlFile(t, requestData), "--apply")
+	when := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	valid := cleanupApproval(requestData, reviewer, when)
+	reject := func(input object, reason string) {
+		t.Helper()
+		args := []string{"cleanup-approve", "--input", controlFile(t, input)}
+		got := d.controlCommand(args...)
+		if got["approvable"] != false || !strings.Contains(fmt.Sprint(got["reasons"]), reason) {
+			t.Fatal(got)
+		}
+		d.operatorCommand(false, "", append([]string{spaceCommand}, append(args, "--apply")...)...)
+	}
+	reject(cleanupApproval(requestData, actor, when), "distinct approver")
+	reject(cleanupApproval(requestData, reviewer, when.Add(-12*time.Hour)), "currently valid")
+	for k, v := range (object{"expected_cas_version": 8, "approval_expires_at": when.Add(25 * time.Hour), "plan_digest": "sha256:" + strings.Repeat("1", 64)}) {
+		row := cleanupApproval(requestData, reviewer, when)
+		row[k] = v
+		reject(row, map[string]string{"expected_cas_version": "CAS version", "approval_expires_at": "24 hours", "plan_digest": "plan digest"}[k])
+	}
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_workspace_cutover_ledgers SET legacy_acl_read_only=false WHERE tenant_id=$1", other)
+	reject(valid, "atomic cutover feature state")
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_workspace_cutover_ledgers SET legacy_acl_read_only=true WHERE tenant_id=$1", other)
+	for _, replay := range []bool{false, true} {
+		got := d.controlCommand("cleanup-approve", "--input", controlFile(t, valid), "--apply")
+		if got["status"] != "approved" || got["approvable"] != true || got["replayed"] != replay {
+			t.Fatal(got)
+		}
+	}
+	valid["approved_at"] = when.Add(-time.Minute)
+	d.operatorCommand(false, "", spaceCommand, "cleanup-approve", "--input", controlFile(t, valid), "--apply")
+	status := d.controlCommand("cleanup-status", "--tenant-id", tenant, "--request-id", request)
+	if status["approved_ledger_cas_version"] != float64(11) || status["row_version"] != float64(1) || status["approved_by_account_id"] != reviewer {
 		t.Fatal(status)
 	}
 }
