@@ -10,6 +10,23 @@ FOR UPDATE;
 
 -- name: WorkflowRecords :many
 SELECT sqlc.embed(w),
+      -- Read the graph, its jobs and roster availability at the same revision.
+      CASE WHEN sqlc.arg(selection)::text='draft' AND w.version='draft' THEN (
+        SELECT jsonb_object_agg(b.node_id,jsonb_build_object(
+          'binding',jsonb_build_object('binding_type',b.binding_type,'agent_id',b.agent_id,'current_snapshot_id',b.current_snapshot_id),
+          'job',b.node_job_config,'unavailable',b.binding_type='roster_agent' AND NOT EXISTS (
+            SELECT 1 FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id
+              AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+            WHERE g.tenant_id=b.tenant_id AND g.id=b.agent_id AND g.scope='roster'
+              AND g.agent_kind='dify_agent' AND g.status='active'
+              AND ((g.source<>'agent_app' AND (g.source<>'imported' OR g.app_id IS NULL)) OR EXISTS (
+                SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
+                  AND r.current_snapshot_id=v.id AND r.operation IN
+                    ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')))
+          )))
+        FROM workflow_agent_node_bindings b
+        WHERE b.tenant_id=w.tenant_id AND b.app_id=w.app_id AND b.workflow_id=w.id AND b.workflow_version=w.version
+      ) END::jsonb AS draft_bindings,
       (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.created_by)::jsonb AS creator,
       (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.updated_by)::jsonb AS editor,
       EXISTS (SELECT 1 FROM tool_workflow_providers tp WHERE tp.tenant_id=w.tenant_id AND tp.app_id=w.app_id) AS tool_published

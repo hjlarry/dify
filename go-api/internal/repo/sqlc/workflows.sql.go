@@ -663,17 +663,34 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workf
 
 const workflowRecords = `-- name: WorkflowRecords :many
 SELECT w.id, w.tenant_id, w.app_id, w.type, w.version, w.graph, w.features, w.created_by, w.created_at, w.updated_by, w.updated_at, w.environment_variables, w.conversation_variables, w.marked_name, w.marked_comment, w.rag_pipeline_variables, w.kind, w.version_number,
+      -- Read the graph, its jobs and roster availability at the same revision.
+      CASE WHEN $1::text='draft' AND w.version='draft' THEN (
+        SELECT jsonb_object_agg(b.node_id,jsonb_build_object(
+          'binding',jsonb_build_object('binding_type',b.binding_type,'agent_id',b.agent_id,'current_snapshot_id',b.current_snapshot_id),
+          'job',b.node_job_config,'unavailable',b.binding_type='roster_agent' AND NOT EXISTS (
+            SELECT 1 FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id
+              AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+            WHERE g.tenant_id=b.tenant_id AND g.id=b.agent_id AND g.scope='roster'
+              AND g.agent_kind='dify_agent' AND g.status='active'
+              AND ((g.source<>'agent_app' AND (g.source<>'imported' OR g.app_id IS NULL)) OR EXISTS (
+                SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
+                  AND r.current_snapshot_id=v.id AND r.operation IN
+                    ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')))
+          )))
+        FROM workflow_agent_node_bindings b
+        WHERE b.tenant_id=w.tenant_id AND b.app_id=w.app_id AND b.workflow_id=w.id AND b.workflow_version=w.version
+      ) END::jsonb AS draft_bindings,
       (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.created_by)::jsonb AS creator,
       (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.updated_by)::jsonb AS editor,
       EXISTS (SELECT 1 FROM tool_workflow_providers tp WHERE tp.tenant_id=w.tenant_id AND tp.app_id=w.app_id) AS tool_published
 FROM workflows w JOIN apps a ON a.tenant_id=w.tenant_id AND w.app_id=a.id
-WHERE w.tenant_id=$1::text::uuid AND w.app_id=$2::text::uuid
+WHERE w.tenant_id=$2::text::uuid AND w.app_id=$3::text::uuid
     AND a.mode IN ('advanced-chat','workflow')
-    AND CASE $3::text
+    AND CASE $1::text
         WHEN 'draft' THEN w.version='draft'
         WHEN 'publish' THEN w.id=a.workflow_id AND w.version<>'draft'
         WHEN 'versions' THEN a.workflow_id IS NOT NULL
-        ELSE w.id::text=$3::text
+        ELSE w.id::text=$1::text
     END
     AND (NOT $4::boolean OR w.marked_name<>'')
     AND ($5::text='' OR w.created_by::text=$5::text)
@@ -682,9 +699,9 @@ LIMIT $7::int OFFSET $6::int
 `
 
 type WorkflowRecordsParams struct {
+	Selection  string `json:"selection"`
 	Tenant     string `json:"tenant"`
 	App        string `json:"app"`
-	Selection  string `json:"selection"`
 	NamedOnly  bool   `json:"named_only"`
 	CreatorID  string `json:"creator_id"`
 	PageOffset int32  `json:"page_offset"`
@@ -693,6 +710,7 @@ type WorkflowRecordsParams struct {
 
 type WorkflowRecordsRow struct {
 	Workflow      Workflow `json:"workflow"`
+	DraftBindings []byte   `json:"draft_bindings"`
 	Creator       []byte   `json:"creator"`
 	Editor        []byte   `json:"editor"`
 	ToolPublished bool     `json:"tool_published"`
@@ -700,9 +718,9 @@ type WorkflowRecordsRow struct {
 
 func (q *Queries) WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams) ([]WorkflowRecordsRow, error) {
 	rows, err := q.db.Query(ctx, workflowRecords,
+		arg.Selection,
 		arg.Tenant,
 		arg.App,
-		arg.Selection,
 		arg.NamedOnly,
 		arg.CreatorID,
 		arg.PageOffset,
@@ -734,6 +752,7 @@ func (q *Queries) WorkflowRecords(ctx context.Context, arg WorkflowRecordsParams
 			&i.Workflow.RagPipelineVariables,
 			&i.Workflow.Kind,
 			&i.Workflow.VersionNumber,
+			&i.DraftBindings,
 			&i.Creator,
 			&i.Editor,
 			&i.ToolPublished,

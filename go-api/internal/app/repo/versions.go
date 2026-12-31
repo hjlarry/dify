@@ -35,6 +35,10 @@ func (s *Store) Revisions(ctx context.Context, scope domain.Scope, f domain.Sele
 		if err != nil {
 			return nil, err
 		}
+		graph, err := domain.ProjectDraftAgents(w.Graph, r.DraftBindings)
+		if err != nil {
+			return nil, err
+		}
 		features := json.RawMessage(w.Features)
 		if len(features) == 0 {
 			features = json.RawMessage("{}")
@@ -43,7 +47,7 @@ func (s *Store) Revisions(ctx context.Context, scope domain.Scope, f domain.Sele
 			return nil, domain.Invalid("Invalid workflow features.")
 		}
 		revisions = append(revisions, domain.Revision{ID: change.ID, Version: w.Version, Number: w.VersionNumber, Hash: change.Hash,
-			Graph: json.RawMessage(w.Graph), Features: features, Conversation: conversation.Public(), Environment: env.Public(), Pipeline: []any{},
+			Graph: graph, Features: features, Conversation: conversation.Public(), Environment: env.Public(), Pipeline: []any{},
 			MarkedName: w.MarkedName, MarkedComment: w.MarkedComment, ToolPublished: r.ToolPublished,
 			Created: change.Created, Updated: change.Updated, CreatedBy: r.Creator, UpdatedBy: r.Editor})
 	}

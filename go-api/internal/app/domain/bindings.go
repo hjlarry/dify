@@ -216,3 +216,51 @@ func (g Graph) ApplyNodeJob(id, previous string, c AgentComposer, ref AgentRefer
 	raw, err := json.Marshal(next)
 	return string(raw), err
 }
+
+// ProjectDraftAgents overlays persisted jobs on a response copy only. The saved
+// graph remains the source of the optimistic concurrency hash.
+func ProjectDraftAgents(raw string, bindings []byte) (json.RawMessage, error) {
+	if len(bindings) == 0 {
+		return json.RawMessage(raw), nil
+	}
+	var byNode map[string]struct {
+		Binding     map[string]any `json:"binding"`
+		Job         string         `json:"job"`
+		Unavailable bool           `json:"unavailable"`
+	}
+	if err := json.Unmarshal(bindings, &byNode); err != nil {
+		return nil, err
+	}
+	var doc WorkflowDocument
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc.Graph); err != nil {
+		return nil, err
+	}
+	for _, node := range doc.AgentNodes() {
+		b, ok := byNode[node.ID]
+		if !ok {
+			continue
+		}
+		data := node.Data
+		// An unfinished inline edit may still have its old roster binding.
+		current := obj(data["agent_binding"])
+		pending := current["binding_type"] == "inline_agent" && (text(current["agent_id"]) == "" || text(current["current_snapshot_id"]) == "")
+		if !pending || b.Binding["binding_type"] == "inline_agent" {
+			if b.Unavailable {
+				b.Binding["is_unavailable"] = true
+			}
+			data["agent_binding"] = b.Binding
+		}
+		job, err := StoredNodeJob(b.Job)
+		if err != nil {
+			return nil, err
+		}
+		applyAgentSession(data, job, AgentReference{})
+		if prompt := job["workflow_prompt"]; prompt != nil {
+			data["agent_task"] = prompt
+		}
+		data["agent_output_routes"], data["agent_declared_outputs"] = job["output_routes"], job["declared_outputs"]
+	}
+	return json.Marshal(doc.Graph)
+}
