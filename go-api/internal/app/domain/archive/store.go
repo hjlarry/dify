@@ -31,7 +31,13 @@ type Files interface {
 
 // Maintenance uses the download worker's monthly lease. Keep producer
 // and repair methods off the HTTP-facing index.
+type SourceCount struct {
+	Tenant      string
+	Runs, Nodes int64
+}
+
 type HistoryStore interface {
+	ArchiveCounts(context.Context, Window) ([]SourceCount, error)
 	ArchiveCandidates(context.Context, Window, []string, []string, Run, int32) ([]Run, error)
 	ArchiveSnapshot(context.Context, Batch) (Snapshot, error)
 	ArchiveIndex(context.Context, string, Period) ([]Bundle, error)

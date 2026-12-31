@@ -92,6 +92,20 @@ func TestArchivePaidPlans(t *testing.T) {
 		t.Fatal("missing plan")
 	}
 	plans[free.Tenant] = "sandbox"
+	plan, err := a.Plan(ctx, scan.Window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var totals usecase.ArchivePrefix
+	for _, row := range plan {
+		totals.Paid += row.Paid
+		totals.Unpaid += row.Unpaid
+		totals.Runs += row.Runs
+		totals.Nodes += row.Nodes
+	}
+	if totals.Paid != 2 || totals.Unpaid != 1 || totals.Runs != 3 || totals.Nodes != 3 {
+		t.Fatal(plan)
+	}
 	scan.Dry = true
 	preview, err := a.Archive(ctx, scan)
 	if err != nil || preview.Unpaid != 1 || preview.Runs != 2 || preview.Rows != 14 || preview.Bytes == 0 {

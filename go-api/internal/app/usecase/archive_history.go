@@ -244,3 +244,42 @@ func (a Archiver) reconcile(ctx context.Context, m archive.WorkspaceMonth, renew
 	}
 	return inv, nil
 }
+
+type ArchivePrefix struct {
+	Paid, Unpaid int
+	Runs, Nodes  int64
+}
+
+// Plan reports source counts including unpaid and previously archived
+// runs. The paid counts determine rollout eligibility, not the row counts.
+func (a Archiver) Plan(ctx context.Context, w archive.Window) (map[byte]ArchivePrefix, error) {
+	counts, err := a.Store.ArchiveCounts(ctx, w)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(counts))
+	for i, row := range counts {
+		if row.Tenant == "" {
+			return nil, archive.ErrScope
+		}
+		ids[i] = row.Tenant
+	}
+	paid, err := a.paid(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	prefixes := map[byte]ArchivePrefix{}
+	for _, row := range counts {
+		prefix := row.Tenant[0]
+		p := prefixes[prefix]
+		p.Runs += row.Runs
+		p.Nodes += row.Nodes
+		if paid[row.Tenant] {
+			p.Paid++
+		} else {
+			p.Unpaid++
+		}
+		prefixes[prefix] = p
+	}
+	return prefixes, nil
+}

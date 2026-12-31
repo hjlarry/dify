@@ -234,6 +234,53 @@ func (q *Queries) HistoryCursorOutsideScope(ctx context.Context, arg HistoryCurs
 	return outside, err
 }
 
+const planHistoryArchive = `-- name: PlanHistoryArchive :many
+WITH candidates AS MATERIALIZED (
+ SELECT id,tenant_id FROM workflow_runs
+ WHERE type='workflow' AND status IN ('succeeded','failed','partial-succeeded','stopped')
+ AND created_at>=$1::timestamp AND created_at<$2::timestamp
+), runs AS (
+ SELECT tenant_id,count(*) AS total FROM candidates GROUP BY tenant_id
+), nodes AS (
+ SELECT c.tenant_id,count(*) AS total FROM candidates c
+ JOIN workflow_node_executions n ON n.workflow_run_id=c.id AND n.tenant_id=c.tenant_id
+ GROUP BY c.tenant_id
+)
+SELECT r.tenant_id::text AS tenant,r.total::bigint AS runs,coalesce(n.total,0)::bigint AS nodes
+FROM runs r LEFT JOIN nodes n ON n.tenant_id=r.tenant_id ORDER BY r.tenant_id
+`
+
+type PlanHistoryArchiveParams struct {
+	StartAt  pgtype.Timestamp `json:"start_at"`
+	BeforeAt pgtype.Timestamp `json:"before_at"`
+}
+
+type PlanHistoryArchiveRow struct {
+	Tenant string `json:"tenant"`
+	Runs   int64  `json:"runs"`
+	Nodes  int64  `json:"nodes"`
+}
+
+func (q *Queries) PlanHistoryArchive(ctx context.Context, arg PlanHistoryArchiveParams) ([]PlanHistoryArchiveRow, error) {
+	rows, err := q.db.Query(ctx, planHistoryArchive, arg.StartAt, arg.BeforeAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlanHistoryArchiveRow{}
+	for rows.Next() {
+		var i PlanHistoryArchiveRow
+		if err := rows.Scan(&i.Tenant, &i.Runs, &i.Nodes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const registerHistoryArchive = `-- name: RegisterHistoryArchive :execrows
 WITH locked AS MATERIALIZED (
  SELECT id, deletion_status FROM workflow_run_archive_bundles

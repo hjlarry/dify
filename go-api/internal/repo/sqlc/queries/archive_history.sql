@@ -66,3 +66,18 @@ WHERE a.year=sqlc.arg(archive_year)::int AND a.month=sqlc.arg(archive_month)::in
  AND (sqlc.arg(shard)::text='' OR a.shard=sqlc.arg(shard)::text)
  AND (sqlc.arg(cursor_id)::text='' OR a.id>nullif(sqlc.arg(cursor_id)::text,'')::uuid)
 ORDER BY a.id LIMIT sqlc.arg(batch)::int;
+
+-- name: PlanHistoryArchive :many
+WITH candidates AS MATERIALIZED (
+ SELECT id,tenant_id FROM workflow_runs
+ WHERE type='workflow' AND status IN ('succeeded','failed','partial-succeeded','stopped')
+ AND created_at>=sqlc.arg(start_at)::timestamp AND created_at<sqlc.arg(before_at)::timestamp
+), runs AS (
+ SELECT tenant_id,count(*) AS total FROM candidates GROUP BY tenant_id
+), nodes AS (
+ SELECT c.tenant_id,count(*) AS total FROM candidates c
+ JOIN workflow_node_executions n ON n.workflow_run_id=c.id AND n.tenant_id=c.tenant_id
+ GROUP BY c.tenant_id
+)
+SELECT r.tenant_id::text AS tenant,r.total::bigint AS runs,coalesce(n.total,0)::bigint AS nodes
+FROM runs r LEFT JOIN nodes n ON n.tenant_id=r.tenant_id ORDER BY r.tenant_id;

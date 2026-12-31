@@ -134,3 +134,18 @@ func (s *Store) HistoryPage(ctx context.Context, p archive.Page) ([]archive.Cata
 	}
 	return result, nil
 }
+
+func (s *Store) ArchiveCounts(ctx context.Context, w archive.Window) ([]archive.SourceCount, error) {
+	if !w.Valid() || w.Shards != 1 {
+		return nil, archive.ErrScope
+	}
+	rows, err := sqlc.New(s.Pool).PlanHistoryArchive(ctx, sqlc.PlanHistoryArchiveParams{StartAt: exportStamp(&w.Start), BeforeAt: exportStamp(&w.End)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]archive.SourceCount, len(rows))
+	for i, r := range rows {
+		out[i] = archive.SourceCount{Tenant: r.Tenant, Runs: r.Runs, Nodes: r.Nodes}
+	}
+	return out, nil
+}

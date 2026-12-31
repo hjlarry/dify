@@ -1101,6 +1101,7 @@ type Querier interface {
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
 	PinDefaultPackages(ctx context.Context, arg PinDefaultPackagesParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
+	PlanHistoryArchive(ctx context.Context, arg PlanHistoryArchiveParams) ([]PlanHistoryArchiveRow, error)
 	PluginApp(ctx context.Context, arg PluginAppParams) (PluginAppRow, error)
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
