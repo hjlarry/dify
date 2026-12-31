@@ -78,7 +78,11 @@ func TestMain(m *testing.M) {
 }
 
 var buildDeployment = sync.OnceValue(func() error {
-	build := exec.Command("go", "build", "-o", binaryDir+string(os.PathSeparator), "./cmd/api", "./cmd/worker", "./cmd/migrate")
+	args := []string{"build", "-o", binaryDir + string(os.PathSeparator)}
+	if os.Getenv("DIFY_TEST_COVERDIR") != "" {
+		args = append(args, "-cover", "-covermode=atomic")
+	}
+	build := exec.Command("go", append(args, "./cmd/api", "./cmd/worker", "./cmd/migrate")...)
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build: %s %w", out, err)
@@ -113,7 +117,7 @@ func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 	}
 	client := &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 6}}
 	t.Cleanup(client.CloseIdleConnections)
-	return &deployment{
+	d := &deployment{
 		Console: &consoletest.Console{T: t, URL: url, Client: client, Storage: &db.Connections{PG: pg}},
 		cache:   redis,
 		dir:     dir,
@@ -127,6 +131,15 @@ func isolated(t *testing.T, pg *pgxpool.Pool, daemon *mock.Daemon) *deployment {
 			"PLUGIN_DAEMON_URL=" + daemon.URL, "PLUGIN_DAEMON_KEY=" + mock.Key,
 		},
 	}
+	// The deployment deliberately has no inherited environment. Forward only
+	// an explicit test coverage directory shared by API, worker and migrate.
+	if coverDir := os.Getenv("DIFY_TEST_COVERDIR"); coverDir != "" {
+		if !filepath.IsAbs(coverDir) {
+			t.Fatal("DIFY_TEST_COVERDIR must be absolute")
+		}
+		d.env = append(d.env, "GOCOVERDIR="+coverDir)
+	}
+	return d
 }
 
 func (d *deployment) run(name string, args ...string) string {
