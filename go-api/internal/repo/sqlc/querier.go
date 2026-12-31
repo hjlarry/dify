@@ -656,6 +656,10 @@ type Querier interface {
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
 	FeedbackBySender(ctx context.Context, arg FeedbackBySenderParams) (string, error)
 	FileHistoryOverflow(ctx context.Context, tenant string) (bool, error)
+	FileUsageFilters(ctx context.Context, arg FileUsageFiltersParams) (FileUsageFiltersRow, error)
+	// Legacy diagnostics intentionally count every textual occurrence. The
+	// reclamation checks use a separate catalog of owners and leases.
+	FileUsageReport(ctx context.Context, arg FileUsageReportParams) (FileUsageReportRow, error)
 	FinalizeTraceInvocation(ctx context.Context, arg FinalizeTraceInvocationParams) error
 	FindAPIOwner(ctx context.Context, tenant string) (string, error)
 	FindAppSessionUser(ctx context.Context, arg FindAppSessionUserParams) (FindAppSessionUserRow, error)
