@@ -31,7 +31,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	}
 	found, err = store.Search(ctx, k, query)
-	semanticOnly := k.Backend == "chroma" || k.Backend == "relyt" || k.Backend == "pgvecto-rs"
+	semanticOnly := k.Backend == "upstash" || k.Backend == "chroma" || k.Backend == "relyt" || k.Backend == "pgvecto-rs"
 	minScore := .599
 	if k.Backend == "chroma" || k.Backend == "relyt" {
 		minScore = .199

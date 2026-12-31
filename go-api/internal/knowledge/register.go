@@ -186,6 +186,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
 		"pgvecto-rs": &adapter.PGVectoRS{VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("PGVECTO_RS_HOST"), "localhost"), Port: setting("PGVECTO_RS_PORT", 5431), User: cmp.Or(os.Getenv("PGVECTO_RS_USER"), "postgres"), Password: os.Getenv("PGVECTO_RS_PASSWORD"), Database: cmp.Or(os.Getenv("PGVECTO_RS_DATABASE"), "postgres"), Min: 1, Max: 5}},
 		"relyt":      &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},
+		"upstash":    adapter.Upstash{Endpoint: domain.VectorEndpoint{URL: os.Getenv("UPSTASH_VECTOR_URL"), Key: os.Getenv("UPSTASH_VECTOR_TOKEN")}},
 		"chroma":     adapter.Chroma{Host: os.Getenv("CHROMA_HOST"), Port: setting("CHROMA_PORT", 8000), Tenant: os.Getenv("CHROMA_TENANT"), Database: os.Getenv("CHROMA_DATABASE"), AuthProvider: os.Getenv("CHROMA_AUTH_PROVIDER"), Credentials: os.Getenv("CHROMA_AUTH_CREDENTIALS")},
 		"opensearch": adapter.OpenSearch{
 			Host: cmp.Or(os.Getenv("OPENSEARCH_HOST"), "localhost"), Port: setting("OPENSEARCH_PORT", 9200),

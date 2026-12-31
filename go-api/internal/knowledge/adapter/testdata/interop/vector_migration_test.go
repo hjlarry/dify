@@ -11,6 +11,10 @@ func exerciseMigration(t *testing.T, store domain.MigrationIndex, k domain.Index
 	t.Helper()
 	ctx := t.Context()
 	k.Collection = "RebuiltCollection"
+	if k.Backend == "upstash" {
+		// The legacy adapter uses the same namespace for all collections.
+		k.Dataset = uuid.NewString()
+	}
 	points := make([]domain.Point, 258)
 	ids := make([]string, len(points))
 	for i := range points {
@@ -60,4 +64,7 @@ func exerciseMigration(t *testing.T, store domain.MigrationIndex, k domain.Index
 		t.Fatal("empty dataset still has a point")
 	}
 	verify(k, keep)
+	if k.Backend == "upstash" {
+		verify(k, nil)
+	}
 }
