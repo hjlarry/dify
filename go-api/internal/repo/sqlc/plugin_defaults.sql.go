@@ -9,6 +9,75 @@ import (
 	"context"
 )
 
+const awaitDefaultInstall = `-- name: AwaitDefaultInstall :execrows
+UPDATE go_plugin_defaults SET task_id=$1::text::uuid,lease=NULL,attempt=0,available_at=now()+interval '5 seconds'
+WHERE tenant_id=$2::text::uuid AND lease=$3::text::uuid
+ AND available_at>clock_timestamp() AND task_id IS NULL AND cardinality(identifiers)>0
+`
+
+type AwaitDefaultInstallParams struct {
+	Task   string `json:"task"`
+	Tenant string `json:"tenant"`
+	Lease  string `json:"lease"`
+}
+
+func (q *Queries) AwaitDefaultInstall(ctx context.Context, arg AwaitDefaultInstallParams) (int64, error) {
+	result, err := q.db.Exec(ctx, awaitDefaultInstall, arg.Task, arg.Tenant, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const claimPluginDefaults = `-- name: ClaimPluginDefaults :one
+WITH next AS (
+ SELECT j.tenant_id FROM go_plugin_defaults j JOIN tenants t ON t.id=j.tenant_id
+ WHERE t.status='normal' AND j.failed_at IS NULL AND j.available_at<=now()
+ ORDER BY j.available_at,j.tenant_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+)
+UPDATE go_plugin_defaults j SET lease=$1::text::uuid,attempt=j.attempt+1,available_at=now()+interval '5 minutes'
+FROM next WHERE j.tenant_id=next.tenant_id
+RETURNING j.tenant_id::text AS tenant,j.plugin_ids,j.identifiers,coalesce(j.task_id::text,'')::text AS task_id,j.attempt
+`
+
+type ClaimPluginDefaultsRow struct {
+	Tenant      string   `json:"tenant"`
+	PluginIds   []string `json:"plugin_ids"`
+	Identifiers []string `json:"identifiers"`
+	TaskID      string   `json:"task_id"`
+	Attempt     int32    `json:"attempt"`
+}
+
+func (q *Queries) ClaimPluginDefaults(ctx context.Context, lease string) (ClaimPluginDefaultsRow, error) {
+	row := q.db.QueryRow(ctx, claimPluginDefaults, lease)
+	var i ClaimPluginDefaultsRow
+	err := row.Scan(
+		&i.Tenant,
+		&i.PluginIds,
+		&i.Identifiers,
+		&i.TaskID,
+		&i.Attempt,
+	)
+	return i, err
+}
+
+const completePluginDefaults = `-- name: CompletePluginDefaults :execrows
+DELETE FROM go_plugin_defaults WHERE tenant_id=$1::text::uuid AND lease=$2::text::uuid AND available_at>clock_timestamp()
+`
+
+type CompletePluginDefaultsParams struct {
+	Tenant string `json:"tenant"`
+	Lease  string `json:"lease"`
+}
+
+func (q *Queries) CompletePluginDefaults(ctx context.Context, arg CompletePluginDefaultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completePluginDefaults, arg.Tenant, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const enqueuePluginDefaults = `-- name: EnqueuePluginDefaults :exec
 INSERT INTO go_plugin_defaults(tenant_id,plugin_ids)
 VALUES($1::text::uuid,$2::text[])
@@ -23,4 +92,98 @@ type EnqueuePluginDefaultsParams struct {
 func (q *Queries) EnqueuePluginDefaults(ctx context.Context, arg EnqueuePluginDefaultsParams) error {
 	_, err := q.db.Exec(ctx, enqueuePluginDefaults, arg.Tenant, arg.PluginIds)
 	return err
+}
+
+const failPluginDefaults = `-- name: FailPluginDefaults :execrows
+UPDATE go_plugin_defaults SET lease=NULL,failed_at=now(),failure=$1::text
+WHERE tenant_id=$2::text::uuid AND lease=$3::text::uuid AND available_at>clock_timestamp()
+`
+
+type FailPluginDefaultsParams struct {
+	Reason string `json:"reason"`
+	Tenant string `json:"tenant"`
+	Lease  string `json:"lease"`
+}
+
+func (q *Queries) FailPluginDefaults(ctx context.Context, arg FailPluginDefaultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failPluginDefaults, arg.Reason, arg.Tenant, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const initializeDefaultLLM = `-- name: InitializeDefaultLLM :exec
+INSERT INTO tenant_default_models(tenant_id,provider_name,model_name,model_type)
+SELECT $1::text::uuid,$2::text,$3::text,'llm'
+WHERE NOT EXISTS(SELECT 1 FROM tenant_default_models WHERE tenant_id=$1::text::uuid AND model_type IN ('llm','text-generation'))
+ON CONFLICT (tenant_id,model_type) DO NOTHING
+`
+
+type InitializeDefaultLLMParams struct {
+	Tenant   string `json:"tenant"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+func (q *Queries) InitializeDefaultLLM(ctx context.Context, arg InitializeDefaultLLMParams) error {
+	_, err := q.db.Exec(ctx, initializeDefaultLLM, arg.Tenant, arg.Provider, arg.Model)
+	return err
+}
+
+const lockPluginDefaults = `-- name: LockPluginDefaults :one
+SELECT t.id::text AS tenant FROM go_plugin_defaults j JOIN tenants t ON t.id=j.tenant_id
+WHERE j.tenant_id=$1::text::uuid AND t.status='normal'
+ AND j.lease=$2::text::uuid AND j.available_at>clock_timestamp()
+FOR UPDATE OF j FOR SHARE OF t
+`
+
+type LockPluginDefaultsParams struct {
+	Tenant string `json:"tenant"`
+	Lease  string `json:"lease"`
+}
+
+func (q *Queries) LockPluginDefaults(ctx context.Context, arg LockPluginDefaultsParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockPluginDefaults, arg.Tenant, arg.Lease)
+	var tenant string
+	err := row.Scan(&tenant)
+	return tenant, err
+}
+
+const pinDefaultPackages = `-- name: PinDefaultPackages :execrows
+UPDATE go_plugin_defaults SET identifiers=$1::text[]
+WHERE tenant_id=$2::text::uuid AND lease=$3::text::uuid
+ AND available_at>clock_timestamp() AND cardinality(identifiers)=0 AND task_id IS NULL
+`
+
+type PinDefaultPackagesParams struct {
+	Identifiers []string `json:"identifiers"`
+	Tenant      string   `json:"tenant"`
+	Lease       string   `json:"lease"`
+}
+
+func (q *Queries) PinDefaultPackages(ctx context.Context, arg PinDefaultPackagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pinDefaultPackages, arg.Identifiers, arg.Tenant, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const retryPluginDefaults = `-- name: RetryPluginDefaults :execrows
+UPDATE go_plugin_defaults SET lease=NULL,available_at=now()+interval '5 seconds'
+WHERE tenant_id=$1::text::uuid AND lease=$2::text::uuid AND available_at>clock_timestamp()
+`
+
+type RetryPluginDefaultsParams struct {
+	Tenant string `json:"tenant"`
+	Lease  string `json:"lease"`
+}
+
+func (q *Queries) RetryPluginDefaults(ctx context.Context, arg RetryPluginDefaultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retryPluginDefaults, arg.Tenant, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

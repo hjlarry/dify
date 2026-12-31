@@ -216,6 +216,7 @@ type Querier interface {
 	AuthorizeProductKey(ctx context.Context, arg AuthorizeProductKeyParams) (AuthorizeProductKeyRow, error)
 	AutoDisabledDocuments(ctx context.Context, arg AutoDisabledDocumentsParams) ([]string, error)
 	AvailableKnowledge(ctx context.Context, arg AvailableKnowledgeParams) ([]string, error)
+	AwaitDefaultInstall(ctx context.Context, arg AwaitDefaultInstallParams) (int64, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
@@ -306,6 +307,7 @@ type Querier interface {
 	ClaimInitialSource(ctx context.Context, arg ClaimInitialSourceParams) (ClaimInitialSourceRow, error)
 	ClaimKnowledgeJob(ctx context.Context, arg ClaimKnowledgeJobParams) (ClaimKnowledgeJobRow, error)
 	ClaimNetworkCleanup(ctx context.Context) (ClaimNetworkCleanupRow, error)
+	ClaimPluginDefaults(ctx context.Context, lease string) (ClaimPluginDefaultsRow, error)
 	// A fresh lease identity per attempt prevents a late response from
 	// acknowledging a command that another process has already recovered.
 	ClaimSpaceLifecycle(ctx context.Context, arg ClaimSpaceLifecycleParams) (ClaimSpaceLifecycleRow, error)
@@ -349,6 +351,7 @@ type Querier interface {
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
 	CompleteLogin(ctx context.Context, arg CompleteLoginParams) (int64, error)
 	CompleteNetworkCleanup(ctx context.Context, arg CompleteNetworkCleanupParams) (int64, error)
+	CompletePluginDefaults(ctx context.Context, arg CompletePluginDefaultsParams) (int64, error)
 	// A link may have been replaced while OAuth workspace provisioning ran.
 	// Recheck the binding before issuing any session for this subject.
 	CompleteSocialLogin(ctx context.Context, arg CompleteSocialLoginParams) (int64, error)
@@ -627,6 +630,7 @@ type Querier interface {
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
 	FailArchiveDeletion(ctx context.Context, arg FailArchiveDeletionParams) (int64, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
+	FailPluginDefaults(ctx context.Context, arg FailPluginDefaultsParams) (int64, error)
 	FailUpgradeDocument(ctx context.Context, arg FailUpgradeDocumentParams) (int64, error)
 	FailUpgradeSource(ctx context.Context, arg FailUpgradeSourceParams) (int64, error)
 	FailedPluginExecution(ctx context.Context, arg FailedPluginExecutionParams) (int64, error)
@@ -707,6 +711,7 @@ type Querier interface {
 	InitRosterAgent(ctx context.Context, arg InitRosterAgentParams) (string, error)
 	InitializeAccount(ctx context.Context, arg InitializeAccountParams) (int64, error)
 	InitializeAccountTour(ctx context.Context, arg InitializeAccountTourParams) error
+	InitializeDefaultLLM(ctx context.Context, arg InitializeDefaultLLMParams) error
 	InitializeKnowledgeSource(ctx context.Context, arg InitializeKnowledgeSourceParams) error
 	InitializeSpaceGrants(ctx context.Context, arg InitializeSpaceGrantsParams) error
 	InsertAgentHome(ctx context.Context, arg InsertAgentHomeParams) error
@@ -908,6 +913,7 @@ type Querier interface {
 	LockPackageImport(ctx context.Context, fileID string) error
 	LockPersonalCredential(ctx context.Context, token string) (LockPersonalCredentialRow, error)
 	LockPersonalEdit(ctx context.Context, arg LockPersonalEditParams) (LockPersonalEditRow, error)
+	LockPluginDefaults(ctx context.Context, arg LockPluginDefaultsParams) (string, error)
 	LockPreviewWorkspace(ctx context.Context, arg LockPreviewWorkspaceParams) (string, error)
 	LockProviderConfiguration(ctx context.Context, tenant string) error
 	LockRepairWorkspace(ctx context.Context, tenant string) (string, error)
@@ -1079,6 +1085,7 @@ type Querier interface {
 	PersonalTokenPage(ctx context.Context, arg PersonalTokenPageParams) ([]PersonalTokenPageRow, error)
 	PersonalWorkspaceSnapshots(ctx context.Context, arg PersonalWorkspaceSnapshotsParams) ([]PersonalWorkspaceSnapshotsRow, error)
 	PinAgentCallContext(ctx context.Context, arg PinAgentCallContextParams) (int64, error)
+	PinDefaultPackages(ctx context.Context, arg PinDefaultPackagesParams) (int64, error)
 	PinnedWorkflowSource(ctx context.Context, arg PinnedWorkflowSourceParams) (PinnedWorkflowSourceRow, error)
 	PluginApp(ctx context.Context, arg PluginAppParams) (PluginAppRow, error)
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
@@ -1288,6 +1295,7 @@ type Querier interface {
 	RetryFormMail(ctx context.Context, arg RetryFormMailParams) (int64, error)
 	RetryKnowledgeLease(ctx context.Context, arg RetryKnowledgeLeaseParams) (int64, error)
 	RetryNetworkCleanup(ctx context.Context, arg RetryNetworkCleanupParams) (int64, error)
+	RetryPluginDefaults(ctx context.Context, arg RetryPluginDefaultsParams) (int64, error)
 	// Legacy callers without a managed delegation scope keep their existing
 	// revision. Reattaching an identical file is not a configuration change.
 	ReviseManagedAgentDraft(ctx context.Context, arg ReviseManagedAgentDraftParams) error
