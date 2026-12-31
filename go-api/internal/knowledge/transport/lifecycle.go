@@ -32,7 +32,7 @@ func (a API) lifecycle(mux *http.ServeMux) {
 	a.both(mux, "DELETE", doc, "dataset_delete_file", a.deleteDocuments)
 	a.handle(mux, "DELETE", console+docs, "dataset_delete_file", false, a.deleteDocuments)
 	a.handle(mux, "PATCH", service+docs+"/status/{action}", "", false, a.documentStatus)
-	a.handle(mux, "PATCH", console+docs+"/status/{action}/batch", "dataset_edit", false, a.documentStatus)
+	a.handle(mux, "PATCH", console+docs+"/status/{action}/batch", "dataset_edit", false, a.consoleStorage(false, a.documentStatus))
 	for _, mode := range []string{"pause", "resume"} {
 		a.handle(mux, "PATCH", console+doc+"/processing/"+mode, "dataset_edit", false, func(w http.ResponseWriter, r *http.Request, s domain.Scope) error {
 			change := domain.DocumentAction{Action: mode, IDs: []string{r.PathValue("document")}, Single: true}

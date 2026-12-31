@@ -10,8 +10,8 @@ import (
 )
 
 func (a API) imports(mux *http.ServeMux) {
-	a.handle(mux, "POST", console+"/init", "dataset_create_and_management", false, a.addDocuments)
-	a.handle(mux, "POST", console+docs, "dataset_use", false, a.addDocuments)
+	a.handle(mux, "POST", console+"/init", "dataset_create_and_management", false, a.consoleStorage(false, a.addDocuments))
+	a.handle(mux, "POST", console+docs, "dataset_use", false, a.consoleStorage(false, a.addDocuments))
 	a.handle(mux, "POST", console+doc+"/rename", "dataset_edit", false, a.rename)
 	for _, mode := range []string{"by-text", "by-file"} {
 		for _, suffix := range []string{"-" + mode, "_" + strings.ReplaceAll(mode, "-", "_")} {

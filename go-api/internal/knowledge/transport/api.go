@@ -100,6 +100,17 @@ func (a API) handle(mux *http.ServeMux, method, path, scene string, admin bool, 
 	mux.HandleFunc(method+" "+path, handler)
 }
 
+func (a API) consoleStorage(addSegment bool, next action) action {
+	return func(w http.ResponseWriter, r *http.Request, scope domain.Scope) error {
+		if !scope.Service() {
+			if err := a.Service.CheckConsoleStorage(r.Context(), scope.Tenant, addSegment); err != nil {
+				return err
+			}
+		}
+		return next(w, r, scope)
+	}
+}
+
 func (a API) both(mux *http.ServeMux, method, path, scene string, fn action) {
 	for _, base := range []string{console, service} {
 		a.handle(mux, method, base+path, scene, false, fn)

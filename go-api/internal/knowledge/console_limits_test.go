@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/langgenius/dify/go-api/internal/commercial"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
 type consolePlan struct {
@@ -55,4 +56,54 @@ func TestConsoleDocumentUploadLimit(t *testing.T) {
 	upload(t, c, "allowed.txt", "content")
 	plan.uploads = commercial.Quota{Size: 5}
 	upload(t, c, "unlimited.txt", "content")
+}
+
+func TestConsoleKnowledgeStorageLimits(t *testing.T) {
+	c := setup(t)
+	key := c.key()
+	ds := c.economy(key, "console limits")
+	id := c.createText(key, ds, "Source", "original", nil)
+	c.indexed(id)
+	root := "datasets/" + ds + "/documents"
+	doc := root + "/" + id
+	segment := doc + "/segments/00000000-0000-0000-0000-000000000001"
+	children := segment + "/child_chunks"
+	plan := &consolePlan{vectors: commercial.Quota{Size: 3, Limit: 3}, plan: "sandbox"}
+	c.svc.Auth.Config.BillingEnabled = true
+	c.svc.Auth.SaaS = plan
+	const storage = "The capacity of the knowledge storage space has reached the limit of your subscription."
+	const paid = "To unlock this feature and elevate your Dify experience, please upgrade to a paid plan."
+	deny := func(method, path, want string) {
+		t.Helper()
+		result := c.JSON(method, path, object{}, 403)
+		if result["code"] != "forbidden" || result["message"] != want {
+			t.Fatal(path, result)
+		}
+	}
+	for _, path := range []string{"datasets/init", root, doc + "/segment", doc + "/segments/batch_import", children} {
+		deny("POST", path, storage)
+	}
+	for _, path := range []string{root + "/status/enable/batch", doc + "/segment/enable", segment, children, children + "/00000000-0000-0000-0000-000000000002"} {
+		deny("PATCH", path, storage)
+	}
+	c.JSON("GET", doc, nil, 200)
+	c.JSON("GET", doc+"/segments", nil, 200)
+	if plan.decisions != 0 {
+		t.Fatal("unnecessary plan lookups", plan.decisions)
+	}
+	// Service clients have a separate admission contract.
+	external := c.call(key, "POST", "/"+ds+"/documents/"+id+"/segments", object{}, 403)
+	if external["message"] != "The capacity of the vector space has reached the limit of your subscription." {
+		t.Fatal(external)
+	}
+	plan.vectors.Size = 2
+	for _, path := range []string{doc + "/segment", doc + "/segments/batch_import", children} {
+		deny("POST", path, paid)
+	}
+	plan.plan = "team"
+	c.JSON("POST", doc+"/segment", object{"content": "visible"}, 200)
+	// Retry is a separate recovery operation in the Console.
+	plan.vectors.Size = 3
+	pgtest.Exec(t, c.Storage.PG, "UPDATE documents SET indexing_status='error',error='failed',enabled=false WHERE id=$1", id)
+	c.JSON("POST", "datasets/"+ds+"/retry", object{"document_ids": []string{id}}, 204)
 }

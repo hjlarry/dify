@@ -40,6 +40,26 @@ func (s *Service) CheckDocumentUpload(ctx context.Context, tenant string) error 
 	return nil
 }
 
+// CheckConsoleStorage matches Console write admission. An unknown estimate is
+// handled by the ingestion reservation, while the Service API has its own
+// rate and fallback rules.
+func (s *Service) CheckConsoleStorage(ctx context.Context, tenant string, addSegment bool) error {
+	if !s.Auth.Config.BillingEnabled {
+		return nil
+	}
+	q, err := s.Auth.SaaS.VectorSpace(ctx, tenant, false)
+	if err != nil {
+		return err
+	}
+	if q.Limit > 0 && q.Size >= float64(q.Limit) {
+		return identity.Reject(403, "forbidden", "The capacity of the knowledge storage space has reached the limit of your subscription.")
+	}
+	if addSegment {
+		return s.checkKnowledgePlan(ctx, tenant, false)
+	}
+	return nil
+}
+
 func (s *Service) CheckKnowledgeWrite(ctx context.Context, tenant string, vector, paid bool) error {
 	if !s.Auth.Config.BillingEnabled {
 		return nil
@@ -56,18 +76,22 @@ func (s *Service) CheckKnowledgeWrite(ctx context.Context, tenant string, vector
 		}
 	}
 	if paid || unknown {
-		sub, err := s.Auth.SaaS.Subscription(ctx, tenant, true)
-		if err != nil {
+		if err := s.checkKnowledgePlan(ctx, tenant, unknown); err != nil {
 			return err
-		}
-		if sub.Plan == "sandbox" {
-			if unknown {
-				return identity.Reject(503, "service_unavailable", "Unable to verify vector space usage right now. Please try again later.")
-			}
-			return identity.Reject(403, "forbidden", "To unlock this feature and elevate your Dify experience, please upgrade to a paid plan.")
 		}
 	}
 	return s.CheckKnowledgeRate(ctx, tenant)
+}
+
+func (s *Service) checkKnowledgePlan(ctx context.Context, tenant string, unknown bool) error {
+	sub, err := s.Auth.SaaS.Subscription(ctx, tenant, true)
+	if err != nil || sub.Plan != "sandbox" {
+		return err
+	}
+	if unknown {
+		return identity.Reject(503, "service_unavailable", "Unable to verify vector space usage right now. Please try again later.")
+	}
+	return identity.Reject(403, "forbidden", "To unlock this feature and elevate your Dify experience, please upgrade to a paid plan.")
 }
 
 // A stored app supplies the binding for an end user. For console runs also
