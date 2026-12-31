@@ -21,7 +21,7 @@ func TestDeploymentKeyCommand(t *testing.T) {
 	path := filepath.Join(d.dir, "storage", "privkeys", "deployments", id, "private.pem")
 	run := func(success bool) {
 		t.Helper()
-		out := d.accountCommand(success, "", command)
+		out := d.operatorCommand(success, "", command)
 		if strings.Contains(out, "KEY-----") || strings.Contains(out, id) || strings.Contains(out, "privkeys/") || strings.Contains(out, "initialized.") != success {
 			t.Fatal("unexpected key initialization output")
 		}

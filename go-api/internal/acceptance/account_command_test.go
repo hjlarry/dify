@@ -37,7 +37,7 @@ func TestAccountBackfillCommand(t *testing.T) {
 	}
 }
 
-func (d *deployment) accountCommand(success bool, input string, args ...string) string {
+func (d *deployment) operatorCommand(success bool, input string, args ...string) string {
 	d.T.Helper()
 	cmd := exec.CommandContext(d.T.Context(), filepath.Join(d.dir, "worker"), args...)
 	cmd.Dir, cmd.Env, cmd.Stdin = d.dir, d.env, strings.NewReader(input)
@@ -67,7 +67,7 @@ func TestAccountResetCommand(t *testing.T) {
 		confirm string
 		ok      bool
 	}{{"mismatch", false}, {secret, true}} {
-		out := d.accountCommand(tc.ok, secret+"\n"+tc.confirm+"\n", "reset-password", "--email", "ab@gmail.com")
+		out := d.operatorCommand(tc.ok, secret+"\n"+tc.confirm+"\n", "reset-password", "--email", "ab@gmail.com")
 		if strings.Contains(out, secret) || d.cache.Exists(key) == tc.ok {
 			t.Fatal("password output or failure counter mismatch")
 		}
@@ -79,13 +79,13 @@ func TestAccountResetCommand(t *testing.T) {
 	if ok, err := crypto.VerifyPassword(secret, hash, salt, "operator"); !ok || err != nil {
 		t.Fatal("reset password not usable")
 	}
-	d.accountCommand(false, "short\nshort\n", "reset-password", "--email", "ab@gmail.com")
-	d.accountCommand(false, secret+"\n"+secret+"\n", "reset-password", "--email", "absent@example.org")
+	d.operatorCommand(false, "short\nshort\n", "reset-password", "--email", "ab@gmail.com")
+	d.operatorCommand(false, secret+"\n"+secret+"\n", "reset-password", "--email", "absent@example.org")
 	for _, bad := range []string{"bad..value@example.org", "bad@x", "a.b+new@googlemail.com"} {
-		d.accountCommand(false, "", "reset-email", "--email", "mixed@example.org", "--new-email", bad, "--email-confirm", bad)
+		d.operatorCommand(false, "", "reset-email", "--email", "mixed@example.org", "--new-email", bad, "--email-confirm", bad)
 	}
-	d.accountCommand(false, "mixed@example.org\nNew@ME.com\nwrong\n", "reset-email")
-	d.accountCommand(true, "mixed@example.org\nNew@ME.com\nNew@ME.com\n", "reset-email")
+	d.operatorCommand(false, "mixed@example.org\nNew@ME.com\nwrong\n", "reset-email")
+	d.operatorCommand(true, "mixed@example.org\nNew@ME.com\nNew@ME.com\n", "reset-email")
 	var valid bool
 	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM accounts a JOIN account_integrates i ON i.account_id=a.id
  WHERE a.email='new@me.com' AND a.normalized_email='new@icloud.com' AND a.status='banned')
@@ -93,7 +93,7 @@ func TestAccountResetCommand(t *testing.T) {
 		t.Fatal(valid, err)
 	}
 	pgtest.Exec(t, db, `INSERT INTO accounts(name,email,status) VALUES('Duplicate','ab@gmail.com','active')`)
-	d.accountCommand(false, secret+"\n"+secret+"\n", "reset-password", "--email", "ab@gmail.com")
+	d.operatorCommand(false, secret+"\n"+secret+"\n", "reset-password", "--email", "ab@gmail.com")
 }
 
 func TestAccountCreateTenantCommand(t *testing.T) {
@@ -105,13 +105,13 @@ func TestAccountCreateTenantCommand(t *testing.T) {
 	args := []string{"create-tenant", "--email", "  A.B+signup@Googlemail.com ", "--name", " 研发团队 ", "--language", "zh-Hans"}
 	// A denied workspace must not strand a new local account.
 	d.env = append(d.env, "ALLOW_CREATE_WORKSPACE=false")
-	if out := d.accountCommand(false, "", args...); strings.Contains(out, "Password:") {
+	if out := d.operatorCommand(false, "", args...); strings.Contains(out, "Password:") {
 		t.Fatal("secret returned on denied registration")
 	}
 	d.env = append(d.env, "ALLOW_CREATE_WORKSPACE=true", "ALLOW_REGISTER=false")
-	d.accountCommand(false, "", args...)
+	d.operatorCommand(false, "", args...)
 	d.env = append(d.env, "ALLOW_REGISTER=true")
-	out := d.accountCommand(true, "", args...)
+	out := d.operatorCommand(true, "", args...)
 	const email = "a.b+signup@googlemail.com"
 	prefix, secret, ok := strings.Cut(strings.TrimSpace(out), "Password: ")
 	if !ok || len(secret) != 22 || !strings.HasSuffix(prefix, "Account: "+email+"\n") {
@@ -128,12 +128,12 @@ func TestAccountCreateTenantCommand(t *testing.T) {
 	if k, err := os.Stat(filepath.Join(d.dir, "storage", "privkeys", tenant, "private.pem")); err != nil || k.Size() == 0 {
 		t.Fatal("missing private key", err)
 	}
-	d.accountCommand(false, "", "create-tenant", "--email", "ab@gmail.com")
+	d.operatorCommand(false, "", "create-tenant", "--email", "ab@gmail.com")
 	d.JSON("POST", "login", map[string]string{"email": email, "password": base64.StdEncoding.EncodeToString([]byte(secret))}, 200)
 	if d.JSON("GET", "account/profile", nil, 200)["id"] != account {
 		t.Fatal("new workspace owner could not sign in")
 	}
-	d.accountCommand(true, "", "create-tenant", "--email", "second@example.org", "--language", "unknown")
+	d.operatorCommand(true, "", "create-tenant", "--email", "second@example.org", "--language", "unknown")
 	var n int
 	if err = db.QueryRow(ctx, `SELECT count(*) FROM accounts a JOIN tenant_account_joins j ON j.account_id=a.id JOIN tenants t ON t.id=j.tenant_id
  WHERE a.email='second@example.org' AND a.interface_language='en-US' AND t.name='second''s Workspace'`).Scan(&n); err != nil || n != 1 {
@@ -177,10 +177,10 @@ func TestAccountEnterpriseDefaultCommand(t *testing.T) {
 	}))
 	t.Cleanup(ee.Close)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=local")
-	d.accountCommand(true, "", "create-tenant", "--email", "default@example.org")
+	d.operatorCommand(true, "", "create-tenant", "--email", "default@example.org")
 	// A disabled default and no creation permission leave the registered
 	// account available to the operator but never report full success.
-	out := d.accountCommand(false, "", "create-tenant", "--email", "unjoined@example.org")
+	out := d.operatorCommand(false, "", "create-tenant", "--email", "unjoined@example.org")
 	if !strings.Contains(out, "account created, workspace provisioning failed") || strings.Contains(out, "Password:") {
 		t.Fatal("missing partial registration warning")
 	}
@@ -207,12 +207,12 @@ func TestBuilderOriginCommand(t *testing.T) {
 	pgtest.Exec(t, db, `INSERT INTO tenants(name,created_at) VALUES('first','2010-01-01'),('second','2011-01-01'),('member','2009-01-01')`)
 	pgtest.Exec(t, db, `INSERT INTO tenant_account_joins(tenant_id,account_id,role) SELECT t.id,a.id,CASE WHEN t.name='member' THEN 'normal' ELSE 'owner' END
  FROM tenants t CROSS JOIN accounts a WHERE a.email IN('user1002@example.org','user1004@example.org')`)
-	d.accountCommand(false, "", command)
-	d.accountCommand(false, "", command, "--confirm-before-cutover=false")
+	d.operatorCommand(false, "", command)
+	d.operatorCommand(false, "", command, "--confirm-before-cutover=false")
 	if err := d.cache.Set(lock, "other"); err != nil {
 		t.Fatal(err)
 	}
-	d.accountCommand(false, "", command, confirmation)
+	d.operatorCommand(false, "", command, confirmation)
 	if val, err := d.cache.Get(lock); err != nil || val != "other" {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestBuilderOriginCommand(t *testing.T) {
 	}
 	count(1)
 	pgtest.Exec(t, db, `ALTER TABLE accounts ADD CONSTRAINT fail_page_two CHECK(first_workspace_created_at<>'2010-01-01')`)
-	d.accountCommand(false, "", command, confirmation)
+	d.operatorCommand(false, "", command, confirmation)
 	count(1000)
 	pgtest.Exec(t, db, "ALTER TABLE accounts DROP CONSTRAINT fail_page_two")
 	if out := d.run("worker", command, confirmation); !strings.Contains(out, `"updated":3`) {
@@ -243,6 +243,6 @@ func TestBuilderOriginCommand(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	pgtest.Exec(t, db, "ALTER TABLE accounts ALTER COLUMN first_workspace_created_at TYPE date")
-	d.accountCommand(false, "", command, confirmation)
+	d.operatorCommand(false, "", command, confirmation)
 	count(1003)
 }

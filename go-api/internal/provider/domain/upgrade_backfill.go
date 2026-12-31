@@ -74,3 +74,16 @@ func (rows UpgradePolicies) Backfill(tenant string, installed map[string]string)
 	}
 	return changes, created
 }
+
+func (rows UpgradePolicies) UnknownPlugins(installed map[string]string) []string {
+	u := rows.source()
+	var missing []string
+	for _, ids := range [][]string{u.Exclude, u.Include} {
+		for _, id := range ids {
+			if installed[id] == "" && !slices.Contains(missing, id) {
+				missing = append(missing, id)
+			}
+		}
+	}
+	return missing
+}

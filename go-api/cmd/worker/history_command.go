@@ -35,6 +35,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	"fix-app-site-missing":                runAppMaintenance,
 	"convert-to-agent-apps":               runAppMaintenance,
 	"finalize-builder-origin-backfill":    runBuilderOrigin,
+	"backfill-plugin-auto-upgrade":        runPluginUpgradeBackfill,
 	"create-tenant":                       runCreateTenant,
 	freeLogCommand:                        runFreeLogs,
 	orphanDraftCommand:                    runDraftCleanup,

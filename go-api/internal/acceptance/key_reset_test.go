@@ -34,17 +34,17 @@ func TestWorkspaceResetCommand(t *testing.T) {
 	check(false, 1)
 	for _, edition := range []string{"CLOUD", "unknown"} {
 		d.env = append(d.env, "DEPLOYMENT_EDITION="+edition)
-		d.accountCommand(false, "", command, "--yes")
+		d.operatorCommand(false, "", command, "--yes")
 	}
 	d.env = append(d.env, "DEPLOYMENT_EDITION=COMMUNITY")
-	d.accountCommand(false, "no\n", command)
-	d.accountCommand(false, "", command)
-	d.accountCommand(false, "", command, "--recover-only", "--yes")
-	if out := d.accountCommand(true, "", command, "--dry-run"); !strings.Contains(out, `"workspaces":1`) || !strings.Contains(out, `"dry_run":true`) {
+	d.operatorCommand(false, "no\n", command)
+	d.operatorCommand(false, "", command)
+	d.operatorCommand(false, "", command, "--recover-only", "--yes")
+	if out := d.operatorCommand(true, "", command, "--dry-run"); !strings.Contains(out, `"workspaces":1`) || !strings.Contains(out, `"dry_run":true`) {
 		t.Fatal("unexpected reset preview")
 	}
 	check(false, 1)
-	if out := d.accountCommand(true, "yes\n", command); !strings.Contains(out, "permanently remove") || strings.Contains(out, "KEY-----") {
+	if out := d.operatorCommand(true, "yes\n", command); !strings.Contains(out, "permanently remove") || strings.Contains(out, "KEY-----") {
 		t.Fatal("missing confirmation or leaked key")
 	}
 	check(true, 0)
@@ -53,6 +53,6 @@ func TestWorkspaceResetCommand(t *testing.T) {
 	d.openModel()
 	d.runApp(token)
 	check(true, 1)
-	d.accountCommand(true, "", command, "--recover-only")
+	d.operatorCommand(true, "", command, "--recover-only")
 	check(true, 1)
 }
