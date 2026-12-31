@@ -54,3 +54,22 @@ UPDATE providers SET credential_id=NULL,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND starts_with(provider_name,sqlc.arg(prefix)::text)
 AND credential_id IN (SELECT id FROM removed)
 RETURNING id::text AS id;
+
+-- name: PluginUpgradeCandidateCount :one
+SELECT count(*)::bigint FROM (
+ SELECT s.tenant_id FROM tenant_plugin_auto_upgrade_strategies s
+ GROUP BY s.tenant_id HAVING count(DISTINCT s.category)<sqlc.arg(category_count)::int
+ LIMIT nullif(sqlc.arg(max_rows)::int,-1)
+) candidates;
+
+-- name: PluginUpgradeCandidates :many
+SELECT s.tenant_id::text AS tenant
+FROM tenant_plugin_auto_upgrade_strategies s
+WHERE (sqlc.arg(after_id)::text='' OR s.tenant_id>nullif(sqlc.arg(after_id)::text,'')::uuid)
+GROUP BY s.tenant_id HAVING count(DISTINCT s.category)<sqlc.arg(category_count)::int
+ORDER BY s.tenant_id LIMIT sqlc.arg(batch)::int;
+
+-- name: PluginUpgradePolicies :many
+SELECT category,strategy_setting,upgrade_time_of_day,upgrade_mode,exclude_plugins,include_plugins
+FROM tenant_plugin_auto_upgrade_strategies
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid ORDER BY created_at,id;

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -24,12 +25,12 @@ type PluginList struct {
 	Tags                       []string
 }
 
+func PluginCategories() []string {
+	return []string{"tool", "model", "extension", "agent-strategy", "datasource", "trigger"}
+}
+
 func ValidCategory(c string) bool {
-	switch c {
-	case "tool", "model", "extension", "agent-strategy", "datasource", "trigger":
-		return true
-	}
-	return false
+	return slices.Contains(PluginCategories(), c)
 }
 
 type Plugins struct {

@@ -1140,6 +1140,9 @@ type Querier interface {
 	PluginAutoUpgrade(ctx context.Context, arg PluginAutoUpgradeParams) (PluginAutoUpgradeRow, error)
 	PluginPermissions(ctx context.Context, tenant string) (PluginPermissionsRow, error)
 	PluginTriggerGraph(ctx context.Context, arg PluginTriggerGraphParams) (string, error)
+	PluginUpgradeCandidateCount(ctx context.Context, arg PluginUpgradeCandidateCountParams) (int64, error)
+	PluginUpgradeCandidates(ctx context.Context, arg PluginUpgradeCandidatesParams) ([]string, error)
+	PluginUpgradePolicies(ctx context.Context, tenant string) ([]PluginUpgradePoliciesRow, error)
 	PolicyMemberProfiles(ctx context.Context, arg PolicyMemberProfilesParams) ([]PolicyMemberProfilesRow, error)
 	PolicyResourceMaintainer(ctx context.Context, arg PolicyResourceMaintainerParams) (string, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error

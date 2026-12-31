@@ -87,6 +87,102 @@ func (q *Queries) PluginPermissions(ctx context.Context, tenant string) (PluginP
 	return i, err
 }
 
+const pluginUpgradeCandidateCount = `-- name: PluginUpgradeCandidateCount :one
+SELECT count(*)::bigint FROM (
+ SELECT s.tenant_id FROM tenant_plugin_auto_upgrade_strategies s
+ GROUP BY s.tenant_id HAVING count(DISTINCT s.category)<$1::int
+ LIMIT nullif($2::int,-1)
+) candidates
+`
+
+type PluginUpgradeCandidateCountParams struct {
+	CategoryCount int32 `json:"category_count"`
+	MaxRows       int32 `json:"max_rows"`
+}
+
+func (q *Queries) PluginUpgradeCandidateCount(ctx context.Context, arg PluginUpgradeCandidateCountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, pluginUpgradeCandidateCount, arg.CategoryCount, arg.MaxRows)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const pluginUpgradeCandidates = `-- name: PluginUpgradeCandidates :many
+SELECT s.tenant_id::text AS tenant
+FROM tenant_plugin_auto_upgrade_strategies s
+WHERE ($1::text='' OR s.tenant_id>nullif($1::text,'')::uuid)
+GROUP BY s.tenant_id HAVING count(DISTINCT s.category)<$2::int
+ORDER BY s.tenant_id LIMIT $3::int
+`
+
+type PluginUpgradeCandidatesParams struct {
+	AfterID       string `json:"after_id"`
+	CategoryCount int32  `json:"category_count"`
+	Batch         int32  `json:"batch"`
+}
+
+func (q *Queries) PluginUpgradeCandidates(ctx context.Context, arg PluginUpgradeCandidatesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, pluginUpgradeCandidates, arg.AfterID, arg.CategoryCount, arg.Batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tenant string
+		if err := rows.Scan(&tenant); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pluginUpgradePolicies = `-- name: PluginUpgradePolicies :many
+SELECT category,strategy_setting,upgrade_time_of_day,upgrade_mode,exclude_plugins,include_plugins
+FROM tenant_plugin_auto_upgrade_strategies
+WHERE tenant_id=$1::text::uuid ORDER BY created_at,id
+`
+
+type PluginUpgradePoliciesRow struct {
+	Category         string `json:"category"`
+	StrategySetting  string `json:"strategy_setting"`
+	UpgradeTimeOfDay int32  `json:"upgrade_time_of_day"`
+	UpgradeMode      string `json:"upgrade_mode"`
+	ExcludePlugins   []byte `json:"exclude_plugins"`
+	IncludePlugins   []byte `json:"include_plugins"`
+}
+
+func (q *Queries) PluginUpgradePolicies(ctx context.Context, tenant string) ([]PluginUpgradePoliciesRow, error) {
+	rows, err := q.db.Query(ctx, pluginUpgradePolicies, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PluginUpgradePoliciesRow{}
+	for rows.Next() {
+		var i PluginUpgradePoliciesRow
+		if err := rows.Scan(
+			&i.Category,
+			&i.StrategySetting,
+			&i.UpgradeTimeOfDay,
+			&i.UpgradeMode,
+			&i.ExcludePlugins,
+			&i.IncludePlugins,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removePluginProviderCredentials = `-- name: RemovePluginProviderCredentials :many
 WITH forgotten AS (
     DELETE FROM tenant_preferred_model_providers

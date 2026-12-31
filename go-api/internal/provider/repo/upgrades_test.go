@@ -185,3 +185,96 @@ func TestPluginUpgradeMidnight(t *testing.T) {
 		t.Fatal("deleted workspace acknowledged")
 	}
 }
+
+func TestPluginUpgradeBackfill(t *testing.T) {
+	ctx := t.Context()
+	s := repo.Store{Pool: pgtest.Open(t)}
+	a, b := "11111111-0000-4000-8000-000000000001", "22222222-0000-4000-8000-000000000002"
+	old := domain.UpgradeSettings{Setting: "fix_only", Mode: "exclude", Exclude: []string{}, Include: []string{}}
+	save := func(id, category string, u domain.UpgradeSettings) {
+		t.Helper()
+		if err := s.SavePluginAutoUpgrade(ctx, id, category, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(id string) domain.UpgradePolicies {
+		t.Helper()
+		p, err := s.UpgradePolicies(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	count := func(limit int32, want int64) {
+		t.Helper()
+		n, err := s.CountUpgradeCandidates(ctx, limit)
+		if err != nil || n != want {
+			t.Fatal(n, err)
+		}
+	}
+	save(a, "tool", old)
+	custom := domain.UpgradeSettings{Setting: "disabled", Mode: "partial", Time: 1337, Include: []string{"a", "b", "a", "x"}, Exclude: []string{"b", "unknown", "a"}}
+	save(b, "model", old)
+	save(b, "tool", custom)
+	count(-1, 2)
+	count(1, 1)
+	count(0, 0)
+	if page, err := s.UpgradeCandidates(ctx, a, 10); err != nil || len(page) != 1 || page[0] != b {
+		t.Fatal(page, err)
+	}
+	if n, err := s.BackfillUpgrades(ctx, a, read(a), nil); err != nil || n != 5 {
+		t.Fatal(n, err)
+	}
+	count(-1, 1)
+	for _, p := range read(a) {
+		setting := "fix_only"
+		if p.Category == "model" {
+			setting = "latest"
+		}
+		if p.Setting != setting || p.Time != domain.DefaultUpgradeTime(a) || p.Mode != "exclude" {
+			t.Fatal(p)
+		}
+	}
+	policies := read(b)
+	if !policies.NeedsCatalog() {
+		t.Fatal("tool policy not selected")
+	}
+	if _, err := s.BackfillUpgrades(ctx, b, policies, nil); err == nil {
+		t.Fatal("ignored missing catalog")
+	}
+	installed := map[string]string{"a": "model", "b": "tool"}
+	changed := old
+	changed.Time = 5555
+	save(b, "model", changed)
+	if _, err := s.BackfillUpgrades(ctx, b, policies, installed); err == nil || len(read(b)) != 2 {
+		t.Fatal("lost a concurrent change", err)
+	}
+	pgtest.Exec(t, s.Pool, "ALTER TABLE tenant_plugin_auto_upgrade_strategies ADD CONSTRAINT reject_trigger CHECK(tenant_id<>'"+b+"' OR category<>'trigger')")
+	if _, err := s.BackfillUpgrades(ctx, b, read(b), installed); err == nil || len(read(b)) != 2 {
+		t.Fatal("partial tenant", err)
+	}
+	pgtest.Exec(t, s.Pool, "ALTER TABLE tenant_plugin_auto_upgrade_strategies DROP CONSTRAINT reject_trigger")
+	if n, err := s.BackfillUpgrades(ctx, b, read(b), installed); err != nil || n != 4 {
+		t.Fatal(n, err)
+	}
+	count(-1, 0)
+	for _, p := range read(b) {
+		switch p.Category {
+		case "model":
+			if p.Setting != "fix_only" || p.Time != 5555 || p.Mode != "exclude" || len(p.Include) != 2 || p.Include[0] != "a" || p.Include[1] != "a" || len(p.Exclude) != 1 || p.Exclude[0] != "a" {
+				t.Fatal(p)
+			}
+		case "tool":
+			if len(p.Include) != 1 || p.Include[0] != "b" || len(p.Exclude) != 1 || p.Exclude[0] != "b" {
+				t.Fatal(p)
+			}
+		default:
+			if p.Setting != "disabled" || p.Mode != "partial" || p.Time != 1337 || len(p.Include) != 0 || len(p.Exclude) != 0 {
+				t.Fatal(p)
+			}
+		}
+	}
+	if n, err := s.BackfillUpgrades(ctx, a, read(a), nil); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}

@@ -36,14 +36,22 @@ func (s *Store) PluginAutoUpgrade(ctx context.Context, tenant, category string) 
 	if err != nil {
 		return domain.UpgradeSettings{}, err
 	}
-	out := domain.UpgradeSettings{Setting: row.StrategySetting, Time: row.UpgradeTimeOfDay, Mode: row.UpgradeMode}
-	if json.Unmarshal(row.ExcludePlugins, &out.Exclude) != nil || json.Unmarshal(row.IncludePlugins, &out.Include) != nil || !out.Valid() {
+	return decodeUpgrade(row.StrategySetting, row.UpgradeTimeOfDay, row.UpgradeMode, row.ExcludePlugins, row.IncludePlugins)
+}
+
+func decodeUpgrade(setting string, at int32, mode string, exclude, include []byte) (domain.UpgradeSettings, error) {
+	out := domain.UpgradeSettings{Setting: setting, Time: at, Mode: mode}
+	if json.Unmarshal(exclude, &out.Exclude) != nil || json.Unmarshal(include, &out.Include) != nil || !out.Valid() {
 		return domain.UpgradeSettings{}, domain.ErrProtocol
 	}
 	return out, nil
 }
 
 func (s *Store) SavePluginAutoUpgrade(ctx context.Context, tenant, category string, u domain.UpgradeSettings) error {
+	return saveUpgrade(ctx, sqlc.New(s.Pool), tenant, category, u)
+}
+
+func saveUpgrade(ctx context.Context, q *sqlc.Queries, tenant, category string, u domain.UpgradeSettings) error {
 	if !u.Valid() || !domain.ValidCategory(category) {
 		return domain.ErrInvalid
 	}
@@ -55,7 +63,7 @@ func (s *Store) SavePluginAutoUpgrade(ctx context.Context, tenant, category stri
 	if err != nil {
 		return err
 	}
-	return sqlc.New(s.Pool).SetPluginAutoUpgrade(ctx, sqlc.SetPluginAutoUpgradeParams{
+	return q.SetPluginAutoUpgrade(ctx, sqlc.SetPluginAutoUpgradeParams{
 		Tenant: tenant, Category: category, StrategySetting: u.Setting, UpgradeTimeOfDay: u.Time, UpgradeMode: u.Mode,
 		ExcludePlugins: exclude, IncludePlugins: include,
 	})
