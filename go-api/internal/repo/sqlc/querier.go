@@ -816,6 +816,9 @@ type Querier interface {
 	LegacyPauseIDs(ctx context.Context, cursorID string) ([]string, error)
 	LegacyPauseReasons(ctx context.Context, pauseID string) ([]LegacyPauseReasonsRow, error)
 	LegacyPauseRun(ctx context.Context, runID string) (LegacyPauseRunRow, error)
+	// Filtering the literal discriminator selects one table per keyset scan.
+	// The candidate page never reads embedding blobs or provider credentials.
+	LegacyProviderPage(ctx context.Context, arg LegacyProviderPageParams) ([]LegacyProviderPageRow, error)
 	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
 	LinkFormUpload(ctx context.Context, arg LinkFormUploadParams) (int64, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
@@ -1048,6 +1051,16 @@ type Querier interface {
 	// messages. Keep an inaccessible reference distinct from an absent one.
 	MessageUpload(ctx context.Context, arg MessageUploadParams) (MessageUploadRow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
+	MigrateDatasetCollectionBindingsIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateDatasetsIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateEmbeddingsIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateProviderModelSettingsIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateProviderModelsIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateProviderOrdersIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateProvidersIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateTenantDefaultModelsIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateTenantPreferredModelProvidersIDs(ctx context.Context, changes []byte) (int64, error)
+	MigrateToolBuiltinProvidersIDs(ctx context.Context, changes []byte) (int64, error)
 	MismatchedHistoryShards(ctx context.Context, arg MismatchedHistoryShardsParams) (bool, error)
 	MissingAppSites(ctx context.Context, afterID string) ([]MissingAppSitesRow, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error

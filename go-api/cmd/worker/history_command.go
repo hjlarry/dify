@@ -40,6 +40,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	"extract-plugins":            runPluginInventory,
 	"extract-unique-identifiers": runUniquePlugins,
 	"install-plugins":            runInstallPlugins,
+	"migrate-data-for-plugin":    runProviderMigration,
 	"create-tenant":              runCreateTenant,
 	freeLogCommand:               runFreeLogs,
 	orphanDraftCommand:           runDraftCleanup,

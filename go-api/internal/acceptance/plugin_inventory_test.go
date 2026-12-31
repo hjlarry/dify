@@ -117,3 +117,41 @@ func TestInstallPluginsCommand(t *testing.T) {
 		t.Fatal(string(got), err, len(daemon.Calls()))
 	}
 }
+
+func TestMigratePluginDataCommand(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	pgtest.Exec(t, db, `INSERT INTO datasets(tenant_id,name,created_by,embedding_model_provider,retrieval_model)
+ SELECT gen_random_uuid(),'migrate',gen_random_uuid(),'google',
+ '{"reranking_model":{"reranking_provider_name":"google","other":"keep"},"large":9007199254740993}'::jsonb
+ FROM generate_series(1,1001)`)
+	pgtest.Exec(t, db, `INSERT INTO datasets(tenant_id,name,created_by,embedding_model_provider,retrieval_model,runtime_mode) VALUES
+ (gen_random_uuid(),'qualified',gen_random_uuid(),'acme/plugins/retriever','{"reranking_model":{"reranking_provider_name":"old"}}','general'),
+ (gen_random_uuid(),'rerank',gen_random_uuid(),'openai','{"reranking_model":{"reranking_provider_name":"org/name/p"}}','general'),
+ (gen_random_uuid(),'unset',gen_random_uuid(),NULL,'{}','general'),
+ (gen_random_uuid(),'external',gen_random_uuid(),'old','{}','knowledge_fs')`)
+	const command = "migrate-data-for-plugin"
+	if out := d.run("worker", command, "--dry-run"); !strings.Contains(out, `"changes":1002`) {
+		t.Fatal(out)
+	}
+	var n int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM datasets WHERE embedding_model_provider='google'").Scan(&n); err != nil || n != 1001 {
+		t.Fatal(n, err)
+	}
+	if out := d.run("worker", command); !strings.Contains(out, `"changes":1002`) {
+		t.Fatal(out)
+	}
+	var ok bool
+	if err := db.QueryRow(t.Context(), `SELECT count(*),bool_and((CASE name
+ WHEN 'migrate' THEN embedding_model_provider='langgenius/gemini/google' AND retrieval_model='{"reranking_model":{"reranking_provider_name":"langgenius/gemini/google","other":"keep"},"large":9007199254740993}'::jsonb
+ WHEN 'qualified' THEN embedding_model_provider='acme/plugins/retriever' AND retrieval_model#>>'{reranking_model,reranking_provider_name}'='old'
+ WHEN 'rerank' THEN embedding_model_provider='langgenius/openai/openai' AND retrieval_model#>>'{reranking_model,reranking_provider_name}'='org/name/p'
+ WHEN 'unset' THEN embedding_model_provider IS NULL
+ WHEN 'external' THEN embedding_model_provider='old'
+ ELSE false END) IS TRUE) FROM datasets`).Scan(&n, &ok); err != nil || n != 1005 || !ok {
+		t.Fatal(n, ok, err)
+	}
+	if out := d.run("worker", command); !strings.Contains(out, `"changes":0`) {
+		t.Fatal(out)
+	}
+}

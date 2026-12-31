@@ -185,6 +185,10 @@ Use `/app/worker install-plugins --input_file /exports/plugins.jsonl --output_fi
 
 The report is one JSON object, even with the historical `.jsonl` suffix. Check both `not_installed` for unavailable manifests and `plugin_install_failed` for daemon failures. A failed run can leave completed installations in place. If interrupted, inspect outstanding daemon tasks and any reported temporary tenant before retrying. Cleanup is attempted on normal termination and cancellation. It cannot run after a process kill or guarantee completion during daemon outages.
 
+For databases that still have bare provider names, preview `/app/worker migrate-data-for-plugin --dry-run`. Stop writers, back up the database and remove `--dry-run` to apply. This expands model and built-in tool IDs including the Google model and Jina tool aliases. It preserves embedding bytes. A legacy dataset's reranker is considered only when its embedding provider also needs conversion. Existing qualified names and external KnowledgeFS datasets are untouched.
+
+A conflicting unique key aborts the current page. Earlier pages stay committed. Invalid names stay in place and produce a nonzero exit on apply. Inspect the reported table and row ID, resolve conflicts and rerun. A dry run counts syntactically convertible rows and does not exercise uniqueness constraints.
+
 ### Configure system OAuth clients
 
 On the operator terminal run `docker compose exec worker /app/worker setup-system-tool-oauth-client --provider org/plugin/provider`. Use `setup-system-trigger-oauth-client` or `setup-datasource-oauth-client` for the other registries. Supply a single JSON object at the hidden prompt. The compatible `--client-params` flag can expose the value through shell history and process listings. The command does not log the input or the installation key.

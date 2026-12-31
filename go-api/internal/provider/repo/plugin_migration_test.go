@@ -53,3 +53,48 @@ func TestPluginMigrationInventory(t *testing.T) {
 		t.Fatal("extraction modified apps", err, n)
 	}
 }
+
+func TestProviderIDMigration(t *testing.T) {
+	db := pgtest.Open(t)
+	s := repo.Store{Pool: db}
+	ctx := t.Context()
+	tenant := uuid.NewString()
+	exec := func(query string, args ...any) { t.Helper(); pgtest.Exec(t, db, query, args...) }
+	exec("INSERT INTO providers(tenant_id,provider_name) VALUES($1,'google'),($1,'langgenius/gemini/google'),($1,'valid'),($1,'invalid id')", tenant)
+	if _, err := s.MigrateProviderIDs(ctx, false); err == nil {
+		t.Fatal("merged colliding rows")
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM providers WHERE provider_name IN('google','valid')").Scan(&n); err != nil || n != 2 {
+		t.Fatal("partial provider transaction", n, err)
+	}
+	exec("DELETE FROM providers WHERE provider_name LIKE '%/%'")
+	exec("INSERT INTO provider_models(tenant_id,provider_name,model_name,model_type) VALUES($1,'openai','m','llm')", tenant)
+	exec("INSERT INTO tenant_default_models(tenant_id,provider_name,model_name,model_type) VALUES($1,'google','m','llm')", tenant)
+	exec("INSERT INTO provider_orders(tenant_id,provider_name,account_id,payment_product_id) VALUES($1,'order',gen_random_uuid(),'p')", tenant)
+	exec("INSERT INTO provider_model_settings(tenant_id,provider_name,model_name,model_type) VALUES($1,'setting','m','llm')", tenant)
+	exec("INSERT INTO tenant_preferred_model_providers(tenant_id,provider_name,preferred_provider_type) VALUES($1,'preferred','custom')", tenant)
+	exec("INSERT INTO dataset_collection_bindings(provider_name,model_name,collection_name) VALUES('google','embed','docs')")
+	exec("INSERT INTO tool_builtin_providers(tenant_id,provider,user_id,name) VALUES($1,'jina',gen_random_uuid(),'j'),($1,'siliconflow',gen_random_uuid(),'s')", tenant)
+	exec(`INSERT INTO embeddings(hash,embedding,provider_name) SELECT md5(n::text),decode('80049501','hex'),'google' FROM generate_series(1,5001)n`)
+	v, err := s.MigrateProviderIDs(ctx, false)
+	if err != nil || v.Candidates != 5012 || v.Changed != 5011 || v.Invalid != 1 || v.FirstInvalid == "" {
+		t.Fatal(v, err)
+	}
+	var ok bool
+	for _, query := range []string{
+		"SELECT count(*)=5001 AND bool_and(embedding=decode('80049501','hex') AND provider_name='langgenius/gemini/google') FROM embeddings",
+		"SELECT count(*)=2 FROM tool_builtin_providers WHERE provider IN('langgenius/jina_tool/jina','langgenius/siliconflow_tool/siliconflow')",
+		"SELECT count(*)=1 FROM tenant_default_models WHERE provider_name='langgenius/gemini/google'",
+		"SELECT count(*)=1 FROM dataset_collection_bindings WHERE provider_name='langgenius/gemini/google'",
+		"SELECT count(*)=1 FROM providers WHERE provider_name='invalid id'",
+	} {
+		if err = db.QueryRow(ctx, query).Scan(&ok); err != nil || !ok {
+			t.Fatal(query, err)
+		}
+	}
+	v, err = s.MigrateProviderIDs(ctx, false)
+	if err != nil || v.Candidates != 1 || v.Changed != 0 || v.Invalid != 1 {
+		t.Fatal(v, err)
+	}
+}

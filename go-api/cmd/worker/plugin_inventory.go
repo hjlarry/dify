@@ -115,3 +115,30 @@ func runPluginInventory(ctx context.Context, cfg config.Config, logger *slog.Log
 	}
 	return err
 }
+
+func runProviderMigration(ctx context.Context, cfg config.Config, logger *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	dry := f.Bool("dry-run", false, "count legacy provider IDs without changing data")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("unexpected provider migration argument")
+	}
+	conn, err := maintenanceDB(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	store := repo.Store{Pool: conn.PG}
+	stats, err := store.MigrateProviderIDs(ctx, *dry)
+	logger.InfoContext(ctx, "Provider ID migration", "dry_run", *dry, "candidates", stats.Candidates, "changes", stats.Changed, "invalid", stats.Invalid, "first_invalid", stats.FirstInvalid)
+	if err != nil {
+		return err
+	}
+	if stats.Invalid > 0 && !*dry {
+		return errors.New("invalid provider IDs left unchanged")
+	}
+	return nil
+}
