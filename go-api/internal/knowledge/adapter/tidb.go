@@ -17,7 +17,7 @@ type tidbCloud struct {
 	monthly         int
 }
 
-func NewTiDBCloud(base, public, private, project, region string, monthly int) domain.TiDBClusters {
+func NewTiDBCloud(base, public, private, project, region string, monthly int) domain.TiDBProvisioner {
 	if project == "" || region == "" || monthly < 0 {
 		return nil
 	}
@@ -43,9 +43,12 @@ func tidbAPI(base, public, private string) (vectorHTTP, bool) {
 var clusterID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
 var clusterHost = regexp.MustCompile(`^[A-Za-z0-9][-A-Za-z0-9.]*[A-Za-z0-9]$`)
 
-func (c *tidbCloud) Create(ctx context.Context, name, password string) (string, error) {
-	body := fields{"displayName": name, "region": fields{"name": c.region}, "labels": fields{"tidb.cloud/project": c.project},
+func (c *tidbCloud) spec(name, password string) fields {
+	return fields{"displayName": name, "region": fields{"name": c.region}, "labels": fields{"tidb.cloud/project": c.project},
 		"spendingLimit": fields{"monthly": c.monthly}, "rootPassword": password}
+}
+func (c *tidbCloud) Create(ctx context.Context, name, password string) (string, error) {
+	body := c.spec(name, password)
 	var result struct {
 		ID string `json:"clusterId"`
 	}
@@ -59,21 +62,12 @@ func (c *tidbCloud) Ready(ctx context.Context, id string) (string, string, error
 	if !clusterID.MatchString(id) {
 		return "", "", domain.ErrVectorRoute
 	}
-	var state struct {
-		State     string `json:"state"`
-		Prefix    string `json:"userPrefix"`
-		Endpoints struct {
-			Public struct {
-				Host string `json:"host"`
-			} `json:"public"`
-		} `json:"endpoints"`
-	}
+	var state clusterState
 	err := c.request(ctx, "GET", "/clusters/"+id, nil, &state)
-	host := state.Endpoints.Public.Host
-	if err != nil || state.State != "ACTIVE" || state.Prefix == "" || !clusterHost.MatchString(host) || strings.Contains(host, "..") {
+	if err != nil || state.State != "ACTIVE" || state.Prefix == "" || state.endpoint() == "" {
 		return "", "", domain.ErrVectorPending
 	}
-	return state.Prefix + ".root", "https://qdrant-" + host, nil
+	return state.Prefix + ".root", state.endpoint(), nil
 }
 
 // An active binding may predate the current provisioning configuration.
