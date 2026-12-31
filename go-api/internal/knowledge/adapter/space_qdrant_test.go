@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/alicebob/miniredis/v2"
@@ -146,6 +147,148 @@ func TestSpaceQdrantLegacyGateway(t *testing.T) {
 	}
 	undeleted.Store(false)
 	if err = c.eraseSpace(ctx, r, info); err != nil || deletes.Load() != 8 {
+		t.Fatal(err)
+	}
+}
+
+func TestSpaceQdrantIndexedGateway(t *testing.T) {
+	var search, deletes, checks atomic.Int32
+	var pending atomic.Bool
+	var wrongSchema atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("api-key") != "tenant-key" {
+			t.Error("wrong binding")
+		}
+		if r.Method == "GET" {
+			kind := "keyword"
+			if wrongSchema.Load() {
+				kind = "text"
+			}
+			json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{
+				"payload_schema": fields{spacePointID: fields{"data_type": kind}},
+				"config":         fields{"params": fields{"vectors": fields{"size": 2, "distance": "Cosine"}}},
+			}})
+			return
+		}
+		var request struct {
+			Filter struct {
+				Must []struct {
+					Key   string
+					Match struct{ Any []string }
+				}
+			}
+			WithPayload bool `json:"with_payload"`
+			IDs         []string
+		}
+		if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&request) != nil {
+			t.Error("invalid gateway request")
+		}
+		if r.URL.Path == "/collections/col/points" {
+			checks.Add(1)
+			if !slices.Equal(request.IDs, []string{"p", "q"}) || request.WithPayload {
+				t.Error("unscoped deletion check")
+			}
+			if pending.Load() {
+				w.Write([]byte(`{"status":"ok","result":[{"id":"q"}]}`))
+			} else {
+				w.Write([]byte(`{"status":"ok","result":[]}`))
+			}
+			return
+		}
+		must := request.Filter.Must
+		if len(must) != 1 || must[0].Key != spacePointID || !slices.Equal(must[0].Match.Any, []string{"p", "q"}) {
+			t.Error("incorrect selector", must)
+		}
+		switch r.URL.Path {
+		case "/collections/col/points/search":
+			search.Add(1)
+			if !request.WithPayload {
+				t.Error("TiDB requires payload in filtered queries")
+			}
+			w.Write([]byte(`{"status":"ok","result":[{"id":"q","score":0.8}]}`))
+		case "/collections/col/points/delete":
+			deletes.Add(1)
+			if r.URL.Query().Get("wait") != "true" {
+				t.Error("missing acknowledgement")
+			}
+			w.Write([]byte(`{"status":"ok","result":{"status":"completed"}}`))
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	q := Qdrant{Endpoint: domain.VectorEndpoint{URL: "http://127.0.0.1:1", Key: "other"},
+		TenantBinding: func(_ context.Context, tenant string, write bool) (domain.VectorEndpoint, error) {
+			if tenant != "owned" {
+				return domain.VectorEndpoint{}, domain.ErrVectorPending
+			}
+			if write {
+				t.Error("unexpected allocation")
+			}
+			return domain.VectorEndpoint{URL: server.URL, Key: "tenant-key"}, nil
+		}}
+	ctx := t.Context()
+	for _, tc := range []struct {
+		scope domain.SpaceIndex
+		want  error
+	}{
+		{domain.SpaceIndex{IndexVersion: "database-fts@2"}, domain.ErrVectorRoute},
+		{domain.SpaceIndex{Tenant: "other"}, domain.ErrVectorPending},
+	} {
+		if _, err := q.SpaceClient(ctx, tc.scope, false, nil, ""); err != tc.want {
+			t.Fatal(err)
+		}
+	}
+	r := domain.SpaceRequest{Operation: "search", Scope: domain.SpaceIndex{Tenant: "owned", Dimension: 2, Kind: "dense"}, IDs: []string{"p", "q"}, Vector: []float64{1, 0}, Limit: 1}
+	client, err := q.SpaceClient(ctx, r.Scope, false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	wrongSchema.Store(true)
+	if _, err := client.Execute(ctx, "col", r); err != domain.ErrVectorStore {
+		t.Fatal(err)
+	}
+	wrongSchema.Store(false)
+	hits, err := client.Execute(ctx, "col", r)
+	if err != nil || len(hits.Matches) != 1 || hits.Matches[0].ID != "q" || search.Load() != 1 {
+		t.Fatal(hits, err)
+	}
+	r.Operation, r.Vector = "delete", nil
+	pending.Store(true)
+	if _, err := client.Execute(ctx, "col", r); err != domain.ErrVectorStore {
+		t.Fatal("partial delete", err)
+	}
+	pending.Store(false)
+	if _, err := client.Execute(ctx, "col", r); err != nil || deletes.Load() != 2 || checks.Load() != 2 {
+		t.Fatal(err, deletes.Load(), checks.Load())
+	}
+}
+
+func TestSpaceQdrantIndexRace(t *testing.T) {
+	var field atomic.Value
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "PUT" {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		json.NewEncoder(w).Encode(fields{"status": "ok", "result": fields{
+			"config":         fields{"params": fields{"vectors": fields{}}},
+			"payload_schema": fields{"terms": fields{"data_type": field.Load()}},
+		}})
+	}))
+	defer server.Close()
+	h, err := newVectorHTTP(domain.VectorEndpoint{URL: server.URL}, "api-key", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := qdrantCollection{vectorHTTP: h, base: "/collections/index"}
+	field.Store("integer")
+	if err := c.addKeyword(t.Context(), "terms"); err == nil {
+		t.Fatal("accepted wrong index after conflict")
+	}
+	field.Store("keyword")
+	if err := c.addKeyword(t.Context(), "terms"); err != nil {
 		t.Fatal(err)
 	}
 }
