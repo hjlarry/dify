@@ -29,6 +29,9 @@ func Open(ctx context.Context, root string) (Store, error) {
 }
 
 func openKind(ctx context.Context, kind, root string) (Store, error) {
+	if kind == "azure-blob" {
+		return openAzure()
+	}
 	scheme := cmp.Or(os.Getenv("OPENDAL_SCHEME"), "fs")
 	if kind == "local" || kind == "opendal" && scheme == "fs" {
 		if kind == "local" {
