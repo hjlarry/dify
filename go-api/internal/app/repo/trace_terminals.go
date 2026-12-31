@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -64,15 +65,19 @@ func traceMetadata(s domain.TraceSnapshot, user, conversation, app, workspace st
 }
 
 func (s *Store) TraceMessageRecord(ctx context.Context, snap domain.TraceSnapshot) (domain.TraceMessage, error) {
-	var out domain.TraceMessage
 	r, err := sqlc.New(s.Pool).TraceMessageRecord(ctx, sqlc.TraceMessageRecordParams{
 		Tenant: snap.Ref.Tenant, App: snap.Ref.App, Run: snap.Ref.ID, Source: snap.Source,
 	})
 	if err != nil {
-		return out, missing(err, domain.ErrTraceSource)
+		return domain.TraceMessage{}, missing(err, domain.ErrTraceSource)
 	}
+	return traceMessage(r, snap)
+}
+
+func traceMessage(r sqlc.TraceMessageRecordRow, snap domain.TraceSnapshot) (domain.TraceMessage, error) {
+	var out domain.TraceMessage
 	var metadata map[string]any
-	if err = json.Unmarshal([]byte(traceString(r.MessageMetadata)), &metadata); err != nil {
+	if err := json.Unmarshal([]byte(traceString(r.MessageMetadata)), &metadata); err != nil {
 		metadata = nil
 	}
 	out.Progress = domain.TraceCompletion{
@@ -95,7 +100,7 @@ func (s *Store) TraceMessageRecord(ctx context.Context, snap domain.TraceSnapsho
 	var input any
 	d := json.NewDecoder(bytes.NewReader(r.Message))
 	d.UseNumber()
-	if err = d.Decode(&input); err != nil {
+	if err := d.Decode(&input); err != nil {
 		return out, domain.ErrTracePayload
 	}
 	end := r.UpdatedAt.Time
@@ -105,6 +110,35 @@ func (s *Store) TraceMessageRecord(ctx context.Context, snap domain.TraceSnapsho
 	out.Message = domain.MessageTerminal{
 		Start: r.CreatedAt.Time, End: end, User: cmp.Or(traceString(r.UserSession), user), Inputs: input,
 		Outputs: r.Answer, Failure: traceString(r.Error), Attributes: attrs,
+	}
+	return out, nil
+}
+
+func (s *Store) EnterpriseMessage(ctx context.Context, scope telemetry.Scope, id string) (telemetry.MessageRecord, error) {
+	out := telemetry.MessageRecord{Scope: scope, ID: id}
+	r, err := sqlc.New(s.Pool).TraceMessageRecord(ctx, sqlc.TraceMessageRecordParams{Tenant: scope.Tenant, App: scope.App, Run: uuid.Nil.String(), Source: id})
+	if err != nil {
+		return out, enterpriseSourceError(missing(err, domain.ErrTraceSource))
+	}
+	msg, err := traceMessage(r, domain.TraceSnapshot{Ref: domain.TraceRunRef{Tenant: scope.Tenant, App: scope.App}, Source: id})
+	if err != nil {
+		return out, enterpriseSourceError(err)
+	}
+	out.Start, out.End = msg.Message.Start, msg.Message.End
+	out.Inputs, out.Answer, out.Error = msg.Message.Inputs, r.Answer, msg.Message.Failure
+	out.AppName, out.WorkspaceName = r.AppName, r.WorkspaceName
+	out.Account, out.EndUser = r.FromAccountID.String(), r.FromEndUserID.String()
+	out.Conversation, out.Mode, out.Run = r.Conversation, r.ConversationMode, r.WorkflowRunID.String()
+	out.Source, out.Status = r.FromSource, r.Status
+	input, output := int64(r.MessageTokens), int64(r.AnswerTokens)
+	out.Usage = telemetry.TokenUsage{Prompt: &input, Completion: &output, Total: input + output, Model: traceString(r.ModelID), Provider: traceString(r.ModelProvider)}
+	if usage, ok := msg.Progress.Metadata["usage"].(map[string]any); ok {
+		if ttft, ok := usage["time_to_first_token"].(float64); ok {
+			out.FirstToken = &ttft
+		}
+		if duration, ok := usage["time_to_generate"].(float64); ok {
+			out.Generate = &duration
+		}
 	}
 	return out, nil
 }

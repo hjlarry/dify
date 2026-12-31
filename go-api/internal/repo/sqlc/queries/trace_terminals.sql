@@ -15,7 +15,7 @@ WHERE id=sqlc.arg(run)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid AN
  AND (sqlc.arg(code)::text='' OR updated_at=sqlc.arg(observed)::timestamp);
 
 -- name: TraceMessageRecord :one
-SELECT m.conversation_id::text AS conversation,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
+SELECT m.conversation_id::text AS conversation,c.mode AS conversation_mode,m.message_tokens,m.answer_tokens,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
  m.created_at,m.updated_at,m.provider_response_latency,m.query,m.message,m.answer,m.agent_based,m.from_source,
  m.from_end_user_id,m.from_account_id,m.workflow_run_id,
  a.mode,a.name AS app_name,t.name AS workspace_name,e.session_id AS user_session,

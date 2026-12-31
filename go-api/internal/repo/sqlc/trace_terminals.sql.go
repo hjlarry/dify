@@ -108,7 +108,7 @@ func (q *Queries) SaveTraceTerminal(ctx context.Context, arg SaveTraceTerminalPa
 }
 
 const traceMessageRecord = `-- name: TraceMessageRecord :one
-SELECT m.conversation_id::text AS conversation,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
+SELECT m.conversation_id::text AS conversation,c.mode AS conversation_mode,m.message_tokens,m.answer_tokens,m.model_provider,m.model_id,m.status,m.error,m.message_metadata,
  m.created_at,m.updated_at,m.provider_response_latency,m.query,m.message,m.answer,m.agent_based,m.from_source,
  m.from_end_user_id,m.from_account_id,m.workflow_run_id,
  a.mode,a.name AS app_name,t.name AS workspace_name,e.session_id AS user_session,
@@ -135,6 +135,9 @@ type TraceMessageRecordParams struct {
 
 type TraceMessageRecordRow struct {
 	Conversation            string           `json:"conversation"`
+	ConversationMode        string           `json:"conversation_mode"`
+	MessageTokens           int32            `json:"message_tokens"`
+	AnswerTokens            int32            `json:"answer_tokens"`
 	ModelProvider           *string          `json:"model_provider"`
 	ModelID                 *string          `json:"model_id"`
 	Status                  string           `json:"status"`
@@ -170,6 +173,9 @@ func (q *Queries) TraceMessageRecord(ctx context.Context, arg TraceMessageRecord
 	var i TraceMessageRecordRow
 	err := row.Scan(
 		&i.Conversation,
+		&i.ConversationMode,
+		&i.MessageTokens,
+		&i.AnswerTokens,
 		&i.ModelProvider,
 		&i.ModelID,
 		&i.Status,

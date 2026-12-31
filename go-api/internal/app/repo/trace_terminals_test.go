@@ -1,6 +1,7 @@
 package repo_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 )
 
 func TestTraceTerminalCAS(t *testing.T) {
@@ -85,5 +87,35 @@ func TestTraceTerminalCAS(t *testing.T) {
 	refs, err := s.PendingTraces(ctx, time.Hour, time.Hour, false)
 	if err != nil || len(refs) != 1 || refs[0] != snap.Ref {
 		t.Fatal(refs, err)
+	}
+}
+
+func TestEnterpriseMessageSource(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	app, err := s.Create(ctx, sc, domain.Metadata{Name: "Messages", Mode: "chat"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.NewString
+	user, conv, msg := id(), id(), id()
+	exec := func(sql string, args ...any) { t.Helper(); pgtest.Exec(t, s.Pool, sql, args...) }
+	exec(`INSERT INTO end_users(id,tenant_id,app_id,type,session_id) VALUES($1,$2,$3,'service_api','public-user')`, user, sc.Tenant, app)
+	exec(`INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source) VALUES($1,$2,'chat','C','{}','normal','api')`, conv, app)
+	exec(`INSERT INTO messages(id,app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source,from_end_user_id,status,created_at,updated_at,message_metadata)
+ VALUES($1,$2,$3,'{}','prompt','[]',0,'reply',0,'USD','api',$4,'normal',now()-interval '2 min',now()-interval '1 min',
+ '{"annotation_reply":null,"retriever_resources":[],"reasoning":null,"usage":{"prompt_tokens":1,"completion_tokens":2}}')`, msg, app, conv, user)
+	scope := telemetry.Scope{Tenant: sc.Tenant, App: app}
+	if _, err = s.EnterpriseMessage(ctx, telemetry.Scope{Tenant: id(), App: app}, msg); !errors.Is(err, telemetry.ErrSourceMissing) {
+		t.Fatal("foreign message accepted", err)
+	}
+	first, err := s.EnterpriseMessage(ctx, scope, msg)
+	if err != nil || first.Account != "" || first.EndUser != user || first.FirstToken != nil || first.Generate != nil || first.Mode != "chat" || first.Source != "api" || first.Run != "" {
+		t.Fatal(first, err)
+	}
+	exec(`UPDATE messages SET message_tokens=9,answer_tokens=3,message_metadata='{"usage":{"time_to_first_token":0,"time_to_generate":1.25}}',model_id='sample',model_provider='demo' WHERE id=$1`, msg)
+	second, err := s.EnterpriseMessage(ctx, scope, msg)
+	if err != nil || second.Usage.Total != 12 || second.FirstToken == nil || *second.FirstToken != 0 || second.Generate == nil || *second.Generate != 1.25 || second.Usage.Model != "sample" || second.Usage.Provider != "demo" || second.Answer != "reply" || second.Conversation != conv {
+		t.Fatal(second, err)
 	}
 }

@@ -19,6 +19,7 @@ import (
 )
 
 type Enterprise struct {
+	ReadMessage  func(context.Context, Scope, string) (MessageRecord, error)
 	ReadWorkflow func(context.Context, Scope, string, bool) (WorkflowRecord, error)
 	cfg          enterpriseSettings
 	queue        db.DeliveryQueue
@@ -134,6 +135,8 @@ func (v enterpriseEvent) valid(id string) bool {
 		return false
 	}
 	switch v.Name {
+	case messageRun:
+		return uuid.Validate(v.Message) == nil && v.Retries >= 0 && v.Retries <= 10 && !v.Stored
 	case workflowRun, draftRun:
 		return uuid.Validate(v.Execution) == nil && v.Retries >= 0 && v.Retries <= 10 && !v.Stored
 	case AppCreated, AppUpdated, AppDeleted:
@@ -237,44 +240,64 @@ func (e *Enterprise) restore(ctx context.Context, v *enterpriseEvent) bool {
 	return true
 }
 
+// Resolve the committed source before taking the deduplication key. Only a
+// successfully assembled record consumes the event ID.
+func (e *Enterprise) prepare(ctx context.Context, v enterpriseEvent) (func(context.Context), error) {
+	scope := Scope{Tenant: v.Tenant, App: v.App}
+	switch v.Name {
+	case workflowRun, draftRun:
+		if e.ReadWorkflow == nil {
+			return nil, db.ErrDelivery
+		}
+		w, err := e.ReadWorkflow(ctx, scope, v.Execution, v.Name == draftRun)
+		if err != nil {
+			return nil, err
+		}
+		if w.Scope != scope || w.Run != v.Execution {
+			return nil, ErrSourceMissing
+		}
+		w.Trace = v.Trace
+		return func(ctx context.Context) { e.workflow(ctx, w, v.Name == draftRun) }, nil
+	case messageRun:
+		if e.ReadMessage == nil {
+			return nil, db.ErrDelivery
+		}
+		m, err := e.ReadMessage(ctx, scope, v.Message)
+		if err != nil {
+			return nil, err
+		}
+		if m.Scope != scope || m.ID != v.Message {
+			return nil, ErrSourceMissing
+		}
+		return func(ctx context.Context) { e.message(ctx, m, v.Trace) }, nil
+	default:
+		return func(ctx context.Context) { e.record(ctx, v) }, nil
+	}
+}
+
 func (e *Enterprise) deliver(ctx context.Context) (bool, error) {
 	var v enterpriseEvent
 	lease, err := e.queue.Claim(ctx, &v, func(id string) bool { return v.valid(id) })
 	if err != nil || lease == "" {
 		return false, err
 	}
-	var record WorkflowRecord
-	if v.Name == workflowRun || v.Name == draftRun {
-		scope := Scope{Tenant: v.Tenant, App: v.App}
-		if e.ReadWorkflow == nil {
-			return true, db.ErrDelivery
+	read, cancel := context.WithTimeout(ctx, db.DeliveryLease/2)
+	emit, err := e.prepare(read, v)
+	cancel()
+	if err != nil {
+		if !errors.Is(err, ErrSourceMissing) && v.Retries < 10 {
+			delay := min(60, 5<<v.Retries)
+			v.Retries++
+			return true, e.queue.Settle(ctx, v.ID, lease, v, time.Duration(delay)*time.Second)
 		}
-		read, cancel := context.WithTimeout(ctx, db.DeliveryLease/2)
-		record, err = e.ReadWorkflow(read, scope, v.Execution, v.Name == draftRun)
-		cancel()
-		if err != nil {
-			if !errors.Is(err, ErrSourceMissing) && v.Retries < 10 {
-				delay := min(60, 5<<v.Retries)
-				v.Retries++
-				return true, e.queue.Settle(ctx, v.ID, lease, v, time.Duration(delay)*time.Second)
-			}
-			e.logger.WarnContext(ctx, "enterprise workflow trace source unavailable", "case", v.Name)
-			return true, e.queue.Settle(ctx, v.ID, lease, nil, 0)
-		}
-		if record.Scope != scope || record.Run != v.Execution {
-			return true, e.queue.Settle(ctx, v.ID, lease, nil, 0)
-		}
-		record.Trace = v.Trace
+		e.logger.WarnContext(ctx, "enterprise trace source unavailable", "case", v.Name)
+		return true, e.queue.Settle(ctx, v.ID, lease, nil, 0)
 	}
 	// Preserve the release's namespace and fail-open deduplication policy.
 	key := e.prefix + "telemetry:dedup:" + v.Tenant + ":" + v.ID
 	fresh, cacheErr := e.queue.Cache.SetNX(ctx, key, "1", time.Hour).Result()
 	if fresh || cacheErr != nil {
-		if record.Run != "" {
-			e.workflow(ctx, record, v.Name == draftRun)
-		} else {
-			e.record(ctx, v)
-		}
+		emit(ctx)
 	}
 	if err = e.queue.Settle(ctx, v.ID, lease, nil, 0); err == nil && v.Stored {
 		e.remove(v)
