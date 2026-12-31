@@ -24,7 +24,8 @@ WITH candidate AS (
          AND (c.from_end_user_id=m.from_end_user_id OR (m.invoke_from='web-app' AND c.invoke_from='web-app'
            AND EXISTS (SELECT 1 FROM end_users owner JOIN end_users guest
              ON guest.app_id=owner.app_id AND guest.tenant_id=owner.tenant_id
-             WHERE owner.app_id=r.app_id AND owner.id=c.from_end_user_id AND owner.account_id IS NOT NULL
+             WHERE owner.tenant_id=r.tenant_id AND owner.app_id=r.app_id
+               AND owner.id=c.from_end_user_id AND owner.account_id IS NOT NULL
                AND guest.id=m.from_end_user_id AND guest.account_id IS NULL)))))
  LIMIT 2
 )

@@ -124,6 +124,7 @@ func TestWorkflowCallLogNodes(t *testing.T) {
 	f.JSON("GET", f.nodes, nil, 404)
 }
 
+// spec: agent-v2-conversation-runtime/reject-unrelated-chatflow-calls
 func TestWorkflowCallChatflowTurn(t *testing.T) {
 	f := callRunSetup(t)
 	f.publish()
@@ -143,6 +144,16 @@ func TestWorkflowCallChatflowTurn(t *testing.T) {
 	if rows := f.JSON("GET", f.nodes, nil, 200)["data"].([]any); len(rows) != 1 {
 		t.Fatal(rows)
 	}
+	detail := "apps/" + f.flow + "/workflow-app-logs/" + f.run + "/node-executions/" + f.execution + "/agent-calls?call_id=" + f.call
+	f.JSON("GET", detail, nil, 200)
+	f.exec("UPDATE end_users SET account_id=NULL WHERE id=$1", member)
+	f.JSON("GET", f.nodes, nil, 404)
+	f.exec("UPDATE end_users SET account_id=$2 WHERE id=$1", member, f.Account)
+	f.exec("UPDATE end_users SET tenant_id=$2 WHERE id IN ($1,$3)", guest, uuid.NewString(), member)
+	f.JSON("GET", f.nodes, nil, 404)
+	f.JSON("GET", detail, nil, 404)
+	f.exec("UPDATE end_users SET tenant_id=$2 WHERE id IN ($1,$3)", guest, f.Tenant, member)
+	f.JSON("GET", f.nodes, nil, 200)
 	f.exec(`UPDATE agent_call_parent_runs SET principal_id=$2 WHERE id=$1`, f.parent, member)
 	if rows := f.JSON("GET", f.nodes, nil, 200)["data"].([]any); len(rows) != 0 {
 		t.Fatal(rows)
@@ -461,4 +472,83 @@ func TestWorkflowCallPreviewConfirmation(t *testing.T) {
 		!maps.Equal(before[done], after[done]) || !maps.Equal(before[f.call], after[f.call]) {
 		t.Fatal(after)
 	}
+}
+
+// spec: agent-v2-conversation-runtime/recheck-chatflow-attachment-access
+// spec: agent-v2-conversation-runtime/reject-unrelated-chatflow-calls
+func TestPublishedChatflowCallFiles(t *testing.T) {
+	f := callRunSetup(t)
+	file := f.delivery()
+	f.publish()
+	conv, msg := uuid.NewString(), uuid.NewString()
+	f.exec("UPDATE apps SET mode='advanced-chat' WHERE id=$1", f.flow)
+	f.exec("UPDATE workflows SET type='chat' WHERE id=$1", f.workflow)
+	f.exec("UPDATE workflow_runs SET type='chat' WHERE id=$1", f.run)
+	f.exec(`INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source,invoke_from,from_account_id)
+ VALUES($1,$2,'advanced-chat','Review','{}','normal','console','explore',$3)`, conv, f.flow, f.Account)
+	f.exec(`INSERT INTO messages(id,app_id,conversation_id,app_mode,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source,invoke_from,from_account_id,workflow_run_id)
+ VALUES($1,$2,$3,'advanced-chat','{}','chat','[]',0,'done',0,'USD','console','explore',$4,$5)`, msg, f.flow, conv, f.Account, f.run)
+	base := "apps/" + f.flow + "/workflow-app-logs/" + f.run
+	calls := base + "/node-executions/" + f.execution + "/agent-calls"
+	detail := calls + "?call_id=" + f.call
+	download := base + "/agent-calls/" + f.call + "/files/" + file
+	check := func(want string) {
+		t.Helper()
+		files := f.JSON("GET", detail, nil, 200)["detail"].(object)["files"].([]any)
+		if len(files) != 1 {
+			t.Fatal(files)
+		}
+		item := files[0].(object)
+		url, present := item["download_url"]
+		if item["availability"] != want || present != (want == "available") || present && url != "/console/api/"+download {
+			t.Fatal(want, item)
+		}
+	}
+	check("available")
+	f.download(download)
+	f.exec("UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1 AND tenant_id=$2", f.Account, f.Tenant)
+	for _, p := range []string{f.nodes, calls, detail, download} {
+		f.JSON("GET", p, nil, 403)
+	}
+	f.exec("UPDATE tenant_account_joins SET role='owner' WHERE account_id=$1 AND tenant_id=$2", f.Account, f.Tenant)
+	f.JSON("GET", strings.Replace(detail, f.execution, uuid.NewString(), 1), nil, 404)
+	f.JSON("GET", strings.Replace(detail, f.call, uuid.NewString(), 1), nil, 404)
+	f.JSON("GET", strings.Replace(download, f.run, uuid.NewString(), 1), nil, 403)
+
+	// Even an existing workflow_app_logs row cannot substitute for the
+	// published chatflow turn, its sender or its original definition.
+	for _, tc := range []struct{ table, id, set, restore string }{
+		{"workflow_runs", f.run, "tenant_id=gen_random_uuid()", "tenant_id='" + f.Tenant + "'"},
+		{"workflow_runs", f.run, "triggered_from='debugging'", "triggered_from='app-run'"},
+		{"workflow_runs", f.run, "version='draft'", "version='release:1'"},
+		{"workflows", f.workflow, "version='draft'", "version='release:1'"},
+		{"conversations", conv, "is_deleted=true", "is_deleted=false"},
+		{"conversations", conv, "invoke_from='debugger'", "invoke_from='explore'"},
+		{"conversations", conv, "invoke_from=NULL", "invoke_from='explore'"},
+		{"conversations", conv, "app_id=gen_random_uuid()", "app_id='" + f.flow + "'"},
+		{"messages", msg, "app_id=gen_random_uuid()", "app_id='" + f.flow + "'"},
+		{"messages", msg, "workflow_run_id=NULL", "workflow_run_id='" + f.run + "'"},
+		{"messages", msg, "from_account_id=gen_random_uuid()", "from_account_id='" + f.Account + "'"},
+	} {
+		t.Log(tc.table, tc.set)
+		f.exec("UPDATE "+tc.table+" SET "+tc.set+" WHERE id=$1", tc.id)
+		for _, p := range []string{f.nodes, calls, detail} {
+			f.JSON("GET", p, nil, 404)
+		}
+		f.JSON("GET", download, nil, 403)
+		f.exec("UPDATE "+tc.table+" SET "+tc.restore+" WHERE id=$1", tc.id)
+		check("available")
+	}
+	f.exec("DELETE FROM workflow_app_logs WHERE workflow_run_id=$1", f.run)
+	f.exec("DELETE FROM workflows WHERE id=$1", f.workflow)
+	f.download(download)
+	f.exec("UPDATE tool_files SET user_id=gen_random_uuid() WHERE id=$1", file)
+	check("permission_denied")
+	f.JSON("GET", download, nil, 403)
+	f.exec("UPDATE tool_files SET user_id=$2 WHERE id=$1", file, f.Account)
+	if err := os.Remove(filepath.Join(f.dir, "storage", "tools", file)); err != nil {
+		t.Fatal(err)
+	}
+	check("deleted")
+	f.JSON("GET", download, nil, 404)
 }
