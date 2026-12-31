@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain/control"
 )
 
 // An empty workspace has one deleted local audit record. It must never be
@@ -20,8 +21,10 @@ const ZeroSpaceWatermark = `{"content_policy_revision":0,"external_access_epoch"
 
 type CutoverCommand struct {
 	LifecycleScope
-	Revision int64
-	Digest   string
+	Revision  int64
+	Watermark control.Watermark
+	Tasks     int64
+	Digest    string
 }
 
 type CutoverAck struct {
@@ -42,31 +45,41 @@ func cutoverDigest(body []byte) string {
 // Empty-workspace commands use the same canonical IDs on both sides of a
 // process restart, even when an acknowledgement was lost in transit.
 func EmptyCutover(tenant, operation string, revision int64) (CutoverCommand, error) {
+	anchor, _ := ActivationAnchor(tenant)
+	return WorkspaceCutover(tenant, anchor, operation, revision, control.Watermark{}, 0)
+}
+
+func WorkspaceCutover(tenant, anchor, operation string, revision int64, mark control.Watermark, tasks int64) (CutoverCommand, error) {
 	var result CutoverCommand
-	if uuid.Validate(tenant) != nil || revision < 1 || revision > 9007199254740991 {
+	const maxSafe = 9007199254740991
+	if uuid.Validate(tenant) != nil || uuid.Validate(anchor) != nil || revision < 1 || revision > maxSafe || tasks < 0 || !mark.Covers(control.Watermark{}) {
 		return result, ErrProductOperation
 	}
 	payload := Object{"namespaceId": tenant}
-	var watermark []byte
+	var evidence any = mark
 	switch operation {
 	case FreezeWorkspace:
-		watermark = []byte(ZeroSpaceWatermark)
-		payload["freezeRevision"], payload["sourceTaskWatermark"] = revision, 0
+		if tasks > maxSafe {
+			return result, ErrProductOperation
+		}
+		payload["freezeRevision"], payload["sourceTaskWatermark"] = revision, tasks
 	case ActivateWorkspace:
-		watermark = []byte(`{"final_revision_watermark":` + ZeroSpaceWatermark + `,"final_task_watermark":0}`)
+		evidence = Object{"final_revision_watermark": mark, "final_task_watermark": tasks}
 		payload["activationRevision"] = revision
 	default:
 		return result, ErrProductOperation
 	}
-	result.Digest = cutoverDigest(watermark)
-	payload["sourceRevisionDigest"] = result.Digest
+	digest, err := control.EvidenceDigest(evidence)
+	if err != nil {
+		return result, err
+	}
+	payload["sourceRevisionDigest"] = digest
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return result, err
 	}
-	anchor, _ := ActivationAnchor(tenant)
 	result.LifecycleScope = LifecycleScope{Tenant: tenant, Control: anchor, Operation: operation, Trace: cutoverDigest(raw)}
-	result.Revision = revision
+	result.Revision, result.Watermark, result.Tasks, result.Digest = revision, mark, tasks, digest
 	return result, nil
 }
 

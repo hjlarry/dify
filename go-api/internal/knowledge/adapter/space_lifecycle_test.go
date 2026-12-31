@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain/control"
 )
 
 func lifecycleClient(t *testing.T, h http.HandlerFunc) *adapter.LifecycleClient {
@@ -74,7 +75,7 @@ func TestSpaceLifecycleList(t *testing.T) {
 func TestSpaceLifecycleAcknowledgements(t *testing.T) {
 	tenant := uuid.NewString()
 	for _, op := range []string{domain.FreezeWorkspace, domain.ActivateWorkspace} {
-		cmd, err := domain.EmptyCutover(tenant, op, 11)
+		cmd, err := domain.WorkspaceCutover(tenant, uuid.NewString(), op, 11, control.Watermark{Membership: 47, SpaceACL: 15}, 39)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +90,7 @@ func TestSpaceLifecycleAcknowledgements(t *testing.T) {
 					suffix, prefix, stamp, flag := "activate", "activation", "activatedAt", "active"
 					if op == domain.FreezeWorkspace {
 						suffix, prefix, stamp, flag = "freeze", "freeze", "frozenAt", "frozen"
-						if reply["sourceTaskWatermark"] != float64(0) {
+						if reply["sourceTaskWatermark"] != float64(39) {
 							t.Error(reply)
 						}
 					}

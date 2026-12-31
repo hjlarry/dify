@@ -157,7 +157,7 @@ func (l *LifecycleClient) List(ctx context.Context, tenant, control string) ([]d
 
 func (l *LifecycleClient) Cutover(ctx context.Context, c domain.CutoverCommand) (domain.CutoverAck, error) {
 	var empty domain.CutoverAck
-	if expected, err := domain.EmptyCutover(c.Tenant, c.Operation, c.Revision); err != nil || expected != c {
+	if expected, err := domain.WorkspaceCutover(c.Tenant, c.Control, c.Operation, c.Revision, c.Watermark, c.Tasks); err != nil || expected != c {
 		return empty, domain.ErrProductOperation
 	}
 	token, err := l.authorize(ctx, c.LifecycleScope)
@@ -168,7 +168,7 @@ func (l *LifecycleClient) Cutover(ctx context.Context, c domain.CutoverCommand) 
 	body := domain.Object{"sourceRevisionDigest": c.Digest}
 	if c.Operation == domain.FreezeWorkspace {
 		endpoint, id, rev, applied, stamp = "freeze", "freeze_id", "freeze_revision", "frozen", "frozen_at"
-		body["freezeId"], body["freezeRevision"], body["sourceTaskWatermark"] = c.Trace, c.Revision, 0
+		body["freezeId"], body["freezeRevision"], body["sourceTaskWatermark"] = c.Trace, c.Revision, c.Tasks
 	} else {
 		body["activationId"], body["activationRevision"] = c.Trace, c.Revision
 	}
@@ -179,7 +179,7 @@ func (l *LifecycleClient) Cutover(ctx context.Context, c domain.CutoverCommand) 
 	normalizeKeys(v, id, rev, stamp, "updated_at", "source_revision_digest", "namespace_id", "source_task_watermark")
 	if c.Operation == domain.FreezeWorkspace {
 		n, ok := lifecycleNumber(v["source_task_watermark"])
-		if !ok || n != 0 {
+		if !ok || n != c.Tasks {
 			return empty, domain.ErrRetrieval
 		}
 		delete(v, "source_task_watermark")
