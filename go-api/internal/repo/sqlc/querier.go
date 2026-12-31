@@ -26,6 +26,7 @@ type Querier interface {
 	AccountEmailByID(ctx context.Context, account string) (string, error)
 	AccountEmailInUse(ctx context.Context, arg AccountEmailInUseParams) (bool, error)
 	AccountIntegrations(ctx context.Context, account string) ([]AccountIntegrationsRow, error)
+	AccountNormalizationPage(ctx context.Context, arg AccountNormalizationPageParams) ([]AccountNormalizationPageRow, error)
 	AccountProfile(ctx context.Context, account string) (AccountProfileRow, error)
 	AccountRunApp(ctx context.Context, arg AccountRunAppParams) (string, error)
 	AccountStatus(ctx context.Context, account string) (string, error)
@@ -551,6 +552,7 @@ type Querier interface {
 	DropWorkflowBindings(ctx context.Context, arg DropWorkflowBindingsParams) error
 	DueAgentCalls(ctx context.Context, leaseMs int64) ([]string, error)
 	DueTriggerSubscriptions(ctx context.Context, arg DueTriggerSubscriptionsParams) ([]DueTriggerSubscriptionsRow, error)
+	DuplicateAccountEmails(ctx context.Context) ([]DuplicateAccountEmailsRow, error)
 	DuplicateTag(ctx context.Context, arg DuplicateTagParams) (bool, error)
 	EditDebugValue(ctx context.Context, arg EditDebugValueParams) (int64, error)
 	EditDocumentSegment(ctx context.Context, arg EditDocumentSegmentParams) error
@@ -1291,6 +1293,9 @@ type Querier interface {
 	RenewTriggerCredentials(ctx context.Context, arg RenewTriggerCredentialsParams) (int64, error)
 	RenewTriggerProperties(ctx context.Context, arg RenewTriggerPropertiesParams) (int64, error)
 	RenewUpgradeFiles(ctx context.Context, job string) error
+	// User activity timestamps must not advance on a repair. Protect a
+	// concurrent change to the delivery address with an exact comparison.
+	RepairAccountNormalization(ctx context.Context, changes []byte) (int64, error)
 	ReplaceDeviceToken(ctx context.Context, arg ReplaceDeviceTokenParams) (int64, error)
 	ReplaceDocument(ctx context.Context, arg ReplaceDocumentParams) error
 	ReplaceSegmentSummary(ctx context.Context, arg ReplaceSegmentSummaryParams) error

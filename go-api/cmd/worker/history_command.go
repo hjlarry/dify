@@ -27,6 +27,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	messageCommand: runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
 	archiveBackfillCommand: runArchiveBackfill,
+	accountBackfillCommand: runAccountBackfill,
 	freeLogCommand:         runFreeLogs,
 	orphanDraftCommand:     runDraftCleanup,
 	logExportCommand:       runLogExport,
