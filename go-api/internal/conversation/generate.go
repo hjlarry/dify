@@ -16,12 +16,21 @@ import (
 
 type respond func(context.Context, *domain.DirectResult, usecase.Emit) error
 
-// Generate resolves the model before creating a message. Provider reads and
-// generation happen outside admission and finalization transactions.
 func messageScope(c domain.Caller) telemetry.Scope {
 	return telemetry.Scope{Tenant: c.Tenant, App: c.App}
 }
 
+func messageOperation(t *domain.Turn, started time.Time) telemetry.Operation {
+	return telemetry.Operation{Scope: messageScope(t.Caller), Mode: t.Mode, Origin: t.Origin, Message: t.Message, Conversation: t.Conversation, Trace: t.Trace, Started: started}
+}
+
+func (s *Service) traceModeration(ctx context.Context, t *domain.Turn, preset string, started time.Time) {
+	s.Workflows.Telemetry.Activity(ctx, "moderation", messageOperation(t, started))
+	s.Store.Events.Moderation(ctx, messageScope(t.Caller), t.Message, t.Trace, t.Query, preset)
+}
+
+// Generate resolves the model before creating a message. Provider reads and
+// generation happen outside admission and finalization transactions.
 func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.Emit) (usecase.Object, error) {
 	if r.Mode == "agent" {
 		return s.generateAgent(ctx, r, emit)
@@ -39,12 +48,13 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 		if err != nil {
 			return err
 		}
+		checked := time.Now()
 		preset, err := rule.Input(ctx, g.Values, g.InputOrder, g.Query)
 		if err != nil {
 			return err
 		}
 		if rule.HasInput() {
-			s.Store.Events.Moderation(ctx, messageScope(g.Caller), g.Message, g.Trace, g.Query, preset)
+			s.traceModeration(ctx, &g.Turn, preset, checked)
 		}
 		if preset != "" {
 			out.Answer = preset
@@ -98,7 +108,9 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	result := domain.DirectResult{Usage: provider.EmptyUsage()}
 	tracer := s.Workflows.Admission.Tracing
 	managed := tracer != nil && t.Mode == "agent"
-	ctx, span := s.Workflows.Telemetry.Start(ctx, "chat.generate", telemetry.Operation{SkipApplication: managed, Scope: telemetry.Scope{Tenant: t.Tenant, App: t.App}, Mode: t.Mode, Origin: t.Origin, Message: t.Message, Conversation: t.Conversation, Trace: t.Trace})
+	op := messageOperation(t, start)
+	op.SkipApplication = managed
+	ctx, span := s.Workflows.Telemetry.Start(ctx, "chat.generate", op)
 	err := s.supervise(ctx, *t, &result, emit, generate)
 	if result.Agent == nil || result.Usage.Latency <= 0 {
 		result.Usage.Latency = time.Since(start).Seconds()

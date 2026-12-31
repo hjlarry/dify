@@ -93,6 +93,10 @@ func (s *Service) SuggestedQuestions(ctx context.Context, c domain.Caller, messa
 	if err == nil {
 		questions = domain.SuggestionList(result.Text)
 	}
+	// The prompt can use the latest message, but the question request belongs to the selected message.
+	op := messageOperation(&t, start)
+	op.Message = message
+	s.Workflows.Telemetry.Activity(ctx, "suggested_question", op)
 	s.Store.Events.Suggestions(ctx, messageScope(c), message, questions, time.Since(start).Seconds())
 	return questions, nil
 }

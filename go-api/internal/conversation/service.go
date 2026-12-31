@@ -13,6 +13,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/conversation/repo"
 	"github.com/langgenius/dify/go-api/internal/conversation/usecase"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -65,6 +66,7 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 	if err != nil {
 		return domain.Turn{}, usecase.DirectFailure(err)
 	}
+	checked := time.Now()
 	if rule.HasInput() {
 		var inputs map[string]any
 		if err = json.Unmarshal(t.Inputs, &inputs); err != nil {
@@ -79,7 +81,9 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 			if err = s.Store.SavePreset(ctx, &t, e.Owner.Workflow); err != nil {
 				return domain.Turn{}, err
 			}
-			s.Store.Events.Moderation(ctx, messageScope(t.Caller), t.Message, t.Trace, t.Query, t.Preset)
+			s.traceModeration(ctx, &t, t.Preset, checked)
+			_, span := s.Workflows.Telemetry.Start(ctx, "chat.generate", messageOperation(&t, checked))
+			span.End(telemetry.Outcome{Status: "succeeded"})
 			s.Store.Events.Message(ctx, messageScope(t.Caller), t.Message, t.Trace)
 			return t, nil
 		}
@@ -90,7 +94,7 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 		return domain.Turn{}, err
 	}
 	if rule.HasInput() {
-		s.Store.Events.Moderation(ctx, messageScope(t.Caller), t.Message, t.Trace, t.Query, t.Preset)
+		s.traceModeration(ctx, &t, t.Preset, checked)
 	}
 	return t, nil
 }

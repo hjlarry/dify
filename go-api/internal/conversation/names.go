@@ -28,7 +28,7 @@ func (s *Service) AutoName(t domain.Turn) {
 		if err != nil || c.Name != t.Name() {
 			return nil
 		}
-		if name, err := s.title(ctx, t.Caller, t.Conversation, t.Message, t.Query); err == nil {
+		if name, err := s.title(ctx, &t); err == nil {
 			_, _ = s.Store.Rename(ctx, t.Caller, t.Conversation, name, true, t.Name())
 		}
 		return nil
@@ -47,14 +47,15 @@ func (s *Service) Rename(ctx context.Context, c domain.Caller, id, name string, 
 	if err != nil {
 		return prev, err
 	}
-	name, err = s.title(ctx, c, id, "", query)
+	name, err = s.title(ctx, &domain.Turn{Caller: c, Conversation: id, Query: query})
 	if err != nil {
 		return s.Store.Conversation(ctx, c, id)
 	}
 	return s.Store.Rename(ctx, c, id, name, true, prev.Name)
 }
 
-func (s *Service) title(ctx context.Context, c domain.Caller, id, message, query string) (string, error) {
+func (s *Service) title(ctx context.Context, t *domain.Turn) (string, error) {
+	c, id, message, query := t.Caller, t.Conversation, t.Message, t.Query
 	scope := provider.Scope{Tenant: c.Tenant}
 	if c.Role == "account" {
 		scope.Account = c.User
@@ -94,6 +95,7 @@ func (s *Service) title(ctx context.Context, c domain.Caller, id, message, query
 	if chars := []rune(name); len(chars) > 75 {
 		name = string(chars[:75]) + "..."
 	}
+	s.Workflows.Telemetry.Activity(ctx, "generate_name", messageOperation(t, start))
 	s.Store.Events.Title(ctx, messageScope(c), c.User, id, message, prompt, name, time.Since(start).Seconds())
 	return name, nil
 }

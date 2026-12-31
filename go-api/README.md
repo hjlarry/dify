@@ -168,6 +168,10 @@ Workers check package trust before requesting an upgrade. The Daemon owns the as
 Console tracing settings select the app's Langfuse or LangSmith OTLP endpoint.
 Ordinary chat and workflow batches use the OpenTelemetry SDK with execution
 IDs, timings, status and usage. These spans omit raw prompts and outputs.
+Chatflow node spans share the same workflow parent across pauses. The Worker
+exports the final workflow under a single message root. Moderation, legacy
+Agent tools, retrieval, titles and suggested questions can arrive separately.
+A caller trace ID takes precedence over the message or workflow record ID.
 A confirmed temporary failure queues the serialized OTLP batch for another
 attempt. The Worker reads current credentials on every retry. Disabling the
 destination or switching providers cancels the pending send. Queued data

@@ -44,9 +44,11 @@ func TestLegacyRetrieval(t *testing.T) {
 	h.exec(`UPDATE app_model_configs SET dataset_configs=$2,retriever_resource='{"enabled":true}' WHERE id=$1`, config, string(settings))
 	b := chatBody()
 	b["query"] = "workflow"
+	checkApp := h.applicationExports()
 	checkActivity := h.activityQueue()
 	reply := h.json("POST", chatPath, b, 200)
 	checkActivity(map[string]int{"dify.dataset.retrieval": 1, "dify.message.run": 1})
+	checkApp(2)
 	got := reply["metadata"].(obj)["retriever_resources"].([]any)
 	if len(got) != 1 {
 		t.Fatal(got)

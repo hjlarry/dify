@@ -27,6 +27,7 @@ func (s *Service) retrieve(ctx context.Context, g *generation, out *domain.Direc
 	if err != nil {
 		return nil, err
 	}
+	s.Workflows.Telemetry.Activity(ctx, "dataset_retrieval", messageOperation(&g.Turn, start))
 	if s.Store.Events != nil {
 		elapsed := time.Since(start).Seconds()
 		docs := make([]telemetry.RetrievedDocument, 0, len(result.Sources))
