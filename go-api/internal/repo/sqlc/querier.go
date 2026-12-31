@@ -1049,6 +1049,7 @@ type Querier interface {
 	MarkPauseResumed(ctx context.Context, arg MarkPauseResumedParams) (int64, error)
 	MarkSpaceDeletionIrreversible(ctx context.Context, arg MarkSpaceDeletionIrreversibleParams) (int64, error)
 	MarkTemporaryCheckpoint(ctx context.Context, arg MarkTemporaryCheckpointParams) (int64, error)
+	MarkUploadsMigrated(ctx context.Context, arg MarkUploadsMigratedParams) (int64, error)
 	MarkWorkflow(ctx context.Context, arg MarkWorkflowParams) (Workflow, error)
 	MatchMetadata(ctx context.Context, arg MatchMetadataParams) ([]string, error)
 	MemberMutationTarget(ctx context.Context, arg MemberMutationTargetParams) (MemberMutationTargetRow, error)

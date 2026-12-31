@@ -102,6 +102,25 @@ func (q *Queries) LockMaintenanceUploads(ctx context.Context, arg LockMaintenanc
 	return items, nil
 }
 
+const markUploadsMigrated = `-- name: MarkUploadsMigrated :execrows
+UPDATE upload_files SET storage_type=$1
+WHERE storage_type=$2 AND key=ANY($3::text[])
+`
+
+type MarkUploadsMigratedParams struct {
+	Destination string   `json:"destination"`
+	Origin      string   `json:"origin"`
+	Keys        []string `json:"keys"`
+}
+
+func (q *Queries) MarkUploadsMigrated(ctx context.Context, arg MarkUploadsMigratedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markUploadsMigrated, arg.Destination, arg.Origin, arg.Keys)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const unregisteredObjects = `-- name: UnregisteredObjects :many
 SELECT k.item::text AS object_key
 FROM unnest($1::text[]) AS k(item)

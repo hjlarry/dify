@@ -148,3 +148,22 @@ func (s *Store) clearOrphanBatch(ctx context.Context, batch []sqlc.UploadMainten
 	})
 	return removed, err
 }
+
+func (s *Store) MarkUploadsMigrated(ctx context.Context, source, target string, keys []string) (int64, error) {
+	var updated int64
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		for batch := range slices.Chunk(keys, 1000) {
+			n, err := q.MarkUploadsMigrated(ctx, sqlc.MarkUploadsMigratedParams{Origin: source, Destination: target, Keys: batch})
+			if err != nil {
+				return err
+			}
+			updated += n
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return updated, nil
+}

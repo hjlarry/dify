@@ -31,3 +31,7 @@ FROM upload_files u JOIN jsonb_to_recordset(sqlc.arg(batch)::jsonb) AS b(id uuid
  ON u.id=b.id AND u.xmin::text=b.revision
 WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid
 ORDER BY u.id FOR UPDATE OF u SKIP LOCKED;
+
+-- name: MarkUploadsMigrated :execrows
+UPDATE upload_files SET storage_type=sqlc.arg(destination)
+WHERE storage_type=sqlc.arg(origin) AND key=ANY(sqlc.arg(keys)::text[]);

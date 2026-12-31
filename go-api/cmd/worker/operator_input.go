@@ -18,11 +18,27 @@ type operatorField struct {
 	secret bool
 }
 
+// A command can ask more than one question. Retain buffered input between
+// confirmations when the operator supplies answers through a pipe.
+type operatorConsole struct {
+	in      io.Reader
+	out     io.Writer
+	scanner *bufio.Scanner
+}
+
+func newOperatorConsole(in io.Reader, out io.Writer) operatorConsole {
+	return operatorConsole{in: in, out: out, scanner: bufio.NewScanner(in)}
+}
+
+func promptOperator(ctx context.Context, in io.Reader, out io.Writer, fields ...operatorField) error {
+	return newOperatorConsole(in, out).prompt(ctx, fields...)
+}
+
 // The worker catches SIGTERM and SIGINT. Always restore the terminal on
 // the main goroutine, even if a read is blocked when shutdown starts.
-func promptOperator(ctx context.Context, in io.Reader, out io.Writer, fields ...operatorField) error {
+func (c operatorConsole) prompt(ctx context.Context, fields ...operatorField) error {
 	var tty *term.Terminal
-	scanner := bufio.NewScanner(in)
+	in, out, scanner := c.in, c.out, c.scanner
 	fd := -1
 	if f, ok := in.(*os.File); ok {
 		fd = int(f.Fd())
@@ -83,8 +99,12 @@ func promptOperator(ctx context.Context, in io.Reader, out io.Writer, fields ...
 }
 
 func confirmOperator(ctx context.Context, in io.Reader, out io.Writer, prompt string) error {
+	return newOperatorConsole(in, out).confirm(ctx, prompt)
+}
+
+func (c operatorConsole) confirm(ctx context.Context, prompt string) error {
 	var line string
-	if err := promptOperator(ctx, in, out, operatorField{label: prompt + " [y/N]", value: &line}); err != nil && !errors.Is(err, io.EOF) {
+	if err := c.prompt(ctx, operatorField{label: prompt + " [y/N]", value: &line}); err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
 	switch strings.ToLower(strings.TrimSpace(line)) {

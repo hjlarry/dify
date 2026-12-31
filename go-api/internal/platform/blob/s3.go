@@ -25,7 +25,10 @@ type cloud struct {
 // Open selects the same key namespace as the existing Dify storage backend.
 // Storage endpoints are deployment configuration, never graph/request input.
 func Open(ctx context.Context, root string) (Store, error) {
-	kind := cmp.Or(os.Getenv("STORAGE_TYPE"), "opendal")
+	return openKind(ctx, cmp.Or(os.Getenv("STORAGE_TYPE"), "opendal"), root)
+}
+
+func openKind(ctx context.Context, kind, root string) (Store, error) {
 	scheme := cmp.Or(os.Getenv("OPENDAL_SCHEME"), "fs")
 	if kind == "local" || kind == "opendal" && scheme == "fs" {
 		if kind == "local" {
@@ -105,7 +108,10 @@ func (s *cloud) CreateFrom(ctx context.Context, key string, source io.ReadSeeker
 	return s.put(ctx, key, source, aws.String("*"))
 }
 func (s *cloud) Replace(ctx context.Context, key string, data []byte) error {
-	return s.put(ctx, key, bytes.NewReader(data), nil)
+	return s.ReplaceFrom(ctx, key, bytes.NewReader(data))
+}
+func (s *cloud) ReplaceFrom(ctx context.Context, key string, body io.ReadSeeker) error {
+	return s.put(ctx, key, body, nil)
 }
 
 func (s *cloud) put(ctx context.Context, key string, data io.ReadSeeker, condition *string) error {
