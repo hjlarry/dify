@@ -180,6 +180,7 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 	if expected != nil && scope.App == "" {
 		return "", "", nil, domain.ErrImportStale
 	}
+	isNew := scope.App == ""
 	mode := doc.App.Mode
 	nodes, err := doc.PrepareWorkflowPackages()
 	if err != nil {
@@ -263,6 +264,9 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 	var warnings []domain.View
 	if imported != nil {
 		warnings = imported.warnings
+	}
+	if isNew {
+		s.created(ctx, scope.Tenant, scope.App, mode)
 	}
 	return scope.App, mode, warnings, nil
 }

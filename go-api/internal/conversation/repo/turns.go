@@ -12,12 +12,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/guestaccess"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool   *pgxpool.Pool
+	Events *telemetry.Enterprise
+}
 
 func noRow(err, missing error) error {
 	if errors.Is(err, pgx.ErrNoRows) {

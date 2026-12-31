@@ -37,6 +37,7 @@ import (
 )
 
 type Backend struct {
+	Events     *telemetry.Enterprise
 	Telemetry  *telemetry.Provider
 	Storage    *db.Connections
 	Console    auth.Console
@@ -99,7 +100,8 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Close()
 		return nil, err
 	}
-	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Personal: b.Providers, Resources: b.Providers, AgentTools: b.Providers, WorkflowTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: &apprepo.Store{Cloud: cfg.Edition == "CLOUD", Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
+	b.Events = telemetry.NewEnterprise(ctx, cfg.Edition, cfg.RedisPrefix, b.Storage.Redis, b.Objects, mux == nil, slog.Default())
+	b.Apps = &app.Service{Auth: b.Console.Auth, Plugins: b.Providers, Personal: b.Providers, Resources: b.Providers, AgentTools: b.Providers, WorkflowTools: b.Providers, Classic: b.Providers, Vault: b.Providers.Vault, TraceVerifier: adapter.NewTraceVerifier(), Remote: adapter.NewRemote(), Apps: &apprepo.Store{Events: b.Events, Cloud: cfg.Edition == "CLOUD", Objects: b.Objects, Pool: b.Storage.PG, Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, StoragePath: cfg.StoragePath}}
 	b.Providers.GuestOAuthRoute = b.Apps.Apps.GuestOAuthRoute
 	if cfg.Edition == "CLOUD" {
 		archive, archiveErr := blob.OpenArchive(ctx, os.Getenv("ARCHIVE_STORAGE_EXPORT_BUCKET"))
@@ -161,6 +163,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	b.Workflows.Personal = b.Apps
 	b.Workflows.Telemetry = b.Telemetry
 	b.Chats = conversation.New(b.Storage.PG, b.Workflows)
+	b.Chats.Store.Events = b.Events
 	b.Chats.ConfigSkills = b.Skills
 	b.Chats.Jobs.Cache, b.Chats.Jobs.Prefix = b.Storage.Redis, cfg.RedisPrefix
 	b.Chats.Jobs.TTL = time.Duration(positive("RUN_JOB_TTL_SECONDS", 86400)) * time.Second
@@ -186,6 +189,7 @@ func (b *Backend) Close() {
 	if b.Daemon != nil {
 		b.Daemon.Close()
 	}
+	b.Events.Close()
 	b.Telemetry.Close()
 	b.Storage.Close()
 }

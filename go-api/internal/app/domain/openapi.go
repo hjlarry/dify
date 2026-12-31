@@ -32,11 +32,12 @@ type OpenSettings struct {
 }
 
 type SettingsChange struct {
-	Mode, AgentID string
-	APIEnabled    *bool
-	Info          *Patch
-	Role          *string
-	Site          *SitePatch
-	SiteEnabled   *bool
-	RotateSite    bool
+	Mode, AgentID      string
+	APIEnabled         *bool
+	Info               *Patch
+	Role               *string
+	Site               *SitePatch
+	SiteEnabled        *bool
+	RotateSite         bool
+	InitializingAccess bool // Restoring defaults after the Enterprise policy write is part of creation.
 }

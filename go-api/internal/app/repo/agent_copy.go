@@ -51,5 +51,6 @@ func (s *Store) CopyAgent(ctx context.Context, sc domain.Scope, overrides domain
 	if err != nil {
 		return domain.Scope{}, err
 	}
+	s.created(ctx, target.Tenant, target.App, "agent")
 	return target, nil
 }

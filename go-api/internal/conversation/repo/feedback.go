@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
 
@@ -36,9 +37,9 @@ func (s Store) feedback(ctx context.Context, c domain.Caller, message string, ra
 	if account != "" {
 		source = "admin"
 	}
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	var conversation string
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		var conversation string
 		var err error
 		if appWide {
 			conversation, err = q.LockConsoleFeedbackTarget(ctx, sqlc.LockConsoleFeedbackTargetParams{Tenant: c.Tenant, App: c.App, Account: c.User, MessageID: message})
@@ -69,6 +70,10 @@ func (s Store) feedback(ctx context.Context, c domain.Caller, message string, ra
 		}
 		return err
 	})
+	if err == nil && !appWide && rating != nil {
+		s.Events.Feedback(ctx, c.Tenant, c.App, telemetry.Feedback{Conversation: conversation, Message: message, User: c.User, Source: source, Rating: *rating, Content: content})
+	}
+	return err
 }
 
 func (s Store) Feedbacks(ctx context.Context, tenant, app string, page, limit int) ([]sqlc.AppFeedbacksRow, error) {

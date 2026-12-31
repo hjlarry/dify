@@ -12,11 +12,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 	"github.com/redis/go-redis/v9"
 )
 
 type Store struct {
+	Events              *telemetry.Enterprise
 	Objects             blob.Store
 	Cloud               bool
 	Pool                *pgxpool.Pool
@@ -90,7 +92,16 @@ func (s *Store) Create(ctx context.Context, scope domain.Scope, m domain.Metadat
 	if err != nil {
 		return "", err
 	}
+	s.created(ctx, scope.Tenant, id, m.Mode)
 	return id, nil
+}
+
+func (s *Store) created(ctx context.Context, tenant, id, mode string) {
+	s.Events.App(ctx, telemetry.AppCreated, tenant, id, mode)
+}
+
+func (s *Store) updated(ctx context.Context, sc domain.Scope) {
+	s.Events.App(ctx, telemetry.AppUpdated, sc.Tenant, sc.App, "")
 }
 
 func createAppRecord(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.Metadata) (string, error) {
@@ -156,7 +167,7 @@ func linkModel(ctx context.Context, q *sqlc.Queries, scope domain.Scope, model m
 }
 
 func (s *Store) Update(ctx context.Context, scope domain.Scope, m domain.Patch) error {
-	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
 		if app.Mode == "agent" {
 			return domain.ErrForbidden
 		}
@@ -175,12 +186,20 @@ func (s *Store) Update(ctx context.Context, scope domain.Scope, m domain.Patch) 
 			Name: m.Name, Description: m.Description, UpdateIcon: m.UpdateIcon, IconType: m.IconType, Icon: m.Icon, IconBackground: m.IconBackground,
 			MaxActiveRequests: m.MaxActive, UseIconAsAnswerIcon: m.AnswerIcon})
 	})
+	if err == nil {
+		s.updated(ctx, scope)
+	}
+	return err
 }
 
 func (s *Store) Remove(ctx context.Context, scope domain.Scope) error {
-	return s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
+	err := s.withApp(ctx, scope, func(q *sqlc.Queries, app sqlc.LockAppRow) error {
 		return s.removeLockedApp(ctx, q, scope, app.Mode)
 	})
+	if err == nil {
+		s.Events.App(ctx, telemetry.AppDeleted, scope.Tenant, scope.App, "")
+	}
+	return err
 }
 
 func (s *Store) WorkspaceCleanupApps(ctx context.Context, tenant string) ([]string, error) {

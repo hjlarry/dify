@@ -16,6 +16,7 @@ import (
 // the write. An Agent publish must not race a decision to enable access.
 func (s *Store) WriteSettings(ctx context.Context, sc domain.Scope, change domain.SettingsChange) (domain.OpenSettings, error) {
 	var out domain.OpenSettings
+	var notify bool
 	err := s.withApp(ctx, sc, func(q *sqlc.Queries, a sqlc.LockAppRow) error {
 		if a.Mode != change.Mode || a.Status != "normal" {
 			return domain.ErrMissing
@@ -34,6 +35,7 @@ func (s *Store) WriteSettings(ctx context.Context, sc domain.Scope, change domai
 			return domain.ErrAgentNotPublished
 		}
 		toggled := api != nil && *api != current.APIEnabled || site != nil && *site != current.SiteEnabled
+		notify = change.Info != nil || toggled && !change.InitializingAccess
 		if toggled {
 			err = q.UpdateApp(ctx, sqlc.UpdateAppParams{Tenant: sc.Tenant, App: sc.App, Account: sc.Account, EnableApi: api, EnableSite: site})
 			if err != nil {
@@ -64,6 +66,9 @@ func (s *Store) WriteSettings(ctx context.Context, sc domain.Scope, change domai
 	})
 	if err != nil {
 		return domain.OpenSettings{}, err
+	}
+	if notify {
+		s.updated(ctx, sc)
 	}
 	return out, nil
 }

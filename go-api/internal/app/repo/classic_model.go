@@ -104,5 +104,6 @@ func (s *Store) ConvertChat(ctx context.Context, sc domain.Scope, options domain
 	if err != nil {
 		return domain.ConvertedChat{}, err
 	}
+	s.created(ctx, sc.Tenant, out.ID, "advanced-chat")
 	return out, nil
 }

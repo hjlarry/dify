@@ -224,6 +224,6 @@ func (s *Service) initializeWebAccess(ctx context.Context, scope domain.Scope, m
 	if !api && !site {
 		return nil
 	}
-	_, err := s.Apps.WriteSettings(ctx, scope, domain.SettingsChange{Mode: mode, APIEnabled: &api, SiteEnabled: &site})
+	_, err := s.Apps.WriteSettings(ctx, scope, domain.SettingsChange{Mode: mode, InitializingAccess: true, APIEnabled: &api, SiteEnabled: &site})
 	return err
 }

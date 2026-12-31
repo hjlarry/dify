@@ -29,6 +29,7 @@ func (s *Store) CreateAgent(ctx context.Context, sc domain.Scope, m domain.Agent
 	if err != nil {
 		return domain.Scope{}, err
 	}
+	s.created(ctx, sc.Tenant, sc.App, "agent")
 	return sc, nil
 }
 

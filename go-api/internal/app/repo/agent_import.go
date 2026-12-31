@@ -145,5 +145,6 @@ func (s *Store) ImportAgent(ctx context.Context, sc domain.Scope, in domain.Agen
 	if err != nil {
 		return domain.Scope{}, nil, err
 	}
+	s.created(ctx, sc.Tenant, sc.App, "agent")
 	return sc, warnings, nil
 }
