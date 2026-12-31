@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 )
 
 func (a API) datasetInfo(mux *http.ServeMux) {
@@ -39,11 +40,7 @@ func (a API) related(w http.ResponseWriter, r *http.Request, s domain.Scope) err
 func (a API) base(w http.ResponseWriter, r *http.Request, _ domain.Scope) error {
 	base := strings.TrimSpace(a.Service.Auth.Config.ServiceAPIURL)
 	if base == "" {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		base = scheme + "://" + r.Host
+		base = httpserver.RequestOrigin(r)
 	}
 	u, err := url.Parse(base)
 	if err != nil {

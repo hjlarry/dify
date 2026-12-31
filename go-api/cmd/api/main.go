@@ -100,9 +100,10 @@ func main() {
 	b.Console.RegisterKnowledgeMCP(mux, kb.ServeMCP)
 	open.Register(mux)
 	apidocs.Register(mux, cfg.SwaggerEnabled, cfg.SwaggerPath, !cfg.DisableOpenAPI)
+	handler := httpserver.ForwardedHeaders(httpserver.BrowserAccess(mux, cfg.Console), cfg.TrustForwarded)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           b.Telemetry.HTTP(open.Stamp(httpserver.BrowserAccess(mux, cfg.Console))),
+		Handler:           b.Telemetry.HTTP(open.Stamp(handler)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

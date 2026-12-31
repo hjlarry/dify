@@ -97,7 +97,7 @@ func (c Console) install(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}
-	err := c.Auth.Install(r.Context(), *in.Name, *in.Email, password, in.Language, remoteIP(r), c.cookie(r, setupCookie))
+	err := c.Auth.Install(r.Context(), *in.Name, *in.Email, password, in.Language, httpserver.RemoteIP(r), c.cookie(r, setupCookie))
 	if err != nil {
 		WriteError(w, err)
 		return

@@ -3,7 +3,6 @@ package transport
 import (
 	"encoding/base64"
 	"errors"
-	"net"
 	"net/http"
 	"net/mail"
 	"regexp"
@@ -225,14 +224,6 @@ func (c Console) Required(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func remoteIP(r *http.Request) string {
-	addr, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return addr
-}
-
 func validEmail(email string) bool {
 	address, err := mail.ParseAddress(email)
 	return err == nil && address.Address == email && len(email) <= 255 && strings.Contains(email, "@")
@@ -287,7 +278,7 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, 400, "invalid_account_password", "Password must contain letters and numbers, and the length must be at least 8 characters.")
 		return
 	}
-	tokens, err := c.Auth.Login(r.Context(), *in.Email, string(password), remoteIP(r), invite, in.Mode == "end_user")
+	tokens, err := c.Auth.Login(r.Context(), *in.Email, string(password), httpserver.RemoteIP(r), invite, in.Mode == "end_user")
 	if errors.Is(err, domain.ErrNoWorkspace) {
 		httpserver.WriteJSON(w, 200, map[string]any{"result": "fail", "data": err.Error()})
 		return

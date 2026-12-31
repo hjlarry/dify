@@ -35,11 +35,7 @@ func (c Console) accountIntegrations(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	base := scheme + "://" + r.Host + prefix + "oauth/login/"
+	base := httpserver.RequestOrigin(r) + prefix + "oauth/login/"
 	data := make([]map[string]any, 0, 2)
 	for _, provider := range []string{"github", "google"} {
 		created, ok := bound[provider]
@@ -100,7 +96,7 @@ func (c Console) changeEmail(w http.ResponseWriter, r *http.Request) {
 			invalid(w, "Invalid email.")
 			return
 		}
-		token, err := c.Auth.SendChangeEmail(r.Context(), sc.AccountID, f.Email, f.Language, f.Phase, f.Token, remoteIP(r))
+		token, err := c.Auth.SendChangeEmail(r.Context(), sc.AccountID, f.Email, f.Language, f.Phase, f.Token, httpserver.RemoteIP(r))
 		respond(w, map[string]string{"result": "success", "data": token}, err)
 	}
 }

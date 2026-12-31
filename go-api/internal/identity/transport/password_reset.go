@@ -93,9 +93,9 @@ func (c Console) sendAccountCode(w http.ResponseWriter, r *http.Request) {
 	var id string
 	var err error
 	if r.URL.Path == prefix+"email-register/send-email" {
-		id, err = c.Auth.SendRegistrationCode(r.Context(), f.Email, f.Language, remoteIP(r))
+		id, err = c.Auth.SendRegistrationCode(r.Context(), f.Email, f.Language, httpserver.RemoteIP(r))
 	} else {
-		id, err = c.Auth.SendPasswordReset(r.Context(), f.Email, f.Language, remoteIP(r), r.URL.Path == prefix+"reset-password")
+		id, err = c.Auth.SendPasswordReset(r.Context(), f.Email, f.Language, httpserver.RemoteIP(r), r.URL.Path == prefix+"reset-password")
 	}
 	if err != nil {
 		WriteError(w, err)
@@ -158,7 +158,7 @@ func (c Console) registerAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	tokens, err := c.Auth.RegisterEmail(r.Context(), f.Token, f.Password, f.Confirm, f.Language, zone, remoteIP(r))
+	tokens, err := c.Auth.RegisterEmail(r.Context(), f.Token, f.Password, f.Confirm, f.Language, zone, httpserver.RemoteIP(r))
 	if err != nil {
 		WriteError(w, err)
 		return

@@ -70,7 +70,7 @@ func (c Console) complianceReport(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := httpserver.ParseTrustedProxies(c.Auth.Config.TrustedProxyCIDRs).ClientIP(r)
 	if ip == "" {
-		ip = remoteIP(r)
+		ip = httpserver.RemoteIP(r)
 	}
 	link, err := c.Auth.ComplianceReport(ctx, sc, r.URL.Query().Get("doc_name"), ip, device)
 	w.Header().Set("Cache-Control", "no-store")

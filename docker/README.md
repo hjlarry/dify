@@ -444,8 +444,13 @@ other containers on shared networks bypass that replacement. Ensure only the
 trusted ingress can reach the API when using forwarded headers. A Docker network
 marked `internal` still allows connections between its members.
 
+The bundled API enables `RESPECT_XFORWARD_HEADERS_ENABLED` to read the final
+forwarded address, scheme and port from this single ingress. Set it to `false`
+for a directly exposed API. Standalone Go processes default to `false`.
+
 `NETWORK_ACCESS_TRUSTED_PROXY_CIDRS` controls the optional network access client
-IP preview and proxy TLS detection. Set it only to the ingress proxy addresses
+IP preview. It can also enable TLS detection for a specific proxy when
+single-proxy handling is disabled. Set it only to the ingress proxy addresses
 that enforce this policy. An invalid list disables client IP preview.
 
 ### Cloudflare or another load balancer before Nginx

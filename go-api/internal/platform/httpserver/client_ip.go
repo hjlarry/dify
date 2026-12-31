@@ -85,9 +85,9 @@ func (p TrustedProxies) ClientIP(r *http.Request) string {
 }
 
 // HTTPS uses the socket peer to decide whether a reverse proxy may report
-// TLS termination. Multiple or chained protocol values are ambiguous.
+// TLS termination when single-proxy handling is disabled.
 func (p TrustedProxies) HTTPS(r *http.Request) bool {
-	if r.TLS != nil {
+	if isHTTPS(r) {
 		return true
 	}
 	values := r.Header.Values("X-Forwarded-Proto")

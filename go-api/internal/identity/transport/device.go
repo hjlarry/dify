@@ -28,7 +28,7 @@ func (o *OpenAPI) registerDevices(mux *http.ServeMux) {
 }
 
 func (c Console) authIP(r *http.Request) string {
-	return cmp.Or(httpserver.ParseTrustedProxies(c.Auth.Config.TrustedProxyCIDRs).ClientIP(r), remoteIP(r))
+	return cmp.Or(httpserver.ParseTrustedProxies(c.Auth.Config.TrustedProxyCIDRs).ClientIP(r), httpserver.RemoteIP(r))
 }
 
 func (c Console) deviceLimit(w http.ResponseWriter, r *http.Request, bucket string, limit int, window time.Duration) bool {

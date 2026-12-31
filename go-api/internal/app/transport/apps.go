@@ -234,10 +234,7 @@ func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 
 func (a API) appURLs(r *http.Request) (string, string) {
 	cfg := a.Service.Auth.Config
-	base := "http://" + r.Host
-	if r.TLS != nil {
-		base = "https://" + r.Host
-	}
+	base := httpserver.RequestOrigin(r)
 	api, web := strings.TrimRight(cfg.ServiceAPIURL, "/"), cfg.AppWebURL
 	if api == "" {
 		api = base

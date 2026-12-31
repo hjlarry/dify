@@ -15,6 +15,7 @@ type Config struct {
 	SpaceBackground                       SpaceBackground
 	SpaceLifecycle                        SpaceLifecycle
 	HTTPAddr                              string
+	TrustForwarded                        bool
 	TrustedProxyCIDRs                     string
 	DatabaseURL                           string
 	RedisURL                              string
@@ -97,6 +98,7 @@ func LoadFromEnv() Config {
 		SpaceLifecycle:       loadSpaceLifecycle(),
 		Console:              loadConsole(edition),
 		HTTPAddr:             envOr("GO_API_ADDR", ":5001"),
+		TrustForwarded:       envBool("RESPECT_XFORWARD_HEADERS_ENABLED", false),
 		TrustedProxyCIDRs:    os.Getenv("NETWORK_ACCESS_TRUSTED_PROXY_CIDRS"),
 		DatabaseURL:          envOr("DATABASE_URL", ""),
 		RedisURL:             envOr("REDIS_URL", ""),

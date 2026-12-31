@@ -117,7 +117,7 @@ func (c Console) authorizeSocial(w http.ResponseWriter, r *http.Request) {
 	if endUser {
 		target, personal = sites.endUserTarget(in.Redirect)
 	}
-	out, err := c.Auth.CompleteSocial(r.Context(), usecase.SocialLogin{Provider: provider, Code: q.Get("code"), Zone: in.Zone, Language: in.Language, Invite: in.Invite, EndUser: endUser, IP: remoteIP(r), BrowserLanguage: browserLanguage(r.Header.Get("Accept-Language"))})
+	out, err := c.Auth.CompleteSocial(r.Context(), usecase.SocialLogin{Provider: provider, Code: q.Get("code"), Zone: in.Zone, Language: in.Language, Invite: in.Invite, EndUser: endUser, IP: httpserver.RemoteIP(r), BrowserLanguage: browserLanguage(r.Header.Get("Accept-Language"))})
 	if err != nil {
 		message := socialMessage(err)
 		if message == "" {

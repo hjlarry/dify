@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	"github.com/langgenius/dify/go-api/internal/trigger/domain"
 )
@@ -30,12 +31,8 @@ func (a API) validateDraft(w http.ResponseWriter, r *http.Request, draft provide
 	if r.ContentLength > 0 {
 		requestHeaders["Content-Length"] = strconv.FormatInt(r.ContentLength, 10)
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
 	log := provider.TriggerLog{ID: uuid.NewString(), Endpoint: draft.Endpoint, Created: time.Now().UTC().Format("2006-01-02T15:04:05.000000"),
-		Request:  provider.Object{"method": r.Method, "url": scheme + "://" + r.Host + r.URL.RequestURI(), "headers": requestHeaders, "data": logData(data)},
+		Request:  provider.Object{"method": r.Method, "url": httpserver.RequestOrigin(r) + r.URL.RequestURI(), "headers": requestHeaders, "data": logData(data)},
 		Response: provider.Object{"status_code": res.StatusCode, "headers": logHeaders(res.Header), "data": logData(body)}}
 	if err := a.Plugins.Drafts.AppendTriggerLog(r.Context(), log); err != nil {
 		pluginError(w, domain.ErrSubscription)

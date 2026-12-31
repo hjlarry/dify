@@ -14,9 +14,5 @@ func TransferBase(w http.ResponseWriter, r *http.Request) string {
 		WriteError(w, 400, "bad_request", "Invalid host.")
 		return ""
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host + "/openapi/v1/transfers/"
+	return RequestOrigin(r) + "/openapi/v1/transfers/"
 }

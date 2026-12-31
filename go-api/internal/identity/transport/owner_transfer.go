@@ -23,7 +23,7 @@ func (c Console) sendOwnerCode(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := httpserver.ParseTrustedProxies(c.Auth.Config.TrustedProxyCIDRs).ClientIP(r)
 	if ip == "" {
-		ip = remoteIP(r)
+		ip = httpserver.RemoteIP(r)
 	}
 	token, err := c.Auth.SendOwnerCode(r.Context(), sc, ip, lang)
 	w.Header().Set("Cache-Control", "no-store")

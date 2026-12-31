@@ -67,7 +67,7 @@ func (c Console) sendLoginCode(w http.ResponseWriter, r *http.Request) {
 	if !c.loginMode(w, in.Mode, nil) {
 		return
 	}
-	token, err := c.Auth.SendLoginCode(r.Context(), in.Email, in.Language, in.Turnstile, remoteIP(r))
+	token, err := c.Auth.SendLoginCode(r.Context(), in.Email, in.Language, in.Turnstile, httpserver.RemoteIP(r))
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -109,7 +109,7 @@ func (c Console) verifyLoginCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := c.Auth.LoginWithCode(r.Context(), usecase.CodeLogin{
-		Email: in.Email, Code: string(raw), Token: token.String(), Turnstile: in.Turnstile, Language: in.Language, Zone: zone, IP: remoteIP(r), Invitation: in.Invite, EndUser: in.Mode == "end_user",
+		Email: in.Email, Code: string(raw), Token: token.String(), Turnstile: in.Turnstile, Language: in.Language, Zone: zone, IP: httpserver.RemoteIP(r), Invitation: in.Invite, EndUser: in.Mode == "end_user",
 	})
 	if err != nil {
 		WriteError(w, err)
