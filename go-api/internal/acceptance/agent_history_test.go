@@ -2,10 +2,14 @@ package acceptance_test
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
@@ -116,4 +120,79 @@ func TestAgentBuiltinLogRoles(t *testing.T) {
 			f.exec(`UPDATE conversations SET from_account_id=$2 WHERE id=$1`, f.conversation, f.Account)
 		}
 	}
+}
+
+// spec: agent-v2-conversation-runtime/open-the-authorized-calling-record
+func TestWorkflowCallerRBAC(t *testing.T) {
+	f := callRunSetup(t)
+	native := f.publishedCaller()
+	f.stopAPI()
+	var hidden, noAppLog, noAgentLog atomic.Bool
+	rbac := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("X-Inner-Tenant-Id") != f.Tenant || r.Header.Get("X-Inner-Account-Id") != f.Account {
+			t.Error("wrong actor")
+			http.Error(w, "actor", 403)
+			return
+		}
+		out := json.NewEncoder(w)
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/rbac/my-permissions":
+			_ = out.Encode(object{"workspace": object{"permission_keys": []string{}}})
+		case "GET /inner/api/rbac/agents/whitelist/resources":
+			agents := []string{f.agent}
+			if !hidden.Load() {
+				agents = append(agents, f.caller)
+			}
+			_ = out.Encode(object{"unrestricted": false, "resource_ids": agents})
+		case "POST /inner/api/rbac/check-access":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+				return
+			}
+			var allowed bool
+			switch {
+			case body["scene"] == "agent_log_manage" && body["resource_type"] == "agent" && body["resource_id"] == f.agent:
+				allowed = !noAgentLog.Load()
+			case body["scene"] == "app_log_and_annotation" && body["resource_type"] == "app" && body["resource_id"] == f.flow:
+				allowed = !noAppLog.Load()
+			default:
+				t.Error("unexpected grant", body["scene"], body["resource_type"], body["resource_id"])
+			}
+			_ = out.Encode(object{"allowed": allowed})
+		default:
+			t.Error("unexpected RBAC request", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(rbac.Close)
+	f.env = append(f.env, "ENTERPRISE_API_SECRET_KEY=test-grants", "RBAC_ENABLED=true", "ENTERPRISE_RBAC_API_URL="+rbac.URL)
+	f.start("api")
+	check := func(visible bool) {
+		t.Helper()
+		data := f.JSON("GET", native, nil, 200)
+		loc, ok := data["caller_location"].(object)
+		if ok != visible || visible && (loc["app_id"] != f.flow || loc["workflow_run_id"] != f.run || loc["node_execution_id"] != f.execution) {
+			t.Fatal("wrong upstream navigation", visible, loc)
+		}
+		if !visible {
+			raw, _ := json.Marshal(data)
+			for _, id := range []string{f.flow, f.run, f.execution, f.caller} {
+				if strings.Contains(string(raw), id) {
+					t.Fatal("hidden location leaked")
+				}
+			}
+		}
+	}
+	check(true)
+	hidden.Store(true)
+	check(false)
+	hidden.Store(false)
+	noAppLog.Store(true)
+	check(false)
+	noAppLog.Store(false)
+	check(true)
+	noAgentLog.Store(true)
+	f.JSON("GET", native, nil, 403)
 }

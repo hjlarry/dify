@@ -15,6 +15,7 @@ import (
 
 type monitorFixture struct {
 	*deployment
+	stopAPI                                                           func()
 	agent, app, caller, flow, workflow, conversation, message, source string
 }
 
@@ -25,11 +26,11 @@ func monitorSetup(t *testing.T, env ...string) monitorFixture {
 	const secret = "test-log-sources"
 	d.env = append(d.env, "SECRET_KEY="+secret)
 	d.env = append(d.env, env...)
-	d.start("api")
+	stopAPI := d.start("api")
 	d.Login()
 	target := d.JSON("POST", "agent", object{"name": "Writer"}, 201)
 	parent := d.JSON("POST", "agent", object{"name": "Assistant"}, 201)
-	m := monitorFixture{deployment: d, agent: target["id"].(string), app: target["app_id"].(string), caller: parent["id"].(string), workflow: uuid.NewString(), conversation: uuid.NewString(), message: uuid.NewString()}
+	m := monitorFixture{deployment: d, stopAPI: stopAPI, agent: target["id"].(string), app: target["app_id"].(string), caller: parent["id"].(string), workflow: uuid.NewString(), conversation: uuid.NewString(), message: uuid.NewString()}
 	m.flow = d.JSON("POST", "apps", object{"name": "Flow", "mode": "workflow"}, 201)["id"].(string)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte("agent-log-caller:" + d.Tenant + ":" + m.agent + ":" + m.caller))

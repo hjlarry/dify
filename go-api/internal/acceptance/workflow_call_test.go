@@ -368,15 +368,20 @@ func TestWorkflowCallAgentInspection(t *testing.T) {
 	f.JSON("GET", native, nil, 404)
 }
 
-func TestWorkflowCallNavigation(t *testing.T) {
-	f := callRunSetup(t)
+func (f callRunFixture) publishedCaller() string {
 	f.publish()
 	f.exec(`UPDATE workflow_agent_node_bindings SET agent_id=$1 WHERE workflow_id=$2 AND node_id='node'`, f.caller, f.workflow)
 	f.exec(`UPDATE workflow_node_executions SET node_id='node' WHERE id=$1`, f.execution)
 	f.exec(`UPDATE agent_call_parent_runs SET parent_agent_id=$2 WHERE id=$1`, f.parent, f.caller)
 	f.exec(`UPDATE agent_call_contexts SET app_id=$2,surface='workflow',workflow_run_id=$3,parent_node_execution_id=$4 WHERE id=$1`, f.conversation, f.flow, f.run, f.attempt)
 	f.exec(`UPDATE agent_calls SET parent_run_id=$2,root_run_id=$3,terminal_at=now() WHERE id=$1`, f.message, f.parent, f.run)
-	native := f.nativeParent()
+	return f.nativeParent()
+}
+
+// spec: agent-v2-conversation-runtime/open-the-authorized-calling-record
+func TestWorkflowCallNavigation(t *testing.T) {
+	f := callRunSetup(t)
+	native := f.publishedCaller()
 	published := "apps/" + f.flow + "/workflow-app-logs/" + f.run + "/node-executions/" + f.execution + "/agent-calls"
 	checkCaller := func(visible bool) {
 		t.Helper()
