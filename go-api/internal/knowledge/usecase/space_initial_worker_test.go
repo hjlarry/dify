@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -123,5 +124,70 @@ func TestInitialDeniedAndRetry(t *testing.T) {
 		if result := svc.importInitial(t.Context(), &job); result != want {
 			t.Fatal(reason, result)
 		}
+	}
+}
+
+func TestInitialWebsitePreview(t *testing.T) {
+	ctx := t.Context()
+	svc, target, remote := productService(t)
+	job := initialJob(t, initialWebsite)
+	job.Payload["preview_job_id"] = "preview"
+	plan, err := prepareInitial(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := initialImport{sourceSession{svc, target}, plan}
+	if _, err = run.startWorkflow(ctx, &job, "s"); !errors.Is(err, domain.ErrProductRequest) {
+		t.Fatal(err)
+	}
+	job.Payload["preview_configuration_fingerprint"] = "789da547c4848280b82eed766c2af7554adacee2ee2f349a4cccf5f0cb3c8a31"
+	run.plan, err = prepareInitial(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	var fail error
+	svc.ProductJSON = func(_ context.Context, g domain.SpaceGrant, c domain.ProductCall) (any, error) {
+		calls = append(calls, g.Operation)
+		switch g.Operation {
+		case "consumeNamespaceSourcePreview":
+			if g.Resource != "s" || c.Payload.(domain.Object)["previewJobId"] != "preview" {
+				t.Fatal(g.Resource, c.Payload)
+			}
+			return domain.Object{"workflowId": "wf"}, fail
+		case "getSourceWorkflow":
+			if g.Resource != "wf" {
+				t.Fatal(g.Resource)
+			}
+			return initialRun(remote, "running"), nil
+		case "getSource":
+			return initialEntry(remote), nil
+		case "updateSource":
+			body := c.Payload.(domain.Object)
+			meta := body["metadata"].(domain.Object)
+			detail := meta["initialImport"].(domain.Object)
+			if body["status"] != "disabled" || meta["preview"] != false || detail["errorCode"] != "PREVIEW_EXPIRED" || detail["state"] != "failed" {
+				t.Fatal(body)
+			}
+			return initialEntry(remote), nil
+		}
+		t.Fatal(g.Operation)
+		return nil, domain.ErrRetrieval
+	}
+	for _, status := range []int{404, 429, 422} {
+		calls = nil
+		fail = &domain.ProductFailure{Status: status, Details: domain.Object{"code": "PREVIEW_EXPIRED", "message": "Select again"}}
+		_, err = run.startWorkflow(ctx, &job, "s")
+		want := []string{"consumeNamespaceSourcePreview"}
+		if status == 422 {
+			want = append(want, "getSource", "updateSource")
+		}
+		if !errors.Is(err, domain.SpaceRejection(status)) || job.Workflow != "" || !slices.Equal(calls, want) {
+			t.Fatal(status, calls, err, job.Workflow)
+		}
+	}
+	calls, fail = nil, nil
+	if result, err := run.startWorkflow(ctx, &job, "s"); err != nil || job.Workflow != "wf" || result["id"] != "wf" || !slices.Equal(calls, []string{"consumeNamespaceSourcePreview", "getSourceWorkflow"}) {
+		t.Fatal(result, err, calls)
 	}
 }
