@@ -392,6 +392,10 @@ Run `docker compose exec worker /app/worker fix-app-site-missing` to recreate mi
 
 The command scans by app ID. A deleted workspace, a missing member or another repair winning the lock counts as skipped. Each repair commits independently. A failed insert is reported with a nonzero exit and can be retried after correcting the data.
 
+### Repair RBAC resource access
+
+Preview `/app/worker rbac-retry-resource-access --tenant-id UUID --resource-type all --dry-run`. You can select `app`, `dataset` or `agent` individually. A workspace owner is required. Omit `--dry-run` to queue an access sync for every selected resource. The queue needs a Go worker with RBAC enabled and matching Redis settings. A queued count only confirms scheduling. On each page the worker rechecks the resource's automatic inclusion setting before appending current members to its default policy.
+
 ### Maintain console accounts
 
 Run these commands from a trusted operator terminal with the same database, Redis and password settings as the API.
