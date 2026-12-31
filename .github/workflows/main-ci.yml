@@ -105,9 +105,9 @@ jobs:
               - '!cli/**/*.md'
             web:
               - 'web/**'
-              # The request error codes spec reads its console messages from these sources.
-              - 'api/controllers/console/wraps.py'
-              - 'api/services/knowledge_rate_limit_service.py'
+              # The request error codes spec reads Go responses outside the Vite module graph.
+              - 'go-api/internal/**/*.go'
+              - '!go-api/internal/**/*_test.go'
               - 'packages/**'
               - 'package.json'
               - 'pnpm-lock.yaml'

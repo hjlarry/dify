@@ -63,6 +63,12 @@ jobs:
             # Vitest matches path filters by substring, so a short path may add a few extra files.
             sed -n 's/^\[unit\] //p' "$RUNNER_TEMP/selected-tests/all.txt" > "$RUNNER_TEMP/selected-tests/unit.txt"
             sed -n 's/^\[browser[^]]*\] //p' "$RUNNER_TEMP/selected-tests/all.txt" > "$RUNNER_TEMP/selected-tests/browser.txt"
+            # Go responses are read from disk. Select the contract check without forcing a
+            # full Web test run for every backend edit.
+            if ! git diff --quiet HEAD^1 HEAD -- ':(glob)go-api/internal/**/*.go' ':(exclude,glob)go-api/internal/**/*_test.go'; then
+              spec=service/__tests__/request-error-codes.spec.ts
+              grep -Fxq "$spec" "$RUNNER_TEMP/selected-tests/unit.txt" || echo "$spec" >> "$RUNNER_TEMP/selected-tests/unit.txt"
+            fi
             unit_files=$(( $(wc -l < "$RUNNER_TEMP/selected-tests/unit.txt") ))
             browser_files=$(( $(wc -l < "$RUNNER_TEMP/selected-tests/browser.txt") ))
           else

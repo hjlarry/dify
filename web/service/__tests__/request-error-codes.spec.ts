@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import requestErrors from '@/i18n/locales/en-US/request-errors.json'
 import {
   catalogedRequestErrorCodes,
+  defaultForbiddenDescription,
   forbiddenMessages,
   passthroughRequestErrorCodes,
   planLimitMessages,
@@ -32,53 +33,85 @@ const genericRequestErrorCodes = [
   'unprocessable_entity',
 ] as const
 
-// The backend sentence behind each template, as its source writes it.
-const templateSources: Record<keyof typeof requestErrorTemplates, [file: string, text: string]> = {
-  dataset_name_duplicate: [
-    'api/repositories/knowledge/external_repository.py',
-    'f"Dataset with name {name} already exists."',
-  ],
-  email_change_rate_limit_exceeded: [
-    'api/controllers/console/auth/error.py',
-    '"Too many email change emails have been sent. Please try again in {minutes} minutes."',
-  ],
-  email_code_account_deletion_rate_limit_exceeded: [
-    'api/controllers/console/auth/error.py',
-    '"Too many account deletion emails have been sent. Please try again in {minutes} minutes."',
-  ],
-  email_code_login_rate_limit_exceeded: [
-    'api/controllers/console/auth/error.py',
-    '"Too many login emails have been sent. Please try again in {minutes} minutes."',
-  ],
-  email_register_rate_limit_exceeded: [
-    'api/controllers/console/auth/error.py',
-    '"Too many email register emails have been sent. Please try again in {minutes} minutes."',
-  ],
+const internal = path.resolve(import.meta.dirname, '../../../go-api/internal')
+const source = (file: string) => readFileSync(path.join(internal, file), 'utf8')
+
+// Keep the Go expression beside a sample for values supplied by the request.
+const dynamicTemplates = {
   file_extension_blocked: [
-    'api/services/file_upload_policy.py',
-    'f"File extension \'.{extension}\' is not allowed for security reasons"',
+    'knowledge/transport/uploads.go',
+    '"File extension \'" + strings.ToLower(path.Ext(input.Name)) + "\' is not allowed for security reasons"',
+    "File extension '.exe' is not allowed for security reasons",
   ],
   invalid_metadata: [
-    'api/controllers/console/datasets/datasets_document.py',
-    'f"Invalid metadata value: {metadata}"',
+    'knowledge/transport/document_reads.go',
+    '"Invalid metadata value: "+field',
+    'Invalid metadata value: sample',
   ],
   network_access_unsupported_access_points: [
-    'api/controllers/console/workspace/network_access_group.py',
-    'f"Unsupported access points for this app: {\', \'.join(exc.access_points)}."',
+    'identity/usecase/network_app.go',
+    '"Unsupported access points for this app: "+strings.Join(unsupported, ", ")+"."',
+    'Unsupported access points for this app: a, b.',
   ],
   network_access_unsupported_app_mode: [
-    'api/controllers/console/workspace/network_access_group.py',
-    'f"Network access control is not supported for app mode \'{exc.app_mode}\'."',
+    'identity/domain/network.go',
+    '"Network access control is not supported for app mode \'"+a.Mode+"\'."',
+    "Network access control is not supported for app mode 'sample'.",
   ],
-  owner_transfer_rate_limit_exceeded: [
-    'api/controllers/console/auth/error.py',
-    '"Too many owner transfer emails have been sent. Please try again in {minutes} minutes."',
-  ],
-  password_reset_rate_limit_exceeded: [
-    'api/controllers/console/auth/error.py',
-    '"Too many password reset emails have been sent. Please try again in {minutes} minutes."',
-  ],
+} as const
+
+// These descriptions use the existing server-text fallback. Keep this list closed
+// so a new Console or Web error requires an explicit translation decision.
+const serverText = [
+  'Access denied.',
+  'Agent DSL import permission is required to import an Agent App',
+  'Dataset api access is not enabled.',
+  'Dataset operators cannot change the dataset permissions.',
+  'Email notifications are not available.',
+  'Forbidden',
+  'No permission to remove member.',
+  'No permission to update member.',
+  'OAuth context belongs to another provider',
+  'Only workspace owners may delete workflow run archives.',
+  'Only workspace owners may manage resource access tokens.',
+  'Plugin changed during OAuth authorization; restart authorization',
+  'Resource access token is not allowed to access this app.',
+  'Selected resource is unavailable.',
+  'Selected workspace is unavailable.',
+  'Service API end-user access is unavailable for apps that require EndUser authentication.',
+  'Social OAuth login is disabled.',
+  'The API key is not authorized to access this knowledge base.',
+  'The OAuth context is missing, expired or invalid.',
+  'The capacity of the vector space has reached the limit of your subscription.',
+  'The resource access token is not authorized to access this knowledge base.',
+  'This feature requires a paid plan.',
+  'You do not have permission to access this dataset',
+  'You do not have permission to access this resource.',
+  'You do not have permission to manage model providers.',
+  "You don't have the permission to access the requested resource.",
+  'You may not read or change who opens this app.',
+  'csrf_mismatch',
+]
+
+function forbiddenReasons() {
+  const raised = new Set<string>()
+  const forbidden = /(?:403|http\.StatusForbidden),\s*"forbidden",\s*"([^"]+)"/g
+  for (const file of readdirSync(internal, { recursive: true, encoding: 'utf8' })) {
+    if (!file.endsWith('.go') || file.endsWith('_test.go')) continue
+    if (file.split(path.sep).includes('sqlc')) continue
+    // The standalone OpenAPI and internal DSL endpoints do not use the Web translator.
+    if (/^(?:openapi|open|open_app|inner_dsl)\.go$/.test(path.basename(file))) continue
+    for (const match of source(file).matchAll(forbidden)) raised.add(match[1]!)
+  }
+  return raised
 }
+
+const raised = forbiddenReasons()
+// Invitations use workspace_member_limit_reached. The annotation quota is outside the
+// retained product scope. Older versions of the Console still use both translations.
+const currentPlanMessages = Object.entries(planLimitMessages)
+  .filter(([, key]) => key !== 'members' && key !== 'annotation')
+  .map(([message]) => message)
 
 const documentedCodes = [
   ...new Set(
@@ -117,22 +150,7 @@ describe('request error codes', () => {
   })
 
   it('translates every plan-limit text the console checks answer with', () => {
-    const wraps = readFileSync(
-      path.resolve(process.cwd(), '../api/controllers/console/wraps.py'),
-      'utf8',
-    )
-    const knowledgeRateLimit = readFileSync(
-      path.resolve(process.cwd(), '../api/services/knowledge_rate_limit_service.py'),
-      'utf8',
-    )
-    const backendMessages = [
-      ...[...wraps.matchAll(/abort\(\s*403,\s*"([^"]+)"/g)].map((match) => match[1]!),
-      ...[...knowledgeRateLimit.matchAll(/KnowledgeRateLimitExceededError\(\s*"([^"]+)"/g)].map(
-        (match) => match[1]!,
-      ),
-    ]
-
-    expect(Object.keys(planLimitMessages).sort()).toEqual([...new Set(backendMessages)].sort())
+    for (const message of currentPlanMessages) expect(raised).toContain(message)
     expect(Object.values(planLimitMessages).sort()).toEqual(
       Object.keys(requestErrors)
         .filter((key) => key.startsWith('planLimit.'))
@@ -142,16 +160,24 @@ describe('request error codes', () => {
   })
 
   it('matches every templated sentence the backend writes and translates it', () => {
-    for (const [code, [file, text]] of Object.entries(templateSources)) {
-      const source = readFileSync(path.resolve(process.cwd(), '..', file), 'utf8')
-      expect(source, `${file} no longer writes ${text}`).toContain(text)
-      const sample = text
-        .replace(/^f?"|"$/g, '')
-        .replace(/\{minutes\}/g, '5')
-        .replace(/\{[^}]+\}/g, 'sample')
-      expect(requestErrorTemplates[code as keyof typeof requestErrorTemplates].test(sample)).toBe(
-        true,
-      )
+    const samples: Record<string, string> = {}
+    for (const [code, [file, expression, sample]] of Object.entries(dynamicTemplates)) {
+      expect(source(file), file).toContain(expression)
+      samples[code] = sample
+    }
+    for (const file of ['identity/domain/email_token.go', 'identity/usecase/deletion.go']) {
+      const rateLimit = /Reject\(429, "([^"]+_rate_limit_exceeded)", "([^"]+)"\)/g
+      for (const match of source(file).matchAll(rateLimit)) samples[match[1]!] = match[2]!
+    }
+    // The retained Console returns a fixed duplicate-name error. Keep the historical
+    // parameterized sentence translatable for older deployments.
+    expect(source('knowledge/domain/dataset.go')).toContain(
+      '"dataset_name_duplicate", "The dataset name already exists. Please modify your dataset name."',
+    )
+    samples.dataset_name_duplicate = 'Dataset with name sample already exists.'
+    expect(Object.keys(samples).sort()).toEqual(Object.keys(requestErrorTemplates).sort())
+    for (const [code, pattern] of Object.entries(requestErrorTemplates)) {
+      expect(samples[code], code).toMatch(pattern)
     }
     expect(
       Object.keys(requestErrors)
@@ -161,33 +187,17 @@ describe('request error codes', () => {
     ).toEqual(Object.keys(requestErrorTemplates).sort())
   })
 
-  it('translates every fixed forbidden reason the console and web app backends raise', () => {
-    const roots = [
-      'api/controllers/console',
-      'api/controllers/web',
-      'api/controllers/files',
-      'api/libs',
-      'api/services',
-      'api/core',
+  it('accounts for every fixed forbidden reason the console and web app raise', () => {
+    const expected = [
+      ...currentPlanMessages,
+      // Standalone WebApp login is no longer served.
+      ...Object.entries(forbiddenMessages)
+        .filter(([, key]) => key !== 'webAppOriginNotAllowed')
+        .map(([message]) => message),
+      defaultForbiddenDescription,
+      ...serverText,
     ]
-    const sources = roots.flatMap((root) => {
-      const dir = path.resolve(process.cwd(), '..', root)
-      return (readdirSync(dir, { recursive: true }) as string[])
-        .filter((file) => file.endsWith('.py') && !file.includes('tests'))
-        .map((file) => readFileSync(path.join(dir, file), 'utf8'))
-    })
-    sources.push(readFileSync(path.resolve(process.cwd(), '../api/app_factory.py'), 'utf8'))
-    const raised = new Set<string>()
-    const forbidden =
-      /(?:\bForbidden\(\s*(?:description=)?|\babort\(\s*403,\s*)(?:"([^"]+)"|'([^']+)')/g
-    for (const source of sources)
-      for (const match of source.matchAll(forbidden)) raised.add((match[1] ?? match[2])!)
-
-    const known = new Set<string>([
-      ...Object.keys(planLimitMessages),
-      ...Object.keys(forbiddenMessages),
-    ])
-    expect([...raised].filter((message) => !known.has(message)).sort()).toEqual([])
+    expect([...raised].sort()).toEqual(expected.sort())
     expect(Object.values(forbiddenMessages).sort()).toEqual(
       Object.keys(requestErrors)
         .filter((key) => key.startsWith('forbidden.'))
