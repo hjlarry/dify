@@ -131,7 +131,9 @@ func TestKnowledgeFSExternalCutover(t *testing.T) {
 	}
 
 	d.controlCommand("final-delta", "--input", controlFile(t, cutoverDelta(tenant, 5)))
-	activated := d.controlCommand(transitionArgs(tenant, "6", "cutover")...)
+	args := transitionArgs(tenant, "6", "cutover")
+	args[len(args)-1] = time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)
+	activated := d.controlCommand(args...)
 	if activated["phase"] != "cutover" {
 		t.Fatal(activated)
 	}
@@ -155,4 +157,23 @@ func TestKnowledgeFSExternalCutover(t *testing.T) {
 	if row["knowledge_space_id"] != remote || row["owner_account_id"] != owner || row["technical_status"] != "available" || summary["revision"] != float64(17) || summary["name"] != "Older workspace" {
 		t.Fatal(row)
 	}
+	d.controlCommand("smoke", "--tenant-id", tenant, "--expected-cas-version", "7", "--input", controlFile(t, smokeEvidence(tenant, owner)))
+	d.controlCommand(observationStart(tenant, "8")...)
+	d.controlCommand("observe", "--tenant-id", tenant, "--expected-cas-version", "9", "--observed-at", "2026-01-08T01:00:00Z")
+	paused := d.controlCommand("rollback", "--tenant-id", tenant, "--expected-cas-version", "10", "--at", "2026-01-09T00:00:00Z")
+	if paused["phase"] != "frozen" || paused["remote_activation_id"] != activationID || paused["feature_state"].(object)["legacy_acl_read_only"] != true {
+		t.Fatal(paused)
+	}
+	d.JSON("GET", "knowledge-fs/spaces", nil, 503)
+	args[4] = "11"
+	args[6] = "2026-01-09T01:00:00Z"
+	resumed := d.controlCommand(args...)
+	if resumed["remote_activation_id"] == activationID || resumed["rolled_back_at"] != nil || resumed["smoke_results"] != nil {
+		t.Fatal(resumed)
+	}
+	if err := pool.QueryRow(t.Context(), "SELECT activation_id,activation_revision FROM dify_integration_states WHERE tenant_id=$1", tenant).Scan(&activationID, &version); err != nil || version != 12 || activationID != resumed["remote_activation_id"] {
+		t.Fatal(err, version)
+	}
+	d.JSON("GET", "knowledge-fs/spaces", nil, 200)
+
 }

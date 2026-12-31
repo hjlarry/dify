@@ -233,6 +233,7 @@ type Querier interface {
 	BackfillControlPermission(ctx context.Context, arg BackfillControlPermissionParams) (int64, error)
 	BackfillControlPolicy(ctx context.Context, arg BackfillControlPolicyParams) error
 	BackfillControlRevision(ctx context.Context, arg BackfillControlRevisionParams) error
+	BeginCutoverObservation(ctx context.Context, arg BeginCutoverObservationParams) (int64, error)
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
@@ -705,6 +706,7 @@ type Querier interface {
 	FinishAppDeletion(ctx context.Context, arg FinishAppDeletionParams) (int64, error)
 	FinishChatflowMessage(ctx context.Context, arg FinishChatflowMessageParams) (int64, error)
 	FinishConversationDeletion(ctx context.Context, arg FinishConversationDeletionParams) (int64, error)
+	FinishCutoverObservation(ctx context.Context, arg FinishCutoverObservationParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
@@ -1190,6 +1192,9 @@ type Querier interface {
 	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
 	ParsingDocument(ctx context.Context, arg ParsingDocumentParams) error
 	PatchDataset(ctx context.Context, arg PatchDatasetParams) error
+	// Rollback stops product traffic only. The legacy ACL must stay read-only
+	// and the remote activation receipt remains part of the permanent audit.
+	PauseCutoverTraffic(ctx context.Context, arg PauseCutoverTrafficParams) (int64, error)
 	PendingAgentQuestions(ctx context.Context, arg PendingAgentQuestionsParams) ([]PendingAgentQuestionsRow, error)
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingArchiveDeletions(ctx context.Context) ([]PendingArchiveDeletionsRow, error)
@@ -1330,6 +1335,7 @@ type Querier interface {
 	RecordControlQuarantine(ctx context.Context, arg RecordControlQuarantineParams) error
 	RecordCutoverAnchor(ctx context.Context, arg RecordCutoverAnchorParams) error
 	RecordCutoverDelta(ctx context.Context, arg RecordCutoverDeltaParams) (int64, error)
+	RecordCutoverSmoke(ctx context.Context, arg RecordCutoverSmokeParams) (int64, error)
 	RecordEndUserHandoff(ctx context.Context, account string) error
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error)

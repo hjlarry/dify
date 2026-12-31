@@ -21,6 +21,9 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"smoke":                     runControlObservation,
+	"observe":                   runControlObservation,
+	"rollback":                  runControlObservation,
 	"freeze":                    runWorkspaceTransition,
 	"cutover":                   runWorkspaceTransition,
 	"final-delta":               runControlEvidence,
