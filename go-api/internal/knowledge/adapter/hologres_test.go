@@ -43,11 +43,11 @@ func TestHologresSDKIndexProperties(t *testing.T) {
 			t.Fatal(tc, spec)
 		}
 	}
-	if vec, err := holoVector([]float64{1, .3, -.5}); err != nil || vec != "{1,0.3,-0.5}" {
+	if vec, err := pgArrayVector([]float64{1, .3, -.5}); err != nil || vec != "{1,0.3,-0.5}" {
 		t.Fatal(vec, err)
 	}
 	for _, vec := range [][]float64{nil, {math.Inf(1)}} {
-		if _, err := holoVector(vec); err != domain.ErrEmbedding {
+		if _, err := pgArrayVector(vec); err != domain.ErrEmbedding {
 			t.Fatal(err)
 		}
 	}

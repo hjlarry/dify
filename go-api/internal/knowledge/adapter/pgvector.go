@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -255,4 +256,41 @@ func ensureVectorExtension(ctx context.Context, tx pgx.Tx, name string) error {
 	}
 	_, err := tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS "+pgx.Identifier{name}.Sanitize())
 	return err
+}
+
+func pgArrayVector(vec []float64) (string, error) {
+	raw, err := json.Marshal(vec)
+	if err != nil || len(vec) == 0 {
+		return "", domain.ErrEmbedding
+	}
+	raw[0], raw[len(raw)-1] = '{', '}'
+	return string(raw), nil
+}
+
+func missingVectorTable(err error) bool {
+	var sqlErr *pgconn.PgError
+	return errors.As(err, &sqlErr) && sqlErr.Code == "42P01"
+}
+
+func pgArrayResults(ctx context.Context, rows pgx.Rows, dataset string, q domain.VectorQuery) ([]domain.Point, error) {
+	defer rows.Close()
+	var out []domain.Point
+	for rows.Next() {
+		var p domain.Point
+		var id string
+		if err := rows.Scan(&id, &p.Content, &p.VectorMetadata, &p.Score); err != nil {
+			return nil, vectorDBError(ctx, err)
+		}
+		if id == "" || id != p.Node || p.Dataset != dataset || p.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Document) {
+			continue
+		}
+		if len(q.Vector) > 0 {
+			p.Score = 1 - p.Score
+			if p.Score < q.Threshold {
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+	return out, vectorDBError(ctx, rows.Err())
 }

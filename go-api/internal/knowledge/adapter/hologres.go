@@ -2,14 +2,11 @@ package adapter
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
@@ -99,7 +96,7 @@ func (v *Hologres) Upsert(ctx context.Context, k domain.Index, points []domain.P
 		values := make([]string, len(batch))
 		args := make([]any, 0, len(batch)*4)
 		for i, p := range batch {
-			vector, e := holoVector(p.Vector)
+			vector, e := pgArrayVector(p.Vector)
 			if e != nil {
 				return e
 			}
@@ -120,22 +117,8 @@ func (v *Hologres) Upsert(ctx context.Context, k domain.Index, points []domain.P
 	return nil
 }
 
-func holoVector(vec []float64) (string, error) {
-	raw, err := json.Marshal(vec)
-	if err != nil || len(vec) == 0 {
-		return "", domain.ErrEmbedding
-	}
-	raw[0], raw[len(raw)-1] = '{', '}'
-	return string(raw), nil
-}
-
 func (v *Hologres) StageMigrationPoints(ctx context.Context, k domain.Index, points []domain.Point) error {
 	return v.Upsert(ctx, k, points)
-}
-
-func holoMissing(err error) bool {
-	var sqlErr *pgconn.PgError
-	return errors.As(err, &sqlErr) && sqlErr.Code == "42P01"
 }
 
 func (v *Hologres) Delete(ctx context.Context, k domain.Index, ids []string) error {
@@ -147,7 +130,7 @@ func (v *Hologres) Delete(ctx context.Context, k domain.Index, ids []string) err
 		return err
 	}
 	_, err = db.Exec(ctx, "DELETE FROM "+table+" WHERE meta->>'dataset_id'=$1 AND id=ANY($2::text[])", k.Dataset, ids)
-	if holoMissing(err) {
+	if missingVectorTable(err) {
 		return nil
 	}
 	return vectorDBError(ctx, err)
@@ -165,7 +148,7 @@ func (v *Hologres) VerifyAndPrune(ctx context.Context, k domain.Index, ids []str
 	// deletion itself with the full expected count, then verify the survivors.
 	exact := "SELECT count(*) FROM " + table + " WHERE meta->>'dataset_id'=$1 AND id=ANY($2::text[]) AND meta->>'doc_id'=id AND meta->>'document_id'<>''"
 	_, err = db.Exec(ctx, "DELETE FROM "+table+" WHERE meta->>'dataset_id'=$1 AND NOT (id=ANY($2::text[])) AND ("+exact+")=$3", k.Dataset, ids, len(ids))
-	if len(ids) == 0 && holoMissing(err) {
+	if len(ids) == 0 && missingVectorTable(err) {
 		return nil
 	}
 	if err != nil {
@@ -194,7 +177,7 @@ func (v *Hologres) Search(ctx context.Context, k domain.Index, q domain.VectorQu
 	// as its final column when return_all_columns is set.
 	expr, arg, filter, order := "TEXT_SEARCH(text,$1)", q.Text, " AND TEXT_SEARCH(text,$1)>0", " DESC"
 	if len(q.Vector) > 0 {
-		arg, err = holoVector(q.Vector)
+		arg, err = pgArrayVector(q.Vector)
 		if err != nil {
 			return nil, err
 		}
@@ -203,30 +186,11 @@ func (v *Hologres) Search(ctx context.Context, k domain.Index, q domain.VectorQu
 	stmt := "SELECT id,text,meta," + expr + " AS rank_value FROM " + table + " WHERE meta->>'dataset_id'=$2" + filter +
 		" AND ($3::text[] IS NULL OR meta->>'document_id'=ANY($3::text[])) ORDER BY rank_value" + order + " LIMIT $4"
 	rows, err := db.Query(ctx, stmt, arg, k.Dataset, q.Documents, q.Limit)
-	if holoMissing(err) {
+	if missingVectorTable(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, vectorDBError(ctx, err)
 	}
-	defer rows.Close()
-	var out []domain.Point
-	for rows.Next() {
-		var p domain.Point
-		var id string
-		if err := rows.Scan(&id, &p.Content, &p.VectorMetadata, &p.Score); err != nil {
-			return nil, vectorDBError(ctx, err)
-		}
-		if id == "" || id != p.Node || p.Dataset != k.Dataset || p.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Document) {
-			continue
-		}
-		if len(q.Vector) > 0 {
-			p.Score = 1 - p.Score
-			if p.Score < q.Threshold {
-				continue
-			}
-		}
-		out = append(out, p)
-	}
-	return out, vectorDBError(ctx, rows.Err())
+	return pgArrayResults(ctx, rows, k.Dataset, q)
 }

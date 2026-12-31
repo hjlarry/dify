@@ -229,6 +229,10 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			Hybrid: !strings.EqualFold(os.Getenv("MILVUS_ENABLE_HYBRID_SEARCH"), "false"), Analyzer: os.Getenv("MILVUS_ANALYZER_PARAMS"),
 			Secure: strings.EqualFold(os.Getenv("MILVUS_SECURE"), "true"), ServerPEM: os.Getenv("MILVUS_SERVER_PEM_PATH"), ServerName: os.Getenv("MILVUS_SERVER_NAME"),
 		},
+		"analyticdb": &adapter.AnalyticSQL{
+			VectorDatabase: adapter.VectorDatabase{Host: os.Getenv("ANALYTICDB_HOST"), Port: setting("ANALYTICDB_PORT", 5432), User: os.Getenv("ANALYTICDB_ACCOUNT"),
+				Password: os.Getenv("ANALYTICDB_PASSWORD"), Database: "knowledgebase", Min: setting("ANALYTICDB_MIN_CONNECTION", 1), Max: setting("ANALYTICDB_MAX_CONNECTION", 5)},
+			Namespace: cmp.Or(os.Getenv("ANALYTICDB_NAMESPACE"), "dify")},
 		"hologres": &adapter.Hologres{
 			VectorDatabase: adapter.VectorDatabase{Host: os.Getenv("HOLOGRES_HOST"), Port: setting("HOLOGRES_PORT", 80),
 				User: os.Getenv("HOLOGRES_ACCESS_KEY_ID"), Password: os.Getenv("HOLOGRES_ACCESS_KEY_SECRET"), Database: os.Getenv("HOLOGRES_DATABASE"),
