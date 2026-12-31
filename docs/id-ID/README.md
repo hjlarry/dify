@@ -107,24 +107,24 @@ Coba prompt terjemahan yang sama pada berbagai model. Gunakan variabel untuk tek
 
 Anda memerlukan setidaknya 2 inti CPU dan RAM 4 GiB. Pastikan daemon [Docker](https://docs.docker.com/get-docker/) berjalan serta Docker Compose v2.35.0 atau yang lebih baru dan OpenSSL sudah terpasang.
 
-Untuk **instalasi baru**, jalankan perintah berikut dari direktori utama repositori. Jika Anda memperbarui instalasi yang sudah ada, pertahankan berkas `.env` saat ini dan ikuti [panduan pembaruan](../../docker/README.md#review-configuration-after-an-upgrade).
+Untuk **instalasi baru**, jalankan perintah berikut dari direktori utama repositori. Jika Anda memperbarui instalasi yang sudah ada, pertahankan berkas `.env` saat ini dan ikuti [panduan pembaruan](../../docker/README.md#upgrade-from-1211).
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-Di berkas `.env`, isi `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` dengan token yang baru dibuat. Biarkan nilai bawaan `COMPOSE_PROFILES` untuk menggunakan layanan yang disertakan. Dari direktori `docker` yang sama, jalankan layanan dan periksa statusnya.
+Simpan salinan cadangan berkas `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env` di tempat yang aman.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-Setelah layanan siap, buka [http://localhost/install](http://localhost/install) untuk menyelesaikan penyiapan. Layanan `init_permissions` hanya berjalan sekali dan seharusnya berhenti dengan kode `0`.
+Setelah layanan siap, buka [http://localhost/install](http://localhost/install) untuk menyelesaikan penyiapan. Layanan `init_permissions` dan `migrate` berjalan satu kali dan seharusnya selesai dengan kode keluar `0`.
 
-[Konfigurasi Docker](../../docker/README.md#configure-dify) · [Pemecahan masalah](../../docker/README.md#troubleshoot-setup-and-configuration) · [Pengaturan lanjutan](../ADVANCED_SETUP.md) · [Jalankan dari kode sumber](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Konfigurasi Docker](../../docker/README.md#configure-dify) · [Pemecahan masalah](../../docker/README.md#troubleshoot-setup-and-configuration) · [Pengaturan lanjutan](../ADVANCED_SETUP.md) · [Jalankan dari kode sumber](../../go-api/README.md#run-from-source)
 
 Jalankan Dify Community Edition di infrastruktur Anda sendiri dengan Docker Compose. Untuk SSO, akses berbasis peran, dan dukungan khusus, lihat [Dify Enterprise](https://dify.ai/dify-enterprise).
 

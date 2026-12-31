@@ -107,24 +107,24 @@
 
 आपको कम से कम 2 CPU कोर और 4 GiB RAM की ज़रूरत होगी। [Docker](https://docs.docker.com/get-docker/) डेमन चालू रखें और Docker Compose v2.35.0 या इसके बाद का संस्करण और OpenSSL इंस्टॉल करें।
 
-**नई इंस्टॉलेशन** के लिए रिपॉज़िटरी की रूट डायरेक्टरी से ये कमांड चलाएँ। अपग्रेड करते समय अपनी मौजूदा `.env` फ़ाइल बनाए रखें और [अपग्रेड गाइड](../../docker/README.md#review-configuration-after-an-upgrade) के निर्देशों का पालन करें।
+**नई इंस्टॉलेशन** के लिए रिपॉज़िटरी की रूट डायरेक्टरी से ये कमांड चलाएँ। अपग्रेड करते समय अपनी मौजूदा `.env` फ़ाइल बनाए रखें और [अपग्रेड गाइड](../../docker/README.md#upgrade-from-1211) के निर्देशों का पालन करें।
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-`.env` में `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` का मान अभी जनरेट किए गए टोकन पर सेट करें। साथ में दी गई सेवाओं के लिए `COMPOSE_PROFILES` का डिफ़ॉल्ट मान बनाए रखें। उसी `docker` डायरेक्टरी से सेवाएँ शुरू करें और उनकी स्थिति जाँचें।
+इन फ़ाइलों की बैकअप प्रतियाँ सुरक्षित रखें `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env`।
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-सेवाएँ तैयार होने पर [http://localhost/install](http://localhost/install) खोलें और सेटअप पूरा करें। एक बार चलने वाली सेवा `init_permissions` को एग्ज़िट कोड `0` के साथ बंद हो जाना चाहिए।
+सेवाएँ तैयार होने पर [http://localhost/install](http://localhost/install) खोलें और सेटअप पूरा करें। `init_permissions` और `migrate` एक बार चलते हैं और सफल होने पर `0` कोड के साथ समाप्त होते हैं।
 
-[Docker कॉन्फ़िगरेशन](../../docker/README.md#configure-dify) · [समस्या निवारण](../../docker/README.md#troubleshoot-setup-and-configuration) · [उन्नत सेटअप](ADVANCED_SETUP.md) · [सोर्स कोड से चलाएँ](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Docker कॉन्फ़िगरेशन](../../docker/README.md#configure-dify) · [समस्या निवारण](../../docker/README.md#troubleshoot-setup-and-configuration) · [उन्नत सेटअप](ADVANCED_SETUP.md) · [सोर्स कोड से चलाएँ](../../go-api/README.md#run-from-source)
 
 Docker Compose की मदद से अपने इन्फ़्रास्ट्रक्चर पर Dify Community Edition चलाएँ। सिंगल साइन-ऑन (SSO), भूमिका के आधार पर ऐक्सेस और समर्पित सहायता के लिए [Dify Enterprise](https://dify.ai/dify-enterprise) देखें।
 

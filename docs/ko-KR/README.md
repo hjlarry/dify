@@ -107,24 +107,24 @@
 
 CPU 코어 2개 이상과 메모리 4 GiB 이상이 필요합니다. [Docker](https://docs.docker.com/get-docker/) 데몬이 실행 중이고 Docker Compose v2.35.0 이상과 OpenSSL이 설치되어 있는지 확인하세요.
 
-**새로 설치**하는 경우 저장소 루트 디렉터리에서 다음 명령을 실행하세요. 업그레이드하는 경우 기존 `.env` 파일을 유지하고 [업그레이드 가이드](../../docker/README.md#review-configuration-after-an-upgrade)를 따르세요.
+**새로 설치**하는 경우 저장소 루트 디렉터리에서 다음 명령을 실행하세요. 업그레이드하는 경우 기존 `.env` 파일을 유지하고 [업그레이드 가이드](../../docker/README.md#upgrade-from-1211)를 따르세요.
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-`.env` 파일의 `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`에 방금 생성한 값을 입력하세요. 함께 제공되는 서비스를 사용하려면 `COMPOSE_PROFILES`의 기본값을 유지하세요. 같은 `docker` 디렉터리에서 서비스를 시작하고 상태를 확인하세요.
+생성된 `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env` 파일을 안전한 곳에 백업하세요.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-서비스가 준비되면 [http://localhost/install](http://localhost/install)을 열어 초기 설정을 마치세요. `init_permissions` 서비스는 한 번만 실행되며 종료 코드가 `0`이면 정상입니다.
+서비스가 준비되면 [http://localhost/install](http://localhost/install)을 열어 초기 설정을 마치세요. `init_permissions`와 `migrate`는 한 번만 실행되며 정상적으로 완료되면 종료 코드 `0`을 반환합니다.
 
-[Docker 설정](../../docker/README.md#configure-dify) · [문제 해결](../../docker/README.md#troubleshoot-setup-and-configuration) · [고급 설정](ADVANCED_SETUP.md) · [소스 코드에서 실행](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Docker 설정](../../docker/README.md#configure-dify) · [문제 해결](../../docker/README.md#troubleshoot-setup-and-configuration) · [고급 설정](ADVANCED_SETUP.md) · [소스 코드에서 실행](../../go-api/README.md#run-from-source)
 
 Docker Compose로 자체 인프라에서 Dify Community Edition을 실행할 수 있습니다. 싱글 사인온(SSO), 역할 기반 접근 제어, 전담 지원이 필요하다면 [Dify Enterprise](https://dify.ai/dify-enterprise)를 살펴보세요.
 

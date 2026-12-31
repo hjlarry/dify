@@ -107,24 +107,24 @@ Test a translation prompt with different models. Use variables for the text and 
 
 You need at least 2 CPU cores and 4 GiB of RAM, a running [Docker](https://docs.docker.com/get-docker/) daemon, Docker Compose v2.35.0 or later, and OpenSSL.
 
-For a **new installation**, run these commands from the repository root. If you're upgrading, keep your existing `.env` and follow the [upgrade guide](docker/README.md#review-configuration-after-an-upgrade).
+For a **new installation**, run these commands from the repository root. If you're upgrading, keep your existing `.env` and follow the [upgrade guide](docker/README.md#upgrade-from-1211).
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-Set `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` in `.env` to the generated value. Keep the default `COMPOSE_PROFILES` for the bundled services. From the same `docker` directory, start the services and check their status.
+Keep a private backup of `.env`, `envs/core-services/api-worker.env`, and `envs/core-services/dify-agent.env`. Keep the default `COMPOSE_PROFILES` to use the bundled services.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-Once the services are ready, open [http://localhost/install](http://localhost/install) to finish setup. The one-time `init_permissions` service should exit with code `0`.
+Once the services are ready, open [http://localhost/install](http://localhost/install) to finish setup. The one-time `init_permissions` and `migrate` services should both exit with status `0`.
 
-[Docker configuration](docker/README.md#configure-dify) · [Troubleshooting](docker/README.md#troubleshoot-setup-and-configuration) · [Advanced setup](docs/ADVANCED_SETUP.md) · [Run from source](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Docker configuration](docker/README.md#configure-dify) · [Troubleshooting](docker/README.md#troubleshoot-setup-and-configuration) · [Advanced setup](docs/ADVANCED_SETUP.md) · [Run from source](go-api/README.md#run-from-source)
 
 Run Dify Community Edition on your own infrastructure with Docker Compose. For SSO, role-based access, and dedicated support, see [Dify Enterprise](https://dify.ai/dify-enterprise).
 

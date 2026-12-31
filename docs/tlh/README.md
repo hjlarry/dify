@@ -107,24 +107,24 @@ ghantoHmey pIm tIwaH. HochvaD mughmeH 'IStegh rap yInob. ghItlh Hol je DawIvmeH 
 
 2 CPU cores, 4 GiB RAM je bIH rav'e'. QapnIStaH [Docker](https://docs.docker.com/get-docker/) daemon. Docker Compose (v2.35.0+) OpenSSL je DapoQ.
 
-**DaH Dify DajomchoHchugh**, repository rootDaq 'ISteghmeyvam tIpab. Dify Dajompu'chugh, `.env`lIj yIpol 'ej [choHmeH mIw](../../docker/README.md#review-configuration-after-an-upgrade) yIpab.
+**DaH Dify DajomchoHchugh**, repository rootDaq 'ISteghmeyvam tIpab. Dify Dajompu'chugh, `.env`lIj yIpol 'ej [choHmeH mIw](../../docker/README.md#upgrade-from-1211) yIpab.
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-`.env` yIpoSmoH. `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`vaD ngoq lIngpu'bogh OpenSSL yInob. pat motlh Dalo'chugh, `COMPOSE_PROFILES` yIchoHQo'. `docker`Daq toy'wI'mey tIchu' 'ej Dotlhchaj yInuD.
+`./init-env` → `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env`. pat motlh Dalo'chugh, `COMPOSE_PROFILES` yIchoHQo'.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-QapDI' toy'wI'mey, [http://localhost/install](http://localhost/install) yIpoSmoH 'ej mIw yIrInmoH. wa'logh neH Qap `init_permissions`. mevDI', ngoq `0` nobnIS.
+QapDI' toy'wI'mey, [http://localhost/install](http://localhost/install) yIpoSmoH 'ej mIw yIrInmoH. wa'logh neH Qap `init_permissions` `migrate` je. mevDI', ngoq `0` nobnIS.
 
-[Docker yIcher](../../docker/README.md#configure-dify) · [Qaghmey tItI'](../../docker/README.md#troubleshoot-setup-and-configuration) · [latlh DuHmey](ADVANCED_SETUP.md) · [ngoq yIlo'](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Docker yIcher](../../docker/README.md#configure-dify) · [Qaghmey tItI'](../../docker/README.md#troubleshoot-setup-and-configuration) · [latlh DuHmey](ADVANCED_SETUP.md) · [ngoq yIlo'](../../go-api/README.md#run-from-source)
 
 turwI'lIjDaq Dify Community Edition DaQapmoHmeH Docker Compose yIlo'. SSO, RBAC, QaH le' je DapoQchugh, [Dify Enterprise](https://dify.ai/dify-enterprise) yInuD.
 

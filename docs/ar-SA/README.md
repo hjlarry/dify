@@ -109,32 +109,32 @@
 
 تحتاج إلى معالج بنواتين على الأقل وذاكرة وصول عشوائي بسعة 4 GiB على الأقل. تأكّد من تشغيل خدمة [Docker](https://docs.docker.com/get-docker/) وتثبيت Docker Compose بالإصدار v2.35.0 أو أحدث، بالإضافة إلى OpenSSL.
 
-عند إجراء **تثبيت جديد**، نفّذ الأوامر التالية من المجلّد الجذر للمستودع. إذا كنت تجري ترقية، فاحتفظ بملف `.env` الحالي واتبع [دليل الترقية](../../docker/README.md#review-configuration-after-an-upgrade).
+عند إجراء **تثبيت جديد**، نفّذ الأوامر التالية من المجلّد الجذر للمستودع. إذا كنت تجري ترقية، فاحتفظ بملف `.env` الحالي واتبع [دليل الترقية](../../docker/README.md#upgrade-from-1211).
 
 <div dir="ltr">
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
 </div>
 
-في ملف `.env`، عيّن القيمة التي أنشأتها للمتغيّر `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`. اترك القيمة الافتراضية للمتغيّر `COMPOSE_PROFILES` لاستخدام الخدمات المضمّنة. من مجلّد `docker` نفسه، شغّل الخدمات وتحقّق من حالتها.
+احتفظ بنسخة احتياطية آمنة من الملفات التالية `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env`.
 
 <div dir="ltr">
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
 </div>
 
-عندما تصبح الخدمات جاهزة، افتح [http://localhost/install](http://localhost/install) لإكمال الإعداد. تعمل خدمة `init_permissions` مرة واحدة ويُفترض أن تنتهي برمز الخروج `0`.
+عندما تصبح الخدمات جاهزة، افتح [http://localhost/install](http://localhost/install) لإكمال الإعداد. تعمل الخدمتان `init_permissions` و`migrate` مرة واحدة، ويُفترض أن تنتهيا برمز الخروج `0`.
 
-[إعداد Docker](../../docker/README.md#configure-dify) · [استكشاف الأخطاء وإصلاحها](../../docker/README.md#troubleshoot-setup-and-configuration) · [الإعدادات المتقدّمة](ADVANCED_SETUP.md) · [التشغيل من الشيفرة المصدرية](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[إعداد Docker](../../docker/README.md#configure-dify) · [استكشاف الأخطاء وإصلاحها](../../docker/README.md#troubleshoot-setup-and-configuration) · [الإعدادات المتقدّمة](ADVANCED_SETUP.md) · [التشغيل من الشيفرة المصدرية](../../go-api/README.md#run-from-source)
 
 شغّل Dify Community Edition على بنيتك التحتية باستخدام Docker Compose. للحصول على تسجيل الدخول الموحّد والتحكّم في الوصول حسب الدور والدعم المخصّص، اطّلع على [Dify Enterprise](https://dify.ai/dify-enterprise).
 

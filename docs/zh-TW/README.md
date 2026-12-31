@@ -107,24 +107,24 @@
 
 至少需要 2 個 CPU 核心和 4 GiB 記憶體。請確認 [Docker](https://docs.docker.com/get-docker/) 常駐程式正在執行，並安裝 Docker Compose v2.35.0 或更新版本以及 OpenSSL。
 
-**全新安裝**時，請在儲存庫根目錄執行以下指令。如果要升級現有部署，請保留原本的 `.env` 檔案，並按照[升級指南](../../docker/README.md#review-configuration-after-an-upgrade)操作。
+**全新安裝**時，請在儲存庫根目錄執行以下指令。如果要升級現有部署，請保留原本的 `.env` 檔案，並按照[升級指南](../../docker/README.md#upgrade-from-1211)操作。
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-在 `.env` 中，將 `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` 設為剛才產生的值。使用隨附的服務時，請保留 `COMPOSE_PROFILES` 的預設值。接著在同一個 `docker` 目錄中啟動服務並檢查狀態。
+請妥善備份產生的 `.env`、`envs/core-services/api-worker.env`、`envs/core-services/dify-agent.env`。使用隨附的服務時，請保留 `COMPOSE_PROFILES` 的預設值。
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-服務就緒後，開啟 [http://localhost/install](http://localhost/install) 完成初始設定。`init_permissions` 服務只會執行一次，結束代碼為 `0` 表示正常。
+服務就緒後，開啟 [http://localhost/install](http://localhost/install) 完成初始設定。`init_permissions` 和 `migrate` 都是一次性工作，正常完成時結束代碼均為 `0`。
 
-[Docker 設定](../../docker/README.md#configure-dify) · [疑難排解](../../docker/README.md#troubleshoot-setup-and-configuration) · [進階設定](ADVANCED_SETUP.md) · [從原始碼執行](https://docs.dify.ai/zh/self-host/deploy/advanced-deployments/local-source-code)
+[Docker 設定](../../docker/README.md#configure-dify) · [疑難排解](../../docker/README.md#troubleshoot-setup-and-configuration) · [進階設定](ADVANCED_SETUP.md) · [從原始碼執行](../../go-api/README.md#run-from-source)
 
 使用 Docker Compose 在自己的基礎設施上部署 Dify 社群版。如需單一登入（SSO）、角色型存取控制或專屬支援，請參閱 [Dify Enterprise](https://dify.ai/dify-enterprise)。
 

@@ -107,24 +107,24 @@ Thử cùng một câu lệnh dịch với nhiều mô hình. Dùng biến cho v
 
 Bạn cần ít nhất 2 lõi CPU và 4 GiB RAM. Hãy đảm bảo dịch vụ [Docker](https://docs.docker.com/get-docker/) đang chạy và bạn đã cài đặt Docker Compose v2.35.0 trở lên cùng với OpenSSL.
 
-Để **cài đặt mới**, hãy chạy các lệnh sau từ thư mục gốc của kho mã. Nếu đang nâng cấp, hãy giữ lại tệp `.env` hiện có và làm theo [hướng dẫn nâng cấp](../../docker/README.md#review-configuration-after-an-upgrade).
+Để **cài đặt mới**, hãy chạy các lệnh sau từ thư mục gốc của kho mã. Nếu đang nâng cấp, hãy giữ lại tệp `.env` hiện có và làm theo [hướng dẫn nâng cấp](../../docker/README.md#upgrade-from-1211).
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-Trong tệp `.env`, đặt `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` thành giá trị vừa tạo. Giữ nguyên giá trị mặc định của `COMPOSE_PROFILES` để sử dụng các dịch vụ đi kèm. Từ cùng thư mục `docker`, khởi động các dịch vụ và kiểm tra trạng thái.
+Hãy lưu bản sao dự phòng của các tệp `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env` ở nơi an toàn.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-Khi các dịch vụ đã sẵn sàng, mở [http://localhost/install](http://localhost/install) để hoàn tất thiết lập. Dịch vụ `init_permissions` chỉ chạy một lần và sẽ kết thúc với mã thoát `0`.
+Khi các dịch vụ đã sẵn sàng, mở [http://localhost/install](http://localhost/install) để hoàn tất thiết lập. Hai dịch vụ `init_permissions` và `migrate` chỉ chạy một lần và phải kết thúc với mã thoát `0`.
 
-[Cấu hình Docker](../../docker/README.md#configure-dify) · [Khắc phục sự cố](../../docker/README.md#troubleshoot-setup-and-configuration) · [Thiết lập nâng cao](ADVANCED_SETUP.md) · [Chạy từ mã nguồn](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Cấu hình Docker](../../docker/README.md#configure-dify) · [Khắc phục sự cố](../../docker/README.md#troubleshoot-setup-and-configuration) · [Thiết lập nâng cao](ADVANCED_SETUP.md) · [Chạy từ mã nguồn](../../go-api/README.md#run-from-source)
 
 Chạy Dify Community Edition trên hạ tầng của bạn bằng Docker Compose. Nếu cần đăng nhập một lần (SSO), phân quyền theo vai trò và hỗ trợ riêng, hãy xem [Dify Enterprise](https://dify.ai/dify-enterprise).
 

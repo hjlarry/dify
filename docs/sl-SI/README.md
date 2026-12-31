@@ -107,24 +107,24 @@ Preizkusite isti poziv za prevajanje z različnimi modeli. Za izvirno besedilo i
 
 Potrebujete vsaj 2 procesorski jedri in 4 GiB pomnilnika RAM, delujočo storitev [Docker](https://docs.docker.com/get-docker/) v ozadju, Docker Compose v2.35.0 ali novejšo različico in OpenSSL.
 
-Za **novo namestitev** zaženite te ukaze v korenskem imeniku repozitorija. Če nameščate nadgradnjo, ohranite obstoječo datoteko `.env` in sledite [navodilom za nadgradnjo](../../docker/README.md#review-configuration-after-an-upgrade).
+Za **novo namestitev** zaženite te ukaze v korenskem imeniku repozitorija. Če nameščate nadgradnjo, ohranite obstoječo datoteko `.env` in sledite [navodilom za nadgradnjo](../../docker/README.md#upgrade-from-1211).
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-Spremenljivki `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` v datoteki `.env` dodelite ustvarjeno vrednost. Za priložene storitve ohranite privzeto vrednost spremenljivke `COMPOSE_PROFILES`. V istem imeniku `docker` zaženite storitve in preverite njihovo stanje.
+Varnostne kopije ustvarjenih datotek `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env` hranite na varnem mestu.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-Ko so storitve pripravljene, odprite [http://localhost/install](http://localhost/install) in dokončajte nastavitev. Storitev `init_permissions` se izvede samo enkrat in naj bi se končala z izhodno kodo `0`.
+Ko so storitve pripravljene, odprite [http://localhost/install](http://localhost/install) in dokončajte nastavitev. Storitvi `init_permissions` in `migrate` se zaženeta enkrat in se morata končati z izhodno kodo `0`.
 
-[Nastavitve Dockerja](../../docker/README.md#configure-dify) · [Odpravljanje težav](../../docker/README.md#troubleshoot-setup-and-configuration) · [Napredne nastavitve](ADVANCED_SETUP.md) · [Zagon iz izvorne kode](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Nastavitve Dockerja](../../docker/README.md#configure-dify) · [Odpravljanje težav](../../docker/README.md#troubleshoot-setup-and-configuration) · [Napredne nastavitve](ADVANCED_SETUP.md) · [Zagon iz izvorne kode](../../go-api/README.md#run-from-source)
 
 Z orodjem Docker Compose zaženite Dify Community Edition na lastni infrastrukturi. Za enotno prijavo (SSO), nadzor dostopa na podlagi vlog in namensko podporo si oglejte [Dify Enterprise](https://dify.ai/dify-enterprise).
 

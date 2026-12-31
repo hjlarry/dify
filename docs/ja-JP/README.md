@@ -107,24 +107,24 @@
 
 最低でも CPU 2 コアと 4 GiB のメモリが必要です。[Docker](https://docs.docker.com/get-docker/) デーモンが起動していることと、Docker Compose v2.35.0 以降および OpenSSL がインストールされていることを確認してください。
 
-**新規インストール**の場合は、リポジトリのルートディレクトリで以下のコマンドを実行します。アップグレードする場合は、既存の `.env` を残し、[アップグレードガイド](../../docker/README.md#review-configuration-after-an-upgrade)に従ってください。
+**新規インストール**の場合は、リポジトリのルートディレクトリで以下のコマンドを実行します。アップグレードする場合は、既存の `.env` を残し、[アップグレードガイド](../../docker/README.md#upgrade-from-1211)に従ってください。
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-`.env` の `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` に、先ほど生成した値を設定します。同梱のサービスを使う場合は、`COMPOSE_PROFILES` の既定値を変更しないでください。同じ `docker` ディレクトリでサービスを起動し、状態を確認します。
+生成された `.env`、`envs/core-services/api-worker.env`、`envs/core-services/dify-agent.env` のバックアップは安全な場所に保管してください。
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-サービスの準備が整ったら、[http://localhost/install](http://localhost/install) を開いて初期設定を完了します。`init_permissions` サービスは一度だけ実行され、終了コード `0` で正常に終了します。
+サービスの準備が整ったら、[http://localhost/install](http://localhost/install) を開いて初期設定を完了します。`init_permissions` と `migrate` は一度だけ実行され、正常に終了すると終了コード `0` を返します。
 
-[Docker の設定](../../docker/README.md#configure-dify) · [トラブルシューティング](../../docker/README.md#troubleshoot-setup-and-configuration) · [詳細設定](ADVANCED_SETUP.md) · [ソースコードからの実行](https://docs.dify.ai/ja/self-host/deploy/advanced-deployments/local-source-code)
+[Docker の設定](../../docker/README.md#configure-dify) · [トラブルシューティング](../../docker/README.md#troubleshoot-setup-and-configuration) · [詳細設定](ADVANCED_SETUP.md) · [ソースコードからの実行](../../go-api/README.md#run-from-source)
 
 Docker Compose を使えば、自分の環境で Dify Community Edition を実行できます。シングルサインオン（SSO）、ロールベースのアクセス制御、専任サポートが必要な場合は [Dify Enterprise](https://dify.ai/dify-enterprise) をご覧ください。
 

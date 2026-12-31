@@ -107,24 +107,24 @@ Aynı çeviri istemini farklı modellerle deneyin. Kaynak metin ve hedef dil iç
 
 En az 2 CPU çekirdeğine ve 4 GiB RAM'e ihtiyacınız var. [Docker](https://docs.docker.com/get-docker/) arka plan hizmetinin çalıştığından, Docker Compose v2.35.0 veya daha yeni bir sürümün ve OpenSSL'in kurulu olduğundan emin olun.
 
-**Yeni kurulum** için aşağıdaki komutları deponun kök dizininden çalıştırın. Sürüm yükseltiyorsanız mevcut `.env` dosyanızı koruyun ve [yükseltme kılavuzunu](../../docker/README.md#review-configuration-after-an-upgrade) izleyin.
+**Yeni kurulum** için aşağıdaki komutları deponun kök dizininden çalıştırın. Sürüm yükseltiyorsanız mevcut `.env` dosyanızı koruyun ve [yükseltme kılavuzunu](../../docker/README.md#upgrade-from-1211) izleyin.
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-`.env` dosyasında `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` değişkenine oluşturduğunuz değeri atayın. Pakete dâhil hizmetler için `COMPOSE_PROFILES` değişkeninin varsayılan değerini koruyun. Aynı `docker` dizininden hizmetleri başlatın ve durumlarını kontrol edin.
+Oluşturulan `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env` dosyalarının yedeklerini güvenli bir yerde saklayın.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-Hizmetler hazır olduğunda kurulumu tamamlamak için [http://localhost/install](http://localhost/install) adresini açın. Yalnızca bir kez çalışan `init_permissions` hizmetinin `0` koduyla sonlanması beklenir.
+Hizmetler hazır olduğunda kurulumu tamamlamak için [http://localhost/install](http://localhost/install) adresini açın. `init_permissions` ve `migrate` hizmetleri yalnızca bir kez çalışır ve `0` çıkış koduyla tamamlanmalıdır.
 
-[Docker yapılandırması](../../docker/README.md#configure-dify) · [Sorun giderme](../../docker/README.md#troubleshoot-setup-and-configuration) · [Gelişmiş kurulum](ADVANCED_SETUP.md) · [Kaynak koddan çalıştırma](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Docker yapılandırması](../../docker/README.md#configure-dify) · [Sorun giderme](../../docker/README.md#troubleshoot-setup-and-configuration) · [Gelişmiş kurulum](ADVANCED_SETUP.md) · [Kaynak koddan çalıştırma](../../go-api/README.md#run-from-source)
 
 Dify Community Edition'ı Docker Compose ile kendi altyapınızda çalıştırın. Tek oturum açma (SSO), rol tabanlı erişim ve özel destek için [Dify Enterprise](https://dify.ai/dify-enterprise) sürümünü inceleyin.
 

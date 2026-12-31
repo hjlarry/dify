@@ -107,24 +107,24 @@ Testez le même prompt de traduction avec différents modèles. Utilisez des var
 
 Prévoyez au moins 2 cœurs de processeur et 4 GiB de RAM. Vous aurez également besoin du démon [Docker](https://docs.docker.com/get-docker/) en cours d’exécution, de Docker Compose v2.35.0 ou version ultérieure et d’OpenSSL.
 
-Pour une **nouvelle installation**, exécutez ces commandes à la racine du dépôt. Pour une mise à niveau, conservez votre fichier `.env` et suivez le [guide de mise à niveau](../../docker/README.md#review-configuration-after-an-upgrade).
+Pour une **nouvelle installation**, exécutez ces commandes à la racine du dépôt. Pour une mise à niveau, conservez votre fichier `.env` et suivez le [guide de mise à niveau](../../docker/README.md#upgrade-from-1211).
 
 ```bash
 cd docker
-cp .env.example .env
-openssl rand -hex 32
+./init-env
+docker compose config --quiet
 ```
 
-Attribuez la valeur générée à `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` dans le fichier `.env`. Conservez la valeur par défaut de `COMPOSE_PROFILES` pour les services inclus. Depuis le même répertoire `docker`, démarrez les services et vérifiez leur état.
+Conservez une sauvegarde sécurisée des fichiers générés `.env`, `envs/core-services/api-worker.env`, `envs/core-services/dify-agent.env`.
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 docker compose ps --all
 ```
 
-Une fois les services prêts, ouvrez [http://localhost/install](http://localhost/install) pour terminer la configuration. Le service `init_permissions` ne s’exécute qu’une fois et doit se terminer avec le code `0`.
+Une fois les services prêts, ouvrez [http://localhost/install](http://localhost/install) pour terminer la configuration. Les services `init_permissions` et `migrate` s’exécutent une seule fois et doivent se terminer avec le code `0`.
 
-[Configuration de Docker](../../docker/README.md#configure-dify) · [Dépannage](../../docker/README.md#troubleshoot-setup-and-configuration) · [Configuration avancée](ADVANCED_SETUP.md) · [Exécution à partir du code source](https://docs.dify.ai/en/self-host/deploy/advanced-deployments/local-source-code)
+[Configuration de Docker](../../docker/README.md#configure-dify) · [Dépannage](../../docker/README.md#troubleshoot-setup-and-configuration) · [Configuration avancée](ADVANCED_SETUP.md) · [Exécution à partir du code source](../../go-api/README.md#run-from-source)
 
 Déployez Dify Community Edition sur votre propre infrastructure avec Docker Compose. Pour bénéficier de l’authentification unique (SSO), du contrôle d’accès par rôle et d’une assistance dédiée, consultez [Dify Enterprise](https://dify.ai/dify-enterprise).
 
