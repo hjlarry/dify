@@ -68,6 +68,10 @@ func TestLocalRBAC(t *testing.T) {
 	if binding, err := e.BoundRoles(ctx, tenant, actor, member, "zh"); err != nil || len(binding.Roles) != 1 {
 		t.Fatal("bind read", err)
 	}
+	unbound := uuid.NewString()
+	if batch, err := e.BatchBoundRoles(ctx, tenant, actor, []string{member, unbound}); err != nil || len(batch) != 2 || len(batch[member]) != 1 || batch[member][0].ID != role.ID || len(batch[unbound]) != 0 {
+		t.Fatal("batch roles", batch, err)
+	}
 	if m, err := e.RoleMembers(ctx, tenant, role.ID, commercial.RoleQuery{}); err != nil || len(m.Data) != 1 {
 		t.Fatal("member list", m.Data, err)
 	}

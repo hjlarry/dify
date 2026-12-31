@@ -100,3 +100,35 @@ func (e *enterpriseClient) DeleteBindings(ctx context.Context, tenant, member st
 	var out json.RawMessage
 	return e.rbac.request(ctx, "DELETE", "/rbac/members/rbac-bindings", url.Values{"account_id": {member}}, inner(tenant, member), nil, &out)
 }
+
+func (e *enterpriseClient) BatchBoundRoles(ctx context.Context, tenant, actor string, targets []string) (map[string][]commercial.RBACRole, error) {
+	if !e.rbacEnabled || tenant == "" || actor == "" || len(targets) == 0 {
+		return nil, errScope
+	}
+	expected := make(map[string]bool, len(targets))
+	for _, id := range targets {
+		if id == "" || expected[id] {
+			return nil, errScope
+		}
+		expected[id] = true
+	}
+	var out map[string][]commercial.RBACRole
+	err := e.rbac.request(ctx, "POST", "/rbac/members/rbac-roles/batch", nil, inner(tenant, actor), map[string][]string{"member_ids": targets}, &out)
+	if err != nil {
+		return nil, err
+	}
+	// Missing results are ambiguous. Never turn an incomplete remote read
+	// into permission replacements for the missing accounts.
+	if len(out) != len(expected) {
+		return nil, errResponse
+	}
+	for member, roles := range out {
+		if !expected[member] {
+			return nil, errResponse
+		}
+		if out[member], err = checkedRoles(tenant, roles); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

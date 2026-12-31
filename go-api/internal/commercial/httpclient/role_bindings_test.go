@@ -112,3 +112,24 @@ func TestWorkspacePolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchRoleScope(t *testing.T) {
+	for _, response := range []string{`{"one":[]}`, `{"one":[],"third":[]}`, `{"one":[{"tenant_id":"other","id":"x","name":"role"}],"two":[]}`, `null`} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "POST" || r.URL.Path != "/inner/api/rbac/members/rbac-roles/batch" || r.Header.Get("X-Inner-Tenant-Id") != "t" || r.Header.Get("X-Inner-Account-Id") != "owner" {
+				t.Error("unexpected batch scope")
+			}
+			fmt.Fprint(w, response)
+		}))
+		_, port, err := httpclient.New(config.Config{Edition: "COMMUNITY", EnterpriseRBACAPIURL: server.URL, EnterpriseAPISecret: "test", RBACEnabled: true})
+		if err != nil {
+			server.Close()
+			t.Fatal(err)
+		}
+		rows, err := port.BatchBoundRoles(t.Context(), "t", "owner", []string{"one", "two"})
+		server.Close()
+		if err == nil || len(rows) != 0 {
+			t.Fatal("accepted incomplete or cross-workspace roles", response)
+		}
+	}
+}

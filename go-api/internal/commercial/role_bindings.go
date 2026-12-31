@@ -46,6 +46,7 @@ type BoundRoles struct {
 
 type RoleBindings interface {
 	WorkspaceRoles(ctx context.Context, tenant, actor string, q RoleQuery) (RoleList, error)
+	BatchBoundRoles(ctx context.Context, tenant, actor string, targets []string) (map[string][]RBACRole, error)
 	BoundRoles(ctx context.Context, tenant, actor, target, language string) (BoundRoles, error)
 	ReplaceRoles(ctx context.Context, tenant, actor, target, language string, ids []string) (BoundRoles, error)
 	DeleteBindings(ctx context.Context, tenant, member string) error
@@ -55,6 +56,9 @@ var ErrRBACUnavailable = errors.New("workspace role service unavailable")
 
 func (CommunityPorts) WorkspaceRoles(context.Context, string, string, RoleQuery) (RoleList, error) {
 	return RoleList{}, ErrRBACUnavailable
+}
+func (CommunityPorts) BatchBoundRoles(context.Context, string, string, []string) (map[string][]RBACRole, error) {
+	return nil, ErrRBACUnavailable
 }
 func (CommunityPorts) BoundRoles(context.Context, string, string, string, string) (BoundRoles, error) {
 	return BoundRoles{}, ErrRBACUnavailable
