@@ -82,7 +82,7 @@ func New(ctx context.Context, c Config, resolve Resolve) (*Provider, error) {
 		if apps.queue.Cache != nil {
 			p.retries = &apps
 		}
-		p.apps = sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithSampler(sdk.AlwaysSample()), sdk.WithSpanProcessor(processor(c, apps)))
+		p.apps = sdk.NewTracerProvider(sdk.WithResource(r), sdk.WithIDGenerator(executionGenerator{}), sdk.WithSampler(sdk.AlwaysSample()), sdk.WithSpanProcessor(processor(c, apps)))
 		p.appTracer = p.apps.Tracer("dify.app")
 	}
 	return p, nil

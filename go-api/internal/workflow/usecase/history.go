@@ -145,7 +145,7 @@ func (h *History) Observe(ctx context.Context, e engine.Event) error {
 		// A nested tool belongs to its own app. Its internal node identifiers do
 		// not belong in the caller's export.
 		op := h.operation
-		op.Node, op.NodeType, op.Started = n.Node, n.Type, n.Created
+		op.Node, op.NodeType, op.Execution, op.Started = n.Node, n.Type, n.ID, n.Created
 		_, span := h.tracer.Start(ctx, "workflow.node", op)
 		u := e.Result.Usage
 		span.End(telemetry.Outcome{Status: n.Status, Input: u.Prompt, Output: u.Completion, Total: u.Total, Finished: n.Finished})

@@ -50,15 +50,18 @@ func (a applications) ExportSpans(ctx context.Context, spans []sdk.ReadOnlySpan)
 	groups := map[Scope][]sdk.ReadOnlySpan{}
 	for _, span := range spans {
 		var key Scope
+		var paused bool
 		for _, attr := range span.Attributes() {
 			switch attr.Key {
+			case "dify.status":
+				paused = attr.Value.AsString() == "paused"
 			case "dify.tenant.id":
 				key.Tenant = attr.Value.AsString()
 			case "dify.app.id":
 				key.App = attr.Value.AsString()
 			}
 		}
-		if key.App != "" && key.Tenant != "" {
+		if !paused && key.App != "" && key.Tenant != "" {
 			groups[key] = append(groups[key], span)
 		}
 	}
