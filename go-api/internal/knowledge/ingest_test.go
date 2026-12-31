@@ -18,7 +18,7 @@ type vectorQuota struct {
 	usage commercial.Quota
 }
 
-func (p vectorQuota) VectorSpace(context.Context, string) (commercial.Quota, error) {
+func (p vectorQuota) VectorSpace(context.Context, string, bool) (commercial.Quota, error) {
 	return p.usage, nil
 }
 

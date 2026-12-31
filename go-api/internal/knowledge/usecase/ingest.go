@@ -189,7 +189,7 @@ func (s *Service) reserveBatch(ctx context.Context, tenant, document string, n i
 	if err != nil || threshold == 0 {
 		return err
 	}
-	usage, err := s.Auth.SaaS.VectorSpace(ctx, tenant)
+	usage, err := s.Auth.SaaS.VectorSpace(ctx, tenant, false)
 	if err != nil || usage.UsageUnknown {
 		return domain.ErrVectorUsage
 	}

@@ -310,9 +310,9 @@ func (c *billingClient) Plans(ctx context.Context, ids []string) (map[string]str
 	return result, nil
 }
 
-func (c *billingClient) VectorSpace(ctx context.Context, tenant string) (commercial.Quota, error) {
+func (c *billingClient) VectorSpace(ctx context.Context, tenant string, bypassCache bool) (commercial.Quota, error) {
 	var out quota
-	query := url.Values{"tenant_id": {tenant}, "bypass_cache": {"false"}}
+	query := url.Values{"tenant_id": {tenant}, "bypass_cache": {strconv.FormatBool(bypassCache)}}
 	if err := c.main.request(ctx, "GET", "/subscription/vector-space", query, nil, nil, &out); err != nil {
 		return commercial.Quota{}, err
 	}

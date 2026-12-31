@@ -30,7 +30,7 @@ func (s *Service) CheckKnowledgeWrite(ctx context.Context, tenant string, vector
 	}
 	unknown := false
 	if vector {
-		q, err := s.Auth.SaaS.VectorSpace(ctx, tenant)
+		q, err := s.Auth.SaaS.VectorSpace(ctx, tenant, false)
 		if err != nil {
 			return err
 		}

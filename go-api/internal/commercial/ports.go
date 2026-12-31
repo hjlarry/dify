@@ -60,7 +60,7 @@ type SaaSPort interface {
 	NetworkPolicies
 	Plans(ctx context.Context, tenantIDs []string) (map[string]string, error)
 	KnowledgeRateLimit(ctx context.Context, tenantID string) (int64, error)
-	VectorSpace(ctx context.Context, tenantID string) (Quota, error)
+	VectorSpace(ctx context.Context, tenantID string, bypassCache bool) (Quota, error)
 	Subscription(ctx context.Context, tenantID string, excludeVectorSpace bool) (TenantEntitlements, error)
 	Meters(ctx context.Context, tenantID string) (map[string]Meter, error)
 	FreezeType(ctx context.Context, email string) (string, error)
@@ -275,7 +275,7 @@ func (CommunityPorts) Plans(_ context.Context, ids []string) (map[string]string,
 func (CommunityPorts) KnowledgeRateLimit(context.Context, string) (int64, error) {
 	return -1, nil
 }
-func (CommunityPorts) VectorSpace(context.Context, string) (Quota, error) {
+func (CommunityPorts) VectorSpace(context.Context, string, bool) (Quota, error) {
 	return Quota{Limit: -1}, nil
 }
 

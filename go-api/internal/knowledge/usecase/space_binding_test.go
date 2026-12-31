@@ -46,7 +46,7 @@ type bindingBilling struct{ commercial.SaaSPort }
 func (bindingBilling) Subscription(context.Context, string, bool) (commercial.TenantEntitlements, error) {
 	return commercial.TenantEntitlements{Plan: "sandbox"}, nil
 }
-func (bindingBilling) VectorSpace(context.Context, string) (commercial.Quota, error) {
+func (bindingBilling) VectorSpace(context.Context, string, bool) (commercial.Quota, error) {
 	return commercial.Quota{Limit: 60}, nil
 }
 func TestSpaceBindingAdmission(t *testing.T) {
