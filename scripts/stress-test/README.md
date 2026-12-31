@@ -6,20 +6,25 @@ Run the following commands from the repository root. Keep long-running services 
 
 ## Prepare the runtime
 
-Complete the [backend setup](../../api/README.md), including middleware, migrations, the plugin daemon, and workers. For measurements, run the API with Gunicorn instead of the development server:
+Use a disposable local [Go backend](../../go-api/README.md). Start middleware,
+initialize an empty PostgreSQL database and run the API and Worker separately.
 
 ```bash
-uv run --project api gunicorn --chdir api \
-  --bind 0.0.0.0:5001 --workers 4 --worker-class gevent \
-  --timeout 120 --keep-alive 5 app:app
+make prepare-docker
+make prepare-api
+./dev/start-api
+# In another terminal
+./dev/start-worker
 ```
 
-The worker count is a starting configuration; tune it for the machine and record it with the results.
+Record the API and Worker replica counts, resource limits and queue settings
+with the results. The Plugin Daemon must be able to reach the mock at
+`host.docker.internal:5004`.
 
 Start the mock provider before running setup:
 
 ```bash
-uv run --project api python scripts/stress-test/setup/mock_openai_server.py
+uv run --no-project --with flask python scripts/stress-test/setup/mock_openai_server.py
 ```
 
 Then provision the benchmark app, plugin configuration, and API key:
@@ -28,7 +33,7 @@ Then provision the benchmark app, plugin configuration, and API key:
 STRESS_TEST_ADMIN_EMAIL='your-admin@example.com' \
 STRESS_TEST_ADMIN_USERNAME='dify' \
 STRESS_TEST_ADMIN_PASSWORD='your-password' \
-uv run --project api python scripts/stress-test/setup_all.py
+uv run --no-project --with httpx python scripts/stress-test/setup_all.py
 ```
 
 Setup creates the first admin on an uninitialized instance or signs in with the supplied account on an existing instance. `STRESS_TEST_ADMIN_USERNAME` is used only for initial setup. It writes credentials and the app API key to `scripts/stress-test/setup/config/stress_test_state.json`; keep that local file private.

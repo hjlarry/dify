@@ -39,44 +39,27 @@ echo
 # Check if services are running
 echo -e "${YELLOW}Checking services...${NC}"
 
-# Check Dify API
-if curl -s -f http://localhost:5001/health > /dev/null 2>&1; then
-    echo -e "${GREEN}✓ Dify API is running${NC}"
-    
-    # Warn if running in debug mode (check for werkzeug in process)
-    if ps aux | grep -v grep | grep -q "werkzeug.*5001\|flask.*run.*5001"; then
-        echo -e "${YELLOW}⚠ WARNING: API appears to be running in debug mode (Flask development server)${NC}"
-        echo -e "${YELLOW}  This will give inaccurate benchmark results!${NC}"
-        echo -e "${YELLOW}  For accurate benchmarking, restart with Gunicorn:${NC}"
-        echo -e "${CYAN}  cd api && uv run gunicorn --bind 0.0.0.0:5001 --workers 4 --worker-class gevent app:app${NC}"
-        echo
-        echo -n "Continue anyway? (not recommended) [y/N]: "
-        read -t 10 continue_debug || continue_debug="n"
-        if [ "$continue_debug" != "y" ] && [ "$continue_debug" != "Y" ]; then
-            echo -e "${RED}Benchmark cancelled. Please restart API with Gunicorn.${NC}"
-            exit 1
-        fi
-    fi
-else
-    echo -e "${RED}✗ Dify API is not running on port 5001${NC}"
-    echo -e "${YELLOW}  Start it with Gunicorn for accurate benchmarking:${NC}"
-    echo -e "${CYAN}  cd api && uv run gunicorn --bind 0.0.0.0:5001 --workers 4 --worker-class gevent app:app${NC}"
+# The Go API reports readiness only after its backing services are ready.
+if ! curl -fsS --max-time 5 http://localhost:5001/readyz > /dev/null; then
+    echo -e "${RED}✗ Dify API is not ready on port 5001${NC}"
+    echo -e "${YELLOW}  After initializing the database, run ./dev/start-api and ./dev/start-worker in separate terminals.${NC}"
     exit 1
 fi
+echo -e "${GREEN}✓ Dify API is ready${NC}"
 
 # Check Mock OpenAI server
 if curl -s -f http://localhost:5004/v1/models > /dev/null 2>&1; then
     echo -e "${GREEN}✓ Mock OpenAI server is running${NC}"
 else
     echo -e "${RED}✗ Mock OpenAI server is not running on port 5004${NC}"
-    echo -e "${YELLOW}  Start it with: python scripts/stress-test/setup/mock_openai_server.py${NC}"
+    echo -e "${YELLOW}  Start it with: uv run --no-project --with flask python scripts/stress-test/setup/mock_openai_server.py${NC}"
     exit 1
 fi
 
 # Check API token exists
 if [ ! -f "${STRESS_TEST_DIR}/setup/config/stress_test_state.json" ]; then
     echo -e "${RED}✗ Stress test configuration not found${NC}"
-    echo -e "${YELLOW}  Run setup first: python scripts/stress-test/setup_all.py${NC}"
+    echo -e "${YELLOW}  Run setup first: uv run --no-project --with httpx python scripts/stress-test/setup_all.py${NC}"
     exit 1
 fi
 

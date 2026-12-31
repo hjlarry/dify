@@ -201,4 +201,4 @@ if __name__ == "__main__":
     print("  - POST /v1/embeddings")
     print("  - GET  /v1/models/<model_id>")
     print("  - GET  /health")
-    app.run(host="0.0.0.0", port=5004, debug=True)
+    app.run(host="0.0.0.0", port=5004, debug=False)
