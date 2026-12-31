@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
 func TestSpaceProvision(t *testing.T) {
@@ -94,5 +95,41 @@ func TestSpaceProvision(t *testing.T) {
 	retry.Request.IdempotencyKey = "fresh"
 	if got, err := create(retry); err != nil || got.ModelSetupRequired || got.Control == created.Control {
 		t.Fatal(got, err)
+	}
+}
+
+func TestSpaceProvisionRollback(t *testing.T) {
+	ctx := t.Context()
+	s, a, _ := spaceAdmin(t)
+	actor := domain.Scope{Tenant: a.Tenant, Account: a.Account}
+	request := domain.SpaceCreation{Request: domain.ProvisionRequest{Name: "Resources", Slug: "resources", LifecycleBinding: domain.LifecycleBinding{IdempotencyKey: "setup-1"}}, Initial: domain.Object{"kind": "website_crawl"}}
+	for _, other := range []domain.Scope{
+		{Tenant: actor.Tenant, Account: actor.Account, OpenAPI: true},
+		{Tenant: uuid.NewString(), Account: actor.Account},
+		{Tenant: actor.Tenant, Account: uuid.NewString()},
+	} {
+		if _, err := s.CreateSpace(ctx, other, request); !errors.Is(err, domain.ErrProductAccess) {
+			t.Fatal(err)
+		}
+	}
+	for _, table := range []string{"knowledge_fs_control_spaces", "knowledge_fs_control_space_permissions", "knowledge_fs_external_access_policies", "knowledge_fs_lifecycle_outbox", "go_knowledge_fs_initial_sources"} {
+		pgtest.Exec(t, s.Pool, "ALTER TABLE "+table+" ADD CONSTRAINT reject_provision CHECK (false) NOT VALID")
+		result, err := s.CreateSpace(ctx, actor, request)
+		pgtest.Exec(t, s.Pool, "ALTER TABLE "+table+" DROP CONSTRAINT reject_provision")
+		if err == nil || result != (domain.SpaceCreated{}) {
+			t.Fatalf("failed write to %s returned %+v, %v", table, result, err)
+		}
+		var clean bool
+		if err := s.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM knowledge_fs_control_spaces)=1
+    AND (SELECT count(*) FROM knowledge_fs_authorization_revisions)=1
+    AND NOT EXISTS (SELECT 1 FROM knowledge_fs_control_space_permissions)
+    AND NOT EXISTS (SELECT 1 FROM knowledge_fs_external_access_policies)
+    AND NOT EXISTS (SELECT 1 FROM knowledge_fs_lifecycle_outbox)
+    AND NOT EXISTS (SELECT 1 FROM go_knowledge_fs_initial_sources)`).Scan(&clean); err != nil || !clean {
+			t.Fatal(table, err, clean)
+		}
+	}
+	if created, err := s.CreateSpace(ctx, actor, request); err != nil || created.Control == "" {
+		t.Fatal(created, err)
 	}
 }

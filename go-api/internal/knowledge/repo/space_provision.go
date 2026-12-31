@@ -83,5 +83,8 @@ func (s *Store) CreateSpace(ctx context.Context, actor domain.Scope, c domain.Sp
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		return domain.SpaceCreated{}, domain.ErrProductConflict
 	}
-	return result, err
+	if err != nil {
+		return domain.SpaceCreated{}, err
+	}
+	return result, nil
 }
