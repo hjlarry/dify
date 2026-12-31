@@ -190,3 +190,34 @@ workflow:
 		}
 	}
 }
+
+func TestMigrationProviderConflicts(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	a, b := uuid.NewString(), uuid.NewString()
+	for _, id := range []string{a, b} {
+		pgtest.Exec(t, s.Pool, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'Flow','workflow',true,true)`, id, sc.Tenant)
+		pgtest.Exec(t, s.Pool, `INSERT INTO tool_workflow_providers(id,tenant_id,user_id,app_id,name,icon,label,description,version,parameter_configuration)
+            VALUES($1,$2,$3,$1,$4,'{}','Flow','Operation','published','[]')`, id, sc.Tenant, sc.Account, id)
+		pgtest.Exec(t, s.Pool, `INSERT INTO tool_mcp_providers(id,tenant_id,user_id,name,server_identifier,server_url,server_url_hash,authed,tools,identity_mode)
+            VALUES($1,$2,$3,$4,$4,'sealed',$4,false,'[]','off')`, id, sc.Tenant, sc.Account, id)
+	}
+	if published, err := s.MigrationWorkflowPublished(ctx, sc.Tenant, a); err != nil || published {
+		t.Fatal(published, err)
+	}
+	if id, err := s.MigrationWorkflowToolID(ctx, sc.Tenant, a, a, ""); err != nil || id != a {
+		t.Fatal(id, err)
+	}
+	if id, err := s.MigrationWorkflowToolID(ctx, sc.Tenant, a, b, ""); err == nil || id != "" {
+		t.Fatal("ambiguous workflow tool", id)
+	}
+	if id, err := s.MigrationMCPID(ctx, sc.Tenant, a, b); err == nil || id != "" {
+		t.Fatal("ambiguous MCP", id)
+	}
+	if id, err := s.MigrationMCPID(ctx, uuid.NewString(), a, a); err != nil || id != "" {
+		t.Fatal("cross-workspace", id, err)
+	}
+	if id, err := s.MigrationMCPID(ctx, sc.Tenant, b, ""); err != nil || id != b {
+		t.Fatal(id, err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/domain/migration"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
 )
@@ -78,4 +79,32 @@ func (s *Store) MigrationOperator(ctx context.Context, tenant, email string) (mi
 
 func (s *Store) MigrationAppExists(ctx context.Context, tenant, app string) (bool, error) {
 	return sqlc.New(s.Pool).MigrationAppExists(ctx, sqlc.MigrationAppExistsParams{Tenant: tenant, App: app})
+}
+
+func (s *Store) MigrationWorkflowPublished(ctx context.Context, tenant, app string) (bool, error) {
+	if uuid.Validate(app) != nil {
+		return false, domain.ErrMissing
+	}
+	published, err := sqlc.New(s.Pool).MigrationWorkflowPublished(ctx, sqlc.MigrationWorkflowPublishedParams{Tenant: tenant, App: app})
+	return published, missing(err, domain.ErrMissing)
+}
+
+// A name, source ID and backing workflow can each be reused independently on
+// the destination. Do not choose an arbitrary row to overwrite on a split match.
+func migrationMatch(ids []string, err error) (string, error) {
+	if err != nil || len(ids) == 0 {
+		return "", err
+	}
+	if len(ids) > 1 {
+		return "", errors.New("different destination providers match the same migration tool")
+	}
+	return ids[0], nil
+}
+
+func (s *Store) MigrationWorkflowToolID(ctx context.Context, tenant, app, name, id string) (string, error) {
+	return migrationMatch(sqlc.New(s.Pool).MigrationWorkflowToolIDs(ctx, sqlc.MigrationWorkflowToolIDsParams{Tenant: tenant, App: app, Name: name, Tool: id}))
+}
+
+func (s *Store) MigrationMCPID(ctx context.Context, tenant, server, id string) (string, error) {
+	return migrationMatch(sqlc.New(s.Pool).MigrationMCPIDs(ctx, sqlc.MigrationMCPIDsParams{Tenant: tenant, Server: server, Tool: id}))
 }

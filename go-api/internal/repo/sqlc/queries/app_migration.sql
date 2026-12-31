@@ -37,3 +37,20 @@ ORDER BY j.created_at,j.id LIMIT 1;
 
 -- name: MigrationAppExists :one
 SELECT EXISTS(SELECT 1 FROM apps WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(app)::text::uuid)::boolean AS found;
+
+-- name: MigrationWorkflowToolIDs :many
+SELECT p.id::text AS id FROM tool_workflow_providers p
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND
+  (p.app_id=sqlc.arg(app)::text::uuid OR p.name=sqlc.arg(name)::text OR p.id::text=sqlc.arg(tool)::text)
+LIMIT 2;
+
+-- name: MigrationMCPIDs :many
+SELECT p.id::text AS id FROM tool_mcp_providers p
+WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND
+  (p.server_identifier=sqlc.arg(server)::text OR p.id::text=sqlc.arg(tool)::text)
+LIMIT 2;
+
+-- name: MigrationWorkflowPublished :one
+SELECT (a.workflow_id IS NOT NULL)::boolean AS published
+FROM apps a WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+  AND a.mode='workflow' AND NOT a.is_universal;

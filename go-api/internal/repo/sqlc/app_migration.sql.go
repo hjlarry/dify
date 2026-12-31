@@ -66,6 +66,39 @@ func (q *Queries) MigrationApps(ctx context.Context, arg MigrationAppsParams) ([
 	return items, nil
 }
 
+const migrationMCPIDs = `-- name: MigrationMCPIDs :many
+SELECT p.id::text AS id FROM tool_mcp_providers p
+WHERE p.tenant_id=$1::text::uuid AND
+  (p.server_identifier=$2::text OR p.id::text=$3::text)
+LIMIT 2
+`
+
+type MigrationMCPIDsParams struct {
+	Tenant string `json:"tenant"`
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
+}
+
+func (q *Queries) MigrationMCPIDs(ctx context.Context, arg MigrationMCPIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, migrationMCPIDs, arg.Tenant, arg.Server, arg.Tool)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const migrationOperator = `-- name: MigrationOperator :one
 SELECT a.id::text AS account_id,a.email,j.role
 FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id
@@ -130,6 +163,63 @@ func (q *Queries) MigrationToolOptions(ctx context.Context, tenant string) ([]Mi
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const migrationWorkflowPublished = `-- name: MigrationWorkflowPublished :one
+SELECT (a.workflow_id IS NOT NULL)::boolean AS published
+FROM apps a WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
+  AND a.mode='workflow' AND NOT a.is_universal
+`
+
+type MigrationWorkflowPublishedParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+}
+
+func (q *Queries) MigrationWorkflowPublished(ctx context.Context, arg MigrationWorkflowPublishedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, migrationWorkflowPublished, arg.Tenant, arg.App)
+	var published bool
+	err := row.Scan(&published)
+	return published, err
+}
+
+const migrationWorkflowToolIDs = `-- name: MigrationWorkflowToolIDs :many
+SELECT p.id::text AS id FROM tool_workflow_providers p
+WHERE p.tenant_id=$1::text::uuid AND
+  (p.app_id=$2::text::uuid OR p.name=$3::text OR p.id::text=$4::text)
+LIMIT 2
+`
+
+type MigrationWorkflowToolIDsParams struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Name   string `json:"name"`
+	Tool   string `json:"tool"`
+}
+
+func (q *Queries) MigrationWorkflowToolIDs(ctx context.Context, arg MigrationWorkflowToolIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, migrationWorkflowToolIDs,
+		arg.Tenant,
+		arg.App,
+		arg.Name,
+		arg.Tool,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
